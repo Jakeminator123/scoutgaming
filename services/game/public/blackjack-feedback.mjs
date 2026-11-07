@@ -28,14 +28,19 @@ export function roundWin(hands) {
   return { profit, blackjack };
 }
 
-export function announceRound({live,dealer,anyPush,anyLose,voice,sfx,bjFlash}) {
+// The solo settlement line (docs/games/SIGNALER.md#resultatrepliken). The player's net result decides, side bets and
+// insurance included. A dealer's blackjack is not announced when a hand pushes on its own blackjack. When every hand
+// busted, lose is said unless a bust line was heard this round: lose is bust's reserve in a bank of ten lines, said
+// here because the dealer then stands on the hand without drawing; a round whose side bets still won stays silent.
+export function announceRound({live,dealer,anyPush,anyLose,voice,sfx,bjFlash,bustHeard=false}) {
   const win=roundWin(live);
   const dealerTotal = handValue(dealer).total;
   const dealerBJ = dealer.length === 2 && dealerTotal === 21;
   const allBusted = live.length > 0 && live.every(h => h.busted || handValue(h.cards).total > 21);
-  if (dealerBJ) voice.say('dealerblackjack', { force: true });
+  const pushedOnDealerBJ = dealerBJ && live.some(h => h.splitFrom === null && h.cards.length === 2 && handValue(h.cards).total === 21);
+  if (dealerBJ && !pushedOnDealerBJ) voice.say('dealerblackjack', { force: true });
   else if (win?.blackjack) { sfx.play('bigwin'); bjFlash('BLACKJACK'); voice.say('blackjack', { force: true }); }
-  else if (allBusted) { /* already voiced on the hit; never celebrate a dealer bust the player didn't beat */ }
+  else if (allBusted) { if (!bustHeard && !win) voice.say('lose', { force: true }); /* never celebrate a dealer bust the player didn't beat */ }
   else if (dealerTotal > 21 && win) { sfx.play('win'); voice.say('dealerbust', { force: true }); }
   else if (win) { sfx.play('win'); voice.say('win', { force: true }); }
   else if (anyPush && !anyLose) voice.say('push', { force: true });

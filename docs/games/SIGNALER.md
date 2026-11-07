@@ -28,6 +28,19 @@ Inget nytt databasfält behövs: kontraktet pekar på de rader som redan finns (
 
 Repliker som motorn uttalar är tio: `goodluck`, `insurance`, `double`, `placebets`, `dealerblackjack`, `blackjack`, `dealerbust`, `win`, `push`, `lose`; den publicerade versionen binder `speechTake` bara för dem. Enspelarklienten (`services/game/public/app.mjs`, `blackjack-feedback.mjs`) utlöser ytterligare tre i ett spelsteg: `greeting` vid entrén, `bust` när en hit går över 21 och `sidebet` när en sidoinsats vinner. De skickas som `{type: 'speak', line}` utan `speechTake` till `POST /api/presentation/select`, som släpper igenom varje replik-ID som matchar `^[a-z][a-z0-9]{1,39}$` (gemen bokstav först, sedan gemener eller siffror) och väljer dealerns standard. De fyra återstående av de sjutton replik-ID:na (`peek`, `chatter1`, `chatter2`, `farewell`) finns bara i repetitionspanelen (`?rehearsal=1`, `dealer-rehearsal.mjs`), som erbjuder alla repliker; inget spelsteg utlöser dem. Även `chatter1` och `chatter2` når `select` med sin siffra. Kontraktet listar klientens repliker under `emitter.singlePlayerClient`. Provet utgår från den listan och kräver att `select` släpper igenom varje replik; klientens `voice.say`-anrop läses inte som text.
 
+### Resultatrepliken
+
+Servern väljer en resultatreplik för hela bordet vid avräkningen (`settlementLine` i `partner-presentation.mjs`, efter Emils `outcomeSpeech`); klienten väljer inte. Repliken sägs aldrig om den är fel för de flesta händer den talar till. Spruckna händer förlorade när kortet landade och räknas inte, utom när alla händer har spruckit. Då är repliken `lose`. Regeln, i ordning:
+
+1. Dealerns eget utfall, när det gäller alla händer. `dealerblackjack` sägs när ingen hand får lika med egen blackjack. `dealerbust` sägs när ingen hand har spruckit, eftersom texten säger att bordet vinner.
+2. De kvarstående händernas gemensamma utfall. Vinner alla blir det `blackjack` om en vinnande hand är en naturlig blackjack, annars `win`. Får alla lika blir det `push`, och förlorar alla blir det `lose`.
+3. Blandat utfall: det som gäller för mer än hälften av de kvarstående händerna. Blackjack räknas som vinst.
+4. Annars sägs ingen resultatreplik.
+
+Lika bredvid en sprucken hand blir alltså `push`. En vinst och en förlust vid samma bord ger tystnad, och dealerns blackjack mot en ensam spelares blackjack ger `push`. Admins förklaring per replik (`apps/admin/lib/dealers/speech-line-use.mjs`) säger samma sak.
+
+Enspelarklienten (`announceRound` i `blackjack-feedback.mjs`) avgör efter spelarens nettoresultat med sidospel och försäkring. Dealerns blackjack sägs inte heller där när spelaren får lika med egen blackjack. En replik som saknas i dealerns bank hoppas över tyst. Reserverna sägs vid sin egen tidpunkt, aldrig i stället för repliken. `bust` har `lose` som reserv: när alla händer har spruckit står dealern utan att dra, och avräkningen säger `lose` om ingen `bust` hördes under rundan. `greeting` har `goodluck` vid rundstart som reserv, och den sägs redan vid varje start. `sidebet` har ingen reserv.
+
 ## Hur ett klipp väljs per fack och dealer
 
 | Fack | Val | Fält på signalen |

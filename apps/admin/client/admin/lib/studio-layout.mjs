@@ -2,6 +2,7 @@ import { speechSlotStandard, speechSlotSituation } from '../../../../../packages
 import { SCENE_TRANSITION_CAPTIONS, isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { clipsForSlot, currentClipId } from './connected-studio.mjs';
 import { studioPolicyContext } from './studio-policy.mjs';
+import { SPEECH_LINE_USE } from '../../../lib/dealers/speech-line-use.mjs';
 const captions = { greeting:'Välkommen', placebets:'Lägg insatser', goodluck:'Lycka till', insurance:'Försäkring', double:'Dubbling', peek:'Kontrollera kort', blackjack:'Blackjack', dealerblackjack:'Dealerns blackjack', bust:'Spelaren över 21', dealerbust:'Dealern över 21', win:'Vinst', push:'Lika', lose:'Förlust', sidebet:'Sidospel', chatter1:'Småprat 1', chatter2:'Småprat 2', farewell:'Tack för spelet', 'to-shoe':'Till skon', 'from-shoe':'Från skon', 'dealer-up':'Öppet kort', 'dealer-hole':'Dolt kort', ...SCENE_TRANSITION_CAPTIONS };
 export function slotCaption(slot) {
   if(slot.game!=='roulette') {
@@ -21,13 +22,7 @@ export function slotExplanation(slot) {
     'roulette.plan.outcome':'Hjulet och kulan visar det vinnande numret.',
     'roulette.plan.result':'Tal om resultatet, följt av återgång till vila.',
   })[slot.eventId]??slot.title;
-  if(slot.sourceType==='speak')return ({
-    goodluck:'Startfras när insatserna är klara.',insurance:'Tal när försäkring erbjuds.',double:'Bekräftelse på spelarens dubbling.',
-    greeting:'Välkomsthälsning vid bordet.',placebets:'Uppmaning att lägga nästa insats.',peek:'Tal medan dealern kontrollerar korten.',
-    blackjack:'Tal vid spelarens blackjack.',dealerblackjack:'Tal vid dealerns blackjack.',bust:'Tal när spelaren går över 21.',
-    dealerbust:'Tal när dealern går över 21.',win:'Tal vid vinst.',push:'Tal vid oavgjort.',lose:'Tal vid förlust.',
-    sidebet:'Tal om ett sidospel.',chatter1:'Småprat vid bordet.',chatter2:'Småprat vid bordet.',farewell:'Avslutande hälsning.',
-  })[slot.situation]??'Tal vid den valda spelsituationen.';
+  if(slot.sourceType==='speak')return SPEECH_LINE_USE[slot.situation]??'Tal vid den valda spelsituationen.';
   if(slot.eventId.startsWith('deal.player.')&&/^box[0-6]$/.test(slot.situation))return `När ett kort delas till spelarplats ${Number(slot.situation.slice(3))+1}.`;
   if(slot.eventId==='deal.dealer')return slot.situation==='dealer-hole'?'När dealerns dolda kort delas.':'När dealern får ett öppet kort, även tredje och senare kort.';
   if(slot.eventId==='transition.shoe')return slot.situation==='from-shoe'?'Dealern återgår till vila efter sista kortet.':'Dealern gör sig redo före första kortet.';
