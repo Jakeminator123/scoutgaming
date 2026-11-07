@@ -93,7 +93,15 @@ function placementOf(asset,manifests,filmBank,label) {
  * (no manifest of those bytes has a placement for the bank) or 'ready' (with tableId and placement).
  */
 export function tableStandardFor({dealerId,project,manifests=[]}={}) {
-  const filmBank=filmBankFor(dealerId,{project}),standard=filmBank?registeredTableStandard(filmBank):null;
+  return tableStandardForBank({filmBank:filmBankFor(dealerId,{project}),project,manifests});
+}
+/**
+ * The same read for a film bank rather than a dealer (a /snabb chain's bank before its dealer exists). A manifest's
+ * placements are per bank (placements[].filmBank), so the manifests may come from any dealer's materials: only a
+ * placement for exactly this bank counts, and the last manifest of the bytes with one wins.
+ */
+export function tableStandardForBank({filmBank,project,manifests=[]}={}) {
+  const standard=typeof filmBank==='string'?registeredTableStandard(filmBank):null;
   if(!standard)return null;
   const label=filmBankLabel(filmBank),asset=standardAsset(standard,project?.layerAssets??[]);
   const base={filmBank,filmBankLabel:label,table:{sha256:standard.tableSha256,label:standard.label}};

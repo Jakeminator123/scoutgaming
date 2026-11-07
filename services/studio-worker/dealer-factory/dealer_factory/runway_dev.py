@@ -130,12 +130,15 @@ class RunwayDevClient:
         return self._request("POST", "/v1/text_to_image", idempotent=False, json=body)
 
     # ---- video -------------------------------------------------------------
-    def create_video_edit(self, source_video_uri: str, keyframe_image_uri: str, prompt: str, seed: int | None = None) -> dict[str, Any]:
+    def create_video_edit(self, source_video_uri: str, keyframe_image_uri: str, prompt: str, seed: int | None = None,
+                          keyframes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """keyframes: hela listan [{uri, seconds}] (nyckelbilderna i par, snabblagets nyckelbilder.mjs); annars bara
+        referensbilden vid 0 s. Runway tar en tid högst källans längd i hela sekunder nedåt."""
         body: dict[str, Any] = {
             "model": VIDEO_MODEL,
             "videoUri": source_video_uri,
             "promptText": prompt[:1000],
-            "keyframes": [{"uri": keyframe_image_uri, "seconds": 0}],
+            "keyframes": keyframes or [{"uri": keyframe_image_uri, "seconds": 0}],
             "outputFormat": "mp4",
         }
         if seed is not None:

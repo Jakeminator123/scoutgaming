@@ -27,17 +27,17 @@ test('the dealer step plans till bord and från bord as wan3 green-screen clips,
     ['dealer-tillbord-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100], ['dealer-tillbord-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100],
     ['dealer-franbord-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100], ['dealer-franbord-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 100, 100]]);
   // Med tal-kroppen (två wan3-kandidater à 200, talkropp.mjs) är dealerstegets högsta 2 770.
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [2770, 2642]);
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [2824, 2782]);
   // Kedjans betalda steg (porträtt med foto är gratis): högst 2 770, över SNABB_TAK_MINST 2 500, så taket blir planens
   // högsta (snabb-api.mjs: max(2 500, planens högsta)) och rymmer paret när inget har betalats om.
-  assert.equal(plan.steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0), 2770);
+  assert.equal(plan.steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0), 2824);
   assert.ok(plan.antaganden.some(text => /grön skärm/.test(text)));
   // En indata från före ändringarna (utan fälten) behåller sin plan och sin kostnad.
   const { tillBord: _bort, talkropp: _tal, ...gammal } = normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg' });
   const old = planera(gammal).steg.find(s => s.id === 'dealer');
   assert.equal(old.jobb.some(j => /tillbord|franbord|talkropp/.test(j.id)), false);
-  assert.equal(old.ovre, 1970);
-  assert.equal(planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg', tillBord: false, talkropp: false })).steg.find(s => s.id === 'dealer').ovre, 1970);
+  assert.equal(old.ovre, 2024);
+  assert.equal(planera(normaliseraIndata({ namn: 'arga-clownen', ...indata, foto: 'foto.jpg', tillBord: false, talkropp: false })).steg.find(s => s.id === 'dealer').ovre, 2024);
 });
 
 test('the dealer step skips till bord and från bord when the cap has no room for them, and runs them otherwise', async () => {

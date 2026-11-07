@@ -121,7 +121,7 @@ export function planera(indata, { roots = {} } = {}) {
     ...FB.block.map(b => job(`dealer-${b.block}`, 'aleph2', '/v1/video_to_video (Dealer Factory cli.py generate)', b, `${b.block} ur ${FB.namn} → fabrikens klipp`)),
     ...letters(k.beteende).map(c => job(`dealer-andning-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'standardvilan (grundloopen, bara andas), första = sista ruta = VILA')),
     ...indata.beteenden.flatMap(b => letters(k.beteende).map(c => job(`dealer-${b}-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `beteendevariant "${b}", första = sista ruta = VILA`))),
-    ...(indata.gest ? letters(k.beteende).map(c => job(`dealer-gest-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'tyst gest (pekar på munnen) för de tio talfacken, första = sista ruta = VILA')) : []),
+    ...(indata.gest ? letters(k.beteende).map(c => job(`dealer-gest-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'tyst gest (en liten handrörelse vid bordet, aldrig mot munnen) för de tio talfacken, första = sista ruta = VILA')) : []),
     // Till bord och från bord (transition.scene/enter, /exit): dealerklipp på grön skärm, frivilliga. En indata från före
     // 2026-11-06 saknar fältet (undefined) och får dem inte, så att en redan godkänd plan behåller sin kostnad.
     ...(indata.tillBord === true ? tillBordJobb(letters(k.entre)).map(t => job(t.id, 'wan3 (auto_1080p)', '/v1/image_to_video', t.credits,

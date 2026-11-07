@@ -68,14 +68,11 @@ const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width:
 // film (2026-11-07) until a full-body recording replaces it in the same format; bord A is the standard whatever the bank.
 const WIDE_TABLE = Object.freeze(validateTableStandard({ tableSha256: 'dd38731ee53958f01f1ab7ddc480bb64a803815b505cadb8c7291fcaa052787a',
   label: 'Djupt olivbord J3 med tryck · oliv läder, valnöt, ben (2048×928)' }));
-// placementMeasured: bord A:s V3-manifest i Admin har en uppmätt placering för banken (media-standard-v3.mjs placements).
-// Manifestet ligger i produktionen, inte i repot, så det här är dess spegel: snabbjobbets plan (snabbImportPreflight) startar
-// ingen riktig kedja på en bank utan placering, eftersom dealern annars inte går att sätta vid bord A. PAOW mättes
-// 2026-11-06. Standard 2 saknar placering tills den är inlagd i Admin (förslaget bord-a-placering-standard-2.json i
-// återställningsmappen); sätt då placementMeasured: true här i samma ändring.
+// Whether a bank's standard table has a placement for the bank is read live from the table manifests in Admin
+// (dealer-studio-service.mjs bankTableStandard; snabb-api.mjs refuses a real /snabb chain without one), never mirrored here.
 const BANKS = new Map([
-  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE, placementMeasured: false })],
-  [INHERITED_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE, placementMeasured: true })],
+  [STANDARD_BANK.id, Object.freeze({ label: 'Standard 2', details: SHOE, tableStandard: WIDE_TABLE })],
+  [INHERITED_BANK.id, Object.freeze({ label: 'Standard', details: SHOE, tableStandard: WIDE_TABLE })],
   [DRAGAN_KEVIN_PROFILE.id, Object.freeze({ label: 'Dragan', tableStandard: null })],
 ]);
 /** A bank's name in Admin ("Standard"), else its profile id. */
@@ -85,10 +82,6 @@ export function filmBankLabel(bankId) {
 /** Where the bank's film wants each detail, on the dealer plane (scene-details.mjs); empty without any. */
 export function registeredDetails(bankId) {
   return BANKS.get(bankId)?.details ?? Object.freeze({});
-}
-/** Whether the bank's standard table has a measured placement for the bank in Admin (its V3 manifest), as mirrored above. */
-export function registeredStandardPlacement(bankId) {
-  return BANKS.get(bankId)?.placementMeasured === true;
 }
 /** The bank's table standard, or null. */
 export function registeredTableStandard(bankId) {

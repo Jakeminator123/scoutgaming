@@ -21,7 +21,7 @@ from typing import Any, Callable
 from . import __version__
 from .bank import BankInfo
 from .config import FINAL_ASSET_ORDER, IMAGE_CREDITS_ESTIMATE, MAX_PARALLEL_BLOCKS, OPTIONAL_ASSET_ORDER, POLL_SECONDS, VIDEO_CREDITS_PER_SECOND
-from .media import contact_sheet, cut_frames, extract_frame, probe, resize_image, run_ffmpeg
+from .media import contact_sheet, cut_frames, extract_frame, pad_frames, probe, resize_image, run_ffmpeg, trim_frames
 from .profile import build_filmed_profile, build_measurement
 from .runway_dev import RunwayDevClient, RunwayError, TERMINAL_FAIL, TERMINAL_OK
 from .utils import ensure_dir, load_json, sanitize_name, save_json, sha256_file
@@ -128,6 +128,7 @@ class DealerJob:
         self._client: RunwayDevClient | None = None
         self._api_key = api_key
         self._lock = threading.RLock()
+        self.keyframe_plan: dict[str, Any] | None = None
 
         description = (description or "").strip()
         self.name = dealer_dir_name(description, dealer_name)
@@ -273,7 +274,7 @@ class DealerJob:
                 prev = {k: v for k, v in st.items() if k != "previous"}
                 prev["replacedBecause"] = reason
                 st.setdefault("previous", []).append(prev)
-                for k in ("taskId", "status", "file", "qa", "credits", "sourceUri", "generatedSha256", "keyframeSha256", "failure", "submittedAt", "estimatedCredits"):
+                for k in ("taskId", "status", "file", "qa", "credits", "sourceUri", "generatedSha256", "keyframeSha256", "failure", "submittedAt", "estimatedCredits", "padFrames", "keyframes"):
                     st.pop(k, None)
         f = self.block_file(block)
         if f.exists():
@@ -329,10 +330,17 @@ class DealerJob:
             return self.state["blocks"]
         keyframe_uri = self._upload(self.keyframe_path, "referensbild")
         ks = self.keyframe_sha()
+        # Nyckelbilderna i par (use_keyframe_plan): varje poses bild laddas upp en gång; VILA är referensbilden.
+        pose_uris: dict[str, str] = {}
+        for pose, image in ((self.keyframe_plan or {}).get("bilder") or {}).items():
+            if image == "referensbild":
+                pose_uris[pose] = keyframe_uri
+            elif image:
+                pose_uris[pose] = self._upload(Path(image), f"posebild {pose}")
         self.log(f"Kör {len(todo)} block, {min(self.parallel, len(todo))} i taget: {', '.join(todo)}")
         errors: dict[str, str] = {}
         with ThreadPoolExecutor(max_workers=self.parallel) as pool:
-            futures = {pool.submit(self._run_block, b, keyframe_uri, ks, seed): b for b in todo}
+            futures = {pool.submit(self._run_block, b, keyframe_uri, ks, seed, pose_uris): b for b in todo}
             for fut in as_completed(futures):
                 b = futures[fut]
                 try:
@@ -361,27 +369,61 @@ class DealerJob:
             return "failed"
         return "running"
 
-    def _run_block(self, block: str, keyframe_uri: str, keyframe_sha: str | None, seed: int | None) -> None:
+    def use_keyframe_plan(self, path: str | Path) -> None:
+        """Nyckelbilderna i par per block (snabblagets nyckelbilder.mjs, skriven av workern): {"bilder": {pose: "referensbild"
+        | sökväg}, "block": {block: {"padRutor": n, "keyframes": [{"pose", "sekunder"}]}}}. Utan plan: referensbilden vid 0 s."""
+        self.keyframe_plan = load_json(Path(path))
+        if not isinstance(self.keyframe_plan, dict) or not isinstance(self.keyframe_plan.get("block"), dict):
+            raise ValueError(f"{path}: ingen nyckelbildsplan (block saknas)")
+
+    def _run_block(self, block: str, keyframe_uri: str, keyframe_sha: str | None, seed: int | None,
+                   pose_uris: dict[str, str] | None = None) -> None:
         spec = self.bank.block(block)
         src = self.bank.root / spec["sourcePath"]
         with self._lock:
             st = self.state["blocks"].setdefault(block, {})
         self._set(st, source=str(src), sourceSha256=spec.get("sourceSha256") or sha256_file(src))
         status = self.block_status(block)
+        plan = ((getattr(self, "keyframe_plan", None) or {}).get("block") or {}).get(block)
         try:
             if status == "running":
                 self.log(f"{block}: återupptar jobb {st['taskId']}")
             elif status == "todo":
-                source_uri = self._upload(src, block)
-                created = self.client.create_video_edit(source_uri, keyframe_uri, VIDEO_PROMPT_TEMPLATE, seed=seed)
+                # Nyckelbilderna i par: källan förlängs med sin sista ruta till hela sekunder när den sista nyckelbilden
+                # annars ligger bortom Runways gräns, och svaret skärs tillbaka efter nedladdningen (padFrames).
+                pad = int((plan or {}).get("padRutor") or 0)
+                upload = src
+                if pad > 0:
+                    upload = self.blocks_dir / "_kalla" / f"{block}-forlangd.mp4"
+                    pad_frames(src, upload, self.bank.fps, pad)
+                sent = [k for k in (plan or {}).get("keyframes") or [] if k.get("pose") in (pose_uris or {})]
+                keyframes = [{"uri": pose_uris[k["pose"]], "seconds": k["sekunder"]} for k in sent] or None
+                source_uri = self._upload(upload, block)
+                created = self.client.create_video_edit(source_uri, keyframe_uri, VIDEO_PROMPT_TEMPLATE, seed=seed, keyframes=keyframes)
+                logged = [{"pose": k["pose"], "seconds": k["sekunder"]} for k in sent] if keyframes else [{"pose": "referensbild", "seconds": 0}]
                 self._set(st, taskId=created["id"], status="PENDING", sourceUri=source_uri,
                           estimatedCredits=(created.get("estimatedCost") or {}).get("credits"), submittedAt=_now(),
-                          seed=seed, model="aleph2", prompt=VIDEO_PROMPT_TEMPLATE, keyframeSha256=keyframe_sha)
-                self.log(f"{block}: jobb {created['id']} beställt (uppskattat {st['estimatedCredits']} krediter)")
+                          seed=seed, model="aleph2", prompt=VIDEO_PROMPT_TEMPLATE, keyframeSha256=keyframe_sha, padFrames=pad,
+                          keyframes=logged)
+                text = ", ".join(f"{k['pose']} {k['seconds']} s" for k in logged)
+                self.log(f"{block}: jobb {created['id']} beställt (uppskattat {st['estimatedCredits']} krediter; nyckelbilder {text}"
+                         + (f"; källan förlängd {pad} rutor" if pad else "") + ")")
             if status in ("running", "todo"):
                 done = self.client.wait_for_task(st["taskId"], self.poll_seconds, self.log, label=block)
                 self._set(st, status="SUCCEEDED", credits=self.client.cost_credits(done))
                 self.client.download(self.client.output_url(done), self.block_file(block))
+                # En förlängd källa ger ett längre svar: tillbaka till källans rutor, så att QA och split gäller blocket.
+                # Svaret är betalt: skärs aldrig så att det kastar. Har det färre rutor än källan lämnas det som det är och
+                # QA (framesOk false) säger det; annars stream-copy av de första rutorna (ingen andra kodning), och bara när
+                # den inte ger exakt rätt rutantal en omkodning.
+                if int(st.get("padFrames") or 0) > 0:
+                    rutor, svar = probe(src).frames, probe(self.block_file(block)).frames
+                    if svar > rutor:
+                        kort = self.blocks_dir / "_kalla" / f"{block}-svar-kort.mp4"
+                        trim_frames(self.block_file(block), kort, self.bank.fps, rutor)
+                        shutil.move(str(kort), str(self.block_file(block)))
+                    elif svar < rutor:
+                        self.log(f"{block}: svaret har {svar} rutor, källan {rutor}; inte skuret (QA visar det)")
                 self._set(st, file=str(self.block_file(block)), downloadedAt=_now())
                 self.log(f"{block}: nedladdat ({st['credits']} krediter)")
         except RunwayError as exc:

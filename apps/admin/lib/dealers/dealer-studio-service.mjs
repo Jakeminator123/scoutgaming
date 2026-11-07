@@ -5,7 +5,7 @@ import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-
 import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-versions.mjs';
 import {adminMediaPreview,adminMediaResponse} from '../admin-media-response.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {laneWithTableStandard,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
+import {laneWithTableStandard,tableStandardFor,tableStandardForBank,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
 const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
 // Inne i repositoryts transaktion överlever bara StudioStorageError (studioStorageFailure); texten följer med i detail.
@@ -13,8 +13,11 @@ const refuse=(message,code,statusCode)=>{const error=new StudioStorageError(code
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const LANE_ID=/^[a-z][a-z0-9-]{0,63}$/;
-// The dealers whose Forge materials can carry a manifest for the bank's table: every dealer of the bank.
-const MAX_BANK_DEALERS=64;
+// The dealers whose Forge materials are read for the standard table's manifests: every dealer of the project, whatever its
+// bank (2026-11-07). A manifest's placements are per bank (placements[].filmBank; tablePlacementFor), so a placement for
+// Standard 2 uploaded under a PAOW dealer (Vera) is found for Standard 2 and never for PAOW. Before, only the bank's own
+// dealers were read, and a bank without a dealer yet (Standard 2) could never get a placement.
+const MAX_MANIFEST_DEALERS=64;
 
 /** The Forge profile owns candidates. Existing project/media registries own all playable material. */
 export function createDealerStudioService({repository,profileOf,saveProfile,project,dealerOf,ensureReady,putImmutable,privateMedia,mediaOptions,inspectImage,inspectVideo,now=Date.now}) {
@@ -36,6 +39,15 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     const read=lookup=>privateMedia.get(record,lookup,mediaOptions);
     return preview?adminMediaPreview(read,request,record):adminMediaResponse(read,request,record);
   };
+  /** The table manifests of every dealer's Forge materials and versions (at most MAX_MANIFEST_DEALERS dealers, in project order). */
+  // Profilerna läses parallellt, åtta åt gången (en läsning per dealer, inte 64 i följd); ordningen är projektets. Ingen
+  // cache: en dealers profil kan ändras utan att projektets revision gör det.
+  async function tableManifests(value) {
+    const rows=(value.dealers??[]).slice(0,MAX_MANIFEST_DEALERS),profiles=[];
+    for(let i=0;i<rows.length;i+=8)profiles.push(...await Promise.all(rows.slice(i,i+8).map(row=>profileOf(row.id))));
+    return profiles.flatMap(({profile})=>[...(profile.studioMaterials??[]).filter(item=>item.role==='table'&&item.manifest).map(item=>item.manifest),
+      ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean)]);
+  }
   const materials=({saved,current})=>[...(saved.value.layerAssets??[]).filter(row=>['background','table'].includes(row.role)),...(current.profile.studioMaterials??[])];
   async function sourceMedia(dealerId,id) {
     const row=await repository.getMedia(id);
@@ -105,15 +117,7 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     async tableStandard(dealerId,{compositionId=null,tableId=null}={}){
       if(compositionId!==null&&!LANE_ID.test(compositionId)||tableId!==null&&(compositionId===null||!uuid.test(tableId)))fail('Ogiltig miljö eller bordsgrafik.');
       const {saved}=await context(dealerId),value=saved.value,bank=filmBankFor(dealerId,{project:value});
-      const manifests=[];
-      if(bank){
-        const dealers=value.dealers.filter(row=>filmBankFor(row.id,{project:value})===bank).slice(0,MAX_BANK_DEALERS);
-        for(const row of dealers){
-          const {profile}=await profileOf(row.id);
-          manifests.push(...(profile.studioMaterials??[]).filter(item=>item.role==='table'&&item.manifest).map(item=>item.manifest),
-            ...(profile.studioVersions??[]).map(version=>version.manifests?.table).filter(Boolean));
-        }
-      }
+      const manifests=bank?await tableManifests(value):[];
       // One standard table (bord A): the table in view chooses nothing, so the bank's standard is the same read.
       const standard=tableStandardFor({dealerId,project:value,manifests}),bankStandard=standard;
       const lane=compositionId?value.lanes.find(row=>row.id===compositionId):null;
@@ -124,6 +128,15 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         prefill:prefill&&prefill.reason===null&&prefill.changed?prefill.lane:null,prefillReason:prefill?.reason??null,
         reset:reset&&reset.reason===null?reset.lane:null,resetReason:reset?.reason??null,
         inUse:Boolean(lane&&usesTableStandard(lane.composition,standard))};
+    },
+    /**
+     * The Standardbord of a film bank (read only), for a /snabb chain whose dealer does not exist yet: the same manifests
+     * and the same read as tableStandard. null when the bank has no standard table.
+     */
+    async bankTableStandard(filmBank){
+      await ensureReady();
+      const saved=await project();
+      return tableStandardForBank({filmBank,project:saved.value,manifests:await tableManifests(saved.value)});
     },
     async materialImage(dealerId,materialId,request){
       const {current}=await context(dealerId),material=current.profile.studioMaterials?.find(row=>row.id===materialId);

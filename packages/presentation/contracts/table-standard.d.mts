@@ -11,6 +11,8 @@ export type TableStandardReason='lane-missing'|'invalid'|'dealer-not-allowed'|'n
 /** The bank's one standard table (bord A); tableId, the table in view, is accepted and does not choose another. */
 export function tableStandardFor(options:{dealerId:string;
 project:Pick<StudioProject,'dealers'|'layerAssets'>;manifests?:unknown[];tableId?:string|null}):TableStandard|null;
+/** The Standardbord of a film bank (a /snabb chain before its dealer exists); manifests from any dealer, placements per bank. */
+export function tableStandardForBank(options:{filmBank:string|null;project:Pick<StudioProject,'layerAssets'>;manifests?:unknown[]}):TableStandard|null;
 export function applyTableStandard(composition:CompositionSettings|null|undefined,standard:{tableId:string;placement:TablePlacementV3;contour?:TableContour},options?:{dealerSplit?:boolean}):CompositionSettings;
 export function usesTableStandard(composition:CompositionSettings|null|undefined,standard:TableStandard|null|undefined):boolean;
 export function laneHasOwnPlacement(lane:Pick<StudioLane,'composition'>|null|undefined):boolean;
