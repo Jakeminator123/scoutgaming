@@ -164,10 +164,48 @@ Beskrivningen säger vad klippet visar och när det passar, som körregelns
 beskrivning. Variant-ID förblir `<dealerId>.<eventId>.variant<n>`; namn och
 beskrivning är data, inga instruktioner, och skapar ingen kompatibilitet.
 
+### Roller i Admin
+
+Jakobs beslut 2026-11-07: rollernas vardagsinställningar görs i Admin ›
+System › **AI-agenter** (`/admin/system/agenter`), utan OpenClaws egen
+dashboard. Flikarna är **Roller** och **Modeller**; namnen är
+`croupier-operator` = Hjälpen i dashboarden, `croupier-chat` = Samtal om
+klippträdet, `croupier-director` = Klippval, `croupier-speech` = Dealerns tal
+([användarguiden](../../../apps/admin/docs/README.md#system)).
+
+- **Texter.** SOUL.md (Personlighet), IDENTITY.md (Namn och stil), USER.md (Vem
+  du är) och MEMORY.md (Minne) läses och skrivs med Gatewayns
+  `agents.files.get`/`agents.files.set`, högst 20 000 tecken per fil
+  (bootstrapbudgeten) och med filens sha256 som `expectedHash`. En saknad fil
+  kontrolleras igen före skrivningen och skapas sedan; Gatewayn har inget läge
+  som bara skapar, så samtidig skrivning i dashboarden just då är den kvarvarande
+  risken. AGENTS.md visas skrivskyddad (runtimepaketets block); BOOTSTRAP.md
+  visas inte. Filinnehåll loggas aldrig.
+- **Får göra.** Bara `croupier-operator`, med `config.patch` på läst revision:
+  Inget = `profile: minimal`, `deny: ['*']`; Läsa = `profile: coding`,
+  `allow: [read, memory_get, memory_search]`; Läsa och skriva = samma plus
+  `write`, `edit`, `apply_patch`. Båda sätter `fs.workspaceOnly: true` och
+  `elevated.enabled: false`; agentens allowlist filtrerar efter profilen, så
+  inget annat verktyg (exec, webb, sessioner, `gateway`) följer med. Andra värden
+  visas som ändrade i dashboarden. Director, chatt och tal är låsta:
+  `croupier-speech` måste behålla `deny: ['*']` och tomma färdigheter, annars
+  stoppar Gateway-starten (`applySpeechRole`).
+- **Färdigheter.** `agents.entries.<id>.skills` ersätts som hel lista
+  (`replacePaths`), högst 32 namn; Gatewayns schema avgör resten och ett avslag
+  sparar inget. Verktyg och färdigheter är konfiguration och kan, som ett
+  modellval, ge en planerad omstart av Gatewayn; texterna gör det inte.
+- **Ordning.** Admin ber om kontraktsversion 2 med huvudet
+  `x-studio-openclaw-admin-version: 2`
+  ([kontraktet](../../../packages/director/studio-admin-contract.mjs)); en äldre
+  Director svarar version 1, och Admin visar då modellerna och raden "Roller och
+  personlighet kräver att Director deployas om". Modellval skickas fortfarande
+  som version 1. Rollerna fungerar först när Jakob har deployat om
+  `croupier-lab-director`; Gateway-imagen ändras inte.
+
 ### Nästa steg i Admin
 
-Talet är pausat, och Director-tjänsten och Gateway-imagen ändras inte i den här
-etappen. Spelmotorns läsare är strikta, så varje nytt sparat fält följer
+Talet är pausat, och Gateway-imagen ändras inte i den här
+etappen (Director bara för rollerna ovan). Spelmotorns läsare är strikta, så varje nytt sparat fält följer
 ordningen tolerant läsare → deploy → skrivare
 ([runtimekapabilitet](../../media/PRESENTATION-RUNTIME.md#runtimekapabilitet)).
 

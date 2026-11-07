@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { openClawDashboardUrl } from '../lib/openclaw-dashboard.mjs';
 import { studioHistory } from '../lib/studio-history.mjs';
 import { labUrl } from '../lib/lab-url.mjs';
-import type { OpenClawAdminModel, OpenClawAdminSnapshot, OpenClawAdminReceipt } from '../lib/openclaw-admin.mjs';
+import type { OpenClawAdminModel, OpenClawAdminSnapshot, OpenClawAdminReceipt, OpenClawRoleChange } from '../lib/openclaw-admin.mjs';
 import { PageTemplate } from './page-template.mjs';
 import styles from './openclaw-workspace.module.css';
 
@@ -13,22 +13,34 @@ type Snapshot = OpenClawAdminSnapshot;
 type Agent = Snapshot['agents'][number];
 type Receipt = Pick<OpenClawAdminReceipt, 'agentId' | 'model' | 'restartScheduled' | 'verifiedAt'>;
 type Failure = Error & { status?: number };
+/** Utfallet av en rolländring: sparad och återläst, eller ett begripligt fel (konflikt behåller utkastet). */
+export type OpenClawRoleOutcome = { ok: true } | { ok: false; conflict: boolean };
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 function model(value: unknown): value is Model {
   return record(value) && text(value.primary) && Array.isArray(value.fallbacks) && value.fallbacks.every(text);
 }
+// Version 2 bär rollernas texter, verktygsval och färdigheter. Servern har redan kontrollerat dem strikt;
+// här kontrolleras bara formen som sidan läser.
+function role(agent: Record<string, unknown>) {
+  const tools = agent.tools, skills = agent.skills;
+  return Array.isArray(agent.files) && agent.files.length === 5 && agent.files.every(file => record(file) && text(file.name) && typeof file.missing === 'boolean'
+      && typeof file.tooLarge === 'boolean' && (file.hash === null || text(file.hash)) && (file.content === null || typeof file.content === 'string'))
+    && record(tools) && typeof tools.choice === 'string' && Array.isArray(tools.allow) && Array.isArray(tools.deny)
+    && (skills === null || skills === 'custom' || Array.isArray(skills) && skills.every(text));
+}
 function snapshot(value: unknown): value is Snapshot {
-  if (!record(value) || value.version !== 1 || !text(value.baseHash) || !record(value.gateway)
+  if (!record(value) || (value.version !== 1 && value.version !== 2) || !text(value.baseHash) || !record(value.gateway)
     || value.gateway.connected !== true || !text(value.gateway.version)
     || !(value.gateway.applied === null || typeof value.gateway.applied === 'boolean')
     || !Array.isArray(value.agents) || !Array.isArray(value.models)) return false;
-  return value.agents.every(agent => record(agent) && text(agent.id) && model(agent.model))
+  return value.agents.every(agent => record(agent) && text(agent.id) && model(agent.model) && (value.version === 1 || role(agent)))
     && new Set(value.agents.map(agent => agent.id)).size === value.agents.length
     && value.models.every(item => record(item) && text(item.id) && text(item.provider))
     && new Set(value.models.map(item => item.id)).size === value.models.length;
 }
+const sameList = (left: unknown, right: string[]) => Array.isArray(left) && left.length === right.length && left.every((value, index) => value === right[index]);
 function sameModel(left: Model, right: Model) {
   return left.primary === right.primary && left.fallbacks.length === right.fallbacks.length
     && left.fallbacks.every((value, index) => value === right.fallbacks[index]);
@@ -43,6 +55,7 @@ function failure(status?: number, code?: unknown): Failure {
   else if (code === 'openclaw_admin_pairing_required') message = 'Anslutningen till AI-agenterna behöver godkännas av en administratör.';
   else if (code === 'openclaw_admin_scope_required') message = 'Anslutningen till AI-agenterna saknar behörighet för modellinställningar.';
   else if (code === 'openclaw_admin_version_mismatch') message = 'Agenttjänstens version stöder inte dessa modellinställningar.';
+  else if (code === 'openclaw_admin_rejected') message = 'OpenClaw godtog inte ändringen, så inget sparades. Kontrollera namnen och försök igen.';
   else if (code === 'openclaw_admin_save_uncertain') message = 'Sparandet kunde inte bekräftas. Ditt utkast finns kvar. Hämta aktuella val innan du försöker igen.';
   else if (status === 422) message = 'Modellen är inte längre tillgänglig. Ditt utkast finns kvar. Hämta aktuella val.';
   else if (status === 400) message = 'Modellvalet kunde inte sparas. Hämta aktuella val och kontrollera modellen.';
@@ -75,7 +88,11 @@ export const OPENCLAW_RUNTIME_TEXT = {
 type RuntimeKey = keyof typeof OPENCLAW_RUNTIME_TEXT;
 /** Läget och åtgärderna som en egen vy får (`view`). Logiken, anropen och kontrollerna är komponentens egna. */
 export type OpenClawViewState = { data: (Snapshot & { openaiKeyConfigured?: unknown }) | null; drafts: Record<string, string>; busy: string | null; error: string; notice: string; needsRefresh: boolean;
-  runtime: RuntimeKey; dirty: boolean; dashboard: boolean; load(): void; save(agent: Agent): void; openDashboard(): void; setDraft(agentId: string, model: string): void; dropDraft(agentId: string): void };
+  runtime: RuntimeKey; dirty: boolean; dashboard: boolean; load(): void; save(agent: Agent): void; openDashboard(): void; setDraft(agentId: string, model: string): void; dropDraft(agentId: string): void;
+  /** Sparar en rolländring (text, verktygsval eller färdigheter) och läser in läget igen. Bara mot version 2. */
+  saveRole(change: OpenClawRoleChange): Promise<OpenClawRoleOutcome>;
+  /** Vyn säger om den har osparade rolltexter, så att samma varning gäller som för modellvalen. */
+  setRoleDirty(dirty: boolean): void };
 /** En agents val i en vy: det valda, om det är ändrat och om Spara får tryckas. Samma villkor som save(). */
 export function openClawChoice(state: Pick<OpenClawViewState, 'data' | 'drafts' | 'busy' | 'needsRefresh'>, agent: Agent) {
   const primary = state.drafts[agent.id] ?? agent.model.primary, changed = primary !== agent.model.primary;
@@ -96,6 +113,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false,view 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [roleDirty, setRoleDirty] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const alive = useRef(false);
   const receipt = useRef<Receipt | null>(null);
@@ -148,7 +166,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false,view 
 
   const runtime = runtimeKey(needsRefresh, data?.gateway.applied ?? null);
   const changedAgents = data?.agents.filter(agent => (drafts[agent.id] ?? agent.model.primary) !== agent.model.primary) ?? [];
-  const dirty = changedAgents.length > 0 || Object.keys(drafts).some(id => !data?.agents.some(agent => agent.id === id));
+  const dirty = roleDirty || changedAgents.length > 0 || Object.keys(drafts).some(id => !data?.agents.some(agent => agent.id === id));
   const unsaved=useRef(false);unsaved.current=dirty;
   useEffect(()=>{
     const owner=studioHistory(window),canLeave=()=>!unsaved.current&&!controller.current;
@@ -197,6 +215,55 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false,view 
     }
   }
 
+  // En rolländring i taget, med samma lås som modellvalen. Kvittot måste stämma med det som skickades och
+  // återläsningen visa det sparade, annars står ändringen som obekräftad och utkastet finns kvar.
+  async function saveRole(change: OpenClawRoleChange): Promise<OpenClawRoleOutcome> {
+    if (!data || data.version !== 2 || needsRefresh || controller.current) return { ok: false, conflict: false };
+    const active = new AbortController();
+    controller.current = active;
+    setBusy(`role:${change.agentId}:${change.kind === 'file' ? change.name : change.kind}`); setError(''); setNotice('');
+    let received = false;
+    try {
+      const result = await request('PATCH', active.signal, change);
+      if (!record(result) || result.saved !== true || result.version !== 2 || result.kind !== change.kind || result.agentId !== change.agentId
+        || (change.kind === 'file' ? result.name !== change.name || !text(result.hash) : change.kind === 'tools' ? result.choice !== change.choice
+          : !sameList(result.skills, change.skills))) throw failure(503, 'openclaw_admin_save_uncertain');
+      received = true;
+      const savedHash = result.hash, restart = result.restartScheduled === true;
+      if (!alive.current || active.signal.aborted) return { ok: false, conflict: false };
+      setNeedsRefresh(true);
+      const next = await request('GET', active.signal);
+      if (!snapshot(next)) throw failure();
+      if (!alive.current || active.signal.aborted) return { ok: false, conflict: false };
+      const agent = next.agents.find(item => item.id === change.agentId);
+      const confirmed = change.kind === 'file' ? agent?.files?.some(file => file.name === change.name && file.hash === savedHash)
+        : change.kind === 'tools' ? agent?.tools?.choice === change.choice
+          : sameList(agent?.skills, change.skills);
+      accept(next);
+      if (!confirmed) {
+        setNeedsRefresh(true);
+        setError('Ändringen kunde inte bekräftas hos AI-agenterna. Ditt utkast finns kvar. Läs in igen och kontrollera innan du försöker igen.');
+        return { ok: false, conflict: false };
+      }
+      setNotice(`Sparat och kontrollerat hos AI-agenterna.${restart ? ' Omstart av agenttjänsten är planerad.' : ''}`);
+      return { ok: true };
+    } catch (cause) {
+      const status = (cause as Failure).status;
+      if (alive.current && !active.signal.aborted) {
+        // Ett avvisat val (400, 422) lämnar läget som det var; allt annat kräver en ny läsning.
+        if (received || ![400, 422].includes(status ?? 0)) setNeedsRefresh(true);
+        setError(received ? 'AI-agenterna tog emot ändringen, men återläsningen misslyckades. Ditt utkast finns kvar. Läs in igen för att bekräfta resultatet.'
+          : (cause as Error).message);
+      }
+      return { ok: false, conflict: status === 409 };
+    } finally {
+      if (controller.current === active) {
+        controller.current = null;
+        if (alive.current) setBusy(null);
+      }
+    }
+  }
+
   async function openDashboard() {
     if (!url || controller.current) return;
     const active = new AbortController(); controller.current=active;
@@ -227,6 +294,7 @@ export function OpenClawWorkspace({ dashboardUrl,navigation,embedded=false,view 
     setNotice('');
   }
   if (view) return view({ data, drafts, busy, error, notice, needsRefresh, runtime, dirty, dashboard: Boolean(url), load: () => void load(), save: agent => void save(agent), openDashboard: () => void openDashboard(),
+    saveRole, setRoleDirty: next => setRoleDirty(previous => previous === next ? previous : next),
     setDraft: (agentId, next) => { setDrafts(previous => ({ ...previous, [agentId]: next })); setNotice(''); },
     dropDraft: agentId => { setDrafts(previous => { const next = { ...previous }; delete next[agentId]; return next; }); setNotice(''); } });
   const Shell = embedded ? 'section' : 'main';

@@ -23,7 +23,7 @@ function load(file, overrides = {}, globals = {}) {
 const { OpenClawWorkspace, OPENCLAW_RUNTIME_TEXT } = load('./openclaw-workspace.tsx');
 const render = props => renderToStaticMarkup(React.createElement(OpenClawWorkspace, props));
 
-function harness(fetchImpl, globals = {}) {
+function harness(fetchImpl, globals = {}, props = {}) {
   const hooks = []; const pending = []; const listeners = new Map(); const navigations=[]; let cursor = 0;
   const fakeReact = { ...React,
     useState(initial) { const index = cursor++; if (!(index in hooks)) hooks[index] = typeof initial === 'function' ? initial() : initial;
@@ -41,7 +41,7 @@ function harness(fetchImpl, globals = {}) {
   const component = load('./openclaw-workspace.tsx', { react: fakeReact }, { fetch: fetchImpl, window, ...globals }).OpenClawWorkspace;
   return {
     listeners, navigations,
-    render() { cursor = 0; return component({}); },
+    render() { cursor = 0; return component(props); },
     effects() { while (pending.length) pending.shift()(); },
     unmount() { for (const hook of hooks) hook?.cleanup?.(); },
   };
@@ -321,4 +321,58 @@ test('dashboard rejects missing, excessive and elapsed server lifetimes without 
   button(h,'open-dashboard').props.onClick();
   await flush();view(h);assert.equal(h.navigations.length,0);assert.match(html(h),/role="alert"/);h.unmount();
  }
+});
+
+const roleFiles = soul => ['SOUL.md', 'IDENTITY.md', 'USER.md', 'MEMORY.md', 'AGENTS.md'].map(name => name === 'SOUL.md'
+  ? { name, missing:false, hash:soul.repeat(64), size:4, tooLarge:false, content:'text' } : { name, missing:true, hash:null, size:0, tooLarge:false, content:'' });
+const rolesSnapshot = (soul = 'a') => ({ ...before(), version:2, agents:before().agents.map(agent => ({ ...agent, files:roleFiles(soul),
+  tools:{ choice:'none', profile:'minimal', allow:[], deny:['*'] }, skills:[] })) });
+const plain = value => JSON.parse(JSON.stringify(value));
+const soulChange = { version:2, kind:'file', agentId:'croupier-director', name:'SOUL.md', content:'Ny.', expectedHash:'a'.repeat(64) };
+async function viewed(fetchImpl) {
+  let latest; const h = harness(fetchImpl, {}, { view:state => { latest = state; return null; } });
+  view(h); await flush(); view(h);
+  return { h, state:() => { view(h); return latest; } };
+}
+
+test('a role change is sent once, then confirmed only by a fresh read that shows it', async () => {
+  const calls = []; let saved = false;
+  const v = await viewed(async (url, init) => { calls.push(init);
+    if (init.method === 'PATCH') { saved = true; return reply({ saved:true, version:2, kind:'file', agentId:'croupier-director', name:'SOUL.md', hash:'b'.repeat(64), size:3, verifiedAt:'2026-11-07T00:00:00.000Z' }); }
+    return reply(rolesSnapshot(saved ? 'b' : 'a')); });
+  assert.equal(v.state().data.version, 2);
+  const outcome = await v.state().saveRole(soulChange);
+  assert.deepEqual(plain(outcome), { ok:true });
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'PATCH', 'GET']);
+  assert.deepEqual(JSON.parse(calls[1].body), soulChange);
+  assert.equal(v.state().needsRefresh, false); assert.match(v.state().notice, /Sparat och kontrollerat/);
+  v.h.unmount();
+});
+
+test('a role change that the fresh read does not show, a conflict and an older Director never claim success', async () => {
+  const stale = await viewed(async (url, init) => init.method === 'PATCH'
+    ? reply({ saved:true, version:2, kind:'file', agentId:'croupier-director', name:'SOUL.md', hash:'b'.repeat(64), size:3, verifiedAt:'2026-11-07T00:00:00.000Z' })
+    : reply(rolesSnapshot('a')));
+  assert.deepEqual(plain(await stale.state().saveRole(soulChange)), { ok:false, conflict:false });
+  assert.equal(stale.state().needsRefresh, true); assert.match(stale.state().error, /kunde inte bekräftas/); stale.h.unmount();
+  const conflict = await viewed(async (url, init) => init.method === 'PATCH' ? reply({ error:'openclaw_admin_conflict' }, 409) : reply(rolesSnapshot()));
+  assert.deepEqual(plain(await conflict.state().saveRole(soulChange)), { ok:false, conflict:true });
+  assert.equal(conflict.state().needsRefresh, true); conflict.h.unmount();
+  const rejected = await viewed(async (url, init) => init.method === 'PATCH' ? reply({ error:'openclaw_admin_rejected' }, 422) : reply(rolesSnapshot()));
+  assert.deepEqual(plain(await rejected.state().saveRole({ version:2, kind:'skills', baseHash:'revision-a', agentId:'croupier-director', skills:['x'] })), { ok:false, conflict:false });
+  assert.match(rejected.state().error, /godtog inte/); assert.equal(rejected.state().needsRefresh, false, 'nothing was saved, so the read is still current'); rejected.h.unmount();
+  const calls = [];
+  const older = await viewed(async (url, init) => { calls.push(init.method); return reply(before()); });
+  assert.deepEqual(plain(await older.state().saveRole(soulChange)), { ok:false, conflict:false });
+  assert.deepEqual(calls, ['GET'], 'no role write against version 1'); older.h.unmount();
+});
+
+test('unsaved role texts block leaving like unsaved model choices', async () => {
+  const v = await viewed(async () => reply(rolesSnapshot()));
+  assert.equal(v.state().dirty, false);
+  v.state().setRoleDirty(true);
+  assert.equal(v.state().dirty, true);
+  const event = { type:'studio:before-navigate', defaultPrevented:false, preventDefault() { this.defaultPrevented = true; } };
+  v.h.listeners.get('studio:before-navigate')(event); assert.equal(event.defaultPrevented, true);
+  v.h.unmount();
 });

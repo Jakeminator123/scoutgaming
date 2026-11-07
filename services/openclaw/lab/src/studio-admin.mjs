@@ -1,21 +1,30 @@
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { OpenClawAdminError } from '../../../../packages/director/admin-error.mjs';
 import { withGatewayAdminRpc } from './gateway-rpc.mjs';
 import { validDashboardHandoff, validDashboardRequest } from '../../../../packages/director/dashboard-handoff-contract.mjs';
 import { boundedJson } from '../../../../packages/director/openclaw.mjs';
-import { CROUPIER_ADMIN_AGENTS, validAdminHash, validateOpenClawAdminPatch, normalizeOpenClawAdminModel as model, isOpenClawModelRef as modelRef } from '../../../../packages/director/studio-admin-contract.mjs';
+import { CROUPIER_ADMIN_AGENTS, OPENCLAW_FILE_MAX_CHARS, OPENCLAW_ROLE_FILES, validAdminHash, validateOpenClawAdminWrite, isOpenClawFileHash,
+  openClawPublicSkills, openClawPublicTools, openClawToolChoice, openClawToolPolicy,
+  normalizeOpenClawAdminModel as model, isOpenClawModelRef as modelRef } from '../../../../packages/director/studio-admin-contract.mjs';
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const fail = (code = 'openclaw_admin_invalid_request', statusCode = 400) => { throw new OpenClawAdminError(code, statusCode); };
+const unavailable = () => fail('openclaw_admin_unavailable', 503);
+const uncertain = () => fail('openclaw_admin_save_uncertain', 503);
+const sha256 = text => createHash('sha256').update(text, 'utf8').digest('hex');
+// A file's serialized size is bounded too, so twenty files keep the snapshot near 1 MiB at most.
+const FILE_JSON_MAX_BYTES = 64 * 1024;
 function snapshot(input, version) {
-  if (input?.valid !== true || !validAdminHash(input.hash) || !object(input.config?.agents?.entries)) fail('openclaw_admin_unavailable', 503);
+  if (input?.valid !== true || !validAdminHash(input.hash) || !object(input.config?.agents?.entries)) unavailable();
   const config = input.config, agents = [];
   for (const id of CROUPIER_ADMIN_AGENTS) {
     const entry = config.agents.entries[id]; if (!object(entry)) continue;
     const assigned = entry.model ?? config.agents.defaults?.model;
     try { agents.push({ id, model:model(typeof assigned === 'string' ? { primary:assigned, fallbacks:[] } : { primary:assigned?.primary, fallbacks:assigned?.fallbacks ?? [] }) }); }
-    catch { fail('openclaw_admin_unavailable', 503); }
+    catch { unavailable(); }
   }
-  if (!agents.length) fail('openclaw_admin_unavailable', 503);
+  if (!agents.length) unavailable();
   const models = new Map();
   for (const [provider, definition] of Object.entries(config.models?.providers || {})) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,100}$/.test(provider) || !Array.isArray(definition?.models)) continue;
@@ -29,13 +38,99 @@ function snapshot(input, version) {
     applied:typeof input.configRevisionHash === 'string' && typeof input.appliedConfigHash === 'string'
       ? input.configRevisionHash === input.appliedConfigHash : null }, agents, models:[...models.values()].sort((a, b) => a.id.localeCompare(b.id)) };
 }
+/** One bootstrap file from agents.files.get, without its workspace path. */
+function projectFile(value, agentId, name) {
+  const file = value?.file;
+  if (value?.agentId !== agentId || !object(file) || file.name !== name || typeof file.missing !== 'boolean') unavailable();
+  if (file.missing) return { name, missing:true, hash:null, size:0, tooLarge:false, content:'' };
+  if (typeof file.content !== 'string' || !isOpenClawFileHash(file.hash)) unavailable();
+  const tooLarge = file.content.length > OPENCLAW_FILE_MAX_CHARS || Buffer.byteLength(JSON.stringify(file.content)) > FILE_JSON_MAX_BYTES;
+  return { name, missing:false, hash:file.hash, size:Number.isSafeInteger(file.size) && file.size >= 0 ? file.size : Buffer.byteLength(file.content),
+    tooLarge, content:tooLarge ? null : file.content };
+}
+const readFile = async (connection, agentId, name) => projectFile(await connection.call('agents.files.get', { agentId, name }), agentId, name);
+/** Version 2: each role's five files, its tool choice and its skills. Never paths, env, providers or keys. */
+async function roleSnapshot(connection) {
+  const input = await connection.call('config.get'), base = snapshot(input, connection.version);
+  const agents = await Promise.all(base.agents.map(async agent => {
+    const entry = input.config.agents.entries[agent.id];
+    const files = await Promise.all(OPENCLAW_ROLE_FILES.map(name => readFile(connection, agent.id, name)));
+    return { ...agent, files, tools:openClawPublicTools(entry.tools), skills:openClawPublicSkills(entry.skills) };
+  }));
+  return { ...base, version:2, agents };
+}
+function roleEntry(input, agentId) {
+  const entry = input?.config?.agents?.entries?.[agentId];
+  if (!object(entry)) fail('openclaw_admin_invalid_request', 400);
+  return entry;
+}
 
-/** Finite model edits plus a separate native owner dashboard handoff.
- * Provider/auth/tool configuration and arbitrary RPC remain unavailable here. */
+/** Finite model, role-text, operator-tool and skill edits plus a separate native owner dashboard handoff.
+ * Provider/auth configuration, other tool settings and arbitrary RPC remain unavailable here. */
 export function createStudioOpenClawAdmin({ rpc = withGatewayAdminRpc, now = Date.now, fetchImpl = fetch } = {}) {
   let writing = false;
+  const verifiedAt = () => new Date(now()).toISOString();
+  async function saveModel(connection, patch) {
+    const before = snapshot(await connection.call('config.get'), connection.version);
+    if (before.baseHash !== patch.baseHash) fail('openclaw_admin_conflict', 409);
+    if (!before.agents.some(agent => agent.id === patch.agentId)) fail('openclaw_admin_invalid_request', 400);
+    const allowed = new Set(before.models.map(item => item.id));
+    if (![patch.model.primary, ...patch.model.fallbacks].every(id => allowed.has(id))) fail('openclaw_admin_model_unavailable', 422);
+    const acknowledged = await connection.call('config.patch', { baseHash:patch.baseHash,
+      raw:JSON.stringify({ agents:{ entries:{ [patch.agentId]:{ model:patch.model } } } }),
+      replacePaths:[`agents.entries.${patch.agentId}.model.fallbacks`], note:'Croupier Studio model selection',
+    });
+    const noop = acknowledged?.noop === true;
+    if (acknowledged?.ok !== true || !noop && !validAdminHash(acknowledged.hash)) uncertain();
+    // v2026.9.5 respondConfigPatchNoop returns config/changedPaths without
+    // hash or restart. Its successful CAS preserves the requested revision.
+    if (noop && (!Array.isArray(acknowledged.changedPaths) || acknowledged.changedPaths.length
+      || JSON.stringify(before.agents.find(agent => agent.id === patch.agentId).model) !== JSON.stringify(patch.model)
+      || acknowledged.hash !== undefined && acknowledged.hash !== before.baseHash)) uncertain();
+    const saved = acknowledged.config?.agents?.entries?.[patch.agentId]?.model;
+    let observed; try { observed = model(saved); } catch { uncertain(); }
+    if (JSON.stringify(observed) !== JSON.stringify(patch.model)) uncertain();
+    return { saved:true, baseHash:noop ? before.baseHash : acknowledged.hash, agentId:patch.agentId, model:patch.model,
+      restartScheduled:!noop && acknowledged.restart?.ok === true, verifiedAt:verifiedAt() };
+  }
+  // One file through the Gateway's own hash check. A file that was missing when read is checked again
+  // just before the write; the Gateway has no create-only mode, so that window is the remaining race.
+  async function saveFile(connection, patch) {
+    roleEntry(await connection.call('config.get'), patch.agentId);
+    const current = await readFile(connection, patch.agentId, patch.name);
+    if (patch.expectedHash === null ? !current.missing : current.missing || current.hash !== patch.expectedHash) fail('openclaw_admin_conflict', 409);
+    const hash = sha256(patch.content);
+    const acknowledged = await connection.call('agents.files.set', { agentId:patch.agentId, name:patch.name, content:patch.content,
+      ...(patch.expectedHash ? { expectedHash:patch.expectedHash } : {}) });
+    if (acknowledged?.ok !== true || acknowledged.agentId !== patch.agentId || acknowledged.file?.name !== patch.name || acknowledged.file.hash !== hash) uncertain();
+    let after; try { after = await readFile(connection, patch.agentId, patch.name); } catch { uncertain(); }
+    if (after.missing || after.hash !== hash) uncertain();
+    return { saved:true, version:2, kind:'file', agentId:patch.agentId, name:patch.name, hash, size:Buffer.byteLength(patch.content), verifiedAt:verifiedAt() };
+  }
+  // Tools and skills are agent config: one merge patch on the read revision, arrays replaced explicitly.
+  async function saveRoleConfig(connection, patch) {
+    const input = await connection.call('config.get'), before = snapshot(input, connection.version);
+    if (before.baseHash !== patch.baseHash) fail('openclaw_admin_conflict', 409);
+    const entry = roleEntry(input, patch.agentId), prefix = `agents.entries.${patch.agentId}`;
+    const tools = patch.kind === 'tools';
+    const change = tools ? { tools:openClawToolPolicy(patch.choice) } : { skills:patch.skills };
+    const matches = saved => tools ? openClawToolChoice(saved?.tools) === patch.choice : isDeepStrictEqual(saved?.skills, patch.skills);
+    const acknowledged = await connection.call('config.patch', { baseHash:patch.baseHash, raw:JSON.stringify({ agents:{ entries:{ [patch.agentId]:change } } }),
+      replacePaths:tools ? ['allow', 'alsoAllow', 'deny'].map(key => `${prefix}.tools.${key}`) : [`${prefix}.skills`],
+      note:tools ? 'Croupier Admin role tools' : 'Croupier Admin role skills' });
+    const noop = acknowledged?.noop === true;
+    if (acknowledged?.ok !== true || !noop && !validAdminHash(acknowledged.hash)) uncertain();
+    if (noop && (!Array.isArray(acknowledged.changedPaths) || acknowledged.changedPaths.length || !matches(entry)
+      || acknowledged.hash !== undefined && acknowledged.hash !== before.baseHash)) uncertain();
+    if (!matches(acknowledged.config?.agents?.entries?.[patch.agentId])) uncertain();
+    return { saved:true, version:2, kind:patch.kind, agentId:patch.agentId, baseHash:noop ? before.baseHash : acknowledged.hash,
+      ...(tools ? { choice:patch.choice } : { skills:[...patch.skills] }), restartScheduled:!noop && acknowledged.restart?.ok === true, verifiedAt:verifiedAt() };
+  }
   return Object.freeze({
-    get(settings) { return rpc(settings, async connection => snapshot(await connection.call('config.get'), connection.version)); },
+    /** Version 1 unless the caller asks for 2; an older Admin keeps reading models only. */
+    get(settings, { version = 1 } = {}) {
+      return rpc(settings, async connection => version === 2 ? roleSnapshot(connection) : snapshot(await connection.call('config.get'), connection.version));
+    },
     async dashboard(input, settings) {
       if (!validDashboardRequest(input)) fail();
       try {
@@ -53,33 +148,12 @@ export function createStudioOpenClawAdmin({ rpc = withGatewayAdminRpc, now = Dat
       } catch { fail('openclaw_dashboard_unavailable',503); }
     },
     async patch(input, settings) {
-      const patch = validateOpenClawAdminPatch(input);
+      const patch = validateOpenClawAdminWrite(input);
       if (writing) fail('openclaw_admin_conflict', 409);
       writing = true;
       try {
-        return await rpc(settings, async connection => {
-          const before = snapshot(await connection.call('config.get'), connection.version);
-          if (before.baseHash !== patch.baseHash) fail('openclaw_admin_conflict', 409);
-          if (!before.agents.some(agent => agent.id === patch.agentId)) fail('openclaw_admin_invalid_request', 400);
-          const allowed = new Set(before.models.map(item => item.id));
-          if (![patch.model.primary, ...patch.model.fallbacks].every(id => allowed.has(id))) fail('openclaw_admin_model_unavailable', 422);
-          const acknowledged = await connection.call('config.patch', { baseHash:patch.baseHash,
-            raw:JSON.stringify({ agents:{ entries:{ [patch.agentId]:{ model:patch.model } } } }),
-            replacePaths:[`agents.entries.${patch.agentId}.model.fallbacks`], note:'Croupier Studio model selection',
-          });
-          const noop = acknowledged?.noop === true;
-          if (acknowledged?.ok !== true || !noop && !validAdminHash(acknowledged.hash)) fail('openclaw_admin_save_uncertain', 503);
-          // v2026.9.5 respondConfigPatchNoop returns config/changedPaths without
-          // hash or restart. Its successful CAS preserves the requested revision.
-          if (noop && (!Array.isArray(acknowledged.changedPaths) || acknowledged.changedPaths.length
-            || JSON.stringify(before.agents.find(agent => agent.id === patch.agentId).model) !== JSON.stringify(patch.model)
-            || acknowledged.hash !== undefined && acknowledged.hash !== before.baseHash)) fail('openclaw_admin_save_uncertain', 503);
-          const saved = acknowledged.config?.agents?.entries?.[patch.agentId]?.model;
-          let observed; try { observed = model(saved); } catch { fail('openclaw_admin_save_uncertain', 503); }
-          if (JSON.stringify(observed) !== JSON.stringify(patch.model)) fail('openclaw_admin_save_uncertain', 503);
-          return { saved:true, baseHash:noop ? before.baseHash : acknowledged.hash, agentId:patch.agentId, model:patch.model,
-            restartScheduled:!noop && acknowledged.restart?.ok === true, verifiedAt:new Date(now()).toISOString() };
-        });
+        return await rpc(settings, connection => patch.version === 1 ? saveModel(connection, patch)
+          : patch.kind === 'file' ? saveFile(connection, patch) : saveRoleConfig(connection, patch));
       } finally { writing = false; }
     },
   });

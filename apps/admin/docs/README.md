@@ -977,8 +977,22 @@ Konton (`/admin/accounts`) har två flikar. Gamla adresser
 
 - **Drift**: spelmotor, kortlek och spelintegritet. Talets drift finns under
   Dealers › Röst och persona.
-- **AI-agenter**: om OpenAI-nyckeln finns i driftmiljön (den visas aldrig) och
-  ett modellval per agent; **Ångra alla** återställer osparade val.
+- **AI-agenter**: OpenClaws fyra roller (**Hjälpen i dashboarden**, **Samtal om
+  klippträdet**, **Klippval**, **Dealerns tal**) i två flikar, och om
+  OpenAI-nyckeln finns i driftmiljön (den visas aldrig).
+  - **Roller**: välj roll. **Personlighet**, **Namn och stil**, **Vem du är**
+    (vem som skriver till rollen och vad du vill) och **Minne** är texter på
+    högst 20 000 tecken som sparas var för sig; en tom text skapas när du
+    sparar. Har någon ändrat texten sedan du läste den sparas inget och ditt
+    utkast finns kvar: **Läs in igen** och jämför. **Instruktioner från
+    driften** visas men skrivs vid varje start och ändras i repot. **Får göra**
+    gäller bara Hjälpen i dashboarden: **Inget** (förval), **Läsa** (filer och
+    minne i rollens egen mapp) eller **Läsa och skriva**. De andra rollerna är
+    produktroller och kan inte ändras här. **Färdigheter** är namn på OpenClaws
+    tillägg; lägg till, ta bort och spara listan (inte för Dealerns tal).
+    Visar sidan att Director behöver deployas om finns bara Modeller tills dess.
+  - **Modeller**: ett modellval per roll.
+  - **Öppna OpenClaws egen dashboard** för agentchatt, sessioner och allt annat.
 - **Integration**: API-nycklar och testsession. **Ny partnernyckel** kräver
   att du väljer bolaget som nyckeln gäller.
 - **Beroenden**: bolag, dealers, bordsgrafik, bakgrunder och miljöer med
