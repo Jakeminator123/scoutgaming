@@ -506,8 +506,11 @@ test('Admin reviews and publishes only the selected room material with the saved
 test('Admin never offers material publication for mixed drafts, another room or a room without settings',()=>{
   const initial=initialState();initial.rooms[0].materialPublishable=true;
   const onlyMaterial={...initial.branding,roomOverrides:{'north-main':{background:'bg-two'}}};
+  // The room's own dealer is one of its material choices (it publishes alone); the company's dealer and another room's are not.
+  const ownDealer={...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:{...onlyMaterial,roomOverrides:{'north-main':{background:'bg-two',dealer:'vera'}}}}};
+  assert.equal(textOf(byAction(stateful(ownDealer,()=>assert.fail('render only'),{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room'}).render(),'review')),'Publicera materialval');
   for(const branding of [{...onlyMaterial,dealer:'vera'},
-    {...onlyMaterial,roomOverrides:{'north-main':{background:'bg-two',dealer:'vera'}}},
+    {...onlyMaterial,roomOverrides:{...onlyMaterial.roomOverrides,'north-vip':{dealer:'vera'}}},
     {...onlyMaterial,roomOverrides:{...onlyMaterial.roomOverrides,'north-vip':{}}},
     {...onlyMaterial,roomOverrides:{...onlyMaterial.roomOverrides,'north-vip':{table:'table-two'}}}]){
     const view={...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding}};
