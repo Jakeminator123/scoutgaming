@@ -758,12 +758,13 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     if (Date.now() >= failureUntil) status.textContent = '';
     const token = serial;
     let progressClip = 0;
-    const progress = () => {
+    // role: which film of the step this is ('before' and 'after' shoe clips, the exact 'take', or the untimed 'standard').
+    const progress = role => {
       if (typeof onProgress !== 'function') return undefined;
       const clip = ++progressClip;
       return value => {
         if (clip === progressClip && token === serial && requestVersion === version() && !signal?.aborted)
-          onProgress({clip,...value});
+          onProgress({clip,role,...value});
       };
     };
     let result, passed = false;
@@ -813,14 +814,14 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if (!result.video) throw new Error('Exakt film saknas');
       let attempt = 0;
       const owns = current => current === attempt && token === serial && requestVersion === version() && !signal?.aborted;
-      const play = async (video, timing = {}) => {
+      const play = async (video, timing = {}, role = 'take') => {
         const speech = video.recordedSpeech ?? video.classification?.recordedSpeech;
         if (speech !== undefined && (kind !== 'speech' || !recordedSpeechForVideo(video, {
           dealerId, lineId: event.line, language: speech?.language, takeId: speech?.takeId, requireApproved: !preview,
         }))) throw new Error('Talfilmens granskning eller identitet stämmer inte');
         const current = ++attempt;
         try {
-          await film(video, { kind, signal, selected: true, onProgress:progress(), timing, onPrepared:()=>{if(owns(current))onSelected?.(video,result.decision.sourceEvent);}, details: { line: event.line, to: event.to, box: event.box, shoeDraw: event.shoeDraw, familyId: result.decision.media?.familyId, requestId: result.decision.requestId, projectRevision: result.projectRevision, configurationSource },
+          await film(video, { kind, signal, selected: true, onProgress:progress(role), timing, onPrepared:()=>{if(owns(current))onSelected?.(video,result.decision.sourceEvent);}, details: { line: event.line, to: event.to, box: event.box, shoeDraw: event.shoeDraw, familyId: result.decision.media?.familyId, requestId: result.decision.requestId, projectRevision: result.projectRevision, configurationSource },
             onFrame: () => { if (owns(current)) { idle?.interruptPose?.(); onPresented?.(); } },
             onMediaFrame: onFrame ? time => { if (owns(current)) onFrame(time); } : undefined,
             // A late take never starts; the next step's file is prepared all the same.
@@ -830,7 +831,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const transition = async (video, direction) => {
         if (!video) return;
         if (token !== serial || requestVersion !== version() || signal?.aborted) throw new DOMException('Presentation cancelled', 'AbortError');
-        await film(video, { kind: 'transition', signal, selected: true, onProgress:progress(), onFrame:()=>idle?.interruptPose?.(), details: { direction, shoeDraw: event.shoeDraw,
+        await film(video, { kind: 'transition', signal, selected: true, onProgress:progress(direction === 'to-shoe' ? 'before' : 'after'), onFrame:()=>idle?.interruptPose?.(), details: { direction, shoeDraw: event.shoeDraw,
           requestId: result.decision.requestId, projectRevision: result.projectRevision, configurationSource } });
         if (token !== serial || requestVersion !== version() || signal?.aborted) throw new DOMException('Presentation cancelled', 'AbortError');
       };
@@ -842,7 +843,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       try { await play(result.video, timing); }
       catch (error) { if (['local_film_stalled', 'local_film_sound_blocked', 'local_film_download_stalled'].includes(error.code) || unavailableMedia(error) || signal?.aborted || token !== serial || !result.standard || result.standard.id === result.video.id || result.video.recordedSpeech || result.video.classification?.recordedSpeech) throw error;
         receipt({ event: kind, state: 'fallback', sourceEvent: event, reason: error.message, renderer: 'performance-local', requestId: result.decision.requestId, mediaId: result.standard.id, projectRevision: result.projectRevision, configurationSource });
-        await play(result.standard); }
+        await play(result.standard, {}, 'standard'); }
       await transition(result.transitions?.after, 'from-shoe');
       const current = token === serial && requestVersion === version() && !signal?.aborted;
       if (current) { idle?.resetPose?.(); retainRule(result, requestVersion); }
