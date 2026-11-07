@@ -297,7 +297,7 @@ button:focus-visible,.f:focus-visible{outline:2px solid #fff3cf;outline-offset:2
 .belopp b{font:800 17px/1.05 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 .belopp small{font:700 11px/1.1 "Segoe UI",sans-serif;color:#5a3c12;letter-spacing:.02em}
 @keyframes beloppIn{0%{opacity:0;transform:translateY(6px) scale(.9)}100%{opacity:1;transform:none}}
-.vstapel.bort,.belopp.bort{animation:utTona .35s ease-in both}
+.vstapel.bort,.belopp.bort,.marker.bort{animation:utTona .35s ease-in both}
 @keyframes utTona{to{opacity:0}}
 .vstapel .sm b{position:absolute;inset:0;display:grid;place-items:center;font:800 calc(var(--d)*.34) "Segoe UI",sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);transform:scaleY(1.45)}
 .vstapel .sm.ljus b{color:#2b241b;text-shadow:none}

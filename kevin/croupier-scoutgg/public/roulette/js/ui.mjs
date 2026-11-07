@@ -281,6 +281,17 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     const vk = rot.querySelector(".vinstkort"); if (vk) { vk.classList.add("bort"); setTimeout(() => vk.remove(), 400); }
 
   }
+  // Emil 6 nov: bordet städas av sig självt när vinsterna visats några sekunder (STADA_MS efter avräkningen, längre när
+  // flera staplar betalas ut), så att man kan lägga nya insatser; UPPREPA finns kvar (S.senaste). Har spelaren redan lagt
+  // en ny insats eller börjat nästa runda är det redan sopat.
+  const STADA_MS = 5000;
+  function stada() {
+    if (S.fas !== "klar") return;
+    nyttBord();
+    lager.querySelectorAll(".marker").forEach((m) => m.classList.add("bort"));   // förra rundans marker tonar bort
+    setTimeout(() => { if (S.fas === "satsa" && !S.insatser.size) ritaMarker(); }, 380);
+    knappar();
+  }
   function lagg(id, belopp) {
     nyttBord();
     if (S.fas !== "satsa") return;
@@ -588,6 +599,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       utbetala(n, vinnare, t0);
       S.saldo = till;
       if (vinst > 0) nar((t) => { const u = Math.min(1, (t - t0) / 1200), e = 1 - (1 - u) ** 3; visaSaldo(fran + (till - fran) * e, u < 1); return u >= 1; });
+      if (delad) { const ms = STADA_MS + 420 * Math.max(0, vinnare.length - 1); nar((t) => { if (t - t0 < ms) return false; stada(); return true; }); }
       knappar();
       return { vinst, insats };
     },
