@@ -26,6 +26,8 @@ run_node_tests() {
   case "$selected" in studio-a|studio-b) seconds=360 ;; esac
   # Each Studio half has its own limit; the undivided discovery reached 600s in CI with four workers.
   case "$selected/$name" in studio-a/studio-tests-a|studio-b/studio-tests-b) seconds=600 ;; esac
+  # The fast chain's ffmpeg tests (anchor snapping, full-figure entry/exit) render real clips: 145 s in CI alone.
+  case "$selected/$name" in access/studio-worker) seconds=420 ;; esac
   # The pinned-image Docker build and real process regression (900s test).
   if [ "$selected" = container ]; then seconds=960; fi
   run_check "$selected" "$name" "$seconds" node --test --test-concurrency=4 --test-reporter=spec "$@"
