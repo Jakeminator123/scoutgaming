@@ -11,4 +11,3 @@ export function serveLocalMedia(request: Request, relative: string, options?: { 
 export function serveMedia(request: Request, relative: string, options?: { root?: string; storage?: SkapaStorage; head?: boolean }): Promise<Response>;
 export function readMediaIndex(options?: { root?: string; storage?: SkapaStorage }): Promise<MediaIndex | null>;
 export function writeMediaIndexEntries(entries: Record<string, MediaIndexEntry> | ((files: Record<string, MediaIndexEntry>) => Record<string, MediaIndexEntry>), options?: { root?: string; storage?: SkapaStorage; now?: () => Date }): Promise<{ index: MediaIndex; etag: string } | null>;
-export function readLocalMediaIndexFile(options?: { root?: string }): Promise<MediaIndex | null>;

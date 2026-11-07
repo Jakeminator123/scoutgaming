@@ -14,7 +14,7 @@ documentation starts in [START-HERE.md](START-HERE.md); current state is in
 | Address | For | Served by |
 | --- | --- | --- |
 | `/admin` | Staff: dealers, clips, templates, companies, rooms, operations | `apps/studio` on Vercel (`/studio` is its technical basePath) |
-| `/skapa` | Staff: the video studio (dealer clips, backgrounds, tables and chairs, export) | `apps/video-studio` on Vercel (service `skapa`) |
+| `/skapa` | Staff: Ny dealer (a dealer from a photo or a description); the manual video studio is removed | `apps/video-studio` on Vercel (service `skapa`) |
 | `/partner` | A company's own staff and rooms | `apps/studio` |
 | `/lobby`, `/game?game=…`, `/play/{game}` | Players | `apps/studio` (lobby) and `apps/web` (game shell) |
 | Game engine, `/api/table` | Rules, cards, wallet | `services/game` on Render `croupier-v3` |
@@ -31,7 +31,7 @@ what Render (and the GPU hosts) run, `packages/` is code both sides import.
 | --- | --- | --- |
 | [`apps/studio/`](apps/studio/README.md) | Admin, partner portal, lobby and their APIs (Next.js, basePath `/studio`) | Vercel service `studio` in `vercel.json` |
 | [`apps/web/`](apps/web/README.md) | Landing page, game shell `/game` and the ingress middleware to the engine | Vercel service `web` |
-| [`apps/video-studio/`](apps/video-studio/README.md) | The video studio on `/skapa`: create dealer clips, backgrounds, tables and chairs per Material V3, Runway recipes, export | Vercel service `skapa` in `vercel.json` |
+| [`apps/video-studio/`](apps/video-studio/README.md) | `/skapa`: the Ny dealer page and the library (Runway recipes, V3 manifests, geometry, storage) the snabblage steps in `services/studio-worker` load; the manual video studio is removed | Vercel service `skapa` in `vercel.json` |
 | `apps/speech/` | Speech/WebSocket ingress (one Node entrypoint) | Vercel service `speech` |
 | [`services/game/`](services/game/README.md) | Authoritative game engine; `public/` is the game client source the web build copies | Render `croupier-v3`, built by `ops/cloud/Dockerfile.game` |
 | [`services/openclaw/`](services/openclaw/README.md) | Director service and OpenClaw Gateway image (speech chain, paused) | Render `croupier-lab-director`, `croupier-lab-openclaw` |

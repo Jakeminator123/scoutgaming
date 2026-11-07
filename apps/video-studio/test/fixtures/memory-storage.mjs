@@ -55,10 +55,7 @@ export function memoryStorage() {
       if (row.bytes.length !== size || sha(row.bytes) !== sha256) throw error('Mediefilens hash stämmer inte med indexet.', 409, 'media_hash_mismatch');
       return Buffer.from(row.bytes);
     },
-    async headMedia(key) { const row = objects.get(key); return row?.bytes ? { size: row.bytes.length, contentType: row.contentType } : null; },
     async serveMedia() { return new Response('Finns inte', { status: 404 }); },
-    async uploadGrant() { throw error('Inte i provet', 503, 'storage_test'); },
-    async inspectMedia() { throw error('Inte i provet', 503, 'storage_test'); },
     invalidateIndex() {},
   };
   return storage;

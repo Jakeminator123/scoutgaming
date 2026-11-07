@@ -1,7 +1,7 @@
-// Lokala lagret (utan VERCEL): samma filer som studion alltid har använt. Koordinatfilerna är repots
-// coordinates/<typ>/<id>.json (lagret och standardvärdena är samma mapp), medieindexet är
+// Lokala lagret (utan VERCEL). Koordinatfilerna är appens coordinates/<typ>/<id>.json, som inte ligger i
+// Git (snabblägets steg 7 lägger dem där; lagret och standardvärdena är samma mapp), medieindexet är
 // workspace/media/index.json och media läses med sin logiska sökväg under workspace/media/.
-// Oföränderliga uppladdningar och klienttokens finns bara i Blob; lokalt importeras media med
+// Oföränderliga media och hela filer (readMedia) finns bara i Blob; lokalt importeras media med
 // npm run media:import. Server only.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -13,7 +13,7 @@ import { COORDINATES_PREFIX, parseKey } from './keys.mjs';
 const MAX_JSON = 8 * 1024 * 1024;
 const error = (message, statusCode, code) => Object.assign(new Error(message), { statusCode, code });
 const conflict = () => error('Filen har ändrats sedan du läste den. Ladda om sidan och gör ändringen igen.', 409, 'storage_conflict');
-const webOnly = () => error('Uppladdning till lagret finns bara på webben. Lokalt läggs media i workspace/media med npm run media:import.', 503, 'storage_local_upload');
+const webOnly = () => error('Lagrets mediefiler (Blob) finns bara på webben. Lokalt läggs media i workspace/media med npm run media:import.', 503, 'storage_local_upload');
 
 /** Etag för en JSON-text: dess sha256. Samma värde för repots standardfiler och det lokala lagret. */
 export const textEtag = text => `"sha256-${createHash('sha256').update(text).digest('hex')}"`;
@@ -77,9 +77,6 @@ export function createLocalStorage({ root }) {
     root, readJson, writeJson, list,
     serveMedia: (request, path, { head = false } = {}) => serveLocalMedia(request, path, { root, head }),
     async putImmutable() { throw webOnly(); },
-    async headMedia() { throw webOnly(); },
-    async uploadGrant() { throw webOnly(); },
-    async inspectMedia() { throw webOnly(); },
     async readMedia() { throw webOnly(); },
     invalidateIndex() {},
   });

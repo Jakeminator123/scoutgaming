@@ -1,5 +1,5 @@
 'use client';
-// Bakgrundsloopen (README §5): bakgrundsfilens `loop` ritas direkt över stillbilden i bakgrundsramen,
+// Bakgrundsloopen (README §7): bakgrundsfilens `loop` ritas direkt över stillbilden i bakgrundsramen,
 // med cover som bilden, under effekter, klickytor och ankare. Stillbilden syns tills första rutan finns.
 // Fast tid (export och spelhuvud): rutan loopFrameAt(loop, timeMs) seekas och ritas i en 2D-duk innan
 // lagret räknas som klart i barriären, samma mönster som DealerLayer. Live: <video loop>, alltid utan

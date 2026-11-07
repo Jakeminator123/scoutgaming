@@ -12,7 +12,7 @@ Appen heter **Admin** och ingenting annat ([ADMIN-NY](plans/ADMIN-NY.md#besluten
 | 2, Partnerportalen | `/partner/<bolag>` | Bolagets team: spelbord, spel och gränser, publicering | `apps/studio/app/partner`, `apps/studio/components/partner` |
 | 3, Lobbyn | `/lobby`, spelet `/game?game=…` | Spelaren | `apps/studio/client/lobby`, `apps/web` |
 
-Bredvid nivåerna finns **videostudion** på `/skapa` (`apps/video-studio`, se avsnitt 9), som bara släpper in Admin-rollen `admin` med samma inloggning som Admin. Den korta adressen `/snabb` leder till `/skapa/snabb`, där en ny dealer skapas ur ett foto eller en beskrivning. `apps/studio` och basePath `/studio` är kodens och driftens namn på Admin, Partnerportalen och lobbyn, ingen egen produkt.
+Bredvid nivåerna finns `/skapa` (`apps/video-studio`, se avsnitt 9) med sidan **Ny dealer**, som bara släpper in Admin-rollen `admin` med samma inloggning som Admin. Den korta adressen `/snabb` leder till `/skapa/snabb`, där en ny dealer skapas ur ett foto eller en beskrivning. Den manuella videostudion som låg där är borttagen. `apps/studio` och basePath `/studio` är kodens och driftens namn på Admin, Partnerportalen och lobbyn, ingen egen produkt.
 
 Produkten har sju begrepp för användaren: **Bolag**, **Spelbord**, **Scen**, **Dealer**, **Material**, **Publicera** samt **Konto, team och spelare**. Allt annat är delar av dem eller interna begrepp.
 
@@ -53,7 +53,7 @@ I UI heter det första alltid *spelbord* och det andra *bordsgrafik*; bilden få
 | Ord i UI | Ord i kod/databas | Betydelse | Hör ihop med | Gamla ord som inte längre används |
 | --- | --- | --- | --- | --- |
 | Scen (Admins lånade verktyg: Miljö) | `lane`: `project.lanes[]` ([studio-model.mjs](../packages/presentation/contracts/studio-model.mjs)) med `layers`, `composition` och `illustration`; spelbordens `presentationLaneId` pekar dit och publiceringen fryser den | En dealer med en bakgrund och ett bord, med bordets plats. Listan Scener i Admin och Partnerportalens scener är dessa rader. I Admin skapas en scen med *Ny scen*, *Nytt spelbord* eller *Sätt vid bord* och ändras på scenens sida | Dealer, Material, Spelbord | miljö (för scenen), environment (för scenen), lane, composition, komposition (i UI), lounge (som typnamn), sammansättning, uppmätt uppsättning, scenmall, mall (för scenen) |
-| Följer standarden, Avviker | `standardFourGaps` ([scene-list.mjs](../apps/studio/components/admin/scene-list.mjs)): bordet är bankens Standardbord i 2048 × 928, bakgrunden är 1920 × 1080 och `usesTableStandard` godtar bordets plats; för material storleken ([appearance-options.mjs](../packages/presentation/contracts/appearance-options.mjs)) | Märket på en scen eller ett material i Admin. *Följer standarden* (grön) är djupt brett bord på sin uppmätta plats och bakgrund i 1920 × 1080; *Avviker:* (orange) säger vad som avviker. Bara det som följer standarden kan spelaren välja under Utseende | Scen, Standardbord | Standard 4 |
+| Följer standarden, Avviker | `standardFourGaps` ([scene-list.mjs](../apps/studio/components/admin/scene-list.mjs)): bordet är bankens Standardbord i 2048 × 928, bakgrunden är minst 1920 × 1080 åt båda håll (`backgroundFitsBand` i [scene-standard.mjs](../packages/presentation/contracts/scene-standard.mjs): 16:9, 4:3-ramen eller ett panorama) och `usesTableStandard` godtar bordets plats; för material och spelarens val samma regel ([appearance-options.mjs](../packages/presentation/contracts/appearance-options.mjs)) | Märket på en scen eller ett material i Admin. *Följer standarden* (grön) är djupt brett bord på sin uppmätta plats och bakgrund i minst 1920 × 1080; *Avviker:* (orange) säger vad som avviker, för en för liten bakgrund *Avviker: för liten (minst 1920 × 1080)*. Bara det som följer standarden kan spelaren välja under Utseende | Scen, Standardbord | Standard 4 |
 | Finjustera bordets plats | placeringsverktyget (`components/admin/scene-place-tool.tsx`), som lånar gamla Admins lagerredigerare | Bordsgrafikens läge och skala i scenen på dator och mobil. **Spara** sparar scenen; spelborden får ändringen när de publiceras | Scen, Bordsgrafik | |
 | Detaljer | `lane.composition.details[]` ([scene-details.mjs](../packages/presentation/contracts/scene-details.mjs)), materialrollen `detail` | Små föremål i scenen som står på dealerns plan, mellan bordet och dealerns händer, till exempel skon. En detalj kräver att filmbanken har en plats för den; standarden har bara skon, och en markerbricka (`bricka`) som en scen redan har får stå kvar | Scen, Material, Filmbank | |
 | Sätt vid bord | `createDealerTable` ([dealer-table-flow.mjs](../apps/studio/components/admin/dealer-table-flow.mjs)), `runQuickCreate` med `ownScene` | Vägen på dealerns sida i Admin: bolag och bakgrund ger en scen med Standardbordet, ett spelbord hos bolaget och publiceringen i ett steg | Dealer, Scen, Spelbord, Publicera | |
@@ -94,7 +94,7 @@ Bordsgeometri och kortspår ligger i dealerns filmprofil (`filmedProfile`), inte
 | Dealerns ram | basloopens `sourceFit` (`dealerFitFrame`) | Den gemensamma ram alla passningar uttrycks i: där givklippen landades och korten ligger. Basloopens egen passning är ramen | Passning, Landningar | referensplan |
 | Lobbymedia (lobbybild, lobbyloop) | `dealers[].lobby` (`still`, `loop`, `source`), materialrollen `portrait`, `portraits` i den publika katalogen, `POST /api/studio-lobby-media` | Dealerns stillbild och korta tysta loop på lobbyns dealerkort, härledda automatiskt ur grundloopen av spelmotorn och lagrade som material. Visas bara för exakt den dealern; saknas de visas namnet | Vila, Material, Lobby | porträtt, Lobbybild per dealer |
 
-*Dealer Studio* var gamla Admins verktyg för miljöversioner och V3-material. Det är borttaget och inget eget begrepp; kodnamnen (`dealer-studio-*`, `/api/forge/<dealer>/studio`) står kvar för arkivet och materialet, och videostudions sidor Katalog och Export har ännu titeln *Dealer Studio*.
+*Dealer Studio* var gamla Admins verktyg för miljöversioner och V3-material. Det är borttaget och inget eget begrepp; kodnamnen (`dealer-studio-*`, `/api/forge/<dealer>/studio`) står kvar för arkivet och materialet.
 
 ## 5. Material
 
@@ -138,7 +138,7 @@ Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering,
 
 1. Det publicerade (`operator_packages`, `package_revision`): i UI *Publicering N*, i text *publiceringen* eller *det publicerade*.
 2. Ett kodpaket under `packages/` (till exempel `packages/presentation`) eller ett npm-paket.
-3. I videostudion: *Miljöpaket* på sidan Katalog är en scen ur `apps/video-studio/coordinates/scenes`, och snabbläget gör ett dealer-rum-paket.
+3. I snabbläget: steget *Paket* gör ett dealer-rum-paket (`services/studio-worker`).
 4. Ett jobbs `PAKET.md`, den läsbara sammanfattningen i jobbets mapp.
 
 ## 7. Konto, team och spelare
@@ -161,17 +161,13 @@ Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering,
 
 Jobben körs av Studio-workern (`services/studio-worker`, se Drift- och infrastrukturnamn). Workern hämtar jobben ur kön i Neon och skriver journal och filer i Blob; Studio-API:t köar och läser dem ([workerns guide](../services/studio-worker/README.md)).
 
-## 9. Videostudion /skapa
+## 9. /skapa
 
-Videostudion (`apps/video-studio`, [guiden](../apps/video-studio/README.md)) skapar dealerklipp, bakgrunder, bord och stolar enligt Material V3 och sätter ihop dem till video. Den kräver Admin-rollen `admin` och samma inloggning som Admin, sparar bara under eget prefix `croupier/skapa/` i Blob och skriver aldrig själv i produktens register. Jobb köas genom Studios `/studio/api/jobs`; det enda som når Admin är snabbjobbets sista steg, *Dealern i Admin*, som Studio-workern kör.
+`/skapa` (`apps/video-studio`, [guiden](../apps/video-studio/README.md)) är sidan Ny dealer och biblioteket som snabblägets steg i Studio-workern använder. Den kräver Admin-rollen `admin` och samma inloggning som Admin, sparar bara under eget prefix `croupier/skapa/` i Blob och skriver aldrig själv i produktens register. Jobb köas genom Studios `/studio/api/jobs`; det enda som når Admin är snabbjobbets sista steg, *Dealern i Admin*, som Studio-workern kör. Den manuella **videostudion** (sidorna Scen, Katalog, Generera och Exportera video med koordinateditorer per dealer, bakgrund och scen) är borttagen sedan 7 november 2026: bordsstandarden och snabbkedjan gör det arbetet, och bakgrund, bord och stol ändras i Admin. Biblioteket i samma mapp (`apps/video-studio/lib` och `scene`: Runway-recepten, V3, koordinatfilerna, klippkartan) och exportläget lever kvar för snabblägets steg; när workerns kod och texter säger *videostudions lib*, *videostudions server* eller *videostudions koordinatfiler* menas det biblioteket och exportläget, inte den borttagna sidan. Ytan får namnet **Studio** och adressen `/studio` i ett senare steg; tills dess gäller `/skapa`.
 
 | Ord i UI | Väg och kod | Betydelse |
 | --- | --- | --- |
 | Ny dealer | `/skapa/snabb` (kort adress `/snabb`), `app/snabb/` | Skapar en dealer ur ett foto eller en beskrivning med snabbjobbet (avsnitt 8) |
-| Katalog | `/skapa/katalog` | Dealers och miljöpaket (scener) som kan bli spelbord |
-| Scen | `/skapa/scen`, `coordinates/scenes/` | Scenens koordinater: dealer, bakgrund, bord, stol och kortplatser |
-| Generera | `/skapa/generera` | Bilder och klipp ur beskrivningar |
-| Exportera video | `/skapa/export` | Klippen över scenen som video och lobbymedia |
 
 ## Interna begrepp
 
@@ -232,7 +228,7 @@ Gamla projektnamn finns kvar i drift och kod. De byts bara med sina konsumenter,
 | Databas `croupier_game` i `croupier-production`, roll `croupier_game` | Gammal data, raderas i [fas 5](plans/REN-PRODUKTION.md#fas-5-säkerhet-och-avveckling): produktionens databas före 2026-11-05; ingen tjänst ansluter dit. Schemat `croupier_game` i `scoutgaming_main` är något annat och behålls (`croupier_*` ovan). |
 | Blob `croupier-media-private` | Gammal data, raderas i fas 5: produktionens medialager före 2026-11-05, frånkopplat |
 | `apps/studio`, basePath `/studio` | Admin, Partnerportalen och lobbyn i samma app; adresserna är `/admin`, `/partner` och `/lobby` |
-| `apps/video-studio`, Vercel-tjänsten `skapa`, basePath `/skapa` | Videostudion |
+| `apps/video-studio`, Vercel-tjänsten `skapa`, basePath `/skapa` | Sidan Ny dealer och biblioteket för snabblägets steg; blir Studio på `/studio` i ett senare steg |
 | `/admin/ny/…` och gamla Admins adresser | Leder vidare till Admins sidor (`apps/studio/lib/admin-old-addresses.mjs`) |
 | `services/openclaw/lab`, `croupier-lab-director`, `croupier-lab-openclaw` | Talkedjans Director och Gateway |
 | `services/studio-worker`, Render `scoutgaming-studio-worker`, roller `scoutgaming_main_worker` och `croupier_staging_worker` | Studio-workern, tjänsten som kör Jobb; i UI heter det Jobb, aldrig worker |

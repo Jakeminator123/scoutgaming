@@ -6,13 +6,12 @@
 //   false) eller ifMatch. En krock blir 409. Varje etag som lämnas ut är den starka formen (etag.mjs):
 //   get() kan svara med W/"…" när svaret komprimeras, och put({ifMatch}) godtar bara "…".
 // - Media är oföränderliga (en nyckel per sha256, allowOverwrite: false; sha256 kontrolleras när filen
-//   kommer in: push-media.mjs, uploads.mjs commit och Runway-resultaten). /api/media strömmar intervallet
+//   kommer in: Runway-resultaten). /api/media strömmar intervallet
 //   direkt ur Blob (Range vidarebefordras) och kontrollerar storleken mot indexet innan första byten;
 //   ingen hash per begäran och ingen /tmp-cache i den vägen. Svaret bär ETag "sha256-<sha>"; med
 //   ?v=<sha> som stämmer med indexet cachar webbläsaren det ett år (immutable), annars revalideras det.
-// - inspectMedia och readMedia (uppladdningens återläsning, Runway) behöver hela filen och läser den
-//   via en cache i /tmp, med storlek och sha256 kontrollerade.
-// - Uppladdning går direkt webbläsare → Blob med en klienttoken för exakt nyckel, typ och storlek.
+// - readMedia (Runway-referenser och resultat) behöver hela filen och läser den via en cache i /tmp, med
+//   storlek och sha256 kontrollerade.
 // - Runway-journalen (lib/runway/space-web.mjs) är JSON under croupier/skapa/runway/; readJson ger också
 //   den exakta texten, så att request.json:s sha256 räknas på det som faktiskt ligger i lagret.
 import { createHash, randomUUID } from 'node:crypto';
@@ -40,7 +39,7 @@ const MEDIA_HEADERS_MS = 30_000;
 const INDEX_STALE_FACTOR = 6;
 // En adress med ?v=<sha256> som stämmer med indexet pekar på exakt de byten: webbläsaren behöver aldrig
 // fråga igen. Utan (eller med en annan) version revalideras adressen med ETag, eftersom en sökväg kan få
-// nya byte (push-media.mjs skriver över indexposten). Vary: Cookie, eftersom sessionen är en kaka.
+// nya byte (en ny indexpost för samma sökväg). Vary: Cookie, eftersom sessionen är en kaka.
 const IMMUTABLE = 'private, max-age=31536000, immutable';
 const REVALIDATE = 'private, no-cache';
 
@@ -76,7 +75,7 @@ async function readStreamText(stream, max) {
 }
 
 export function createBlobStorage({
-  env = process.env, client: loadClient = () => import('@vercel/blob'), uploadClient = () => import('@vercel/blob/client'),
+  env = process.env, client: loadClient = () => import('@vercel/blob'),
   cacheDir = join(tmpdir(), 'croupier-skapa-media'), cacheLimit = CACHE_LIMIT, now = Date.now, indexMaxAgeMs = 10_000,
 } = {}) {
   const token = () => { const value = env.BLOB_READ_WRITE_TOKEN?.trim(); if (!value) throw unavailable(); return value; };
@@ -165,7 +164,7 @@ export function createBlobStorage({
     return { key, sha256, size, contentType, ext: parsed.ext };
   }
 
-  /** Oföränderliga bytes (scripts/push-media.mjs). Finns nyckeln redan med samma storlek räknas det som klart. */
+  /** Oföränderliga bytes. Finns nyckeln redan med samma storlek räknas det som klart. */
   async function putImmutable(key, body, { sha256, size, contentType } = {}) {
     const record = mediaRecord({ key, sha256, size, contentType });
     if (!(body instanceof Uint8Array) || body.byteLength !== size || sha256Of(body) !== sha256) throw error('Filens hash eller storlek stämmer inte.', 409, 'media_hash_mismatch');
@@ -183,7 +182,7 @@ export function createBlobStorage({
     }
   }
 
-  // --- Verifierad cache i /tmp (bara inspectMedia och readMedia; /api/media strömmar direkt) ---
+  // --- Verifierad cache i /tmp (bara readMedia; /api/media strömmar direkt) ---
   const verified = new Map(), pending = new Map();
   // Tar bort de äldst använda filerna tills `incoming` ryms. En pågående hämtning (.part, även en annan
   // begärans) och en fil som serverats inom IN_USE_MS tas aldrig bort, men räknas mot gränsen.
@@ -390,43 +389,14 @@ export function createBlobStorage({
     } catch (cause) { return failure(cause); }
   }
 
-  /** Klienttoken för en uppladdning: exakt nyckel, en typ, exakt storlek, ingen överskrivning, kort giltighet. */
-  async function uploadGrant({ key, sha256, size, contentType, validUntil }) {
-    mediaRecord({ key, sha256, size, contentType });
-    if (!Number.isSafeInteger(validUntil) || validUntil <= now() || validUntil > now() + 15 * 60 * 1000) throw error('Ogiltig giltighetstid.', 400, 'upload_validity');
-    const { generateClientTokenFromReadWriteToken } = await uploadClient();
-    let clientToken;
-    try {
-      clientToken = await generateClientTokenFromReadWriteToken({ token: token(), pathname: key, allowedContentTypes: [contentType], maximumSizeInBytes: size,
-        validUntil, addRandomSuffix: false, allowOverwrite: false, cacheControlMaxAge: 60 });
-    } catch (cause) { if (cause?.code === 'skapa_storage_unavailable') throw cause; throw failed('Uppladdningen kunde inte förberedas.'); }
-    if (typeof clientToken !== 'string' || !clientToken) throw failed('Uppladdningen kunde inte förberedas.');
-    return { clientToken };
-  }
-
   /** Hela filen ur den verifierade cachen (storlek och sha256 kontrollerade mot posten). Runway-referenser och resultat. */
   async function readMedia(input) {
     return readFile(await cachedFile(mediaRecord(input)));
   }
 
-  /** Läser tillbaka en uppladdad fil: hela filen hashas (cachen), de första byten och JSON-texten returneras. */
-  async function inspectMedia(input) {
-    const record = mediaRecord(input);
-    const file = await cachedFile(record);
-    const handle = await open(file, 'r');
-    let head;
-    try {
-      head = Buffer.alloc(Math.min(64, record.size));
-      await handle.read(head, 0, head.length, 0);
-    } finally { await handle.close(); }
-    const json = record.contentType === 'application/json' || record.contentType === 'model/gltf+json';
-    return { head, text: json ? await readFile(file, 'utf8') : null };
-  }
-
   return Object.freeze({
     mode: 'blob', sharesDefaults: false,
-    readJson, writeJson, list, putImmutable, serveMedia, uploadGrant, inspectMedia, readMedia,
-    headMedia: key => (parseKey(key)?.type === 'media' ? head(key) : Promise.reject(error('Ogiltig nyckel', 400, 'storage_key_invalid'))),
+    readJson, writeJson, list, putImmutable, serveMedia, readMedia,
     invalidateIndex() { indexCache = null; indexLoad = null; indexGeneration += 1; },
   });
 }

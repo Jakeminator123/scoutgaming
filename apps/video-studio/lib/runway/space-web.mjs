@@ -52,7 +52,7 @@ const tooling = async promise => { try { return await promise; } catch (error) {
 
 const checkJobId = jobId => { if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) fail('Ogiltigt jobb-id.', 400, 'studio_job_id_invalid'); return jobId; };
 
-/** Journalen i lagret. Delas av jobben och "Använd" för dealerklipp (lib/clipmap/use-clip.mjs). */
+/** Journalen i lagret för webbjobben nedan. */
 export function createStoreJournal(storage) {
   // Filer som aldrig ändras när de väl finns, och senast lästa version av de andra (per etag).
   const cache = new Map();

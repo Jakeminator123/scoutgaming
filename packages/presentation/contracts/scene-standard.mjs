@@ -8,6 +8,9 @@
 //   window shows more room above the dealer instead of black bands; a wider one is letterboxed as before. A 16:9
 //   background has no headroom and works exactly as before; any other shape than 4:3 or 16:9 keeps its old centring.
 //   compositor/geometry.js (served alone beside the compositor, so without imports) repeats the 4:3 and tests hold it equal.
+//   A background wider than 16:9 (a panorama, 3840 × 1080 or wider) is cut centred at the band's height and panned
+//   across its whole extra width (geometry.js panoramaExcess). Admin takes any picture at least the band's size
+//   (backgroundFitsBand); a smaller one is scaled up and blurred, so it is marked and cannot be chosen.
 // - wall: the empty wall behind the dealer's head and shoulders, above the table's back edge, in px of the band
 //   [x0, y0, x1, y1]. Nothing busy may stand there (hair and clothes need contrast). wallInFrame() gives it in frame px.
 // - booth: the booth is painted into the background picture, not a layer of its own. The parallax lies between the
@@ -36,6 +39,11 @@ export const SCENE_HEADROOM = SCENE_STANDARD.frame.height - SCENE_STANDARD.frame
 export function wallInFrame() {
   const [x0, y0, x1, y1] = SCENE_STANDARD.wall;
   return [x0, y0 + SCENE_HEADROOM, x1, y1 + SCENE_HEADROOM];
+}
+/** True for a background picture at least the band's size (1920 × 1080) both ways: a 16:9 picture, the 4:3 frame or a wider panorama. */
+export function backgroundFitsBand(asset) {
+  const { width, height } = SCENE_STANDARD.frame.band;
+  return Number.isFinite(asset?.width) && Number.isFinite(asset?.height) && asset.width >= width && asset.height >= height;
 }
 /** The contact shadow's parameters, or null when the standard has it off. */
 export function contactShadowStandard() {

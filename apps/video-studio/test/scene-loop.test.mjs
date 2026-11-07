@@ -57,17 +57,14 @@ test('cover: loopen täcker ramen som bilden', () => {
   assert.deepEqual(coverRect(0, 0, 1920, 1080), [0, 0, 1920, 1080]);
 });
 
-test('validatorn godkänner loop-fältet och bakgrunderna i Git', () => {
+test('validatorn godkänner loop-fältet och fixturens bakgrund med loop', () => {
   assert.doesNotThrow(() => validateBackground(background({ ...LOOP })));
   assert.doesNotThrow(() => validateBackground(background(null)));
   assert.doesNotThrow(() => validateBackground(background(undefined)));
-  for (const id of ['rw-bg-loop-a5877b3573-v1', 'rw-bg-loop-e77777300b-v1']) {
-    const doc = readJson(`coordinates/backgrounds/${id}.json`);
-    assert.doesNotThrow(() => validateCoordinate('background', doc), id);
-    assert.equal(doc.loop.hasAudio, false);
-    assert.equal(loopFrameAt(doc.loop, doc.loop.durationMs), 0);
-  }
-  assert.equal(readJson('coordinates/scenes/vera-lounge.json').background, 'rw-bg-loop-a5877b3573-v1');
+  const doc = readJson('test/fixtures/studio-root/coordinates/backgrounds/rw-bg-loop-a5877b3573-v1.json');
+  assert.doesNotThrow(() => validateCoordinate('background', doc));
+  assert.equal(doc.loop.hasAudio, false);
+  assert.equal(loopFrameAt(doc.loop, doc.loop.durationMs), 0);
 });
 
 test('validatorn underkänner loop med saknade fält eller ljud', () => {
