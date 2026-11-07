@@ -18,10 +18,10 @@ export const MOVING_RUNPOD_CONTROL_APIS = Object.freeze(['v2','v1']);
  * of its minute quota and half its sustained hour quota; v1 stays at 20. */
 export const MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE = Object.freeze({v2:60,v1:20});
 /** Share of the ceiling planned for scheduled drift observations (8 v2
- * profiles every 12 s = 40 a minute). Every other read (admission, submit,
- * send, on-demand observation) is a demand read and may use only the rest of
- * the ceiling, so demand can never starve the schedule. */
-export const MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE = Object.freeze({v2:40,v1:12});
+ * profiles every 10 s = 48 a minute; one v1 profile = 12). Every other read
+ * (admission, submit, send, on-demand observation) is a demand read and may use only the rest of the ceiling, so demand can
+ * never starve the schedule. */
+export const MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE = Object.freeze({v2:48,v1:12});
 /** A shared release receipt is reused at most this long. It stays 5 s inside
  * the 15 s drift/capacity freshness contract so a reused receipt is still
  * fresh when the journal re-verifies the admission proof. */

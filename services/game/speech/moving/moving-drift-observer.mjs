@@ -20,11 +20,8 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
     throw driftError('drift_invalid_configuration',422);
   }
   const profileId=profile.id,endpointId=profile.endpointId;
-  return Object.freeze({async observe({priority='scheduled'}={}) {
-    try {
-      const startedAt=now();requireEvidence(counter(startedAt));
-      // A shared receipt is reused only when it is a few seconds old (see the constant).
-      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,priority}),provider.workerState()]);
+  // Cross-checks one release receipt against one health read; throws on any contradiction.
+  const evaluate=(receipt,health,startedAt)=>{
       const finishedAt=now();
       requireEvidence(fresh(startedAt,finishedAt));
       const release=verifyMovingWorkerRelease(receipt,finishedAt),limits=receipt.capacity;
@@ -86,6 +83,23 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       });
       return {observedAtMs,workers:observedWorkers,busyJobs:jobs.inProgress+unlistedRunning,queuedJobs:jobs.inQueue,
         workersMin:0,workersMax:1};
+  };
+  return Object.freeze({async observe({priority='scheduled'}={}) {
+    try {
+      const startedAt=now();requireEvidence(counter(startedAt));
+      let healthAtMs=NaN;
+      // A shared receipt is reused only when it is a few seconds old (see the constant).
+      const [receipt,health]=await Promise.all([provider.release({maxAgeMs:MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,priority}),
+        Promise.resolve().then(()=>provider.workerState()).then(value=>{healthAtMs=now();return value;})]);
+      try {return evaluate(receipt,health,startedAt);}
+      catch(error) {
+        // A receipt read before the health answer can predate a status change
+        // (seen live 7 November 2026 07:17:02: an IDLE receipt beside health
+        // running=1, inProgress=1 as a job started). Read the receipt anew once,
+        // within the budget, and cross-check it against the same health read.
+        if(error?.rateBudget===true||!(counter(receipt?.observedAtMs)&&counter(healthAtMs)&&receipt.observedAtMs<healthAtMs)) throw error;
+        return evaluate(await provider.release({maxAgeMs:0,priority}),health,startedAt);
+      }
     } catch(error) {
       // Our own read ceiling refused the read before any request: busy, not a
       // provider contradiction, and no evidence was read that could be wrong.

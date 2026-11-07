@@ -539,7 +539,7 @@ test('backoff: minute window when nearly empty, hour/day only when exhausted, an
 
 test('the ceiling refuses reads without sending them, and demand reads never use the scheduled share',async()=>{
   assert.deepEqual(MOVING_RUNPOD_CONTROL_BUDGET_PER_MINUTE,{v2:60,v1:20});
-  assert.deepEqual(MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE,{v2:40,v1:12});
+  assert.deepEqual(MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE,{v2:48,v1:12});
   const f=v2Fixture({budgetPerMinute:4,observationBudgetPerMinute:2}),client=f.client();
   await client.release();assert.equal(f.managementCalls().length,2);
   // The demand share (4 - 2) is used up: refused without a request, logged once, marked as our budget.
@@ -710,4 +710,25 @@ test('health decides which INITIALIZING slots are started: counted ones are rele
   // A missing health read never produces a receipt.
   const blind=setup([veraWorker('0rridyauv8m9y6','IDLE')],{workers:{running:'0'}});
   await assert.rejects(blind.client.release(),/moving_runpod_worker_state_unknown/);
+});
+
+test('a receipt older than the health answer is read anew once when the cross-check fails (Vera 07:17:02)',async()=>{
+  const endpointId='1pt07624s5iqfg',profile={id:'vera',endpointId};
+  const setup=()=>{const f=v2Fixture({ids:[endpointId]});f.state[endpointId].list={endpointVersion:1,workers:[veraWorker('0rridyauv8m9y6','IDLE')]};
+    f.health=()=>veraHealth({idle:1,ready:1});return f;};
+  // An admission's shared IDLE receipt, then the job starts: health running=1, inProgress=1.
+  const f=setup(),client=f.client(endpointId);await client.release();assert.equal(f.managementCalls().length,2);
+  f.advance(3000);f.state[endpointId].list.workers=[veraWorker('0rridyauv8m9y6','RUNNING')];f.health=()=>veraHealth({running:1},{inProgress:1});
+  const observation=await createMovingDriftObserver({profile,provider:client,now:f.time}).observe();
+  assert.deepEqual(observation.workers.map(worker=>[worker.id,worker.state]),[['0rridyauv8m9y6','running']]);
+  assert.equal(observation.busyJobs,1);assert.equal(f.managementCalls().length,3,'exactly one fresh workers read');
+  // A contradiction that survives the fresh read still fails, after exactly one re-read.
+  const g=setup(),stuck=g.client(endpointId);await stuck.release();g.advance(3000);
+  g.health=()=>veraHealth({running:1},{inProgress:1});
+  await assert.rejects(createMovingDriftObserver({profile,provider:stuck,now:g.time}).observe(),error=>error.code==='drift_observation_unverified');
+  assert.equal(g.managementCalls().length,3);
+  // A receipt read with (not before) the health answer is not re-read.
+  const h=setup();h.health=()=>veraHealth({running:1},{inProgress:1});
+  await assert.rejects(createMovingDriftObserver({profile,provider:h.client(endpointId),now:h.time}).observe(),error=>error.code==='drift_observation_unverified');
+  assert.equal(h.managementCalls().length,2);
 });

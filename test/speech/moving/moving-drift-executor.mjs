@@ -350,20 +350,15 @@ test('failure telemetry is captured before cleanup but emitted only after the in
 });
 
 
-test('observation interval stays within 10-12 s and fits scheduled reads into the API share',async()=>{
+test('observation interval is at most 15 s minus 5 s and the observation share covers eight v2 profiles',async()=>{
   const {movingDriftObservationIntervalMs:interval,MOVING_DRIFT_MAX_INTERVAL_MS}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
-  const {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE:share}=await import('../../../services/game/speech/moving/moving-speech-runpod.mjs');
-  assert.equal(MOVING_DRIFT_MAX_INTERVAL_MS,12000,'15 s admission freshness minus a slow read');
-  for(const [api,profiles,reads,expected] of [['v2',1,1,10000],['v2',6,1,10000],['v2',7,1,11000],['v2',8,1,12000],['v2',20,1,12000],
-    ['v1',1,2,10000],['v1',2,2,12000],['v1',8,2,12000]]){
-    const ms=interval({profiles,readsPerObservation:reads,api});
-    assert.equal(ms,expected,`${api}: ${profiles} profiles x ${reads}`);
-    if(ms<12000)assert.ok(profiles*reads*60000/ms<=share[api]);
-  }
-  assert.equal(8*60000/12000,share.v2,'eight v2 profiles every 12 s use exactly the 40 a minute share');
-  assert.equal(interval(),10000);assert.equal(interval({profiles:0,readsPerObservation:'x',api:'v9'}),10000);
-  for(const intervalMs of [999,12001,15000,1.5])assert.throws(()=>fixture({intervalMs}),rejects('drift_invalid_configuration'));
-  assert.doesNotThrow(()=>fixture({intervalMs:12000}));
+  const {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE:share,MOVING_RUNPOD_READS_PER_OBSERVATION:reads}=await import('../../../services/game/speech/moving/moving-speech-runpod.mjs');
+  assert.equal(MOVING_DRIFT_MAX_INTERVAL_MS,10000,'15 s admission freshness minus 5 s');
+  assert.equal(interval(),10000);
+  assert.ok(8*reads.v2*60000/interval()<=share.v2,'eight v2 profiles every 10 s fit the 48 a minute share');
+  assert.ok(1*reads.v1*60000/interval()<=share.v1,'one v1 profile fits the 12 a minute share');
+  for(const intervalMs of [999,10001,12000,1.5])assert.throws(()=>fixture({intervalMs}),rejects('drift_invalid_configuration'));
+  assert.doesNotThrow(()=>fixture({intervalMs:10000}));
 });
 
 test('an admission refreshes stale evidence at most once per profile and 15 s window, shared, busy when refused, never in Off',async()=>{
@@ -396,4 +391,28 @@ test('an admission refreshes stale evidence at most once per profile and 15 s wi
   mode='ok';await runtime.controller.command(off(await runtime.controller.status()));time+=16000;
   await assert.rejects(pin(),rejects('drift_not_admitting'));assert.equal(priorities.length,5,'Off never reads the provider for admission');
   await runtime.close();
+});
+
+test('a failed scheduled observation is retried within 3 s at most twice, then waits the interval; budget refusals wait',async t=>{
+  const {MOVING_DRIFT_RETRY_MS,MOVING_DRIFT_QUICK_RETRIES}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  const {driftError}=await import('../../../packages/presentation/contracts/moving-drift/moving-drift.mjs');
+  assert.equal(MOVING_DRIFT_RETRY_MS,3000);assert.equal(MOVING_DRIFT_QUICK_RETRIES,2);
+  t.mock.timers.enable({apis:['setTimeout']});
+  let outcome='fail',reads=0;
+  const observer={async observe(){reads++;
+    if(outcome==='fail')throw driftError('drift_observation_unverified',503);
+    if(outcome==='busy')throw driftError('drift_busy',503);
+    return {observedAtMs:f.time(),workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1};}};
+  const f=fixture({observer,intervalMs:10000});f.time=()=>1800000000000;
+  const settle=async()=>{for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));};
+  const advance=async ms=>{t.mock.timers.tick(ms);await settle();};
+  f.executor.start();await advance(0);assert.equal(reads,1);
+  await advance(2999);assert.equal(reads,1);await advance(1);assert.equal(reads,2,'first quick retry after 3 s');
+  await advance(3000);assert.equal(reads,3,'second quick retry after 3 s');
+  await advance(3000);assert.equal(reads,3,'no third quick retry');await advance(7000);assert.equal(reads,4,'then the full interval');
+  outcome='ok';await advance(10000);assert.equal(reads,5);
+  outcome='fail';await advance(10000);assert.equal(reads,6);await advance(3000);assert.equal(reads,7,'a success resets the quick retries');
+  outcome='busy';await advance(3000);assert.equal(reads,8);
+  await advance(3000);assert.equal(reads,8,'a budget refusal waits the full interval');await advance(7000);assert.equal(reads,9);
+  await f.executor.close();
 });

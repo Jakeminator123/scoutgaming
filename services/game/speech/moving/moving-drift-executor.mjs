@@ -7,25 +7,23 @@ import {createMovingDriftObserver} from './moving-drift-observer.mjs';
 import {driftReadDurationClass} from '../../moving-drift-diagnostics.mjs';
 import {validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {driftError,movingDriftDealerProfile,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
-import {MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE,MOVING_RUNPOD_READS_PER_OBSERVATION} from './moving-speech-runpod.mjs';
 
-/** Admission requires an observation at most 15 s old, so the interval never
- * exceeds 15 s minus a slow read (3 s). */
-export const MOVING_DRIFT_MAX_INTERVAL_MS=MAX_AGE-3000;
-/** Observation interval: between 10 s and 12 s, chosen so every configured
- * profile's scheduled reads fit the API's observation share
- * (MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE: v2 40, v1 12 a minute). v2
- * reads one GET per observation (configuration is version-bound), v1 two. v2:
- * up to six profiles every 10 s, eight every 12 s (40 a minute). v1 fits one
- * profile (12 a minute); more v1 profiles stay at 12 s and rely on the hard
- * ceiling. Above the share, the control plane's ceiling refuses reads rather
- * than letting the interval exceed the admission freshness. */
-export function movingDriftObservationIntervalMs({profiles=1,readsPerObservation=MOVING_RUNPOD_READS_PER_OBSERVATION.v1,api='v1'}={}) {
-  const count=Number.isSafeInteger(profiles)&&profiles>0?profiles:1;
-  const reads=Number.isSafeInteger(readsPerObservation)&&readsPerObservation>0?readsPerObservation:MOVING_RUNPOD_READS_PER_OBSERVATION.v1;
-  const share=MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE[api]??MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE.v1;
-  const seconds=Math.ceil(60*count*reads/share);
-  return Math.min(MOVING_DRIFT_MAX_INTERVAL_MS,Math.max(10000,seconds*1000));
+/** Admission requires an observation at most 15 s old. The interval stays
+ * 5 s inside that, so one missed round followed by a quick retry never leaves
+ * admission without an observation on its own. */
+export const MOVING_DRIFT_MAX_INTERVAL_MS=MAX_AGE-5000;
+/** After a failed scheduled observation the next try comes this soon, at most
+ * MOVING_DRIFT_QUICK_RETRIES times in a row (reset by a success); a read refused
+ * by our own budget waits the full interval instead. */
+export const MOVING_DRIFT_RETRY_MS=3000;
+export const MOVING_DRIFT_QUICK_RETRIES=2;
+/** Observation interval: every profile observes every 10 s. The API's
+ * observation share (MOVING_RUNPOD_OBSERVATION_BUDGET_PER_MINUTE) is sized for
+ * that: v2 reads one GET per observation, so eight profiles need 48 a minute;
+ * v1 reads two, so one profile needs 12. More profiles than the share covers
+ * rely on the control plane's hard ceiling, never on a longer interval. */
+export function movingDriftObservationIntervalMs() {
+  return MOVING_DRIFT_MAX_INTERVAL_MS;
 }
 
 /**
@@ -97,9 +95,16 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
     }).finally(()=>{pending=null;});
     return pending;
   };
+  let quickRetries=0;
   const loop=async()=>{
-    try {await tick();} catch(error) {try {onError(error);} catch {}}
-    if(!stopped) {timer=setTimeout(loop,intervalMs);timer.unref?.();}
+    let quick=false;
+    try {await tick();quickRetries=0;}
+    catch(error) {
+      try {onError(error);} catch {}
+      quick=error?.code!=='drift_busy'&&quickRetries<MOVING_DRIFT_QUICK_RETRIES;
+      if(quick) quickRetries++;
+    }
+    if(!stopped) {timer=setTimeout(loop,quick?Math.min(intervalMs,MOVING_DRIFT_RETRY_MS):intervalMs);timer.unref?.();}
   };
   return Object.freeze({
     tick,
@@ -166,8 +171,7 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
   const sessions=sessionFactory({...sessionOptions,journal,scope,endpointId,provider,foreignEndpointIds:[...foreignEndpoints],
     release:provider.release,workerState:provider.workerState,driftControl:{pin}});
   let cancelActive=async()=>{};
-  const intervalMs=movingDriftObservationIntervalMs({profiles:configuration.profiles.length,
-    readsPerObservation:provider?.readsPerObservation,api:provider?.controlApi});
+  const intervalMs=movingDriftObservationIntervalMs();
   const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,
     observer:observerFactory({profile,provider}),cancelActive:()=>cancelActive(),
     readOpenSessions:async()=>{
