@@ -45,10 +45,17 @@ export class TalError extends Error {
 }
 const stop = (code, message) => { throw new TalError(code, message); };
 
-/** --origin som https-ursprung; http, användarnamn eller lösenord i adressen nekas. */
-function httpsOrigin(value) {
-  let url; try { url = new URL(value); } catch { stop('usage', '--origin måste vara en https-adress'); }
-  if (url.protocol !== 'https:' || url.username || url.password) stop('usage', '--origin måste vara en https-adress utan användarnamn och lösenord');
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+/**
+ * --origin som exakt ett ursprung (som tools/lobby-media-auto.mjs): https, eller http bara mot den egna datorn (localhost,
+ * 127.0.0.1, [::1]) för prov mot en lokal Admin. Inloggningen och bo_jwt skickas aldrig okrypterat över nätet; användarnamn,
+ * lösenord, sökväg, fråga eller avslutande snedstreck nekas.
+ */
+export function httpsOrigin(value) {
+  const usage = () => stop('usage', '--origin måste vara exakt ett https-ursprung (http bara för localhost, 127.0.0.1 och [::1]) utan användarnamn och lösenord');
+  let url; try { url = new URL(value); } catch { usage(); }
+  const secure = url.protocol === 'https:' || url.protocol === 'http:' && LOOPBACK.has(url.hostname);
+  if (!secure || url.username || url.password || url.origin !== value) usage();
   return url.origin;
 }
 export const sha256 = buf => createHash('sha256').update(buf).digest('hex');

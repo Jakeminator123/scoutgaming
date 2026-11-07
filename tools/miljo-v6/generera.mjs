@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { genereraBild, referens, runway } from './lib/runway.mjs';
 import { KANDIDATER } from './lib/recept.mjs';
+import { ENV_LOCAL } from './lib/verktyg.mjs';
 
 const args = process.argv.slice(2), del = args[0];
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : fallback; };
 if (!KANDIDATER[del]) { console.log(`del: ${Object.keys(KANDIDATER).join(', ')}`); process.exit(1); }
 const ut = path.resolve(opt('ut', '.'));
-const envFile = opt('env-file', 'C:/Users/jakem/dev/scoutgaming/.env.local');
+const envFile = opt('env-file', ENV_LOCAL);
 const bara = opt('bara') ? new Set(opt('bara').split(',')) : null;
 fs.mkdirSync(ut, { recursive: true });
 const client = runway(envFile);

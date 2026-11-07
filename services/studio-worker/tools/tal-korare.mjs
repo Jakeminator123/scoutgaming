@@ -28,16 +28,10 @@ import { WORKER_ROLES, workerId } from '../lib/config.mjs';
 import { createStudioJobQueue } from '../lib/queue.mjs';
 import { createStudioWorker } from '../lib/runner.mjs';
 import { createTalKind } from './tal-jobb.mjs';
-import { PRODUCTION_ORIGIN, ROOT, TAL_HOME, TalError, createAdminClient, loadUploadContracts, readEnvLocal } from './tal-upload.mjs';
+import { PRODUCTION_ORIGIN, ROOT, TAL_HOME, TalError, createAdminClient, httpsOrigin, loadUploadContracts, readEnvLocal } from './tal-upload.mjs';
 
 const stop = (code, message) => { throw new TalError(code, message); };
 
-/** --origin som https-ursprung; http, användarnamn eller lösenord i adressen nekas. */
-function httpsOrigin(value) {
-  let url; try { url = new URL(value); } catch { stop('usage', '--origin måste vara en https-adress'); }
-  if (url.protocol !== 'https:' || url.username || url.password) stop('usage', '--origin måste vara en https-adress utan användarnamn och lösenord');
-  return url.origin;
-}
 const DEALER_FACTORY = path.join(ROOT, 'services', 'studio-worker', 'dealer-factory');
 const GPU_CHECK = 'import sys\nfrom pathlib import Path\nfrom dealer_factory import speech_series as ss\n'
   + 'try:\n    print(ss.LocalDocker(Path(sys.argv[1]), distro=sys.argv[2]).check())\nexcept ss.NoGpu as exc:\n    print(f"NO_GPU {exc}")\n    sys.exit(3)\n';

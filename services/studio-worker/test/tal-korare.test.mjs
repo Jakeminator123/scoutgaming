@@ -241,3 +241,12 @@ test('the Admin client of tal-upload and tal-korare picks its address once from 
   await assert.rejects(after.get('/admin-app/api/videos/missing'), error => error.status === 404);
   assert.deepEqual(seen.map(row => row.path), ['/admin-app/api/health', '/admin-app/api/videos', '/admin-app/api/videos/missing']);
 });
+
+test('--origin is exactly one origin: https, or http only on this machine; credentials in the address are refused', async () => {
+  const { httpsOrigin } = await import('../tools/tal-upload.mjs');
+  for (const ok of ['https://www.scoutgaming.tech', 'https://preview.example.invalid:8443', 'http://localhost:3000', 'http://127.0.0.1:3100', 'http://[::1]:3000'])
+    assert.equal(httpsOrigin(ok), ok);
+  for (const refused of ['http://www.scoutgaming.tech', 'http://localhost.example.invalid', 'http://192.168.1.10:3000', 'https://user:pass@www.scoutgaming.tech',
+    'https://user@www.scoutgaming.tech', 'http://user:pass@localhost:3000', 'https://www.scoutgaming.tech/', 'https://www.scoutgaming.tech/admin-app', 'ftp://localhost', 'inte en adress'])
+    assert.throws(() => httpsOrigin(refused), error => error.code === 'usage', refused);
+});

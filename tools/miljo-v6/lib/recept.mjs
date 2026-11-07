@@ -1,10 +1,11 @@
 // Kandidaternas modeller, format, referenser och promptar (generera.mjs). Referensfilerna ligger i återställningsmappen;
 // borden använder bord A ställt på en enfärgad platta (bord.mjs forma), så att formen kan registreras mot bord A:s alfa.
-const REC = 'C:/Users/jakem/dev/scoutgaming-recovery/2026-11-07';
+import { V6 } from './verktyg.mjs';
+
 export const FILER = Object.freeze({
-  referens: `${REC}/v6/referens-kasinohall.png`,
-  bordFormGpt: `${REC}/v6/bord/form/bord-a-platta-2912x1248.png`,
-  bordFormGen4: `${REC}/v6/bord/form/bord-a-platta-2112x912.png`,
+  referens: `${V6}/referens-kasinohall.png`,
+  bordFormGpt: `${V6}/bord/form/bord-a-platta-2912x1248.png`,
+  bordFormGen4: `${V6}/bord/form/bord-a-platta-2112x912.png`,
 });
 const one = text => text.replace(/\s+/g, ' ').trim();
 

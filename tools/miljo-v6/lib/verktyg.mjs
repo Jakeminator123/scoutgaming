@@ -6,10 +6,28 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-export const REC = 'C:/Users/jakem/dev/scoutgaming-recovery';
+/**
+ * Huvudcheckouten: i en worktree (.worktrees/<uppdrag>) pekar `.git` som fil på `<huvudcheckout>/.git/worktrees/<namn>`.
+ * Jakob har två datorer (användare jakob och jakem), så inga användarsökvägar står i koden.
+ */
+export function huvudcheckout(repo = REPO) {
+  const git = path.join(repo, '.git');
+  try {
+    if (fs.statSync(git).isFile()) {
+      const dir = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(git, 'utf8'))?.[1]?.trim();
+      if (dir) return path.resolve(repo, dir, '../../..');
+    }
+  } catch { /* Ingen .git: repot självt. */ }
+  return repo;
+}
+export const HUVUD = huvudcheckout();
+/** Återställningsmappen är syskonmappen till huvudcheckouten (START-HERE, Lokala mappar). */
+export const REC = path.join(path.dirname(HUVUD), 'scoutgaming-recovery').split(path.sep).join('/');
 export const V6 = `${REC}/2026-11-07/v6`;
-const BIN = 'C:/Users/jakem/AppData/Local/Programs/CroupierTestTools/ffmpeg-9.0.1-essentials_build/bin';
-export const TOOLS = Object.freeze({ ffmpeg: process.env.FFMPEG ?? `${BIN}/ffmpeg.exe`, ffprobe: process.env.FFPROBE ?? `${BIN}/ffprobe.exe` });
+/** Huvudcheckoutens .env.local (Runway-nyckeln läses där och skrivs aldrig ut). */
+export const ENV_LOCAL = path.join(HUVUD, '.env.local');
+/** ffmpeg och ffprobe ur PATH, eller FFMPEG och FFPROBE. */
+export const TOOLS = Object.freeze({ ffmpeg: process.env.FFMPEG ?? 'ffmpeg', ffprobe: process.env.FFPROBE ?? 'ffprobe' });
 export const FILER = Object.freeze({
   bordA: `${REC}/2026-11-05/ny-dealer/material/43-djupt-bord-tryckt/A-oliv-tryckt.png`,
   bordAStandard2: `${REC}/2026-11-07/standard-2/astrid2-v1/A-oliv-tryckt.standard-2.png.v3.json`,
