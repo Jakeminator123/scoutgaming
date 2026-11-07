@@ -10,7 +10,7 @@ import {foregroundLayering} from '../../../packages/presentation/runtime/publish
 import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
-import {stageGeometry,tableRect,backgroundRect,detailPasses,splitRowIn,railLine,railAt} from '../../../packages/presentation/compositor/geometry.js';
+import {stageGeometry,tableRect,backgroundRect,detailPasses,splitRowIn,railLine,railAt,sceneHeadroom} from '../../../packages/presentation/compositor/geometry.js';
 import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
@@ -973,12 +973,53 @@ test('render hands the dealer passes the shown table\'s contour; details come af
     draw:(source,rect,options)=>calls.push(source===actor?['actor',options.pass,options.contour]:[source.table?'table':source.name,rect])};
   Compositor.prototype.render.call(compositor,scene,actor,new Map([['table',table],['detail:bricka',detail('bricka')],['detail:sko',detail('sko')]]),[],null);
   assert.deepEqual(calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]),['actor 1','table','bricka','sko','actor 2']);
-  const {dims,s,x,y}=stageGeometry(scene),tableAt=tableRect(scene,table,{dims,s,x,y}),dealerRect=[x,y,1080*s,1920*s];
+  const g=stageGeometry(scene),{s,x,y}=g,tableAt=tableRect(scene,table,g),dealerRect=[x,y,1080*s,1920*s];
   const expected=contourOnDealer([[0,.2],[1,.2]],tableAt,dealerRect);
   assert.deepEqual(calls[0][2],expected);assert.deepEqual(calls.at(-1)[2],expected);
   // Without a shown table, or without a contact row, no contour reaches the passes.
   calls.length=0;Compositor.prototype.render.call(compositor,{...scene,show:{...scene.show,table:false}},actor,new Map([['table',table]]),[],null);
   assert.deepEqual(calls.filter(call=>call[0]==='actor').map(call=>call[2]),[null,null]);
+});
+// Bordsgeometri (7 Nov 2026): in a window taller than 16:9 a 4:3 background gives the scene headroom above the band. Both
+// renderers drew the table from {dims,s,x,y} alone, so tableRect counted its placement from the top of dims instead of
+// the band's (top + t.y·band) while the dealer stood in the band: the table rose ~17 % of the height and she stood in
+// the felt. The far rail and her contact row (dealerSplit .3925 of her plane) must stay on one row at every window.
+test("the table's far rail meets the dealer's contact row in a window taller than 16:9 with a 4:3 background, in both renderers",()=>{
+  const id=asset('table',2).id,rail=.2,split3925=.3925,frame={width:1920,height:1440},tableSize={width:2048,height:928};
+  const settings=split(split3925,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,rail],[1,rail]]}];});
+  const sceneAt=(layout,viewport)=>{
+    const scene=sceneForComposition(settings,layout,{background:false},{enabled:true},{tableId:id});
+    // Placed so that in the band's own window (no headroom) the rail lies exactly on her contact row.
+    const g=stageGeometry(scene),width=scene.tablePlacement.width*g.dims[0],height=width*tableSize.height/tableSize.width;
+    scene.tablePlacement={...scene.tablePlacement,y:(g.y+split3925*1920*g.s-rail*height)/g.band[1]};
+    scene.headroom=sceneHeadroom(layout,viewport,frame);return scene;
+  };
+  const windows=[['desktop',{width:1920,height:1080},false],['desktop',{width:1280,height:1300},true],['desktop',{width:1280,height:960},true],
+    ['mobile',{width:1080,height:1920},false],['mobile',{width:390,height:844},true]];
+  const near=(a,b,what)=>assert.ok(Math.abs(a-b)<=1,`${what}: ${a.toFixed(2)} vs ${b.toFixed(2)} scene units`);
+  for(const [layout,viewport,tall] of windows){
+    const scene=sceneAt(layout,viewport),label=`${layout} ${viewport.width}×${viewport.height}`,g=stageGeometry(scene);
+    assert.equal(scene.headroom>0,tall,`${label}: headroom ${scene.headroom}`);
+    const contact=g.y+split3925*1920*g.s;
+    // WebGL path.
+    const actor={},table={el:{table:true},...tableSize},calls=[];
+    const compositor={ready:true,gl:{COLOR_BUFFER_BIT:1,viewport(){},clearColor(){},clear(){}},canvas:{},geometry:stageGeometry,paintCards(){},
+      draw:(source,rect,options={})=>calls.push({source,rect,options})};
+    Compositor.prototype.render.call(compositor,scene,actor,new Map([['table',table]]),[],null);
+    const drawn=calls.find(call=>call.source===table.el).rect;
+    near(drawn[1]+rail*drawn[3],contact,`${label} WebGL: far rail vs contact row`);
+    const bodyPass=calls.find(call=>call.source===actor&&call.options.pass===1),dealerRect=bodyPass.rect;
+    near(dealerRect[1]+contourRow(bodyPass.options.contour,.5)*dealerRect[3],contact,`${label} WebGL: the split's rail vs contact row`);
+    if(!tall)assert.deepEqual(drawn,tableRect(scene,table,{dims:g.dims,s:g.s,x:g.x,y:g.y}),`${label}: unchanged without headroom`);
+    // Canvas2D fallback.
+    withCpuCompositor(f=>{
+      const seen=[],ctx=f.compositor.cpu.ctx,drawImage=ctx.drawImage;ctx.drawImage=function(source,...rect){seen.push({source,rect});return drawImage.call(this,source,...rect);};
+      Object.assign(f.scene,scene);delete f.scene.handmatte;f.assets.set('table',{el:{width:tableSize.width,height:tableSize.height},...tableSize});f.scene.table='table';
+      f.render();const cpuTable=seen.find(call=>call.source===f.assets.get('table').el).rect;
+      near(cpuTable[1]+rail*cpuTable[3],contact,`${label} Canvas2D: far rail vs contact row`);
+      assert.deepEqual(cpuTable,drawn,`${label}: both renderers draw the table in one place`);
+    });
+  }
 });
 test('draw puts the contour in its uniforms, or none for the straight split',()=>withGlCompositor(f=>{
   const actor={src:'frame-1',width:1920,height:1080},key={enabled:true,threshold:.23,softness:.15,despill:0};
@@ -1017,7 +1058,7 @@ test('a detail behind the dealer is drawn whole before her body and again below 
   const order=()=>calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]);
   Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);
   assert.deepEqual(order(),['sko','actor 1','table','bricka','sko','actor 2']);
-  const {dims,s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s],tableAt=tableRect(scene,table,{dims,s,x,y});
+  const g=stageGeometry(scene),{s,x,y}=g,plane=[x,y,1080*s,1920*s],tableAt=tableRect(scene,table,g);
   const at=[x+.68*1080*s,y+.3*1920*s,.44*1080*s,.44*1080*s*550/960];
   assert.deepEqual(calls[0][1],at);assert.deepEqual(calls[0][2],{},'whole, opaque with its own alpha, under her body');
   assert.deepEqual(calls[3][2],{},'the tray in front as before');
@@ -1112,13 +1153,13 @@ test('the contact shadow follows the rail, stands on the table after the details
   const assets=new Map([['table',table],['detail:bricka',detail('bricka')],['detail:sko',detail('sko')]]);
   Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);
   assert.deepEqual(calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]),['actor 1','table','bricka','sko','shadow','cards','actor 2']);
-  const {dims,s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s];
+  const {s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s];
   assert.deepEqual(calls[4][1],plane,'on the dealer plane');assert.deepEqual(calls[4][2],{},'opaque with its own alpha, no key');
   for(const at of [2,3])assert.deepEqual(calls[at][2],{},`${calls[at][0]}: the detail is drawn opaque with its own alpha, on the table`);
   assert.ok(context.filled&&context.shadowBlur>0&&/rgba\(8,6,4,0\.32\)/.test(context.shadowColor),'blurred by the canvas shadow, at the standard opacity');
   assert.equal(shadowCanvas.src,'contact-shadow-1');
   // The outline hugs the rail on the plane: deepest in the middle where the contour dips.
-  const rail=contourOnDealer([[0,.2],[.5,.25],[1,.2]],tableRect(scene,table,{dims,s,x,y}),plane),outline=contactShadowOutline(rail,SCENE_STANDARD.contactShadow);
+  const rail=contourOnDealer([[0,.2],[.5,.25],[1,.2]],tableRect(scene,table,stageGeometry(scene)),plane),outline=contactShadowOutline(rail,SCENE_STANDARD.contactShadow);
   const {from,to,offset,thickness}=SCENE_STANDARD.contactShadow,middle=outline[12];
   assert.ok(Math.abs(outline[0][0]-from)<1e-12&&Math.abs(outline[24][0]-to)<1e-12,'from and to of the plane width');
   assert.ok(Math.abs(middle[1]-(contourRow(rail,middle[0])+offset))<1e-12,'its top just below the rail');

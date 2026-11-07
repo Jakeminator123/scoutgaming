@@ -401,7 +401,7 @@ precision mediump float;
       this.draw(actor,dealerRect,{key:{...scene.key,enabled:scene.key.enabled&&scene.key.mode==='alpha'},mask:scene.key.mode==='alpha'?mask:null,debug:scene.key.mode==='alpha'?2:0,propCard});return;
     }
     // The split follows the shown table's rail when its row has a contour, else the straight contact row.
-    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
+    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,this.geometry(scene))):null;
     const contour=scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,dealerRect):null;
     const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade});};
     // Everything in front of the cards, in draw order.
@@ -482,7 +482,7 @@ class CanvasFallback {
     const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
     if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
     const cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
-    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
+    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,stageGeometry(scene))):null;
     const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,actorRect):null);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
     const details=scene.show.table?detailPasses(scene):{beforeDealer:[],afterTable:[]},detail=row=>assets.get(`detail:${row.kind}`);
