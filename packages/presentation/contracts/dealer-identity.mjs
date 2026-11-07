@@ -1,6 +1,8 @@
 // Identity syntax is shared. BASE_DEALER_IDS is only a historical storage contract.
 // Runtime registration and playable media come from the saved presentation.
 export const BASE_DEALER_IDS = Object.freeze(['vera', 'astrid', 'amira', 'mei']);
+// Version 1 packages authorised this fixed list (before registeredDealers); a stored v1 package keeps it.
+export const V1_PACKAGE_DEALER_IDS = Object.freeze([...BASE_DEALER_IDS, 'nora']);
 export const MAX_DEALERS = 32;
 // Retired product identities remain valid in historical documents and trash.
 const retired = new Set(['vera', 'mei', 'amira', 'johanna']);
@@ -9,6 +11,11 @@ export function isDealerId(value) {
   return typeof value === 'string' && value.length <= 40 && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value) && !reserved.has(value);
 }
 export function isActiveDealerId(value) { return isDealerId(value) && !retired.has(value); }
+// Ids a new dealer may not take. 'astrid' is the historical fixture and storage dealer in BASE_DEALER_IDS: what
+// already bears it stays valid, but a new dealer named Astrid gets another id (the v6 dealer is astrid-6).
+const unavailableForNew = new Set(['astrid']);
+export const NEW_DEALER_ID_TAKEN = 'Id:t är upptaget av en tidigare dealer. Välj ett annat, till exempel med en siffra efter namnet.';
+export function isNewDealerId(value) { return isActiveDealerId(value) && !unavailableForNew.has(value); }
 export function isRegisteredDealer(project, dealerId) {
   return isDealerId(dealerId) && Array.isArray(project?.dealers) && project.dealers.some(row => row?.id === dealerId);
 }

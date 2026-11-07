@@ -520,6 +520,9 @@ test('createDealer registers through the project store with every event line; mi
   assert.equal(projectSaves.length, 1); assert.ok(projectSaves[0].next.dealers.some(row => row.id === 'nova'));
   assert.ok((await service.listDealers()).some(row => row.id === 'nova'));
   await assert.rejects(service.createDealer({ dealerId: 'Nova!', label: 'x' }, { actor: 'tester' }), /dealer-id/i);
+  // The historical fixture id stays reserved for what already bears it; the v6 dealer named Astrid is astrid-6.
+  await assert.rejects(service.createDealer({ dealerId: 'astrid', label: 'Astrid' }, { actor: 'tester', stillAuthorized: async () => true }), /upptaget/);
+  assert.equal(projectSaves.length, 1);
   store.setReady(false);
   const state = await service.state('nova');
   assert.equal(state.migrationReady, false); assert.equal(state.jobs.length, 0);

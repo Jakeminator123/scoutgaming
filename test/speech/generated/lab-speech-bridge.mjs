@@ -85,6 +85,18 @@ test('server reply projects only closed contract; recorded/silence never invent 
   await h.pump(); assert.equal(h.received[2].decision.exactText, undefined);
 });
 
+test('any valid dealer id passes, so the chat works for new dealers; a malformed id never does', async t => {
+  for (const dealerId of ['maud', 'empa', 'astrid-6', 'vera-v1']) {
+    const h = harness(t); await h.attach(); await h.submit();
+    assert.equal(await h.native.ready(choice('request-1', { dealerId })), true); await h.pump();
+    assert.equal(h.received[0].decision.dealerId, dealerId);
+  }
+  for (const dealerId of ['Maud', '../maud', 'admin', '', null]) {
+    const h = harness(t); await h.attach(); await h.submit();
+    assert.equal(await h.native.ready(choice('request-1', { dealerId })), false);
+  }
+});
+
 test('generated text is a neutral text reply; a retired full-file speech package is refused without retry', async t => {
   const h = harness(t); await h.attach(); await h.submit();
   assert.equal(await h.native.ready(choice()), true); await h.pump();

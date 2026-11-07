@@ -6,11 +6,12 @@ import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import sharp from 'sharp';
-import {AI_IMAGE_MESSAGES,AI_TABLE_MISFIT,adoptInRoom,adoptInTemplate,aiImageErrorMessage,aiReferenceMaterials,aiSceneTemplates,aiTableDealers,aiTableFitsTemplate,aiTableShapePreview,aiTableWidthSuggestion,
+import {AI_IMAGE_MESSAGES,AI_TABLE_MISFIT,adoptInRoom,adoptInTemplate,aiImageErrorMessage,aiReferenceMaterials,aiSceneTemplates,aiLandingsFor,aiTableDealers,aiTableFitsTemplate,aiTableShapePreview,aiTableWidthSuggestion,
   dataUrlFile,prepareMaterialReference,prepareReferenceImage,readAiImageStatus,registerAiProposal,requestAiProposals} from '../../client/admin/lib/ai-background.mjs';
 import {AI_IMAGE_PRESETS} from '../../lib/ai-image-contract.mjs';
 import {AI_TABLE_STYLES,aiTableLookFromColour} from '../../lib/ai-table-style.mjs';
-import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
+import {nativeRoomMaterialFixture,studioCopyProfile} from '../../../../test/fixtures/native-room-game-material.mjs';
+import {STANDARD_FILM_BANK_ID} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {aiImageLabel,aiPlacementHash,aiTableLabelFit,sha256Hex} from '../../lib/ai-image-contract.mjs';
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
@@ -115,6 +116,10 @@ test('labels and table dealers follow the layer contract and the filmed profile 
   assert.ok(aiImageLabel('x'.repeat(600)).length<=80);assert.equal(aiImageLabel(''),'AI · bild');
   // Code dealers and dealers inheriting the standard bank; not a studio profile of its own or an invalid id.
   assert.deepEqual(aiTableDealers([{id:'astrid',label:'Astrid'},{id:'dragan',label:'Dragan'},{id:'ny',label:'Ny'},{id:'egen',label:'Egen',filmedProfile:{}},{id:'Ogiltig',label:'Ogiltig'}]).map(row=>row.id),['astrid','dragan','ny']);
+  // A dealer with its saved studio profile is offered too, drawn after that profile (dealerLandingsProfile).
+  const copy={id:'kopia',label:'Kopia',filmedProfile:studioCopyProfile('kopia',STANDARD_FILM_BANK_ID)};
+  assert.deepEqual(aiTableDealers([copy,{id:'egen',label:'Egen',filmedProfile:{}}]).map(row=>row.id),['kopia']);
+  assert.ok(aiTableShapePreview('kopia',undefined,'dark-luxury',{profileFor:aiLandingsFor({dealers:[copy]})}));
   const lanes=[{id:'roulette',label:'Roulette',dealers:['anna']},{id:'paow-bord',label:'PAOW-bord',dealers:['paow','dragan']},{id:'andra',label:'Andra',dealers:['paow']}];
   assert.deepEqual(aiSceneTemplates(lanes,'paow').map(row=>row.id),['paow-bord','andra'],'the first template that allows the dealer comes first');
   assert.deepEqual(aiSceneTemplates(lanes,'astrid'),[]);assert.deepEqual(aiSceneTemplates(undefined,'paow'),[]);
@@ -176,6 +181,11 @@ test('an AI table graphic fits only a scene template with its dealer landings an
   for (const material of [{role:'table',label:'Blackjack · grön filt'},{role:'background',label:asset.label},{role:'table',label:'Bord från AI, omdöpt'},null]) {
     assert.deepEqual(aiTableFitsTemplate(material,{dealers:['astrid'],composition:moved}),{ok:true});
   }
+  // With the saved project a dealer's own landings count: a measured dealer landing elsewhere no longer fits Dragan's table.
+  const own=id=>id==='egen'?{positions:{1:{cx:1,cy:1}},card:{width:1,height:1}}:aiLandingsFor({dealers:[]})(id);
+  assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['dragan','egen']}),{ok:true},'without the project every dealer without code film is the reserve');
+  assert.equal(aiTableFitsTemplate(asset,{dealers:['dragan','egen']},{profileFor:own}).code,'ai_table_other_dealer');
+  assert.deepEqual(aiTableFitsTemplate(asset,{dealers:['dragan','ny-dealer']},{profileFor:own}),{ok:true});
 });
 
 test('choosing a table in a scene template blocks a misfit AI graphic and explains why',()=>{

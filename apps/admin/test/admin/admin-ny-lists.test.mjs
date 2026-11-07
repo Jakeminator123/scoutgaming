@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dealerStudioStates, displayName, studioPath, tablesText } from '../../components/admin/admin-list-view.mjs';
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
-import { dealerIntro, dealerTabs } from '../../components/admin/dealer-page.mjs';
+import { dealerIntro, dealerLandingsNote, dealerTabs } from '../../components/admin/dealer-page.mjs';
+import { studioCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
 import { materialFilter, materialFilterHref, materialName, materialRows, materialStandard, materialUploadRole, motionText } from '../../components/admin/material-list.mjs';
 import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
@@ -185,6 +186,13 @@ test('dealerns flikar: Klipp, Röst och Används av är dealerns egna sidor', ()
 test('raden under dealerns namn säger bolag, spelbord och scener', () => {
   assert.equal(dealerIntro({ operators: [{ name: 'Norr' }, { name: 'Syd' }], rooms: 3, scenes: 1 }), 'Används av Norr, Syd · 3 spelbord · 1 scen');
   assert.equal(dealerIntro({ operators: [], rooms: 0, scenes: 2 }), 'Inget bolag använder dealern · 0 spelbord · 2 scener');
+});
+
+test('dealerns sida säger när dealern ärver Standard (PAOW) i stället för egna landningar', () => {
+  const project = { dealers: [{ id: 'gammal', label: 'Gammal' }, { id: 'ny', label: 'Ny', filmedProfile: studioCopyProfile('ny', 'kevin-astrid2-99d6447b') }] };
+  assert.equal(dealerLandingsNote(project, 'gammal'), 'Ärver Standard (PAOW): dealern har inga egna landningar.');
+  assert.equal(dealerLandingsNote(project, 'ny'), null);
+  assert.equal(dealerLandingsNote(project, 'dragan'), null);
 });
 
 test('Ta bort i arkivet: kontrollen och raderingen går till dealerns adress, och serverns text visas', async () => {

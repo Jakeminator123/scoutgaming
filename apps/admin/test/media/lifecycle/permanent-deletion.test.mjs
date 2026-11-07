@@ -56,14 +56,14 @@ const dealerUploads=dealerId=>[['deal.player.left','box0','action'],['deal.playe
   classification:{dealerId,eventId,kind,role:'alternative',situation,label:`Klipp ${index+1}`,notes:''}};
 });
 test('six uploads archive, restore and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
- const f=await fixture(t),saved=await f.raw.readDocument('project'),originals=dealerUploads('astrid');
- let project=(await f.raw.saveDocument('project',{value:addDealer(saved.value,'astrid','Astrid'),expectedRevision:saved.revision,actor:'fixture'})).value;
+ const f=await fixture(t),saved=await f.raw.readDocument('project'),originals=dealerUploads('tova');
+ let project=(await f.raw.saveDocument('project',{value:addDealer(saved.value,'tova','Tova'),expectedRevision:saved.revision,actor:'fixture'})).value;
  for(const row of originals)await f.raw.registerMedia(row,{actor:'operator'});
- const otherRows=(await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='astrid');
+ const otherRows=(await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='tova');
  const packages=await f.raw.listLifecyclePackages();
  async function change(archived){
-  const body={dealerId:'astrid',archived,expectedRevision:project.revision};
-  if(archived)body.impactToken=(await checkDealerArchive({repository:f.repository,body:{dealerId:'astrid',expectedRevision:project.revision}})).impact.token;
+  const body={dealerId:'tova',archived,expectedRevision:project.revision};
+  if(archived)body.impactToken=(await checkDealerArchive({repository:f.repository,body:{dealerId:'tova',expectedRevision:project.revision}})).impact.token;
   project=await changeDealerLifecycle({repository:f.repository,mutationTransaction:f.config.presentationTransaction,stillAuthorized:async()=> 'fixture',body});
  }
  await change(true);assert.deepEqual([...project.dealerTrash[0].activeMediaIds].sort(),originals.map(row=>row.id).sort());
@@ -80,7 +80,7 @@ test('six uploads archive, restore and resume permanent purge through real SQL w
    await assert.rejects(late.registerMedia(original,{actor:'late-import'}),{code:'studio_media_owned_elsewhere'});
    if(paths.length===2)throw Error('fixture-provider-error');
   }}}});
- const input=()=>({dealerId:'astrid',expectedRevision:project.revision});
+ const input=()=>({dealerId:'tova',expectedRevision:project.revision});
  assert.deepEqual(await deletion.checkDealer(input()),{allowed:true,cleanupPending:true,count:6});
  project=await deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'});
  assert.deepEqual(project.dealerTrash,[]);assert.equal(paths.length,0);
@@ -122,9 +122,9 @@ test('six uploads archive, restore and resume permanent purge through real SQL w
   }
  }
  assert.equal(paths.length,7);assert.deepEqual([...new Set(paths)].sort(),originals.map(row=>row.pathname).sort());
- assert.equal(project.dealers.some(row=>row.id==='astrid'),false);assert.deepEqual(project.dealerTrash,[]);
+ assert.equal(project.dealers.some(row=>row.id==='tova'),false);assert.deepEqual(project.dealerTrash,[]);
  for(const original of originals){const {revision,updatedAt,deletion,...row}=await f.raw.getMedia(original.id);assert.equal(deletion.state,'deleted');assert.deepEqual(row,{...original,classification:{...original.classification,archived:true}});}
- assert.deepEqual((await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='astrid'),otherRows);
+ assert.deepEqual((await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='tova'),otherRows);
  assert.deepEqual(await f.raw.listLifecyclePackages(),packages);
 });
 
