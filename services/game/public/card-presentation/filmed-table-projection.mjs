@@ -1,5 +1,6 @@
 import {normalizeCardView} from '../../../../packages/presentation/contracts/card-view.mjs';
 import {filmedFaceAtTime} from '../../../../packages/presentation/contracts/filmed-profile.mjs';
+import {BLACKJACK_SEATS} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 // A measured face belongs to the dealer's source plane, never directly to a
 // movable table. Bind both planes for one take; resizing revokes that binding.
 const point = p => p && Number.isFinite(p.cx) && Number.isFinite(p.cy);
@@ -11,8 +12,10 @@ export function filmedTableBinding(profile, projection) {
     || !plane(source) || !plane(projection) || !point(projection.positions?.dealer)
     || !Array.isArray(projection.boxes) || projection.boxes.length === 0
     || projection.geometryWarning || !Number.isFinite(profile.plane?.fps) || profile.plane.fps <= 0) return null;
+  // The binding covers every box the table shows. Bordsstandarden (91befd72e, 7 Nov 2026) shows all seven on a
+  // phone too; the three that were required here were the old phone's window of boxes 2-4, which no table shows now.
   const boxes = projection.boxes;
-  if (boxes.length !== (layout.layout === 'mobile' ? 3 : 7)
+  if (boxes.length !== BLACKJACK_SEATS
     || boxes.some(box => !Number.isInteger(box) || box < 0 || box > 6 || !point(projection.positions[String(box + 1)]))
     || new Set(boxes).size !== boxes.length) return null;
   const offsets = projection.offsets ?? {};

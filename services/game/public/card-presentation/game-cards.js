@@ -32,6 +32,9 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
   const nodes = new Map();
   let hands = [], pending = null, cardView='raised', followCards=false, fanSpread=1;
   let handClipPath = dealerHandClip();
+  // A card in the air does not count yet: its hand's total changes as it lands (the film's landFrame, else its contact).
+  const airborne = draw => Boolean(pending && pending.track !== 'flip' && pending.draw === draw
+    && pending.time + 1e-6 < (pending.filmed ? pending.filmed.take.landFrame / pending.filmed.timing.fps : pending.contact));
 
   function face(card, inkOnly = false) {
     const group = svgNode('g', { class: 'card-face' });
@@ -143,12 +146,12 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
         entry.face.setAttribute('transform', `matrix(${feltMatrix(cardViewDepth(cardView)).join(' ')})`);
         ordered.push(entry.group);
       });
-      if (!hand.cards.length) continue;
+      if (!hand.cards.some(c => !airborne(c.shoeDraw))) continue;
       const dealer = hand.seat === 'dealer';
       const x = dealer ? cx + dealerFanOffset(0, hand.cards.length).x * fanSpread - 73 : cx;
       const split = hand.splitCount > 1;
       const y = dealer ? cy : cy + (followCards ? height/2*cardViewDepth(cardView)+18 : split && hand.splitCount > 2 ? 48 : 60);
-      const shown = hand.cards.filter(c => c.r), value = total(shown), label = totalLabel(shown);
+      const shown = hand.cards.filter(c => c.r && !airborne(c.shoeDraw)), value = total(shown), label = totalLabel(shown);
       const text = `${label}${value > 21 ? ' ×' : ''}`;
       const fontSize = split || followCards ? 20 : 29;
       // Split columns are 71 px apart. A separate hand caption keeps even
@@ -190,9 +193,11 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
     },
     advanceDeal(time) {
       if (!pending) return;
-      pending.time = time; move();
+      const was = airborne(pending.draw);
+      pending.time = time;
+      if (was !== airborne(pending.draw)) sync(); else move();
     },
-    endDeal() { pending = null; move(); },
+    endDeal() { const was = pending && airborne(pending.draw); pending = null; if (was) sync(); else move(); },
     render(round, visible, revealed, focusHand) {
       hands = [];
       if (!round) {

@@ -35,9 +35,9 @@ const J3_SIZE=Object.freeze({width:2048,height:928});
  *   The standard has no chip tray (Jakob 2026-11-07): one in front of the dealer covered her arms and hands on the rail,
  *   and the player's chips are interface. The table is bord A (filmed-profiles/registry.mjs) whatever the film bank.
  * The card view (cardView, card-view.mjs) is not part of the standard: it belongs to the placement's geometry (the table
- * image's V3 manifest, copied by applyTableStandard) or to Admin's Kortvisning. A row without it is drawn 'table'
- * (layoutGameOverlay and the placement editor both fall back to 'table'; normalizeCardView alone would say 'raised',
- * but no reader hands it an absent value), so naming 'raised' here would change how the standard table is drawn.
+ * image's V3 manifest, copied by applyTableStandard) or to Admin's Kortvisning. A row without it whose cards land on the
+ * dealer's film (autoScale.landing, as the standard's) is drawn 'raised', the film's prop card in its own proportions;
+ * any other row is drawn 'table' (layoutGameOverlay and the placement editor both decide so).
  */
 export const TABLE_STANDARD=Object.freeze({
   seats:BLACKJACK_SEATS,

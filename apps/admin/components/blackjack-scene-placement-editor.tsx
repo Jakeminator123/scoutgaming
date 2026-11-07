@@ -89,7 +89,7 @@ export function BlackjackScenePlacementEditor({tableId,value:given,savedValue:sa
         <li><strong>Insats</strong> – där markerna läggs. Gul oval med platsens nummer i spelbilden.</li>
         <li><strong>Landning</strong> – där korten landar. Vit ruta med platsens nummer, D för dealerns kort.</li>
       </ul>
-      <label>Kortvisning<select aria-label="Kortvisning" value={geometry.cardView??'table'} onChange={event=>{const next=structuredClone(value);next[layout].cardView=event.target.value as 'table'|'raised';update(next);}}><option value="table">På bordet</option><option value="raised">Upplyfta</option></select></label>
+      <label>Kortvisning<select aria-label="Kortvisning" value={geometry.cardView??(filmedCards?'raised':'table')} onChange={event=>{const next=structuredClone(value);next[layout].cardView=event.target.value as 'table'|'raised';update(next);}}><option value="table">På bordet</option><option value="raised">Upplyfta</option></select></label>
       <label>Kortspridning · %<input aria-label="Kortspridning" type="number" min="25" max="150" step="5" value={Math.round((geometry.fanSpread??1)*100)} onChange={event=>{if(!Number.isFinite(event.target.valueAsNumber))return;const next=structuredClone(value);next[layout].fanSpread=event.target.valueAsNumber/100;update(next);}}/></label>
       <small>Spridningen ändrar avståndet mellan korten i handen. Det nya kortets landningspunkt ligger kvar. Stäng av ”Korten landar där filmen visar” för att flytta kortpunkterna fritt.</small>
       <fieldset className={styles.group}><legend>Autoskala efter dealern</legend>

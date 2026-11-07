@@ -652,7 +652,9 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   **Plats 3 · landning** eller **Plats 3 · insats**). **Återställ sparade
   landningar/insatser** gäller bara vald grupp i aktuellt format. Desktop har sju
   platser och en dealerplats; mobilen visar också alla sju, med mindre rutor.
-- **Kortvisning** väljer **På bordet** eller **Upplyfta**.
+- **Kortvisning** väljer **På bordet** eller **Upplyfta**. När dealerns film
+  lägger korten är förvalet **Upplyfta**: kortet har samma form som kortet i
+  filmen.
 - **Hämta kort och marker från** kopierar båda formatens placering från en
   annan tillåten bordsgrafik och ersätter den valda bordsgrafikens.
 
