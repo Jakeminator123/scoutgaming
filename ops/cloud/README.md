@@ -39,7 +39,7 @@ The service, deploy and checks are in [RENDER-V3.md](RENDER-V3.md), the build bo
 
 ## Routing
 
-The Vercel transport verifies exact transport and public origins and the signed ingress headers. Every other host is refused with 421. Web owns player and staff sessions; no browser header or query parameter replaces those checks. The launcher gives the game `BO_URL` and `LAB_PUBLIC_URL` equal to the public origin; they are not Studio addresses. Game launch stays server-authenticated and keeps its operator (bolag), room (rum) and frozen package (paket).
+The Vercel transport verifies exact transport and public origins and the signed ingress headers. Every other host is refused with 421. Web owns player and staff sessions; no browser header or query parameter replaces those checks. The launcher gives the game `BO_URL` and `LAB_PUBLIC_URL` equal to the public origin; they are not Studio addresses. Game launch stays server-authenticated and keeps its company (bolag), game table (spelbord) and frozen publication (publicering).
 
 Retired BO and Lab document bookmarks on the Render address go directly to their Admin destinations; the Astrid and Lissabon Studio names are no longer bookmarks. Login redirects keep only allowed document returns; password setup keeps only a validated token. There is no public `/api/bo/config` exception on a separate game host. The game process rejects every `/api/bo/*` POST with 410 and other methods with 404 before player authentication. Encoded and normalized generation-file paths retain their staff-authentication and retirement guards; the active staff cookie and database are unchanged.
 

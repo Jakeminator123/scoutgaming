@@ -9,7 +9,7 @@ SQLite-tvillingarna togs bort 27 oktober 2026. Mappen är inte ett äldre BO-dem
 | `postgres-store.mjs` | Appägd `pg`-pool och schemaläsning; SQL-/transaktionskärnan finns i `packages/storage/server`. |
 | `async-*` | Spelar-/BO-autentisering, partner-API, historik, chattminne och probe. |
 | `studio-contract.mjs`, `studio-repository.mjs`, `studio-runtime.mjs` | Appkomposition för dokument/registret och Render-start; sparad spelpolicy finns i `packages/presentation/server/saved-game-policy.mjs`. |
-| `operator-package-reader.mjs`, `player-administration.mjs` | Appägda läsare och spelaradministration; operatörsstore, lifecycle och branding finns i `packages/operators`. |
+| `operator-package-reader.mjs`, `player-administration.mjs` | Appägda läsare och spelaradministration; bolagslagring, livscykel och materialval (`branding`) finns i `packages/operators`. |
 | `presentation-package.mjs`, `frozen-*`, `published-layer-assets.mjs` | Publicerade paket, låsta dealer-/presentationsreferenser och åtkomst till publicerade lager. |
 | `blob-media.mjs`, `media-blob-index.mjs`, `web-media.mjs` | Privat Blob-adapter, medieindex mot Blob och svar för webbens mediealias. |
 

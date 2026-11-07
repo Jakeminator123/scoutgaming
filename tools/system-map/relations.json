@@ -1005,16 +1005,16 @@
       "note": "Pilen går från anroparen till mottagaren. SQL och media visar åtkomst, inte replikerade databaser. Talvägarna är villkorade; ingen driftmätning ingår.",
       "nodes": [
         {
-          "id": "studio",
-          "label": "Admin / lobby",
-          "place": "Vercel · apps/admin",
+          "id": "admin",
+          "label": "Admin",
+          "place": "Vercel · apps/admin (/admin, /partner, /lobby, /admin-app/api)",
           "col": 0,
           "row": 0
         },
         {
-          "id": "skapa",
-          "label": "Studio: Ny dealer",
-          "place": "Vercel · apps/studio (/studio)",
+          "id": "studio",
+          "label": "Studio",
+          "place": "Vercel · apps/studio (/studio, Ny dealer)",
           "col": 0,
           "row": 1
         },
@@ -1067,7 +1067,7 @@
           "col": 2,
           "row": 3
         },
-        {"id": "worker", "label": "Studio-workern", "place": "Render · services/studio-worker", "col": 1, "row": 3}
+        {"id": "jobbmotorn", "label": "Jobbmotorn", "place": "Render · services/studio-worker", "col": 1, "row": 3}
       ],
       "edges": [
         {
@@ -1109,8 +1109,8 @@
           ]
         },
         {
-          "id": "studio-neon",
-          "source": "studio",
+          "id": "admin-neon",
+          "source": "admin",
           "target": "neon",
           "kind": "SQL",
           "label": "Register och bolag",
@@ -1151,8 +1151,8 @@
           ]
         },
         {
-          "id": "studio-blob",
-          "source": "studio",
+          "id": "admin-blob",
+          "source": "admin",
           "target": "blob",
           "kind": "Media",
           "label": "Läser och skriver mediebytes",
@@ -1174,8 +1174,8 @@
           ]
         },
         {
-          "id": "skapa-neon",
-          "source": "skapa",
+          "id": "studio-neon",
+          "source": "studio",
           "target": "neon",
           "kind": "SQL",
           "label": "Kontrollerar Admin-sessionen",
@@ -1193,12 +1193,12 @@
           ]
         },
         {
-          "id": "skapa-blob",
-          "source": "skapa",
+          "id": "studio-blob",
+          "source": "studio",
           "target": "blob",
           "kind": "Media",
           "label": "Utkast under croupier/skapa/",
-          "explanation": "Appens lager (lib/storage, som snabblägets Runway-steg i Studio-workern använder) läser och skriver bara sitt eget prefix i det privata lagret: koordinatutkast med etag, ett medieindex och oföränderliga mediebytes. På Vercel läser bara medievägen där sedan den manuella studion togs bort. Produktens sökvägskontrakt godtar inte prefixet, så Studio och spelmotorn når aldrig objekten.",
+          "explanation": "Appens lager (lib/storage, som snabblägets Runway-steg i jobbmotorn använder) läser och skriver bara sitt eget prefix i det privata lagret: koordinatutkast med etag, ett medieindex och oföränderliga mediebytes. På Vercel läser bara medievägen där sedan den manuella studion togs bort. Produktens sökvägskontrakt godtar inte prefixet, så Studio och spelmotorn når aldrig objekten.",
           "conditional": false,
           "evidence": [
             {
@@ -1295,11 +1295,11 @@
             }
           ]
         },
-        {"id": "skapa-studio-jobs", "source": "skapa", "target": "studio", "kind": "HTTP", "label": "Köar jobb via /admin-app/api/jobs", "explanation": "Sidan Ny dealer (/studio/snabb, kort adress /snabb) köar snabbjobbet hos Admins API med Admin-sessionen. Admin kontrollerar roll, scope och ursprung; Studio-appen skriver ingen kö själv.", "conditional": false, "evidence": [{"path": "apps/studio/lib/snabb/client.mjs", "match": "export const SNABB_URL = '/admin-app/api/jobs/snabb';"}, {"path": "apps/studio/lib/snabb/client.mjs", "match": "return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));", "symbol": "createSnabbChain"}]},
-        {"id": "studio-jobs-neon", "source": "studio", "target": "neon", "kind": "SQL", "label": "Köar jobb i studio_jobs", "explanation": "Admins jobb-API lägger jobbet i kön croupier_studio.studio_jobs (Studio 025) med approllen. Approllen ändrar aldrig status; en avbrytning är en egen rad.", "conditional": false, "evidence": [{"path": "apps/admin/lib/studio-jobs-store.mjs", "match": "const inserted = await query(client, `/* studio-jobs:enqueue */ INSERT INTO croupier_studio.studio_jobs"}]},
-        {"id": "worker-neon", "source": "worker", "target": "neon", "kind": "SQL", "label": "Hämtar jobb ur kön", "explanation": "Workern tar det äldsta köade jobbet av en typ den kör med FOR UPDATE SKIP LOCKED och markerar det running i samma sats. Workerns egen roll får bara läsa och uppdatera kön.", "conditional": false, "evidence": [{"path": "services/studio-worker/lib/queue.mjs", "match": "const { rows } = await query(`/* studio-worker:claim */ WITH next AS (", "symbol": "claim"}, {"path": "services/studio-worker/lib/queue.mjs", "match": "ORDER BY j.available_at, j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)"}]},
-        {"id": "worker-blob", "source": "worker", "target": "blob", "kind": "Media", "label": "Journal och filer under croupier/jobs/", "explanation": "Varje jobb skriver journal, PAKET.md och artefakter i sin egen mapp i det privata lagret. Inget där är produktens material; Admin och spelmotorn publicerar eller spelar aldrig upp det.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "const blob = createStudioJobBlob({ env: config.blobEnv, client });"}, {"path": "services/studio-worker/lib/journal.mjs", "match": "await blob.put(studioJobBlobKey(job.id, STUDIO_JOB_PACKAGE), packageText(state, kindLabel), { contentType: 'text/markdown; charset=utf-8' });"}]},
-        {"id": "worker-studio", "source": "worker", "target": "studio", "kind": "HTTP", "label": "Snabbjobbets import till Admin", "explanation": "Snabbjobbets sista steg, Dealern i Admin, anropar Admins importväg (/admin-app/api/jobs/<id>/import) med en egen nyckel i stället för en session. Utan nyckeln i Admin svarar vägen 503 och ingenting importeras.", "conditional": true, "evidence": [{"path": "services/studio-worker/kinds/snabb.mjs", "match": "response = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },"}, {"path": "apps/admin/lib/snabb-import-route.mjs", "match": "const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';"}]}
+        {"id": "studio-admin-jobs", "source": "studio", "target": "admin", "kind": "HTTP", "label": "Köar jobb via /admin-app/api/jobs", "explanation": "Sidan Ny dealer (/studio/snabb, kort adress /snabb) köar snabbjobbet hos Admins API med Admin-sessionen. Admin kontrollerar roll, scope och ursprung; Studio-appen skriver ingen kö själv.", "conditional": false, "evidence": [{"path": "apps/studio/lib/snabb/client.mjs", "match": "export const SNABB_URL = '/admin-app/api/jobs/snabb';"}, {"path": "apps/studio/lib/snabb/client.mjs", "match": "return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));", "symbol": "createSnabbChain"}]},
+        {"id": "admin-jobs-neon", "source": "admin", "target": "neon", "kind": "SQL", "label": "Köar jobb i studio_jobs", "explanation": "Admins jobb-API lägger jobbet i kön croupier_studio.studio_jobs (Studio 025) med approllen. Approllen ändrar aldrig status; en avbrytning är en egen rad.", "conditional": false, "evidence": [{"path": "apps/admin/lib/studio-jobs-store.mjs", "match": "const inserted = await query(client, `/* studio-jobs:enqueue */ INSERT INTO croupier_studio.studio_jobs"}]},
+        {"id": "jobbmotorn-neon", "source": "jobbmotorn", "target": "neon", "kind": "SQL", "label": "Hämtar jobb ur kön", "explanation": "Jobbmotorn tar det äldsta köade jobbet av en typ den kör med FOR UPDATE SKIP LOCKED och markerar det running i samma sats. Jobbmotorns egen roll får bara läsa och uppdatera kön.", "conditional": false, "evidence": [{"path": "services/studio-worker/lib/queue.mjs", "match": "const { rows } = await query(`/* studio-worker:claim */ WITH next AS (", "symbol": "claim"}, {"path": "services/studio-worker/lib/queue.mjs", "match": "ORDER BY j.available_at, j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED)"}]},
+        {"id": "jobbmotorn-blob", "source": "jobbmotorn", "target": "blob", "kind": "Media", "label": "Journal och filer under croupier/jobs/", "explanation": "Varje jobb skriver journal, PAKET.md och artefakter i sin egen mapp i det privata lagret. Inget där är produktens material; Admin och spelmotorn publicerar eller spelar aldrig upp det.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "const blob = createStudioJobBlob({ env: config.blobEnv, client });"}, {"path": "services/studio-worker/lib/journal.mjs", "match": "await blob.put(studioJobBlobKey(job.id, STUDIO_JOB_PACKAGE), packageText(state, kindLabel), { contentType: 'text/markdown; charset=utf-8' });"}]},
+        {"id": "jobbmotorn-admin", "source": "jobbmotorn", "target": "admin", "kind": "HTTP", "label": "Snabbjobbets import till Admin", "explanation": "Snabbjobbets sista steg, Dealern i Admin, anropar Admins importväg (/admin-app/api/jobs/<id>/import) med en egen nyckel i stället för en session. Utan nyckeln i Admin svarar vägen 503 och ingenting importeras.", "conditional": true, "evidence": [{"path": "services/studio-worker/kinds/snabb.mjs", "match": "response = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },"}, {"path": "apps/admin/lib/snabb-import-route.mjs", "match": "const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';"}]}
       ],
       "defaultEdge": "web-engine"
     },
@@ -1677,7 +1677,7 @@
       "note": "Två appägda adaptrar delar en implementation. Biblioteket körs i respektive process; det är ingen extra tjänst.",
       "nodes": [
         {
-          "id": "studio",
+          "id": "admin",
           "label": "Admin-adapter",
           "place": "apps/admin/lib/cloud-media-store",
           "col": 0,
@@ -1707,8 +1707,8 @@
       ],
       "edges": [
         {
-          "id": "studio-reader",
-          "source": "studio",
+          "id": "admin-reader",
+          "source": "admin",
           "target": "reader",
           "kind": "Import + anrop",
           "label": "Skapar Admin-adaptern",
@@ -1764,7 +1764,7 @@
           ]
         }
       ],
-      "defaultEdge": "studio-reader"
+      "defaultEdge": "admin-reader"
     },
     {
       "id": "shared",
@@ -1773,7 +1773,7 @@
       "note": "Urval av direkta kodberoenden i apparnas runtime och adaptrar. Importpilar visar kodberoenden, inte nätverk eller verifierad aktivering.",
       "nodes": [
         {
-          "id": "studio",
+          "id": "admin",
           "label": "Admin",
           "place": "apps/admin",
           "col": 0,
@@ -1829,15 +1829,23 @@
           "row": 2
         },
         {"id": "web", "label": "Spelstart", "place": "apps/web", "col": 1, "row": 0},
-        {"id": "skapa", "label": "Studio (Ny dealer)", "place": "apps/studio", "col": 3, "row": 0},
-        {"id": "worker", "label": "Studio-workern", "place": "services/studio-worker", "col": 3, "row": 2},
+        {"id": "studio", "label": "Studio", "place": "apps/studio", "col": 3, "row": 0},
+        {"id": "jobbmotorn", "label": "Jobbmotorn", "place": "services/studio-worker", "col": 3, "row": 2},
         {"id": "navigation", "label": "Adresser och spelstart", "place": "packages/navigation", "col": 0, "row": 3},
-        {"id": "rng", "label": "Spelslump", "place": "packages/game-rng", "col": 2, "row": 3}
+        {"id": "rng", "label": "Spelslump", "place": "packages/game-rng", "col": 2, "row": 3},
+{"id": "speech", "label": "Realtidsingress", "place": "apps/speech", "col": 4, "row": 0},
+        {"id": "transport", "label": "Servertransport", "place": "packages/server-transport", "col": 4, "row": 1},
+        {"id": "openclaw", "label": "Director-tjänsten", "place": "services/openclaw/lab", "col": 4, "row": 2},
+        {"id": "player-catalog", "label": "Spelarkatalog", "place": "packages/player-catalog", "col": 1, "row": 3},
+        {"id": "shared-modules", "label": "Delade småmoduler", "place": "packages/shared", "col": 3, "row": 3},
+        {"id": "ui", "label": "Tema och färger", "place": "packages/ui", "col": 4, "row": 3},
+        {"id": "gpu-worker", "label": "GPU-worker för rörligt tal", "place": "services/moving-gpu-worker", "col": 5, "row": 1},
+        {"id": "gpu-prep", "label": "Bankförberedelse för rörligt tal", "place": "services/moving-gpu-prep", "col": 5, "row": 2}
       ],
       "edges": [
         {
-          "id": "studio-access",
-          "source": "studio",
+          "id": "admin-access",
+          "source": "admin",
           "target": "access",
           "kind": "Import",
           "label": "Delad behörighet",
@@ -1851,8 +1859,8 @@
           ]
         },
         {
-          "id": "studio-storage",
-          "source": "studio",
+          "id": "admin-storage",
+          "source": "admin",
           "target": "storage",
           "kind": "Import",
           "label": "Delad SQL-kod",
@@ -1881,8 +1889,8 @@
           ]
         },
         {
-          "id": "studio-operators",
-          "source": "studio",
+          "id": "admin-operators",
+          "source": "admin",
           "target": "operators",
           "kind": "Import",
           "label": "Bolagslager",
@@ -1911,8 +1919,8 @@
           ]
         },
         {
-          "id": "studio-registry",
-          "source": "studio",
+          "id": "admin-registry",
+          "source": "admin",
           "target": "registry",
           "kind": "Import",
           "label": "Registerrepository",
@@ -1941,8 +1949,8 @@
           ]
         },
         {
-          "id": "studio-presentation",
-          "source": "studio",
+          "id": "admin-presentation",
+          "source": "admin",
           "target": "presentation",
           "kind": "Import",
           "label": "Sparad spelpolicy",
@@ -1986,13 +1994,21 @@
           ]
         },
         {"id": "web-navigation", "source": "web", "target": "navigation", "kind": "Import", "label": "Spelstartens adresser", "explanation": "Webbens spelstart läser godkända spel, inloggningsmål och bolagsingång ur det gemensamma navigationspaketet.", "conditional": false, "evidence": [{"path": "apps/web/lib/server-ui.mjs", "match": "import {gameEntryEnabled, approvedGameQuery, playerLoginDestination, requestedGame, rouletteDocumentPath, GAME_START_PATHS} from '../../../packages/navigation/game-entry.mjs';"}]},
-        {"id": "studio-navigation", "source": "studio", "target": "navigation", "kind": "Import", "label": "Ytornas adresser", "explanation": "Admin använder samma paket för sina och Partnerportalens adresser och bolagens slug.", "conditional": false, "evidence": [{"path": "apps/admin/lib/operator-admin-api.mjs", "match": "import { workspaceSurfacePath } from '../../../packages/navigation/workspace-surfaces.mjs';"}]},
+        {"id": "admin-navigation", "source": "admin", "target": "navigation", "kind": "Import", "label": "Ytornas adresser", "explanation": "Admin använder samma paket för sina och Partnerportalens adresser och bolagens slug.", "conditional": false, "evidence": [{"path": "apps/admin/lib/operator-admin-api.mjs", "match": "import { workspaceSurfacePath } from '../../../packages/navigation/workspace-surfaces.mjs';"}]},
         {"id": "engine-rng", "source": "engine", "target": "rng", "kind": "Import", "label": "All spelavgörande slump", "explanation": "Spelens slumpport tar sko, blandning och rouletteutfall ur game-rng i läget secure (Nodes CSPRNG) med kvitto per dragning. Kärnan får slumpen genom porten, aldrig direkt.", "conditional": false, "evidence": [{"path": "services/game/games/secure-random.mjs", "match": "import { RNG_VERSION, createRng, receiptOf, verifyJournal } from '../../../packages/game-rng/index.mjs';"}]},
-        {"id": "skapa-access", "source": "skapa", "target": "access", "kind": "Import", "label": "Samma Admin-session", "explanation": "Studio-appen (apps/studio) kontrollerar Admin-sessionen med Admins behörighetsfactory och släpper bara in rollen admin.", "conditional": false, "evidence": [{"path": "apps/studio/lib/auth/admin-session.mjs", "match": "import { createStudioNativeAuth } from '../../../../packages/studio-access/studio-native-auth.mjs';"}]},
-        {"id": "skapa-storage", "source": "skapa", "target": "storage", "kind": "Import", "label": "Läser konto och roll", "explanation": "Sessionskontrollen använder lagringskärnan mot spel-databasen; Studio-appen skriver inga register.", "conditional": false, "evidence": [{"path": "apps/studio/lib/auth/admin-session.mjs", "match": "import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';"}]},
-        {"id": "worker-registry", "source": "worker", "target": "registry", "kind": "Import", "label": "Jobbkontrakt och jobbens Blob", "explanation": "Workern delar jobbkontraktet och Blob-nycklarna under croupier/jobs/ med Admins jobb-API.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';"}]}
+        {"id": "studio-access", "source": "studio", "target": "access", "kind": "Import", "label": "Samma Admin-session", "explanation": "Studio-appen (apps/studio) kontrollerar Admin-sessionen med Admins behörighetsfactory och släpper bara in rollen admin.", "conditional": false, "evidence": [{"path": "apps/studio/lib/auth/admin-session.mjs", "match": "import { createStudioNativeAuth } from '../../../../packages/studio-access/studio-native-auth.mjs';"}]},
+        {"id": "studio-storage", "source": "studio", "target": "storage", "kind": "Import", "label": "Läser konto och roll", "explanation": "Sessionskontrollen använder lagringskärnan mot spel-databasen; Studio-appen skriver inga register.", "conditional": false, "evidence": [{"path": "apps/studio/lib/auth/admin-session.mjs", "match": "import { createPostgresStore, validateGameConnection } from '../../../../packages/storage/server/postgres-store.mjs';"}]},
+        {"id": "jobbmotorn-registry", "source": "jobbmotorn", "target": "registry", "kind": "Import", "label": "Jobbkontrakt och jobbens Blob", "explanation": "Jobbmotorn delar jobbkontraktet och Blob-nycklarna under croupier/jobs/ med Admins jobb-API.", "conditional": false, "evidence": [{"path": "services/studio-worker/main.mjs", "match": "import { createStudioJobBlob } from '../../packages/studio-registry/server/studio-job-blob.mjs';"}]},
+        {"id": "speech-transport", "source": "speech", "target": "transport", "kind": "Import", "label": "Socketservern", "explanation": "Realtidsingressen bygger sina WebSocket-vägar med servertransportens nodserver (file:-beroende i apps/speech/package.json).", "conditional": false, "evidence": [{"path": "apps/speech/service.mjs", "match": "import {createPlatformNativeWebSocketServer} from '@croupier/server-transport/node-server';"}]},
+        {"id": "admin-transport", "source": "admin", "target": "transport", "kind": "Import", "label": "Spelmotorns adress", "explanation": "Admins härledning av lobbymedia läser spelmotorns konfiguration ur servertransporten.", "conditional": false, "evidence": [{"path": "apps/admin/lib/dealers/lobby-media-engine.mjs", "match": "import {platformConfiguration} from '../../../../packages/server-transport/configuration.mjs';"}]},
+        {"id": "openclaw-director", "source": "openclaw", "target": "director", "kind": "Import", "label": "Produkttal och råd", "explanation": "Director-tjänsten (Render croupier-lab-director) kör Director-biblioteket; Gateway-imagen ligger i samma mapp under deploy/.", "conditional": false, "evidence": [{"path": "services/openclaw/lab/src/server.mjs", "match": "import { createProductSpeechService, PRODUCT_SPEECH_AGENT, PRODUCT_SPEECH_PATH } from '../../../../packages/director/product-speech.mjs';"}]},
+        {"id": "admin-player-catalog", "source": "admin", "target": "player-catalog", "kind": "Import", "label": "Lobbyns katalog", "explanation": "Den publika lobbyn bygger spelarens katalog över bolagets spelbord med spelarkatalogen.", "conditional": false, "evidence": [{"path": "apps/admin/client/runtime/public-lobby-catalog.mjs", "match": "import { createPlayerCatalog } from '../../../../packages/player-catalog/index.mjs';"}]},
+        {"id": "admin-shared-modules", "source": "admin", "target": "shared-modules", "kind": "Import", "label": "Filtyper och fel", "explanation": "Admins medieintag läser de tillåtna filtyperna ur de delade småmodulerna.", "conditional": false, "evidence": [{"path": "apps/admin/lib/native-media-intake.mjs", "match": "import {NATIVE_MEDIA_FILE_TYPES,mediaContentType} from '../../../packages/shared/media-file-types.mjs';"}]},
+        {"id": "admin-ui", "source": "admin", "target": "ui", "kind": "Import", "label": "Ljust eller mörkt läge", "explanation": "Lobbybygget kör det delade temastartskriptet före stilmallen; färgerna kommer ur packages/ui/tokens.css.", "conditional": false, "evidence": [{"path": "apps/admin/client/build.mjs", "match": "import { themeModeBootstrap } from '../../../packages/ui/theme-mode.mjs';"}]},
+        {"id": "engine-gpu-worker", "source": "engine", "target": "gpu-worker", "kind": "WebSocket", "label": "Rörligt tal (av i produktionen)", "explanation": "Spelmotorn godtar bara den pinnade worker-imagen och ger workern en engångsväg /lipsync-moving/<hex> för återanropet. Rörligt tal är av i produktionen; motorn importerar ingen kod från workern.", "conditional": true, "evidence": [{"path": "services/game/speech/moving/moving-speech-transport.mjs", "match": "const OWN_IMAGE = /^ghcr\\.io\\/jakeminator123\\/moving-gpu-worker@sha256:[a-f0-9]{64}$/;"}, {"path": "services/game/speech/moving-transport.mjs", "match": "const path = `/lipsync-moving/${randomBytes(24).toString('hex')}`;"}]},
+        {"id": "gpu-prep-worker", "source": "gpu-prep", "target": "gpu-worker", "kind": "Image", "label": "Bygger på workerns image", "explanation": "Bankförberedelsen bygger på workerns pinnade image och förbereder banken som workern läser.", "conditional": false, "evidence": [{"path": "services/moving-gpu-prep/Dockerfile", "match": "FROM ghcr.io/jakeminator123/moving-gpu-worker@sha256:eb5a6b4707eaba54839cc562b554ff7a8af37f5897e739a5533f2357f867135a"}]}
       ],
-      "defaultEdge": "studio-access"
+      "defaultEdge": "admin-access"
     },
     {
       "id": "company-publication",

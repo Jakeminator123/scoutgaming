@@ -88,8 +88,9 @@ export async function runStudioJobQueueSqlChecks({ pool, concurrent = false } = 
   await check('studio jobs: a running job of a dead process with the same key ends at once with the restart as its error', async () => {
     const scope = { environment: `qa_jobs_${suffix()}`, workspaceId: 'integration' };
     const old = createStudioJobQueue({ pool, scope, workerId: 'srv-fixturtjanst:41:aaaaaa' }), other = createStudioJobQueue({ pool, scope, workerId: 'srv-annan:7:bbbbbb' });
-    const paid = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 }), retryable = await seed(pool, scope, { maxAttempts: 2, leaseSeconds: 900 });
-    const elsewhere = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900 });
+    // Explicit created_at: two seeds within the same clock tick would otherwise be claimed in id order (CI 2026-11-07).
+    const paid = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900, createdAt: '2026-11-07T10:00:00Z' }), retryable = await seed(pool, scope, { maxAttempts: 2, leaseSeconds: 900, createdAt: '2026-11-07T10:01:00Z' });
+    const elsewhere = await seed(pool, scope, { maxAttempts: 1, leaseSeconds: 900, createdAt: '2026-11-07T10:02:00Z' });
     assert.equal((await old.claim(['echo'])).id, paid); assert.equal((await old.claim(['echo'])).id, retryable); assert.equal((await other.claim(['echo'])).id, elsewhere);
     for (const id of [paid, retryable, elsewhere]) await age(pool, scope, id, ORPHAN_SECONDS + 1);
     const restarted = createStudioJobQueue({ pool, scope, workerId: 'srv-fixturtjanst:42:cccccc' });

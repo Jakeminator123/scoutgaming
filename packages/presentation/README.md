@@ -1,8 +1,8 @@
 # packages/presentation
 
 Paketet äger presentationskompositorn, rena projekt- och mediakontrakt samt urvals- och vilereglerna,
-och används av både Admin (`apps/admin`) och spelmotorn (`services/game`). En mall (i Admin "Sammansättning"
-eller "Spelmall", `lane` i koden) är en presentation; ett sparat lane-ID är en kompatibilitetsidentitet, inte en
+och används av både Admin (`apps/admin`) och spelmotorn (`services/game`). En scen (`lane` i koden)
+är en presentation; ett sparat lane-ID är en kompatibilitetsidentitet, inte en
 extra produktnivå. Begreppen står i [ordlistan](../../docs/TERMINOLOGI.md) och lagrings- och
 uppspelningskontraktet i [runtimekontraktet](../../docs/media/PRESENTATION-RUNTIME.md).
 

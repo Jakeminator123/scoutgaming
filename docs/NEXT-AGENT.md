@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat natten 6 november 2026.
+Aktuellt restarbete, uppdaterat 7 november 2026 (eftermiddag).
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -19,17 +19,34 @@ En daterad uppgift här är inte aktuell molnacceptans.
   Fas 4 (UI/UX och ord) pågår. Fas 5 är inte påbörjad: gamla `croupier_game` och
   `croupier-media-private` ligger kvar orörda; snapshot, spegling och kvitton finns i
   `<återställningsmappen>/2026-11-04/ren-produktion/`.
-- Motorn på Render `croupier-v3` kör `17e395e2b` (= `origin/main` 00:40Z 6 november, deployad av
-  INFRA-agenten); Vercel kör samma commit. Läs `/__cloud/version` mot `origin/main` före nästa deploy.
+- Motorn på Render `croupier-v3` kör `fbe24bce4` (Samling 10, 7 november); `main` står på Samling 13
+  (`39da24837`) utan motorkod däremellan. Jobbmotorn (`scoutgaming-studio-worker`) följer `main` automatiskt när
+  en sökväg i dess `buildFilter` ändras; merga aldrig sådan kod medan ett betalt snabbjobb kör. Läs `/__cloud/version`
+  mot `origin/main` före nästa motordeploy.
 - Admin heter `apps/admin` (till 7 november `apps/studio`) med den tekniska basvägen `/admin-app`;
   API:ernas adress är `/admin-app/api/…`. Studio, skapandeytan, heter `apps/studio` (till 7 november
   `apps/video-studio`) och har adressen `/studio` (`/studio/snabb` är Ny dealer); `/skapa` och `/snabb` leder
   dit, och Admins gamla vägar under `/studio` leder till `/admin-app` från Studio-appen. Deployordningen
   (Vercel, motorn, jobbmotorn) och jobbmotorns `buildFilter` i Render står i
   [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-och-den-gamla-studio).
-- Studio-migreringarna 025 och 026 är applicerade i produktionen. Studio-workern
-  (`scoutgaming-studio-worker`, [guide](../services/studio-worker/README.md)) är i drift, men imagen kan
-  ännu bara snabblägets `plan` och `status`; PR:en för media pågår.
+- Studio-migreringarna 025–027 är applicerade i produktionen. Jobbmotorn
+  (`scoutgaming-studio-worker`, [guide](../services/studio-worker/README.md)) kör hela snabbkedjan:
+  Empa blev 7 november den första dealern ur `/snabb` (PAOW-banken) och spelar på jakobsspel och kalles-bolag.
+  Standard 2 (filmbanken `astrid2`, helt grönt: duk, reling och sko) är standardbank för nya dealers; Maud är
+  den första på den och stannade på referensbildens inramning (relingen 27–98 px för lågt i sex bilder), så
+  dealersteget får en korrigering till bankens inramning (gren `jakob/claude-referensbild-1107`).
+- Bordsstandarden (7 november): ett bord, bord A utan bricka, sju insatsrutor i alla layouter och bordets kontur i
+  stället för en rak kontaktrad; skodetaljen togs bort ur alla scener i produktionen (koden har kvar `sko` i
+  `standardDetails`). Scenstandarden: bakgrund 1920 × 1440 med huvudrum, djup per lager i panoreringen,
+  kontaktskuggan av. Spelets meny Utseende låter spelaren välja bakgrund och bord; dealern är bordsgemensam.
+- Tal: Veras tio repliker (Louise) ligger som tagningar som väntar på Godkänn tal i Admin; rörligt tal via
+  RunPod är i drift genom Jakobs andra agent (#1161–#1165, #1164 öppen). Talköraren för bakade tagningar körs
+  lokalt på en dator med GPU ([Tal](../services/studio-worker/README.md#tal)).
+- v5 av miljö och bord (Jakob 7 november): förebilden är den fristående studien `Desktop\wow\blackjack-studio`
+  (läsreferens, rörs inte): fast bordsgeometri 297,0 × 141,8 × 84,5 cm, neutral kamera (3 m, 1,48 m, 48°),
+  panoraman med intakt projektion, dealern bakom bordet utan glapp. Första pipelinen (bakgrund 1920 × 1440,
+  bord-PNG med kontur och placering, kontrollbild) byggs på `jakob/claude-miljo-v5-1107` (`tools/miljo-v5/`);
+  kriterier och manifest får brytas för v5.
 - Arbetsfördelningen (Jakobs ord 2026-11-05) står i [ARBETSFÖRDELNING](plans/ARBETSFÖRDELNING.md):
   Jakob spelbackend och drift, Emil klipplogik, Kevin gränssnitt och allt annat.
 - `.env.local` på stationära har `RENDER_API_KEY`, `VERCEL_TOKEN_SCOUTGAMING`, `NEON_API_KEY` och
@@ -38,9 +55,10 @@ En daterad uppgift här är inte aktuell molnacceptans.
 - `merge-pr.mjs` kräver gh 2.100 eller nyare (`gh api --allow-escape-sequences`). Stationära har
   2.103.3 sedan 2026-11-05; kontrollera `gh --version` på bärbara.
 - Branchen `preview` står på `439e8d64a` och är parkerad.
-- Ordlistan [TERMINOLOGI](TERMINOLOGI.md) vinner vid ordval. Efter ordtvätten (#942, #954, #957, #977)
-  och ordlistans driftnamn (#978) ger `node tools/check-terminology.mjs` 288 varningar i dokument och
-  63 i UI. [Designguiden](design/README.md) är UI-reglernas enda hem; reglerna är standard att utgå
+- Ordlistan [TERMINOLOGI](TERMINOLOGI.md) vinner vid ordval. Efter ordtvätten (#942, #954, #957, #977),
+  ordlistans driftnamn (#978) och Samling 1 (#1151) gav `node tools/check-terminology.mjs` 91 varningar
+  7 november (65 i dokument, 26 i UI); de rättas på `jakob/claude-ord-atlas-2-1107` tillsammans med Atlas-noderna
+  efter namnbytet. [Designguiden](design/README.md) är UI-reglernas enda hem; reglerna är standard att utgå
   från, R3, R5 och R10 gäller alltid. Av [UI/UX-planen](plans/UI-UX.md) återstår PR 4c och Jakobs öppna beslut.
 - Kretslopp: `node tools/check-all.mjs` ger rapporten; `node tools/check-environments.mjs` är den
   läsande miljökontrollen (Vercel-, Blob- och ledger-delarna hoppas över utan lokala nycklar;
@@ -112,17 +130,35 @@ granskningen), #945 (småfix), #946 (repot följer omkopplingen), #948 (Nexts ag
 | #1011 | Admin och lobbyn: radering av död kod och namn som följer koden |
 | #1014 | Ta bort papperskorgens rester efter Q7: arkivrutter och robotens arkivera/återställ |
 
+## Mergat 7 november
+
+Ledaren samlar underagenternas grenar i samlings-PR:er (Jakobs beslut 7 november); varje PR granskas en gång av mergaren.
+
+| PR | Vad |
+| --- | --- |
+| #1151 | Samling 1: publicering utan nedladdning, ord och Atlas |
+| #1152 | Admin: Röst & tal slumpar en röst ur ElevenLabs-poolen |
+| #1153 | Samling 3: kedjan ett klipp i taget, entré och utgång på grön skärm, tal-kropp |
+| #1155 | Samling 4: bordsstandard med sju rutor och kontur, dealeroberoende standardbank, Astrids familjer ur koden, 2.5D-scen, Kevins metoder, klippkontrollen korrigerar glid |
+| #1157 | Samling 5: Admin steg 3, en klippkarta med tagningar och Godkänn |
+| #1158 | Spelvyn: join-felet i klienten efter Samling 4 |
+| #1159 | Samling 6: spelets meny Utseende, versionsfärg i Admin, kedjeavvikelser |
+| #1160 | Samling 7: en bordsstandard i koden, klippkontroll v3 och omgörning per block |
+| #1161, #1162, #1163, #1165 | Jakobs andra agent: talbudget 18/80, klienten spelar tal tidigt, RunPod v2 |
+| #1166 | Samling 8: Standard 2-banken (`astrid2`, tio block) |
+| #1168 | Samling 9: den manuella videostudion riven, panorama som bakgrund |
+| #1169 | Samling 10: Admin = `apps/admin` (`/admin-app/api`), Studio = `apps/studio` (`/studio`) |
+| #1170 | Samling 11: skarvlinjen i kompositören, skons ingång förankras |
+| #1172 | Samling 12: klippkontroll v4, nyckelbilder i par, placering per bank, gest i omgörning |
+| #1173 | Samling 13: trådtak i jobbmotorn, kraschlogg, föräldralösa jobb |
+
 ## Öppna PR:er
 
-Lästa natten 6 november. Läs färsk status före merge.
+Lästa 7 november 16:00Z. Läs färsk status före merge.
 
 | PR | Vad | Väntar på |
 | --- | --- | --- |
-| #1016 | Studio-workern: nedstängningsbudget, avbrytbar väntan och kasserad anslutning | Grön CI och merge |
-| #1015 | Lobbyn: radera död kod och dölj personaltext i den publika lobbyn | Grön CI och merge |
-| #1013 | Atlas: klickbar V3-karta med kontrollerade kodkopplingar | Grön CI och merge |
-| #1012 | Plan: generellt rörligt tal och skapa talklipp i Admin | Grön CI och merge |
-| #830 | Utkast (Codex): avslut av reservationer som aldrig skickats | Utkast; produktionsresolver och migrering saknas, ingen merge |
+| #1164 | Jakobs andra agent: rörligt tal parallellt (förvärmning, TTS medan workern startar) | Rebas över namnbytet, grön CI och merge |
 
 ## Astrid (Jakobs beslut 2026-11-05)
 
@@ -136,32 +172,28 @@ Lästa natten 6 november. Läs färsk status före merge.
   arkiverat lokalt hos Jakob.
 - Borttagnings-PR:en (kamera, transkribering, basdealer, tal per dealer med persona) är mergad (#1006), och #951 har tagit bort GPU-workern.
 
-## Leveranser i produktion 5 november
+## Dealers i produktion 7 november
 
-Underlaget ligger i Jakobs lokala leveransmapp.
-
-- Vera: loungen och olivbordet, med T2 som förval.
-- Orbit (roboten): Palma-boden med 12 zoner, T2, entré och utgång.
-- Det nordiska materialpaketet är klart att applicera.
-- jakob-3 väntar på foto.
+- Vera (Lounge med Takvåningen och Nordisk), Orbit, Arga Clownen och Empa spelar på bord A utan bricka och utan
+  skodetalj. `marta` och `paow` är borttagna. Maud (Standard 2) pågår i snabbkedjan `5931c35c-…`.
+- Kvitton, klipp och skript per dealer ligger i återställningsmappen `2026-11-07/ny-dealer/<dealer>/` på
+  stationära; produktionen läser inget därifrån.
 
 ## Väntar på Jakob
 
 - Neon-integrationen i Vercel (16 `CROUPIER_NEON_*`) kopplas bort: Storage → `croupier-production` →
   Connected Projects ([MILJOER](plans/MILJOER.md) steg 8.5). Blob-delen är gjord.
-- Astrids Render-variabler efter deploy, se ovan.
+- Godkänn tal för Veras tio tagningar (Louise) i Admin, sätt standard och publicera.
+- Jobbmotorns `buildFilter` i Render-panelen ska matcha `services/studio-worker/render.yaml` (apps/admin/lib,
+  apps/studio/lib, apps/studio/scene sedan namnbytet); kontrollera i panelen.
+- Återställningsmappen `2026-11-07/video-studio-rester/` (den manuella videostudions lokala arbetsyta, 581 MB,
+  flyttad ur `apps/video-studio` 7 november) gallras på Jakobs ord.
 - Lobbymedias livscykel: gamla lobbybilder arkiveras i dag direkt vid omskapning, så publicerade
   spelbord visar namnet till nästa publicering. Alternativet är att de ligger kvar tills de nya publicerats.
 - Ja per resurs i fas 5, tidigast en vecka efter omkopplingen.
 - GitHub-miljön `kretslopp-moln` enligt [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#miljökontroll): required reviewer Jakob, admin-bypass av, enda secret `VERCEL_TOKEN`.
 - Kling-loopprovet (0,45 USD) körs av Jakob själv; `CROUPIER_AI_MOTION_MODEL` krävs när bakgrundsloopen slås på.
 - RunPod: active workers (min) = 0 på endpointen.
-- Talbudgeten 18 USD per session och 80 USD per dag (Jakob 2026-11-07): efter merge och Render-deploy
-  applicerar Jakobs agent Studio-migrering 027 med `node tools/check-migration-readiness.mjs --apply --only 027`
-  (migratorns URL, `CROUPIER_MIGRATION_CONFIRM=apply-pending`), höjer policyraden med
-  `UPDATE croupier_studio.gpu_budget_policies SET daily_budget_micro_usd = 80000000 WHERE environment_id = 'production' AND version = 1`
-  och sätter sist `CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD=18` och `CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD=80` i `croupier-v3`.
-- `.env.local`: byt `RUNWAY_API_KEY_DESKTOP` till `RUNWAY_API_KEY`.
 - Kvar från #918: `--strict` i hooken, etiketten och ärendet "Kretsloppsrapport", och om `paket` ska få förbehåll i ordlistan.
 
 ## Verkligt restarbete
@@ -170,13 +202,13 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 | --- | --- |
 | Ren produktion | [REN-PRODUKTION](plans/REN-PRODUKTION.md): fas 0–3 klara, fas 4 (UI/UX och ord) pågår, fas 5 (säkerhet och avveckling) är inte påbörjad. Bootstrap-variablerna `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/PASSWORD` tas bort ur `croupier-v3` efter första inloggningen. Kvitton i `<återställningsmappen>/<datum>/ren-produktion/`. |
 | Motorkärna | [MOTORKARNA](plans/MOTORKARNA.md): #964 mergad; importgränsen i CI, all spelslump via `packages/game-rng` med kvitton per dragning, utfallslogg per runda och `coreSha` i `/__cloud/version` är gjorda ([Fasstatus](plans/MOTORKARNA.md#fasstatus), [RNG](games/RNG.md)). Kvar i fas 0: död kod och lat laddning (#951 är klar). Nio öppna beslut för Jakob. |
-| Dealerflöde | Lobbymedia skapas automatiskt ur grundloopen (#982). Kvar: provspelsyta (grön bakgrund), mobilgeometri med låsta fältnamn (`seat {x,y}`, `bet`, `marker`/`betBox`) och bord och stol i V3. Ompubliceringen efter klippmätningen (#928) faller bort, eftersom spelborden publicerades nya i fas 3. |
+| Dealerflöde | Snabbkedjan gör en dealer ur foto (Empa 7 november); importen binder klipp, landningar, vila, givbank, tysta gester, passning, lobbymedia och till/från bord. Kvar: referensbildens korrigering för Standard 2 (`jakob/claude-referensbild-1107`), en riktig skodetalj i rätt perspektiv (Standard 2 har grön sko), dealerbyte vid rundgräns (A8 del 3: kontaktrad och skala ur dealerns egen profil, inte scenen), och att omgörningen kan göra om gesten utan att kedjan stannar på `delvis`. |
 | UI/UX | PR 3 (#954), 4a (#959) och 8 (#947, #958) är mergade, liksom Admin nivå 1 (#980). Kvar: 4c (egen biljettnyckel, server och env; se [planen](plans/UI-UX.md#4-pr-ordning)) och Admin nivå 2 PR C (#983); PR B är mergad (#985). Webbens Om oss har kvar egna hårdkodade färger och är mörk även i ljust läge. |
 | Ord | Dokumenten (#942), serverns texter (#957) och Admin-UI (#954, #977) är tvättade; kvar är kodens identifierare, bara när modulen ändå rörs. |
 | Mappstruktur | Studios interna assistentkluster finns i `apps/admin/lib/assistant/`; publik guide och OpenClaw-admin är separata ingångar. Bolagets livscykelnyckel hör till `packages/operators/contracts/`. `services/game`-roten flyttas till funktionsmappar i #964. Fortsatt funktionsgranskning av Admins `lib`, `components` och `tools` återstår; följ verkliga konsumenter. |
 | Kod, release och lås | Ny radering följer granskad plan/revision → låst pending-tombstone → exakt Blob-objekt → återvaliderad deleted-markering. Referensgrinden får inte kringgås. Se [Atlas](../tools/system-map/README.md#aktuella-läsarvägar-och-livscykellås). |
 | Spelkärna och tjänstelager | Motorn byggs utan Astrid-gateway och talet resolveras ur `services/game/speech` (#919, #922). Bevara betreglage, serverauktoritet och aktiv outbox/återleverans; övriga lagerflyttar följer [MOTORKARNA](plans/MOTORKARNA.md). |
-| Tal och Jakob-2 | **Pausat enligt Jakob.** Ingen GPU-, bank- eller talaktivering ingår. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md); konton och endpointägarskap verifieras före byte. |
+| Tal | Två vägar i drift: bakade tagningar (ElevenLabs + MuseTalk på tal-kroppen, talköraren lokalt, Godkänn tal i Admin) och rörligt tal via RunPod (Jakobs andra agent, #1161–#1165). Kvar: Veras godkännande, Mauds tal efter importen, och #1164. Se [TALKEDJA](plans/TALKEDJA.md) och [RunPod-underlaget](media/TALKEDJA-RUNPOD.md). |
 | Bolagsbindning | Game-012/014 och samtliga skap-/startvägar är ännu inte fullt kravhöjda. [Körplanen](plans/organisation/KORPLAN-v2.md#bolagsbindning-kvarvarande-leverans) bär ordning och beslut; [Partner-API](games/partner-api.md#company-binding) bär kontraktet. Extern partnerwallet saknar real-money-acceptans. |
 | Data och media | Den granskade raderingen stoppades kontrollerat den 2 november: 53 objekt raderade och kvitterade, 446 väntar med beständiga spärrar. **Återkör aldrig initialapply**, och kör inte de väntande raderingarna. Nystarten ersätter fortsättningen: gamla `croupier_game` och `croupier-media-private` rörs inte förrän planens fas 5. Den okända Dragan-reservationen och dess 50 referenser bevaras. Se [lagringsguiden](storage/BLOB-NEON.md#beständiga-spärrar-för-katalogobjekt). |
 | Materialersättning | Materialbyte, standardpekare, scen- och dealeravveckling är levererade; dealeravvecklingen kräver uttrycklig ersättare för berörda spelbord. Kontrollera aktuell motorrelease före skrivning. |
@@ -188,7 +220,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 
 ## Studio-workern
 
-- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Studio-jobb ur kön `croupier_studio.studio_jobs` (Studio 025, valfri) med journal och artefakter under `croupier/jobs/<id>/` och filmbanken under `croupier/bank/<bank>/`. I drift sedan 2026-11-06: Studio 025, rollen `scoutgaming_main_worker` och Render-tjänsten `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, Starter, autodeploy från `main` via `buildFilter`); eko-jobbet gick igenom. Filmbanken och materialbanken är uppladdade och kontrollerade (2026-11-06, Jakobs ja), `RUNWAY_API_KEY` är satt och planen/`status`/`bord` gick igenom som jobb. Imagen kör snabblägets steg utom `entre` och `lobbymedia` (kräver videostudions server och Chromium) från PR:en `jakob/claude-studio-worker-media-1106`; disken `/var/data` och planen Standard läggs till i Render av INFRA (README:ns kravtabell och Drift). `/studio/snabb` (kort adress `/snabb`, till 2026-11-07 `/skapa/snabb`) gör en dealer ur foto och/eller beskrivning som en kedja av jobb av typen `snabb` (workerns README, *Snabbjobbet*); sista steget lägger in dealern i Admin via `POST /admin-app/api/jobs/<id>/import`, som kräver `STUDIO_WORKER_ADMIN_TOKEN` i Vercel `scoutgaming` och i workern samt `CROUPIER_PUBLIC_ORIGIN` i workern (inte satta 2026-11-06; planen visar dem som saknade). En jobblista i Admin är en egen PR.
+- `services/studio-worker` ([guide](../services/studio-worker/README.md)) kör Jobb ur kön `croupier_studio.studio_jobs` med journal och artefakter under `croupier/jobs/<id>/`, filmbankerna under `croupier/bank/<bank>/` (`paow`, `astrid2`) och materialbanken under `croupier/bank/snabblage-material/`. I drift på Render `scoutgaming-studio-worker` (`srv-dbmgohdbedkc73e2lc90`, Standard med disken `/var/data` 5 GB, autodeploy från `main` via `buildFilter`), rollen `scoutgaming_main_worker`, `RUNWAY_API_KEY`, `STUDIO_WORKER_ADMIN_TOKEN` och `CROUPIER_PUBLIC_ORIGIN` satta. `/studio/snabb` (kort adress `/snabb`) gör en dealer ur foto och/eller beskrivning som en kedja av jobb av typen `snabb` (plan, porträtt, dealer, klippkarta, import) och sedan omgörning per klipp eller block; `tal` köas efter importen och körs av talköraren lokalt. Containern har 2 GiB: snabblägets steg låses till CPU-kvoten (Samling 13) sedan gestens efterarbete tog slut på minnet; en större plan är Jakobs beslut om det återkommer. En jobblista i Admin är en egen PR.
 
 ## Uppföljningar
 
@@ -199,20 +231,17 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 - Läsrätten i #966 kan i högst 60 s servera ett nyss borttaget klipp eller lager, eller ett pausat
   spelbord; efter Blob-rensning blir svaret 503 i stället för 410 (`withRoomMedia` i
   `services/game/shared-room/shared-room-service.mjs`).
-- Den frysta presentationens gräns 122 880 tecken (motorn annonserar `packageLimit` i v50, Studio-migrering
-  026 höjer CHECK på `branding` till 131 072): efter merge och Render-deploy applicerar Jakob 026 med
-  `node tools/check-migration-readiness.mjs --apply --only 026`; till dess räknar Admin mot 30 720, som
-  tidigare stoppade Palmas vattenloop. 413 har koden `studio_presentation_package_too_large` med storlek
-  och gräns, och nya eller redigerade bakgrundsupplevelser fryses kompakt
+- Den frysta presentationens gräns är 122 880 tecken (motorn annonserar `packageLimit`; Studio-migrering 026
+  är applicerad). 413 har koden `studio_presentation_package_too_large` med storlek och gräns, och nya eller
+  redigerade bakgrundsupplevelser fryses kompakt
   ([utrullningen](media/PRESENTATION-RUNTIME.md#publicerad-version-och-presentationskuvert)).
 - Användarguidens punkt "Dealers i den gemensamma miljön" (`apps/admin/docs/README.md`, rad 462 när #968
   skrevs) byter namn till "Dealers som spelborden får välja".
 - Render-rotens omdirigering: `croupier-v3.onrender.com/` svarar 307 till www.scoutgaming.tech/game,
   som leder vidare till `/lobby` (läst 2026-11-05); texten om roten ska säga det
   (`gameEntryRedirect` i `packages/navigation/game-entry.mjs`).
-- Snabbläge och `services/studio-worker`: Postgres-kön `studio_jobs`, Blob-journalen
-  `croupier/jobs/<id>/`, `POST/GET /admin-app/api/jobs` och variabeln `STUDIO_WORKER_TOKEN` (förs in i
-  miljövariabelregistret när koden läser den). Byggs av VIDEO-sessionen.
+- Snabbkedjan: en stoppad kedja behåller dealer-id:t i 24 timmar; Försök igen kör dealersteget igen utan att
+  betala om klara delar. Journalens `kostnad` i `omgor-status.json` visar förra omgörningens rad för ett gestjobb (småfel).
 - Studio (`apps/studio`, `/studio`) efter rivningen av den manuella videostudion (7 november): sidan Ny dealer och exportläget för snabblägets skript är kvar. Utkasten under `croupier/skapa/` i Blob (prefixet behåller det gamla namnet) har ingen skrivare längre och gallras med eget mandat. Omdirigeringarna från `/skapa`, `/snabb` och Admins gamla vägar under `/studio` är tillfälliga; när inget anropar dem längre tas de bort.
 - Motorkärnan efter RNG-integreringen: presentationsporten och vetot (MOTORKARNA steg 5–6), hashkedjad spellogg för
   nativebordet och rouletten efter Jakobs beslut 1 och CI-krav på kärnversion när `coreSha` ändras ([Fasstatus](plans/MOTORKARNA.md#fasstatus)).
@@ -237,7 +266,7 @@ Underlaget ligger i Jakobs lokala leveransmapp.
 
 ## Aktiva gränser
 
-- VIDEO var ett eget uppdrag: videostudion på `/skapa` mergades i #971 och den manuella delen revs 7 november; kvar är Studio (`apps/studio` på `/studio`; `/skapa` leder dit) med Ny dealer (`/studio/snabb`), snabblägets bibliotek och exportläget. Tal och GPU är fortsatt pausade.
+- VIDEO var ett eget uppdrag: videostudion på `/skapa` mergades i #971 och den manuella delen revs 7 november; kvar är Studio (`apps/studio` på `/studio`; `/skapa` leder dit) med Ny dealer (`/studio/snabb`), snabblägets bibliotek och exportläget. Tal: bakade tagningar via talköraren (GPU lokalt) och rörligt tal via RunPod; ändrade talmedier kräver Jakobs godkännande i Admin.
 - [F11-kvittot](plans/organisation/F11-DRIFTKVITTO.md) verifierar överlapp och återanslutning på `e8d0b935`. Kompatibla releaser har ingen generell F11-spärr; flaggbyte och publicering följer egna tomt-bord-villkor. Det är inte generell last-, real-money- eller AV-acceptans.
 - Native-, partner- och Provspelsadaptrar har aktiva konsumenter. `game-013` är separat schemaefterregistrering, inte bevis på saknade pengaposter. Se [spelbackendens gräns](../services/game/README.md#vad-som-får-ändras).
 - Sakguider finns i [dokumentindexet](README.md), testgrupper i [testguiden](../test/README.md) och kod-/provrelationer i [Atlas-guiden](../tools/system-map/README.md). Aktuell körordning finns i [körplanen](plans/organisation/KORPLAN-v2.md).

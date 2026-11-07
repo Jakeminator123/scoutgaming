@@ -1,8 +1,8 @@
 # Shared recorded-card presentation
 
-This is shared presentation infrastructure, independent of a lane's identity.
-Mobile Phone Lane uses it to project server-owned cards onto measured film.
-Adding or removing a lane must not delete these modules or shared calibration.
+This is shared presentation infrastructure, independent of a scene's identity.
+The standard scene uses it to project server-owned cards onto measured film.
+Adding or removing a scene must not delete these modules or shared calibration.
 
 Imported selectively from `scout-gg/croupier`, branch `codex/astrid-languages`,
 commit `0d12b7a559d328a333598b7e583b980e88d7925c` (Kevin review delivery).
@@ -11,7 +11,7 @@ commit `0d12b7a559d328a333598b7e583b980e88d7925c` (Kevin review delivery).
   `dealer-hand-occlusion.js`, `dealer-hand-tracks.js`: unchanged source files
   from `public/`. Includes hole/flip measurements, now activated with their exact source media.
 - `game-cards.js`: source `public/game-cards.js`; helper imports and back
-  asset URL adapted, with later presentation-only changes noted below.
+  media URL adapted, with later presentation-only changes noted below.
   `back-scout.png` is the source `public/media/cards/` image. The browser loads
   it from `/images/cards/back-scout.png`, which the Vercel frontend serves from
   `apps/web/public/images/cards/` (byte-identical to `media/game/runtime/cards/`).
@@ -34,7 +34,7 @@ passing these tests alone does not establish that approval.
 ## The filmed card
 
 A dealer clip carries its own prop: a white card, and a black one for the hole card. `filmedPropRect` names the part of
-the film the game's card stands in for, and `local-card-overlay` hands it to the composition, which keys it out with
+the film the game's card stands in for, and `local-card-overlay` hands it to the compositor, which keys it out with
 the dealer's skin left in place (`scene.propCard`). Along the track that is the tracked card, from its landing frame also
 the resting card. The rectangle stays out until the next clip is prepared, so a held last frame does not bring it back.
 
@@ -85,6 +85,6 @@ they had no product consumer. These tests do not approve real production media.
 ## The landing
 
 The game's card leans from the filmed card into its own place as far as the filmed card has travelled
-(`filmedTrackLean`), so it stands in its place at the release cue. Cards already on the table start to make room a
+(`filmedTrackLean`), so it stands in its place at the release cue. Cards already on the table start to make space a
 quarter of a second before contact and take half a second (`FILMED_GLIDE`). The dealer's upcard steps aside as far as her
 incoming card has travelled. A deal without film keeps the plain glide from contact.

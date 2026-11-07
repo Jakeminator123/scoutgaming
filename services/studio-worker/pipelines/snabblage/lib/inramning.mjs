@@ -15,8 +15,13 @@
 // ruta för ruta på pixlarna (relingsKorrigering + flyttaRutor) innan det levereras: relingen hamnar på VILA:s rad, som
 // dealerns ram lägger på bordsstandardens (TABLE_STANDARD.rail.row). Klippkontrollen (klippkontroll.mjs korrigeraKlipp)
 // och omgor använder samma väg.
+//
+// Referensbilden korrigeras också innan en ny beställs (Jakob 7 nov 2026, Maud: sex bilder med relingen 27–98 px för
+// lågt): bilden skalas lodrätt kring hjässan och flyttas lodrätt tills ankaret (relingen, eller fingertopparna när
+// relingen saknas eller ligger fel mot kroppen) hamnar på bankens rad, och mäts sedan om med samma spärr
+// (referensKorrigering, korrigeraReferensbild; dealer.mjs referensbild installerar den i fabriken).
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FIT_DEAD_ZONE, keyAlpha, measureFrame, median, scaleBetween } from '../../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { TABLE_STANDARD } from '../../../../../packages/presentation/contracts/table-standard.mjs';
@@ -59,6 +64,7 @@ export const REST_MAX = 120;
 
 const W = 1080, H = 1920;
 const SKO = { x0: 840, x1: 1000, y0: 600, y1: 1000 };
+const HAND = { x0: 300, x1: 780, y1: 1400 };
 
 /** Rader och kolumner där skon (bordets mörka kortsko till höger om dealern) slutar: lägsta rad med minst tre mörka pixlar. */
 export function skoAnde(rgb, w = W, h = H) {
@@ -72,6 +78,22 @@ export function skoAnde(rgb, w = W, h = H) {
     if (row >= 3) low = y;
   }
   return n >= 150 && low !== null ? { y: low, x: Math.round(sx / n), pixlar: n } : null;
+}
+
+/**
+ * Fingertopparna: lägsta raden (y < 1400) med minst tre nycklade pixlar (spelets nyckel, alfa > 0,5) i handkolumnerna
+ * x 300–780. Kroppens koordinat för inramningen när relingen saknas eller ligger fel mot kroppen (referensbildens
+ * korrigering): bankens VILA 842, Mauds bilder 877–941 (2026-11-07). null utan förgrund i kolumnerna.
+ */
+export function fingrarAv(rgb, w = W, h = H) {
+  for (let y = Math.min(h, HAND.y1) - 1; y >= 0; y--) {
+    let n = 0;
+    for (let x = HAND.x0; x < Math.min(w, HAND.x1); x++) {
+      const p = (y * w + x) * 3;
+      if (keyAlpha(rgb[p], rgb[p + 1], rgb[p + 2]) > 0.5 && ++n >= 3) return y;
+    }
+  }
+  return null;
 }
 
 /** En bild eller en videoruta → RGB 1080×1920. */
@@ -134,10 +156,10 @@ export function relingAv(rgb, { w = W, forsta = 0, nara = FILMBANK_BORDSKANT } =
   return { y: vald.overkant, styrka: Math.round(vald.topp - med), band: [vald.start, vald.slut], lika: lika.length };
 }
 
-/** Mått i en ruta: bordskant (relingsbandets överkant, null utan tydlig reling), hjässa, kroppens snitt och skons ände. */
+/** Mått i en ruta: bordskant (relingsbandets överkant, null utan tydlig reling), hjässa, kroppens snitt, fingertopparna och skons ände. */
 export function inramningAv(rgb, { nara = FILMBANK_BORDSKANT } = {}) {
   const m = measureFrame(rgb, W, H), r = relingAv(rgb, { nara });
-  return { bordskant: r.y, relingStyrka: r.styrka, hjassa: m.crown, snitt: m.ok ? m.cut : null, sko: skoAnde(rgb) };
+  return { bordskant: r.y, relingStyrka: r.styrka, hjassa: m.crown, snitt: m.ok ? m.cut : null, fingrar: fingrarAv(rgb), sko: skoAnde(rgb) };
 }
 
 /**
@@ -160,7 +182,7 @@ export async function filmbankensLage(ctx) {
   if (!existsSync(file)) return { bordskant: rad, sko: null, kalla: `${namn} (bankens VILA.png saknas)` };
   const m = inramningAv(await rgbOf(ctx, file), { nara: rad });
   const ok = m.bordskant !== null && Math.abs(m.bordskant - rad) <= BORDSKANT_TOLERANS;
-  return { bordskant: ok ? m.bordskant : rad, sko: m.sko, kalla: ok ? 'pose_references/VILA.png' : `${namn} (bankens VILA.png mätte ${m.bordskant ?? 'ingen reling'})` };
+  return { bordskant: ok ? m.bordskant : rad, sko: m.sko, hjassa: ok ? m.hjassa ?? null : null, fingrar: ok ? m.fingrar : null, kalla: ok ? 'pose_references/VILA.png' : `${namn} (bankens VILA.png mätte ${m.bordskant ?? 'ingen reling'})` };
 }
 
 /**
@@ -184,7 +206,7 @@ export function bedomInramning(rutor, bank, { tolerans = BORDSKANT_TOLERANS, sko
   const skoRest = skor.length ? Math.round(Math.max(...skor.map(s => Math.abs(s.y - bank.sko.y)))) : null;
   if (skoRest !== null && skoRest > skoTolerans) fel.push(`skons ände ${skor.map(s => s.y).join('/')} mot filmbankens ${bank.sko.y} ± ${skoTolerans}`);
   return { godkand: fel.length === 0, rest, vandring, skoRest, fel, bank: { bordskant: bank.bordskant, sko: bank.sko?.y ?? null },
-    rutor: rutor.map(({ ruta, bordskant, relingStyrka, hjassa, snitt, sko }) => ({ ...(ruta === undefined ? {} : { ruta }), bordskant, relingStyrka, hjassa, snitt, sko: sko?.y ?? null })) };
+    rutor: rutor.map(({ ruta, bordskant, relingStyrka, hjassa, snitt, fingrar, sko }) => ({ ...(ruta === undefined ? {} : { ruta }), bordskant, relingStyrka, hjassa, snitt, fingrar: fingrar ?? null, sko: sko?.y ?? null })) };
 }
 
 /** Referensbilden mot filmbanken (en bild). Relingen söks närmast filmbankens rad. */
@@ -208,6 +230,7 @@ export async function matKlipp(ctx, file, frames, bank, opts) {
  */
 export function ramIdentitetSkal(delsteg, vilaInramning = null) {
   if (vilaInramning?.godkand) return 'VILA klarar spärren mot filmbanken';
+  if (delsteg?.referensbild?.forsok?.some(r => r?.korrigering?.godkand && r.korrigering.sha256)) return 'den korrigerade referensbilden klarade spärren mot filmbanken';
   if (delsteg?.referensbild?.forsok?.at(-1)?.inramning?.godkand) return 'referensbilden klarade spärren mot filmbanken';
   return null;
 }
@@ -438,6 +461,154 @@ export async function flyttaRutor(ctx, fil, ut, ty) {
   await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', fil, '-vf', vf, '-frames:v', String(ty.length),
     '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
   return ut;
+}
+
+// --- Referensbildens korrigering: skala och flytt till bankens inramning (korrigera i stället för att neka) -------------
+// Mauds sex bilder (Standard 2, 2026-11-07) hade huvudet nära bankens rad (hjässa 136–180 mot 166) men relingen och skon
+// 27–98 px för lågt: modellen ritade figuren 4–11 % för lång. En ny bild kostar 7 credits och träffar inte bättre, så bilden
+// skalas om lodrätt kring hjässan tills hjässa→ankare blir bankens och flyttas lodrätt tills ankaret ligger på bankens rad.
+// Ankaret är relingen, eller fingertopparna (kroppens koordinat, Jakob 7 nov) när relingen saknas eller när relingens
+// skala avviker mer än 2 % från fingertopparnas (då ligger relingen fel mot kroppen och mäts inte som ankare).
+// Bara lodrätt, även skalan: bordet ritas vågrätt på bankens plats (relingens vänstra ände x 100–112 mot VILA:s 108, skons
+// x 852–869 mot 852 i alla sex), och en likformig skala drog relingen ut ur relingAv:s sidokolumn (x 21–150; bordskanten
+// försvann i tre av fem bilder) och skon in mot mitten (skons ände 765–776 mot 794 ± 16). Dealern blir 0–15 % lägre i
+// förhållande till sin bredd; Mauds bästa bild (nr 3) 4,7 %.
+
+/** Skalan som referensbildens korrigering tar (bankens hjässa→ankare / bildens); utanför: ingen korrigering. */
+export const REFERENS_SKALA = Object.freeze([0.85, 1.15]);
+/** Längsta lodräta flytt i referensbildens korrigering, i källpixlar; längre: ingen korrigering. */
+export const REFERENS_FLYTT_MAX = 120;
+/** Relingens skala får avvika så här mycket från fingertopparnas; mer: fingertopparna styr. */
+export const ANKARE_AVVIKELSE = 0.02;
+/** Fingertopparnas tolerans mot banken efter en korrigering utan mätbar reling (hjässan prövas med HJASSA_GRANS, 10 px). */
+export const FINGER_TOLERANS = 6;
+
+const dec = (v, n = 3) => String(Math.round(v * 10 ** n) / 10 ** n).replace('.', ',');
+const tecken = v => `${v > 0 ? '+' : ''}${v}`;
+const fin = Number.isFinite;
+
+/**
+ * Referensbildens korrigering ur mätvärdena (ren matematik). matt: bildens { bordskant, hjassa, fingrar } (inramningAv),
+ * bank: filmbankens { bordskant, hjassa, fingrar } (filmbankensLage). Ankaret är relingen, utom när den saknas eller när
+ * relingens skala (bankens hjässa→reling / bildens) avviker mer än ANKARE_AVVIKELSE från fingertopparnas (hjässa→fingrar):
+ * då styr fingertopparna. Skalan görs lodrätt kring bildens hjässa och flytten lägger ankaret på bankens rad; utan hjässa
+ * bara flytt (skala 1). Bara lodrätt (skalan också): bordet står redan vågrätt på bankens plats. Svarar
+ *   { atgard: 'korrigera', ankare ('relingen' | 'fingertopparna'), skala, flytt (px, positiv = nedåt), kring (raden
+ *     skalan görs kring), relingsSkala, fingerSkala (null när de inte går att räkna) }
+ *   { atgard: 'nekad', orsak }   varken reling eller fingertoppar, skalan utanför REFERENS_SKALA, flytten över
+ *                                REFERENS_FLYTT_MAX, eller inget att korrigera.
+ * opts.ankare tvingar ankaret ('relingen' | 'fingertopparna'; nekad när det inte går att mäta): korrigeraReferensbild
+ * prövar det andra ankaret när det första inte klarar efterkontrollen.
+ */
+export function referensKorrigering(matt, bank, { skalaGrans = REFERENS_SKALA, flyttMax = REFERENS_FLYTT_MAX, avvikelse = ANKARE_AVVIKELSE, ankare: tvingat = null } = {}) {
+  const hj = fin(matt?.hjassa) && fin(bank?.hjassa);
+  const reling = fin(matt?.bordskant) && fin(bank?.bordskant), fingrar = fin(matt?.fingrar) && fin(bank?.fingrar);
+  const skalaMot = nyckel => (hj && matt[nyckel] > matt.hjassa && bank[nyckel] > bank.hjassa ? (bank[nyckel] - bank.hjassa) / (matt[nyckel] - matt.hjassa) : null);
+  const sR = reling ? skalaMot('bordskant') : null, sF = fingrar ? skalaMot('fingrar') : null;
+  const r4 = v => (v === null ? null : Math.round(v * 10000) / 10000);
+  const ankare = tvingat ? ({ relingen: reling, fingertopparna: fingrar }[tvingat] ? tvingat : null)
+    : reling && !(sR !== null && sF !== null && Math.abs(sR / sF - 1) > avvikelse) ? 'relingen' : fingrar ? 'fingertopparna' : null;
+  if (!ankare) return { atgard: 'nekad', orsak: tvingat ? `${tvingat} går inte att mäta` : 'varken reling eller fingertoppar i bilden' };
+  const nyckel = ankare === 'relingen' ? 'bordskant' : 'fingrar', namn = ankare === 'relingen' ? 'reling' : 'fingertoppar';
+  const s = ankare === 'relingen' ? sR : sF, skala = s ?? 1;
+  if (skala < skalaGrans[0] || skala > skalaGrans[1]) {
+    return { atgard: 'nekad', ankare, orsak: `skalan ${dec(skala)} ligger utanför ${dec(skalaGrans[0], 2)}–${dec(skalaGrans[1], 2)} (hjässa→${namn} ${matt[nyckel] - matt.hjassa} px mot filmbankens ${bank[nyckel] - bank.hjassa})` };
+  }
+  const kring = s === null ? matt[nyckel] : matt.hjassa;
+  const flytt = Math.round(bank[nyckel] - (kring + (matt[nyckel] - kring) * skala));
+  if (Math.abs(flytt) > flyttMax) return { atgard: 'nekad', ankare, orsak: `flytten ${tecken(flytt)} px är längre än ${flyttMax} (ankare ${ankare})` };
+  if (flytt === 0 && Math.abs(skala - 1) < 0.001) return { atgard: 'nekad', ankare, orsak: `hjässan och ${ankare} ligger redan på filmbankens rader (inget att korrigera)` };
+  return { atgard: 'korrigera', ankare, skala: r4(skala), flytt, kring, relingsSkala: r4(sR), fingerSkala: r4(sF) };
+}
+
+/**
+ * Bildens geometri efter korrigeringen i en ruta w × h: bilden skalas lodrätt till sh rader (bredden w behålls) och läggs
+ * med översta raden på oy, så att raden `kring` (hjässan) flyttas `flytt` rader. topp/botten: tomma rader som fylls.
+ */
+export function korrigeringsGeometri({ skala, flytt, kring }, { w = W, h = H } = {}) {
+  const sh = Math.round(h * skala), oy = Math.round(kring * (1 - sh / h) + flytt);
+  return { w, h, sh, oy, topp: Math.max(0, oy), botten: Math.max(0, h - oy - sh) };
+}
+
+/** Bildens bakgrundsgrönt: medianen per kanal av kantpixlarna (översta och nedersta raden, vänstra och högra kolumnen). */
+export function kantGront(rgb, w = W, h = H) {
+  const k = [[], [], []], ta = p => { for (let c = 0; c < 3; c++) k[c].push(rgb[p * 3 + c]); };
+  for (let x = 0; x < w; x++) { ta(x); ta((h - 1) * w + x); }
+  for (let y = 1; y < h - 1; y++) { ta(y * w); ta(y * w + w - 1); }
+  return k.map(v => Math.round(median(v)));
+}
+
+/**
+ * ffmpeg-filtret för korrigeringen: skala lodrätt, lägg på en duk i bakgrundsgrönt (bg, [r, g, b]) och skär ut w × h.
+ * Tomma rader ovanför och under bilden får bakgrundsgrönt.
+ */
+export function korrigeringsFilter(g, bg) {
+  const M = 2 + Math.max(0, -g.oy, g.oy + g.sh - g.h);
+  const farg = '0x' + bg.map(v => v.toString(16).padStart(2, '0')).join('');
+  return [`scale=${g.w}:${g.sh}:flags=lanczos`, 'format=gbrp', `pad=${g.w}:${g.h + 2 * M}:0:${M + g.oy}:color=${farg}`, `crop=${g.w}:${g.h}:0:${M}`, 'format=rgb24'].join(',');
+}
+
+/**
+ * Efterkontrollen av en korrigerad bild (en ruta ur inramningAv): bordskant ± 4 och sko ± 16 som spärren
+ * (bedomInramning) när relingen går att mäta; annars hjässa ± HJASSA_GRANS och fingertoppar ± FINGER_TOLERANS mot banken
+ * (och skon ± 16 när den går att mäta). Svarar bedomInramning:s svar med prov: 'relingen' | 'hjässan och fingertopparna'.
+ */
+export function bedomKorrigerad(rut, bank) {
+  const b = bedomInramning([rut], bank);
+  if (rut.bordskant !== null) return { ...b, prov: 'relingen' };
+  const fel = b.fel.filter(t => !t.startsWith('ingen tydlig reling'));
+  const prova = (namn, v, mal, tol) => {
+    if (!fin(v) || !fin(mal)) fel.push(`ingen reling och ${namn} går inte att mäta`);
+    else if (Math.abs(v - mal) > tol) fel.push(`${namn} ${v} mot filmbankens ${mal} ± ${tol}`);
+  };
+  prova('hjässan', rut.hjassa, bank.hjassa, HJASSA_GRANS);
+  prova('fingertopparna', rut.fingrar, bank.fingrar, FINGER_TOLERANS);
+  return { ...b, godkand: fel.length === 0, fel, prov: 'hjässan och fingertopparna' };
+}
+
+/**
+ * Korrigerar en referensbild till filmbankens inramning: mäter (bordskant, hjässa, fingertoppar, sko), räknar ankare,
+ * skala och flytt (referensKorrigering), skriver `ut` (PNG 1080 × 1920, måtten på fabrikens dealer_keyframe.png) och mäter
+ * om (bedomKorrigerad). Klarar det valda ankaret inte efterkontrollen prövas det andra (korrigera i stället för att neka:
+ * Mauds bild 5 styrdes av fingertopparna, relingens skala 0,868 mot fingertopparnas 0,888, och fick bordskant 750; med
+ * relingen som ankare 737). Nyckelprovet görs av anroparen (dealer.mjs nyckelprov). Svarar { godkand, ankare, skala, flytt,
+ * relingsSkala, fingerSkala, fore: {bordskant, hjassa, fingrar, sko}, inramning (efter), orsak (när inte godkänd),
+ * provade: [{ankare, orsak}] (ankare som inte gick) }. Utan någon korrigering att pröva skrivs ingen fil.
+ */
+export async function korrigeraReferensbild(ctx, fil, ut, bank, opts = {}) {
+  const rgb = await rgbOf(ctx, fil), m = inramningAv(rgb, { nara: bank.bordskant });
+  const fore = { bordskant: m.bordskant, hjassa: m.hjassa ?? null, fingrar: m.fingrar, sko: m.sko?.y ?? null };
+  const forsta = referensKorrigering(m, bank, opts), provade = [];
+  const andra = forsta.ankare ? referensKorrigering(m, bank, { ...opts, ankare: forsta.ankare === 'relingen' ? 'fingertopparna' : 'relingen' }) : null;
+  let svar = null;
+  for (const plan of [forsta, andra].filter(Boolean)) {
+    // Det andra ankaret som inte går att mäta är inget försök.
+    if (plan.atgard !== 'korrigera') { if (plan === forsta || plan.ankare) provade.push({ ankare: plan.ankare ?? null, orsak: plan.orsak }); continue; }
+    const vf = korrigeringsFilter(korrigeringsGeometri(plan), kantGront(rgb));
+    await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', fil, '-vf', vf, '-frames:v', '1', '-pix_fmt', 'rgb24', ut]);
+    const inramning = bedomKorrigerad(inramningAv(await rgbOf(ctx, ut), { nara: bank.bordskant }), bank);
+    const { ankare, skala, flytt, relingsSkala, fingerSkala } = plan;
+    svar = { godkand: inramning.godkand, ankare, skala, flytt, relingsSkala, fingerSkala, fore, inramning };
+    if (inramning.godkand) return { ...svar, provade };
+    provade.push({ ankare, orsak: `efter skala ${dec(skala)} och flytt ${tecken(flytt)} px (ankare ${ankare}): ${inramning.fel.join('; ')}` });
+  }
+  if (svar) await rm(ut, { force: true });
+  return { ...(svar ?? {}), godkand: false, fore, orsak: provade.map(p => p.orsak).join('; ') || forsta.orsak, provade };
+}
+
+/** Referensbildens korrigering i en mening: "ankare relingen, skala 0,953, flytt +1 px → bordskant 737, sko 782, fingrar 845". */
+export function referensKorrigeringText(k) {
+  const r = k.inramning?.rutor?.[0] ?? {};
+  return `ankare ${k.ankare}, skala ${dec(k.skala)}, flytt ${tecken(k.flytt)} px → bordskant ${r.bordskant ?? '–'}, sko ${r.sko ?? '–'}, fingrar ${r.fingrar ?? '–'}`;
+}
+
+/**
+ * Försöken som prövas för korrigering när alla bilder är beställda: de som klarat nyckelprovet, minst |rest| (bordskanten
+ * mot banken) först, försök utan uppmätt reling sist; lika: lägst nummer. forsok: delsteg.json referensbild.forsok.
+ */
+export function korrigeringsOrdning(forsok) {
+  const rest = r => (fin(r?.inramning?.rest) ? Math.abs(r.inramning.rest) : Infinity);
+  return (forsok ?? []).filter(r => r?.nyckelprov?.godkand).sort((a, b) => rest(a) - rest(b) || a.nr - b.nr);
 }
 
 export const _intern = { rgbOf };

@@ -5,19 +5,19 @@
 | Del | Ansvar |
 | --- | --- |
 | [public/](public/README.md) | Spelklient, kortprojektion och appägda webbresurser |
-| [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar, publicerade presentationspaket och Blob-medieadaptrar |
+| [storage/](storage/README.md) | PostgreSQL-pooler, läsarportar, den publicerade presentationen och Blob-medieadaptrar |
 | `games/roulette/` | Rouletteregler, kommandon, åtkomst och lagring |
-| [shared-room/](shared-room/) | Delat bord: åtkomst, kanal, kommandon och kommandokontrakt, HTTP, WebSocket-uppgradering, ursprung, chatt, rummets presentation och rummets uppspelningsvillkor |
+| [shared-room/](shared-room/) | Delat bord: åtkomst, kanal, kommandon och kommandokontrakt, HTTP, WebSocket-uppgradering, ursprung, chatt, spelbordets presentation och spelbordets uppspelningsvillkor |
 | [chat/](chat/) | Dealerchatt via OpenClaw, svarsström, registrerad chattkontext och Director-inställningar |
 | [speech/](speech/) | Talets transport: biljett-auth, strömrelä, workerbindning, Cartesia-/ElevenLabs-PCM-källor och den rörliga workerkanalen, samt den delade taljournalen (`postgres-speech-journal.mjs`) och `dealer-speech-*`. Genererat tal ligger i `speech/generated/` och rörligt tal och driftväljaren i `speech/moving/`. En av tre `ws`-konsumenter i motorn; `shared-room/shared-room-upgrade.mjs` (delade bordets WebSocket-uppgradering) och `speech/moving/moving-speech-runtime.mjs` laddar också `ws` via `createRequire`, så `ws` får inte tas bort ur motorns manifest när talet pensioneras. Tal är pausat; koden används oförändrad |
 | [presentation/](presentation/) | Presentations-API, kapabiliteter, urval, filmad giv, partnerpresentation, komposition, nativeobservationer och den läsande genereringsytan |
 | `games/secure-random.mjs`, `games/core-boundary.json` | Spelens slumpport (all spelavgörande slump via `packages/game-rng`, se [RNG](../../docs/games/RNG.md)) och kärnans gräns och `coreSha` (`tools/core-boundary.mjs`) |
 | `games/blackjack/round.mjs`, `core.mjs` | Gemensamma handregler och ren regelkärna |
 | `games/blackjack/table/` | Platser, kommandon, samtidighet och plånboks-/lagringsadaptrar kring kärnan |
-| `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och rummets vila |
+| `games/blackjack/presentation/` | Översätter committade spelhändelser till presentation, stabila replikidentiteter, mottagning och spelbordets vila |
 | `games/blackjack/native/` | Kvarvarande native-/provspelsadaptrar: `shoe-game.mjs`, `postgres-native-table.mjs`, `preview-table.mjs` |
 | [access/](access/) | Administratörs-, provspels- och Studio-labbsessioner samt partnernyckel till bolag |
-| [operators/](operators/) | Publika bolag, bolagets rum, förhandsvisning och utseende |
+| [operators/](operators/) | Publika bolag, bolagets spelbord, förhandsvisning och utseende |
 | [player/](player/) | Spelarhistorik, profil, spelarytan och inloggningssidans designtokens och temaskript (`player-page-assets.mjs`) |
 | [studio/](studio/) | Motorns Admin-ytor: klippanpassning, spelkommandon, lobbymedia och Provspel |
 | [http/](http/) | Spelstart, WebSocket-dispatcher och pensionerade publika vägar |
@@ -40,7 +40,7 @@ TTS och GPU-arbete utförs utanför regelkärnan. Vissa taladaptrar delar fortfa
 ## Delade paket
 
 - `packages/studio-access`: auth- och rollpolicy.
-- `packages/studio-registry`: register-, medie- och dokumentkontrakt; `packages/storage`: transaktionskärnor; `packages/operators`: regler för bolag (operatörer).
+- `packages/studio-registry`: register-, medie- och dokumentkontrakt; `packages/storage`: transaktionskärnor; `packages/operators`: regler för bolag.
 - `packages/presentation`: presentationskontrakt, uppspelning, urval och genererat tals serverkärnor.
 - `packages/navigation`: navigationskontrakt; `packages/shared`: bland annat kommandosignering och den rena sko-regeln.
 - `packages/director`: Director-kontrakt; game-adaptern `chat/director-settings.mjs` väljer miljöfiler och datarot.
