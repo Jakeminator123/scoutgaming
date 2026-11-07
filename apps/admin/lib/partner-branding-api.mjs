@@ -17,7 +17,7 @@ import { partnerAllow } from './partner-assignment.mjs';
 import { mergeOperatorMaterialsForPublication, operatorMaterialFingerprint, presentationFits, publicationRooms } from './operator-material-publication.mjs';
 import { encodePresentationPackage } from '../../../packages/presentation/server/presentation-package.mjs';
 import { isExtendedPresentationEnvelope } from '../../../packages/presentation/server/presentation-storage.mjs';
-import { retainedRoomGameMaterial } from '../../../packages/presentation/server/room-game-publication.mjs';
+import { retainedRoomGameMaterial, retainedRoomPaused } from '../../../packages/presentation/server/room-game-publication.mjs';
 import { isNativeRoomMaterial } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 
 // canonicalBranding in operator-store accepts any plain object within
@@ -144,15 +144,18 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
     const presentation=readPackagePresentation(pack),sources=new Map([[pack.revision,pack]]),result={};
     const loadSource=async revision=>{if(!sources.has(revision))sources.set(revision,await source.getPackage(pack.operatorId,revision)??null);return sources.get(revision);};
     for(const room of bound){
-      const existing=bodies?.get?.(room.id),nextRoom=pack.rooms?.find(row=>row.id===room.id)??room,dealers=[];
+      // The writer's room: exactly one row in the package's own rooms, never the administration's.
+      const existing=bodies?.get?.(room.id),matches=(pack.rooms??[]).filter(row=>row?.id===room.id),nextRoom=matches.length===1?matches[0]:null,dealers=[];
       if(!isNativeRoomMaterial(existing?.material))continue;
       for(const dealer of dealerChoices[room.id]){
         const overrides=plainObject(pack.branding.roomOverrides)?pack.branding.roomOverrides:{};
         const next={...pack,branding:{...pack.branding,roomOverrides:{...overrides,[room.id]:{...(overrides[room.id]??{}),dealer}}}};
         try{
-          // null (the dealer it already plays) keeps its settings: also publishable.
+          // J08's two predicates, as the writer runs them: a room it may not carry over, or a paused one whose
+          // effect would change, is refused (409). null (the dealer it already plays) keeps its settings: also publishable.
+          const paused=retainedRoomPaused(nextRoom,{id:room.id,next});
           await retainedRoomGameMaterial({id:room.id,version:pack.branding.roomGameConfigVersions[room.id],existing,loadSource,current:pack,
-            next,room:nextRoom,presentation});
+            next,room:nextRoom,presentation,paused});
           dealers.push(dealer);
         }catch{/* J08 would refuse this dealer here. */}
       }

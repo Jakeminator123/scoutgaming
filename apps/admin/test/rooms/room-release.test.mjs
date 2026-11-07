@@ -1167,3 +1167,22 @@ test('a presentation change outside every scene and dealer is reported as other'
   assert.deepEqual(packageChangeDetail(base(),{...base(),assets:[{id:'loose',role:'background',label:'Ny'}]}),{lanes:[],dealers:[],other:true});
   assert.deepEqual(packageChangeDetail(base(),{...base(),playback:{...base().playback,triggers:[{id:'t-1'}]}}),{lanes:[],dealers:[],other:true});
 });
+
+// Mergarens granskning av #1185 (fynd 3): J08 prövar bara bundna spelbord som paketet behåller i tables. En bindning
+// till ett spelbord utanför paketet är inget hinder i förhandsvisningen heller.
+test('a binding to a room outside the package is no blocker, as J08 drops it',async t=>{
+  const f=await releaseFixture(t),b=f.id('north-b'),gone=f.id('north-gone');
+  await f.saveDraft('north-b',{language:'sv',limitPreset:'casual'});await f.publish(await f.read('north-b'));
+  const current=await f.direct.getCurrentPackage('north'),key=[f.scope.environment,'north',current.revision];
+  const where='environment_id=$1 AND operator_id=$2 AND package_revision=$3';
+  const [{branding}]=await f.rows(`SELECT branding FROM croupier_studio.operator_packages WHERE ${where}`,key);
+  const stale=JSON.parse(branding);stale.roomGameConfigVersions={...stale.roomGameConfigVersions,[gone]:`room-config-${'0'.repeat(8)}-0000-4000-8000-000000000000`};
+  await f.pool.query(`UPDATE croupier_studio.operator_packages SET branding=$4 WHERE ${where}`,[...key,JSON.stringify(stale)]);
+  assert.equal((await f.direct.getCurrentPackage('north')).branding.roomGameConfigVersions[gone],stale.roomGameConfigVersions[gone]);
+  await f.saveDraft('north-a',{language:'sv',limitPreset:'casual'});
+  const view=await f.read('north-a');
+  assert.deepEqual(view.blockers,[]);assert.equal(view.ready,true);
+  assert.deepEqual(view.affectedRooms.map(row=>[row.id,row.bound,row.rebinds]).sort(),[[b,true,false],[gone,true,false]].sort());
+  await f.publish(view);
+  assert.equal(Object.hasOwn((await f.direct.getCurrentPackage('north')).branding.roomGameConfigVersions,gone),false,'J08 publishes and drops it');
+});

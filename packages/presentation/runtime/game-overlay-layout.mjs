@@ -51,10 +51,6 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
   // filmed landing, the resting card size (the dealer's prop card) and the
   // chips. Absent, or without a dealer plane, the table geometry is unchanged.
   const auto=dealerPlane?geometry.autoScale:undefined,adjust=auto?.adjust??{},chips=adjust.chips??{dx:0,dy:0,scale:1};
-  // The film's landing lays the dealer's prop card, already seen at the camera's angle: the game's card takes its
-  // proportions (raised, depth 1). Flattened to the 'table' view's 62 % it would shrink as it lands. An explicit
-  // Kortvisning (geometry.cardView) still decides.
-  if(auto?.landing&&!Object.hasOwn(geometry,'cardView'))cardView='raised';
   const film=filmedProfile?.positions??calibration.positions,prop=filmedProfile?.card?.width??calibration.width;
   const scale=auto?.cardSize?dealerPlane.scale*prop/calibration.width*(adjust.cards?.scale??1):cardsRect.width*geometry.cardWidth/calibration.width;
   const origin=auto?.landing?dealerPlane:cardsRect;
@@ -125,12 +121,23 @@ function layoutTableGameOverlay({rect,tableGeometry,tableLayout,tableId,sourcePl
 // An adjusted plane is static presentation, never evidence of filmed contact.
 // filmedProfile only supplies an autoScale layout's prop card size and landings.
 // seatHalf: half the height in px of a seat circle that the client draws at a fixed size.
+/**
+ * Kortvisning, the one default for the game and Admin's placement editor. An explicit geometry.cardView decides.
+ * Without the key, a filmed landing (autoScale.landing on a composited dealer plane) lays the dealer's prop card,
+ * already seen at the camera's angle: the game's card takes its proportions (raised, depth 1); flattened to the
+ * 'table' view's 62 % it would shrink as it lands. Otherwise the caller's view, else 'table'.
+ * @param {{cardView?:string|null, autoScale?:{landing?:boolean}}|null|undefined} geometry
+ * @param {{dealerPlane?:boolean, cardView?:string}} [options]
+ */
+export function tableCardView(geometry,{dealerPlane=false,cardView}={}){
+  if(dealerPlane&&geometry?.autoScale?.landing&&!Object.hasOwn(geometry,'cardView'))return 'raised';
+  return normalizeCardView(geometry?.cardView??cardView??'table');
+}
 /** @param {{compact?:boolean, cardView?:string, seatHalf?:number, filmedProfile?:{positions:Record<string,{cx:number,cy:number}>,card:{width:number}}|null}} [options] */
 export function layoutGameOverlay(plane, boxes, bounds, options={}) {
   const {compact=false,filmedProfile=null,seatHalf}=options;
-  let {cardView}=options;
   const format=plane.tableLayout??(compact?'mobile':'desktop');
-  cardView=normalizeCardView(plane.tableGeometry?.[format]?.cardView??cardView??'table');
+  const cardView=tableCardView(plane.tableGeometry?.[format],{dealerPlane:Boolean(plane.tableGeometry&&plane.dealerPlane),cardView:options.cardView});
   if(plane.tableGeometry)return layoutTableGameOverlay(plane,boxes,bounds,compact,cardView,filmedProfile,seatHalf);
   const anchors = boxes.map(box => ({ box, ...calibration.positions[String(box + 1)] }));
   const left = Math.min(calibration.positions.dealer.cx - 310,...anchors.map(p => p.cx - 144));

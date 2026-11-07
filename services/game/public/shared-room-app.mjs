@@ -25,6 +25,12 @@ const unavailable=transient=>Object.assign(new Error('shared_room_presentation_b
 // Dealer Out may take this long before the next dealer takes the table; a clip that has not ended by then is left.
 export const DEALER_OUT_MS=12000;
 const bounded=(promise,ms)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),ms);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value);},()=>{clearTimeout(timer);resolve(false);});});
+// A restore stops waiting when its own signal aborts (a closed connection or page); the awaited work runs on.
+const untilAborted=(promise,signal)=>new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(signal.reason);return;}
+  const abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});
+  promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);});
+});
 const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   if(signal.aborted){reject(signal.reason);return;}
   const abort=()=>{clearTimeout(timer);reject(signal.reason);};
@@ -67,6 +73,11 @@ const canonical=value=>JSON.stringify(value,(_key,item)=>object(item)?Object.fro
 function boundPresentation({document,window,roomId,signal,fetchImpl,createPresentation,transport,startupFor,onError,onRecovered,retryDelaysMs}){
   let current=null,job=null,generation=0,closed=false,confirming=null;
   const pending=new Set();
+  // Dealer Out is the leaving dealer's own sequence, started once and kept on that owner: a restore that is replaced
+  // or whose connection closes stops waiting for it, but the clip plays on, and the next restore waits for the same
+  // exit (a second leave() would find the clip busy and change the dealer mid-clip). Closing the page or the owner
+  // ends it; its time limit runs from the first start.
+  const departure=owned=>owned.departure??=bounded(owned.port?.leave?.(),DEALER_OUT_MS);
   function dispose(owned){
     if(!owned||owned.closed)return;
     owned.closed=true;owned.lifetime.abort();owned.port?.close();owned.startup.close();pending.delete(owned);
@@ -155,7 +166,7 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
         // clip (Dealer In); only then does the new dealer take the table. The exit is bounded, so a missing or slow clip
         // never holds the table, and the server's betting window runs on as before.
         const leaving=current?.authorized&&!current.closed&&current.dealer&&current.dealer!==binding.selection.dealer?current:null;
-        if(leaving){await bounded(leaving.port?.leave?.(),DEALER_OUT_MS);check();}
+        if(leaving){await untilAborted(departure(leaving),active);check();}
         dispose(current);current=null;
         candidate={key,dealer:binding.selection.dealer,lifetime:new AbortController(),port:null,closed:false,authorized:false,mismatch:null,startup:startupFor(binding.selection.dealer)};
         pending.add(candidate);

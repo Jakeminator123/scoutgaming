@@ -564,7 +564,9 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const listed = listPackageRooms({administration:state.administration, package:state.current, operatorId});
     const neighbours = [...new Set([...listed.filter(room => Object.hasOwn(bindings, room.id) || room.state === 'live' && roomGame(room) === 'blackjack')
       .map(room => room.id), ...Object.keys(bindings)])].filter(id => id !== roomId);
-    const checked = built && storage ? neighbours.filter(id => Object.hasOwn(bindings, id)) : [];
+    // Som J08 (prepareRoomGamePublication): bara bundna spelbord som kandidaten behåller i tables prövas. En bindning
+    // till ett spelbord utanför paketet följer inte med och är inget hinder.
+    const checked = built && storage ? neighbours.filter(id => Object.hasOwn(bindings, id) && built.candidate.tables.includes(id)) : [];
     const heads = await publishedHeads(pool, checked);
     // Ett källpaket och dess presentation läses en gång per revision.
     const sources = new Map([[state.current.revision, state.current]]), presentations = new Map([[state.current.revision, view.livePresentation]]);

@@ -33,7 +33,8 @@ export function createGameCards(svg, manifest, {dealerLabel='Dealer',filmedProfi
   let hands = [], pending = null, cardView='raised', followCards=false, fanSpread=1;
   let handClipPath = dealerHandClip();
   // A card in the air does not count yet: its hand's total changes as it lands (the film's landFrame, else its contact).
-  const airborne = draw => Boolean(pending && pending.track !== 'flip' && pending.draw === draw
+  // Only a card with its own draw can be the one in the air: a card without one is never the pending deal's.
+  const airborne = draw => Boolean(pending && draw != null && pending.track !== 'flip' && pending.draw === draw
     && pending.time + 1e-6 < (pending.filmed ? pending.filmed.take.landFrame / pending.filmed.timing.fps : pending.contact));
 
   function face(card, inkOnly = false) {

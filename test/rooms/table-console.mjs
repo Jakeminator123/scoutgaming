@@ -116,7 +116,8 @@ test('Musik: a stored track waits for the first tap on the page, since a browser
 });
 
 test('Musik: the first tap on the on/off button with a stored track starts it rather than stopping it', () => {
-  const { document, controls } = page({ bar: true }), music = player(), storage = store({ [MUSIC_STORAGE_KEY]: JSON.stringify({ track: 'salong', volume: .3 }) });
+  // Another stored last loop changes nothing: a stored track is also the last one (parseMusicChoice).
+  const { document, controls } = page({ bar: true }), music = player(), storage = store({ [MUSIC_STORAGE_KEY]: JSON.stringify({ track: 'salong', last: 'disco', volume: .3 }) });
   mountConsoleSettings(document, { storage, music });
   const toggle = controls.children.find(node => node.id === 'table-music-toggle');
   tap(document, toggle);

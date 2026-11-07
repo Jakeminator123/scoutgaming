@@ -459,6 +459,14 @@ test('a hand total counts a filmed card from its landing frame, not while it is 
   overlay.finish(token,1,true);assert.ok(total());overlay.close();
 });
 
+// Mergarens granskning av #1185 (fynd 10): a card without a draw is never the card in the air.
+test('a hand total counts a card without a draw while a deal without a draw is pending',()=>{
+  const {svg,cards}=setup(),round={phase:'decisions',active:0,holeDraw:null,dealer:[],hands:[{box:3,cards:[{r:'K',s:'♥'}]}]};
+  cards.beginDeal('4',undefined,'4');cards.render(round,new Set([undefined]),false,0);
+  const badge=all(svg).find(n=>n.attrs.class==='card-totals').children.find(n=>n.attrs['data-seat']==='4');
+  assert.ok(badge,'the hand shows its total');
+});
+
 test('Kevin resize, framing and A to B to legacy revoke a running film without reviving it after restoration',()=>{
   const take=DRAGAN_KEVIN_PROFILE.takes.find(t=>t.key==='4:base');
   for(const change of [p=>p.filmedLayout.tableId='other',p=>p.filmedLayout.sourcePlane.x++,p=>p.scale*=2,p=>delete p.filmedLayout]){
