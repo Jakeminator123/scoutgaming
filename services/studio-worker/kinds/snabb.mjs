@@ -263,6 +263,8 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     // Klippkontrollen (bakgrunden och glidningen per levererat klipp): en rad per underkänt klipp i journalen, före stoppet,
     // eftersom stegets mening på sidan kortas.
     // Korrigeringen före kontrollen: vilka klipp som flyttades (px) och vilka som nekades (orsak).
+    // Referensbildens korrigering (skala och flytt till filmbankens inramning i stället för en ny bild).
+    if (result?.steg?.referenskorrigering) await journal.note(`Dealern: ${String(result.steg.referenskorrigering).slice(0, 300)}`);
     const korrigering = Array.isArray(result?.steg?.korrigering) ? result.steg.korrigering : [];
     for (const rad of korrigering.slice(0, 60)) await journal.note(`Klippkontrollen: ${String(rad).slice(0, 300)}`);
     const kontroll = Array.isArray(result?.steg?.klippkontroll) ? result.steg.klippkontroll : [];

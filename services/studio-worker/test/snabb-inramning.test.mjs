@@ -170,13 +170,25 @@ test('dealerns ram bär en lodrät rest, och samma rest som miljöplacering ger 
   assert.ok(Math.abs(p.dealerSplit.y - 0.42) < 1e-3, String(p.dealerSplit.y));
 });
 
-/** Dealer Factory som fake: keyframe skriver nästa bild ur listan och sätter state.keyframe som fabriken gör. */
+/**
+ * Dealer Factory som fake: keyframe skriver nästa bild ur listan och sätter state.keyframe som fabriken gör; split
+ * --keyframe läser in en färdig bild (use_keyframe) utan beställning. calls: beställda bilder, installs: inlästa.
+ */
 function fakeFactory(dir, rails, { blocks = {} } = {}) {
-  const out = join(dir, 'df', 'kalle'), state = { keyframe: {}, blocks }, calls = [];
-  return { out, calls, state: async () => structuredClone(state),
+  const out = join(dir, 'df', 'kalle'), state = { keyframe: {}, blocks }, calls = [], installs = [];
+  return { out, calls, installs, state: async () => structuredClone(state), set: keyframe => { state.keyframe = keyframe; },
     async cli(args) {
+      if (args[0] === 'split') {
+        const src = args[args.indexOf('--keyframe') + 1], file = join(out, 'generated', 'dealer_keyframe.png');
+        installs.push(src);
+        await mkdir(join(out, 'generated'), { recursive: true });
+        await writeFile(file, await readFile(src));
+        state.keyframe = { source: 'provided', providedFrom: src, sha256: createHash('sha256').update(await readFile(file)).digest('hex'), file };
+        return;
+      }
       calls.push(args[0]);
       assert.equal(args[0], 'keyframe');
+      assert.ok(!args.includes('--keyframe'), 'keyframe --keyframe beställer också en ny bild');
       const next = rails[calls.length - 1];
       assert.ok(next, 'fler bilder än planerat');
       const file = join(out, 'generated', 'dealer_keyframe.png');
@@ -199,25 +211,28 @@ test('spärren: en referensbild som hamnar fel mot bordet görs om före blocken
     const delsteg = JSON.parse(await readFile(join(ctx.roots.nyDealer, 'kalle', 'snabblage', '05-dealer', 'delsteg.json'), 'utf8'));
     return { out, F, ctx, delsteg };
   };
-  // Clownen (804), sedan 790, sedan rätt (740): tre bilder, var och en med sitt eget jobb-id i journalen.
-  const a = await run([{ rail: 804, sko: 832 }, { rail: 790, sko: 818 }, { rail: 740, sko: 768 }]);
+  // Två bilder med figuren drygt 25 % för lång (skalan under 0,85: ingen korrigering), sedan rätt (740): tre bilder,
+  // var och en med sitt eget jobb-id i journalen.
+  const a = await run([{ rail: 900, sko: 928 }, { rail: 895, sko: 923 }, { rail: 740, sko: 768 }]);
   assert.ok(a.out.sha256, JSON.stringify(a.out));
   assert.deepEqual(a.ctx.journal.rows.filter(row => row.typ === 'BETALT').map(row => row.jobb), ['dealer-referensbild', 'dealer-referensbild-2', 'dealer-referensbild-3']);
   assert.deepEqual(a.delsteg.referensbild.forsok.map(row => row.godkand), [false, false, true]);
-  assert.ok(Math.abs(a.delsteg.referensbild.forsok[0].inramning.rest - 64) <= 1);
-  // Alla sex fel: stopp med en begriplig mening, inga fler bilder och inga block.
-  const b = await run(Array.from({ length: REFERENS_FORSOK }, () => ({ rail: 823, sko: 851 })));
+  assert.ok(Math.abs(a.delsteg.referensbild.forsok[0].inramning.rest - 160) <= 1);
+  assert.match(a.delsteg.referensbild.forsok[0].korrigering.orsak, /skalan 0,78\d ligger utanför 0,85–1,15/);
+  assert.equal(a.F.installs.length, 0);
+  // Alla sex fel och ingen går att korrigera: stopp med en begriplig mening och varför, inga fler bilder och inga block.
+  const b = await run(Array.from({ length: REFERENS_FORSOK }, () => ({ rail: 900, sko: 928 })));
   assert.equal(b.out.stopp.status, 'stoppad');
-  assert.match(b.out.stopp.note, /hamnade fel mot bordet i alla 6 försök.*Inga block är beställda/);
-  assert.equal(b.F.calls.length, REFERENS_FORSOK);
-  // Skon fel men relingen rätt: också en ny bild.
+  assert.match(b.out.stopp.note, /hamnade fel mot bordet i alla 6 försök.*Inga block är beställda\. Korrigeringen gick inte \(1: skalan 0,78\d ligger utanför/);
+  assert.equal(b.F.calls.length, REFERENS_FORSOK); assert.equal(b.F.installs.length, 0);
+  // Skon fel men relingen, hjässan och fingertopparna rätt: inget att korrigera, en ny bild.
   const c = await run([{ rail: 740, sko: 800 }, { rail: 741, sko: 769 }]);
   assert.ok(c.out.sha256); assert.equal(c.F.calls.length, 2);
   // Blocken är redan beställda (en levererad dealer): ingen ny bild, resten bärs av dealerns ram.
   const d = await run([{ rail: 804, sko: 832 }], { blocks: { block_01: { taskId: 'task-b1', status: 'SUCCEEDED' } }, forbestalld: true });
-  assert.ok(d.out.sha256); assert.equal(d.F.calls.length, 1);
-  // Utan send: en underkänd bild planerar nästa, inget skickas.
-  const e = await run([{ rail: 804, sko: 832 }], { forbestalld: true, ctx: { send: false } });
+  assert.ok(d.out.sha256); assert.equal(d.F.calls.length, 1); assert.equal(d.F.installs.length, 0, 'blocken finns: ingen korrigering');
+  // Utan send: en underkänd bild som inte går att korrigera planerar nästa, inget skickas.
+  const e = await run([{ rail: 900, sko: 928 }], { forbestalld: true, ctx: { send: false } });
   assert.equal(e.out.stopp.status, 'planerad'); assert.equal(e.F.calls.length, 1);
   assert.equal(BORDSKANT_TOLERANS, 4);
 });
