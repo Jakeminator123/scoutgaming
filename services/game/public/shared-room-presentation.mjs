@@ -501,7 +501,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   let takenSeats=[];
   function preloadSeats(snapshot){
     const seats=Array.isArray(snapshot?.me?.seats)?snapshot.me.seats:[],added=seats.some(box=>!takenSeats.includes(box));takenSeats=[...seats];
-    if(added&&snapshot.phase==='bets')Promise.resolve(media.prepareSeats?.(seats)).catch(()=>{});
+    // Only a download hint: a preload that throws may never fail the snapshot that seated the player (production 7 Nov 2026).
+    if(added&&snapshot.phase==='bets')Promise.resolve().then(()=>media.prepareSeats?.(seats)).catch(()=>{});
   }
   const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();unGeometry?.();ports.close();player.dispose();restoreColor();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
