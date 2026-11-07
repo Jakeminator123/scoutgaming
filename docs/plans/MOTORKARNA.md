@@ -35,9 +35,9 @@ allt laddas i samma process och databaspool som plånboken och styrs av flaggor.
 
 | Kluster | Filer | Rader | Status | Kom in när/varför | Bevis |
 | --- | --- | ---: | --- | --- | --- |
-| Blackjack V3 (kärna) | `games/blackjack/{core,round,secure-random,shoe-proof}.mjs`, `table/*` | 2 527 | Kärna | #332/#334, 2dd4e4369 och d0086f5fc, 2026-10-22: ren kärna för delat bord | `core.mjs:1-5` (ingen SQL, klocka eller ambient slump); `shoe-proof.mjs:75` |
+| Blackjack V3 (kärna) | `games/blackjack/{core,round,secure-random,shoe-proof}.mjs`, `table/*` | 2 527 | Kärna | #332/#334, 2dd4e4369 och d0086f5fc, 2026-10-22: ren kärna för delat bord | `core.mjs:1-5` (ingen SQL, klocka eller ambient slump); `verifyShoe` i `shoe-proof.mjs` |
 | Nativebordet | `shoe-game.mjs`, `postgres-native-table.mjs` (Provspelets `preview-table.mjs` raderad 7 nov 2026) | 222 | Kärna, svagare bevis | 9b6a4b63e, 2026-09-08; slumpen i `public/blackjack.mjs:10-15` sedan v0 | Inget skobevis eller hashkedja; `/api/table` på `server.mjs:261` |
-| Roulette | `games/roulette/*` | 570 | Kärna, svagare bevis | 81775a9f6, #28/#35, 2026-10-12 | `crypto.randomInt` direkt på `index.mjs:45`; utfall bara i `transactions.meta` |
+| Roulette | `games/roulette/*` | 570 | Kärna, svagare bevis | 81775a9f6, #28/#35, 2026-10-12 | En `journaledDraw` (`rouletteSpin`) per snurr i `index.mjs`; utfall bara i `transactions.meta` |
 | Storage-kärnan | `postgres-store`, `async-player-auth`, resultat, insättning | 528 | Kärna | b79a0b3a6, 2026-09-08 | |
 | Enspelarplånboken | inuti `server.mjs:207-261` | ca 60 | Kärna i fel fil | 26dc754c1 (v0), 2026-08-22 | `RATES`, `logTx`, `getPlayer`, API-tabellen |
 | Presentationsplan i kärnmappen | `games/blackjack/presentation/` | 131 | Presentation | Outbox och mottagare | Ligger i kärnmappen men är inte kärna |
@@ -69,7 +69,7 @@ gatewayen (#919) lämnade rester kvar.
 
 **Tre slumpkällor (före steg 7).** V3 använde `games/blackjack/secure-random.mjs:4-11` med skobevis.
 Nativebordet använde `randInt` i `public/blackjack.mjs:10-15`, en fil som också skickas till
-webbläsaren. Rouletten anropade `crypto.randomInt` direkt (`games/roulette/index.mjs:45`). Alla tre
+webbläsaren. Rouletten anropade `crypto.randomInt` direkt (`games/roulette/index.mjs`). Alla tre
 går nu genom `packages/game-rng` ([Fasstatus](#fasstatus)).
 
 **Presentationen har veto.** `assertNativePresentation` (`coordinator.mjs:144-151`) kan kasta
@@ -85,7 +85,7 @@ underkänner.
   säga vad som är certifierat. Med en gräns blir det cirka 3 300 rader.
 - **Test.** En liten kärna utan presentation kan köras med seed, spelas om ur utfallsloggen och
   exportera miljontals blandningar eller snurr till labbet. Statistiska prov i CI är inte en
-  certifiering (`shoe-proof.mjs:75`, [blackjack-guiden](../games/blackjack/README.md) rad 82).
+  certifiering (`disclaimer` från `verifyShoe` i `shoe-proof.mjs`, [blackjack-guiden](../games/blackjack/README.md) rad 82).
 - **Risk.** Varje ändring i tal, Admin eller spelvy blir i dag en release av motorn. En gräns
   gör att bara kärnändringar kräver ny certifiering.
 - **Varför inte Vercel.** Koordinatorns schemaläggare tickar var 250:e ms
@@ -99,11 +99,11 @@ underkänner.
 ### Fas 0: städa och stoppa tillväxten (cirka en vecka)
 
 1. **Låt #964 och #951 landa först.** Bygg allt ovanpå dem. Kontrollera att
-   `games/blackjack/native/` skapats (saknas på `main`) och uppdatera fil:rad i den här planen.
+   `games/blackjack/native/` skapats och uppdatera fil:rad i den här planen.
    *Varför:* #964 flyttar 100 filer; parallella flyttar ger konflikter.
 2. **Radera död kod i en egen PR** (listan nedan). Rensa ingressens vitlista i
    `packages/navigation/server/platform-routing.mjs:73` och `:78` och de prov som bara täcker döda
-   rutter. Ändra `Location` på `server.mjs:710` till `/`. *Varför:* inga anropare, 0 anrop, och
+   rutter. Ändra oinloggade sidanrops `Location: /login.html` i `server.mjs` till `/`. *Varför:* inga anropare, 0 anrop, och
    mindre yta i ingressen.
 3. **Importgräns i CI.** Checka in importgrafskriptet som `tools/core-boundary.mjs` och provet
    `test/games/core-boundary.mjs` i `.githooks/pre-commit-full` (klart, se [Fasstatus](#fasstatus)). Kärnfilerna får bara
@@ -112,7 +112,7 @@ underkänner.
    (`coordinator.mjs:11-13`, nativebordet mot `partner-presentation`, `roulette/access.mjs`)
    töms i Fas 1. *Varför:* stoppar att ny funktion hamnar i kärnan, kostar cirka en dag.
 4. **Lat laddning av pausad kod.** Byt de statiska importerna på `server.mjs:2` och `4` mot
-   dynamisk import i grenen `CROUPIER_MOVING_SPEECH_ENABLED==='1'` (`server.mjs:1200`); samma
+   dynamisk import i grenen `CROUPIER_MOVING_SPEECH_ENABLED==='1'` i `server.mjs`; samma
    för genererat tal. Observatören på `server.mjs:257-260` blir no-op när flaggan är av.
    Inget ändras i Render. *Varför:* går att ångra och kräver inget produktbeslut.
 
@@ -169,20 +169,21 @@ underkänner.
 Allt nedan har inga anropare i `public/`, `apps/` eller `packages/` på `main` 1520a11af och 0
 anrop i Render-loggen 2026-11-04–05. Det görs i en egen PR efter #964.
 
-- `server.mjs:620-623`: stubben `/api/bo/*` (410/404). Skrivningarna pensionerades i 00c11b517 (2026-10-03).
-- `server.mjs:393-402`: omdirigeringarna `/bo/login.html` och `/bo/set-password.html`. Ingressen
+- `server.mjs`: stubben `/api/bo/*` (410/404). Skrivningarna pensionerades i 00c11b517 (2026-10-03).
+- `legacyBackofficeRedirect` i `server.mjs`: omdirigeringarna `/bo/login.html` och `/bo/set-password.html`. Ingressen
   skickar dem inte till Render. Lägg vid behov `/bo/:path*` → `/admin` i `apps/web/next.config.mjs`.
 - `platform-routing.mjs:78`: vitlistan för `/bo/(gen|thumbs|img)/`. SQLite-backoffice togs bort i #820 (2026-11-02).
-- `server.mjs:662`: `/login.html`-stubben, och `server.mjs:710` ändras till `Location: /`.
-- `server.mjs:852-856`: `POST /calibration`, som bara svarar 403.
+- `server.mjs`: `/login.html`-stubben, och oinloggade sidanrops `Location: /login.html` ändras till `Location: /`.
+- `server.mjs`: `POST /calibration`, som bara svarar 403 `calibration_unavailable`.
 - Gjort i borttagnings-PR:en för Astrid: `/api/astrid/*`, `/api/dealer/observation`, `/api/dealer/transcription`
   och HTTP-rutterna `/api/probe*` med sina ingressposter. `probeStore` och `probeRuntime` **behålls**, eftersom `/chat`
   använder dem för faktaminnet.
 - `public/speech-playback.mjs` (62 rader), med sitt prov och raden i `.githooks/pre-commit-full:121`.
 - `preview.sh` raderas redan i #964; rör den inte separat.
 
-**Behålls:** `/api/v1/events` och `/api/v1/generations` (`server.mjs:274`, `276`, `668`). Studio
-läser dem via `apps/admin/lib/partner-observer.mjs:44` och `partner-reference.mjs:105`.
+**Behålls:** `/api/v1/events` och `/api/v1/generations` (`partner().handleEvents` och `generationsApi` i
+`server.mjs`). Studio läser dem via `createPartnerObserver` i `apps/admin/lib/partner-observer.mjs` och
+`createPartnerReference` i `partner-reference.mjs`.
 
 ## Det som inte görs
 
