@@ -24,9 +24,10 @@ function List({ label, items, note, warn = false }: { label: string; items: stri
   </div>;
 }
 
-export function MaterialBulkRemove({ open, title, entries, blocked, remaining, onClose, client = defaultClient, readRevision = readProjectRevision }: {
+/** `kind` och `noun` gör samma dialog till Töm papperskorgen för dealers (kind 'dealer'). */
+export function MaterialBulkRemove({ open, title, entries, blocked, remaining, onClose, client = defaultClient, readRevision = readProjectRevision, kind = 'material', noun }: {
   open: boolean; title: string; entries: BulkEntry[]; blocked: { name: string; reason: string }[]; remaining: string[];
-  onClose: (done: boolean) => void; client?: BulkClient; readRevision?: () => Promise<string>;
+  onClose: (done: boolean) => void; client?: BulkClient; readRevision?: () => Promise<string>; kind?: 'material' | 'dealer'; noun?: readonly [string, string];
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<BulkRow[] | null>(null), [busy, setBusy] = useState(false);
@@ -35,21 +36,21 @@ export function MaterialBulkRemove({ open, title, entries, blocked, remaining, o
   useEffect(() => {
     const current = ++request.current;
     setRows(null); setOutcome(null); setProgress('');
-    if (open && entries.length) void checkMaterials(client, entries).then(value => { if (request.current === current) setRows(value); });
+    if (open && entries.length) void checkMaterials(client, entries, { kind }).then(value => { if (request.current === current) setRows(value); });
     // En ny uppsättning är en ny dialog; kontrollen körs en gång per öppning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, key]);
-  const view = rows ? bulkRemovalView(rows, { blocked, remaining }) : open && !entries.length ? bulkRemovalView([], { blocked, remaining }) : null;
+  const view = rows ? bulkRemovalView(rows, { blocked, remaining, kind, noun }) : open && !entries.length ? bulkRemovalView([], { blocked, remaining, kind, noun }) : null;
   const confirm = async () => {
     if (!view?.ready.length || busy) return;
     setBusy(true);
     try {
-      setOutcome(await removeMaterials(client, view.ready, { readRevision, onProgress: ({ done, total }) => setProgress(done < total ? `Tar bort ${done + 1} av ${total}…` : '') }));
+      setOutcome(await removeMaterials(client, view.ready, { readRevision, kind, onProgress: ({ done, total }) => setProgress(done < total ? `Tar bort ${done + 1} av ${total}…` : '') }));
       router.refresh();
     } finally { setBusy(false); setProgress(''); }
   };
   const close = () => { if (!busy) onClose(Boolean(outcome?.removed.length)); };
-  return <ConfirmDialog open={open} title={title} description={outcome ? bulkRemovalNotice(outcome) : view?.summary}
+  return <ConfirmDialog open={open} title={title} description={outcome ? bulkRemovalNotice(outcome, { noun }) : view?.summary}
     confirmLabel={!outcome && view?.ready.length ? (busy ? 'Tar bort…' : 'Bekräfta') : undefined} confirmDisabled={busy}
     cancelLabel={outcome ? 'Stäng' : 'Avbryt'} onConfirm={() => void confirm()} onCancel={close}>
     {open && !view ? <p className="small muted" role="status">Kontrollerar vad som påverkas…</p> : null}
@@ -58,7 +59,7 @@ export function MaterialBulkRemove({ open, title, entries, blocked, remaining, o
       <List label="Tas bort" items={view.ready.map(row => row.name)} />
       {view.sections.map(section => <List key={section.label} label={`Påverkas: ${section.label.toLowerCase()}`} items={section.items} note={section.note} />)}
       {view.ready.length && !view.sections.length ? <p className="small">Ingen scen, inget spelbord och inget bolag påverkas.</p> : null}
-      <List label="Måste ersättas först" items={view.stopped.map(row => `${row.name}: ${row.text}`)} warn />
+      <List label="Kan inte tas bort än" items={view.stopped.map(row => `${row.name}: ${row.text}`)} warn />
       <List label="Finns kvar" items={view.remaining} />
       {view.coverage ? <Note tone="warn">{view.coverage}</Note> : null}
       {view.keepsText ? <p className="small muted">{view.keepsText}</p> : null}

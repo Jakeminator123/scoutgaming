@@ -8,6 +8,7 @@ export type GalleryItem = {
   made: string; where: string; placement?: string | null; scenes: string[]; tables: string[]; dealers: string[]; archive: number; uses: string; used: boolean;
   sceneCount: number; motion: number; badges: GalleryBadge[]; line: string | null; deviation: string | null; blocked: string | null; dealer: string | null;
   copies: number; remove: GalleryFile | null; replace: { id: string; name: string; role: 'background' | 'table' } | null;
+  archived: boolean; dealerRemove: { dealerId: string; materialId: string } | null;
 };
 export type GalleryGroup = { key: string; name: string; section: string; items: GalleryItem[]; unused: GalleryItem[]; keep: GalleryItem[]; sameFile: boolean };
 export type GallerySection = { id: string; label: string; groups: GalleryGroup[]; singles: GalleryItem[] };
@@ -16,7 +17,7 @@ export type GalleryDeviation = { label: string; items: string[] };
 export type GalleryBank = { id: string; name: string; film: string | null; role: string; standard: boolean; dealers: string[] };
 export type GalleryModel = { items: GalleryItem[]; groups: GalleryGroup[]; standard: GalleryStandard; deviations: GalleryDeviation[]; banks: { banks: GalleryBank[]; own: string[] } };
 type Asset = { id: string; role: string; label: string; sha256: string; width: number; height: number; contentType: string; pathname: string; size: number };
-type Project = { layerAssets?: Asset[]; lanes?: unknown[]; dealers?: { id: string; label?: string; lobby?: unknown }[] };
+type Project = { layerAssets?: Asset[]; layerAssetTrash?: { asset: Asset; archivedAt?: string }[]; lanes?: unknown[]; dealers?: { id: string; label?: string; lobby?: unknown }[] };
 
 export const GALLERY_FILTERS: readonly GalleryFilter[];
 export const CHAIR_NOTE: string;
@@ -33,3 +34,5 @@ export function versionGroups(items: GalleryItem[]): GalleryGroup[];
 export function filmBanks(project: Project): GalleryModel['banks'];
 export function galleryView(model: GalleryModel, filter: GalleryFilter): GallerySection[];
 export function filterCounts(model: GalleryModel): Record<string, number>;
+export function isUnused(item: GalleryItem): boolean;
+export function unusedLibrary(model: GalleryModel): GalleryItem[];

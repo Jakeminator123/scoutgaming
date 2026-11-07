@@ -8,6 +8,7 @@ import { Badge, Btn } from '../portal/ui';
 import { MaterialRemove } from './material-tools';
 import { MaterialReplace } from './material-replace-tool';
 import { MaterialBulkRemove } from './material-bulk-remove';
+import { DealerMaterialRemove } from './dealer-material-remove';
 import type { BulkEntry } from './material-bulk-removal.mjs';
 import type { GalleryGroup, GalleryItem, GallerySection } from './material-gallery.mjs';
 import './material-gallery.css';
@@ -45,6 +46,7 @@ function Card({ item, revision, picked, onPick }: { item: GalleryItem; revision:
         {item.blocked ? <span className="small muted material-blocked">{item.blocked}</span> : null}
         {item.replace ? <MaterialReplace id={item.replace.id} name={item.replace.name} role={item.replace.role} /> : null}
         {item.remove ? <MaterialRemove name={item.name} target={{ ...item.remove, expectedRevision: revision }} /> : null}
+        {item.dealerRemove ? <DealerMaterialRemove {...item.dealerRemove} name={item.name} /> : null}
       </div>
     </div>
   </li>;
@@ -62,7 +64,8 @@ function Group({ group, children, onUnused }: { group: GalleryGroup; children: R
   </li>;
 }
 
-export function MaterialGallery({ sections, revision }: { sections: GallerySection[]; revision: string }) {
+/** `unused` är filtret Används inte: då finns Ta bort allt som inte används, för biblioteksfilerna i listan. */
+export function MaterialGallery({ sections, revision, unused = false }: { sections: GallerySection[]; revision: string; unused?: boolean }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set()), [bulk, setBulk] = useState<Bulk | null>(null);
   const all = sections.flatMap(section => [...section.groups.flatMap(group => group.items), ...section.singles]);
   const onPick = (key: string, on: boolean) => setPicked(current => { const next = new Set(current); if (on) next.add(key); else next.delete(key); return next; });
@@ -72,8 +75,12 @@ export function MaterialGallery({ sections, revision }: { sections: GallerySecti
     blocked: chosen.filter(item => !item.remove).map(item => ({ name: item.name, reason: item.blocked ?? 'Kan inte tas bort här.' })), remaining: [] });
   const removeUnused = (group: GalleryGroup) => setBulk({ title: `Ta bort de oanvända versionerna av ${group.name}?`, entries: group.unused.map(entry), blocked: [],
     remaining: group.keep.map(item => item.dealer ? `${item.name} (hos ${item.dealer})` : item.name) });
+  const loose = unused ? all.filter(item => item.remove && !item.used) : [];
+  const removeLoose = () => setBulk({ title: 'Ta bort allt som inte används?', entries: loose.map(entry), blocked: [],
+    remaining: all.filter(item => item.dealerRemove).map(item => `${item.name} (sparad hos ${item.dealer}: Ta bort på kortet)`) });
   const card = (item: GalleryItem) => <Card key={item.key} item={item} revision={revision} picked={picked.has(item.key)} onPick={onPick} />;
   return <>
+    {loose.length ? <div className="actions"><Btn small onClick={removeLoose} data-action="remove-all-unused">Ta bort allt som inte används ({loose.length})</Btn></div> : null}
     {sections.map(section => <section key={section.id} className="material-section" aria-labelledby={`material-${section.id}`}>
       <h2 id={`material-${section.id}`}>{section.label}</h2>
       <ul className="room-grid material-grid" aria-label={section.label}>

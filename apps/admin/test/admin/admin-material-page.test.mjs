@@ -62,7 +62,7 @@ test('korten: miniatyr, namn och en tyst rad med vad det är, var det används o
   assert.match(card(html, 'robot'), /Fel mått: ska vara 2048 × 928/);
   const measured = card(html, 'robot:m-bordA');
   assert.match(measured, /Sparad hos Orbit · Mätt för Standard 2/);
-  assert.match(measured, /Sparad hos dealern\. Den tas inte bort här\./);
+  assert.match(measured, /<button[^>]*>Ta bort<\/button>/, 'dealerns sparade material tas bort på kortet');
   assert.doesNotMatch(measured, /type="checkbox"/, 'dealerns sparade material kan inte väljas för Ta bort');
 });
 

@@ -4,7 +4,7 @@ import { dealerStudioStates, displayName, studioPath, tablesText } from '../../c
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerLandingsNote, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { studioCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
-import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
+import { archiveClearView, checkArchiveClear, checkSceneRemoval, clearArchive, dealerMaterialConsequences, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard, tableContourFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
@@ -179,4 +179,18 @@ test('en knapp i kortets fot ligger inne i kortets ram och utanför länken', as
 
 test('Ny scen erbjuder dealers som inte är arkiverade, i namnordning', () => {
   assert.deepEqual(sceneDealers([{ id: 'vera', name: 'Vera' }, { id: 'gammal', name: 'Gammal', archived: true }, { id: 'astrid', name: 'Astrid', image: 'x' }]), [{ id: 'astrid', name: 'Astrid' }, { id: 'vera', name: 'Vera' }]);
+});
+
+test('Töm arkivet: dialogen säger hur många som tas bort och varför resten blir kvar, och raderingen skickar kontrollens token', async () => {
+  const plan = { removed: [{ dealerId: 'vera', dealerName: 'Vera', id: 'a', title: 'Ett' }, { dealerId: 'orbit', dealerName: 'Orbit', id: 'b', title: 'Två' }],
+    kept: [{ dealerName: 'Vera', title: 'Tre', requires: [{ code: 'version_holds_placement', text: 'Den sparade scenen är ensam om bordets uppmätta plats.' }] }], token: 'f'.repeat(64) };
+  const view = archiveClearView(plan);
+  assert.deepEqual([view.summary, view.ready, view.kept], ['2 sparade scener tas bort när du bekräftar. Det går inte att ångra.', true, ['Tre (Vera): Den sparade scenen är ensam om bordets uppmätta plats.']]);
+  assert.equal(archiveClearView({ removed: [], kept: [] }).ready, false);
+  const calls = [], fetchImpl = async (url, init) => { calls.push([url, JSON.parse(init.body)]); return Response.json(plan); };
+  await checkArchiveClear(fetchImpl); await clearArchive(plan.token, fetchImpl);
+  assert.deepEqual(calls, [['/api/forge/studio/archive/delete-check', {}], ['/api/forge/studio/archive/delete', { token: plan.token }]]);
+  assert.deepEqual(dealerMaterialConsequences({ archive: [{ name: 'Lounge vila', action: 'remove' }, { name: 'Bord', action: 'strip' }] }),
+    ['Sparade scener i Arkivet som tas bort med materialet: Lounge vila.', 'Blir kvar utan materialet, eftersom de bär bordets uppmätta plats: Bord.']);
+  assert.deepEqual(dealerMaterialConsequences({ archive: [] }), ['Ingen scen och inget spelbord använder materialet.']);
 });

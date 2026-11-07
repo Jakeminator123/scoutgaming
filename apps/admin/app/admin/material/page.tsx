@@ -19,7 +19,7 @@ export default async function AdminMaterialPage({ searchParams }: { searchParams
   const model = galleryModel({ project, states, rooms: administration.rooms, operators: administration.operators });
   const sections = galleryView(model, filter), counts = filterCounts(model);
   const empty = sections.every(section => !section.groups.length && !section.singles.length);
-  return <Page title="Material" intro="Allt en scen byggs av: bakgrunder, bord, detaljer och dealernas lobbymedia. Varje kort säger vad filen är och var den används. Samma sak i flera versioner står samlad, och det som inte används kan tas bort.">
+  return <Page title="Material" intro="Allt en scen byggs av: bakgrunder, bord, detaljer och dealernas lobbymedia. Varje kort säger vad filen är och var den används. Samma sak i flera versioner står samlad. Används inte samlar det som kan tas bort: lösa rörelseklipp, lobbymedia utan dealer, arkiverat och det som bara sparade scener i Arkivet pekar på.">
     <StandardBox standard={model.standard} deviations={model.deviations} />
     <nav className="actions admin-filters" aria-label="Filtrera material">{GALLERY_FILTERS.map(row => <Btn key={row.id} href={galleryFilterHref(row)} small
       tone={row.id === filter.id ? 'ink' : 'default'} aria-current={row.id === filter.id ? 'page' : undefined}>{row.label}{counts[row.id] ? ` ${counts[row.id]}` : ''}</Btn>)}</nav>
@@ -27,6 +27,6 @@ export default async function AdminMaterialPage({ searchParams }: { searchParams
     {filter.id === 'stol' ? <p className="small muted">{CHAIR_NOTE}</p> : null}
     {failed.length ? <Note tone="warn" role="status">Dealernas sparade material saknas för {failed.map(dealer => dealer.label).join(', ')}. Det kunde inte läsas.</Note> : null}
     {filter.id === 'standarder' ? <StandardCards standard={model.standard} banks={model.banks.banks} own={model.banks.own} />
-      : empty ? <Empty title={filter.none} text={filter.first} /> : <MaterialGallery sections={sections} revision={projectRevision} />}
+      : empty ? <Empty title={filter.none} text={filter.first} /> : <MaterialGallery sections={sections} revision={projectRevision} unused={filter.id === 'oanvant'} />}
   </Page>;
 }

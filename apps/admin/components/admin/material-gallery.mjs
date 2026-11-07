@@ -20,6 +20,7 @@ export const GALLERY_FILTERS = Object.freeze([
   { id: 'stol', label: 'Stolar', none: 'Inga stolar', first: 'En scen har ingen stol.' },
   { id: 'detaljer', label: 'Detaljer', upload: 'detail', none: 'Inga detaljer än', first: 'Ladda upp den första.' },
   { id: 'lobby', label: 'Lobbymedia', none: 'Ingen lobbymedia', first: 'Lobbybilden och lobbyloopen görs automatiskt ur dealerns film.' },
+  { id: 'oanvant', label: 'Används inte', none: 'Allt används', first: 'Inget material står oanvänt just nu.' },
   { id: 'standarder', label: 'Standarder' },
 ].map(Object.freeze));
 /**
@@ -99,6 +100,8 @@ const usesText = ({ scenes, tables, dealers, archive }) => {
   if (archive) return `Används i ${plural(archive, 'sparad scen', 'sparade scener')} i Arkivet`;
   return 'Används inte';
 };
+// Sparade scener (Arkivet) som pekar på en fil i biblioteket: versionen bär en kopia av filens id.
+const archiveUses = (states, id) => states.reduce((count, state) => count + (state.versions ?? []).filter(version => ['background', 'table', 'chair'].some(role => version[role]?.id === id)).length, 0);
 
 /**
  * Hela galleriets innehåll. `rooms` och `operators` är katalogens (readAdminCatalog): ett spelbord visar en scen
@@ -133,25 +136,36 @@ export function galleryModel({ project, states = [], rooms = [], operators = [] 
       const state = standardState(row), name = galleryName(row.label), clips = motion.get(row.id)?.size ?? 0;
       const blocked = shownBy.length ? 'Kan inte tas bort medan dealern visar den.'
         : onShow.length ? `Publicerad i ${onShow.length > 2 ? plural(onShow.length, 'scen', 'scener') : listed(onShow)}. Ersätt den först.` : null;
-      const uses = { scenes: scenes.map(lane => displayName(lane.label, lane.id)), tables, dealers: shownBy, archive: 0 };
+      // Sparade scener i Arkivet räknas inte som användning: de tas bort med filen, och dialogen säger det.
+      const uses = { scenes: scenes.map(lane => displayName(lane.label, lane.id)), tables, dealers: shownBy, archive: archiveUses(states, row.id) };
       return { key: row.id, source: 'library', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name, sha256: row.sha256,
         image: isImage(row) ? layerAssetImage(row.id) : null, size: measure(row), made: shownBy.length || row.role === 'portrait' ? 'Gjord ur dealerns film' : madeText(recipes.get(row.sha256), 'Uppladdad'),
         where: 'Admins bibliotek', ...uses, uses: usesText(uses), used: Boolean(scenes.length || shownBy.length), sceneCount: scenes.length,
-        motion: clips, badges: state.badges, line: state.line, deviation: state.deviation, blocked, dealer: null,
+        motion: clips, badges: state.badges, line: state.line, deviation: state.deviation, blocked, dealer: null, archived: false, dealerRemove: null,
         remove: blocked ? null : { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size },
         replace: ['background', 'table'].includes(row.role) ? { id: row.id, name, role: row.role } : null };
     });
+  // Arkiverat material (det som ersatts eller lagts undan, till exempel en dealers tidigare lobbybild) ligger kvar tills det
+  // tas bort. Inget val visar det längre, så det kan alltid tas bort (Jakob 7 november 2026).
+  const archivedFiles = (project.layerAssetTrash ?? []).map(entry => entry.asset).filter(row => row && ROLE_SECTION[row.role]).map(row => {
+    const uses = { scenes: [], tables: [], dealers: [], archive: archiveUses(states, row.id) }, name = galleryName(row.label);
+    return { key: row.id, source: 'library', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name, sha256: row.sha256,
+      image: isImage(row) ? layerAssetImage(row.id) : null, size: measure(row), made: row.role === 'portrait' ? 'Gjord ur dealerns film' : madeText(recipes.get(row.sha256), 'Uppladdad'),
+      where: 'Arkiverad', ...uses, uses: uses.archive ? usesText(uses) : 'Arkiverad, används inte', used: false, sceneCount: 0, motion: 0,
+      badges: [{ label: 'Arkiverad', tone: '' }], line: null, deviation: null, blocked: null, dealer: null, archived: true, dealerRemove: null,
+      remove: { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size }, replace: null };
+  });
   const measured = states.flatMap(state => (state.materials ?? []).filter(row => row.kind === 'studio-material' && ROLE_SECTION[row.role]).map(row => {
     const archive = (state.versions ?? []).filter(version => version[row.role]?.id === row.id);
     const standard = standardState(row), uses = { scenes: [], tables: [], dealers: [], archive: archive.length };
     return { key: `${state.dealer.id}:${row.id}`, source: 'dealer', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name: galleryName(row.label), sha256: row.sha256,
       image: measuredImage(row, state.dealer.id, archive), size: measure(row), made: madeText(row.manifest?.provenance?.recipeId, 'Ur gamla Dealer Studio'),
-      where: `Sparad hos ${state.dealer.label}`, placement: placementText(row.manifest), ...uses, uses: usesText(uses), used: archive.length > 0, sceneCount: 0, motion: 0,
-      badges: standard.badges, line: standard.line, deviation: standard.deviation, dealer: state.dealer.label,
-      // Dealerns sparade material har ingen väg ut ur registret i dag (ingen delete-check); kortet säger det i stället för en knapp som inte fungerar (R3).
-      blocked: 'Sparad hos dealern. Den tas inte bort här.', remove: null, replace: null };
+      where: `Sparad hos ${state.dealer.label}`, placement: placementText(row.manifest), ...uses, uses: usesText(uses), used: false, sceneCount: 0, motion: 0,
+      badges: standard.badges, line: standard.line, deviation: standard.deviation, dealer: state.dealer.label, archived: false,
+      // Ta bort går via dealerns adress (POST /api/forge/<dealer>/studio/materials/<id>/delete-check); sparade scener följer med.
+      blocked: null, remove: null, dealerRemove: { dealerId: state.dealer.id, materialId: row.id }, replace: null };
   }));
-  const items = [...library, ...measured];
+  const items = [...library, ...archivedFiles, ...measured];
   const copies = new Map();
   for (const item of items) copies.set(item.sha256, (copies.get(item.sha256) ?? 0) + 1);
   for (const item of items) item.copies = copies.get(item.sha256);
@@ -229,6 +243,9 @@ export function filmBanks(project) {
  * Ett kort i en grupp står bara i gruppen.
  */
 export function galleryView(model, filter) {
+  if (filter.id === 'oanvant') return SECTIONS.map(id => ({ id, label: GALLERY_FILTERS.find(row => row.id === id).label, groups: [],
+    singles: model.items.filter(item => item.section === id && isUnused(item)).sort((a, b) => (a.source === b.source ? 0 : a.source === 'library' ? -1 : 1) || byName(a, b)) }))
+    .filter(section => section.singles.length);
   const ids = filter.id === 'alla' ? SECTIONS : SECTIONS.includes(filter.id) ? [filter.id] : [];
   return ids.map(id => {
     const groups = model.groups.filter(group => group.section === id), grouped = new Set(groups.flatMap(group => group.items.map(item => item.key)));
@@ -239,5 +256,15 @@ export function galleryView(model, filter) {
 
 /** Antalet kort per filter, för filterknapparna ("Bord 17"). */
 export function filterCounts(model) {
-  return Object.fromEntries(SECTIONS.map(id => [id, model.items.filter(item => item.section === id).length]).concat([['alla', model.items.length]]));
+  return Object.fromEntries(SECTIONS.map(id => [id, model.items.filter(item => item.section === id).length])
+    .concat([['alla', model.items.length], ['oanvant', model.items.filter(isUnused).length]]));
 }
+
+/**
+ * Används inte: ingen scen, inget spelbord och ingen dealers lobby använder det, och det går att ta bort. Hit hör lösa
+ * rörelseklipp, lobbymedia vars dealer är borttagen, arkiverat material och det som bara sparade scener i Arkivet pekar på.
+ */
+export const isUnused = item => !item.used && Boolean(item.remove || item.dealerRemove);
+
+/** Ta bort allt som inte används: biblioteksfilerna i Används inte (dealernas sparade material tas bort ett i taget). */
+export const unusedLibrary = model => model.items.filter(item => isUnused(item) && item.remove);

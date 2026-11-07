@@ -154,10 +154,11 @@ test('frozen own packages and restore drafts do not block logical or physical la
  assert.deepEqual(await f.direct.getCurrentPackage('north'),before);
 });
 
-test('Ta bort shows the active material environments, companies and published tables, and a new publication after the check is a conflict',async t=>{
+test('Ta bort shows the active material environments, companies and published tables, a published table stops it (Ersätt first) and a new publication after the check is a conflict',async t=>{
  const f=await fixture(t,{active:true,published:true});
  const check=await f.service.check(await f.body());
- assert.equal(check.allowed,true);assert.deepEqual(check.requires,[]);assert.equal(check.kind,'material');assert.equal(check.state,'active');
+ assert.equal(check.allowed,false);assert.deepEqual(check.requires.map(row=>row.code),['studio_material_published']);assert.equal(check.kind,'material');assert.equal(check.state,'active');
+ assert.deepEqual(check.requires[0].items.map(row=>row.id).sort(),check.affects.rooms.map(row=>row.id).sort());assert.deepEqual(check.affects.archive,[]);
  assert.deepEqual(check.keeps,['journal','ledger','publicationHistory']);assert.equal(check.affects.coverage,'complete');
  assert.deepEqual(check.affects.operators,[{id:'north',name:'north'}]);
  const pack=await f.direct.getCurrentPackage('north');
@@ -169,11 +170,36 @@ test('Ta bort shows the active material environments, companies and published ta
  await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:pack.revision,lanes:pack.lanes,games:pack.games,tables:pack.tables,rooms:pack.rooms,branding:pack.branding});
  await assert.rejects(f.service.remove({...await f.body(),planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});
  assert.equal(f.purges.length,0);assert.ok((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id));
- // A fresh check removes it in one step; the published versions stay unchanged.
+ // A fresh check still stops: the published tables keep the material until it is replaced; nothing changes.
  const current=await f.direct.getCurrentPackage('north');
- assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});
+ await assert.rejects(f.apply(),{code:'studio_material_published'});
  assert.deepEqual(await f.direct.getCurrentPackage('north'),current);
+ assert.equal((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id),true);
+});
+
+test('Ta bort: a material that only saved scenes in the Archive use is removed together with them in one transaction',async t=>{
+ const f=await fixture(t,{active:true}),forge=createDealerForgeStore({repository:f.raw,scope:f.scope});
+ const saved=(id,sequence,title)=>({id,standardVersion:3,sequence,title,description:'',createdAt:1,requestHash:'a'.repeat(64),framing:{},background:f.target});
+ const keep={id:'ee000000-0000-4000-8000-000000000003',standardVersion:3,sequence:3,title:'Utan',description:'',createdAt:1,requestHash:'a'.repeat(64),framing:{}};
+ await forge.saveProfile('dragan',{studioVersions:[saved('ee000000-0000-4000-8000-000000000001',1,'Lounge vila'),saved('ee000000-0000-4000-8000-000000000002',2,'Lounge redo'),keep]},{actor});
+ const check=await f.service.check(await f.body());
+ assert.equal(check.allowed,true);assert.deepEqual(check.requires,[]);
+ assert.deepEqual(check.affects.archive.map(row=>[row.dealerId,row.name,row.action]),[['dragan','Lounge vila','remove'],['dragan','Lounge redo','remove']]);
+ assert.ok(check.physicalBlockers.includes('studio_media_in_use'),'before: the saved scenes hold the bytes');
+ // A changed profile after the check is a conflict.
+ const before=await forge.getProfile('dragan');await forge.saveProfile('dragan',before.profile,{expectedRevision:before.revision,actor});
+ await assert.rejects(f.service.remove({...await f.body(),planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});
+ assert.equal((await forge.getProfile('dragan')).profile.studioVersions.length,3);
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});
+ const after=await forge.getProfile('dragan');
+ assert.deepEqual(after.profile.studioVersions.map(row=>[row.title,row.sequence]),[['Utan',1]]);
  assert.equal((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id),false);
+ // The profile no longer points at the tombstone, so the dealer's next save works.
+ await forge.saveProfile('dragan',after.profile,{expectedRevision:after.revision,actor});
+ f.advance(16*60*1000);
+ const pending=(await f.raw.readDocument('project')).value.layerAssetDeletions.find(row=>row.asset.id===f.target.id);
+ const rescan=await f.service.check({id:f.target.id,pathname:f.target.pathname,sha256:f.target.sha256,size:f.target.size,expectedRevision:(await f.raw.readDocument('project')).revision});
+ assert.equal(pending.state,'pending');assert.equal(rescan.physicalBlockers.includes('studio_media_in_use'),false,'nothing in the Archive holds the bytes any more');
 });
 
 test('foreign owners defer physical cleanup while logical deletion succeeds, then rescan drains automatically',async t=>{

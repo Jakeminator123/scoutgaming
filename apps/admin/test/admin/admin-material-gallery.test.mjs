@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHAIR_NOTE, filterCounts, galleryFilter, galleryFilterHref, galleryModel, galleryName, galleryView, madeText, versionGroups } from '../../components/admin/material-gallery.mjs';
+import { CHAIR_NOTE, filterCounts, galleryFilter, galleryFilterHref, galleryModel, galleryName, galleryView, madeText, unusedLibrary, versionGroups } from '../../components/admin/material-gallery.mjs';
 import { bulkRemovalNotice, bulkRemovalView, checkMaterials, consequenceKey, removeMaterials } from '../../components/admin/material-bulk-removal.mjs';
-import { createDeletionClient } from '../../client/admin/lib/deletion.mjs';
+import { createDeletionClient, deletionView } from '../../client/admin/lib/deletion.mjs';
 import { STANDARD_SHA, operators, project, rooms, states } from '../fixtures/material-gallery.mjs';
 
 // Materialgalleriet (Jakob 7 november 2026): korten, versionerna och Ta bort. Inga anrop till produktionen: Ta bort
@@ -61,7 +61,7 @@ test('bordet: Standardbord är exakt bord A, annars Eget bord med måtten som eg
   for (const row of value.items) for (const badge of row.badges) assert.doesNotMatch(badge.label, /Följer standarden|^V[23]$/);
 });
 
-test('Ta bort: publicerat material måste ersättas först, lobbymedia som visas och dealerns sparade material tas inte bort här', () => {
+test('Ta bort: publicerat material måste ersättas först, lobbymedia som visas stannar och dealerns sparade material tas bort på dealerns adress', () => {
   const value = model();
   assert.equal(item('hall', value).remove, null);
   assert.equal(item('hall', value).blocked, 'Publicerad i Vera · Hall. Ersätt den först.');
@@ -70,7 +70,8 @@ test('Ta bort: publicerat material måste ersättas först, lobbymedia som visas
   assert.match(item('sko', value).blocked, /Ersätt den först/);
   assert.equal(item('still', value).blocked, 'Kan inte tas bort medan dealern visar den.');
   assert.equal(item('robot:m-bordA', value).remove, null);
-  assert.match(item('robot:m-bordA', value).blocked, /tas inte bort här/);
+  assert.equal(item('robot:m-bordA', value).blocked, null);
+  assert.deepEqual(item('robot:m-bordA', value).dealerRemove, { dealerId: 'robot', materialId: 'm-bordA' });
   // En scen hos ett stängt bolag är inte publicerad längre; Svarta bordet används men kan tas bort, och kontrollen visar scenen.
   assert.deepEqual(item('svart', value).remove, { id: 'svart', pathname: 'croupier/media/table/svart.png', sha256: '5'.repeat(64), size: 4096 });
   assert.deepEqual(item('old', value).remove.id, 'old');
@@ -100,7 +101,7 @@ test('filtren visar sina delar, grupperna först, och räknar korten', () => {
   assert.deepEqual(tables.map(section => [section.label, section.groups.map(group => group.name), section.singles.map(row => row.key)]), [['Bord', ['Bord A', 'Svarta bordet'], ['robot']]]);
   assert.deepEqual(galleryView(value, galleryFilter('stol')), [{ id: 'stol', label: 'Stolar', groups: [], singles: [] }], 'ett valt filter visas även tomt');
   assert.deepEqual(galleryView(value, galleryFilter('standarder')), []);
-  assert.deepEqual(filterCounts(value), { bakgrund: 3, bord: 6, stol: 0, detaljer: 1, lobby: 2, alla: 12 });
+  assert.deepEqual(filterCounts(value), { bakgrund: 3, bord: 6, stol: 0, detaljer: 1, lobby: 2, alla: 12, oanvant: 6 });
 });
 
 test('standarden: rutan säger bord A, scenramen och Standard 2, och listan säger vad som avviker', () => {
@@ -185,4 +186,37 @@ test('en kontroll som misslyckas eller nekar står under Måste ersättas först
   assert.equal(view.stopped[0].text, 'Registret svarar inte just nu.');
   assert.equal(view.summary, '1 fil av 3 kan tas bort. De andra står kvar.');
   assert.equal(bulkRemovalView([]).summary, 'Inget att ta bort.');
+});
+
+test('Används inte: lösa rörelseklipp, lobbymedia utan dealer, arkiverat och det som bara Arkivet pekar på', () => {
+  const lounge = { ...project.layerAssets[5], id: 'lounge', label: 'Lounge', sha256: '9'.repeat(64), width: 1920, height: 1080 };
+  const archived = { ...project.layerAssets[5], id: 'gammal', label: 'Vera · Lounge variant 2 (V3, alternativ)', sha256: '8'.repeat(64), width: 1920, height: 1080 };
+  const withArchive = [...states, { dealer: { id: 'vera', label: 'Vera' }, versions: [{ id: 'v1', background: lounge }, { id: 'v2', background: lounge }], materials: [] }];
+  const value = galleryModel({ project: { ...project, layerAssets: [...project.layerAssets, lounge], layerAssetTrash: [{ asset: archived, archivedAt: '2026-11-01T00:00:00.000Z' }] },
+    states: withArchive, rooms, operators });
+  const of = key => value.items.find(row => row.key === key);
+  assert.deepEqual([of('lounge').uses, of('lounge').used, Boolean(of('lounge').remove)], ['Används i 2 sparade scener i Arkivet', false, true], 'Arkivet hindrar inte Ta bort');
+  assert.deepEqual([of('gammal').name, of('gammal').uses, of('gammal').badges, of('gammal').archived, of('gammal').remove.id],
+    ['Vera · Lounge variant 2', 'Arkiverad, används inte', [{ label: 'Arkiverad', tone: '' }], true, 'gammal']);
+  assert.equal(of('gammal').image, '/admin-app/api/layer-assets/gammal/preview');
+  const unused = galleryView(value, galleryFilter('oanvant'));
+  assert.deepEqual(unused.map(section => [section.id, section.groups.length, section.singles.map(row => row.key)]),
+    [['bakgrund', 0, ['film', 'lounge', 'gammal']], ['bord', 0, ['bordA2', 'robot', 'robot:m-bordA', 'robot:m-svart']], ['lobby', 0, ['old']]],
+    'lobbymedia som en dealer visar och publicerat material står inte bland det oanvända');
+  assert.deepEqual(unusedLibrary(value).map(row => row.key).sort(), ['bordA2', 'film', 'gammal', 'lounge', 'old', 'robot']);
+  assert.equal(galleryFilter('oanvant').label, 'Används inte');
+});
+
+test('dialogen säger vad som händer med de sparade scenerna och vad som stoppar', () => {
+  const check = { kind: 'material', id: 'lounge', allowed: true, requires: [], keeps: [], planHash: 'a'.repeat(64), affects: { archive: [
+    { dealerId: 'vera', dealerName: 'Vera', versionId: 'v1', name: 'Lounge vila', action: 'remove' },
+    { dealerId: 'vera', dealerName: 'Vera', versionId: 'v2', name: 'Lounge redo', action: 'strip' }] } };
+  const view = deletionView('material', check, { target: { id: 'lounge' } });
+  assert.deepEqual(view.sections.map(row => [row.label, row.items, row.note]), [
+    ['Sparade scener i Arkivet', ['Lounge vila (Vera)'], 'Tas bort tillsammans med materialet.'],
+    ['Sparade scener som blir kvar', ['Lounge redo (Vera)'], 'Blir kvar utan materialet, eftersom de bär bordets uppmätta plats.']]);
+  assert.equal(view.ready, true);
+  const stopped = deletionView('material', { ...check, allowed: false, requires: [{ code: 'studio_material_published', items: [{ id: 'r1', name: 'Bord 1' }] }] }, { target: { id: 'lounge' } });
+  assert.deepEqual([stopped.ready, stopped.requires[0].text, stopped.requires[0].items], [false, 'Ett publicerat spelbord använder materialet. Byt det med Ersätt först:', ['Bord 1']]);
+  assert.match(deletionView('material', { ...check, allowed: false, requires: [{ code: 'studio_material_in_archived_scene', items: [{ id: 'v', name: 'x' }] }] }).requires[0].text, /sparad scen i Arkivet/);
 });

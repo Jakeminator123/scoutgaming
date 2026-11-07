@@ -122,6 +122,8 @@ const REQUIREMENTS={
   studio_media_owned_elsewhere:'Samma fil används av en annan arbetsyta och kan inte tas bort härifrån.',
   studio_dealer_in_use:'En kategori, miljö eller ett spelbord i en annan del av registret behöver dealern. Koppla loss det först.',
   studio_dealer_delete_pending:'Borttagningen av dealern pågår redan. Läs om listan.',
+  studio_material_published:'Ett publicerat spelbord använder materialet. Byt det med Ersätt först:',
+  studio_material_in_archived_scene:'En sparad scen i Arkivet kan inte släppa materialet:',
 };
 export const requirementText=code=>REQUIREMENTS[code]??lifecycleMessage(code);
 
@@ -159,6 +161,10 @@ export function deletionView(kind,check,{choice={},target={}}={}){
   const versions=list(affects.versions).map(row=>versionLine(row,operators));
   add('Publicerade versioner',versions,VERSION_NOTE[kind]??'Versionerna är historik och ändras inte.');
   add('Miljöer',list(affects.compositions).map(row=>row.name),kind==='dealer'?'Miljöerna tas bort tillsammans med dealern.':'');
+  // Arkivet: de sparade scenerna som pekar på materialet tas bort med det, eller behålls utan det.
+  const archive=action=>list(affects.archive).filter(row=>row&&row.action===action&&text(row.name)).map(row=>`${row.name} (${row.dealerName??row.dealerId})`);
+  add('Sparade scener i Arkivet',archive('remove'),'Tas bort tillsammans med materialet.');
+  add('Sparade scener som blir kvar',archive('strip'),'Blir kvar utan materialet, eftersom de bär bordets uppmätta plats.');
   if(kind==='clip'){add('Klippval',list(affects.lines).map(row=>row.name));add('Urvalsregler',list(affects.families).map(row=>row.name));}
   if(kind==='dealer'&&Number.isSafeInteger(affects.clips)&&affects.clips)add('Klipp',[plural(affects.clips,'klipp','klipp')+' tas bort med dealern']);
   if(kind==='operator'){

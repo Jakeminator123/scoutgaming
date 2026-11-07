@@ -8,16 +8,17 @@
 // kontroll i stället för att radera något användaren inte sett.
 import { deletionView } from '../../client/admin/lib/deletion.mjs';
 
-const KIND = 'material';
+// Samma ordning används för dealerpapperskorgen (Töm papperskorgen, kind 'dealer'): `kind` och `noun` säger vad som tas bort.
+const KIND = 'material', NOUN = Object.freeze(['fil', 'filer']);
 const list = value => Array.isArray(value) ? value : [];
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const message = error => error instanceof Error && error.message ? error.message : 'Kontrollen misslyckades.';
 
 /** Serverns kontroll för varje fil, en i taget. Ett fel stoppar inte de andra: raden bär felet. */
-export async function checkMaterials(client, entries) {
+export async function checkMaterials(client, entries, { kind = KIND } = {}) {
   const rows = [];
   for (const entry of entries) {
-    try { rows.push({ ...entry, check: await client.check(KIND, entry.target), error: '' }); }
+    try { rows.push({ ...entry, check: await client.check(kind, entry.target), error: '' }); }
     catch (error) { rows.push({ ...entry, check: null, error: message(error) }); }
   }
   return rows;
@@ -28,7 +29,8 @@ const ids = rows => list(rows).map(row => `${row?.id}:${row?.published === true}
 export function consequenceKey(check) {
   const affects = check?.affects ?? {};
   return JSON.stringify([check?.allowed === true, list(check?.requires).map(row => row.code).sort(), ids(affects.compositions), ids(affects.rooms),
-    ids(affects.operators), ids(affects.versions), affects.coverage ?? '']);
+    ids(affects.operators), ids(affects.versions), list(affects.archive).map(row => `${row?.versionId}:${row?.action}:${row?.revision ?? ''}`).sort().join(','),
+    affects.clips ?? '', affects.coverage ?? '']);
 }
 
 /**
@@ -36,8 +38,8 @@ export function consequenceKey(check) {
  * finns kvar och om filerna raderas senare. `blocked` är kort som inte går att ta bort härifrån (ersätt först) och
  * `remaining` det som blir kvar av samma sak; båda listas så att konsekvensen syns innan något bekräftas.
  */
-export function bulkRemovalView(rows, { blocked = [], remaining = [] } = {}) {
-  const views = rows.map(row => ({ row, view: row.check ? deletionView(KIND, row.check, { target: row.target }) : null }));
+export function bulkRemovalView(rows, { blocked = [], remaining = [], kind = KIND, noun = NOUN } = {}) {
+  const views = rows.map(row => ({ row, view: row.check ? deletionView(kind, row.check, { target: row.target }) : null }));
   const ready = views.filter(({ view }) => view?.ready).map(({ row }) => row);
   const stopped = [...views.filter(({ view }) => !view?.ready).map(({ row, view }) => ({ name: row.name,
     text: row.error || view?.requires.map(item => item.text).join(' ') || 'Kontrollen godkände inte borttagningen.' })),
@@ -52,8 +54,8 @@ export function bulkRemovalView(rows, { blocked = [], remaining = [] } = {}) {
   const cleanup = views.some(({ view }) => view?.ready && view.cleanupPending);
   const coverage = views.find(({ view }) => view?.ready && view.coverage)?.view.coverage ?? '';
   const summary = !rows.length ? 'Inget att ta bort.' : ready.length === rows.length
-    ? `${plural(ready.length, 'fil', 'filer')} tas bort när du bekräftar. Det går inte att ångra.`
-    : ready.length ? `${plural(ready.length, 'fil', 'filer')} av ${rows.length} kan tas bort. De andra står kvar.` : 'Inget av det valda kan tas bort ännu.';
+    ? `${plural(ready.length, ...noun)} tas bort när du bekräftar. Det går inte att ångra.`
+    : ready.length ? `${plural(ready.length, ...noun)} av ${rows.length} kan tas bort. De andra står kvar.` : 'Inget av det valda kan tas bort ännu.';
   return { ready, summary, sections: [...merged.values()], stopped, remaining: remaining.map(row => row.name ?? row),
     keepsText: keeps.length ? `Raderas aldrig: ${keeps.length > 1 ? `${keeps.slice(0, -1).join(', ')} och ${keeps.at(-1)}` : keeps[0]}.` : '',
     cleanupText: cleanup ? 'Filerna raderas senare, när inget annat längre pekar på dem.' : '', coverage };
@@ -63,7 +65,7 @@ export function bulkRemovalView(rows, { blocked = [], remaining = [] } = {}) {
  * Tar bort de godkända filerna en i taget. `readRevision` läser projektets revision efter varje radering. En ny kontroll
  * som säger något annat, eller ett fel, stoppar resten: `removed` är det som togs bort, `stopped` varför resten står kvar.
  */
-export async function removeMaterials(client, rows, { readRevision, onProgress = () => {} } = {}) {
+export async function removeMaterials(client, rows, { readRevision, onProgress = () => {}, kind = KIND } = {}) {
   const removed = [];
   for (const [index, row] of rows.entries()) {
     onProgress({ done: index, total: rows.length, name: row.name });
@@ -71,11 +73,11 @@ export async function removeMaterials(client, rows, { readRevision, onProgress =
       let { target, check } = row;
       if (index > 0) {
         target = { ...target, expectedRevision: await readRevision() };
-        check = await client.check(KIND, target);
+        check = await client.check(kind, target);
         if (consequenceKey(check) !== consequenceKey(row.check))
           return { removed, stopped: { name: row.name, text: `Något har ändrats för ${row.name} sedan kontrollen. Kontrollera igen innan du tar bort resten.` }, rest: rows.slice(index).map(item => item.name) };
       }
-      const receipt = await client.remove(KIND, target, check);
+      const receipt = await client.remove(kind, target, check);
       removed.push({ name: row.name, cleanupPending: receipt?.cleanupPending === true || check?.cleanupPending === true });
     } catch (error) {
       return { removed, stopped: { name: row.name, text: message(error) }, rest: rows.slice(index).map(item => item.name) };
@@ -86,8 +88,8 @@ export async function removeMaterials(client, rows, { readRevision, onProgress =
 }
 
 /** Raden efteråt: hur många som togs bort och, om något stoppade, varför resten står kvar. */
-export function bulkRemovalNotice({ removed, stopped, rest }) {
-  const done = removed.length ? `${plural(removed.length, 'fil', 'filer')} har tagits bort.` : 'Inget togs bort.';
+export function bulkRemovalNotice({ removed, stopped, rest }, { noun = NOUN } = {}) {
+  const done = removed.length ? `${plural(removed.length, ...noun)} har tagits bort.` : 'Inget togs bort.';
   const later = removed.some(row => row.cleanupPending) ? ' Filerna raderas senare, när inget annat pekar på dem.' : '';
-  return `${done}${later}${stopped ? ` ${stopped.text}${rest.length > 1 ? ` (${plural(rest.length, 'fil', 'filer')} står kvar.)` : ''}` : ''}`;
+  return `${done}${later}${stopped ? ` ${stopped.text}${rest.length > 1 ? ` (${plural(rest.length, ...noun)} står kvar.)` : ''}` : ''}`;
 }

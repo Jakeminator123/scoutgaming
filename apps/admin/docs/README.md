@@ -153,8 +153,8 @@ en osäker sparning kontrolleras innan en ny dealer kan skapas.
 spelbord, bolag, miljöer och klipp som påverkas (se [Ta bort](#ta-bort)). Visar
 ett publicerat spelbord dealern väljer du en ersättare i dialogen; en annan
 dealer väljs aldrig automatiskt. Pågående spel och deras kort, saldo och utfall
-ändras inte. Dealers som arkiverades före Ta bort listas under **Arkiverade
-dealers** och kan bara tas bort.
+ändras inte. Dealers som arkiverades före Ta bort ligger under **Papperskorgen** längst ned på
+Dealers: **Ta bort** per dealer eller **Töm papperskorgen** för alla, med samma kontroll.
 
 ### Spara och publicera
 
@@ -727,7 +727,13 @@ Dealer Studio**), och sedan var det används (scener och spelbord, eller dealern
 **Standardbord** eller **Eget bord**; ett eget bord får raden **Rätt mått 2048 × 928** eller **Fel mått**. En bakgrund
 mindre än 1920 × 1080 märks **För liten**. Samma fil på flera ställen märks **Dubblett**. Material som är sparat hos en
 dealer (från gamla Dealer Studio) säger **Sparad hos …** och om bordet är **Mätt** eller har ett **Förslag** för en
-filmbank; det kan inte tas bort här.
+filmbank. Det har också **Ta bort**: dealerns sparade scener som använder det följer med, och materialet stannar bara
+om det ensamt bär bordets uppmätta plats. Arkiverat material (till exempel en dealers tidigare lobbybild) märks
+**Arkiverad** och kan alltid tas bort.
+
+Filtret **Används inte** samlar det som ingen scen, inget spelbord och ingen dealers lobby använder: lösa rörelseklipp,
+lobbymedia vars dealer är borttagen, arkiverat material och det som bara sparade scener i Arkivet pekar på. **Ta bort
+allt som inte används** tar biblioteksfilerna i listan i en dialog.
 
 Samma sak i flera versioner (samma fil eller samma namn, till exempel bord A i biblioteket och hos två dealers) står
 samlad i en ram med antalet versioner och hur många som används i scener. **Ta bort de oanvända** tar bort
@@ -748,7 +754,10 @@ tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
 **Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)). Material som en publicerad scen använder, och
-lobbymedia som en dealer visar, har ingen **Ta bort**: kortet säger **Ersätt den först**. Kryssa i flera kort och tryck
+lobbymedia som en dealer visar, har ingen **Ta bort**: kortet säger **Ersätt den först**, och servern stoppar
+borttagningen så länge ett publicerat spelbord visar materialet. Använder bara sparade scener i Arkivet materialet säger
+kortet **Används i … sparade scener i Arkivet**; dialogen listar dem, och de tas bort tillsammans med materialet (en
+sparad scen som ensam bär bordets uppmätta plats blir i stället kvar utan materialet). Kryssa i flera kort och tryck
 **Ta bort valda** för en samlad dialog: det som tas bort, vad som påverkas, vad som måste ersättas först och vad som
 finns kvar. Efter **Bekräfta** tas filerna bort en i taget genom samma kontroll; ändras något under tiden stannar
 resten och dialogen ber dig kontrollera igen. Spelborden förblir öppna: de visar en redan tillåten
@@ -1003,8 +1012,16 @@ Du skriver aldrig in något id. **Avbryt** eller Esc ändrar ingenting.
 - **Spelbord**: **Ta bort** i spelbordets meny. Bolaget får en ny version
   utan spelbordet.
 
+- **Sparad scen** (Scener › Arkiv): **Ta bort** på kortet, eller **Töm arkivet** för alla dealers sparade scener på en
+  gång. En sparad scen som ett spelbord eller projektet pekar på, eller som ensam bär bordets uppmätta plats, blir kvar
+  och dialogen säger varför. Material och filmer ligger kvar.
+
 Det som arkiverades före Ta bort (dealers, material, bolag och spelbord) listas
-där det hör hemma, märkt arkiverat, och kan bara tas bort.
+där det hör hemma, märkt arkiverat, och kan bara tas bort: arkiverat material under
+Material › **Används inte**, dealers under Dealers › **Papperskorgen** (**Töm papperskorgen**).
+
+Det enda som inte är lätt att ta bort är det som ett **publicerat spelbord** visar: byt det först (**Ersätt** för
+material, en ersättare för en dealer). Det är ett skydd så att inget spelbord tappar något i tysthet.
 
 ## Lobby och spelstart
 
