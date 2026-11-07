@@ -34,6 +34,9 @@ export interface RecordedSpeechVideo {
 export function recordedSpeechIdentity(value:unknown):RecordedSpeechIdentity;
 export function normalizeRecordedSpeech(value:unknown,context?:{dealerId?:string;lineId?:string;videoSha256?:string}):RecordedSpeech;
 export function recordedSpeechSourceVerified(value:unknown):boolean;
+export const RECORDED_SPEECH_AUTO_REVIEWER:'Talkedjan';
+export function recordedSpeechAutoApproves(value:unknown):boolean;
+export function recordedSpeechAutoApproved(value:unknown):boolean;
 export function recordedSpeechForVideo(video:RecordedSpeechVideo,selection:RecordedSpeechSelection):RecordedSpeech|null;
 export function selectRecordedSpeech<T extends RecordedSpeechVideo>(videos:T[],selection:RecordedSpeechSelection&{takeId:string}):T|null;
 

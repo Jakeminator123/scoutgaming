@@ -17,7 +17,7 @@ Mer detaljer: [jobbmotorns guide](../../services/studio-worker/README.md) (avsni
 7. Efterarbetet (gratis) gör det gröna jämnt, klipper blocken till 38 givklipp och mäter varje klipp. Ett klipp som glider rättas upp till 24 px. Varje godkänt klipp börjar och slutar sedan exakt i dealerns *ankarbild* för sin pose **(gren)**.
 8. **wan3** gör resten ur dealerns vilobild: grundloopen (andas), vilovarianter, den tysta gesten, tal-kroppen, väntbitar **(gren)** och till och från bord, som visar hela dealerns figur och låses i ett helfigur-ankare (**gpt_image_2_5_flare**, dealern stående) **(gren)**.
 9. Leveransen mäts mot spelets regler och läggs i Admin som en ny dealer med klippkarta, Landningar och lobbymedia.
-10. Talet görs separat: **ElevenLabs** ger rösten, **MuseTalk** lägger munnen på tal-kroppen på Jakobs GPU. Varje tagning väntar på *Godkänn tal*.
+10. Talet görs separat: **ElevenLabs** ger rösten, **MuseTalk** lägger munnen på tal-kroppen på Jakobs GPU. Varje tagning godkänns automatiskt och blir standard i sitt talfack.
 11. **Sätt vid bord** i Admin gör scenen med standardbordet och spelbordet. Publicering är alltid ett eget steg.
 
 En dealer tar 40–75 minuter (`SNABB_TID` i `services/studio-worker/kinds/snabb.mjs:46`) och kostar högst cirka 3 100 credits, alltså cirka 31 USD (se [Vad kostar en dealer](#vad-kostar-en-dealer)).
@@ -155,7 +155,7 @@ Talet är ett eget jobb (`tal`) som köas för en klar dealer och bara körs av 
 
 1. **ElevenLabs** (förval `eleven_multilingual_v2`, `dealer-factory/cli.py:97`) läser varje replik med vald röst. Rösten kommer ur jobbet (`rost`) eller talkörarens `ELEVENLABS_VOICE_ID` (`services/studio-worker/tools/tal-jobb.mjs:92-93`). Admins röstkatalog har Dragge (ElevenLabs) och Astrid · Victoria (Cartesia); vilka röster ElevenLabs-kontot har står inte i repot.
 2. **MuseTalk** (`services/moving-gpu-worker`, lokalt i Docker) lägger munnen på tal-kroppen: VILA-rutan, fram och tillbaka över tal-kroppen, VILA-rutan. Bara munnen ändras. Gratis.
-3. Varje tagning laddas upp som ett eget klipp med granskning *pending* och väntar på Jakobs **Godkänn tal** i Admin (Röst & tal → Inspelat tal). Kedjan godkänner aldrig själv.
+3. Varje tagning laddas upp som ett eget klipp med granskning *pending*; Admin godkänner den när Mät speltid verifierar källan (granskaren *Talkedjan*, i Admin **Klar**), och talköraren gör den till standard i talfacket enligt talkedjans regel ([Tal](../../services/studio-worker/README.md#tal)). Underkänn eller byt tagning i Admin (dealerns Klipp → talfacket).
 
 **Varför inte Runways Characters/avatars.** Den gamla talvägen (`dealer_factory/speech.py`, prövad på palma-man 29 oktober) gjorde en Runway-avatar av VILA-bilden, ett liggande talhuvud (`avatar_videos`) och klistrade sedan ansiktet på vilan med Act-Two. Det är två betalda Runway-modeller per replik som ritar om hela ansiktet, alltså ännu ett utseende. Forge i Admin (`apps/admin/lib/dealers/dealer-forge-service.mjs`) använder fortfarande `avatar_videos`. Snabbkedjan använder ingen av dem: MuseTalk på egen GPU ändrar bara munnen och kostar inget per replik.
 
@@ -169,7 +169,7 @@ Talet är ett eget jobb (`tal`) som köas för en klar dealer och bara körs av 
 
 ### 14. Publicering
 
-Importen lägger allt som utkast. Det som når spelarna är det som publiceras: Sätt vid bord publicerar spelbordet, och ändringar i en dealer som redan står vid ett spelbord når spelarna först när bolaget publicerar igen. Taltagningar behöver *Godkänn tal*, *sätt standard* och publicering.
+Importen lägger allt som utkast. Det som når spelarna är det som publiceras: Sätt vid bord publicerar spelbordet, och ändringar i en dealer som redan står vid ett spelbord når spelarna först när bolaget publicerar igen. Taltagningar är godkända och kopplade när talköraren är klar och behöver bara publiceringen.
 
 ## Modellerna och varför
 

@@ -38,7 +38,7 @@ import { clipFitEligible } from '../../../../packages/presentation/contracts/cli
 import { sourceFitFitsTiming } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
 import { dealerFitFrame, IDENTITY_FIT } from '../../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import { bindNativeFilmedBank } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
-import { bindSpeechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { bindSpeechSlotStandard, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { movingSpeechBanksAllowed } from '../../../../packages/presentation/contracts/dealer-speech-profile.mjs';
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import { createRegisteredIdlePolicy } from '../../../../packages/presentation/runtime/registered-idle-policy.mjs';
@@ -117,6 +117,13 @@ export const recordedSpeechTake = (row, dealerId) => {
   if (c?.kind !== 'speech' || c.dealerId !== dealerId || !Object.hasOwn(c, 'recordedSpeech')) return false;
   try { normalizeRecordedSpeech(c.recordedSpeech, { dealerId, lineId: c.situation, videoSha256: row.sha256 }); return true; } catch { return false; }
 };
+/** Om talfackets standard är en inspelad taltagning hos dealern (recordedSpeechTake) som inte är underkänd. */
+export function recordedSpeechStandard(project, videos, dealerId, eventId, situation) {
+  const held = speechSlotStandard(project, dealerId, eventId, situation)?.videoGenerationId;
+  const row = held ? videos.find(video => video?.id === held) : null;
+  return Boolean(row && !row.deletion && !row.classification?.archived && recordedSpeechTake(row, dealerId)
+    && row.classification.recordedSpeech.review?.status !== 'rejected');
+}
 const slotOf = c => canonicalStudioJson([c?.dealerId ?? null, c?.eventId ?? null, c?.situation ?? '', c?.kind ?? null, labelStem(c?.label)]);
 /** Gamla postens id → nya postens id för leveransens klipp som ersätter en tidigare snabbimports post. */
 function replacedVideos(rows, plan) {
@@ -166,7 +173,8 @@ function sekvensPolicy(dealerId, old, baseVideos, variantVideos, replaced, rotat
   return validateIdlePolicy(snabbSekvensPolicy(dealerId, { base: baseVideos.map(([p, v]) => [p, v]), variants: variantVideos, rotation, durationMs: v => durationOf(v), kept }));
 }
 // Samma ändringar som Admins klippkarta: grundloopen som standard och vilopolicy med beteendeklippen, skoövergångarna som
-// fackstandarder, givbanken (bindNativeFilmedBank) och varje tyst gest som talfackets standard.
+// fackstandarder, givbanken (bindNativeFilmedBank) och varje tyst gest som talfackets standard, utom där standarden redan
+// är en inspelad taltagning.
 function buildBindings(project, inventory, plan) {
   const D = plan.dealer.id;
   const need = item => { const v = prodFor(item, inventory.videos); if (!v) throw new Error(`klippet ${item.rel} saknas i Admin`); return v; };
@@ -194,7 +202,13 @@ function buildBindings(project, inventory, plan) {
     else shoe.variants.push({ id, label, priority: 0, triggerIds: [], assetId: shoeBase.assetId, videoGenerationId: video.id, selection: { rules: false, model: false, random: false } });
   }
   next = bindNativeFilmedBank(validateProject(next), inventory, D);
-  for (const item of itemsOf(plan, plan.speech)) next = bindSpeechSlotStandard(next, { dealerId: D, eventId: item.classification.eventId, situation: item.classification.situation, videoId: need(item).id });
+  // Ett talfack vars standard är en inspelad taltagning (recordedSpeechStandard) lämnas orört: talköraren godkänner och
+  // kopplar sina tagningar själv, och en omimport efter det får inte lägga tillbaka leveransens tysta gest.
+  for (const item of itemsOf(plan, plan.speech)) {
+    const { eventId, situation } = item.classification;
+    if (recordedSpeechStandard(next, inventory.videos ?? [], D, eventId, situation)) continue;
+    next = bindSpeechSlotStandard(next, { dealerId: D, eventId, situation, videoId: need(item).id });
+  }
   return validateProject(next);
 }
 const contractText = error => String(error?.errors?.join(' ') || error?.message || 'okänt fel').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 240);

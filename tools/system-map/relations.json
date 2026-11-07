@@ -2266,7 +2266,7 @@
         },
         {
           "id": "publicering",
-          "label": "Publicering och Godkänn tal · Admin",
+          "label": "Publicering och talfack · Admin",
           "place": "room-quick-create.mjs, tal-upload.mjs",
           "col": 3,
           "row": 2
@@ -2505,13 +2505,13 @@
           "source": "tal",
           "target": "publicering",
           "kind": "Villkor",
-          "label": "Varje tagning väntar på Godkänn tal",
-          "explanation": "Tagningarna laddas upp med granskning pending; Jakob godkänner, sätter standard och publicerar i Admin. Kedjan godkänner aldrig själv.",
+          "label": "Varje tagning godkänns automatiskt",
+          "explanation": "Admin godkänner en bakad tagning när Mät speltid verifierar källan, och talköraren gör den till standard i talfacket; spelborden får den när spelbordet publiceras. Underkänn och byte av tagning finns kvar i Admin.",
           "conditional": true,
           "evidence": [
             {
-              "path": "services/studio-worker/tools/tal-upload.mjs",
-              "match": "if (declaration.source?.status !== 'pending' || declaration.review?.status !== 'pending') stop('tal_inte_pending', 'deklarationen ska ha source och review \"pending\" (godkännandet är Jakobs tryck i Admin)');"
+              "path": "apps/admin/lib/studio-media-api.mjs",
+              "match": "if (!recordedSpeechAutoApproves(current.classification.recordedSpeech)) return timed;"
             }
           ]
         }

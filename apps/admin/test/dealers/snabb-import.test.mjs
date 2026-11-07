@@ -10,7 +10,9 @@ import { createEmptyProject } from '../../../../packages/presentation/contracts/
 import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { inheritsStandardLandings } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { filmedTakePlacement } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
-import { speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { bindSpeechSlotStandard, speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { recordedSpeechIdentity } from '../../../../packages/presentation/contracts/recorded-speech.mjs';
+import { mediaTimingSpeechIdentity } from '../../../../packages/presentation/contracts/media-timing.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import { DEFAULT_DEALER_COMPOSITING } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
@@ -20,7 +22,7 @@ import { createSavedGamePolicy } from '../../../../packages/presentation/server/
 import { createStudioProjectBindings } from '../../../../packages/presentation/server/studio-project-bindings.mjs';
 import { wrapNativePresentationRepository } from '../../lib/presentation-runtime-readiness.mjs';
 import { createNativePresentationMutationTransaction } from '../../lib/studio-native-runtime.mjs';
-import { createSnabbImport, planSnabbImport, recordedSpeechTake, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
+import { createSnabbImport, planSnabbImport, recordedSpeechStandard, recordedSpeechTake, snabbMediaId, SnabbImportError } from '../../lib/dealers/snabb-import.mjs';
 import { SNABB_LOBBY_SCHEMA, SNABB_PASSNING_SCHEMA, snabbLobbyArtifact, snabbLobbyMedia, snabbPassningFits, snabbPassningTargets } from '../../lib/dealers/snabb-import-plan.mjs';
 import { syntheticSnabbDelivery } from '../../../../test/fixtures/snabb-delivery.mjs';
 
@@ -504,6 +506,49 @@ test('taltagningar: inspelat tal hos kedjans dealer (alla granskningslägen) sto
   // En talvideo utan inspelat tal (en tyst gest någon annan lagt in) är också någon annans klipp.
   const silent = records.find(row => row.classification.silentGesture === true);
   assert.ok(silent && !recordedSpeechTake(silent, DEALER.id));
+});
+
+test('talfacken vid omimport: en inspelad taltagning som är standard står kvar; ett tomt fack och ett fack med en underkänd tagning får den tysta gesten', async t => {
+  const finish = async (f, options) => { let result; for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50, ...options }); assert.equal(result.done, true); return result; };
+  const memory = () => { let value = null; return { state: async () => value, claim: async () => { value = 'claimed'; }, confirm: async () => { value = 'created'; } }; };
+  const f = await fixture(t), fb = memory();
+  await finish(f, { binding: fb });
+  // En tagning som talköraren lägger in: registrerad pending, Mät speltid verifierar källan och servern godkänner (Talkedjan).
+  const take = async (lineId, verdict) => {
+    const bytes = mp4(`tal ${lineId}`), id = randomUUID(), sha256 = hash(bytes), eventId = speechSlotEventId(lineId);
+    const identity = { sourceKind: 'embedded-mp4-av', dealerId: DEALER.id, lineId, takeId: 'take-1', language: 'sv', exactText: 'En replik.', videoSha256: sha256,
+      fps: 25, frameCount: 50, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA' };
+    const recordedSpeech = { schemaVersion: 2, ...identity, source: { status: 'pending' }, review: { status: 'pending' } };
+    let record = (await f.raw.registerMedia({ id, sha256, size: bytes.length, contentType: 'video/mp4', pathname: `croupier/media/dealers/${DEALER.id}/review/uploads/${id}/${sha256}.mp4`,
+      classification: { label: `Snabbtest · ${lineId} sv · take-1`, notes: 'Bakat tal', dealerId: DEALER.id, kind: 'speech', eventId, situation: lineId, role: 'alternative', playback: 'once',
+        compositing: { ...DEFAULT_DEALER_COMPOSITING }, recordedSpeech } }, { actor: 'tal-upload' })).media;
+    record = await f.raw.saveMediaTiming(id, { sha256, expectedRevision: record.revision, actor: 'jakob', mediaTiming: { schemaVersion: 1, mediaId: id, sha256, size: bytes.length,
+      recordedSpeechIdentitySha256: hash(mediaTimingSpeechIdentity(recordedSpeech)), video: { trackId: 1, frameCount: 50, fps: 25, firstPtsUs: 0, lastPtsUs: 1960000, endUs: 2000000 },
+      audio: [{ trackId: 2, firstPtsUs: 0, endUs: 2000000 }], endUs: 2000000, audioTailUs: 0 } });
+    await f.raw.transaction(() => f.raw.reviewRecordedSpeech(id, { sha256, expectedRevision: record.revision, expectedIdentity: recordedSpeechIdentity(record.classification.recordedSpeech),
+      actor: 'jakob', ...(verdict === 'approved' ? { verdict, automatic: true } : { verdict }) }));
+    return id;
+  };
+  const [kept, rejected, emptied] = ['goodluck', 'win', 'push'];
+  const approvedId = await take(kept, 'approved'), rejectedId = await take(rejected, 'rejected');
+  // Talköraren gör den godkända till standard; den underkända har någon satt som standard för hand; ett fack töms.
+  const saved = await f.project();
+  let next = bindSpeechSlotStandard(saved.value, { dealerId: DEALER.id, eventId: speechSlotEventId(kept), situation: kept, videoId: approvedId });
+  next = bindSpeechSlotStandard(next, { dealerId: DEALER.id, eventId: speechSlotEventId(rejected), situation: rejected, videoId: rejectedId });
+  next = bindSpeechSlotStandard(next, { dealerId: DEALER.id, eventId: speechSlotEventId(emptied), situation: emptied, videoId: null });
+  await f.raw.saveDocument('project', { value: next, expectedRevision: saved.revision, actor: 'jakob' });
+  const records = await f.raw.listMedia({ limit: 5000 });
+  assert.ok(recordedSpeechStandard(next, records, DEALER.id, speechSlotEventId(kept), kept));
+  assert.ok(!recordedSpeechStandard(next, records, DEALER.id, speechSlotEventId(rejected), rejected), 'en underkänd tagning håller inte facket');
+  // Omimporten (en ny leverans efter omgör): kopplingarna sparas igen.
+  f.deliver(withPassning(syntheticSnabbDelivery(DEALER, { omgjorda: ['vila/snabb_vila_andning_01.mp4'] })));
+  await finish(f, { binding: fb });
+  const after = (await f.project()).value, standardOf = lineId => speechSlotStandard(after, DEALER.id, speechSlotEventId(lineId), lineId)?.videoGenerationId;
+  const gestureOf = lineId => records.find(row => row.classification.silentGesture === true && row.classification.situation === lineId)?.id;
+  assert.equal(standardOf(kept), approvedId, 'den godkända tagningen står kvar som standard');
+  assert.equal(standardOf(rejected), gestureOf(rejected), 'den underkända ersätts av gesten');
+  assert.equal(standardOf(emptied), gestureOf(emptied), 'det tomma facket får gesten som förut');
+  assert.ok(gestureOf(kept), 'gesten för facket finns kvar i Admin');
 });
 
 test('lobbymedia: lobbybilden och lobbyloopen ur grundloopen sparas och binds på dealern, en gång, och fel lobbymedia stoppar aldrig importen', async t => {
