@@ -60,7 +60,10 @@ export function validateTableStandard(value) {
 }
 // Measured 2026-11-06: the film's shoe, end plate at column 817, row 768 in every clip of Orbit and Vera. Astrid 2.0
 // (Standard 2) is filmed on the same plate: rail 737 and the shoe's lower end 794 in her VILA as in PAOW's (2026-11-07).
-const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444 }) });
+// The box (x 735, y 585, 480 wide on the 1080 × 1920 plane) holds the shoe of Astrid 2.0's VILA, which reaches from column 740
+// to past the frame's right edge and from row 613 to 848 (checked 2026-11-07). behind: the shoe stands behind the dealer, so
+// her arm passes in front of it when she draws a card (Jakob 2026-11-07, scene-details.mjs).
+const SHOE = Object.freeze({ sko: Object.freeze({ x: .680556, y: .304688, width: .444444, behind: true }) });
 // Jakob 2026-11-07: one table standard, bord A (A-oliv-tryckt.png, the deep wide table J3 with the printed felt,
 // 2048 × 928), and no other table beside it: the deep table with the chip tray, the unprinted J3, the deep Nordic table
 // and bord-3d-v2 are no longer the bank's. The standard has no chip tray (it covered her arms and hands on the rail; the

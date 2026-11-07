@@ -11,7 +11,7 @@ export function sceneTables(project: StudioProject, lane: StudioLane): { id: str
 export function withBackground(saved: StudioLane, draft: StudioLane, backgroundId: string): StudioLane;
 export function dropsMotion(saved: StudioLane, draft: StudioLane): boolean;
 export function withTable(project: StudioProject, draft: StudioLane, tableId: string, standard: unknown): StudioLane | null;
-export type DetailPlace = { x: number; y: number; width: number };
+export type DetailPlace = { x: number; y: number; width: number; behind?: true };
 export type SceneDetailChoice = { kind: string; label: string; place: DetailPlace; standard: DetailPlace; assets: { id: string; name: string }[]; assetId: string };
 export function sceneDetails(project: StudioProject, lane: StudioLane): SceneDetailChoice[];
 export function withDetail(draft: StudioLane, detail: Pick<SceneDetailChoice, 'kind' | 'place'>, assetId: string): StudioLane;

@@ -1,4 +1,5 @@
-import {stageGeometry,backgroundRect,sceneShift,tableRect} from './geometry.js';
+import {stageGeometry,backgroundRect,sceneShift,tableRect,detailPasses,splitRowIn,belowRail,MAX_CONTOUR_POINTS} from './geometry.js';
+export {belowRail,MAX_CONTOUR_POINTS};
 /* One WebGL compositor, one decoded dealer frame, multiple complementary passes.
  * No AI segmentation; split mask is an explicit authoring aid.
  * Green-screen clips get Kevin's matte refinement (kevin/.../public/dealer-layer.js @ 5aa7ed10):
@@ -26,7 +27,6 @@ export function renderScale(canvas,dims){
 // Bordsstandarden (table-standard.mjs): a table's contour is the top edge of its rail, [x, y] fractions of the table
 // image. On the dealer's texture (uv of rect) it is the row where her body goes behind the table: below it her arms and
 // hands lie on the rail, the tray and the felt and pass in front. Both rects are axis-aligned, so the polyline stays one.
-export const MAX_CONTOUR_POINTS=16;
 export function contourOnDealer(contour,tableRect,dealerRect){
   if(!Array.isArray(contour)||contour.length<2||!tableRect||!dealerRect||!(dealerRect[2]>0&&dealerRect[3]>0))return null;
   return contour.slice(0,MAX_CONTOUR_POINTS).map(([x,y])=>[(tableRect[0]+x*tableRect[2]-dealerRect[0])/dealerRect[2],(tableRect[1]+y*tableRect[3]-dealerRect[1])/dealerRect[3]]);
@@ -354,12 +354,17 @@ precision mediump float;
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
     const contour=scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,dealerRect):null;
     const actorPass=p=>{if(scene.show.dealer)this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:p,splitY:scene.splitY,propCard,contour,grade});};
+    // Detaljer (the tray, the shoe) stand on the dealer plane (scene-details.mjs), opaque with their own alpha (no key, mask or
+    // opacity). One behind the dealer (detailPasses) is drawn whole before her body and again below the rail after the table:
+    // the split's hands pass on the detail's own pixels, at the rail mapped onto its rect.
+    const details=scene.show.table?detailPasses(scene):{beforeDealer:[],afterTable:[]},detail=row=>assets.get(`detail:${row.kind}`);
+    for(const row of details.beforeDealer){const a=detail(row);if(a?.el)this.draw(a.el,sceneRect(a,row));}
     if(scene.tableFront===true)actorPass(0);
     else if(scene.layerMode==='split')actorPass(1);
     if(tableAt)this.draw(table.el,tableAt,{tone:scene.feltTone?this.feltTone(table.el,scene.feltTone):null});
-    // Detaljer (the tray, the shoe) stand on the dealer plane, after the table and before her front pass (scene-details.mjs):
-    // on the table, opaque with their own alpha (no key, mask, split or opacity).
-    if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)this.draw(a.el,sceneRect(a,row));}
+    // The rest after the table and before her front pass: on the table.
+    for(const {row,below} of details.afterTable){const a=detail(row);if(!a?.el)continue;const at=sceneRect(a,row);
+      if(below)this.draw(a.el,at,{pass:2,splitY:splitRowIn(scene,dealerRect,at),contour:contourOnDealer(scene.tableContour,tableAt,at)});else this.draw(a.el,at);}
     const shadow=contactShadowCanvas(this,scene,tableAt,rect);if(shadow)this.draw(shadow,rect);
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(scene.tableFront!==true)actorPass(scene.layerMode==='split'?2:0);
@@ -423,10 +428,15 @@ class CanvasFallback {
     const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,{dims,s,x,y})):null;
     const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?contourOnDealer(scene.tableContour,tableAt,actorRect):null);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
+    const details=scene.show.table?detailPasses(scene):{beforeDealer:[],afterTable:[]},detail=row=>assets.get(`detail:${row.kind}`);
+    for(const row of details.beforeDealer){const a=detail(row);if(a?.el)draw(a.el,rect(a,row));}
     if(ready&&scene.show.dealer&&scene.tableFront===true)draw(this.full,actorRect);
     else if(ready&&scene.show.dealer&&scene.layerMode==='split')draw(this.body,actorRect);
     if(tableAt)draw(table.el,tableAt);
-    if(scene.show.table)for(const row of scene.details??[]){const a=assets.get(`detail:${row.kind}`);if(a?.el)draw(a.el,rect(a,row));}
+    // A detail behind the dealer is clipped to below the rail here (the table's contour in scene units, else her contact row).
+    for(const {row,below} of details.afterTable){const a=detail(row);if(!a?.el)continue;const at=rect(a,row);
+      if(!below){draw(a.el,at);continue;}
+      ctx.save();ctx.beginPath();belowRail(scene,tableAt,actorRect,at).forEach(([px,py],i)=>ctx[i?'lineTo':'moveTo'](px,py));ctx.closePath();ctx.clip();draw(a.el,at);ctx.restore();}
     const shadow=contactShadowCanvas(this,scene,tableAt,cardRect);if(shadow)draw(shadow,cardRect);
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);

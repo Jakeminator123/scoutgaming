@@ -10,12 +10,12 @@ import {foregroundLayering} from '../../../packages/presentation/runtime/publish
 import {desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
 import {validateComposition,createLayerComposition,clipCompositing} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {compositionRuntimeResponse} from '../../../services/game/presentation/composition-runtime.mjs';
-import {stageGeometry,tableRect,backgroundRect} from '../../../packages/presentation/compositor/geometry.js';
+import {stageGeometry,tableRect,backgroundRect,detailPasses,splitRowIn,railLine,railAt} from '../../../packages/presentation/compositor/geometry.js';
 import {zoomComposition} from '../../../apps/admin/lib/composition-zoom.mjs';
 import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measure.mjs';
 import {keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,belowRail,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -937,6 +937,98 @@ test('Canvas2D splits each column at the contour when one is given',()=>withCpuC
   f.render();const {cpu}=f.compositor;
   assert.equal(cpu.body.context.output[3],0);assert.equal(cpu.hands.context.output[3],255);
 }));
+// Bakom dealern (Jakob 2026-11-07, v57): the standard's shoe stands between the table and the dealer, so her arm passes in front of it.
+test('a detail behind the dealer is strict: only behind true, and the standard shoe has it',()=>{
+  assert.deepEqual(validateCompositionSettings(detail({behind:true})).details,detail({behind:true}).details);
+  for(const bad of [false,1,'true',null])assert.throws(()=>validateCompositionSettings(detail({behind:bad})),/Invalid composition/,String(bad));
+  assert.equal(TABLE_STANDARD.shoe.behind,true);
+  assert.equal(sceneForComposition(detail({behind:true}),'desktop').details[0].behind,true,'the scene carries it');
+});
+test('a detail behind the dealer is drawn whole before her body and again below the rail after the table, among the details',()=>{
+  const id=asset('table',2).id,shoe={kind:'sko',assetId:asset('detail',6).id,x:.68,y:.3,width:.44,behind:true};
+  const settings=split(.3925,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,.2],[.5,.25],[1,.2]]}];
+    s.details=[{kind:'bricka',assetId:asset('detail',5).id,x:.08,y:.36,width:.83},shoe];});
+  const scene=sceneForComposition(settings,'desktop',{background:false},{enabled:true},{tableId:id});
+  const actor={},table={el:{table:true},width:2048,height:928},calls=[],detail=name=>({el:{name},width:960,height:550});
+  const compositor={ready:true,gl:{COLOR_BUFFER_BIT:1,viewport(){},clearColor(){},clear(){}},canvas:{},geometry:stageGeometry,paintCards(){},
+    draw:(source,rect,options={})=>calls.push(source===actor?['actor',options.pass]:[source.table?'table':source.name,rect,options])};
+  const assets=new Map([['table',table],['detail:bricka',detail('bricka')],['detail:sko',detail('sko')]]);
+  const order=()=>calls.map(call=>call[0]==='actor'?`actor ${call[1]}`:call[0]);
+  Compositor.prototype.render.call(compositor,scene,actor,assets,[],null);
+  assert.deepEqual(order(),['sko','actor 1','table','bricka','sko','actor 2']);
+  const {dims,s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s],tableAt=tableRect(scene,table,{dims,s,x,y});
+  const at=[x+.68*1080*s,y+.3*1920*s,.44*1080*s,.44*1080*s*550/960];
+  assert.deepEqual(calls[0][1],at);assert.deepEqual(calls[0][2],{},'whole, opaque with its own alpha, under her body');
+  assert.deepEqual(calls[3][2],{},'the tray in front as before');
+  assert.deepEqual(calls[4][1],at);
+  assert.deepEqual(calls[4][2],{pass:2,splitY:(plane[1]+.3925*plane[3]-at[1])/at[3],contour:contourOnDealer([[0,.2],[.5,.25],[1,.2]],tableAt,at)},
+    'below the rail: the hands pass on its own pixels, the rail mapped onto its rect');
+  // Without the split she is one pass after every detail, and with tableFront every detail stands in front of her: as before.
+  for(const [edit,expected] of [[{layerMode:'full'},['table','bricka','sko','actor 0']],[{tableFront:true},['actor 0','table','bricka','sko']]]){
+    calls.length=0;Compositor.prototype.render.call(compositor,{...scene,...edit},actor,assets,[],null);
+    assert.deepEqual(order(),expected);
+    assert.ok(calls.filter(call=>call[0]==='sko').every(call=>Object.keys(call[2]).length===0));
+  }
+  // A frozen package saved before v57 (no behind) draws exactly as before.
+  calls.length=0;Compositor.prototype.render.call(compositor,{...scene,details:scene.details.map(({behind,...row})=>row)},actor,assets,[],null);
+  assert.deepEqual(order(),['actor 1','table','bricka','sko','actor 2']);
+  // No table shown: no details at all, as before.
+  calls.length=0;Compositor.prototype.render.call(compositor,{...scene,show:{...scene.show,table:false}},actor,assets,[],null);
+  assert.ok(!calls.some(call=>['sko','bricka'].includes(call[0])));
+  assert.deepEqual(detailPasses({details:[shoe],layerMode:'split'}),{beforeDealer:[shoe],afterTable:[{row:shoe,below:true}]});
+});
+test('the shader keeps a behind detail only below the rail: pass 2 without a key or hand matte',()=>withGlCompositor(f=>{
+  f.calls.length=0;f.compositor.draw({src:'shoe',width:960,height:550},[0,0,960,550],{pass:2,splitY:.4,contour:[[0,.35],[1,.45]]});
+  const u=f.uniforms();assert.equal(u.keyOn,0);assert.equal(u.pass,2);assert.equal(u.hasHand,0);assert.equal(u.contourCount,2);
+}));
+test('Canvas2D clips a behind detail to below the rail: the table contour in scene units, else her contact row',()=>{
+  const scene={splitY:.4,tableContour:[[0,.2],[1,.3]]},table=[100,500,1000,400],dealer=[0,0,1080,1920],rect=[600,550,400,200];
+  assert.deepEqual(belowRail(scene,table,dealer,rect),[[100,580],[100,580],[1100,620],[1100,620],[1100,750],[100,750]]);
+  assert.deepEqual(belowRail({splitY:.4},null,dealer,rect),[[600,768],[600,768],[1000,768],[1000,768],[1000,750],[600,750]]);
+  assert.equal(splitRowIn({splitY:.4},dealer,rect),(768-550)/200);
+  const drawn=[],context={save(){drawn.push('save');},restore(){drawn.push('restore');},beginPath(){},moveTo(){},lineTo(){},closePath(){},
+    clip(){drawn.push('clip');},drawImage(source){drawn.push(source.name);}};
+  withCpuCompositor(f=>{
+    Object.assign(f.compositor.cpu.ctx,context);
+    const id=asset('table',2).id;
+    Object.assign(f.scene,sceneForComposition(split(.39,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,.2],[1,.2]]}];
+      s.details=[{kind:'sko',assetId:asset('detail',6).id,x:.68,y:.3,width:.44,behind:true}];}),'desktop',{background:false},{},{tableId:id}));
+    delete f.scene.handmatte;f.scene.table='table';
+    f.assets.set('table',{el:{name:'table',width:2048,height:928},width:2048,height:928});f.assets.set('detail:sko',{el:{name:'sko'},width:960,height:550});
+    f.render();
+    assert.deepEqual(drawn.filter(step=>['sko','table','save','clip','restore'].includes(step)),['sko','table','save','clip','sko','restore'],
+      'whole under her body, then clipped below the rail after the table');
+  });
+});
+test('the scene still draws a detail behind the dealer like the compositor: whole before her, from the contact row down after the table',()=>{
+  const shoe={kind:'sko',assetId:asset('detail',6).id,x:.68,y:.3,width:.44,behind:true},tray={kind:'bricka',assetId:asset('detail',5).id,x:.08,y:.36,width:.83};
+  const composition=split(.3925,s=>{s.details=[tray,shoe];}),sizes={background:{width:1920,height:1080},table:{width:2048,height:928}};
+  const details={sko:{width:960,height:550},bricka:{width:629,height:102}},names=still=>still.layers.map(layer=>layer.kind??layer.role);
+  const still=desktopSceneStill({composition,...sizes,dealer:true,details});
+  assert.deepEqual(names(still),['background','sko','dealer','table','bricka','sko','dealer']);
+  const scene=sceneForComposition(composition,'desktop'),{s,x,y}=stageGeometry(scene),plane=[x,y,1080*s,1920*s];
+  const whole=still.layers[1],below=still.layers[5];
+  assert.deepEqual(whole.rect,[x+.68*plane[2],y+.3*plane[3],.44*plane[2],.44*plane[2]*550/960]);assert.equal(whole.rows,undefined);
+  assert.deepEqual(below.rect,whole.rect);assert.equal(below.rows,undefined);
+  const row=y+.3925*plane[3],[left,,width]=whole.rect;
+  assert.deepEqual(below.rail,[[left,row],[left,row],[left+width,row],[left+width,row]],'no table contour: her straight contact row');
+  assert.equal(still.layers[4].rows,undefined,'the tray in front, whole');
+  // In front (no behind), without the dealer split, or without a size for the kind: as before, details after the table.
+  const front={kind:'sko',assetId:shoe.assetId,x:.68,y:.3,width:.44};
+  assert.deepEqual(names(desktopSceneStill({composition:split(.3925,s=>{s.details=[tray,front];}),...sizes,dealer:true,details})),
+    ['background','dealer','table','bricka','sko','dealer']);
+  assert.deepEqual(names(desktopSceneStill({composition:{...defaultCompositionSettings(),details:[shoe]},...sizes,dealer:true,details})),['background','table','sko','dealer']);
+  assert.deepEqual(names(desktopSceneStill({composition,...sizes})),['background','table'],'without detail sizes, as before');
+  // With the table in view (tableId) the cut follows its row's contour, the rail the game splits her at.
+  const id=asset('table',2).id,rail=[[0,.2],[.6,.2],[.62,.15],[1,.15]];
+  const withRail=split(.3925,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:rail}];s.details=[shoe];});
+  const cut=desktopSceneStill({composition:withRail,...sizes,dealer:true,details,tableId:id});
+  const tableAt=cut.layers.find(layer=>layer.role==='table').rect,shoeAt=cut.layers.at(-2);
+  assert.deepEqual(shoeAt.rail,railLine({tableContour:rail},tableAt,plane,shoeAt.rect));
+  assert.equal(railAt(shoeAt.rail,tableAt[0]+.3*tableAt[2]),tableAt[1]+.2*tableAt[3]);assert.equal(railAt(shoeAt.rail,tableAt[0]+.8*tableAt[2]),tableAt[1]+.15*tableAt[3]);
+  assert.equal(railAt(shoeAt.rail,-1e6),tableAt[1]+.2*tableAt[3],'the ends hold');
+});
+
 // The tray is no part of the table standard (Jakob 2026-11-07: only the shoe is), but a scene may still carry one.
 test('the tray (bricka) is a detail kind beside the shoe, drawn first so the shoe stands over its end',()=>{
   assert.deepEqual(Object.keys(DETAIL_KINDS),['bricka','sko']);assert.equal(DETAIL_KINDS.bricka.label,'Markerbricka');

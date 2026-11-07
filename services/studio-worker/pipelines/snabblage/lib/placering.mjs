@@ -109,8 +109,8 @@ export async function placering(ctx, { plan }) {
       kontaktfelPx: c[l].waist === null || c[l].contact === null ? null : r2(c[l].contact - c[l].waist) }])),
     verifiering: { hander: { desktop: hands('desktop'), mobile: hands('mobile'), kalla: vilaPng }, vilokortPaFilt: { desktop: cards('desktop'), mobile: cards('mobile') } },
     avvikelse: { enhet: 'scenpx: ankaret i blackjackTables minus dealerns landning via dealerplanet', desktop: dev('desktop', SEATS), mobile: dev('mobile', SEATS) },
-    // Detaljernas platser på dealerplanet (skon, bordsstandardens enda detalj sedan 7 nov 2026; ingen markerbricka): miljön
-    // får dem när materialet i rollen Detalj är valt i Admin.
+    // Detaljernas platser på dealerplanet (skon, bordsstandardens enda detalj sedan 7 nov 2026; ingen markerbricka; skon bakom
+    // dealern, behind: true): miljön får dem när materialet i rollen Detalj är valt i Admin.
     detaljer: standardDetails(FILMBANK),
     lodratRest: { kallpx: rest, bars: 'dealerns ram (grundloopens passning i leveransen)', iMiljon: harRest ? placeringMedRest(placement, rest) : null },
   };

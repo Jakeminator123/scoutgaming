@@ -31,7 +31,8 @@ const J3_SIZE=Object.freeze({width:2048,height:928});
  * - rail: the film bank's rail, its top edge on row 737 of the dealer's 1920 rows (/snabb's FILMBANK_BORDSKANT); y = 737/1920.
  * - table: the J3 image, and contour: the top edge of its rail as [x, y] fractions of that image. The body above it stands
  *   behind the table; arms and hands on the rail and the felt come in front (compositor.js).
- * - shoe (sko): the one detail of the standard, on the dealer plane, x, y and width as fractions of the 1080 × 1920 plane.
+ * - shoe (sko): the one detail of the standard, on the dealer plane, x, y and width as fractions of the 1080 × 1920 plane,
+ *   and behind the dealer (behind: true, scene-details.mjs): between the table and her, so her arm passes in front of it.
  *   The standard has no chip tray (Jakob 2026-11-07): one in front of the dealer covered her arms and hands on the rail,
  *   and the player's chips are interface. The table is bord A (filmed-profiles/registry.mjs) whatever the film bank.
  * The card view (cardView, card-view.mjs) is not part of the standard: it belongs to the placement's geometry (the table
