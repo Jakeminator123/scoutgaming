@@ -584,8 +584,9 @@ precision mediump float;
     const room=this.roomGrade(background.el),tone=this.sceneTone(background.el,tableEl,view,view?viewSkip(view,place,this.dealerMatte,scene.key):null);
     if(!room&&!tone)return {grade:null,behind:null,edge};
     const gain=toneGain(tone,this.dealerTone),grade=softenContrast({lift:room?.lift??[0,0,0],gain},(this.dealerTone?.light??0)*luma(gain),dimContrast(gain));
-    // data-room-grade (presentation-composition.mjs) publishes the grade she gets (shown), contrast included.
-    if(room)room.shown=grade;
+    // data-room-grade (presentation-composition.mjs) publishes the grade she gets (shown), contrast included; gain stays
+    // for a page that still reads it (an older presentation-composition.mjs beside this file during a deploy).
+    if(room){room.shown=grade;room.gain=gain;}
     const under=place?{plane:place.dealer,body:place.background?{el:background.el,rect:place.background}:null,
       hands:tableEl&&place.table?{el:tableEl,rect:place.table,tone:scene.feltTone?this.feltTone(tableEl,scene.feltTone):null}:null}:null;
     return {grade,behind:tone?{body:tone.background??tone.colour,hands:tone.table??tone.colour}:null,edge,under};
