@@ -2198,3 +2198,46 @@ test('the betting window line plays beside open seats, chips and Redo; a plan st
   planPlaying.resolve(); await presenting;
   assert.equal(plan.renders.at(-1).can.join, true, 'and opens them when it is over');
 });
+
+// Dealerbyte (Jakob 7 Nov 2026): a new configuration that names another dealer lets the leaving dealer walk out (Dealer
+// Out) before its media closes, and the next dealer mounts away from the table to walk in (Dealer In). The same dealer
+// in a new configuration changes nothing of that.
+test('a configuration with another dealer plays the leaving dealer out before the next one mounts to walk in',async t=>{
+  const dealers={'cfg-1':'astrid','cfg-2':'nora','cfg-3':'nora'},events=[];
+  const bindingFor=url=>{const query=new URL(url,'https://game.invalid').searchParams,config=query.get('configVersion');
+    return Response.json(presentationBinding({configVersion:config,windowId:query.get('windowId')},{dealer:dealers[config],packageRevision:Number(config.slice(4))}));};
+  const h=await bindingHarness(t,{fetchImpl:async url=>bindingFor(url),createPresentation:async options=>{
+    const dealer=options.selection.dealer;events.push(`mount:${dealer}:${options.arriving===true?'arriving':'at-table'}`);options.onReady(dealer);
+    return{restoreSnapshot(){},present(){},async leave(){events.push(`leave:${dealer}`);return true;},close(){events.push(`close:${dealer}`);}};}});
+  const window=(version,config,id)=>seated(version,{configVersion:config,windowId:id,settings:{...snapshot().settings,configVersion:config}});
+  await h.restore(window(1,'cfg-1','window-1'));
+  assert.deepEqual(events,['mount:astrid:at-table']);
+  await h.restore(window(2,'cfg-2','window-2'));
+  assert.deepEqual(events,['mount:astrid:at-table','leave:astrid','close:astrid','mount:nora:arriving'],'Dealer Out, then the next dealer mounts away to walk in');
+  await h.restore(window(3,'cfg-3','window-3'));
+  assert.deepEqual(events.slice(4),['close:nora','mount:nora:at-table'],'the same dealer in a new configuration neither leaves nor walks in');
+});
+
+// Mergarens granskning av #1185 (fynd 1 och 2): a restore whose connection closes during Dealer Out stops waiting at
+// once, and the restore after it waits for the same exit rather than asking the busy dealer to leave again.
+test('Dealer Out plays on through a closed connection: the next restore waits for the same exit, no second leave',async t=>{
+  const dealers={'cfg-1':'astrid','cfg-2':'nora'},events=[],exit=deferred();
+  const bindingFor=url=>{const query=new URL(url,'https://game.invalid').searchParams,config=query.get('configVersion');
+    return Response.json(presentationBinding({configVersion:config,windowId:query.get('windowId')},{dealer:dealers[config],packageRevision:Number(config.slice(4))}));};
+  const h=await bindingHarness(t,{fetchImpl:async url=>bindingFor(url),createPresentation:async options=>{
+    const dealer=options.selection.dealer;events.push(`mount:${dealer}:${options.arriving===true?'arriving':'at-table'}`);options.onReady(dealer);
+    return{restoreSnapshot(){},present(){},leave(){events.push(`leave:${dealer}`);return exit.promise;},close(){events.push(`close:${dealer}`);}};}});
+  const window=(version,config,id)=>seated(version,{configVersion:config,windowId:id,settings:{...snapshot().settings,configVersion:config}});
+  await h.restore(window(1,'cfg-1','window-1'));
+  const connection=new AbortController();
+  const first=h.restore(window(2,'cfg-2','window-2'),connection.signal).then(()=>'restored',error=>error?.name);
+  for(let i=0;i<5;i++)await turn();
+  assert.deepEqual(events,['mount:astrid:at-table','leave:astrid']);
+  connection.abort(new DOMException('closed','AbortError'));
+  assert.equal(await Promise.race([first,delay(200).then(()=>'still waiting')]),'AbortError','the closed connection does not wait for the exit');
+  const second=h.restore(window(3,'cfg-2','window-3'));
+  for(let i=0;i<5;i++)await turn();
+  assert.deepEqual(events,['mount:astrid:at-table','leave:astrid'],'the leaving dealer is asked once and still stands at the table');
+  exit.resolve(true);await second;
+  assert.deepEqual(events,['mount:astrid:at-table','leave:astrid','close:astrid','mount:nora:arriving'],'the change follows the one exit');
+});

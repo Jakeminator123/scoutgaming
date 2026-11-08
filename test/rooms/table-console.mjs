@@ -28,8 +28,9 @@ function page({ appearance = false, bar = false } = {}) {
   const hud = new Element('footer'); hud.id = 'hud-bottom';
   const controls = new Element(); controls.id = 'shared-room-controls';
   if (bar) { const sound = new Element('button'); sound.id = 'sound-btn'; const chat = new Element(); chat.className = 'room-chat room-chat-docked'; controls.append(sound, chat); }
+  // Utseende as mountAppearanceChoices builds it with panelClass 'tc-popover' (test/access/player-choices.mjs).
   if (appearance) { const details = new Element('details'); details.className = 'appearance-controls'; const summary = new Element('summary'); summary.textContent = 'Utseende';
-    const row = new Element(); row.className = 'choice-row'; details.append(summary, row); hud.append(details); }
+    const panel = new Element(); panel.className = 'tc-popover'; const row = new Element(); row.className = 'choice-row'; panel.append(row); details.append(summary, panel); hud.append(details); }
   const document = Object.assign(new EventTarget(), { hidden: false, documentElement: { dataset: {} },
     getElementById: id => id === 'hud-bottom' ? hud : bar && id === 'shared-room-controls' ? controls : null, createElement: tag => new Element(tag) });
   return { document, hud, controls };
@@ -73,7 +74,7 @@ test('Musik: ten tracks beside Utseende, a choice plays at once and is kept with
   assert.ok(group, 'one settings group in the bottom controls');
   const [utseende, musik] = group.children;
   assert.equal(utseende.className, 'appearance-controls', 'Utseende moved into the group');
-  assert.deepEqual(utseende.children.map(node => node.tagName === 'SUMMARY' ? 'summary' : node.className), ['summary', 'tc-popover'], 'its rows open as one panel');
+  assert.deepEqual(utseende.children.map(node => node.tagName === 'SUMMARY' ? 'summary' : node.className), ['summary', 'tc-popover'], 'its panel is left as it was');
   assert.equal(musik.id, 'table-music');
   const buttons = trackButtons(hud);
   assert.deepEqual(buttons.map(node => node.dataset.track), ['', ...MUSIC_TRACKS.map(track => track.id)]);
@@ -94,15 +95,37 @@ test('Musik: ten tracks beside Utseende, a choice plays at once and is kept with
   assert.equal(music.calls.length, count, 'and its listeners');
 });
 
+// A tap as the browser delivers it: the document's capture listeners first, then the control itself.
+function tap(document, node) {
+  const event = new Event('click'); Object.defineProperty(event, 'target', { value: node }); document.dispatchEvent(event); node.click();
+}
+
 test('Musik: a stored track waits for the first tap on the page, since a browser plays nothing before one', () => {
-  const { document, hud } = page(), music = player(), storage = store({ [MUSIC_STORAGE_KEY]: JSON.stringify({ track: 'salong', volume: .3 }) });
+  const { document, hud, controls } = page({ bar: true }), music = player(), storage = store({ [MUSIC_STORAGE_KEY]: JSON.stringify({ track: 'salong', volume: .3 }) });
   mountConsoleSettings(document, { storage, music });
   assert.deepEqual(music.calls, [['volume', .3]], 'nothing plays on its own');
-  assert.equal(trackButtons(hud).find(node => node.dataset.track === 'salong').getAttribute('aria-pressed'), 'true');
+  const toggle = controls.children.find(node => node.id === 'table-music-toggle'), summary = hud.all().find(node => node.tagName === 'SUMMARY');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false', 'the button is not on before anything plays');
+  assert.equal(summary.getAttribute('aria-label'), 'Musik: Av');
+  assert.equal(trackButtons(hud)[0].getAttribute('aria-pressed'), 'true', 'the panel shows Av until the loop starts');
   document.dispatchEvent(new Event('click'));
   assert.deepEqual(music.calls.at(-1), ['play', 'salong']);
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true'); assert.equal(summary.getAttribute('aria-label'), 'Musik: Salong');
   document.dispatchEvent(new Event('click'));
   assert.equal(music.calls.filter(([kind]) => kind === 'play').length, 1, 'once');
+});
+
+test('Musik: the first tap on the on/off button with a stored track starts it rather than stopping it', () => {
+  // Another stored last loop changes nothing: a stored track is also the last one (parseMusicChoice).
+  const { document, controls } = page({ bar: true }), music = player(), storage = store({ [MUSIC_STORAGE_KEY]: JSON.stringify({ track: 'salong', last: 'disco', volume: .3 }) });
+  mountConsoleSettings(document, { storage, music });
+  const toggle = controls.children.find(node => node.id === 'table-music-toggle');
+  tap(document, toggle);
+  assert.equal(music.current, 'salong', 'the first tap turns the music on');
+  assert.deepEqual(music.calls.slice(1), [['play', 'salong']], 'once, with nothing stopped');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  tap(document, toggle);
+  assert.equal(music.current, null, 'the next tap turns it off'); assert.equal(toggle.getAttribute('aria-pressed'), 'false');
 });
 
 test('Musik: an unknown or broken stored choice is no track at the default volume; storage that throws is ignored', () => {

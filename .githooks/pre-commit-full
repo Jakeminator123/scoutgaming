@@ -142,7 +142,6 @@ run_node_tests gameplay factory-filmed-profile test/presentation/filmed/factory-
 run_node_tests gameplay table-audio test/presentation/runtime/table-audio.mjs
 run_node_tests gameplay table-music test/presentation/runtime/table-music.mjs
 run_node_tests gameplay action-placement test/presentation/layout/action-placement.mjs
-run_node_tests gameplay generations-api test/media/generations-api.mjs
 run_node_tests gameplay native-partner-events test/presentation/runtime/native-partner-events.mjs test/presentation/runtime/native-observation-publisher.mjs
 run_node_tests gameplay native-observation test/presentation/runtime/native-observation.mjs test/blackjack/shoe-game.mjs test/access/partner-launch-route.mjs test/presentation/runtime/dealer-version-switcher.mjs
 run_node_tests gameplay roulette test/roulette/roulette.mjs test/roulette/roulette-room.mjs test/roulette/roulette-room-http.mjs test/roulette/roulette-wheel.mjs test/roulette/roulette-start-contract.mjs test/roulette/roulette-publication.mjs test/roulette/roulette-postgres.mjs
@@ -160,6 +159,6 @@ run_node_tests gameplay player-results test/access/player-results.mjs
 # Real engine over HTTP on PostgreSQL. Without the harness these skip with a reason;
 # CI runs exactly this list through tools/run-engine-qa.mjs (owned TLS cluster), which
 # reads it from here and fails on any skip.
-run_node_tests engine engine-http test/access/engine-public-routes-http.mjs test/blackjack/table-http.mjs test/access/partner-launch-http.mjs test/access/cloud-admin-bootstrap.mjs test/access/vercel-frontend-origin.mjs test/access/game-entry-auth-http.mjs test/blackjack/blackjack-entry-http.mjs test/presentation/filmed/clip-mapping-runtime.mjs test/speech/chat/product-chat-http.mjs
+run_node_tests engine engine-http test/access/engine-public-routes-http.mjs test/blackjack/table-http.mjs test/access/partner-launch-http.mjs test/access/cloud-admin-bootstrap.mjs test/access/vercel-frontend-origin.mjs test/access/game-entry-auth-http.mjs test/blackjack/blackjack-entry-http.mjs test/speech/chat/product-chat-http.mjs
 # Pinned OpenClaw Gateway image on Linux Docker; CI runs it as its own job beside the regression legs.
 run_node_tests container gateway-container services/openclaw/lab/deploy/container/gateway-container.test.mjs

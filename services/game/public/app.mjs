@@ -91,7 +91,6 @@ if (entrySelection.presentation !== 'local') {
   throw new Error('Presentation requires registered cloud media');
 }
 const localPresentationEnabled = true;
-if (entrySelection.lane === 'mobile-phone') document.title = 'Standardsammansättning · Croupier Blackjack';
 let localPresentation = null;
 let localCards = null;
 // The dealer's landings from its locked configuration (frozenFilmedProfile); the code register until it has loaded.

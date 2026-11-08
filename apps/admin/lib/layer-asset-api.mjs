@@ -13,7 +13,9 @@ export function createLayerAssetApi(runtime, {privateMedia = getPrivateMedia} = 
     layerDeletion:runtime.layerDeletion??createLayerAssetDeletion({repository:runtime.repository,mutationTransaction:runtime.mutationTransaction}),
     videoRegistry: async () => ({assets:(await runtime.repository.readDocument('project'))?.value.layerAssets ?? []}),
     videoResponse: async (id, request, {preview = false} = {}) => {
-      const asset = (await runtime.repository.readDocument('project'))?.value.layerAssets?.find(row => row.id === id);
+      // Arkiverat material visas också (galleriets Används inte), tills det tas bort.
+      const project = (await runtime.repository.readDocument('project'))?.value;
+      const asset = project?.layerAssets?.find(row => row.id === id) ?? project?.layerAssetTrash?.find(row => row.asset?.id === id)?.asset;
       if (!asset) return new Response(null,{status:404,headers:{'Cache-Control':'private, no-store','Vary':'Cookie'}});
       const {pathname,sha256,size,contentType} = validateLayerAsset(asset);
       const record = {provider:'vercel-blob',pathname,sha256,size,contentType}, read = lookup => privateMedia(record,lookup);

@@ -71,6 +71,14 @@ export function createDealerForgeApi(runtime, { service } = {}) {
         await stillAuthorized();
         return json(await forge.createDealer(body, { actor, stillAuthorized }));
       }
+      // Töm arkivet: alla dealers sparade scener. 'studio' är reserverat och kan aldrig vara ett dealer-id.
+      if (request.method === 'POST' && parts.length === 3 && parts[0] === 'studio' && parts[1] === 'archive' && ['delete-check', 'delete'].includes(parts[2])) {
+        const body = await readStudioDocumentJson(request);
+        await stillAuthorized();
+        if (parts[2] === 'delete') return json(await forge.studio.clearArchive(body, { actor, stillAuthorized }));
+        if (Object.keys(body).length) fail('studio_invalid_request', 400);
+        return json(await forge.studio.archiveCheck());
+      }
       const dealerId = parts[0];
       if (!isDealerId(dealerId)) fail('studio_media_unknown', 404);
       const rest = parts.slice(1);
@@ -90,6 +98,12 @@ export function createDealerForgeApi(runtime, { service } = {}) {
         const body=await readStudioDocumentJson(request);
         await stillAuthorized();
         return json(rest[2]==='delete'?await forge.studio.removeVersion(dealerId,rest[1],body,{actor,stillAuthorized}):await forge.studio.removalCheck(dealerId,rest[1]));
+      }
+      // Ta bort ett material som är sparat hos dealern: kontrollen först, raderingen med kontrollens token.
+      if(rest.length===4&&rest[0]==='studio'&&rest[1]==='materials'&&uuid.test(rest[2])&&['delete-check','delete'].includes(rest[3])) {
+        const body=await readStudioDocumentJson(request);
+        await stillAuthorized();
+        return json(rest[3]==='delete'?await forge.studio.removeMaterial(dealerId,rest[2],body,{actor,stillAuthorized}):await forge.studio.materialRemovalCheck(dealerId,rest[2]));
       }
       if(rest[0]==='studio'&&(rest.length===1||rest.length===2&&rest[1]==='materials')) {
         let body,imageBytes,contentType;

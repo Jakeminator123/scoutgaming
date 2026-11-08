@@ -45,7 +45,7 @@ export function playerPostOriginOk(req, { gameOrigin = '', frontendOrigin = '' }
   return host === gameHost && parsed.host === host && (!frontendOrigin || origin === gameOrigin);
 }
 
-export function playerAuth(db, createPlayer, identity = null, { playerAccounts = false, gameOrigin = '', frontendOrigin = '', administratorSession, partnerAuthority, sharedBackofficeOrigin = false, backofficeLogout,
+export function playerAuth(db, createPlayer, identity = null, { playerAccounts = false, gameOrigin = '', frontendOrigin = '', administratorSession, partnerAuthority, backofficeLogout,
   allowLegacyPartnerSessions = false, clientAddress = req => req.socket?.remoteAddress, now = Date.now } = {}) {
 
   const credentials = createAccountCredentialResolver({identity,playerDb:db,playerAccounts});
@@ -197,14 +197,16 @@ export function playerAuth(db, createPlayer, identity = null, { playerAccounts =
     if(req.url==='/api/auth/logout') {
       const token=(req.headers.cookie??'').match(/(?:^|;\s*)player_session=([a-f0-9]{64})(?:;|$)/)?.[1];
       try {
-        if(sharedBackofficeOrigin && typeof backofficeLogout==='function')await backofficeLogout(req);
+        // Admin and the game share one origin (no separate BO host, and local runs are retired; AGENTS.md),
+        // so player logout always also revokes the administrator session and clears its cookies.
+        if(typeof backofficeLogout==='function')await backofficeLogout(req);
         if(token)await db.prepare('DELETE FROM player_sessions WHERE digest=?').run(digest(token));
       } catch {reply(503,{error:'Logout unavailable'});return true;}
       const secure=req.socket.encrypted || process.env.NODE_ENV==='production' ? '; Secure' : '';
-      const cleared=sharedBackofficeOrigin ? [cookie(req,'',0),
+      const cleared=[cookie(req,'',0),
         'bo_jwt=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+secure,
-        'lab_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+secure] : cookie(req,'',0);
-      reply(200,{ok:true},{'Set-Cookie':Array.isArray(cleared)?cleared:[cleared]});return true;
+        'lab_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'+secure];
+      reply(200,{ok:true},{'Set-Cookie':cleared});return true;
     }
     if(identity && req.url==='/api/auth/register'){reply(403,{error:'Use your existing Scout account. New accounts are managed in the backoffice.'});return true;}
     const budget=req.url==='/api/auth/player/register' ? registrationBudget(req) : null;

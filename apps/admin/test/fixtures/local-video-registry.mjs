@@ -2,14 +2,18 @@
 // The product reads Neon (lib/neon-video-registry.mjs) and the game service
 // uses services/game/storage/video-registry.mjs.
 import {studioRoots} from '../../lib/studio-roots.mjs';
-import { resolve } from 'node:path';
+import { join } from 'node:path';
 import {createVideoRegistry} from '../../../../packages/studio-registry/server/registry-core.mjs';
+import {createLocalVideoReaders} from '../../../../packages/studio-registry/server/local-video-readers.mjs';
 import {labUrl} from '../../lib/lab-url.mjs';
-import {readUploads,uploadDirectory,readClassifications} from '../../lib/video-local-readers.mjs';
 import {getPrivateMedia} from '../../lib/cloud-media-store.mjs';
 import * as mediaBlobIndex from '../../lib/media-blob-index.mjs';
 import {assertLocalRequest} from '../../lib/http-guard.mjs';
 export {exactHttpsOrigin} from '../../../../packages/studio-registry/server/registry-core.mjs';
+// De lokala läsarna över appens data/videos (tidigare lib/video-local-readers.mjs, som bara proven använde).
+export const {uploadDirectory,readUploads,readClassifications}=createLocalVideoReaders({
+  defaultUploadDirectory:()=>join(studioRoots().appRoot,'data','videos'),
+});
 function localRegistry() {
   const repositoryRoot=studioRoots().repositoryRoot;
   return createVideoRegistry({repositoryRoot,previewUrl:id=>labUrl('/api/videos/'+id),uploadDirectory,readUploads,readClassifications,getPrivateMedia,mediaBlobIndex});

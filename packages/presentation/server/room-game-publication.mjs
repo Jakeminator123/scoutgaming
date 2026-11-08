@@ -99,6 +99,42 @@ function unchangedRetainedPresentation(previous,next,room) {
   const kept=new Set(next.lanes.map(lane=>lane.id)),removed=previous.lanes.filter(lane=>!kept.has(lane.id)).map(lane=>lane.id);
   return removed.length>0&&same(withoutPresentationLanes(previous,removed),next);
 }
+// The rule for a retained room the publication does not replace, shared by this writer and Admin's
+// preview (apps/admin/lib/rooms/room-release.mjs), so the preview never promises what J08 refuses.
+// retainedRoomPaused: the room J08 may carry over (409 otherwise); true when it is paused (pending).
+export function retainedRoomPaused(room,{id,next,replacementRoomId=null}={}) {
+  // A paused room (plan L3 PR 3: a pause is a package revision) keeps its published settings only
+  // while what they were checked against is unchanged (effect: presentation, dealer, appearance).
+  // Any other change while it is paused is a conflict (409, as before PR 3), so that opening it
+  // never meets settings it cannot use (422). Its own settings are not published while paused.
+  const paused=room?.state==='pending'&&replacementRoomId!==id;
+  if(!isPresentationRoom(room)||roomGame(room)!=='blackjack'||room.state!=='live'&&!paused||room.operatorId!==next?.operatorId
+    ||!next.tables.includes(id)||!next.games.includes('blackjack')||!next.lanes.includes(room.presentationLaneId))conflict();
+  return paused;
+}
+// retainedRoomGameMaterial: null when the room keeps its config (its effect is unchanged), otherwise
+// the material its new config is built from. existing is the head's stored body; loadSource(revision)
+// returns the package that body was published in, or null. Throws 409 or 422 exactly as publication does.
+// sourcePresentation: the source package's presentation when the caller has already decoded it.
+export async function retainedRoomGameMaterial({id,version,existing,loadSource,current,next,room,presentation=readPackagePresentation(next),
+  paused=false,retiringDealer=null,sourcePresentation=null}={}) {
+  if(!existing||!configId(version)||!Number.isSafeInteger(existing.packageRevision)
+    ||existing.packageRevision<1||existing.packageRevision>current.revision)conflict();
+  const source=await loadSource(existing.packageRevision);
+  if(!source||source.operatorId!==next.operatorId||source.revision!==existing.packageRevision||!source.tables.includes(id))conflict();
+  const sourceRoom=source.rooms?.find(row=>row.id===id)??(source.rooms==null?(current.rooms?.find(row=>row.id===id)??room):null);
+  if(!sourceRoom)conflict();
+  const oldPresentation=sourcePresentation??readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,sourceRoom,oldPresentation);
+  assertPublishedRoomGameConfig(existing,{version,pack:source,room:sourceRoom,presentation:oldPresentation,dealerId});
+  if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation)))return null;
+  if(paused&&(retiringDealer===null||dealerId!==retiringDealer))conflict();
+  const material=existing.material;
+  if(isNativeRoomMaterial(material))return resolveNativeRoomGameMaterial({package:next,room:paused?{...room,state:'live'}:room,language:existing.language},{version:
+    presentation.registeredDealers?.find(row=>row.id===resolvePackageRoomDealer(next,room,presentation))?.filmedProfile?2:nativeRoomMaterialVersion(material)});
+  if(dealerId!==resolvePackageRoomDealer(next,room,presentation)
+    ||hash(oldPresentation)!==hash(presentation)&&!unchangedRetainedPresentation(oldPresentation,presentation,room))fail();
+  return material;
+}
 function configBody({room,pack,presentation,gameConfig,material}) {
   const selected=validateRoomGameConfig(gameConfig),preset=ROOM_LIMIT_PRESETS[selected.limitPreset];
   const dealerId=resolvePackageRoomDealer(pack,room,presentation);
@@ -134,13 +170,7 @@ export async function prepareRoomGamePublication({query,decodePackage,current,ne
   const presentation=readPackagePresentation(next),configs=[],media=new Map(),packages=new Map(current?[[current.revision,current]]:[]);
   for(const id of ids) {
     const matches=roomRows.filter(room=>room?.id===id),room=matches.length===1?matches[0]:null;
-    // A paused room (plan L3 PR 3: a pause is a package revision) keeps its published settings only
-    // while what they were checked against is unchanged (effect: presentation, dealer, appearance).
-    // Any other change while it is paused is a conflict (409, as before PR 3), so that opening it
-    // never meets settings it cannot use (422). Its own settings are not published while paused.
-    const paused=room?.state==='pending'&&replacement?.roomId!==id;
-    if(!isPresentationRoom(room)||roomGame(room)!=='blackjack'||room.state!=='live'&&!paused||room.operatorId!==next.operatorId
-      ||!retained.has(id)||!next.games.includes('blackjack')||!next.lanes.includes(room.presentationLaneId))conflict();
+    const paused=retainedRoomPaused(room,{id,next,replacementRoomId:replacement?.roomId??null});
     const heads=await query(`/* operator-store:room-config-current */ SELECT h.version,c.body
       FROM croupier_game.shared_table_config_heads h LEFT JOIN croupier_game.shared_table_configs c
       ON c.room_id=h.room_id AND c.version=h.version
@@ -156,27 +186,15 @@ export async function prepareRoomGamePublication({query,decodePackage,current,ne
       body=configBody({room,pack:next,presentation,gameConfig:replacement.gameConfig,material:replacement.material});
     } else {
       const existing=stored(heads[0]?.body);
-      if(!existing||!configId(expectedVersion)||!Number.isSafeInteger(existing.packageRevision)
-        ||existing.packageRevision<1||existing.packageRevision>current.revision)conflict();
-      let source=packages.get(existing.packageRevision);
-      if(!source) {
+      const loadSource=async revision=>{
+        if(packages.has(revision))return packages.get(revision);
         const rows=await query(`/* operator-store:package-by-revision */ SELECT environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,published_at_ms,rooms
-          FROM croupier_studio.operator_packages WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND package_revision=$4`,[next.operatorId,existing.packageRevision]);
+          FROM croupier_studio.operator_packages WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 AND package_revision=$4`,[next.operatorId,revision]);
         if(rows.length!==1)conflict();
-        source=decodePackage(rows[0]);packages.set(source.revision,source);
-      }
-      if(source.operatorId!==next.operatorId||source.revision!==existing.packageRevision||!source.tables.includes(id))conflict();
-      const sourceRoom=source.rooms?.find(row=>row.id===id)??(source.rooms==null?(current.rooms?.find(row=>row.id===id)??room):null);
-      if(!sourceRoom)conflict();
-      const oldPresentation=readPackagePresentation(source),dealerId=resolvePackageRoomDealer(source,sourceRoom,oldPresentation);
-      assertPublishedRoomGameConfig(existing,{version:expectedVersion,pack:source,room:sourceRoom,presentation:oldPresentation,dealerId});
-      if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation))) {map[id]=expectedVersion;continue;}
-      if(paused&&(retiringDealer===null||dealerId!==retiringDealer))conflict();
-      let material=existing.material;
-      if(isNativeRoomMaterial(material))material=resolveNativeRoomGameMaterial({package:next,room:paused?{...room,state:'live'}:room,language:existing.language},{version:
-        presentation.registeredDealers?.find(row=>row.id===resolvePackageRoomDealer(next,room,presentation))?.filmedProfile?2:nativeRoomMaterialVersion(material)});
-      else if(dealerId!==resolvePackageRoomDealer(next,room,presentation)
-        ||hash(oldPresentation)!==hash(presentation)&&!unchangedRetainedPresentation(oldPresentation,presentation,room))fail();
+        const source=decodePackage(rows[0]);packages.set(source.revision,source);return source;
+      };
+      const material=await retainedRoomGameMaterial({id,version:expectedVersion,existing,loadSource,current,next,room,presentation,paused,retiringDealer});
+      if(material===null) {map[id]=expectedVersion;continue;}
       body=configBody({room,pack:next,presentation,gameConfig:{language:existing.language,limitPreset:existing.limitPreset},material});
     }
     const captured=[...(presentation.playback?.media??[]),...(presentation.registeredDealers??[]).flatMap(row=>row.idle?[row.idle]:[])];

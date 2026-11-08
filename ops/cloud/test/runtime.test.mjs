@@ -139,7 +139,6 @@ test('the one public origin and one game process; only allowlisted environment r
   for (const name of ['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_OPTIONS', 'LD_PRELOAD']) assert.equal(specs.web.env[name], undefined, name);
   assert.equal(specs.web.env.HOST, '127.0.0.1');
   assert.equal(specs.web.env.PUBLIC_URL, config.gameOrigin);
-  assert.equal(specs.web.env.BO_URL, config.gameOrigin);
   assert.equal(specs.web.env.LAB_PUBLIC_URL, config.gameOrigin);
   for (const name of ['LAB_STUDIO_DATA_DIR','CROUPIER_PRESENTATION_STUDIO_DIR','CROUPIER_GENERATIONS_DIR','CROUPIER_GENERATED_SPEECH_DIR']) {
     assert.equal(specs.web.env[name], undefined);

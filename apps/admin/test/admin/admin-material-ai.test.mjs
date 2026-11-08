@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
-import * as list from '../../components/admin/material-list.mjs';
+import * as gallery from '../../components/admin/material-gallery.mjs';
+import * as oldLinks from '../../components/admin/old-links.mjs';
 
 // Material i nya Admin: Skapa med AI på Bakgrund, Ersätt på korten och spelvalet för bord. Verktygen är gamla Admins
 // egna; här provas att de finns på rätt filter och kort och får rätt värden. Inga anrop görs.
@@ -17,19 +18,24 @@ const tree = node => !node || typeof node !== 'object' ? [] : Array.isArray(node
 
 async function page(filter) {
   const seen = { replaces: [], removes: [] };
-  const overrides = { '@/components/portal/ui': jsxRequire(import.meta.url)('../../components/portal/ui.tsx'), '@/components/admin/material-list.mjs': list,
-    '@/components/admin/admin-cards': jsxRequire(import.meta.url)('../../components/admin/admin-cards.tsx'),
-    '@/components/admin/material-tools': { MaterialUpload: () => null, MaterialRemove: ({ target }) => { seen.removes.push(target.id); return null; } },
-    '@/components/admin/material-replace-tool': { MaterialReplace: props => { seen.replaces.push(props); return React.createElement('i', { 'data-replace': props.id }); } },
-    '@/lib/admin-pages': { readAdminSaved: async () => ({ project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: [], failed: [] }) } };
-  const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/material/page.tsx').default;
+  const tools = { MaterialUpload: () => null, MaterialRemove: ({ target }) => { seen.removes.push(target.id); return null; } };
+  const replace = { MaterialReplace: props => { seen.replaces.push(props); return React.createElement('i', { 'data-replace': props.id }); } };
+  const overrides = { 'next/navigation': { useRouter: () => ({ refresh() {} }), redirect() {} }, '@/components/portal/ui': jsxRequire(import.meta.url)('../../components/portal/ui.tsx'),
+    '@/components/admin/material-gallery.mjs': gallery, '@/components/admin/old-links.mjs': oldLinks, './material-tools': tools, '@/components/admin/material-tools': tools,
+    './material-replace-tool': replace, './material-bulk-remove': { MaterialBulkRemove: () => null },
+    '@/lib/admin-pages': { readAdminSaved: async () => ({ project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: [], failed: [] }),
+      readAdminCatalog: async () => ({ administration: { rooms: [], operators: [] } }) } };
+  const load = jsxRequire(import.meta.url, overrides);
+  overrides['@/components/admin/material-gallery-view'] = load('../../components/admin/material-gallery-view.tsx');
+  overrides['@/components/admin/material-standards'] = load('../../components/admin/material-standards.tsx');
+  const Page = load('../../app/admin/material/page.tsx').default;
   return { html: renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ filter }) })), seen };
 }
 
 test('Ersätt står bredvid Ta bort på bakgrunder och bord som gamla Admin kan ersätta, aldrig på detaljer', async () => {
   const background = await page('bakgrund');
-  assert.deepEqual(background.seen.replaces, [{ id: 'hall', name: 'Hall', role: 'background' }, { id: 'film', name: 'Film', role: 'background' }], 'filmen utan scen kan också ersättas');
-  assert.deepEqual(background.seen.removes, ['hall', 'film']);
+  assert.deepEqual(background.seen.replaces, [{ id: 'film', name: 'Film', role: 'background' }, { id: 'hall', name: 'Hall', role: 'background' }], 'filmen utan scen kan också ersättas; korten står i namnordning');
+  assert.deepEqual(background.seen.removes, ['film', 'hall']);
   assert.match(background.html, /data-replace="hall"/);
   assert.deepEqual((await page('bord')).seen.replaces, [{ id: 'filt', name: 'Filt', role: 'table' }]);
   const detail = await page('detaljer');

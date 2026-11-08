@@ -37,7 +37,7 @@ test('authorized native admin reads only projected fields and sends no browser c
   const result = await f.api.handle(request());
   assert.equal(result.status, 200); assert.deepEqual(await result.json(), { ...snapshot, openaiKeyConfigured: Boolean(process.env.OPENAI_API_KEY) });
   assert.equal(f.calls[0].url, 'https://croupier-lab-director.onrender.com/api/studio/openclaw/admin');
-  assert.deepEqual(f.calls[0].options.headers, { Authorization:`Bearer ${key}` });
+  assert.deepEqual(f.calls[0].options.headers, { Authorization:`Bearer ${key}`, 'x-studio-openclaw-admin-version':'2' });
   assert.equal(f.calls[0].options.redirect, 'error'); assert.equal(f.calls[0].options.cache, 'no-store');
   assert.equal(result.headers.get('cache-control'), 'private, no-store');
 });
@@ -110,13 +110,13 @@ test('native production accepts existing 11-character Gateway password with empt
   const f = fixture({ settings:() => ({ remoteUrl:'', remoteToken:'', gatewayKey:key }) });
   assert.equal((await f.api.handle(request())).status, 200);
   assert.equal(f.calls[0].url, 'https://croupier-lab-director.onrender.com/api/studio/openclaw/admin');
-  assert.deepEqual(f.calls[0].options.headers, { Authorization:`Bearer ${key}` });
+  assert.deepEqual(f.calls[0].options.headers, { Authorization:`Bearer ${key}`, 'x-studio-openclaw-admin-version':'2' });
 });
 
 test('password contract trims outer whitespace and rejects empty or multiline credentials', async () => {
   const trimmed = fixture({ settings:() => ({ remoteUrl:'', remoteToken:'', gatewayKey:` ${key} ` }) });
   assert.equal((await trimmed.api.handle(request())).status, 200);
-  assert.deepEqual(trimmed.calls[0].options.headers, { Authorization:`Bearer ${key}` });
+  assert.deepEqual(trimmed.calls[0].options.headers, { Authorization:`Bearer ${key}`, 'x-studio-openclaw-admin-version':'2' });
   for (const gatewayKey of ['', '   ', `${key}\n`]) {
     const f = fixture({ settings:() => ({ remoteUrl:'', remoteToken:'', gatewayKey }) });
     assert.equal((await f.api.handle(request())).status, 503); assert.equal(f.calls.length, 0);
@@ -137,7 +137,7 @@ test('conflict and pairing errors are safe; upstream secrets and lost mutation a
 
 test('oversized and invalid UTF8 input is rejected before any remote mutation', async () => {
   const f = fixture();
-  assert.equal((await f.api.handle(request('PATCH', { ...patch, padding:'x'.repeat(40000) }))).status, 413);
+  assert.equal((await f.api.handle(request('PATCH', { ...patch, padding:'x'.repeat(70000) }))).status, 413);
   const malformed = new Request(`${publicOrigin}/admin-app/api/openclaw/admin`, { method:'PATCH', headers:{ origin:publicOrigin, 'sec-fetch-site':'same-origin', 'content-type':'application/json' }, body:Uint8Array.from([0xff]) });
   assert.equal((await f.api.handle(malformed)).status, 400); assert.equal(f.calls.length, 0);
 });
@@ -164,3 +164,75 @@ test('dashboard handoff rejects non-N1, CSRF, extra commands, revoked sessions a
 });
 
 test('an older Director tells the dashboard button that rollout is still needed',async()=>{const f=fixture({status:405,response:{error:'method_not_allowed'}});const r=await f.api.handle(dashboardRequest());assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'openclaw_dashboard_unavailable'});});
+
+const hashOf = text => createHash('sha256').update(text).digest('hex');
+const files = ['SOUL.md', 'IDENTITY.md', 'USER.md', 'MEMORY.md', 'AGENTS.md'].map(name => name === 'SOUL.md'
+  ? { name, missing:false, hash:hashOf('Lugn.'), size:5, tooLarge:false, content:'Lugn.' } : { name, missing:true, hash:null, size:0, tooLarge:false, content:'' });
+const role = { files, tools:{ choice:'none', profile:'minimal', allow:[], deny:['*'] }, skills:[] };
+const snapshotV2 = { ...snapshot, version:2, agents:[{ id:'croupier-operator', model, ...role }] };
+const fileChange = { version:2, kind:'file', agentId:'croupier-operator', name:'SOUL.md', content:'Varm.', expectedHash:hashOf('Lugn.') };
+
+test('version 2 snapshot keeps only role fields; a malformed role fails closed; version 1 still works', async () => {
+  const extra = { ...snapshotV2, agents:[{ ...snapshotV2.agents[0], workspace:'/data/openclaw/private', tools:{ ...role.tools }, files:files.map(file => ({ ...file })) }] };
+  const result = await fixture({ response:extra }).api.handle(request());
+  assert.equal(result.status, 200);
+  const value = await result.json();
+  assert.deepEqual(value.agents, snapshotV2.agents); assert.equal(value.version, 2);
+  assert.doesNotMatch(JSON.stringify(value), /workspace|\/data/);
+  for (const broken of [{ files:files.slice(1) }, { files:[{ ...files[0], hash:'short' }, ...files.slice(1)] }, { files:[{ ...files[0], path:'/data/x' }, ...files.slice(1)] },
+    { tools:{ ...role.tools, choice:'all' } }, { skills:['bad name'] }, { files:[{ ...files[0], content:'x'.repeat(20001) }, ...files.slice(1)] }]) {
+    const response = await fixture({ response:{ ...snapshotV2, agents:[{ ...snapshotV2.agents[0], ...broken }] } }).api.handle(request());
+    assert.equal(response.status, 503, JSON.stringify(Object.keys(broken)));
+  }
+  assert.equal((await (await fixture().api.handle(request())).json()).version, 1);
+});
+
+test('version 2 writes are closed before transport and receipts must name exactly what was sent', async () => {
+  for (const body of [{ ...fileChange, name:'AGENTS.md' }, { ...fileChange, name:'BOOTSTRAP.md' }, { ...fileChange, content:'x'.repeat(20001) },
+    { version:2, kind:'tools', baseHash:snapshot.baseHash, agentId:'croupier-speech', choice:'none' }, { version:2, kind:'skills', baseHash:snapshot.baseHash, agentId:'croupier-speech', skills:[] }]) {
+    const f = fixture(); assert.equal((await f.api.handle(request('PATCH', body))).status, 400); assert.equal(f.calls.length, 0);
+  }
+  const receipt = { saved:true, version:2, kind:'file', agentId:'croupier-operator', name:'SOUL.md', hash:hashOf('Varm.'), size:5, verifiedAt:'2026-11-07T00:00:00.000Z' };
+  const ok = fixture({ response:{ ...receipt, content:'Varm.' } }), saved = await ok.api.handle(request('PATCH', fileChange));
+  assert.equal(saved.status, 200); assert.deepEqual(await saved.json(), receipt);
+  assert.deepEqual(JSON.parse(ok.calls[0].options.body), fileChange);
+  for (const wrong of [{ ...receipt, name:'USER.md' }, { ...receipt, kind:'tools' }, { ...receipt, version:1 }, { ...receipt, hash:'x' }]) {
+    assert.deepEqual(await (await fixture({ response:wrong }).api.handle(request('PATCH', fileChange))).json(), { error:'openclaw_admin_save_uncertain' });
+  }
+  const tools = { version:2, kind:'tools', baseHash:snapshot.baseHash, agentId:'croupier-operator', choice:'read' };
+  const toolReceipt = { saved:true, version:2, kind:'tools', agentId:'croupier-operator', baseHash:'next', choice:'read', restartScheduled:true, verifiedAt:receipt.verifiedAt };
+  assert.deepEqual(await (await fixture({ response:toolReceipt }).api.handle(request('PATCH', tools))).json(), toolReceipt);
+  assert.deepEqual(await (await fixture({ response:{ ...toolReceipt, choice:'write' } }).api.handle(request('PATCH', tools))).json(), { error:'openclaw_admin_save_uncertain' });
+  const refused = await fixture({ status:422, response:{ error:'openclaw_admin_rejected' } }).api.handle(request('PATCH', tools));
+  assert.equal(refused.status, 422); assert.deepEqual(await refused.json(), { error:'openclaw_admin_rejected' });
+});
+
+test('a full 20 000-character file fits the write bound; a larger body is refused before transport', async () => {
+  const f = fixture({ response:{ saved:true, version:2, kind:'file', agentId:'croupier-operator', name:'MEMORY.md', hash:hashOf('å'.repeat(20000)), size:40000, verifiedAt:'2026-11-07T00:00:00.000Z' } });
+  assert.equal((await f.api.handle(request('PATCH', { ...fileChange, name:'MEMORY.md', content:'å'.repeat(20000) }))).status, 200);
+  const big = fixture(); assert.equal((await big.api.handle(request('PATCH', { ...fileChange, padding:'x'.repeat(70000) }))).status, 413); assert.equal(big.calls.length, 0);
+});
+
+test('a failed version 2 read falls back to version 1 once, so models still show; an unreadable file is kept as unavailable', async () => {
+  const transport = v2 => async (url, options) => options.headers['x-studio-openclaw-admin-version'] === '2' ? v2() : Response.json(snapshot);
+  const fallback = fixture({ transport:transport(() => Response.json({ error:'openclaw_admin_unavailable' }, { status:503 })) });
+  const result = await fallback.api.handle(request());
+  assert.equal(result.status, 200);
+  const value = await result.json();
+  assert.equal(value.version, 1); assert.equal(value.rolesUnavailable, true); assert.deepEqual(value.agents, snapshot.agents);
+  assert.deepEqual(fallback.calls.map(call => call.options.headers['x-studio-openclaw-admin-version'] ?? null), ['2', null]);
+  const malformed = fixture({ transport:transport(() => Response.json({ ...snapshotV2, agents:[{ ...snapshotV2.agents[0], files:files.slice(1) }] })) });
+  assert.equal((await (await malformed.api.handle(request())).json()).rolesUnavailable, true, 'a version 2 answer that fails the contract also falls back');
+  const refused = fixture({ transport:transport(() => Response.json({ error:'openclaw_admin_invalid_request' }, { status:400 })) });
+  assert.equal((await refused.api.handle(request())).status, 400); assert.equal(refused.calls.length, 1, 'only an unavailable version 2 read falls back');
+  const down = fixture({ status:503, response:{ error:'openclaw_admin_pairing_required' } });
+  assert.deepEqual(await (await down.api.handle(request())).json(), { error:'openclaw_admin_pairing_required' }); assert.equal(down.calls.length, 2);
+  const unavailable = { name:'MEMORY.md', missing:false, hash:null, size:0, tooLarge:false, content:null, unavailable:true };
+  const partial = { ...snapshotV2, agents:[{ ...snapshotV2.agents[0], files:[...files.slice(0, 3), unavailable, files[4]] }] };
+  const kept = await (await fixture({ response:partial }).api.handle(request())).json();
+  assert.equal(kept.version, 2); assert.equal(kept.rolesUnavailable, undefined); assert.deepEqual(kept.agents[0].files[3], unavailable);
+  for (const wrong of [{ ...unavailable, hash:hashOf('x') }, { ...unavailable, content:'x' }, { ...unavailable, path:'/data' }]) {
+    const answer = { ...snapshotV2, agents:[{ ...snapshotV2.agents[0], files:[...files.slice(0, 3), wrong, files[4]] }] };
+    assert.equal((await (await fixture({ transport:transport(() => Response.json(answer)) }).api.handle(request())).json()).rolesUnavailable, true, JSON.stringify(wrong));
+  }
+});

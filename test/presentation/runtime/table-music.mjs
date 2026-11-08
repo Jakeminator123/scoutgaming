@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MUSIC_TRACKS, DEFAULT_MUSIC_VOLUME, isMusicTrack, scheduleTrack, createTableMusic, createMusicOutput}
+import {MUSIC_TRACKS, DEFAULT_MUSIC_VOLUME, MUSIC_LOOKAHEAD, isMusicTrack, scheduleTrack, createTableMusic, createMusicOutput}
   from '../../../services/game/public/table-music.mjs';
 
 // En liten inspelande Web Audio-attrapp: varje nod, parameteranrop och start/stopp loggas.
@@ -133,6 +133,20 @@ test('masterkedjan går genom kompressorer och volymen följer reglaget', () => 
   assert.deepEqual(targets.map(entry => entry[3]), [0.25, 1]);
 });
 
+test('en huvudtråd som står still i 0,9 s ger ingen lucka: schemaläggaren har redan planerat över stoppet', t => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  assert.ok(MUSIC_LOOKAHEAD >= 1, 'minst en sekund framåt');
+  let context = null;
+  const music = createTableMusic({createContext: () => (context = fakeContext())});
+  assert.equal(music.play('bossa'), true);
+  context.currentTime = 0.9;
+  t.mock.timers.tick(100);
+  const covered = context.sources.filter(source => source.startAt > 0.45 && source.startAt < 0.9);
+  assert.ok(covered.length > 0, 'röster mellan 0,45 och 0,9 s planerades före stoppet');
+  music.close();
+  assert.deepEqual(context.problems, []);
+});
+
 test('spelaren korsfadar, pausar utan schemaläggning och stänger', t => {
   t.mock.timers.enable({apis: ['setInterval']});
   const contexts = [], states = [];
@@ -149,7 +163,7 @@ test('spelaren korsfadar, pausar utan schemaläggning och stänger', t => {
   for (let step = 0; step < 30; step++) { context.currentTime += 0.1; t.mock.timers.tick(100); }
   const before = context.sources.length;
   assert.ok(before > 0, 'schemaläggaren planerar framåt');
-  assert.ok(context.sources.every(source => source.startAt <= context.currentTime + 0.41));
+  assert.ok(context.sources.every(source => source.startAt <= context.currentTime + MUSIC_LOOKAHEAD + 0.01));
 
   assert.equal(music.play('lounge'), true, 'samma spår igen startar inte om');
   assert.equal(music.play('bossa'), true);

@@ -4,7 +4,7 @@ import {DEMO_KEY_SCOPES,DEMO_STEPS,DemoError,chooseCompany,chooseDealer,chooseRo
   editDemo,expiryText,goToStep,initialDemoState,launchDemo,nextLabel,nextStep,previousStep,reachableStep,readCreditAmount,readDemoCatalog,revokeDemoKey,stepRequirement} from '../../../client/admin/lib/demo-builder.mjs';
 import {approvedPartnerLaunchUrl} from '../../../lib/partner-launch-url.mjs';
 import {designPreviewPages,designPreviewReturnTo} from '../../../lib/design-preview-paths.mjs';
-import {meetsStudioAdminActionRole,studioAdminActionPolicy} from '../../../lib/studio-access-policy.mjs';
+import {meetsStudioAdminActionRole,studioAdminActionPolicy} from '../../../../../packages/studio-access/studio-access-policy.mjs';
 
 const ORIGIN='https://game.fixture.invalid';
 const catalog=()=>({schemaVersion:1,source:'registered',readAt:'2026-10-28T10:00:00.000Z',administration:{revisions:{project:'p1',administration:'a1'},

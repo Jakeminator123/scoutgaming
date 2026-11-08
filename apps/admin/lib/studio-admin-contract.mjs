@@ -1,4 +1,4 @@
-import { studioAdminSectionPolicy, studioAdminActionPolicy } from './studio-access-policy.mjs';
+import { studioAdminSectionPolicy, studioAdminActionPolicy } from '../../../packages/studio-access/studio-access-policy.mjs';
 import { MOVING_DRIFT_DEALER_ID } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
 // Future-only addresses, not active routes or an automatic proxy/redirect.

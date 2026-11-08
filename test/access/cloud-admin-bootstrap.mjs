@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { ENGINE_QA_SKIP, createEngineDatabase, engineBootFailure, freePort, insertCraigUser, installBaseStudioRuntime, startEngine } from '../fixtures/engine-qa.mjs';
 
 const game = 'https://game.example.test';
-const bo = 'https://bo.example.test';
 const lab = 'https://lab.example.test';
 const username = 'pilot-admin';
 const password = randomBytes(32).toString('base64url');
@@ -17,7 +16,7 @@ const calibration = fileURLToPath(new URL('../../services/game/public/calibratio
 async function fixture(t) {
   const database = await createEngineDatabase(t), port = await freePort();
   const studio = await installBaseStudioRuntime(t, database);
-  const env = { ...studio.env, NODE_ENV: 'production', PUBLIC_URL: game, BO_URL: bo, LAB_PUBLIC_URL: lab, CROUPIER_CLOUD_RUNTIME: '1' };
+  const env = { ...studio.env, NODE_ENV: 'production', PUBLIC_URL: game, LAB_PUBLIC_URL: lab, CROUPIER_CLOUD_RUNTIME: '1' };
   const users = async () => Number((await database.query('SELECT COUNT(*) AS n FROM croupier_auth.users'))[0].n);
   return { database, port, env, users, preload: studio.preload };
 }

@@ -112,40 +112,37 @@ test('disabled local-account login still inspects its namespace and cannot bypas
   } finally {await f.close();}
 });
 
-test('shared-origin logout revokes its BO epoch while separate-origin logout revokes only this session',async()=>{
-  for(const sharedBackofficeOrigin of [false,true]) {
-    const f=await fixture();await f.admin();
-    try {
-      const origin='https://www.fixture.invalid';
-      const req={url:'/api/auth/logout',method:'POST',headers:{host:'www.fixture.invalid',origin},socket:{encrypted:true}};
-      let revocations=0,revocationFails=false;
-      const auth=playerAuth(f.players,async()=>{await f.player('own');return {id:'own'};},f.identity,{gameOrigin:origin,sharedBackofficeOrigin,backofficeLogout:async()=>{revocations++;if(revocationFails)throw Error('Private storage error');await f.revoke(1);}});
-      const account={...await f.identity.find('operator'),authEpoch:0};
-      const cookie=await linkedPlayerSession(f,account,'own'),other=await linkedPlayerSession(f,account,'own');
-      const response=()=>({writeHead(status,headers){this.status=status;this.headers=headers;},end(body){this.body=JSON.parse(body);}});
-      let res=response();await auth.handle({...req,headers:{...req.headers,origin:'https://attacker.invalid',cookie}},res);
-      assert.equal(res.status,403);assert.equal(res.headers['Set-Cookie'],undefined);assert.equal(await auth.user({...req,headers:{cookie}}),'own');
-      assert.equal(revocations,0,'foreign Origin cannot invalidate BO authority');
-      if(sharedBackofficeOrigin) {
-        revocationFails=true;res=response();await auth.handle({...req,headers:{...req.headers,cookie}},res);
-        assert.equal(res.status,503);assert.equal(res.headers['Set-Cookie'],undefined);assert.equal(res.body.error,'Logout unavailable');
-        assert.equal(await auth.user({...req,headers:{cookie}}),'own','failed revocation cannot claim a successful logout');
-        revocationFails=false;
-      }
-      res=response();await auth.handle({...req,headers:{...req.headers,cookie}},res);
-      assert.equal(res.status,200);assert.equal(await auth.user({...req,headers:{cookie}}),null);
-      assert.equal(revocations,sharedBackofficeOrigin?2:0);
-      assert.equal(await f.authEpoch(account.id),sharedBackofficeOrigin?1:0,'shared-origin logout still revokes administrator authority');
-      assert.equal(await auth.user({...req,headers:{cookie:other}}),'own','credential sessions in other browsers remain independent');
-      const cleared=[res.headers['Set-Cookie']].flat();
-      assert.equal(cleared.length,sharedBackofficeOrigin?3:1);
-      assert.ok(cleared.every(value=>value.includes('Max-Age=0')&&value.includes('HttpOnly')&&value.includes('Secure')));
-      assert.equal(cleared.some(value=>value.startsWith('bo_jwt=')),sharedBackofficeOrigin);
-      assert.equal(cleared.some(value=>value.startsWith('lab_session=')),sharedBackofficeOrigin);
-      assert.equal(await f.count('players'),1);
-      assert.equal(await f.count('craig_player_links'),1);
-    } finally {await f.close();}
-  }
+// Admin and the game share one origin, so logout always also revokes the administrator session.
+test('logout revokes its BO epoch and clears the administrator cookies',async()=>{
+  const f=await fixture();await f.admin();
+  try {
+    const origin='https://www.fixture.invalid';
+    const req={url:'/api/auth/logout',method:'POST',headers:{host:'www.fixture.invalid',origin},socket:{encrypted:true}};
+    let revocations=0,revocationFails=false;
+    const auth=playerAuth(f.players,async()=>{await f.player('own');return {id:'own'};},f.identity,{gameOrigin:origin,backofficeLogout:async()=>{revocations++;if(revocationFails)throw Error('Private storage error');await f.revoke(1);}});
+    const account={...await f.identity.find('operator'),authEpoch:0};
+    const cookie=await linkedPlayerSession(f,account,'own'),other=await linkedPlayerSession(f,account,'own');
+    const response=()=>({writeHead(status,headers){this.status=status;this.headers=headers;},end(body){this.body=JSON.parse(body);}});
+    let res=response();await auth.handle({...req,headers:{...req.headers,origin:'https://attacker.invalid',cookie}},res);
+    assert.equal(res.status,403);assert.equal(res.headers['Set-Cookie'],undefined);assert.equal(await auth.user({...req,headers:{cookie}}),'own');
+    assert.equal(revocations,0,'foreign Origin cannot invalidate BO authority');
+    revocationFails=true;res=response();await auth.handle({...req,headers:{...req.headers,cookie}},res);
+    assert.equal(res.status,503);assert.equal(res.headers['Set-Cookie'],undefined);assert.equal(res.body.error,'Logout unavailable');
+    assert.equal(await auth.user({...req,headers:{cookie}}),'own','failed revocation cannot claim a successful logout');
+    revocationFails=false;
+    res=response();await auth.handle({...req,headers:{...req.headers,cookie}},res);
+    assert.equal(res.status,200);assert.equal(await auth.user({...req,headers:{cookie}}),null);
+    assert.equal(revocations,2);
+    assert.equal(await f.authEpoch(account.id),1,'logout revokes administrator authority');
+    assert.equal(await auth.user({...req,headers:{cookie:other}}),'own','credential sessions in other browsers remain independent');
+    const cleared=[res.headers['Set-Cookie']].flat();
+    assert.equal(cleared.length,3);
+    assert.ok(cleared.every(value=>value.includes('Max-Age=0')&&value.includes('HttpOnly')&&value.includes('Secure')));
+    assert.ok(cleared.some(value=>value.startsWith('bo_jwt=')));
+    assert.ok(cleared.some(value=>value.startsWith('lab_session=')));
+    assert.equal(await f.count('players'),1);
+    assert.equal(await f.count('craig_player_links'),1);
+  } finally {await f.close();}
 });
 
 test('retired BO handoffs are rejected while credential, local, partner and other-account sessions remain valid',async()=>{
