@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
-import { findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotTakes, standardBlocker, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
+import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotTakes, standardBlocker, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
 import { saveVoice, voiceErrorText, voiceFormProblem, voiceFormStart, voiceFromForm } from '../../components/admin/dealer-voice.mjs';
 import { movedDealerPage } from '../../components/admin/old-links.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
@@ -202,7 +202,7 @@ test('the slot panel lists the names and keeps the file name and hash under Tekn
   const { project: value, inventory } = idleWorkspace(), slot = slotOf(value, inventory, 'idle.ready');
   const row = { key: `${slot.id}#variation-0`, slotId: slot.id, part: 'variant', label: 'Blinkar lugnt', when: 'Spelas bara vid prov.', clip: null, required: false, stepId: 'wait', step: 'Vila', color: '#fff' };
   const html = renderToStaticMarkup(React.createElement(DealerSlotPanel, { row, nav: null, dealerId: DEALER, workspace: { project: value, inventory, catalog: null }, locked: false,
-    onBusyChange() {}, onProject() {}, onInventory() {}, onReload() {} }));
+    holdBusy: () => () => {}, pageBusy: false, onProject() {}, onInventory() {}, onReload() {} }));
   const list = html.slice(html.indexOf('aria-label="Tagningar i facket"'), html.indexOf('</section>', html.indexOf('aria-label="Tagningar i facket"')));
   assert.match(list, /Grundloop/); assert.match(list, /Kliar sig i huvudet/);
   assert.doesNotMatch(list, /0a1b2c3d|14c1d336|vila_|Nora/, 'no file name, hash or dealer name in the list');
@@ -244,4 +244,51 @@ test('rest takes outside the schedule are numbered by their take, so an upload d
   assert.deepEqual([before['vila-x3'], before['vila-x5']], ['Viloklipp · 3', 'Viloklipp · 5']);
   const after = listNames(value, { videos: [...inventory.videos.filter(row => row.id !== 'vila-tom'), ...extra, idleTake('vila-x4', 'Nora · vila_04 · 0d0d0d0d', situation)] });
   assert.deepEqual([after['vila-x3'], after['vila-x4'], after['vila-x5']], ['Viloklipp · 3', 'Viloklipp · 4', 'Viloklipp · 5']);
+});
+
+// Granskningen av körregeln (#1199): upptagenheten räknas, och facket låses medan körregeln sparas.
+test('busy holds are counted, so the first save to finish does not release an upload that is still running', () => {
+  let count = 0;
+  const hold = busyHold(update => { count = update(count); });
+  const save = hold(), upload = hold();
+  assert.equal(count, 2);
+  save(); save();
+  assert.equal(count, 1, 'a release counts down once, however often it is called');
+  upload();
+  assert.equal(count, 0);
+});
+
+test('the slot locks its actions and take switching while the rule saves, and a save left running from another slot locks the new one', () => {
+  const slot = { id: 'idle' }, base = { locked: false, working: '', ruleSaving: false, deleting: false, pageBusy: false, slot };
+  assert.deepEqual(slotLocks(base), { disabled: false, deleteDisabled: false, switchDisabled: false });
+  assert.deepEqual(slotLocks({ ...base, ruleSaving: true, pageBusy: true }), { disabled: true, deleteDisabled: true, switchDisabled: true }, 'the rule save locks everything');
+  assert.deepEqual(slotLocks({ ...base, working: 'Laddar upp…', pageBusy: true }), { disabled: true, deleteDisabled: true, switchDisabled: true });
+  assert.deepEqual(slotLocks({ ...base, deleting: true, pageBusy: true }), { disabled: true, deleteDisabled: false, switchDisabled: true }, 'the deletion keeps its own dialog');
+  assert.deepEqual(slotLocks({ ...base, pageBusy: true }), { disabled: true, deleteDisabled: true, switchDisabled: true }, 'a save still running from a closed slot');
+  assert.deepEqual(slotLocks({ ...base, locked: true }), { disabled: true, deleteDisabled: true, switchDisabled: false }, 'publishing does not stop looking at takes');
+  assert.equal(slotLocks({ ...base, slot: null }).disabled, true);
+});
+
+test('the slot panel hands the rule card its hold and locks the take buttons while the page is busy', () => {
+  const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
+  const cards = [];
+  const { DealerSlotPanel } = jsxRequire(import.meta.url, {
+    '../../client/admin/components/studio/clip-delete-action': { ClipDeleteAction: () => null },
+    './tool-surface': { ToolSurface: ({ children }) => children },
+    './dealer-clip-rule-card': { DealerClipRule: props => { cards.push(props); return null; } },
+  })('../../components/admin/dealer-slot-panel.tsx');
+  const { project: value, inventory } = idleWorkspace(), slot = slotOf(value, inventory, 'idle.ready');
+  const row = { key: `${slot.id}#variation-0`, slotId: slot.id, part: 'variant', label: 'Blinkar lugnt', when: '', clip: null, required: false, stepId: 'wait', step: 'Vila', color: '#fff' };
+  let held = 0;
+  const holdBusy = () => { held++; return () => { held--; }; };
+  const render = pageBusy => renderToStaticMarkup(React.createElement(DealerSlotPanel, { row, nav: null, dealerId: DEALER, workspace: { project: value, inventory, catalog: null },
+    locked: false, holdBusy, pageBusy, onProject() {}, onInventory() {}, onReload() {} }));
+  assert.doesNotMatch(render(false), /class="clip-take"[^>]*disabled/);
+  assert.match(render(true), /class="clip-take"[^>]*disabled=""/, 'a save from another slot locks switching takes');
+  const card = cards.at(-1);
+  assert.equal(card.disabled, true);
+  const release = card.hold();
+  assert.equal(held, 1, 'the rule save holds the page');
+  release(); release();
+  assert.equal(held, 0, 'and releases it once');
 });

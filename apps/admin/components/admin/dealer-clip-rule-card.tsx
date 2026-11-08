@@ -3,12 +3,12 @@
 // Körregeln för den valda tagningen i vilofacket: Av, Ibland, Vid spelhändelse, OpenClaw och, för en dealer med
 // vilosekvens, I vilosekvensen. Ett val sparas direkt (OpenClaw när texten sparas); spelborden får det när någon
 // trycker Spara och publicera. Logiken ligger i dealer-clip-rule.mjs.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createStudioClient, type ClipSlot, type VideoInventory } from '../../client/admin/lib/connected-studio.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { IdleVariantUse } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 import { Btn, Note } from '../portal/ui';
-import { CHAT_PHRASE_MAX, CLIP_EVENTS, CLIP_RATES, IDLE_DESCRIPTION_MAX, clipRuleState, everyText, saveClipRule, type ClipRuleChange } from './dealer-clip-rule.mjs';
+import { CHAT_PHRASE_MAX, CLIP_EVENTS, CLIP_RATES, IDLE_DESCRIPTION_MAX, clipRuleState, everyText, runClipRuleSave, type ClipRuleChange } from './dealer-clip-rule.mjs';
 import { saveErrorText } from './dealer-slot.mjs';
 import './dealer-clip-rule.css';
 
@@ -17,32 +17,30 @@ const client = createStudioClient();
 type Props = { project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot; videoId: string;
   /** Rutan tar inga ändringar just nu (en annan sparning eller en publicering pågår). */
   disabled: boolean;
-  onBusyChange: (busy: boolean) => void;
+  /** Håller facket och sidan upptagna tills frigöraren anropas. */
+  hold: () => () => void;
+  /** Får det sparade projektet, också om rutan hunnit stängas. */
   onProject: (project: StudioProject) => void };
 
-export function DealerClipRule({ project, inventory, dealerId, slot, videoId, disabled, onBusyChange, onProject }: Props) {
+export function DealerClipRule({ project, inventory, dealerId, slot, videoId, disabled, hold, onProject }: Props) {
   const state = useMemo(() => clipRuleState(project, inventory, dealerId, slot, videoId), [project, inventory, dealerId, slot, videoId]);
   const saved = state.kind === 'variant' || state.kind === 'outside' ? state : null;
   const [pick, setPick] = useState<IdleVariantUse | ''>(''), [working, setWorking] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState('');
   const [text, setText] = useState(saved?.description ?? ''), [phrase, setPhrase] = useState(saved?.phrase ?? '');
-  const abort = useRef<AbortController | null>(null), busyRef = useRef(onBusyChange); busyRef.current = onBusyChange;
-  useEffect(() => () => { if (abort.current) { abort.current.abort(); busyRef.current(false); } }, []);
+  const latest = useRef({ hold, onProject }), saving = useRef(false); latest.current = { hold, onProject };
   if (!saved) return state.text ? <p className="small muted clip-rule-note">{state.text}</p> : null;
 
   const off = disabled || working;
   const selected = pick || saved.use;
   const hint = saved.choices.find(row => row.id === selected && !row.blocked)?.hint ?? '';
   const name = `klipp-regel-${videoId}`;
+  // Sparningen avbryts inte när rutan stängs (runClipRuleSave); efter ett fel står OpenClaws text och fras kvar.
   async function save(change: ClipRuleChange) {
-    if (off) return;
-    const controller = new AbortController(); abort.current = controller;
-    setPick(change.use); setWorking(true); setError(''); setNotice(''); busyRef.current(true);
-    try {
-      const next = await saveClipRule({ client, project, inventory, dealerId, slot, videoId, change, signal: controller.signal });
-      if (controller.signal.aborted) return;
-      onProject(next); setNotice('Körregeln är sparad. Spara och publicera när spelborden ska få den.');
-    } catch (cause) { if (!controller.signal.aborted) setError(saveErrorText(cause)); }
-    finally { if (abort.current === controller) { abort.current = null; setPick(''); setWorking(false); busyRef.current(false); } }
+    if (off || saving.current) return;
+    saving.current = true; setPick(change.use); setWorking(true); setError(''); setNotice('');
+    const result = await runClipRuleSave({ client, project, inventory, dealerId, slot, videoId, change, hold: () => latest.current.hold(), onProject: next => latest.current.onProject(next) });
+    saving.current = false; setWorking(false); setPick(result.pick);
+    if (result.error) setError(saveErrorText(result.error)); else setNotice('Körregeln är sparad. Spara och publicera när spelborden ska få den.');
   }
   // OpenClaw sparas först med texten; övriga val sparas direkt.
   const choose = (use: IdleVariantUse) => { setError(''); setNotice(''); if (use === 'openclaw' && saved.use !== 'openclaw') setPick('openclaw'); else if (use !== saved.use) void save({ use }); else setPick(''); };

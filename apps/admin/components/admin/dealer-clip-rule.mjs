@@ -1,5 +1,5 @@
-import { addStudioIdleClip, applyStudioChatClipCondition, applyStudioIdleEventRule, applyStudioIdleVariantPolicy, CHAT_PHRASE_MAX, IDLE_DESCRIPTION_MAX,
-  IDLE_EVENT_RULES, idleDescription, studioChatClipConditions, studioIdleEventRule, studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
+import { addStudioIdleClip, applyStudioChatClipCondition, applyStudioIdleEventRule, applyStudioIdleVariantPolicy, CHAT_PHRASE_MAX, clearStudioIdleEventRule,
+  IDLE_DESCRIPTION_MAX, IDLE_EVENT_RULES, idleDescription, studioChatClipConditions, studioIdleEventRule, studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { MAX_IDLE_VARIANTS, validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 
@@ -106,7 +106,10 @@ export function clipRuleErrorText(cause) {
  * Ett klipp som inte är med i vilan läggs till som beteendeklipp och behöver då sin uppmätta längd (`durationMs`).
  */
 export function clipRuleChange(project, inventory, dealerId, slot, videoId, change, { durationMs } = {}) {
-  const state = clipRuleState(project, inventory, dealerId, slot, videoId);
+  return changeFrom(clipRuleState(project, inventory, dealerId, slot, videoId), project, inventory, dealerId, slot, videoId, change, durationMs);
+}
+
+function changeFrom(state, project, inventory, dealerId, slot, videoId, change, durationMs) {
   if (state.kind !== 'variant' && state.kind !== 'outside') fail(state.text || 'Välj ett klipp i vilan.');
   const choice = state.choices.find(row => row.id === change?.use);
   if (!choice) fail('Välj hur klippet ska spelas.');
@@ -118,18 +121,26 @@ export function clipRuleChange(project, inventory, dealerId, slot, videoId, chan
       next = addStudioIdleClip(next, inventory, dealerId, slot, videoId, durationMs, false);
     }
     const edit = patch => applyStudioIdleVariantPolicy(next, inventory, dealerId, slot, videoId, patch);
-    if (change.use === 'manual' || change.use === 'rotation') next = edit({ use: change.use, automatic: null });
+    // Alla val utom Vid spelhändelse tar bort klippets händelsevillkor, så att ingen regelväljare spelar det vid en
+    // händelse. Frasvillkoren (Spelaren säger) står kvar.
+    const leaveEvents = () => { next = clearStudioIdleEventRule(next, inventory, dealerId, slot, videoId); };
+    if (change.use === 'manual' || change.use === 'rotation') { next = edit({ use: change.use, automatic: null }); leaveEvents(); }
     else if (change.use === 'automatic') {
       const current = next.dealerIdlePolicies.find(row => row.dealerId === dealerId).policy.variants.find(row => row.videoId === videoId).automatic;
       next = edit({ use: 'automatic', automatic: change.rate ? clipSchedule(change.rate) : current ?? clipSchedule('sometimes') });
+      leaveEvents();
     } else if (change.use === 'rules') {
       if (change.event && !CLIP_EVENTS.some(row => row.id === change.event)) fail('Välj en spelhändelse.');
-      // Utan vald händelse behåller klippet sina sparade villkor; har det inga blir det Spelarens tur.
-      next = change.event ? applyStudioIdleEventRule(next, inventory, dealerId, slot, videoId, change.event) : edit({ use: 'rules', automatic: null });
+      // Utan vald händelse behåller klippet sin sparade händelse, annars blir det Spelarens tur. Ett frasvillkor är
+      // ingen spelhändelse: klippet får alltid ett händelsevillkor. Spelaren säger tas bort, eftersom spelets
+      // regelväljare bara tar klipp vars villkor alla är spelhändelser och frasen bara gäller OpenClaw.
+      const event = change.event || studioIdleEventRule(next, dealerId, videoId) || 'turn';
+      next = applyStudioIdleEventRule(withPhrase(next, inventory, dealerId, slot, videoId, ''), inventory, dealerId, slot, videoId, event);
     } else if (change.use === 'openclaw') {
       const description = idleDescription(change.description ?? state.description).trim();
       if (!description) fail('Skriv vad klippet visar. Utan den texten väljer OpenClaw inte klippet.');
       next = edit({ use: 'openclaw', automatic: null, description });
+      leaveEvents();
       if (change.phrase !== undefined) next = withPhrase(next, inventory, dealerId, slot, videoId, change.phrase);
     }
     validateIdlePolicy(structuredClone(next.dealerIdlePolicies.find(row => row.dealerId === dealerId).policy));
@@ -149,6 +160,20 @@ export async function saveClipRule({ client, project, inventory, dealerId, slot,
     if (!video?.previewUrl) throw Error('Filen går inte att läsa.');
     durationMs = await readDuration(video.previewUrl, { signal });
   }
-  const next = clipRuleChange(project, inventory, dealerId, slot, videoId, change, { durationMs });
+  const next = changeFrom(state, project, inventory, dealerId, slot, videoId, change, durationMs);
   return next === project ? project : client.save(next, signal);
+}
+
+/**
+ * Rutans sparning: håller sidan upptagen med `hold()` (som svarar med sin frigörare) tills sparningen är klar och
+ * lämnar det sparade projektet till `onProject`. Den avbryts inte när rutan stängs eller tagningen byts: servern har
+ * redan fått ändringen, och projektet med den nya revisionen ska nå sidan, annars nekas nästa sparning (409).
+ * Svarar med valet som ska stå kvar i rutan: inget efter en lyckad sparning; efter ett fel OpenClaw, så att texten och
+ * frasen står kvar, och annars det sparade valet. `error` är felet, eller null.
+ */
+export async function runClipRuleSave({ hold, onProject, change, ...input }) {
+  const release = hold();
+  try { onProject(await saveClipRule({ ...input, change })); return { pick: '', error: null }; }
+  catch (cause) { return { pick: change?.use === 'openclaw' ? 'openclaw' : '', error: cause }; }
+  finally { release(); }
 }

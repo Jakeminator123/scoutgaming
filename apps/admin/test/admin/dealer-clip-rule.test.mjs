@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
-import { addStudioIdleClip, applyStudioIdlePolicy, studioChatClipConditions, studioIdleEventRule } from '../../client/admin/lib/studio-policy.mjs';
-import { CLIP_RATES, clipRuleChange, clipRuleState, clipSchedule, saveClipRule } from '../../components/admin/dealer-clip-rule.mjs';
+import { addStudioIdleClip, applyStudioIdleEventRule, applyStudioIdlePolicy, studioChatClipConditions, studioIdleEventRule } from '../../client/admin/lib/studio-policy.mjs';
+import { CLIP_RATES, clipRuleChange, clipRuleState, clipSchedule, runClipRuleSave, saveClipRule } from '../../components/admin/dealer-clip-rule.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
@@ -80,9 +80,6 @@ test('Vid spelhändelse binder händelsen som villkor på klippets bindning, och
   const settle = outcome => ({ type: 'settle', dealerTotal: 18, dealerBlackjack: false, hands: [{ box: 0, outcome }] });
   assert.equal(selectRegisteredIdleRule({ project: saved, dealerId: DEALER, sourceEvent: settle('win'), mode: 'rules' }, { inventory })?.videoId, CLIP);
   assert.equal(selectRegisteredIdleRule({ project: saved, dealerId: DEALER, sourceEvent: settle('lose'), mode: 'rules' }, { inventory }), null);
-  // Tillbaka till Av och sedan Vid spelhändelse igen: den sparade händelsen finns kvar.
-  next = clipRuleChange(clipRuleChange(next, inventory, DEALER, slot, CLIP, { use: 'manual' }), inventory, DEALER, slot, CLIP, { use: 'rules' });
-  assert.equal(studioIdleEventRule(next, DEALER, CLIP), 'win');
   assert.throws(() => clipRuleChange(next, inventory, DEALER, slot, CLIP, { use: 'rules', event: 'win-big' }), /Välj en spelhändelse/);
   const row = dealerClipFlow(next, inventory, DEALER).find(step => step.id === 'wait').clips.find(clip => clip.clip?.id === CLIP);
   assert.equal(row.when, 'Vid spelhändelse · vinst');
@@ -146,7 +143,7 @@ test('rutan visar valen som radioknappar med det sparade valet förvalt, nekade 
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const { DealerClipRule } = jsxRequire(import.meta.url)('../../components/admin/dealer-clip-rule-card.tsx');
   const render = (project, inventory, slot, videoId) => renderToStaticMarkup(React.createElement(DealerClipRule,
-    { project, inventory, dealerId: DEALER, slot, videoId, disabled: false, onBusyChange() {}, onProject() {} }));
+    { project, inventory, dealerId: DEALER, slot, videoId, disabled: false, hold: () => () => {}, onProject() {} }));
   const tag = (html, pattern) => html.match(new RegExp('<input[^>]*' + pattern + '[^>]*/>'))?.[0] ?? '';
   const radio = (html, value) => tag(html, 'type="radio"[^>]*value="' + value + '"');
   const { project, inventory, slot } = plain();
@@ -166,4 +163,75 @@ test('rutan visar valen som radioknappar med det sparade valet förvalt, nekade 
   assert.match(radio(html, 'rotation'), /checked=""/);
   assert.match(radio(html, 'automatic'), /disabled=""/); assert.match(html, /Går inte i vilosekvensen/);
   assert.equal(render(project, inventory, slot, BASE), '<p class="small muted clip-rule-note">Grundloopen spelas hela tiden medan dealern väntar.</p>');
+});
+
+// Granskningen av körregeln (#1199): byte bort från Vid spelhändelse, frasvillkor, och sparningen i rutan.
+const bindingOf = (project, videoId) => project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready').variants.find(row => row.videoGenerationId === videoId);
+const settleEvent = outcome => ({ type: 'settle', dealerTotal: 18, dealerBlackjack: false, hands: [{ box: 0, outcome }] });
+const ruleClip = (project, inventory, sourceEvent = settleEvent('win')) =>
+  selectRegisteredIdleRule({ project: JSON.parse(JSON.stringify(project)), dealerId: DEALER, sourceEvent, mode: 'rules' }, { inventory })?.videoId ?? null;
+
+test('ett byte bort från Vid spelhändelse tar bort händelsevillkoren och regelurvalet, och frasvillkoret står kvar', () => {
+  const { project, inventory, slot } = plain();
+  const won = checked(clipRuleChange(project, inventory, DEALER, slot, CLIP, { use: 'rules', event: 'win' }));
+  assert.equal(ruleClip(won, inventory), CLIP);
+  for (const change of [{ use: 'manual' }, { use: 'automatic' }, { use: 'openclaw', description: 'Ler' }]) {
+    const next = checked(clipRuleChange(won, inventory, DEALER, slot, CLIP, change));
+    const binding = bindingOf(next, CLIP);
+    assert.deepEqual(binding.triggerIds, [], change.use);
+    assert.equal(binding.selection.rules, false, change.use);
+    assert.equal(studioIdleEventRule(next, DEALER, CLIP), '', change.use);
+    assert.ok(!next.triggers.some(row => row.id.startsWith('idle.behavior.win.')), `${change.use}: villkor som ingen använder tas bort`);
+    assert.equal(ruleClip(next, inventory), null, `${change.use}: spelet väljer inte klippet vid vinst`);
+  }
+  // En bindning med både händelse och fras (som applyStudioIdleEventRule lämnar den): OpenClaw behåller frasen men inte händelsen.
+  const phrased = checked(applyStudioIdleEventRule(clipRuleChange(project, inventory, DEALER, slot, CLIP, { use: 'openclaw', description: 'Ler', phrase: 'Snyggt spelat' }),
+    inventory, DEALER, slot, CLIP, 'win'));
+  const back = checked(clipRuleChange(phrased, inventory, DEALER, slot, CLIP, { use: 'openclaw', description: 'Ler' }));
+  assert.deepEqual(studioChatClipConditions(back, inventory, DEALER, slot, CLIP).map(row => row.value), ['Snyggt spelat']);
+  assert.equal(bindingOf(back, CLIP).selection.rules, false); assert.equal(studioIdleEventRule(back, DEALER, CLIP), '');
+  // Tillbaka till Vid spelhändelse: den gamla händelsen är borta, och det blir Spelarens tur.
+  assert.equal(studioIdleEventRule(clipRuleChange(back, inventory, DEALER, slot, CLIP, { use: 'rules' }), DEALER, CLIP), 'turn');
+  // Villkor som ett annat klipp fortfarande använder står kvar.
+  let two = addStudioIdleClip(won, inventory, DEALER, slot, OUTSIDE, 2000, false);
+  two = clipRuleChange(two, inventory, DEALER, slot, OUTSIDE, { use: 'rules', event: 'win' });
+  const left = checked(clipRuleChange(two, inventory, DEALER, slot, CLIP, { use: 'manual' }));
+  assert.deepEqual(left.triggers.filter(row => row.id.startsWith('idle.behavior.win.')).map(row => row.id), ['idle.behavior.win.0', 'idle.behavior.win.1']);
+  assert.equal(ruleClip(left, inventory), OUTSIDE);
+});
+
+test('Vid spelhändelse ger alltid ett händelsevillkor, också när klippet redan har ett frasvillkor', () => {
+  const { project, inventory, slot } = plain();
+  const phrased = checked(clipRuleChange(project, inventory, DEALER, slot, CLIP, { use: 'openclaw', description: 'Ler', phrase: 'Snyggt spelat' }));
+  assert.equal(bindingOf(phrased, CLIP).triggerIds.length, 1, 'bindningen har bara frasvillkoret');
+  const next = checked(clipRuleChange(phrased, inventory, DEALER, slot, CLIP, { use: 'rules' }));
+  assert.equal(studioIdleEventRule(next, DEALER, CLIP), 'turn', 'frasvillkoret räknas inte som spelhändelse');
+  assert.equal(clipRuleState(next, inventory, DEALER, slot, CLIP).event, 'turn', 'inte Egna villkor');
+  assert.deepEqual(studioChatClipConditions(next, inventory, DEALER, slot, CLIP), [], 'frasen gäller bara OpenClaw och skulle stänga händelsen ute');
+  assert.ok(!next.triggers.some(row => row.id.startsWith('studio.chat.')));
+  assert.equal(ruleClip(next, inventory, { type: 'turn', box: 3, handIndex: 0, legalActions: ['hit', 'stand'] }), CLIP);
+  const row = dealerClipFlow(next, inventory, DEALER).find(step => step.id === 'wait').clips.find(clip => clip.clip?.id === CLIP);
+  assert.equal(row.when, 'Vid spelhändelse · spelarens tur');
+});
+
+test('rutans sparning håller sidan till den är klar, lämnar projektet och behåller OpenClaws formulär vid fel', async () => {
+  const { project, inventory, slot } = plain();
+  let count = 0, releases = 0;
+  const hold = () => { count++; let open = true; return () => { if (open) { open = false; count--; releases++; } }; };
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const delivered = [], client = { save: async (next, signal) => { assert.equal(signal, undefined, 'ingen avbrytare: stängs rutan sparas det ändå'); await pending; return { ...next, revision: 'r2' }; } };
+  const run = runClipRuleSave({ client, project, inventory, dealerId: DEALER, slot, videoId: CLIP, change: { use: 'automatic' }, hold, onProject: next => delivered.push(next) });
+  await Promise.resolve();
+  assert.equal(count, 1, 'sidan är upptagen medan sparningen pågår'); assert.equal(delivered.length, 0);
+  finish();
+  assert.deepEqual(await run, { pick: '', error: null });
+  assert.equal(count, 0); assert.equal(releases, 1); assert.equal(delivered[0].revision, 'r2');
+  const failing = { save: async () => { throw Object.assign(Error('upptaget'), { status: 409 }); } };
+  const openclaw = await runClipRuleSave({ client: failing, project, inventory, dealerId: DEALER, slot, videoId: CLIP,
+    change: { use: 'openclaw', description: 'Ler', phrase: 'Hej' }, hold, onProject: next => delivered.push(next) });
+  assert.equal(openclaw.pick, 'openclaw', 'formuläret med text och fras står kvar'); assert.equal(openclaw.error.status, 409);
+  const other = await runClipRuleSave({ client: failing, project, inventory, dealerId: DEALER, slot, videoId: CLIP, change: { use: 'automatic' }, hold, onProject: next => delivered.push(next) });
+  assert.equal(other.pick, '', 'ett direktval visar det sparade valet igen');
+  assert.equal(count, 0, 'ett fel släpper också'); assert.equal(delivered.length, 1);
 });

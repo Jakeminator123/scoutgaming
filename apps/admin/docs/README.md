@@ -397,6 +397,9 @@ direkt.
 - **Vid spelhändelse**: startar efter vald händelse (spelarens tur, varje
   resultat, blackjack, dealern över 21, vinst, oavgjort eller förlust), när
   scenens **Klippval** står på **Automatiskt** eller **OpenClaw styr**.
+  Utan vald händelse blir det spelarens tur. **Spelaren säger** tas bort,
+  eftersom frasen bara gäller **OpenClaw**. Byter du till ett annat val tas
+  händelsen bort, så att klippet inte längre startar vid den.
 - **OpenClaw**: OpenClaw väljer klippet i chatten eller vid tur och resultat,
   när scenens **Klippval** står på **OpenClaw styr** (förvalet för nya
   scener). En matchande händelseregel går först, och utan klipp på

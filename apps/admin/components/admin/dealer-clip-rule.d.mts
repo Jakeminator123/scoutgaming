@@ -24,3 +24,6 @@ export function clipRuleChange(project: StudioProject, inventory: VideoInventory
   options?: { durationMs?: number }): StudioProject;
 export function saveClipRule(input: { client: ReturnType<typeof createStudioClient>; project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot;
   videoId: string; change: ClipRuleChange; signal?: AbortSignal; readDuration?: (src: string, options?: { signal?: AbortSignal }) => Promise<number> }): Promise<StudioProject>;
+export function runClipRuleSave(input: { client: ReturnType<typeof createStudioClient>; project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot;
+  videoId: string; change: ClipRuleChange; hold: () => () => void; onProject: (project: StudioProject) => void;
+  readDuration?: (src: string, options?: { signal?: AbortSignal }) => Promise<number> }): Promise<{ pick: IdleVariantUse | ''; error: unknown }>;

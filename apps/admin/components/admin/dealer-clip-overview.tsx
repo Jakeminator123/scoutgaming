@@ -13,6 +13,7 @@ import { ClipFlowView, type RenderPanel } from './dealer-clip-flow';
 import { dealerClipFlow } from './dealer-clips.mjs';
 import { DEALERS_HREF, dealerIntro, dealerLandingsNote, dealerTabs } from './dealer-page.mjs';
 import { DealerPublish } from './dealer-publish';
+import { busyHold } from './dealer-slot.mjs';
 import { DealerSlotPanel } from './dealer-slot-panel';
 import { DealerTableButton } from './dealer-table-button';
 import { useLeaveGuard } from './use-leave-guard';
@@ -21,7 +22,9 @@ const client = createStudioClient();
 
 export function DealerClipOverview({ dealerId, name }: { dealerId: string; name: string }) {
   const [{ workspace, error }, setState] = useState<{ workspace: Workspace | null; error: string }>({ workspace: null, error: '' }), [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(false), [held, setHeld] = useState(false);
+  // Upptagenheten räknas (busyHold): en sparning som blir klar släpper inte en uppladdning som pågår.
+  const [busyCount, setBusyCount] = useState(0), [held, setHeld] = useState(false), busy = busyCount > 0;
+  const holdBusy = useMemo(() => busyHold(setBusyCount), []);
   useEffect(() => {
     const controller = new AbortController();
     client.load(controller.signal).then(value => { if (!controller.signal.aborted) setState({ workspace: value, error: '' }); },
@@ -40,7 +43,7 @@ export function DealerClipOverview({ dealerId, name }: { dealerId: string; name:
       intro: dealerIntro({ operators: uses.operators, rooms: uses.rooms.length, scenes: dealerTemplates(workspace.project, dealerId).length }) };
   }, [workspace, dealerId]);
   const renderPanel = useCallback<RenderPanel>((row, nav) => workspace ? <DealerSlotPanel row={row} nav={nav} dealerId={dealerId} workspace={workspace} locked={held}
-    onBusyChange={setBusy} onProject={project} onInventory={inventory} onReload={reload} /> : null, [workspace, dealerId, held, project, inventory, reload]);
+    holdBusy={holdBusy} pageBusy={busy} onProject={project} onInventory={inventory} onReload={reload} /> : null, [workspace, dealerId, held, holdBusy, busy, project, inventory, reload]);
   return <Page eyebrow={<Crumbs items={[{ label: 'Dealers', href: DEALERS_HREF }, { label: name }]} />}
     title={<>{name}{view ? <Badge tone={view.complete ? 'ok' : 'warn'} dot>{view.complete ? 'Redo för spel' : 'Klipp saknas'}</Badge> : null}</>}
     intro={view?.intro ?? (error ? undefined : 'Läser dealern…')}

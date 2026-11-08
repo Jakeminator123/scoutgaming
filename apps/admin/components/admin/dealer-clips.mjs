@@ -1,9 +1,9 @@
 import { clipSlots, clipsForSlot, currentClipId } from '../../client/admin/lib/connected-studio.mjs';
 import { groupSlots, slotCaption, slotExplanation } from '../../client/admin/lib/studio-layout.mjs';
-import { studioIdleEventRule, studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
-import { clipEventWord } from './dealer-clip-rule.mjs';
+import { studioIdleEventRule } from '../../client/admin/lib/studio-policy.mjs';
+import { clipEventWord, everyText } from './dealer-clip-rule.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
-import { idleClipNames } from './take-names.mjs';
+import { idleClipNames, idlePolicyOf } from './take-names.mjs';
 
 // Dealerns klipp som spelets gång: stegen i den ordning de spelas, varje steg med sina klipp, och en mening om
 // när varje klipp används. Varje rad bär sitt fack (`slotId`), så att facket kan öppnas till höger
@@ -21,13 +21,11 @@ const STEPS = Object.freeze({
 });
 
 const firstSentence = text => { const end = String(text).indexOf('. '); return end < 0 ? String(text) : String(text).slice(0, end + 1); };
-/** "var 45:e sekund" upp till två minuter, sedan hela minuter. */
-const every = ms => { const seconds = Math.max(1, Math.round(ms / 1000)); return seconds < 120 ? `var ${seconds}:e sekund` : `var ${Math.round(seconds / 60)}:e minut`; };
 const playable = video => video ? { id: video.id, name: video.label, url: video.previewUrl, image: /^image\//.test(video.contentType ?? '') } : null;
 
 /** När ett beteendeklipp i vilan används, med körregelns ord (dealer-clip-rule.mjs). `eventId` är klippets spelhändelse. */
 function variantWhen(variant, eventId = '') {
-  if (variant.use === 'automatic' && variant.automatic) return `Ibland · ${every(variant.automatic.averageEveryMs)}`;
+  if (variant.use === 'automatic' && variant.automatic) return `Ibland · ${everyText(variant.automatic.averageEveryMs)}`;
   if (variant.use === 'openclaw') return variant.description?.trim() ? `OpenClaw · ”${variant.description.trim()}”` : 'OpenClaw · saknar Vad klippet visar';
   if (variant.use === 'rotation') return 'I vilosekvensen';
   if (variant.use === 'manual') return 'Av · spelas bara vid prov';
@@ -41,8 +39,8 @@ function variantWhen(variant, eventId = '') {
  */
 function idleClips(project, inventory, dealerId, slot) {
   const video = id => inventory.videos.find(row => row.id === id && row.available !== false);
-  let policy = null;
-  try { policy = studioPolicyContext(project, inventory, dealerId, slot).policy; } catch { /* utan läsbart schema visas bara det kopplade klippet */ }
+  // Utan läsbart schema visas bara det kopplade klippet.
+  const policy = idlePolicyOf(project, inventory, dealerId, slot);
   const names = idleClipNames(project, inventory, dealerId, slot, policy);
   const base = policy?.base.length ? policy.base.map(row => row.videoId) : [currentClipId(project, dealerId, slot, undefined, inventory)].filter(Boolean);
   const rows = base.map((id, index) => ({ key: `${slot.id}#bas-${index}`, slotId: slot.id, part: index ? 'variant' : 'base', label: names.get(id) ?? (base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop'), when: 'Spelas hela tiden medan dealern väntar.', clip: playable(video(id)), required: index === 0 }));

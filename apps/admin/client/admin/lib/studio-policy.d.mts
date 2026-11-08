@@ -16,6 +16,7 @@ export function keepIdleRotationChoices(next:IdlePolicy,previous:IdlePolicy|null
 export function applyStudioIdleVariantPolicy(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,videoId:string,patch:Partial<IdleVariantPolicy>):StudioProject;
 export function studioIdleEventRule(project:StudioProject,dealerId:string,videoId:string):string;
 export function applyStudioIdleEventRule(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,videoId:string,ruleId:string):StudioProject;
+export function clearStudioIdleEventRule(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,videoId:string):StudioProject;
 export function applyStudioVariantPolicy(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,variantId:string,patch:Partial<Omit<MediaVariantPolicy,'videoId'>>):StudioProject;
 export type ChatClipSource='player'|'playedDealer';
 export type StudioChatClipCondition={id:string;source:ChatClipSource;value:string};
