@@ -250,8 +250,8 @@ test('ett klipp i taget: utan send bara kostnaden, med send omgörningen och sed
   const before = f.rows.size;
   const priced = await f.call('POST', `/${kedja}/omgor`, { klipp: ['pos1-iv', 'pos5', 'grundloop', 'tillbord', 'beteende:nickar'] });
   assert.equal(priced.status, 200, JSON.stringify(priced.body));
-  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 112], ['pos5', 58], ['grundloop', 200], ['tillbord', 408], ['beteende:nickar', 100]]);
-  assert.equal(priced.body.kostnad.hogst, 878);
+  assert.deepEqual(priced.body.kostnad.rader.map(row => [row.klipp, row.hogst]), [['pos1-iv', 112], ['pos5', 58], ['grundloop', 200], ['tillbord', 208], ['beteende:nickar', 100]]);
+  assert.equal(priced.body.kostnad.hogst, 678);
   assert.equal(shown.filmbank, 'paow', 'a plan from before Standard 2 has no filmbank: PAOW');
   // En kedja på Standard 2 (planens filmbank astrid2): blockens innehåll, rubriker och pris är den bankens, och omgörningen bär banken.
   f.planFile(kedja, planValue({ filmbank: 'astrid2' }));

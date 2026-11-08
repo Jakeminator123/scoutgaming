@@ -177,7 +177,7 @@ test('a paid step over the approved cap is refused before anything runs, and the
   await assert.rejects(within.result, error => error.code !== 'snabb_kostnadstak', 'past the cap: the next thing is the requirements and the bank');
   // Till och från bord (frivilliga: helfigur-ankaret 2 × 8 och åtta wan3-delar à 100) räknas för sig och ryms här.
   const tillbord = dealerJobs.filter(row => SNABB_FRIVILLIGA.test(row.id)).reduce((sum, row) => sum + row.ovre, 0);
-  assert.equal(tillbord, 816);
+  assert.equal(tillbord, 416);
   assert.ok(within.calls.notes.some(text => text === `Kostnadstak ${hogst} credits: betalt hittills ${6 + price('dealer-block_01')}, steget kan kosta högst ${hogst - referensbilder - price('dealer-block_01') - library.steg.find(row => row.id === 'portratt').ovre - tillbord} till. Till och från bord (frivilliga) kan kosta högst ${tillbord} till och ryms.`), within.calls.notes.join(' | '));
   // Utan kedjans journaler startar inget betalt.
   await assert.rejects(run(createSnabbKind({ roots: defaultRoots({ state }), checks, script: never }), step, { workDir: work }).result, error => error.code === 'snabb_kostnadstak');

@@ -16,8 +16,8 @@
 //   - fabrikens vila (fingrar, rör händerna) blir varianten ror-handerna (gratis),
 //   - väntbitarna (frivilliga, kedjans förval tre) med wan3 som vilovarianterna; av en godkänd kandidat blir rutorna 0–12
 //     och tillbaka en vila på 25 rutor (1,04 s) som spelas medan spelaren bestämmer sig (Kevin/Emil, dealers.js:95-103),
-//   - till bord och från bord (alltid planerade, frivilliga) i helfigur: ett helfigur-ankare (gpt_image_2_5_flare) och två
-//     wan3-delar per riktning, tom grön ruta i ena änden och VILA i den andra (tillbord.mjs, helfigur.mjs).
+//   - till bord och från bord (alltid planerade, frivilliga) i helfigur: ett helfigur-ankare (gpt_image_2_5_flare) och per
+//     riktning en wan3-del (ankaret ↔ tom grön ruta) och en syntetisk övergång (VILA ↔ ankaret med dolda ben), tillbord.mjs.
 // Grundloopen gjordes tidigare med aleph2 på Kevins paow_andas och bara referensbilden vid sekund 0. Det låste
 // utseendet men inte inramningen: Arga Clownens grundloop (2026-11-06) hamnade cirka 65 px högre och mindre än VILA,
 // och eftersom grundloopen är referensen för allt såg dealern ut att byta storlek vid varje klippbyte. Med VILA som
@@ -1178,8 +1178,8 @@ export async function frivilligaTillBord(ctx, { tidigare = null, kor: korPar }) 
 // Ett nytt klipp ersätter det gamla bara när det är godkänt; det gamla sparas i 05-dealer/ersatt/omgor<nr>/.
 // Fabrikens klipp går sedan genom Admin-exporten och verify-admin-import igen (ny sha256 i den filmade profilen).
 // Varje omgörning har ett nummer och egna jobb-id (omgor<nr>-…): en avbruten omgörning återupptas utan nytt anrop.
-// tillbord gör om till och från bord (tillbord.mjs: ett helfigur-ankare och två delar per riktning, en kandidat av varje,
-// 408 credits) för en dealer som redan finns, också en dealer vars plan är från före 2026-11-06; ett godkänt klipp
+// tillbord gör om till och från bord (tillbord.mjs: ett helfigur-ankare och per riktning en wan3-del, en kandidat av varje,
+// och en syntetisk övergång, 208 credits) för en dealer som redan finns, också en dealer vars plan är från före 2026-11-06; ett godkänt klipp
 // ersätter det som finns.
 //
 // Hela blocket (block:block_01 … block:block_05, Empa 2026-11-07): aleph2 kan låta dealern växa i ett helt block (Empas
@@ -1249,8 +1249,9 @@ export function omgorKalla(block, seg) {
 export function omgorKostnad({ klipp, kandidater, rutor = {}, block: tabell = FILMBANKER.paow.block }) {
   const block = k => tabell.find(b => b.block === omgorBlock(k));
   return klipp.map(k => (k === 'grundloop' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(5).ovre, forvantat: kandidater * wan3(5).forvantat }
-    // Till och från bord: helfigur-ankaret (en bild) och två delar per riktning (tillbord.mjs), OMGOR_TILLBORD_KANDIDATER av varje.
-    : k === 'tillbord' ? { klipp: k, modell: 'wan3 + gpt_image_2_5_flare', ovre: OMGOR_TILLBORD_KANDIDATER * (4 * wan3(5).ovre + PRIS.gpt_image_2_5_flare.credits), forvantat: OMGOR_TILLBORD_KANDIDATER * (4 * wan3(5).forvantat + PRIS.gpt_image_2_5_flare.forvantat) }
+    // Till och från bord: helfigur-ankaret (en bild) och en wan3-del per riktning (tillbord.mjs; den andra delen är syntetisk
+    // och gratis), OMGOR_TILLBORD_KANDIDATER av varje.
+    : k === 'tillbord' ? { klipp: k, modell: 'wan3 + gpt_image_2_5_flare', ovre: OMGOR_TILLBORD_KANDIDATER * (2 * wan3(5).ovre + PRIS.gpt_image_2_5_flare.credits), forvantat: OMGOR_TILLBORD_KANDIDATER * (2 * wan3(5).forvantat + PRIS.gpt_image_2_5_flare.forvantat) }
       : omgorBeteende(k) || omgorVantbit(k) || k === 'gest' ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
         : omgorBlock(k) ? { klipp: k, modell: 'aleph2', ...(rutor[k] ? aleph2(rutor[k] / 24) : { ovre: block(k).ovre, forvantat: block(k).forvantat }) }
           : { klipp: k, modell: 'aleph2', ...aleph2(Math.max(rutor[k] ?? 39, ALEPH2_MIN_RUTOR) / 24) }));
