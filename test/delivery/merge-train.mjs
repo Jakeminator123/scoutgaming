@@ -37,6 +37,8 @@ test('the command line keeps the train order, binds heads and refuses a lone PR'
   assert.equal(options.skipConflicts, true);
   assert.equal(options.waitMinutes, 30);
   assert.equal(parseTrainArgs([`1@${HEAD}`, `2@${OTHER}`, '--apply']).apply, true);
+  assert.equal(parseTrainArgs(['1', '2']).workerFilter, false, 'the worker counts as restarted by every commit unless asked');
+  assert.equal(parseTrainArgs(['1', '2', '--worker-filter']).workerFilter, true);
   assert.throws(() => parseTrainArgs([`1@${HEAD}`, '2', '--apply']), /--apply kräver <nr>@<full sha>.*#2/s, 'apply binds every head, like merge-pr --head');
   assert.throws(() => parseTrainArgs(['5']), /minst två PR:er.*merge-pr/s);
   assert.throws(() => parseTrainArgs(['5', '5']), /Usage/);
@@ -131,15 +133,19 @@ test('the deploy list follows the engine image, the core manifest and the Render
   assert.ok(worker.paths.includes('apps/admin/lib/**') && worker.ignored.includes('services/studio-worker/README.md'), JSON.stringify(worker));
   assert.equal(filterHit(['services/studio-worker/README.md', 'services/studio-worker/test/a.test.mjs'], worker), null, 'ignoredPaths win');
   assert.equal(filterHit(['docs/x.md', 'services/studio-worker/main.mjs'], worker), 'services/studio-worker/main.mjs');
-  assert.equal(workerRestarts(['tools/merge-train.mjs', 'docs/x.md'], services).restarts, false);
-  assert.equal(workerRestarts(['packages/presentation/a.mjs'], services).restarts, true);
-  assert.equal(workerRestarts(['docs/x.md'], services.slice(0, 2)).restarts, true, 'an unreadable worker filter counts as a restart');
+  const filtered = { workerFilter: true };
+  assert.equal(workerRestarts(['tools/merge-train.mjs', 'docs/x.md'], services).restarts, true, 'by default every commit restarts the worker (Render panel, 7 Nov 2026)');
+  assert.match(workerRestarts(['docs/x.md'], services).reason, /varje commit till main.*--worker-filter/);
+  assert.equal(workerRestarts(['tools/merge-train.mjs', 'docs/x.md'], services, filtered).restarts, false);
+  assert.equal(workerRestarts(['packages/presentation/a.mjs'], services, filtered).restarts, true);
+  assert.equal(workerRestarts(['docs/x.md'], services.slice(0, 2), filtered).restarts, true, 'an unreadable worker filter counts as a restart');
   const core = { core: ['services/game/games/**/*.mjs'], outside: ['services/game/games/**/presentation/**'], shared: ['packages/game-rng/index.mjs'], exceptions: [] };
   const plan = (paths, extra = {}) => deployPlan(paths, { engine, core, services, commit: 'f'.repeat(40), ...extra });
   const docs = plan(['docs/x.md']);
   assert.ok(docs.some(line => /^Vercel/.test(line)), 'Vercel always');
-  assert.ok(docs.some(line => /^scoutgaming-studio-worker: startar inte om/.test(line)));
-  assert.ok(plan(['apps/admin/lib/y.mjs']).some(line => /^scoutgaming-studio-worker: deployar om av sig själv \(buildFilter träffas av apps\/admin\/lib\/y\.mjs\)/.test(line)));
+  assert.ok(docs.some(line => /^scoutgaming-studio-worker: deployar om av sig själv \(Render-panelens Auto-Deploy/.test(line)), 'default: every commit');
+  assert.ok(plan(['docs/x.md'], filtered).some(line => /^scoutgaming-studio-worker: startar inte om \(ingen fil träffar workerns buildFilter\)/.test(line)));
+  assert.ok(plan(['apps/admin/lib/y.mjs'], filtered).some(line => /^scoutgaming-studio-worker: deployar om av sig själv \(apps\/admin\/lib\/y\.mjs träffar workerns buildFilter\)/.test(line)));
   assert.ok(docs.some(line => /^croupier-v3: behövs inte/.test(line)));
   const engineLines = plan(['services/game/server.mjs']);
   assert.ok(engineLines.some(line => line.startsWith('croupier-v3: behövs (t.ex. services/game/server.mjs') && line.includes(`--commit ${'f'.repeat(40)} --production --wait`)));
@@ -148,7 +154,7 @@ test('the deploy list follows the engine image, the core manifest and the Render
   assert.ok(plan(['packages/director/a.mjs']).some(line => line.startsWith('croupier-lab-director: behövs (packages/director/a.mjs)')));
   assert.ok(plan(['services/openclaw/lab/deploy/x']).some(line => line.startsWith('croupier-lab-openclaw: behövs')));
   assert.ok(plan(['x'], { engine: [] }).some(line => /croupier-v3: okänt/.test(line)), 'an unreadable Dockerfile is never "not needed"');
-  assert.ok(plan(['x'], { services: [] }).some(line => /scoutgaming-studio-worker: okänt/.test(line)));
+  assert.ok(plan(['x'], { services: [], workerFilter: true }).some(line => /scoutgaming-studio-worker: deployar om av sig själv \(.*render\.yaml kunde inte läsas\)/.test(line)));
   assert.equal(coreMatch('services/game/games/core-boundary.json', core), true);
 });
 
@@ -290,7 +296,7 @@ test('a dry run checks every car, builds the train in memory and pushes nothing'
   assert.equal(code, 0, lines.join('\n'));
   assert.ok(lines.some(line => line.startsWith(`tåget: ${TRAIN_PREFIX}2026-11-08-5 → `)), `the number follows earlier train PRs:\n${lines.join('\n')}`);
   assert.ok(lines.some(line => /croupier-v3: behövs \(t\.ex\. services\/game\/a\.mjs/.test(line)));
-  assert.ok(lines.some(line => /scoutgaming-studio-worker: deployar om av sig själv \(buildFilter träffas av services\/game\/a\.mjs\)/.test(line)));
+  assert.ok(lines.some(line => /scoutgaming-studio-worker: deployar om av sig själv \(Render-panelens Auto-Deploy/.test(line)));
   assert.ok(!github.calls.some(call => call.args[1] === 'create'), 'no PR in a dry run');
   assert.equal(github.guardCalls.length, 0);
   assert.equal(pushedTrains(fx), '', 'nothing pushed');
@@ -338,7 +344,7 @@ test('--apply pushes the train, opens its PR, waits for CI, checks studio_jobs a
   assert.ok(lines.some(line => line.includes(`--commit ${mainTip} --production --wait`)), 'the deploy list names the merge commit');
 });
 
-test('paid Studio jobs stop the merge only when the train restarts the worker', async t => {
+test('paid Studio jobs stop every merge by default, and with --worker-filter only one that hits the worker filter', async t => {
   const fx = await fixture(t);
   const github = fakeGithub(fx);
   const { lines, log } = quiet();
@@ -346,9 +352,14 @@ test('paid Studio jobs stop the merge only when the train restarts the worker', 
     sleep: async () => {}, today: () => '2026-11-08', log }), 1);
   assert.ok(lines.some(line => /^stoppat: studio_jobs: 1 betalda.*startar om workern/.test(line)), lines.join('\n'));
   assert.deepEqual(github.guardCalls.map(args => args.includes('--dry-run')), [true], 'merge-pr never merged');
+  const always = fakeGithub(fx);
+  const blocked = quiet();
+  assert.equal(await main({ args: [...fx.bound(2, 4), '--apply'], gh: always.gh, git: fx.git, security: securityFor, mergeGuard: always.mergeGuard, studioJobs: studioBusy,
+    sleep: async () => {}, today: () => '2026-11-08', log: blocked.log }), 1, 'a docs-only train still restarts the worker by default');
+  assert.ok(blocked.lines.some(line => /^stoppat: studio_jobs: 1 betalda/.test(line)), blocked.lines.join('\n'));
   const docsOnly = fakeGithub(fx);
   const listed = quiet();
-  assert.equal(await main({ args: [...fx.bound(2, 4), '--apply'], gh: docsOnly.gh, git: fx.git, security: securityFor, mergeGuard: docsOnly.mergeGuard, studioJobs: studioBusy,
+  assert.equal(await main({ args: [...fx.bound(2, 4), '--apply', '--worker-filter'], gh: docsOnly.gh, git: fx.git, security: securityFor, mergeGuard: docsOnly.mergeGuard, studioJobs: studioBusy,
     clean: noClean, sleep: async () => {}, today: () => '2026-11-08', log: listed.log }), 0, listed.lines.join('\n'));
   assert.ok(listed.lines.some(line => /^ok studio_jobs: workern startar inte om.*snabb running 1/.test(line)), listed.lines.join('\n'));
 });

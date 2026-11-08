@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Merge train ("tåget"): several finished pull requests into main with ONE CI run.
 //
-//   node tools/merge-train.mjs <nr>@<40-hex head> <nr>@<40-hex head>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--wait-minutes <n>]
+//   node tools/merge-train.mjs <nr>@<40-hex head> <nr>@<40-hex head>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--worker-filter] [--wait-minutes <n>]
 //
 // Without --apply it is a dry run: every check and the in-memory train are shown, nothing is pushed; a
 // dry run may name a car by number only (its current head is then shown). --apply needs every car as
@@ -27,11 +27,13 @@
 // (GitGuardian at most GUARDIAN_WAIT_MS after CI), and then tools/merge-pr.mjs <train> --head <tip>
 // merges it (first --dry-run; when only `fresh` refuses and origin/main has really moved, origin/main
 // is merged into the train and CI runs again, at most MAX_REFRESH times).
-// Right before the merge every car is re-read (open, still its bound head) and, when the cars' files
-// hit the Studio worker's buildFilter (services/studio-worker/render.yaml, paths minus ignoredPaths;
-// autoDeployTrigger commit), croupier_studio.studio_jobs is read: a paid Render-worker job queued or
-// running stops the merge, since that merge restarts the worker and kills the job. Otherwise the jobs
-// are only listed. Afterwards: each car must be MERGED on GitHub (else, with its head in main, it is
+// Right before the merge every car is re-read (open, still its bound head) and croupier_studio.studio_jobs
+// is read: a paid Render-worker job queued or running stops the merge, since the merge restarts the worker
+// and kills the job. By default the worker counts as restarted by EVERY commit to main: on 7 Nov 2026 the
+// Render panel's Auto-Deploy restarted it for a tools/-only merge, whatever render.yaml's buildFilter
+// says. --worker-filter instead applies services/studio-worker/render.yaml (buildFilter paths minus
+// ignoredPaths) and only lists the jobs when no file hits it; turn it on only once the panel's Auto-Deploy
+// has been confirmed to follow that filter. Afterwards: each car must be MERGED on GitHub (else, with its head in main, it is
 // closed with a comment), remaining car and train branches are deleted through the pre-push hook,
 // clean-worktrees runs, and the deploys the combined files need are printed (never run).
 // Exit code 0 when merged (or a dry run passes), 1 when refused or stopped, 2 on usage errors.
@@ -61,10 +63,10 @@ const fullSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(valu
 const short = sha => String(sha ?? '').slice(0, 12);
 const ok = result => result && !result.error && result.status === 0;
 
-export const USAGE = 'Usage: node tools/merge-train.mjs <nr>@<40-hex head> <nr>@<40-hex head>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--wait-minutes <n>]';
+export const USAGE = 'Usage: node tools/merge-train.mjs <nr>@<40-hex head> <nr>@<40-hex head>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--worker-filter] [--wait-minutes <n>]';
 
 export function parseTrainArgs(args) {
-  const options = { cars: [], apply: false, skipConflicts: false, allowWorkflowChange: false, waitMinutes: DEFAULT_WAIT_MINUTES };
+  const options = { cars: [], apply: false, skipConflicts: false, allowWorkflowChange: false, workerFilter: false, waitMinutes: DEFAULT_WAIT_MINUTES };
   const seen = new Set();
   let waitGiven = false;
   for (let i = 0; i < args.length; i++) {
@@ -73,6 +75,7 @@ export function parseTrainArgs(args) {
     if (arg === '--apply' && !options.apply) options.apply = true;
     else if (arg === '--skip-conflicts' && !options.skipConflicts) options.skipConflicts = true;
     else if (arg === '--allow-workflow-change' && !options.allowWorkflowChange) options.allowWorkflowChange = true;
+    else if (arg === '--worker-filter' && !options.workerFilter) options.workerFilter = true;
     else if (arg === '--wait-minutes' && !waitGiven && /^[1-9][0-9]{0,3}$/.test(args[i + 1] ?? '')) { options.waitMinutes = Number(args[++i]); waitGiven = true; }
     else if (car && !seen.has(car[1])) { seen.add(car[1]); options.cars.push({ number: Number(car[1]), head: car[2] ?? null }); }
     else throw Error(USAGE);
@@ -254,7 +257,7 @@ const inputMatch = (path, input) => input.endsWith('/') ? path.startsWith(input)
 // paths: the cars' combined changed files (old names of renames included). engine: Dockerfile.game's
 // COPY sources; core: the core manifest's patterns (core minus outside, shared, exception imports);
 // services: render.yaml services. Lines only: nothing is deployed here.
-export function deployPlan(paths, { engine = [], core = null, services = [], commit = '<merge-sha>' } = {}) {
+export function deployPlan(paths, { engine = [], core = null, services = [], commit = '<merge-sha>', workerFilter = false } = {}) {
   const unique = [...new Set(paths)];
   const lines = ['Vercel (Admin, lobby, Studio, webben, tal): deployar main automatiskt.'];
   const engineHit = unique.find(path => engine.some(input => inputMatch(path, input)));
@@ -264,8 +267,10 @@ export function deployPlan(paths, { engine = [], core = null, services = [], com
     lines.push(`croupier-v3: behövs (t.ex. ${engineHit} ingår i imagen${coreHit ? `; spelkärnan ändrad, coreSha ändras: ${coreHit}` : ''}): `
       + `node tools/render-deploy.mjs --service croupier-v3 --commit ${commit} --production --wait`);
   } else lines.push('croupier-v3: behövs inte (ingen fil ur ops/cloud/Dockerfile.game:s COPY-lista ändrad).');
-  if (!services.some(service => service.name === WORKER_SERVICE)) lines.push(`${WORKER_SERVICE}: okänt, services/studio-worker/render.yaml kunde inte läsas; kontrollera själv.`);
+  const worker = workerRestarts(unique, services, { workerFilter });
+  lines.push(`${WORKER_SERVICE}: ${worker.restarts ? 'deployar om av sig själv' : 'startar inte om'} (${worker.reason}).`);
   for (const service of services) {
+    if (service.name === WORKER_SERVICE) continue;
     const hit = filterHit(unique, service);
     if (service.auto === 'commit') lines.push(hit ? `${service.name}: deployar om av sig själv (buildFilter träffas av ${hit}).` : `${service.name}: startar inte om (buildFilter träffas inte).`);
     else if (!service.paths.length) continue;
@@ -282,8 +287,11 @@ export function coreMatch(path, manifest) {
   return any(manifest.core, path) && !any(manifest.outside, path);
 }
 
-// Whether the train restarts the Studio worker: unknown (no worker service read) counts as yes.
-export function workerRestarts(paths, services) {
+// Whether the train restarts the Studio worker. Default: always (the Render panel deploys every commit to
+// main). With workerFilter, render.yaml's buildFilter decides; an unreadable worker entry counts as yes.
+export const WORKER_ALWAYS = 'Render-panelens Auto-Deploy startar om workern vid varje commit till main; --worker-filter först när panelen bekräftats följa buildFilter';
+export function workerRestarts(paths, services, { workerFilter = false } = {}) {
+  if (!workerFilter) return { restarts: true, reason: WORKER_ALWAYS };
   const worker = (services ?? []).find(service => service.name === WORKER_SERVICE);
   if (!worker || worker.auto !== 'commit') return { restarts: Boolean(!worker), reason: worker ? `${WORKER_SERVICE} deployar inte själv` : `${WORKER_SERVICE}:s render.yaml kunde inte läsas` };
   const hit = filterHit(paths, worker);
@@ -432,7 +440,7 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
   const body = trainBody({ name, cars: riding, skipped: built.skipped, base });
   const inputs = deployInputs(git);
   const paths = riding.flatMap(car => car.paths);
-  const worker = workerRestarts(paths, inputs.services);
+  const worker = workerRestarts(paths, inputs.services, { workerFilter: options.workerFilter });
   log(`tåget: ${name} → ${short(built.tip)} (${riding.length} PR:er, ${new Set(paths).size} filer)`);
   const jobs = studioJobsVerdict(await studioJobs(), { restarts: worker.restarts });
   log(`${jobs.ok ? 'ok ' : 'obs'} studio_jobs: ${worker.reason}; ${jobs.reason}${worker.restarts ? ' (prövas igen precis före merge)' : ''}`);
@@ -440,7 +448,7 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
     log(`titel: ${title}`);
     for (const line of body.split('\n')) log(`  | ${line}`);
     log('deployer efter merge:');
-    for (const line of deployPlan(paths, inputs)) log(`  ${line}`);
+    for (const line of deployPlan(paths, { ...inputs, workerFilter: options.workerFilter })) log(`  ${line}`);
     log(`dry-run: med --apply (och <nr>@<sha> för varje PR) pushas ${name}, tåg-PR:en öppnas, CI väntas och merge-pr mergar den`);
     return 0;
   }
@@ -525,7 +533,7 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
   const swept = clean(['--apply']);
   log(`städning: clean-worktrees --apply ${ok(swept) ? 'klar' : `status ${swept?.status ?? 'okänd'}`}`);
   log('deployer som behövs (körs inte härifrån):');
-  for (const line of deployPlan(paths, { ...inputs, commit: mainTip })) log(`  ${line}`);
+  for (const line of deployPlan(paths, { ...inputs, commit: mainTip, workerFilter: options.workerFilter })) log(`  ${line}`);
   return attention ? 1 : 0;
 }
 
