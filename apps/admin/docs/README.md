@@ -27,7 +27,10 @@ bordsväljare visar standardbordet (bord A) och varje annat bord som är uppmät
 Bläck (bord A i andra färger). Ett bord hamnar på sin uppmätta plats, och ett bord du bytt bort går att välja tillbaka.
 Ladda upp en ny bakgrund under **Material**. En bakgrund ska vara minst 1920 × 1080 px oavsett bredd
 (16:9, 4:3-ramen eller ett panorama); en mindre bild märks *Avviker: för liten (minst 1920 × 1080)* och går inte att
-välja. Ett panorama laddas upp i 3840 × 1080 px (eller bredare i samma höjd): spelet visar det i bandets höjd, beskär
+välja. Måtten är det minsta, inget tak: en 4:3-bild i 3840 × 2880 (4K) laddas upp på samma sätt (högst 128 MB) och
+hamnar exakt som 1920 × 1440, bara skarpare. Spelet hämtar originalfilen, så välj gärna WebP. När filen är uppladdad
+säger rutan **Uppladdad** med namn och mått. En bakgrund kan inte vara en extern adress; den laddas upp en gång och
+används sedan i valfritt antal scener (**Använd i scen**). Ett panorama laddas upp i 3840 × 1080 px (eller bredare i samma höjd): spelet visar det i bandets höjd, beskär
 det centrerat och låter panoreringen gå över hela den extra bredden. En högre bild, som 3840 × 1440, ger inte mer plats
 ovanför dealern utan skalas ned till bandets höjd och panorerar kortare. Panoreringen är en egen inställning på scenen
 och slås inte på av bilden: **Scener** → scenen → **Bordets plats** → **Redigera** → **Uppspelning och händelser** →
@@ -55,6 +58,11 @@ sätter alla fyra på en gång. Har faserna olika lägen står det **Blandat**. 
 och spelborden får det när de publiceras. En ny scen står på **OpenClaw styr** och Bildgranskning på **Av**. På
 spelbordet i Partnerportalen visar fliken **Dealer** scenens publicerade klippval för Scoutgamings personal, med en länk
 hit.
+
+**Klipp på dealerns sida.** **Sätt som standard i facket** väljer vilken tagning spelet använder. En dealer med filmad
+givbank (Standard 2, till exempel Maud och Vera) har ingen standard i givfacken (Plats 1–7, Dra öppet kort, Lägg dolt
+kort): spelet väljer tagning efter var dealerns händer är, och facket säger det i stället för att visa knappen. Varje
+ändring sparas direkt; spelborden får den med **Spara och publicera** överst.
 
 **Scenkontroll.** Scenens sida kontrollerar scenen när du sparar, och när du trycker **Kontrollera** på kortet
 **Scenkontroll**. Kontrollen ser scenen som spelet ritar den på en dator (16:9), i ett högt fönster (4:3) och på en mobil

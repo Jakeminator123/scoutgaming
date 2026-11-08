@@ -1,9 +1,10 @@
-import { bindClip, clipSlots, clipsForSlot, currentClipId } from '../../client/admin/lib/connected-studio.mjs';
+import { bindClip, clipSlots, clipsForSlot, currentClipId, filmedBankTakeShas } from '../../client/admin/lib/connected-studio.mjs';
 import { intakeRowIssue, planIntakeFiles } from '../../client/admin/lib/dealers/clip-intake.mjs';
 import { importClassification, importContentType, labUrl } from '../../client/admin/lib/dealers/dealer-import.mjs';
 import { dealerBase, fitMeasurable, measureClipFit } from '../../client/admin/lib/clip-fit.mjs';
 import { speechSlotVideoFits } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { studioRecordedSpeech, studioRecordedSpeechReviewRequest, studioRecordedSpeechStatus } from '../../../../packages/presentation/contracts/studio-speech.mjs';
+import { registeredIdlePolicy } from '../../../../packages/presentation/runtime/registered-idle-policy.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
 import { takeNumber, withTakeNames } from './take-names.mjs';
@@ -85,19 +86,52 @@ export function slotTakes(project, inventory, dealerId, slot) {
 /** Tagningens namn i listan (take-names.mjs), aldrig filens namn. */
 export const takeName = take => take.name || (take.take === null || take.take === undefined ? 'Tagning' : `Tagning ${take.take}`);
 
-/** Varför tagningen inte kan bli standard i facket, eller tom sträng. */
-export function standardBlocker(inventory, dealerId, slot, take) {
-  if (!slot || !take) return 'Välj en tagning.';
-  if (take.standard) return '';
-  if (!take.available) return 'Filen går inte att läsa.';
+/**
+ * Dealerns filmade givbank för facket: `shas` är tagningarnas sha256 (filmedBankTakeShas, samma uppslag som bindClip gör),
+ * tom utan filmprofil. Räknas en gång per projekt och register (useMemo i facket). En profil som inte går att läsa ger
+ * `error`: facket visar felet i stället för en knapp som bindClip sedan nekar.
+ * @returns {{ shas: Set<string>, error: string }}
+ */
+export function slotBank(project, inventory, dealerId) {
+  try { return { shas: filmedBankTakeShas(project, inventory, dealerId), error: '' }; }
+  catch (cause) { return { shas: new Set(), error: cause instanceof Error && cause.message ? cause.message : 'okänt fel' }; }
+}
+export const FILMED_BANK_TEXT = 'Spelet väljer själv bland tagningarna i facket efter var dealerns händer är (dealerns filmbank). Här finns ingen standard att byta.';
+
+/** Vilans schema för facket: familjefackets (project.idlePolicy, som bindClip läser för det) eller dealerns eget. */
+const idlePolicyFor = (project, dealerId, slot) => slot.family ? project.idlePolicy ?? null : registeredIdlePolicy(project, dealerId);
+
+/**
+ * Om tagningen kan bli standard i facket. `code` '' betyder att Sätt som standard går; 'standard' att den redan är det;
+ * 'filmed-bank' att facket är dealerns filmade givbank, där spelet väljer tagning efter händernas läge (knappen visas inte,
+ * också för standardtagningen, 8 nov 2026); övriga koder ('none', 'unavailable', 'outside', 'bank-unreadable',
+ * 'behaviour-clip', 'base-pool', 'speech') är en spärr med `text` som säger varför.
+ * `bank` är slotBank för dealern; projektet och banken krävs, så att spärren aldrig tyst faller bort.
+ * @returns {{ code: string, text: string }}
+ */
+export function standardChoice({ project, inventory, dealerId, slot, take, bank }) {
+  if (!project || !bank) throw TypeError('standardChoice kräver projektet och dealerns filmbank (slotBank).');
+  if (!slot || !take) return { code: 'none', text: 'Välj en tagning.' };
   let clips = [];
   try { clips = clipsForSlot(inventory, dealerId, slot); } catch { clips = []; }
   const video = clips.find(row => row.id === take.id);
-  if (!video) return slot.sourceType === 'speak' ? 'Tagningen passar inte det här facket.' : 'Klippet hör inte till facket.';
-  if (slot.sourceType === 'speak' && !speechSlotVideoFits(video, { dealerId, eventId: slot.eventId, situation: slot.situation, requireRecordedSpeech: slot.eventId === 'speak.other' })) {
-    return slot.eventId === 'speak.other' && !video.classification?.recordedSpeech ? 'Tagningen saknar exakt text och kan inte bli standard här.' : 'Tagningen passar inte det här facket.';
+  if (video && slot.eventId !== 'idle.ready' && bank.shas.has(video.sha256)) return { code: 'filmed-bank', text: FILMED_BANK_TEXT };
+  if (take.standard) return { code: 'standard', text: '' };
+  if (!take.available) return { code: 'unavailable', text: 'Filen går inte att läsa.' };
+  if (!video) return { code: 'outside', text: slot.sourceType === 'speak' ? 'Tagningen passar inte det här facket.' : 'Klippet hör inte till facket.' };
+  // bindClip läser banken för varje koppling; en trasig profil stoppar den, så felet står här i stället.
+  if (bank.error) return { code: 'bank-unreadable', text: `Dealerns filmbank kunde inte läsas: ${bank.error}` };
+  if (slot.eventId === 'idle.ready') {
+    const policy = idlePolicyFor(project, dealerId, slot);
+    // Ett beteendeklipp i vilan kan inte samtidigt bli grundloop: bindClip behåller vilans beteendeklipp, och samma klipp två
+    // gånger nekas av vilans kontroll med ett tekniskt fel ("Ogiltigt labbprojekt: … idlepolicy", 8 nov 2026).
+    if (policy?.variants.some(row => row.videoId === video.id)) return { code: 'behaviour-clip', text: 'Klippet spelas redan i vilan som beteendeklipp (se Körregel) och kan inte samtidigt vara grundloop.' };
+    if (policy?.base.length > 1) return { code: 'base-pool', text: 'Vilan har flera grundloopar. Välj bland dem i stället för att byta standard.' };
   }
-  return '';
+  if (slot.sourceType === 'speak' && !speechSlotVideoFits(video, { dealerId, eventId: slot.eventId, situation: slot.situation, requireRecordedSpeech: slot.eventId === 'speak.other' })) {
+    return { code: 'speech', text: slot.eventId === 'speak.other' && !video.classification?.recordedSpeech ? 'Tagningen saknar exakt text och kan inte bli standard här.' : 'Tagningen passar inte det här facket.' };
+  }
+  return { code: '', text: '' };
 }
 
 /**

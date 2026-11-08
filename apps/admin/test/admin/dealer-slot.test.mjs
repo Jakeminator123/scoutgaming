@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
-import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotTakes, standardBlocker, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
+import { FILMED_BANK_TEXT, busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotBank, slotLocks, slotTakes, standardChoice, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
 import { saveVoice, voiceErrorText, voiceFormProblem, voiceFormStart, voiceFromForm } from '../../components/admin/dealer-voice.mjs';
 import { movedDealerPage } from '../../components/admin/old-links.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
@@ -52,8 +52,11 @@ test('Sätt som standard saves the project at once through the clip binding; idl
   const saves = [], client = { save: async next => { saves.push(next); return { ...next, revision: 'r2' }; } };
   let takes = slotTakes(value, inventory, DEALER, slot);
   assert.deepEqual(takes.map(row => row.id), ['deal-b', 'deal-a'], 'take 2 before take 1');
-  assert.equal(standardBlocker(inventory, DEALER, slot, takes[0]), '');
-  assert.match(standardBlocker(inventory, DEALER, slot, { ...takes[0], id: 'other' }), /hör inte till facket/);
+  const choose = take => standardChoice({ project: value, inventory, dealerId: DEALER, slot, take, bank: slotBank(value, inventory, DEALER) });
+  assert.deepEqual(choose(takes[0]), { code: '', text: '' });
+  assert.equal(choose({ ...takes[0], id: 'other' }).code, 'outside');
+  assert.match(choose({ ...takes[0], id: 'other' }).text, /hör inte till facket/);
+  assert.throws(() => standardChoice({ inventory, dealerId: DEALER, slot, take: takes[0] }), TypeError, 'the project and the bank are required');
   value = await saveSlotStandard({ client, project: value, inventory, dealerId: DEALER, slot, videoId: 'deal-b' });
   assert.equal(saves.length, 1, 'one save');
   takes = slotTakes(value, inventory, DEALER, slot);
@@ -291,4 +294,56 @@ test('the slot panel hands the rule card its hold and locks the take buttons whi
   assert.equal(held, 1, 'the rule save holds the page');
   release(); release();
   assert.equal(held, 0, 'and releases it once');
+});
+
+// En filmad givbank (Standard 2: Maud, Vera …): spelservern väljer tagning efter händernas läge. Sätt som standard kopplade
+// förut om hela banken och sa "Tagningen är standard i facket" fast standarden stod kvar (8 nov 2026); nu säger facket varför,
+// per tagning: ett uppladdat klipp i samma fack kan fortfarande bli standard.
+test('a filmed deal bank has no standard to change, take by take; an uploaded clip in the same slot can still become standard', async () => {
+  const { nativeRoomMaterialFixture } = await import('../../../../test/fixtures/native-room-game-material.mjs');
+  const { project: value, records } = nativeRoomMaterialFixture({ dealerId: 'dragan', capture: false });
+  const own = { ...dealTake('deal-own', 'dragan_box1_9'), sha256: 'e'.repeat(64), classification: { ...dealTake('deal-own', 'dragan_box1_9').classification, dealerId: 'dragan' } };
+  const inventory = { videos: [...records.map(row => ({ ...row, dealer: 'dragan', available: true, integrity: 'verified', bytes: row.size, previewUrl: `/admin-app/api/videos/${row.id}` })), own], families: [] };
+  const slot = clipSlots(value, inventory, 'dragan', 'blackjack').find(row => row.eventId === 'deal.player.left' && row.situation === 'box0');
+  assert.ok(slot, 'the deal slot exists');
+  const bank = slotBank(value, inventory, 'dragan'), takes = slotTakes(value, inventory, 'dragan', slot);
+  assert.equal(bank.error, '');
+  assert.ok(takes.length > 2, 'the bank has several takes for the seat, and the uploaded clip is one more');
+  const choose = take => standardChoice({ project: value, inventory, dealerId: 'dragan', slot, take, bank });
+  for (const take of takes.filter(row => row.id !== 'deal-own')) assert.deepEqual(choose(take), { code: 'filmed-bank', text: FILMED_BANK_TEXT }, 'also the standard take');
+  assert.equal(choose(takes.find(row => row.id === 'deal-own')).code, '', 'the uploaded clip keeps Sätt som standard');
+  const idle = clipSlots(value, inventory, 'dragan', 'blackjack').find(row => row.eventId === 'idle.ready');
+  const idleTakes = slotTakes(value, inventory, 'dragan', idle);
+  assert.ok(idleTakes.every(take => standardChoice({ project: value, inventory, dealerId: 'dragan', slot: idle, take, bank }).code !== 'filmed-bank'), 'the idle slot keeps its own standard');
+  assert.deepEqual(slotBank(project(), { videos: [] }, DEALER), { shas: new Set(), error: '' }, 'a dealer without a filmed profile has no bank');
+});
+
+test('a filmed profile that cannot be read shows its error instead of a button that would fail', () => {
+  const value = project(), inventory = { videos: [dealTake('deal-a', 'nora_box1_1'), dealTake('deal-b', 'nora_box1_2')] };
+  const slot = slotOf(value, inventory, 'deal.player.left', 'box0'), take = slotTakes(value, inventory, DEALER, slot)[0];
+  const choice = standardChoice({ project: value, inventory, dealerId: DEALER, slot, take, bank: { shas: new Set(), error: 'Profilen saknar tagningar.' } });
+  assert.deepEqual(choice, { code: 'bank-unreadable', text: 'Dealerns filmbank kunde inte läsas: Profilen saknar tagningar.' });
+});
+
+// Ett beteendeklipp i vilan kunde väljas som grundloop och gav då vilans tekniska fel (8 nov 2026); nu säger facket varför.
+// Familjefacket läser project.idlePolicy, som bindClip gör för det.
+test('a behaviour clip in the idle cannot become the base loop, in the dealer’s own idle and in a family slot', () => {
+  const { project: value, inventory } = idleWorkspace(), slot = slotOf(value, inventory, 'idle.ready');
+  const takes = slotTakes(value, inventory, DEALER, slot), take = id => takes.find(row => row.id === id);
+  const choose = (id, current = value, currentSlot = slot, list = takes) => standardChoice({ project: current, inventory: currentInventory ?? inventory, dealerId: DEALER, slot: currentSlot, take: list.find(row => row.id === id), bank: { shas: new Set(), error: '' } });
+  let currentInventory = null;
+  assert.equal(choose('vila-blink').code, 'behaviour-clip');
+  assert.match(choose('vila-blink').text, /beteendeklipp/);
+  assert.equal(choose('vila-tom').code, '');
+  const pool = structuredClone(value); pool.dealerIdlePolicies[0].policy.base.push({ videoId: 'vila-okand-bas', durationMs: 4000, weight: 50 });
+  assert.equal(choose('vila-tom', pool).code, 'base-pool', 'several base loops are chosen among, not replaced');
+  // Familjefacket: samma klipp, men vilan står i project.idlePolicy.
+  currentInventory = { ...inventory, videos: inventory.videos.map(row => ({ ...row, familyId: 'fam-vila' })),
+    families: [{ id: 'fam-vila', dealerId: DEALER, eventId: 'idle.ready', situation: slot.situation, standardIds: ['vila-bas', 'vila-tom'], variantIds: ['vila-blink'] }] };
+  const familyProject = { ...value, dealerIdlePolicies: [], idlePolicy: structuredClone(value.dealerIdlePolicies[0].policy) };
+  const familySlot = slotOf(familyProject, currentInventory, 'idle.ready');
+  assert.ok(familySlot.family, 'the slot is a family slot');
+  const familyTakes = slotTakes(familyProject, currentInventory, DEALER, familySlot);
+  assert.equal(choose('vila-blink', familyProject, familySlot, familyTakes).code, 'behaviour-clip');
+  assert.equal(choose('vila-tom', familyProject, familySlot, familyTakes).code, '');
 });

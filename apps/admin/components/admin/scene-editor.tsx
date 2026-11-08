@@ -83,7 +83,7 @@ export function SceneEditor({ sceneId, name, badge, gaps, sameMeasures = false, 
     try {
       const next = await client.save(withScene(project, { ...draft, label: draft.label.trim() }));
       setWorkspace(current => current ? { ...current, project: next } : current); setDraft(next.lanes?.find(lane => lane.id === sceneId) ?? null);
-      setNotice(inUse.length ? 'Sparat. Spelborden får ändringen när de publiceras.' : 'Sparat.');
+      setNotice(inUse.length ? 'Sparat. Spelet visar det först när spelbordet publicerats (öppna det under Spelbord nedan och tryck Publicera på dess kort) och nästa runda börjar.' : 'Sparat. Inget spelbord använder scenen än.');
       setCheckRequest({ trigger: 'sparad', at: Date.now() });
       router.refresh();
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Scenen kunde inte sparas.'); }
