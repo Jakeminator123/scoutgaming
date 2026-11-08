@@ -3,6 +3,17 @@ const layerImage = (operatorSlug, id) => `/api/presentation/layers/${encodeURICo
 /** Published picture types the engine can draw as the card's small WebP (services/game/storage/layer-card-image.mjs). */
 export const CARD_IMAGE_SOURCES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
+/** The drawing both the catalogue and the engine count with. maxSourceBytes: a larger original has no small copy
+ * (the catalogue names none, the engine answers 404). settingsVersion: raise it whenever the drawing changes (width,
+ * quality, filter), so the address and the ETag change and no browser keeps the old drawing (1..0xffff). */
+export const CARD_IMAGE = Object.freeze({ width: 640, quality: 75, maxSourceBytes: 32 * 1024 * 1024, settingsVersion: 1 });
+
+/** The small copy's version in its address: the first 12 hex of the original's sha256 and the settings version as
+ * 4 hex, 16 hex in all. The catalogue names it and the engine answers only this exact value. */
+export function cardImageVersion(sha256) {
+  return sha256.slice(0, 12) + CARD_IMAGE.settingsVersion.toString(16).padStart(4, '0');
+}
+
 /** The id of the published background the game starts with: the room's default dealer's
  * default image, only when it is one of that dealer's published choices. */
 function defaultBackgroundId(room) {
@@ -58,8 +69,8 @@ export function roomPictureId(room) {
 
 /** The room card's small picture (≈640 px WebP drawn by the engine from the same published file,
  * services/game/storage/layer-card-image.mjs) as {image, fullImage}: the small copy's address and its original's,
- * or undefined when the catalogue names none. The catalogue picks the id (roomPictureId) and the version (the
- * original's sha256 prefix); the client uses them as given. */
+ * or undefined when the catalogue names none. The catalogue picks the id (roomPictureId) and the version
+ * (cardImageVersion); the client uses them as given. */
 export function roomCardImage(room, operatorSlug) {
   const card = room?.cardImage;
   if (!card?.id || !card.version) return undefined;

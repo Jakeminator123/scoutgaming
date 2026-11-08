@@ -65,8 +65,8 @@ export function validatePublicOperatorRooms(value, { operatorSlug } = {}) {
     if (Object.hasOwn(room,'limitPreset') && (typeof room.limitPreset !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(room.limitPreset))) fail();
     // The miljöbild of the room's published environment (an illustration material id), for the lobby's picture only.
     if (Object.hasOwn(room,'illustration') && (typeof room.illustration !== 'string' || !UUID.test(room.illustration))) fail();
-    // The room card's small picture: the card's material id and the first 16 hex of its sha256, which the address
-    // carries (room-environment.mjs roomCardImage). Lobby artwork only; the engine draws it from the published file.
+    // The room card's small picture: the card's material id and its 16-hex version (original's sha256 and drawing
+    // settings, room-environment.mjs cardImageVersion), which the address carries (roomCardImage). Lobby artwork only; the engine draws it from the published file.
     if (Object.hasOwn(room,'cardImage')) {
       exact(room.cardImage, ['id', 'version']);
       if (!UUID.test(room.cardImage.id) || typeof room.cardImage.version !== 'string' || !/^[a-f0-9]{16}$/.test(room.cardImage.version)) fail();

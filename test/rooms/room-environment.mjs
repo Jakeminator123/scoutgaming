@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roomCardImage, roomEnvironment, roomPictureId } from '../../packages/presentation/contracts/room-environment.mjs';
+import { CARD_IMAGE, cardImageVersion, roomCardImage, roomEnvironment, roomPictureId } from '../../packages/presentation/contracts/room-environment.mjs';
 import { roomCardImageVersion } from '../../packages/operators/server/public-rooms.mjs';
 import { validatePublicOperatorRooms } from '../../packages/presentation/contracts/operator-rooms-contract.mjs';
 import { backendPlatformPath } from '../../packages/navigation/server/platform-routing.mjs';
@@ -79,15 +79,21 @@ test('the card picture is the miljöbild, else the published background the card
 });
 
 test('the catalogue names the version of a drawable picture only, and the lobby builds its address', () => {
-  const assets = [{ id: cardB.id, contentType: 'image/png', sha256: cardSha('c') }, { id: cardA.id, contentType: 'video/mp4', sha256: cardSha('d') }];
-  assert.deepEqual(roomCardImageVersion(cardRoom(), assets), { id: cardB.id, version: 'c'.repeat(16) });
+  const assets = [{ id: cardB.id, contentType: 'image/png', sha256: cardSha('c'), size: 4096 }, { id: cardA.id, contentType: 'video/mp4', sha256: cardSha('d'), size: 4096 }];
+  assert.deepEqual(roomCardImageVersion(cardRoom(), assets), { id: cardB.id, version: cardImageVersion(cardSha('c')) });
+  assert.equal(cardImageVersion(cardSha('c')), 'c'.repeat(12) + '0001', 'sha256 prefix and the drawing settings version');
+  // An original the engine will not draw (past maxSourceBytes, the same contract constant) gets no small copy, so the
+  // lobby shows the original at once instead of a 404 first.
+  const sized = size => roomCardImageVersion(cardRoom(), [{ ...assets[0], size }]);
+  assert.deepEqual(sized(CARD_IMAGE.maxSourceBytes), { id: cardB.id, version: cardImageVersion(cardSha('c')) });
+  for (const size of [CARD_IMAGE.maxSourceBytes + 1, undefined, -1, 1.5]) assert.equal(sized(size), null, String(size));
   assert.equal(roomCardImageVersion(cardRoom({ dealers: [cardDealer('nora', [cardA])] }), assets), null, 'video file');
   assert.equal(roomCardImageVersion(cardRoom(), []), null, 'not in the package');
   assert.equal(roomCardImageVersion(cardRoom({ illustration: cardIll }), assets), null, 'the miljöbild has no drawable file here');
   const card = roomCardImageVersion(cardRoom(), assets);
   // The lobby uses the catalogue's id and version as given: the small copy and the full file it falls back to.
   assert.deepEqual(roomCardImage(cardRoom({ cardImage: card }), 'north'), {
-    image: `/api/presentation/layers/north/${cardB.id}/card-${'c'.repeat(16)}.webp`, fullImage: `/api/presentation/layers/north/${cardB.id}` });
+    image: `/api/presentation/layers/north/${cardB.id}/card-${cardImageVersion(cardSha('c'))}.webp`, fullImage: `/api/presentation/layers/north/${cardB.id}` });
   assert.equal(roomCardImage(cardRoom({ cardImage: card }), 'north').fullImage, roomEnvironment(cardRoom(), 'north').image, 'the same file the card would show');
   assert.equal(roomCardImage(cardRoom(), 'north'), undefined);
 });

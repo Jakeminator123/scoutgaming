@@ -3,11 +3,12 @@
 // reference, protect or delete: the drawing lives only in this bounded memory cache (keyed by the original's sha256)
 // and in the browser, and the route serves it only after the same publication checks as the original.
 import {spawn as spawnProcess} from 'node:child_process';
-import {CARD_IMAGE_SOURCES} from '../../../packages/presentation/contracts/room-environment.mjs';
+import {CARD_IMAGE as CARD_IMAGE_DRAWING,CARD_IMAGE_SOURCES} from '../../../packages/presentation/contracts/room-environment.mjs';
 
+// width, quality, maxSourceBytes and settingsVersion come from the contract, which the catalogue counts with too.
 // cacheBytes and queueLength bound memory and waiting requests; a full queue answers card_image_busy (the route: 503
 // with Retry-After, and the lobby card then shows the full original). threads keeps a drawing off the rounds' cores.
-export const CARD_IMAGE = Object.freeze({width:640,quality:75,maxSourceBytes:32*1024*1024,maxBytes:2*1024*1024,timeoutMs:20000,
+export const CARD_IMAGE = Object.freeze({...CARD_IMAGE_DRAWING,maxBytes:2*1024*1024,timeoutMs:20000,
   readTimeoutMs:20000,cacheEntries:64,cacheBytes:24*1024*1024,queueLength:16,concurrency:2,threads:1});
 
 // The only inputs ffmpeg is given: one forced image demuxer per published type, and the bytes must carry that type's
@@ -79,14 +80,15 @@ export function ffmpegCardImage({ffmpeg='ffmpeg',limits=CARD_IMAGE,spawn=spawnPr
 }
 
 /** One drawing per original (sha256) per process: concurrent requests share it, at most `concurrency` read and draw
- * at once, at most `queueLength` wait (more reject with card_image_busy), and the oldest drawings leave when the cache
- * holds more than `cacheEntries` or `cacheBytes`. Reading the original has its own deadline, so a hanging read always
+ * at once, at most `queueLength` wait (more reject with card_image_busy), and the least recently used finished drawings
+ * leave when more than `cacheEntries` or `cacheBytes` are finished. A drawing still running is never evicted (that
+ * would start a second ffmpeg for the same original and fill the queue); concurrency and queueLength bound those. Reading the original has its own deadline, so a hanging read always
  * gives its place back. A failed drawing is forgotten so the next request tries again. `peek(sha256)` answers a
  * finished drawing without starting one (HEAD). */
 export function createCardImageCache({draw=ffmpegCardImage(),limits=CARD_IMAGE}={}) {
   if(typeof draw!=='function')throw TypeError('Card image drawer required');
   const settings={...CARD_IMAGE,...limits};
-  const cache=new Map(),queue=[];let running=0,bytes=0;
+  const cache=new Map(),queue=[];let running=0,bytes=0,finished=0;
   const busy=()=>Object.assign(Error('card_image_busy'),{code:'card_image_busy'});
   const slot=()=>{
     if(running<settings.concurrency){running++;return Promise.resolve();}
@@ -94,11 +96,12 @@ export function createCardImageCache({draw=ffmpegCardImage(),limits=CARD_IMAGE}=
     return new Promise(resolve=>queue.push(resolve));
   };
   const release=()=>{const next=queue.shift();if(next)next();else running--;};
-  const remove=key=>{const entry=cache.get(key);if(!entry)return;cache.delete(key);bytes-=entry.size;};
+  const remove=key=>{const entry=cache.get(key);if(!entry)return;cache.delete(key);if(entry.done){bytes-=entry.size;finished--;}};
+  // Only finished drawings count and leave, the least recently used first.
   const trim=()=>{
-    for(const key of cache.keys()){
-      if(cache.size<=settings.cacheEntries&&bytes<=settings.cacheBytes)break;
-      remove(key);
+    for(const [key,entry] of cache){
+      if(finished<=settings.cacheEntries&&bytes<=settings.cacheBytes)break;
+      if(entry.done)remove(key);
     }
   };
   // The read gets an AbortSignal and a deadline; past it the place is released even if the reader ignores the signal.
@@ -114,11 +117,12 @@ export function createCardImageCache({draw=ffmpegCardImage(),limits=CARD_IMAGE}=
     const entry={size:0,done:null};
     entry.drawing=slot().then(async()=>{try{return await draw(await read(readSource),{contentType});}finally{release();}});
     cache.set(sha256,entry);
-    trim();
     entry.drawing.then(value=>{
       if(cache.get(sha256)!==entry)return;
-      entry.done=value;entry.size=value?.length??0;bytes+=entry.size;
-      // Never evict the drawing just finished: it is the newest; a single drawing over cacheBytes is simply not kept.
+      if(!Buffer.isBuffer(value)){remove(sha256);return;}
+      // The drawing just finished becomes the most recently used and is kept; one over cacheBytes is simply not kept.
+      cache.delete(sha256);cache.set(sha256,entry);
+      entry.done=value;entry.size=value.length;bytes+=entry.size;finished++;
       if(entry.size>settings.cacheBytes)remove(sha256);else trim();
     },()=>{if(cache.get(sha256)===entry)remove(sha256);});
     return entry.drawing;

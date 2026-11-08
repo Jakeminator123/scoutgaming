@@ -15,6 +15,7 @@ import {spawnSync} from 'node:child_process';
 import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {createPublishedLayerAssets,noneMatch} from '../../services/game/storage/published-layer-assets.mjs';
+import {cardImageVersion,CARD_IMAGE as CARD_IMAGE_CONTRACT} from '../../packages/presentation/contracts/room-environment.mjs';
 import {CARD_IMAGE,cardImageArgs,cardImageSourceFormat,createCardImageCache,ffmpegCardImage,readCardImageSource} from '../../services/game/storage/layer-card-image.mjs';
 import {EventEmitter} from 'node:events';
 
@@ -346,12 +347,29 @@ test('v3 catalogue retains the same room and grants when its frozen default diff
   assert.deepEqual(f.state.pack,before);
 });
 
-// Lobbykortets lilla bild (`<id>/card-<sha256-prefix>.webp`): katalogen namnger den för kortets bild, och motorn ritar
+test('the room catalogue and its route read fresh on every request, also while the layer allowlist is cached',async()=>{
+  const f=fixture(),layers=createPublishedLayerAssets({
+    readCurrentContext:async()=>({operator:{id:'north-id'},package:f.state.pack,administration:f.state.administration,
+      materials:{project:{dealers:[],layerAssets:readPackagePresentation(f.state.pack).assets},mediaRows:[]}}),
+    privateMedia:async record=>new Response('verified',{headers:{ETag:`"sha256-${record.sha256}"`}}),publicLayers:slug=>f.api.publicLayers(slug)});
+  const room=(await f.api.read('north')).rooms[0],id=room.dealers.find(row=>row.id===room.dealerDefault).background.default;
+  const layer=()=>layers(new Request(`https://engine.test/api/presentation/layers/north/${id}`),{anonymous:true});
+  const before=f.calls.snapshots;
+  assert.equal((await layer()).status,200);assert.equal((await layer()).status,200);
+  assert.equal(f.calls.snapshots,before+1,'the pictures share one cached allowlist');
+  for(let n=1;n<=3;n++){assert.equal((await request(f.api)).status,200);assert.equal(f.calls.snapshots,before+1+n,'the rooms route reads every time');}
+  f.state.operator={...f.state.operator,name:'North renamed'};
+  assert.equal(JSON.parse((await request(f.api)).body).operator.name,'North renamed','a change is seen by the next catalogue request');
+  assert.equal((await f.api.read('north')).operator.name,'North renamed');
+});
+
+// Lobbykortets lilla bild (`<id>/card-<version>.webp`, version = sha256-prefix och ritinställningar): katalogen namnger den för kortets bild, och motorn ritar
 // den med samma tillåtlista och publiceringskontroll som originalet, en gång per original, utan att lagra något.
-test('the catalogue names the small copy of the card picture: the default background the card shows, with its hash prefix',async()=>{
+test('the catalogue names the small copy of the card picture: the default background the card shows, with its version',async()=>{
   const f=fixture(),value=await f.api.read('north'),room=value.rooms[0];
   const id=room.dealers.find(row=>row.id===room.dealerDefault).background.default;
-  assert.deepEqual(room.cardImage,{id,version:'a'.repeat(16)});
+  assert.deepEqual(room.cardImage,{id,version:cardImageVersion('a'.repeat(64))});
+  assert.equal(cardImageVersion('a'.repeat(64)),'a'.repeat(12)+'0001','sha256 prefix and settings version');
   // The version is part of the validated public catalogue, and the anonymous allowlist already holds the id.
   assert.deepEqual(validatePublicOperatorRooms(value,{operatorSlug:'north'}).rooms[0].cardImage,room.cardImage);
 });
@@ -376,18 +394,18 @@ function cardFixture({draw,backgroundType='image/png',backgroundSize=128,origina
     cardImage:createCardImageCache({limits,draw:draw??(async source=>{state.draws++;assert.equal(source.toString(),'original-bytes');return CARD_WEBP;})})});
   const request=(slug,id,version,{method='GET',anonymous=true,headers={}}={})=>
     handle(new Request(`https://engine.test/api/presentation/layers/${slug}/${id}/card-${version}.webp`,{method,headers}),{anonymous});
-  return {state,handle,request,background,table,version:background.sha256.slice(0,16)};
+  return {state,handle,request,background,table,version:cardImageVersion(background.sha256),etag:`"card-${background.sha256}-${CARD_IMAGE.settingsVersion}"`};
 }
 
 test('a published layer\'s card picture is drawn once, revalidated by the browser on every reuse, and answered 304',async()=>{
-  const {state,request,background,version}=cardFixture();
+  const {state,request,background,version,etag}=cardFixture();
   const first=await request('north',background.id,version,{headers:{range:'bytes=0-3','if-none-match':'"sha256-x"'}});
   assert.equal(first.status,200);
   assert.deepEqual(Buffer.from(await first.arrayBuffer()),CARD_WEBP);
   assert.equal(first.headers.get('content-type'),'image/webp');
   // Like the original (private, no-cache): every reuse passes the publication checks, never a year in the browser.
   assert.equal(first.headers.get('cache-control'),'private, no-cache');
-  assert.equal(first.headers.get('etag'),`"card-${background.sha256}"`);
+  assert.equal(first.headers.get('etag'),etag);
   assert.equal(first.headers.get('content-length'),String(CARD_WEBP.length));
   // The original is read whole: no range or validator from the card request reaches the private reader.
   assert.equal(state.mediaHeaders[0].range,undefined);assert.equal(state.mediaHeaders[0]['if-none-match'],undefined);
@@ -395,23 +413,37 @@ test('a published layer\'s card picture is drawn once, revalidated by the browse
   assert.equal(again.status,200);assert.equal(state.draws,1);assert.equal(state.mediaReads,1,'drawn once per original');
   const head=await request('north',background.id,version,{method:'HEAD'});
   assert.equal(head.status,200);assert.equal(head.body,null);assert.equal(head.headers.get('content-length'),String(CARD_WEBP.length),'HEAD answers from the cache');
-  const cached=await request('north',background.id,version,{headers:{'if-none-match':`"card-${background.sha256}"`}});
+  const cached=await request('north',background.id,version,{headers:{'if-none-match':etag}});
   assert.equal(cached.status,304);assert.equal(cached.headers.get('cache-control'),'private, no-cache');
-  assert.equal(cached.headers.get('etag'),`"card-${background.sha256}"`);
+  assert.equal(cached.headers.get('etag'),etag);
   assert.equal(state.mediaReads,1);assert.equal(state.draws,1);
 });
 
-test('HEAD never reads or draws the card picture, and If-None-Match follows RFC 9110',async()=>{
-  const {state,request,background,version}=cardFixture(),etag=`"card-${background.sha256}"`;
+test('HEAD answers 200 only for a drawable picture: from the cache, else exactly as GET would; If-None-Match follows RFC 9110',async()=>{
+  const {state,request,background,version,etag}=cardFixture();
   const head=await request('north',background.id,version,{method:'HEAD'});
-  assert.equal(head.status,200);assert.equal(head.headers.get('content-type'),'image/webp');assert.equal(head.headers.get('content-length'),null);
-  assert.equal(state.mediaReads,0);assert.equal(state.draws,0,'HEAD does not draw');
+  assert.equal(head.status,200);assert.equal(head.body,null);assert.equal(head.headers.get('content-type'),'image/webp');
+  assert.equal(head.headers.get('content-length'),String(CARD_WEBP.length));
+  assert.equal(state.mediaReads,1);assert.equal(state.draws,1,'without a drawing HEAD draws like GET, and keeps it');
+  assert.equal((await request('north',background.id,version,{method:'HEAD'})).status,200);
+  assert.equal((await request('north',background.id,version)).status,200);assert.equal(state.draws,1,'HEAD and GET share the drawing');
+  // A source that cannot be drawn: HEAD answers 503 like GET, never 200.
+  const broken=cardFixture({original:()=>HOSTILE[0],draw:ffmpegCardImage({spawn:()=>assert.fail('ffmpeg started')})});
+  const brokenHead=await broken.request('north',broken.background.id,broken.version,{method:'HEAD'});
+  assert.equal(brokenHead.status,503);assert.equal(brokenHead.headers.get('cache-control'),'private, no-store');
+  assert.equal((await broken.request('north',broken.background.id,broken.version)).status,503);
+  const large=cardFixture({backgroundSize:CARD_IMAGE.maxSourceBytes+1});
+  assert.equal((await large.request('north',large.background.id,large.version,{method:'HEAD'})).status,404,'past the limit, like GET');
+  assert.equal(large.state.mediaReads,0);
+  const reads=state.mediaReads;
   for(const header of [etag,`W/${etag}`,`"other", ${etag}`,`W/"other",W/${etag}`,'*',` ${etag} `]){
     const answer=await request('north',background.id,version,{headers:{'if-none-match':header}});
     assert.equal(answer.status,304,header);assert.equal(answer.headers.get('etag'),etag);
   }
-  assert.equal(state.mediaReads,0,'a 304 reads nothing');
-  for(const header of ['"other"',`W/"card-${'b'.repeat(64)}"`,`"${etag}"`,'',`card-${background.sha256}`])
+  assert.equal(state.mediaReads,reads,'a 304 reads nothing');
+  // The settings version is part of the ETag: a drawing made with other settings never revalidates as 304.
+  for(const header of ['"other"',`W/"card-${'b'.repeat(64)}"`,`"${etag}"`,'',`card-${background.sha256}`,`"card-${background.sha256}"`,
+    `"card-${background.sha256}-${CARD_IMAGE.settingsVersion+1}"`])
     assert.equal(noneMatch(header,etag),false,header);
   assert.equal(noneMatch(`W/"x", W/${etag}`,`W/${etag}`),true);
   assert.equal((await request('north',background.id,version,{headers:{'if-none-match':'"other", W/"another"'}})).status,200);
@@ -423,16 +455,17 @@ test('HEAD never reads or draws the card picture, and If-None-Match follows RFC 
 
 test('the card picture keeps the original\'s gate: allowlist, revision, version and drawable type',async()=>{
   const {state,request,background,table,version}=cardFixture();
-  assert.equal(await request('north',table.id,table.sha256.slice(0,16)),null,'not offered by a public room: the sign-in gate answers');
+  assert.equal(await request('north',table.id,cardImageVersion(table.sha256)),null,'not offered by a public room: the sign-in gate answers');
   assert.equal(await request('south',background.id,version),null);
-  state.published={packageRevision:3,ids:new Set([background.id])};
-  assert.equal(await request('north',background.id,version),null,'another package revision');
-  state.published={packageRevision:4,ids:new Set([background.id])};
+  const older=cardFixture();older.state.published={packageRevision:3,ids:new Set([older.background.id])};
+  assert.equal(await older.request('north',older.background.id,older.version),null,'a catalogue of another package revision');
+  assert.equal(older.state.mediaReads,0);
   const stale=await request('north',background.id,'f'.repeat(16));
+  assert.equal((await request('north',background.id,background.sha256.slice(0,16))).status,404,'the bare sha256 prefix is not the version');
   assert.equal(stale.status,404);assert.equal(stale.headers.get('cache-control'),'private, no-store');
   assert.equal(state.mediaReads,0);
   // With a session the same handler serves any published layer of the package, still bound to its hash.
-  assert.equal((await request('north',table.id,table.sha256.slice(0,16),{anonymous:false})).status,200);
+  assert.equal((await request('north',table.id,cardImageVersion(table.sha256),{anonymous:false})).status,200);
   assert.equal((await request('north',background.id,version,{method:'POST',anonymous:false})).status,405);
   // A withdrawn material answers like the original does, also once its drawing is cached.
   state.materials=[];
@@ -468,6 +501,30 @@ test('the cache shares one drawing between concurrent requests and keeps a bound
   assert.equal(bySize.peek('x'),undefined,'the oldest left for the bytes');assert.equal(bySize.peek('y').toString(),'yyyyyy');
   await bySize('big',async()=>'b'.repeat(11));assert.equal(bySize.peek('big'),undefined);assert.equal(bySize.peek('y').toString(),'yyyyyy');
   await bySize('x',async()=>'xxxxxx');assert.equal(sized,4);
+});
+
+test('a drawing still running is never evicted: only finished drawings count against the bounds',async()=>{
+  const gates=new Map(),draws=[];
+  const open=key=>gates.get(key)();
+  const cardImage=createCardImageCache({limits:{cacheEntries:1,cacheBytes:4,concurrency:2,queueLength:0},
+    draw:async source=>{draws.push(source);await new Promise(resolve=>gates.set(source,resolve));return Buffer.from(source);}});
+  const a=cardImage('a',async()=>'a'),b=cardImage('b',async()=>'b');
+  await new Promise(resolve=>setImmediate(resolve));
+  // With one entry allowed and a queue of 0, evicting the running "a" would draw it twice or answer busy.
+  const again=cardImage('a',async()=>assert.fail('shared, not read again'));
+  open('a');open('b');
+  assert.equal((await a).toString(),'a');assert.equal((await again).toString(),'a');assert.equal((await b).toString(),'b');
+  assert.deepEqual(draws,['a','b'],'one ffmpeg per original');
+  // Both are finished now: one entry allowed, so the least recently finished ("a") left and "b" stays.
+  assert.equal(cardImage.peek('a'),undefined);assert.equal(cardImage.peek('b').toString(),'b');
+});
+
+test('the drawing settings are the contract\'s, and every change of them is a new version',()=>{
+  // Raise CARD_IMAGE.settingsVersion in room-environment.mjs together with any of these; the address and ETag follow.
+  assert.deepEqual({width:CARD_IMAGE.width,quality:CARD_IMAGE.quality,maxSourceBytes:CARD_IMAGE.maxSourceBytes,settingsVersion:CARD_IMAGE.settingsVersion},
+    {width:640,quality:75,maxSourceBytes:32*1024*1024,settingsVersion:1});
+  for(const key of ['width','quality','maxSourceBytes','settingsVersion'])assert.equal(CARD_IMAGE[key],CARD_IMAGE_CONTRACT[key],key);
+  assert.match(cardImageVersion('b'.repeat(64)),/^[a-f0-9]{16}$/);
 });
 
 test('a hanging read of the original times out and always gives its place back',async()=>{
