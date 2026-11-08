@@ -1117,14 +1117,23 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       import('./speech/moving/moving-speech-runtime.mjs'),import('./storage/blob-media.mjs'),import('node:module')]);
     const bankOptions=movingBankStorageOptions(createRequire(new URL('./package.json',import.meta.url))('@vercel/blob'));
     const repository=studioPolicyRuntime.repository;
-    const {movingPublicationEvidence,createRoomSpeechEvidence}=await import('./speech/moving/moving-speech-evidence.mjs');
-    const readBankMedia=async bank=>(await storage.pool.query('SELECT id,revision,record FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])',
-      [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,bank.sourceSet.clips.map(clip=>clip.videoId)])).rows;
+    const {movingPublicationEvidence,createRoomSpeechEvidence,createSignalledQuery}=await import('./speech/moving/moving-speech-evidence.mjs');
+    // An answer's signal reaches every evidence query: an aborted answer issues none and drops a late result.
+    // (node-postgres cannot cancel a query in flight; statement_timeout bounds it.)
+    const movingQuery=createSignalledQuery((text,values)=>storage.pool.query(text,values));
+    const readBankMedia=async(bank,{signal}={})=>(await movingQuery('SELECT id,revision,record FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])',
+      [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,bank.sourceSet.clips.map(clip=>clip.videoId)],{signal})).rows;
+    const readProjectRevision=async({signal}={})=>{
+      const rows=(await movingQuery('SELECT revision FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind=$3',
+        [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,'project'],{signal})).rows;
+      if(rows.length!==1)throw Error('moving_speech_publication_changed');
+      return rows[0].revision;
+    };
     // A room answer's publication is its window config (shared-room-service.mjs speechPublication), captured once.
     movingRoomEvidence=sharedRoomService?({presentationContext,operatorId})=>createRoomSpeechEvidence({
       capture:({signal})=>sharedRoomService.speechPublication(presentationContext,{operatorId,signal}),
       unchanged:(configVersion,{signal})=>sharedRoomService.speechPublicationCurrent(presentationContext.roomId,configVersion,{signal}),
-      readMedia:readBankMedia}):null;
+      readMedia:readBankMedia,readProjectRevision}):null;
     // One rate-limit-aware management client for every lane: RunPod's quota is
     // per API key, and the shared client also shares each endpoint's receipt.
     // ops/cloud/config.mjs validated the API value; the control plane rejects anything else.
@@ -1150,9 +1159,11 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       lanes:lanes.map(({bank,driftRuntime})=>({bank,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
       resolveOwner:chatSessionOwner,readRegistry:studioMediaRuntime.videoRegistry,
-      readEvidence:async (context,mediaId,bank)=>{
+      readEvidence:async (context,mediaId,bank,{signal}={})=>{
+        signal?.throwIfAborted();
         const [frozenContext,project,rows]=await Promise.all([
-          frozenDealerContext.resolve(context),repository.readDocument('project'),readBankMedia(bank)]);
+          frozenDealerContext.resolve(context),repository.readDocument('project'),readBankMedia(bank,{signal})]);
+        signal?.throwIfAborted();
         return movingPublicationEvidence({frozenContext,projectRevision:project?.revision??null},rows,mediaId,bank);
       },
       readRest:({record},request)=>getPrivateMedia({provider:'vercel-blob',pathname:record.pathname,sha256:record.sha256,

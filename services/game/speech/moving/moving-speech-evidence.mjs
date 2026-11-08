@@ -22,28 +22,47 @@ export function movingPublicationEvidence({ frozenContext, projectRevision, publ
 }
 
 /** Rörligt tal vid delat bord (8 Nov 2026): one answer's own evidence reader, handed to the moving runtime
- * through forContext. The room's published presentation is captured once, at admission (capture: the room
- * window's config, its frozen context and project revision from one snapshot); every later freshness check
- * only asks whether the window still names that config (unchanged: one cheap read). Any failure on this path
- * is moving_speech_publication_changed; an abort stays an abort. */
-export function createRoomSpeechEvidence({ capture, unchanged, readMedia } = {}) {
-  if (![capture, unchanged, readMedia].every(fn => typeof fn === 'function')) throw TypeError('Room speech evidence ports required');
-  let first = null;
+ * through forContext. The room's published presentation is captured at admission (capture: the room window's
+ * config, its frozen context and project revision from one snapshot) and kept only once a capture succeeded:
+ * a failed or aborted capture is read again by the next call (a prewarm and its prepare share this reader).
+ * Every later check asks whether the window still names that config (unchanged: one cheap read) and, as solo
+ * does, reads the project's revision and the bank's registry rows again, so a retired dealer or an archived bank
+ * clip stops the answer. Each call checks its own mediaId and bank. Any failure on this path is
+ * moving_speech_publication_changed; an abort stays an abort. */
+export function createRoomSpeechEvidence({ capture, unchanged, readMedia, readProjectRevision } = {}) {
+  if (![capture, unchanged, readMedia, readProjectRevision].every(fn => typeof fn === 'function')) throw TypeError('Room speech evidence ports required');
+  let captured = null;
   return async (mediaId, bank, { signal } = {}) => {
-    const admission = first === null;
-    first ??= (async () => {
-      const publication = await capture({ signal }); signal?.throwIfAborted();
-      const rows = await readMedia(bank, { signal }); signal?.throwIfAborted();
-      return { configVersion: publication.configVersion, evidence: movingPublicationEvidence(publication, rows, mediaId, bank) };
-    })();
     try {
-      const { configVersion, evidence } = await first;
-      if (!admission && await unchanged(configVersion, { signal }) !== true) throw changed();
+      let publication = captured, projectRevision;
+      if (publication) {
+        if (await unchanged(publication.configVersion, { signal }) !== true) throw changed();
+        signal?.throwIfAborted();
+        projectRevision = await readProjectRevision({ signal });
+      } else {
+        publication = await capture({ signal });
+        projectRevision = publication.projectRevision;
+      }
       signal?.throwIfAborted();
+      const rows = await readMedia(bank, { signal }); signal?.throwIfAborted();
+      const evidence = movingPublicationEvidence({ ...publication, projectRevision }, rows, mediaId, bank);
+      captured ??= publication;
       return evidence;
     } catch (error) {
       if (signal?.aborted) throw signal.reason ?? error;
       throw error?.code === 'moving_speech_publication_changed' ? error : changed(error);
     }
+  };
+}
+
+/** query(text, values) with an answer's signal: nothing is sent once the answer is aborted, and a result that
+ * arrives after the abort is dropped. The database bounds a query already in flight (statement_timeout). */
+export function createSignalledQuery(query) {
+  if (typeof query !== 'function') throw TypeError('Query port required');
+  return async (text, values, { signal } = {}) => {
+    signal?.throwIfAborted();
+    const result = await query(text, values);
+    signal?.throwIfAborted();
+    return result;
   };
 }

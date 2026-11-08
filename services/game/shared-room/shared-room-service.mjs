@@ -330,15 +330,15 @@ export function createSharedRoomService({
     }, signal);
   }
   // Per audio chunk: does the room's window still name the captured config? One committed-row read, no snapshot;
-  // before the first round, the head (one more read).
+  // before the first round, the head's version (one more single-row query). A blocked room stops talking.
   async function speechPublicationCurrent(roomId, configVersion, { signal } = {}) {
-    if (typeof runtime.store?.read?.room !== 'function') throw unavailable();
+    if (typeof runtime.store?.read?.room !== 'function' || typeof runtime.store.read.configHead !== 'function') throw unavailable();
     return read(async active => {
+      assertSharedPostgresOwner(); requireRoomReady(roomId);
       const room = await runtime.store.read.room(roomId); active.throwIfAborted();
       if (room?.configVersion) return room.configVersion === configVersion;
-      if (typeof runtime.store.read.config !== 'function') return false;
-      const head = await runtime.store.read.config(roomId); active.throwIfAborted();
-      return head?.configVersion === configVersion;
+      const head = await runtime.store.read.configHead(roomId); active.throwIfAborted();
+      return head === configVersion;
     }, signal);
   }
   // Chat (PR 1): the socket's authorization and client snapshot plus the room's published dealer, read in one

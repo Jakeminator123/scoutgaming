@@ -83,6 +83,7 @@ function setup(t, hooks = {}) {
       health: () => health,
       withSnapshotRead: (...args)=>hooks.lockedRead?.(...args),
       ...(hooks.store ? { store: hooks.store } : {}),
+      ...(hooks.roomHealth ? { roomHealth: room => hooks.roomHealth(room) } : {}),
       coordinator: { async seen(room, actor) { calls.push(['seen', room, actor]); }, async snapshot(room, actor) { calls.push(['snapshot', room, actor]); return hooks.snapshot ? hooks.snapshot(room, actor) : { roomId: room, presentationVer: 7, me: { id: actor } }; },
         ...(hooks.acknowledge ? { acknowledgeDealerPlayback: (...args) => hooks.acknowledge(...args) } : {}) },
     }; },
@@ -392,13 +393,15 @@ test('room speech publication: the window config in one snapshot without a playe
   const room={schemaVersion:2,id:'room-a',name:'Bord A',operatorId:'operator-a',presentationLaneId:lane.id,gameLaneId:'portrait-paow',state:'live'};
   const pack={operatorId:'operator-a',revision:3,lanes:[lane.id],tables:['room-a'],games:['blackjack'],rooms:[room],branding:withPackagePresentation({},cloud.presentation)};
   const context={operatorSlug:'company-a',roomId:'room-a',packageRevision:3,dealerId:'paow'},locks=[],plans=[],head='room-config-00000000-0000-4000-8000-0000000000aa';
-  let windowConfig='room-config-00000000-0000-4000-8000-000000000001',rowReads=0;
+  let windowConfig='room-config-00000000-0000-4000-8000-000000000001',rowReads=0,headReads=0,blocked=false;
   const h=setup(t,{repository:{sharedTransaction:(work,options)=>{assert.deepEqual(options,{snapshot:true});return work();}},
     lockedRead:(spec,work)=>{locks.push(spec);return work({room:async()=>windowConfig===null?null:{configVersion:windowConfig}});},
+    roomHealth:()=>blocked?{blocked:true}:null,
     windowContext:value=>{plans.push(value);return {config:{configVersion:value.configVersion??head},context:structuredClone(context),authority:{projectRevision:'project-7'},
       saved:{operator:{id:'operator-a',slug:'company-a',status:'active'},package:pack,roomAuthorityPackage:pack,
         administration:{rooms:[room],gameLanes:[{schemaVersion:1,id:'portrait-paow',label:'Paow',renderer:'portrait-video',dealer:'paow',mediaCollection:'paow-presentation'}]}}};},
-    store:{read:{room:async()=>{rowReads++;return windowConfig===null?null:{configVersion:windowConfig};},config:async()=>({configVersion:head})}}});
+    store:{read:{room:async()=>{rowReads++;return windowConfig===null?null:{configVersion:windowConfig};},configHead:async()=>{headReads++;return head;},
+      config:async()=>assert.fail('a freshness check never reads a config body')}}});
   await h.service.start();
   const value=await h.service.speechPublication(structuredClone(context),{operatorId:'operator-a'});
   assert.equal(value.configVersion,windowConfig);assert.equal(value.projectRevision,'project-7');
@@ -412,8 +415,11 @@ test('room speech publication: the window config in one snapshot without a playe
   windowConfig=null;
   assert.equal((await h.service.speechPublication(structuredClone(context),{operatorId:'operator-a'})).configVersion,head);
   assert.equal(plans.at(-1).configVersion,null);
-  assert.equal(await h.service.speechPublicationCurrent('room-a',head),true);
+  assert.equal(await h.service.speechPublicationCurrent('room-a',head),true);assert.equal(headReads,1,'one heads query before the first round');
   windowConfig='room-config-00000000-0000-4000-8000-000000000002';assert.equal(await h.service.speechPublicationCurrent('room-a',head),false);
+  // A blocked room stops talking: the freshness check refuses before any read.
+  blocked=true;const reads=rowReads;
+  await assert.rejects(h.service.speechPublicationCurrent('room-a',windowConfig));assert.equal(rowReads,reads);blocked=false;
   // An aborted answer releases its read before any snapshot.
   const controller=new AbortController();controller.abort(Error('answer_cancelled'));const before=locks.length;
   await assert.rejects(h.service.speechPublication(structuredClone(context),{operatorId:'operator-a',signal:controller.signal}));
