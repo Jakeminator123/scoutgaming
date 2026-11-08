@@ -1341,3 +1341,24 @@ test('the hands pass stays inside the dealer plane, so a whole figure beside the
   const long=Array.from({length:40},(_,i)=>[i/39,.4]);
   assert.ok(contourInSpan(long,[.1,.9]).length<=MAX_CONTOUR_POINTS);
 });
+
+// Production 8 Nov 2026: a table chosen in Utseende drew as a black rectangle. Its <img> had its size before all its bytes
+// had arrived; texImage2D failed on it ("bad image data") and the texture was marked current, so it was never uploaded
+// again and sampled as opaque black. A picture is uploaded once it is whole, and a layer without one is left out.
+test('a picture still loading is left out and uploaded once whole, never drawn as an empty black texture',()=>withGlCompositor(({compositor,calls})=>{
+  const uploads=[],draws=()=>calls.filter(call=>call[0]==='drawArrays').length;compositor.gl.texImage2D=(...args)=>uploads.push(args.at(-1));
+  const table={src:'/table.png',complete:false,naturalWidth:2048,naturalHeight:928};
+  calls.length=0;compositor.draw(table,[0,0,10,10]);
+  assert.deepEqual(uploads,[],'no upload of a partial picture');assert.equal(draws(),0,'and no draw');
+  table.complete=true;compositor.draw(table,[0,0,10,10]);
+  assert.deepEqual(uploads,[table],'uploaded once it is whole');assert.equal(draws(),1);
+  compositor.draw(table,[0,0,10,10]);assert.equal(uploads.length,1,'and not again while it is unchanged');
+  // A picture that cannot be read (cross-origin without CORS) is left out instead of failing the whole frame.
+  const foreign={src:'https://elsewhere.example/table.png',complete:true,naturalWidth:2048};
+  compositor.gl.texImage2D=()=>{throw new Error('SecurityError');};calls.length=0;
+  assert.doesNotThrow(()=>compositor.draw(foreign,[0,0,10,10]));assert.equal(draws(),0);
+  // A mask still loading is drawn as absent, not as an empty (black) matte.
+  compositor.gl.texImage2D=()=>{};calls.length=0;
+  compositor.draw({src:'/dealer.png',complete:true,naturalWidth:4},[0,0,10,10],{mask:{src:'/mask.png',complete:false,naturalWidth:4}});
+  assert.deepEqual(calls.find(call=>call[0]==='hasMask'),['hasMask',0]);assert.equal(draws(),1);
+}));

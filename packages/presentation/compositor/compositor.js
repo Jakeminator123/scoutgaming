@@ -112,6 +112,13 @@ export function propQuadCoverage(quad,point,rows=1080){
 }
 // Dealerns händer över korten: a 2D canvas laid over the game's own cards takes what is drawn after them (her hands
 // pass, the whole dealer without a split, foreground and overlay); null clears it.
+// A picture the GPU cannot take yet: a video without its current frame, or an <img> whose bytes have not all arrived. Such an
+// <img> already has its size (naturalWidth from the header), but texImage2D fails on it ("bad image data") and leaves the
+// texture without data, which samples as opaque black: a table chosen in Utseende drew as a black rectangle over the
+// dealer and the felt (production 8 Nov 2026).
+export function pictureUnready(source){
+  return source instanceof HTMLVideoElement?source.readyState<2:source?.complete===false||source?.naturalWidth===0;
+}
 function paintFront(front,source,width,height){
   if(!front)return;
   if(front.width!==width||front.height!==height){front.width=width;front.height=height;}
@@ -397,19 +404,24 @@ precision mediump float;
     this.white=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.white);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   }
+  // Binds the source's texture; true when it holds a picture. Only a finished upload counts: a picture that is not ready or
+  // cannot be read (pictureUnready, a cross-origin picture without CORS) is tried again on the next frame, and until one
+  // upload has succeeded draw() leaves the layer out instead of drawing an empty, black texture.
   texture(source,unit=0){
     const gl=this.gl;gl.activeTexture(gl.TEXTURE0+unit);
-    if(!source){gl.bindTexture(gl.TEXTURE_2D,this.white);return;}
+    if(!source){gl.bindTexture(gl.TEXTURE_2D,this.white);return true;}
     let record=this.textures.get(source);
-    if(!record){record={tex:gl.createTexture(),version:null};this.textures.set(source,record);gl.bindTexture(gl.TEXTURE_2D,record.tex);
+    if(!record){record={tex:gl.createTexture(),version:null,uploaded:false};this.textures.set(source,record);gl.bindTexture(gl.TEXTURE_2D,record.tex);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);}
     gl.bindTexture(gl.TEXTURE_2D,record.tex);
     const version=source instanceof HTMLVideoElement?source.currentSrc+'@'+source.currentTime:source===this.cardCanvas?this.cardRevision:source.src||'static';
     if(record.version!==version){
-      if(source instanceof HTMLVideoElement && source.readyState<2)return;
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);record.version=version;
+      if(pictureUnready(source))return record.uploaded;
+      try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);}catch{return record.uploaded;}
+      record.version=version;record.uploaded=true;
     }
+    return record.uploaded;
   }
   // Kevin picked the skin from the rest image; this flow has only the keyed frame itself, so the
   // eyedropper reads a quarter-size copy of it at most once a second and keeps the last good pick.
@@ -488,7 +500,10 @@ precision mediump float;
   // pass's edge, without which the edge keeps its own colour.
   draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null,edge=null,behind=null}={}){
     if(!source)return;const gl=this.gl,u=this.u;gl.useProgram(this.program);
-    this.texture(source,0);this.texture(mask,1);this.texture(hand,2);
+    // A layer without a picture yet is left out; a mask or hand matte without one is drawn as absent.
+    if(!this.texture(source,0))return;
+    const masked=Boolean(mask)&&this.texture(mask,1),handed=Boolean(hand)&&this.texture(hand,2);
+    if(!masked)this.texture(null,1);if(!handed)this.texture(null,2);
     gl.uniform1i(u.image,0);gl.uniform1i(u.mask,1);gl.uniform1i(u.hand,2);
     gl.uniform4f(u.rect,...rect);gl.uniform2f(u.res,...this.logical);
     const keyOn=Boolean(key?.enabled),width=source.videoWidth||source.naturalWidth||source.width||1,height=source.videoHeight||source.naturalHeight||source.height||1;
@@ -507,7 +522,7 @@ precision mediump float;
     gl.uniform2fv(u.contour,points);gl.uniform1f(u.contourCount,count);
     gl.uniform1f(u.gradeOn,grade?1:0);gl.uniform3f(u.lift,...(grade?.lift??[0,0,0]));gl.uniform3f(u.gain,...(grade?.gain??[1,1,1]));
     gl.uniform1f(u.toneOn,tone?1:0);gl.uniform3f(u.tone,...(tone?.colour??[0,0,0]));gl.uniform2f(u.feltRef,...(tone?.ref??[0,0]));
-    gl.uniform1f(u.hasMask,mask?1:0);gl.uniform1f(u.hasHand,hand?1:0);gl.uniform1f(u.opacity,opacity);gl.drawArrays(gl.TRIANGLES,0,6);
+    gl.uniform1f(u.hasMask,masked?1:0);gl.uniform1f(u.hasHand,handed?1:0);gl.uniform1f(u.opacity,opacity);gl.drawArrays(gl.TRIANGLES,0,6);
   }
   geometry(scene){return stageGeometry(scene);}
   tableGeometry(scene,asset){return tableRect(scene,asset,this.geometry(scene));}

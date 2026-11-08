@@ -362,10 +362,16 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const cancel=()=>{stop();done();};
     // It shows on the next composed frame; a held dealer frame is repainted now.
     const loaded=()=>{cancel();paintHeld();};
-    const failed=()=>{done();if(retries>=LAYER_RETRY_MS.length){stop();return;}
+    const failed=()=>{done();if(retries>=LAYER_RETRY_MS.length){stop();gaveUp(role);return;}
       clearTimeout(retryTimer);retryTimer=setTimeout(()=>{retryTimer=undefined;node.src=asset.src;},LAYER_RETRY_MS[retries++]);};
     node.addEventListener(type,loaded);node.addEventListener('error',failed);cancelLoads.set(role,cancel);
     if(hold){pending.set(role,entry);deadline=setTimeout(done,LAYER_DEADLINE_MS);}
+  }
+  // A chosen table whose picture never loads gives way to the scene's own table, so the dealer stands at a table.
+  function gaveUp(role){
+    const fallback=current?.table.default;
+    if(closed||role!=='table'||!fallback||selected.get('table')===fallback)return;
+    render('table',fallback);paintHeld();
   }
   // A film waits at most LAYER_WAIT_MS for its layers; one still loading then stops holding films.
   function layersSettled(){
