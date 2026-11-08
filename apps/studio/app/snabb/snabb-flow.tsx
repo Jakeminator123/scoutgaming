@@ -43,6 +43,9 @@ export function SnabbFlow() {
   const [recent, setRecent] = useState<SnabbChain[]>([]);
   // null tills listan har svarat: ingen ritning påstår att riktiga körningar är öppna eller stängda innan servern sagt det.
   const [riktigOppen, setRiktigOppen] = useState<boolean | null>(null);
+  // Listan kunde inte läsas: riktiga körningar visas stängda, med ett nytt försök (listTry läser om listan).
+  const [listFel, setListFel] = useState(false);
+  const [listTry, setListTry] = useState(0);
   const [takMinst, setTakMinst] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
@@ -59,10 +62,11 @@ export function SnabbFlow() {
   useEffect(() => {
     if (!ready || kedja) return;
     const controller = new AbortController();
-    listSnabbChains({ signal: controller.signal }).then(value => { setRecent(value.kedjor.slice(0, 5)); setRiktigOppen(value.riktigOppen); setTakMinst(value.takMinst); setDraft(current => ({ ...current, prov: !value.riktigOppen || current.prov })); },
-      cause => { if (!controller.signal.aborted) setError(message(cause)); });
+    listSnabbChains({ signal: controller.signal }).then(value => { setRecent(value.kedjor); setRiktigOppen(value.riktigOppen); setListFel(false); setTakMinst(value.takMinst); setDraft(current => ({ ...current, prov: !value.riktigOppen || current.prov })); },
+      () => { if (controller.signal.aborted) return; setRiktigOppen(false); setListFel(true); setDraft(current => ({ ...current, prov: true })); });
     return () => controller.abort();
-  }, [ready, kedja]);
+  }, [ready, kedja, listTry]);
+  const retryList = useCallback(() => { setListFel(false); setRiktigOppen(null); setListTry(value => value + 1); }, []);
 
   // Kedjan: läses om var tredje sekund medan något köas eller körs (glesare när fliken är dold).
   useEffect(() => {
@@ -138,7 +142,7 @@ export function SnabbFlow() {
 
   if (!ready) return null;
   const alert = error ? <p className={styles.alert} role="alert">{error}</p> : null;
-  if (!kedja) return <WhoView draft={draft} setDraft={setDraft} riktigOppen={riktigOppen} busy={busy === 'start'} onStart={start} alert={alert} recent={recent} onOpen={open} />;
+  if (!kedja) return <WhoView draft={draft} setDraft={setDraft} riktigOppen={riktigOppen} listFel={listFel} onRetryList={retryList} busy={busy === 'start'} onStart={start} alert={alert} recent={recent} onOpen={open} />;
   if (!chain) return <section className={styles.view} aria-busy="true"><p className={styles.lead}>Läser in…</p>{alert}</section>;
   const planStopped = chain.steg[0].status !== 'klart' && chain.lage === 'stoppad';
   if (chain.lage === 'kontroll' || chain.lage === 'redo' || planStopped) {
@@ -151,7 +155,8 @@ export function SnabbFlow() {
 
 // De sex stegen som sidan visar. Foto, Namn och röst och Omfattning är utkastet i webbläsaren; Fortsätt i Omfattning
 // skapar kedjan (bara den gratis kontrollen). Kör är kontrollen med kostnaden och förloppet, Granska den klara dealern
-// med klippen, och Sätt vid bord länken till Admin (snabbAdminLinks).
+// med klippen, och Sätt vid bord länken till Admin (snabbAdminLinks). En klar riktig dealer står på Sätt vid bord
+// (Granska och allt före är gjort); en klar provkörning på Granska, eftersom den inte skapar någon dealer.
 const STEG = ['Foto', 'Namn och röst', 'Omfattning', 'Kör', 'Granska', 'Sätt vid bord'] as const;
 function Stepper({ active }: { active: number }) {
   return <nav aria-label={`Steg ${active + 1} av ${STEG.length}: ${STEG[active]}`}>
@@ -159,8 +164,8 @@ function Stepper({ active }: { active: number }) {
   </nav>;
 }
 
-function WhoView({ draft, setDraft, riktigOppen, busy, onStart, alert, recent, onOpen }: {
-  draft: Draft; setDraft: (update: (current: Draft) => Draft) => void; riktigOppen: boolean | null; busy: boolean; onStart: () => void; alert: ReactNode;
+function WhoView({ draft, setDraft, riktigOppen, listFel, onRetryList, busy, onStart, alert, recent, onOpen }: {
+  draft: Draft; setDraft: (update: (current: Draft) => Draft) => void; riktigOppen: boolean | null; listFel: boolean; onRetryList: () => void; busy: boolean; onStart: () => void; alert: ReactNode;
   recent: SnabbChain[]; onOpen: (kedja: string) => void;
 }) {
   const [del, setDel] = useState<0 | 1 | 2>(0);
@@ -234,8 +239,11 @@ function WhoView({ draft, setDraft, riktigOppen, busy, onStart, alert, recent, o
           <legend>Körning</legend>
           <label><input type="radio" name="prov" checked={draft.prov} onChange={() => setDraft(current => ({ ...current, prov: true }))} /> <span>Provkörning<small>Gratis. Ingen dealer skapas i Admin.</small></span></label>
           {riktigOppen === true
-            ? <label><input type="radio" name="prov" checked={!draft.prov} onChange={() => setDraft(current => ({ ...current, prov: false }))} /> <span>Riktig dealer<small>Kostar credits. Du ser den högsta kostnaden i nästa steg, innan något betalt startar.</small></span></label>
-            : <label data-disabled=""><input type="radio" name="prov" disabled /> <span>Riktig dealer<small>{riktigOppen === false ? 'Avstängd just nu. Använd provkörningen så länge.' : 'Läser in…'}</small></span></label>}
+            ? <label key="riktig-oppen"><input type="radio" name="prov" checked={!draft.prov} onChange={() => setDraft(current => ({ ...current, prov: false }))} /> <span>Riktig dealer<small>Kostar credits. Du ser den högsta kostnaden i nästa steg, innan något betalt startar.</small></span></label>
+            : <label key="riktig-stangd" data-disabled=""><input type="radio" name="prov" disabled /> <span>Riktig dealer<small>{listFel
+              ? 'Kunde inte läsa om riktiga körningar är öppna. Provkörningen går ändå.'
+              : riktigOppen === false ? 'Avstängd just nu. Använd provkörningen så länge.' : 'Läser in…'}</small></span></label>}
+          {listFel && <button type="button" className={styles.link} onClick={onRetryList}>Försök igen</button>}
         </fieldset>
         <p className={styles.hint}>Fortsätt kontrollerar underlaget och räknar kostnaden. Det kostar inget.</p>
       </>}
@@ -246,15 +254,29 @@ function WhoView({ draft, setDraft, riktigOppen, busy, onStart, alert, recent, o
       </div>
       {missing && <p className={styles.missing}>{missing}</p>}
     </form>
-    {del === 0 && recent.length > 0 && <details className={styles.recent}>
-      <summary>Tidigare ({recent.length})</summary>
-      <ul>{recent.map(row => <li key={row.kedja}>
-        <button type="button" className={styles.recentRow} onClick={() => onOpen(row.kedja)}>
-          <span>{row.etikett}{row.prov ? ' · prov' : ''}</span><span className={styles.chip} data-lage={row.lage}>{LAGE_TEXT[row.lage]}</span>
-        </button>
-      </li>)}</ul>
-    </details>}
+    <RecentChains recent={recent} onOpen={onOpen} />
   </section>;
+}
+
+// Tidigare kedjor under guiden, i alla tre delstegen: de som inte är klara (kontrolleras, väntar på dig, pågår,
+// stannade) öppet så att de går att återuppta; de klara, de fem senaste, under en hopfällning.
+function RecentChains({ recent, onOpen }: { recent: SnabbChain[]; onOpen: (kedja: string) => void }) {
+  const oppna = recent.filter(row => row.lage !== 'klar'), klara = recent.filter(row => row.lage === 'klar').slice(0, 5);
+  const rows = (list: SnabbChain[]) => <ul>{list.map(row => <li key={row.kedja}>
+    <button type="button" className={styles.recentRow} onClick={() => onOpen(row.kedja)}>
+      <span>{row.etikett}{row.prov ? ' · prov' : ''}</span><span className={styles.chip} data-lage={row.lage}>{LAGE_TEXT[row.lage]}</span>
+    </button>
+  </li>)}</ul>;
+  return <>
+    {oppna.length > 0 && <section className={styles.recent} aria-label="Pågående">
+      <h2>Pågående och väntande ({oppna.length})</h2>
+      {rows(oppna)}
+    </section>}
+    {klara.length > 0 && <details className={styles.recent}>
+      <summary>Klara ({klara.length})</summary>
+      {rows(klara)}
+    </details>}
+  </>;
 }
 const LAGE_TEXT: Record<SnabbChain['lage'], string> = { kontroll: 'Kontrolleras', redo: 'Väntar på dig', pagar: 'Pågår', klar: 'Klar', stoppad: 'Stannade' };
 
@@ -452,14 +474,14 @@ function OmgorStatus({ chain }: { chain: SnabbChain }) {
 }
 
 // Gör om eller lägg till ett klipp i taget: välj fack, se kostnaden, skicka. Inget betalt startar före Skicka.
-function OmgorPanel({ chain, journals, onQueued }: { chain: SnabbChain; journals: Record<string, SnabbJournal>; onQueued: (chain: SnabbChain) => void }) {
+// Dealer kommer in / går ut är alltid med; ett par som inte godkändes visas som saknat (saknas, ur DoneView) och kan
+// göras om här.
+function OmgorPanel({ chain, saknas, onQueued }: { chain: SnabbChain; saknas: string[] | null; onQueued: (chain: SnabbChain) => void }) {
   const [valt, setValt] = useState<SnabbOmgorFack | null>(null);
   const [kostnad, setKostnad] = useState<SnabbOmgorKostnad | null>(null);
   const [busy, setBusy] = useState('');
   const [fel, setFel] = useState('');
   const fack = chain.omgorFack ?? [];
-  // Dealer kommer in / går ut är alltid med; ett par som inte godkändes visas som saknat och kan göras om här.
-  const dealerJob = chain.steg[2]?.job, saknas = dealerJob ? tillbordSaknas(journals[dealerJob.id]) : null;
   if (!fack.length) return null;
   const grupper = chain.omgorGrupper ?? { vila: 'Vila och gester', bordet: 'Till och från bordet', giv: 'Giv och kort' };
   async function choose(row: SnabbOmgorFack) {
@@ -548,6 +570,15 @@ function DoneView({ chain, journals, onNew, onQueued }: { chain: SnabbChain; jou
       .then(value => setLobby((value as { status?: string } | null)?.status === 'current' ? 'klar' : 'fel'), () => { if (!controller.signal.aborted) setLobby('fel'); });
     return () => controller.abort();
   }, [chain.namn, chain.prov]);
+  // Gör om ett klipp fälls ut av sig själv en gång, när något saknas eller en omgörning körs; sedan styr den som
+  // granskar (inget open-värde i ritningen, så att en ny kedjeläsning inte fäller ihop den).
+  const redo = useRef<HTMLDetailsElement>(null), redoOpened = useRef(false);
+  const redoFirst = Boolean(saknas?.length) || Boolean(chain.omgor && ['queued', 'running'].includes(chain.omgor.status));
+  useEffect(() => {
+    if (!redoFirst || redoOpened.current || !redo.current) return;
+    redo.current.open = true; redoOpened.current = true;
+  }, [redoFirst, chain.omgorFack?.length]);
+  const klara = chain.steg.filter(step => step.status === 'klart').length;
   const steps = <ol className={styles.steps}>{chain.steg.map(step => <StepRow key={step.steg} step={step} journal={step.job ? journals[step.job.id] : undefined} prov={chain.prov} />)}</ol>;
   if (chain.prov) {
     return <section className={styles.view}>
@@ -562,7 +593,7 @@ function DoneView({ chain, journals, onNew, onQueued }: { chain: SnabbChain; jou
   }
   // Nästa steg (Sätt vid bord) och Admin först; klippen att granska under; gör-om och stegen fällda.
   return <section className={styles.view}>
-    <Stepper active={4} />
+    <Stepper active={5} />
     <h1 className={styles.title}>{chain.etikett} är klar</h1>
     <p className={styles.lead}>{chain.etikett} finns i Admin med {chain.omfattning === 'grund'
       ? 'det spelet behöver: giv till platserna, dealerns kort, till och från skon, vila och en gest'
@@ -575,12 +606,12 @@ function DoneView({ chain, journals, onNew, onQueued }: { chain: SnabbChain; jou
     <Previews chain={chain} journals={journals} />
     {lobby && <p className={styles.hint}>{lobby === 'klar' ? 'Lobbybild och lobbyloop är gjorda ur vilan.' : 'Lobbybild och lobbyloop kunde inte göras nu; de görs när dealern sparas i Admin.'}</p>}
     <OmgorStatus chain={chain} />
-    {(chain.omgorFack?.length ?? 0) > 0 && <details className={styles.redo} open={Boolean(saknas?.length) || Boolean(chain.omgor && ['queued', 'running'].includes(chain.omgor.status))}>
+    {(chain.omgorFack?.length ?? 0) > 0 && <details ref={redo} className={styles.redo}>
       <summary>Gör om ett klipp</summary>
-      <OmgorPanel chain={chain} journals={journals} onQueued={onQueued} />
+      <OmgorPanel chain={chain} saknas={saknas} onQueued={onQueued} />
     </details>}
     <details className={styles.redo}>
-      <summary>Stegen ({chain.steg.length} av {chain.steg.length} klara)</summary>
+      <summary>Stegen ({klara} av {chain.steg.length} klara)</summary>
       {steps}
     </details>
     <div className={styles.actions}><button type="button" className={styles.link} onClick={onNew}>Gör en ny dealer</button></div>
