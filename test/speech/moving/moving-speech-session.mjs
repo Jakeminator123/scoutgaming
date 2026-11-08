@@ -18,8 +18,8 @@ function fixture(overrides={}) {
     'getBudgetPolicy','claimRequest','reserveSession','listRecoverableSessions'].map(key=>[key,async()=>{}]));
   Object.assign(journal,{
     async listMovingSessions(){return overrides.recoverable??[];},
-    async acquireLease(){events.push('lease');return{resource:'stream-session',holderId:'fixture',fence:1};},
-    async renewLease({lease}){return lease;},async releaseLease(){events.push('release');state.released=true;},
+    async acquireLease(){if(overrides.leaseBusy)throw Object.assign(Error('generated_speech_lease_busy'),{code:'generated_speech_lease_busy'});events.push('lease');return{resource:'stream-session',holderId:'fixture',fence:1};},
+    async renewLease({lease}){return lease;},async releaseLease(){events.push('release');await overrides.releaseLease?.();state.released=true;},
     async reserveMovingSession(input){await overrides.driftGuard?.({phase:'reserve',...input});events.push('reserve');state.cost+=input.reserveMicroUsd;state.state='reserved';
       state.input=input;return{key:sha('1'),workerId:`croupier-${input.sessionId}`,...input};},
     async assertMovingSession(input){await overrides.driftGuard?.({phase:input.submissionPhase?'dispatch':'current',...input});
@@ -28,6 +28,11 @@ function fixture(overrides={}) {
     async markSubmissionStarted(input){await overrides.driftGuard?.({phase:'submit',...input});events.push('submit-start');state.state='submission_started';await overrides.onMarkSubmission?.();},
     async attachJob({jobId}){events.push('attach');if(overrides.attachFailure)throw Error('generated_speech_journal_unavailable');state.state='running';state.jobId=jobId;},
     async markSubmissionUncertain(){events.push('unknown');state.state='submission_uncertain';},
+    async releaseUnsubmittedMovingSession({sessionId,lease}){assert.ok(lease);events.push('release-unsubmitted');
+      await overrides.releaseUnsubmitted?.(sessionId);
+      const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
+      if((saved?saved.state:state.state)!=='reserved')throw Error('generated_speech_session_already_attempted');
+      if(saved)saved.state='terminal';else{state.state='terminal';state.request='failed';}state.sessionReleased=true;return{};},
     async failRequest(){state.request='submission_uncertain';},
     async requestCancel(){events.push('cancel-intent');},
     async recordProviderStatus({status}){events.push('terminal');state.terminal=status;},
@@ -106,7 +111,9 @@ test('wrong worker attestation prevents voice and keeps reservations until provi
 test('aborted admission performs no provider submit and a later attempt can acquire the factory',async()=>{
   const f=fixture();await assert.rejects(f.admit({signal:AbortSignal.abort()}),/admission_timeout/);
   assert.equal(f.events.includes('reserve'),false);assert.equal(f.events.includes('provider-submit'),false);
-  const next=await f.admit();await next.cancel();assert.equal(f.state.released,false);
+  // Cancelled while still 'reserved': never posted, so it is released terminally.
+  const next=await f.admit();await next.cancel();assert.deepEqual(await next.closed,{released:true,reason:'not_submitted'});
+  assert.equal(f.state.sessionReleased,true);assert.equal(f.state.request,'failed');assert.equal(f.state.cost,250000);
 });
 
 test('Dragan admission forwards its bounded initial grant independently of technical capacity',async()=>{
@@ -154,6 +161,59 @@ test('restart recovery cancels only the exact known owned job and requires termi
   const running=fixture({recoverable:[saved],status:'IN_PROGRESS'});
   assert.deepEqual(await running.create.reconcile(),{recovered:[],unresolved:[{sessionId:saved.sessionId,reason:'provider_not_terminal'}]});
   assert.equal(running.events.includes('provider-cancel'),true);assert.equal(running.state.released,false);
+});
+
+test('restart recovery releases only a never-submitted reserved session; started or uncertain ones stay unresolved',async()=>{
+  const base={endpointId:'endpointfixture',jobId:null,workerId:'prior-worker'};
+  const reserved={...base,sessionId:'1'.repeat(32),state:'reserved'},started={...base,sessionId:'2'.repeat(32),state:'submission_started'};
+  const uncertain={...base,sessionId:'3'.repeat(32),state:'submission_uncertain'},retired={...reserved,sessionId:'4'.repeat(32),endpointId:'endpointretired'};
+  const f=fixture({recoverable:[reserved,started,uncertain,retired]});
+  assert.deepEqual(await f.create.reconcile(),{recovered:[reserved.sessionId],unresolved:[
+    {sessionId:started.sessionId,reason:'submission_unresolved'},{sessionId:uncertain.sessionId,reason:'submission_unresolved'},
+    {sessionId:retired.sessionId,reason:'submission_unresolved'}]});
+  assert.equal(f.events.filter(event=>event==='release-unsubmitted').length,1);assert.equal(reserved.state,'terminal');
+  assert.equal(started.state,'submission_started');assert.equal(uncertain.state,'submission_uncertain');
+  for(const event of ['provider-submit','provider-status','provider-cancel'])assert.equal(f.events.includes(event),false);
+  // A live owner's lease cannot be adopted, so its reserved session is left alone.
+  const owned={...reserved,state:'reserved'},busy=fixture({recoverable:[owned],leaseBusy:true});
+  assert.deepEqual(await busy.create.reconcile(),{recovered:[],unresolved:[{sessionId:owned.sessionId,reason:'recovery_unverified'}]});
+  assert.equal(owned.state,'reserved');assert.equal(busy.events.includes('release-unsubmitted'),false);
+});
+
+test('review fix (#1193): a lease-release error after the unsubmitted release is retried; a persistent one is reported, never released:true',async()=>{
+  let failures=1;
+  const f=fixture({releaseLease:()=>{if(failures-->0)throw Error('generated_speech_journal_unavailable');}});
+  const attempt=await f.admit(),before=f.events.filter(event=>event==='release').length;
+  await attempt.cancel();
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
+  assert.equal(f.events.filter(event=>event==='release').length-before,2,'the transient error was retried');
+  assert.equal(f.state.released,true);
+  const g=fixture({releaseLease:()=>{throw Error('generated_speech_journal_unavailable');}}),stuck=await g.admit();
+  await stuck.cancel();
+  assert.deepEqual(await stuck.closed,{released:false,reason:'lease_release_unverified'},'a held lease is never reported released');
+  assert.equal(g.state.sessionReleased,true);assert.equal(g.state.released,false);
+});
+
+test('review fix (#1193): recovery whose unsubmitted release throws still releases its recovery-only lease',async()=>{
+  const reserved={endpointId:'endpointfixture',jobId:null,workerId:'prior-worker',sessionId:'5'.repeat(32),state:'reserved'};
+  const f=fixture({recoverable:[reserved],releaseUnsubmitted:()=>{throw Error('generated_speech_journal_unavailable');}});
+  assert.deepEqual(await f.create.reconcile(),{recovered:[],unresolved:[{sessionId:reserved.sessionId,reason:'recovery_unverified'}]});
+  assert.equal(f.state.released,true,'the recovery lease was released in finally');
+  // The next admission acquires a fresh lease instead of renewing the recovery-only one.
+  const leases=f.events.filter(event=>event==='lease').length;
+  await (await f.admit()).cancel();
+  assert.equal(f.events.filter(event=>event==='lease').length,leases+1);
+});
+
+test('a cancel after submission_started without a job stays unresolved, pinned and charged',async()=>{
+  let started;const posted=new Promise(resolve=>{started=resolve;});
+  const f=fixture({submit:({signal})=>{started();return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));}});
+  const attempt=await f.admit(),submitted=attempt.submit();
+  await posted;assert.equal(f.state.state,'submission_started');
+  await attempt.cancel();
+  assert.deepEqual(await attempt.closed,{released:false,reason:'submission_unresolved'});
+  await assert.rejects(submitted,/submission_unknown/);
+  assert.equal(f.state.sessionReleased,undefined);assert.equal(f.state.released,false);assert.equal(f.state.cost,250000);
 });
 
 
@@ -213,7 +273,7 @@ test('a delayed submit cannot move provider TTL plus paid idle tail outside the 
   const f=fixture(),attempt=await f.admit();t.mock.timers.tick(105001);
   await assert.rejects(attempt.submit(),/submission_expired/);
   assert.equal(f.events.includes('provider-submit'),false);assert.equal(f.events.includes('submit-start'),false);
-  assert.equal(f.state.cost,250000);assert.equal(f.state.released,false);
+  assert.equal(f.state.cost,250000);assert.equal((await attempt.closed).reason,'not_submitted');
 });
 
 
@@ -317,7 +377,7 @@ test('moving drift off during bank download blocks the prepared submit and never
   const f=driftFixture(),attempt=await f.admit({bankDownload:async()=>{f.drift.current=null;return{};}});
   await assert.rejects(attempt.submit(),/drift_not_admitting/);
   assert.equal(f.drift.pins,1);assert.equal(f.events.includes('provider-submit'),false);
-  assert.equal(f.state.cost,250000);assert.equal((await attempt.closed).released,false);
+  assert.equal(f.state.cost,250000);assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
 });
 
 test('moving drift final dispatch guard blocks old tokens for both legacy and verified-capacity paths',async()=>{
