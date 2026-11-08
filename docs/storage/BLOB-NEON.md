@@ -80,7 +80,7 @@ Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och datab
 | `public` | 0 | tomt | – |
 | `croupier_auth` | 7 | personal (`users`), tokens, `meta`, auth-epoker, sessioner (`lab_sessions`), partnernycklar (`api_keys`, med `operator_id NOT NULL` sedan `game-012`), BO-resten `bo_lab_handoffs` | Studio och motorn (`users`, `meta`); Studio skapar nycklarna och motorn autentiserar dem |
 | `croupier_game` | 39 och 2 vyer från `pg_stat_statements` | spelare, saldo och transaktioner, spelarinloggning, delat bord (008–010), roulette, Partner-API:ts spelare och rundor, chattminne och probe | motorn, utom spelbordets spelinställningar (`shared_table_configs`, `shared_table_config_heads`; `packages/presentation/server/room-game-publication.mjs`) och spelaradministrationen (`packages/storage/server/player-administration.mjs`), som Studio skriver |
-| `croupier_studio` | 28 (31 med den valfria 021) | dokumentregistret (`documents`, `document_history`, `audit_events`, `media_records`), bolag och paket (`operator_*`), runtimekatalog och talrepliker, Forge | Studio, utom tal- och GPU-tabellerna (`speech_*`, `gpu_*`, `fullfile_*`, `operator_qa_*`, `moving_*`), som motorn skriver |
+| `croupier_studio` | 28 (31 med den valfria 021, 2 till med den valfria 028) | dokumentregistret (`documents`, `document_history`, `audit_events`, `media_records`), bolag och paket (`operator_*`, med 028 även spelbordens adresser `operator_table_addresses` och bolagets portalinställningar `operator_portal_settings`), runtimekatalog och talrepliker, Forge | Studio, utom tal- och GPU-tabellerna (`speech_*`, `gpu_*`, `fullfile_*`, `operator_qa_*`, `moving_*`), som motorn skriver |
 
 Schemat följer alltså inte skrivaren. Båda tjänsterna ansluter som approllen `scoutgaming_main_app`, med exakt de rättigheter skrivarna ovan behöver, och migratorn `scoutgaming_main_migrator` äger databasen ([databasrollerna](../operations/DATABASE-ROLES.md)).
 
@@ -93,6 +93,9 @@ Kodavstämning 1 november 2026:
   022 (partneråtgärder i journalen) är valfria kodkontrakt. 023 och paketets
   `operator_packages.rooms` krävs nu; `packages/operators/server/operator-store.mjs`
   läser publiceringens spelbord och använder inte administrationsdokumentet som reserv.
+  028 (operatörsvägen: spelbordets adress och bolagets portalinställningar) är tillagd
+  som `deploymentOptional`: utan den läser lagret null och nekar skrivningar, och den
+  appliceras först efter Jakobs ja. Den kräver en ledgerförd 022.
   Äldre instruktioner om att vänta på L3 eller publicera utan 023 är förbrukade.
 - **Spel**, `croupier_game.storage_migrations`: `product-v1` kontrolleras
   vid start. `ops/neon-game/migrations.mjs` listar även 006–014 som

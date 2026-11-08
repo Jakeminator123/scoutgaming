@@ -18,6 +18,7 @@ import { OPERATOR_LIFECYCLE_KEY, readOperatorLifecycle, isDeletedOperatorLifecyc
 // Samma nyckel som PARTNER_ASSIGNMENT_KEY (packages/presentation/server/presentation-package.mjs).
 const ASSIGNMENT_KEY = 'assignment';
 import { OPERATOR_AUDIT_ACTIONS, PARTNER_REQUEST_ACTIONS, PARTNER_TABLE_ACTIONS, PARTNER_JOURNAL_STORAGE_VERSION } from './operator-audit-actions.mjs';
+import { createOperatorPortalStorage } from './operator-portal-store.mjs';
 import { isAdministratorRole } from '../../studio-access/account-role.mjs';
 import { PARTNER_PERMISSIONS, isPartnerPermission, isOperatorAdmin } from '../../studio-access/server/partner-access-policy.mjs';
 import {
@@ -457,6 +458,11 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     const before = countActiveAdmins(beforeMemberships, beforeRoles);
     const after = countActiveAdmins(afterMemberships, afterRoles);
     if (before >= 1 && after === 0) fail('studio_last_operator_admin', 409);
+  }
+  // The journal's actor id for an input: the audit context's, else the hashed actor (system).
+  function actorIdOf(input) {
+    const supplied = optionalOwn(input, 'audit');
+    return supplied === undefined ? 'actor-' + createHash('sha256').update(actorOf(input)).digest('hex') : idText(ownValue(supplied, 'actorId'));
   }
   async function auditWrite(txQuery, input, { operatorId, action, resourceType, resourceId, beforeRevision = null, afterRevision = null, before = null, after = null }) {
     const actor = actorOf(input);
@@ -1000,8 +1006,13 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
   }
   async function saveBrandingDraft(input={}) { return changeBrandingDraft(input,false); }
   async function publishBrandingDraft(input={}) { return changeBrandingDraft(input,true); }
+  // Studio 028 (operatörsvägen): spelbordets adress och bolagets portalinställningar, i bolagets
+  // lås och med bolagets journal. Tolerant före 028 (operator-portal-store.mjs).
+  const portal = createOperatorPortalStorage({ scope, query, withOperatorLock, lockOperator, auditWrite, clock,
+    ownValue, optionalOwn, idText, integer, actorOf, actorIdOf });
 
   return Object.freeze({
+    ...portal,
     scope, assertExtendedPresentationReady, listAuditEvents, listOperators, listOperatorPublications, getOperatorBySlug, getOperatorById, listRoles, getRole, getMembership, listMemberships,
     getCurrentPackage, getPublishedRoomLimitPresets, getPublishedRoomConfigHeads, getCurrentPresentationContext, getPackage, listPackages, getBrandingDraft, saveBrandingDraft, publishBrandingDraft, resolvePartnerContext, createOperator, changeOperatorStatus, upsertRole, upsertMembership, publishPackage, publishDealerRetirementPackage, publishRoomGameConfig,
     assertPartnerJournalReady, recordPartnerTableEvent, isRoomPausedByPartner, recordPartnerRequest,

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { join, isAbsolute } from 'node:path';
 import { StudioStorageError, canonicalStudioJson, studioStorageFailure } from '../../packages/studio-registry/server/document-contract.mjs';
 
-import { OPERATOR_AUDIT_ACTIONS, OPERATOR_AUDIT_ACTIONS_006, OPERATOR_AUDIT_ACTION_CONSTRAINT, PARTNER_JOURNAL_ALTER, operatorAuditActionCheck } from '../../packages/operators/server/operator-audit-actions.mjs';
+import { OPERATOR_AUDIT_ACTIONS, OPERATOR_AUDIT_ACTIONS_006, OPERATOR_AUDIT_ACTIONS_022, OPERATOR_AUDIT_ACTION_CONSTRAINT, OPERATOR_PORTAL_JOURNAL_ALTER, PARTNER_JOURNAL_ALTER, operatorAuditActionCheck } from '../../packages/operators/server/operator-audit-actions.mjs';
 import { EXTENDED_PRESENTATION_ALTERS, EXTENDED_PRESENTATION_CHECKS, EXTENDED_BRANDING_LIMIT, LARGE_BRANDING_LIMIT, LARGE_PRESENTATION_ALTERS, presentationBrandingCheck } from '../../packages/presentation/server/presentation-storage.mjs';
 import { PACKAGE_ROOMS_MAX_TEXT } from '../../packages/presentation/contracts/package-rooms.mjs';
 
@@ -98,6 +98,14 @@ const sources = Object.freeze([
   // only be raised after this version is applied. Needs a ledgered 019.
   { version:'027', file:'027-speech-budget-ceilings.sql', deploymentOptional:true, tables:[], indexes:[],
     fingerprintTables:['gpu_budget_policies','gpu_reservations'] },
+  // Operatörsvägen (P2): spelbordets adress och bolagets portalinställningar. Två nya tabeller,
+  // ett delvis unikt index och journalens action-CHECK utökad med table-address.update och
+  // portal-settings.update. Tolerant kod först: utan 028 läser lagret null och nekar skrivningar
+  // (table_addresses_unavailable), så versionen blockerar aldrig readiness. Kräver en ledgerförd
+  // 022. Appliceras efter Jakobs ja ("ja 028").
+  { version:'028', file:'028-operator-table-addresses.sql', deploymentOptional:true,
+    tables:['operator_table_addresses','operator_portal_settings'], indexes:['operator_table_addresses_current_idx'],
+    fingerprintTables:['operator_table_addresses','operator_portal_settings','operator_audit_events'] },
 ]);
 /** Accept only a verified planner result with every required version installed.
  * Deployment-optional versions may be pending; installed versions retain their proofs. */
@@ -188,9 +196,10 @@ function validateSql(source, sql) {
     if (parts.length !== 1 || parts[0].replace(/\s+/g, ' ') !== budgetAlter(source.version === '011' ? 20000000 : 40000000)) refuse('studio_migration_invalid_source', 422);
     return;
   }
-  const tables = [], indexes = []; let createsSchema = 0, movingAlter = 0;
+  const tables = [], indexes = []; let createsSchema = 0, movingAlter = 0, journalAlter = 0;
   for (const statement of statements(sql)) {
     if (source.version === '014' && statement.replace(/\s+/g,' ') === movingBudgetAlter) { movingAlter++; continue; }
+    if (source.version === '028' && statement.replace(/\s+/g,' ') === OPERATOR_PORTAL_JOURNAL_ALTER) { journalAlter++; continue; }
     const table = /^CREATE TABLE croupier_studio\.([a-z_]+)\s*\(/.exec(statement);
     const index = /^CREATE (?:UNIQUE )?INDEX ([a-z_]+) ON croupier_studio\.([a-z_]+)\s*\(/.exec(statement);
     if (table && source.tables.includes(table[1]) && !tables.includes(table[1])) tables.push(table[1]);
@@ -208,7 +217,8 @@ function validateSql(source, sql) {
       || [...unquoted.matchAll(/\b([a-z_][a-z_0-9]*)\.[a-z_][a-z_0-9]*/gi)].some(match => match[1] !== schema)) refuse('studio_migration_invalid_source', 422);
   }
   if (tables.sort().join(',') !== [...source.tables].sort().join(',') || indexes.sort().join(',') !== [...source.indexes].sort().join(',')
-    || createsSchema !== (source.version === '001' ? 1 : 0) || movingAlter !== (source.version === '014' ? 1 : 0)) refuse('studio_migration_invalid_source', 422);
+    || createsSchema !== (source.version === '001' ? 1 : 0) || movingAlter !== (source.version === '014' ? 1 : 0)
+    || journalAlter !== (source.version === '028' ? 1 : 0)) refuse('studio_migration_invalid_source', 422);
 }
 
 export async function loadStudioMigrations({ directory } = {}) {
@@ -424,14 +434,19 @@ async function inspect(client, migrations, objects) {
     }
     brandingHistorical = {...packagesHistorical,constraints:packagesHistorical.constraints.map(row => replacements.get(row) ?? row)};
   }
-  // Only a ledgered 022 may project the journal's action CHECK back to 006's list.
-  let auditHistorical = objects;
-  if (installed.some(row => row.version === '022')) {
+  // Only a ledgered 028 may project the journal's action CHECK back to 022's list for 022's proof,
+  // and only a ledgered 022 back to 006's list. 028 needs a ledgered 022: 022 after 028 would
+  // narrow the list again, so it fails closed.
+  const journal = installed.some(row => row.version === '022'), portal = installed.some(row => row.version === '028');
+  let auditAt022 = objects, auditHistorical = objects;
+  if (journal || portal) {
     const matches = objects.constraints.filter(row => row.table_name === 'operator_audit_events' && row.name === OPERATOR_AUDIT_ACTION_CONSTRAINT);
-    if (matches.length !== 1 || matches[0].definition !== operatorAuditActionCheck(OPERATOR_AUDIT_ACTIONS)) refuse('studio_migration_structure_mismatch');
-    auditHistorical = {...objects,constraints:objects.constraints.map(row => row === matches[0] ? {...row,definition:operatorAuditActionCheck(OPERATOR_AUDIT_ACTIONS_006)} : row)};
+    if (!journal || matches.length !== 1 || matches[0].definition !== operatorAuditActionCheck(portal ? OPERATOR_AUDIT_ACTIONS : OPERATOR_AUDIT_ACTIONS_022)) refuse('studio_migration_structure_mismatch');
+    const project = actions => ({...objects,constraints:objects.constraints.map(row => row === matches[0] ? {...row,definition:operatorAuditActionCheck(actions)} : row)});
+    auditAt022 = project(OPERATOR_AUDIT_ACTIONS_022);
+    auditHistorical = project(OPERATOR_AUDIT_ACTIONS_006);
   }
-  if (rows.some((row, index) => row.structure_checksum !== fingerprint(row.version === '006' ? auditHistorical : ['005','007'].includes(row.version) ? brandingHistorical : row.version === '013' ? movingHistorical : row.version === '014' ? movingPrevious : row.version === '015' ? movingCapacityPrevious : row.version === '017' ? movingCapacityCurrent : row.version === '019' ? dailyBeforeLift : row.version === '018' ? dailyBeforeWidening : row.version === '011' ? budgetPrevious : row.version === '002' ? historical : row.version === '020' ? packagesHistorical : row.version === '023' ? brandingCurrent : objects, installed[index]))) refuse('studio_migration_structure_mismatch');
+  if (rows.some((row, index) => row.structure_checksum !== fingerprint(row.version === '006' ? auditHistorical : row.version === '022' ? auditAt022 : ['005','007'].includes(row.version) ? brandingHistorical : row.version === '013' ? movingHistorical : row.version === '014' ? movingPrevious : row.version === '015' ? movingCapacityPrevious : row.version === '017' ? movingCapacityCurrent : row.version === '019' ? dailyBeforeLift : row.version === '018' ? dailyBeforeWidening : row.version === '011' ? budgetPrevious : row.version === '002' ? historical : row.version === '020' ? packagesHistorical : row.version === '023' ? brandingCurrent : objects, installed[index]))) refuse('studio_migration_structure_mismatch');
   return { objects, applied: rows.map(row => ({ version: row.version, checksum: row.checksum, structureChecksum: row.structure_checksum })), toApply };
 }
 
