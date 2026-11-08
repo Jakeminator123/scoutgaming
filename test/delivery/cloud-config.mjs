@@ -21,7 +21,7 @@ const base = () => ({NODE_ENV:'production',PORT:'10000',  CROUPIER_GAME_DATABASE
   // The one production shape: signed Vercel ingress from the public origin to this Render transport.
   PUBLIC_URL:'https://game.example.test',CROUPIER_PUBLIC_ORIGIN:'https://game.example.test',
   RENDER_EXTERNAL_URL:'https://fixture-game.onrender.com',CROUPIER_VERCEL_TRANSPORT_ORIGIN:'https://fixture-game.onrender.com',
-  CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-'.repeat(4),BETTALOTTO_PARTNER_BASE_URL:'https://game.example.test',
+  CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-'.repeat(4),
   OPENCLAW_PRODUCT_SPEECH_URL:'https://speech.example.test',OPENCLAW_PRODUCT_SPEECH_TOKEN:'fixture-product-speech',
   CROUPIER_GENERATED_SPEECH:'1',CROUPIER_CLOUD_GENERATED_SPEECH:'1',CROUPIER_GENERATED_SPEECH_STREAMING:'1',
   CROUPIER_DEALER_SPEECH_PROFILES:'1',CROUPIER_SPEECH_STREAM_WORKER_SECRET:'fixture-worker-'.repeat(4),
