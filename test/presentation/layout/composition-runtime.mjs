@@ -16,7 +16,7 @@ import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measur
 import {dealerPlaneSpan,keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {contourInSpan,handsContour} from '../../../packages/presentation/compositor/compositor.js';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,DEALER_TONE_STEP,TONE,TONE_LIMITS,TABLE_REGION,toneView,viewSkip,WARMTH_PARTS,dimContrast,softenContrast,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,edgeUnmix,HAND_SHADOW,SCENE_DEPTH,FILM_GRAIN,laplaceVariance,backgroundSharpness,depthRadius,grainOffset,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,DEALER_TONE_STEP,TONE,TONE_LIMITS,TABLE_REGION,toneView,viewSkip,WARMTH_PARTS,dimContrast,softenContrast,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,edgeUnmix,HAND_SHADOW,SCENE_DEPTH,FILM_GRAIN,laplaceVariance,backgroundSharpness,depthStrength,depthRadius,silhouetteSignature,grainOffset,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -425,7 +425,7 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);'])
     assert.ok(fragment.includes(expected),`fragment shader keeps ${expected}`);
   assert.ok(/#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif/.test(fragment),'preprocessor lines stand alone');
-  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef','edge','behind','under','underRect','underOn','underFelt','shadow','soften','noise','grain']);
+  assert.deepEqual(Object.keys(f.compositor.u),['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef','edge','behind','under','underRect','underOn','underFelt','shadow','soften','underSoften','noise','grain']);
   const vertex=f.shaders.find(([type])=>type==='vertex')[1];
   assert.ok(vertex.includes('varying vec2 pos;')&&vertex.includes('pos=rect.xy+a*rect.zw;'),'the pixel\'s place in scene units, for the picture behind it');
   assert.equal(MAX_CONTOUR_POINTS,16);
@@ -1348,29 +1348,58 @@ test('djupskärpa: a sharp background is softened, one already soft is left, and
   assert.ok(backgroundSharpness(ramp(128,32,.2),ramp(32,8,.8))<backgroundSharpness(ramp(128,32,.8),ramp(32,8,.8)),'the finer the detail at 512, the sharper');
   assert.equal(backgroundSharpness(null,flat),null);assert.equal(backgroundSharpness(flat,flat),null,'no detail at all: nothing to read');
   // Kasinohallen (.11 in the game) is left as it is; Takvåningen (.69) and Skogen (.86) get the whole radius; in between, linearly.
-  assert.equal(depthRadius(.11),0);assert.equal(depthRadius(.69),SCENE_DEPTH.radius);assert.equal(depthRadius(.86),SCENE_DEPTH.radius);
-  assert.ok(Math.abs(depthRadius(.45)-SCENE_DEPTH.radius/2)<1e-9);assert.equal(depthRadius(null),0);assert.equal(depthRadius(NaN),0);
+  assert.equal(depthStrength(.11),0);assert.equal(depthStrength(.69),1);assert.equal(depthStrength(.86),1);
+  assert.ok(Math.abs(depthStrength(.45)-.5)<1e-9);assert.equal(depthStrength(null),0);assert.equal(depthStrength(NaN),0);
+  // The radius is a share of the scene's short side, the same on a computer and a phone, whatever the picture's own size.
+  assert.ok(Math.abs(depthRadius(1,[1920,1080])-SCENE_DEPTH.radius*1080)<1e-9);assert.equal(depthRadius(1,[1080,1920]),depthRadius(1,[1920,1080]));
+  assert.equal(depthRadius(.5,[1920,1080]),depthRadius(1,[1920,1080])/2);assert.equal(depthRadius(NaN,[1920,1080]),0);
+  // Her silhouette's signature moves only when her outline does.
+  const her=image(20,40,(x,y)=>x>=7&&x<13&&y>=4?[220,200,170]:[20,200,40]),moved=image(20,40,(x,y)=>x>=9&&x<15&&y>=4?[220,200,170]:[20,200,40]);
+  assert.equal(silhouetteSignature(her.data,20,40,{threshold:.23}),silhouetteSignature(Uint8ClampedArray.from(her.data),20,40,{threshold:.23}));
+  assert.notEqual(silhouetteSignature(her.data,20,40,{threshold:.23}),silhouetteSignature(moved.data,20,40,{threshold:.23}));
+  assert.equal(silhouetteSignature(image(4,4,()=>[20,200,40]).data,4,4),'');
   // The grain's place in its tile moves 24 times a second and stays inside it.
   const [a,b]=[grainOffset(1000),grainOffset(1000+1000/FILM_GRAIN.fps)];assert.notDeepEqual(a,b);assert.deepEqual(grainOffset(1001),a);
   for(const v of [...a,...b])assert.ok(v>=0&&v<1);
 });
 test('djupskärpa and filmkorn in the shader: the background\'s draw alone is soft, and the grain is the frame\'s last draw',()=>withGlCompositor(f=>{
   const fragment=f.shaders.find(([type])=>type==='fragment')[1];
-  for(const expected of ['vec4 c=soften.x>0.?softened(uv):texture2D(image,uv);','if(pass>3.5){vec4 q=texture2D(noise,gl_FragCoord.xy/128.+grain.yz);'])
+  for(const expected of ['vec4 c=soften.x>0.?softAt(image,uv,soften):texture2D(image,uv);','vec4 b=underSoften.x>0.?softAt(under,t,underSoften):texture2D(under,t);','if(pass>3.5){vec4 q=texture2D(noise,gl_FragCoord.xy/128.+grain.yz);'])
     assert.ok(fragment.includes(expected),`fragment shader has ${expected}`);
   const room={src:'/room.png',naturalWidth:640,naturalHeight:360},actor={src:'/clip.png',naturalWidth:1920,naturalHeight:1080},table={src:'/table.png',naturalWidth:800,naturalHeight:400};
   f.sample(pixels(512*512,[180,120,80]));
   const scene=sceneForComposition(split(),'desktop',{background:true,table:true,cards:true},{enabled:true});
   const assets=new Map([['background',{el:room,width:640,height:360}],['table',{el:table,width:800,height:400}]]);
-  f.compositor.depth=new Map([['/room.png',4]]);
+  f.compositor.depth=new Map([['/room.png',{strength:1,at:Date.now()}]]);
   f.calls.length=0;f.compositor.render(scene,actor,assets,[],{});
   const draws=[];let current={};for(const call of f.calls){if(call[0]==='drawArrays'){draws.push(current);current={};}else current[call[0]]=call[1];}
-  assert.deepEqual(draws[0].soften,[4/640,4/360],'the background, by its radius in its own pixels');
+  // Without the canvas filter (this fixture) the picture is softened as it is drawn: the radius of the scene in its own px.
+  const g=stageGeometry(scene),bgRect=backgroundRect(scene,{el:room,width:640,height:360},g.dims),r=depthRadius(1,g.dims)*640/bgRect[2];
+  assert.ok(Math.abs(draws[0].soften[0]-r/640)<1e-12&&Math.abs(draws[0].soften[1]-r/360)<1e-12,'the background, by the scene\'s radius in its own pixels');
+  const body=draws.find(draw=>draw.keyOn===1&&draw.pass===1);assert.ok(Math.abs(body.underSoften[0]-r/640)<1e-12,'and the colour behind her body is read as softly');
   assert.ok(draws.slice(1,-1).every(draw=>!draw.soften||draw.soften.every(v=>v===0)),'nothing else');
   assert.equal(draws.at(-1).pass,4,'the grain last');assert.equal(draws.at(-1).grain[0],FILM_GRAIN.amount);
   f.calls.length=0;f.compositor.render({...scene,depth:false,grain:false},actor,assets,[],{});
   const off=f.calls.filter(call=>call[0]==='soften').every(call=>call[1].every(v=>v===0))&&!f.calls.some(call=>call[0]==='pass'&&call[1]===4);
   assert.ok(off,'scene.depth and scene.grain false: neither');
+}));
+test('djupskärpa: a still picture is softened once on a canvas, an unread one is tried once a second, and the tone survives a failed read',()=>withGlCompositor(f=>{
+  // A canvas with the filter: the picture drawn whole, then blurred over it, once per picture and radius.
+  const drawn=[],context={filter:'none',clearRect(){},drawImage(...args){drawn.push(this.filter);}},soft={getContext:()=>context};
+  const picture={src:'/still.png',naturalWidth:1920,naturalHeight:1440};f.compositor.soft={key:'',canvas:soft};
+  assert.equal(f.compositor.softPicture(picture,4),soft);assert.deepEqual(drawn,['none','blur(2.00px)']);assert.equal(context.filter,'none');
+  assert.equal(f.compositor.softPicture(picture,4),soft);assert.equal(drawn.length,2,'kept');
+  assert.equal(f.compositor.softPicture(picture,0),null);assert.equal(f.compositor.softPicture(Object.assign(new globalThis.HTMLVideoElement(),{src:'film'}),4),null,'a film: in the shader');
+  // A picture that cannot be read is not read again within a second.
+  const closed={src:'/cors.png',naturalWidth:640,naturalHeight:360};f.compositor.samplePixels=()=>null;
+  assert.equal(f.compositor.depthOf(closed),0);const at=f.compositor.depth.get('/cors.png').at;assert.equal(f.compositor.depthOf(closed),0);
+  assert.equal(f.compositor.depth.get('/cors.png').at,at,'no new reading');
+  // The scene's tone keeps its last good value when a reading fails, also under a new key.
+  f.compositor.tone={key:'old',at:0,value:{light:.3}};
+  assert.deepEqual(f.compositor.sceneTone({src:'/new.png',naturalWidth:640,naturalHeight:360},null,{x:[0,1],y:[0,1]},null),{light:.3});
+  // dispose takes the grain's tile and the white texture with it.
+  const deleted=[];f.compositor.gl.deleteTexture=tex=>deleted.push(tex);const {noise,white}=f.compositor;f.compositor.dispose();
+  assert.ok(deleted.includes(noise)&&deleted.includes(white));
 }));
 test('scenton: her own tone holds from the first reading and moves a tenth of the way per reading after it',()=>withGlCompositor(f=>{
   const actor={src:'frame-1',width:1920,height:1080},key={enabled:true,threshold:.23,softness:.15,despill:0};
@@ -1388,7 +1417,8 @@ test('scenton: her own tone holds from the first reading and moves a tenth of th
   f.sample(pixels(64*48,[90,80,70]));const before=f.samples;
   f.compositor.sceneTone(room,null,view,skip);f.compositor.sceneTone(room,null,view,skip);const once=f.samples;assert.ok(once>before,'read');
   f.compositor.sceneTone(room,null,view,skip);assert.equal(f.samples,once,'held for the same silhouette');
-  f.compositor.setDealerMatte({data:[],width:1,height:1});f.compositor.sceneTone(room,null,view,skip);assert.ok(f.samples>once,'read again for a new one');
+  f.compositor.setDealerMatte({data:[],width:1,height:1},'moved');f.compositor.sceneTone(room,null,view,skip);assert.ok(f.samples>once,'read again for a new one');
+  const again=f.samples;f.compositor.setDealerMatte({data:[],width:1,height:1},'moved');f.compositor.sceneTone(room,null,view,skip);assert.equal(f.samples,again,'the same outline: held');
   // Her key is her light in the gain, as the scene's light is its key.
   toneGain({light:.25,warmth:0},{light:.9,key:.525,warmth:0}).forEach(v=>assert.ok(Math.abs(v-1)<1e-9));
 }));
