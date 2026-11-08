@@ -154,15 +154,18 @@ export const sharedAppearanceStored = stored => Object.fromEntries(['background'
 /**
  * Utseende in the bottom controls of a shared table: a disclosure with Bakgrund and Bord, each shown when there is more
  * than one to choose, and the background's effects and sound when the scene has them. Nothing here edits the published
- * scene; a choice is the player's own (the caller stores it). Returns a function that removes the panel.
+ * scene; a choice is the player's own (the caller stores it). `panelClass` puts the rows in one element of that class
+ * under the summary (the shared table's console opens it as a panel). Returns a function that removes the panel.
  */
 export function mountAppearanceChoices(document, { options, background = null, table = null, experience = null,
-  onBackground, onTable, onEffects, onAudio } = {}) {
+  onBackground, onTable, onEffects, onAudio, panelClass = '' } = {}) {
   const host = document.getElementById?.('hud-bottom');
   const backgrounds = options?.backgrounds ?? [], tables = options?.tables ?? [];
   if (!host || (backgrounds.length < 2 && tables.length < 2 && !experience)) return () => {};
   const panel = document.createElement('details'), summary = document.createElement('summary');
   panel.className = 'appearance-controls'; summary.textContent = 'Utseende'; panel.append(summary);
+  const body = panelClass ? document.createElement('div') : panel;
+  if (panelClass) { body.className = panelClass; panel.append(body); }
   function choiceRow(title, rows, current, key, onChoose) {
     if (rows.length < 2) return;
     const row = document.createElement('div'), label = document.createElement('span');
@@ -178,7 +181,7 @@ export function mountAppearanceChoices(document, { options, background = null, t
       };
       row.append(button);
     }
-    panel.append(row);
+    body.append(row);
   }
   choiceRow('Bakgrund', backgrounds, background, 'background', onBackground);
   choiceRow('Bord', tables, table, 'tableAsset', onTable);
@@ -191,7 +194,7 @@ export function mountAppearanceChoices(document, { options, background = null, t
     };
     toggle('Bakgrundseffekter', true, onEffects);
     if (experience.profile?.experience?.audio?.length) toggle('Bakgrundsljud', false, onAudio);
-    panel.append(row);
+    body.append(row);
   }
   host.append(panel);
   return () => panel.remove();

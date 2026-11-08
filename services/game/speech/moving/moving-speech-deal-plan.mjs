@@ -39,7 +39,9 @@ export function createMovingDealReservations({now=Date.now}={}) {
         ||row.scope!==scopeKey(scope))fail('moving_deal_not_available');
       row.state='reserved';
       return {assertCurrent(){if(entries.get(playerId)!==row||row.state!=='reserved')fail('moving_deal_changed');},
-        finish(){if(entries.get(playerId)===row)row.state='consumed';}};
+        finish(){if(entries.get(playerId)===row)row.state='consumed';},
+        // A prewarm that never spoke gives the window back, so its own fallback (or the next prepare) can claim it.
+        release(){if(entries.get(playerId)===row&&row.state==='reserved')row.state='open';}};
     },
     clear(playerId){entries.delete(playerId);},
   };

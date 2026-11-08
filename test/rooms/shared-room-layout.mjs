@@ -517,6 +517,20 @@ test('the decision panel shows server time and remains present while commands ar
 });
 
 
+test('the badge ring without a plan runs over the decision window instead of standing empty', () => {
+  const { document, nodes } = viewDocument();
+  const view = createSharedRoomView({ document });
+  const deadline = 1_800_000_017_000;
+  const s = seatedAt([4], { phase: 'round', actionDeadline: deadline, plan: null,
+    round: { phase: 'decisions', active: 0, hands: [{ box: 4, cards: [] }] } });
+  view.render({ snapshot: s, can: everything, notice: '', connected: true, serverNow: deadline - 14500 });
+  const badge = nodes.get('actions-top').children[0];
+  const timer = nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-actions').children.find(node => node.id === 'shared-room-timer');
+  assert.equal(timer.textContent, 'Ruta 5 · 15 s kvar');
+  assert.equal(badge.style.getPropertyValue('--tc-ring'), '0.967', '14.5 of the 15 s left');
+  view.close();
+});
+
 test('the countdown redraws against server time without extending the decision deadline', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let now=1000;const renders=[];

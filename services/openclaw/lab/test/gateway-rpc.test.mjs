@@ -12,7 +12,7 @@ const { privateKey } = generateKeyPairSync('ed25519');
 const encoded = privateKey.export({ format:'der', type:'pkcs8' }).toString('base64');
 const identity = adminDeviceIdentity(encoded), scopes = ['operator.read', 'operator.admin'];
 const hello = overrides => ({ type:'hello-ok', protocol:4, server:{ version:'2026.9.5', connId:'synthetic' },
-  features:{ methods:['config.get', 'config.patch'], events:[] }, snapshot:{}, policy:{}, auth:{ role:'operator', scopes }, ...overrides });
+  features:{ methods:['config.get', 'config.patch', 'agents.files.get', 'agents.files.set'], events:[] }, snapshot:{}, policy:{}, auth:{ role:'operator', scopes }, ...overrides });
 async function fixture(t, { challenge = { nonce:'synthetic-challenge', ts:Date.now() }, connectError, helloOverrides, request } = {}) {
   const server = new WebSocketServer({ host:'127.0.0.1', port:0 });
   await once(server, 'listening');
@@ -104,6 +104,34 @@ test('native conflict and scope errors retain only safe actionable codes', async
     const f = await fixture(t, { request:(socket, frame) => socket.send(JSON.stringify({ type:'res', id:frame.id, ok:false, error })) });
     await assert.rejects(withGatewayAdminRpc(f.settings, rpc => rpc.call('config.patch')), { code });
     assert.equal(f.connections(), 1);
+  }
+});
+
+test('a Gateway without the role file methods is refused at the handshake, before any call', async t => {
+  const f = await fixture(t, { helloOverrides:{ features:{ methods:['config.get', 'config.patch'], events:[] } } });
+  await assert.rejects(withGatewayAdminRpc(f.settings, rpc => rpc.call('config.get')), { code:'openclaw_admin_unavailable' });
+  assert.deepEqual(f.frames.map(frame => frame.method), ['connect']);
+});
+
+test('role file writes: native hash conflict is a conflict, a refusal before writing is rejected, a lost answer is uncertain', async t => {
+  for (const [error, code] of [[{ code:'INVALID_REQUEST', message:'agent file "SOUL.md" changed since it was read', details:{ type:'agent_file_conflict', name:'SOUL.md', currentHash:'a'.repeat(64) } }, 'openclaw_admin_conflict'],
+    [{ code:'INVALID_REQUEST', message:'unsupported file "x"' }, 'openclaw_admin_rejected'], [{ code:'UNAVAILABLE', message:key }, 'openclaw_admin_save_uncertain']]) {
+    const f = await fixture(t, { request:(socket, frame) => socket.send(JSON.stringify({ type:'res', id:frame.id, ok:false, error })) });
+    await assert.rejects(withGatewayAdminRpc(f.settings, rpc => rpc.call('agents.files.set', { agentId:'croupier-operator', name:'SOUL.md', content:'x' })),
+      error => error.code === code && !error.message.includes(key));
+    assert.deepEqual(f.frames.map(frame => frame.method), ['connect', 'agents.files.set']);
+  }
+  const lost = await fixture(t, { request:socket => socket.close() });
+  await assert.rejects(withGatewayAdminRpc(lost.settings, rpc => rpc.call('agents.files.set', { agentId:'croupier-operator', name:'SOUL.md', content:'x' })), { code:'openclaw_admin_save_uncertain' });
+  const read = await fixture(t, { request:socket => socket.close() });
+  await assert.rejects(withGatewayAdminRpc(read.settings, rpc => rpc.call('agents.files.get', { agentId:'croupier-operator', name:'SOUL.md' })), { code:'openclaw_admin_unavailable' });
+});
+
+test('a schema refusal from config.patch is rejected (nothing written); other refusals stay uncertain', async t => {
+  for (const [error, code] of [[{ code:'INVALID_REQUEST', message:'invalid config', details:{ issues:[{ path:'agents.entries.x.skills', message:'Expected array' }] } }, 'openclaw_admin_rejected'],
+    [{ code:'INVALID_REQUEST', message:'config.patch would remove entries from array path(s)' }, 'openclaw_admin_save_uncertain']]) {
+    const f = await fixture(t, { request:(socket, frame) => socket.send(JSON.stringify({ type:'res', id:frame.id, ok:false, error })) });
+    await assert.rejects(withGatewayAdminRpc(f.settings, rpc => rpc.call('config.patch', { baseHash:'fixture', raw:'{}' })), { code });
   }
 });
 

@@ -34,7 +34,7 @@ import {validateProject} from '../../../packages/presentation/contracts/studio-m
 import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
 import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from './operator-audit-context.mjs';
-import {isStudioRole} from './studio-access-policy.mjs';
+import {isStudioRole} from '../../../packages/studio-access/studio-access-policy.mjs';
 import {DELETION_KEEPS} from './deletion-contract.mjs';
 
 const {validateStudioGameAdministration}=createSavedGamePolicy({documentContract:savedGameDocumentContract});

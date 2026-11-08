@@ -128,9 +128,9 @@ try {
   if (session.authenticated) location.replace(gameDestination);
   else {
     help.textContent = session.sharedCredentials === true
-      ? 'Administratörer använder samma konto och lösenord i spelet och Studio.'
-      : localLogin ? 'Här loggar du in med ditt befintliga spelarkonto. Administratörer loggar in via Studio tills spelserverns gemensamma inloggning är aktiverad.'
-        : 'Logga in med ditt befintliga Croupier-konto. Spelserverns gemensamma inloggning är ännu inte aktiverad.';
+      ? 'Administratörer använder samma konto och lösenord i spelet och Admin.'
+      : localLogin ? 'Här loggar du in med ditt befintliga spelarkonto. Administratörer loggar in via Admin tills spelserverns gemensamma inloggning är aktiverad.'
+        : 'Logga in med ditt befintliga Scoutgaming-konto. Spelserverns gemensamma inloggning är ännu inte aktiverad.';
     administratorEntry.hidden = !localLogin;
     username.maxLength = localLogin ? 32 : 254;
     // Only an engine with player accounts accepts registration; elsewhere no form is offered (R3).

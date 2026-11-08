@@ -118,8 +118,25 @@ test('Admin uses the player film calibration and published card depth for each d
     return nodes(scene.type(scene.props),n=>n.type==='rect')[0].props;};
   const generic=rect();h.props.scene.dealerId='dragan';const dragan=rect();
   assert.ok(Math.abs(dragan.width/generic.width-78/63)<1e-8,'Dragan has a 78px prop, not the 63px default');
+  // The film's landing draws its prop card raised (its own proportions) unless Kortvisning says otherwise.
   h.props.value.desktop.cardView='raised';const raised=rect();
-  assert.equal(raised.width,dragan.width);assert.ok(Math.abs(dragan.height/raised.height-.62)<1e-8);
+  assert.deepEqual(raised,dragan);
+  h.props.value.desktop.cardView='table';const flat=rect();
+  assert.equal(flat.width,dragan.width);assert.ok(Math.abs(flat.height/dragan.height-.62)<1e-8);
+});
+
+// Mergarens granskning av #1185 (fynd 8): Kortvisning shows what the scene draws, with the game's own default.
+test('Kortvisning shows the card view the scene draws, with the default the game uses',()=>{
+  const h=fixture();h.props.scene.dealerId='dragan';
+  const shown=()=>{const tree=h.render(),scene=nodes(tree,n=>typeof n.type==='function'&&n.type.name==='SceneOverlay')[0];
+    const card=nodes(scene.type(scene.props),n=>n.type==='rect')[0].props;
+    return [h.field(tree,'Kortvisning').props.value,Math.abs(card.height/card.width-85/63*.62)<1e-8?'table':'raised'];};
+  assert.deepEqual(shown(),['table','table'],'without autoscale the cards lie on the table');
+  h.props.value.desktop.autoScale=contract.defaultBlackjackAutoScale();
+  assert.deepEqual(shown(),['raised','raised'],'a filmed landing draws them raised');
+  for(const view of ['table','raised']){h.props.value.desktop.cardView=view;assert.deepEqual(shown(),[view,view]);}
+  // A key without a value (an edit in progress) is no choice: the game falls back to 'table', and so does the menu.
+  h.props.value.desktop.cardView=undefined;assert.deepEqual(shown(),['table','table']);
 });
 
 test('Admin projects the same reference framing as the player and exposes unresolved geometry warnings',()=>{

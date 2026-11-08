@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MEDIA_STANDARD_V3} from '../../../../../../packages/presentation/contracts/media-standard-v3.mjs';
-import {V3_STATUS,dealerEnvironmentHref,laneVersionMatch,v3Environments,v3Materials,versionChecks,versionCover,versionName} from './v3-environments.mjs';
+import {V3_STATUS,dealerEnvironmentHref,laneVersionMatch,v3Environments,versionChecks,versionCover,versionName} from './v3-environments.mjs';
 
 // Miljöer and Material read each dealer's Dealer Studio state (GET /api/forge/<dealer>/studio); these are the rows they show.
 const sha=letter=>letter.repeat(64);
@@ -33,17 +33,6 @@ test('environments list each dealer\'s versions newest first and open the dealer
   assert.equal(rows[0].href,'/admin/dealers/nora?flik=miljo&version=b');
   assert.equal(dealerEnvironmentHref('a b'),'/admin/dealers/a%20b?flik=miljo');
   assert.deepEqual(v3Environments([]),[]);
-});
-
-test('measured material is the V3 intake only, per role, with the versions that use it',()=>{
-  const chair=file('chair-1','chair','c'),table=file('table-1','table','b',{manifest:{}});
-  const older={schemaVersion:1,id:'legacy',role:'table',label:'legacy',sha256:sha('d'),size:1,contentType:'image/png',pathname:'y',width:1,height:1};
-  const states=[{dealer:{id:'nora',label:'Nora'},revision:2,versions:[version('v1',1,{table,chair}),version('v2',2,{chair})],materials:[older,table,chair]}];
-  const tables=v3Materials(states,'table');
-  assert.deepEqual(tables.map(row=>[row.id,row.dealerLabel,row.manifest,row.uses.map(use=>use.id)]),[['table-1','Nora',true,['v1']]],'the older layer asset the dealer state also lists is not measured');
-  assert.equal(tables[0].url,'/api/forge/nora/studio/materials/table-1');
-  assert.deepEqual(v3Materials(states,'chair')[0].uses.map(use=>use.id),['v1','v2']);
-  assert.deepEqual(v3Materials(states,'background'),[]);
 });
 
 test('an older environment opened from a version names where it departs from the measured files',()=>{

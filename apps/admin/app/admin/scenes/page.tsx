@@ -1,6 +1,7 @@
 import { CardGrid, ListCard, SceneCover, type CardVersion, type SceneCoverData } from '@/components/admin/admin-cards';
 import { NewSceneButton } from '@/components/admin/new-scene-button';
 import { SceneArchiveRemove } from '@/components/admin/scene-archive-remove';
+import { SceneArchiveClear } from '@/components/admin/scene-archive-clear';
 import { ResetScenesButton } from '@/components/admin/scene-reset-all';
 import { resettableScenes, sceneDealers, sceneRows } from '@/components/admin/scene-list.mjs';
 import { Badge, Empty, Note, Page, TechnicalDetails, type Tone } from '@/components/portal/ui';
@@ -26,6 +27,7 @@ export default async function AdminScenesPage() {
     {failed.length ? <Note tone="warn" role="status">{failed.map(dealer => dealer.label).join(', ')} kunde inte läsas. Arkivet kan sakna scener, och en scen kan stå som Avviker fast den följer standarden.</Note> : null}
     {used.length ? <SceneCards rows={used} label="Scener vid spelbord" /> : <Empty title="Inget spelbord använder en scen än" text="Tryck Ny scen och välj dealer, bolag och bakgrund." />}
     {unused.length ? <TechnicalDetails title={`Utan spelbord (${unused.length})`}><SceneCards rows={unused} label="Scener utan spelbord" /></TechnicalDetails> : null}
-    {archive.length ? <TechnicalDetails title={`Arkiv (${archive.length})`}><SceneCards rows={archive} label="Arkiv" /></TechnicalDetails> : null}
+    {archive.length ? <TechnicalDetails title={`Arkiv (${archive.length})`}><p className="small muted">Arkivet är dealernas sparade scener. Inget spelbord visar dem. Ta bort en i taget eller allt på en gång.</p>
+      <div className="actions"><SceneArchiveClear /></div><SceneCards rows={archive} label="Arkiv" /></TechnicalDetails> : null}
   </Page>;
 }

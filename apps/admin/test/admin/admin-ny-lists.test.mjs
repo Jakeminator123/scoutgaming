@@ -4,8 +4,7 @@ import { dealerStudioStates, displayName, studioPath, tablesText } from '../../c
 import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerLandingsNote, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { studioCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
-import { materialFilter, materialFilterHref, materialName, materialRows, materialStandard, materialUploadRole, motionText } from '../../components/admin/material-list.mjs';
-import { checkSceneRemoval, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
+import { archiveClearView, checkArchiveClear, checkSceneRemoval, clearArchive, dealerMaterialConsequences, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
 import { laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard, tableContourFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
@@ -14,7 +13,6 @@ import { J3_PLACEMENT, NORDIC_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_PLACEMENT, T
 const lane = (id, label, extra = {}) => ({ id, label, composition: null, layers: { background: { mode: 'image', default: null, allowed: [] }, table: { default: null, allowed: [] }, dealer: { default: null, allowed: ['orbit'] } }, ...extra });
 const image = (id, role, label = id) => ({ id, role, label, contentType: 'image/png', width: 1920, height: 1080 });
 const version = (id, sequence, title, parts = {}) => ({ id, sequence, title, createdAt: 1, manifests: {}, ...parts });
-const material = (id, role, label) => ({ kind: 'studio-material', id, role, label, contentType: 'image/webp', width: 800, height: 600, sha256: 'a'.repeat(64) });
 
 test('Dealers visar bara de som inte är arkiverade, sorterade, med sina öppna spelbord och länken till gamla Admin', () => {
   const rows = dealerRows({
@@ -105,47 +103,6 @@ test('en äldre scens bild: sparad bild före delarna, och en ärlig text när b
   assert.equal(laneCover(baked, []).caption, 'Bakgrund i dealerfilmen');
 });
 
-test('Material filtreras, och Bord motsvaras av gamla Admins bordsgrafik', () => {
-  assert.equal(materialFilter('stol').role, 'chair');
-  assert.equal(materialFilter(['bord', 'stol']).role, 'table');
-  assert.equal(materialFilter('annat').id, 'bakgrund');
-  assert.equal(materialFilter().id, 'bakgrund');
-  assert.equal(materialFilterHref(materialFilter('bord')), '/admin/material?filter=bord');
-  assert.deepEqual(['bakgrund', 'bord', 'stol', 'detaljer'].map(id => materialUploadRole(materialFilter(id))), ['background', 'table', null, 'detail'], 'stolar laddas inte upp');
-});
-
-test('Material visar uppmätt före äldre och kortstorlek när en scen använder filen', () => {
-  const used = material('m1', 'background', 'Salong V3'), unused = material('m2', 'background', 'Terrass');
-  const states = [{ dealer: { id: 'kevin', label: 'Kevin' }, materials: [used, unused, material('m3', 'chair', 'Stol')], versions: [version('v1', 1, 'A', { background: used })] }];
-  const assets = [image('a1', 'background', 'Hall'), { ...image('a2', 'background', 'Film'), contentType: 'video/mp4' }, image('a3', 'table', 'Filt'),
-    { ...image('a4', 'background', 'La panorama'), width: 1774, height: 887 }, { ...image('a5', 'background', 'Vegas panorama'), width: 3840, height: 1080 }, { ...image('a6', 'table', 'Litet bord'), width: 800, height: 600 }];
-  const { rows, loose } = materialRows({ filter: materialFilter('bakgrund'), states, assets });
-  assert.deepEqual(rows.map(row => [row.name, row.measured, row.version]), [['Salong', true, 'v3'], ['Terrass', true, 'v3'], ['Hall', false, 'v2'], ['La panorama', false, 'v2'], ['Vegas panorama', false, 'v2']]);
-  assert.deepEqual(loose.map(row => row.name), ['Film'], 'en film som ingen scen använder är inget kort i förvalet');
-  assert.equal(rows[0].image, '/admin-app/api/forge/kevin/studio/v1/background/preview');
-  assert.equal(rows[1].image, '/admin-app/api/forge/kevin/studio/materials/m2', 'utan scen finns bara originalet');
-  assert.equal(loose[0].image, null, 'en video har ingen miniatyr');
-  assert.equal(rows[2].image, '/admin-app/api/layer-assets/a1/preview');
-  // En för liten bakgrundsbild göms inte: kortets märke säger att den är för liten. Ett panorama i minst 1920 × 1080 följer standarden; filmen är ingen bild.
-  assert.deepEqual(rows.slice(2).map(row => row.standard.label), ['Följer standarden', 'Avviker: för liten (minst 1920 × 1080)', 'Följer standarden']);
-  assert.equal(loose[0].standard.label, 'Avviker: video');
-  assert.deepEqual(materialRows({ filter: materialFilter('bord'), states, assets }).rows.map(row => [row.name, row.standard.label]), [['Filt', 'Avviker: storleken'], ['Litet bord', 'Avviker: storleken']], 'ett bord mäts mot standardbordets 2048 × 928, inte mot spelbilden');
-  assert.deepEqual(materialRows({ filter: materialFilter('stol'), states, assets }).rows.map(row => row.name), ['Stol']);
-});
-
-test('rörelseklipp räknas på sin bakgrund, och en film som är en scens bakgrund är ett eget kort', () => {
-  const video = (id, label) => ({ ...image(id, 'background', label), contentType: 'video/mp4' });
-  const assets = [image('hall', 'background', 'Hall'), image('bar', 'background', 'Bar'), video('gardin', 'Gardin'), video('flakt', 'Fläkt'), video('helfilm', 'Helfilm'), video('rest', 'Rest')];
-  const scene = (id, background, clips) => lane(id, id, { layers: { ...lane().layers, background: { mode: 'image', default: background, allowed: [background] } },
-    ...(clips ? { backgroundExperience: { backgroundId: background, media: clips.map(assetId => ({ assetId })) } } : {}) });
-  const lanes = [scene('a', 'hall', ['gardin', 'flakt']), scene('b', 'hall', ['gardin']), scene('c', 'helfilm')];
-  const { rows, loose } = materialRows({ filter: materialFilter('bakgrund'), states: [], assets, lanes });
-  assert.deepEqual(rows.map(row => [row.name, row.motion]), [['Bar', 0], ['Hall', 2], ['Helfilm', 0]], 'samma klipp i två scener räknas en gång');
-  assert.deepEqual(loose.map(row => row.name), ['Rest']);
-  assert.deepEqual([motionText(2), motionText(0)], ['2 rörelseklipp', null]);
-  assert.deepEqual(['Palma · bod (V3, förlustfri WebP)', 'Rum (d035a3be)', 'Hall', '(V3)'].map(materialName), ['Palma · bod', 'Rum', 'Hall', 'Namnlöst material']);
-});
-
 test('dealernas uppmätta underlag: en trasig profil hör till failed, en dealer utan profil är tom', () => {
   const dealers = [{ id: 'a', label: 'A', extra: 1 }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }];
   const profiles = [{ dealerId: 'a', profile: { studioVersions: [{ id: 'v' }], studioMaterials: [{ id: 'm' }] } }, { dealerId: 'b', profile: { bad: true } }];
@@ -224,16 +181,16 @@ test('Ny scen erbjuder dealers som inte är arkiverade, i namnordning', () => {
   assert.deepEqual(sceneDealers([{ id: 'vera', name: 'Vera' }, { id: 'gammal', name: 'Gammal', archived: true }, { id: 'astrid', name: 'Astrid', image: 'x' }]), [{ id: 'astrid', name: 'Astrid' }, { id: 'vera', name: 'Vera' }]);
 });
 
-test('Material säger om filen följer standarden: bakgrund i minst 1920 × 1080 (16:9, 4:3-ramen eller ett panorama), bord i 2048 × 928', () => {
-  const background = (width, height, contentType = 'image/webp') => ({ role: 'background', width, height, contentType });
-  assert.deepEqual(materialStandard(background(1920, 1080)), { label: 'Följer standarden', tone: 'ok' });
-  assert.deepEqual(materialStandard(background(3840, 1080)), { label: 'Följer standarden', tone: 'ok' }, 'ett panorama följer standarden, som i Scener och spelarens val');
-  assert.deepEqual(materialStandard(background(1920, 1440)), { label: 'Följer standarden', tone: 'ok' }, '4:3-ramen');
-  // Samma etikett som scenens och Sätt vid bords bakgrundsval ger en för liten bild (admin-list-view.mjs SMALL_BACKGROUND).
-  assert.deepEqual(materialStandard(background(1280, 720)), { label: 'Avviker: för liten (minst 1920 × 1080)', tone: 'warn' });
-  assert.deepEqual(materialStandard(background(1774, 887)), { label: 'Avviker: för liten (minst 1920 × 1080)', tone: 'warn' }, 'Jakobs panoraman i 1774 × 887');
-  assert.deepEqual(materialStandard(background(1920, 1080, 'video/mp4')), { label: 'Avviker: video', tone: 'warn' });
-  assert.deepEqual(materialStandard({ role: 'table', width: 2046, height: 768, contentType: 'image/png' }), { label: 'Avviker: storleken', tone: 'warn' }, 'ett bord måste ha exakt standardbordets mått');
-  assert.deepEqual(materialStandard({ role: 'table', width: 2048, height: 928, contentType: 'image/png' }), { label: 'Följer standarden', tone: 'ok' });
-  assert.equal(materialStandard({ role: 'chair', width: 10, height: 10, contentType: 'image/png' }), null, 'stolen mäts inte av standarden');
+test('Töm arkivet: dialogen säger hur många som tas bort och varför resten blir kvar, och raderingen skickar kontrollens token', async () => {
+  const plan = { removed: [{ dealerId: 'vera', dealerName: 'Vera', id: 'a', title: 'Ett' }, { dealerId: 'orbit', dealerName: 'Orbit', id: 'b', title: 'Två' }],
+    kept: [{ dealerName: 'Vera', title: 'Tre', requires: [{ code: 'version_holds_placement', text: 'Den sparade scenen är ensam om bordets uppmätta plats.' }] }], token: 'f'.repeat(64) };
+  const view = archiveClearView(plan);
+  assert.deepEqual([view.summary, view.ready, view.kept], ['2 sparade scener tas bort när du bekräftar. Det går inte att ångra.', true, ['Tre (Vera): Den sparade scenen är ensam om bordets uppmätta plats.']]);
+  assert.equal(archiveClearView({ removed: [], kept: [] }).ready, false);
+  const calls = [], fetchImpl = async (url, init) => { calls.push([url, JSON.parse(init.body)]); return Response.json(plan); };
+  await checkArchiveClear(fetchImpl); await clearArchive(plan.token, fetchImpl);
+  assert.deepEqual(calls, [['/api/forge/studio/archive/delete-check', {}], ['/api/forge/studio/archive/delete', { token: plan.token }]]);
+  assert.deepEqual(dealerMaterialConsequences({ archive: [{ name: 'Lounge vila', action: 'remove' }, { name: 'Bord', action: 'strip' }] }),
+    ['Sparade scener i Arkivet som tas bort med materialet: Lounge vila.', 'Blir kvar utan materialet, eftersom de bär bordets uppmätta plats: Bord.']);
+  assert.deepEqual(dealerMaterialConsequences({ archive: [] }), ['Ingen scen och inget spelbord använder materialet.']);
 });

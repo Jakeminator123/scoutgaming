@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import * as policy from '../lib/studio-access-policy.mjs';
+import * as policy from '../../../packages/studio-access/studio-access-policy.mjs';
 import * as contract from '../lib/studio-admin-contract.mjs';
 import * as navigation from '../lib/admin-system-sections.mjs';
 import { createStudioAdminApi } from '../lib/studio-admin-api.mjs';
@@ -87,7 +87,7 @@ function harness() {
       finally { deferUpdates = wasDeferred; }
     }} : name === './shared-table-proof' ? {SharedTableProof:()=>null} : name === 'react' ? fakeReact
       : name.endsWith('.module.css') ? { __esModule: true, default: {} }
-        : name === '../lib/studio-access-policy.mjs' ? policy
+        : name === '../../../packages/studio-access/studio-access-policy.mjs' ? policy
           : name === '../lib/studio-admin-contract.mjs' ? contract
             : name === '../lib/admin-system-sections.mjs' ? navigation : require(name),
   });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameInterface} from '../../../services/game/public/game-interface.mjs';
-import {projectGamePlane,projectTableGamePlane,layoutGameOverlay,BLACKJACK_COMPACT_QUERY,MIN_TOUCH_PX} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import {projectGamePlane,projectTableGamePlane,layoutGameOverlay,tableCardView,BLACKJACK_COMPACT_QUERY,MIN_TOUCH_PX} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 const ALL=[0,1,2,3,4,5,6];
 import {stageGeometry,tableRect} from '../../../packages/presentation/compositor/geometry.js';
 import {sceneForComposition,defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale} from '../../../packages/presentation/contracts/composition-settings.mjs';
@@ -248,4 +248,20 @@ test('Admin UI and card spread are format-specific, validated and reach card pos
  for(const mutate of [s=>s.mobile.gameUi.chat.width=0,s=>s.mobile.gameUi.actions.x=2,s=>s.blackjackTables[0].mobile.fanSpread=Infinity]){
   const invalid=structuredClone(settings);mutate(invalid);assert.throws(()=>validateCompositionSettings(invalid));
  }
+});
+
+// Mergarens granskning av #1185 (fynd 8): one Kortvisning default for the game and Admin's editor.
+test('tableCardView: an explicit view decides; a filmed landing needs the dealer plane; otherwise the caller or table',()=>{
+  const landing={autoScale:{landing:true}};
+  assert.equal(tableCardView(landing,{dealerPlane:true}),'raised');
+  assert.equal(tableCardView(landing),'table','no dealer plane, no filmed landing');
+  assert.equal(tableCardView({...landing,cardView:'table'},{dealerPlane:true}),'table');
+  assert.equal(tableCardView({...landing,cardView:undefined},{dealerPlane:true}),'table','the key decides, as the game reads it');
+  assert.equal(tableCardView({cardView:'raised'}),'raised');
+  assert.equal(tableCardView(undefined,{cardView:'raised'}),'raised');assert.equal(tableCardView(undefined),'table');
+  const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');board.desktop.autoScale=defaultBlackjackAutoScale();
+  const plane={tableGeometry:board,tableLayout:'desktop',rect:{x:560,y:420,width:800,height:450}};
+  const bounds={left:0,right:1920,top:0,bottom:1080};
+  assert.equal(layoutGameOverlay(plane,ALL,bounds).cardView,tableCardView(board.desktop));
+  assert.equal(layoutGameOverlay({...plane,dealerPlane:{x:420,y:-200,scale:.7}},ALL,bounds).cardView,tableCardView(board.desktop,{dealerPlane:true}));
 });

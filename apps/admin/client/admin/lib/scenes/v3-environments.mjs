@@ -74,16 +74,6 @@ export function versionCover(dealerId, version) {
   };
 }
 
-/** The measured material (V3 intake) of one role across the dealers, with the versions that use each file. */
-export function v3Materials(states, role) {
-  return states.flatMap(state => (state.materials ?? []).filter(material => material.kind === 'studio-material' && material.role === role).map(material => ({
-    id:material.id, role:material.role, label:material.label, contentType:material.contentType, width:material.width, height:material.height,
-    sha256:material.sha256, manifest:Boolean(material.manifest), dealerId:state.dealer.id, dealerLabel:state.dealer.label,
-    url:'/api/forge/' + encodeURIComponent(state.dealer.id) + '/studio/materials/' + encodeURIComponent(material.id),
-    uses:(state.versions ?? []).filter(version => version[role]?.id === material.id).map(version => ({id:version.id, title:version.title, sequence:version.sequence})),
-  })));
-}
-
 /**
  * How an older environment (V2 lane) relates to one measured version: background and table graphics are the same
  * file when the bytes match (sha256), a chair has no place in a V2 environment, and placement in a V2 environment
