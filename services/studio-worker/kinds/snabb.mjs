@@ -105,6 +105,18 @@ export function paidInJournals(journals, { jobPrice, stepPrice }) {
   return { credits: Math.round(credits * 1000) / 1000, jobs };
 }
 
+/**
+ * Kedjans kostnad per klippnivå ur bibliotekets plan (planera.mjs nivaer: dealersteget per nivå): porträttet och de andra
+ * betalda stegen som i planen, dealersteget som nivåns. Sidan visar dem i valet Omfattning; en plan utan nivaer ger null.
+ */
+export function snabbNivaer(library, steg) {
+  if (!library?.nivaer) return null;
+  return Object.fromEntries(Object.entries(library.nivaer).map(([niva, row]) => {
+    const pris = key => steg.reduce((sum, item) => sum + (item.steg === 'dealer' ? Number(row.dealer?.[key === 'hogst' ? 'ovre' : 'forvantat'] ?? 0) : item[key]), 0);
+    return [niva, { rubrik: row.rubrik, fack: row.fack, hogst: pris('hogst'), forvantat: pris('forvantat') }];
+  }));
+}
+
 export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = snabbStepState, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000,
   passning = matPassning, lobbymedia = deriveLobbyMediaFiles, ...options } = {}) {
   const runner = createStepRunner(options);
@@ -209,16 +221,19 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const beskrivning = p.beskrivning ?? null;
     const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
     // filmbank: kedjans filmbank sparas i bibliotekets indata, så att dealersteget (och Försök igen) alltid använder den.
-    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    // omfattning: kedjans klippnivå (grund eller utokad; utan fältet utokad, som före nivåerna).
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}),
+      ...(p.omfattning ? { omfattning: p.omfattning } : {}) };
     const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
     const library = await readPlan(p.namn);
     // Det importen kräver och som går att pröva redan nu (samma kravlista som importen): saknas det blir kedjan inte
     // startbar, och inget betalt körs för en dealer som importen sedan skulle neka.
     for (const text of snabbImportPreflight({ dealer: { id: p.namn, label: p.etikett }, libraryPlan: library })) saknas.push(`Importen: ${text}`);
     const steg = chainCost(library);
+    const kostnad = { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) };
     const value = {
       schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto), filmbank: library.indata?.filmbank ?? 'paow',
-      kostnad: { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) },
+      kostnad, omfattning: library.omfattning ?? 'utokad', nivaer: snabbNivaer(library, steg),
       steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
       tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
       varningar: (library.varningar ?? []).filter(text => !/--rum|--stol|Bordsstilen/.test(text)),
