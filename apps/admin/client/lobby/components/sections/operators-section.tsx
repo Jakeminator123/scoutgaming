@@ -7,10 +7,11 @@ import { operatorTint, staffLobby } from '@/lib/catalog.mjs';
 import { pad } from '@/lib/lobby-data';
 import { cn } from '@/lib/utils';
 
-/** Bolagets bild bakom kortets text. En bild som inte går att läsa lämnar bokstaven kvar. */
+/** Bolagets bild bakom kortets text: den lilla kopian, annars den fullstora bilden. En bild som inte går att läsa
+ * lämnar nästa kvar, och till sist bokstaven. */
 function useOperatorPictures() {
   const [failed, setFailed] = useState<string[]>([]);
-  return { shown: (image?: string) => image && !failed.includes(image) ? image : undefined, fail: (image: string) => setFailed(current => current.includes(image) ? current : [...current, image]) };
+  return { shown: (...images: (string | undefined)[]) => images.find(image => image && !failed.includes(image)), fail: (image: string) => setFailed(current => current.includes(image) ? current : [...current, image]) };
 }
 
 export function OperatorsSection() {
@@ -35,7 +36,8 @@ export function OperatorsSection() {
           <button type="button" aria-pressed={operator?.id === op.id} onClick={() => selectOperator(op.id)}
             className={cn('group relative flex aspect-[3/4] w-full origin-left flex-col justify-between overflow-hidden rounded-lg border bg-card p-4 text-left transition-[transform,border-color,opacity] duration-500 hover:border-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime',
               operator?.id === op.id ? 'border-lime' : 'border-border hover:[transform:rotateY(-6deg)_translateY(-4px)]', operator && operator.id !== op.id && 'opacity-60 hover:opacity-100')}>
-            {pictures.shown(op.image) ? <><img src={op.image} alt="" loading="lazy" decoding="async" onError={() => pictures.fail(op.image!)}
+            {pictures.shown(op.image, op.fullImage) ? <><img src={pictures.shown(op.image, op.fullImage)} alt="" loading="lazy" decoding="async"
+              onError={event => pictures.fail(event.currentTarget.getAttribute('src') ?? '')} style={{ background: operatorTint(op.id) }}
               className="absolute inset-0 h-full w-full object-cover opacity-70 transition-opacity duration-500 group-hover:opacity-100 motion-reduce:transition-none" />
               <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-ink/95 via-ink/40 to-ink/30" /></>
               : <span aria-hidden className="absolute inset-0 transition-opacity duration-500 group-hover:opacity-80 motion-reduce:transition-none" style={{ background: operatorTint(op.id) }} />}
@@ -43,7 +45,7 @@ export function OperatorsSection() {
             <div className="relative flex items-center justify-between gap-2"><span className="font-mono text-[10px] text-muted-foreground">{pad(i + 1)}</span>
               {operator?.id === op.id ? <Check className="h-4 w-4 text-lime" aria-label="Valt" /> : <span className="font-mono text-[9px] uppercase text-muted-foreground">{op.roomIds.length ? 'Publicerat' : 'Inga spelbord'}</span>}
             </div>
-            {pictures.shown(op.image) ? <span aria-hidden /> : <span className="display relative text-6xl leading-none text-lime md:text-7xl" aria-hidden>{op.monogram}</span>}
+            {pictures.shown(op.image, op.fullImage) ? <span aria-hidden /> : <span className="display relative text-6xl leading-none text-lime md:text-7xl" aria-hidden>{op.monogram}</span>}
             <div className="relative"><p className="display break-words text-lg text-off md:text-xl">{op.name}</p>
               {staffLobby && <p className="mt-1 font-serif text-base italic text-muted-foreground">{op.id}</p>}
               <p className="mt-3 border-t border-border pt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{op.roomIds.length} spelbord · {op.dealerIds.length} dealers</p>

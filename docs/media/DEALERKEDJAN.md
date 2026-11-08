@@ -9,7 +9,7 @@ Mer detaljer: [jobbmotorns guide](../../services/studio-worker/README.md) (avsni
 ## Kort version
 
 1. Du laddar upp ett foto (och/eller skriver en beskrivning) på **Ny dealer** (`/studio/snabb`).
-2. Planen räknar ut kostnaden och kontrollerar att allt finns. Gratis.
+2. Du väljer *omfattning*: **Grund** (det spelet behöver) eller **Utökad** (förval: Grund plus fler vilor, väntbitar och tal-kroppen). Planen räknar ut kostnaden för båda och kontrollerar att allt finns. Gratis.
 3. Utan foto målar **gen4_image** ett porträtt. Med foto används fotot.
 4. **gpt_image_2_5_flare** målar *referensbilden*: din person i filmbankens pose, vid bordet, på grön bakgrund.
 5. Referensbilden mäts mot filmbanken. Ligger den fel flyttas och skalas den gratis; går det inte målas en ny (högst sex).
@@ -20,7 +20,7 @@ Mer detaljer: [jobbmotorns guide](../../services/studio-worker/README.md) (avsni
 10. Talet görs separat: **ElevenLabs** ger rösten, **MuseTalk** lägger munnen på tal-kroppen på Jakobs GPU. Varje tagning godkänns automatiskt och blir standard i sitt talfack.
 11. **Sätt vid bord** i Admin gör scenen med standardbordet och spelbordet. Publicering är alltid ett eget steg.
 
-En dealer tar 40–75 minuter (`SNABB_TID` i `services/studio-worker/kinds/snabb.mjs:46`) och kostar högst cirka 3 100 credits, alltså cirka 31 USD (se [Vad kostar en dealer](#vad-kostar-en-dealer)).
+En dealer tar 40–75 minuter (`SNABB_TID` i `services/studio-worker/kinds/snabb.mjs:46`) och kostar högst cirka 3 500 credits med Utökad och cirka 2 000 med Grund, alltså cirka 35 respektive 20 USD (se [Vad kostar en dealer](#vad-kostar-en-dealer)). En Grund-dealer fylls på till Utökad i efterhand för högst 900.
 
 ## Ord som används här
 
@@ -35,6 +35,7 @@ En dealer tar 40–75 minuter (`SNABB_TID` i `services/studio-worker/kinds/snabb
 | Nyckelbild | Ankarbilden (eller referensbilden) placerad vid en posgräns i ett aleph2-anrop: en bild som modellen ska träffa vid en viss tidpunkt i klippet, så att posen hålls. |
 | Nyckel (grönnyckel) | Spelet tar bort det gröna och lägger dealern över bakgrunden (`keyAlpha`). Mörka pixlar tas aldrig bort, hur gröna de än är ([runtimeguiden](PRESENTATION-RUNTIME.md#spelbild-och-lager)). |
 | Passning | Hur mycket ett klipp ska skalas och flyttas för att dealern ska ligga exakt som i grundloopen. Mäts per klipp. |
+| Grund och Utökad | Klippnivåerna: hur mycket av dealerns klippserie som görs ([klippnivåerna](#klippnivåerna-grund-och-utökad)). Varje fack är *nödvändigt* (Grund), *substantiellt* (rekommenderat, Utökad) eller *rekreationellt* (en valfri variant som ingen nivå planerar). |
 | Credit | Runways betalenhet. 1 credit = 0,01 USD. |
 | crf | Kvalitetsinställning vid videokodning. Lägre = skarpare och större fil. 16 är mycket hög kvalitet. |
 | B-rutor | Rutor som kodas med hjälp av rutor *efter* sig. Sparar plats men gör filen svårare att spola i exakt; därför kodar kedjan oftast utan dem (`-bf 0`). |
@@ -50,7 +51,25 @@ Sidan `/studio/snabb` skickar namn, beskrivning och foto (JPEG eller PNG, högst
 
 ### 2. Planen (gratis)
 
-Planen listar varje jobb, modell och pris innan något betalt skickas (`services/studio-worker/pipelines/snabblage/lib/planera.mjs:95-170`). Den väljer filmbanken (Standard 2 för nya kedjor, `STANDARD_FILMBANK` i `lib/kostnad.mjs:36`) och prövar det importen kommer att kräva. Saknas något kan kedjan inte startas. *Skapa dealern* köar sedan resten med ett kostnadstak (se [Kontrollerna](#kontrollerna)).
+Planen listar varje jobb, modell och pris innan något betalt skickas (`services/studio-worker/pipelines/snabblage/lib/planera.mjs:125-265`). Den väljer filmbanken (Standard 2 för nya kedjor, `STANDARD_FILMBANK` i `lib/kostnad.mjs:36`), planerar bara klippnivåns jobb och prövar det importen kommer att kräva. Saknas något kan kedjan inte startas. *Skapa dealern* köar sedan resten med ett kostnadstak (se [Kontrollerna](#kontrollerna)).
+
+#### Klippnivåerna Grund och Utökad
+
+Nivåerna är data i `packages/presentation/contracts/clip-tiers.mjs` (`CLIP_TIER_SLOTS`, `CLIP_TIER_PLAN`), som planen, kedjans API, omgörningen och Admins karta läser. Varje fack har en nivå (den lägsta som planerar det) och ett slag:
+
+| Fack | Slag | Grund | Utökad |
+| --- | --- | :---: | :---: |
+| Grundloopen; de tio givblocken (plats 1–7 och dealerns, `-i`/`-v`/`-iv` ur samma block); dolt kort och vändning; skon; den tysta gesten; till och från bord i helfigur | nödvändig | ja | ja |
+| Fabrikens vila *rör händerna* (ur blocken, gratis) | rekreationell | ja | ja |
+| Vilovarianterna blinkar och kliar sig; väntbitarna 1–3; tal-kroppen | substantiell (rekommenderad) | – | ja |
+| Fler kandidater: två i stället för en per del i till och från bord | | – | ja |
+| Vilovarianterna blick, nickar och ler | rekreationell (valfri) | – | – (bara omgörning) |
+
+Grund behåller två kandidater för grundloopen och gesten: utan en godkänd av dem stannar kedjan, och en omgörning kostar mer än den andra kandidaten. Utökad är exakt det kedjan gjorde före nivåerna, och en kedja utan nivå (alla från före 8 november) är Utökad med oförändrad indata-sha.
+
+Sidan skickar nivån som fältet `omfattning` (`grund` eller `utokad`; utan fältet `utokad`) i `POST /admin-app/api/jobs/snabb` eller i `POST …/snabb/<kedja>/fortsatt`. En annan nivå vid *fortsatt* innan något betalt köats gör om planen (gratis); därefter nekas bytet (`snabb_omfattning_last`). Planens fil (`snabb-plan.json`) har `omfattning` och `nivaer` (kedjans högsta och förväntade per nivå), och kedjans vy har `omfattning` och, för en Grund-kedja, `pafyllning`.
+
+**Fyll på** en klar Grund-dealer till Utökad med omgörningen `{klipp: ['niva:utokad']}` (`POST …/snabb/<kedja>/omgor`, först utan `send` för priset). Jobbmotorn gör bara det som dealern saknar i sitt tillstånd (`pafyllningKlipp` i `lib/dealer.mjs`); klippkartan och importen lägger in det som utkast. Efter varje klippkarta skriver jobbmotorn dealerns aktuella läge (`artifacts/pafyllning.json`, `pafyllningLage`), och kedjans vy läser bara den senaste: `pafyllning` gäller det som saknas, till kedjans kandidater, och kedjan visas som Utökad när inget saknas. En påfyllning när inget saknas nekas (`snabb_pafyllning_ingen`). Talet (`POST …/tal`) nekas med `snabb_tal_utan_talkropp` så länge en Grund-dealer saknar tal-kroppen.
 
 ### 3. Porträtt (gen4_image, bara utan foto)
 
@@ -245,7 +264,7 @@ Källor: `services/studio-worker/pipelines/snabblage/lib/kostnad.mjs:31-36`, `pa
 - **Försök igen** köar stegen efter det sista som lyckats. Fabriken hämtar ett block som redan har task-id i stället för att betala igen.
 - **Jobbmotorn startas om** när en merge rör dess moduler (till exempel `packages/presentation`), också mitt i ett betalt steg. Jobbet avslutas då som `studio_worker_restarted` efter 240 s utan livstecken. Kontrollera pågående jobb före en sådan merge.
 - **Block utan task-id** efter ett avbrott: kedjan stannar och ber om kontroll i Runway-portalen; först därefter körs den vidare med undantaget `df-omstart` (`lib/dealer.mjs:559`).
-- **Omgörning** (`/studio/snabb`, *Gör om*): ett enskilt klipp, ett helt block, grundloopen, en vilovariant, gesten eller till och från bord. Sidan visar priset först. Ett nytt klipp ersätter det gamla bara om det håller; i Admin blir det ett utkast. Blockomgörning får seed 7000 + omgörningens nummer, ett enskilt klipp seed 4242 (`lib/dealer.mjs:1058`, `:1423`).
+- **Omgörning** (`/studio/snabb`, *Gör om*): ett enskilt klipp, ett helt block, grundloopen, en vilovariant, en väntbit, gesten, tal-kroppen (`talkropp`, två kandidater, 400) eller till och från bord, eller påfyllningen till Utökad (`niva:utokad`, ensam). Sidan visar priset först. Ett nytt klipp ersätter det gamla bara om det håller; i Admin blir det ett utkast. Blockomgörning får seed 7000 + omgörningens nummer, ett enskilt klipp seed 4242 (`lib/dealer.mjs:1058`, `:1423`).
 
 ## Texturdrift mellan klipp
 
@@ -290,6 +309,16 @@ Standard 2, med foto, högsta möjliga (taket). Förväntat är det Runway bruka
 
 Utan helfigur (till och från bord som ett klipp per riktning, 400) är summan 3 098, och utan väntbitarna (som i `main`) 2 798. En kedja på PAOW kostar 26 mer (fem längre block, 1 176). Efterarbete, kontroller, klippkarta och import är gratis. Källa: `lib/kostnad.mjs:7-48`, `lib/planera.mjs:33-42`, `snabb-omgor.mjs:79-90`.
 
+### Per nivå
+
+| Nivå | Dealerns klipp, högst | Förväntat | Kedjan utan foto (+ porträtt) | Dealerns jobb |
+| --- | ---: | ---: | ---: | ---: |
+| Grund | 1 806 | 1 760 | 1 822 | 23 |
+| Utökad (förval, tabellen ovan) | 3 114 | 3 066 | 3 130 | 35 |
+| Påfyllning Grund → Utökad (omgörningen, en kandidat per vilovariant, ingen andra till och från bord) | 900 | 900 | | 7 |
+
+Grund på Standard 2: referensbild 48, block 1 150, grundloop 200, gest 200, helfigur-ankaret 8 och till och från bord 200 (en kandidat per wan3-del; delen mellan VILA och ankaret är syntetisk). Grund ligger under det minsta kostnadstaket (2 500). På PAOW: 1 832 och 3 140. Planens tabell *Kostnad per nivå* (`plan.md`) och `nivaer` i `plan.json` räknas för varje dealer (`nivaKostnad`, `lib/planera.mjs:269`).
+
 ## Vad vi lärt oss 7 november
 
 - **Maud: referensbilden.** Alla sex referensbilder hade relingen 27–98 px för lågt. Gratis korrigering (skala och flytt) i stället för en ny bild. Slät bank-provet visade att det är korrigeringen, inte banken, som får skalan rätt.
@@ -318,7 +347,7 @@ På `jakob/claude-samling-16-1107` och `-17-1107`, inte i `main` (7 november kv�
 - skon som detaljlager bakom dealern (capability v57),
 - Astrid (`astrid-6`) som Standard 2:s egen dealer,
 - till och från bord i helfigur, alltid med (helfigur-ankaret och två delar per riktning, grenen `jakob/claude-helfigur-inut-1107`),
-- kostnaden 3 514 (i `main` 2 798).
+- kostnaden 3 114 (före helfigur 2 798).
 
 På `jakob/claude-ankarbilder-1107` (bygger på Samling 17): ankarbilderna, REDO-blocket först, ankarsnäppningen och ett seed per dealer.
 

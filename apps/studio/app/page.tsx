@@ -1,18 +1,22 @@
-// /studio: Studios ingång. Det enda verktyget för människor här är Ny dealer (/studio/snabb). Den manuella
-// videostudion (scen, katalog, generera, export i webbläsaren) är borttagen; bordsstandarden och
-// snabbkedjan gör jobbet. Den gamla adressen /skapa leder hit (next.config.mjs).
+// /studio: Studios ingång, i samma ram och kolumn som Ny dealer (/studio/snabb). Det enda verktyget här är Ny dealer;
+// bordsstandarden och snabbkedjan gör jobbet. Den gamla adressen /skapa leder hit (next.config.mjs).
 import { studioUrl } from '../lib/base-path.mjs';
-
-// Länken ut till Admin ligger utanför basePath /studio, därför inte via studioUrl.
-const ADMIN_HOME = '/admin';
+import { ADMIN_HOME, StudioShell } from './studio-shell';
+import styles from './snabb/snabb.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export default function Overview() {
-  return <main className="vs-overview vs-overview-body">
-    <h1>Studio</h1>
-    <p>Här gör du en ny dealer ur ett foto eller en beskrivning. Klippen görs åt dig och dealern läggs in i Admin med klippen i klippkartans fack.</p>
-    <p><a className="vs-btn vs-btn-brass" href={studioUrl('/snabb')}>Ny dealer</a> <a className="vs-btn" href={ADMIN_HOME}>Till Admin</a></p>
-    <p className="vs-note">Bakgrund, bord och stol ändras i Admin under Material och Miljöer. Den manuella videostudion finns inte längre.</p>
-  </main>;
+  return <StudioShell>
+    <section className={`${styles.view} ${styles.home}`}>
+      <p className={styles.eyebrow}>Studio</p>
+      <h1 className={styles.title}>Gör en ny dealer</h1>
+      <p className={styles.lead}>Ett foto eller några ord blir en dealer med alla klipp. Sedan sätter du dealern vid ett bord i Admin.</p>
+      <div className={styles.actions}>
+        <a className={styles.primary} href={studioUrl('/snabb')}>Ny dealer</a>
+        <a className={styles.secondary} href={ADMIN_HOME}>Till Admin</a>
+      </div>
+      <p className={styles.hint}>Bakgrund, bord och stol väljer du i Admin.</p>
+    </section>
+  </StudioShell>;
 }

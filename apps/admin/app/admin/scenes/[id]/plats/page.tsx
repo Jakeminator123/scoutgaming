@@ -13,5 +13,5 @@ export default async function AdminScenePlacePage({ params }: { params: Promise<
   if (!lane) notFound();
   const { used, unused } = sceneRows({ states, project, rooms: administration.rooms });
   const row = [...used, ...unused].find(item => item.key === lane.id);
-  return <ScenePlaceLoader sceneId={lane.id} name={row?.name ?? lane.label} standard={row?.follows === true} />;
+  return <ScenePlaceLoader sceneId={lane.id} name={row?.name ?? lane.label} standard={row?.follows === true} sameMeasures={row?.sameMeasures === true} />;
 }

@@ -69,10 +69,14 @@ BEGIN
       ('operator_materials',              'SELECT, INSERT'),
       ('operator_memberships',            'SELECT, INSERT, UPDATE'),
       ('operator_packages',               'SELECT, INSERT'),
+      -- Operatörsvägen (028): spelbordets adress och bolagets portalinställningar. Ingen DELETE:
+      -- ett gammalt namn finns kvar som previous tills Scoutgaming släpper det i ett senare paket.
+      ('operator_portal_settings',        'SELECT, INSERT, UPDATE'),
       ('operator_qa_attempts',            ''),
       ('operator_qa_campaigns',           ''),
       ('operator_qa_gate',                ''),
       ('operator_roles',                  'SELECT, INSERT, UPDATE'),
+      ('operator_table_addresses',        'SELECT, INSERT, UPDATE'),
       ('operators',                       'SELECT, INSERT, UPDATE'),
       ('runtime_media_catalogs',          'SELECT, INSERT, UPDATE'),
       ('speech_execution_leases',         'SELECT, INSERT, UPDATE'),

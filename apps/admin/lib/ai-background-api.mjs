@@ -22,6 +22,7 @@ import {BACKGROUND_TABLE_TOP,backgroundLandingZones,floorCheck,landingCheck,tabl
 
 import {aiTableBrief,aiTableLookFromColour,aiTableStyle} from './ai-table-style.mjs';
 import {aiChairBrief,aiChairStyle} from './ai-chair-style.mjs';
+import {imageSignatureMatches} from '../../../packages/shared/image-signature.mjs';
 // The orchestrating model writes the image prompt from the fixed frame and the
 // references, then calls the Responses API's image tool. Jakob 2026-10-28:
 // gpt-6.1-sol at "extra hög"; OpenAI lists low, medium, high, xhigh and max for it.
@@ -121,9 +122,7 @@ const instanceLimit=createAiImageDailyLimit();
 
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const REFERENCE=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
-const signature=(bytes,type)=>type==='image/png'?bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))
-  :type==='image/jpeg'?bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff
-    :bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP';
+const signature=(bytes,type)=>imageSignatureMatches(type,bytes);
 
 // A table graphic is drawn for one scene template: its id and composition come
 // from the dialog and are checked with the composition contract's own validator.
