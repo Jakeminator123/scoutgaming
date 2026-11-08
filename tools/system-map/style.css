@@ -740,6 +740,16 @@ code {
   font-size:11px;
   margin-top:14px
 }
+.start-area h3 {
+  margin:0 0 6px;
+  font-size:15px
+}
+.start-area ul {
+  margin:10px 0 0;
+  padding-left:18px;
+  font-size:12px;
+  line-height:1.7
+}
 .coverage-table {
   width:100%;
   border-collapse:collapse;

@@ -21,11 +21,13 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 import webbrowser
 
 HEADERS = ("Produktväg / ansvar", "Kod att börja i", "Data och drift", "Verifiering av gränsen")
 SOURCE = "START-HERE.md"
+OVERVIEW = "tools/system-map/overview.json"
+GITHUB_BLOB = "https://github.com/Jakeminator123/scoutgaming/blob/"
 TOKENS = re.compile(r"\[([^\[\]\n]+)\]\(([^()\s]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*")
 
 
@@ -85,28 +87,76 @@ def local_reference(root: Path, target: str) -> tuple[str, Path]:
     return relative, resolved
 
 
-def collect_references(root: Path, rows: list, revision: str) -> dict[str, tuple[str, str | None]]:
-    targets = {match[2] for _, cells in rows for cell in cells for match in TOKENS.finditer(cell) if match[2]}
+def resolve_references(root: Path, revision: str, targets, required: tuple[str, ...] = ()) -> dict[str, tuple[str, str | None, str | None]]:
+    """Check relative repo paths against Git at `revision` and the working copy: target -> (status, local href, relative path).
+
+    A file or a directory with tracked content is accepted; `required` paths must be tracked files in the revision."""
     references, paths = {}, {}
-    for target in sorted(targets):
+    for target in sorted(set(targets)):
         try:
             paths[target] = local_reference(root, target)
         except ValueError as error:
-            references[target] = (f"Osäker/otydlig referens: {error}", None)
-    # Literal pathspecs: table input must not become Git options or wildcard queries.
-    requested = [SOURCE, *(relative for relative, _ in paths.values())]
-    tracked = git(root, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", revision, "--", *requested).stdout.decode("utf-8").split("\0")
-    if SOURCE not in tracked:
-        raise ValueError(f"{SOURCE} är inte spårad i källrevisionen.")
+            references[target] = (f"Osäker/otydlig referens: {error}", None, None)
+    # Literal pathspecs: input must not become Git options or wildcard queries.
+    requested = [*required, *(relative for relative, _ in paths.values())]
+    tracked = git(root, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", revision, "--", *requested).stdout.decode("utf-8").split("\0") if requested else []
+    for name in required:
+        if name not in tracked:
+            raise ValueError(f"{name} är inte spårad i källrevisionen.")
     for target, (relative, resolved) in paths.items():
         is_file, is_dir = relative in tracked, any(name.startswith(relative + "/") for name in tracked)
         if not (is_file or is_dir):
-            references[target] = ("Saknas i Git-revisionen", None)
+            references[target] = ("Saknas i Git-revisionen", None, relative)
         elif not (resolved.is_file() if is_file else resolved.is_dir()):
-            references[target] = ("Git-spårad men saknas lokalt", None)
+            references[target] = ("Git-spårad men saknas lokalt", None, relative)
         else:
-            references[target] = ("Git-spårad fil finns lokalt" if is_file else "Mapp med Git-spårat innehåll finns lokalt", resolved.as_uri())
+            references[target] = ("Git-spårad fil finns lokalt" if is_file else "Mapp med Git-spårat innehåll finns lokalt", resolved.as_uri(), relative)
     return references
+
+
+def collect_references(root: Path, rows: list, revision: str) -> dict[str, tuple[str, str | None]]:
+    targets = {match[2] for _, cells in rows for cell in cells for match in TOKENS.finditer(cell) if match[2]}
+    return {target: (status, href) for target, (status, href, _) in resolve_references(root, revision, targets, (SOURCE,)).items()}
+
+
+def read_overview(root: Path, revision: str) -> tuple[dict | None, list[str]]:
+    """Read the optional start view: one card per surface with links to README files and guides."""
+    file = root / OVERVIEW
+    if not file.is_file():
+        return None, []
+    try:
+        manifest = json.loads(file.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{OVERVIEW}: ogiltig JSON ({error}).") from error
+    areas = manifest.get("areas") if isinstance(manifest, dict) else None
+    if (manifest.get("schemaVersion") if isinstance(manifest, dict) else None) != 1 or not isinstance(areas, list) or not areas:
+        raise ValueError(f"{OVERVIEW}: kräver schemaVersion 1 och en icke-tom lista areas.")
+    ids, paths = set(), set()
+    for area in areas:
+        if (not isinstance(area, dict) or not all(isinstance(area.get(key), str) and area[key].strip() for key in ("id", "label", "summary"))
+                or area["id"] in ids or not isinstance(area.get("links"), list) or not area["links"]):
+            raise ValueError(f"{OVERVIEW}: varje yta kräver unikt id, label, summary och minst en länk.")
+        ids.add(area["id"])
+        for link in area["links"]:
+            if not isinstance(link, dict) or not all(isinstance(link.get(key), str) and link[key].strip() for key in ("label", "path")):
+                raise ValueError(f"{OVERVIEW}: ytan {area['id']} har en länk utan label och path.")
+            paths.add(link["path"])
+    # The same check as the responsibility table: files and directories with tracked content, one error per path.
+    references = resolve_references(root, revision, paths, (OVERVIEW,))
+    errors = [f"{OVERVIEW}: {path} — {status}" for path, (status, href, _) in sorted(references.items()) if href is None]
+    # Links go to the revision that was checked, as the code anchors do; a changed working copy gets no GitHub link.
+    dirty = git(root, "diff", "--no-ext-diff", "--no-textconv", "--quiet", "HEAD", "--", OVERVIEW, codes=(0, 1)).returncode == 1
+    result = []
+    for area in areas:
+        links = []
+        for link in area["links"]:
+            status, href, relative = references[link["path"]]
+            links.append({"label": link["label"], "path": link["path"], "status": "ok" if href else "missing", "reason": None if href else status,
+                          "local": href, "url": GITHUB_BLOB + revision + "/" + quote(relative, safe="/") if href else None})
+        result.append({"id": area["id"], "label": area["label"], "summary": area["summary"], "links": links})
+    title, intro = manifest.get("title"), manifest.get("intro")
+    return {"title": title if isinstance(title, str) and title.strip() else "Börja här",
+            "intro": intro if isinstance(intro, str) else "", "source": OVERVIEW, "revision": revision, "dirty": dirty, "areas": result}, errors
 
 
 def inline(text: str, references: dict) -> str:
@@ -130,7 +180,7 @@ def inline(text: str, references: dict) -> str:
     return "".join(output)
 
 
-def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anchors=False) -> dict:
+def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anchors=False, overview_errors=()) -> dict:
     """Describe existing evidence only; never select tests or change generator exit codes."""
     allowed = {f["id"] for f in data.get("catalogue", {}).get("files", [])}
     revision = data.get("revision")
@@ -172,6 +222,9 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
                       else "Ansvarstabellens rad innehåller olänkad kodtext; den texten är inte filverifierad.")
             add(category, kind, "Ansvarstabellens referens behöver översyn", detail, SOURCE,
                 int(match[1]) if match else None, key=text, check=check)
+    for text in overview_errors:
+        add("map-error", "start-reference", "Startvyns länk behöver översyn",
+            text.partition(" — ")[2] or text, OVERVIEW, None, key=text, check="always")
     for issue in data.get("issues", []):
         add("map-error", "source-anchor", "Kod- eller regelankare behöver översyn", issue["reason"],
             issue["path"], key=[issue["graph"], issue["edge"]], check="strict-anchors")
@@ -274,6 +327,8 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     dirty = git(root, "diff", "--no-ext-diff", "--no-textconv", "--quiet", "HEAD", "--", SOURCE, codes=(0, 1)).returncode == 1
     references = collect_references(root, rows, revision)
     errors, warnings, cards = [], [], []
+    # The start view: one card per surface, links checked against Git like the table's references.
+    overview, overview_errors = read_overview(root, revision)
     for index, (line, cells) in enumerate(rows, 1):
         for cell in cells:
             # Refuse half-parsed Markdown links instead of silently losing a reference.
@@ -298,6 +353,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
     data["mediaObservation"] = observation
+    data["start"] = overview
     spec = importlib.util.spec_from_file_location("system_map_kretslopp", support / "kretslopp.py")
     kretslopp_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(kretslopp_module)
@@ -324,6 +380,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     add_generated(data["environments"]["graph"])
     errors.extend(generated_errors)
     table_errors, table_warnings = list(errors), list(warnings)
+    errors.extend(overview_errors)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")
     issues = "".join(f"<li>{escape(issue)}</li>" for issue in [*errors, *warnings])
@@ -342,7 +399,8 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     data["referenceWarnings"] = warnings
     data["reportSchemaVersion"] = 1
     data["regenerateCommand"] = regenerate_command
-    data["reviewSummary"] = review_summary(data, table_errors=table_errors, table_warnings=table_warnings, strict_anchors=strict_anchors)
+    data["reviewSummary"] = review_summary(data, table_errors=table_errors, table_warnings=table_warnings, strict_anchors=strict_anchors,
+                                           overview_errors=overview_errors)
     if report_data is not None:
         report_data.update(data)
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
