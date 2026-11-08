@@ -51,7 +51,8 @@ test('the current name opens today\'s game start with 307, the room from the sto
   assert.equal(roulette.status, 307);
   assert.equal(location(roulette), '/game?game=roulette&operator=jakobsspel&table=room-r');
   // launch and the other approved selectors follow unchanged.
-  const launch = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwIn0.c2lnbmF0dXJl';
+  // Has the shape approvedGameQuery accepts (three dot-separated base64url parts); deliberately not a JWT.
+  const launch = 'fixture-not.a-real.launch-token';
   const carried = await ask(api, `/jakobsspel/blackjack/maud-skogen?launch=${launch}&dealer=paow&lane=lane-a`);
   assert.equal(carried.status, 307);
   const target = new URL(location(carried), origin);
