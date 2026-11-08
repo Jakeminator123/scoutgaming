@@ -384,26 +384,3 @@ test('chat context: socket authorization, the room dealer under the room lock an
   h.service.emitChat('room-a', { requestId: 'chat-1' });
   assert.deepEqual(h.calls.filter(call => call[0] === 'chat'), [['chat', 'room-a', { requestId: 'chat-1' }]]);
 });
-
-test('room speech evidence reads the window config with no player and serves only that exact context',async t=>{
-  const cloud=cloudPresentationFixture({lanes:[defaultPresentationLane('paow')]});
-  const pack={operatorId:'operator-a',revision:3,lanes:cloud.presentation.lanes.map(l=>l.id),tables:['room-a'],games:['blackjack'],
-    rooms:[{schemaVersion:2,id:'room-a',name:'Bord A',operatorId:'operator-a',presentationLaneId:cloud.presentation.lanes[0].id,gameLaneId:'portrait-paow',state:'live'}],
-    branding:withPackagePresentation({},cloud.presentation)};
-  const context={operatorSlug:'company-a',roomId:'room-a',packageRevision:3,dealerId:'paow'},locks=[],plans=[];
-  let windowConfig='room-config-a',bodyVersion='room-config-a';
-  const h=setup(t,{repository:{sharedTransaction:(work,options)=>{assert.deepEqual(options,{snapshot:true});return work();}},
-    lockedRead:(spec,work)=>{locks.push(spec);return work({room:async()=>({configVersion:windowConfig}),config:async(room,version)=>({configVersion:bodyVersion,operatorId:'operator-a',roomId:room})});},
-    planContext:value=>{plans.push(value);return {context:structuredClone(context),saved:{operator:{id:'operator-a',slug:'company-a',status:'active'},package:pack,roomAuthorityPackage:pack,
-      administration:{rooms:pack.rooms,gameLanes:[{schemaVersion:1,id:'portrait-paow',label:'Paow',renderer:'portrait-video',dealer:'paow',mediaCollection:'paow-presentation'}]}}};}});
-  await h.service.start();
-  const {frozenContext,publicVideo}=await h.service.speechPresentation(structuredClone(context));
-  assert.deepEqual(locks,[{rooms:['room-a'],players:[]}]);
-  assert.deepEqual(plans.map(({signal,...value})=>value),[{roomId:'room-a',operatorId:'operator-a',configVersion:'room-config-a'}]);
-  assert.equal(frozenContext.context.packageRevision,3);assert.equal(frozenContext.dealer.id,'paow');
-  assert.match(publicVideo(frozenContext.records[0].id).src,/^\/api\/presentation\/room-video\/company-a\/room-a\/3\/paow\//);
-  await assert.rejects(h.service.speechPresentation({...context,packageRevision:2}),{code:'shared_room_presentation_stale'});
-  bodyVersion='room-config-b';await assert.rejects(h.service.speechPresentation(structuredClone(context)),{statusCode:503});
-  windowConfig=null;await assert.rejects(h.service.speechPresentation(structuredClone(context)),{statusCode:503});
-  assert.equal(plans.length,2,'no plan read without the window config');
-});

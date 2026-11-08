@@ -1120,12 +1120,9 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       lanes:lanes.map(({bank,driftRuntime})=>({bank,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
       resolveOwner:chatSessionOwner,readRegistry:studioMediaRuntime.videoRegistry,
-      // A room answer's evidence is the room's active config (shared-room-service.mjs speechPresentation):
-      // its window may be bound to an older package revision than the operator's current one.
-      readEvidence:async (context,mediaId,bank,{room=false}={})=>{
-        if(room&&typeof sharedRoomService?.speechPresentation!=='function')throw Error('moving_speech_publication_changed');
-        const [publication,project,media]=await Promise.all([
-          room?sharedRoomService.speechPresentation(context):frozenDealerContext.resolve(context).then(frozenContext=>({frozenContext})),repository.readDocument('project'),
+      readEvidence:async (context,mediaId,bank)=>{
+        const [frozenContext,project,media]=await Promise.all([
+          frozenDealerContext.resolve(context),repository.readDocument('project'),
           storage.pool.query('SELECT id,revision,record FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])',
             [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,bank.sourceSet.clips.map(clip=>clip.videoId)])]);
         const records=bank.sourceSet.clips.map(clip=>{
@@ -1135,11 +1132,11 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
           assertMovingSpeechSource({...record,dealer:record.classification?.dealerId,available:true,storage:'private-blob',bytes:record.size},bank.sourceSet.dealerId,clip);
           return record;
         });
-        const record=records.find(row=>row.id===mediaId),{frozenContext}=publication;
+        const record=records.find(row=>row.id===mediaId);
         const published=frozenContext.records.find(row=>row.id===mediaId);
         if (!record || !project || frozenContext.schemaVersion!==3 || !published || published.sha256!==record.sha256
           || published.pathname!==record.pathname || published.size!==record.size) throw Error('moving_speech_publication_changed');
-        return {frozenContext,...(publication.publicVideo?{publicVideo:publication.publicVideo}:{}),projectRevision:project.revision,record,
+        return {frozenContext,projectRevision:project.revision,record,
           mediaReferences:records.map(record=>({id:record.id,pathname:record.pathname,revision:record.revision,sha256:record.sha256}))};
       },
       readRest:({record},request)=>getPrivateMedia({provider:'vercel-blob',pathname:record.pathname,sha256:record.sha256,

@@ -87,8 +87,7 @@ const idlePlaybackMs = record => Math.ceil(record.sequence.frames.length * 1000 
  * a lane is unsupported. The existing chat/Director still selects exact text.
  * All authorities and paid work stay here; the browser gets one spent ticket.
  * Idle speech follows the publication's own baseline with exact source frames.
- * readEvidence(context, mediaId, bank, {room}) reads the publication for that bank; a room answer's
- * evidence is the room's active config (its publicVideo names the room's clips). */
+ * readEvidence(context, mediaId, bank) reads the publication for that bank. */
 export function createMovingSpeechRuntime({server, origin, workerOrigin = origin, ticketSecret, lanes, releaseSha256,
   dealerRuntime, resolveOwner, readEvidence, readRegistry, readRest, bankRead,
   bankOptions, readPresentation, publicVideo, now = Date.now, connectionMs = 15000,
@@ -165,11 +164,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       if(!receipt||presentationFingerprint(receipt)!==record.deal.fingerprint)fail('moving_deal_changed');
     }
     const {bank} = record.lane;
-    const evidence = await readEvidence(record.context,bank.sourceSet.rest.videoId,bank,{room:Boolean(record.room)});
+    const evidence = await readEvidence(record.context,bank.sourceSet.rest.videoId,bank);
     if (evidence.projectRevision !== record.evidence.projectRevision
       || JSON.stringify(evidence.mediaReferences) !== JSON.stringify(record.evidence.mediaReferences)) fail('moving_speech_context_changed');
     if(record.idle&&prepareMovingIdleSource({frozenContext:evidence.frozenContext,sourceSet:bank.sourceSet,
-      publicVideo:evidence.publicVideo??(id=>publicVideo(evidence.frozenContext,id))}).fingerprint!==record.idle.fingerprint)fail('moving_speech_context_changed');
+      publicVideo:id=>publicVideo(evidence.frozenContext,id)}).fingerprint!==record.idle.fingerprint)fail('moving_speech_context_changed');
     record.signal.throwIfAborted();
     // A newer committed deal may replace the reservation during either read.
     // Keep this final check synchronous after every awaited freshness check.
@@ -400,7 +399,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.voice=await dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
       context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>record.beforeCostly(...args)});
     at('publication');
-    record.evidence=await readEvidence(record.context,bank.sourceSet.rest.videoId,bank,{room:Boolean(record.room)});
+    record.evidence=await readEvidence(record.context,bank.sourceSet.rest.videoId,bank);
     if(record.presentationVersion!==undefined){
       at('deal-plan');
       if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
@@ -413,7 +412,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         frames:record.deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
           sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
     }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
-      publicVideo:record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined)});
+      publicVideo:typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined});
     at('source');
     const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
     assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);

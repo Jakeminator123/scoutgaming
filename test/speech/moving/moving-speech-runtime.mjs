@@ -58,9 +58,7 @@ async function setup(t, options = {}) {
     onStreamFailure:receipt=>{failures.push(receipt);return options.onStreamFailure?.(receipt);},
     onPreparationFailure:receipt=>{preparationFailures.push(receipt);return options.onPreparationFailure?.(receipt);},
     resolveOwner: async req => req.headers.cookie === 'owner=one' ? 'owner-one' : 'other-owner',
-    readEvidence: async (context,_mediaId,_bank,evidenceOptions) => { state.reads++; (state.contexts??=[]).push(context); (state.evidenceOptions??=[]).push(evidenceOptions); const snapshot=evidence();
-      if(options.roomVideo&&evidenceOptions?.room)snapshot.publicVideo=id=>({id,sha256:registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/room-video/kasino/room-a/2/dragan/'+id});
-      await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
+    readEvidence: async context => { state.reads++; (state.contexts??=[]).push(context); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
     readPresentation:async()=>{state.presentationReads=(state.presentationReads??0)+1;const snapshot=state.receipt;await options.onPresentation?.(state);return snapshot;},publicVideo:(_context,id)=>({id,sha256:registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/registered-video/fixture/'+id}),
     readRest: async () => new Response(original, { headers: { 'content-type': 'video/mp4', 'content-length': String(original.length), 'cache-control': 'private, no-store' } }),
     bankRead: options.bankRead ?? (async () => assert.fail('runtime fixture must never download bank bytes')),
@@ -1059,16 +1057,4 @@ test('drift Off: the prewarm starts no admission and leaves no receipt; the ques
   assert.equal(f.trace.includes('admit'), false); assert.deepEqual(f.preparationFailures, []);
   await assert.rejects(service.prepare({ ...q, text: f.input.text }), /drift_not_admitting/);
   assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, undefined);
-});
-
-test('a room answer reads room evidence and names its idle source by the room clip, a solo answer keeps the generic path',async t=>{
-  const f=await setup(t,{warm:true,roomVideo:true}),room=Object.freeze({operatorSlug:'kasino',roomId:'room-a',packageRevision:2,dealerId:'dragan'});
-  const d=await f.runtime.forContext(room,undefined,'s-room',{room:true}).prepare({...f.input,context:undefined});
-  assert.ok(f.state.evidenceOptions.length>0&&f.state.evidenceOptions.every(value=>value?.room===true));
-  const asker=f.connect(d);assert.equal((await asker.opened).status,101);
-  await until(()=>asker.messages.length>0);
-  assert.ok(asker.messages[0].sequence.sources.length>0);
-  assert.ok(asker.messages[0].sequence.sources.every(source=>source.url.startsWith('/api/presentation/room-video/kasino/room-a/2/dragan/')));
-  const solo=await setup(t,{warm:true,roomVideo:true});await solo.runtime.prepare(solo.input);
-  assert.ok(solo.state.evidenceOptions.length>0&&solo.state.evidenceOptions.every(value=>value?.room===false));
 });
