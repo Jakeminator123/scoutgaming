@@ -281,6 +281,8 @@ export function createPostgresTableStore({ pool, walletMode, lockTimeoutMs = 500
       // Capture the head and its immutable body on one client, including when
       // the caller already holds the shared Studio transaction.
       config: (room, version) => transaction(async client => frozenConfig(client, room, version === undefined ? await configHead(client, room) : version)),
+      // The published head's version only (one query, no body), or null when the room has none.
+      configHead: async room => (await first(queryClient, `SELECT version FROM ${schema}.shared_table_config_heads WHERE room_id=$1`, [room]))?.version ?? null,
       rooms: async () => (await queryClient.query(`SELECT room_id FROM ${schema}.shared_table_rooms ORDER BY room_id`)).rows.map(r => r.room_id),
       members: (id, options) => members(queryClient, id, options), memberRooms: id => memberRooms(queryClient, id),
       presence: (room, player) => presence(queryClient, room, player), tick: id => readTick(queryClient, id),

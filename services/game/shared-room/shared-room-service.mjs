@@ -2,6 +2,7 @@ import { createDealerPersonaContext, dealerPersonaRevision, tableDealerPersona }
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { createSharedRoomAccess } from './shared-room-access.mjs';
 import { createSharedRoomPresentationAccess } from './shared-room-presentation-access.mjs';
+import { roomSpeechPresentation } from './shared-room-presentation-context.mjs';
 import { createSharedRoomChannel, projectSharedRoomSnapshot } from './shared-room-channel.mjs';
 import { parseSharedRoomCommand, projectSharedRoomCommandResult } from './shared-room-command-contract.mjs';
 import { createSharedRoomUpgrade } from './shared-room-upgrade.mjs';
@@ -304,6 +305,42 @@ export function createSharedRoomService({
     },
     close: () => channel.close(),
   } });
+  // One rule for chat and room speech: the room's engine window names its config; before the table's first round
+  // (no window) the current head. Read in one shared read snapshot (no G/S/R/P/A, no row lock).
+  function windowPresentation(roomId, players, active, readContext) {
+    return repository.sharedTransaction(() => runtime.withSnapshotRead({ rooms: [roomId], players }, async reader => {
+      const room = await reader.room(roomId); active.throwIfAborted();
+      return readContext(room?.configVersion ?? null);
+    }), { snapshot: true });
+  }
+  // Rörligt tal (8 Nov 2026): a room answer's publication, captured once at its admission (moving-speech-evidence.mjs):
+  // the window's config, its frozen context (room-video clips) and the project revision, all from the same snapshot.
+  // operatorId is the asker's authorized chat binding; no player lock, the answer outlives the asker for the table.
+  async function speechPublication(presentationContext, { operatorId, signal } = {}) {
+    if (typeof repository?.sharedTransaction !== 'function' || typeof runtime.withSnapshotRead !== 'function'
+      || typeof access.readWindowPresentationContext !== 'function') throw unavailable();
+    const roomId = presentationContext?.roomId;
+    return read(async active => {
+      assertSharedPostgresOwner(); requireRoomReady(roomId);
+      const captured = await windowPresentation(roomId, [], active,
+        configVersion => access.readWindowPresentationContext({ roomId, operatorId, configVersion, signal: active }));
+      active.throwIfAborted();
+      const { frozenContext, publicVideo } = await roomSpeechPresentation(captured, presentationContext);
+      return { configVersion: captured.config.configVersion, projectRevision: captured.authority?.projectRevision ?? null, frozenContext, publicVideo };
+    }, signal);
+  }
+  // Per audio chunk: does the room's window still name the captured config? One committed-row read, no snapshot;
+  // before the first round, the head's version (one more single-row query). A blocked room stops talking.
+  async function speechPublicationCurrent(roomId, configVersion, { signal } = {}) {
+    if (typeof runtime.store?.read?.room !== 'function' || typeof runtime.store.read.configHead !== 'function') throw unavailable();
+    return read(async active => {
+      assertSharedPostgresOwner(); requireRoomReady(roomId);
+      const room = await runtime.store.read.room(roomId); active.throwIfAborted();
+      if (room?.configVersion) return room.configVersion === configVersion;
+      const head = await runtime.store.read.configHead(roomId); active.throwIfAborted();
+      return head === configVersion;
+    }, signal);
+  }
   // Chat (PR 1): the socket's authorization and client snapshot plus the room's published dealer, read in one
   // shared read snapshot like withActiveRoomPresentation (no G/S/R/P/A). No command, wallet or outbox write.
   async function chatContext(request, { roomId, signal } = {}) {
@@ -314,10 +351,8 @@ export function createSharedRoomService({
       assertSharedPostgresOwner();
       const binding = await access.authorize(request, { roomId, signal: active });
       active.throwIfAborted(); requireRoomReady(roomId);
-      const context = await repository.sharedTransaction(() => runtime.withSnapshotRead({ rooms: [roomId], players: [binding.actorId] }, async reader => {
-        const room = await reader.room(roomId); active.throwIfAborted();
-        return access.readPresentationContextLocked(binding, { configVersion: room?.configVersion ?? null, signal: active, snapshot: true });
-      }), { snapshot: true });
+      const context = await windowPresentation(roomId, [binding.actorId], active,
+        configVersion => access.readPresentationContextLocked(binding, { configVersion, signal: active, snapshot: true }));
       active.throwIfAborted();
       const snapshot = projectSharedRoomSnapshot(await runtime.coordinator.snapshot(roomId, binding.actorId, { client: true }), binding);
       // presentationContext {operatorSlug,roomId,packageRevision,dealerId} is the published room
@@ -424,7 +459,7 @@ export function createSharedRoomService({
     });
     return closing;
   }
-  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
+  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, speechPublication, speechPublicationCurrent, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
     handleUpgrade: (request, socket, head) => upgrade.handleUpgrade(request, socket, head) });
 }
 

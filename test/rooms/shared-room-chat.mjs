@@ -243,7 +243,7 @@ test('one open question per actor and ten seconds between questions', async t =>
 });
 
 // PR 2: speech for the asker. A stubbed moving runtime records what the room hands it.
-function speechPorts({ supports = true, requested = true, prepare, still = null, stillSpeechDisabled, prewarm = false } = {}) {
+function speechPorts({ supports = true, requested = true, prepare, still = null, stillSpeechDisabled, prewarm = false, roomEvidence } = {}) {
   const calls = { forContext: [], prepare: [], cancelled: [], prewarm: [], discarded: [] };
   const descriptor = Object.freeze({ schemaVersion: 1, kind: 'moving-speech-stream', id: 'a'.repeat(32), url: '/moving-speech-stream', ticket: 'body.sig' });
   const movingSpeech = { supports: dealerId => supports && dealerId === 'paow', cancelOwner: owner => calls.cancelled.push(owner),
@@ -254,7 +254,7 @@ function speechPorts({ supports = true, requested = true, prepare, still = null,
         // PR 4: one more listener's own ticket for the same answer.
         ...(options?.room ? { issue: (value, recipient) => { (calls.issued ??= []).push(recipient); return { ...value, ticket: 'ticket-' + calls.issued.length }; } } : {}) };
     } };
-  return { calls, descriptor, speech: () => ({ movingSpeech, speechStream: still, stillSpeechDisabled, dealerSpeech: { requested: async dealerId => requested && dealerId === 'paow' } }) };
+  return { calls, descriptor, speech: () => ({ movingSpeech, speechStream: still, stillSpeechDisabled, roomEvidence, dealerSpeech: { requested: async dealerId => requested && dealerId === 'paow' } }) };
 }
 
 test('acceptsSpeechStream: the moving runtime gets the room context and binding owner; the ticket goes to the asker', async t => {
@@ -741,4 +741,12 @@ test('parallel speech: a question that cannot get speech (no acceptsSpeechStream
   const ports = speechPorts({ prewarm: true }), h = await fixture(t, { speech: ports.speech });
   await frames(await h.post(ask())); await pause(10);
   assert.equal(ports.calls.forContext.length, 0); assert.deepEqual(ports.calls.prewarm, []);
+});
+
+test('a room answer hands the moving runtime its own publication reader for the room context and the binding company', async t => {
+  const made = [], reader = async () => ({});
+  const ports = speechPorts({ roomEvidence: value => { made.push(value); return reader; } }), h = await fixture(t, { speech: ports.speech });
+  await frames(await h.post(ask({ acceptsSpeechStream: true })));
+  assert.deepEqual(made, [{ presentationContext: roomContext, operatorId: binding.operatorId }]);
+  assert.equal(ports.calls.forContext[0].options.evidence, reader); assert.equal(ports.calls.forContext[0].options.room, true);
 });
