@@ -68,6 +68,13 @@ Grundregeln: en session som fortfarande är `reserved` har bevisligen aldrig ski
 - **Budgeten:** ingen återbetalning. `gpu_reservations` är append-only, så den reserverade summan, cirka 1,2 USD per session, räknas fortfarande mot dygnet.
 - **Lagrad orsak:** schemat (migrering 002) har inget värde för "aldrig skickad". Därför lagras `terminal_reason='expired_missing_status'`. En sådan session känns igen på att `job_id IS NULL`.
 
+Granskningen av #1164 (rörligt tal parallellt, nu på main) gav tre fynd till, och produktionen ett fjärde. Radnumren nedan gäller grenen efter sammanslagningen med `origin/main` `10b647a7a`.
+
+- **(a) Askaren stänger fliken:** när `emitSpeech` har körts tillhör talet hela bordet. Askarens avbrott under reaktionsväntan avbryter det inte längre (`shared-room-chat.mjs:328`, `:378`). Bara en ny fråga från samma medlem, eller talets egna gränser, avslutar det.
+- **(b) Långt request-id:** reservförsökets journalnyckel är nu alltid giltig och deterministisk. Den består av de första 80 tecknen, `:p:` och 32 hextecken sha256, högst 115 tecken (`moving-speech-runtime.mjs:82`). Förut föll `requestId + ':p'` bort tyst vid 127–128 tecken. Då återanvändes den förbrukade nyckeln och svaret blev bara text.
+- **(c) Förbrukade markörer:** bara utgångna markörer gallras. Är kartan ändå full fördubblas taket, och då loggas `moving_speech_spent_markers_grown` med enbart antal (`moving-speech-runtime.mjs:115-119`). Förut gallrades levande markörer i insättningsordning, med samma tysta nedgradering som följd.
+- **THROTTLED:** en listad v2-worker med status `THROTTLED` räknas nu som cachad plats (`scaled-down`), precis som IDLE och INITIALIZING (`moving-speech-runpod.mjs:76`). Health avgör fortfarande hur många platser som är startade. 8 november 00:25Z blev en sådan plats `unknown` på endpoint `swffj4peuk4i5p`, fast health sa idle=1 och throttled=0. Driftkontrollen nekade då med `drift_worker_unknown`. UNHEALTHY och okända statusar räknas fortfarande som upptagna.
+
 **Prov:** riktade prov för sessionen och journalen, där journalprovet körs mot PGlite med migreringarna 002, 004 och 013 och spelar upp produktionsläget med fence 9. Även drift-executorn, runtime och startprovet kördes. Alla 172 prov passerade lokalt. Full regression körs i CI.
 
 **Driftkontroll efter deploy:**
