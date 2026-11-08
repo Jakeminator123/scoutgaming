@@ -8,15 +8,15 @@ const LOCAL = 'http://127.0.0.1:4188/api/inputs/reference';
 const ORIGIN = 'https://bettalotto.se';
 const env = { BETTALOTTO_PARTNER_KEY_ID: `ck_live_${'K'.repeat(24)}`, BETTALOTTO_PARTNER_SECRET: `cs_${'S'.repeat(43)}`, BETTALOTTO_PARTNER_PLAYER_ID: 'reference-fixture' };
 const request = action => new Request(LOCAL, action ? { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:4188' }, body: JSON.stringify({ action }) } : undefined);
-const service = fetchImpl => createPartnerReference({ env, token: () => 'generation-fixture', fetchImpl, now: () => 123456000 });
+const service = fetchImpl => createPartnerReference({ env, fetchImpl, now: () => 123456000 });
 
-test('initial status never contacts an upstream and exposes neither credential pair nor generations token', async () => {
+test('initial status never contacts an upstream and exposes no credential', async () => {
   const api = service(() => { throw Error('unexpected network'); });
   const response = await api.endpoint(request());
   const raw = await response.text(), status = JSON.parse(raw);
   assert.equal(status.configured, true); assert.equal(status.playerId, 'reference-fixture');
-  assert.equal(status.mappingConfigured, true);
-  for (const secret of [env.BETTALOTTO_PARTNER_KEY_ID, env.BETTALOTTO_PARTNER_SECRET, 'generation-fixture']) assert.ok(!raw.includes(secret));
+  assert.deepEqual(Object.keys(status).sort(), ['configured', 'origin', 'playerId']);
+  for (const secret of [env.BETTALOTTO_PARTNER_KEY_ID, env.BETTALOTTO_PARTNER_SECRET]) assert.ok(!raw.includes(secret));
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 
@@ -36,14 +36,10 @@ test('ping and launch sign fixed endpoints and launch always uses the observer p
   assert.deepEqual(JSON.parse(calls[1].options.body), { playerId: env.BETTALOTTO_PARTNER_PLAYER_ID });
 });
 
-test('unreadable generations configuration does not block Partner access or launch', async () => {
-  const api = createPartnerReference({ env, token: () => { throw new Error('private path'); }, fetchImpl: async url => Response.json(String(url).endsWith('/ping') ? { ok: true, scopes: ['launch', 'events'] } : { url: `${ORIGIN}/game?launch=fixture-token` }) });
-  const status = await (await api.endpoint(request())).json();
-  assert.equal(status.configured, true); assert.equal(status.mappingConfigured, false);
-  assert.match(status.mappingError, /kunde inte läsas/);
-  assert.equal((await api.endpoint(request('verify'))).status, 200);
-  assert.equal((await api.endpoint(request('launch'))).status, 200);
-  assert.ok((await api.endpoint(request('mapping'))).status >= 400);
+test('the retired video-map action is refused before any network access', async () => {
+  let calls = 0;
+  const response = await service(() => { calls++; }).endpoint(request('mapping'));
+  assert.equal(response.status, 400); assert.equal(calls, 0);
 });
 
 test('explicit staged-base launch keeps Partner identity and token but removes incompatible presentation overrides', async () => {
@@ -110,22 +106,6 @@ test('launch responses cannot redirect to another origin or unrelated endpoint',
   }
 });
 
-test('mapping uses only the separate bearer token and redacts nested credentials and signed URL queries', async () => {
-  const api = service(async (url, options) => {
-    assert.equal(url, `${ORIGIN}/api/v1/generations/mapping`);
-    assert.deepEqual(options.headers, { Authorization: 'Bearer generation-fixture' });
-    return Response.json({ revision: null, dealers: { astrid: { engine: [{ file: 'clip.h264', audioDelayMs: 463 }], secret: 'hidden' } }, backofficePicks: { astrid: { src: 'https://bettalotto.se/file.mp4?sig=private&key=private' } }, rawToken: 'ignored' });
-  });
-  const response = await api.endpoint(request('mapping'));
-  assert.equal(response.status, 200);
-  const data = await response.json();
-  assert.equal(data.actualPlayback, false);
-  assert.equal(data.mapping.revision, null);
-  assert.equal(data.mapping.dealers.astrid.secret, '[dolt]');
-  assert.equal(data.mapping.backofficePicks.astrid.src, 'https://bettalotto.se/file.mp4');
-  assert.equal(data.mapping.rawToken, undefined);
-});
-
 test('upstream failures, redirects and oversized JSON produce bounded generic errors', async () => {
   for (const fetchImpl of [
     async () => new Response('private detail', { status: 403 }),
@@ -135,12 +115,6 @@ test('upstream failures, redirects and oversized JSON produce bounded generic er
   ]) {
     const response = await service(fetchImpl).endpoint(request('verify'));
     assert.equal(response.status, 502); assert.doesNotMatch(await response.text(), /private detail|secret in URL/);
-  }
-});
-
-test('malformed mapping summaries are rejected before reaching the interface', async () => {
-  for (const value of [{ dealers: { astrid: null } }, { dealers: { astrid: [] } }, { dealers: {}, notes: {} }, { dealers: {}, notes: [null] }, { dealers: {}, revision: {} }]) {
-    assert.equal((await service(async () => Response.json(value)).endpoint(request('mapping'))).status, 502);
   }
 });
 

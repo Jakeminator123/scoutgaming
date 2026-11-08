@@ -154,7 +154,7 @@ syntetiska publika vyer. Det är inget spel- eller videotest.
 ## Partnerreferens (diagnostik)
 
 `/api/inputs/reference` (`lib/partner-reference.mjs`) provar kopplingen till
-partnern: behörighet, spelöppning och videokarta. Den är valfri, gör inga
+partnern: behörighet och spelöppning. Den är valfri, gör inga
 spelhandlingar och kräver `BETTALOTTO_PARTNER_*`-nycklarna i processmiljön (se
 [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md)).
 `lib/partner-observer.mjs` kontrollerar bara att nycklarna och adressen är
