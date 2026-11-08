@@ -22,6 +22,11 @@ const STREAM_LANES = new Set([DEFAULT_STREAM_LANE, 'off']);
 const fail = name => { throw new Error(`Invalid or missing ${name}.`); };
 class OptionalSpeechConfigError extends Error {}
 const speechFail = name => { throw new OptionalSpeechConfigError(`Invalid or missing ${name}.`); };
+// One rule for every provider key and secret: bounded, no whitespace or control characters
+// (a superset of what dealer-speech-runtime and the stream workers refuse).
+const credential = (value, minimum = 1) => typeof value === 'string' && value.length >= minimum && value.length <= 2048
+  && !/[\s\u0000-\u001f\u007f-\u009f]/u.test(value);
+const RUNPOD_ENDPOINT_ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 function httpsOrigin(value, name) {
   let url;
@@ -90,11 +95,10 @@ export function validateCloudConfig(env) {
   if (env.CROUPIER_DEALER_SPEECH_PROFILES && !['0','1'].includes(env.CROUPIER_DEALER_SPEECH_PROFILES)
     || dealerSpeechProfiles && !streaming) speechFail('CROUPIER_DEALER_SPEECH_PROFILES');
   const elevenLabsKey = dealerSpeechProfiles ? env.ELEVENLABS_API_KEY || '' : '';
-  if (elevenLabsKey && (elevenLabsKey.length > 2048 || /[\s\u0000-\u001f]/.test(elevenLabsKey))) speechFail('ELEVENLABS_API_KEY');
+  if (elevenLabsKey && !credential(elevenLabsKey)) speechFail('ELEVENLABS_API_KEY');
   const workerSecret = env.CROUPIER_SPEECH_STREAM_WORKER_SECRET || '';
   const ticketSecret = env.CROUPIER_SPEECH_STREAM_TICKET_SECRET || '';
-  const validSecret = value => value.length >= 32 && value.length <= 2048 && !/\s/.test(value);
-  if (streaming && (!validSecret(workerSecret) || !validSecret(ticketSecret) || workerSecret === ticketSecret)) {
+  if (streaming && (!credential(workerSecret, 32) || !credential(ticketSecret, 32) || workerSecret === ticketSecret)) {
     speechFail('CROUPIER_SPEECH_STREAM_WORKER_SECRET/TICKET_SECRET');
   }
   // Ceilings 18 USD per session and 80 USD per day (Jakob 2026-11-07, raised from 10 and 20).
@@ -107,16 +111,23 @@ export function validateCloudConfig(env) {
     || Number(dailyBudgetUsd) <= 0 || Number(dailyBudgetUsd) > 80
     || Number(sessionReserveUsd) > Number(dailyBudgetUsd))) speechFail('CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD');
   // Only streams read provider keys; without streaming none is required, validated or forwarded.
-  const providerKey = value => value.length > 0 && value.length <= 2048 && !/\s/.test(value);
   // Cartesia stands alone: own Cartesia voices (dealer-speech-runtime) and the still stream's voice.
   const cartesiaKey = streaming ? env.CARTESIA_API_KEY || '' : '';
-  if (cartesiaKey && !providerKey(cartesiaKey)) speechFail('CARTESIA_API_KEY');
+  if (cartesiaKey && !credential(cartesiaKey)) speechFail('CARTESIA_API_KEY');
   const runpodKey = env.RUNPOD_API_KEY || '';
   const runpodEndpointId = env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID || '';
   // Still-image speech (the paused speech chain's still worker) is optional: it needs the RunPod
   // pair and Cartesia. A partial, invalid or absent pair only leaves still-image speech off (still
-  // dealers answer text-only); moving speech and Cartesia voices are unaffected. No value is logged.
-  const stillSpeech = Boolean(cartesiaKey) && providerKey(runpodKey) && /^[A-Za-z0-9_-]{1,100}$/.test(runpodEndpointId);
+  // dealers answer text-only); moving speech and Cartesia voices are unaffected.
+  const stillSpeech = Boolean(cartesiaKey) && credential(runpodKey) && RUNPOD_ENDPOINT_ID.test(runpodEndpointId);
+  // A present but unusable pair is classified for start.mjs, naming the variable and never its
+  // value, so a typo or half pair differs from deliberate omission (no pair: no warning).
+  const stillSpeechWarning = !streaming || stillSpeech || !runpodKey && !runpodEndpointId ? null
+    : !runpodKey ? { reason: 'missing', variable: 'RUNPOD_API_KEY' }
+    : !runpodEndpointId ? { reason: 'missing', variable: 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID' }
+    : !credential(runpodKey) ? { reason: 'invalid', variable: 'RUNPOD_API_KEY' }
+    : !RUNPOD_ENDPOINT_ID.test(runpodEndpointId) ? { reason: 'invalid', variable: 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID' }
+    : { reason: 'missing', variable: 'CARTESIA_API_KEY' };
   // Neon is the one registry and private Blob the one media store; no variable selects them
   // (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
   const blobToken = env.BLOB_READ_WRITE_TOKEN || '';
@@ -173,9 +184,7 @@ export function validateCloudConfig(env) {
     }
     const runpodKey = env[prefix + 'RUNPOD_API_KEY'];
     const image = env[prefix + 'IMAGE'], releaseSha256 = env[prefix + 'RELEASE_SHA256'], movingTicket = env[prefix + 'TICKET_SECRET'];
-    const credential = (value, minimum) => typeof value === 'string' && value.length >= minimum && value.length <= 2048
-      && !/[\s\u0000-\u001f\u007f-\u009f]/u.test(value);
-    if (!credential(runpodKey, 1)) speechFail(prefix + 'RUNPOD_API_KEY');
+    if (!credential(runpodKey)) speechFail(prefix + 'RUNPOD_API_KEY');
     // RunPod management API: v2 by default; v1 only as fallback until RunPod retires it (15 November 2026).
     const runpodApi = env[prefix + 'RUNPOD_API'] || 'v2';
     if (!['v1', 'v2'].includes(runpodApi)) speechFail(prefix + 'RUNPOD_API');
@@ -219,7 +228,7 @@ export function validateCloudConfig(env) {
     sharedTableEnabled: sharedTableFlag === '1',
     streamSecrets: streaming ? { workerSecret, ticketSecret, sessionReserveUsd, dailyBudgetUsd } : null,
     bootstrapAdmin: bootstrapUser ? { user: bootstrapUser, password: bootstrapPassword } : null,
-    speechProvider: stillSpeech ? { runpodKey, runpodEndpointId } : null });
+    speechProvider: stillSpeech ? { runpodKey, runpodEndpointId } : null, stillSpeechWarning });
 }
 
 // Only explicitly classified optional speech validation failures permit degradation.
@@ -288,7 +297,8 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: config.streamSecrets.sessionReserveUsd,
           CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: config.streamSecrets.dailyBudgetUsd,
         } : {}),
-        ...(config.streaming && config.cartesiaKey ? {CARTESIA_API_KEY:config.cartesiaKey} : {}),
+        // Read only by own Cartesia voices and the still stream, gated like ELEVENLABS_API_KEY above.
+        ...((config.dealerSpeechProfiles || config.speechProvider) && config.cartesiaKey ? {CARTESIA_API_KEY:config.cartesiaKey} : {}),
         ...(config.speechProvider ? {
           RUNPOD_API_KEY: config.speechProvider.runpodKey,
           CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: config.speechProvider.runpodEndpointId,

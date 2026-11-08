@@ -197,6 +197,19 @@ test('start.mjs --check accepts Dragan alone and Dragan with a second dealer, an
   assert.match(logs.at(-1),/^Game configuration valid; optional speech unavailable\./);
 });
 
+test('start.mjs --check warns about a half still pair by variable name only; no pair stays silent',async t=>{
+  const {main}=await import('../../ops/cloud/start.mjs');
+  const bootstrap={CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER:'fixture-admin',CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD:'fixture-password-'.repeat(2)};
+  const warnings=[];t.mock.method(console,'log',()=>{});t.mock.method(console,'warn',line=>warnings.push(line));
+  const {CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID:_endpoint,...half}={...base(),...moving(),...bootstrap};
+  assert.equal(await main(['--check'],half),0);
+  assert.deepEqual(warnings.map(line=>JSON.parse(line)),[{event:'still_speech_unconfigured',reason:'missing',variable:'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'}]);
+  assert.equal(warnings.join('').includes(base().RUNPOD_API_KEY),false);
+  const {RUNPOD_API_KEY:_key,...none}=half;
+  assert.equal(await main(['--check'],none),0);
+  assert.equal(warnings.length,1);
+});
+
 test('moving provider identity is immutable and ticket secrets cannot reuse Astrid or provider credentials',()=>{
   const env={...base(),...moving()};
   for(const [key,bad] of [

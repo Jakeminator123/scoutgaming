@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from '../../../services/game/speech/generated/generated-speech-stream.mjs';
+import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration, stillSpeechProvidersPresent } from '../../../services/game/speech/generated/generated-speech-stream.mjs';
 import { createSpeechJournal } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { speechMemoryPool } from '../../fixtures/speech-memory-pool.mjs';
 
@@ -188,6 +188,14 @@ test('opt-in preserves local/cloud guards and never enables cloud guests', () =>
     'Neon session/request journals replace the cloud stream directory');
   for (const patch of [{ CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: '' }, { CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '' }, { CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '80.000001' }, { CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: '18.01' }, { RUNPOD_API_KEY: '' }]) {
     assert.equal(generatedSpeechStreamConfiguration({ ...cloud, ...patch }).configured, false);
+  }
+  // The still path (server.mjs stillSpeechDisabled): locally Cartesia alone suffices, as for the
+  // stream itself; only the cloud runtime also needs the RunPod pair.
+  assert.equal(stillSpeechProvidersPresent(env), true);
+  assert.equal(stillSpeechProvidersPresent({ ...env, CARTESIA_API_KEY: '' }), false);
+  assert.equal(stillSpeechProvidersPresent(cloud), true);
+  for (const name of ['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID']) {
+    assert.equal(stillSpeechProvidersPresent({ ...cloud, [name]: '' }), false, name);
   }
 });
 
