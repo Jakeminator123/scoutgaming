@@ -39,7 +39,7 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding } = {}) {
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding, speak = null } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
@@ -66,6 +66,8 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
       for (const member of [binding, ...Object.values(others)]) {
         spoken.push({ roomId, entry, member, speech: issue({ owner: member.sessionId, playerId: member.actorId, signal: new AbortController().signal }) });
       }
+      // speak: a hook after every socket was offered its ticket (a test may make the emit throw here).
+      speak?.(roomId, entry);
     },
   };
   let chat;
@@ -676,6 +678,35 @@ test('parallel speech: the table gets its speech tickets as soon as the descript
   assert.equal(h.spoken.length, 1, 'every room socket has its own ticket'); assert.ok(h.spoken[0].speech.ticket);
   assert.equal(done, false, 'while the asker\'s result still waits for the reaction');
   release(); assert.deepEqual((await pending).at(-1).decision.speechStream, ports.descriptor);
+});
+
+// The asker closes the tab during the reaction wait; returns how many cancelOwner calls that close made.
+async function closeDuringReactionWait(t, options) {
+  let release; const hold = new Promise(resolve => { release = resolve; });
+  const ports = speechPorts(), h = await fixture(t, { speech: ports.speech, reactionWaitMs: 40, react: async () => { await hold; return null; }, ...options });
+  t.after(() => release());
+  const controller = new AbortController();
+  const response = await h.post(ask({ acceptsSpeechStream: true }), { headers: { accept: CHAT_REACTION_ACCEPT }, signal: controller.signal });
+  assert.equal(response.status, 200);
+  for (let i = 0; i < 200 && !h.spoken.length; i++) await pause(5);
+  assert.equal(h.spoken.length, 1 + Object.keys(options.others ?? {}).length, 'every room socket was offered its ticket');
+  const before = ports.calls.cancelled.length;
+  controller.abort(); await pause(200);
+  return ports.calls.cancelled.length - before;
+}
+const listener = { 'croupier_session=bob': { ...binding, actorId: 'player-b', sessionId: 'player-' + 'b'.repeat(64) } };
+
+test('review fix: the asker closing the tab during the reaction wait never cuts the table\'s started speech', async t => {
+  assert.equal(await closeDuringReactionWait(t, { others: listener }), 0, 'the shared speech belongs to the table once another session has its ticket');
+});
+
+test('review fix (#1193): a lone asker closing the tab still stops their paid speech; their own socket is not the table', async t => {
+  assert.equal(await closeDuringReactionWait(t, {}), 1, 'nobody else got a ticket: the asker\'s cleanup cancels the GPU session');
+});
+
+test('review fix (#1193): a throwing emitSpeech never marks the speech shared, even after another ticket was issued', async t => {
+  const cancelled = await closeDuringReactionWait(t, { others: listener, speak: () => { throw Error('socket send failed'); } });
+  assert.equal(cancelled, 1, 'the emit did not return: the asker\'s cleanup still owns the GPU session');
 });
 
 test('parallel speech: the room question prewarms its dealer job before the model answers; silence discards it', async t => {

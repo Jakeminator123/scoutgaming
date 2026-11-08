@@ -214,7 +214,8 @@ export function readDocumentationMerge(git, { main, head }) {
 // starts with Buggranskning:, optionally after list, quote or emphasis markdown, with content after the colon.
 // HTML comments and fenced code are not read, and the unedited <placeholder> template does not count.
 export const REVIEW_MISSING = "PR-beskrivningen saknar raden 'Buggranskning: <verktyg/modell>, <nivå>, <fynd>'";
-export function reviewVerdict(body) {
+// The accepted line's whole content, or null (tools/merge-train.mjs copies it into the train PR).
+export function reviewContent(body) {
   let fenced = false;
   for (const raw of String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/)) {
     if (/^\s*(?:```|~~~)/.test(raw)) { fenced = !fenced; continue; }
@@ -222,9 +223,14 @@ export function reviewVerdict(body) {
     const line = raw.replace(/^\s*(?:(?:[-*+]|\d+[.)])\s+|>\s*)*/, '').trim();
     const match = /^(?:\*\*|__|\*|_)?buggranskning(?:\*\*|__|\*|_)?\s*:(.*)$/i.exec(line);
     const content = match?.[1].replace(/^(?:\*\*|__|\*|_)/, '').replace(/[\u0000-\u001f\u007f]/g, '').trim() ?? '';
-    if (/[\p{L}\p{N}]/u.test(content) && !/<[^<>]+>/.test(content)) return { ok: true, reason: `Buggranskning: ${content.length > 100 ? `${content.slice(0, 97)}...` : content}` };
+    if (/[\p{L}\p{N}]/u.test(content) && !/<[^<>]+>/.test(content)) return content;
   }
-  return { ok: false, reason: REVIEW_MISSING };
+  return null;
+}
+export function reviewVerdict(body) {
+  const content = reviewContent(body);
+  return content === null ? { ok: false, reason: REVIEW_MISSING }
+    : { ok: true, reason: `Buggranskning: ${content.length > 100 ? `${content.slice(0, 97)}...` : content}` };
 }
 
 // The GitGuardian app's check run on a PR head. GitGuardian scans pull requests, not main.
@@ -562,7 +568,7 @@ export function readHeadProtection(gh, branch, repo) {
     : { ok: false, reason: `${branch} saknar en deletion-regel: GitHub raderar en mergad PR-head, så ett ruleset måste skydda miljöbranchen först` };
 }
 
-function readTrustedJson(git, path) {
+export function readTrustedJson(git, path) {
   const result = git(['show', `origin/main:${path}`]);
   if (result.error || result.status !== 0) throw Error(`Kan inte läsa ${path} från origin/main; kör git fetch origin main`);
   return JSON.parse(result.stdout);

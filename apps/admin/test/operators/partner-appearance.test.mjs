@@ -566,3 +566,13 @@ test('Spelkonsol: five panel and five chip buttons, the default pressed, a room 
   assert.deepEqual(pressed(room.render(),'console'),['noir']);assert.equal(byAction(room.render(),'save-draft').props.disabled,true,'picking the inherited look again leaves no own choice');
   assert.match(html(initialState({canConfigure:false})),/<fieldset[^>]*data-field="spelkonsol"[^>]*disabled|<fieldset[^>]*disabled[^>]*data-field="spelkonsol"/);
 });
+
+test('Dealer shows the scene clip choice to Scoutgaming staff with a link to the scene page, and nothing to a company',()=>{
+  const staff=html(initialState(),{roomId:'north-main',sceneLinks:true}),lane=initialState().presentation.lanes[0];
+  const line=staff.slice(staff.indexOf('data-clip-choice'));
+  assert.match(line,/Klippval[\s\S]*OpenClaw styr[\s\S]*gäller alla spelbord med scenen/,'the published choice of a new scene');
+  assert.match(line,new RegExp(`href="/admin/scenes/${encodeURIComponent(lane.id)}"`));
+  const mixed=initialState();mixed.presentation.lanes[0].openclaw={...lane.openclaw,deal:'rules'};
+  assert.match(html(mixed,{roomId:'north-main',sceneLinks:true}),/data-clip-choice[\s\S]*Blandat/);
+  assert.doesNotMatch(html(initialState(),{roomId:'north-main'}),/data-clip-choice|\/admin\/scenes\//,'a company sees no Admin link');
+});

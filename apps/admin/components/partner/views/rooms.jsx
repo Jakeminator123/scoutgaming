@@ -90,7 +90,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
   const editor = !unavailable ? <div hidden={list}>
     <PartnerAppearanceLoader apiBase={apiBase} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} language={language} active={active && !list} roomId={roomId}
       onRoomChange={setRoomId} onDirtyChange={onDirtyChange} onSaved={onSaved} roomState={selectedRoom?.state ?? null} settings={selectedRoom?.settings ?? null}
-      header={header} onNotice={notify} history={journal} />
+      header={header} onNotice={notify} history={journal} sceneLinks={snapshot.accessClass === 'internal-admin'} />
   </div> : null;
   if (!list) return <div className="page">
     {unavailable ? <><Crumbs items={[{ label: copy.rooms, href: listHref }, { label: t('Inte tillgängligt', 'Not available') }]} />
