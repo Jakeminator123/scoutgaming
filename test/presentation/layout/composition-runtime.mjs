@@ -16,7 +16,7 @@ import {keyAlpha} from '../../../packages/presentation/contracts/clip-fit-measur
 import {dealerPlaneSpan,keyGreenPixels} from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import {contourInSpan,handsContour} from '../../../packages/presentation/compositor/compositor.js';
 import {lobbyFilterGraph} from '../../../packages/presentation/server/lobby-media-derivation.mjs';
-import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,DEALER_TONE_STEP,TONE,TONE_LIMITS,TABLE_REGION,toneView,viewSkip,dimContrast,softenContrast,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,edgeUnmix,HAND_SHADOW,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
+import {Compositor,renderScale,pickSkin,DEFAULT_SKIN,contourOnDealer,contourRow,contactShadowOutline,splitBodyAlpha,MAX_CONTOUR_POINTS,SHADOW_CANVAS,roomGradeFromPixels,feltReference,toneColour,toneOf,sceneToneFromPixels,dealerToneFromPixels,toneGain,DEALER_TONE_STEP,TONE,TONE_LIMITS,TABLE_REGION,toneView,viewSkip,WARMTH_PARTS,dimContrast,softenContrast,EDGE,EDGE_TAPS,edgeSettings,edgeAlpha,edgeMatte,edgeSpill,edgeUnmix,HAND_SHADOW,solidMatte,propQuad,propQuadCoverage,PROP_QUAD_GROW,PROP_QUAD_SOFT,belowRail} from '../../../packages/presentation/compositor/compositor.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
 import {TABLE_STANDARD} from '../../../packages/presentation/contracts/table-standard.mjs';
 import {DETAIL_KINDS,detailsInDrawOrder} from '../../../packages/presentation/contracts/scene-details.mjs';
@@ -1235,7 +1235,11 @@ test('scenton: a picture\'s light, key and warmth; the scene\'s from the room it
   const room=image(40,40,(x,y)=>y<4?[250,250,250]:[40,40,40]);
   const table=image(40,36,(x,y)=>y<12?[100,60,20]:[20,120,40]);
   const scene=sceneToneFromPixels(room,table);
-  assert.ok(Math.abs(scene.light-toneOf(room.data,40,40).key)<1e-12,`the room's key: ${scene.light}`);assert.equal(scene.warmth,0,'the room\'s warmth, not the table\'s');
+  assert.ok(Math.abs(scene.light-toneOf(room.data,40,40).key)<1e-12,`the room's key: ${scene.light}`);const mixed=[0,1,2].map(k=>(WARMTH_PARTS*toneOf(room.data,40,40).colour[k]+[100,60,20][k]/255)/(WARMTH_PARTS+1));
+  assert.ok(Math.abs(scene.warmth-(mixed[0]-mixed[2])/(mixed[0]+mixed[1]+mixed[2]))<1e-12,'warmth: the room\'s colour two parts, the far rail\'s one');assert.equal(WARMTH_PARTS,2);
+  // With the whole picture the warmth is read in its middle, as on 7 Nov; the light stays the visible room's key.
+  const whole=image(40,40,(x,y)=>x>=8&&x<32&&y>=6&&y<34?[200,100,40]:[40,60,200]),warm=sceneToneFromPixels(room,table,null,whole);
+  assert.equal(warm.light,scene.light);assert.ok(warm.warmth>scene.warmth+.2,`the warm middle: ${warm.warmth}`);
   assert.deepEqual(scene.table.map(v=>Math.round(v*255)),[100,60,20],'the far third only');assert.deepEqual(scene.background.map(v=>Math.round(v*255)),[61,61,61]);
   assert.ok(Math.abs(sceneToneFromPixels(null,table).light-toneOf(table.data,40,36,TABLE_REGION).key)<1e-12,'no room read: the table stands in');
   assert.equal(sceneToneFromPixels(null,null),null);assert.deepEqual(sceneToneFromPixels(room,null).table,null);

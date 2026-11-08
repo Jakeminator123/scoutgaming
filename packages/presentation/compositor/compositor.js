@@ -179,13 +179,18 @@ export function toneOf(data,width,height,{x=[0,1],y=[0,1],skip=null}={}){
   return {light:light/n,key:Math.exp(log/n)-.01,warmth:total>1e-6?(colour[0]-colour[2])/total:0,colour};
 }
 /** The scene's tone from the room the scene shows (a copy of its visible part, {data,width,height}, read with `skip`)
- * and the table picture ({data,width,height}): the room's key and warmth; the table's far third only where no room
- * reads, and for the colour behind her arms. null when neither reads. */
-export function sceneToneFromPixels(background,table,skip=null){
+ * and the table picture ({data,width,height}): its light is the room's key (the table's only where no room reads). Its
+ * warmth stays as on 7 Nov: the colour of the whole picture's middle (`whole`, SCENE_REGION; the visible part without
+ * it) WARMTH_PARTS parts and the table's far third one part. Read on the visible part alone, Takvåningen's blue windows
+ * turned her sweater grey in a warm booth. The table's colour is also the colour behind her arms. */
+export const SCENE_REGION=Object.freeze({x:[.2,.8],y:[.15,.85]}),WARMTH_PARTS=2;
+export function sceneToneFromPixels(background,table,skip=null,whole=null){
   const room=background?toneOf(background.data,background.width,background.height,{skip}):null;
   const rail=table?toneOf(table.data,table.width,table.height,TABLE_REGION):null;
   const tone=room??rail;if(!tone)return null;
-  return {light:tone.key,warmth:tone.warmth,colour:tone.colour,background:room?.colour??null,table:rail?.colour??null};
+  const middle=(whole?toneOf(whole.data,whole.width,whole.height,SCENE_REGION):null)??room;
+  const colour=middle&&rail?middle.colour.map((v,k)=>(WARMTH_PARTS*v+rail.colour[k])/(WARMTH_PARTS+1)):(middle??tone).colour,sum=colour[0]+colour[1]+colour[2];
+  return {light:tone.key,warmth:sum>1e-6?(colour[0]-colour[2])/sum:0,colour,background:room?.colour??null,table:rail?.colour??null};
 }
 /** Not her on her keyed frame: the stored key's green and the near-black (an empty frame). */
 const notDealer=key=>{const threshold=Number.isFinite(key?.threshold)?key.threshold:.23;return ([r,g,b])=>Math.max(r,g,b)<.06||(g-Math.max(r,b))/Math.max(g,.001)>=threshold;};
@@ -548,7 +553,7 @@ precision mediump float;
     const now=Date.now(),key=`${background?.currentSrc||background?.src||''}|${table?.currentSrc||table?.src||''}|${where}`,film=background instanceof HTMLVideoElement,held=this.tone;
     if(held?.key===key&&(!film||now-held.at<2000)&&(held.value||now-held.at<1000))return held.value;
     const read=(source,width,height,region=null)=>{const data=source?this.samplePixels(source,width,height,1,region):null;return data?{data,width,height}:null;};
-    const value=sceneToneFromPixels(read(background,...VIEW_SAMPLE,view),read(table,64,32),view?skip:null)??(held?.key===key?held.value:null);
+    const value=sceneToneFromPixels(read(background,...VIEW_SAMPLE,view),read(table,64,32),view?skip:null,view?read(background,64,48):null)??(held?.key===key?held.value:null);
     this.tone={key,at:now,value};return value;
   }
   // The dealer's look in this scene: the room's black point and the scene's tone as her grade, the colours behind her body
