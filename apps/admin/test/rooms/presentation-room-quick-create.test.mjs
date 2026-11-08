@@ -20,6 +20,7 @@ import {createNativePresentationMutationTransaction,createNativeRoomApis} from '
 import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createStandardAppearanceApi} from '../../lib/standard-appearance.mjs';
 import {createResourceLifecycleApi} from '../../lib/resource-lifecycle-api.mjs';
+import {archiveRoomInStore} from '../fixtures/archived-lifecycle.mjs';
 
 const actor={user:'quick-admin',role:'admin'},origin='https://studio.invalid';
 let fixtures=0;
@@ -171,11 +172,9 @@ test('one revision-bound published standard creates new games without changing e
   const pendingBody={...await f.body('Prepared before archive',{gameConfig:settings}),operatorId:'south',expectedPackageRevision:next.json.packageRevision};
   const pendingContext={body:pendingBody,actor,scope:f.scope};
   const prepared=await f.rooms.preparations.get('POST /admin-app/api/admin/presentation-room')(pendingContext);
-  // Real lifecycle archive removes the source from the current package. Its
+  // An old lifecycle archive (written in the store) removes the source from the current package. Its
   // immutable history still exists, but must not become an available default.
-  const archived=await f.request('room-lifecycle',{operatorId:'north',roomId,archived:true,
-    expectedPackageRevision:(await f.store.getCurrentPackage('north')).revision,expectedAdministrationRevision:(await f.raw.readDocument('administration')).revision});
-  assert.equal(archived.status,200,JSON.stringify(archived.json));
+  await archiveRoomInStore({repository:f.raw,operatorId:'north',roomId});
   const stoppedBefore=await configs();
   await assert.rejects(f.rooms.handlers.get('POST /admin-app/api/admin/presentation-room')({...pendingContext,prepared}),{statusCode:409},'a source archived after preparation is rechecked under the write lock');
   const afterArchive={...await f.body('Blocked source',{gameConfig:settings}),operatorId:'south',expectedPackageRevision:(await f.store.getCurrentPackage('south')).revision};

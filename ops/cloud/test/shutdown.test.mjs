@@ -50,7 +50,8 @@ for (const mode of ['natural', 'cancel', 'timeout']) test(`Linux SIGTERM chain w
     });
     const webReady = await web.until('web:listening');
     const config = { gameOrigin: origin, streaming: true, vercelIngress,
-      speechProvider: { cartesiaKey: 'fixture-key', runpodKey: 'fixture-key', runpodEndpointId: 'fixture-endpoint' } };
+      // validateCloudConfig's shape: the RunPod pair only; Cartesia travels as config.cartesiaKey.
+      cartesiaKey: 'fixture-key', speechProvider: { runpodKey: 'fixture-key', runpodEndpointId: 'fixture-endpoint' } };
     gateway = createCloudGateway(config, { webPort: webReady.port });
     trackServerConnections(gateway);
     gateway.listen(0, '127.0.0.1'); await once(gateway, 'listening');

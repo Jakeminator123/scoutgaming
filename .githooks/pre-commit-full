@@ -39,7 +39,7 @@ run_check studio-a frontend-typecheck 180 node apps/web/node_modules/typescript/
 # test/delivery/regression-group.mjs fails when a test folder is missing from both or listed twice.
 run_node_tests studio-a studio-tests-a "apps/admin/test/delivery/**/*.test.mjs" "apps/admin/test/jobs/**/*.test.mjs" "apps/admin/test/media/**/*.test.mjs" "apps/admin/test/navigation/**/*.test.mjs" "apps/admin/test/operators/**/*.test.mjs" "apps/admin/test/presentation/**/*.test.mjs" "apps/admin/test/storage/**/*.test.mjs"
 run_node_tests studio-b studio-tests-b "apps/admin/test/access/**/*.test.mjs" "apps/admin/test/admin/**/*.test.mjs" "apps/admin/test/ai/**/*.test.mjs" "apps/admin/test/composition/**/*.test.mjs" "apps/admin/test/dealers/**/*.test.mjs" "apps/admin/test/rooms/**/*.test.mjs" "apps/admin/components/**/*.test.mjs"
-run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs
+run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs test/presentation/theme/ui-motion.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
 run_node_tests admin studio-jobs-client apps/admin/client/admin/lib/jobs.test.mjs
 run_node_tests admin dealer-persona-profile apps/admin/client/admin/lib/dealers/dealer-persona-profile.test.mjs
@@ -93,6 +93,8 @@ run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
 run_node_tests database database-roles test/storage/database-roles.mjs
 # Studio-jobbens kö och workerns roll (migrering 025, ops/neon-studio/roles/02-worker-role.sql och 03-worker-grants.sql).
 run_node_tests database studio-jobs test/storage/studio-job-queue.mjs
+# Operatörsvägen (migrering 028): spelbordets adress och bolagets portalinställningar.
+run_node_tests database operator-portal test/operators/operator-portal-postgres.mjs
 run_node_tests database seed-studio-registry test/delivery/seed-studio-registry.mjs
 run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation shared-room-persona-selection test/rooms/shared-room-presentation-selection.mjs
@@ -110,7 +112,7 @@ run_node_tests presentation card-view test/presentation/layout/card-view.mjs tes
 run_node_tests presentation studio "apps/studio/test/*.test.mjs"
 run_check presentation studio-typecheck 180 node apps/studio/node_modules/typescript/bin/tsc --project apps/studio/tsconfig.json --noEmit --incremental false
 run_node_tests presentation studio-engine-tools test/presentation/preview/studio-clip-fit.mjs test/presentation/preview/studio-lobby-media.mjs
-run_node_tests access game-lanes test/access/game-lanes.mjs test/access/game-entry-contract.mjs test/access/game-entry-partner.mjs test/access/partner-key-operator.mjs test/access/game-entry-operator.mjs test/rooms/v3-room-dealer-choices.mjs test/access/player-choices.mjs test/operators/operator-package-reader.mjs test/operators/public-operators.mjs test/operators/public-operator-rooms.mjs test/access/public-layer-assets.mjs test/operators/public-operator-preview.mjs test/access/player-profile-api.mjs apps/web/test/game-entry.mjs apps/web/test/player-profile.mjs
+run_node_tests access game-lanes test/access/game-lanes.mjs test/access/game-entry-contract.mjs test/access/game-entry-partner.mjs test/access/partner-key-operator.mjs test/access/game-entry-operator.mjs test/rooms/v3-room-dealer-choices.mjs test/access/player-choices.mjs test/operators/operator-package-reader.mjs test/operators/public-operators.mjs test/operators/public-operator-rooms.mjs test/access/public-layer-assets.mjs test/operators/public-operator-preview.mjs test/access/player-profile-api.mjs apps/web/test/game-entry.mjs apps/web/test/player-profile.mjs apps/web/test/game-framing.mjs
 run_node_tests access moving-speech-cloud-config test/delivery/cloud-config.mjs
 run_node_tests access speech-reply-library test/speech/chat/speech-reply-library.mjs test/speech/chat/speech-reply-repository.mjs test/operators/partner-metadata.mjs
 # Complete package sets, once per full run (including CI).

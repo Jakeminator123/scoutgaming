@@ -151,6 +151,7 @@ test('proxyn: lokalt bara lokala anrop; på webben Admin-session, 401 med sida e
   const html = await document.text();
   assert.match(html, /<html lang="sv">/);
   assert.ok(html.includes(`href="${ADMIN_LOGIN_URL}"`), 'länken till inloggningen');
+  assert.match(html, /<a class="btn" href="[^"]+">Logga in<\/a>/, 'grinden har en knapp till inloggningen, inte bara en textlänk');
   // Inloggningen leder tillbaka till Studio, till Ny dealer från den sidan.
   assert.equal(ADMIN_LOGIN_URL, '/admin/login?returnTo=%2Fstudio');
   assert.equal(adminLoginUrl('/studio/snabb'), '/admin/login?returnTo=%2Fstudio%2Fsnabb');

@@ -20,6 +20,9 @@ export function studioStorageFailure(error) {
   if (['23505', '23503', '40001', '40P01'].includes(error?.code)) return new StudioStorageError('studio_conflict', 409);
   if (['23514', '22P02'].includes(error?.code)) return new StudioStorageError('studio_invalid_data', 422);
   if (error?.code === '55P03') return new StudioStorageError('studio_busy', 423);
+  // undefined_table: the public code stays the same; a non-enumerable mark lets a tolerant store
+  // (operator-portal-store.mjs) see that an optional table is gone and fall back.
+  if (error?.code === '42P01') return Object.defineProperty(new StudioStorageError('studio_storage_unavailable'), 'undefinedTable', { value: true });
   return new StudioStorageError('studio_storage_unavailable');
 }
 

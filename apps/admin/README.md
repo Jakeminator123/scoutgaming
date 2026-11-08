@@ -153,9 +153,11 @@ syntetiska publika vyer. Det är inget spel- eller videotest.
 
 ## Partnerreferens (diagnostik)
 
-`/api/inputs/reference` (`lib/partner-reference.mjs`) provar kopplingen till
-partnern: behörighet och spelöppning. Den är valfri, gör inga
-spelhandlingar och kräver `BETTALOTTO_PARTNER_*`-nycklarna i processmiljön (se
+`/api/inputs/reference` (`lib/partner-reference.mjs`) provar motorns
+partner-API (`docs/games/partner-api.md`) som en partner: behörighet och spelöppning. Den är valfri, gör inga
+spelhandlingar och kräver `BETTALOTTO_PARTNER_*`-nycklarna i processmiljön. Adressen
+`BETTALOTTO_PARTNER_BASE_URL` har inget förval: den är en lokal server eller exakt
+`CROUPIER_GAME_ORIGIN` (se
 [ENVIRONMENT-VARIABLES](../../docs/operations/ENVIRONMENT-VARIABLES.md)).
 `lib/partner-observer.mjs` kontrollerar bara att nycklarna och adressen är
 giltiga; den öppnar ingen anslutning.

@@ -112,6 +112,48 @@ export function tableStandardForBank({filmBank,project,manifests=[]}={}) {
   return {...base,status:'ready',tableId:asset.id,placement:structuredClone(found.placement),detail:found.detail,...(contour?{contour}:{})};
 }
 
+// What makes two placements the same measures: the planes, the boxes (three saved phone seats are the same seven) and the
+// contact row. When it was measured, by which method and the note are about the measurement, not the place.
+const measures=placement=>canonical({desktop:placement.desktop,mobile:placement.mobile,geometry:withBlackjackSeats(structuredClone(placement.geometry)),
+  dealerSplit:placement.dealerSplit??null,contactY:placement.contactY??null});
+/**
+ * One uploaded table graphic's own placement for a film bank (Jakob 2026-11-08: Natt and Bläck, bord A recoloured with its
+ * frame, contour and placement): a V3 manifest of exactly its bytes with a placement for the bank, read like the standard's.
+ * The same shape as a standard ('ready' with tableId, placement and its frame's contour), so laneWithTableStandard and
+ * usesTableStandard take it. The bank's standard table answers as the standard. sameMeasures: the bank's standard is ready and
+ * this table has its frame (width and height, so its contour) and the same placement; only how it looks differs.
+ * null when the bank has no standard table. bankStandard: tableStandardForBank's answer for the same bank, project and
+ * manifests, when the caller has it already (a list of tables reads it once).
+ */
+export function tablePlacementForTable({filmBank,project,manifests=[],tableId,bankStandard}={}) {
+  const standard=bankStandard===undefined?tableStandardForBank({filmBank,project,manifests}):bankStandard;
+  if(!standard)return null;
+  const assets=project?.layerAssets??[];
+  if(standard.tableId&&standard.tableId===tableId)
+    return {...standard,sameMeasures:standard.status==='ready'&&hasStandardFrame(assets.find(row=>row?.id===tableId))};
+  const asset=assets.find(row=>row?.id===tableId&&row.role==='table'&&layerAssetFitsGame(row,'blackjack'));
+  const base={filmBank,filmBankLabel:standard.filmBankLabel,table:{sha256:asset?.sha256??null,label:asset?.label??null},sameMeasures:false};
+  if(!asset)return {...base,status:'table-missing'};
+  const found=placementOf(asset,Array.isArray(manifests)?manifests:[],filmBank,standard.filmBankLabel);
+  if(!found)return {...base,status:'placement-missing',tableId:asset.id};
+  const contour=tableContourFor(asset),frame=standard.status==='ready'?assets.find(row=>row?.id===standard.tableId):null;
+  const sameMeasures=Boolean(frame&&frame.width===asset.width&&frame.height===asset.height
+    &&canonical(tableContourFor(frame))===canonical(contour)&&measures(standard.placement)===measures(found.placement));
+  return {...base,status:'ready',tableId:asset.id,placement:structuredClone(found.placement),detail:found.detail,...(contour?{contour}:{}),sameMeasures};
+}
+
+/** True for a table graphic of the standard's frame (bord A's 2048 × 928, so the J3 contour). */
+const hasStandardFrame=asset=>asset?.width===J3_SIZE.width&&asset?.height===J3_SIZE.height;
+/**
+ * The one rule for "the standard's measures" (Följer standardens mått, Jakob 2026-11-08), for the badge, the scene check and
+ * Återställ: the table in view (tableId) has its own ready placement from tablePlacementForTable with sameMeasures, and the
+ * uploaded graphic really has the standard's frame. bord A itself answers true when it is the standard on its frame.
+ */
+export function followsStandardMeasures(placement,tableId,assets=[]){
+  if(!tableId||placement?.status!=='ready'||placement.sameMeasures!==true||placement.tableId!==tableId)return false;
+  return hasStandardFrame((assets??[]).find(row=>row?.id===tableId&&row.role==='table'));
+}
+
 /** The composition with the standard's dealer and table planes in both layouts and its blackjackTables row
  * for tableId, in the row's own place (other tables' rows, the background, gameUi and tableFront stay).
  * The row has seven seats in both layouts: a manifest measured with three phone seats gets the other four derived

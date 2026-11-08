@@ -13,6 +13,11 @@ export function tableStandardFor(options:{dealerId:string;
 project:Pick<StudioProject,'dealers'|'layerAssets'>;manifests?:unknown[];tableId?:string|null}):TableStandard|null;
 /** The Standardbord of a film bank (a /snabb chain before its dealer exists); manifests from any dealer, placements per bank. */
 export function tableStandardForBank(options:{filmBank:string|null;project:Pick<StudioProject,'layerAssets'>;manifests?:unknown[]}):TableStandard|null;
+/** One table graphic's own placement for a bank, from a manifest of its bytes; sameMeasures: the standard's frame, contour and placement. */
+export type TablePlacementForTable=Omit<TableStandard,'table'>&{table:{sha256:string|null;label:string|null};sameMeasures:boolean};
+export function tablePlacementForTable(options:{filmBank:string|null;project:Pick<StudioProject,'layerAssets'>;manifests?:unknown[];tableId:string|null|undefined;bankStandard?:TableStandard|null}):TablePlacementForTable|null;
+/** The one rule for the standard's measures: the table's own ready placement with sameMeasures, on the standard's frame. */
+export function followsStandardMeasures(placement:unknown,tableId:string|null|undefined,assets?:readonly unknown[]):boolean;
 export function applyTableStandard(composition:CompositionSettings|null|undefined,standard:{tableId:string;placement:TablePlacementV3;contour?:TableContour},options?:{dealerSplit?:boolean}):CompositionSettings;
 export function usesTableStandard(composition:CompositionSettings|null|undefined,standard:TableStandard|null|undefined):boolean;
 export function laneHasOwnPlacement(lane:Pick<StudioLane,'composition'>|null|undefined):boolean;

@@ -2,7 +2,7 @@
 
 Server-owned AI-dealer blackjack. The game engine (shoe, rules, outcomes, payouts) runs on our server. The AI dealer only presents the game. Partners integrate through this API. The current runtime supports internal demo funds only; external wallets and real-money operation are not enabled.
 
-The engine implements this API in `services/game/storage/async-partner-api.mjs` (Render `croupier-v3`). The base URL is the engine's `PUBLIC_URL`; the code default is `https://bettalotto.se`. All endpoints are `POST` with a JSON body unless stated otherwise.
+The engine implements this API in `services/game/storage/async-partner-api.mjs` (Render `croupier-v3`). The base URL is the engine's public origin, `https://www.scoutgaming.tech` in production: `PUBLIC_URL`, else `CROUPIER_PUBLIC_ORIGIN` (a blank value counts as unset). The cloud requires both to be the same HTTPS origin; a local QA start may use a loopback `http://127.0.0.1:<port>` origin. The engine refuses to start without a valid origin. All endpoints are `POST` with a JSON body unless stated otherwise.
 
 ## 1. Authentication (every request)
 
@@ -20,7 +20,7 @@ Node.js example:
 
 ```js
 import { createHmac } from 'node:crypto';
-const KEY = 'ck_live_…', SECRET = 'cs_…', BASE = 'https://bettalotto.se';
+const KEY = 'ck_live_…', SECRET = 'cs_…', BASE = 'https://www.scoutgaming.tech';
 async function call(path, payload) {
   const body = JSON.stringify(payload ?? {});
   const ts = String(Math.floor(Date.now() / 1000));
@@ -70,12 +70,12 @@ Returns `{ ok, key, scopes, serverTime }`. Use to verify signing.
 The retired cloud list answers **410** { "error": "legacy_lobby_retired", "url": "/lobby" }. Published tables are listed in `/lobby`.
 
 ### POST /api/v1/launch (scope: launch)
-Get a game URL for one of your players. Open it in an iframe or a new tab. The session lasts 6 hours. For a bound key, the server puts that key's company in the signed claims and URL; use the returned URL unchanged.
+Get a game URL for one of your players. Open it in a new tab or as a top-level page; the game may only be framed by its own origin today. Embedding in an iframe on your site comes with a per-company list of allowed sites. The session lasts 6 hours. For a bound key, the server puts that key's company in the signed claims and URL; use the returned URL unchanged.
 ```json
 // request
 { "playerId": "your-player-123", "displayName": "Jakob", "currency": "EUR", "language": "sv", "returnUrl": "https://your-site/lobby" }
 // response
-{ "url": "https://bettalotto.se/game?operator=<operator-slug>&launch=<token>", "expiresIn": 21600, "playerRef": "…" }
+{ "url": "https://www.scoutgaming.tech/game?operator=<operator-slug>&launch=<token>", "expiresIn": 21600, "playerRef": "…" }
 ```
 `playerId` is your stable technical identifier. We map it to an internal player on first use; changing `displayName` never opens another profile, wallet or memory. Optional `displayName` is untrusted presentation data only: it is normalized, limited to 40 characters and never used for authentication. If it is omitted, the dealer uses the neutral name `spelaren` ("the player"). Do not put instructions or secrets in this field.
 

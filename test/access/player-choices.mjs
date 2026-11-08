@@ -4,7 +4,7 @@ import {mountDealerPicker,populateRehearsalDealers} from '../../services/game/pu
 import {mountPlayerReturn} from '../../services/game/public/player-entry-controls.mjs';
 import {availableMaterialSelection} from '../../packages/presentation/contracts/material-availability.mjs';
 import {
-  applyTableColor, appearanceOptions, choicesStorageKey, lobbyChoiceText, mountAppearanceChoices, mountPlayerChoices, parseStoredChoices,
+  applyTableColor, appearanceOptions, choicesStorageKey, forgetTableChoice, lobbyChoiceText, mountAppearanceChoices, mountPlayerChoices, parseStoredChoices,
   readChoices, resolvePlayerSelection, sharedAppearanceStored, writeChoices,
 } from '../../packages/presentation/runtime/player-choices.mjs';
 
@@ -306,4 +306,15 @@ test('Utseende shows nothing when there is nothing to choose', () => {
   assert.equal(document.anchor.panel, undefined);
   mountAppearanceChoices(document, { options: one, experience: { profile: { experience: { audio: [{}] } } } });
   assert.deepEqual(document.anchor.panel.children.slice(1).map(row => row.children.map(button => button.textContent)), [['Bakgrundseffekter: på', 'Bakgrundsljud: av']]);
+});
+
+// Review of #1208 (5): a chosen table the package could not show is forgotten, so the next visit does not try it again,
+// and the Utseende buttons press the scene's own table.
+test('a table that could not be shown is forgotten and the menu presses the scene table', () => {
+  const storage = memory({ [choicesStorageKey('north')]: JSON.stringify({ tableAsset: 'natt', background: 'stad' }) });
+  const button = id => { const attributes = {}; return { dataset: { tableAsset: id }, attributes, setAttribute(name, value) { attributes[name] = value; } }; };
+  const buttons = [button('bord-a'), button('natt')];
+  forgetTableChoice({ querySelectorAll: selector => selector === 'button[data-table-asset]' ? buttons : [] }, storage, 'north', 'bord-a');
+  assert.deepEqual(readChoices(storage, 'north'), { background: 'stad' });
+  assert.deepEqual(buttons.map(item => item.attributes['aria-pressed']), ['true', 'false']);
 });

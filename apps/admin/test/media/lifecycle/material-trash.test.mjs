@@ -112,8 +112,7 @@ test('replacement preserves active rooms, source material and frozen history unt
  const beforeAdministration=await f.repository.readDocument('administration');
  const check=await f.post('material-replace-check',body);assert.equal(check.status,200);
  assert.deepEqual(check.body.impact.replacement,{id:f.kept.id,label:f.kept.label});assert.deepEqual(f.pool.snapshot(),before);
- const ordinary=await f.post('material-trash-check',await f.body());
- assert.equal((await f.post('material-replace',{...body,impactToken:ordinary.body.impact.token})).status,409,'token binds the selected replacement');
+ assert.equal((await f.post('material-replace',{...body,impactToken:'0'.repeat(64)})).status,409,'a forged token is refused');
  const result=await f.post('material-replace',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200);
  const pack=await f.stored(store=>store.getCurrentPackage('north')),presentation=readPackagePresentation(pack),after=f.pool.snapshot();
  assert.deepEqual(pack.tables,['room-affected','room-kept']);assert.deepEqual(presentation.assets,[f.kept]);
@@ -123,11 +122,6 @@ test('replacement preserves active rooms, source material and frozen history unt
  assert.deepEqual((await f.repository.readDocument('administration')).value.rooms.map(row=>[row.id,row.state]),[['room-affected','live'],['room-kept','live']]);
  const project=(await f.repository.readDocument('project')).value;
  assert.ok(project.layerAssets.some(row=>row.id===f.target.id));assert.equal(project.layerAssetTrash?.length??0,0);assert.equal(project.lanes[0].layers.background.default,f.kept.id);
- const archive=await f.body(),archiveCheck=await f.post('material-trash-check',archive);
- assert.equal((await f.post('material-trash',{...archive,impactToken:archiveCheck.body.impact.token})).status,200);
- const restore=await f.body(false),preview=await f.post('material-trash-check',restore);
- assert.equal((await f.post('material-trash',{...restore,impactToken:preview.body.impact.token})).status,200);
- assert.deepEqual(await f.stored(store=>store.getCurrentPackage('north')),pack,'restore does not undo the replacement');
 });
 
 test('replacement rolls back all writes and rejects stale or simultaneous confirmations',async()=>{
@@ -258,7 +252,6 @@ test('replacement refuses missing, identical and cross-role assets and forged re
  for(const replacementId of [f.target.id,'missing'])assert.equal((await f.post('material-replace-check',await f.replacementBody(replacementId))).status,409);
  assert.equal((await f.post('material-replace-check',await f.replacementBody(),{origin:'https://foreign.invalid'})).status,403);
  assert.equal((await f.post('material-replace-check',{...await f.body(false),replacementId:f.kept.id})).status,400);
- assert.equal((await f.post('material-trash-check',{...await f.body(),replacementId:f.kept.id})).status,400,'legacy archive action never accepts a replacement');
  assert.deepEqual(f.pool.snapshot(),before);
  const lane=defaultPresentationLane('dragan');lane.layers.background={enabled:true,mode:'image',default:f.target.id,allowed:[f.target.id]};
  assert.throws(()=>replaceLaneMaterial(lane,f.target,asset(3,'table')),{code:'studio_material_replacement_incompatible'});
@@ -286,12 +279,12 @@ test('background replacement changes media mode and removes source event clips w
  assert.equal(lane.layers.background.mode,'image');assert.deepEqual(lane.backgroundPlayback.rules,[]);
 });
 
-test('material trash removes active and archived draft references and restores only the asset',()=>{
+test('material trash removes active and archived draft references and keeps the asset in the trash',()=>{
  const project=createSeedProject(),target=asset(1,'table');project.lanes=[defaultPresentationLane('astrid')];project.layerAssets=[target];project.lanes[0].layers.table.default=target.id;project.lanes[0].layers.table.allowed=[target.id];
  const before=structuredClone(project),archived=changeMaterialTrash(project,{id:target.id,archived:true,now});
  assert.deepEqual(project,before);assert.deepEqual(archived.layerAssets,[]);assert.equal(archived.layerAssetTrash[0].asset.sha256,target.sha256);
  assert.equal(archived.lanes[0].layers.table.enabled,false);assert.equal(archived.lanes[0].layers.table.default,null);assert.deepEqual(archived.lanes[0].layers.table.allowed,[]);
- const restored=changeMaterialTrash(archived,{id:target.id,archived:false});assert.deepEqual(restored.layerAssets,[target]);assert.deepEqual(restored.lanes,archived.lanes);assert.deepEqual(restored.layerAssetTrash,[]);
+ assert.throws(()=>changeMaterialTrash(archived,{id:target.id,now}),{code:'studio_material_missing'},'nothing restores or re-archives a trashed asset');
  assert.throws(()=>validateProject({...archived,layerAssets:[target]}));
  const reattached=structuredClone(archived);reattached.lanes[0].layers.table.allowed=[target.id];assert.throws(()=>validateProject(reattached));
 });
@@ -315,13 +308,12 @@ test('trashing a table video referenced by a table rule removes the rule; trashi
  assert.equal(materialUsedBy(lane,clip.id),true);assert.equal(materialUsedBy({...lane,layers:{...lane.layers,table:{enabled:true,default:base.id,allowed:[base.id]}}},clip.id),true,'a rule alone keeps the clip in use');
  const removed=changeMaterialTrash(project,{id:clip.id,archived:true,now});
  assert.deepEqual(removed.lanes[0].tablePlayback,{schemaVersion:1,rules:[]});assert.deepEqual(removed.lanes[0].layers.table,{enabled:true,default:base.id,allowed:[base.id]});
- const restored=changeMaterialTrash(removed,{id:clip.id,archived:false});assert.deepEqual(restored.lanes,removed.lanes,'restore never reconnects rules');
  const baseless=changeMaterialTrash(project,{id:base.id,archived:true,now});
  assert.equal(baseless.lanes[0].layers.table.enabled,false);assert.deepEqual(baseless.lanes[0].tablePlayback.rules,[],'no base table means no living clips');
  assert.deepEqual(baseless.lanes[0].layers.table.allowed,[clip.id]);
 });
 
-test('table trash removes its saved anchors from active and archived compositions; restore never reconnects them',()=>{
+test('table trash removes its saved anchors from active and archived compositions',()=>{
  const project=createSeedProject(),target=asset(1,'table');project.lanes=[defaultPresentationLane('astrid')];project.layerAssets=[target];
  const lane=project.lanes[0];lane.layers.table={enabled:true,default:target.id,allowed:[target.id]};
  lane.composition={...defaultCompositionSettings(),blackjackTables:[savedBlackjackTableGeometry(target.id)]};
@@ -330,62 +322,15 @@ test('table trash removes its saved anchors from active and archived composition
   const removed=changeMaterialTrash(input,{id:target.id,archived:true,now});
   const rows=[...(removed.lanes??[]),...(removed.dealerTrash??[]).flatMap(row=>row.compositions??[])];
   assert.ok(rows.every(row=>!row.composition?.blackjackTables));
-  const restored=changeMaterialTrash(removed,{id:target.id,archived:false});
-  assert.deepEqual(restored.lanes,removed.lanes);assert.deepEqual(restored.dealerTrash,removed.dealerTrash);
  }
 });
 
 
-test('material removal keeps live rooms and immutable publications and restores only the product choice',async()=>{
- const f=await fixture({measuredBank:true}),before=f.pool.snapshot(),admin=await f.repository.readDocument('administration'),body=await f.body();
- const check=await f.post('material-trash-check',body);assert.equal(check.status,200);assert.equal(check.body.impact.archiveBlocked,false);assert.deepEqual(f.pool.snapshot(),before);
- const result=await f.post('material-trash',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200,JSON.stringify(result.body));
- assert.ok(!result.body.project.layerAssets.some(row=>row.id===f.target.id));
- assert.deepEqual(await f.repository.readDocument('administration'),admin);assert.deepEqual(f.pool.snapshot().packages,before.packages);
- const restore=await f.body(false),plan=await f.post('material-trash-check',restore);
- assert.equal((await f.post('material-trash',{...restore,impactToken:plan.body.impact.token})).status,200);
- assert.deepEqual(await f.repository.readDocument('administration'),admin);assert.deepEqual(f.pool.snapshot().packages,before.packages);
-});
-
-test('background and table withdrawal tolerates live and archived room pins in PostgreSQL',async t=>{
- const {fixture:appearanceFixture}=await import('../../fixtures/standard-appearance.mjs');
- for(const role of ['background','table'])await t.test(role,async t=>{
-  const f=await appearanceFixture(t,role,{differentDealer:true,runtimeVersion:41}),before=await f.snapshot(),old=await f.oldContext();
-  const body={id:f.original.id,archived:true,expectedRevision:(await f.raw.readDocument('project')).revision};
-  const check=await f.request('material-trash-check',body);assert.equal(check.status,200);assert.equal(check.body.impact.archiveBlocked,false);
-  const result=await f.request('material-trash',{...body,impactToken:check.body.impact.token});assert.equal(result.status,200,JSON.stringify(result.body));
-  const after=await f.snapshot(),current=await f.oldContext();assert.deepEqual(current.config,old.config);
-  assert.deepEqual(after.packages,before.packages);assert.deepEqual(after.configs,before.configs);assert.deepEqual(after.pins,before.pins);
-  assert.ok(!current.availability.assets.some(row=>row.id===f.original.id));
-  const pack=await f.store.getCurrentPackage('target'),admin=await f.raw.readDocument('administration');
-  const archived=await f.request('room-lifecycle',{operatorId:'target',roomId:f.target.room.id,archived:true,expectedAdministrationRevision:admin.revision,expectedPackageRevision:pack.revision});
-  assert.equal(archived.status,200,JSON.stringify(archived.body));
-  const doc=await f.raw.readDocument('project'),restore={id:f.original.id,archived:false,expectedRevision:doc.revision},restored=await f.request('material-trash-check',restore);
-  assert.equal((await f.request('material-trash',{...restore,impactToken:restored.body.impact.token})).status,200);
-  const again={...body,expectedRevision:(await f.raw.readDocument('project')).revision},againPlan=await f.request('material-trash-check',again);
-  assert.equal((await f.request('material-trash',{...again,impactToken:againPlan.body.impact.token})).status,200);
-  assert.deepEqual((await f.snapshot()).pins,before.pins);
- });
-});
-
-test('material removal rolls back audit failure and concurrent confirmations have one winner',async()=>{
- const f=await fixture(),body=await f.body(),check=await f.post('material-trash-check',body),before=f.pool.snapshot(),request={...body,impactToken:check.body.impact.token};
- f.pool.fail('audit');assert.equal((await f.post('material-trash',request)).status,503);assert.deepEqual(f.pool.snapshot(),before);
- assert.deepEqual((await Promise.all([f.post('material-trash',request),f.post('material-trash',request)])).map(row=>row.status).sort(),[200,409]);
-});
-test('material confirmation rejects stale project, administration and publication revisions',async()=>{
- for(const change of ['project','administration','package']){
-  const f=await fixture(),body=await f.body(),check=await f.post('material-trash-check',body);
-  if(change==='package')await f.stored(async store=>{const pack=await store.getCurrentPackage('north');await store.publishPackage({...pack,operatorId:'north',actor:'fixture',expectedRevision:pack.revision});});
-  else{const doc=await f.repository.readDocument(change);await f.repository.saveDocument(change,{value:doc.value,expectedRevision:doc.revision,actor:'fixture'});}
-  const before=f.pool.snapshot();assert.equal((await f.post('material-trash',{...body,impactToken:check.body.impact.token})).status,409);assert.deepEqual(f.pool.snapshot(),before);
- }
-});
-
-test('ordinary project PUT cannot forge material trash; foreign origins and tokenless requests cannot mutate',async()=>{
+test('ordinary project PUT cannot forge material trash and the old trash endpoints are gone',async()=>{
  const f=await fixture(),doc=await f.repository.readDocument('project'),next=changeMaterialTrash(doc.value,{id:f.target.id,archived:true,now});
  await assert.rejects(()=>f.repository.saveDocument('project',{value:next,expectedRevision:doc.revision,actor:'fixture'}),{code:'studio_material_lifecycle_required'});
+ // The old trash endpoints are gone: archived material is only removed with Ta bort (layer-assets/delete).
  const before=f.pool.snapshot(),body=await f.body();
- assert.equal((await f.post('material-trash-check',body,{origin:'https://foreign.invalid'})).status,403);
- assert.equal((await f.post('material-trash',body)).status,400);assert.deepEqual(f.pool.snapshot(),before);
+ for(const action of ['material-trash-check','material-trash'])assert.equal((await f.post(action,body)).status,404,action);
+ assert.deepEqual(f.pool.snapshot(),before);
 });

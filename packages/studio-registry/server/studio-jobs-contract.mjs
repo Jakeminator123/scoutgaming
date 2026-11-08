@@ -2,14 +2,15 @@
 // (services/studio-worker) delar. Kön är tabellerna croupier_studio.studio_jobs och
 // studio_job_cancellations (migrering 025); journal och artefakter ligger i privat Blob under
 // croupier/jobs/<id>/. Inget I/O här, och den enda importen är grannfilen snabb-omgor.mjs (omgörningens klipp, också utan
-// I/O och importer), som workerns image kopierar med hela packages/studio-registry/server/.
+// I/O; den läser klippnivåerna i packages/presentation/contracts/clip-tiers.mjs, ren data). Workerns image kopierar hela
+// packages/studio-registry/server/ och packages/presentation/.
 //
 // Blob-nycklarna under croupier/jobs/ är arbetsmaterial, aldrig produktens material:
 // validatePrivateMedia (private-media-contract.mjs) godtar bara croupier/media/ och de äldre
 // videos/zones-vägarna, så Studio och spelmotorn kan varken publicera, spela upp eller radera dem
 // som media. Ett jobb som ska bli material laddas upp i Admin som allt annat.
 
-import { omgorFilmbank, omgorKlipp } from './snabb-omgor.mjs';
+import { omgorFilmbank, omgorKlipp, omgorOmfattning } from './snabb-omgor.mjs';
 
 export class StudioJobError extends Error {
   constructor(code, statusCode = 400, detail = null) {
@@ -123,7 +124,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       if (payload.filmbank !== undefined && (payload.steg !== 'omgor' || !omgorFilmbank(payload.filmbank) || payload.filmbank === 'paow')) invalid('filmbank hör till steget omgor och är astrid2 (utan fältet: paow).');
       if (payload.klipp !== undefined) {
         // snabb-omgor.mjs omgorKlipp: 1–8 olika kända klipp, och inget helt block tillsammans med ett av dess egna klipp.
-        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, gest, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler> och ett av filmbankens block (block:block_01–05 i PAOW, block:block_01–10 i Standard 2), och ett helt block inte tillsammans med ett av dess egna klipp.');
+        if (!omgorKlipp(payload.klipp, { filmbank: payload.filmbank ?? 'paow' })) invalid('klipp ska vara 1–8 olika av grundloop, tillbord, gest, talkropp, pos1–pos7 och posdealer (med -i, -v eller -iv), hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<blinkar, kliar-huvud, blick, nickar eller ler>, vantbit:<1–3> och ett av filmbankens block (block:block_01–05 i PAOW, block:block_01–10 i Standard 2), och ett helt block inte tillsammans med ett av dess egna klipp; eller ensamt niva:utokad (påfyllningen till Utökad).');
         result.klipp = [...payload.klipp];
         if (payload.filmbank !== undefined) result.filmbank = payload.filmbank;
       }
@@ -147,7 +148,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     timeoutSeconds: 4 * 3600,
     paid: true,
     validate(payload) {
-      if (!exactKeys(payload, ['kedja', 'nr', 'efter', 'steg', 'namn', 'etikett', 'prov'], ['beskrivning', 'foto', 'tak'])) invalid('Snabbjobbet tar kedja, nr, efter, steg, namn, etikett, prov och för steget valfria beskrivning, foto och tak.');
+      if (!exactKeys(payload, ['kedja', 'nr', 'efter', 'steg', 'namn', 'etikett', 'prov'], ['beskrivning', 'foto', 'tak', 'omfattning'])) invalid('Snabbjobbet tar kedja, nr, efter, steg, namn, etikett, prov och för steget valfria beskrivning, foto, omfattning och tak.');
       if (!isStudioJobId(payload.kedja)) invalid('kedja ska vara ett jobb-id.');
       if (!integer(payload.nr, 1, 40)) invalid('nr ska vara 1–40.');
       if (!SNABB_STEPS.includes(payload.steg)) invalid(`steg ska vara ett av ${SNABB_STEPS.join(', ')}.`);
@@ -156,7 +157,9 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       if (!text(payload.etikett, 80)) invalid('etikett ska vara 1–80 tecken.');
       if (typeof payload.prov !== 'boolean') invalid('prov ska vara sant eller falskt.');
       const plan = payload.steg === 'plan';
-      if (!plan && (payload.beskrivning !== undefined || payload.foto !== undefined)) invalid('beskrivning och foto hör till steget plan.');
+      if (!plan && (payload.beskrivning !== undefined || payload.foto !== undefined || payload.omfattning !== undefined)) invalid('beskrivning, foto och omfattning hör till steget plan.');
+      // omfattning: klippnivån som planen gör (packages/presentation/contracts/clip-tiers.mjs); utan fältet utokad.
+      if (payload.omfattning !== undefined && !omgorOmfattning(payload.omfattning)) invalid('omfattning ska vara grund eller utokad.');
       if (plan && payload.tak !== undefined) invalid('tak hör till stegen efter planen.');
       if (!plan && !integer(payload.tak, 0, 100_000)) invalid('tak ska vara 0–100000 credits.');
       if (payload.beskrivning !== undefined && !text(payload.beskrivning, 2000)) invalid('beskrivning ska vara 1–2000 tecken.');
@@ -213,7 +216,7 @@ const SNABBLAGE_CANDIDATES = Object.freeze(['portratt', 'bakgrund', 'stol', 'ent
 // --bakgrund-fil, --stol-fil, --bord-fil) tas inte emot här ännu: de kräver uppladdning till jobbets mapp.
 function snabblageIndata(indata) {
   const texts = ['rum', 'bord', 'stol', 'dealer'], optionalTexts = ['rumEn', 'dealerEn', 'stolEn'], labels = ['etikett', 'rumsnamn'];
-  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax', 'filmbank'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
+  if (!exactKeys(indata, texts, [...optionalTexts, ...labels, 'adminId', 'kandidater', 'zonerMax', 'filmbank', 'omfattning'])) invalid('indata tar rum, bord, stol och dealer (och valfria fält).');
   const result = {};
   for (const key of texts) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
   for (const key of optionalTexts) if (indata[key] !== undefined) { if (!text(indata[key], 2000)) invalid(`indata.${key} ska vara 1–2000 tecken.`); result[key] = indata[key]; }
@@ -227,6 +230,8 @@ function snabblageIndata(indata) {
   // filmbank: banken dealern görs ur (paow eller astrid2, snabb-omgor.mjs SNABB_BLOCKBANKER). Utan fältet behåller en befintlig
   // kedja sin sparade bank och en ny får standardbanken (workern, kinds/snabblage.mjs).
   if (indata.filmbank !== undefined) { if (!omgorFilmbank(indata.filmbank)) invalid('indata.filmbank ska vara paow eller astrid2.'); result.filmbank = indata.filmbank; }
+  // omfattning: klippnivån (grund eller utokad, förval utokad; clip-tiers.mjs).
+  if (indata.omfattning !== undefined) { if (!omgorOmfattning(indata.omfattning)) invalid('indata.omfattning ska vara grund eller utokad.'); result.omfattning = indata.omfattning; }
   return result;
 }
 

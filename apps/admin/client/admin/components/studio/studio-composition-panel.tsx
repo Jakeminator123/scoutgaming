@@ -20,6 +20,7 @@ import { setTemplateDealers } from '../../lib/dealers/dealer-directory.mjs';
 import { laneWithTableStandard, usesTableStandard } from '../../../../../../packages/presentation/contracts/table-standard.mjs';
 import { tableStandardView } from '../../lib/scenes/table-standard-view.mjs';
 import { TableStandardRow, useTableStandard } from './table-standard-row';
+import { sceneHref } from '../../../../components/admin/admin-menu.mjs';
 
 export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,localReferenceUrl,project,savedProject,inventory,room,compositionId,onSelect,game:requestedGame,dealerId,uses,roomChoicesPath,blocked,projectDirty,onEdit,onRegistered,onSaved,onBusyChange,inEnvironment=false}:{inEnvironment?:boolean;operatorId?:string;operatorSlug?:string;operatorName?:string;localReferenceUrl?:string;project:StudioProject;savedProject:StudioProject|null;inventory:VideoInventory;room?:Room;compositionId?:string;onSelect?:(id:string)=>void;game?:'blackjack'|'roulette';dealerId:string;uses:CompositionUse[];roomChoicesPath:string|null;blocked:boolean;projectDirty:boolean;onEdit:(project:StudioProject)=>void;onRegistered:(project:StudioProject,id:string,role:'background'|'table'|'illustration'|'background-audio',options?:{select?:boolean})=>void;onSaved:(project:StudioProject)=>void;onBusyChange:(busy:boolean)=>void}) {
   const [selectedLayout,setLayout]=useState<'mobile'|'desktop'>('mobile'),[error,setError]=useState('');
@@ -151,11 +152,9 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
       onChange={value=>{const next=structuredClone(lane);if(value)next.backgroundExperience=value;else delete next.backgroundExperience;if(!change(next))throw Error('Händelserna kunde inte läggas in. Kontrollera miljöutkastet och försök igen.');if(value)selectPreview('background',value.backgroundId);}}/>
     <LayerAssetManager project={project} role="background-audio" disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('material-background-audio',value)}/>
     </details>
-    <details><summary>{inEnvironment&&metadata?'Avancerat: namn, ny miljö och automatik':'Avancerat: automatik'}</summary>
-    {inEnvironment&&metadata}
-    <p><strong>Automatik / OpenClaw</strong>: hur spelmotorn väljer dealerklipp i varje fas. Av betyder att grundklippet alltid används.</p>
-    <fieldset disabled={locked} className="grid grid-cols-2 gap-3">{(['idle','deal','reveal','speak','probe'] as const).map(phase=><label key={phase} className="studio-field">{({idle:'Vänta',deal:'Deal',reveal:'Visa',speak:'Tal',probe:'Bildgranskning'})[phase]}<select value={lane.openclaw[phase]} onChange={event=>change({...lane,openclaw:{...lane.openclaw,[phase]:event.target.value}})}>{[['off','Av'],['rules','Regler'],['random','Slump'],['shadow','Skuggläge'],['active','Aktiv']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>)}</fieldset>
-    </details>
+    {inEnvironment&&metadata&&<details><summary>Avancerat: namn och ny miljö</summary>{metadata}</details>}
+    {/* Scenens sida läser det sparade projektet: med osparade ändringar öppnas den i en ny flik, så att utkastet här står kvar. */}
+    <p>Klippval, hur spelet väljer dealerns klipp, ställs in på {projectDirty?<><a href={sceneHref(lane.id)} target="_blank" rel="noopener">scenens sida</a> (ny flik). Den visar det sparade; spara först för att se dina ändringar där.</>:<><a href={sceneHref(lane.id)}>scenens sida</a>.</>}</p>
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

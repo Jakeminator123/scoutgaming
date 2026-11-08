@@ -14,7 +14,7 @@ const sideImages = [
   { src: "/admin/_assets/lobby/images/lobby/room-salongen.png", alt: "Designillustration av klassiskt blackjackrum i valnöt och mässing", label: "Designmiljö · klassisk", position: "left" },
   { src: "/admin/_assets/lobby/images/lobby/room-studion.png", alt: "Designillustration av nordisk studio med limegrön ljuslinje", label: "Designmiljö · studio", position: "left" },
   { src: "/admin/_assets/lobby/images/lobby/room-loungen.png", alt: "Designillustration av neonlounge med blackjackbord", label: "Designmiljö · lounge", position: "right" },
-  { src: "/admin/_assets/lobby/images/lobby/detail-chips.png", alt: "Närbild på svarta marker med limegrön kant", label: "Insats", position: "right" },
+  { src: "/admin/_assets/lobby/images/lobby/detail-chips.png", alt: "Närbild på svarta marker med limegrön kant", label: "Marker", position: "right" },
 ] as const;
 
 
