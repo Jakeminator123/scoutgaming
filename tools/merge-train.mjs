@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Merge train ("tåget"): several finished pull requests into main with ONE CI run.
 //
-//   node tools/merge-train.mjs <nr>[@<40-hex head>] <nr>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--wait-minutes <n>]
+//   node tools/merge-train.mjs <nr>@<40-hex head> <nr>@<40-hex head>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--wait-minutes <n>]
 //
-// Without --apply it is a dry run: every check and the in-memory train are shown, nothing is pushed.
+// Without --apply it is a dry run: every check and the in-memory train are shown, nothing is pushed; a
+// dry run may name a car by number only (its current head is then shown). --apply needs every car as
+// <nr>@<sha>, the head that was reviewed, like merge-pr's --head: a car whose head moved refuses.
 // The order on the command line is the train order. Each car (PR) passes the same checks as
 // tools/merge-pr.mjs (its evaluateMerge, imported, not copied): open, not draft, base main, same
 // repository, branch jakob/*, author from inbox/people.json on origin/main, green CI on its OWN head,
@@ -11,48 +13,55 @@
 // Buggranskning line, GitGuardian green on its own head and isolation from the environment branches.
 // Only the freshness rule (CI against the CURRENT main) is left out per car: that is the point of the
 // train, which instead runs CI on the combined tip and then lets merge-pr judge the train PR in full.
-// <nr>@<sha> binds a car to the head that was reviewed; a car whose head moved refuses.
 //
 // The train: branch jakob/merge-train/<YYYY-MM-DD>-<n> (inside policy featureBranches jakob/*, so the
-// pre-push hook, the foreign branch guard and merge-pr accept it) from origin/main. Each car's head is
+// pre-push hook, the foreign branch guard and merge-pr accept it) from origin/main; <n> follows the
+// highest number among existing branches and earlier train PR titles that day. Each car's head is
 // merged with a real merge commit (git merge-tree --write-tree + git commit-tree, no checkout, no index;
 // first parent is the train, so it is an automatic merge that pre-push accepts without re-running
 // checks). Never squash: when the train reaches main every car's head is an ancestor of main, and GitHub
 // marks those PRs MERGED. A conflict stops the train and names the car and the files; with
 // --skip-conflicts that car is left out and listed instead. The branch is pushed, a ready (not draft)
-// train PR is opened with a generated body (every car: number, title, head, its Buggranskning line;
-// the train's own line `Buggranskning: tåget – …`), CI on its tip is awaited, and then
-// tools/merge-pr.mjs <train> --head <tip> merges it (first --dry-run; when only `fresh` refuses because
-// main moved, origin/main is merged into the train and CI runs again, at most MAX_REFRESH times).
-// Right before the merge every car is re-read (open, same head) and croupier_studio.studio_jobs is read:
-// a paid Render-worker job queued or running stops the merge, since every commit to main redeploys the
-// worker and kills it. Afterwards: each car must be MERGED on GitHub (else, with its head in main, it is
+// train PR is opened with a generated body (every car: number, title, head, its whole Buggranskning
+// line; the train's own line `Buggranskning: tåget – …`), CI and GitGuardian on its tip are awaited
+// (GitGuardian at most GUARDIAN_WAIT_MS after CI), and then tools/merge-pr.mjs <train> --head <tip>
+// merges it (first --dry-run; when only `fresh` refuses and origin/main has really moved, origin/main
+// is merged into the train and CI runs again, at most MAX_REFRESH times).
+// Right before the merge every car is re-read (open, still its bound head) and, when the cars' files
+// hit the Studio worker's buildFilter (services/studio-worker/render.yaml, paths minus ignoredPaths;
+// autoDeployTrigger commit), croupier_studio.studio_jobs is read: a paid Render-worker job queued or
+// running stops the merge, since that merge restarts the worker and kills the job. Otherwise the jobs
+// are only listed. Afterwards: each car must be MERGED on GitHub (else, with its head in main, it is
 // closed with a comment), remaining car and train branches are deleted through the pre-push hook,
 // clean-worktrees runs, and the deploys the combined files need are printed (never run).
 // Exit code 0 when merged (or a dry run passes), 1 when refused or stopped, 2 on usage errors.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chainView, featurePatterns, isolationEnvironments, matchesGlob } from './check-push-target.mjs';
+import { chainView, featurePatterns, isolationEnvironments } from './check-push-target.mjs';
+import { globRegExp } from './core-boundary.mjs';
 import {
   CI_WORKFLOW, GITGUARDIAN_CHECK, MAIN_BRANCH, PR_FIELDS, REQUIRED_CHECK, changedPaths, cleanMergedWork, evaluateMerge,
-  foreignBranchPatterns, main as mergePr, readIsolation, readPrFiles, readSecurity, readTrustedJson, repositoryName, requiredCheckState, reviewVerdict,
+  foreignBranchPatterns, main as mergePr, readIsolation, readPrFiles, readSecurity, readTrustedJson, repositoryName, requiredCheckState, reviewContent,
 } from './merge-pr.mjs';
 import { STUDIO_JOB_KINDS } from '../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { readEnvLocal } from '../services/studio-worker/tools/tal-upload.mjs';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const TRAIN_PREFIX = 'jakob/merge-train/';
 export const MAX_REFRESH = 2;
 export const POLL_MS = 30_000;
+export const GUARDIAN_WAIT_MS = 5 * 60_000;
+export const MERGED_POLLS = 6;
 export const DEFAULT_WAIT_MINUTES = 90;
+export const WORKER_SERVICE = 'scoutgaming-studio-worker';
 export const ROBOT_LINE = '🤖 Generated with [Claude Code](https://claude.com/claude-code)';
 const fullSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const short = sha => String(sha ?? '').slice(0, 12);
 const ok = result => result && !result.error && result.status === 0;
 
-export const USAGE = 'Usage: node tools/merge-train.mjs <nr>[@<40-hex head>] <nr>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--wait-minutes <n>]';
+export const USAGE = 'Usage: node tools/merge-train.mjs <nr>@<40-hex head> <nr>@<40-hex head>... [--apply] [--skip-conflicts] [--allow-workflow-change] [--wait-minutes <n>]';
 
 export function parseTrainArgs(args) {
   const options = { cars: [], apply: false, skipConflicts: false, allowWorkflowChange: false, waitMinutes: DEFAULT_WAIT_MINUTES };
@@ -70,25 +79,24 @@ export function parseTrainArgs(args) {
   }
   // One PR is merge-pr's job: the train exists to share one CI run between several.
   if (options.cars.length < 2) throw Error(`${USAGE}\nTåget behöver minst två PR:er; en ensam PR mergas med node tools/merge-pr.mjs <nr> --head <sha>.`);
+  const unbound = options.cars.filter(car => !car.head);
+  if (options.apply && unbound.length) throw Error(`${USAGE}\n--apply kräver <nr>@<full sha> för varje PR (den granskade headen); saknas för ${unbound.map(car => `#${car.number}`).join(', ')}.`);
   return options;
 }
 
 // merge-pr's evaluateMerge on the car's own head, with the freshness rule replaced: the train tests
-// the combined tip instead. `bound` is the head given as <nr>@<sha>, or null (then the head read now).
+// the combined tip instead. `bound` is the head given as <nr>@<sha>, or null in a dry run.
 export function evaluateCar({ pr, files, bound = null, ...rest }) {
   const head = bound ?? pr?.headRefOid ?? null;
   const verdict = evaluateMerge({ pr, files, head, ...rest, freshness: { base: head, main: head } });
   const checks = verdict.checks.map(entry => entry.name === 'fresh'
     ? { name: 'fresh', ok: true, reason: 'prövas inte per PR: tåget kör CI på den sammanslagna toppen' } : entry);
-  if (!bound) checks.push({ name: 'bound', ok: true, reason: `head läst nu (${short(head)}); <nr>@<sha> binder den granskade headen` });
+  if (!bound) checks.push({ name: 'bound', ok: true, reason: `head läst nu (${head ?? 'okänd'}); --apply kräver <nr>@<sha>` });
   return { ok: checks.every(entry => entry.ok), checks, head };
 }
 
-// The car's Buggranskning content (merge-pr's reviewVerdict, the same line merge-pr would accept).
-export function reviewLine(body) {
-  const verdict = reviewVerdict(body);
-  return verdict.ok ? verdict.reason.replace(/^Buggranskning:\s*/, '') : null;
-}
+// The car's whole Buggranskning content (merge-pr's reviewContent, the line merge-pr accepts).
+export const reviewLine = body => reviewContent(body);
 
 // Builds the train in Git's object store: one merge commit per car on top of `base`. No ref, index or
 // working tree changes. merge-tree without -X options, so the tree is exactly what pre-push's
@@ -127,10 +135,12 @@ export function conflictReport(conflict, { skipConflicts = false } = {}) {
   return lines;
 }
 
+// The next train name for `date`. `existing`: branch names and train PR titles ("Tåget 2026-11-08-3: …")
+// of that day, open, closed or merged, so a deleted branch never gives its number to a new train.
 export function trainName(date, existing) {
   const prefix = `${TRAIN_PREFIX}${date}-`;
-  const used = (existing ?? []).filter(name => typeof name === 'string' && name.startsWith(prefix))
-    .map(name => Number(name.slice(prefix.length))).filter(Number.isSafeInteger);
+  const pattern = new RegExp(`^(?:${TRAIN_PREFIX.replace(/[/-]/g, '\\$&')}|Tåget )${date}-(\\d+)\\b`);
+  const used = (existing ?? []).map(text => pattern.exec(String(text ?? ''))?.[1]).filter(Boolean).map(Number).filter(Number.isSafeInteger);
   return `${prefix}${Math.max(0, ...used) + 1}`;
 }
 
@@ -159,31 +169,40 @@ export function trainBody({ name, cars, skipped = [], base }) {
 }
 
 // CI progress on the train head from a statusCheckRollup: pending until every CI check of the repository
-// workflow and the GitGuardian app's run (when present) have completed; then merge-pr's requiredCheckState.
+// workflow and the GitGuardian app's run have completed; then merge-pr's requiredCheckState. A GitGuardian
+// run that has not appeared yet keeps it pending with `guardianMissing` (the caller bounds that wait).
 export function ciProgress(rollup) {
   const entries = Array.isArray(rollup) ? rollup : [];
   const ci = entries.filter(entry => (entry?.name ?? entry?.context) === REQUIRED_CHECK);
   if (!ci.length) return { done: false, reason: `${REQUIRED_CHECK} har inte startat` };
   const running = ci.filter(entry => entry.__typename === 'CheckRun' && entry.workflowName === CI_WORKFLOW && entry.status !== 'COMPLETED');
   if (running.length) return { done: false, reason: `${REQUIRED_CHECK} ${[...new Set(running.map(entry => entry.status ?? 'okänd'))].join('/')}` };
-  const guardian = entries.filter(entry => entry?.__typename === 'CheckRun' && entry.name === GITGUARDIAN_CHECK && entry.status !== 'COMPLETED');
-  if (guardian.length) return { done: false, reason: `${GITGUARDIAN_CHECK} pågår` };
   const verdict = requiredCheckState(rollup);
-  return { done: true, ok: verdict.ok, reason: verdict.reason };
+  if (!verdict.ok) return { done: true, ok: false, reason: verdict.reason };
+  const guardian = entries.filter(entry => entry?.__typename === 'CheckRun' && entry.name === GITGUARDIAN_CHECK);
+  if (!guardian.length) return { done: false, guardianMissing: true, reason: `${GITGUARDIAN_CHECK} har inte startat` };
+  if (guardian.some(entry => entry.status !== 'COMPLETED')) return { done: false, reason: `${GITGUARDIAN_CHECK} pågår` };
+  return { done: true, ok: true, reason: verdict.reason };
 }
 
-// rows: [{ kind, status, n }] of queued/running studio_jobs. A paid kind the Render worker runs blocks
-// (every commit to main restarts the worker); GPU kinds run on a local runner and only show; an unknown
-// kind counts as paid.
-export function studioJobsVerdict(result, kinds = STUDIO_JOB_KINDS) {
-  if (!result?.ok || !Array.isArray(result.rows)) return { ok: false, reason: `studio_jobs kunde inte läsas: ${result?.reason ?? 'okänd orsak'}; ingen merge utan bevis för att inget betalt jobb kör` };
+// rows: [{ kind, status, n }] of queued/running studio_jobs. When the train restarts the Render worker
+// (`restarts`), a paid kind it runs blocks; GPU kinds run on a local runner and only show; an unknown kind
+// counts as paid. When it does not restart the worker, the jobs are only listed and nothing blocks.
+export function studioJobsVerdict(result, { kinds = STUDIO_JOB_KINDS, restarts = true } = {}) {
+  const quiet = restarts ? '' : 'workern startar inte om av tåget, så jobben spärrar inte; ';
+  if (!result?.ok || !Array.isArray(result.rows)) {
+    const unread = `studio_jobs kunde inte läsas: ${result?.reason ?? 'okänd orsak'}`;
+    return restarts ? { ok: false, reason: `${unread}; ingen merge utan bevis för att inget betalt jobb kör` } : { ok: true, reason: `${quiet}${unread}` };
+  }
   const describe = rows => rows.map(row => `${row.kind} ${row.status} ${row.n}`).join(', ');
   const live = result.rows.filter(row => Number(row?.n) > 0);
-  const blocking = live.filter(row => kinds[row.kind]?.paid !== false && kinds[row.kind]?.gpu !== true);
-  const other = live.filter(row => !blocking.includes(row));
+  const paid = live.filter(row => kinds[row.kind]?.paid !== false && kinds[row.kind]?.gpu !== true);
+  const other = live.filter(row => !paid.includes(row));
   const rest = other.length ? `; övriga: ${describe(other)}` : '';
-  if (blocking.length) return { ok: false, reason: `${blocking.reduce((sum, row) => sum + Number(row.n), 0)} betalda Studio-jobb köade eller pågår (${describe(blocking)})${rest}; vänta tills de är klara` };
-  return { ok: true, reason: `inga betalda Studio-jobb köade eller pågår i ${result.database ?? 'databasen'}${rest}` };
+  const count = paid.reduce((sum, row) => sum + Number(row.n), 0);
+  if (paid.length && restarts) return { ok: false, reason: `${count} betalda Studio-jobb köade eller pågår (${describe(paid)})${rest}; tåget startar om workern, vänta tills de är klara` };
+  if (paid.length) return { ok: true, reason: `${quiet}${count} betalda Studio-jobb köade eller pågår (${describe(paid)})${rest}` };
+  return { ok: true, reason: `${quiet}inga betalda Studio-jobb köade eller pågår i ${result.database ?? 'databasen'}${rest}` };
 }
 
 // ---- Deploys the combined files need --------------------------------------------------------------
@@ -200,37 +219,44 @@ export function dockerCopySources(text) {
   return sources;
 }
 
-// render.yaml services: [{ name, auto, paths }] with buildFilter paths and autoDeployTrigger.
+// render.yaml services: [{ name, auto, paths, ignored }] with buildFilter paths/ignoredPaths and autoDeployTrigger.
 export function renderServices(text) {
   const services = [];
-  let current = null, inFilter = false, inPaths = false;
+  let current = null, inFilter = false, list = null;
   for (const line of String(text ?? '').split(/\r?\n/)) {
-    if (/^ {2}- type:/.test(line)) { current = { name: null, auto: null, paths: [] }; services.push(current); inFilter = inPaths = false; continue; }
-    if (!current) continue;
+    if (/^ {2}- type:/.test(line)) { current = { name: null, auto: null, paths: [], ignored: [] }; services.push(current); inFilter = false; list = null; continue; }
+    if (!current || /^\s*(?:#.*)?$/.test(line)) continue;
     const key = /^ {4}([A-Za-z]+):\s*(.*)$/.exec(line);
     if (key) {
-      inFilter = key[1] === 'buildFilter'; inPaths = false;
+      inFilter = key[1] === 'buildFilter'; list = null;
       if (key[1] === 'name') current.name = key[2].trim();
       if (key[1] === 'autoDeployTrigger') current.auto = key[2].trim().replace(/^"|"$/g, '');
       continue;
     }
-    if (inFilter && /^ {6}paths:\s*$/.test(line)) { inPaths = true; continue; }
+    const sub = /^ {6}([A-Za-z]+):\s*$/.exec(line);
+    if (inFilter && sub) { list = sub[1] === 'paths' ? current.paths : sub[1] === 'ignoredPaths' ? current.ignored : null; continue; }
     const item = /^ {8}- (\S+)\s*$/.exec(line);
-    if (inPaths && item) current.paths.push(item[1]);
-    else if (inPaths && /^ {6}\S/.test(line)) inPaths = false;
+    if (list && item) list.push(item[1]);
+    else if (!/^ {8}/.test(line)) list = null;
   }
   return services.filter(service => service.name);
+}
+
+// The first path a service's buildFilter takes (matches paths, not ignoredPaths), or null. Render's
+// globs are read with core-boundary's matcher ("**" any directories, "*" within one name).
+export function filterHit(paths, service) {
+  const any = (patterns, path) => (patterns ?? []).some(pattern => globRegExp(pattern).test(path));
+  return [...new Set(paths)].find(path => any(service?.paths, path) && !any(service?.ignored, path)) ?? null;
 }
 
 const inputMatch = (path, input) => input.endsWith('/') ? path.startsWith(input) : path === input;
 
 // paths: the cars' combined changed files (old names of renames included). engine: Dockerfile.game's
 // COPY sources; core: the core manifest's patterns (core minus outside, shared, exception imports);
-// services: render.yaml services with buildFilter. Lines only: nothing is deployed here.
+// services: render.yaml services. Lines only: nothing is deployed here.
 export function deployPlan(paths, { engine = [], core = null, services = [], commit = '<merge-sha>' } = {}) {
   const unique = [...new Set(paths)];
-  const lines = ['Vercel (Admin, lobby, Studio, webben, tal): deployar main automatiskt.',
-    'scoutgaming-studio-worker: deployar om av sig själv vid varje commit till main.'];
+  const lines = ['Vercel (Admin, lobby, Studio, webben, tal): deployar main automatiskt.'];
   const engineHit = unique.find(path => engine.some(input => inputMatch(path, input)));
   if (!engine.length) lines.push('croupier-v3: okänt, ops/cloud/Dockerfile.game kunde inte läsas; kontrollera själv.');
   else if (engineHit) {
@@ -238,31 +264,30 @@ export function deployPlan(paths, { engine = [], core = null, services = [], com
     lines.push(`croupier-v3: behövs (t.ex. ${engineHit} ingår i imagen${coreHit ? `; spelkärnan ändrad, coreSha ändras: ${coreHit}` : ''}): `
       + `node tools/render-deploy.mjs --service croupier-v3 --commit ${commit} --production --wait`);
   } else lines.push('croupier-v3: behövs inte (ingen fil ur ops/cloud/Dockerfile.game:s COPY-lista ändrad).');
+  if (!services.some(service => service.name === WORKER_SERVICE)) lines.push(`${WORKER_SERVICE}: okänt, services/studio-worker/render.yaml kunde inte läsas; kontrollera själv.`);
   for (const service of services) {
-    if (service.auto === 'commit' || !service.paths.length) continue;
-    const hit = unique.find(path => service.paths.some(pattern => matchesGlob(path, pattern)));
-    lines.push(hit ? `${service.name}: behövs (${hit}): node tools/render-deploy.mjs --service ${service.name} --commit ${commit} --production --wait`
+    const hit = filterHit(unique, service);
+    if (service.auto === 'commit') lines.push(hit ? `${service.name}: deployar om av sig själv (buildFilter träffas av ${hit}).` : `${service.name}: startar inte om (buildFilter träffas inte).`);
+    else if (!service.paths.length) continue;
+    else lines.push(hit ? `${service.name}: behövs (${hit}): node tools/render-deploy.mjs --service ${service.name} --commit ${commit} --production --wait`
       : `${service.name}: behövs inte (buildFilter träffas inte).`);
   }
   return lines;
 }
 
-// Same glob subset as tools/core-boundary.mjs (globRegExp: "**" any directories, "*" within one name).
-function globRegExp(pattern) {
-  let source = '';
-  for (let i = 0; i < pattern.length; i++) {
-    if (pattern.startsWith('**/', i)) { source += '(?:.*/)?'; i += 2; }
-    else if (pattern.startsWith('**', i)) { source += '.*'; i += 1; }
-    else if (pattern[i] === '*') source += '[^/]*';
-    else source += pattern[i].replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${source}$`);
-}
 export function coreMatch(path, manifest) {
   const any = (patterns, value) => (patterns ?? []).some(pattern => globRegExp(pattern).test(value));
   if (path === 'services/game/games/core-boundary.json') return true;
   if ((manifest.shared ?? []).includes(path) || (manifest.exceptions ?? []).some(item => item?.import === path)) return true;
   return any(manifest.core, path) && !any(manifest.outside, path);
+}
+
+// Whether the train restarts the Studio worker: unknown (no worker service read) counts as yes.
+export function workerRestarts(paths, services) {
+  const worker = (services ?? []).find(service => service.name === WORKER_SERVICE);
+  if (!worker || worker.auto !== 'commit') return { restarts: Boolean(!worker), reason: worker ? `${WORKER_SERVICE} deployar inte själv` : `${WORKER_SERVICE}:s render.yaml kunde inte läsas` };
+  const hit = filterHit(paths, worker);
+  return hit ? { restarts: true, reason: `${hit} träffar workerns buildFilter` } : { restarts: false, reason: 'ingen fil träffar workerns buildFilter' };
 }
 
 // ---- Runners and readers --------------------------------------------------------------------------
@@ -271,20 +296,10 @@ function runner(command, cwd = repositoryRoot) {
   return (args, options = {}) => spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true, ...options });
 }
 
-// .env.local of this checkout, else of the main checkout (copied from services/studio-worker/tools/tal-upload.mjs readEnvLocal).
-function readEnvLocal(git, root) {
-  const common = git(['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  const candidates = [join(root, '.env.local'), ...(ok(common) ? [join(dirname(String(common.stdout).trim()), '.env.local')] : [])];
-  const file = candidates.find(candidate => existsSync(candidate));
-  if (!file) return {};
-  return Object.fromEntries(readFileSync(file, 'utf8').split(/\r?\n/).map(line => line.match(/^([A-Za-z0-9_]+)=(.*)$/)).filter(Boolean)
-    .map(match => [match[1], match[2].replace(/^"|"$/g, '')]));
-}
-
 // Read-only count of queued/running jobs in production's croupier_studio.studio_jobs, as the Studio worker
 // role (the read role has no right on the table). pg from services/studio-worker (this checkout or the main one).
 export async function readStudioJobs({ git, root = repositoryRoot, env = process.env } = {}) {
-  const values = { ...readEnvLocal(git, root), ...env };
+  const values = { ...readEnvLocal(root), ...env };
   const raw = values.SCOUTGAMING_MAIN_WORKER_URL || values.STUDIO_WORKER_DATABASE_URL || '';
   let url;
   try { url = new URL(raw); } catch { return { ok: false, reason: 'SCOUTGAMING_MAIN_WORKER_URL saknas i .env.local' }; }
@@ -322,7 +337,7 @@ const defaultSleep = ms => new Promise(done => setTimeout(done, ms));
 
 async function waitForCi(gh, { number, tip, repo, waitMinutes, sleep, log, now }) {
   const deadline = now() + waitMinutes * 60_000;
-  let last = '';
+  let last = '', ciDoneAt = null;
   for (;;) {
     const view = gh(['pr', 'view', String(number), '-R', repo, '--json', 'headRefOid,statusCheckRollup,state']);
     let pr = null;
@@ -332,10 +347,25 @@ async function waitForCi(gh, { number, tip, repo, waitMinutes, sleep, log, now }
       : pr.headRefOid !== tip ? { done: false, reason: `GitHub visar head ${short(pr.headRefOid)}, väntar på ${short(tip)}` }
       : ciProgress(pr.statusCheckRollup);
     if (progress.done) return progress;
+    // CI is green but GitGuardian has not appeared: wait at most GUARDIAN_WAIT_MS, then let merge-pr judge.
+    if (progress.guardianMissing) {
+      ciDoneAt ??= now();
+      if (now() - ciDoneAt >= GUARDIAN_WAIT_MS) return { done: true, ok: true, reason: `${REQUIRED_CHECK} SUCCESS; ${GITGUARDIAN_CHECK} syntes inte på ${GUARDIAN_WAIT_MS / 60_000} min, merge-pr prövar` };
+    } else ciDoneAt = null;
     if (progress.reason !== last) { log(`väntar: ${progress.reason}`); last = progress.reason; }
     if (now() > deadline) return { done: true, ok: false, reason: `ingen färdig CI efter ${waitMinutes} min (${progress.reason})` };
     await sleep(POLL_MS);
   }
+}
+
+// Existing train names of `date`: remote branches and train PR titles (any state).
+function trainNames(gh, git, repo, date) {
+  const names = String(git(['ls-remote', '--heads', 'origin', `${TRAIN_PREFIX}*`]).stdout ?? '').split(/\r?\n/)
+    .map(row => (row.split(/\s+/)[1] ?? '').replace(/^refs\/heads\//, '')).filter(Boolean);
+  const listed = gh(['pr', 'list', '-R', repo, '--state', 'all', '--limit', '100', '--search', `"Tåget ${date}" in:title`, '--json', 'title,headRefName']);
+  if (!ok(listed)) return { names, complete: false };
+  try { for (const row of JSON.parse(listed.stdout)) names.push(row.title, row.headRefName); return { names, complete: true }; }
+  catch { return { names, complete: false }; }
 }
 
 // ---- The run ----------------------------------------------------------------------------------------
@@ -357,19 +387,19 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
   if (!fullSha(base)) { log('nej main: origin/main kunde inte läsas'); return 1; }
   const branches = chainView(policy);
   const jakobLogin = people?.jakob?.github;
+  const isolate = isolationEnvironments(MAIN_BRANCH, branches);
   const shared = { base: MAIN_BRANCH, environments: branches.environments, chain: branches.chain, allowWorkflowChange: options.allowWorkflowChange,
     jakobLogin, featureBranches: featurePatterns(policy), foreignPatterns: foreignBranchPatterns({ policy, people }), repository: repo };
   log(`tåget: ${options.cars.map(car => `#${car.number}`).join(' → ')} på origin/main ${short(base)}${options.apply ? '' : ' (torrkörning)'}`);
 
-  // 1. Every car on its own head.
+  // 1. Every car on its own (bound) head.
   const cars = [];
   let refused = false;
   for (const wanted of options.cars) {
     const pr = readPr(gh, wanted.number, repo);
     const files = pr ? readPrFiles(gh, wanted.number, repo) : null;
     const head = wanted.head ?? pr?.headRefOid ?? null;
-    const sec = pr && fullSha(head) ? readSecurity(security, { head, sleep: ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), log }) : { result: null, retried: false };
-    const isolate = isolationEnvironments(MAIN_BRANCH, branches);
+    const sec = pr && fullSha(head) ? readSecurity(security, { head, log }) : { result: null, retried: false };
     const isolation = pr && fullSha(head) && isolate.length ? readIsolation(git, { head, environments: isolate, base: MAIN_BRANCH,
       promotion: { gh, repo, branch: pr.headRefName, actor: jakobLogin, expectedMain: base } }) : null;
     const verdict = evaluateCar({ pr, files, bound: wanted.head, ...shared, security: sec.result, securityRetried: sec.retried, isolation });
@@ -393,21 +423,25 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
   const riding = cars.filter(car => built.merged.some(entry => entry.number === car.number));
   if (!riding.length) { log('nekad: ingen PR kvar i tåget'); return 1; }
   for (const car of built.merged) log(`vagn: PR #${car.number} ${car.commit ? `merge-commit ${short(car.commit)}` : car.note}`);
-  const existing = String(git(['ls-remote', '--heads', 'origin', `${TRAIN_PREFIX}*`]).stdout ?? '').split(/\r?\n/).map(row => row.split(/\s+/)[1] ?? '').map(ref => ref.replace(/^refs\/heads\//, ''));
-  const name = trainName(today(), existing);
+  const date = today();
+  const known = trainNames(gh, git, repo, date);
+  // Without the PR list a reused number is possible; a time stamp keeps the name unique instead.
+  const name = known.complete ? trainName(date, known.names)
+    : `${TRAIN_PREFIX}${date}-${new Date(now()).toISOString().slice(11, 19).replace(/:/g, '')}`;
   const title = trainTitle(name, riding);
   const body = trainBody({ name, cars: riding, skipped: built.skipped, base });
-  const plan = deployInputs(git);
+  const inputs = deployInputs(git);
   const paths = riding.flatMap(car => car.paths);
+  const worker = workerRestarts(paths, inputs.services);
   log(`tåget: ${name} → ${short(built.tip)} (${riding.length} PR:er, ${new Set(paths).size} filer)`);
-  const jobs = studioJobsVerdict(await studioJobs());
-  log(`${jobs.ok ? 'ok ' : 'obs'} studio_jobs: ${jobs.reason} (prövas igen precis före merge)`);
+  const jobs = studioJobsVerdict(await studioJobs(), { restarts: worker.restarts });
+  log(`${jobs.ok ? 'ok ' : 'obs'} studio_jobs: ${worker.reason}; ${jobs.reason}${worker.restarts ? ' (prövas igen precis före merge)' : ''}`);
   if (!options.apply) {
     log(`titel: ${title}`);
     for (const line of body.split('\n')) log(`  | ${line}`);
     log('deployer efter merge:');
-    for (const line of deployPlan(paths, plan)) log(`  ${line}`);
-    log(`dry-run: med --apply pushas ${name}, tåg-PR:en öppnas, CI väntas och merge-pr mergar den`);
+    for (const line of deployPlan(paths, inputs)) log(`  ${line}`);
+    log(`dry-run: med --apply (och <nr>@<sha> för varje PR) pushas ${name}, tåg-PR:en öppnas, CI väntas och merge-pr mergar den`);
     return 0;
   }
 
@@ -424,22 +458,25 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
     return 1;
   };
 
-  // 4. One CI run (plus a refresh when main moved meanwhile), then merge-pr's own dry run.
+  // 4. One CI run (plus a refresh when main really moved meanwhile), then merge-pr's own dry run.
+  const guardArgs = tip => [String(trainNumber), '--head', tip, ...(options.allowWorkflowChange ? ['--allow-workflow-change'] : [])];
   let tip = built.tip;
   for (let round = 0; ; round++) {
     const ci = await waitForCi(gh, { number: trainNumber, tip, repo, waitMinutes: options.waitMinutes, sleep, log, now });
     if (!ci.ok) return abandon(`CI på tåget: ${ci.reason}`);
     log(`ok ci: ${ci.reason} på ${short(tip)}`);
-    const guardArgs = [String(trainNumber), '--head', tip, ...(options.allowWorkflowChange ? ['--allow-workflow-change'] : [])];
     const lines = [];
     let status;
-    try { status = mergeGuard({ args: [...guardArgs, '--dry-run'], gh, git, security, clean, log: line => { lines.push(line); log(`  merge-pr: ${line}`); } }); }
+    try { status = mergeGuard({ args: [...guardArgs(tip), '--dry-run'], gh, git, security, clean, log: line => { lines.push(line); log(`  merge-pr: ${line}`); } }); }
     catch (error) { return abandon(`merge-pr --dry-run: ${error.message}`); }
     if (status === 0) break;
     const failed = lines.filter(line => line.startsWith('nej ')).map(line => /^nej (\S+):/.exec(line)?.[1]);
     if (!(failed.length === 1 && failed[0] === 'fresh') || round >= MAX_REFRESH) return abandon(`merge-pr nekar tåget (${failed.join(', ') || 'okänt'})`);
     if (!ok(git(['fetch', '-q', 'origin', MAIN_BRANCH]))) return abandon('origin/main kunde inte hämtas för omtagning');
     const main = String(git(['rev-parse', `origin/${MAIN_BRANCH}`]).stdout ?? '').trim();
+    // A refusal that is not about a newer main (unknown CI base, unreadable evidence) is not fixed by merging main.
+    const why = lines.find(line => line.startsWith('nej fresh:'))?.slice('nej fresh:'.length).trim() ?? 'okänd orsak';
+    if (!fullSha(main) || git(['merge-base', '--is-ancestor', main, tip]).status === 0) return abandon(`merge-pr nekar färskheten men origin/main ${short(main)} ingår redan i tåget: ${why}`);
     const refreshed = buildTrain(git, { base: tip, cars: [{ number: 0, head: main, message: `Tåget ${name.slice(TRAIN_PREFIX.length)}: merga origin/main ${short(main)} in i tåget` }] });
     if (refreshed.conflict) return abandon(`origin/main ${short(main)} krockar med tåget: ${refreshed.conflict.files.join(', ') || refreshed.conflict.reason}`);
     const again = git(['push', 'origin', `${refreshed.tip}:refs/heads/${name}`]);
@@ -448,16 +485,17 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
     tip = refreshed.tip;
   }
 
-  // 5. Right before the merge: every car unchanged and open, and no paid Studio job running.
+  // 5. Right before the merge: every car open and still on its bound head, and no paid Studio job the
+  // worker restart would kill.
   for (const car of riding) {
     const fresh = readPr(gh, car.number, repo);
-    if (fresh?.state !== 'OPEN' || fresh.headRefOid !== car.head) return abandon(`PR #${car.number} har ändrats under tåget (${fresh?.state ?? 'oläslig'}, head ${short(fresh?.headRefOid)})`);
+    if (fresh?.state !== 'OPEN' || fresh.headRefOid !== car.head) return abandon(`PR #${car.number} har ändrats under tåget (${fresh?.state ?? 'oläslig'}, head ${short(fresh?.headRefOid)} är inte den bundna ${short(car.head)})`);
   }
-  const finalJobs = studioJobsVerdict(await studioJobs());
+  const finalJobs = studioJobsVerdict(await studioJobs(), { restarts: worker.restarts });
   if (!finalJobs.ok) return abandon(`studio_jobs: ${finalJobs.reason}`);
   log(`ok studio_jobs: ${finalJobs.reason}`);
   let merged;
-  try { merged = mergeGuard({ args: [String(trainNumber), '--head', tip, ...(options.allowWorkflowChange ? ['--allow-workflow-change'] : [])], gh, git, security, clean, log: line => log(`  merge-pr: ${line}`) }); }
+  try { merged = mergeGuard({ args: guardArgs(tip), gh, git, security, clean, log: line => log(`  merge-pr: ${line}`) }); }
   catch (error) { return abandon(`merge-pr: ${error.message}`); }
   if (merged !== 0) return abandon('merge-pr mergade inte tåget');
 
@@ -468,10 +506,10 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
   let attention = false;
   for (const car of riding) {
     let state = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < MERGED_POLLS; attempt++) {
+      if (attempt) await sleep(10_000);
       state = readPr(gh, car.number, repo)?.state ?? null;
       if (state === 'MERGED') break;
-      await sleep(10_000);
     }
     const inMain = git(['merge-base', '--is-ancestor', car.head, mainTip]).status === 0;
     if (state === 'MERGED') log(`ok PR #${car.number}: MERGED på GitHub`);
@@ -487,7 +525,7 @@ export async function main({ args = process.argv.slice(2), gh = runner('gh'), gi
   const swept = clean(['--apply']);
   log(`städning: clean-worktrees --apply ${ok(swept) ? 'klar' : `status ${swept?.status ?? 'okänd'}`}`);
   log('deployer som behövs (körs inte härifrån):');
-  for (const line of deployPlan(paths, { ...deployInputs(git), commit: mainTip })) log(`  ${line}`);
+  for (const line of deployPlan(paths, { ...inputs, commit: mainTip })) log(`  ${line}`);
   return attention ? 1 : 0;
 }
 
@@ -504,12 +542,14 @@ function deleteRemoteBranch(git, branch, head, log) {
   log(`${ok(removed) ? 'ok' : 'obs'} branch ${branch}: ${ok(removed) ? 'raderad' : 'pre-push nekade radering; behålls'}`);
 }
 
-// Dockerfile.game, the core manifest and the Director/Gateway render.yaml from origin/main.
+// Dockerfile.game, the core manifest and the Director/Gateway and Studio worker render.yaml from origin/main,
+// read once before the train (the filters Render applies are the ones in place when the merge lands).
 function deployInputs(git) {
   const show = path => { const result = git(['show', `origin/${MAIN_BRANCH}:${path}`]); return ok(result) ? String(result.stdout) : null; };
   let core = null;
   try { core = JSON.parse(show('services/game/games/core-boundary.json') ?? 'null'); } catch { core = null; }
-  return { engine: dockerCopySources(show('ops/cloud/Dockerfile.game')), core, services: renderServices(show('services/openclaw/lab/render.yaml')) };
+  return { engine: dockerCopySources(show('ops/cloud/Dockerfile.game')), core,
+    services: [...renderServices(show('services/openclaw/lab/render.yaml')), ...renderServices(show('services/studio-worker/render.yaml'))] };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

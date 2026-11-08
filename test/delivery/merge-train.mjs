@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   ROBOT_LINE, TRAIN_PREFIX, buildTrain, ciProgress, conflictReport, coreMatch, deployPlan, dockerCopySources, evaluateCar, main,
-  parseTrainArgs, renderServices, reviewLine, studioJobsVerdict, trainBody, trainName, trainTitle,
+  filterHit, parseTrainArgs, renderServices, reviewLine, studioJobsVerdict, trainBody, trainName, trainTitle, workerRestarts,
 } from '../../tools/merge-train.mjs';
 import { reviewVerdict } from '../../tools/merge-pr.mjs';
 
@@ -36,7 +36,8 @@ test('the command line keeps the train order, binds heads and refuses a lone PR'
   assert.equal(options.apply, false, 'dry run is the default');
   assert.equal(options.skipConflicts, true);
   assert.equal(options.waitMinutes, 30);
-  assert.equal(parseTrainArgs(['1', '2', '--apply']).apply, true);
+  assert.equal(parseTrainArgs([`1@${HEAD}`, `2@${OTHER}`, '--apply']).apply, true);
+  assert.throws(() => parseTrainArgs([`1@${HEAD}`, '2', '--apply']), /--apply kräver <nr>@<full sha>.*#2/s, 'apply binds every head, like merge-pr --head');
   assert.throws(() => parseTrainArgs(['5']), /minst två PR:er.*merge-pr/s);
   assert.throws(() => parseTrainArgs(['5', '5']), /Usage/);
   assert.throws(() => parseTrainArgs(['5', '6', '--squash']), /Usage/);
@@ -61,6 +62,8 @@ test('a car passes merge-pr\'s checks on its own head without the freshness rule
   const draft = evaluateCar({ pr: prFor({ isDraft: true }), files, ...carShared, security: securityFor(HEAD) });
   assert.equal(draft.ok, false);
   assert.equal(reviewLine(prFor().body), 'Claude Opus 5.5, kort, 0 fynd');
+  const long = `Claude Opus 5.5, medium, 10 fynd: ${'x'.repeat(150)} slut`;
+  assert.equal(reviewLine(`Buggranskning: ${long}`), long, 'the whole line, not merge-pr\'s 100-character summary');
 });
 
 test('the train body lists every car and carries exactly the train\'s own review line', () => {
@@ -77,6 +80,7 @@ test('the train body lists every car and carries exactly the train\'s own review
   assert.match(verdict.reason, /^Buggranskning: tåget – #11: mergaren; #12: Claude/);
   assert.equal(trainTitle(name, cars), 'Tåget 2026-11-08-2: #11, #12');
   assert.equal(trainName('2026-11-08', [`${TRAIN_PREFIX}2026-11-08-1`, `${TRAIN_PREFIX}2026-11-08-3`, `${TRAIN_PREFIX}2026-11-07-9`, 'jakob/annat']), `${TRAIN_PREFIX}2026-11-08-4`);
+  assert.equal(trainName('2026-11-08', ['Tåget 2026-11-08-6: #1, #2', `${TRAIN_PREFIX}2026-11-08-2`]), `${TRAIN_PREFIX}2026-11-08-7`, 'a merged train whose branch is gone still counts');
   assert.equal(trainName('2026-11-09', []), `${TRAIN_PREFIX}2026-11-09-1`);
 });
 
@@ -84,6 +88,9 @@ test('CI progress waits for CI and GitGuardian and then uses merge-pr\'s CI rule
   assert.equal(ciProgress([]).done, false);
   assert.equal(ciProgress([ciRun({ status: 'IN_PROGRESS', conclusion: null })]).done, false);
   assert.equal(ciProgress([ciRun(), ggRun({ status: 'QUEUED', conclusion: null })]).done, false);
+  const missing = ciProgress([ciRun()]);
+  assert.equal(missing.done, false, 'a GitGuardian run that has not appeared yet is waited for');
+  assert.equal(missing.guardianMissing, true);
   assert.deepEqual(ciProgress([ciRun(), ggRun()]), { done: true, ok: true, reason: `CI SUCCESS (${WORKFLOW})` });
   const failed = ciProgress([ciRun({ conclusion: 'FAILURE' })]);
   assert.equal(failed.done, true);
@@ -92,31 +99,47 @@ test('CI progress waits for CI and GitGuardian and then uses merge-pr\'s CI rule
   assert.equal(impostor.ok, false, 'a CI status from another source never passes');
 });
 
-test('studio_jobs: paid worker jobs stop the merge, GPU jobs and free jobs do not, unreadable refuses', () => {
+test('studio_jobs: paid worker jobs stop the merge only when the train restarts the worker', () => {
   const kinds = { snabb: { paid: true }, tal: { paid: true, gpu: true }, echo: { paid: false } };
-  assert.equal(studioJobsVerdict({ ok: true, rows: [] }, kinds).ok, true);
-  const paid = studioJobsVerdict({ ok: true, rows: [{ kind: 'snabb', status: 'running', n: 1 }, { kind: 'echo', status: 'queued', n: 2 }] }, kinds);
+  const verdict = (result, restarts = true) => studioJobsVerdict(result, { kinds, restarts });
+  assert.equal(verdict({ ok: true, rows: [] }).ok, true);
+  const paid = verdict({ ok: true, rows: [{ kind: 'snabb', status: 'running', n: 1 }, { kind: 'echo', status: 'queued', n: 2 }] });
   assert.equal(paid.ok, false);
   assert.match(paid.reason, /1 betalda Studio-jobb.*snabb running 1.*övriga: echo queued 2/);
-  assert.equal(studioJobsVerdict({ ok: true, rows: [{ kind: 'snabb', status: 'queued', n: 1 }] }, kinds).ok, false, 'a queued paid job can be claimed any moment');
-  assert.equal(studioJobsVerdict({ ok: true, rows: [{ kind: 'tal', status: 'running', n: 1 }] }, kinds).ok, true, 'the speech runner is not the Render worker');
-  assert.equal(studioJobsVerdict({ ok: true, rows: [{ kind: 'nytt', status: 'running', n: 1 }] }, kinds).ok, false, 'an unknown kind counts as paid');
-  assert.equal(studioJobsVerdict({ ok: false, reason: 'ingen adress' }, kinds).ok, false);
-  assert.equal(studioJobsVerdict(null, kinds).ok, false);
+  assert.equal(verdict({ ok: true, rows: [{ kind: 'snabb', status: 'queued', n: 1 }] }).ok, false, 'a queued paid job can be claimed any moment');
+  assert.equal(verdict({ ok: true, rows: [{ kind: 'tal', status: 'running', n: 1 }] }).ok, true, 'the speech runner is not the Render worker');
+  assert.equal(verdict({ ok: true, rows: [{ kind: 'nytt', status: 'running', n: 1 }] }).ok, false, 'an unknown kind counts as paid');
+  assert.equal(verdict({ ok: false, reason: 'ingen adress' }).ok, false);
+  assert.equal(verdict(null).ok, false);
+  const listed = verdict({ ok: true, rows: [{ kind: 'snabb', status: 'running', n: 1 }] }, false);
+  assert.equal(listed.ok, true, 'no worker restart, nothing to kill');
+  assert.match(listed.reason, /startar inte om.*snabb running 1/);
+  assert.equal(verdict({ ok: false, reason: 'ingen adress' }, false).ok, true);
 });
 
-test('the deploy list follows the engine image, the core manifest and the Director/Gateway build filters', () => {
+test('the deploy list follows the engine image, the core manifest and the Render build filters', () => {
   const docker = readFileSync(new URL('../../ops/cloud/Dockerfile.game', import.meta.url), 'utf8');
   const engine = dockerCopySources(docker);
   assert.ok(engine.includes('services/game/') && engine.includes('packages/') && engine.includes('tools/core-boundary.mjs'), engine.join(', '));
   assert.ok(!engine.includes('tools/'), 'a COPY destination is not a source');
-  const services = renderServices(readFileSync(new URL('../../services/openclaw/lab/render.yaml', import.meta.url), 'utf8'));
-  assert.deepEqual(services.map(service => service.name), ['croupier-lab-director', 'croupier-lab-openclaw']);
+  const services = [...renderServices(readFileSync(new URL('../../services/openclaw/lab/render.yaml', import.meta.url), 'utf8')),
+    ...renderServices(readFileSync(new URL('../../services/studio-worker/render.yaml', import.meta.url), 'utf8'))];
+  assert.deepEqual(services.map(service => service.name), ['croupier-lab-director', 'croupier-lab-openclaw', 'scoutgaming-studio-worker']);
   assert.ok(services[0].paths.includes('packages/director/**'));
+  const worker = services[2];
+  assert.equal(worker.auto, 'commit');
+  assert.ok(worker.paths.includes('apps/admin/lib/**') && worker.ignored.includes('services/studio-worker/README.md'), JSON.stringify(worker));
+  assert.equal(filterHit(['services/studio-worker/README.md', 'services/studio-worker/test/a.test.mjs'], worker), null, 'ignoredPaths win');
+  assert.equal(filterHit(['docs/x.md', 'services/studio-worker/main.mjs'], worker), 'services/studio-worker/main.mjs');
+  assert.equal(workerRestarts(['tools/merge-train.mjs', 'docs/x.md'], services).restarts, false);
+  assert.equal(workerRestarts(['packages/presentation/a.mjs'], services).restarts, true);
+  assert.equal(workerRestarts(['docs/x.md'], services.slice(0, 2)).restarts, true, 'an unreadable worker filter counts as a restart');
   const core = { core: ['services/game/games/**/*.mjs'], outside: ['services/game/games/**/presentation/**'], shared: ['packages/game-rng/index.mjs'], exceptions: [] };
   const plan = (paths, extra = {}) => deployPlan(paths, { engine, core, services, commit: 'f'.repeat(40), ...extra });
-  const docs = plan(['docs/x.md', 'apps/admin/lib/y.mjs']);
-  assert.ok(docs.some(line => /^Vercel/.test(line)) && docs.some(line => /^scoutgaming-studio-worker: deployar om/.test(line)), 'Vercel and the worker always');
+  const docs = plan(['docs/x.md']);
+  assert.ok(docs.some(line => /^Vercel/.test(line)), 'Vercel always');
+  assert.ok(docs.some(line => /^scoutgaming-studio-worker: startar inte om/.test(line)));
+  assert.ok(plan(['apps/admin/lib/y.mjs']).some(line => /^scoutgaming-studio-worker: deployar om av sig själv \(buildFilter träffas av apps\/admin\/lib\/y\.mjs\)/.test(line)));
   assert.ok(docs.some(line => /^croupier-v3: behövs inte/.test(line)));
   const engineLines = plan(['services/game/server.mjs']);
   assert.ok(engineLines.some(line => line.startsWith('croupier-v3: behövs (t.ex. services/game/server.mjs') && line.includes(`--commit ${'f'.repeat(40)} --production --wait`)));
@@ -125,6 +148,7 @@ test('the deploy list follows the engine image, the core manifest and the Direct
   assert.ok(plan(['packages/director/a.mjs']).some(line => line.startsWith('croupier-lab-director: behövs (packages/director/a.mjs)')));
   assert.ok(plan(['services/openclaw/lab/deploy/x']).some(line => line.startsWith('croupier-lab-openclaw: behövs')));
   assert.ok(plan(['x'], { engine: [] }).some(line => /croupier-v3: okänt/.test(line)), 'an unreadable Dockerfile is never "not needed"');
+  assert.ok(plan(['x'], { services: [] }).some(line => /scoutgaming-studio-worker: okänt/.test(line)));
   assert.equal(coreMatch('services/game/games/core-boundary.json', core), true);
 });
 
@@ -144,8 +168,12 @@ async function fixture(t) {
   await write('inbox/people.json', JSON.stringify(people));
   await write('tools/repository-policy.json', JSON.stringify(policy));
   await write('ops/cloud/Dockerfile.game', 'FROM node\nCOPY services/game/ services/game/\nCOPY packages/ packages/\n');
+  // The fixture's worker restarts on engine files and ignores docs.
+  await write('services/studio-worker/render.yaml', 'services:\n  - type: web\n    name: scoutgaming-studio-worker\n    autoDeployTrigger: commit\n'
+    + '    buildFilter:\n      paths:\n        - services/game/**\n      ignoredPaths:\n        - docs/**\n');
   await write('services/game/a.mjs', 'export const a = 1;\n');
   await write('docs/b.md', '# B\n');
+  await write('docs/c.md', '# C\n');
   must(work, ['add', '-A']); must(work, ['commit', '-q', '-m', 'bas']); must(work, ['push', '-q', 'origin', 'main']);
   const base = must(work, ['rev-parse', 'HEAD']);
   const branch = async (name, path, text) => {
@@ -160,8 +188,11 @@ async function fixture(t) {
     engine: await branch('jakob/claude-motor', 'services/game/a.mjs', 'export const a = 2;\n'),
     docs: await branch('jakob/claude-docs', 'docs/b.md', '# B2\n'),
     clash: await branch('jakob/claude-krock', 'services/game/a.mjs', 'export const a = 3;\n'),
+    docs2: await branch('jakob/claude-docs2', 'docs/c.md', '# C2\n'),
   };
-  return { root, work, origin, base, heads, git: (args, options = {}) => run(work, args, options) };
+  const byNumber = { 1: heads.engine, 2: heads.docs, 3: heads.clash, 4: heads.docs2 };
+  return { root, work, origin, base, heads, bound: (...numbers) => numbers.map(number => `${number}@${byNumber[number]}`),
+    git: (args, options = {}) => run(work, args, options) };
 }
 
 test('the train is a chain of automatic merge commits; a conflict stops it or, with --skip-conflicts, leaves the car out', async t => {
@@ -197,13 +228,15 @@ test('the train is a chain of automatic merge commits; a conflict stops it or, w
 });
 
 // gh as GitHub would answer for the fixture's PRs; the train PR and merge-pr are simulated.
-function fakeGithub({ heads, git, work }, { trainRollup = [ciRun(), ggRun()], mergedState = 'MERGED' } = {}) {
+// dryRun(): merge-pr --dry-run's verdict lines; moveCar: a car whose head moves once the train PR exists.
+function fakeGithub({ heads, work }, { trainRollup = [ciRun(), ggRun()], mergedState = 'MERGED', trainPrs = [], dryRun = () => ['ok  fresh: CI mot aktuell main'], moveCar = null } = {}) {
   const prs = new Map([
     [1, prFor({ number: 1, title: 'Motor', headRefName: 'jakob/claude-motor', headRefOid: heads.engine })],
     [2, prFor({ number: 2, title: 'Docs', headRefName: 'jakob/claude-docs', headRefOid: heads.docs })],
     [3, prFor({ number: 3, title: 'Krock', headRefName: 'jakob/claude-krock', headRefOid: heads.clash })],
+    [4, prFor({ number: 4, title: 'Docs 2', headRefName: 'jakob/claude-docs2', headRefOid: heads.docs2 })],
   ]);
-  const files = { 1: 'services/game/a.mjs', 2: 'docs/b.md', 3: 'services/game/a.mjs' };
+  const files = { 1: 'services/game/a.mjs', 2: 'docs/b.md', 3: 'services/game/a.mjs', 4: 'docs/c.md' };
   const calls = [];
   const state = { train: null, merged: false };
   const gh = (args, options = {}) => {
@@ -212,8 +245,10 @@ function fakeGithub({ heads, git, work }, { trainRollup = [ciRun(), ggRun()], me
     if (command === 'pr' && sub === 'view') {
       if (state.train && Number(number) === state.train.number) return { status: 0, stdout: JSON.stringify({ headRefOid: state.train.head, statusCheckRollup: trainRollup, state: 'OPEN' }) };
       const pr = prs.get(Number(number));
-      return pr ? { status: 0, stdout: JSON.stringify({ ...pr, state: state.merged ? mergedState : 'OPEN' }) } : { status: 1, stdout: '' };
+      const moved = state.train && moveCar === Number(number) ? { headRefOid: 'e'.repeat(40) } : {};
+      return pr ? { status: 0, stdout: JSON.stringify({ ...pr, ...moved, state: state.merged ? mergedState : 'OPEN' }) } : { status: 1, stdout: '' };
     }
+    if (command === 'pr' && sub === 'list') return { status: 0, stdout: JSON.stringify(trainPrs) };
     if (command === 'api' && /pulls\/(\d+)\/files/.test(sub)) {
       const nr = Number(/pulls\/(\d+)\/files/.exec(sub)[1]);
       return { status: 0, stdout: `${JSON.stringify({ filename: files[nr], status: 'modified', previous_filename: null })}\n` };
@@ -229,7 +264,7 @@ function fakeGithub({ heads, git, work }, { trainRollup = [ciRun(), ggRun()], me
   const guardCalls = [];
   const mergeGuard = ({ args, log }) => {
     guardCalls.push(args);
-    if (args.includes('--dry-run')) { log('ok  fresh: CI mot aktuell main'); return 0; }
+    if (args.includes('--dry-run')) { const lines = dryRun(); for (const line of lines) log(line); return lines.some(line => line.startsWith('nej ')) ? 1 : 0; }
     const tip = args[args.indexOf('--head') + 1];
     must(work, ['push', '-q', 'origin', `${tip}:refs/heads/main`]);
     must(work, ['push', '-q', 'origin', '--delete', state.train.branch]);
@@ -242,30 +277,36 @@ function fakeGithub({ heads, git, work }, { trainRollup = [ciRun(), ggRun()], me
 
 const quiet = () => { const lines = []; return { lines, log: line => lines.push(line) }; };
 const studioClear = async () => ({ ok: true, database: 'scoutgaming_main', rows: [] });
+const studioBusy = async () => ({ ok: true, database: 'scoutgaming_main', rows: [{ kind: 'snabb', status: 'running', n: 1 }] });
+const pushedTrains = fx => fx.git(['ls-remote', '--heads', 'origin', `${TRAIN_PREFIX}*`]).stdout.trim();
+const noClean = () => ({ status: 0, stdout: '{"worktrees":[]}' });
 
 test('a dry run checks every car, builds the train in memory and pushes nothing', async t => {
   const fx = await fixture(t);
-  const github = fakeGithub(fx);
+  const github = fakeGithub(fx, { trainPrs: [{ title: 'Tåget 2026-11-08-4: #8, #9', headRefName: `${TRAIN_PREFIX}2026-11-08-4` }] });
   const { lines, log } = quiet();
   const code = await main({ args: ['1', '2'], gh: github.gh, git: fx.git, security: securityFor, studioJobs: studioClear, mergeGuard: github.mergeGuard,
-    clean: () => ({ status: 0, stdout: '{"worktrees":[]}' }), sleep: async () => {}, today: () => '2026-11-08', log });
+    clean: noClean, sleep: async () => {}, today: () => '2026-11-08', log });
   assert.equal(code, 0, lines.join('\n'));
-  assert.ok(lines.some(line => line.startsWith(`tåget: ${TRAIN_PREFIX}2026-11-08-1 → `)), lines.join('\n'));
+  assert.ok(lines.some(line => line.startsWith(`tåget: ${TRAIN_PREFIX}2026-11-08-5 → `)), `the number follows earlier train PRs:\n${lines.join('\n')}`);
   assert.ok(lines.some(line => /croupier-v3: behövs \(t\.ex\. services\/game\/a\.mjs/.test(line)));
+  assert.ok(lines.some(line => /scoutgaming-studio-worker: deployar om av sig själv \(buildFilter träffas av services\/game\/a\.mjs\)/.test(line)));
   assert.ok(!github.calls.some(call => call.args[1] === 'create'), 'no PR in a dry run');
   assert.equal(github.guardCalls.length, 0);
-  assert.equal(fx.git(['ls-remote', '--heads', 'origin', `${TRAIN_PREFIX}*`]).stdout.trim(), '', 'nothing pushed');
+  assert.equal(pushedTrains(fx), '', 'nothing pushed');
+  const unbound = quiet();
+  assert.equal(await main({ args: ['1', '2', '--apply'], gh: github.gh, git: fx.git, log: unbound.log }), 2, '--apply without bound heads is a usage error');
 });
 
 test('a conflicting car stops the whole train unless --skip-conflicts', async t => {
   const fx = await fixture(t);
   const github = fakeGithub(fx);
   const stopped = quiet();
-  assert.equal(await main({ args: ['1', '3', '2', '--apply'], gh: github.gh, git: fx.git, security: securityFor, studioJobs: studioClear, mergeGuard: github.mergeGuard,
+  assert.equal(await main({ args: [...fx.bound(1, 3, 2), '--apply'], gh: github.gh, git: fx.git, security: securityFor, studioJobs: studioClear, mergeGuard: github.mergeGuard,
     sleep: async () => {}, today: () => '2026-11-08', log: stopped.log }), 1);
   assert.ok(stopped.lines.some(line => line.startsWith('tåget stoppat: PR #3')), stopped.lines.join('\n'));
   assert.ok(!github.calls.some(call => call.args[1] === 'create'), 'no train PR after a conflict');
-  assert.equal(fx.git(['ls-remote', '--heads', 'origin', `${TRAIN_PREFIX}*`]).stdout.trim(), '');
+  assert.equal(pushedTrains(fx), '');
   const skipped = quiet();
   assert.equal(await main({ args: ['1', '3', '2', '--skip-conflicts'], gh: github.gh, git: fx.git, security: securityFor, studioJobs: studioClear,
     mergeGuard: github.mergeGuard, sleep: async () => {}, today: () => '2026-11-08', log: skipped.log }), 0, skipped.lines.join('\n'));
@@ -279,8 +320,8 @@ test('--apply pushes the train, opens its PR, waits for CI, checks studio_jobs a
   const { lines, log } = quiet();
   const cleaned = [];
   let studioReads = 0;
-  const code = await main({ args: ['1', '2', '--apply'], gh: github.gh, git: fx.git, security: securityFor, mergeGuard: github.mergeGuard,
-    studioJobs: async () => { studioReads++; return studioClear(); }, clean: args => { cleaned.push(args); return { status: 0, stdout: '{"worktrees":[]}' }; },
+  const code = await main({ args: [...fx.bound(1, 2), '--apply'], gh: github.gh, git: fx.git, security: securityFor, mergeGuard: github.mergeGuard,
+    studioJobs: async () => { studioReads++; return studioClear(); }, clean: args => { cleaned.push(args); return noClean(); },
     sleep: async () => {}, today: () => '2026-11-08', log });
   assert.equal(code, 0, lines.join('\n'));
   const name = `${TRAIN_PREFIX}2026-11-08-1`;
@@ -297,21 +338,55 @@ test('--apply pushes the train, opens its PR, waits for CI, checks studio_jobs a
   assert.ok(lines.some(line => line.includes(`--commit ${mainTip} --production --wait`)), 'the deploy list names the merge commit');
 });
 
-test('--apply stops before the merge when a paid Studio job runs or a car moved', async t => {
+test('paid Studio jobs stop the merge only when the train restarts the worker', async t => {
   const fx = await fixture(t);
   const github = fakeGithub(fx);
   const { lines, log } = quiet();
-  let reads = 0;
-  const busy = async () => (++reads === 1 ? studioClear() : { ok: true, database: 'scoutgaming_main', rows: [{ kind: 'snabb', status: 'running', n: 1 }] });
-  assert.equal(await main({ args: ['1', '2', '--apply'], gh: github.gh, git: fx.git, security: securityFor, mergeGuard: github.mergeGuard, studioJobs: busy,
+  assert.equal(await main({ args: [...fx.bound(1, 2), '--apply'], gh: github.gh, git: fx.git, security: securityFor, mergeGuard: github.mergeGuard, studioJobs: studioBusy,
     sleep: async () => {}, today: () => '2026-11-08', log }), 1);
-  assert.ok(lines.some(line => /^stoppat: studio_jobs: 1 betalda/.test(line)), lines.join('\n'));
+  assert.ok(lines.some(line => /^stoppat: studio_jobs: 1 betalda.*startar om workern/.test(line)), lines.join('\n'));
   assert.deepEqual(github.guardCalls.map(args => args.includes('--dry-run')), [true], 'merge-pr never merged');
+  const docsOnly = fakeGithub(fx);
+  const listed = quiet();
+  assert.equal(await main({ args: [...fx.bound(2, 4), '--apply'], gh: docsOnly.gh, git: fx.git, security: securityFor, mergeGuard: docsOnly.mergeGuard, studioJobs: studioBusy,
+    clean: noClean, sleep: async () => {}, today: () => '2026-11-08', log: listed.log }), 0, listed.lines.join('\n'));
+  assert.ok(listed.lines.some(line => /^ok studio_jobs: workern startar inte om.*snabb running 1/.test(line)), listed.lines.join('\n'));
+});
+
+test('--apply stops when CI fails, a car moved, or merge-pr refuses freshness without a newer main', async t => {
+  const fx = await fixture(t);
   const red = fakeGithub(fx, { trainRollup: [ciRun({ conclusion: 'FAILURE' })] });
   const failed = quiet();
-  assert.equal(await main({ args: ['1', '2', '--apply'], gh: red.gh, git: fx.git, security: securityFor, mergeGuard: red.mergeGuard, studioJobs: studioClear,
+  assert.equal(await main({ args: [...fx.bound(1, 2), '--apply'], gh: red.gh, git: fx.git, security: securityFor, mergeGuard: red.mergeGuard, studioJobs: studioClear,
     sleep: async () => {}, today: () => '2026-11-08', log: failed.log }), 1);
   assert.ok(failed.lines.some(line => /^stoppat: CI på tåget: CI FAILURE/.test(line)), failed.lines.join('\n'));
   assert.ok(failed.lines.some(line => /gh pr close 99/.test(line)), 'the open train PR is named with how to close it');
   assert.equal(red.guardCalls.length, 0);
+
+  const moved = fakeGithub(fx, { moveCar: 2 });
+  const moving = quiet();
+  assert.equal(await main({ args: [...fx.bound(1, 2), '--apply'], gh: moved.gh, git: fx.git, security: securityFor, mergeGuard: moved.mergeGuard, studioJobs: studioClear,
+    sleep: async () => {}, today: () => '2026-11-08', log: moving.log }), 1);
+  assert.ok(moving.lines.some(line => /^stoppat: PR #2 har ändrats under tåget.*inte den bundna/.test(line)), moving.lines.join('\n'));
+  assert.deepEqual(moved.guardCalls.map(args => args.includes('--dry-run')), [true]);
+
+  const stale = fakeGithub(fx, { dryRun: () => ['nej fresh: CI-basen kunde inte avgöras: okänd orsak', 'nekad: PR #99 mergas inte'] });
+  const refused = quiet();
+  assert.equal(await main({ args: [...fx.bound(1, 2), '--apply'], gh: stale.gh, git: fx.git, security: securityFor, mergeGuard: stale.mergeGuard, studioJobs: studioClear,
+    sleep: async () => {}, today: () => '2026-11-08', log: refused.log }), 1);
+  assert.ok(refused.lines.some(line => /^stoppat: merge-pr nekar färskheten men origin\/main \S+ ingår redan i tåget: CI-basen kunde inte avgöras/.test(line)), refused.lines.join('\n'));
+  assert.equal(stale.guardCalls.length, 1, 'the same tip is never pushed and judged again');
+});
+
+test('a GitGuardian run that never appears is waited for at most five minutes', async t => {
+  const fx = await fixture(t);
+  const github = fakeGithub(fx, { trainRollup: [ciRun()] });
+  const { lines, log } = quiet();
+  let clock = 0, sleeps = 0;
+  const code = await main({ args: [...fx.bound(2, 4), '--apply'], gh: github.gh, git: fx.git, security: securityFor, mergeGuard: github.mergeGuard, studioJobs: studioClear,
+    clean: noClean, now: () => clock, sleep: async ms => { sleeps++; clock += ms; }, today: () => '2026-11-08', log });
+  assert.equal(code, 0, lines.join('\n'));
+  assert.ok(lines.includes('väntar: GitGuardian Security Checks har inte startat'), lines.join('\n'));
+  assert.ok(lines.some(line => /^ok ci: CI SUCCESS; GitGuardian Security Checks syntes inte på 5 min/.test(line)));
+  assert.equal(sleeps, 10, 'ten 30-second polls, then merge-pr judges');
 });
