@@ -84,10 +84,11 @@ test('the catalogue names the version of a drawable picture only, and the lobby 
   assert.equal(roomCardImageVersion(cardRoom({ dealers: [cardDealer('nora', [cardA])] }), assets), null, 'video file');
   assert.equal(roomCardImageVersion(cardRoom(), []), null, 'not in the package');
   assert.equal(roomCardImageVersion(cardRoom({ illustration: cardIll }), assets), null, 'the miljöbild has no drawable file here');
-  const card = { id: cardB.id, version: 'c'.repeat(16) };
-  assert.equal(roomCardImage(cardRoom({ cardImage: card }), 'north'), `/api/presentation/layers/north/${cardB.id}/card-${'c'.repeat(16)}.webp`);
-  // A version for another material than the card shows is never used.
-  assert.equal(roomCardImage(cardRoom({ cardImage: { id: cardA.id, version: card.version } }), 'north'), undefined);
+  const card = roomCardImageVersion(cardRoom(), assets);
+  // The lobby uses the catalogue's id and version as given: the small copy and the full file it falls back to.
+  assert.deepEqual(roomCardImage(cardRoom({ cardImage: card }), 'north'), {
+    image: `/api/presentation/layers/north/${cardB.id}/card-${'c'.repeat(16)}.webp`, fullImage: `/api/presentation/layers/north/${cardB.id}` });
+  assert.equal(roomCardImage(cardRoom({ cardImage: card }), 'north').fullImage, roomEnvironment(cardRoom(), 'north').image, 'the same file the card would show');
   assert.equal(roomCardImage(cardRoom(), 'north'), undefined);
 });
 

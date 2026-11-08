@@ -1,5 +1,8 @@
 const layerImage = (operatorSlug, id) => `/api/presentation/layers/${encodeURIComponent(operatorSlug)}/${id}`;
 
+/** Published picture types the engine can draw as the card's small WebP (services/game/storage/layer-card-image.mjs). */
+export const CARD_IMAGE_SOURCES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
 /** The id of the published background the game starts with: the room's default dealer's
  * default image, only when it is one of that dealer's published choices. */
 function defaultBackgroundId(room) {
@@ -53,12 +56,15 @@ export function roomPictureId(room) {
   return typeof room?.illustration === 'string' ? room.illustration : environment(room).imageId;
 }
 
-/** The address of the room card's small picture (≈640 px WebP drawn by the engine from the same published file,
- * services/game/storage/layer-card-image.mjs), or undefined when the catalogue names none for the card's picture.
- * The version is the original's sha256 prefix, so the address changes with the bytes and the browser may keep it. */
+/** The room card's small picture (≈640 px WebP drawn by the engine from the same published file,
+ * services/game/storage/layer-card-image.mjs) as {image, fullImage}: the small copy's address and its original's,
+ * or undefined when the catalogue names none. The catalogue picks the id (roomPictureId) and the version (the
+ * original's sha256 prefix); the client uses them as given. */
 export function roomCardImage(room, operatorSlug) {
-  const card = room?.cardImage, id = roomPictureId(room);
-  return card && id && card.id === id ? `${layerImage(operatorSlug, id)}/card-${card.version}.webp` : undefined;
+  const card = room?.cardImage;
+  if (!card?.id || !card.version) return undefined;
+  const fullImage = layerImage(operatorSlug, card.id);
+  return { image: `${fullImage}/card-${card.version}.webp`, fullImage };
 }
 
 /** A dealer's published lobbymedia in this room: {image, clip} served from the room's package, or undefined when the
