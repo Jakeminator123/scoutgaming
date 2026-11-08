@@ -2077,7 +2077,7 @@
         },
         {
           "id": "plan",
-          "label": "Plan och kostnad · jobbmotorn (gratis)",
+          "label": "Plan och kostnad per nivå (Grund, Utökad) · jobbmotorn (gratis)",
           "place": "kinds/snabb.mjs, lib/planera.mjs",
           "col": 1,
           "row": 0
@@ -2174,12 +2174,12 @@
           "target": "plan",
           "kind": "HTTP",
           "label": "POST /admin-app/api/jobs/snabb köar planen",
-          "explanation": "Sidan skickar namn, beskrivning och foto; Admin sparar fotot i jobbets mapp och köar planjobbet. Sakguiden docs/media/DEALERKEDJAN.md beskriver hela kedjan i klartext.",
+          "explanation": "Sidan skickar namn, beskrivning, foto och omfattning (klippnivån grund eller utokad, packages/presentation/contracts/clip-tiers.mjs); Admin sparar fotot i jobbets mapp och köar planjobbet. Sakguiden docs/media/DEALERKEDJAN.md beskriver hela kedjan i klartext.",
           "conditional": false,
           "evidence": [
             {
               "path": "apps/admin/lib/snabb-api.mjs",
-              "match": "const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto }) });"
+              "match": "const job = validateStudioJobRequest({ kind: SNABB_KIND, payload: snabbPlanPayload({ kedja, namn, etikett, prov: body.prov, beskrivning, foto, omfattning }) });"
             },
             {
               "path": "docs/media/DEALERKEDJAN.md",
@@ -2192,13 +2192,13 @@
           "source": "plan",
           "target": "portratt",
           "kind": "Anrop",
-          "label": "Planen: filmbank, jobb och pris före allt betalt",
-          "explanation": "Jobbmotorn bygger bibliotekets indata med kedjans filmbank (Standard 2 för nya kedjor). Utan foto planeras två gen4_image-porträtt à 8 credits.",
+          "label": "Planen: filmbank, nivå, jobb och pris före allt betalt",
+          "explanation": "Jobbmotorn bygger bibliotekets indata med kedjans filmbank (Standard 2 för nya kedjor) och klippnivå (Grund: bara det spelet behöver; Utökad, förval: plus vilovarianter, väntbitar, tal-kropp och fler kandidater). Planen visar kostnaden för båda nivåerna. Utan foto planeras två gen4_image-porträtt à 8 credits.",
           "conditional": false,
           "evidence": [
             {
               "path": "services/studio-worker/kinds/snabb.mjs",
-              "match": "const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };"
+              "match": "...(p.omfattning ? { omfattning: p.omfattning } : {}) };"
             },
             {
               "path": "services/studio-worker/pipelines/snabblage/lib/planera.mjs",

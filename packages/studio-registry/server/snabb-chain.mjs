@@ -64,10 +64,15 @@ export function snabbDealerId(etikett, taken = [], { prefix = '', accept = () =>
   throw new TypeError('snabb_dealer_id_exhausted');
 }
 
-/** Den första planbegäran i en ny kedja; planjobbets id är kedjans id. */
-export function snabbPlanPayload({ kedja, namn, etikett, prov, beskrivning, foto }) {
-  return { kedja, nr: 1, efter: null, steg: 'plan', namn, etikett, prov, ...(beskrivning ? { beskrivning } : {}), ...(foto ? { foto } : {}) };
+/**
+ * Den första planbegäran i en ny kedja; planjobbets id är kedjans id. omfattning är kedjans klippnivå (grund eller utokad,
+ * packages/presentation/contracts/clip-tiers.mjs); utan den gör planen utokad.
+ */
+export function snabbPlanPayload({ kedja, namn, etikett, prov, beskrivning, foto, omfattning }) {
+  return { kedja, nr: 1, efter: null, steg: 'plan', namn, etikett, prov, ...(beskrivning ? { beskrivning } : {}), ...(foto ? { foto } : {}), ...(omfattning ? { omfattning } : {}) };
 }
+/** Kedjans klippnivå: den senaste planens omfattning (utokad när fältet saknas). */
+const omfattningAv = planJobs => planJobs.at(-1)?.payload?.omfattning ?? 'utokad';
 
 /** Planens fil, kontrollerad: {kostnad:{hogst, forvantat}, steg, tid, saknas, ...} eller null. */
 export function readSnabbPlan(value) {
@@ -100,6 +105,7 @@ export function snabbChainView(jobs, kedja) {
   const paid = own.filter(job => job.payload.steg !== 'plan').at(-1)?.payload.tak ?? null;
   return {
     kedja, namn: first.payload.namn, etikett: first.payload.etikett, prov: first.payload.prov === true, foto: first.payload.foto?.typ ?? null,
+    omfattning: omfattningAv(own.filter(job => job.payload.steg === 'plan')),
     skapad: first.createdAt ?? null, lage, tak: paid, avbryts: steg.some(row => row.avbryts), planJobb: steg[0].job?.id ?? null, steg,
     // Alla kedjans jobb, även tidigare försök: sidan summerar BETALT ur deras journaler.
     jobb: own.map(job => ({ id: job.id, steg: job.payload.steg, status: job.status })),
@@ -136,10 +142,11 @@ export function snabbTalJob(jobs, kedja, { sprak = ['sv'], rost, repliker, tal =
 
 /**
  * Jobben som fortsätter kedjan: stegen efter det sista som lyckats, i ordning, med `efter` till föregående
- * jobb. Planen görs om med samma foto och beskrivning när den inte lyckades. Kastar snabb_pagar när något
+ * jobb. Planen görs om med samma foto, beskrivning och omfattning när den inte lyckades (planIgen: också när den
+ * lyckades men inget efter den har köats; omfattning byter då kedjans klippnivå). Kastar snabb_pagar när något
  * fortfarande körs och snabb_klar när allt är klart. Svarar med [{id, payload}].
  */
-export function snabbContinuation(jobs, kedja, { tak, planIgen = false }) {
+export function snabbContinuation(jobs, kedja, { tak, planIgen = false, omfattning }) {
   const view = snabbChainView(jobs, kedja);
   if (!view) throw Object.assign(new Error('snabb_not_found'), { code: 'snabb_not_found' });
   if (['kontroll', 'pagar'].includes(view.lage)) throw Object.assign(new Error('snabb_pagar'), { code: 'snabb_pagar' });
@@ -147,7 +154,8 @@ export function snabbContinuation(jobs, kedja, { tak, planIgen = false }) {
   const start = planIgen && view.lage === 'redo' ? 0 : view.steg.findIndex(row => row.status !== 'klart');
   if (start < 0) throw Object.assign(new Error('snabb_klar'), { code: 'snabb_klar' });
   const own = jobs.filter(job => job?.kind === SNABB_KIND && job.payload?.kedja === kedja);
-  const plan = own.filter(job => job.payload.steg === 'plan').sort(byNr)[0];
+  const plans = own.filter(job => job.payload.steg === 'plan').sort(byNr), plan = plans[0];
+  const niva = omfattning ?? plans.at(-1)?.payload?.omfattning;
   let nr = Math.max(...own.map(job => Number(job.payload.nr) || 0));
   let efter = start === 0 ? null : view.steg[start - 1].job.id;
   // En plan som inte lyckades görs om ensam: kostnaden (tak) finns först när den är klar.
@@ -157,7 +165,7 @@ export function snabbContinuation(jobs, kedja, { tak, planIgen = false }) {
     nr += 1;
     const base = { kedja, nr, efter, steg: row.steg, namn: plan.payload.namn, etikett: plan.payload.etikett, prov: plan.payload.prov };
     const payload = row.steg === 'plan'
-      ? { ...base, ...(plan.payload.beskrivning ? { beskrivning: plan.payload.beskrivning } : {}), ...(plan.payload.foto ? { foto: plan.payload.foto } : {}) }
+      ? { ...base, ...(plan.payload.beskrivning ? { beskrivning: plan.payload.beskrivning } : {}), ...(plan.payload.foto ? { foto: plan.payload.foto } : {}), ...(niva ? { omfattning: niva } : {}) }
       : { ...base, tak };
     efter = id;
     return { id, payload };

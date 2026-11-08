@@ -34,7 +34,7 @@ import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, FILMBANKER, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
 import { blockNyckelbilder, nyckelbildText, nyckelbilder } from './nyckelbilder.mjs';
 import { ANKARE_REGEL, ANKARE_VERSION, POS_GOLV, andeIou, ankarVagar, ankraKlipp, dealerSeed, kortskydd, sakraAnkare, skarv } from './ankare.mjs';
-import { OMGOR_KLIPP, OMGOR_VANTBITAR, omgorBlockKrock, omgorVantbit } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { OMGOR_KLIPP, OMGOR_PAFYLLNING, OMGOR_VANTBITAR, omgorBlockKrock, omgorNiva, omgorVantbit } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, korrigeraReferensbild, korrigeringsOrdning, matBild, matKlipp, ramForRest, ramIdentitetSkal, referensKorrigeringText } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, klippPoser, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
 import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
@@ -1206,7 +1206,7 @@ export const omgorBeteende = k => (typeof k === 'string' && k.startsWith('beteen
 export const omgorBlock = k => (typeof k === 'string' ? /^block:(block_(?:0[1-9]|[1-9][0-9]))$/.exec(k)?.[1] ?? null : null);
 /** Seedet för ett omgjort block: nytt för varje omgörning, samma när samma omgörning återupptas (request.json ändras inte). */
 export const blockSeed = nr => 7000 + nr;
-const blockklipp = k => k !== 'grundloop' && k !== 'tillbord' && k !== 'gest' && !omgorBeteende(k) && !omgorVantbit(k) && !omgorBlock(k);
+const blockklipp = k => k !== 'grundloop' && k !== 'tillbord' && k !== 'gest' && k !== 'talkropp' && !omgorNiva(k) && !omgorBeteende(k) && !omgorVantbit(k) && !omgorBlock(k);
 /** Jobb-id för en omgjord vilovariant (omgor<nr>-beteende-<namn>) eller den tysta gesten (omgor<nr>-gest). */
 const omgorBeteendeJobb = (pfx, k) => (k === 'gest' ? `${pfx}-gest` : `${pfx}-beteende-${omgorBeteende(k)}`);
 /** Jobb-id för en omgjord väntbit (omgor<nr>-vantbit-<n>). */
@@ -1252,6 +1252,8 @@ export function omgorKostnad({ klipp, kandidater, rutor = {}, block: tabell = FI
     // Till och från bord: helfigur-ankaret (en bild) och två delar per riktning (tillbord.mjs), OMGOR_TILLBORD_KANDIDATER av varje.
     : k === 'tillbord' ? { klipp: k, modell: 'wan3 + gpt_image_2_5_flare', ovre: OMGOR_TILLBORD_KANDIDATER * (4 * wan3(5).ovre + PRIS.gpt_image_2_5_flare.credits), forvantat: OMGOR_TILLBORD_KANDIDATER * (4 * wan3(5).forvantat + PRIS.gpt_image_2_5_flare.forvantat) }
       : omgorBeteende(k) || omgorVantbit(k) || k === 'gest' ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
+        // Tal-kroppen: kandidaterna som grundloopen (kandidater.beteende), wan3 10 s var.
+        : k === 'talkropp' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(10).ovre, forvantat: kandidater * wan3(10).forvantat }
         : omgorBlock(k) ? { klipp: k, modell: 'aleph2', ...(rutor[k] ? aleph2(rutor[k] / 24) : { ovre: block(k).ovre, forvantat: block(k).forvantat }) }
           : { klipp: k, modell: 'aleph2', ...aleph2(Math.max(rutor[k] ?? 39, ALEPH2_MIN_RUTOR) / 24) }));
 }
@@ -1263,7 +1265,17 @@ const omgorJobb = (pfx, klipp, bokst, tbBokst) => [...(klipp.includes('grundloop
   ...klipp.filter(blockklipp).map(k => `${pfx}-${k}`), ...(klipp.includes('tillbord') ? tillBordJobb(tbBokst, pfx).map(j => j.id) : []),
   ...klipp.filter(omgorBeteende).map(k => `${pfx}-beteende-${omgorBeteende(k)}`), ...klipp.filter(omgorVantbit).map(k => omgorVantbitJobb(pfx, k)),
   ...klipp.filter(omgorBlock).map(k => `${pfx}-${omgorBlock(k)}`),
-  ...(klipp.includes('gest') ? [`${pfx}-gest`] : [])];
+  ...(klipp.includes('gest') ? [`${pfx}-gest`] : []), ...(klipp.includes('talkropp') ? bokst.map(c => `${pfx}-talkropp-${c}`) : [])];
+/**
+ * Påfyllningen till en klippnivå (niva:<nivå>): de av nivåns klipp (snabb-omgor.mjs OMGOR_PAFYLLNING) som dealern inte har
+ * levererade i tillståndet. En vilovariant som levererats som underkänd kandidat finns och görs inte om här.
+ */
+export function pafyllningKlipp(ctx, niva) {
+  const L = layout(ctx), n = ctx.namn;
+  const fil = k => (k === 'talkropp' ? join(L.dealer, 'vila', talkroppFil(n)) : omgorVantbit(k) ? variantFil(L, n, vantbitTyp(omgorVantbit(k)))
+    : omgorBeteende(k) ? variantFil(L, n, omgorBeteende(k)) : null);
+  return (OMGOR_PAFYLLNING[niva] ?? []).filter(k => !fil(k) || !existsSync(fil(k)));
+}
 
 // ---- omgörningens slutposkrav: relativt dealerns egna levererade klipp -----------------------------------------------
 // Ett omgjort blockklipp prövades mot posebilden med IoU ≥ 0,94 i första och sista rutan. Det kravet nådde inte ens
@@ -1355,6 +1367,16 @@ async function vilaJsonMedVariant(ctx, typ) {
   if (i < 0 || rader[i].use !== 'automatic') doc.variants = i >= 0 ? rader.map((row, j) => (j === i ? vilaVariantRad(typ, file) : row)) : [...rader, vilaVariantRad(typ, file)];
   await writeJson(f, doc);
   return i < 0;
+}
+
+/** vila.json efter en godkänd tal-kropp i omgörningen: raden som manuell variant (TALKROPP_VILA) när den saknas (svarar true). */
+async function vilaJsonMedTalkropp(ctx) {
+  const L = layout(ctx), n = ctx.namn, f = join(L.dealer, 'vila.json'), file = talkroppFil(n);
+  const doc = vilaMedSekvens(await readJson(f, { schemaVersion: 1, dealer: n, variants: [] }), n);
+  if ((doc.variants ?? []).some(row => row.file === file)) return false;
+  doc.variants = [...(doc.variants ?? []), { file, ...TALKROPP_VILA }];
+  await writeJson(f, doc);
+  return true;
 }
 
 /**
@@ -1455,8 +1477,20 @@ async function noteraNyaBlock(ctx, { F, block, tabell = FILMBANKER.paow.block })
 
 export async function omgor(ctx, { plan }) {
   const L = layout(ctx), F = df(ctx), n = ctx.namn, ind = plan.indata;
-  const klippLista = [...new Set(ctx.klipp ?? [])];
-  need(klippLista.length > 0 && klippLista.every(k => OMGOR_KLIPP.test(k)), `omgor: ange klipp (grundloop, tillbord, pos1 … pos7, posdealer med -i/-v/-iv, hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<${Object.keys(BETEENDE).filter(b => b !== 'gest').join('|')}>, vantbit:<${OMGOR_VANTBITAR.join('|')}>, block:block_01 … block:block_05); fick ${JSON.stringify(ctx.klipp ?? [])}`);
+  // begard är det som köades; en påfyllning (niva:<nivå>, ensam) blir klippen som dealern saknar. En påbörjad påfyllning
+  // återupptas med sina klipp (de som saknades när den började), även när några av dem redan levererats.
+  const begard = [...new Set(ctx.klipp ?? [])];
+  const niva = begard.map(omgorNiva).find(Boolean) ?? null;
+  need(!niva || begard.length === 1, `omgor: niva:${niva} står ensam (påfyllningen gör själv det som saknas); fick ${begard.join(', ')}`);
+  const pagaendeNu = (await subState(ctx)).omgor?.pagaende;
+  const sammaBegaran = pagaendeNu && JSON.stringify(pagaendeNu.begard ?? pagaendeNu.klipp) === JSON.stringify(begard);
+  const klippLista = !niva ? begard : sammaBegaran ? [...pagaendeNu.klipp] : pafyllningKlipp(ctx, niva);
+  if (niva && !klippLista.length) {
+    ctx.log(`omgor: påfyllningen till ${niva} har inget att göra; dealern har redan ${OMGOR_PAFYLLNING[niva].join(', ')}`);
+    return setStep(ctx, 'omgor', { status: 'klar', nr: null, klipp: [], begard, nya: [], note: `inget saknas för ${niva}` });
+  }
+  if (niva) ctx.log(`omgor: påfyllningen till ${niva} gör ${klippLista.join(', ')}`);
+  need(klippLista.length > 0 && klippLista.every(k => OMGOR_KLIPP.test(k) && !omgorNiva(k)), `omgor: ange klipp (grundloop, tillbord, pos1 … pos7, posdealer med -i/-v/-iv, hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<${Object.keys(BETEENDE).filter(b => b !== 'gest').join('|')}>, vantbit:<${OMGOR_VANTBITAR.join('|')}>, block:block_01 … block:block_05); fick ${JSON.stringify(ctx.klipp ?? [])}`);
   for (const k of klippLista) if (omgorBeteende(k)) need(BETEENDE[omgorBeteende(k)] && omgorBeteende(k) !== 'gest', `omgor: ${k} är ingen vilovariant`);
   // Kontraktet nekar redan ett helt block tillsammans med ett av dess egna klipp (snabb-omgor.mjs omgorBlockKrock).
   // Blockens innehåll är kedjans filmbanks (Standard 2:s block_02 är pos2, PAOW:s pos3–4), och bara bankens block finns.
@@ -1478,19 +1512,19 @@ export async function omgor(ctx, { plan }) {
   // En påbörjad omgörning med andra klipp spärrar bara medan något av dess jobb kan vara skickat och inte hämtat.
   // Annars (allt klart, avvisat, misslyckat eller bara planerat, eller stoppad av verify-admin-import) avslutas den
   // här, och den nya får nästa nummer och egna jobb-id. Förut spärrade en avvisad omgörning tills delsteg.json rensades.
-  if (korning && JSON.stringify(korning.klipp) !== JSON.stringify(klippLista)) {
+  if (korning && JSON.stringify(korning.begard ?? korning.klipp) !== JSON.stringify(begard)) {
     const ids = omgorJobb(`omgor${korning.nr}`, korning.klipp, bokst, tbBokst);
     const iFlykt = (await Promise.all(ids.map(async id => [id, await jobbStatus(ctx, id)]))).filter(([, j]) => I_FLYKT(j)).map(([id, j]) => `${id} ${j.status}`);
     need(!iFlykt.length, `omgor: omgörning ${korning.nr} (${korning.klipp.join(', ')}) har jobb som kan vara skickade (${iFlykt.join(', ')}); kör den med samma klipp först`);
     const avslutad = { ...korning, ...(st.omgor?.senaste?.nr === korning.nr ? { resultat: st.omgor.senaste.resultat, kostnad: st.omgor.senaste.kostnad, ersatt: st.omgor.senaste.ersatt } : {}),
-      klarAt: new Date().toISOString(), avslutad: `lämnad för en ny omgörning (${klippLista.join(', ')}); inget jobb var skickat och ohämtat` };
+      klarAt: new Date().toISOString(), avslutad: `lämnad för en ny omgörning (${begard.join(', ')}); inget jobb var skickat och ohämtat` };
     await sub(ctx, { omgor: { ...(st.omgor ?? {}), pagaende: null, klara: [...(st.omgor?.klara ?? []), avslutad] } });
     ctx.log(`omgor: omgörning ${korning.nr} (${korning.klipp.join(', ')}) avslutad utan fler anrop; ny omgörning med ${klippLista.join(', ')}`);
     st = await subState(ctx); korning = null;
   }
   // Numret sparas som pågående först när hela planeringen gick igenom: en planering som stoppas spärrar ingenting.
   const ny = !korning;
-  if (ny) korning = { nr: (st.omgor?.klara?.length ?? 0) + 1, klipp: klippLista, at: new Date().toISOString() };
+  if (ny) korning = { nr: (st.omgor?.klara?.length ?? 0) + 1, klipp: klippLista, ...(niva ? { begard } : {}), at: new Date().toISOString() };
   const pfx = `omgor${korning.nr}`, kropp = await kroppsmatt(ctx, vila);
 
   // Planera (gratis). Blockklippen: segmentet ur bankens block (förlängt med blockets följande rutor till minst 2 s),
@@ -1559,6 +1593,8 @@ export async function omgor(ctx, { plan }) {
     }
     if (k === 'grundloop') { await planeraGrundloop(ctx, { prefix: `${pfx}-andning`, vila, bokst }); continue; }
     if (k === 'tillbord') { if (!ctx.send) await tillBord(ctx, { plan, vila, bokst: tbBokst, till24, kor, prefix: pfx }); continue; }
+    // Tal-kroppen: kandidaterna som i steget dealer (wan3 10 s, VILA först och sist, läpparna stängda), egna jobb-id.
+    if (k === 'talkropp') { await planeraTalkropp(ctx, { vila, bokst, prefix: `${pfx}-talkropp` }); continue; }
     if (omgorVantbit(k)) {
       // En väntbit: en wan3-kandidat från VILA till VILA, som i steget dealer (biten skärs ur den när den hämtats).
       const nr = omgorVantbit(k);
@@ -1637,6 +1673,25 @@ export async function omgor(ctx, { plan }) {
       await noteraLevererad(ctx, `${mapp}/${basename(ut)}`, rad);
       await skrivV3(ctx, { kind: 'dealer-video', file: ut, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
       if (typ !== 'gest') rad.ny = await vilaJsonMedVariant(ctx, typ);
+    }
+  }
+  // Tal-kroppen: samma urval som i steget dealer (talkropp.mjs); den godkända ersätter vila/<namn>_vila_talkropp_01.mp4 och
+  // får sin rad i vila.json (manuell variant, spelas aldrig av sig själv), så att klippkartan och importen lägger in den.
+  if (klippLista.includes('talkropp')) {
+    const refT = await vilaReferens(ctx, vila, { nara: bank.bordskant });
+    const tk = await talkropp(ctx, { vila, ref: refT, kropp, bokst, till24, kor, uppgiven, prefix: `${pfx}-talkropp`, leverera: false,
+      gron: fil => gronKandidat(ctx, fil, gron), korrigera: fil => korrigeraKandidat(ctx, fil, refT) });
+    const { valdFil, ...visa } = tk;
+    resultat.talkropp = { ...visa, godkand: tk.status === 'klar' };
+    if (valdFil) {
+      const ut = join(L.dealer, 'vila', talkroppFil(n));
+      await ensureDir(join(L.dealer, 'vila'));
+      if (existsSync(`${ut}.v3.json`) && !existsSync(join(ersatt, `${basename(ut)}.v3.json`))) await rename(`${ut}.v3.json`, join(ersatt, `${basename(ut)}.v3.json`));
+      await byt(valdFil, ut);
+      await noteraLevererad(ctx, `vila/${basename(ut)}`, tk.rader.find(r => r.kandidat === tk.vald));
+      await skrivV3(ctx, { kind: 'dealer-video', file: ut, recipeId: 'dealer-clip-i2v', sourceSha256: sha256File(vila), requireSilent: true });
+      resultat.talkropp.ny = await vilaJsonMedTalkropp(ctx);
+      await sub(ctx, { talkropp: { status: 'klar', fil: `vila/${talkroppFil(n)}`, sha256: sha256File(ut), vald: tk.vald, regel: tk.regel, omgjord: korning.nr } });
     }
   }
   // Väntbitar: samma krav som i steget dealer, mätta på biten; en godkänd ersätter vila/<namn>_vila_vantbit-<n>_01.mp4 och
