@@ -22,6 +22,7 @@ import {LOBBY_LOOP_TYPES,LOBBY_MEDIA_ROLE,LOBBY_STILL_TYPES,lobbyMediaAssetIds,l
 import {isDealerId} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
 import {ownDealerIdle} from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import {createEngineLobbyMediaDeriver,LobbyMediaEngineError} from './lobby-media-engine.mjs';
+import {imageSignatureMatches} from '../../../../packages/shared/image-signature.mjs';
 
 const HEADERS=Object.freeze({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
 // Vercel's request body ceiling is 4.5 MB; the still is at most 1 MB and the loop at most 2 MB before base64, so
@@ -41,9 +42,9 @@ const lobbyFail=code=>{ throw new LobbyMediaError(code); };
 const invalid=()=>lobbyFail('lobby_media_invalid_request');
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const signatures={
-  'image/jpeg':bytes=>bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff,
-  'image/png':bytes=>bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])),
-  'image/webp':bytes=>bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP',
+  'image/jpeg':bytes=>imageSignatureMatches('image/jpeg',bytes),
+  'image/png':bytes=>imageSignatureMatches('image/png',bytes),
+  'image/webp':bytes=>imageSignatureMatches('image/webp',bytes),
   'video/mp4':bytes=>bytes.subarray(4,8).toString('latin1')==='ftyp',
   'video/webm':bytes=>bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3,
 };

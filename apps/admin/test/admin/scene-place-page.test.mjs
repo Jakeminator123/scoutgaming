@@ -35,7 +35,7 @@ test('sidan får scenens namn och om den följer standarden, räknat som på Sce
   const { lane } = seed();
   const mixed = await serverPage();
   renderToStaticMarkup(await mixed.Page({ params: Promise.resolve({ id: lane.id }) }));
-  assert.deepEqual(mixed.seen[0], { sceneId: lane.id, name: 'Clown · Hall', standard: false });
+  assert.deepEqual(mixed.seen[0], { sceneId: lane.id, name: 'Clown · Hall', standard: false, sameMeasures: false });
   await assert.rejects(mixed.Page({ params: Promise.resolve({ id: 'saknas' }) }), /not-found/);
   const standard = await serverPage({ rows: { used: [], unused: [{ key: lane.id, name: 'Clown · Hall', badge: { label: 'Följer standarden', tone: 'ok' }, follows: true }] } });
   renderToStaticMarkup(await standard.Page({ params: Promise.resolve({ id: lane.id }) }));
@@ -78,6 +78,7 @@ test('verktyget monteras oförändrat för scenen, med gamla Admins läsning och
 test('en scen som följer standarden säger att bordet redan står rätt, och sparningen sägs med de nya orden', () => {
   const html = tool({ dirty: true, notice: 'Utkastet är sparat. Spelborden använder det när de publiceras i spelbordet.' }).render({ standard: true });
   assert.match(html, /Scenen följer standarden: bordet står redan på sin uppmätta plats/);
+  assert.match(tool({}).render({ standard: true, sameMeasures: true }), /Scenen följer standardens mått: bordet står redan på sin uppmätta plats/, 'Natt och Bläck');
   assert.match(html, /Sparat\. Spelborden får ändringen när de publiceras\./);
   assert.doesNotMatch(html, /Utkastet/);
   assert.match(html, /Ångra ändringar/);

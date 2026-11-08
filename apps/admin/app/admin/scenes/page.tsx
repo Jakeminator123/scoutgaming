@@ -5,7 +5,7 @@ import { SceneArchiveClear } from '@/components/admin/scene-archive-clear';
 import { ResetScenesButton } from '@/components/admin/scene-reset-all';
 import { resettableScenes, sceneDealers, sceneRows } from '@/components/admin/scene-list.mjs';
 import { Badge, Empty, Note, Page, TechnicalDetails, type Tone } from '@/components/portal/ui';
-import { readAdminCatalog, readAdminDealerStudios, readAdminSaved } from '@/lib/admin-pages';
+import { readAdminCatalog, readAdminDealerStudios, readAdminSaved, readAdminVideos } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,13 +16,14 @@ const SceneCards = ({ rows, label }: { rows: SceneRow[]; label: string }) => <Ca
     foot={row.remove ? <SceneArchiveRemove {...row.remove} name={row.name} /> : null} />)}</CardGrid>;
 
 export default async function AdminScenesPage() {
-  const [{ administration }, { project }, { states, failed }] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminDealerStudios()]);
-  const { used, unused, archive } = sceneRows({ states, project, rooms: administration.rooms });
+  // Klippen ger bilderna dealerns vila; utan dem visar korten bakgrund och bord som förut.
+  const [{ administration }, { project }, { states, failed }, inventory] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminDealerStudios(), readAdminVideos().catch(() => null)]);
+  const { used, unused, archive } = sceneRows({ states, project, rooms: administration.rooms, inventory });
   const resettable = resettableScenes([...used, ...unused]);
   return <Page title="Scener" intro="En scen är en dealer med en bakgrund och ett bord. Ett spelbord visar en scen. Öppna en scen för att byta bakgrund eller bord."
     actions={<NewSceneButton dealers={sceneDealers(administration.dealers)} />}>
     <p className="small muted">Följer standarden betyder standardbordet (bord A) på sin uppmätta plats
- och bakgrund i minst 1920 × 1080. Spelaren kan välja bakgrund och bord bland bolagets scener som följer standarden. V2 är en scen gjord här, V3 en sparad version från dealerns sida.</p>
+ och bakgrund i minst 1920 × 1080. Följer standardens mått betyder ett annat bord med bord A:s mått och plats, bara utseendet skiljer. Spelaren kan välja bakgrund och bord bland bolagets scener som följer standarden. V2 är en scen gjord här, V3 en sparad version från dealerns sida.</p>
     {resettable.length ? <ResetScenesButton scenes={resettable} /> : null}
     {failed.length ? <Note tone="warn" role="status">{failed.map(dealer => dealer.label).join(', ')} kunde inte läsas. Arkivet kan sakna scener, och en scen kan stå som Avviker fast den följer standarden.</Note> : null}
     {used.length ? <SceneCards rows={used} label="Scener vid spelbord" /> : <Empty title="Inget spelbord använder en scen än" text="Tryck Ny scen och välj dealer, bolag och bakgrund." />}

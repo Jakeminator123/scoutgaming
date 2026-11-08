@@ -20,7 +20,12 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
    **Publicera** efter en ändring och **Pausa** eller **Öppna**.
 
 Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
-bolagets sida. Ladda upp en ny bakgrund under **Material**. En bakgrund ska vara minst 1920 × 1080 px oavsett bredd
+bolagets sida. Det går också från materialet: **Material** → kortet för en bakgrund eller ett bord → **Använd i scen** →
+välj scen → **Spara**. Bakgrunden eller bordet sätts i scenen som på scenens sida, och inget publiceras; dialogen länkar till
+bolaget där du publicerar spelbordet. Ett bord kan bara sättas i scener vars dealer bordet är uppmätt för. Scenens
+bordsväljare visar standardbordet (bord A) och varje annat bord som är uppmätt för scenens dealer, till exempel Natt och
+Bläck (bord A i andra färger). Ett bord hamnar på sin uppmätta plats, och ett bord du bytt bort går att välja tillbaka.
+Ladda upp en ny bakgrund under **Material**. En bakgrund ska vara minst 1920 × 1080 px oavsett bredd
 (16:9, 4:3-ramen eller ett panorama); en mindre bild märks *Avviker: för liten (minst 1920 × 1080)* och går inte att
 välja. Ett panorama laddas upp i 3840 × 1080 px (eller bredare i samma höjd): spelet visar det i bandets höjd, beskär
 det centrerat och låter panoreringen gå över hela den extra bredden. En högre bild, som 3840 × 1440, ger inte mer plats
@@ -30,14 +35,17 @@ och slås inte på av bilden: **Scener** → scenen → **Bordets plats** → **
 mitt, stilla. Panoreringen hör till den valda bakgrunden: byter du bakgrund på scenens sida försvinner den och slås på
 igen på samma ställe.
 
-Korten på **Scener** visar versionen, **V2** (gjord här, svagt rosa kort) eller **V3** (uppmätt på
-dealerns sida, svagt blått kort), och om scenen följer bordsstandarden: **Följer standarden** (grön) eller **Avviker:**
-med vad som avviker (orange). En bakgrund följer standarden från 1920 × 1080 och uppåt, oavsett bredd; samma regel
+Korten på **Scener** visar scenen med dealern: dealerns vila (första rutan ur grundloopen, frilagd som i spelet) på sin
+plats bakom och framför bordet. En dealer utan vila syns inte på kortet. Korten visar också versionen, **V2** (gjord här,
+svagt rosa kort) eller **V3** (uppmätt på dealerns sida, svagt blått kort), och om scenen följer bordsstandarden:
+**Följer standarden** (grön), **Följer standardens mått** (grön: ett annat bord med bord A:s mått och plats, bara
+utseendet skiljer) eller **Avviker:** med vad som avviker (orange). En bakgrund följer standarden från 1920 × 1080 och uppåt, oavsett bredd; samma regel
 avgör vad spelaren kan välja. Det finns ett standardbord, bord A (djupt
 brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats. **Material** säger i stället
 **Standardbord** (exakt bord A) eller **Eget bord** med måtten som egen rad (se [Material](#material)).
 Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
 scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
+Ett bord som följer standardens mått byts inte av knappen; har det flyttats får det bara tillbaka sin uppmätta plats.
 
 **Klippval.** Kortet **Klippval** på scenens sida säger hur spelet väljer dealerns klipp i vila, giv, visa kort och
 tal: **Automatiskt** (klippen spelas när deras villkor stämmer), **Slump**, **OpenClaw skugga** (OpenClaw föreslår, men
@@ -51,10 +59,11 @@ hit.
 **Scenkontroll.** Scenens sida kontrollerar scenen när du sparar, och när du trycker **Kontrollera** på kortet
 **Scenkontroll**. Kontrollen ser scenen som spelet ritar den på en dator (16:9), i ett högt fönster (4:3) och på en mobil
 (390 × 844): att bordets bortre reling ligger vid dealerns midja, att bakgrunden är minst 1920 × 1080 och räcker ovanför
-dealern, att bordet är bord A på sin plats, att skon står bakom dealern och att dealern har vila, klipp för att komma in
+dealern, att bordet är bord A eller följer standardens mått, på sin plats, att skon står bakom dealern och att dealern har vila, klipp för att komma in
 och gå ut, replikerna och godkänt tal, och om dealerns ljus passar scenen (en tillfällig mätning). Svaret är **Inga fynd**
 eller en checklista på högst 15 punkter, där högst tre är märkta **Anmärkning**. **Rätta** gör bara det som är säkert:
-bord A på sin uppmätta plats och skon bakom dealern; inget annat i scenen ändras. **Nytt utkast** öppnar Skapa med AI med
+bord A på sin uppmätta plats och skon bakom dealern; ett bord som följer standardens mått (Natt, Bläck) byts inte, bara
+dess plats återställs. Inget annat i scenen ändras. **Nytt utkast** öppnar Skapa med AI med
 scenen som mall och en beskrivning ur fynden; inget skapas förrän du väljer och bekräftar i dialogen. Varje körning
 hamnar i **Scenloggen** på samma kort: datum, avståndet mellan reling och midja i varje fönster, fynden och vad som gjordes.
 

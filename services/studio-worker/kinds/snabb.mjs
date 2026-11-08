@@ -24,12 +24,13 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { SNABB_BETALDA, SNABB_PAFYLLNING_FILE, SNABB_PAFYLLNING_SCHEMA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, STANDARD_FILMBANK, createStepRunner, failure } from './snabblage.mjs';
 import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
+import { CLIP_TIER_DEFAULT } from '../../../packages/presentation/contracts/clip-tiers.mjs';
 
 /**
  * Scenens beskrivningar som biblioteket kräver i planen men som dealerkedjan aldrig kör (bakgrund, bord och stol
@@ -103,6 +104,18 @@ export function paidInJournals(journals, { jobPrice, stepPrice }) {
     if (job && (!known || entry.credits > 0)) jobs.add(job);
   }
   return { credits: Math.round(credits * 1000) / 1000, jobs };
+}
+
+/**
+ * Kedjans kostnad per klippnivå ur bibliotekets plan (planera.mjs nivaer: dealersteget per nivå): porträttet och de andra
+ * betalda stegen som i planen, dealersteget som nivåns. Sidan visar dem i valet Omfattning; en plan utan nivaer ger null.
+ */
+export function snabbNivaer(library, steg) {
+  if (!library?.nivaer) return null;
+  return Object.fromEntries(Object.entries(library.nivaer).map(([niva, row]) => {
+    const pris = key => steg.reduce((sum, item) => sum + (item.steg === 'dealer' ? Number(row.dealer?.[key === 'hogst' ? 'ovre' : 'forvantat'] ?? 0) : item[key]), 0);
+    return [niva, { rubrik: row.rubrik, fack: row.fack, hogst: pris('hogst'), forvantat: pris('forvantat') }];
+  }));
 }
 
 export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = snabbStepState, pauseMs = 400, fetchImpl = (...args) => fetch(...args), retryMs = 10_000, dropRetryMs = 120_000,
@@ -209,16 +222,21 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const beskrivning = p.beskrivning ?? null;
     const dealer = beskrivning ? (PLAGG.test(beskrivning) ? beskrivning : `${beskrivning}, ${SNABB_KLADSEL}`) : `${SNABB_KLADSEL}, lugnt leende`;
     // filmbank: kedjans filmbank sparas i bibliotekets indata, så att dealersteget (och Försök igen) alltid använder den.
-    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}) };
+    // omfattning: kedjans klippnivå (grund eller utokad; utan fältet utokad, som före nivåerna).
+    const indata = { ...SNABB_SCEN_FORVAL, dealer, etikett: p.etikett, adminId: p.namn, filmbank, ...(foto ? { foto: foto.path, fotoSha256: foto.sha256 } : {}),
+      ...(p.omfattning ? { omfattning: p.omfattning } : {}) };
     const result = await runner.run({ namn: p.namn, steg: 'plan', indata }, { journal, signal, workDir, env, label: LABEL.plan });
     const library = await readPlan(p.namn);
     // Det importen kräver och som går att pröva redan nu (samma kravlista som importen): saknas det blir kedjan inte
     // startbar, och inget betalt körs för en dealer som importen sedan skulle neka.
     for (const text of snabbImportPreflight({ dealer: { id: p.namn, label: p.etikett }, libraryPlan: library })) saknas.push(`Importen: ${text}`);
     const steg = chainCost(library);
+    const kostnad = { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) };
     const value = {
       schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto), filmbank: library.indata?.filmbank ?? 'paow',
-      kostnad: { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) },
+      kostnad, omfattning: library.omfattning ?? CLIP_TIER_DEFAULT, nivaer: snabbNivaer(library, steg),
+      // Kandidaterna för grundloopen och tal-kroppen: Admin räknar en omgörnings pris med dem (snabb-omgor.mjs omgorKostnad).
+      kandidater: { beteende: library.indata?.kandidater?.beteende ?? null },
       steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
       tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
       varningar: (library.varningar ?? []).filter(text => !/--rum|--stol|Bordsstilen/.test(text)),
@@ -374,6 +392,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
           ...(lobby ? [{ rel: SNABB_LOBBY_JSON, artifact: SNABB_LOBBY_JSON }] : [])],
         klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
       await journal.artifact('leverans.json', `${JSON.stringify(index, null, 2)}\n`, { contentType: 'application/json' });
+      // Dealerns aktuella läge mot nästa klippnivå (vad den saknar efter dealersteget och omgörningarna): Admin läser bara det.
+      if (result.pafyllning?.schema === SNABB_PAFYLLNING_SCHEMA) {
+        await journal.artifact(SNABB_PAFYLLNING_FILE.slice('artifacts/'.length), `${JSON.stringify({ ...result.pafyllning, namn: p.namn }, null, 2)}\n`, { contentType: 'application/json' });
+      }
     });
     const counts = result.klippkarta ?? {};
     return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack${counts.tillbord ? `, ${counts.tillbord === 2 ? 'till och från bord' : 'ett av till och från bord'} (grön skärm, frivilliga)` : ''}${lobby ? ', lobbymedia ur grundloopen' : ''}. Leveransen ligger i jobbets mapp.` };

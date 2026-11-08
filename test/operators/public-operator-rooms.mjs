@@ -11,6 +11,13 @@ import {isUnplayableOperatorRooms} from '../../packages/operators/server/public-
 import {validatePublicOperatorRooms} from '../../packages/presentation/contracts/operator-rooms-contract.mjs';
 import {createPortraitRoomEntryFixture} from '../fixtures/portrait-room-entry.mjs';
 import {materialSource} from '../../packages/presentation/contracts/material-catalog.mjs';
+import {spawnSync} from 'node:child_process';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
+import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
+import {createPublishedLayerAssets,noneMatch} from '../../services/game/storage/published-layer-assets.mjs';
+import {cardImageVersion,CARD_IMAGE as CARD_IMAGE_CONTRACT} from '../../packages/presentation/contracts/room-environment.mjs';
+import {CARD_IMAGE,cardImageArgs,cardImageSourceFormat,createCardImageCache,ffmpegCardImage,readCardImageSource} from '../../services/game/storage/layer-card-image.mjs';
+import {EventEmitter} from 'node:events';
 
 function asset(role,n) {
   const row={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:`${role} ${n}`,
@@ -338,4 +345,273 @@ test('v3 catalogue retains the same room and grants when its frozen default diff
   assert.equal(value.rooms[0].id,f.room.id);assert.equal(value.rooms[0].dealerDefault,'nora','existing company choice keeps precedence');
   assert.deepEqual(value.rooms[0].dealers.map(row=>row.id),['linnea','nora','selma','astrid']);
   assert.deepEqual(f.state.pack,before);
+});
+
+test('the room catalogue and its route read fresh on every request, also while the layer allowlist is cached',async()=>{
+  const f=fixture(),layers=createPublishedLayerAssets({
+    readCurrentContext:async()=>({operator:{id:'north-id'},package:f.state.pack,administration:f.state.administration,
+      materials:{project:{dealers:[],layerAssets:readPackagePresentation(f.state.pack).assets},mediaRows:[]}}),
+    privateMedia:async record=>new Response('verified',{headers:{ETag:`"sha256-${record.sha256}"`}}),publicLayers:slug=>f.api.publicLayers(slug)});
+  const room=(await f.api.read('north')).rooms[0],id=room.dealers.find(row=>row.id===room.dealerDefault).background.default;
+  const layer=()=>layers(new Request(`https://engine.test/api/presentation/layers/north/${id}`),{anonymous:true});
+  const before=f.calls.snapshots;
+  assert.equal((await layer()).status,200);assert.equal((await layer()).status,200);
+  assert.equal(f.calls.snapshots,before+1,'the pictures share one cached allowlist');
+  for(let n=1;n<=3;n++){assert.equal((await request(f.api)).status,200);assert.equal(f.calls.snapshots,before+1+n,'the rooms route reads every time');}
+  f.state.operator={...f.state.operator,name:'North renamed'};
+  assert.equal(JSON.parse((await request(f.api)).body).operator.name,'North renamed','a change is seen by the next catalogue request');
+  assert.equal((await f.api.read('north')).operator.name,'North renamed');
+});
+
+// Lobbykortets lilla bild (`<id>/card-<version>.webp`, version = sha256-prefix och ritinställningar): katalogen namnger den för kortets bild, och motorn ritar
+// den med samma tillåtlista och publiceringskontroll som originalet, en gång per original, utan att lagra något.
+test('the catalogue names the small copy of the card picture: the default background the card shows, with its version',async()=>{
+  const f=fixture(),value=await f.api.read('north'),room=value.rooms[0];
+  const id=room.dealers.find(row=>row.id===room.dealerDefault).background.default;
+  assert.deepEqual(room.cardImage,{id,version:cardImageVersion('a'.repeat(64))});
+  assert.equal(cardImageVersion('a'.repeat(64)),'a'.repeat(12)+'0001','sha256 prefix and settings version');
+  // The version is part of the validated public catalogue, and the anonymous allowlist already holds the id.
+  assert.deepEqual(validatePublicOperatorRooms(value,{operatorSlug:'north'}).rooms[0].cardImage,room.cardImage);
+});
+
+const CARD_WEBP=Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 small','latin1');
+function cardAsset(role,n,contentType='image/png') {
+  const value={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:role,sha256:String(n).repeat(64).slice(0,64),size:128,contentType,width:1920,height:1080};
+  return {...value,pathname:layerAssetPath(value)};
+}
+function cardFixture({draw,backgroundType='image/png',backgroundSize=128,original=()=>'original-bytes',limits}={}) {
+  const lane=defaultPresentationLane('nora'),background={...cardAsset('background',1,backgroundType),size:backgroundSize},table=cardAsset('table',2);
+  lane.layers.background={enabled:true,mode:backgroundType.startsWith('video/')?'video':'image',default:background.id,allowed:[background.id]};
+  lane.layers.table={enabled:true,default:table.id,allowed:[table.id],colors:['#123456']};
+  const {presentation}=cloudPresentationFixture({project:{...createEmptyProject(),layerAssets:[background,table]},lanes:[lane]});
+  const pack={operatorId:'north-id',revision:4,lanes:[lane.id],games:['blackjack'],tables:[],branding:withPackagePresentation({name:'North'},presentation)};
+  const state={pack,materials:readPackagePresentation(pack).assets,published:{packageRevision:4,ids:new Set([background.id])},mediaReads:0,draws:0,mediaHeaders:[]};
+  const context=()=>({operator:{id:'north-id'},package:state.pack,materials:{project:{dealers:[],layerAssets:state.materials},mediaRows:[]}});
+  const handle=createPublishedLayerAssets({readCurrentContext:async slug=>slug==='north'?context():null,
+    privateMedia:async(record,request)=>{state.mediaReads++;state.mediaHeaders.push(Object.fromEntries(request.headers));
+      return new Response(original(record),{headers:{ETag:`"sha256-${record.sha256}"`,'Content-Type':record.contentType}});},
+    publicLayers:async slug=>slug==='north'?state.published:null,
+    cardImage:createCardImageCache({limits,draw:draw??(async source=>{state.draws++;assert.equal(source.toString(),'original-bytes');return CARD_WEBP;})})});
+  const request=(slug,id,version,{method='GET',anonymous=true,headers={}}={})=>
+    handle(new Request(`https://engine.test/api/presentation/layers/${slug}/${id}/card-${version}.webp`,{method,headers}),{anonymous});
+  return {state,handle,request,background,table,version:cardImageVersion(background.sha256),etag:`"card-${background.sha256}-${CARD_IMAGE.settingsVersion}"`};
+}
+
+test('a published layer\'s card picture is drawn once, revalidated by the browser on every reuse, and answered 304',async()=>{
+  const {state,request,background,version,etag}=cardFixture();
+  const first=await request('north',background.id,version,{headers:{range:'bytes=0-3','if-none-match':'"sha256-x"'}});
+  assert.equal(first.status,200);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()),CARD_WEBP);
+  assert.equal(first.headers.get('content-type'),'image/webp');
+  // Like the original (private, no-cache): every reuse passes the publication checks, never a year in the browser.
+  assert.equal(first.headers.get('cache-control'),'private, no-cache');
+  assert.equal(first.headers.get('etag'),etag);
+  assert.equal(first.headers.get('content-length'),String(CARD_WEBP.length));
+  // The original is read whole: no range or validator from the card request reaches the private reader.
+  assert.equal(state.mediaHeaders[0].range,undefined);assert.equal(state.mediaHeaders[0]['if-none-match'],undefined);
+  const again=await request('north',background.id,version);
+  assert.equal(again.status,200);assert.equal(state.draws,1);assert.equal(state.mediaReads,1,'drawn once per original');
+  const head=await request('north',background.id,version,{method:'HEAD'});
+  assert.equal(head.status,200);assert.equal(head.body,null);assert.equal(head.headers.get('content-length'),String(CARD_WEBP.length),'HEAD answers from the cache');
+  const cached=await request('north',background.id,version,{headers:{'if-none-match':etag}});
+  assert.equal(cached.status,304);assert.equal(cached.headers.get('cache-control'),'private, no-cache');
+  assert.equal(cached.headers.get('etag'),etag);
+  assert.equal(state.mediaReads,1);assert.equal(state.draws,1);
+});
+
+test('HEAD answers 200 only for a drawable picture: from the cache, else exactly as GET would; If-None-Match follows RFC 9110',async()=>{
+  const {state,request,background,version,etag}=cardFixture();
+  const head=await request('north',background.id,version,{method:'HEAD'});
+  assert.equal(head.status,200);assert.equal(head.body,null);assert.equal(head.headers.get('content-type'),'image/webp');
+  assert.equal(head.headers.get('content-length'),String(CARD_WEBP.length));
+  assert.equal(state.mediaReads,1);assert.equal(state.draws,1,'without a drawing HEAD draws like GET, and keeps it');
+  assert.equal((await request('north',background.id,version,{method:'HEAD'})).status,200);
+  assert.equal((await request('north',background.id,version)).status,200);assert.equal(state.draws,1,'HEAD and GET share the drawing');
+  // A source that cannot be drawn: HEAD answers 503 like GET, never 200.
+  const broken=cardFixture({original:()=>HOSTILE[0],draw:ffmpegCardImage({spawn:()=>assert.fail('ffmpeg started')})});
+  const brokenHead=await broken.request('north',broken.background.id,broken.version,{method:'HEAD'});
+  assert.equal(brokenHead.status,503);assert.equal(brokenHead.headers.get('cache-control'),'private, no-store');
+  assert.equal((await broken.request('north',broken.background.id,broken.version)).status,503);
+  const large=cardFixture({backgroundSize:CARD_IMAGE.maxSourceBytes+1});
+  assert.equal((await large.request('north',large.background.id,large.version,{method:'HEAD'})).status,404,'past the limit, like GET');
+  assert.equal(large.state.mediaReads,0);
+  const reads=state.mediaReads;
+  for(const header of [etag,`W/${etag}`,`"other", ${etag}`,`W/"other",W/${etag}`,'*',` ${etag} `]){
+    const answer=await request('north',background.id,version,{headers:{'if-none-match':header}});
+    assert.equal(answer.status,304,header);assert.equal(answer.headers.get('etag'),etag);
+  }
+  assert.equal(state.mediaReads,reads,'a 304 reads nothing');
+  // The settings version is part of the ETag: a drawing made with other settings never revalidates as 304.
+  for(const header of ['"other"',`W/"card-${'b'.repeat(64)}"`,`"${etag}"`,'',`card-${background.sha256}`,`"card-${background.sha256}"`,
+    `"card-${background.sha256}-${CARD_IMAGE.settingsVersion+1}"`])
+    assert.equal(noneMatch(header,etag),false,header);
+  assert.equal(noneMatch(`W/"x", W/${etag}`,`W/${etag}`),true);
+  assert.equal((await request('north',background.id,version,{headers:{'if-none-match':'"other", W/"another"'}})).status,200);
+  // HEAD and * keep the gate: a withdrawn material answers like the original.
+  state.materials=[];
+  assert.equal((await request('north',background.id,version,{method:'HEAD',anonymous:false})).status,410);
+  assert.equal((await request('north',background.id,version,{anonymous:false,headers:{'if-none-match':'*'}})).status,410,'* matches only a published picture');
+});
+
+test('the card picture keeps the original\'s gate: allowlist, revision, version and drawable type',async()=>{
+  const {state,request,background,table,version}=cardFixture();
+  assert.equal(await request('north',table.id,cardImageVersion(table.sha256)),null,'not offered by a public room: the sign-in gate answers');
+  assert.equal(await request('south',background.id,version),null);
+  const older=cardFixture();older.state.published={packageRevision:3,ids:new Set([older.background.id])};
+  assert.equal(await older.request('north',older.background.id,older.version),null,'a catalogue of another package revision');
+  assert.equal(older.state.mediaReads,0);
+  const stale=await request('north',background.id,'f'.repeat(16));
+  assert.equal((await request('north',background.id,background.sha256.slice(0,16))).status,404,'the bare sha256 prefix is not the version');
+  assert.equal(stale.status,404);assert.equal(stale.headers.get('cache-control'),'private, no-store');
+  assert.equal(state.mediaReads,0);
+  // With a session the same handler serves any published layer of the package, still bound to its hash.
+  assert.equal((await request('north',table.id,cardImageVersion(table.sha256),{anonymous:false})).status,200);
+  assert.equal((await request('north',background.id,version,{method:'POST',anonymous:false})).status,405);
+  // A withdrawn material answers like the original does, also once its drawing is cached.
+  state.materials=[];
+  assert.equal(await request('north',background.id,version),null);
+  assert.equal((await request('north',background.id,version,{anonymous:false})).status,410);
+});
+
+test('a video layer has no card picture, and a failed drawing answers 503 uncached and is tried again',async()=>{
+  let fail=true,draws=0;
+  const {request,background,version}=cardFixture({draw:async()=>{draws++;if(fail)throw Error('ffmpeg missing');return CARD_WEBP;}});
+  const failed=await request('north',background.id,version);
+  assert.equal(failed.status,503);assert.equal(failed.headers.get('cache-control'),'private, no-store');
+  fail=false;
+  assert.equal((await request('north',background.id,version)).status,200);
+  assert.equal(draws,2);
+  const video=cardFixture({backgroundType:'video/mp4'});
+  const answer=await video.request('north',video.background.id,video.version);
+  assert.equal(answer.status,404);assert.equal(video.state.mediaReads,0);assert.equal(video.state.draws,0);
+});
+
+test('the cache shares one drawing between concurrent requests and keeps a bounded number and size',async()=>{
+  let draws=0;const limits={cacheEntries:2,concurrency:1};
+  const cardImage=createCardImageCache({limits,draw:async source=>{draws++;await new Promise(resolve=>setTimeout(resolve,5));return Buffer.from(source);}});
+  const [one,two]=await Promise.all([cardImage('a',async()=>'a'),cardImage('a',async()=>assert.fail('shared'))]);
+  assert.equal(one,two);assert.equal(draws,1);
+  await cardImage('b',async()=>'b');await cardImage('c',async()=>'c');
+  await cardImage('a',async()=>'a');
+  assert.equal(draws,4,'the oldest drawing left the cache');
+  assert.throws(()=>createCardImageCache({draw:'ffmpeg'}),TypeError);
+  // Bytes bound the cache as well: two 6-byte drawings do not fit in 10 bytes, and one over the bound is not kept.
+  let sized=0;const bySize=createCardImageCache({limits:{cacheBytes:10,concurrency:1},draw:async source=>{sized++;return Buffer.from(source);}});
+  await bySize('x',async()=>'xxxxxx');await bySize('y',async()=>'yyyyyy');
+  assert.equal(bySize.peek('x'),undefined,'the oldest left for the bytes');assert.equal(bySize.peek('y').toString(),'yyyyyy');
+  await bySize('big',async()=>'b'.repeat(11));assert.equal(bySize.peek('big'),undefined);assert.equal(bySize.peek('y').toString(),'yyyyyy');
+  await bySize('x',async()=>'xxxxxx');assert.equal(sized,4);
+});
+
+test('a drawing still running is never evicted: only finished drawings count against the bounds',async()=>{
+  const gates=new Map(),draws=[];
+  const open=key=>gates.get(key)();
+  const cardImage=createCardImageCache({limits:{cacheEntries:1,cacheBytes:4,concurrency:2,queueLength:0},
+    draw:async source=>{draws.push(source);await new Promise(resolve=>gates.set(source,resolve));return Buffer.from(source);}});
+  const a=cardImage('a',async()=>'a'),b=cardImage('b',async()=>'b');
+  await new Promise(resolve=>setImmediate(resolve));
+  // With one entry allowed and a queue of 0, evicting the running "a" would draw it twice or answer busy.
+  const again=cardImage('a',async()=>assert.fail('shared, not read again'));
+  open('a');open('b');
+  assert.equal((await a).toString(),'a');assert.equal((await again).toString(),'a');assert.equal((await b).toString(),'b');
+  assert.deepEqual(draws,['a','b'],'one ffmpeg per original');
+  // Both are finished now: one entry allowed, so the least recently finished ("a") left and "b" stays.
+  assert.equal(cardImage.peek('a'),undefined);assert.equal(cardImage.peek('b').toString(),'b');
+});
+
+test('the drawing settings are the contract\'s, and every change of them is a new version',()=>{
+  // Raise CARD_IMAGE.settingsVersion in room-environment.mjs together with any of these; the address and ETag follow.
+  assert.deepEqual({width:CARD_IMAGE.width,quality:CARD_IMAGE.quality,maxSourceBytes:CARD_IMAGE.maxSourceBytes,settingsVersion:CARD_IMAGE.settingsVersion},
+    {width:640,quality:75,maxSourceBytes:32*1024*1024,settingsVersion:1});
+  for(const key of ['width','quality','maxSourceBytes','settingsVersion'])assert.equal(CARD_IMAGE[key],CARD_IMAGE_CONTRACT[key],key);
+  assert.match(cardImageVersion('b'.repeat(64)),/^[a-f0-9]{16}$/);
+});
+
+test('a hanging read of the original times out and always gives its place back',async()=>{
+  let signal;const cardImage=createCardImageCache({limits:{readTimeoutMs:20,concurrency:1},draw:async source=>Buffer.from(source)});
+  const hanging=[cardImage('a',options=>{signal=options.signal;return new Promise(()=>{});}),cardImage('b',()=>new Promise(()=>{}))];
+  await assert.rejects(hanging[0],/card_image_read_timeout/);assert.equal(signal.aborted,true,'the read is aborted');
+  await assert.rejects(hanging[1],/card_image_read_timeout/);
+  assert.equal((await cardImage('c',async()=>'c')).toString(),'c','the places are free again');
+  await assert.rejects(cardImage('d',async()=>{throw Error('blob down');}),/blob down/);
+  assert.equal((await cardImage('d',async()=>'d')).toString(),'d','a failed read is forgotten and gives its place back');
+});
+
+test('a full queue answers 503 with Retry-After, and the lobby card then shows the original',async()=>{
+  let open;const gate=new Promise(resolve=>{open=resolve;});
+  const cardImage=createCardImageCache({limits:{concurrency:1,queueLength:1},draw:async source=>{await gate;return Buffer.from(source);}});
+  const running=cardImage('a',async()=>'a'),waiting=cardImage('b',async()=>'b');
+  await assert.rejects(cardImage('c',async()=>assert.fail('not read')),error=>error.code==='card_image_busy');
+  open();assert.equal((await running).toString(),'a');assert.equal((await waiting).toString(),'b');
+  assert.equal((await cardImage('c',async()=>'c')).toString(),'c','the queue drains');
+  // Through the route: busy is a 503 the browser may retry, never cached.
+  const {request,background,version}=cardFixture({draw:async()=>{throw Object.assign(Error('card_image_busy'),{code:'card_image_busy'});}});
+  const busy=await request('north',background.id,version);
+  assert.equal(busy.status,503);assert.equal(busy.headers.get('retry-after'),'5');assert.equal(busy.headers.get('cache-control'),'private, no-store');
+});
+
+test('the original\'s size is bounded before and while it is read',async()=>{
+  const large=cardFixture({backgroundSize:CARD_IMAGE.maxSourceBytes+1});
+  const answer=await large.request('north',large.background.id,large.version);
+  assert.equal(answer.status,404,'no small copy past the limit: the card shows the original');assert.equal(large.state.mediaReads,0);
+  // A reader that sends more than the published size is cut off and nothing is drawn.
+  const longer=cardFixture({backgroundSize:16,original:()=>'original-bytes-and-more'});
+  const cut=await longer.request('north',longer.background.id,longer.version);
+  assert.equal(cut.status,503);assert.equal(longer.state.mediaReads,1);assert.equal(longer.state.draws,0);
+  let cancelled=false;
+  const stream=new ReadableStream({pull(controller){controller.enqueue(new Uint8Array(4));},cancel(){cancelled=true;}});
+  await assert.rejects(readCardImageSource(new Response(stream),10),/card_image_source_too_large/);assert.equal(cancelled,true);
+  assert.equal((await readCardImageSource(new Response('12345678'),8)).toString(),'12345678');
+  await assert.rejects(ffmpegCardImage({spawn:()=>assert.fail('ffmpeg started')})(Buffer.alloc(CARD_IMAGE.maxSourceBytes+1),{contentType:'image/png'}),/card_image_source_too_large/);
+});
+
+// A published "image/png" whose bytes are an HLS playlist or a concat list would, probed by ffmpeg, make the engine
+// open file:// or http:// addresses. Such bytes never reach ffmpeg, and ffmpeg itself is held to one image demuxer
+// on the pipe.
+const PNG_HEAD=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13]);
+const HOSTILE=[Buffer.from('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:///etc/passwd\n#EXTINF:1,\nhttp://169.254.169.254/latest\n#EXT-X-ENDLIST\n'),
+  Buffer.from("ffconcat version 1.0\nfile 'file:///etc/passwd'\nfile 'http://169.254.169.254/latest'\n")];
+function fakeSpawn(calls) {
+  return (command,args)=>{
+    calls.push(args);
+    const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=Object.assign(new EventEmitter(),{end(){setImmediate(()=>child.emit('close',1));}});child.kill=()=>{};
+    return child;
+  };
+}
+test('a card source must be the image its type says: hostile playlists never reach ffmpeg, which reads only the pipe',async()=>{
+  const calls=[],draw=ffmpegCardImage({spawn:fakeSpawn(calls)});
+  for(const bytes of HOSTILE)for(const contentType of ['image/png','image/jpeg','image/webp',undefined,'application/vnd.apple.mpegurl'])
+    await assert.rejects(draw(bytes,{contentType}),/card_image_source_mismatch/,`${contentType}: ${bytes.toString().slice(0,12)}`);
+  await assert.rejects(draw(PNG_HEAD,{contentType:'image/jpeg'}),/card_image_source_mismatch/,'a PNG published as JPEG');
+  assert.equal(calls.length,0,'ffmpeg was never started');
+  assert.equal(cardImageSourceFormat('image/png',PNG_HEAD),'png_pipe');
+  assert.equal(cardImageSourceFormat('image/jpeg',Buffer.from([0xff,0xd8,0xff,0xe0])),'jpeg_pipe');
+  assert.equal(cardImageSourceFormat('image/webp',CARD_WEBP),'webp_pipe');
+  await assert.rejects(draw(PNG_HEAD,{contentType:'image/png'}),/card_image_failed/);
+  const [args]=calls,input=args.indexOf('-i');
+  assert.equal(args[input+1],'pipe:0');
+  assert.deepEqual(args.slice(args.indexOf('-protocol_whitelist'),args.indexOf('-protocol_whitelist')+2),['-protocol_whitelist','pipe']);
+  assert.deepEqual(args.slice(args.indexOf('-format_whitelist'),args.indexOf('-format_whitelist')+2),['-format_whitelist','png_pipe']);
+  assert.ok(args.indexOf('-protocol_whitelist')<input&&args.indexOf('-f')<input&&args[args.indexOf('-f')+1]==='png_pipe','the demuxer is forced before the input');
+  assert.deepEqual(args.filter((value,i)=>args[i-1]==='-threads'),['1','1'],'one thread for decoding and encoding');
+  // Through the route: a published PNG whose stored bytes are a playlist answers 503 and starts nothing.
+  const routeCalls=[],{request,background,version,state}=cardFixture({original:()=>HOSTILE[0],draw:ffmpegCardImage({spawn:fakeSpawn(routeCalls)})});
+  assert.equal((await request('north',background.id,version)).status,503);assert.equal(state.mediaReads,1);assert.equal(routeCalls.length,0);
+});
+
+const ffmpegEncoders=spawnSync('ffmpeg',['-hide_banner','-encoders'],{encoding:'utf8'});
+test('ffmpeg draws a ≈640 px WebP from a large PNG',{skip:ffmpegEncoders.status!==0||!/libwebp/.test(ffmpegEncoders.stdout)?'ffmpeg with libwebp is not installed':false},async()=>{
+  const png=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=1920x1080','-frames:v','1','-f','image2pipe','-c:v','png','pipe:1'],{maxBuffer:64*1024*1024});
+  assert.equal(png.status,0);
+  const webp=await ffmpegCardImage()(png.stdout,{contentType:'image/png'});
+  assert.equal(webp.toString('latin1',0,4),'RIFF');assert.equal(webp.toString('latin1',8,12),'WEBP');
+  assert.ok(webp.length<png.stdout.length/5,`${webp.length} < ${png.stdout.length}/5`);
+  const probe=spawnSync('ffprobe',['-v','error','-show_entries','stream=width,height','-of','csv=p=0','-i','pipe:0'],{input:webp,encoding:'utf8'});
+  if(probe.status===0)assert.equal(probe.stdout.trim(),'640,360');
+  await assert.rejects(ffmpegCardImage()(Buffer.from('not a picture'),{contentType:'image/png'}));
+  // Even past the signature check, ffmpeg with these arguments reads a playlist as a (broken) PNG and opens nothing.
+  for(const bytes of HOSTILE){
+    const run=spawnSync('ffmpeg',cardImageArgs('png_pipe'),{input:bytes,maxBuffer:4*1024*1024});
+    assert.notEqual(run.status,0);assert.notEqual(run.stdout.toString('latin1',0,4),'RIFF');
+  }
 });

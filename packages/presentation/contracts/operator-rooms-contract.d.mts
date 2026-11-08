@@ -15,6 +15,8 @@ export interface PublicOperatorRoom {
   status?: 'preparing' | (string & {});
   /** Lobbymedia per dealer (material ids in the room's package): the lobby still and the silent lobby loop, or null. */
   portraits?: { id: string; still: string; loop: string | null }[];
+  /** The room card's small picture: the card picture's material id and its version (16 hex, room-environment.mjs cardImageVersion). */
+  cardImage?: { id: string; version: string };
   id: string; name: string; laneId: string; presentation: { id: string; label: string };
   dealerDefault: string; dealers: PublicRoomDealer[]; playUrl: string;
 }
