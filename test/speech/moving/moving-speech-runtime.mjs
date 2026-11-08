@@ -8,6 +8,7 @@ import { createMovingSpeechRuntime, movingSpeechFailureReceipt, movingSpeechPrep
 import { createMovingSpeechSourceSet } from '../../../services/game/speech/moving/moving-speech-bank.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from '../../../services/game/speech/moving/moving-speech-timing.mjs';
 import { validateMovingSpeechStream } from '../../../packages/presentation/runtime/moving-speech-player.mjs';
+import { createRoomSpeechEvidence } from '../../../services/game/speech/moving/moving-speech-evidence.mjs';
 import {DRAGAN_KEVIN_PROFILE} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
@@ -58,7 +59,7 @@ async function setup(t, options = {}) {
     onStreamFailure:receipt=>{failures.push(receipt);return options.onStreamFailure?.(receipt);},
     onPreparationFailure:receipt=>{preparationFailures.push(receipt);return options.onPreparationFailure?.(receipt);},
     resolveOwner: async req => req.headers.cookie === 'owner=one' ? 'owner-one' : 'other-owner',
-    readEvidence: async context => { state.reads++; (state.contexts??=[]).push(context); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
+    readEvidence: async (context,_mediaId,_bank,evidenceOptions) => { state.reads++; (state.contexts??=[]).push(context); (state.evidenceSignals??=[]).push(evidenceOptions?.signal); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
     readPresentation:async()=>{state.presentationReads=(state.presentationReads??0)+1;const snapshot=state.receipt;await options.onPresentation?.(state);return snapshot;},publicVideo:(_context,id)=>({id,sha256:registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/registered-video/fixture/'+id}),
     readRest: async () => new Response(original, { headers: { 'content-type': 'video/mp4', 'content-length': String(original.length), 'cache-control': 'private, no-store' } }),
     bankRead: options.bankRead ?? (async () => assert.fail('runtime fixture must never download bank bytes')),
@@ -121,7 +122,7 @@ async function setup(t, options = {}) {
     return { socket, messages, opened, close, send: value => socket.send(JSON.stringify(value)),
       async played(){await until(()=>messages.some(m=>m.t==='done'));socket.send(JSON.stringify({t:'played',id:messages[0].plan.start.id}));} };
   };
-  return { runtime, state, input, trace, failures, preparationFailures, original, pcm, registry, base, address, sourceSet, connect,
+  return { runtime, state, evidence, input, trace, failures, preparationFailures, original, pcm, registry, base, address, sourceSet, connect,
     prepare: overrides => runtime.prepare({ ...input, ...overrides }), get admitted() { return admitted; } };
 }
 
@@ -133,6 +134,7 @@ test('preparation receipts allowlist codes and redact exceptions, phases and inv
   assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error}),expected(error.code));
   assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error:Error('generated_speech_voice_unavailable')}),expected('generated_speech_voice_unavailable'));
   assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error:new DOMException(secret,'AbortError')}),expected('moving_speech_cancelled'));
+  assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error:Object.assign(Error(secret),{code:'moving_speech_publication_changed'})}),expected('moving_speech_publication_changed'));
   for(const error of [Error(secret),{code:'generated_speech_voice_unavailable '+secret,message:secret},
     {get code(){throw Error(secret);}},secret,null]){
     assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error}),expected('moving_speech_unavailable'));
@@ -319,6 +321,7 @@ test('server interruption receipts allow only known reasons and valid correlatio
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Object.assign(Error(secret),
     {code:'moving_worker_read_timeout',stack:secret,cause:{token:secret},ticket:secret})}),expected('moving_worker_read_timeout'));
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Error('moving_worker_incomplete_result')}),expected('moving_worker_incomplete_result'));
+  assert.deepEqual(movingSpeechFailureReceipt({...base,error:Object.assign(Error(secret),{code:'moving_speech_publication_changed'})}),expected('moving_speech_publication_changed'));
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:new DOMException(secret,'AbortError')}),expected('moving_speech_cancelled'));
   let reads = 0;
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:{get code(){return reads++ ? secret : 'moving_worker_read_timeout';}}}),expected('moving_worker_read_timeout'));
@@ -1083,4 +1086,37 @@ test('a lane whose bank archive is not verified yet is unsupported and never rea
   assert.equal(admissions, 0);
   ready = true;
   assert.equal(runtime.supports('dragan'), true);
+});
+
+test('a room answer reads only its own evidence reader from forContext, with the answer signal; a solo answer the generic one',async t=>{
+  const f=await setup(t,{warm:true}),room=Object.freeze({operatorSlug:'kasino',roomId:'room-a',packageRevision:2,dealerId:'dragan'}),calls=[];
+  const evidence=async(mediaId,bank,{signal}={})=>{calls.push({mediaId,dealerId:bank.sourceSet.dealerId,signal});const snapshot=f.evidence();
+    snapshot.publicVideo=id=>({id,sha256:f.registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/room-video/kasino/room-a/2/dragan/'+id});return snapshot;};
+  const d=await f.runtime.forContext(room,undefined,'s-room',{room:true,evidence}).prepare({...f.input,context:undefined});
+  assert.equal(f.state.reads,0,'the generic reader is never asked for a room answer');
+  assert.ok(calls.length>0&&calls.every(call=>call.mediaId===f.sourceSet.rest.videoId&&call.dealerId==='dragan'&&call.signal instanceof AbortSignal));
+  const asker=f.connect(d);assert.equal((await asker.opened).status,101);await until(()=>asker.messages.length>0);
+  assert.ok(asker.messages[0].sequence.sources.length>0);
+  assert.ok(asker.messages[0].sequence.sources.every(source=>source.url.startsWith('/api/presentation/room-video/kasino/room-a/2/dragan/')));
+  const solo=await setup(t,{warm:true});await solo.runtime.prepare(solo.input);
+  assert.ok(solo.state.reads>0&&solo.state.evidenceSignals.every(signal=>signal instanceof AbortSignal));
+});
+
+test('room: with the real room reader, a retired dealer or an archived bank clip after chunk 1 stops the answer', async t => {
+  for (const change of ['retired', 'archived']) {
+    let archived = false;
+    const f = await setup(t, { afterChunk: async state => { if (state.chunks === 1) { if (change === 'retired') state.projectRevision = 2; else archived = true; } } });
+    const rest = f.evidence().frozenContext.records.find(row => row.id === videoId);
+    const evidence = createRoomSpeechEvidence({
+      capture: async () => ({ configVersion: 'room-config-a', projectRevision: f.state.projectRevision, frozenContext: f.evidence().frozenContext }),
+      unchanged: async () => true, readProjectRevision: async () => f.state.projectRevision,
+      readMedia: async () => [{ id: videoId, revision: archived ? 'media-2' : 'media-1', record: { ...structuredClone(rest),
+        classification: { ...rest.classification, ...(archived ? { archived: true } : {}) } } }] });
+    await f.runtime.forContext(room4, undefined, 's-room', { room: true, evidence }).prepare({ ...f.input, context: undefined });
+    await until(() => f.state.cancelled === 1);
+    assert.equal(f.state.chunks, 1, change);
+    // The receipt names a changed publication; an unknown room-path error is reported generically.
+    assert.equal(f.failures.length, 1, change);
+    if (change === 'retired') assert.equal(f.failures[0].code, 'moving_speech_context_changed');
+  }
 });

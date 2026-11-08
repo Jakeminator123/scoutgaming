@@ -5,6 +5,9 @@ import { chatFailureCode } from '../../../packages/presentation/contracts/chat-r
 
 const HASH = /^[a-f0-9]{64}$/, ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+// A solo answer names its body clips by the published package (registered-video); a shared-room answer by the
+// room's own active config (room-video, served only with the table's read grant or its captured context).
+export const MOVING_SOURCE_PREFIXES = Object.freeze(['/api/presentation/registered-video/', '/api/presentation/room-video/']);
 // Keep the frame layer's 48-frame ceiling; the encoded reply waiting for it has a separate hard cap.
 const MAX_DECODED_FRAMES = 48, MAX_STAGED_BYTES = 4 * 1024 * 1024;
 // Audio starts when the PCM is verified and this many exact frames from the first audible frame are decoded
@@ -67,6 +70,20 @@ export async function validateMovingSpeechStream(value, { exactText, dealerId, r
   return Object.freeze({ ...value, compositing: c && Object.freeze({ ...c }) });
 }
 
+// The body clips a ready sequence may fetch (createMovingSourceFrames): exact identity, the rest clip's geometry,
+// and one of the two published media routes. Returns them by take.
+export function movingSpeechSources(list,rest){
+  const sources=new Map();
+  for(const s of list){
+    if(!UUID.test(s.videoId)||s.take!=='clip-'+s.videoId||sources.has(s.take)||!HASH.test(s.sha256)||s.fps!==24
+      ||!integer(s.frameCount)||!s.frameCount||s.frameCount>600||s.width!==rest.width||s.height!==rest.height
+      ||!integer(s.bytes)||!s.bytes||s.bytes>32*1024*1024||typeof s.url!=='string'||!MOVING_SOURCE_PREFIXES.some(prefix=>s.url.startsWith(prefix))
+      ||s.url.includes('\\')||s.url.includes('#'))fail('invalid_moving_speech_source');
+    sources.set(s.take,s);
+  }
+  return sources;
+}
+
 async function readReady(message, speech) {
   if (!keys(message, ['t', 'protocol', 'id', 'attemptId', 'nonce', 'plan', 'rest', 'audio',...(speech.sequenceSha256!==undefined?['sequence']:[])]) || message.t !== 'ready'
     || message.protocol !== 1 || message.id !== speech.id || message.attemptId !== speech.attemptId || message.nonce !== speech.nonce) fail('invalid_moving_speech_ready');
@@ -90,14 +107,7 @@ async function readReady(message, speech) {
     if((idle?sequence.kind!=='idle':sequence.version!==speech.presentationVersion)||await digest(new TextEncoder().encode(JSON.stringify(sequence)))!==speech.sequenceSha256
       ||!keys(sequence,[idle?'kind':'version','steps','sources','frames'])||!Array.isArray(sequence.frames)||!sequence.frames.length||sequence.frames.length>1000
       ||!Array.isArray(sequence.steps)||!sequence.steps.length||sequence.steps.length>32||!Array.isArray(sequence.sources)||sequence.sources.length>32)fail('invalid_moving_speech_sequence');
-    const sources=new Map();
-    for(const s of sequence.sources){
-      if(!UUID.test(s.videoId)||s.take!=='clip-'+s.videoId||sources.has(s.take)||!HASH.test(s.sha256)||s.fps!==24
-        ||!integer(s.frameCount)||!s.frameCount||s.frameCount>600||s.width!==rest.width||s.height!==rest.height
-        ||!integer(s.bytes)||!s.bytes||s.bytes>32*1024*1024||typeof s.url!=='string'||!s.url.startsWith('/api/presentation/registered-video/')
-        ||s.url.includes('\\')||s.url.includes('#'))fail('invalid_moving_speech_source');
-      sources.set(s.take,s);
-    }
+    const sources=movingSpeechSources(sequence.sources,rest);
     let end=0;
     if(idle&&(sequence.sources.length!==1||sequence.steps.length!==1))fail('invalid_moving_speech_steps');
     for(const step of sequence.steps){

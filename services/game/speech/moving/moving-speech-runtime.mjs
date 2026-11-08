@@ -19,6 +19,8 @@ const STREAM_FAILURE_CODES = new Set([
   'invalid_moving_speech_transport', 'moving_speech_client_backpressure', 'moving_speech_client_closed',
   'moving_speech_invalid_credit', 'moving_speech_credit_timeout', 'moving_speech_consumer_timeout',
   'moving_speech_playback_timeout', 'moving_speech_context_changed', 'moving_deal_changed', 'moving_speech_no_listeners',
+  // Rumstalets bevis (moving-speech-evidence.mjs): bordets publicering bytt, dealern pensionerad eller bankklippet arkiverat.
+  'moving_speech_publication_changed',
   'generated_speech_profile_changed', 'generated_speech_reference_changed', 'generated_speech_moving_reference_unavailable',
   'generated_speech_cancelled', 'generated_speech_moving_release_timeout', 'generated_speech_moving_endpoint_mismatch',
   'generated_speech_moving_job_not_accepted',
@@ -87,7 +89,8 @@ const idlePlaybackMs = record => Math.ceil(record.sequence.frames.length * 1000 
  * a lane is unsupported. The existing chat/Director still selects exact text.
  * All authorities and paid work stay here; the browser gets one spent ticket.
  * Idle speech follows the publication's own baseline with exact source frames.
- * readEvidence(context, mediaId, bank) reads the publication for that bank. */
+ * readEvidence(context, mediaId, bank, {signal}) reads the publication for that bank. A room answer brings its
+ * own reader through forContext (evidence); its result may name the clips with its own publicVideo. */
 export function createMovingSpeechRuntime({server, origin, workerOrigin = origin, ticketSecret, lanes, releaseSha256,
   dealerRuntime, resolveOwner, readEvidence, readRegistry, readRest, bankRead,
   bankOptions, readPresentation, publicVideo, now = Date.now, connectionMs = 15000,
@@ -166,11 +169,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       if(!receipt||presentationFingerprint(receipt)!==record.deal.fingerprint)fail('moving_deal_changed');
     }
     const {bank} = record.lane;
-    const evidence = await readEvidence(record.context,bank.sourceSet.rest.videoId,bank);
+    const evidence = await evidenceFor(record,bank);
     if (evidence.projectRevision !== record.evidence.projectRevision
       || JSON.stringify(evidence.mediaReferences) !== JSON.stringify(record.evidence.mediaReferences)) fail('moving_speech_context_changed');
     if(record.idle&&prepareMovingIdleSource({frozenContext:evidence.frozenContext,sourceSet:bank.sourceSet,
-      publicVideo:id=>publicVideo(evidence.frozenContext,id)}).fingerprint!==record.idle.fingerprint)fail('moving_speech_context_changed');
+      publicVideo:evidence.publicVideo??(id=>publicVideo(evidence.frozenContext,id))}).fingerprint!==record.idle.fingerprint)fail('moving_speech_context_changed');
     record.signal.throwIfAborted();
     // A newer committed deal may replace the reservation during either read.
     // Keep this final check synchronous after every awaited freshness check.
@@ -373,6 +376,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     return record;
   }
   const unfollow=record=>{for(const remove of record.unfollows.splice(0))remove();};
+  // A room answer's own publication reader (forContext evidence) or the generic one; both get the answer's signal.
+  const evidenceFor=(record,bank)=>typeof record.readPublication==='function'
+    ?record.readPublication(bank.sourceSet.rest.videoId,bank,{signal:record.signal})
+    :readEvidence(record.context,bank.sourceSet.rest.videoId,bank,{signal:record.signal});
   // A new question's attempt waits (bounded) until this dealer's cancelled attempts have released the lane.
   async function drained(record) {
     const draining=active().filter(other=>other!==record&&other.dealerId===record.dealerId&&other.cancelled).map(other=>other.cancelled);
@@ -401,7 +408,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.voice=await dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
       context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>record.beforeCostly(...args)});
     at('publication');
-    record.evidence=await readEvidence(record.context,bank.sourceSet.rest.videoId,bank);
+    record.evidence=await evidenceFor(record,bank);
     if(record.presentationVersion!==undefined){
       at('deal-plan');
       if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
@@ -414,7 +421,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         frames:record.deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
           sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
     }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
-      publicVideo:typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined});
+      publicVideo:record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined)});
     at('source');
     const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
     assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);
@@ -535,8 +542,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     },
     normalPresentation: (playerId,version)=>deals.normal(playerId,version),
     // {room:true}: a shared-room answer (no presentationVersion), served to every listener through the relay.
-    forContext: (context,presentationVersion,sessionRevision,{room=false,playbackScope,onPlayed}={}) => {
-      const bound=input=>({...input,context,presentationVersion,sessionRevision,...(room&&presentationVersion===undefined?{room:true,playbackScope,onPlayed}:{})});
+    // evidence: the room answer's own publication reader (moving-speech-evidence.mjs createRoomSpeechEvidence).
+    forContext: (context,presentationVersion,sessionRevision,{room=false,playbackScope,onPlayed,evidence}={}) => {
+      const bound=input=>({...input,context,presentationVersion,sessionRevision,...(room&&presentationVersion===undefined?{room:true,playbackScope,onPlayed,
+        ...(typeof evidence==='function'?{readPublication:evidence}:{})}:{})});
       return {prepare:input=>api.prepare(bound(input)),prewarm:input=>api.prewarm(bound(input)),
         discardPrewarm:input=>api.discardPrewarm(input),...(room?{issue:api.issue}:{})};
     },

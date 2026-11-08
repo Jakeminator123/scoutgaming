@@ -3,7 +3,7 @@ import { validDashboardHandoff, validDashboardRequest, dashboardBrowserUrl } fro
 import { readSettings } from './director-settings.mjs';
 import { CROUPIER_ADMIN_AGENTS, OPENCLAW_EDITABLE_FILES, OPENCLAW_TOOL_CHOICES, STUDIO_OPENCLAW_ADMIN_VERSION_HEADER, isOpenClawFileHash, normalizeOpenClawRole,
   normalizeOpenClawSkills, validateOpenClawAdminPatch, validateOpenClawAdminWrite, validAdminHash } from '../../../packages/director/studio-admin-contract.mjs';
-import { normalizeStudioRole } from './studio-access-policy.mjs';
+import { normalizeStudioRole } from '../../../packages/studio-access/studio-access-policy.mjs';
 import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
 import { nativeStudioAdminConfiguration, studioNativeRuntime, assertNativeStudioRequest } from './studio-native-runtime.mjs';
 import { validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';

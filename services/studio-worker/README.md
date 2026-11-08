@@ -16,7 +16,7 @@ Admin ◀──GET /admin-app/api/jobs/<id>[/files/…]── Studio ◀── B
 | Kontraktet (typer, payload, Blob-nycklar, progress) | [`packages/studio-registry/server/studio-jobs-contract.mjs`](../../packages/studio-registry/server/studio-jobs-contract.mjs) |
 | Jobbens filer i Blob | [`packages/studio-registry/server/studio-job-blob.mjs`](../../packages/studio-registry/server/studio-job-blob.mjs) |
 | Studio-API:t | [`apps/admin/lib/studio-jobs-api.mjs`](../../apps/admin/lib/studio-jobs-api.mjs) och [`studio-jobs-store.mjs`](../../apps/admin/lib/studio-jobs-store.mjs) |
-| Klienten (Admin och Studio) | [`apps/admin/client/admin/lib/jobs.mjs`](../../apps/admin/client/admin/lib/jobs.mjs), [`apps/studio/lib/snabb/client.mjs`](../../apps/studio/lib/snabb/client.mjs) |
+| Klienten (Studio) | [`apps/studio/lib/snabb/client.mjs`](../../apps/studio/lib/snabb/client.mjs) |
 | Workern | [`main.mjs`](main.mjs), [`lib/`](lib/) (miljö, kö, slinga, journal, filmbank, HTTP, logg), [`kinds/`](kinds/) (jobbtyperna), [`pipelines/snabblage/`](pipelines/snabblage/SOURCE.md) |
 | Roller | [`ops/neon-studio/roles/02-worker-role.sql`](../../ops/neon-studio/roles/02-worker-role.sql), [`03-worker-grants.sql`](../../ops/neon-studio/roles/03-worker-grants.sql), [rollguiden](../../docs/operations/DATABASE-ROLES.md#studio-workerns-roll) |
 | Drift | [`Dockerfile`](Dockerfile), [`Dockerfile.dockerignore`](Dockerfile.dockerignore), [`render.yaml`](render.yaml), [miljövariablerna](../../docs/operations/ENVIRONMENT-VARIABLES.md#studio-workern-scoutgaming-studio-worker) |
