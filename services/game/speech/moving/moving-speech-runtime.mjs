@@ -19,6 +19,8 @@ const STREAM_FAILURE_CODES = new Set([
   'invalid_moving_speech_transport', 'moving_speech_client_backpressure', 'moving_speech_client_closed',
   'moving_speech_invalid_credit', 'moving_speech_credit_timeout', 'moving_speech_consumer_timeout',
   'moving_speech_playback_timeout', 'moving_speech_context_changed', 'moving_deal_changed', 'moving_speech_no_listeners',
+  // Rumstalets bevis (moving-speech-evidence.mjs): bordets publicering bytt, dealern pensionerad eller bankklippet arkiverat.
+  'moving_speech_publication_changed',
   'generated_speech_profile_changed', 'generated_speech_reference_changed', 'generated_speech_moving_reference_unavailable',
   'generated_speech_cancelled', 'generated_speech_moving_release_timeout', 'generated_speech_moving_endpoint_mismatch',
   'generated_speech_moving_job_not_accepted',

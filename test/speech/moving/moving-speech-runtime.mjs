@@ -134,6 +134,7 @@ test('preparation receipts allowlist codes and redact exceptions, phases and inv
   assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error}),expected(error.code));
   assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error:Error('generated_speech_voice_unavailable')}),expected('generated_speech_voice_unavailable'));
   assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error:new DOMException(secret,'AbortError')}),expected('moving_speech_cancelled'));
+  assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error:Object.assign(Error(secret),{code:'moving_speech_publication_changed'})}),expected('moving_speech_publication_changed'));
   for(const error of [Error(secret),{code:'generated_speech_voice_unavailable '+secret,message:secret},
     {get code(){throw Error(secret);}},secret,null]){
     assert.deepEqual(movingSpeechPreparationFailureReceipt({...base,error}),expected('moving_speech_unavailable'));
@@ -320,6 +321,7 @@ test('server interruption receipts allow only known reasons and valid correlatio
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Object.assign(Error(secret),
     {code:'moving_worker_read_timeout',stack:secret,cause:{token:secret},ticket:secret})}),expected('moving_worker_read_timeout'));
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Error('moving_worker_incomplete_result')}),expected('moving_worker_incomplete_result'));
+  assert.deepEqual(movingSpeechFailureReceipt({...base,error:Object.assign(Error(secret),{code:'moving_speech_publication_changed'})}),expected('moving_speech_publication_changed'));
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:new DOMException(secret,'AbortError')}),expected('moving_speech_cancelled'));
   let reads = 0;
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:{get code(){return reads++ ? secret : 'moving_worker_read_timeout';}}}),expected('moving_worker_read_timeout'));
