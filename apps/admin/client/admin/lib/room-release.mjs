@@ -87,7 +87,8 @@ export function roomReleaseBlocker(blocker, {operatorId = '', roomId = '', deale
   const rebound = blocker?.code === 'studio_room_game_material_unavailable' && blocker.area === 'rooms' && id(blocker.roomId)
     ? {id:blocker.roomId, name:rooms.find(row => row?.id === blocker.roomId)?.name ?? blocker.roomId} : null;
   const view = blockerView(blocker?.code, {operatorId, roomId, dealerId:id(dealerId) ? dealerId : null, dealerName:typeof dealerName === 'string' ? dealerName : '',
-    compositionId:blocker?.compositionId, materialReason:blocker?.materialReason, reason:blocker?.reason, reboundRoom:rebound, language, details:blocker?.details});
+    compositionId:blocker?.compositionId, materialReason:blocker?.materialReason, reason:blocker?.reason, reboundRoom:rebound,
+    roomReason:rebound ? blocker.roomReason : undefined, language, details:blocker?.details});
   return {text:view.text, href:view.action?.href ?? null, linkLabel:view.action?.label ?? null, run:view.action?.run ?? null, detail:view.detail};
 }
 
@@ -120,12 +121,13 @@ export function roomReleaseAreas(preview, {dealerName, rooms = []} = {}) {
   const rebinding = (Array.isArray(preview?.affectedRooms) ? preview.affectedRooms : []).filter(row => row?.rebinds)
     .map(row => (row.name || row.id) + ' ändras från nästa runda och behåller sina spelinställningar');
   // Exakt vad som följer med utöver områdena ovan: miljöer och dealers med de delar som ändras.
-  const dealerLabel = row => (typeof dealerName === 'function' ? dealerName(row.id) : '') || row.label || row.id;
+  const dealerLabel = row => (row.label && row.label !== row.id ? row.label : '') || (typeof dealerName === 'function' ? dealerName(row.id) : '') || row.id;
   const other = of('package').flatMap(row => {
     if (!Array.isArray(row.lanes) && !Array.isArray(row.dealers)) return ['Annat i bolagets tilldelning ändras (andra miljöer eller dealers)'];
     const lanes = (row.lanes ?? []).map(lane => (lane.own ? 'Spelbordets miljö' : 'Miljön ' + (lane.label || lane.id)) + ': ' + parts(lane, laneParts).join(', '));
     const dealers = (row.dealers ?? []).map(dealer => (dealer.own ? 'Spelbordets dealer ' : 'Dealern ') + dealerLabel(dealer) + ': ' + parts(dealer, dealerParts).join(', '));
-    const listed = [...lanes, ...dealers];
+    // other: något utanför miljöerna och dealerna ändras (servern jämför resten av presentationen).
+    const listed = [...lanes, ...dealers, ...(row.other ? ['Annat i bolagets version ändras (utöver miljöer och dealers)'] : [])];
     return listed.length ? listed : ['Bolagets version skrivs om utan ändrat innehåll'];
   });
   const area = (key, label, rows) => ({area:key, label, changed:rows.length > 0, rows});

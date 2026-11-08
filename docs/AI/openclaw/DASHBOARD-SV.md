@@ -8,7 +8,10 @@ spelare. Adress: Directors publika URL plus `/openclaw/`
 
 ## Logga in
 
-På `/admin/ai/models` finns **Öppna OpenClaws egen dashboard**. Knappen kräver
+Vardagssaker görs i Admin › System › **AI-agenter** (`/admin/system/agenter`):
+rollernas texter, vad Hjälpen i dashboarden får göra, färdigheter och modeller
+([Admin och rollerna](README.md#roller-i-admin)). Där finns också **Öppna
+OpenClaws egen dashboard**. Knappen kräver
 aktuell N1-inloggning och skapar en engångslänk med OpenClaws officiella
 owner-bootstrap: giltig högst tio minuter, kan bara lösas in av en
 webbläsaridentitet. Dela den inte. Tekniskt används Gatewayns privata helper
@@ -47,7 +50,7 @@ och `OPENCLAW_MODEL_API_KEY` stannar i Gatewayn.
 
 Inställningar sparas på Gatewayns disk och skrivs inte över vid start.
 `croupier-operator` är agenten för dashboardarbete; dess verktyg börjar
-avstängda och aktiveras bara uttryckligen. Låt de nekade verktygen hos
+avstängda och aktiveras bara uttryckligen, i Admins **Får göra** eller här. Låt de nekade verktygen hos
 `croupier-director`, `croupier-chat` och `croupier-speech`
 vara kvar, och skicka aldrig spelartext till operatörsagenten. Dashboarden
 skapar ingen koppling till slump, spelregler, spelardatabas eller teaminbox.

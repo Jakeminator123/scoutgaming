@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { SYSTEM_GROUPS, SYSTEM_SECTIONS } from '../lib/admin-system-sections.mjs';
 import { studioAdminEndpoint } from '../lib/studio-admin-contract.mjs';
 import { approvedPartnerLaunchUrl } from '../lib/partner-launch-url.mjs';
-import { isStudioRole, normalizeStudioRole, meetsStudioAdminSectionRole, studioRoleMeetsMinimum, STUDIO_ROLES, type StudioRole } from '../lib/studio-access-policy.mjs';
+import { isStudioRole, normalizeStudioRole, meetsStudioAdminSectionRole, studioRoleMeetsMinimum, STUDIO_ROLES, type StudioRole } from '../../../packages/studio-access/studio-access-policy.mjs';
 import { labUrl } from '../lib/lab-url.mjs';
 import { studioHistory } from '../lib/studio-history.mjs';
 import { PageTemplate } from './page-template.mjs';

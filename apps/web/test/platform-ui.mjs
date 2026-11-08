@@ -195,6 +195,15 @@ const roomPresentationRequests=[
   [`/api/presentation/room-layers/north/room_a-2/7/${roomMediaId}`,'GET'],
 ];
 
+// /api/v1/generations was removed 2026-11-08 (engine and ingress); keep it from returning by accident.
+test('the removed generations API is not forwarded to the engine, while the live partner API is', () => {
+  for (const path of ['/api/v1/generations', '/api/v1/generations/', '/api/v1/generations/mapping', '/api/v1/generations/00000000-0000-4000-8000-000000000001/video']) {
+    assert.equal(backendPlatformPath(path), false, path);
+    for (const method of ['GET', 'POST']) assert.equal(platformRoute(new URL(path, config.publicOrigin), config, new Request(new URL(path, config.publicOrigin), {method})).kind, 'frontend', `${method} ${path}`);
+  }
+  for (const path of ['/api/v1/events', '/api/v1/ping', '/api/v1/launch']) assert.equal(backendPlatformPath(path), true, path);
+});
+
 test('published roulette browser contracts use exact backend routes without exposing source aliases', () => {
   for (const path of ['/roulette-idle-contract.mjs', '/material-catalog.mjs', '/background-materials.mjs']) {
     assert.equal(backendPlatformPath(path), true, path);

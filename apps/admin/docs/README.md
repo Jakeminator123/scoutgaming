@@ -2,8 +2,7 @@
 
 Så här arbetar du i Scoutgaming Admin (`/admin`) i dag. Varje avsnitt nedan
 motsvarar ett menyval och dess flikar. Orden förklaras i
-[ordlistan](../../../docs/TERMINOLOGI.md); Admins **Hjälp** (`/admin/guide`) är den korta
-versionen i produkten. Guiden citerar knapparna som de står i koden.
+[ordlistan](../../../docs/TERMINOLOGI.md). Guiden citerar knapparna som de står i koden.
 
 ## Admin i dag
 
@@ -31,11 +30,12 @@ och slås inte på av bilden: **Scener** → scenen → **Bordets plats** → **
 mitt, stilla. Panoreringen hör till den valda bakgrunden: byter du bakgrund på scenens sida försvinner den och slås på
 igen på samma ställe.
 
-Korten på **Scener** och **Material** visar versionen, **V2** (gjord här, svagt rosa kort) eller **V3** (uppmätt på
-dealerns sida, svagt blått kort), och om de följer bordsstandarden: **Följer standarden** (grön) eller **Avviker:**
+Korten på **Scener** visar versionen, **V2** (gjord här, svagt rosa kort) eller **V3** (uppmätt på
+dealerns sida, svagt blått kort), och om scenen följer bordsstandarden: **Följer standarden** (grön) eller **Avviker:**
 med vad som avviker (orange). En bakgrund följer standarden från 1920 × 1080 och uppåt, oavsett bredd; samma regel
 avgör vad spelaren kan välja. Det finns ett standardbord, bord A (djupt
-brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats, och ett bord i Material med dess storlek.
+brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats. **Material** säger i stället
+**Standardbord** (exakt bord A) eller **Eget bord** med måtten som egen rad (se [Material](#material)).
 Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
 scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
 
@@ -69,7 +69,7 @@ Miljöer, Material), **Bolag** (Bolag och spelbord), **Konton** (Konton) och
 | Översikt | `/admin` | Inga; det som väntar på dig, med länk dit det åtgärdas |
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Klipp · Röst och persona · Miljö · Används av · Inställningar; gamla `flik=studio` och `flik=landningar` öppnar Miljö |
 | Miljöer | `/admin/scenes`, en miljö `/admin/scenes?composition=…` | Inga; listan och en miljös editor |
-| Material | `/admin/material?filter=…` | Filtren Bakgrund · Bordsgrafik · Stol; gamla `filter=arkiverat` öppnar Bakgrund |
+| Material | `/admin/material?filter=…` | Filtren Allt · Bakgrunder · Bord · Stolar · Detaljer · Lobbymedia · Standarder; gamla `filter=bordsgrafik` öppnar Bord |
 | Bolag och spelbord | `/admin/companies?tab=…` | Bolag · Alla spelbord; gamla `tab=papperskorg` öppnar Bolag |
 | ett bolag | `/admin/companies/{bolag}?flik=…` | Spelbord · Team · Versioner · Inställningar; gamla `flik=utseende` öppnar Spelbord, `flik=tilldelning` Versioner |
 | ett spelbord | `/admin/rooms/{spelbord}?flik=…` | Materialval · Dealer · Spelinställningar · Tillgänglighet · Bolagets val · Historik |
@@ -162,8 +162,8 @@ en osäker sparning kontrolleras innan en ny dealer kan skapas.
 spelbord, bolag, miljöer och klipp som påverkas (se [Ta bort](#ta-bort)). Visar
 ett publicerat spelbord dealern väljer du en ersättare i dialogen; en annan
 dealer väljs aldrig automatiskt. Pågående spel och deras kort, saldo och utfall
-ändras inte. Dealers som arkiverades före Ta bort listas under **Arkiverade
-dealers** och kan bara tas bort.
+ändras inte. Dealers som arkiverades före Ta bort ligger under **Papperskorgen** längst ned på
+Dealers: **Ta bort** per dealer eller **Töm papperskorgen** för alla, med samma kontroll.
 
 ### Spara och publicera
 
@@ -192,8 +192,11 @@ Bolagets version är en helhet, men ett spelbord får nya inställningar bara n�
 det som spelaren ser vid just det bordet ändras (dess miljö, dess dealer och
 dess val). Andra spelbord står kvar på sina inställningar och nämns inte; de som
 verkligen ändras listas under **Andra spelbord** och tar ändringen från nästa
-runda. **Följer med** namnger varje miljö och dealer vars sparade ändringar
-publiceras samtidigt, också andra dealers. Rösten ingår inte i den publicerade
+runda. Ett pausat spelbord som publiceringen skulle ändra, eller ett vars
+publicerade inställningar inte kan läsas, är ett hinder med spelbordets namn:
+öppna det pausade spelbordet igen först. **Följer med** namnger varje miljö
+och dealer vars sparade ändringar publiceras samtidigt, också andra dealers,
+och raden *Annat i bolagets version ändras* när något utanför dem ändras. Rösten ingår inte i den publicerade
 versionen, så en ny röst ensam ger inget att publicera; den hörs i inspelat tal
 först när nya tagningar görs och godkänns. Före nästa bolag läses
 jämförelsen om; har raderna ändrats sedan du bekräftade publiceras inget där.
@@ -659,7 +662,9 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   **Plats 3 · landning** eller **Plats 3 · insats**). **Återställ sparade
   landningar/insatser** gäller bara vald grupp i aktuellt format. Desktop har sju
   platser och en dealerplats; mobilen visar också alla sju, med mindre rutor.
-- **Kortvisning** väljer **På bordet** eller **Upplyfta**.
+- **Kortvisning** väljer **På bordet** eller **Upplyfta**. När dealerns film
+  lägger korten är förvalet **Upplyfta**: kortet har samma form som kortet i
+  filmen.
 - **Hämta kort och marker från** kopierar båda formatens placering från en
   annan tillåten bordsgrafik och ersätter den valda bordsgrafikens.
 
@@ -732,34 +737,36 @@ utkastet. Spelborden får ändringen när de publiceras: öppna spelbordet under
 
 ## Material
 
-Material (`/admin/material`) är biblioteket med alla filer; miljöerna väljer vad
-de tillåter. Filtren **Bakgrund**, **Bordsgrafik** och **Stol** visar biblioteket
-per lager; det finns inget filter för arkiverat material. **Stol** finns bara som
-uppmätt material: välj **Dealer** och **Lägg till material** (dialogen öppnas med
-typen Stol), eller **Skapa med AI**, som ritar stolen efter en filmad dealers
-profil och sparar den på samma sätt som under Dealer › Miljö.
+Material (`/admin/material`) är ett galleri över allt material: bakgrunder (bild, film och panorama), bord, stolar,
+detaljer (skon), dealernas lobbymedia och, under **Standarder**, bordsstandarden, scenramen och filmbankerna med de
+dealers som bygger på dem. **Allt** är förvalet; filtren räknar sina kort.
 
-**Uppmätt material** kommer först: filer från dealernas V3-intag, med
-**Uppmätt (V3)**, dealern, måtten och hur många versioner som använder filen.
-Välj **Dealer** och **Lägg till material** för att spara en ny fil som
-uppmätt för den dealern; servern mäter den och binder den till dealerns
-versioner. Utan dealer laddas filen upp under **Äldre material**
-(**Äldre (V2)**: utan manifest och utan mätning per dealer), som äldre
-miljöer och spelbordens materialval väljer från. Material som arkiverades
-före Ta bort listas under det äldre materialet och kan bara tas bort.
+Överst står standarden: **Standardbordet** (bord A), **Scenramen** (1920 × 1440) och **Filmbank för nya dealers**
+(Standard 2). **Vad betyder det?** förklarar orden och länkar till ordlistan, och **Avviker från standarden** listar
+för små bakgrunder, bord med fel mått, scener med eget bord och dealers som inte bygger på Standard 2.
 
-I **Äldre material** tar **Ladda upp** PNG, JPEG, WebP, MP4 eller
-WebM, högst 128 MB. **Skapa med AI** tar fram förslag efter din beskrivning;
-välj ett och **Använd**. Bakgrunden ritas alltid från dealerkameran med golvet
-synligt; rumsbilder blir lobbybilder. Valt förslag visas i miljön för dator och mobil;
-en gul varning ("Korten kan bli svårlästa: box 4") betyder orolig filt eller
-svag kontrast där korten landar, men du väljer själv. Bordsgrafik ritas efter
-en filmad dealers landningar och passar bara miljöer med samma placering. Uppladdning ändrar inga
-scenval. **Visa var den används** länkar till varje aktiv miljös **Lager och
-placering**, där du kan förbereda tillåtna bord och deras kalibrering.
-Arkiverade miljöer visas utan editorlänk.
+Varje kort har en stor miniatyr, namnet (utan versionsnummer) och en tyst rad: vad det är, måtten och hur det gjordes
+(**Uppladdad**, **Målad på bord A**, **Renderad i 3D**, **Gjord med AI**, **Gjord ur dealerns film** eller **Ur gamla
+Dealer Studio**), och sedan var det används (scener och spelbord, eller dealern vars lobby visar det). Ett bord är
+**Standardbord** eller **Eget bord**; ett eget bord får raden **Rätt mått 2048 × 928** eller **Fel mått**. En bakgrund
+mindre än 1920 × 1080 märks **För liten**. Samma fil på flera ställen märks **Dubblett**. Material som är sparat hos en
+dealer (från gamla Dealer Studio) säger **Sparad hos …** och om bordet är **Mätt** eller har ett **Förslag** för en
+filmbank. Det har också **Ta bort**: dealerns sparade scener som använder det följer med, och materialet stannar bara
+om det ensamt bär bordets uppmätta plats. Arkiverat material (till exempel en dealers tidigare lobbybild) märks
+**Arkiverad** och kan alltid tas bort.
 
-**Ersätt …** i materialkortets meny byter alla aktiva val till en annan fil
+Filtret **Används inte** samlar det som ingen scen, inget spelbord och ingen dealers lobby använder: lösa rörelseklipp,
+lobbymedia vars dealer är borttagen, arkiverat material och det som bara sparade scener i Arkivet pekar på. **Ta bort
+allt som inte används** tar biblioteksfilerna i listan i en dialog.
+
+Samma sak i flera versioner (samma fil eller samma namn, till exempel bord A i biblioteket och hos två dealers) står
+samlad i en ram med antalet versioner och hur många som används i scener. **Ta bort de oanvända** tar bort
+biblioteksversionerna som ingen scen eller dealer använder; minst en version blir alltid kvar.
+
+Bakgrunder, bord och detaljer laddas upp i sina filter (PNG, JPEG, WebP, MP4 eller WebM, högst 128 MB); **Skapa med
+AI** står bredvid bakgrunderna. Stolar och lobbymedia laddas inte upp här.
+
+**Ersätt** på en bakgrund eller ett bord byter alla aktiva val till en annan fil
 eller till standardens och behåller spelborden. Servern visar berörda miljöer,
 spelbord och bolag, kontrollerar valet på nytt före bekräftelse och publicerar
 ändringarna när du väljer **Ersätt**. Originalet finns kvar i biblioteket tills
@@ -770,8 +777,14 @@ kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
 tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
-**Ta bort** i materialkortets meny visar serverns kontroll (se
-[Ta bort](#ta-bort)). Spelborden förblir öppna: de visar en redan tillåten
+**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)). Material som en publicerad scen använder, och
+lobbymedia som en dealer visar, har ingen **Ta bort**: kortet säger **Ersätt den först**, och servern stoppar
+borttagningen så länge ett publicerat spelbord visar materialet. Använder bara sparade scener i Arkivet materialet säger
+kortet **Används i … sparade scener i Arkivet**; dialogen listar dem, och de tas bort tillsammans med materialet (en
+sparad scen som ensam bär bordets uppmätta plats blir i stället kvar utan materialet). Kryssa i flera kort och tryck
+**Ta bort valda** för en samlad dialog: det som tas bort, vad som påverkas, vad som måste ersättas först och vad som
+finns kvar. Efter **Bekräfta** tas filerna bort en i taget genom samma kontroll; ändras något under tiden stannar
+resten och dialogen ber dig kontrollera igen. Spelborden förblir öppna: de visar en redan tillåten
 reserv för bord eller bakgrund, eller lämnar lagret tomt, tills ett nytt val
 publiceras. En bakgrundsupplevelse stängs av om någon av dess bundna filer
 saknas. Pågående spel hindrar inte borttagningen. Ett uttryckligt byte till en
@@ -899,10 +912,12 @@ väntar. **Öppna i spelet** startar spelbordet.
   Valen måste redan vara tillåtna i den publicerade miljön och spelbordet
   måste ha publicerade spelinställningar. Bara detta spelbord får nya
   inställningar; andra spelbord och sparade miljöändringar behålls, och ett
-  pausat spelbord hindrar därför inte bytet. En ny dealer kräver att dealerns
-  klipp och godkända tal redan finns i den publicerade versionen. Om utkastet
-  också ändrar bolagets standard eller ett annat spelbord används den
-  fullständiga publiceringen under flikarna.
+  pausat spelbord hindrar därför inte bytet. En ny dealer publiceras här bara
+  när spelbordets spelinställningar bygger på inspelat material och dealerns
+  klipp och godkända tal redan finns i den publicerade versionen. Annars, eller
+  när det inte går att avgöra, står det att dealern publiceras med spelbordets
+  fullständiga publicering under flikarna. Den används också när utkastet
+  ändrar bolagets standard eller ett annat spelbord.
 - **Spelkonsol** (under Materialval): **Panel** väljer bottenpanelens tema och
   **Marker** markernas utseende, fem av varje. Under **Bolagets standard**
   gäller valet alla bolagets spelbord, oavsett miljö; ett spelbord kan välja
@@ -977,8 +992,25 @@ Konton (`/admin/accounts`) har två flikar. Gamla adresser
 
 - **Drift**: spelmotor, kortlek och spelintegritet. Talets drift finns under
   Dealers › Röst och persona.
-- **AI-agenter**: om OpenAI-nyckeln finns i driftmiljön (den visas aldrig) och
-  ett modellval per agent; **Ångra alla** återställer osparade val.
+- **AI-agenter**: OpenClaws fyra roller (**Hjälpen i dashboarden**, **Samtal om
+  klippträdet**, **Klippval**, **Dealerns tal**) i två flikar, och om
+  OpenAI-nyckeln finns i driftmiljön (den visas aldrig).
+  - **Roller**: välj roll. **Personlighet**, **Namn och stil**, **Vem du är**
+    (vem som skriver till rollen och vad du vill) och **Minne** är texter på
+    högst 20 000 tecken som sparas var för sig; en tom text skapas när du
+    sparar. Har någon ändrat texten sedan du läste den sparas inget och ditt
+    utkast finns kvar: **Läs in igen** och jämför. **Instruktioner från
+    driften** visas men skrivs vid varje start och ändras i repot. **Får göra**
+    gäller bara Hjälpen i dashboarden: **Inget** (förval), **Läsa** (filer och
+    minne i rollens egen mapp) eller **Läsa och skriva**. De andra rollerna är
+    produktroller och kan inte ändras här. **Färdigheter** är namn på OpenClaws
+    tillägg; lägg till, ta bort och spara listan (inte för Dealerns tal).
+    Visar sidan att Director behöver deployas om finns bara Modeller tills dess.
+    Står det att rollerna eller en text inte kunde läsas just nu fungerar
+    Modeller ändå; **Läs in igen** om en stund. Osparade texter, val och
+    färdigheter finns kvar när du byter roll.
+  - **Modeller**: ett modellval per roll.
+  - **Öppna OpenClaws egen dashboard** för agentchatt, sessioner och allt annat.
 - **Integration**: API-nycklar och testsession. **Ny partnernyckel** kräver
   att du väljer bolaget som nyckeln gäller.
 - **Beroenden**: bolag, dealers, bordsgrafik, bakgrunder och miljöer med
@@ -1034,8 +1066,16 @@ Du skriver aldrig in något id. **Avbryt** eller Esc ändrar ingenting.
 - **Spelbord**: **Ta bort** i spelbordets meny. Bolaget får en ny version
   utan spelbordet.
 
+- **Sparad scen** (Scener › Arkiv): **Ta bort** på kortet, eller **Töm arkivet** för alla dealers sparade scener på en
+  gång. En sparad scen som ett spelbord eller projektet pekar på, eller som ensam bär bordets uppmätta plats, blir kvar
+  och dialogen säger varför. Material och filmer ligger kvar.
+
 Det som arkiverades före Ta bort (dealers, material, bolag och spelbord) listas
-där det hör hemma, märkt arkiverat, och kan bara tas bort.
+där det hör hemma, märkt arkiverat, och kan bara tas bort: arkiverat material under
+Material › **Används inte**, dealers under Dealers › **Papperskorgen** (**Töm papperskorgen**).
+
+Det enda som inte är lätt att ta bort är det som ett **publicerat spelbord** visar: byt det först (**Ersätt** för
+material, en ersättare för en dealer). Det är ett skydd så att inget spelbord tappar något i tysthet.
 
 ## Lobby och spelstart
 

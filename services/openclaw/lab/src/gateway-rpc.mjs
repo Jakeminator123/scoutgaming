@@ -6,7 +6,10 @@ import { isLoopback } from '../../../../packages/director/configuration.mjs';
 // packages/gateway-protocol/src/version.ts (4), frames.ts,
 // packages/gateway-client/src/device-auth.ts (challenge-bound v3 signature).
 const SCOPES = Object.freeze(['operator.read', 'operator.admin']);
-const METHODS = new Set(['config.get', 'config.patch']);
+// agents.files.get/set (src/gateway/server-methods/agents.ts) read and write one bootstrap file of a
+// configured role; the Gateway allows only bootstrap names and checks expectedHash in its write queue.
+const METHODS = new Set(['config.get', 'config.patch', 'agents.files.get', 'agents.files.set']);
+const MUTATIONS = new Set(['config.patch', 'agents.files.set']);
 const fail = (code, status) => { throw new OpenClawAdminError(code, status); };
 export function adminDeviceIdentity(encoded) {
   try {
@@ -33,7 +36,13 @@ function rpcFailure(error, method) {
   if (detail === 'PAIRING_REQUIRED' || error?.code === 'NOT_PAIRED') return new OpenClawAdminError('openclaw_admin_pairing_required');
   if (detail === 'AUTH_SCOPE_MISMATCH' || /missing scope/i.test(error?.message || '')) return new OpenClawAdminError('openclaw_admin_scope_required');
   if (method === 'config.patch' && /config (?:changed|base hash)|mutation conflict/i.test(error?.message || '')) return new OpenClawAdminError('openclaw_admin_conflict', 409);
-  return new OpenClawAdminError(method === 'config.patch' ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable');
+  if (method === 'agents.files.set' && error?.details?.type === 'agent_file_conflict') return new OpenClawAdminError('openclaw_admin_conflict', 409);
+  // Both refusals come before any write: config.patch validates the whole schema first (details.issues),
+  // and agents.files.set answers INVALID_REQUEST only for a conflict, unknown role or unsafe name.
+  if (error?.code === 'INVALID_REQUEST' && (method === 'agents.files.set' || method === 'config.patch' && Array.isArray(error.details?.issues))) {
+    return new OpenClawAdminError('openclaw_admin_rejected', 422);
+  }
+  return new OpenClawAdminError(MUTATIONS.has(method) ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable');
 }
 
 /** One bounded signed connection, no retry/token persistence/pairing mutation. */
@@ -95,7 +104,7 @@ export async function withGatewayAdminRpc(settings, work, { WebSocketImpl = WebS
         const id = randomUUID();
         return new Promise((resolve, reject) => {
           pending.set(id, { resolve, reject, method });
-          if (method === 'config.patch') mutationSent = true;
+          if (MUTATIONS.has(method)) mutationSent = true;
           try { socket.send(JSON.stringify({ type:'req', id, method, params })); }
           catch { finish(new OpenClawAdminError(mutationSent ? 'openclaw_admin_save_uncertain' : 'openclaw_admin_unavailable')); }
         });

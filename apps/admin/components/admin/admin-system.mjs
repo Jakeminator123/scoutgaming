@@ -8,24 +8,26 @@ export const INTERNAL_LOBBY_HREF = `${ADMIN_BASE}/lobby`;
 
 export const systemAgentsHref = `${systemHref}/agenter`;
 
-// AI-agenterna med namn och uppgift i klartext. Agentens id står bara under Tekniska detaljer.
+// OpenClaws roller med namn, uppgift och vem som skriver till dem, i klartext. Rollens id står bara under
+// Tekniska detaljer. Ordningen är sidans: först rollen du själv pratar med, sist spelets egna roller.
 const AGENTS = Object.freeze({
-  'croupier-director': ['Regissören', 'Väljer klipp och tal åt dealern vid spelhändelser, när rådgivning är påslagen.'],
-  'croupier-speech': ['Talet', 'Skriver dealerns repliker. Ett enskilt anrop kan välja en annan modell.'],
-  'croupier-chat': ['Projektchatten', 'Äldre frågechatt om det sparade projektet.'],
-  'croupier-operator': ['Dashboardens agent', 'Agenten i AI-tjänstens egen dashboard.'],
+  'croupier-operator': ['Hjälpen i dashboarden', 'Svarar dig i OpenClaws egen dashboard och hjälper till med driften.', 'Du, i OpenClaws egen dashboard.'],
+  'croupier-chat': ['Samtal om klippträdet', 'Svarar på frågor om dealerns klipp och klippträdet.', 'Du, när du frågar om klippträdet i Admin.'],
+  'croupier-director': ['Klippval', 'Väljer klipp åt dealern vid spelhändelser, när rådgivning är påslagen.', 'Spelet, vid spelhändelser och i bordets chatt.'],
+  'croupier-speech': ['Dealerns tal', 'Skriver det dealern säger. Ett enskilt anrop kan välja en annan modell.', 'Spelet, när dealern ska säga något.'],
 });
-/** @returns {{ name: string, text: string }} */
+export const AGENT_ORDER = Object.freeze(Object.keys(AGENTS));
+/** @returns {{ name: string, text: string, writer: string }} */
 export function agentWords(id) {
-  const [name, text] = AGENTS[id] ?? [id, 'Registrerad AI-agent.'];
-  return { name, text };
+  const [name, text, writer] = AGENTS[id] ?? [id, 'Registrerad AI-agent.', 'Okänt.'];
+  return { name, text, writer };
 }
 /**
  * Systems verktyg. Gamla Admins Beroenden finns inte här: dealerns Används av, scenens sida och Ta bort-kontrollerna
  * svarar på samma sak där frågan uppstår.
  */
 export const systemTools = Object.freeze([
-  { id: 'agents', title: 'AI-agenter', text: 'Vilken modell varje agent använder', href: systemAgentsHref },
+  { id: 'agents', title: 'AI-agenter', text: 'Rollernas personlighet, vad de får göra och vilken modell de använder', href: systemAgentsHref },
   { id: 'integration', title: 'Integration', text: 'API-nycklar för bolagens egna system', href: `${systemHref}/integration` },
   { id: 'demo', title: 'Demolänk', text: 'Skapas på bolagets sida, med knappen Demolänk', href: `${ADMIN_BASE}/companies` },
 ]);

@@ -874,9 +874,9 @@
         {
           "id": "branding-store", "source": "branding", "target": "store", "kind": "Funktionsanrop",
           "label": "Validerat utkast → fryst publicering", "conditional": true,
-          "explanation": "Under samma skrivkontext återkontrolleras behörighet, publicerings-/utkastrevision och granskning. Hela utkastet måste ändra enbart A:s background/table. Tillåtna assets och dealer-/bordskompatibilitet prövas mot publiceringens befintliga presentation.",
+          "explanation": "Under samma skrivkontext återkontrolleras behörighet, publicerings-/utkastrevision och granskning. Hela utkastet måste ändra enbart A:s background/table, eller dess dealer när dealern finns i publiceringens material (J08:s regel). Tillåtna assets och dealer-/bordskompatibilitet prövas mot publiceringens befintliga presentation.",
           "evidence": [
-            {"path": "apps/admin/lib/partner-branding-api.mjs", "match": "if(!isRoomMaterialChange(pack.branding,draft.branding,room.id))fail(422);"},
+            {"path": "apps/admin/lib/partner-branding-api.mjs", "match": "if(!isRoomMaterialChange(pack.branding,draft.branding,room.id,{dealers:true}))fail(422);"},
             {"path": "apps/admin/lib/partner-branding-api.mjs", "match": "await context.store.publishBrandingDraft({...input,branding});"}
           ]
         },
@@ -887,7 +887,7 @@
           "evidence": [
             {"path": "packages/operators/server/operator-store.mjs", "match": "const saved=await publishWithin(txQuery,{...input,expectedRevision:expectedPackage,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding},null,{rebaseDraft:false});"},
             {"path": "packages/operators/server/operator-store.mjs", "match": "const draft=await markDraftPublished(txQuery,input,before,saved.revision);"},
-            {"path": "packages/presentation/server/room-game-publication.mjs", "match": "if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation))) {map[id]=expectedVersion;continue;}"}
+            {"path": "packages/presentation/server/room-game-publication.mjs", "match": "if(same(effect(source,sourceRoom,oldPresentation),effect(next,room,presentation)))return null;"}
           ]
         }
       ],

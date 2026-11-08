@@ -1168,7 +1168,10 @@ export function createMusicOutput(context, destination = context.destination) {
   };
 }
 
-const LOOKAHEAD = 0.4, TICK_MS = 100, CROSSFADE = 2, STOP_FADE = 1.5;
+// Schemaläggaren planerar en dryg sekund framåt från en 100 ms-timer: en huvudtråd som står still upp till så länge
+// (en tung ram, en flikväxling) ger ingen lucka i musiken.
+export const MUSIC_LOOKAHEAD = 1.2;
+const LOOKAHEAD = MUSIC_LOOKAHEAD, TICK_MS = 100, CROSSFADE = 2, STOP_FADE = 1.5;
 export function createTableMusic({createContext = () => new AudioContext(), onState = () => {}} = {}) {
   let context = null, output = null, timer = null, current = null, volume = DEFAULT_MUSIC_VOLUME, paused = false, plays = 0;
   let runners = [];

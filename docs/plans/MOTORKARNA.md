@@ -47,7 +47,7 @@ allt laddas i samma process och databaspool som plånboken och styrs av flaggor.
 | Bolag och spelare | `public-operators`, `operator-*`, `player-*` | 288 + 206 | Används | d5e3ffd5a (10-08), 727b34539 (11-05) | Cirka 200 läsningar per dygn |
 | Chatt | `openclaw-chat`, chatminne, klient | 516 + 522 | Används | 6695ec73a (09-25), rumschatt #646/#648/#653 (10-29) | Rumschatten går via samma WS-rum |
 | Spelvy | `public/` (blackjack-klient, insatser, roulette) | ca 5 400 | Används, hör inte hemma | v0 och framåt | Byggs redan också på Vercel (`apps/web/tools/player-ui-build.mjs:57-58`) |
-| Partner-API v1 | `async-partner-api`, `generations-api` | 396 | Osäker | 7712f6d45, 2026-09-18 | 0 anrop, men Studio läser `/api/v1/events` och `generations` |
+| Partner-API v1 | `async-partner-api` (`generations-api` borttagen 8 nov 2026) | 261 (8 nov 2026) | Osäker | 7712f6d45, 2026-09-18 | 0 anrop, men Studio läser `/api/v1/events` |
 | Rörligt tal | `speech/moving` | 2 905 | Pausat | #116–#203 (10-14–10-17), drift #270/#275 (10-19) | Flaggan `CROUPIER_MOVING_SPEECH_ENABLED=0`, men importeras alltid (`server.mjs:2` och `4`) |
 | Genererat tal | `speech/generated`, `dealer-speech-*`, journal | 914 + 1 360 | Pausat på papperet, flaggor PÅ | 20cd46605 (09-28), 66508264d (10-03), flyttat in i #919 (11-04) | [NEXT-AGENT](../NEXT-AGENT.md) rad 63 och 87 säger pausat |
 | Astrid-kameran | Borttagen 2026-11-05 (Jakobs beslut): kamera, mikrofon, transkribering och `/api/dealer/*` | – | Borttagen | Borttagnings-PR:en för Astrid | – |
@@ -181,9 +181,10 @@ anrop i Render-loggen 2026-11-04–05. Det görs i en egen PR efter #964.
 - `public/speech-playback.mjs` (62 rader), med sitt prov och raden i `.githooks/pre-commit-full:121`.
 - `preview.sh` raderas redan i #964; rör den inte separat.
 
-**Behålls:** `/api/v1/events` och `/api/v1/generations` (`partner().handleEvents` och `generationsApi` i
-`server.mjs`). Studio läser dem via `createPartnerObserver` i `apps/admin/lib/partner-observer.mjs` och
-`createPartnerReference` i `partner-reference.mjs`.
+**Behålls:** `/api/v1/events` (`partner().handleEvents` i `server.mjs`). Studio läser den via
+`createPartnerObserver` i `apps/admin/lib/partner-observer.mjs`. `/api/v1/generations` togs bort
+8 nov 2026: den svarade bara 401, 404 eller 410, så `createPartnerReference` i `partner-reference.mjs`
+fick aldrig någon videokarta. Videokartan (åtgärden `mapping`) och `BETTALOTTO_API` togs bort samtidigt.
 
 ## Det som inte görs
 

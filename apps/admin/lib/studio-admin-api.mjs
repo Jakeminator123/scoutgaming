@@ -5,7 +5,7 @@ import {AI_ADOPT_ACTION} from './ai-material-adoption.mjs';
 import {presentationRoomMutationOptions} from './rooms/presentation-room-api.mjs';
 import {isRoomGameMaterialReason} from './rooms/room-game-config-api.mjs';
 import { STUDIO_ADMIN_ENDPOINTS, studioAdminEndpoint, isPresentationRoomReadQuery, isStandardAppearanceReadQuery } from './studio-admin-contract.mjs';
-import { normalizeStudioRole, studioRoleMeetsMinimum } from './studio-access-policy.mjs';
+import { normalizeStudioRole, studioRoleMeetsMinimum } from '../../../packages/studio-access/studio-access-policy.mjs';
 import { validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
 

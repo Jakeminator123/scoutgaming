@@ -8,8 +8,7 @@ import contract from '../../../../../packages/presentation/contracts/policies/st
 import schema from '../../../../../packages/presentation/contracts/schemas/video.schema.json' with { type: 'json' };
 import seed from '../../../../../packages/presentation/contracts/policies/project.seed.json' with { type: 'json' };
 import { validateVideoMetadata, videoFitsLine, videoFitsEvent } from '../../../../../packages/presentation/contracts/video-intake.mjs';
-import {readClassifications} from '../../../lib/video-local-readers.mjs';
-import { loadVideoRegistry } from '../../fixtures/local-video-registry.mjs';
+import { loadVideoRegistry, readClassifications } from '../../fixtures/local-video-registry.mjs';
 import {ROULETTE_MEDIA_EVENTS} from '../../../../../packages/presentation/contracts/roulette-media.mjs';
 import {blackjackMediaSlots,dealerMediaSlots,mediaClassification} from '../../../lib/dealers/dealer-media-library.mjs';
 import {validateProject} from '../../../../../packages/presentation/contracts/studio-model.mjs';

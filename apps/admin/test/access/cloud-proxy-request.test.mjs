@@ -38,7 +38,7 @@ test('Next internal route URL accepts only authenticated cloud proxy headers and
   ]) assert.throws(() => assertLocalRequest(nextRequest(undefined, patch)), error => error.statusCode === 403);
   assert.throws(() => assertLocalRequest(nextRequest('https://127.0.0.1:4189/admin-app/api/inputs/reference')),
     error => error.statusCode === 403);
-  const reference = createPartnerReference({ env: {}, token: () => undefined,
+  const reference = createPartnerReference({ env: {},
     fetchImpl: () => assert.fail('Configuration read must not contact a provider') });
   const response = await reference.endpoint(request());
   assert.equal(response.status, 200);

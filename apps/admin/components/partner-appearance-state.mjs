@@ -1,8 +1,7 @@
 export {isRoomMaterialChange} from '../../../packages/operators/contracts/branding.mjs';
+import {PARTNER_BRANDING_FIELDS as KEYS, PARTNER_ROOM_BRANDING_FIELDS as ROOM_KEYS} from '../../../packages/operators/contracts/branding.mjs';
 import {TABLE_LOOK_BRANDING_FIELDS} from '../../../packages/presentation/contracts/table-look.mjs';
 // Spelkonsolen (console, chips) is lane-independent: changing the company scene keeps it.
-const KEYS = ['lane', 'table', 'background', 'dealer', 'color', ...TABLE_LOOK_BRANDING_FIELDS];
-const ROOM_KEYS = KEYS.filter(key => key !== 'lane');
 const LANE_KEYS = ROOM_KEYS.filter(key => !TABLE_LOOK_BRANDING_FIELDS.includes(key));
 const object = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const positive = value => Number.isSafeInteger(value) && value > 0;

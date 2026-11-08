@@ -65,7 +65,7 @@ export function backendPlatformPath(value) {
     || path === '/api/studio-clip-fit'
     // Lobbymedia: Admin's request to derive a dealer's lobby still and loop from the base loop, same session.
     || path === '/api/studio-lobby-media'
-    || /^\/api\/v1\/(?:events|ping|launch|generations|assets|player|table|deposit|balance|currency|history|lobby|demo-credit)(?:\/|$)/.test(path)
+    || /^\/api\/v1\/(?:events|ping|launch|assets|player|table|deposit|balance|currency|history|lobby|demo-credit)(?:\/|$)/.test(path)
     || /^\/api\/operators\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\/rooms)?$/.test(path)
     || /^\/api\/operators\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*\/rooms\/[a-z][a-z0-9-]{0,63}\/preview(?:\/media\/[1-9][0-9]{0,15}\/[a-z][a-z0-9-]{0,39}\/(?:dealer|table|background)\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?$/.test(path)
     || /^\/api\/chat\/memory(?:\/|$)/.test(path)

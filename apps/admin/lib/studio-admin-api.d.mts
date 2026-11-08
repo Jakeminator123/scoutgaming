@@ -1,4 +1,4 @@
-import type { StudioRole, StudioAdminHandlerRequirement } from './studio-access-policy.mjs';
+import type { StudioRole, StudioAdminHandlerRequirement } from '../../../packages/studio-access/studio-access-policy.mjs';
 import type { StudioAdminEndpoint } from './studio-admin-contract.mjs';
 export interface StudioAdminScope { readonly environment: string; readonly workspaceId: string; }
 export interface StudioAdminSession { user: string; role: StudioRole; scope: StudioAdminScope; }
