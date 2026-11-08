@@ -540,10 +540,31 @@ test('chatten: ett 403 shared_room_chat_not_member blir ett kort meddelande i ch
   assert.equal(requests, 1); assert.equal(view.input.value, 'Vad har jag?', 'the written question is kept');
   assert.deepEqual(view.log.children.map(line => [line.className, line.textContent]), [['room-chat-line room-chat-system', seatless]]);
   assert.equal(view.status.textContent, '', 'not a silent or separate failure line');
+  // Review of #1225 (finding 5): the refused field waits until the next table render, so the same question is not
+  // sent again and again while the client still shows the seat.
+  assert.equal(waits(view), true, 'the refused field waits');
   await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 1, 'a refused question is not sent again');
   assert.equal(view.log.children.length, 1, 'the same sentence is not repeated line after line');
-  assert.equal(view.send.disabled, false, 'still seated on the client, so the player may try again');
+  view.panel.update();
+  assert.equal(view.send.disabled, false, 'the next table render, still seated on the client, lets the player try again');
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 2); assert.equal(view.log.children.length, 1, 'the same sentence is not repeated line after line');
   view.panel.close();
+});
+
+// Review of #1225 (finding 6): before the first table state the field waits, as for a viewer.
+test('chatten före första ögonblicksbilden: fältet väntar och skickar ingenting', async () => {
+  const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');
+  const document = fakeDocument();
+  const panel = createSharedRoomChatPanel({ document, roomId: 'room-a', state: () => ({ snapshot: null }), fetchImpl: async () => assert.fail('nothing is sent'), randomId: () => 'early' });
+  const body = document.body.children[0].children[1], form = body.children[2];
+  const view = { input: form.children[0], send: form.children[1], hint: body.children.find(node => node.className === 'room-chat-hint') };
+  assert.equal(waits(view), true);
+  view.input.value = 'Hej';
+  await form.listeners.submit({ preventDefault() {} });
+  assert.equal(view.input.value, 'Hej');
+  panel.close();
 });
 
 // PR 4: everyone at the table hears the answer, and listeners never take the global room lock.

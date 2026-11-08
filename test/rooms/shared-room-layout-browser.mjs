@@ -612,7 +612,7 @@ test('Chrome console over the scene: placement v2 and a low row at five window s
     ['avslutad', v => settled(own, v)]];
   const covering = list => list.filter(finding => / täcker /.test(finding));
   const findings = [], grown = {};
-  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 960 }, { width: 2602, height: 1734 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 960 }, { width: 2602, height: 1734 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) {
     const phone = viewport.width < 861;
     for (const plane of ['v2', 'low']) {
       const { page, context, show } = await fixture.open(viewport, { plane });
@@ -622,6 +622,9 @@ test('Chrome console over the scene: placement v2 and a low row at five window s
         for (let i = 0; i < 6; i++) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
         const where = `${viewport.width}x${viewport.height} ${plane} ${label}`;
         for (const finding of covering(await page.evaluate(measureLayout))) findings.push(`${where}: ${finding}`);
+        // Review of #1225 (finding 2): the settled scene stands still; it never creeps a few pixels per frame.
+        const heights = await page.evaluate(async () => { const out = []; for (let i = 0; i < 10; i++) { await new Promise(done => requestAnimationFrame(done)); out.push(document.getElementById('scene').getBoundingClientRect().height); } return out; });
+        if (new Set(heights).size > 1) findings.push(`${where}: scenen rör sig ${heights.join(',')}`);
         const m = await page.evaluate(() => {
           const visible = node => node && node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getBoundingClientRect().width > 0;
           const box = node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
@@ -650,5 +653,33 @@ test('Chrome console over the scene: placement v2 and a low row at five window s
   // Placement v2 gains where the height limits the picture (16:9 and 16:10) and changes nothing where the width does.
   assert.ok(grown['1920x1080'] > 120 && grown['1440x900'] > 60, `scenen växer: ${JSON.stringify(grown)}`);
   assert.ok(Math.abs(grown['1280x960']) < 1 && Math.abs(grown['2602x1734']) < 1, `scenen orörd: ${JSON.stringify(grown)}`);
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// Review of #1225 (findings 1 and 3): on a phone whose boxes reach into the sheet during a round, the deciding box's spot
+// rises above the sheet and stays visible; the other covered spots step aside, and the stake stays on screen (the
+// wallet, or the decision line when the sheet left its wallet row).
+test('Chrome phone sheet: the deciding box stays visible above the sheet when the boxes reach into it', { skip, timeout: 120000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const { page, context, show } = await fixture.open({ width: 390, height: 844 }, { plane: 'phonelow' });
+  const findings = [];
+  for (const active of [0, 1, 2]) {
+    const s = decision([1, 3, 5], 2 + active); s.round.active = active; await show(s);
+    for (let i = 0; i < 4; i++) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const m = await page.evaluate(() => {
+      const hud = document.getElementById('hud-bottom').getBoundingClientRect(), join = document.querySelector('#seats .seat.primary .seat-shared-join');
+      const r = join?.getBoundingClientRect(), others = [...document.querySelectorAll('#seats .seat:not(.primary) .seat-shared-join')].map(node => node.getBoundingClientRect());
+      const timer = document.getElementById('shared-room-timer'), after = getComputedStyle(timer, '::after').content;
+      return { shown: Boolean(join?.checkVisibility({ visibilityProperty: true })), bottom: r?.bottom, top: hud.top,
+        wallet: document.getElementById('wallet').checkVisibility() || (timer.checkVisibility() && after.includes('Insats') && Boolean(timer.dataset.stake)),
+        reached: others.some(o => o.bottom > hud.top) || r?.bottom > hud.top - 6.5 };
+    });
+    if (!m.shown || !(m.bottom <= m.top + .5)) findings.push(`ruta ${[1, 3, 5][active] + 1}: ${JSON.stringify(m)}`);
+    if (!m.wallet) findings.push(`ruta ${[1, 3, 5][active] + 1}: insatsen syns varken i saldoraden eller i beslutsraden`);
+    if (!m.reached) findings.push(`ruta ${[1, 3, 5][active] + 1}: raden når inte arket, provet prövar inget`);
+  }
+  await context.close();
+  assert.deepEqual(findings, []);
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });

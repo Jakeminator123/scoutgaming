@@ -1376,9 +1376,11 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
    so a low table can put a spot under the decision panel or the status line (shared-room-view.mjs fitScreen). A covered
    spot steps aside; the wallet keeps the stake and the timer names the box. */
 .seat-shared.seat-shared-covered .seat-shared-join { visibility: hidden; }
-/* The deciding box's own spot is never covered: a round's sheet leaves its wallet row first (shared-room-view.mjs). */
+/* The deciding box's own spot is never hidden: it rises above the sheet, which leaves its wallet row for the round when
+   nothing else makes room (shared-room-view.mjs fitScreen); the decision line names the box and its stake then. */
 @media (max-width: 860px) {
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom.shared-sheet-slim #wallet { display: none; }
+  html[data-shared-room="1"] #hud-bottom.shared-sheet-slim .shared-room-timer[data-stake]::after { content: ' · Insats ' attr(data-stake); }
 }
 
 .shared-room-timer { font: 700 13px 'Space Grotesk', sans-serif; color: #f2f1ed; font-variant-numeric: tabular-nums; }

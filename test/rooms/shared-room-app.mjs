@@ -507,14 +507,15 @@ for(const stage of ['binding','mount','confirmation'])test(`window rollover duri
   assert.ok(restores.at(-1).receivedAt>=receivedAt,'the binding forwards the WS receipt time');
 });
 
-// Mauds bord 03:14Z: the chat field follows the seat at once, so every table render tells the chat panel.
+// Mauds bord 03:14Z: the chat field follows the seat at once, so every table render tells the chat panel, through the
+// view's onRender (review of #1225, finding 10: no hand-made proxy that drops new view methods).
 test('every table render updates the chat panel, so taking and leaving a seat changes its field at once',async t=>{
   const {document}=documentFixture(),window=new EventTarget();window.location={origin:'https://game.invalid'};
   const sockets=[],seen=[];
   class Socket extends EventTarget{readyState=1;constructor(){super();sockets.push(this);}close(){this.readyState=3;}
     message(s){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'shared-room-state',roomId,snapshot:s,presentation:null})}));}}
   const app=await mountSharedRoomApp({document,window,createCommands:()=>({state:'idle',stop(){this.state='stopped';}}),
-    createView:()=>({bind(){},render(){},close(){}}),
+    createView:({onRender})=>({bind(){},render(value){onRender(value);},close(){}}),
     createChat:({state})=>({receive(){},update:()=>seen.push(state().snapshot?.me?.active??null),close(){}}),
     createSocket:options=>createSharedRoomClient({...options,WebSocket:Socket,reconnectDelayMs:1}),
     fetchImpl:async url=>bindingResponse(url),createPresentation:async()=>({restoreSnapshot(){},present(){},close(){}})});

@@ -238,10 +238,9 @@ export async function mountSharedRoomApp({document=globalThis.document,window=gl
         captionFailure=null;
         const caption=document.getElementById('caption');if(caption?.textContent===mediaWarning)caption.textContent='';
       }});
-    view=createView({document,onLayout:layout=>presentation.layout?.(layout),signInHref:signInPath(window.location)});
-    // Every table render also tells the chat, so taking or leaving a seat opens or closes its field at once.
-    const tableView=Object.freeze({bind:value=>view.bind(value),close:()=>view.close(),render:model=>{view.render(model);try{chat?.update?.();}catch{/* The chat never stops the table. */}}});
-    controller=createSharedRoomController({roomId,commands,view:tableView,presentation,reconnect:()=>socket?.reconnect?.()});
+    // Every table render also tells the chat (the view's onRender), so taking or leaving a seat opens or closes its field at once.
+    view=createView({document,onLayout:layout=>presentation.layout?.(layout),signInHref:signInPath(window.location),onRender:()=>chat?.update?.()});
+    controller=createSharedRoomController({roomId,commands,view,presentation,reconnect:()=>socket?.reconnect?.()});
     // K6: at a full table without a seat the viewer's wait is renewed after each restored snapshot (shared-room-waiting.mjs).
     seats=createSharedRoomWaiting({roomId,createCommands,state:()=>controller.state});
     const restoreSnapshot=async(raw,options)=>{await controller.restoreSnapshot(raw,options);seats.update();};

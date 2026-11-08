@@ -44,9 +44,10 @@ const v2Geometry = { tableId: tableGeometry.tableId,
     seats: v2Row([[.352581, .501815], [.401606, .539645], [.450632, .562343], [.5, .569909], [.549368, .562343], [.598394, .539645], [.647419, .501815]], .085959) },
   mobile: { ...tableGeometry.mobile, cardWidth: .021559, dealer: { x: .5, y: .299987 }, autoScale: { chips: true, landing: true, cardSize: true },
     seats: v2Row([[.460199, .499449], [.5, .505549], [.539801, .499449]], .071367) } };
-export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: tableGeometry, wide: placedRow(-.8, 1.8, .8, .03), spread: spreadGeometry, v2: v2Geometry };
+// ?plane=phonelow: placement v2 with the phone's dealer far down, so the boxes reach into the phone's bottom sheet.
+export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: tableGeometry, wide: placedRow(-.8, 1.8, .8, .03), spread: spreadGeometry, v2: v2Geometry, phonelow: v2Geometry };
 const dealerTransforms = { j3: { scale: 1.1, x: 0, y: .105256 }, spread: { scale: 1.1, x: 0, y: .105256 }, v2: { scale: 1.1, x: 0, y: .103381 } };
-const phoneTransforms = { v2: { scale: 1, x: 0, y: -.007194 } };
+const phoneTransforms = { v2: { scale: 1, x: 0, y: -.007194 }, phonelow: { scale: 1, x: 0, y: .3 } };
 
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
@@ -74,7 +75,7 @@ const pageScript = `
   let tableGeometry=geometries[mode]??geometries.table;const geometryListeners=new Set();
   let composition=plane?{referencePlane(){const scene=document.getElementById('scene').getBoundingClientRect(),scale=Math.min(scene.width/1080,scene.height/1920);
       return{x:(scene.width-1080*scale)/2,y:(scene.height-1920*scale)/2,scale,sourceAligned:true};},onGeometryChange:()=>()=>{},setBackground(){},setTable(){},close(){}}
-    :['table','low','j1h','j3','wide','spread','v2'].includes(mode)?{referencePlane(){const {layout,...dealerPlane}=stage();
+    :['table','low','j1h','j3','wide','spread','v2','phonelow'].includes(mode)?{referencePlane(){const {layout,...dealerPlane}=stage();
       return{tableGeometry,tableLayout:layout,tableId:tableGeometry.tableId,rect:{x:dealerPlane.x,y:dealerPlane.y,width:1080*dealerPlane.scale,height:1920*dealerPlane.scale},dealerPlane};},
       // A published placement can change under an open table (a table image or dealer plane that loads late): the
       // presentation then lays the seats out again without a new snapshot (window.fixture.placement).

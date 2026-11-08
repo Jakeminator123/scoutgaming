@@ -16,7 +16,8 @@ const notices = Object.freeze({
 const failure = 'Dealern kunde inte svara just nu. Spelet fortsätter.';
 // The server answers only seated players (shared_room_chat_not_member, me.active); without a seat the field waits.
 const seatless = 'Ta plats för att prata med dealern', asking = 'Fråga dealern…';
-const seated = snapshot => !snapshot || snapshot.me?.active === true;
+// No snapshot yet is no seat: a viewer's field never looks writable before the first table state.
+const seated = snapshot => snapshot?.me?.active === true;
 const maxLines = 30;
 const label = line => line.who === 'dealer' ? 'dealern' : line.who === 'you' ? 'du' : line.seat ? `plats ${line.seat}` : 'spelare';
 const round = snapshot => snapshot.roundId ?? 'window:' + snapshot.windowId;
@@ -56,11 +57,13 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
   const observer = header && typeof globalThis.ResizeObserver === 'function' ? new globalThis.ResizeObserver(place) : null;
   observer?.observe(header); place();
   const seen = new Set(), spoken = new Set();
-  let open = false, unread = 0, pending = null, closed = false, waiting = null;
+  // refused: the server said no seat (403 shared_room_chat_not_member) while the client still showed one; the field
+  // waits until the next table render instead of sending the same refused question again.
+  let open = false, unread = 0, pending = null, closed = false, waiting = null, refused = false;
   // Without a seat the field stays focusable but read-only and aria-disabled, and says why; Skicka and Enter do nothing.
   function update() {
     if (closed) return;
-    const wait = !seated(state()?.snapshot);
+    const wait = refused || !seated(state()?.snapshot);
     send.disabled = wait || Boolean(pending);
     if (wait === waiting) return;
     waiting = wait; input.readOnly = wait; input.placeholder = wait ? seatless : asking;
@@ -68,13 +71,17 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     else { input.removeAttribute('aria-disabled'); input.removeAttribute('aria-describedby'); }
     panel.classList.toggle('room-chat-waiting', wait);
   }
+  // One line into the log: the oldest leave past maxLines and the log shows the newest.
+  function appendLine(item) {
+    log.append(item);
+    while (log.children.length > maxLines) log.firstElementChild.remove();
+    log.scrollTop = log.scrollHeight;
+  }
   // A short line from the table itself, shown once in a row (a 403 after the seat was left, for example).
   function tableLine(text) {
     const last = log.lastElementChild;
     if (last?.className === 'room-chat-line room-chat-system' && last.textContent === text) return;
-    log.append(make('li', 'room-chat-line room-chat-system', text));
-    while (log.children.length > maxLines) log.firstElementChild.remove();
-    log.scrollTop = log.scrollHeight;
+    appendLine(make('li', 'room-chat-line room-chat-system', text));
   }
   // One playback per answer line: the asker's NDJSON result and this socket's frame carry the same lineId.
   function play(key, descriptor) {
@@ -96,9 +103,7 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     if (key) seen.add(key);
     const item = make('li', 'room-chat-line room-chat-' + line.who);
     item.append(make('span', 'room-chat-who', label(line)), make('span', 'room-chat-text', line.text));
-    log.append(item);
-    while (log.children.length > maxLines) log.firstElementChild.remove();
-    log.scrollTop = log.scrollHeight;
+    appendLine(item);
     if (!open && line.who !== 'you') { unread++; unreadBadge.textContent = String(unread); unreadBadge.hidden = false; }
   }
   function onToggle() {
@@ -131,7 +136,7 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
     } catch (error) {
       // The written question stays in the field; the seat rule is said in the chat, not as a silent failure.
       if (closed || controller.signal.aborted) return;
-      if (error?.message === 'shared_room_chat_not_member') { status.textContent = ''; tableLine(seatless); }
+      if (error?.message === 'shared_room_chat_not_member') { status.textContent = ''; tableLine(seatless); refused = true; }
       else status.textContent = notices[error?.message] ?? failure;
     } finally {
       if (pending === controller) { pending = null; update(); }
@@ -141,8 +146,9 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
   shut.addEventListener('click', onClose); body.addEventListener('keydown', onKey); update();
   return Object.freeze({
     receive,
-    // The app calls update after every table render, so taking or leaving a seat changes the field at once.
-    update,
+    // The app calls update after every table render, so taking or leaving a seat changes the field at once; a render
+    // also ends the wait after a refused question.
+    update() { refused = false; update(); },
     close() {
       if (closed) return;
       closed = true; pending?.abort(); pending = null; observer?.disconnect();
