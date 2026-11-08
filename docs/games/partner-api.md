@@ -2,7 +2,7 @@
 
 Server-owned AI-dealer blackjack. The game engine (shoe, rules, outcomes, payouts) runs on our server. The AI dealer only presents the game. Partners integrate through this API. The current runtime supports internal demo funds only; external wallets and real-money operation are not enabled.
 
-The engine implements this API in `services/game/storage/async-partner-api.mjs` (Render `croupier-v3`). The base URL is the engine's public origin, `https://www.scoutgaming.tech` in production (`PUBLIC_URL`, which the cloud requires equal to `CROUPIER_PUBLIC_ORIGIN`; there is no code default). All endpoints are `POST` with a JSON body unless stated otherwise.
+The engine implements this API in `services/game/storage/async-partner-api.mjs` (Render `croupier-v3`). The base URL is the engine's public origin, `https://www.scoutgaming.tech` in production: `PUBLIC_URL`, else `CROUPIER_PUBLIC_ORIGIN` (a blank value counts as unset). The cloud requires both to be the same HTTPS origin; a local QA start may use a loopback `http://127.0.0.1:<port>` origin. The engine refuses to start without a valid origin. All endpoints are `POST` with a JSON body unless stated otherwise.
 
 ## 1. Authentication (every request)
 

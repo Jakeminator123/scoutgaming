@@ -24,13 +24,15 @@ export function partnerEnvironment(env) {
 function approvedOrigin(value, cloudOrigin) {
   try {
     const url = new URL(value);
-    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') return null;
+    // Exactly an origin, with at most one trailing slash: no credentials, path, query or
+    // fragment, not even an empty `?` or `#` (which URL parsing would drop silently).
+    if (url.username || url.password || ![url.origin, `${url.origin}/`].includes(value)) return null;
     if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && ['http:', 'https:'].includes(url.protocol)) return url.origin;
     // A cloud game is an exact server-side allowlist entry, never a request
     // parameter. Reject IPs, local names and non-default ports as destinations.
     if (cloudOrigin && url.protocol === 'https:' && !url.port && !isIP(url.hostname)
       && url.hostname.includes('.') && !url.hostname.endsWith('.local')
-      && cloudOrigin === url.origin && cloudOrigin === value) return url.origin;
+      && cloudOrigin === url.origin) return url.origin;
   } catch { /* Never return an invalid URL: it may contain credentials. */ }
   return null;
 }

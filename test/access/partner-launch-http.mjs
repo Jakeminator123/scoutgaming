@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { ENGINE_QA_SKIP, createEngineDatabase, installStudioRuntime, startEngine } from '../fixtures/engine-qa.mjs';
+import { spawnSync } from 'node:child_process';
+import { ENGINE_DIRECTORY, ENGINE_QA_SKIP, ENGINE_SERVER, createEngineDatabase, installStudioRuntime, osEnvironment, startEngine } from '../fixtures/engine-qa.mjs';
 import { publishedChatStudio } from '../fixtures/published-chat-authority.mjs';
 import { createOperatorStore } from '../../packages/operators/server/operator-store.mjs';
 import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-accounts.mjs';
@@ -37,8 +38,10 @@ for (const bound of [false, true]) test(`engine launch route and shared-table pa
   }
   if (!bound) await assert.rejects(create({ name: 'pending', operatorId: company }), { code: 'partner_key_operator_schema_pending', statusCode: 503 });
 
+  // One run gives PUBLIC_URL, the other leaves it blank: a blank value counts as unset, so the
+  // launch link still carries the configured CROUPIER_PUBLIC_ORIGIN instead of failing or going relative.
   const env = { ...Object.fromEntries(PRIVATE_ENV.map(name => [name, ''])), ...studio.env, NODE_ENV: 'development',
-    PUBLIC_URL: studio.env.CROUPIER_PUBLIC_ORIGIN, CROUPIER_SHARED_TABLE_ENABLED: '1', CROUPIER_PLAYER_ACCOUNTS: '1',
+    PUBLIC_URL: bound ? studio.env.CROUPIER_PUBLIC_ORIGIN : ' ', CROUPIER_SHARED_TABLE_ENABLED: '1', CROUPIER_PLAYER_ACCOUNTS: '1',
     CROUPIER_STREAM_LANE: '', DEMO_GUEST_ACCESS: '' };
   const engine = await startEngine(t, { database, env, preload: studio.preload }), origin = engine.origin;
   async function mint(k, playerId) {
@@ -75,6 +78,7 @@ for (const bound of [false, true]) test(`engine launch route and shared-table pa
   const minted = await mint(north, 'external-north');
   assert.equal(minted.status, 200, JSON.stringify(minted.body));
   const url = new URL(minted.body.url);
+  assert.equal(url.origin, studio.env.CROUPIER_PUBLIC_ORIGIN, 'the launch link is absolute on the one public game origin');
   assert.deepEqual([...url.searchParams.keys()], bound ? ['operator', 'launch'] : ['launch']);
   if (bound) assert.equal(url.searchParams.get('operator'), company);
 
@@ -118,4 +122,29 @@ for (const bound of [false, true]) test(`engine launch route and shared-table pa
     assert.deepEqual(await mint(paused, 'external-paused'), { status: 403, body: { error: 'partner_key_operator_invalid' } });
     assert.equal((await database.query('SELECT count(*)::int AS n FROM croupier_game.partner_players'))[0].n, players);
   }
+});
+
+// No database: the public origin is checked among the first startup checks, before storage,
+// BO or identity are set up, so a missing or malformed origin is refused by name.
+test('engine startup refuses a missing, blank or non-origin public origin before touching storage', () => {
+  const boot = env => spawnSync(process.execPath, [ENGINE_SERVER], { cwd: ENGINE_DIRECTORY, encoding: 'utf8', timeout: 20000, windowsHide: true,
+    env: { ...osEnvironment(), HOST: '127.0.0.1', PORT: '4199', ...env } });
+  for (const env of [{}, { PUBLIC_URL: '', CROUPIER_PUBLIC_ORIGIN: '  ' }]) {
+    const result = boot(env);
+    assert.notEqual(result.status, 0); assert.match(result.stderr, /public_origin_required: set PUBLIC_URL or CROUPIER_PUBLIC_ORIGIN/);
+  }
+  for (const [env, name] of [[{ PUBLIC_URL: 'https://www.example.invalid/' }, 'PUBLIC_URL'],
+    [{ PUBLIC_URL: 'https://www.example.invalid?next=1' }, 'PUBLIC_URL'],
+    [{ PUBLIC_URL: 'https://fixture-user:fixture-pass@www.example.invalid' }, 'PUBLIC_URL'],
+    [{ PUBLIC_URL: ' ', CROUPIER_PUBLIC_ORIGIN: 'http://www.example.invalid' }, 'CROUPIER_PUBLIC_ORIGIN'],
+    [{ CROUPIER_PUBLIC_ORIGIN: 'https://www.example.invalid/game' }, 'CROUPIER_PUBLIC_ORIGIN']]) {
+    const result = boot(env);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp(`public_origin_invalid: ${name} must be an exact https origin`), JSON.stringify(env));
+    assert.doesNotMatch(result.stderr, /fixture-pass/, 'the refusal never echoes the configured value');
+  }
+  // Loopback http stays accepted for local QA and fixtures: startup passes the origin check and stops later, at storage.
+  const loopback = boot({ PUBLIC_URL: 'http://127.0.0.1:4199' });
+  assert.notEqual(loopback.status, 0); assert.doesNotMatch(loopback.stderr, /public_origin_/);
+  assert.match(loopback.stderr, /game PostgreSQL connection is required/);
 });

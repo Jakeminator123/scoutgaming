@@ -19,6 +19,13 @@ test('configured status never contains the configured credentials', () => {
   const text = JSON.stringify(createPartnerObserver({ env }).status());
   assert.equal(JSON.parse(text).configured, true);
   for (const value of [env.BETTALOTTO_PARTNER_KEY_ID, env.BETTALOTTO_PARTNER_SECRET, env.BETTALOTTO_PARTNER_PLAYER_ID]) assert.ok(!text.includes(value));
+  // The base address is echoed nowhere: an approved one only as the derived endpoint, an unknown one not at all.
+  const gameOrigin = 'https://astrid.example.com';
+  const { endpoint, ...rest } = createPartnerObserver({ env: { ...env, BETTALOTTO_PARTNER_BASE_URL: `${gameOrigin}/`, CROUPIER_GAME_ORIGIN: gameOrigin } }).status();
+  assert.equal(endpoint, `${gameOrigin}/api/v1/events`);
+  assert.ok(!JSON.stringify(rest).includes('astrid.example.com'));
+  const unknown = JSON.stringify(createPartnerObserver({ env: { ...env, BETTALOTTO_PARTNER_BASE_URL: 'https://unknown.example.com', CROUPIER_GAME_ORIGIN: gameOrigin } }).status());
+  assert.ok(!unknown.includes('unknown.example.com')); assert.ok(!unknown.includes('astrid.example.com'));
 });
 
 test('placeholder, wrong-service and malformed credentials cannot claim configuration', () => {
@@ -72,8 +79,15 @@ test('a cloud game origin must exactly match the operator configured HTTPS origi
   const status = createPartnerObserver({ env: cloudEnv }).status();
   assert.equal(status.configured, true);
   assert.equal(status.endpoint, `${gameOrigin}/api/v1/events`);
+  // The same origin written with its trailing slash is the same origin.
+  const slashed = createPartnerObserver({ env: { ...cloudEnv, BETTALOTTO_PARTNER_BASE_URL: `${gameOrigin}/` } }).status();
+  assert.equal(slashed.configured, true); assert.equal(slashed.endpoint, `${gameOrigin}/api/v1/events`);
+  assert.equal(createPartnerObserver({ env: { ...env, BETTALOTTO_PARTNER_BASE_URL: 'http://127.0.0.1:4199/' } }).status().endpoint, 'http://127.0.0.1:4199/api/v1/events');
 
   for (const [base, approved] of [
+    [`${gameOrigin}/?`, gameOrigin], [`${gameOrigin}/#`, gameOrigin], [`${gameOrigin}?token=hidden`, gameOrigin],
+    [`${gameOrigin}/path`, gameOrigin], [`${gameOrigin}//`, gameOrigin], ['https://name:secret@astrid.example.com/', gameOrigin],
+    ['http://127.0.0.1:4199/?', undefined], ['http://127.0.0.1:4199/#', undefined],
     [gameOrigin, undefined], [gameOrigin, 'https://other.example.com'],
     ['http://astrid.example.com', 'http://astrid.example.com'],
     ['https://astrid.example.com:444', 'https://astrid.example.com:444'],
