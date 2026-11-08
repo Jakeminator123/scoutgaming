@@ -196,6 +196,8 @@ const speechStartupStatus = {state:speechStartupDisabled ? 'unavailable' : proce
 let stillSpeechDisabled = STILL_IMAGE_SPEECH_PAUSED || speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
   && !stillSpeechProvidersPresent(process.env);
 let movingSpeechService = null;
+// Set by a ready moving-speech startup; run once the server listens (archive hashing stays out of the readiness window).
+let startMovingBankVerification = null;
 // Rörligt tal vid delat bord: ({presentationContext, operatorId}) -> one answer's room evidence reader, set with the moving runtime.
 let movingRoomEvidence = null;
 const probeStore = (await createPlayerProbeStore(db, playerChatMemory));
@@ -829,13 +831,16 @@ const server = createServer(async (req, res) => {
         };
         const speechTrace = randomBytes(8).toString('hex');
         const registeredSpeech = await dealerSpeechRuntime?.requested(dealerId);
+        // A moving dealer whose bank is verifying or rejected answers text-only; it never falls back to still-image speech.
+        const movingWithheld = movingSpeechService?.withholds(dealerId) === true;
         const selectedSpeechStream = movingSpeechService?.supports(dealerId)
-          ? movingSpeechService.forContext(chatAuthorization.presentationContext,incoming.presentationVersion,incoming.sessionRevision) : speechStreamService;
+          ? movingSpeechService.forContext(chatAuthorization.presentationContext,incoming.presentationVersion,incoming.sessionRevision)
+          : movingWithheld ? null : speechStreamService;
         if(incoming.presentationVersion!==undefined&&(!movingSpeechService?.supports(dealerId)
           ||!Number.isSafeInteger(incoming.presentationVersion)||String(incoming.presentationVersion)!==incoming.roundRevision))
           throw Object.assign(Error('invalid_moving_deal_context'),{statusCode:409});
         const speechRoute = selectChatSpeechStream({ registeredSpeech, selected: selectedSpeechStream,
-          acceptsSpeechStream: incoming.acceptsSpeechStream, stillSpeechDisabled });
+          acceptsSpeechStream: incoming.acceptsSpeechStream, stillSpeechDisabled: stillSpeechDisabled || movingWithheld });
         const decision = await completeChatWithSpeech({ request, status, owner, playerId: authenticated,
           onTiming: (stage, ms) => {
             if (speechStreamService && incoming.acceptsSpeechStream === true && Number.isSafeInteger(ms) && ms >= 0) {
@@ -1141,8 +1146,9 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       api:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2'});
     const startup=await startMovingSpeech({env:process.env,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
-      // A dealer's moving speech turns on only after its archive verified after readiness.
-      onBank:status=>console[status.state==='ready'?'info':'warn'](JSON.stringify({event:'moving_speech_bank',...status})),
+      // A dealer's moving speech turns on only after its archive verified once the server listens.
+      // bank_verification_error is an unexpected filesystem/programming error: all moving speech is off until restart.
+      onBank:status=>console[status.state==='ready'?'info':status.reason==='bank_verification_error'?'error':'warn'](JSON.stringify({event:'moving_speech_bank',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),
       verifyFile:(record,{signal})=>withVerifiedPrivateMediaFile(record,async()=>true,{...bankOptions,signal}),
       createLane:({dealerId,bank,profile,configuration})=>{
@@ -1180,6 +1186,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       Object.assign(speechStartupStatus,{state:'unavailable',reason:startup.reason});
     } else {
       speechStartupStatus.state='ready';
+      startMovingBankVerification=startup.startVerification;
       const existing=speechStreamService;
       // Existing login/logout/profile/room cancellation continues to reach both
       // paths; the still-image preparation and relay methods remain unchanged.
@@ -1220,5 +1227,9 @@ export const sharedRoomQaRuntime = sharedRoomQa ? Object.freeze({
   }),
   close: () => gameShutdown.stop(),
 }) : null;
-server.listen(port, host, () => console.log(`croupier demo on http://${host}:${port}`));
+server.listen(port, host, () => {
+  console.log(`croupier demo on http://${host}:${port}`);
+  // Each moving dealer stays text-only until its bank archive verified (speech-startup.mjs).
+  void startMovingBankVerification?.();
+});
 

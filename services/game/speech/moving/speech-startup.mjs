@@ -13,19 +13,23 @@ const realTimer = (callback, ms) => { const timer=setTimeout(callback,ms); timer
 class SpeechUnavailable extends Error {
   constructor(reason='configuration_or_bank_invalid') { super(reason); this.reason=reason; }
 }
-async function bankPreflight(work, timeoutMs, timer) {
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs<1 || timeoutMs>BANK_PREFLIGHT_MS) throw new RangeError('invalid_bank_preflight_budget');
-  const controller=new AbortController();
-  let stop;
-  const deadline=new Promise((_,reject)=>{
-    stop=timer(()=>{
-      const error=new SpeechUnavailable('bank_preflight_timeout');
-      controller.abort(error); reject(error);
-    },timeoutMs);
+// Settles with the work, or rejects with the signal's reason once it aborts. A
+// result that arrives after the abort is dropped (and its rejection handled).
+function untilAborted(promise, signal) {
+  return new Promise((resolve,reject)=>{
+    const onAbort=()=>reject(signal.reason);
+    if (signal.aborted) onAbort(); else signal.addEventListener('abort',onAbort,{once:true});
+    promise.then(resolve,reject).finally(()=>signal.removeEventListener('abort',onAbort));
   });
-  // Only bank validation runs in this race. Its late completion cannot create
-  // a lane, reconcile a job, or install a listener after the deadline wins.
-  try { return await Promise.race([Promise.resolve().then(()=>work(controller.signal)),deadline]); }
+}
+/** One deadline for work(signal): the timer aborts it with SpeechUnavailable(reason),
+ * an optional extra signal (shutdown) aborts it with its own reason. The first abort
+ * wins and is what the caller sees; work that ignores its signal cannot hold the caller. */
+async function withDeadline(work, ms, timer, extraSignal, reason) {
+  const controller=new AbortController();
+  const stop=timer(()=>controller.abort(new SpeechUnavailable(reason)),ms);
+  const signal=extraSignal ? AbortSignal.any([controller.signal,extraSignal]) : controller.signal;
+  try { return await untilAborted(Promise.resolve().then(()=>work(signal)),signal); }
   finally { stop(); }
 }
 const unavailable = () => { throw new SpeechUnavailable(); };
@@ -43,13 +47,14 @@ async function artifact(work) {
   }
 }
 
-// Every bank in parallel. The first failure aborts its siblings (a rejected
-// bank still disables all moving speech, as before); results keep record order.
-function preflightBanks({records, configuration, env, loadBank, verifyFile}, signal) {
-  const siblings=new AbortController(), shared=AbortSignal.any([signal,siblings.signal]);
-  return Promise.all(Object.entries(records).map(async ([dealerId,record])=>{
+// Every bank in parallel; results keep record order. An expected bank rejection
+// never aborts its siblings, so it cannot turn a sibling's fatal error into a
+// degrade. An unexpected (fatal) error aborts them, and after every bank settled
+// a fatal error wins over SpeechUnavailable, the first in record order.
+async function preflightBanks({records, configuration, env, loadBank, verifyFile}, signal) {
+  const fatal=new AbortController(), shared=AbortSignal.any([signal,fatal.signal]), fatalErrors=[];
+  const outcomes=await Promise.allSettled(Object.entries(records).map(([dealerId,record],index)=>untilAborted((async ()=>{
     try {
-      shared.throwIfAborted();
       const bank=await artifact(()=>loadBank(record,{signal:shared}));
       shared.throwIfAborted();
       const profile=movingDriftDealerProfile(configuration,dealerId);
@@ -58,50 +63,66 @@ function preflightBanks({records, configuration, env, loadBank, verifyFile}, sig
       await artifact(()=>verifyFile(bank.receipt,{signal:shared}));
       shared.throwIfAborted();
       return {dealerId,bank,profile};
-    } catch (error) { siblings.abort(error); throw error; }
-  }));
+    } catch (error) {
+      // Kept here: this bank's own race already rejects with the sibling abort below.
+      if (!(error instanceof SpeechUnavailable)) { fatalErrors[index]=error; fatal.abort(new SpeechUnavailable('bank_preflight_sibling_failed')); }
+      throw error;
+    }
+  })(),shared)));
+  const failure=fatalErrors.find(Boolean) ?? outcomes.find(outcome=>outcome.status==='rejected')?.reason;
+  if (failure) throw failure;
+  return outcomes.map(outcome=>outcome.value);
 }
 
-/** Background archive verification, one independent attempt per dealer. A
- * dealer is ready only after its archive hashed; a failure keeps only that
- * dealer off. The blob reader's disk cache (keyed by the archive pathname,
- * which names its sha256) lets a restart re-hash locally instead of
- * downloading. Never throws: the listener is already admitted, so unexpected
- * errors are reported and keep the dealer off instead of stopping the game. */
+/** Background archive verification, one independent attempt per dealer, started
+ * only by startVerification() once the game listens. A dealer is ready only
+ * after its archive hashed; an expected bank failure (SpeechUnavailable) keeps
+ * only that dealer off. The blob reader's disk cache (keyed by the archive
+ * pathname, which names its sha256) lets a restart re-hash locally instead of
+ * downloading. Never throws: the listener is already admitted, so an unexpected
+ * (filesystem or programming) error cannot stop startup any more; it is reported
+ * as bank_verification_error and turns moving speech off for EVERY dealer of
+ * this process until restart, instead of trusting the remaining verifications. */
 function verifyArchives({banks, verifyFile, timer, timeoutMs, onBank}) {
   const ready=new Set(), closing=new AbortController();
+  const report=(status,error)=>{ try { onBank(status,error); } catch { /* A log sink never changes speech state. */ } };
   const settled=Promise.all(banks.map(async ({dealerId,bank})=>{
-    const controller=new AbortController();
-    const stop=timer(()=>controller.abort(new SpeechUnavailable('bank_verification_timeout')),timeoutMs);
-    const abort=()=>controller.abort(closing.signal.reason);
-    closing.signal.addEventListener('abort',abort,{once:true});
-    // A read that ignores its signal cannot hold shutdown or mark the dealer late.
-    const aborted=new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(controller.signal.reason),{once:true}));
     let status;
     try {
-      await Promise.race([Promise.resolve().then(()=>artifact(()=>verifyFile(bank.archive,{signal:controller.signal}))),aborted]);
-      controller.signal.throwIfAborted();
+      await withDeadline(signal=>artifact(()=>verifyFile(bank.archive,{signal})),timeoutMs,timer,closing.signal,'bank_verification_timeout');
+      closing.signal.throwIfAborted();
       ready.add(dealerId); status={dealerId,state:'ready'};
     } catch (error) {
-      const cause=controller.signal.aborted ? controller.signal.reason : error;
-      status={dealerId,state:'unavailable',reason:closing.signal.aborted ? 'closed'
-        : cause instanceof SpeechUnavailable ? cause.reason : 'bank_verification_error'};
-    } finally { stop(); closing.signal.removeEventListener('abort',abort); }
-    if (status.reason!=='closed') try { onBank(status); } catch { /* A log sink never changes speech state. */ }
+      if (error instanceof SpeechUnavailable) status={dealerId,state:'unavailable',reason:error.reason};
+      else {
+        status={dealerId,state:'unavailable',reason:'bank_verification_error'};
+        if (!closing.signal.aborted) {
+          // Already-verified dealers go off too, and say so.
+          const verified=[...ready]; ready.clear();
+          closing.abort(new SpeechUnavailable('bank_verification_error'));
+          report(status,error);
+          for (const id of verified) report({dealerId:id,state:'unavailable',reason:'bank_verification_error'});
+          return status;
+        }
+      }
+    }
+    if (status.reason!=='closed') report(status);
     return status;
   }));
-  return {ready:dealerId=>ready.has(dealerId), settled, close:()=>{ closing.abort(); return settled; }};
+  return {ready:dealerId=>ready.has(dealerId), settled,
+    close:()=>{ closing.abort(new SpeechUnavailable('closed')); return settled; }};
 }
 
 /** Validate every bank manifest and receipt before creating any lane; each
- * archive is verified in the background and gates only its own dealer
- * (lane.ready). Lane factories may check SQL readiness: those errors must
+ * archive is verified in the background once the caller runs startVerification()
+ * after the game listens, and gates only its own dealer (lane.ready). Lane factories may check SQL readiness: those errors must
  * remain fatal. Acquired resources are registered before reconciliation, and
  * closed on every subsequent failure. */
 export async function startMovingSpeech({env, loadBank, verifyFile, createLane, createService, onRecovery = () => {},
   onBank = () => {}, bankTimeoutMs = BANK_PREFLIGHT_MS, archiveTimeoutMs = BANK_ARCHIVE_VERIFY_MS, timer = realTimer}) {
   // Public game identity is mandatory, not an optional speech failure.
   exactPlatformOrigin(env.PUBLIC_URL, 'PUBLIC_URL');
+  if (!Number.isSafeInteger(bankTimeoutMs) || bankTimeoutMs<1 || bankTimeoutMs>BANK_PREFLIGHT_MS) throw new RangeError('invalid_bank_preflight_budget');
   if (!Number.isSafeInteger(archiveTimeoutMs) || archiveTimeoutMs<1) throw new RangeError('invalid_bank_archive_budget');
   let configuration, records, workerOrigin;
   try {
@@ -114,13 +135,23 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
         || Object.keys(records).some(id=>!MOVING_DRIFT_DEALER_ID.test(id))) unavailable();
       if (configuration.profiles.length!==Object.keys(records).length) unavailable();
     } catch { unavailable(); }
-    const verified=await bankPreflight(signal=>preflightBanks({records,configuration,env,loadBank,verifyFile},signal),bankTimeoutMs,timer);
-    // Archive reads overlap journal readiness; close() stops them on every exit.
-    const archives=verifyArchives({banks:verified,verifyFile,timer,timeoutMs:archiveTimeoutMs,onBank});
+    // Only bank validation runs in this race. Its late completion cannot create
+    // a lane, reconcile a job, or install a listener after the deadline wins.
+    const verified=await withDeadline(signal=>preflightBanks({records,configuration,env,loadBank,verifyFile},signal),
+      bankTimeoutMs,timer,undefined,'bank_preflight_timeout');
     const lanes=[];
-    let service;
+    let service, archives=null, closed=false;
+    // No archive byte is read inside the readiness window: the server calls this
+    // once it listens. Only a started service can report a dealer 'ready'.
+    const startVerification=()=>{
+      archives??=closed ? {ready:()=>false,close:()=>archives.settled,
+        settled:Promise.resolve(verified.map(({dealerId})=>({dealerId,state:'unavailable',reason:'closed'})))}
+        : verifyArchives({banks:verified,verifyFile,timer,timeoutMs:archiveTimeoutMs,onBank});
+      return archives.settled;
+    };
     const close=async()=>{
-      const results=await Promise.allSettled([()=>archives.close(), ()=>service?.close(), ...lanes.map(lane=>()=>lane.driftRuntime.close())]
+      closed=true;
+      const results=await Promise.allSettled([()=>archives?.close(), ()=>service?.close(), ...lanes.map(lane=>()=>lane.driftRuntime.close())]
         .map(work=>Promise.resolve().then(work)));
       const failures=results.filter(result=>result.status==='rejected');
       if (failures.length) throw new AggregateError(failures.map(result=>result.reason), 'speech_startup_cleanup_failed');
@@ -128,7 +159,7 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
     try {
       for (const lane of verified) {
         const driftRuntime=await createLane({...lane,configuration,workerOrigin});
-        lanes.push({...lane,driftRuntime,ready:()=>archives.ready(lane.dealerId)});
+        lanes.push({...lane,driftRuntime,ready:()=>archives?.ready(lane.dealerId)===true});
       }
       // Readiness of all journals precedes recovery and executor/provider work.
       for (const {dealerId,driftRuntime} of lanes) {
@@ -137,7 +168,7 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
       }
       service=await createService(lanes);
       for (const {dealerId,driftRuntime} of lanes) driftRuntime.start(()=>service.cancelDealer(dealerId));
-      return {service,lanes,close,status:'ready',banks:archives.settled};
+      return {service,lanes,close,status:'ready',startVerification};
     } catch (error) {
       try { await close(); } catch (cleanup) { throw new AggregateError([error,cleanup], 'speech_startup_failed'); }
       throw error;

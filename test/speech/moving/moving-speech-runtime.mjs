@@ -1081,11 +1081,13 @@ test('a lane whose bank archive is not verified yet is unsupported and never rea
   const input = { owner: 'owner-one', playerId: 'player-one', requestId: 'request-dragan', dealerId: 'dragan', text: 'Hej.',
     context: { dealerId: 'dragan' }, beforeCostly: async () => {} };
   assert.equal(runtime.supports('dragan'), false);
+  // Verifying or rejected: the server answers text-only for this dealer, never with still-image speech.
+  assert.equal(runtime.withholds('dragan'), true); assert.equal(runtime.withholds('paow'), false);
   await assert.rejects(runtime.prepare(input), error => error.code === 'moving_speech_dealer_unavailable');
   assert.equal(await runtime.prewarm(input), false);
   assert.equal(admissions, 0);
   ready = true;
-  assert.equal(runtime.supports('dragan'), true);
+  assert.equal(runtime.supports('dragan'), true); assert.equal(runtime.withholds('dragan'), false);
 });
 
 test('a room answer reads only its own evidence reader from forContext, with the answer signal; a solo answer the generic one',async t=>{

@@ -532,6 +532,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context);
   const api = {
     supports: dealerId => typeof dealerId === 'string' && dealers.get(dealerId)?.ready() === true,
+    // A moving dealer whose bank is still verifying or was rejected: no speech at all (text only), never still-image speech.
+    withholds: dealerId => typeof dealerId === 'string' && dealers.has(dealerId) && dealers.get(dealerId).ready() !== true,
     observeCommitted(observation) {
       deals.committed(observation);
       // Invalidate active output even when the worker is stalled between chunks.

@@ -95,10 +95,10 @@ for (const fault of ['missing','hash']) test(`archive ${fault} keeps only that d
   const {input,cacheDir,bankStatus}=await fixture(t,{fault,dealers:['dragan','paow']});
   const result=await startMovingSpeech(input);
   assert.equal(result.status,'ready');
-  const statuses=await result.banks;
+  const statuses=await result.startVerification();
   assert.deepEqual(statuses,[{dealerId:'dragan',state:'unavailable',reason:'configuration_or_bank_invalid'},
     {dealerId:'paow',state:'unavailable',reason:'configuration_or_bank_invalid'}]);
-  assert.deepEqual(bankStatus,statuses);assert.ok(result.lanes.every(lane=>lane.ready()===false));
+  assert.deepEqual([...bankStatus].sort((a,b)=>a.dealerId.localeCompare(b.dealerId)),statuses);assert.ok(result.lanes.every(lane=>lane.ready()===false));
   assert.equal((await readdir(cacheDir)).some(name=>name.endsWith('.part')),false);
   assert.equal(JSON.stringify(statuses).includes('synthetic'),false);
   await result.close();
@@ -117,15 +117,22 @@ test('missing map, wrong dealer, bank/profile hash and invalid worker origin den
   }
 });
 
-test('manifests and receipts verify before journals; listener starts before archives; each dealer turns on after its archive',async t=>{
+test('manifests and receipts verify before journals; no archive byte is read before startVerification; each dealer turns on after its archive',async t=>{
   const f=await fixture(t,{dealers:['dragan','paow']}),held=f.holdArchives();
   const result=await startMovingSpeech(f.input);assert.equal(result.status,'ready');
   assert.deepEqual(f.events.slice(0,4).sort(),['read:manifest','read:manifest','read:receipt','read:receipt']);
   assert.deepEqual(f.events.slice(4),['create:dragan','create:paow','reconcile:dragan','reconcile:paow','service','start:dragan','start:paow']);
+  // Startup (the readiness window) is over: still no archive read, deadline or status.
+  await settle();
+  assert.equal(held.signals.length,0);assert.equal(f.events.includes('read:archive'),false);assert.equal(f.clock.timers.length,1);
   assert.deepEqual(result.lanes.map(lane=>lane.ready()),[false,false]);assert.deepEqual(f.bankStatus,[]);
-  assert.equal(held.signals.length,2);
+  const banks=result.startVerification();assert.equal(result.startVerification(),banks,'a second call starts nothing new');
+  await until(()=>held.signals.length===2);
+  assert.deepEqual(result.lanes.map(lane=>lane.ready()),[false,false]);assert.deepEqual(f.bankStatus,[]);
   held.release();
-  assert.deepEqual(await result.banks,[{dealerId:'dragan',state:'ready'},{dealerId:'paow',state:'ready'}]);
+  assert.deepEqual(await banks,[{dealerId:'dragan',state:'ready'},{dealerId:'paow',state:'ready'}]);
+  // Reported in completion order; one line per dealer.
+  assert.deepEqual([...f.bankStatus].sort((a,b)=>a.dealerId.localeCompare(b.dealerId)),await banks);
   assert.deepEqual(result.lanes.map(lane=>lane.ready()),[true,true]);
   assert.equal(f.events.filter(event=>event==='read:archive').length,2);
   // Background archive deadlines were armed and are released once verified.
@@ -147,7 +154,21 @@ test('parallel banks keep record order when a later bank finishes first',async t
   await result.close();
 });
 
-test('first rejected bank aborts its pending siblings at once: optional rejection degrades, programming error is fatal',async t=>{
+test('an expected bank rejection never aborts a sibling, so a later fatal error still wins',async t=>{
+  const f=await fixture(t,{dealers:['dragan','paow']}),gate=deferred(),failure=new TypeError('synthetic programming failure');let sibling;
+  f.input.loadBank=async(record,{signal})=>{
+    if(record.pathname===f.banks.dragan.pathname)throw new StudioError('synthetic missing bank',404);
+    sibling=signal;await gate.promise;throw failure;
+  };
+  const pending=startMovingSpeech(f.input);
+  await until(()=>sibling);await settle();await settle();
+  assert.equal(sibling.aborted,false,'the expected rejection settled first and did not abort paow');
+  gate.resolve();
+  await assert.rejects(pending,error=>error===failure);
+  assert.deepEqual(f.events,[]);assert.equal(f.clock.timers.length,1);assert.equal(f.clock.timers[0].cleared,true);
+});
+
+test('a fatal bank error aborts its pending siblings at once and is thrown; an expected one alone degrades',async t=>{
   for (const [failure,expect] of [[new StudioError('synthetic missing bank',404),'unavailable'],[new TypeError('synthetic programming failure'),'fatal']]) {
     const f=await fixture(t,{dealers:['dragan','paow']});let sibling;
     f.input.loadBank=async(record,{signal})=>{
@@ -156,8 +177,11 @@ test('first rejected bank aborts its pending siblings at once: optional rejectio
     };
     const pending=startMovingSpeech(f.input);
     if(expect==='unavailable') {
+      // The hung sibling keeps its read until the one shared deadline.
+      await until(()=>sibling);await settle();assert.equal(sibling.aborted,false);
+      f.clock.fire(f.clock.timers[0]);
       const result=await pending;
-      assert.equal(result.status,'unavailable');assert.equal(result.reason,'configuration_or_bank_invalid');
+      assert.equal(result.status,'unavailable');assert.equal(result.reason,'bank_preflight_timeout');
     } else await assert.rejects(pending,error=>error===failure);
     assert.equal(sibling.aborted,true);assert.deepEqual(f.events,[]);
     assert.equal(f.clock.timers.length,1);assert.equal(f.clock.timers[0].cleared,true);
@@ -170,12 +194,12 @@ test('second journal failure is fatal, closes prior lane and background verifica
   f.input.createLane=async lane=>{if(lane.dealerId==='paow')throw failure;return create(lane);};
   await assert.rejects(startMovingSpeech(f.input),error=>error===failure);
   assert.deepEqual(lifecycle(f.events),['create:dragan','close:dragan']);
-  assert.ok(held.signals.every(signal=>signal.aborted));assert.deepEqual(f.bankStatus,[]);
+  assert.equal(held.signals.length,0);assert.equal(f.events.includes('read:archive'),false);assert.deepEqual(f.bankStatus,[]);
 });
 
 test('recovery and late startup failures close every acquired lane and listener',async t=>{
   for(const stage of ['recovery','start']) {
-    const {input,events}=await fixture(t,{dealers:['dragan','paow']});
+    const {input,events,bankStatus}=await fixture(t,{dealers:['dragan','paow']});
     const create=input.createLane,failure=Error('synthetic '+stage);
     input.createLane=async lane=>{const runtime=await create(lane);if(lane.dealerId==='paow') {
       if(stage==='recovery')runtime.sessions.reconcile=async()=>{throw failure;};
@@ -184,6 +208,8 @@ test('recovery and late startup failures close every acquired lane and listener'
     await assert.rejects(startMovingSpeech(input),error=>error===failure);
     assert.ok(events.includes('close:dragan'));assert.ok(events.includes('close:paow'));
     assert.equal(events.includes('close:service'),stage==='start');
+    // A failed startup never verified an archive, so it can never have reported a dealer 'ready'.
+    await settle();assert.equal(events.includes('read:archive'),false);assert.deepEqual(bankStatus,[]);
   }
 });
 
@@ -229,7 +255,7 @@ test('one deadline is shared by every bank and stage, not restarted for every re
   assert.equal(f.events.includes('read:receipt'),false);
 });
 
-test('archive deadline, unexpected archive error and shutdown keep the dealer off without stopping the game',async t=>{
+test('archive deadline, unexpected archive error and shutdown keep dealers off without stopping the game',async t=>{
   // Deadline: only the hung dealer stays off; the other dealer turns on.
   {
     const f=await fixture(t,{dealers:['dragan','paow']}),verify=f.input.verifyFile;let hung;
@@ -238,31 +264,77 @@ test('archive deadline, unexpected archive error and shutdown keep the dealer of
       return verify(record,options);
     };
     const result=await startMovingSpeech(f.input);assert.equal(result.status,'ready');
+    const banks=result.startVerification();
     const draganTimer=f.clock.timers[1];assert.equal(draganTimer.ms,BANK_ARCHIVE_VERIFY_MS);
     await until(()=>result.lanes[1].ready());
     assert.equal(result.lanes[0].ready(),false);
     f.clock.fire(draganTimer);
-    assert.deepEqual(await result.banks,[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_timeout'},{dealerId:'paow',state:'ready'}]);
+    assert.deepEqual(await banks,[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_timeout'},{dealerId:'paow',state:'ready'}]);
     assert.equal(hung.aborted,true);assert.equal(result.lanes[0].ready(),false);
     await result.close();
   }
-  // Unexpected error after readiness is reported, not thrown; the reporter cannot break startup.
-  {
-    const f=await fixture(t);f.input.onBank=status=>{f.bankStatus.push(status);throw Error('synthetic sink failure');};
-    f.input.verifyFile=async record=>{if(record.contentType==='application/octet-stream')throw new TypeError('synthetic programming failure');return true;};
+  // Unexpected filesystem or programming error after readiness: reported (with the
+  // error) instead of thrown, and EVERY dealer of the process goes off, also one
+  // already verified. The reporter cannot break startup.
+  for (const failure of [new TypeError('synthetic programming failure'),Object.assign(Error('synthetic cache denied'),{code:'EACCES'})]) {
+    const f=await fixture(t,{dealers:['dragan','paow']}),gate=deferred(),verify=f.input.verifyFile,errors=[];
+    f.input.onBank=(status,error)=>{f.bankStatus.push(status);if(error)errors.push(error);throw Error('synthetic sink failure');};
+    f.input.verifyFile=async(record,options)=>{
+      if(record.pathname===f.archives.dragan.pathname){await gate.promise;throw failure;}
+      return verify(record,options);
+    };
     const result=await startMovingSpeech(f.input);assert.equal(result.status,'ready');
-    assert.deepEqual(await result.banks,[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_error'}]);
-    assert.deepEqual(f.bankStatus,[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_error'}]);
-    assert.equal(result.lanes[0].ready(),false);await result.close();
+    const banks=result.startVerification();
+    await until(()=>result.lanes[1].ready());
+    gate.resolve();
+    assert.deepEqual(await banks,[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_error'},{dealerId:'paow',state:'ready'}]);
+    assert.deepEqual(f.bankStatus,[{dealerId:'paow',state:'ready'},{dealerId:'dragan',state:'unavailable',reason:'bank_verification_error'},
+      {dealerId:'paow',state:'unavailable',reason:'bank_verification_error'}]);
+    assert.deepEqual(errors,[failure]);
+    assert.deepEqual(result.lanes.map(lane=>lane.ready()),[false,false]);await result.close();
+  }
+  // An unexpected error stops the dealers still verifying, with the same reason.
+  {
+    const f=await fixture(t,{dealers:['dragan','paow']}),verify=f.input.verifyFile;let pending;
+    f.input.verifyFile=(record,options)=>{
+      if(record.pathname===f.archives.paow.pathname){pending=options.signal;return new Promise(()=>{});}
+      if(record.pathname!==f.archives.dragan.pathname)return verify(record,options);
+      return verify(record,options).then(()=>{throw new TypeError('synthetic programming failure');});
+    };
+    const result=await startMovingSpeech(f.input);
+    assert.deepEqual(await result.startVerification(),[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_error'},
+      {dealerId:'paow',state:'unavailable',reason:'bank_verification_error'}]);
+    assert.equal(pending.aborted,true);assert.deepEqual(result.lanes.map(lane=>lane.ready()),[false,false]);
+    await result.close();
   }
   // Shutdown aborts a pending archive read; a late result cannot turn the dealer on.
   {
     const f=await fixture(t),held=f.holdArchives();
     const result=await startMovingSpeech(f.input);
+    const banks=result.startVerification();await until(()=>held.signals.length===1);
     await result.close();
     assert.equal(held.signals[0].aborted,true);
-    assert.deepEqual(await result.banks,[{dealerId:'dragan',state:'unavailable',reason:'closed'}]);
+    assert.deepEqual(await banks,[{dealerId:'dragan',state:'unavailable',reason:'closed'}]);
     held.release();await settle();
+    assert.equal(result.lanes[0].ready(),false);assert.deepEqual(f.bankStatus,[]);
+  }
+  // A real deadline that fires before a concurrent close is reported as a timeout, not hidden as 'closed'.
+  {
+    const f=await fixture(t),held=f.holdArchives();
+    const result=await startMovingSpeech(f.input);
+    const banks=result.startVerification();await until(()=>held.signals.length===1);
+    f.clock.fire(f.clock.timers[1]);const closing=result.close();
+    assert.deepEqual(await banks,[{dealerId:'dragan',state:'unavailable',reason:'bank_verification_timeout'}]);
+    assert.deepEqual(f.bankStatus,await banks);await closing;
+  }
+  // Closed before the server listened: no archive is read and nothing is reported.
+  {
+    const f=await fixture(t),held=f.holdArchives();
+    const result=await startMovingSpeech(f.input);
+    await result.close();
+    assert.deepEqual(await result.startVerification(),[{dealerId:'dragan',state:'unavailable',reason:'closed'}]);
+    await settle();
+    assert.equal(held.signals.length,0);assert.equal(f.clock.timers.length,1);
     assert.equal(result.lanes[0].ready(),false);assert.deepEqual(f.bankStatus,[]);
   }
 });
