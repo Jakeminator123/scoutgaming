@@ -12,7 +12,7 @@ import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentat
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
 import { DealerClipRule } from './dealer-clip-rule-card';
-import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
+import { FILMED_BANK_TEXT, busyHold, filmedBankSlot, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 
 const client = createStudioClient();
@@ -56,7 +56,9 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
   const take = takes.find(item => item.id === chosen) ?? takes.find(item => row.part === 'variant' && item.id === row.clip?.id) ?? takes.find(item => item.standard) ?? takes[0] ?? null;
   // Vilans beteendeklipp och extra grundloopar väljs inte här: Sätt som standard gäller facket och grundloopen.
   const standardAllowed = row.part !== 'variant';
-  const blocker = standardAllowed && take && !take.standard ? standardBlocker(inventory, dealerId, slot, take) : '';
+  const blocker = standardAllowed && take && !take.standard ? standardBlocker(inventory, dealerId, slot, take, project) : '';
+  // En filmad givbank (Maud, Vera …): spelet väljer tagning efter händernas läge; facket säger det i stället för en standard.
+  const bank = useMemo(() => filmedBankSlot(project, inventory, dealerId, slot), [project, inventory, dealerId, slot]);
   const review = reviewChoices(take);
   const { disabled, deleteDisabled, switchDisabled } = slotLocks({ locked, working, ruleSaving: ruleSaves > 0, deleting, pageBusy, slot });
   const empty = !takes.length;
@@ -115,14 +117,15 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
       </div> : null}
       {slot.eventId === 'idle.ready' && take ? <DealerClipRule key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} videoId={take.id} disabled={disabled} hold={holdRule} onProject={onProject} /> : null}
       <div className="actions clip-slot-actions">
-        {standardAllowed && take && !take.standard ? <Btn small tone="primary" disabled={disabled || Boolean(blocker)} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
+        {standardAllowed && take && !take.standard && blocker !== FILMED_BANK_TEXT ? <Btn small tone="primary" disabled={disabled || Boolean(blocker)} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
         <Btn small tone={empty ? 'primary' : 'default'} disabled={disabled} onClick={() => file.current?.click()}>Ladda upp klipp</Btn>
         <input ref={file} type="file" hidden accept=".mp4,.webm,video/mp4,video/webm" aria-label={`Ladda upp klipp till ${row.label}`}
           onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void upload(picked); }} />
         {take ? <ToolSurface><ClipDeleteAction key={take.id} inventory={inventory} catalog={catalog} dealerId={dealerId} videoId={take.id} disabled={deleteDisabled}
           onBusyChange={setDeleting} onDone={result => { if (result.kind === 'deleted') { setChosen(''); setNotice(result.notice); onReload(); } }} /></ToolSurface> : null}
       </div>
-      {blocker ? <p className="small muted">{blocker}</p> : null}
+      {bank ? <p className="small muted">{FILMED_BANK_TEXT}</p> : null}
+      {blocker && blocker !== FILMED_BANK_TEXT ? <p className="small muted">{blocker}</p> : null}
       {working ? <p className="small muted" role="status">{working}</p> : null}
       {notice ? <p className="small" role="status">{notice}</p> : null}
       {error ? <Note tone="danger" role="alert">{error} <Btn small tone="ghost" onClick={onReload}>Läs in igen</Btn></Note> : null}

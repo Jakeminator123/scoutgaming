@@ -12,7 +12,10 @@ export function slotLocks(input: { locked: boolean; working: string; ruleSaving:
 export function slotStandard(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot): string;
 export function slotTakes(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot | null): SlotTake[];
 export function takeName(take: Pick<SlotTake, 'take'> & { name?: string }): string;
-export function standardBlocker(inventory: VideoInventory, dealerId: string, slot: ClipSlot | null, take: SlotTake | null | undefined): string;
+export function standardBlocker(inventory: VideoInventory, dealerId: string, slot: ClipSlot | null, take: SlotTake | null | undefined, project?: StudioProject | null): string;
+export function filmedBankTake(project: StudioProject | null, inventory: VideoInventory, dealerId: string, video: { sha256?: string } | null | undefined): boolean;
+export const FILMED_BANK_TEXT: string;
+export function filmedBankSlot(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot | null): boolean;
 export function saveSlotStandard(input: { client: ReturnType<typeof createStudioClient>; project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot; videoId: string;
   signal?: AbortSignal; readDuration?: (src: string, options?: { signal?: AbortSignal }) => Promise<number> }): Promise<StudioProject>;
 export function saveErrorText(cause: unknown): string;

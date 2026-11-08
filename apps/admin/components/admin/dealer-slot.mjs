@@ -2,6 +2,7 @@ import { bindClip, clipSlots, clipsForSlot, currentClipId } from '../../client/a
 import { intakeRowIssue, planIntakeFiles } from '../../client/admin/lib/dealers/clip-intake.mjs';
 import { importClassification, importContentType, labUrl } from '../../client/admin/lib/dealers/dealer-import.mjs';
 import { dealerBase, fitMeasurable, measureClipFit } from '../../client/admin/lib/clip-fit.mjs';
+import { filmedBankState } from '../../../../packages/presentation/contracts/filmed-bank-bindings.mjs';
 import { speechSlotVideoFits } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { studioRecordedSpeech, studioRecordedSpeechReviewRequest, studioRecordedSpeechStatus } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
@@ -85,8 +86,26 @@ export function slotTakes(project, inventory, dealerId, slot) {
 /** Tagningens namn i listan (take-names.mjs), aldrig filens namn. */
 export const takeName = take => take.name || (take.take === null || take.take === undefined ? 'Tagning' : `Tagning ${take.take}`);
 
-/** Varför tagningen inte kan bli standard i facket, eller tom sträng. */
-export function standardBlocker(inventory, dealerId, slot, take) {
+/**
+ * True när klippet hör till dealerns filmade givbank (Standard 2, till exempel Maud): spelservern väljer själv bland
+ * fackets tagningar efter var dealerns händer är, så det finns ingen standard att byta. Sätt som standard kopplade förut om
+ * hela banken (bindClip → bindFilmedBank) och sa "Tagningen är standard i facket" fast standarden stod kvar (8 nov 2026).
+ */
+export function filmedBankTake(project, inventory, dealerId, video) {
+  if (!project || !video?.sha256) return false;
+  try { return Boolean(filmedBankState(inventory, dealerId, { project })?.entries.some(row => row.take.sha256 === video.sha256)); } catch { return false; }
+}
+/** True när facket (utom vilan) har tagningar ur dealerns filmade givbank: då står FILMED_BANK_TEXT i facket. */
+export function filmedBankSlot(project, inventory, dealerId, slot) {
+  if (!slot || slot.eventId === 'idle.ready') return false;
+  let clips = [];
+  try { clips = clipsForSlot(inventory, dealerId, slot); } catch { return false; }
+  return clips.some(video => filmedBankTake(project, inventory, dealerId, video));
+}
+export const FILMED_BANK_TEXT = 'Spelet väljer själv bland tagningarna i facket efter var dealerns händer är (dealerns filmbank). Här finns ingen standard att byta.';
+
+/** Varför tagningen inte kan bli standard i facket, eller tom sträng. `project` behövs för att känna igen en filmad givbank. */
+export function standardBlocker(inventory, dealerId, slot, take, project = null) {
   if (!slot || !take) return 'Välj en tagning.';
   if (take.standard) return '';
   if (!take.available) return 'Filen går inte att läsa.';
@@ -94,6 +113,7 @@ export function standardBlocker(inventory, dealerId, slot, take) {
   try { clips = clipsForSlot(inventory, dealerId, slot); } catch { clips = []; }
   const video = clips.find(row => row.id === take.id);
   if (!video) return slot.sourceType === 'speak' ? 'Tagningen passar inte det här facket.' : 'Klippet hör inte till facket.';
+  if (slot.eventId !== 'idle.ready' && filmedBankTake(project, inventory, dealerId, video)) return FILMED_BANK_TEXT;
   if (slot.sourceType === 'speak' && !speechSlotVideoFits(video, { dealerId, eventId: slot.eventId, situation: slot.situation, requireRecordedSpeech: slot.eventId === 'speak.other' })) {
     return slot.eventId === 'speak.other' && !video.classification?.recordedSpeech ? 'Tagningen saknar exakt text och kan inte bli standard här.' : 'Tagningen passar inte det här facket.';
   }

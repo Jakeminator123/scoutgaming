@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
-import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotTakes, standardBlocker, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
+import { FILMED_BANK_TEXT, busyHold, filmedBankSlot, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotTakes, standardBlocker, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
 import { saveVoice, voiceErrorText, voiceFormProblem, voiceFormStart, voiceFromForm } from '../../components/admin/dealer-voice.mjs';
 import { movedDealerPage } from '../../components/admin/old-links.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
@@ -291,4 +291,24 @@ test('the slot panel hands the rule card its hold and locks the take buttons whi
   assert.equal(held, 1, 'the rule save holds the page');
   release(); release();
   assert.equal(held, 0, 'and releases it once');
+});
+
+// En filmad givbank (Standard 2: Maud, Vera …): spelservern väljer tagning efter händernas läge. Sätt som standard kopplade
+// förut om hela banken och sa "Tagningen är standard i facket" fast standarden stod kvar (8 nov 2026); nu säger facket varför.
+test('a filmed deal bank has no standard to change: the slot says why and offers no Sätt som standard', async () => {
+  const { nativeRoomMaterialFixture } = await import('../../../../test/fixtures/native-room-game-material.mjs');
+  const { project: value, records } = nativeRoomMaterialFixture({ dealerId: 'dragan', capture: false });
+  const inventory = { videos: records.map(row => ({ ...row, dealer: 'dragan', available: true, integrity: 'verified', bytes: row.size, previewUrl: `/admin-app/api/videos/${row.id}` })), families: [] };
+  const slot = clipSlots(value, inventory, 'dragan', 'blackjack').find(row => row.eventId === 'deal.player.left' && row.situation === 'box0');
+  assert.ok(slot, 'the deal slot exists');
+  const takes = slotTakes(value, inventory, 'dragan', slot);
+  assert.ok(takes.length > 1, 'the bank has several takes for the seat');
+  const other = takes.find(row => !row.standard);
+  assert.equal(standardBlocker(inventory, 'dragan', slot, other, value), FILMED_BANK_TEXT);
+  assert.equal(filmedBankSlot(value, inventory, 'dragan', slot), true);
+  assert.equal(standardBlocker(inventory, 'dragan', slot, other), '', 'without the project the old answer stands (callers that cannot know)');
+  const idle = clipSlots(value, inventory, 'dragan', 'blackjack').find(row => row.eventId === 'idle.ready');
+  assert.equal(filmedBankSlot(value, inventory, 'dragan', idle), false, 'the idle slot keeps its own standard');
+  assert.equal(filmedBankSlot(project(), { videos: [dealTake('deal-a', 'nora_box1_1')] }, DEALER, slotOf(project(), { videos: [dealTake('deal-a', 'nora_box1_1')] }, 'deal.player.left', 'box0')), false,
+    'an uploaded deal clip without a bank keeps Sätt som standard');
 });

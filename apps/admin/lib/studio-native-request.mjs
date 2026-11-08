@@ -76,7 +76,7 @@ export function normalizeNativeStudioRequest(request, config) {
   // header. Only exact native endpoint namespaces are repaired; other routes keep
   // their path and remain subject to their own exact routing checks.
   if (config.apiBase === '/admin-app/api/admin' && config.authBase === '/admin-app/api/auth'
-    && (/^\/api\/(?:admin|auth|videos|dealers|layer-assets|replies|forge|jobs)(?:\/|$)/.test(url.pathname)
+    && (/^\/api\/(?:admin|auth|videos|dealers|layer-assets|replies|forge|jobs|scene-log)(?:\/|$)/.test(url.pathname)
       || /^\/api\/(?:project|social)$/.test(url.pathname))) {
     url.pathname = '/admin-app' + url.pathname;
   }
