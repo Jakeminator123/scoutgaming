@@ -9,7 +9,7 @@ import { MaterialRemove } from './material-tools';
 import { MaterialReplace } from './material-replace-tool';
 import { MaterialBulkRemove } from './material-bulk-remove';
 import { DealerMaterialRemove } from './dealer-material-remove';
-import { MaterialSceneUse } from './material-scene-use';
+import { MaterialSceneUse } from './material-scene-dialog';
 import type { SceneUseChoices } from './material-scene-use.mjs';
 import type { BulkEntry } from './material-bulk-removal.mjs';
 import type { GalleryGroup, GalleryItem, GallerySection } from './material-gallery.mjs';

@@ -1,6 +1,6 @@
 // Använd i scen på ett materialkort (Jakob 8 nov 2026): en bakgrund eller ett bord sätts i en vald scen på samma sätt som på
 // scenens sida (scene-edit.mjs withBackground och withTable) och sparas. Inget publiceras: spelborden får ändringen när bolaget
-// publicerar dem. Här finns valen och sparningen; dialogen är material-scene-use.tsx.
+// publicerar dem. Här finns valen och sparningen; dialogen är material-scene-dialog.tsx.
 import { displayName } from './admin-list-view.mjs';
 import { standardBackgrounds } from './dealer-table-flow.mjs';
 import { sceneChanged, sceneHref, sceneTables, sceneTablesInUse, withBackground, withScene, withTable } from './scene-edit.mjs';

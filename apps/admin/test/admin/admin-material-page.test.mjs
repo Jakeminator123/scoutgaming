@@ -23,7 +23,7 @@ async function materialPage(filter, data = {}) {
   const overrides = { 'next/navigation': { useRouter: () => ({ refresh() {} }), redirect: href => { throw Object.assign(Error('redirect'), { href }); } },
     '@/components/portal/ui': load('../../components/portal/ui.tsx'), './material-tools': tools, '@/components/admin/material-tools': tools,
     './material-replace-tool': replace, './material-bulk-remove': bulk,
-    './material-scene-use': { MaterialSceneUse: props => { seen.uses.push(props); return React.createElement('i', { 'data-use': props.id }); } },
+    './material-scene-dialog': { MaterialSceneUse: props => { seen.uses.push(props); return React.createElement('i', { 'data-use': props.id }); } },
     '@/components/admin/material-scene-use.mjs': await import('../../components/admin/material-scene-use.mjs'), '@/components/admin/scene-list.mjs': await import('../../components/admin/scene-list.mjs'),
     '@/components/admin/material-gallery.mjs': await import('../../components/admin/material-gallery.mjs'), '@/components/admin/old-links.mjs': await import('../../components/admin/old-links.mjs'),
     '@/lib/admin-pages': { readAdminSaved: async () => ({ project: data.project ?? project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: data.states ?? states, failed: data.failed ?? [] }),
