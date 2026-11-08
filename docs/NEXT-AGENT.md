@@ -183,6 +183,7 @@ Ledaren samlar underagenternas grenar i samlings-PR:er (Jakobs beslut 7 november
 ## Öppna PR:er
 
 Inga öppna PR:er 8 november 05:30Z. Läs färsk status före merge.
+
 ## Astrid (Jakobs beslut 2026-11-05)
 
 - Astrid är inte längre basdealer. Kamera, mikrofon och transkribering tas bort helt.
