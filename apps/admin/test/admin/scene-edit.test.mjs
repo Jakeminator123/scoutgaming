@@ -5,7 +5,9 @@ import { addDealer, createEmptyProject, validateProject } from '../../../../pack
 import { tablePlacementForTable, tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
 import { detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, sceneFor, sceneHref, sceneTables, sceneStandardQuery, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withScenesReset, withTable } from '../../components/admin/scene-edit.mjs';
-import { sceneRows, sceneStandard, standardBadge, standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { sceneRows, sceneStandard, standardBadge } from '../../components/admin/scene-list.mjs';
+/** Det som avviker standarden (sceneStandard), som märket säger det. */
+const standardGaps = (lane, project, manifests) => sceneStandard(lane, project, manifests).gaps;
 import { putMaterialInScene, sceneUseChoices, sceneUseTargets } from '../../components/admin/material-scene-use.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { J3_PLACEMENT, NORDIC_J3_MANIFEST, OLIVE_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -77,7 +79,7 @@ test('en annan bakgrund håller scenen fast och Standard 4, och rörelsen följe
   assert.deepEqual(next.layers.background, { enabled: true, mode: 'image', default: BAR, allowed: [BAR] });
   assert.equal(dropsMotion(moving, next), true);
   assert.equal(sceneChanged(moving, next), true);
-  assert.deepEqual(standardFourGaps(next, project, manifests), []);
+  assert.deepEqual(standardGaps(next, project, manifests), []);
   assert.doesNotThrow(() => validateProject(withScene(project, next)));
   const back = withBackground(moving, next, HALL);
   assert.deepEqual(Object.keys(back).at(-1), 'backgroundExperience', 'nycklarnas ordning skiljer, innehållet inte');
@@ -104,8 +106,8 @@ test('bakgrunden följer standarden med samma regel som materialet: en video i 1
   const video = { ...backdrop('99999999-9999-4999-8999-999999999999', 'Film'), contentType: 'video/mp4' };
   const start = { ...project, layerAssets: [...project.layerAssets, video] };
   const onVideo = structuredClone(lane); onVideo.layers.background = { enabled: true, mode: 'image', default: video.id, allowed: [video.id] };
-  assert.deepEqual(standardFourGaps(lane, start, manifests), []);
-  assert.deepEqual(standardFourGaps(onVideo, start, manifests), ['bakgrund']);
+  assert.deepEqual(standardGaps(lane, start, manifests), []);
+  assert.deepEqual(standardGaps(onVideo, start, manifests), ['bakgrund']);
 });
 
 test('ett standardbord får sin uppmätta placering, också från ett eget bord', () => {
@@ -113,11 +115,11 @@ test('ett standardbord får sin uppmätta placering, också från ett eget bord'
   const custom = structuredClone(lane); custom.layers.table = { enabled: true, default: OWN, allowed: [OWN] }; custom.composition.desktop.table.y += .05;
   custom.composition.blackjackTables = custom.composition.blackjackTables.map(row => ({ ...row, tableId: OWN }));
   const start = withScene(project, custom);
-  assert.deepEqual(standardFourGaps(custom, start, manifests), ['bord', 'bordets plats']);
+  assert.deepEqual(standardGaps(custom, start, manifests), ['bord', 'bordets plats']);
   const standard = tableStandardFor({ dealerId: 'clown', project: start, manifests, tableId: OLIVE });
   const next = withTable(start, custom, OLIVE, standard);
   assert.equal(next.layers.table.default, OLIVE);
-  assert.deepEqual(standardFourGaps(next, withScene(start, next), manifests), []);
+  assert.deepEqual(standardGaps(next, withScene(start, next), manifests), []);
   assert.doesNotThrow(() => validateProject(withScene(start, next)));
   assert.equal(withTable(start, custom, NORDIC, standard), null, 'ett bord utanför standarden har ingen standard att få');
   assert.equal(withTable(start, custom, OLIVE, { ...standard, status: 'placement-missing' }), null, 'utan uppmätt placering byts inget');
@@ -214,9 +216,9 @@ test('Återställ alla scener till standarden: standardbordet på sin plats, ett
     { [lane.id]: standard, egen: tableStandardFor({ dealerId: 'clown', project: value, manifests, tableId: OWN }), borta: standard });
   assert.deepEqual([done, failed], [['Hall', 'Egen'], ['Borta']]);
   const read = id => next.lanes.find(row => row.id === id);
-  assert.deepEqual(standardFourGaps(read(lane.id), next, manifests), [], 'platsen är standardens igen');
+  assert.deepEqual(standardGaps(read(lane.id), next, manifests), [], 'platsen är standardens igen');
   assert.equal(read('egen').layers.table.default, OLIVE, 'ett bord utanför standarden byts mot standardbordet');
-  assert.deepEqual(standardFourGaps(read('egen'), next, manifests), []);
+  assert.deepEqual(standardGaps(read('egen'), next, manifests), []);
   assert.doesNotThrow(() => validateProject(next));
   assert.deepEqual(withScenesReset(value, [{ id: lane.id, name: 'Hall' }], { [lane.id]: null }).failed, ['Hall'], 'utan läst standard ändras inget');
 });
@@ -256,14 +258,26 @@ test('Återställ alla scener: ett bord med standardens mått behåller sitt uts
   const table = tablePlacementForTable({ filmBank: 'kevin-paow-c7138759', project, manifests, tableId: NORDIC });
   const nordic = withTable(project, lane, NORDIC, table), moved = structuredClone(nordic); moved.composition.desktop.table.y += .02;
   const value = withScene(project, moved);
-  assert.deepEqual(standardFourGaps(moved, value, manifests), ['bordets plats']);
+  assert.deepEqual(standardGaps(moved, value, manifests), ['bordets plats']);
   const standard = tableStandardFor({ dealerId: 'clown', project: value, manifests });
   const { project: next, done } = withScenesReset(value, [{ id: lane.id, name: 'Natt' }], { [lane.id]: standard }, { [lane.id]: table });
   const reset = next.lanes.find(row => row.id === lane.id);
   assert.deepEqual(done, ['Natt']);
   assert.equal(reset.layers.table.default, NORDIC, 'bordet byts inte');
   assert.deepEqual(reset.composition.desktop.table, nordic.composition.desktop.table);
-  assert.deepEqual(standardFourGaps(reset, next, manifests), []);
+  assert.deepEqual(standardGaps(reset, next, manifests), []);
   const swapped = withScenesReset(value, [{ id: lane.id, name: 'Natt' }], { [lane.id]: standard }).project.lanes.find(row => row.id === lane.id);
   assert.equal(swapped.layers.table.default, OLIVE, 'utan bordets egen plats byts bordet mot standardbordet, som förut');
+});
+
+test('bordsväljaren: bara standardens eget bord är standardbordet; en kopia med samma bytes är ett vanligt uppmätt bord', () => {
+  const { project, lane } = seed();
+  const COPY = '99999999-9999-4999-8999-999999999999';
+  const copy = { ...project.layerAssets.find(row => row.id === OLIVE), id: COPY, label: 'Bord A kopia', pathname: `croupier/media/tables/${COPY}/x.png` };
+  const value = { ...project, layerAssets: [...project.layerAssets, copy] };
+  const rows = sceneTables(value, lane, manifests);
+  assert.deepEqual(rows.filter(row => row.standard).map(row => row.id), [OLIVE], 'en enda standard');
+  assert.deepEqual(rows.find(row => row.id === COPY), { id: COPY, name: 'Bord A kopia', own: false, standard: false, sameMeasures: true });
+  const onCopy = withTable(value, lane, COPY, tablePlacementForTable({ filmBank: 'kevin-paow-c7138759', project: value, manifests, tableId: COPY }));
+  assert.deepEqual(sceneStandard(onCopy, withScene(value, onCopy), manifests), { gaps: [], sameMeasures: true }, 'märket och väljaren säger samma sak');
 });

@@ -1,8 +1,7 @@
 // Scenens sida i Admin: vad som går att välja och hur ett val ändrar scenen. Inga anrop här.
-import { registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { DETAIL_KINDS, detailsInDrawOrder } from '../../../../packages/presentation/contracts/scene-details.mjs';
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import { laneWithTableStandard, standardDetails, tablePlacementForTable } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { followsStandardMeasures, laneWithTableStandard, standardDetails, tablePlacementForTable, tableStandardForBank } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
 import { backgroundSizeGap, layerAssetImage } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
@@ -58,12 +57,15 @@ export function sceneBackgroundOptions(rows, saved, draft) {
  * `sameMeasures`: bordet har bord A:s ram, kontur och plats; bara utseendet skiljer.
  */
 export function sceneTables(project, lane, manifests = []) {
-  const assets = project.layerAssets ?? [], bank = filmBankFor(chosen(lane.layers.dealer), { project }), standard = bank ? registeredTableStandard(bank) : null;
-  const isStandard = row => Boolean(standard) && row.sha256 === standard.tableSha256 && row.width === 2048 && row.height === 928;
+  const assets = project.layerAssets ?? [], bank = filmBankFor(chosen(lane.layers.dealer), { project });
+  // Bankens standard läses en gång. Bara dess tableId är standardbordet; en kopia med samma bytes är ett vanligt uppmätt bord,
+  // som märket och scenkontrollen räknar det (scene-list.mjs sceneStandard).
+  const bankStandard = bank ? tableStandardForBank({ filmBank: bank, project, manifests }) : null, standardId = bankStandard?.tableId ?? null;
+  const isStandard = row => row.id === standardId && row.width === 2048 && row.height === 928;
   const tables = assets.filter(row => row.role === 'table');
   const standards = tables.filter(isStandard).map(row => ({ id: row.id, name: tableName(row.label), own: false, standard: true, sameMeasures: true }));
-  const placed = bank ? tables.filter(row => !isStandard(row)).map(row => [row, tablePlacementForTable({ filmBank: bank, project, manifests, tableId: row.id })])
-    .filter(([, found]) => found?.status === 'ready').map(([row, found]) => ({ id: row.id, name: tableName(row.label), own: false, standard: false, sameMeasures: found.sameMeasures }))
+  const placed = bankStandard ? tables.filter(row => !isStandard(row)).map(row => [row, tablePlacementForTable({ filmBank: bank, project, manifests, tableId: row.id, bankStandard })])
+    .filter(([, found]) => found?.status === 'ready').map(([row, found]) => ({ id: row.id, name: tableName(row.label), own: false, standard: false, sameMeasures: followsStandardMeasures(found, row.id, assets) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'sv')) : [];
   const rows = [...standards, ...placed], current = chosen(lane.layers.table);
   const mine = current && !rows.some(row => row.id === current) ? assets.find(row => row.id === current) : null;
@@ -160,7 +162,7 @@ export function withScenesReset(project, scenes, standards, tables = {}) {
   const done = [], failed = [];
   for (const { id, name } of scenes) {
     const lane = (next.lanes ?? []).find(row => row.id === id), own = tables[id];
-    const keep = lane && own?.status === 'ready' && own.sameMeasures === true && own.tableId === chosen(lane.layers.table) ? own : null;
+    const keep = lane && followsStandardMeasures(own, chosen(lane.layers.table), next.layerAssets) ? own : null;
     const standard = keep ?? standards[id];
     const reset = lane && standard?.status === 'ready' ? withTable(next, lane, standard.tableId, standard) : null;
     if (reset) { next = withScene(next, reset); done.push(name); } else failed.push(name);

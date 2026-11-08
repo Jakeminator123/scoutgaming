@@ -28,10 +28,6 @@ async function readStandardBody(dealerId: string, laneId: string, tableId: strin
   if (!response.ok) throw Error('Bordets plats kunde inte läsas.');
   return await response.json();
 }
-/** Bordsstandarden för dealern, scenen och bordet (utan bord: bankens eget standardbord). Läses bara; inget skrivs. */
-export async function readStandard(dealerId: string, laneId: string, tableId: string) {
-  return (await readStandardBody(dealerId, laneId, tableId)).standard ?? null;
-}
 /** Det scenkontrollen läser: bordsstandarden och det valda bordets egen plats (null utan bord). */
 export async function readSceneStandards(dealerId: string, laneId: string, tableId: string) {
   const body = await readStandardBody(dealerId, laneId, tableId);
@@ -59,7 +55,8 @@ export function SceneEditor({ sceneId, name, badge, gaps, sameMeasures = false, 
   useEffect(() => { void load(); }, [load]);
   const project: StudioProject | null = workspace?.project ?? null, saved = project?.lanes?.find(lane => lane.id === sceneId) ?? null;
   const backgrounds = useMemo(() => project && saved ? sceneBackgrounds(project, saved) : [], [project, saved]);
-  const rest = useMemo(() => project && draft ? dealerRest(project, workspace?.inventory ?? null, chosen(draft.layers.dealer)) : null, [project, workspace, draft]);
+  const dealerId = draft ? chosen(draft.layers.dealer) : '', inventory = workspace?.inventory ?? null;
+  const rest = useMemo(() => project && dealerId ? dealerRest(project, inventory, dealerId) : null, [project, inventory, dealerId]);
   const inUse = useMemo(() => sceneTablesInUse(workspace?.catalog, sceneId), [workspace, sceneId]);
   const changed = Boolean(saved && draft && sceneChanged(saved, draft)), locked = busy || !draft;
 

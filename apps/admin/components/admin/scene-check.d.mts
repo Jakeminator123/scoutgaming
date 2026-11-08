@@ -18,6 +18,6 @@ export function checkScene(input: { project: StudioProject; lane: StudioLane; st
 export function sceneFixes(result: SceneCheck): SceneFix[];
 export function changedSceneFields(before: object, after: object): string[];
 export function applySceneFixes(project: StudioProject, lane: StudioLane, fixes: readonly SceneFix[], options?: { standard?: unknown; table?: unknown }): { lane: StudioLane; applied: SceneFix[]; skipped: string[] };
-export function measuredLook(lane: StudioLane, table: unknown): unknown;
+export function measuredLook(project: StudioProject, lane: StudioLane, table: unknown): unknown;
 export function sceneLogEntry(result: SceneCheck, options: { trigger: SceneLogTrigger; action?: SceneLogAction }): SceneLogEntry;
 export function draftPrompt(result: SceneCheck): string;

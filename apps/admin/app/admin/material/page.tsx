@@ -20,9 +20,9 @@ export default async function AdminMaterialPage({ searchParams }: { searchParams
   const [{ project, projectRevision }, { states, failed }, { administration }] = await Promise.all([readAdminSaved(), readAdminDealerStudios(), readAdminCatalog()]);
   const model = galleryModel({ project, states, rooms: administration.rooms, operators: administration.operators, administration });
   const sections = galleryView(model, filter), counts = filterCounts(model);
-  // Använd i scen: scenerna och borden som är uppmätta för deras dealers, ur alla dealers bordsmanifest.
-  const scenes = sceneUseChoices({ project, manifests: tableManifests(states), administration });
   const empty = sections.every(section => !section.groups.length && !section.singles.length);
+  // Använd i scen: scenerna och borden som är uppmätta för deras dealers, ur alla dealers bordsmanifest. Bara när galleriet visas.
+  const scenes = filter.id === 'standarder' || empty ? null : sceneUseChoices({ project, manifests: tableManifests(states), administration });
   return <Page title="Material" intro="Allt en scen byggs av: bakgrunder, bord, detaljer och dealernas lobbymedia. Varje kort säger vad filen är och var den används. Samma sak i flera versioner står samlad. Används inte samlar det som kan tas bort: lösa rörelseklipp, lobbymedia utan dealer, arkiverat och det som bara sparade scener i Arkivet pekar på.">
     <StandardBox standard={model.standard} deviations={model.deviations} />
     <nav className="actions admin-filters" aria-label="Filtrera material">{GALLERY_FILTERS.map(row => <Btn key={row.id} href={galleryFilterHref(row)} small

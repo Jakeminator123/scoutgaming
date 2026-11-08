@@ -8,7 +8,7 @@
 import { sceneForComposition } from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import { framedBackground, railAt, railLine, sceneHeadroom, stageGeometry, tableRect } from '../../../../packages/presentation/compositor/geometry.js';
 import { backgroundFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
-import { TABLE_STANDARD, standardDetails, tableContourFor, usesTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { TABLE_STANDARD, followsStandardMeasures, standardDetails, tableContourFor, usesTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import { studioRecordedSpeech } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { dealerClipFlow } from './dealer-clips.mjs';
@@ -79,8 +79,9 @@ export const notDealer = (r, g, b) => Math.max(r, g, b) < .06 || (g - Math.max(r
 const item = (id, label, state, text, fix = null) => ({ id, label, state, text, ...(fix ? { fix } : {}) });
 const unknown = (id, label, text) => item(id, label, 'okänt', text);
 
-/** Bordets egen plats när bordet i scenen har standardens mått (tablePlacementForTable sameMeasures: Natt, Bläck), annars null. */
-export const measuredLook = (lane, table) => table?.status === 'ready' && table.sameMeasures === true && table.tableId === chosen(lane.layers.table) ? table : null;
+/** Bordets egen plats när bordet i scenen har standardens mått (followsStandardMeasures, samma regel som märket: Natt, Bläck),
+ * annars null. Måtten på den uppladdade bilden avgör; serverns svar räcker inte ensamt. */
+export const measuredLook = (project, lane, table) => followsStandardMeasures(table, chosen(lane.layers.table), project.layerAssets) ? table : null;
 
 /** Bordet: bord A, eller ett bord med standardens mått (samma som märket Följer standardens mått), godtas. Ett sådant bord
  * rättas bara på sin plats ur sitt eget manifest (fix 'plats'); bordet byts aldrig. */
@@ -91,7 +92,7 @@ function tableItems(project, lane, standard, tableLook) {
   }
   const tableId = chosen(lane.layers.table), table = assetOf(project, tableId, 'table');
   const isA = tableId === standard.tableId && table?.width === TABLE_STANDARD.table.width && table?.height === TABLE_STANDARD.table.height;
-  const own = isA ? null : measuredLook(lane, tableLook);
+  const own = isA ? null : measuredLook(project, lane, tableLook);
   return [
     isA ? item('bord', 'Standardbordet', 'ok', 'Bord A.') : own ? item('bord', 'Standardbordet', 'ok', 'Följer standardens mått: bord A:s mått och plats, ett annat utseende.')
       : item('bord', 'Standardbordet', 'fynd', tableId ? 'Scenen har ett annat bord än bord A.' : 'Scenen har inget bord.', 'standard'),
@@ -167,7 +168,7 @@ function toneItem(tone) {
 }
 
 /**
- * Kontrollerar scenen (lane) i projektet. standard: bordsstandarden som scenens sida läser (readStandard), eller null.
+ * Kontrollerar scenen (lane) i projektet. standard: bordsstandarden som scenens sida läser (readSceneStandards), eller null.
  * table: det valda bordets egen plats för filmbanken (serverns `table`, tablePlacementForTable), eller null.
  * inventory: videoregistret (dealerns klipp och tal). tone: {scene:{light}, dealer:{light}} eller null.
  * imageAnswers: kroken för bildfrågor, punkter i samma form ({id, label, state, text}); tom i dag.
@@ -177,7 +178,7 @@ function toneItem(tone) {
  */
 export function checkScene({ project, lane, standard = null, table = null, inventory = null, tone = null, imageAnswers = [], rect = tableRect, clipFlow = dealerClipFlow }) {
   // Ett bord med standardens mått rättas på sin egen plats; relingen följer med bordet och byter det aldrig.
-  const placeFix = measuredLook(lane, table) && chosen(lane.layers.table) !== standard?.tableId ? 'plats' : 'standard';
+  const placeFix = measuredLook(project, lane, table) && chosen(lane.layers.table) !== standard?.tableId ? 'plats' : 'standard';
   const rails = railItems(project, lane, rect, placeFix);
   const items = [...tableItems(project, lane, standard, table), ...backgroundItems(project, lane), ...rails.items, ...detailItems(project, lane),
     ...clipItems(project, lane, inventory, clipFlow), toneItem(tone), ...(Array.isArray(imageAnswers) ? imageAnswers : [])].slice(0, SCENE_CHECK_LIMIT);
@@ -215,7 +216,7 @@ export function applySceneFixes(project, lane, fixes, { standard = null, table =
   for (const fix of fixes) {
     let result = null;
     if (fix === 'standard' && standard?.status === 'ready') result = withTable(project, next, standard.tableId, standard);
-    if (fix === 'plats' && measuredLook(next, table)) result = withTable(project, next, table.tableId, table);
+    if (fix === 'plats' && measuredLook(project, next, table)) result = withTable(project, next, table.tableId, table);
     if (fix === 'sko') {
       const place = standardDetails(filmBankFor(chosen(next.layers.dealer), { project })).sko, row = next.composition?.details?.find(item => item.kind === 'sko');
       result = place && row ? withDetail(next, { kind: 'sko', place: { ...place } }, row.assetId) : null;

@@ -5,10 +5,13 @@ import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerLandingsNote, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { studioCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
 import { archiveClearView, checkArchiveClear, checkSceneRemoval, clearArchive, dealerMaterialConsequences, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
-import { dealerRest, laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { dealerRest, laneCover, resettableScenes, sceneDealers, sceneRows, sceneStandard } from '../../components/admin/scene-list.mjs';
+/** Det som avviker standarden (sceneStandard), som märket säger det. */
+const standardGaps = (lane, project, manifests) => sceneStandard(lane, project, manifests).gaps;
 import { addDealer, createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { desktopSceneStill, stillRectPercent } from '../../../../packages/presentation/runtime/scene-still.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
+import { jsxRequire } from '../fixtures/jsx-require.mjs';
 import { applyTableStandard, tableContourFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { J3_PLACEMENT, NORDIC_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
@@ -72,20 +75,20 @@ test('Följer standarden kräver standardbordet (bord A), bakgrund i minst 1920 
     composition.desktop.table.y += shift;
     return lane('s', 'S', { composition, layers: { ...lane().layers, background: { mode: 'image', default: backgroundId, allowed: [backgroundId] }, table: { default: tableId, allowed: [tableId] } } });
   };
-  assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
-  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet är inte bord A men har dess ram, kontur och plats: bara utseendet skiljer');
-  assert.deepEqual(standardFourGaps(scene(NORDIC), project, [STANDARD_J3_MANIFEST]), ['bord', 'bordets plats'], 'utan eget manifest är det ett annat bord');
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'la' }), project, manifests), ['bakgrund'], '1774 × 887 är för liten');
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'panorama' }), project, manifests), [], 'ett panorama i 3840 × 1080 är standard');
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'frame' }), project, manifests), [], '4:3-ramen i 1920 × 1440 är standard');
-  assert.deepEqual(standardFourGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
+  assert.deepEqual(standardGaps(scene(OLIVE), project, manifests), []);
+  assert.deepEqual(standardGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet är inte bord A men har dess ram, kontur och plats: bara utseendet skiljer');
+  assert.deepEqual(standardGaps(scene(NORDIC), project, [STANDARD_J3_MANIFEST]), ['bord', 'bordets plats'], 'utan eget manifest är det ett annat bord');
+  assert.deepEqual(standardGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
+  assert.deepEqual(standardGaps(scene(OLIVE, { backgroundId: 'la' }), project, manifests), ['bakgrund'], '1774 × 887 är för liten');
+  assert.deepEqual(standardGaps(scene(OLIVE, { backgroundId: 'panorama' }), project, manifests), [], 'ett panorama i 3840 × 1080 är standard');
+  assert.deepEqual(standardGaps(scene(OLIVE, { backgroundId: 'frame' }), project, manifests), [], '4:3-ramen i 1920 × 1440 är standard');
+  assert.deepEqual(standardGaps(scene(OLIVE, { shift: .01 }), project, manifests), ['bordets plats']);
   const withoutContour = scene(OLIVE);delete withoutContour.composition.blackjackTables[0].contour;
-  assert.deepEqual(standardFourGaps(withoutContour, project, manifests), ['bordets plats'], 'a scene placed before the contour is reset to the standard');
+  assert.deepEqual(standardGaps(withoutContour, project, manifests), ['bordets plats'], 'a scene placed before the contour is reset to the standard');
   const threeSeats = scene(OLIVE);threeSeats.composition.blackjackTables[0].mobile.seats = threeSeats.composition.blackjackTables[0].mobile.seats.slice(2, 5);
-  assert.deepEqual(standardFourGaps(threeSeats, project, manifests), [], 'three saved phone seats are the same seven');
-  assert.deepEqual(standardFourGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord', 'bordets plats'], '3D-bordet hör inte till standarden');
-  assert.deepEqual(standardFourGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
+  assert.deepEqual(standardGaps(threeSeats, project, manifests), [], 'three saved phone seats are the same seven');
+  assert.deepEqual(standardGaps(scene(T2, { placement: T2_PLACEMENT }), project, manifests), ['bord', 'bordets plats'], '3D-bordet hör inte till standarden');
+  assert.deepEqual(standardGaps(scene(OLIVE), project, []), ['bordets plats'], 'utan manifest går placeringen inte att jämföra');
   const { used } = sceneRows({ states: [], rooms: [{ name: 'A', state: 'open', compositionId: 's' }], project: { ...project, lanes: [scene(T2, { backgroundId: 'small' })] } });
   assert.deepEqual(used[0].badge, { label: 'Avviker: bord, bakgrund och bordets plats', tone: 'warn' }, 'utan manifest räknas placeringen också');
   assert.equal(used[0].gaps, 'Avviker: bord, bakgrund och bordets plats');
@@ -219,7 +222,7 @@ test('dealerns vila i scenens bild: grundloopens första ruta, nycklad som i spe
   assert.notEqual(dealerRest(project, withIdle('clown', { framing: { scale: 1, x: 0, y: 0 } }).inventory, 'clown').key, rest.key, 'en ändrad inramning är en annan ruta');
   const fit = { schemaVersion: 1, plane: { width: 1920, height: 1080, fps: 25 }, lead: 2, cuts: [10], fits: [[1, 4, 0], [1, 0, 0]] };
   const fitted = dealerRest(project, withIdle('clown', { sourceFit: fit }).inventory, 'clown');
-  assert.deepEqual([fitted.frame, fitted.time, fitted.sourceFit.fits, fitted.sourceFit.cuts], [2, .08, [[1, 4, 0]], []], 'klippassningens första visade ruta');
+  assert.deepEqual([fitted.frame, fitted.time, fitted.sourceFit.fits, fitted.sourceFit.cuts], [2, .1, [[1, 4, 0]], []], 'klippassningens första visade ruta, sökt till rutans mitt');
 
   const TB = '22222222-2222-4222-8222-222222222222';
   const background = image('bg', 'background'), table = { ...image(TB, 'table'), width: 2048, height: 928 };
@@ -239,4 +242,40 @@ test('dealerns vila i scenens bild: grundloopens första ruta, nycklad som i spe
   assert.equal(laneCover(baked, [], rest).dealer, null, 'en film med inbakad miljö har redan dealern');
   const { used } = sceneRows({ states: [], project: { ...project, layerAssets: [background, table], lanes: [scene] }, rooms: [{ name: 'A', state: 'open', compositionId: 's' }], inventory });
   assert.equal(used[0].cover.dealer.source.url, rest.url, 'Scener får vilan ur klippregistret');
+});
+
+// Webbläsarens film och duk utan webbläsare: en video som laddas (eller inte) och en duk som ger en liten bild.
+function fakeDocument(mode) {
+  const made = { video: 0 };
+  globalThis.document = { createElement(tag) {
+    if (tag === 'video') {
+      made.video++;
+      const listeners = {};
+      return { videoWidth: 1920, videoHeight: 1080, addEventListener: (event, handler) => { listeners[event] = handler; }, removeEventListener: event => { delete listeners[event]; },
+        set src(value) { queueMicrotask(() => listeners[mode() === 'fail' ? 'error' : 'loadeddata']?.()); }, removeAttribute() {}, load() {} };
+    }
+    return { getContext: () => ({ clearRect() {}, drawImage() {}, putImageData() {}, getImageData: (x, y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }) }),
+      toBlob: done => done(new Blob(['rest'], { type: 'image/webp' })) };
+  } };
+  return made;
+}
+
+test('dealerns ruta: bara lyckade läsningar sparas, ett misslyckande försöks igen, och den äldsta släpps med sin adress', async () => {
+  const { dealerRestImage, DEALER_REST_CACHE } = jsxRequire(import.meta.url)('../../components/admin/dealer-rest.tsx');
+  let mode = 'fail';
+  const made = fakeDocument(() => mode), revoked = [], revoke = URL.revokeObjectURL;
+  URL.revokeObjectURL = url => { revoked.push(url); revoke(url); };
+  try {
+    const source = key => ({ url: '/admin-app/api/videos/x', key, framing: { scale: 1, x: 0, y: 0 }, compositing: { mode: 'green-screen', threshold: .2, softness: .1, despill: 0 }, sourceFit: null, frame: 0, time: 0 });
+    assert.equal(await dealerRestImage(source('a')), null);
+    assert.equal(await dealerRestImage(source('a')), null);
+    assert.equal(made.video, 2, 'ett misslyckande sparas inte: nästa försök läser filmen igen');
+    mode = 'ok';
+    const first = await dealerRestImage(source('a'));
+    assert.match(first, /^blob:/);
+    assert.equal(await dealerRestImage(source('a')), first);
+    assert.equal(made.video, 3, 'en lyckad ruta läses en gång');
+    for (let i = 0; i < DEALER_REST_CACHE.KEEP; i++) await dealerRestImage(source(`b${i}`));
+    assert.deepEqual(revoked, [first], 'den äldsta rutan släpps och dess adress återkallas');
+  } finally { URL.revokeObjectURL = revoke; delete globalThis.document; }
 });

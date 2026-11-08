@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {INHERITED_FILM_BANK_ID,STANDARD_FILM_BANK_ID,filmBankLabel,registeredDetails,registeredFilmedProfileById,registeredTableStandard,validateTableStandard} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import {applyTableStandard,laneHasOwnPlacement,laneWithTableStandard,tablePlacementForTable,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
+import {applyTableStandard,followsStandardMeasures,laneHasOwnPlacement,laneWithTableStandard,tablePlacementForTable,tableStandardFor,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry,validateCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {J3_PLACEMENT,NORDIC_J3_MANIFEST,STANDARD_J3_MANIFEST,
@@ -189,4 +189,22 @@ test('a table outside the standard has its own placement from a manifest of its 
   assert.equal(lane.reason,null);
   assert.equal(lane.lane.layers.table.default,NORDIC_ID);
   assert.equal(usesTableStandard(lane.lane.composition,nordic),true);
+});
+
+test('one rule for the standard\'s measures: its own ready placement with sameMeasures, on a graphic of the standard\'s frame',()=>{
+  const value=project(),manifests=[STANDARD_J3_MANIFEST,NORDIC_J3_MANIFEST,T2_V2_MANIFEST];
+  const read=tableId=>tablePlacementForTable({filmBank:STANDARD_BANK,project:value,manifests,tableId});
+  assert.equal(followsStandardMeasures(read(NORDIC_ID),NORDIC_ID,value.layerAssets),true);
+  assert.equal(followsStandardMeasures(read(OLIVE_ID),OLIVE_ID,value.layerAssets),true,'bord A itself');
+  assert.equal(followsStandardMeasures(read(NORDIC_ID),OLIVE_ID,value.layerAssets),false,'a placement for another table');
+  assert.equal(followsStandardMeasures(read(T2_ID),T2_ID,value.layerAssets),false);
+  const odd=value.layerAssets.map(row=>row.id===NORDIC_ID?{...row,width:2046}:row);
+  assert.equal(followsStandardMeasures({...read(NORDIC_ID)},NORDIC_ID,odd),false,'the graphic itself must have the frame');
+  // The bank's own standard answers sameMeasures only on the standard's frame.
+  const squeezed=project({assets:value.layerAssets.map(row=>row.id===OLIVE_ID?{...row,height:900}:row)});
+  const standard=tablePlacementForTable({filmBank:STANDARD_BANK,project:squeezed,manifests,tableId:OLIVE_ID});
+  assert.equal(standard?.sameMeasures??false,false);
+  assert.equal(followsStandardMeasures(standard,OLIVE_ID,squeezed.layerAssets),false);
+  const once=tableStandardFor({dealerId:'orbit',project:value,manifests});
+  assert.deepEqual(tablePlacementForTable({filmBank:STANDARD_BANK,project:value,manifests,tableId:NORDIC_ID,bankStandard:once}),read(NORDIC_ID),'a given bank standard is the same read');
 });

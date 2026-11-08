@@ -1,6 +1,6 @@
 // Scener i nya Admin: miljöerna (project.lanes), med dem spelbord använder först, och dealernas sparade versioner i ett arkiv.
 import { activeBackgroundPan } from '../../../../packages/presentation/contracts/background-pan.mjs';
-import { tablePlacementForTable, tableStandardFor, usesTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { followsStandardMeasures, tablePlacementForTable, tableStandardFor, usesTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { DEFAULT_DEALER_FRAMING, validateDealerFraming } from '../../../../packages/presentation/contracts/dealer-framing.mjs';
 import { effectiveDealerCompositing } from '../../../../packages/presentation/contracts/dealer-compositing.mjs';
 import { sourceFitAt, validateDealerSourceFit } from '../../../../packages/presentation/contracts/dealer-source-fit.mjs';
@@ -37,9 +37,10 @@ export function dealerRest(project, inventory, dealerId) {
   try { framing = validateDealerFraming(video.framing ?? meta.framing ?? DEFAULT_DEALER_FRAMING); compositing = effectiveDealerCompositing(video.compositing ?? meta.compositing); }
   catch { return null; }
   try { const fit = video.sourceFit ?? meta.sourceFit; sourceFit = fit ? validateDealerSourceFit(fit) : null; } catch { sourceFit = null; }
-  // Klippassningens första visade ruta (lead): bara den rutans passning behövs.
+  // Klippassningens första visade ruta (lead): bara den rutans passning behövs. Sökningen går till rutans mitt, så att
+  // avrundningen av tiden aldrig visar rutan före.
   const frame = sourceFit?.lead ?? 0, fit = sourceFit ? { ...sourceFit, cuts: [], fits: [sourceFitAt(sourceFit, frame)] } : null;
-  const source = { url: studioPath(`/api/videos/${encodeURIComponent(video.id)}`), framing, compositing, sourceFit: fit, frame, time: fit ? frame / fit.plane.fps : 0 };
+  const source = { url: studioPath(`/api/videos/${encodeURIComponent(video.id)}`), framing, compositing, sourceFit: fit, frame, time: fit ? (frame + .5) / fit.plane.fps : 0 };
   return { ...source, key: JSON.stringify([video.sha256, framing, compositing, fit, frame]) };
 }
 
@@ -94,14 +95,13 @@ export function sceneStandard(lane, project, manifests) {
   const byId = id => (project.layerAssets ?? []).find(row => row.id === id);
   const standard = tableStandardFor({ dealerId: chosen(dealer), project, manifests, tableId });
   const isStandard = standard?.tableId === tableId && sized(byId(tableId), 2048, 928);
-  const own = !isStandard && tableId && standard ? tablePlacementForTable({ filmBank: standard.filmBank, project, manifests, tableId }) : null;
-  const sameMeasures = own?.status === 'ready' && own.sameMeasures === true;
+  const own = !isStandard && tableId && standard ? tablePlacementForTable({ filmBank: standard.filmBank, project, manifests, tableId, bankStandard: standard }) : null;
+  const sameMeasures = followsStandardMeasures(own, tableId, project.layerAssets);
   const gaps = [isStandard || sameMeasures ? null : 'bord',
     backgroundFollowsStandard(byId(chosen(background))) ? null : 'bakgrund',
     usesTableStandard(lane.composition, sameMeasures ? own : standard) ? null : 'bordets plats'].filter(Boolean);
   return { gaps, sameMeasures };
 }
-export const standardFourGaps = (lane, project, manifests) => sceneStandard(lane, project, manifests).gaps;
 
 /** Dealers att välja i Ny scen: de som inte är arkiverade, i namnordning. */
 export const sceneDealers = dealers => dealers.filter(dealer => !dealer.archived).map(dealer => ({ id: dealer.id, name: dealer.name })).sort(byName);

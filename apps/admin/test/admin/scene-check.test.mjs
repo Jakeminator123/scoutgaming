@@ -9,7 +9,7 @@ import { bindClip, clipSlots } from '../../client/admin/lib/connected-studio.mjs
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
 import { withScene, withTable } from '../../components/admin/scene-edit.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
-import { applySceneFixes, changedSceneFields, checkScene, draftPrompt, meanLight, notDealer, railMeasure, RAIL_TOLERANCE, SCENE_CHECK_LIMIT, SCENE_CHECK_REMARKS, SCENE_CHECK_VIEWS, SCENE_FIX_FIELDS,
+import { applySceneFixes, changedSceneFields, checkScene, measuredLook, draftPrompt, meanLight, notDealer, railMeasure, RAIL_TOLERANCE, SCENE_CHECK_LIMIT, SCENE_CHECK_REMARKS, SCENE_CHECK_VIEWS, SCENE_FIX_FIELDS,
   sceneFixes, sceneLogEntry, toneGap, validateSceneLogEntry } from '../../components/admin/scene-check.mjs';
 import { STANDARD_J3_MANIFEST, NORDIC_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 
@@ -202,4 +202,14 @@ test('ett bord med standardens mått (Natt, Bläck) godtas, och Rätta återstä
   assert.doesNotThrow(() => sceneLogEntry(before, { trigger: 'rättning', action: { kind: 'rätta', applied: ['plats'] } }));
   assert.deepEqual(applySceneFixes(saved, moved, ['plats'], { standard, table: null }).applied, [], 'utan bordets plats görs inget');
   assert.deepEqual(applySceneFixes(saved, moved, ['plats'], { standard, table: { ...table, tableId: OLIVE } }).applied, [], 'en plats för ett annat bord används inte');
+});
+
+test('scenkontrollen godtar inte serverns svar ensamt: bordets bild måste ha standardens mått', () => {
+  const { project, lane, standard, inventory } = seed();
+  const table = tablePlacementForTable({ filmBank: standard.filmBank, project, manifests, tableId: NORDIC });
+  const nordic = withTable(project, lane, NORDIC, table);
+  const odd = { ...withScene(project, nordic), layerAssets: project.layerAssets.map(row => row.id === NORDIC ? { ...row, width: 2046, height: 768 } : row) };
+  assert.ok(measuredLook(withScene(project, nordic), nordic, table));
+  assert.equal(measuredLook(odd, nordic, table), null);
+  assert.equal(state(check({ project: odd, lane: nordic, standard, table, inventory, tone }), 'bord'), 'fynd', 'fyndet försvinner inte');
 });
