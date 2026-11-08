@@ -7,13 +7,13 @@ import {studioHistoryBootstrap} from '../../lib/studio-history.mjs';
 // The Admin kit in a real browser: the ⋯ menu (Radix) and the dialog (native <dialog>) keep their roles,
 // focus, Esc and arrow keys. Isolated fixture; no product service is contacted.
 const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
-const origin='https://admin-kit.fixture.invalid',admin=fileURLToPath(new URL('../../client/admin/',import.meta.url));
+const origin='https://admin-kit.fixture.invalid',admin=fileURLToPath(new URL('../../components/admin/',import.meta.url));
 const catalog={schemaVersion:1,source:'registered',administration:{dealers:[{id:'nora',name:'Nora',archived:false}],operators:[{id:'johns-bet',name:'Johns Bet',archivedAt:null}],rooms:[{id:'room-1',name:'Privé',operatorId:'johns-bet',state:'live'}]}};
 let source;
 const fixtureSource=()=>source??=build({stdin:{contents:`
 import {useState} from 'react';import {createRoot} from 'react-dom/client';
-import {ActionMenu} from './components/ui/menu';import {Dialog,ConfirmDialog} from './components/ui/dialog';
-import {Button} from './components/ui/kit';
+import {ActionMenu} from './kit/menu';import {Dialog,ConfirmDialog} from './kit/dialog';
+import {Button} from './kit/kit';
 window.__selected=[];window.__closed=0;
 function App(){
   const [open,setOpen]=useState(false),[confirm,setConfirm]=useState(false);

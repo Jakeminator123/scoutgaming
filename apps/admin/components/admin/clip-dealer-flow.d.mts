@@ -1,4 +1,4 @@
-import type { Workspace } from '../../client/admin/lib/connected-studio.mjs';
+import type { Workspace } from './lib/admin-client.mjs';
 
 export type ClipDealerIdentity = { id: string; label: string };
 export type ClipDealerPlan = { label: string; id: string | null; stop: string | null };

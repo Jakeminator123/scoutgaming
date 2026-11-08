@@ -2,9 +2,9 @@
 // som i klippkartan (Grundloop, Blinkar lugnt, Kliar sig i huvudet), övriga "Tagning N" eller fackets namn (Plats 3).
 // Aldrig filnamnet, hashen eller dealerns namn; de står under Tekniska detaljer. En namnfunktion för vilan
 // (idleClipNames) används av både klippkartan (dealer-clips.mjs) och tagningslistan (dealer-slot.mjs).
-import { clipsForSlot, currentClipId } from '../../client/admin/lib/connected-studio.mjs';
-import { slotCaption } from '../../client/admin/lib/studio-layout.mjs';
-import { studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
+import { clipsForSlot, currentClipId } from './lib/admin-client.mjs';
+import { slotCaption } from './lib/clip-layout.mjs';
+import { studioPolicyContext } from '../../lib/clip-policy.mjs';
 import { clipIdleBehaviour } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 
 // Ett beteende som filnamnet antyder (clip-naming.mjs clipIdleBehaviour), i klartext. Bara när beskrivningen saknas.

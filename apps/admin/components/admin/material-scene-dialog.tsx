@@ -4,7 +4,7 @@
 // Inget publiceras; dialogen säger det och länkar till bolaget där spelbordet publiceras.
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import { createStudioClient } from './lib/admin-client.mjs';
 import { Btn, ConfirmDialog, Note } from '../portal/ui';
 import { putMaterialInScene, sceneUseTargets, type SceneUseChoices } from './material-scene-use.mjs';
 import { Pick } from './new-table-button';

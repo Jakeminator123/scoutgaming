@@ -42,7 +42,7 @@ test('sidan ritas med spelbord, scener, kraven och Ta bort med projektets revisi
     '@/components/admin/dealer-remove': { DealerRemove: props => { seen.remove = props; return React.createElement('i'); } },
     '@/components/admin/dealer-publish': { DealerPublishSelf: props => { seen.publish = props; return React.createElement('i'); } },
     '@/components/admin/dealer-table-button': { DealerTableButton: props => { seen.table = props; return React.createElement('i'); } },
-    '@/client/admin/lib/dealers/dealer-coverage.mjs': { dealerCoverage: () => coverage },
+    '@/components/admin/lib/dealers/dealer-coverage.mjs': { dealerCoverage: () => coverage },
     '@/lib/admin-pages': { readAdminCatalog: async () => ({ administration }), readAdminSaved: async () => ({ project, projectRevision: 'rev-4' }), readAdminVideos: async () => ({ videos: [] }) },
     'next/navigation': { notFound() { throw new Error('not-found'); } } };
   const Page = jsxRequire(import.meta.url, overrides)('../../app/admin/dealers/[id]/anvands/page.tsx').default;

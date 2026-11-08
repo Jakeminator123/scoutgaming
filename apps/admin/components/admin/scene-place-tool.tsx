@@ -3,9 +3,9 @@
 // Bordets plats: gamla Admins placeringsverktyg (StudioCompositionPanel) för en scen, oförändrat och med samma
 // läsning och sparning som gamla Admins scensida (useEnvironmentWorkspace i environment-editor.tsx): hela projektet
 // sparas med sin revision, och en samtidig ändring stoppar sparningen tills den är jämförd.
-import { StudioCompositionPanel } from '../../client/admin/components/studio/studio-composition-panel';
-import { useEnvironmentWorkspace } from '../../client/admin/components/studio/environment-workspace';
-import { compositionUses } from '../../client/admin/lib/connected-studio.mjs';
+import { StudioCompositionPanel } from './tools/composition-panel';
+import { useEnvironmentWorkspace } from './tools/environment-workspace';
+import { compositionUses } from './lib/admin-client.mjs';
 import { Btn, Crumbs, Note, Page } from '../portal/ui';
 import { SCENES_HREF } from './dealer-page.mjs';
 import { sceneHref } from './scene-edit.mjs';

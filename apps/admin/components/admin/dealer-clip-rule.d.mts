@@ -1,4 +1,4 @@
-import type { ClipSlot, VideoInventory, createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import type { ClipSlot, VideoInventory, createStudioClient } from './lib/admin-client.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { IdleVariantUse } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 

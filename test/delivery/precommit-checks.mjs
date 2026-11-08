@@ -514,13 +514,13 @@ test('focused selection includes the chat visibility test for chat control chang
   assert.ok(focusedTests([change('services/game/public/dealer-chat-controls.mjs')]).includes('test/speech/chat/dealer-chat-visibility.mjs'));
 });
 
-// Components whose tests live in client/admin/lib or apps/admin/test: no file stem
+// Components whose tests live in components/admin/lib or apps/admin/test: no file stem
 // leads there, so a wording change used to pass locally and fail first in CI. Which
 // test loads them may change; the fixture tests below pin the rules. Here only that
 // the repository still yields some consumers, and none of the measured false ones.
 test('focused selection finds registered tests that load a changed component from another folder', () => {
-  const components = ['apps/admin/client/admin/components/studio/environment-workspace.tsx',
-    'apps/admin/client/admin/components/studio/ai-background-dialog.tsx', 'apps/admin/components/layer-asset-manager.tsx'];
+  const components = ['apps/admin/components/admin/tools/environment-workspace.tsx',
+    'apps/admin/components/admin/tools/ai-background-dialog.tsx', 'apps/admin/components/layer-asset-manager.tsx'];
   const selections = components.map(path => focusedTests([change(path)]));
   for (const [i, selected] of selections.entries()) {
     assert.ok(selected.length > 0 && selected.length <= SOURCE_CONSUMER_LIMIT, components[i]);

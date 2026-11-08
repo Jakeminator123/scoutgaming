@@ -39,8 +39,8 @@ function contrast(color, background) {
 test('selected partner menu entries retain keyboard focus contrast in both themes and forced colours', { skip: !browserModule }, async () => {
   const require = createRequire(new URL('../../package.json', import.meta.url));
   const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
-  const globals = new URL('../../client/admin/app/globals.css', import.meta.url);
-  const css = (await postcss([tailwind({ base: fileURLToPath(new URL('../../client/admin/', import.meta.url)) })])
+  const globals = new URL('../../components/admin/tool-css/globals.css', import.meta.url);
+  const css = (await postcss([tailwind({ base: fileURLToPath(new URL('../../components/', import.meta.url)) })])
     .process(await readFile(globals, 'utf8'), { from: fileURLToPath(globals) })).css
     + await readFile(new URL('../../components/portal/portal.css', import.meta.url), 'utf8');
   const html = menus();

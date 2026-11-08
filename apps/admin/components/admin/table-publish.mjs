@@ -1,5 +1,5 @@
 import { dealerReleaseUnknownOutcome } from './dealer-release.mjs';
-import { publishRoomRelease, readRoomRelease, roomReleaseAreas, roomReleaseBlocker, roomReleaseCanPublish, roomReleaseChangeCount, roomReleaseNotice } from '../../client/admin/lib/room-release.mjs';
+import { publishRoomRelease, readRoomRelease, roomReleaseAreas, roomReleaseBlocker, roomReleaseCanPublish, roomReleaseChangeCount, roomReleaseNotice } from './lib/room-release.mjs';
 
 // Publicera på spelbordets kort i nya Admin. Gamla Admins flöde utan ändring: room-release.mjs läser jämförelsen, bygger
 // kroppen med token och förväntade revisioner, kontrollerar kvittot och översätter felen. Servern äger alla kontroller.

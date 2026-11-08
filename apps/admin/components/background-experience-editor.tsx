@@ -11,8 +11,8 @@ import {BackgroundPanFields} from './background-pan-fields';
 import {uploadCompositionLayer} from '../lib/studio-composition.mjs';
 import {labUrl} from '../lib/lab-url.mjs';
 import {layerMediaInspectionMessage} from '../../../packages/presentation/contracts/layer-upload-errors.mjs';
-import {AiBackgroundLoopButton,AiBackgroundLoopDialog} from '../client/admin/components/studio/ai-background-loop-dialog';
-import {aiLoopFillEffect,readSavedProject,type AiLoopCollected} from '../client/admin/lib/ai-background-loop.mjs';
+import {AiBackgroundLoopButton,AiBackgroundLoopDialog} from './admin/tools/ai-background-loop-dialog';
+import {aiLoopFillEffect,readSavedProject,type AiLoopCollected} from './admin/lib/ai-background-loop.mjs';
 
 type Draft={backgroundId:string;manifest:MediaStandardV3|null;profile:BackgroundAnimationProfile};
 type Props={value?:BackgroundExperience;assets:LayerAsset[];allowed:string[];defaultId:string|null;disabled:boolean;

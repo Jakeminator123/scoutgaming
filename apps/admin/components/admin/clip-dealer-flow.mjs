@@ -1,6 +1,6 @@
 import { addDealer } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
-import { dealerIdFromName } from '../../client/admin/lib/dealers/dealer-directory.mjs';
+import { createStudioClient } from './lib/admin-client.mjs';
+import { dealerIdFromName } from './lib/dealers/dealer-directory.mjs';
 import { dealerHref } from './dealer-page.mjs';
 
 // Ny dealer med egna klipp på Dealers. Samma sparning som gamla Admins Skapa dealer

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
-import { addStudioIdleClip, applyStudioIdleEventRule, applyStudioIdlePolicy, studioChatClipConditions, studioIdleEventRule } from '../../client/admin/lib/studio-policy.mjs';
+import { clipSlots } from '../../components/admin/lib/admin-client.mjs';
+import { addStudioIdleClip, applyStudioIdleEventRule, applyStudioIdlePolicy, studioChatClipConditions, studioIdleEventRule } from '../../lib/clip-policy.mjs';
 import { CLIP_RATES, clipRuleChange, clipRuleState, clipSchedule, runClipRuleSave, saveClipRule } from '../../components/admin/dealer-clip-rule.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';

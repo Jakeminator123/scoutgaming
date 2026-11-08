@@ -6,8 +6,8 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
-import { createStudioClient, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
+import { DeleteButton } from './tools/delete-dialog';
+import { createStudioClient, type Workspace } from './lib/admin-client.mjs';
 import { labUrl } from '../../lib/lab-url.mjs';
 import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, type Tone } from '../portal/ui';
 import { SceneCover } from './admin-cards';

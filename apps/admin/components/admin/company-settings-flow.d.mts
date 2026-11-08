@@ -1,4 +1,4 @@
-import type { DeletionCheck, createDeletionClient } from '../../client/admin/lib/deletion.mjs';
+import type { DeletionCheck, createDeletionClient } from './lib/deletion.mjs';
 
 type Subscribe = (listener: () => void) => () => void;
 export type StandardPreview = { reference: unknown; expectedRevision: string; previewToken: string; summary: { company: string; game: string; dealer: string }; writeReady: boolean };

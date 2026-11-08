@@ -3,7 +3,7 @@
 // Spelbordets kort i Admin: spelinställningar, Publicera, öppna eller pausa och Ta bort. Spelinställningarna läses när delen öppnas.
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
-import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
+import { DeleteButton } from './tools/delete-dialog';
 import { createRoomGameConfigController, type RoomGameConfig } from '../../lib/rooms/room-game-config-client.mjs';
 import { roomLimitProfiles } from '../../lib/rooms/room-limit-profiles.mjs';
 import { Btn, ConfirmDialog, Note } from '../portal/ui';

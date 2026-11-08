@@ -1,5 +1,5 @@
-import { createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
-import { dealerChoices, defaultLanguage, laneChoices, newLaneText, QUICK_CREATE_NO_DEALER, QUICK_CREATE_STEPS, quickCreateDefaults, roomName, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';
+import { createStudioClient } from './lib/admin-client.mjs';
+import { dealerChoices, defaultLanguage, laneChoices, newLaneText, QUICK_CREATE_NO_DEALER, QUICK_CREATE_STEPS, quickCreateDefaults, roomName, runQuickCreate } from './lib/room-quick-create.mjs';
 import { roomLimitProfiles } from '../../lib/rooms/room-limit-profiles.mjs';
 import { companyPageHref, portalTableHref } from './admin-companies.mjs';
 import { sceneName } from './company-pages.mjs';

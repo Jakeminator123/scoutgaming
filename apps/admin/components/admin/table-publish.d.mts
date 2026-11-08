@@ -1,4 +1,4 @@
-import type { RoomReleasePreview } from '../../client/admin/lib/room-release.mjs';
+import type { RoomReleasePreview } from './lib/room-release.mjs';
 
 export type TablePublishState = { status: 'loading' | 'ready' | 'error'; preview: RoomReleasePreview | null; readError: string; open: boolean; publishing: boolean; error: string; notice: string };
 export type TablePublishView = { kind: 'loading' | 'changed' | 'published' | 'blocked' | 'error'; text: string; canPublish: boolean };

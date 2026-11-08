@@ -7,7 +7,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import sharp from 'sharp';
 import {AI_IMAGE_MESSAGES,AI_TABLE_MISFIT,adoptInRoom,adoptInTemplate,aiImageErrorMessage,aiReferenceMaterials,aiSceneTemplates,aiLandingsFor,aiTableDealers,aiTableFitsTemplate,aiTableShapePreview,aiTableWidthSuggestion,
-  dataUrlFile,prepareMaterialReference,prepareReferenceImage,readAiImageStatus,registerAiProposal,requestAiProposals} from '../../client/admin/lib/ai-background.mjs';
+  dataUrlFile,prepareMaterialReference,prepareReferenceImage,readAiImageStatus,registerAiProposal,requestAiProposals} from '../../components/admin/lib/ai-background.mjs';
 import {AI_IMAGE_PRESETS} from '../../lib/ai-image-contract.mjs';
 import {AI_TABLE_STYLES,aiTableLookFromColour} from '../../lib/ai-table-style.mjs';
 import {nativeRoomMaterialFixture,studioCopyProfile} from '../../../../test/fixtures/native-room-game-material.mjs';
@@ -141,7 +141,7 @@ function loadTs(fileUrl) {
   return {exports:module.exports,localRequire};
 }
 test('the exported dialog renders its trigger and stays closed until opened',()=>{
-  const {exports:{AiBackgroundDialog},localRequire}=loadTs(new URL('../../client/admin/components/studio/ai-background-dialog.tsx',import.meta.url));
+  const {exports:{AiBackgroundDialog},localRequire}=loadTs(new URL('../../components/admin/tools/ai-background-dialog.tsx',import.meta.url));
   const {createElement}=localRequire('react'),{renderToStaticMarkup}=localRequire('react-dom/server');
   const html=props=>renderToStaticMarkup(createElement(AiBackgroundDialog,{onRegistered:()=>assert.fail('closed dialog cannot register'),...props}));
   const closed=html({});

@@ -1,6 +1,6 @@
-import { clipSlots, clipsForSlot, currentClipId } from '../../client/admin/lib/connected-studio.mjs';
-import { groupSlots, slotCaption, slotExplanation } from '../../client/admin/lib/studio-layout.mjs';
-import { studioIdleEventRule } from '../../client/admin/lib/studio-policy.mjs';
+import { clipSlots, clipsForSlot, currentClipId } from './lib/admin-client.mjs';
+import { groupSlots, slotCaption, slotExplanation } from './lib/clip-layout.mjs';
+import { studioIdleEventRule } from '../../lib/clip-policy.mjs';
 import { clipEventWord, everyText } from './dealer-clip-rule.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { idleClipNames, idlePolicyOf } from './take-names.mjs';
@@ -8,7 +8,7 @@ import { idleClipNames, idlePolicyOf } from './take-names.mjs';
 // Dealerns klipp som spelets gång: stegen i den ordning de spelas, varje steg med sina klipp, och en mening om
 // när varje klipp används. Varje rad bär sitt fack (`slotId`), så att facket kan öppnas till höger
 // (dealer-slot.mjs). `part` säger vad raden är: facket självt, vilans grundloop eller ett av vilans beteendeklipp.
-// Facken, kopplingarna och vilans schema kommer ur connected-studio.mjs, studio-layout.mjs och studio-policy.mjs.
+// Facken, kopplingarna och vilans schema kommer ur admin-client.mjs, clip-layout.mjs och clip-policy.mjs.
 
 // Stegen i den ordning en runda går. `loop` säger att rundan går tillbaka till vilan efter steget.
 const STEPS = Object.freeze({

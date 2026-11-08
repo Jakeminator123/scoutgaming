@@ -3,9 +3,9 @@
 // Dealerns sida Röst och persona: personligheten och ett formulär för rösten. Båda sparas direkt i projektet, så
 // sidan har inget utkast. Spara och publicera står överst, som på dealerns andra flikar.
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { DealerPersonaProfile } from '../../client/admin/components/studio/dealer-persona-profile';
-import { createStudioClient, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
-import { dealerUses, dealerTemplates } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
+import { DealerPersonaProfile } from './tools/dealer-persona-profile';
+import { createStudioClient, type Workspace } from './lib/admin-client.mjs';
+import { dealerUses, dealerTemplates } from './lib/dealers/dealer-coverage.mjs';
 import { DEALER_VOICE_PRESETS, dealerVoiceDraft, dealerVoicePreset, matchingDealerVoicePreset, type DealerVoiceDraft } from '../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 import { DEALER_VOICE_DEFAULT_MODEL, DEALER_VOICE_GENDERS, dealerVoiceProfileView, randomDealerVoice } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';

@@ -1,5 +1,5 @@
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import type { VideoInventory } from '../../client/admin/lib/connected-studio.mjs';
+import type { VideoInventory } from './lib/admin-client.mjs';
 import type { SceneCheckView, SceneFix, SceneLogAction, SceneLogEntry, SceneLogTrigger } from './scene-log.mjs';
 
 export * from './scene-log.mjs';

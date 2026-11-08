@@ -15,9 +15,14 @@ Användarsteg står i [användarguiden](docs/README.md) och orden i
   den vidare till `/admin-app`; Admins gamla API-adress `/studio/api/…` (utom
   Studios `/studio/api/media/…`) skriver `vercel.json` fortfarande om till
   Admin, utan omdirigering, se [CLOUD-DELIVERY](../../docs/operations/CLOUD-DELIVERY.md#admins-adresser-admin-app-och-den-gamla-studio).
-- [`client/`](client/README.md) är Admin- och lobbyklienten med eget
+- [`client/`](client/README.md) är lobbyklienten med eget
   React-/TypeScript-bygge till `design-preview-build/`. Den hör till Admins
   npm-paket: ett `package.json`, en låsfil och ett `node_modules` i `apps/admin`.
+  Admin byggs bara av Next. Verktygen som flyttades oförändrade från gamla Admin
+  (klippkartans kedja, placeringsverktyget, dialogerna) ligger i
+  `components/admin/tools/`, kitet i `components/admin/kit/`, deras
+  webbläsarmoduler i `components/admin/lib/` och verktygsytans stilmall i
+  `components/admin/tool-css/`.
 - Spelmotorn är `services/game` på Render `croupier-v3`. Neon är
   produktregistret och privat Blob lagrar mediebytes. Checkouten har inget
   lokalt produktregister och ingen diskreserv.
@@ -50,7 +55,7 @@ Partnerportalens inloggning, bolagslista, sessionsknappar och teamadapter ligger
 i [`components/partner/`](components/partner/README.md). Materialvalsredigeraren (`partner-appearance`) och
 journaladaptern delas med Admin och ligger kvar direkt i `components/`.
 Roulettens klippbindning, startredigering och mediegranskning samlas med sina
-deklarationer och beteendeprov i [`client/admin/lib/roulette/`](client/admin/lib/roulette/).
+deklarationer och beteendeprov i [`components/admin/lib/roulette/`](components/admin/lib/roulette/).
 
 ## Starta och bygga
 
@@ -100,8 +105,8 @@ Repot bygger ingen presentationsbank: katalogbygget skriver alltid den tomma pre
 
 ```text
 app/          Next.js-sidor och API-rutter (app/api/…)
-client/       Admin- och lobbyklienten (eget bygge)
-components/   delade React-komponenter, bland annat Partnerportalens arbetsyta (partner/) och layoutdelar (portal/)
+client/       lobbyklienten (eget bygge)
+components/   React-komponenter: Admin (admin/, med verktygen, kitet och deras moduler), Partnerportalen (partner/) och layoutdelar (portal/)
 lib/          serveradaptrar: lagring, behörighet, observation, tal
 policies/     guide till projektets gemensamma startregler
 test/         Admin-, API- och lagringsprov

@@ -38,7 +38,7 @@ createRoot(document.getElementById('root')).render(<PortalShell surface="admin" 
 const fixtureStyles = async () => {
   const next = (await build({ stdin: { contents: "@import './app/globals.css';@import './app/scout-theme.css';@import './components/portal/portal.css';", loader: 'css', resolveDir: studio },
     bundle: true, write: false, logLevel: 'silent', outfile: 'fixture.css' })).outputFiles[0].text;
-  const from = join(studio, 'client/admin/app/globals.css');
+  const from = join(studio, 'components/admin/tool-css/globals.css');
   const tool = (await postcss([adminToolCss()]).process(await readFile(from, 'utf8'), { from })).css;
   return [next, tool, await readFile(join(studio, 'components/admin/tool-surface.css'), 'utf8')].join('\n');
 };

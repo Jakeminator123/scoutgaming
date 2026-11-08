@@ -1,7 +1,7 @@
-import type { ClipSlot, VideoInventory, createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import type { ClipSlot, VideoInventory, createStudioClient } from './lib/admin-client.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { StudioRecordedSpeech, StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
-import type { measureClipFit } from '../../client/admin/lib/clip-fit.mjs';
+import type { measureClipFit } from './lib/clip-fit.mjs';
 import type { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
 
 export type SlotTake = { id: string; name: string; label: string; take: number | null; language: string; url: string; image: boolean; audio: boolean; available: boolean;

@@ -1,7 +1,7 @@
-import { bindClip, clipSlots, clipsForSlot, currentClipId, filmedBankTakeShas } from '../../client/admin/lib/connected-studio.mjs';
-import { intakeRowIssue, planIntakeFiles } from '../../client/admin/lib/dealers/clip-intake.mjs';
-import { importClassification, importContentType, labUrl } from '../../client/admin/lib/dealers/dealer-import.mjs';
-import { dealerBase, fitMeasurable, measureClipFit } from '../../client/admin/lib/clip-fit.mjs';
+import { bindClip, clipSlots, clipsForSlot, currentClipId, filmedBankTakeShas } from './lib/admin-client.mjs';
+import { intakeRowIssue, planIntakeFiles } from './lib/dealers/clip-intake.mjs';
+import { importClassification, importContentType, labUrl } from './lib/dealers/dealer-import.mjs';
+import { dealerBase, fitMeasurable, measureClipFit } from './lib/clip-fit.mjs';
 import { speechSlotVideoFits } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { studioRecordedSpeech, studioRecordedSpeechReviewRequest, studioRecordedSpeechStatus } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { registeredIdlePolicy } from '../../../../packages/presentation/runtime/registered-idle-policy.mjs';

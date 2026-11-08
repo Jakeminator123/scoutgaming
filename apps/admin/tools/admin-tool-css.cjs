@@ -1,6 +1,6 @@
 'use strict';
 // Tailwind för Admins verktygssidor i Next (docs/plans/ADMIN-NY.md). Steget rör bara gamla Admins
-// stilmall client/admin/app/globals.css; all annan CSS går igenom orörd, så Partnerportalen och
+// stilmall components/admin/tool-css/globals.css; all annan CSS går igenom orörd, så Partnerportalen och
 // inloggningen ser aldrig Tailwind. Samma källa som esbuild-bygget (client/build.mjs), men allt utan
 // klass i första ledet (förflygningen, Admins bas) gäller bara inne i verktygsytan .admin-tool.
 // Next kräver en modul som kan läsas med require och som anges som sträng i postcss.config.mjs.
@@ -8,9 +8,9 @@ const { resolve } = require('node:path');
 const postcss = require('postcss');
 const tailwind = require('@tailwindcss/postcss');
 
-const adminClient = resolve(__dirname, '../client/admin');
+const adminComponents = resolve(__dirname, '../components');
 const SCOPE = ':where(.admin-tool)';
-const isToolStylesheet = from => typeof from === 'string' && from.replaceAll('\\', '/').endsWith('/client/admin/app/globals.css');
+const isToolStylesheet = from => typeof from === 'string' && from.replaceAll('\\', '/').endsWith('/components/admin/tool-css/globals.css');
 
 function scopeSelector(selector) {
   const text = selector.trim();
@@ -39,7 +39,7 @@ function adminToolCss() {
     if (!isToolStylesheet(from)) return;
     // Next har sin egen PostCSS; texten går över gränsen, inte träden. minify:false ger platta regler
     // också i utvecklingsläget, så att varje väljare går att läsa här.
-    const output = await postcss([tailwind({ base: adminClient, optimize: { minify: false } }), { postcssPlugin: 'admin-tool-scope', OnceExit: scopeStylesheet }])
+    const output = await postcss([tailwind({ base: adminComponents, optimize: { minify: false } }), { postcssPlugin: 'admin-tool-scope', OnceExit: scopeStylesheet }])
       .process(root.toString(), { from });
     root.removeAll();
     root.append(host.parse(output.css, { from }).nodes);

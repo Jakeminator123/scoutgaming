@@ -1,4 +1,4 @@
-import { formatJournalAmount } from '../../client/admin/lib/economy-journal.mjs';
+import { formatJournalAmount } from './lib/economy-journal.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 
 // Kontons logik. Åtgärderna för spelare och personal finns på sidorna (account-tools.tsx).

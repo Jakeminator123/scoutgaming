@@ -1,8 +1,8 @@
 import { defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { laneWithTableStandard, usesTableStandard } from '../../../../packages/presentation/contracts/table-standard.mjs';
-import { createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
-import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
-import { defaultLanguage, newLaneId, roomName, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';
+import { createStudioClient } from './lib/admin-client.mjs';
+import { dealerCoverage } from './lib/dealers/dealer-coverage.mjs';
+import { defaultLanguage, newLaneId, roomName, runQuickCreate } from './lib/room-quick-create.mjs';
 import { labUrl } from '../../lib/lab-url.mjs';
 import { ROOM_GAME_DEFAULTS } from '../../lib/rooms/room-game-config-client.mjs';
 import { companyHref } from './admin-companies.mjs';

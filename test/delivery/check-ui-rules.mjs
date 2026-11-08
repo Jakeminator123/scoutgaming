@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  checkUiRules, cssHeightWarnings, isControlSelector, kitHeightWarnings, leavingGuardWarnings, navigationWarnings,
+  checkUiRules, cssHeightWarnings, isControlSelector, kitHeightWarnings, leavingGuardWarnings, menuGroups, navigationWarnings,
   placeholderTextWarnings, primaryButtonWarnings, seatRowWarnings, stripComments, tailwindHeightPx, UI_RULES,
 } from '../../tools/check-ui-rules.mjs';
 import { layoutGameOverlay } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
@@ -89,6 +89,10 @@ test('R4: more than five menu groups, or a group without links, warns at its lin
   assert.deepEqual(lines(navigationWarnings('nav.mjs', source, six)), [['R4', 1]]);
   assert.deepEqual(navigationWarnings('nav.mjs', source, six.slice(0, 5)), []);
   assert.deepEqual(lines(navigationWarnings('nav.mjs', source, undefined)), [['R4', 1]]);
+  // Admins meny grupperas efter group; en post utan group (Översikt) är en egen grupp.
+  assert.deepEqual(menuGroups([{ id: 'overview' }, { id: 'a', group: 'S' }, { id: 'b', group: 'S' }, { id: 'c', group: 'A' }]).map(group => [group.id, group.links.length]),
+    [['overview', 1], ['S', 2], ['A', 1]]);
+  assert.equal(menuGroups(undefined), undefined);
 });
 
 test('G1: the real phone layout shows all seven seats with 44 px touch targets; three seats or a cramped row warns', () => {
@@ -118,7 +122,7 @@ test('G6: act and insurance need a condition on leaving in their own statement, 
 });
 
 test('a missing rule file or a module that cannot load is a warning, not a crash', async () => {
-  const result = await checkUiRules({ files: ['packages/navigation/admin-navigation.mjs'], read: () => 'export const adminNavigationGroups = [];',
+  const result = await checkUiRules({ files: ['apps/admin/components/admin/admin-menu.mjs'], read: () => 'export const adminMenu = [];',
     load: async () => { throw Error('saknar beroende'); } });
   assert.ok(result.warnings.some(warning => warning.category === 'R4' && /saknar beroende/.test(warning.detail)));
   assert.ok(result.warnings.some(warning => warning.category === 'G1' && /finns inte längre/.test(warning.detail)));

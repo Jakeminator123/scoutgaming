@@ -12,7 +12,7 @@ import {captureFrozenPresentation} from '../../../packages/presentation/server/f
 import {createStudioProjectBindings} from '../../../packages/presentation/server/studio-project-bindings.mjs';
 import {planFilmedDealSequence,orderFilmedPresentationEvents} from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import {filmedDealSelection} from '../../../services/game/presentation/filmed-deal-selection.mjs';
-import {bindClip,clipSlots,configuredClipIds} from '../../../apps/admin/client/admin/lib/connected-studio.mjs';
+import {bindClip,clipSlots,configuredClipIds} from '../../../apps/admin/components/admin/lib/admin-client.mjs';
 import source from '../../../apps/admin/lib/dealers/dealer-import-kevin-source-paow.json' with {type:'json'};
 
 // A generic dealer whose studio copy binds its own clips to the standard bank's takes (same keys, poses and frames).

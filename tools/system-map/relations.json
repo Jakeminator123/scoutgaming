@@ -390,7 +390,7 @@
       "edges":[
         {"id":"ui-plan","source":"ui","target":"plan","kind":"HTTP","label":"useStandard och granskad token","conditional":true,
           "explanation":"Ta bort-dialogen visar berörda spelbord. Vanlig borttagning och standardbyte har olika token; inget namn eller ersättar-id från klienten blir publiceringsauktoritet.",
-          "evidence":[{"path":"apps/admin/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};"},{"path":"apps/admin/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
+          "evidence":[{"path":"apps/admin/components/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};"},{"path":"apps/admin/lib/permanent-deletion-api.mjs","match":"const value=await sceneStandardRetirementPlan({repository,id:body.id});"}]},
         {"id":"plan-write","source":"plan","target":"write","kind":"Anrop","label":"Revalidera efter lås och CAS","conditional":true,
           "explanation":"Planen låser scope, bolag och spelbord, jämför färska bolagsversioner och läser standardkällan igen. Standardbolag, okända eller arkiverade beroenden och grannar utanför urvalet nekas.",
           "evidence":[{"path":"apps/admin/lib/scene-standard-retirement.mjs","symbol":"sceneStandardRetirementPlan","match":"if(!same(locked,versions))fail();"},{"path":"apps/admin/lib/scene-standard-retirement.mjs","match":"if(targets.some(target=>!target.nativeMaterial))throw new StudioStorageError('studio_scene_replacement_material_incompatible',409);"},{"path":"apps/admin/lib/permanent-deletion-api.mjs","match":"if(body.token!==value.token)fail('studio_conflict');"}]},
@@ -812,7 +812,7 @@
         {
           "id":"client-archive","source":"client","target":"api","kind":"HTTP","label":"Ta bort exakt klipp",
           "explanation":"Admin skickar klippets id, hash och revision till delete-check och samma begäran till delete (Ta bort, Q7). Servern avgör referenserna; arkivflaggan sätts i samma transaktion.","conditional":true,
-          "evidence":[{"path":"apps/admin/client/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};"}]
+          "evidence":[{"path":"apps/admin/components/admin/lib/deletion.mjs","symbol":"deletionCheckRequest","match":"if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};"}]
         },
         {
           "id":"api-classify","source":"api","target":"registry","kind":"Anrop","label":"CAS; arkivflaggan låst",
@@ -2395,7 +2395,7 @@
           "evidence": [
             {
               "path": "apps/admin/components/admin/dealer-table-flow.mjs",
-              "match": "import { defaultLanguage, newLaneId, roomName, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';"
+              "match": "import { defaultLanguage, newLaneId, roomName, runQuickCreate } from './lib/room-quick-create.mjs';"
             }
           ]
         },

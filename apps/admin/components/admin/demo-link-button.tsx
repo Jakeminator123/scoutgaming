@@ -2,7 +2,7 @@
 
 // Demolänk: knappen på bolagets sida och dialogen. Logiken ligger i demo-link-flow.mjs.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { DEMO_CURRENCIES, DEMO_LANGUAGES, expiryText, formatMoney } from '../../client/admin/lib/demo-builder.mjs';
+import { DEMO_CURRENCIES, DEMO_LANGUAGES, expiryText, formatMoney } from './lib/demo-builder.mjs';
 import { Btn, ConfirmDialog, KV, Note, TechnicalDetails } from '../portal/ui';
 import { createDemoLink, demoLinkView, type DemoLinkCompany, type DemoTable } from './demo-link-flow.mjs';
 import { Pick } from './new-table-button';

@@ -12,7 +12,7 @@ import {layerAssetPath} from '../../../../../packages/presentation/contracts/pre
 const require=createRequire(import.meta.url),{transformSync}=require('next/dist/build/swc');
 const url=new URL('../../../components/layer-asset-manager.tsx',import.meta.url),localRequire=createRequire(url);
 const output=transformSync(readFileSync(url,'utf8'),{filename:fileURLToPath(url),jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
-// Ta bort has its own prov (client/admin/lib/deletion.test.mjs); here the dialog only records what the manager hands it.
+// Ta bort has its own prov (components/admin/lib/deletion.test.mjs); here the dialog only records what the manager hands it.
 function DeleteDialog(){return null;}
 function fixture(){
  const project=createSeedProject(),asset={schemaVersion:1,id:'11111111-1111-4111-8111-111111111111',role:'background',label:'Bakgrund',sha256:'a'.repeat(64),size:128,contentType:'image/png',width:100,height:100};

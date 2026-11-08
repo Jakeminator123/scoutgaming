@@ -1,5 +1,5 @@
-import type { Workspace } from '../../client/admin/lib/connected-studio.mjs';
-import type { QuickStop, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';
+import type { Workspace } from './lib/admin-client.mjs';
+import type { QuickStop, runQuickCreate } from './lib/room-quick-create.mjs';
 import type { TableStop } from './new-table-flow.mjs';
 
 type QuickResult = Awaited<ReturnType<typeof runQuickCreate>>;

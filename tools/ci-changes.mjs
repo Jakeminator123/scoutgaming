@@ -88,13 +88,13 @@ export function openClawDeployOnly(changes) {
   return changes.length > 0 && changes.every(change => ordinaryChange(change) && change.path.startsWith('services/openclaw/lab/deploy/'));
 }
 
-// These inputs compile into Admin's theme.css through client/build.mjs. Keep the
+// These inputs compile into the tool surface's stylesheet in Admin's Next build (tools/admin-tool-css.cjs). Keep the
 // Studio/Admin/contracts suites, the real build + artifact validation, access
 // and presentation suites, and required Chrome (including the compiled dealer
 // layout). They are not inputs to the database/engine or speech/gameplay suites.
 // Only edits to existing regular files qualify: additions, removals, renames,
 // new stylesheets, shared tokens, scripts and mixed diffs retain full coverage.
-const ADMIN_STYLES = new Set(['base.css', 'globals.css', 'studio.css'].map(name => `apps/admin/client/admin/app/${name}`));
+const ADMIN_STYLES = new Set(['base.css', 'globals.css', 'admin.css'].map(name => `apps/admin/components/admin/tool-css/${name}`));
 export function adminStylesOnly(changes) {
   return changes.length > 0 && changes.every(({ path, before, after, status }) =>
     status === 'M' && before === '100644' && after === '100644' && ADMIN_STYLES.has(path));

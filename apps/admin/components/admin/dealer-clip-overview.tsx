@@ -3,8 +3,8 @@
 // Dealerns sida Klipp: klippen som spelets gång (dealer-clip-flow.tsx) och facket till höger (dealer-slot-panel.tsx),
 // där tagningar byts, bedöms och laddas upp. Varje ändring sparas direkt; Spara och publicera står överst.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createStudioClient, type VideoInventory, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
-import { dealerCoverage, dealerTemplates, dealerUses } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
+import { createStudioClient, type VideoInventory, type Workspace } from './lib/admin-client.mjs';
+import { dealerCoverage, dealerTemplates, dealerUses } from './lib/dealers/dealer-coverage.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { Badge, Btn, Crumbs, Note, Page } from '../portal/ui';
 import { AdminTabs } from './admin-tabs';

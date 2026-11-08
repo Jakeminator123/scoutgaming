@@ -7,7 +7,7 @@ import {runInNewContext} from 'node:vm';
 // The Admin kit rendered on the server: each part keeps its role, label and state
 // for assistive technology.
 // Keyboard and focus in a real browser: admin-kit-browser.test.mjs.
-const client=new URL('../../client/',import.meta.url),ui=new URL('admin/components/ui/',client);
+const client=new URL('../../',import.meta.url),ui=new URL('components/admin/kit/',client);
 const require=createRequire(new URL('package.json',client));
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{buildSync}=require('esbuild');
 const kit=(()=>{

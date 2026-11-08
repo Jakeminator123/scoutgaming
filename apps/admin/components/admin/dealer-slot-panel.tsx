@@ -5,8 +5,8 @@
 // Sätt som standard i facket, Ladda upp klipp och Ta bort. Varje ändring sparas
 // direkt; spelborden får den när någon trycker Spara och publicera. Logiken ligger i dealer-slot.mjs.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ClipDeleteAction } from '../../client/admin/components/studio/clip-delete-action';
-import { createStudioClient, type VideoInventory, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
+import { ClipDeleteAction } from './tools/clip-delete-action';
+import { createStudioClient, type VideoInventory, type Workspace } from './lib/admin-client.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';

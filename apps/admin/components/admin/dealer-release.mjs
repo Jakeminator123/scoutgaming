@@ -1,5 +1,5 @@
-import {publishRoomRelease,readRoomRelease,roomReleaseAreas,roomReleaseCanPublish,roomReleaseReceiptText} from '../../client/admin/lib/room-release.mjs';
-import {dealerUses} from '../../client/admin/lib/dealers/dealer-coverage.mjs';
+import {publishRoomRelease,readRoomRelease,roomReleaseAreas,roomReleaseCanPublish,roomReleaseReceiptText} from './lib/room-release.mjs';
+import {dealerUses} from './lib/dealers/dealer-coverage.mjs';
 
 // "Spara och publicera" på dealerns sida (Jakob 2026-11-05: en handling i stället för Spara utkast
 // och sedan Publicera per spelbord). Knappen står på alla dealerns flikar (dealer-publish.tsx).

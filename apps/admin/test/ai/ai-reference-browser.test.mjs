@@ -10,7 +10,7 @@ const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const origin='https://ai-reference.fixture.invalid',id='00000000-0000-4000-8000-000000000001';
 
 test('large transparent library references retain their alpha and felt colour through the real browser preparation and server analysis',{skip:!browserModule},async()=>{
-  const bundle=await build({stdin:{contents:"import {prepareMaterialReference} from './client/admin/lib/ai-background.mjs'; window.prepareMaterialReference=prepareMaterialReference;",
+  const bundle=await build({stdin:{contents:"import {prepareMaterialReference} from './components/admin/lib/ai-background.mjs'; window.prepareMaterialReference=prepareMaterialReference;",
     resolveDir:fileURLToPath(new URL('../../',import.meta.url)),loader:'js'},bundle:true,write:false,platform:'browser',format:'iife',logLevel:'silent',
     define:{'process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'"/admin-app"'}});
   const {chromium}=await import(pathToFileURL(browserModule).href);

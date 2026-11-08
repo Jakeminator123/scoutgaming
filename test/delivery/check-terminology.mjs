@@ -222,7 +222,7 @@ test('scope: reviewed documents and Studio UI files, never the glossary, inciden
   for (const path of ['docs/TERMINOLOGI.md', 'apps/admin/docs/TERMINOLOGI.md', 'docs/incidents/2026-10-31-x.md', 'apps/admin/lib/x.mjs', 'random-stuff-jakob/x.md', 'docs/data.json']) {
     assert.equal(isDocumentTarget(path, 'docs/TERMINOLOGI.md'), false, path);
   }
-  for (const path of ['apps/admin/components/x.tsx', 'apps/admin/components/partner/views/team.jsx', 'apps/admin/lib/partner-words.mjs', 'apps/admin/client/admin/components/ui/kit.tsx', 'apps/admin/app/page.tsx']) {
+  for (const path of ['apps/admin/components/x.tsx', 'apps/admin/components/partner/views/team.jsx', 'apps/admin/lib/partner-words.mjs', 'apps/admin/components/admin/kit/kit.tsx', 'apps/admin/app/page.tsx']) {
     assert.equal(isUiTarget(path), true, path);
   }
   for (const path of ['apps/admin/components/x.test.tsx', 'apps/admin/test/admin/x.test.mjs', 'apps/admin/node_modules/x/index.mjs', 'apps/admin/docs/README.md',

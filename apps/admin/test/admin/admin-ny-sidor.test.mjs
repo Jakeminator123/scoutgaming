@@ -5,7 +5,7 @@ import { adminCurrent } from '../../components/admin/admin-menu.mjs';
 import { accountTabs, playerList, PLAYER_LIST_LIMIT, searchHref, searchTerm, staffList } from '../../components/admin/admin-accounts.mjs';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '../../components/admin/admin-overview.mjs';
 import { gameStatus, INTERNAL_LOBBY_HREF, proofRooms, proofShoes, proofStatus, shoeProof, shoeStatus, systemTools } from '../../components/admin/admin-system.mjs';
-import { dealerCoverage } from '../../client/admin/lib/dealers/dealer-coverage.mjs';
+import { dealerCoverage } from '../../components/admin/lib/dealers/dealer-coverage.mjs';
 import { addDealer, createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 const operator = (id, extra = {}) => ({ id, slug: id, name: `Bolag ${id}`, status: 'active', packageRevision: 1, archivedAt: null, ...extra });

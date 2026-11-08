@@ -20,11 +20,11 @@ const postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
 const adminToolCss = require('./tools/admin-tool-css.cjs');
 const { getPostCssPlugins } = require('next/dist/build/webpack/config/blocks/css/plugins.js');
 const browsers = require('next/dist/shared/lib/modern-browserslist-target');
-const stylesheet = join(studio, 'client/admin/app/globals.css');
+const stylesheet = join(studio, 'components/admin/tool-css/globals.css');
 
 const css = name => readFile(join(studio, name), 'utf8');
 const toolCss = async () => (await postcss([adminToolCss()]).process(await readFile(stylesheet, 'utf8'), { from: stylesheet })).css;
-const oldAdminCss = async () => (await postcss([tailwind({ base: join(studio, 'client/admin') })]).process(await readFile(stylesheet, 'utf8'), { from: stylesheet })).css
+const oldAdminCss = async () => (await postcss([tailwind({ base: join(studio, 'components') })]).process(await readFile(stylesheet, 'utf8'), { from: stylesheet })).css
   + await css('client/runtime/preview.css');
 // Next-sidornas CSS utan verktygen: rotlayoutens två stilmallar och portalen, med @import upplösta.
 const nextCss = async () => (await build({ stdin: { contents: "@import './app/globals.css';@import './app/scout-theme.css';@import './components/portal/portal.css';", loader: 'css', resolveDir: studio },
@@ -71,7 +71,7 @@ test('the build check names a page outside Admin that loads the tool stylesheet'
 
 const load = jsxRequire(new URL('../../components/portal/portal-shell.tsx', import.meta.url));
 const { PortalShell, PortalUser } = load('./portal-shell.tsx'), { Page, Btn, Card, Badge, Note } = load('./ui.tsx');
-const kit = jsxRequire(new URL('../../client/admin/components/ui/kit.tsx', import.meta.url))('./kit.tsx');
+const kit = jsxRequire(new URL('../../components/admin/kit/kit.tsx', import.meta.url))('./kit.tsx');
 const h = React.createElement;
 
 // Det verktygen består av: kitets knappar och kort och de vanliga elementen med Tailwinds klasser.

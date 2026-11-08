@@ -7,14 +7,14 @@
 // står i verktygsytan.
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from '../../client/runtime/navigation';
-import {Button,cn,focusRing} from '../../client/admin/components/ui/kit';
-import {Chip} from '../../client/admin/components/ui/hub';
-import {Dialog} from '../../client/admin/components/ui/dialog';
-import type {Tone} from '../../client/admin/components/ui/kit';
-import {createStudioClient,type Workspace} from '../../client/admin/lib/connected-studio.mjs';
-import {createLobbyMedia,describeLobbyMedia} from '../../client/admin/lib/lobby-media.mjs';
-import {readRoomRelease,roomReleaseAreas,roomReleaseBlocker} from '../../client/admin/lib/room-release.mjs';
-import {runBlockerAction} from '../../client/admin/lib/blocker-view.mjs';
+import {Button,cn,focusRing} from './kit/kit';
+import {Chip} from './kit/hub';
+import {Dialog} from './kit/dialog';
+import type {Tone} from './kit/kit';
+import {createStudioClient,type Workspace} from './lib/admin-client.mjs';
+import {createLobbyMedia,describeLobbyMedia} from './lib/lobby-media.mjs';
+import {readRoomRelease,roomReleaseAreas,roomReleaseBlocker} from './lib/room-release.mjs';
+import {runBlockerAction} from './lib/blocker-view.mjs';
 import type {StudioProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
 import {Btn} from '../portal/ui';
 import {dealerPublishState,dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerReleaseFailure,type DealerReleasePlan,

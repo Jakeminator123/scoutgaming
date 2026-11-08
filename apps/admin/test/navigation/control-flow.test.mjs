@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canonicalControlHref, compositionLabel } from '../../../../packages/navigation/control-flow.mjs';
-import { studioNavigationHref, studioNavigationContextFromQuery } from '../../lib/studio-navigation.mjs';
 
 test('older workspace links keep company and room context', () => {
   assert.equal(canonicalControlHref('/control/lanes?tab=companies&operator=op-one#team'), '/admin/companies/op-one#team');
@@ -34,22 +33,6 @@ test('AI bookmarks open their resource and keep exact navigation context', () =>
     ['openclaw','tab=models&','models'],['operator-chat','','agent'],['ops','tab=chat&','drift'],
   ]) assert.equal(canonicalControlHref(base+'/control/'+path+'?'+query+'dealer=saga&event=idle.ready&operator=north&room=room-1&table=room-1&game=roulette&lane=portrait#selection'),
     ({models:'/admin/system?flik=agenter&dealer=saga&',agent:'/admin/dealers/saga?flik=tal&verktyg=dialog&',drift:'/admin/dealers/saga?flik=tal&'}[tab])+'event=idle.ready&operator=north&room=room-1&table=room-1&game=roulette&composition=portrait#selection');
-});
-
-test('navigation keeps company and real room identity but never copies auth or diagnostic query', () => {
-  const context=studioNavigationContextFromQuery(new URLSearchParams('operator=north&table=room-one&composition=scene-a&dealer=paow&token=private&debug=1'));
-  // The retired rehearsal page is the room's nav: the room sits in the path, the company follows, template, game and
-  // dealer come from the register. Navigation canonicalizes after the context is applied, so this is one address.
-  const link=new URL(studioNavigationHref('/admin/rehearsal', context),'https://studio.invalid');
-  assert.equal(link.pathname,'/admin/rooms/room-one');
-  assert.equal(link.searchParams.get('operator'),'north');
-  for(const key of ['table','composition','dealer','token','debug','lane'])assert.equal(link.searchParams.has(key),false,key);
-  // A dealer tool keeps the room context beside the dealer's nav.
-  const replies=new URL(studioNavigationHref('/admin/replies', context),'https://studio.invalid');
-  assert.equal(replies.pathname,'/admin/dealers/paow');assert.equal(replies.searchParams.get('flik'),'tal');
-  assert.equal(replies.searchParams.get('operator'),'north');assert.equal(replies.searchParams.get('table'),'room-one');
-  assert.equal(replies.searchParams.get('composition'),'scene-a');
-  for(const key of ['dealer','token','debug','lane'])assert.equal(replies.searchParams.has(key),false,key);
 });
 
 test('chosen composition names remain unchanged', () => {

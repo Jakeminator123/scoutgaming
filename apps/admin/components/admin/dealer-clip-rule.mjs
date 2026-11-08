@@ -1,10 +1,10 @@
 import { addStudioIdleClip, applyStudioChatClipCondition, applyStudioIdleEventRule, applyStudioIdleVariantPolicy, CHAT_PHRASE_MAX, clearStudioIdleEventRule,
-  IDLE_DESCRIPTION_MAX, IDLE_EVENT_RULES, idleDescription, studioChatClipConditions, studioIdleEventRule, studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
+  IDLE_DESCRIPTION_MAX, IDLE_EVENT_RULES, idleDescription, studioChatClipConditions, studioIdleEventRule, studioPolicyContext } from '../../lib/clip-policy.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { MAX_IDLE_VARIANTS, validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 
 // Körregeln för ett klipp i vilan, i rutan till höger på dealerns sida Klipp (dealer-clip-rule-card.tsx): hur ett
-// beteendeklipp startar medan dealern väntar. Skrivningen går genom studio-policy.mjs (samma väg som den tidigare
+// beteendeklipp startar medan dealern väntar. Skrivningen går genom clip-policy.mjs (samma väg som den tidigare
 // körregelpanelen) och projektets vanliga sparning; spelborden får ändringen med Spara och publicera.
 
 export { CHAT_PHRASE_MAX, IDLE_DESCRIPTION_MAX };
@@ -40,7 +40,7 @@ export function clipSchedule(rateId) {
 }
 const rateOf = automatic => CLIP_RATES.find(row => row.everyMs === automatic?.averageEveryMs)?.id ?? '';
 
-// Spelhändelserna är de sparade händelsevillkoren i studio-policy.mjs (IDLE_EVENT_RULES), med korta ord.
+// Spelhändelserna är de sparade händelsevillkoren i clip-policy.mjs (IDLE_EVENT_RULES), med korta ord.
 // Stor och liten vinst (idle-advice.mjs) skiljs bara åt i OpenClaws val och är här samma Vinst.
 const EVENT_WORDS = Object.freeze({ turn: 'Spelarens tur', settle: 'Varje resultat', blackjack: 'Blackjack', 'dealer-bust': 'Dealern över 21',
   win: 'Vinst', push: 'Oavgjort', lose: 'Förlust' });
@@ -93,7 +93,7 @@ function withPhrase(project, inventory, dealerId, slot, videoId, phrase) {
   return applyStudioChatClipCondition(project, inventory, dealerId, slot, videoId, current ? { triggerId: current.id, source: 'player', value } : { source: 'player', value });
 }
 
-/** Ett fel från vilans kontroll i ord; studio-policy.mjs egna fel är redan ord. */
+/** Ett fel från vilans kontroll i ord; clip-policy.mjs egna fel är redan ord. */
 export function clipRuleErrorText(cause) {
   const message = cause instanceof Error ? cause.message : '';
   if (!message || /^Ogiltig (?:idlepolicy|vilosekvens)/.test(message)) return 'Valet går inte ihop med dealerns vila. Läs in sidan igen och försök på nytt.';
