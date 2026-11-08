@@ -164,10 +164,60 @@ Beskrivningen säger vad klippet visar och när det passar, som körregelns
 beskrivning. Variant-ID förblir `<dealerId>.<eventId>.variant<n>`; namn och
 beskrivning är data, inga instruktioner, och skapar ingen kompatibilitet.
 
+### Roller i Admin
+
+Jakobs beslut 2026-11-07: rollernas vardagsinställningar görs i Admin ›
+System › **AI-agenter** (`/admin/system/agenter`), utan OpenClaws egen
+dashboard. Flikarna är **Roller** och **Modeller**; namnen är
+`croupier-operator` = Hjälpen i dashboarden, `croupier-chat` = Samtal om
+klippträdet, `croupier-director` = Klippval, `croupier-speech` = Dealerns tal
+([användarguiden](../../../apps/admin/docs/README.md#system)).
+
+- **Texter.** SOUL.md (Personlighet), IDENTITY.md (Namn och stil), USER.md (Vem
+  du är) och MEMORY.md (Minne) läses och skrivs med Gatewayns
+  `agents.files.get`/`agents.files.set`, högst 20 000 tecken per fil
+  (bootstrapbudgeten) och med filens sha256 som `expectedHash`. En saknad fil
+  kontrolleras igen före skrivningen och skapas sedan; Gatewayn har inget läge
+  som bara skapar, så samtidig skrivning i dashboarden just då är den kvarvarande
+  risken. AGENTS.md visas skrivskyddad (runtimepaketets block); BOOTSTRAP.md
+  visas inte. Filinnehåll loggas aldrig. En fil som inte kan läsas (fel från
+  Gatewayn, eller ett svar över gateway-rpc:s gräns på 1 MiB per meddelande,
+  som stänger anslutningen) markeras `unavailable: true` utan innehåll och kan
+  inte sparas; resten av läsningen visas. Director läser då de missade filerna
+  igen, en i taget på ny anslutning, högst tre extra anslutningar.
+- **Får göra.** Bara `croupier-operator`, med `config.patch` på läst revision:
+  Inget = `profile: minimal`, `deny: ['*']`; Läsa = `profile: coding`,
+  `allow: [read, memory_get, memory_search]`; Läsa och skriva = samma plus
+  `write`, `edit`, `apply_patch`. Båda sätter `fs.workspaceOnly: true` och
+  `elevated.enabled: false`; agentens allowlist filtrerar efter profilen, så
+  inget annat verktyg (exec, webb, sessioner, `gateway`) följer med. Andra värden
+  visas som ändrade i dashboarden. Ett val ersätter hela `tools`-objektet:
+  v2026.9.5 `config.patch` (`applyMergePatch` i `src/config/merge-patch.ts`)
+  slår ihop objekt nyckel för nyckel och `replacePaths` ersätter bara arrayer,
+  så Director sätter `null` (radering) på varje nyckel som valet saknar, även
+  dashboardens till exempel `sandbox`, och listar varje array under det lagrade
+  objektet i `replacePaths`. Director, chatt och tal är låsta:
+  `croupier-speech` måste behålla `deny: ['*']` och tomma färdigheter, annars
+  stoppar Gateway-starten (`applySpeechRole`).
+- **Färdigheter.** `agents.entries.<id>.skills` ersätts som hel lista
+  (`replacePaths`), högst 32 namn; Gatewayns schema avgör resten och ett avslag
+  sparar inget. Verktyg och färdigheter är konfiguration och kan, som ett
+  modellval, ge en planerad omstart av Gatewayn; texterna gör det inte.
+- **Ordning.** Admin ber om kontraktsversion 2 med huvudet
+  `x-studio-openclaw-admin-version: 2`
+  ([kontraktet](../../../packages/director/studio-admin-contract.mjs)); en äldre
+  Director svarar version 1, och Admin visar då modellerna och raden "Roller och
+  personlighet kräver att Director deployas om". Svarar version 2-läsningen 503
+  (eller bryter mot kontraktet) läser Admin version 1 en gång till och visar
+  modellerna med `rolesUnavailable: true` och raden "Rollerna kunde inte läsas
+  just nu". Modellval skickas fortfarande
+  som version 1. Rollerna fungerar först när Jakob har deployat om
+  `croupier-lab-director`; Gateway-imagen ändras inte.
+
 ### Nästa steg i Admin
 
-Talet är pausat, och Director-tjänsten och Gateway-imagen ändras inte i den här
-etappen. Spelmotorns läsare är strikta, så varje nytt sparat fält följer
+Talet är pausat, och Gateway-imagen ändras inte i den här
+etappen (Director bara för rollerna ovan). Spelmotorns läsare är strikta, så varje nytt sparat fält följer
 ordningen tolerant läsare → deploy → skrivare
 ([runtimekapabilitet](../../media/PRESENTATION-RUNTIME.md#runtimekapabilitet)).
 

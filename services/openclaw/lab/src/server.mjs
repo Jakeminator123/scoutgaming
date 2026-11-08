@@ -12,7 +12,7 @@ import { createDashboardProxy } from './dashboard-proxy.mjs';
 import { createProductSpeechService, PRODUCT_SPEECH_AGENT, PRODUCT_SPEECH_PATH } from '../../../../packages/director/product-speech.mjs';
 import { createProductProbeService, PRODUCT_PROBE_PATH } from '../../../../packages/director/product-probe.mjs';
 import { createStudioOpenClawAdmin } from './studio-admin.mjs';
-import { STUDIO_OPENCLAW_ADMIN_PATH } from '../../../../packages/director/studio-admin-contract.mjs';
+import { STUDIO_OPENCLAW_ADMIN_PATH, STUDIO_OPENCLAW_ADMIN_VERSION_HEADER } from '../../../../packages/director/studio-admin-contract.mjs';
 
 const SOURCE_TYPES = ['speak', 'deal', 'reveal', 'settle', 'turn', 'idle'];
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8' };
@@ -179,7 +179,7 @@ export async function createLabServer({ settings: settingsProvider = readSetting
         let body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await bodyJson(req) : undefined;
         if (path === STUDIO_OPENCLAW_ADMIN_PATH) {
           if (settings.remoteUrl) throw new GatewayError('openclaw_admin_not_configured', 503);
-          return respond(res, 200, req.method === 'GET' ? await studioAdmin.get(settings) : req.method === 'POST' ? await studioAdmin.dashboard(body, settings) : await studioAdmin.patch(body, settings));
+          return respond(res, 200, req.method === 'GET' ? await studioAdmin.get(settings, { version:req.headers[STUDIO_OPENCLAW_ADMIN_VERSION_HEADER] === '2' ? 2 : 1 }) : req.method === 'POST' ? await studioAdmin.dashboard(body, settings) : await studioAdmin.patch(body, settings));
         }
         if (path === PRODUCT_PROBE_PATH || path === '/api/studio/probe') {
           if (settings.remoteUrl) throw new GatewayError('probe_relay_not_supported',503);
