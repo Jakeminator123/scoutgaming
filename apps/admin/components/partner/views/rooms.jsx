@@ -84,6 +84,14 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
   const journal = canJournal && /^(?:\/admin-app)?\/api\/partner$/.test(brandingApiBase(apiBase))
     ? <PartnerJournal base={brandingApiBase(apiBase)} operatorSlug={snapshot.operator.slug} operatorId={snapshot.operator.id} language={language} kind="publications" /> : null;
   const title = selectedRoom ? selectedRoom.name : t('Bolagets standard', 'Company default');
+  // Bolagets bakgrund, bord, dealer och bordsfärg gäller bara spelbord på bolagets scen (branding.lane, annars den
+  // första); panel och marker gäller alla spelbord (resolveRoomBranding i packages/operators/contracts/branding.mjs).
+  const lanes = snapshot.presentation?.lanes ?? [];
+  const defaultLaneId = snapshot.branding?.lane ?? lanes[0]?.id;
+  const defaultLaneName = displayLabel(lanes.find(lane => lane.id === defaultLaneId)?.label ?? '');
+  const defaultScope = defaultLaneName
+    ? t(`gäller spelbord på scenen ${defaultLaneName} som inte har egna val; panel och marker gäller alla spelbord`, `applies to tables on the scene ${defaultLaneName} without their own choices; panel and chips apply to every table`)
+    : t('gäller spelbord på bolagets scen som inte har egna val; panel och marker gäller alla spelbord', 'applies to tables on the company scene without their own choices; panel and chips apply to every table');
   const header = { title, crumbs: <Crumbs items={[{ label: copy.rooms, href: listHref }, { label: title }]} />,
     playHref: selectedRoom?.state === 'live' ? selectedRoom.playUrl ?? null : null };
   // Editorn förblir monterad (dold) i listan så att osparade val aldrig tappas.
@@ -103,7 +111,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
     {all.length ? <div className="room-grid" role="list" aria-label={copy.rooms}>{all.map(room => <div role="listitem" key={room.id}>{card(room)}</div>)}</div>
       : <Empty chip={null} icon={<Spade size={20} />} title={t('Inga spelbord ännu', 'No tables yet')} text={t('Scoutgaming skapar och publicerar bolagets spelbord.', 'Scoutgaming creates and publishes the company tables.')} />}
     {rooms.length ? <div className="room-default"><button type="button" className="link-quiet" onClick={() => setRoomId('')}>{t('Bolagets standard', 'Company default')}<ChevronRight size={14} aria-hidden="true" /></button>
-      <span className="small muted">{t('val som gäller alla spelbord som inte har egna', 'choices for every table without its own')}</span></div> : null}
+      <span className="small muted">{defaultScope}</span></div> : null}
     {editor}
   </Page>;
 }
