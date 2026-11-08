@@ -378,44 +378,55 @@ test('current material check keeps the frozen record when only the klippassning 
     error=>error.code==='studio_presentation_idle_context_unavailable');
 });
 
+
 // Veras bord 8 november: room A is published (revision 54 -> 58) while J08 keeps room B's config,
-// and so its packageRevision, because B's own effect is unchanged. B's speech and idle must still resolve.
-function boundRevisionFixture({changedDealer}){
-  const scope={environment:'test',workspaceId:'croupier'},dealers=['linnea','nora'];
-  const row=(dealerId,eventId,n,situation='')=>{const id='20000000-0000-4000-8000-'+String(n).padStart(12,'0'),sha256=n.toString(16).padStart(64,'0');
-    return {id,sha256,size:4096,contentType:'video/mp4',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${id}/${sha256}.mp4`,
-      classification:{dealerId,eventId,kind:eventId.startsWith('speak.')?'speech':'idle',role:'standard',situation,label:`${dealerId} ${eventId}`,notes:'',
-        compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}};};
-  const media=dealers.flatMap((dealerId,index)=>[row(dealerId,'idle.ready',2*index+1),row(dealerId,'speak.goodluck',2*index+2,'goodluck')]);
-  const capture=changed=>{
+// and so its packageRevision. The reader follows the binding chain: the current package's
+// roomGameConfigVersions[room] -> that config's packageRevision -> the bound package.
+const boundMedia=(dealerId,eventId,n)=>{const id='20000000-0000-4000-8000-'+String(n).padStart(12,'0'),sha256=n.toString(16).padStart(64,'0');
+  return {id,sha256,size:4096,contentType:'video/mp4',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${id}/${sha256}.mp4`,
+    classification:{dealerId,eventId,kind:eventId.startsWith('speak.')?'speech':'idle',role:'standard',situation:eventId.startsWith('speak.')?'goodluck':'',
+      label:`${dealerId} ${eventId}`,notes:'',compositing:{mode:'green-screen',threshold:.2,softness:.1,despill:0}}};};
+const roomConfig=n=>'room-config-'+String(n).padStart(8,'0')+'-0000-4000-8000-000000000000';
+// revisions: {revision: {bindings, label: dealer whose lane is renamed, replaced: dealers with a new speech clip, form(row)}}.
+// laneDealers: each lane's allowed dealers; the first is the room's dealer. configs: version -> [roomId, packageRevision].
+function boundFixture({revisions,configs,laneDealers={linnea:['linnea'],nora:['nora']}}){
+  const scope={environment:'test',workspaceId:'croupier'},dealers=['linnea','nora'],all=new Map();
+  const capture=({label=null,replaced=[]}={})=>{
+    const media=dealers.flatMap((dealerId,index)=>[boundMedia(dealerId,'idle.ready',10*index+1),boundMedia(dealerId,'speak.goodluck',10*index+(replaced.includes(dealerId)?3:2))]);
+    for(const row of media)all.set(row.id,row);
     let project=createSeedProject();for(const id of dealers)project=addDealer(project,id,id[0].toUpperCase()+id.slice(1));
-    project.lanes=dealers.map(id=>({...defaultPresentationLane(id),id:'lane-'+id,openclaw:{idle:'off',deal:'off',reveal:'off',speak:'off',probe:'off'},
-      ...(id===changed?{label:'Ny sammansättning'}:{})}));
+    project.lanes=dealers.map(id=>({...defaultPresentationLane(id),id:'lane-'+id,dealers:[...laneDealers[id]],
+      layers:{...defaultPresentationLane(id).layers,dealer:{enabled:true,default:laneDealers[id][0],allowed:[...laneDealers[id]]}},
+      openclaw:{idle:'off',deal:'off',reveal:'off',speak:'off',probe:'off'},...(id===label?{label:'Ny sammansättning'}:{})}));
     for(const item of media)project.lines.find(line=>line.dealerId===item.classification.dealerId&&line.eventId===item.classification.eventId).variants[0].videoGenerationId=item.id;
     const inventory={families:[],videos:media.map(item=>({id:item.id,sha256:item.sha256,bytes:item.size,dealer:item.classification.dealerId,available:true,integrity:'verified',classification:clone(item.classification)}))};
-    return {project,presentation:captureFrozenPresentation({snapshot:{projectDocument:{kind:'project',revision:project.revision,value:project},
+    return {project,media,presentation:captureFrozenPresentation({snapshot:{projectDocument:{kind:'project',revision:project.revision,value:project},
       administrationDocument:{kind:'administration',revision:'admin-1',value:{rooms:[]}},mediaRows:media.map(item=>({...item,revision:'media-1'}))},
       inventory,selectedLaneIds:project.lanes.map(lane=>lane.id),requiredIdleDealerIds:dealers}).presentation};
   };
   const rooms=dealers.map((id,index)=>({schemaVersion:2,id:'room-'+'ab'[index],name:'Bord '+'AB'[index],operatorId:'north-id',presentationLaneId:'lane-'+id,gameLaneId:'portrait-'+id,state:'live'}));
   const admin={rooms,gameLane:'portrait-linnea',gameLanes:dealers.map(id=>({schemaVersion:1,id:'portrait-'+id,label:id,dealer:id,renderer:'portrait-video',mediaCollection:id+'-presentation'}))};
-  const config=n=>'room-config-'+String(n).padStart(8,'0')+'-0000-4000-8000-000000000000';
-  const pack=(revision,captured,bindings)=>({...packageRow(scope,'north-id',revision,captured.presentation.lanes.map(lane=>lane.id),
-    canonicalStudioJson({...withPackagePresentation({},captured.presentation),roomGameConfigVersions:bindings})),
-    tables:canonicalStudioJson(rooms.map(room=>room.id)),rooms:canonicalStudioJson(rooms)});
-  const bound=capture(null),latest=capture(changedDealer);
-  // Revision 8 rebinds only the room whose effect changed; the other keeps revision 7's config.
-  const packages={7:pack(7,bound,{'room-a':config(1),'room-b':config(2)}),
-    8:pack(8,latest,{'room-a':changedDealer==='linnea'?config(3):config(1),'room-b':changedDealer==='nora'?config(4):config(2)})};
-  const live={operator:operatorRow(scope,'north-id','north'),admin,project:latest.project,
-    mediaRows:media.map(item=>({id:item.id,record:clone(item)}))};
+  const packages={},captured={};
+  for(const [revision,spec] of Object.entries(revisions)){
+    const value=captured[revision]=capture(spec);
+    const row={...packageRow(scope,'north-id',Number(revision),value.presentation.lanes.map(lane=>lane.id),
+      canonicalStudioJson({...withPackagePresentation({},value.presentation),...(spec.bindings?{roomGameConfigVersions:spec.bindings}:{})})),
+      tables:canonicalStudioJson(rooms.map(room=>room.id)),rooms:canonicalStudioJson(rooms)};
+    packages[revision]=spec.form?spec.form(row):row;
+  }
+  const latest=Math.max(...Object.keys(packages).map(Number)),heads=revisions[latest].bindings??{};
+  const bodies=Object.fromEntries(Object.entries(configs).map(([version,[roomId,packageRevision]])=>[version,
+    {configVersion:version,roomId,operatorId:'north-id',packageRevision,presentationLaneId:rooms.find(room=>room.id===roomId).presentationLaneId}]));
+  const live={operator:operatorRow(scope,'north-id','north'),project:captured[latest].project,mediaRows:[...all.values()].map(item=>({id:item.id,record:clone(item)}))};
   const pool={async connect(){return {async query(text,values){
     if(text.startsWith('BEGIN')||text.startsWith('SET LOCAL'))return {rows:[],command:'BEGIN'};
     if(text==='COMMIT'||text==='ROLLBACK')return {rows:[],command:text};
+    assert.deepEqual(values.slice(0,2),['test','croupier']);
     if(text.includes('operator-by-slug'))return {rows:values[2]==='north'?[clone(live.operator)]:[]};
-    if(text.includes('current-package'))return {rows:[clone(packages[8])]};
+    if(text.includes('current-package'))return {rows:[clone(packages[latest])]};
     if(text.includes('package-by-revision'))return {rows:packages[values[3]]?[clone(packages[values[3]])]:[]};
-    if(text.includes('frozen-dealer:administration'))return {rows:[{value:clone(live.admin)}]};
+    if(text.includes('frozen-dealer:room-config'))return {rows:heads[values[2]]?[{version:heads[values[2]],body:canonicalStudioJson(bodies[heads[values[2]]])}]:[]};
+    if(text.includes('frozen-dealer:administration'))return {rows:[{value:clone(admin)}]};
     if(text.includes('frozen-dealer:project'))return {rows:[{revision:live.project.revision,value:clone(live.project)}]};
     if(text.includes('frozen-dealer:media'))return {rows:clone(live.mediaRows)};
     throw Error('Unexpected SQL '+text);
@@ -423,36 +434,77 @@ function boundRevisionFixture({changedDealer}){
   const served=[];
   const service=createFrozenDealerPresentationContext({readCurrentContext:createFrozenDealerContextReader({pool,scope}),readPresentation:readPackagePresentation,
     privateMedia:async(record,request)=>{served.push(record);return new Response(request.method==='HEAD'?null:'bytes',{headers:{ETag:`"sha256-${record.sha256}"`}});}});
-  return {service,served,media,context:{operatorSlug:'north',roomId:'room-b',packageRevision:7,dealerId:'nora'}};
+  const speech=(revision,dealerId)=>captured[revision].media.find(row=>row.classification.dealerId===dealerId&&row.classification.kind==='speech');
+  return {service,served,speech,context:{operatorSlug:'north',roomId:'room-b',packageRevision:7,dealerId:'nora'}};
 }
 const packageChanged=error=>error.statusCode===409&&error.code==='studio_presentation_idle_package_changed';
+const videoUrl=(context,id)=>`https://game.example.invalid/api/presentation/registered-video/${context.operatorSlug}/${context.roomId}/${context.packageRevision}/${context.dealerId}/${id}`;
+// Revision 8 publishes room A (renamed lane) and rebinds only A; B keeps its revision-7 config.
+const neighbourPublication={revisions:{7:{bindings:{'room-a':roomConfig(1),'room-b':roomConfig(2)}},
+  8:{label:'linnea',bindings:{'room-a':roomConfig(3),'room-b':roomConfig(2)}}},
+  configs:{[roomConfig(1)]:['room-a',7],[roomConfig(2)]:['room-b',7],[roomConfig(3)]:['room-a',8]}};
 
-test('a neighbour room bound to an older revision keeps its own speech and idle while its presentation is unchanged',async()=>{
-  const f=boundRevisionFixture({changedDealer:'linnea'});
+test('a neighbour room bound to an older revision keeps its own speech and idle',async()=>{
+  const f=boundFixture(neighbourPublication);
   const resolved=await f.service.resolve(f.context);
   assert.equal(resolved.context.packageRevision,7);assert.equal(resolved.dealer.id,'nora');
-  assert.deepEqual(resolved.records.map(row=>row.id).sort(),f.media.filter(row=>row.classification.dealerId==='nora').map(row=>row.id).sort(),'only the room\'s own frozen dealer');
-  const speech=f.media.find(row=>row.classification.dealerId==='nora'&&row.classification.kind==='speech');
-  for(const url of [mediaUrl(f.context),`https://game.example.invalid/api/presentation/registered-video/north/room-b/7/nora/${speech.id}`]){
+  assert.ok(resolved.records.length===2&&resolved.records.every(row=>row.classification.dealerId==='nora'));
+  for(const url of [mediaUrl(f.context),videoUrl(f.context,f.speech(7,'nora').id)]){
     const response=await f.service.response(new Request(url));assert.equal(response.status,200,url);await response.body?.cancel();
   }
   assert.deepEqual(f.served.map(row=>row.pathname.split('/')[3]),['nora','nora']);
   // The speech paths (recorded clip and moving speech evidence) read these same resolved records.
-  assert.match(f.service.publicVideo(resolved,speech.id).src,/\/registered-video\/north\/room-b\/7\/nora\//);
-  // Another dealer, the changed room's old revision, or a foreign clip never ride on this room's binding.
-  await assert.rejects(f.service.resolve({...f.context,dealerId:'linnea'}),status(404));
+  assert.match(f.service.publicVideo(resolved,f.speech(7,'nora').id).src,/\/registered-video\/north\/room-b\/7\/nora\//);
+  assert.equal(f.service.publicVideo(resolved,f.speech(7,'linnea').id),null);
+  // Room A's active config is bound to revision 8: its old revision is refused.
   await assert.rejects(f.service.resolve({operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'}),packageChanged);
-  const foreign=f.media.find(row=>row.classification.dealerId==='linnea'&&row.classification.kind==='speech');
-  assert.equal(f.service.publicVideo(resolved,foreign.id),null);
-  assert.equal((await f.service.response(new Request(`https://game.example.invalid/api/presentation/registered-video/north/room-b/7/nora/${foreign.id}`))).status,404);
   assert.equal((await f.service.resolve({...f.context,packageRevision:8})).context.packageRevision,8);
 });
 
-test('a room whose own presentation changed in the newer package is refused its older bound revision',async()=>{
-  const f=boundRevisionFixture({changedDealer:'nora'});
-  await assert.rejects(f.service.resolve(f.context),packageChanged);
-  assert.equal((await f.service.response(new Request(mediaUrl(f.context)))).status,409);
-  assert.equal(f.served.length,0);
-  // The unchanged neighbour (room A) keeps its own older revision.
-  assert.equal((await f.service.resolve({operatorSlug:'north',roomId:'room-a',packageRevision:7,dealerId:'linnea'})).context.packageRevision,7);
+test('only the bound room dealer is served from the older revision, never another allowed dealer',async()=>{
+  // Room B's lane allows [nora, linnea]; revision 8 replaces linnea's clip only, so B's own effect is unchanged.
+  const f=boundFixture({...neighbourPublication,laneDealers:{linnea:['linnea'],nora:['nora','linnea']},
+    revisions:{...neighbourPublication.revisions,8:{replaced:['linnea'],bindings:{'room-a':roomConfig(3),'room-b':roomConfig(2)}}}});
+  assert.equal((await f.service.resolve(f.context)).context.packageRevision,7);
+  const other={...f.context,dealerId:'linnea'};
+  await assert.rejects(f.service.resolve(other),packageChanged);
+  assert.equal((await f.service.response(new Request(videoUrl(other,f.speech(7,'linnea').id)))).status,409);
+  assert.equal(f.served.length,0,'the replaced clip is never read');
+});
+
+test('an older revision is refused unless it is exactly the room active config binding',async()=>{
+  const base={[roomConfig(1)]:['room-a',7],[roomConfig(2)]:['room-b',7]};
+  const cases={
+    // A -> B -> A: revision 9 restores B's original presentation (A's lane differs) and rebinds B there.
+    restored:{revisions:{7:{bindings:{'room-a':roomConfig(1),'room-b':roomConfig(2)}},8:{label:'nora',bindings:{'room-a':roomConfig(1),'room-b':roomConfig(4)}},
+      9:{label:'linnea',bindings:{'room-a':roomConfig(6),'room-b':roomConfig(5)}}},
+      configs:{...base,[roomConfig(4)]:['room-b',8],[roomConfig(5)]:['room-b',9],[roomConfig(6)]:['room-a',9]}},
+    // Republished with new language or limits: B's presentation is unchanged (A's lane is not), new config at revision 8.
+    rebound:{revisions:{7:{bindings:{'room-a':roomConfig(1),'room-b':roomConfig(2)}},8:{label:'linnea',bindings:{'room-a':roomConfig(3),'room-b':roomConfig(4)}}},
+      configs:{...base,[roomConfig(3)]:['room-a',8],[roomConfig(4)]:['room-b',8]}},
+    // Changed presentation: J08 rebinds B to revision 8.
+    changed:{revisions:{7:{bindings:{'room-a':roomConfig(1),'room-b':roomConfig(2)}},8:{label:'nora',bindings:{'room-a':roomConfig(1),'room-b':roomConfig(4)}}},
+      configs:{...base,[roomConfig(4)]:['room-b',8]}},
+    // No published game settings for B at all.
+    unbound:{revisions:{7:{bindings:{'room-a':roomConfig(1)}},8:{label:'linnea',bindings:{'room-a':roomConfig(3)}}},
+      configs:{...base,[roomConfig(3)]:['room-a',8]}},
+  };
+  for(const [name,spec] of Object.entries(cases)){
+    const f=boundFixture(spec);
+    await assert.rejects(f.service.resolve(f.context),packageChanged,name);
+    assert.equal((await f.service.response(new Request(mediaUrl(f.context)))).status,409,name);
+    assert.equal(f.served.length,0,name);
+  }
+});
+
+test('a bound package the reader cannot project answers package_changed, not an outage',async()=>{
+  const forms={
+    rooms:row=>({...row,rooms:canonicalStudioJson(JSON.parse(row.rooms).map(room=>({...room,schemaVersion:1})))}),
+    tables:row=>({...row,tables:'null'}),
+    presentation:row=>({...row,branding:canonicalStudioJson({roomGameConfigVersions:JSON.parse(row.branding).roomGameConfigVersions})}),
+  };
+  for(const [name,form] of Object.entries(forms)){
+    const f=boundFixture({...neighbourPublication,revisions:{...neighbourPublication.revisions,7:{...neighbourPublication.revisions[7],form}}});
+    await assert.rejects(f.service.resolve(f.context),error=>packageChanged(error)||assert.fail(`${name}: ${error.statusCode} ${error.code}`));
+  }
 });

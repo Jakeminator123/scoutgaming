@@ -48,9 +48,11 @@ export function createPublishedChatResolver({readCurrentContext,readPresentation
   return async input=>{
     service??=import('../../../packages/presentation/server/frozen-dealer-presentation.mjs').then(({createFrozenDealerPresentationContext})=>
       createFrozenDealerPresentationContext({
-        readCurrentContext:async (slug,revision,roomId)=>{
-          const saved=await readCurrentContext(slug,revision,roomId);
-          if(saved?.operator&&saved.package&&(!Array.isArray(saved.package.games)||!saved.package.games.includes('blackjack')))
+        readCurrentContext:async (slug,revision,room)=>{
+          const saved=await readCurrentContext(slug,revision,room);
+          // The current package decides availability; saved.package may be a room's older bound package.
+          const current=saved?.roomAuthorityPackage??saved?.package;
+          if(saved?.operator&&current&&(!Array.isArray(current.games)||!current.games.includes('blackjack')))
             fail('chat_dealer_unavailable',404);
           return saved;
         },
