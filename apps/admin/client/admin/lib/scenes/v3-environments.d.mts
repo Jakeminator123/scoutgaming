@@ -1,6 +1,5 @@
 import type {LayerAsset,StudioLane} from '../../../../../../packages/presentation/contracts/studio-model.mjs';
 import type {DealerStudioVersion,StudioMaterial} from '../../../../lib/dealers/dealer-studio-versions.mjs';
-import type {StudioMaterialRole} from '../../../../lib/dealers/studio-material-versions.mjs';
 export type V3Part='source'|'background'|'table'|'chair';
 export type V3Status='passed'|'failed'|'unverified';
 export type DealerStudioState={dealer:{id:string;label:string};revision:number|null;versions:DealerStudioVersion[];materials:StudioMaterial[]};
@@ -16,7 +15,5 @@ export function versionName(title:string):{name:string;hash:string};
 export function versionCover(dealerId:string,version:DealerStudioVersion):V3Cover;
 export type V3EnvironmentRow={id:string;dealerId:string;dealerLabel:string;title:string;name:string;hash:string;sequence:number;createdAt:number;status:V3Status;href:string;cover:V3Cover};
 export function v3Environments(states:readonly DealerStudioState[]):V3EnvironmentRow[];
-export type V3MaterialRow={id:string;role:StudioMaterialRole;label:string;contentType:string;width:number;height:number;sha256:string;manifest:boolean;dealerId:string;dealerLabel:string;url:string;uses:{id:string;title:string;sequence:number}[]};
-export function v3Materials(states:readonly DealerStudioState[],role:StudioMaterialRole):V3MaterialRow[];
 export type LaneVersionPart={part:'background'|'table'|'chair';label:string;state:'same'|'different'|'unset'|'missing'|'not-in-v2';measured?:string;chosen?:string};
 export function laneVersionMatch(lane:StudioLane|null|undefined,assets:readonly LayerAsset[],version:DealerStudioVersion):LaneVersionPart[];

@@ -5,6 +5,7 @@ import {studioText,validateStudioFraming,validateStudioVersions} from './dealer-
 import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-versions.mjs';
 import {adminMediaPreview,adminMediaResponse} from '../admin-media-response.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import {archiveClearPlan,archiveMaterialUses,holdsPlacementAlone,named,placementTables,profileWithoutMaterial,renumbered,versionRemovalRequires} from './dealer-archive.mjs';
 import {laneWithTableStandard,tableStandardFor,tableStandardForBank,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
 const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
@@ -67,16 +68,53 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     const {saved,current}=await context(dealerId),versions=current.profile.studioVersions??[],version=versions.find(row=>row.id===versionId);
     if(!version)refuse('Versionen finns inte längre.','studio_forge_version_missing',404);
     const administration=await repository.readDocument('administration'),others=versions.filter(row=>row!==version);
-    const named=value=>canonicalStudioJson(value??null).includes(JSON.stringify(versionId));
-    const placement=version.manifests?.table?.placements?.length>0;
     // Standardbordet läser placeringen ur manifesten. Materialen rörs inte, men en version kan vara ensam om sitt manifest.
-    const tables=[...others.map(row=>row.manifests?.table),...(current.profile.studioMaterials??[]).filter(row=>row.role==='table').map(row=>row.manifest)];
-    const requires=[...(named(saved.value)?[{code:'version_in_project',text:'Projektet pekar på den här versionen.'}]:[]),
-      ...(named(administration?.value)?[{code:'version_in_administration',text:'Ett spelbord pekar på den här versionen.'}]:[]),
-      ...(placement&&!tables.some(row=>row?.sha256===version.manifests.table.sha256&&row.placements?.length)?[{code:'version_holds_placement',text:'Versionen är ensam om bordets uppmätta placering.'}]:[])];
+    const requires=versionRemovalRequires({version,others,materials:current.profile.studioMaterials??[],project:saved.value,administration:administration?.value});
     const keeps=STUDIO_MATERIAL_ROLES.flatMap(role=>{const row=version[role];return row?.kind==='studio-material'&&!others.some(other=>other[role]?.id===row.id)?[row.label]:[];});
     return {version:{id:version.id,title:version.title,sequence:version.sequence},requires,keeps,source:version.source?.kind??null,
       token:digest(canonicalStudioJson({dealerId,versionId,profile:current.revision,project:saved.revision,administration:administration?.revision??null}))};
+  }
+  /**
+   * Ta bort ett material som är sparat hos dealern (Jakob 7 november 2026: allt ska gå att ta bort). De sparade scener
+   * som pekar på det tas bort med det, eller behålls utan det när de bär bordets uppmätta plats (dealer-archive.mjs).
+   * Materialet stannar om det självt är ensamt om bordets uppmätta plats, eller om projektet eller ett spelbord pekar på
+   * det. Som för en sparad scen rörs inte filerna i Blob.
+   */
+  async function materialRemovalPlan(dealerId,materialId){
+    const {saved,current}=await context(dealerId),materials=current.profile.studioMaterials??[],material=materials.find(row=>row.id===materialId);
+    if(!material)refuse('Materialet finns inte längre.','studio_forge_material_missing',404);
+    const administration=await repository.readDocument('administration'),rest={...current.profile,studioMaterials:materials.filter(row=>row!==material)};
+    const uses=archiveMaterialUses({profiles:[{dealerId,revision:current.revision,profile:rest}],dealers:saved.value.dealers??[],asset:material,project:saved.value,administration:administration?.value});
+    const gone=new Set(uses.filter(row=>row.action==='remove').map(row=>row.versionId));
+    const tables=placementTables({versions:(rest.studioVersions??[]).filter(row=>!gone.has(row.id)),materials:rest.studioMaterials});
+    const blocked=uses.filter(row=>row.action==='blocked');
+    const requires=[...(named(saved.value,materialId)?[{code:'material_in_project',text:'Projektet pekar på materialet.'}]:[]),
+      ...(named(administration?.value,materialId)?[{code:'material_in_administration',text:'Ett spelbord pekar på materialet.'}]:[]),
+      ...(holdsPlacementAlone(material.manifest,tables)
+        ?[{code:'material_holds_placement',text:'Materialet är ensamt om bordets uppmätta plats, som standardbordet behöver.'}]:[]),
+      ...blocked.map(row=>({code:'material_in_archived_scene',text:row.versionId?`Den sparade scenen ${row.name} kan inte släppa materialet: ${row.text}`:row.text}))];
+    return {material:{id:material.id,label:material.label,role:material.role},requires,
+      archive:uses.filter(row=>row.action!=='blocked').map(({versionId,name,action})=>({versionId,name,action})),
+      token:digest(canonicalStudioJson({dealerId,materialId,profile:current.revision,project:saved.revision,administration:administration?.revision??null})),
+      next:()=>profileWithoutMaterial(rest,uses,material)};
+  }
+  /**
+   * Töm arkivet (Jakob 7 november 2026): alla dealers sparade scener på en gång, med samma regler som en i taget
+   * (archiveClearPlan). Kontrollen ger en token över varje dealers profilrevision, det som tas bort, projektet och
+   * administrationen; raderingen kräver samma token. Det som stoppar står kvar och sägs i dialogen.
+   */
+  async function archivePlan(){
+    await ensureReady();
+    const saved=await project(),administration=await repository.readDocument('administration'),dealers=[],removed=[],kept=[];
+    for(const dealer of (saved.value.dealers??[]).slice(0,MAX_MANIFEST_DEALERS)){
+      const current=await profileOf(dealer.id),versions=current.profile.studioVersions??[];
+      dealers.push({dealerId:dealer.id,revision:current.revision});
+      if(!versions.length)continue;
+      const plan=archiveClearPlan({versions,materials:current.profile.studioMaterials??[],project:saved.value,administration:administration?.value});
+      const row=version=>({dealerId:dealer.id,dealerName:dealer.label??dealer.id,id:version.id,title:version.title});
+      removed.push(...plan.removed.map(row));kept.push(...plan.kept.map(({version,requires})=>({...row(version),requires})));
+    }
+    return {removed,kept,token:digest(canonicalStudioJson({archive:dealers,removed:removed.map(row=>row.id),project:saved.revision,administration:administration?.revision??null}))};
   }
   return {
     async state(dealerId) {
@@ -230,10 +268,43 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
         if(plan.token!==body.token)refuse('Uppgifterna har ändrats. Kontrollera igen.','studio_forge_conflict',409);
         if(plan.requires.length)refuse(plan.requires[0].text,'studio_forge_reference_conflict',409);
         const {current}=await context(dealerId);
-        const versions=current.profile.studioVersions.filter(row=>row.id!==versionId).map((row,index)=>({...row,sequence:index+1}));
+        const versions=renumbered(current.profile.studioVersions.filter(row=>row.id!==versionId));
         const result=await saveProfile(dealerId,current,{...current.profile,studioVersions:versions},actor);
         console.info('dealer_studio_version_removed',{dealerId,versionId,actor,revision:result.revision});
         return {removed:versionId,revision:result.revision};
+      });
+    },
+    async materialRemovalCheck(dealerId,materialId){const {next,...plan}=await materialRemovalPlan(dealerId,materialId);return plan;},
+    async removeMaterial(dealerId,materialId,body,{actor,stillAuthorized}={}){
+      actor=validateActor(actor);
+      if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).join()!=='token'||!/^[a-f0-9]{64}$/.test(body.token))fail('Ogiltig begäran.');
+      await authorized(stillAuthorized);
+      return repository.transaction(async()=>{
+        await authorized(stillAuthorized);
+        const plan=await materialRemovalPlan(dealerId,materialId);
+        if(plan.token!==body.token)refuse('Uppgifterna har ändrats. Kontrollera igen.','studio_forge_conflict',409);
+        if(plan.requires.length)refuse(plan.requires[0].text,'studio_forge_reference_conflict',409);
+        const {current}=await context(dealerId),result=await saveProfile(dealerId,current,plan.next(),actor);
+        console.info('dealer_studio_material_removed',{dealerId,materialId,actor,versions:plan.archive.length,revision:result.revision});
+        return {removed:materialId,revision:result.revision};
+      });
+    },
+    async archiveCheck(){return archivePlan();},
+    async clearArchive(body,{actor,stillAuthorized}={}){
+      actor=validateActor(actor);
+      if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).join()!=='token'||!/^[a-f0-9]{64}$/.test(body.token))fail('Ogiltig begäran.');
+      await authorized(stillAuthorized);
+      return repository.transaction(async()=>{
+        await authorized(stillAuthorized);
+        const plan=await archivePlan();
+        if(plan.token!==body.token)refuse('Arkivet har ändrats. Kontrollera igen.','studio_forge_conflict',409);
+        const gone=new Set(plan.removed.map(row=>row.id));
+        for(const dealerId of new Set(plan.removed.map(row=>row.dealerId))){
+          const current=await profileOf(dealerId);
+          await saveProfile(dealerId,current,{...current.profile,studioVersions:renumbered(current.profile.studioVersions.filter(row=>!gone.has(row.id)))},actor);
+        }
+        console.info('dealer_studio_archive_cleared',{actor,removed:plan.removed.length,kept:plan.kept.length});
+        return {removed:plan.removed.map(({dealerId,id})=>({dealerId,id})),kept:plan.kept.length};
       });
     },
     async image(dealerId,versionId,request) {

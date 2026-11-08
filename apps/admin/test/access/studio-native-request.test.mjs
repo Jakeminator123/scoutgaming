@@ -225,6 +225,30 @@ test('Ta bort en version har samma session, ursprung och behörighet som övriga
   assert.equal(calls.length,2);
 });
 
+test('Töm arkivet och Ta bort ett dealermaterial har samma session, ursprung och behörighet som övriga skrivningar',async()=>{
+  const materialId='22222222-2222-4222-8222-222222222222',calls=[];
+  let session={user:'fixture',role:'admin',scope};
+  const service={studio:{archiveCheck:async()=>{calls.push(['archive-check']);return {token:'t'};},
+    clearArchive:async(body,options)=>{await options.stillAuthorized();calls.push(['archive',body]);return {removed:[],kept:0};},
+    materialRemovalCheck:async(id,material)=>{calls.push(['material-check',id,material]);return {token:'t'};},
+    removeMaterial:async(id,material,body,options)=>{await options.stillAuthorized();calls.push(['material',id,material,body]);return {removed:material};}}};
+  const api=createDealerForgeApi({config,authorize:async()=>session},{service});
+  const post=(path,body={},site='same-origin')=>new Request(labOrigin+`/admin-app/api/forge/${path}`,{method:'POST',headers:{origin:labOrigin,'sec-fetch-site':site,'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await api.handle(post('studio/archive/delete-check'))).status,200);
+  assert.equal((await api.handle(post('studio/archive/delete-check',{extra:1}))).status,400,'kontrollen tar ingen indata');
+  assert.equal((await api.handle(post('studio/archive/delete',{token:'t'}))).status,200);
+  assert.equal((await api.handle(post(`paow/studio/materials/${materialId}/delete-check`))).status,200);
+  assert.equal((await api.handle(post(`paow/studio/materials/${materialId}/delete`,{token:'t'}))).status,200);
+  assert.deepEqual(calls,[['archive-check'],['archive',{token:'t'}],['material-check','paow',materialId],['material','paow',materialId,{token:'t'}]]);
+  assert.equal((await api.handle(post('studio/archive/delete',{token:'t'},'cross-site'))).status,403);
+  assert.equal((await api.handle(new Request(labOrigin+'/admin-app/api/forge/studio/archive/delete'))).status,404,'en läsning tömmer aldrig arkivet');
+  for(const denied of [null,{...session,role:'reader'},{...session,scope:{...scope,workspaceId:'foreign'}}]){
+    session=denied;assert.equal((await api.handle(post('studio/archive/delete',{token:'t'}))).status,403);
+    assert.equal((await api.handle(post(`paow/studio/materials/${materialId}/delete`,{token:'t'}))).status,403);
+  }
+  assert.equal(calls.length,4);
+});
+
 test('V3 version endpoints preserve scope, CSRF, multipart bytes and authorization rechecks',async()=>{
   const versionId='11111111-1111-4111-8111-111111111111',calls=[];
   let session={user:'fixture',role:'admin',scope};
