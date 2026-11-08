@@ -2,7 +2,11 @@
 // `lane.openclaw` (studio-model.mjs OPENCLAW_MODES, kontraktet i presentation-layers.mjs), samma som gamla Admins
 // rullistor under Avancerat: automatik. Ett val sätter de fyra klippfaserna på en gång; Mer visar varje fas för sig, Av
 // och Bildgranskning (probe). Sparas med scenens Spara (projektutkastet) och når spelet när spelbordet publiceras.
-import { LANE_PROBE_MODES, OPENCLAW_MODES } from '../../../../packages/presentation/contracts/studio-model.mjs';
+// Partnerportalens Dealer-flik läser namnet härifrån, så modulen importerar inte projektmodellen.
+
+// Samma lägen som studio-model.mjs OPENCLAW_MODES och, för Bildgranskning, LANE_PROBE_MODES (provet jämför dem).
+const MODES = Object.freeze(['off', 'rules', 'random', 'shadow', 'active']);
+const PROBE_MODES = Object.freeze(['off', 'shadow', 'active']);
 
 /** Faserna som valet sätter på en gång. Bildgranskning (probe) ingår inte; den står bara under Mer. */
 export const CLIP_CHOICE_PHASES = Object.freeze(['idle', 'deal', 'reveal', 'speak']);
@@ -41,16 +45,16 @@ export function withClipChoice(lane, mode) {
   return next;
 }
 
-/** Valen för en fas i Mer: [id, namn]. Bildgranskning har Av, skugga och styr (LANE_PROBE_MODES); ett sparat annat läge står kvar. */
+/** Valen för en fas i Mer: [id, namn]. Bildgranskning har Av, skugga och styr; ett sparat annat läge står kvar. */
 export function phaseOptions(phase, current) {
-  const ids = phase === 'probe' ? [...LANE_PROBE_MODES] : [...OPENCLAW_MODES];
-  if (current && OPENCLAW_MODES.has(current) && !ids.includes(current)) ids.push(current);
+  const ids = phase === 'probe' ? [...PROBE_MODES] : [...MODES];
+  if (current && MODES.includes(current) && !ids.includes(current)) ids.push(current);
   return ids.map(id => [id, MODE_LABELS[id]]);
 }
 
 /** Scenen med en fas ändrad (Mer). De andra faserna står kvar. Ett okänt läge eller en okänd fas ändrar inget. */
 export function withPhaseMode(lane, phase, mode) {
-  if (!CLIP_PHASES.includes(phase) || !OPENCLAW_MODES.has(mode)) return lane;
+  if (!CLIP_PHASES.includes(phase) || !MODES.includes(mode)) return lane;
   const next = structuredClone(lane);
   next.openclaw = { ...next.openclaw, [phase]: mode };
   return next;

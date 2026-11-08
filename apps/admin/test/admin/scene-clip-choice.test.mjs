@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { clipChoiceLabel, clipChoiceOf, CLIP_CHOICES, phaseOptions, phaseSummary, withClipChoice, withPhaseMode } from '../../components/admin/scene-clip-choice.mjs';
-import { validateProject, createSeedProject, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { LANE_PROBE_MODES, OPENCLAW_MODES, validateProject, createSeedProject, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 
 // Klippval på scenens sida (Jakob 8 nov 2026): ett läge sätter vila, giv, visa kort och tal på en gång i scenens
@@ -43,7 +43,8 @@ test('Mer changes one phase and keeps the others; Bildgranskning offers off, sha
   assert.deepEqual(withPhaseMode(start, 'probe', 'active').openclaw, { ...start.openclaw, probe: 'active' });
   assert.equal(withPhaseMode(start, 'deal', 'okänt'), start);
   assert.equal(withPhaseMode(start, 'okänd', 'off'), start);
-  assert.deepEqual(phaseOptions('idle').map(([id]) => id), ['off', 'rules', 'random', 'shadow', 'active']);
+  assert.deepEqual(phaseOptions('idle').map(([id]) => id), [...OPENCLAW_MODES], 'the same modes as the project model');
+  assert.deepEqual(phaseOptions('probe').map(([id]) => id), [...LANE_PROBE_MODES]);
   assert.deepEqual(phaseOptions('probe').map(([id, label]) => [id, label]), [['off', 'Av'], ['shadow', 'OpenClaw skugga'], ['active', 'OpenClaw styr']]);
   assert.deepEqual(phaseOptions('probe', 'rules').map(([id]) => id), ['off', 'shadow', 'active', 'rules'], 'a saved other mode stays visible');
 });

@@ -6,8 +6,7 @@ import { speechSlotVideoFits } from '../../../../packages/presentation/contracts
 import { studioRecordedSpeech, studioRecordedSpeechReviewRequest, studioRecordedSpeechStatus } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
-import { slotCaption } from '../../client/admin/lib/studio-layout.mjs';
-import { idleClipNames } from './dealer-clips.mjs';
+import { withTakeNames } from './take-names.mjs';
 
 // Ett fack i dealerns klipp, öppnat till höger på sidan Klipp: tagningarna med högsta nummer först, vilken som är
 // standard, talets bedömning och uppladdningen. Inga egna serveranrop: projektets sparning (bindClip och
@@ -30,39 +29,10 @@ const collator = new Intl.Collator('sv', { numeric: true });
 // Talkedjans tagningar godkänns automatiskt (recorded-speech.mjs) och står som Klar; en människas godkännande likaså.
 const REVIEW = Object.freeze({ approved: ['Klar', 'ok'], rejected: ['Underkänt', 'danger'], pending: ['Väntar på granskning', 'warn'] });
 
-// Ett namn som någon har skrivit själv (clipLabels) används bara när det inte är ett filnamn: inga understreck, ingen
-// filändelse, ingen hash och inte dealerns namn.
-const technical = (text, dealerLabel) => /[_/\\]|\.[a-z0-9]{2,4}$|\b[0-9a-f]{7,}\b/i.test(text) || Boolean(dealerLabel) && text.toLowerCase().includes(dealerLabel.toLowerCase());
-
-/**
- * Tagningarnas namn i listan, samma som facket klippet matchar mot: vilans klipp heter som sitt fack i klippkartan
- * (Grundloop, Blinkar lugnt), övriga "Tagning N" när numret är känt, annars fackets namn (Plats 3). Två lika namn får
- * ett löpnummer (Plats 3 · 2). Aldrig filnamnet eller hashen; de står under Tekniska detaljer.
- */
-function takeNames(project, inventory, dealerId, slot, rows) {
-  const dealerLabel = project.dealers?.find(row => row.id === dealerId)?.label ?? '';
-  const idle = slot.eventId === 'idle.ready' ? idleClipNames(project, inventory, dealerId, slot) : null;
-  const named = rows.map(row => {
-    const own = project.clipLabels?.[row.id];
-    if (typeof own === 'string' && own.trim() && !technical(own, dealerLabel)) return own.trim();
-    if (idle) return idle.names.get(row.id) ?? idle.fallback(row.id);
-    return row.take === null || row.take === undefined ? slotCaption(slot) : `Tagning ${row.take}`;
-  });
-  // Lika namn räknas per språk. Listan står med det nyaste först; löpnumret räknas nedifrån, så att den äldsta är 1.
-  const keyOf = index => `${named[index]}|${rows[index].language}`, count = new Map(), seen = new Map();
-  named.forEach((_name, index) => count.set(keyOf(index), (count.get(keyOf(index)) ?? 0) + 1));
-  return named.map((name, index) => {
-    const key = keyOf(index), total = count.get(key);
-    if (total < 2) return name;
-    const number = total - (seen.get(key) ?? 0); seen.set(key, (seen.get(key) ?? 0) + 1);
-    return `${name} · ${number}`;
-  });
-}
-
 /**
  * Facket tagningar, högsta tagningsnummer först (svenska före engelska vid samma nummer). Tal har sin inspelning
- * och sin bedömning med. `name` är namnet i listan (takeNames); `label` är filens namn för Tekniska detaljer.
- * @returns {{ id: string, name: string, label: string, take: number | null, language: string, url: string, image: boolean, audio: boolean, available: boolean,
+ * och sin bedömning med.
+ * @returns {{ id: string, label: string, take: number | null, language: string, url: string, image: boolean, audio: boolean, available: boolean,
  *   standard: boolean, speech: import('../../../../packages/presentation/contracts/studio-speech.mjs').StudioRecordedSpeech | null,
  *   review: { label: string, tone: string } | null }[]}
  */
@@ -77,25 +47,23 @@ export function slotTakes(project, inventory, dealerId, slot) {
   }
   const rows = new Map();
   for (const video of clips) {
-    rows.set(video.id, { id: video.id, label: video.label, take: takeNumber(video.classification?.label) ?? takeNumber(video.label), language: '',
+    rows.set(video.id, { id: video.id, label: project.clipLabels?.[video.id] ?? video.label, take: takeNumber(video.classification?.label) ?? takeNumber(video.label), language: '',
       url: video.previewUrl ?? '', image: /^image\//.test(video.contentType ?? ''), audio: /^audio\//.test(video.contentType ?? ''), available: video.available !== false, speech: null });
   }
   for (const row of speech) {
     rows.set(row.id, { ...rows.get(row.id), id: row.id, label: row.label, take: row.take, language: row.language, url: row.url ?? '', image: false, audio: row.audio, available: row.available, speech: row });
   }
   const order = new Map(clips.map((video, index) => [video.id, index]));
-  const sorted = [...rows.values()].map(row => {
+  return withTakeNames(project, inventory, dealerId, slot, [...rows.values()].map(row => {
     const review = row.speech?.speech ? REVIEW[row.speech.speech.review.status] ?? null : null;
     return { ...row, standard: row.id === standard, review: review ? { label: review[0], tone: review[1] } : row.speech ? { label: studioRecordedSpeechStatus(row.speech), tone: '' } : null };
   }).sort((a, b) => (b.take ?? -1) - (a.take ?? -1)
     || (a.language.startsWith('sv') ? 0 : 1) - (b.language.startsWith('sv') ? 0 : 1)
     || (order.get(b.id) ?? -1) - (order.get(a.id) ?? -1)
-    || collator.compare(b.label, a.label));
-  const names = takeNames(project, inventory, dealerId, slot, sorted);
-  return sorted.map((row, index) => ({ ...row, name: names[index] }));
+    || collator.compare(b.label, a.label)));
 }
 
-/** Tagningens namn i listan (slotTakes `name`); utan namn "Tagning N", aldrig filens namn. */
+/** Tagningens namn i listan (take-names.mjs), aldrig filens namn. */
 export const takeName = take => take.name || (take.take === null || take.take === undefined ? 'Tagning' : `Tagning ${take.take}`);
 
 /** Varför tagningen inte kan bli standard i facket, eller tom sträng. */

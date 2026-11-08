@@ -15,6 +15,7 @@ import {partnerRoomTabs} from '../../../packages/navigation/partner-navigation.m
 import {ROOM_LIMIT_PRESETS} from '../../../packages/presentation/contracts/room-game-config.mjs';
 import {CHIP_SKINS, CONSOLE_THEMES, DEFAULT_CHIP_SKIN, DEFAULT_CONSOLE_THEME} from '../../../packages/presentation/contracts/table-look.mjs';
 import {displayLabel, loadPreviewMedia, previewChoiceMedia} from './partner-preview-media.mjs';
+import {clipChoiceLabel, clipChoiceOf} from './admin/scene-clip-choice.mjs';
 import {appearanceBranding, appearanceChangeCount, appearanceDraftBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, appearanceRoomStatus, changeAppearance, isRoomMaterialChange, resetAppearanceRoom, sameAppearance} from './partner-appearance-state.mjs';
 import type {AppearanceReview, EditableBranding, PartnerAppearanceInitial} from './partner-appearance-state.mjs';
 export type {PartnerAppearanceInitial} from './partner-appearance-state.mjs';
@@ -49,12 +50,14 @@ const LOOK_ROWS: readonly {key: LookKey; choices: readonly {id: string; label: s
 ];
 const lookLabel = (key: string, value: string|null) => value === null ? null : LOOK_ROWS.find(row => row.key === key)?.choices.find(choice => choice.id === value)?.label ?? null;
 
-export function PartnerAppearance({initial, apiBase, operatorSlug, language = 'sv', onSaved, roomId, onRoomChange, onDirtyChange, onBusyChange, onStatus, onNotice, disabled = false, roomLayout = false, adminChoices = false, publication = 'inline', active: visible = true, roomState, settings, history, header, children}: {
+export function PartnerAppearance({initial, apiBase, operatorSlug, language = 'sv', onSaved, roomId, onRoomChange, onDirtyChange, onBusyChange, onStatus, onNotice, disabled = false, roomLayout = false, adminChoices = false, publication = 'inline', active: visible = true, roomState, settings, history, header, sceneLinks = false, children}: {
   initial: PartnerAppearanceInitial; apiBase: string; operatorSlug: string; language?: string;
   onSaved?: (saved: PartnerAppearanceInitial) => void;
   disabled?: boolean; roomLayout?: boolean; onBusyChange?: (busy: boolean) => void;
   // Admin (N1) may pick any layer the frozen composition allows; partners keep the company gate.
   adminChoices?: boolean; onStatus?: (status: AppearanceRoomStatus|null) => void;
+  /** Scoutgamings personal: Dealer shows the scene's published clip choice with a link to the scene page in Admin. */
+  sceneLinks?: boolean;
   /** Admin's open blackjack rooms publish their saved draft through RoomRelease. */
   publication?: 'inline'|'room';
   // Partnerportalen shows the result of an action as a toast; without it the status line says it.
@@ -293,6 +296,10 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     <p className={styles.hint}>{t('Syns i spelet efter publicering, från nästa runda.','Shows in the game after publishing, from the next round.')}</p>
   </fieldset>;
   const resetLink = room && branding.roomOverrides?.[room.id] ? <button type="button" className={styles.linkButton} data-action="reset-room" disabled={!editable || busy} onClick={resetRoom}><RotateCcw size={13} aria-hidden="true"/>{t('Återställ spelbordet till bolagets standard','Reset the table to the company default')}</button> : null;
+  // Klippvalet hör till scenen, inte spelbordet: en lugn rad med det publicerade valet och vägen dit det ändras.
+  const clipChoiceLine = sceneLinks && lane ? <dl className={styles.quiet} data-clip-choice=""><div><dt>{t('Klippval','Clip choice')}</dt><dd>
+    <span>{clipChoiceLabel(clipChoiceOf(lane))}</span><small>{t('gäller alla spelbord med scenen','applies to every table with the scene')}</small>
+    <a className={styles.linkButton} href={'/admin/scenes/'+encodeURIComponent(lane.id)}>{t('Ändra på scenens sida','Change on the scene page')}</a></dd></div></dl> : null;
   const editorFor = (keys: readonly LayerKey[]) => {
     const fields = choiceFields.filter(field => keys.includes(field.props.kind));
     return <fieldset className={styles.editor} disabled={!editable || busy}>
@@ -429,7 +436,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
           <div className={styles.workbench}><div className={styles.workChoices}>
             {scopeSelect}
             <Tabs.Content forceMount value="utseende" hidden={tab !== 'utseende'}><div className={styles.editor}>{editorFor(TAB_LAYERS.utseende!)}{lookSection}</div></Tabs.Content>
-            <Tabs.Content forceMount value="dealer" hidden={tab !== 'dealer'}>{editorFor(TAB_LAYERS.dealer!)}</Tabs.Content>
+            <Tabs.Content forceMount value="dealer" hidden={tab !== 'dealer'}>{editorFor(TAB_LAYERS.dealer!)}{clipChoiceLine}</Tabs.Content>
             {resetLink}
           </div><aside className={styles.workPreview}>{preview}</aside></div>
         </div>
