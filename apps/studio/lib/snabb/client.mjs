@@ -1,7 +1,10 @@
 // Snabbjobbet från sidan /studio/snabb: anropen till Admins jobbväg /admin-app/api/jobs/snabb (apps/admin/lib/
 // snabb-api.mjs) med den inloggade Admin-sessionen (kakan bo_jwt, samma ursprung, som Admins jobbklient i
 // apps/admin/client/admin/lib/jobs.mjs). Sidan skickar namn, beskrivning och foto; servern bygger och köar kedjan, och läget ligger i
-// kön, så en omladdning läser bara kedjan igen. Inga importer: modulen körs i webbläsaren och i proven.
+// kön, så en omladdning läser bara kedjan igen. Enda importen är klippnivåernas kontrakt (ren data utan importer), så
+// modulen körs likadant i webbläsaren och i proven.
+
+import { CLIP_TIERS, CLIP_TIER_LABELS, CLIP_TIER_TEXT } from '../../../../packages/presentation/contracts/clip-tiers.mjs';
 
 export const SNABB_URL = '/admin-app/api/jobs/snabb';
 export const JOBS_URL = '/admin-app/api/jobs';
@@ -30,7 +33,20 @@ const MESSAGES = Object.freeze({
   snabb_dealer_upptagen: 'Dealern i Admin skapades inte av det här snabbjobbet.',
   snabb_for_manga_forsok: 'Kedjan har gjorts om för många gånger. Börja om med en ny dealer.',
   snabb_omgor_ogiltig: 'Välj ett till åtta klipp att göra om.',
+  snabb_omfattning_ogiltig: 'Välj Grund eller Utökad.',
+  snabb_omfattning_last: 'Omfattningen går inte att byta längre, eftersom dealern redan har börjat göras. När den är klar kan du fylla på Grund till Utökad.',
+  snabb_pafyllning_ingen: 'Det finns inget att fylla på för den här dealern.',
+  snabb_pafyllning_saknas: 'Dealern kan inte fyllas på just nu.',
 });
+
+/** Kedjans klippnivåer, deras namn och vad som ingår, ur kontraktet (clip-tiers.mjs): sidan skickar alltid en av dem. */
+export const SNABB_OMFATTNINGAR = CLIP_TIERS;
+export const SNABB_OMFATTNING_LABELS = CLIP_TIER_LABELS;
+export const SNABB_OMFATTNING_TEXT = CLIP_TIER_TEXT;
+const omfattningOf = value => {
+  if (!SNABB_OMFATTNINGAR.includes(value)) throw new SnabbRequestError(MESSAGES.snabb_omfattning_ogiltig, 400, 'snabb_omfattning_ogiltig');
+  return value;
+};
 
 export class SnabbRequestError extends Error {
   constructor(message, status = 0, code = null) { super(message); this.name = 'SnabbRequestError'; this.status = status; this.code = code; }
@@ -86,9 +102,12 @@ export async function uploadSnabbPhoto(blob, { fetchImpl = fetch, signal } = {})
   if (!ID.test(result?.foto?.jobb ?? '')) throw new SnabbRequestError('Svaret saknade fotot.');
   return result.foto;
 }
-/** Ny kedja: köar bara planen (gratis). {etikett, beskrivning?, foto?, prov}. */
-export async function createSnabbChain({ etikett, beskrivning, foto, prov }, { fetchImpl = fetch, signal } = {}) {
-  const body = { etikett, prov: prov === true, ...(beskrivning ? { beskrivning } : {}), ...(foto ? { foto } : {}) };
+/**
+ * Ny kedja: köar bara planen (gratis). {etikett, beskrivning?, foto?, prov, omfattning}. omfattning skickas alltid (grund
+ * eller utokad): utan fältet gör servern utokad, och det ska aldrig hända av misstag.
+ */
+export async function createSnabbChain({ etikett, beskrivning, foto, prov, omfattning }, { fetchImpl = fetch, signal } = {}) {
+  const body = { etikett, prov: prov === true, omfattning: omfattningOf(omfattning), ...(beskrivning ? { beskrivning } : {}), ...(foto ? { foto } : {}) };
   return chainOf(await call(fetchImpl, SNABB_URL, { method: 'POST', body, signal }));
 }
 export async function readSnabbChain(kedja, { fetchImpl = fetch, signal } = {}) {
@@ -99,9 +118,12 @@ export async function listSnabbChains({ fetchImpl = fetch, signal } = {}) {
   if (!Array.isArray(result?.kedjor)) throw new SnabbRequestError('Svaret saknade listan.');
   return { kedjor: result.kedjor, riktigOppen: result.riktigOppen === true, takMinst: Number.isSafeInteger(result.takMinst) ? result.takMinst : null };
 }
-/** Skapa dealern och Försök igen: servern köar stegen efter det sista som lyckats. */
-export async function proceedSnabbChain(kedja, { fetchImpl = fetch, signal } = {}) {
-  return chainOf(await call(fetchImpl, chainUrl(kedja, '/fortsatt'), { method: 'POST', body: {}, signal }));
+/**
+ * Skapa dealern och Försök igen: servern köar stegen efter det sista som lyckats. omfattning skickas alltid; en annan än
+ * kedjans planerar om (gratis) innan något betalt har köats, och efter det svarar servern snabb_omfattning_last.
+ */
+export async function proceedSnabbChain(kedja, { omfattning }, { fetchImpl = fetch, signal } = {}) {
+  return chainOf(await call(fetchImpl, chainUrl(kedja, '/fortsatt'), { method: 'POST', body: { omfattning: omfattningOf(omfattning) }, signal }));
 }
 export async function cancelSnabbChain(kedja, { fetchImpl = fetch, signal } = {}) {
   return chainOf(await call(fetchImpl, chainUrl(kedja, '/cancel'), { method: 'POST', body: {}, signal }));
@@ -115,6 +137,29 @@ export async function omgorSnabbKlipp(kedja, { klipp, send = false }, { fetchImp
   const result = await call(fetchImpl, chainUrl(kedja, '/omgor'), { method: 'POST', body: { klipp, send: send === true }, signal });
   if (!Number.isSafeInteger(result?.kostnad?.hogst)) throw new SnabbRequestError('Svaret saknade kostnaden.');
   return { klipp: result.klipp, kostnad: result.kostnad, ...(send === true ? { kedja: chainOf(result) } : {}) };
+}
+/**
+ * Påfyllningen av en klar Grund-dealer till Utökad (kedjans pafyllning: omgörningen med klippen niva:utokad). Utan
+ * bekraftad bara priset (send false, inget köas); bekraftad: true köar den, och sidan sätter det först efter Bekräfta.
+ */
+export async function pafyllSnabbKedja(chain, { bekraftad = false } = {}, options = {}) {
+  const pafyllning = chain?.pafyllning;
+  if (!pafyllning?.kan || !Array.isArray(pafyllning.klipp) || !pafyllning.klipp.length) throw new SnabbRequestError(MESSAGES.snabb_pafyllning_saknas, 409, 'snabb_pafyllning_saknas');
+  return omgorSnabbKlipp(chain.kedja, { klipp: pafyllning.klipp, send: bekraftad === true }, options);
+}
+/**
+ * Priset per omfattning ur kedjans plan (snabb-plan.json nivaer.{grund,utokad}.{hogst, forvantat, fack}), eller null när
+ * planen inte finns än eller saknar nivåerna (en plan från före nivåerna): sidan visar då valen utan siffror.
+ */
+export function snabbNivaPris(plan) {
+  const nivaer = plan?.nivaer;
+  if (!nivaer || typeof nivaer !== 'object') return null;
+  const rows = SNABB_OMFATTNINGAR.map(niva => {
+    const row = nivaer[niva];
+    return Number.isSafeInteger(row?.hogst) && Number.isSafeInteger(row?.forvantat)
+      ? [niva, { hogst: row.hogst, forvantat: row.forvantat, fack: Number.isSafeInteger(row.fack) ? row.fack : null }] : null;
+  });
+  return rows.every(Boolean) ? Object.fromEntries(rows) : null;
 }
 /** Adressen till en fil i ett jobbs mapp (bilder visas direkt; video hämtas som blob, se artifactBlob). */
 export const snabbArtifactUrl = (jobId, name) => jobUrl(jobId, `/files/artifacts/${encodeURIComponent(name)}`);
