@@ -5,18 +5,11 @@ const PATH = /^\/api\/operators\/([^/]+)\/rooms$/;
 // Game HTTP transport; the shared reader owns the exact frozen room selection.
 export function createPublicOperatorRooms(options = {}) {
   const { read } = createPublicRoomsReader(options);
-  // Anonymous layer reads ask the same catalogue the lobby reads. A lobby loads several pictures of one
-  // company at once; concurrent requests share one read and nothing is kept after it settles.
-  const pending = new Map();
-  function publicLayers(slug) {
-    let layers = pending.get(slug);
-    if (!layers) {
-      layers = Promise.resolve().then(() => read(slug))
-        .then(catalog => catalog && { packageRevision: catalog.packageRevision, ids: publicCatalogLayerIds(catalog) })
-        .finally(() => pending.delete(slug));
-      pending.set(slug, layers);
-    }
-    return layers;
+  // Anonymous layer reads ask the same catalogue the lobby reads, uncached here: the sharing of concurrent reads
+  // and the 15 s reuse live in one map in the layer handler (services/game/storage/published-layer-assets.mjs).
+  async function publicLayers(slug) {
+    const catalog = await read(slug);
+    return catalog && { packageRevision: catalog.packageRevision, ids: publicCatalogLayerIds(catalog) };
   }
   async function handle(req, res, pathname) {
     const match = PATH.exec(pathname);

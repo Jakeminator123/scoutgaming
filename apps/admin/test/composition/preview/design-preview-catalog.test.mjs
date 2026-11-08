@@ -7,6 +7,7 @@ import { parseLobbyCatalog, lobbySelection, playUrlFor } from '../../../client/l
 import {withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
 import {readPackagePresentation,withPackagePresentation} from '../../../../../packages/presentation/server/presentation-package.mjs';
 import {materialSource} from '../../../../../packages/presentation/contracts/material-catalog.mjs';
+import {cardImageVersion} from '../../../../../packages/presentation/contracts/room-environment.mjs';
 import {layerAssetPath} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
 
 const SETTINGS = 'room-config-00000000-0000-4000-8000-000000000001';
@@ -72,11 +73,11 @@ test("the lobby shows the published miljöbild, Admin the saved one, and no bet 
   const result = await registeredDesignCatalog(f);
   assert.equal(result.lobby.catalogs[0].rooms[0].illustration, published.id);
   // The catalogue names the small copy of the published miljöbild: its id, and the version from that file's sha256.
-  assert.deepEqual(result.lobby.catalogs[0].rooms[0].cardImage, { id: published.id, version: published.sha256.slice(0, 16) });
+  assert.deepEqual(result.lobby.catalogs[0].rooms[0].cardImage, { id: published.id, version: cardImageVersion(published.sha256) });
   const room = parseLobbyCatalog(result).rooms[0], original = '/api/presentation/layers/north/' + published.id;
   assert.equal(room.fullImage, original, 'the lobby reads the published package, never the draft');
-  assert.equal(room.image, `${original}/card-${published.sha256.slice(0, 16)}.webp`, 'the card shows the small copy of that published file');
-  assert.doesNotMatch(JSON.stringify(result.lobby) + JSON.stringify(room), new RegExp(`${saved.id}|${saved.sha256.slice(0, 16)}`), 'nothing of the draft picture');
+  assert.equal(room.image, `${original}/card-${cardImageVersion(published.sha256)}.webp`, 'the card shows the small copy of that published file');
+  assert.doesNotMatch(JSON.stringify(result.lobby) + JSON.stringify(room), new RegExp(`${saved.id}|${saved.sha256.slice(0, 12)}`), 'nothing of the draft picture');
   const adminRoom = result.administration.rooms.find(row => row.id === f.room.id);
   assert.equal(adminRoom.illustration, '/admin-app/api/layer-assets/' + saved.id, "Admin's room picture follows the saved environment");
   assert.equal(result.administration.compositions.find(row => row.id === laneId).illustration, '/admin-app/api/layer-assets/' + saved.id);

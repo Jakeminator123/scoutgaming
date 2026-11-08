@@ -21,12 +21,14 @@ function fixture({now=Date.now}={}) {
   lane.layers.table={enabled:true,default:table.id,allowed:[table.id],colors:['#123456']};
   const {presentation}=cloudPresentationFixture({project:{...createEmptyProject(),layerAssets:[background,table]},lanes:[lane]});
   const pack={operatorId:'north-id',revision:4,lanes:[lane.id],games:['blackjack'],tables:[],branding:withPackagePresentation({name:'North'},presentation)};
-  const state={pack,materials:readPackagePresentation(pack).assets,published:{packageRevision:4,ids:new Set([background.id])},publicReads:0,mediaReads:0};
-  const context=()=>({operator:{id:'north-id'},package:state.pack,materials:{project:{dealers:[],layerAssets:state.materials},mediaRows:[]}});
+  const state={pack,materials:readPackagePresentation(pack).assets,published:{packageRevision:4,ids:new Set([background.id])},publicReads:0,mediaReads:0,
+    administration:{rooms:[{id:'room-one',state:'live'}]}};
+  const context=()=>({operator:{id:'north-id'},package:state.pack,administration:structuredClone(state.administration),
+    materials:{project:{dealers:[],layerAssets:state.materials},mediaRows:[]}});
   const handle=createPublishedLayerAssets({readCurrentContext:async slug=>slug==='north'?context():null,
     privateMedia:async(record,request)=>{state.mediaReads++;return new Response(request.method==='HEAD'?null:'verified',
       {headers:{ETag:`"sha256-${record.sha256}"`,'Content-Type':record.contentType}});},
-    publicLayers:async slug=>{state.publicReads++;await state.gate;if(state.published instanceof Error)throw state.published;return slug==='north'?state.published:null;},now});
+    publicLayers:async slug=>{const published=state.published;state.publicReads++;await state.gate;if(published instanceof Error)throw published;return slug==='north'?published:null;},now});
   const request=(slug,id,{method='GET',search='',anonymous=true}={})=>
     handle(new Request(`https://engine.test/api/presentation/layers/${slug}/${id}${search}`,{method}),{anonymous});
   return {state,handle,request,background,table};
@@ -64,20 +66,21 @@ test('a published spelbord layer is served without a session; other layers, meth
 });
 
 test('the allowlist is bound to the published package revision and fails closed to the gate',async()=>{
-  const {state,request,background}=fixture();
-  state.published={packageRevision:3,ids:new Set([background.id])};
-  assert.equal(await request('north',background.id),null,'catalogue of another package revision');
-  state.published=Error('catalogue unavailable');
-  assert.equal(await request('north',background.id),null,'catalogue read failure');
-  state.published={packageRevision:4,ids:[background.id]};
-  assert.equal(await request('north',background.id),null,'malformed allowlist');
-  state.published={packageRevision:4,ids:new Set([background.id])};
-  state.materials=[];
+  for(const [published,label] of [[{packageRevision:3,ids:new Set([asset('background',1).id])},'catalogue of another package revision'],
+    [Error('catalogue unavailable'),'catalogue read failure'],[{packageRevision:4,ids:[asset('background',1).id]},'malformed allowlist'],[null,'closed company']]) {
+    const {state,request,background}=fixture();state.published=published;
+    assert.equal(await request('north',background.id),null,label);assert.equal(state.mediaReads,0,label);
+  }
+  const {state,request,background}=fixture();state.materials=[];
   assert.equal(await request('north',background.id),null,'withdrawn material');
-  assert.equal(state.mediaReads,0);
+  assert.equal(state.publicReads,0,'a withdrawn material is refused by the publication read, before any catalogue');
   const unconfigured=createPublishedLayerAssets({readCurrentContext:async()=>assert.fail('no allowlist, no read'),privateMedia:async()=>assert.fail('no bytes')});
   assert.equal(await unconfigured(new Request(`https://engine.test/api/presentation/layers/north/${background.id}`),{anonymous:true}),null);
   assert.throws(()=>createPublishedLayerAssets({readCurrentContext:async()=>null,privateMedia:async()=>null,publicLayers:'north'}),TypeError);
+  // An unreadable publication answers the gate without a session, and 503 with one.
+  const down=createPublishedLayerAssets({readCurrentContext:async()=>{throw Error('database down');},privateMedia:async()=>assert.fail('no bytes'),publicLayers:async()=>assert.fail('no catalogue')});
+  const url=`https://engine.test/api/presentation/layers/north/${background.id}`;
+  assert.equal(await down(new Request(url),{anonymous:true}),null);assert.equal((await down(new Request(url))).status,503);
 });
 
 test('a republish while the bytes are read withdraws the anonymous answer',async()=>{
@@ -90,62 +93,73 @@ test('a republish while the bytes are read withdraws the anonymous answer',async
   assert.equal(response.status,410);assert.equal(response.headers.get('cache-control'),'private, no-store');
 });
 
-test('concurrent anonymous pictures of one company share one catalogue read and keep nothing afterwards',async()=>{
-  let operatorReads=0,release;
-  const gate=new Promise(resolve=>{release=resolve;});
-  const rooms=createPublicOperatorRooms({store:{getOperatorBySlug:async()=>{operatorReads++;await gate;return null;},getCurrentPackage:async()=>assert.fail('unknown company')},
+test('the room reader answers the allowlist uncached: sharing and reuse live in one map in the layer handler',async()=>{
+  let operatorReads=0;
+  const rooms=createPublicOperatorRooms({store:{getOperatorBySlug:async()=>{operatorReads++;return null;},getCurrentPackage:async()=>assert.fail('unknown company')},
     policy:{readSaved:async()=>assert.fail('unknown company'),readGameConfiguration:()=>assert.fail('unknown company')}});
-  const first=rooms.publicLayers('north'),second=rooms.publicLayers('north');
-  release();
-  assert.deepEqual(await Promise.all([first,second]),[null,null]);
-  assert.equal(operatorReads,1);
-  assert.equal(await rooms.publicLayers('north'),null);
-  assert.equal(operatorReads,2,'a settled read is never reused');
+  assert.deepEqual(await Promise.all([rooms.publicLayers('north'),rooms.publicLayers('north')]),[null,null]);
+  assert.equal(operatorReads,2);
   assert.equal(await rooms.publicLayers('Not a slug'),null);
   assert.equal(operatorReads,2);
 });
 
-// The allowlist read is the company's whole catalogue (about 3 s), so a yes is reused for at most 15 s per company.
+// The allowlist read is the company's whole catalogue (about 3 s), so the whole list is reused for at most 15 s per
+// company, bound to the publication key (package revision and saved administration) every request reads uncached.
 function clock(){const time={at:1_000_000};return {time,now:()=>time.at};}
 
-test('a yes of the allowlist is reused for 15 s and read again after; a write in this process forgets it',async()=>{
-  const {time,now}=clock(),{state,handle,request,background}=fixture({now});
+test('the whole allowlist is reused for 15 s and read again after',async()=>{
+  const {time,now}=clock(),{state,request,background}=fixture({now});
   assert.equal(PUBLIC_LAYERS_CACHE_MS,15_000);
   assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,1);
   time.at+=PUBLIC_LAYERS_CACHE_MS-1;
   assert.equal((await request('north',background.id,{method:'HEAD'})).status,200);assert.equal(state.publicReads,1,'cached within 15 s');
   time.at+=1;
   assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2,'read again at 15 s');
-  handle.forgetPublicLayers('north');
-  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,3,'forgotten after a write in this process');
   time.at-=60_000;
-  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,4,'a clock that went back reads again');
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,3,'a clock that went back reads again');
 });
 
-test('only a yes is cached: a missing layer, a failed read and an unknown or closed company ask again',async()=>{
+test('a no is answered from the cached list: ids outside it never read the catalogue',async()=>{
   const {time,now}=clock(),{state,request,background,table}=fixture({now});
-  assert.equal((await request('north',background.id)).status,200);
-  // A layer the cached list lacks (a newly published picture) is asked of the catalogue at once.
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,1);
+  for(let n=0;n<20;n++)assert.equal(await request('north',table.id),null,'in the package, not in the list');
+  assert.equal(await request('north','00000000-0000-4000-8000-000000000009'),null,'unknown id');
+  assert.equal(state.publicReads,1,'no catalogue read for ids outside the cached list');assert.equal(state.mediaReads,1);
+  // An unknown company has no publication: no catalogue read at all, and nothing is kept for it.
+  assert.equal(await request('south',background.id),null);assert.equal(state.publicReads,1);
+  // Within the same key the list decides for at most 15 s; then it is read again.
   state.published={packageRevision:4,ids:new Set([background.id,table.id])};
+  assert.equal(await request('north',table.id),null);
+  time.at+=PUBLIC_LAYERS_CACHE_MS;
   assert.equal((await request('north',table.id)).status,200);assert.equal(state.publicReads,2);
-  assert.equal(await request('south',background.id),null);assert.equal(await request('south',background.id),null);
-  assert.equal(state.publicReads,4,'an unknown company is never cached');
-  state.published=Error('catalogue unavailable');time.at+=PUBLIC_LAYERS_CACHE_MS;
-  assert.equal(await request('north',background.id),null);assert.equal(await request('north',background.id),null);
-  assert.equal(state.publicReads,6,'a failed read is never cached');
-  // The company is closed: the renewed catalogue says nothing, and no earlier yes comes back.
-  state.published=null;
-  assert.equal(await request('north',background.id),null);
-  state.published={packageRevision:4,ids:new Set([background.id])};
-  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,8);
-  // Closed while a yes is cached: the uncached publication read refuses at once.
+  // Closed while a list is cached: the uncached publication read refuses at once.
   const closed=createPublishedLayerAssets({readCurrentContext:async()=>({operator:null,package:null}),privateMedia:async()=>assert.fail('closed company'),
-    publicLayers:async()=>({packageRevision:4,ids:new Set([background.id])}),now});
+    publicLayers:async()=>assert.fail('no publication, no catalogue'),now});
   const url=`https://engine.test/api/presentation/layers/north/${background.id}`;
-  assert.equal(await closed(new Request(url),{anonymous:true}),null);assert.equal(await closed(new Request(url),{anonymous:true}),null);
+  assert.equal(await closed(new Request(url),{anonymous:true}),null);
 });
 
-test('a cached yes of an older package revision is read again once, so a republish shows its pictures at once',async()=>{
+test('an Admin change within the same package revision is seen at once: the list is keyed on the saved administration',async()=>{
+  const {now}=clock(),{state,request,background}=fixture({now});
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,1);
+  // The spelbord is taken out of play in Admin: same package, other administration, and the catalogue drops its picture.
+  state.administration={rooms:[{id:'room-one',state:'paused'}]};state.published={packageRevision:4,ids:new Set()};
+  assert.equal(await request('north',background.id),null,'refused at once, not after 15 s');assert.equal(state.publicReads,2);
+  assert.equal(await request('north',background.id),null);assert.equal(state.publicReads,2,'the new list is cached in turn');
+});
+
+test('a failed catalogue read never removes the list already held',async()=>{
+  const {now}=clock(),{state,request,background}=fixture({now});
+  assert.equal((await request('north',background.id)).status,200);
+  const saved=state.administration;
+  state.administration={rooms:[{id:'room-one',state:'paused'}]};state.published=Error('catalogue unavailable');
+  assert.equal(await request('north',background.id),null,'the failed read answers the gate');assert.equal(state.publicReads,2);
+  // The change is undone within 15 s: the list for that key is still held and answers without a read.
+  state.administration=saved;
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2);
+});
+
+test('a republish shows its pictures at once, and a catalogue that has not caught up answers the gate',async()=>{
   const {now}=clock(),{state,request,background}=fixture({now});
   assert.equal((await request('north',background.id)).status,200);
   state.pack={...state.pack,revision:5};state.published={packageRevision:5,ids:new Set([background.id])};
@@ -153,6 +167,22 @@ test('a cached yes of an older package revision is read again once, so a republi
   assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2);
   state.pack={...state.pack,revision:6};
   assert.equal(await request('north',background.id),null,'the catalogue has not caught up: the gate answers');
+});
+
+test('a request that saw a newer publication never joins a catalogue read started before it',async()=>{
+  const {now}=clock(),{state,request,background}=fixture({now});
+  let release;state.gate=new Promise(resolve=>{release=resolve;});
+  // A read of the old catalogue (revision 4) starts and hangs.
+  const before=request('north',background.id);
+  for(let n=0;n<5;n++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(state.publicReads,1);
+  // Republished meanwhile: the next request sees revision 5 and reads the catalogue itself, never the pending old read.
+  state.gate=undefined;state.pack={...state.pack,revision:5};state.published={packageRevision:5,ids:new Set([background.id])};
+  const after=await request('north',background.id);
+  assert.equal(after.status,200,'the newly published picture is served');assert.equal(state.publicReads,2);
+  release();
+  assert.equal((await before).status,410,'the old request is withdrawn by the republish, never served from the old list');
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2,'the old read did not replace the new list');
 });
 
 test('concurrent misses of one company share one allowlist read',async()=>{
@@ -225,4 +255,18 @@ test('the engine serves a published spelbord layer before its sign-in gate; ever
     const response=await engine(path,method);
     assert.equal(response.status,401,`${method} ${path}`);assert.deepEqual(JSON.parse(response.body),{error:'Sign in required'});
   }
+});
+
+// The 15 s allowlist lives only inside the layer handler. The game start and the anonymous room catalogue read fresh.
+test('the game start and the room catalogue never share the layer allowlist cache',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../../services/game/server.mjs',import.meta.url),'utf8');
+  const entry=source.slice(source.indexOf('const selectGameEntry ='),source.indexOf('const operatorAppearanceApi'));
+  assert.match(entry,/createOperatorPackageReader\(\{ sql: storage\.pool, scope: studioPolicyRuntime\.scope, ttlMs:0 \}\)/,'the game start reads its package uncached');
+  assert.doesNotMatch(entry,/publishedLayerAssets|publicLayers|PUBLIC_LAYERS/);
+  const {createOperatorPackageReader}=await import('../../services/game/storage/operator-package-reader.mjs');
+  let reads=0;
+  const packages=createOperatorPackageReader({sql:{},scope:{},ttlMs:0,storeFactory:async()=>({getOperatorBySlug:async slug=>{reads++;return {id:'north-id',slug,status:'active'};},getCurrentPackage:async()=>null})});
+  await packages.resolve('north');await packages.resolve('north');
+  assert.equal(reads,2,'ttlMs 0: every game start reads the company again');
 });

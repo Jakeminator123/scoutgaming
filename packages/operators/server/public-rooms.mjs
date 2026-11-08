@@ -2,7 +2,7 @@ import { isOperatorSlug } from '../../navigation/operator-slug.mjs';
 import { clipCompositing } from '../../presentation/runtime/presentation-composition.mjs';
 import { selectableLayerBases } from '../../presentation/contracts/background-playback-policy.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../presentation/contracts/room-game-config.mjs';
-import { CARD_IMAGE_SOURCES, roomPictureId } from '../../presentation/contracts/room-environment.mjs';
+import { CARD_IMAGE, CARD_IMAGE_SOURCES, cardImageVersion, roomPictureId } from '../../presentation/contracts/room-environment.mjs';
 
 const unavailable = () => { throw Error('operator_rooms_unavailable'); };
 class UnplayableOperatorRooms extends Error {
@@ -62,12 +62,14 @@ export function roomSettingsMissing(pack, roomId, heads) {
 }
 
 /** The room card's small picture (≈640 px WebP the engine draws from the published file, served at
- * `/api/presentation/layers/<bolag>/<id>/card-<version>.webp`): the card picture's id and its sha256 prefix, or null
- * when the card has no drawable published image. The id is one this catalogue already publishes (roomPictureId). */
+ * `/api/presentation/layers/<bolag>/<id>/card-<version>.webp`): the card picture's id and its version (cardImageVersion),
+ * or null when the card has no drawable published image. An original past CARD_IMAGE.maxSourceBytes has no small copy
+ * (the engine answers 404), so the card shows the original at once. The id is one this catalogue already publishes. */
 export function roomCardImageVersion(room, assets) {
   const id = roomPictureId(room), asset = id && assets?.find(item => item.id === id);
-  if (!asset || !CARD_IMAGE_SOURCES.has(asset.contentType) || !/^[a-f0-9]{64}$/.test(asset.sha256 ?? '')) return null;
-  return { id, version: asset.sha256.slice(0, 16) };
+  if (!asset || !CARD_IMAGE_SOURCES.has(asset.contentType) || !/^[a-f0-9]{64}$/.test(asset.sha256 ?? '')
+    || !(Number.isSafeInteger(asset.size) && asset.size > 0 && asset.size <= CARD_IMAGE.maxSourceBytes)) return null;
+  return { id, version: cardImageVersion(asset.sha256) };
 }
 
 /** The layer ids this anonymous catalogue itself publishes: each room's miljöbild, lobby portraits and every
