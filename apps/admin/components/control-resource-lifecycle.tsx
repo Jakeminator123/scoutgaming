@@ -6,7 +6,7 @@ import {ConfirmDialog} from '../client/admin/components/ui/dialog';
 import {Button,buttonVariants} from '../client/admin/components/ui/kit';
 
 type Operator = {id:string;slug:string;name:string;status:string;lanes:string[];packageRevision:number|null;archivedAt:string|null;roomCount:number;archivedRoomCount:number};
-type Room = {id:string;name:string;operatorId:string;presentationLaneId:string;state:string;archivedAt:string|null;packageRevision:number|null;published:boolean;canArchive:boolean;canRestore:boolean;restoreBlockers:string[]};
+type Room = {id:string;name:string;operatorId:string;presentationLaneId:string;state:string;archivedAt:string|null;packageRevision:number|null;published:boolean};
 export type LifecycleSnapshot = {administrationRevision:string;operators:Operator[];rooms:Room[]};
 export type ResourceLifecycleNavigation = {compositionHref:(operator:Operator,room:Room)=>string;rehearsalLabel?:string};
 // Pausa and Öppna for a company's tables. Ta bort (Q7) is the Ta bort dialog on the table and the company;
@@ -21,8 +21,7 @@ export function validLifecycleSnapshot(value:unknown):value is LifecycleSnapshot
       && ['active','suspended'].includes(row.status) && revision(row.packageRevision) && Array.isArray(row.lanes) && row.lanes.every(id=>typeof id==='string')
       && (row.archivedAt===null || typeof row.archivedAt==='string'))
     && Array.isArray(data.rooms) && data.rooms.every(row=>row && typeof row.id==='string' && typeof row.operatorId==='string' && typeof row.name==='string'
-      && typeof row.presentationLaneId==='string' && revision(row.packageRevision) && (row.archivedAt===null || typeof row.archivedAt==='string')
-      && typeof row.canArchive==='boolean' && typeof row.canRestore==='boolean' && Array.isArray(row.restoreBlockers)));
+      && typeof row.presentationLaneId==='string' && revision(row.packageRevision) && (row.archivedAt===null || typeof row.archivedAt==='string')));
 }
 
 export function ControlResourceLifecycle({operatorId,available,disabled=false,refreshKey=0,onChanged,onBusyChange,onRefreshNeeded,navigation,compact=false,request,onRequestHandled}:{

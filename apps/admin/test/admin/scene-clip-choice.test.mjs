@@ -49,6 +49,20 @@ test('Mer changes one phase and keeps the others; Bildgranskning offers off, sha
   assert.deepEqual(phaseOptions('probe', 'rules').map(([id]) => id), ['off', 'shadow', 'active', 'rules'], 'a saved other mode stays visible');
 });
 
+test('a scene without an openclaw object gets every phase when a choice or one phase is written, and still validates', () => {
+  const bare = { ...defaultPresentationLane('astrid') }; delete bare.openclaw;
+  const project = createSeedProject();
+  const chosen = withClipChoice(bare, 'random');
+  assert.deepEqual(chosen.openclaw, { idle: 'random', deal: 'random', reveal: 'random', speak: 'random', probe: 'off' }, 'Bildgranskning is off, as a missing phase is');
+  assert.doesNotThrow(() => validateProject({ ...project, lanes: [chosen] }));
+  const one = withPhaseMode(bare, 'deal', 'active');
+  assert.deepEqual(one.openclaw, { idle: 'off', deal: 'active', reveal: 'off', speak: 'off', probe: 'off' });
+  assert.doesNotThrow(() => validateProject({ ...project, lanes: [one] }));
+  const probe = withPhaseMode(bare, 'probe', 'shadow');
+  assert.equal(probe.openclaw.probe, 'shadow'); assert.doesNotThrow(() => validateProject({ ...project, lanes: [probe] }));
+  assert.equal(bare.openclaw, undefined, 'the scene itself is not changed');
+});
+
 // The component through its own hooks: the choice buttons, Blandat and the Mer toggle.
 const nodes = (node, predicate) => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(child => nodes(child, predicate))
   : [...(predicate(node) ? [node] : []), ...nodes(node.props?.children, predicate)];

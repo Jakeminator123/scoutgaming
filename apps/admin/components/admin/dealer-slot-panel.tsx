@@ -4,14 +4,15 @@
 // en tagning som väntar; talkedjans tagningar är redan godkända och står som Klar), Underkänn och Ta bort bedömning,
 // Sätt som standard i facket, Ladda upp klipp och Ta bort. Varje ändring sparas
 // direkt; spelborden får den när någon trycker Spara och publicera. Logiken ligger i dealer-slot.mjs.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ClipDeleteAction } from '../../client/admin/components/studio/clip-delete-action';
 import { createStudioClient, type VideoInventory, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
-import { findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
+import { DealerClipRule } from './dealer-clip-rule-card';
+import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 
 const client = createStudioClient();
@@ -19,7 +20,10 @@ const client = createStudioClient();
 type Props = { row: ReelClip; nav: ReactNode; dealerId: string; workspace: Workspace;
   /** Sidan tar inga ändringar just nu (en publicering pågår). */
   locked: boolean;
-  onBusyChange: (busy: boolean) => void;
+  /** Håller sidan upptagen (navigeringsvakten och publiceringsspärren) tills frigöraren anropas; räknas, så flera samtidiga håll släpper inte varandra. */
+  holdBusy: () => () => void;
+  /** Sidan är upptagen, också av en körregel som fortfarande sparas från ett fack som stängts. */
+  pageBusy: boolean;
   onProject: (project: StudioProject) => void;
   onInventory: (inventory: VideoInventory) => void;
   /** Läs dealern igen (efter en borttagning eller en samtidig ändring). */
@@ -34,21 +38,27 @@ function TakeScreen({ take }: { take: SlotTake }) {
   return <video key={take.url} className="clip-screen-media" src={take.url} autoPlay muted loop playsInline preload="auto" />;
 }
 
-export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, onBusyChange, onProject, onInventory, onReload }: Props) {
+export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBusy, pageBusy, onProject, onInventory, onReload }: Props) {
   const { project, inventory, catalog } = workspace;
   const slot = useMemo(() => findSlot(project, inventory, dealerId, row.slotId), [project, inventory, dealerId, row.slotId]);
   const takes = useMemo(() => slotTakes(project, inventory, dealerId, slot), [project, inventory, dealerId, slot]);
   const [chosen, setChosen] = useState(''), [working, setWorking] = useState(''), [notice, setNotice] = useState(''), [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null), abort = useRef<AbortController | null>(null);
-  const busyRef = useRef(onBusyChange); busyRef.current = onBusyChange;
-  useEffect(() => { busyRef.current(Boolean(working)); }, [working]);
-  useEffect(() => () => { abort.current?.abort(); busyRef.current(false); }, []);
-  const take = takes.find(item => item.id === chosen) ?? takes.find(item => item.standard) ?? takes[0] ?? null;
+  const [ruleSaves, setRuleSaves] = useState(0), [deleting, setDeleting] = useState(false);
+  const holdRef = useRef(holdBusy); holdRef.current = holdBusy;
+  // Fackets egna åtgärder och borttagningen håller sidan medan de pågår; de avbryts när facket stängs.
+  useEffect(() => working ? holdRef.current() : undefined, [working]);
+  useEffect(() => deleting ? holdRef.current() : undefined, [deleting]);
+  useEffect(() => () => abort.current?.abort(), []);
+  // Körregelns sparning håller sidan och facket tills den är klar, också om facket stängs under tiden.
+  const holdRuleSave = useMemo(() => busyHold(setRuleSaves), []);
+  const holdRule = useCallback(() => { const page = holdRef.current(), own = holdRuleSave(); let open = true; return () => { if (open) { open = false; own(); page(); } }; }, [holdRuleSave]);
+  const take = takes.find(item => item.id === chosen) ?? takes.find(item => row.part === 'variant' && item.id === row.clip?.id) ?? takes.find(item => item.standard) ?? takes[0] ?? null;
   // Vilans beteendeklipp och extra grundloopar väljs inte här: Sätt som standard gäller facket och grundloopen.
   const standardAllowed = row.part !== 'variant';
   const blocker = standardAllowed && take && !take.standard ? standardBlocker(inventory, dealerId, slot, take) : '';
   const review = reviewChoices(take);
-  const disabled = locked || Boolean(working) || !slot;
+  const { disabled, deleteDisabled, switchDisabled } = slotLocks({ locked, working, ruleSaving: ruleSaves > 0, deleting, pageBusy, slot });
   const empty = !takes.length;
 
   async function act(label: string, action: (signal: AbortSignal) => Promise<string>) {
@@ -90,7 +100,7 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, onBusyC
       <section className="clip-takes" aria-label="Tagningar i facket">
         <h4>Tagningar <span className="muted">{takes.length}</span></h4>
         {empty ? <p className="small muted">Inga klipp i facket än.</p>
-          : <ul>{takes.map(item => <li key={item.id}><button type="button" className="clip-take" aria-pressed={item.id === take?.id} onClick={() => { setChosen(item.id); setNotice(''); setError(''); }}>
+          : <ul>{takes.map(item => <li key={item.id}><button type="button" className="clip-take" aria-pressed={item.id === take?.id} disabled={switchDisabled} onClick={() => { setChosen(item.id); setNotice(''); setError(''); }}>
             <span className="clip-take-name">{takeName(item)}{item.language ? <span className="muted"> · {item.language.split('-')[0].toUpperCase()}</span> : null}</span>
             <span className="clip-take-chips">{item.standard ? <Badge tone="ok">Standard</Badge> : null}{item.review ? <Badge tone={item.review.tone as Tone}>{item.review.label}</Badge> : null}</span>
           </button></li>)}</ul>}
@@ -103,13 +113,14 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, onBusyC
           {review.clear ? <Btn small disabled={disabled} onClick={() => void judge(null)}>Ta bort bedömning</Btn> : null}
         </div>
       </div> : null}
+      {slot.eventId === 'idle.ready' && take ? <DealerClipRule key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} videoId={take.id} disabled={disabled} hold={holdRule} onProject={onProject} /> : null}
       <div className="actions clip-slot-actions">
         {standardAllowed && take && !take.standard ? <Btn small tone="primary" disabled={disabled || Boolean(blocker)} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
         <Btn small tone={empty ? 'primary' : 'default'} disabled={disabled} onClick={() => file.current?.click()}>Ladda upp klipp</Btn>
         <input ref={file} type="file" hidden accept=".mp4,.webm,video/mp4,video/webm" aria-label={`Ladda upp klipp till ${row.label}`}
           onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void upload(picked); }} />
-        {take ? <ToolSurface><ClipDeleteAction key={take.id} inventory={inventory} catalog={catalog} dealerId={dealerId} videoId={take.id} disabled={disabled}
-          onBusyChange={busy => busyRef.current(busy)} onDone={result => { if (result.kind === 'deleted') { setChosen(''); setNotice(result.notice); onReload(); } }} /></ToolSurface> : null}
+        {take ? <ToolSurface><ClipDeleteAction key={take.id} inventory={inventory} catalog={catalog} dealerId={dealerId} videoId={take.id} disabled={deleteDisabled}
+          onBusyChange={setDeleting} onDone={result => { if (result.kind === 'deleted') { setChosen(''); setNotice(result.notice); onReload(); } }} /></ToolSurface> : null}
       </div>
       {blocker ? <p className="small muted">{blocker}</p> : null}
       {working ? <p className="small muted" role="status">{working}</p> : null}

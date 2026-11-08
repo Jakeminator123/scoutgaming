@@ -12,4 +12,3 @@ export function phaseModeOf(lane: WithOpenclaw, phase: ClipPhase): string;
 export function clipChoiceOf(lane: WithOpenclaw): ClipChoice;
 export function clipChoiceLabel(choice: string): string;
 export function phaseSummary(lane: WithOpenclaw): string;
-export function clipChoiceHref(laneId: string): string;

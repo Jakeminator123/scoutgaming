@@ -2,7 +2,7 @@ import { createLegacyProject } from '../fixtures/legacy-project.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {addDealer,createSeedProject,defaultPresentationLane,validateProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {lifecycleProject,changeDealerLifecycle,assertLifecyclePackages,checkDealerArchive} from '../../lib/dealers/dealer-lifecycle.mjs';
+import {lifecycleProject,changeDealerLifecycle,assertLifecyclePackages} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {combinedPool} from '../fixtures/lifecycle-pool.mjs';
 import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {createOperatorStore} from '../../../../packages/operators/server/operator-store.mjs';
@@ -21,7 +21,9 @@ import {presentationCapabilitiesForVersion} from '../../../../packages/presentat
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {defaultCompositionSettings,defaultBlackjackTableGeometry} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
-import {withoutPresentationLanes} from '../../lib/dealers/dealer-archive-impact.mjs';
+import {withoutPresentationLanes,readDealerArchiveImpact} from '../../lib/dealers/dealer-archive-impact.mjs';
+// The read-only archive plan behind Ta bort's confirmation token.
+const archiveImpact=({repository,body})=>readDealerArchiveImpact({repository,...body});
 import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-game-material.mjs';
 const scope={environment:'test',workspaceId:'lifecycle'},origin='https://studio.example.invalid';
 const config={scope,apiBase:'/api/admin',allowedOrigins:['https://public.example.invalid',origin],publicHosts:['public.example.invalid',new URL(origin).host]};
@@ -44,10 +46,10 @@ async function fixture({bind=false,categories=false}={}){
  const context={repository,config,mutationTransaction:async work=>work(),authorize:async()=>({user:'Admin',role:'admin',scope}),videoRegistry:async()=>({videos:await repository.listMedia()})};
  const operation=(archived,expectedRevision=project.revision)=>({dealerId:'paow',archived,expectedRevision});
  const change=async(body=operation(true),extras={})=>{
-  if(body.archived&&body.impactToken===undefined){const {impact}=await checkDealerArchive({repository,body:{dealerId:body.dealerId,expectedRevision:body.expectedRevision}});body={...body,impactToken:impact.token};}
+  if(body.archived&&body.impactToken===undefined){const {impact}=await archiveImpact({repository,body:{dealerId:body.dealerId,expectedRevision:body.expectedRevision}});body={...body,impactToken:impact.token};}
   return changeDealerLifecycle({...context,body,stillAuthorized:async()=> 'Admin',...extras});
  };
- const archiveBody={...operation(true),impactToken:(await checkDealerArchive({repository,body:{dealerId:'paow',expectedRevision:project.revision}})).impact.token};
+ const archiveBody={...operation(true),impactToken:(await archiveImpact({repository,body:{dealerId:'paow',expectedRevision:project.revision}})).impact.token};
  return {pool,repository,project,context,operation,change,archiveBody};
 }
 
@@ -72,28 +74,23 @@ async function ownedMediaFixture({bind=false}={}){
  return {...f,project,records,operation,change:(body=operation(true),extras={})=>f.change(body,extras)};
 }
 
-test('dealer archive/restore preserves exact uploads and moves its project-level idle policy without touching other policies',async()=>{
+test('dealer archive keeps exact uploads and moves its project-level idle policy into the trash entry without touching other policies',async()=>{
  const f=await ownedMediaFixture({bind:true}),before=structuredClone(f.project),descriptors=[];
  const archived=await f.change(undefined,{mutationTransaction:async(work,options)=>{descriptors.push(...options.presentationMutation);return work();}});
  const entry=archived.dealerTrash[0];assert.equal(archived.idlePolicy,undefined);assert.deepEqual(entry.globalIdlePolicy,before.idlePolicy);
  assert.deepEqual(archived.dealerIdlePolicies,before.dealerIdlePolicies);assert.deepEqual(entry.activeMediaIds.sort(),f.records.filter(row=>!row.classification.archived).map(row=>row.id).sort());
  assert.equal(descriptors.filter(row=>row.metadata?.dealerId==='astrid').length,6);
- const restored=await f.change(f.operation(false,archived.revision));
- assert.deepEqual(restored.idlePolicy,before.idlePolicy);assert.deepEqual(restored.dealerIdlePolicies,before.dealerIdlePolicies);
- const byDealer=rows=>[...rows].sort((a,b)=>`${a.dealerId??a.id}/${a.eventId??''}`.localeCompare(`${b.dealerId??b.id}/${b.eventId??''}`));
- assert.deepEqual(byDealer(restored.lines),byDealer(before.lines));assert.deepEqual(byDealer(restored.dealers),byDealer(before.dealers));
- for(const original of f.records){const {revision,updatedAt,...row}=await f.repository.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:original.classification.archived??false}});}
+ for(const original of f.records){const {revision,updatedAt,...row}=await f.repository.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:true}});}
  assert.equal((await f.repository.getMedia(id)).classification.archived,undefined);
 });
 
-test('a cascade failure or stale restore rolls back the document, every media row and audit',async()=>{
+test('a cascade failure or stale archive rolls back the document, every media row and audit',async()=>{
  const f=await ownedMediaFixture(),before=f.pool.snapshot();f.pool.failNext('classify-media');
  await assert.rejects(f.change());assert.deepEqual(f.pool.snapshot(),before);
- const archived=await f.change(),snapshot=f.pool.snapshot();
- await assert.rejects(f.change(f.operation(false)),{code:'studio_conflict'});assert.deepEqual(f.pool.snapshot(),snapshot);
- f.pool.failNext('classify-media');await assert.rejects(f.change(f.operation(false,archived.revision)));assert.deepEqual(f.pool.snapshot(),snapshot);
+ await f.change();const snapshot=f.pool.snapshot();
+ await assert.rejects(f.change(),{code:'studio_conflict'});assert.deepEqual(f.pool.snapshot(),snapshot);
 });
-test('dealer archive and restore preserve own exact lines/settings and only restore previously active uploads',async()=>{
+test('dealer archive keeps its own exact lines and categories in the trash entry and archives only its active uploads',async()=>{
  const f=await fixture({bind:true,categories:true}),before=structuredClone(f.project);
  const archived=await f.change();
  assert.equal(archived.dealers.some(row=>row.id==='paow'),false);
@@ -102,11 +99,6 @@ test('dealer archive and restore preserve own exact lines/settings and only rest
  assert.deepEqual(archived.dealerTrash[0].lines,before.lines.filter(row=>row.dealerId==='paow'));
  assert.equal((await f.repository.getMedia(id)).classification.archived,true);
  assert.deepEqual([...(await savedVideoDealerOwnership(f.repository)).trash],['paow']);
- const restored=await f.change(f.operation(false,archived.revision));
- assert.deepEqual(restored.lines,before.lines);assert.deepEqual(restored.dealers,before.dealers);
- assert.equal(restored.dealerTrash.length,0);
- assert.deepEqual(restored.dealerSets,before.dealerSets);
- assert.equal((await f.repository.getMedia(id)).classification.archived,false);
  assert.equal((await f.repository.getMedia(oldId)).classification.archived,true);
 });
 test('ordinary PUT cannot forge/change trash or remove a dealer owning clips, even when bindings were removed',async()=>{
@@ -120,7 +112,6 @@ test('archive automatically disables speech and moves affected compositions whil
  f.project.lanes=[defaultPresentationLane('paow')];seedSavedVideoProject(f.pool,scope,f.project);
  const doc=await f.repository.readDocument('administration');await f.repository.saveDocument('administration',{value:{genLandings:{dealer:'paow'}},expectedRevision:doc.revision,actor:'Admin'});
  const archived=await f.change();assert.deepEqual(archived.lanes,[]);assert.equal(archived.dealerTrash[0].dealer.speechProfile.state,'preparation');assert.equal(archived.dealerTrash[0].compositions.length,1);
- const restored=await f.change(f.operation(false,archived.revision));assert.equal(restored.dealers.at(-1).speechProfile.state,'preparation');assert.deepEqual(restored.lanes,f.project.lanes);
  assert.deepEqual((await f.repository.readDocument('administration')).value,{genLandings:{dealer:'paow'},rooms:[]});
 });
 
@@ -148,9 +139,9 @@ test('speech proof actors are not dealer references, while their published deale
  }
 });
 
-test('concurrent archive attempts have one winner and stale restoration has no partial success',async()=>{
+test('concurrent archive attempts have one winner and a stale repeat has no partial success',async()=>{
  const f=await fixture();const results=await Promise.allSettled([f.change(),f.change()]);assert.equal(results.filter(row=>row.status==='fulfilled').length,1);
- const before=f.pool.snapshot();await assert.rejects(f.change(f.operation(false)),{code:'studio_conflict'});assert.deepEqual(f.pool.snapshot(),before);
+ const before=f.pool.snapshot();await assert.rejects(f.change(),{code:'studio_conflict'});assert.deepEqual(f.pool.snapshot(),before);
 });
 test('a failure after the first media change rolls back all media, document, history and audit changes',async()=>{
  const f=await fixture();const before=f.pool.snapshot();f.pool.failNext('history');await assert.rejects(f.change());assert.deepEqual(f.pool.snapshot(),before);
@@ -176,22 +167,9 @@ test('repository outer transaction rolls back a saved trash snapshot when later 
  assert.equal(calls.filter(row=>row.sql==='COMMIT').length,0);
  assert.equal(new Set(calls.map(row=>row.client)).size,1);
 });
-test('replayed upload grants and individual restore cannot reactivate a trashed dealer',async()=>{
- const f=await fixture();await f.change();const api=createStudioMediaApi(f.context),row=await f.repository.getMedia(id),before=f.pool.snapshot();
- await assert.rejects(f.repository.registerMedia(media(),{actor:'Admin'}),{code:'studio_dealer_archived'});
- const response=await api.handle(req('/api/videos/archive',{id,sha256:sha,previous:row.classification,archived:false}));assert.equal(response.status,422);assert.deepEqual(f.pool.snapshot(),before);
-});
-test('missing or changed media makes whole dealer restore conflict',async()=>{
- const f=await fixture();const archived=await f.change(),row=await f.repository.getMedia(id);
- await f.repository.classifyMedia(id,{sha256:sha,expectedRevision:row.revision,metadata:{...row.classification,archived:false},actor:'server-fixture'});
- const before=f.pool.snapshot();await assert.rejects(f.change(f.operation(false,archived.revision)),{code:'studio_dealer_restore_conflict'});assert.deepEqual(f.pool.snapshot(),before);
-});
-test('authenticated lifecycle API returns project and inventory; cross-site, role and auth changes fail closed',async()=>{
- const f=await fixture();const response=await createStudioDealerApi(f.context).handle(req('/api/dealers/archive',f.archiveBody));assert.equal(response.status,200);const body=await response.json();assert.equal(body.project.dealerTrash.length,1);assert.equal(body.inventory.videos.length,2);
- for(const mode of ['cross-site','reader','changed']){
-  const g=await fixture();let calls=0;const context={...g.context,authorize:async()=>({scope,user:mode==='changed'&&calls++?'Other':'Admin',role:mode==='reader'?'reader':'admin'})};const before=g.pool.snapshot();
-  const failed=await createStudioDealerApi(context).handle(req('/api/dealers/archive',g.archiveBody,mode==='cross-site'?{origin:'https://evil.invalid'}:{}));assert.equal(failed.status,403);assert.deepEqual(g.pool.snapshot(),before);
- }
+test('replayed upload grants cannot reactivate a trashed dealer',async()=>{
+ const f=await fixture();await f.change();const before=f.pool.snapshot();
+ await assert.rejects(f.repository.registerMedia(media(),{actor:'Admin'}),{code:'studio_dealer_archived'});assert.deepEqual(f.pool.snapshot(),before);
 });
 test('purge checks explicitly reject referenced history and do not mistake zero scoped matches for full coverage',async()=>{
  const f=await fixture();let row=await f.repository.getMedia(oldId);const input={id:oldId,sha256:sha,expectedRevision:row.revision};const before=f.pool.snapshot();
@@ -216,11 +194,11 @@ test('runtime capability v7 is required before cascade trash document SQL mutati
  if(version===6)await assert.rejects(wrapped.saveDocument('project',{value:next}));else await wrapped.saveDocument('project',{value:next});assert.equal(mutations,version===7?1:0);assert.equal(fetches,1);}
 });
 
-test('public rewrite and Next stripped basePath reach the same dealer lifecycle route',async()=>{
- for(const path of ['/api/dealers/archive','/admin-app/api/dealers/archive']){
-  const f=await fixture();const context={...f.context,config:{...config,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'}};
-  const response=await createStudioDealerApi(context).handle(req(path,f.archiveBody));
-  assert.equal(response.status,200);
+test('the old archive and retire routes are gone under both the public rewrite and the Next stripped basePath',async()=>{
+ for(const base of ['/api','/admin-app/api'])for(const name of ['archive','archive-check','retire','retire-check']){
+  const f=await fixture(),before=f.pool.snapshot();const context=base==='/api'?f.context:{...f.context,config:{...config,apiBase:'/admin-app/api/admin',authBase:'/admin-app/api/auth'}};
+  const response=await createStudioDealerApi(context).handle(req(`${base}/dealers/${name}`,f.archiveBody));
+  assert.equal(response.status,404,`${base}/dealers/${name}`);assert.deepEqual(f.pool.snapshot(),before);
  }
 });
 
@@ -321,12 +299,11 @@ test('an old historical binding does not own bytes; restoring it after deletion 
  const current=await f.repository.readDocument('project'),old={...f.project,dealerTrash:[]};
  await assert.rejects(f.repository.saveDocument('project',{value:old,expectedRevision:current.revision,actor:'Admin'}),{code:'studio_media_in_use'});
 });
-test('purging an unused trash clip only removes its restore bookkeeping and still allows dealer restoration',async()=>{
+test('purging an unused trash clip only removes its trash bookkeeping',async()=>{
  const f=await fixture(),archived=await f.change(),row=await f.repository.getMedia(id),service=deletionFixture(f);
  assert.deepEqual(verdict(await service.check(deletionInput(row))),{allowed:true});await service.remove(deletionInput(row),{stillAuthorized:async()=> 'Admin'});
  const current=await f.repository.readDocument('project');assert.deepEqual(current.value.dealerTrash[0].activeMediaIds,[]);
- const restored=await f.change(f.operation(false,current.revision));assert.equal(restored.dealers.at(-1).id,'paow');assert.equal((await f.repository.getMedia(id)).deletion.state,'deleted');
- const archivedAgain=await f.change(f.operation(true,restored.revision));assert.deepEqual(archivedAgain.dealerTrash[0].activeMediaIds,[]);
+ assert.equal((await f.repository.getMedia(id)).deletion.state,'deleted');
 });
 test('any current document or published package in another scope blocks purge',async()=>{
  const f=await fixture(),row=await f.repository.getMedia(oldId),service=deletionFixture(f);
@@ -531,15 +508,17 @@ test('dealer purge routes return preflight and fenced project/inventory without 
  const result=await api.handle(req('/api/dealers/delete',dealerDeleteInput(archived)));assert.equal(result.status,200);const body=await result.json();assert.deepEqual(body.project.dealerTrash,[]);assert.equal(body.inventory.videos.filter(row=>row.deletion.state==='pending').length,2);
 });
 
-test('archive plan API is read-only and confirmation requires the same current token',async()=>{
- const f=await fixture(),api=createStudioDealerApi(f.context),before=f.pool.snapshot();
- const check=await api.handle(req('/api/dealers/archive-check',{dealerId:'paow',expectedRevision:f.project.revision}));assert.equal(check.status,200);
- const {impact}=await check.json();assert.equal(impact.token,f.archiveBody.impactToken);assert.deepEqual(f.pool.snapshot(),before);
- assert.equal((await api.handle(req('/api/dealers/archive',f.operation(true)))).status,400);
- assert.equal((await api.handle(req('/api/dealers/archive',{...f.archiveBody,impactToken:'0'.repeat(64)}))).status,409);
+// Ta bort archives a dealer internally (dealer-deletion.mjs); the plan and its token stay the guard.
+test('archive plan is read-only and confirmation requires the same current token',async()=>{
+ const f=await fixture(),before=f.pool.snapshot();
+ const {impact}=await archiveImpact({repository:f.repository,body:{dealerId:'paow',expectedRevision:f.project.revision}});
+ assert.equal(impact.token,f.archiveBody.impactToken);assert.deepEqual(f.pool.snapshot(),before);
+ const apply=body=>changeDealerLifecycle({...f.context,body,stillAuthorized:async()=> 'Admin'});
+ await assert.rejects(apply(f.operation(true)),{statusCode:400});
+ await assert.rejects(apply({...f.archiveBody,impactToken:'0'.repeat(64)}),{statusCode:409});
  assert.deepEqual(f.pool.snapshot(),before);
  const admin=await f.repository.readDocument('administration');await f.repository.saveDocument('administration',{value:admin.value,expectedRevision:admin.revision,actor:'Other'});
- const changed=f.pool.snapshot();assert.equal((await api.handle(req('/api/dealers/archive',f.archiveBody))).status,409);assert.deepEqual(f.pool.snapshot(),changed);
+ const changed=f.pool.snapshot();await assert.rejects(apply(f.archiveBody),{statusCode:409});assert.deepEqual(f.pool.snapshot(),changed);
 });
 
 test('dealer restore brings back an archived environment with its miljöbild only while the picture is still in the library',()=>{
@@ -570,12 +549,6 @@ test('inactive legacy dealers cannot reactivate',()=>{
  const retired=lifecycleProject(historical,{dealerId:'amira',archived:true,records:[]});assert.throws(()=>lifecycleProject(retired,{dealerId:'amira',archived:false,records:[]}),{code:'studio_dealer_inactive'});
 });
 
-test('composition IDs reused while archived reject restore without partial media changes',async()=>{
- const f=await fixture();f.project.lanes=[defaultPresentationLane('paow')];seedSavedVideoProject(f.pool,scope,f.project);const archived=await f.change();
- const other=defaultPresentationLane('astrid');other.id=f.project.lanes[0].id;archived.lanes=[other];seedSavedVideoProject(f.pool,scope,archived);
- const before=f.pool.snapshot();await assert.rejects(f.change(f.operation(false,archived.revision)),{code:'studio_dealer_restore_conflict'});assert.deepEqual(f.pool.snapshot(),before);
-});
-
 test('foreign active dealer clip bindings remain a safe archive blocker',()=>{
  const project=addDealer(createSeedProject(),'paow','PAOW');project.lines.find(row=>row.dealerId==='astrid').variants[0].videoGenerationId=id;
  assert.throws(()=>lifecycleProject(project,{dealerId:'paow',archived:true,records:[media()]}),{code:'studio_media_in_use'});
@@ -589,14 +562,12 @@ test('dealer and media changes commit atomically while published rooms remain un
   for(const {revision,...row} of cloud.mediaRows)pool.setMedia(row,revision);
   const stored=work=>repository.transaction(()=>repository.withTransactionClient(async client=>work(await createOperatorStore({sql:client,scope,transaction:fn=>repository.withTransactionClient(fn)}))));
   await stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:null,lanes:['paow-scene'],games:['blackjack'],tables:['paow-room'],rooms:[{schemaVersion:2,id:'paow-room',name:'PAOW room',operatorId:'north',presentationLaneId:'paow-scene',gameLaneId:'paow-adapter',state:'live'}],branding:withPackagePresentation({},cloud.presentation)}));
-  const {impact}=await checkDealerArchive({repository,body:{dealerId:'paow',expectedRevision:project.revision}}),before=pool.snapshot();
+  const {impact}=await archiveImpact({repository,body:{dealerId:'paow',expectedRevision:project.revision}}),before=pool.snapshot();
   const execute=()=>changeDealerLifecycle({repository,mutationTransaction:work=>work(),stillAuthorized:async()=> 'Admin',body:{dealerId:'paow',expectedRevision:project.revision,archived:true,impactToken:impact.token}});
   if(failure){pool.fail(failure);await assert.rejects(execute());assert.deepEqual(pool.snapshot(),before);continue;}
   const archived=await execute();assert.equal(archived.dealers.length,0);assert.equal(archived.dealerTrash[0].compositions.length,1);
   assert.equal((await repository.getMedia(cloud.mediaRows[0].id)).classification.archived,true);assert.deepEqual((await repository.readDocument('administration')).value.rooms,[{schemaVersion:2,id:'paow-room',name:'PAOW room',operatorId:'north',presentationLaneId:'paow-scene',gameLaneId:'paow-adapter',state:'live'}]);
   const pack=await stored(store=>store.getCurrentPackage('north'));assert.deepEqual(pack.lanes,['paow-scene']);assert.deepEqual(pool.snapshot().packages[0],before.packages[0]);
-  await changeDealerLifecycle({repository,mutationTransaction:work=>work(),stillAuthorized:async()=> 'Admin',body:{dealerId:'paow',expectedRevision:archived.revision,archived:false}});
-  assert.deepEqual((await repository.readDocument('administration')).value.rooms,[{schemaVersion:2,id:'paow-room',name:'PAOW room',operatorId:'north',presentationLaneId:'paow-scene',gameLaneId:'paow-adapter',state:'live'}]);assert.equal((await stored(store=>store.getCurrentPackage('north'))).revision,pack.revision);
  }
 });
 
@@ -645,7 +616,7 @@ async function frozenDealerArchiveFixture({version=41,anchors=true,anchorLane='r
  const mutationTransaction=createNativePresentationMutationTransaction({repository:native,pool,scope,boDb:{async transaction(work){
   gates.active=true;try{await gates.beforeMutation?.();return await work();}finally{gates.active=false;}
  }}});
- const {impact}=await checkDealerArchive({repository,body:{dealerId:'paow',expectedRevision:project.revision}});
+ const {impact}=await archiveImpact({repository,body:{dealerId:'paow',expectedRevision:project.revision}});
  const body={dealerId:'paow',archived:true,expectedRevision:project.revision,impactToken:impact.token};
  const change=()=>changeDealerLifecycle({repository:native,mutationTransaction,stillAuthorized:async()=> 'Admin',body});
  return {pool,repository,native,stored,cloud,project,body,gates,change};

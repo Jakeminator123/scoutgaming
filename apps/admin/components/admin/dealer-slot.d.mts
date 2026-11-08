@@ -7,6 +7,8 @@ import type { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
 export type SlotTake = { id: string; name: string; label: string; take: number | null; language: string; url: string; image: boolean; audio: boolean; available: boolean;
   standard: boolean; speech: StudioRecordedSpeech | null; review: { label: string; tone: string } | null };
 export function findSlot(project: StudioProject, inventory: VideoInventory, dealerId: string, slotId: string | undefined): ClipSlot | null;
+export function busyHold(set: (update: (count: number) => number) => void): () => () => void;
+export function slotLocks(input: { locked: boolean; working: string; ruleSaving: boolean; deleting: boolean; pageBusy: boolean; slot: ClipSlot | null }): { disabled: boolean; deleteDisabled: boolean; switchDisabled: boolean };
 export function slotStandard(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot): string;
 export function slotTakes(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot | null): SlotTake[];
 export function takeName(take: Pick<SlotTake, 'take'> & { name?: string }): string;

@@ -379,55 +379,54 @@ Namnet föreslår; du granskar innehåll och fack innan du sparar.
 
 #### Vila och körregel
 
-Basloopen är standardvilan. Den andas bara: bröstet rör sig och händerna ligger
+Grundloopen är standardvilan. Den andas bara: bröstet rör sig och händerna ligger
 stilla. Ett klipp som rör händerna, kliar sig, blinkar eller blickar är ett
-beteendeklipp och blir aldrig basloop. Basloopen är också källan till lobbymedia
-och ramen för passningen, så byts den ska klippen mätas om.
+beteendeklipp och blir aldrig grundloop. Grundloopen är också källan till
+lobbymedia och ramen för passningen, så byts den ska klippen mätas om.
 
-Under **Vila → Basloop och beteendeklipp** öppnar du **Förhandsvisa och
-redigera → Körregel**. Varje beteendeklipp startar **Av**, **Ibland ·
-intervall** (ungefär var N:e sekund med variation, minsta paus och tak per
-minut), **Vid spelhändelse** eller via **OpenClaw**. Händelseregler körs när
-scenens **Klippval** står på **Automatiskt** eller
-**OpenClaw styr** (förvalet för nya scener) och scenen är sparad och
-spelbordet publicerat. I **OpenClaw styr** körs en matchande händelseregel först, och OpenClaw
-väljer bara bland klipp på **OpenClaw**; utan sådana klipp spelas standard
-direkt utan AI-anrop. **Ibland · intervall** går av sig själv i alla lägen. De
-väntar på kort, tal och basfilmens klippgräns; de skapar aldrig tal eller
-ändrar spelresultat. Kontrollera att ett beteendeklipp är tyst och återgår
-till vila. Ett klipp på **OpenClaw** får fältet **Vad klippet visar** (högst
-80 tecken); OpenClaw väljer utifrån den texten vid tur eller resultat
-när miljöns vila står på **OpenClaw**.
+Tryck på ett klipp i steget **Vila** på dealerns sida **Klipp**. Rutan till
+höger visar tagningarna och, för ett beteendeklipp, **Körregel**: hur klippet
+startar medan dealern väntar. Det sparade valet är förvalt, och ett val sparas
+direkt.
+
+- **Av**: spelas bara när du provar klippet.
+- **Ibland**: startar av sig själv och går tillbaka till vilan, oavsett
+  scenens **Klippval**. Välj **Ofta** (var 15:e sekund), **Ibland** (var
+  25:e) eller **Sällan** (var 60:e); variation, paus och tak per minut följer
+  med.
+- **Vid spelhändelse**: startar efter vald händelse (spelarens tur, varje
+  resultat, blackjack, dealern över 21, vinst, oavgjort eller förlust), när
+  scenens **Klippval** står på **Automatiskt** eller **OpenClaw styr**.
+  Utan vald händelse blir det spelarens tur. **Spelaren säger** tas bort,
+  eftersom frasen bara gäller **OpenClaw**. Byter du till ett annat val tas
+  händelsen bort, så att klippet inte längre startar vid den.
+- **OpenClaw**: OpenClaw väljer klippet i chatten eller vid tur och resultat,
+  när scenens **Klippval** står på **OpenClaw styr** (förvalet för nya
+  scener). En matchande händelseregel går först, och utan klipp på
+  **OpenClaw** spelas standard direkt utan AI-anrop. Fältet **Vad klippet
+  visar** (högst 80 tecken) krävs; utan det deltar klippet inte i
+  chatturvalet. **Spelaren säger** är frivilligt: skriver spelaren de orden i
+  chatten spelas klippet direkt. Tryck **Spara OpenClaw** eller **Spara
+  texten**.
+
+Ett klipp i facket som inte är med i vilan än blir beteendeklipp när du väljer
+en körregel. Klippkartan visar valet under klippets namn, till exempel
+**Ibland · var 25:e sekund** eller **Vid spelhändelse · vinst**. Ett
+beteendeklipp ska vara tyst och återgå till vila; det skapar aldrig tal och
+ändrar aldrig spelresultat. Spelborden får ändringen med
+[Spara och publicera](#spara-och-publicera).
 
 #### Sammanhängande vilosekvens
 
-PAOW och Dragan har Kevins urval av viloklipp som en fryst källa. När
-dealern har en basloop visar **Körregel** avsnittet **Sammanhängande
-vilosekvens** med alla klipp i källan. Varje rad visar pose (vila eller
-knäppta händer), fas (insatsfas eller spelarens beslut) och om originalet
-**saknas i biblioteket**. Originalet `andas` måste vara basklipp innan
-sekvensen kan kopplas.
-
-1. Bocka ur klipp som inte ska spelas. Basklippet ingår alltid. Knäppta
-   händer kräver minst ett klipp in i posen och ett tillbaka till vila.
-2. **Koppla N viloklipp** kopplar urvalet till de redan uppladdade
-   originalen. Knappen är spärrad så länge ett valt original saknas; ladda
-   upp det i klippkartans intag (facket **Vila**) eller bocka ur det.
-3. En kopplad sekvens ändras genom att bocka ur eller i. Ligger klipp
-   utanför källans urval kvar i en äldre sekvens, tar **Uppdatera till
-   urvalet** bort dem; knappen visas bara då.
-   Ett kopplat klipp som börjar och slutar i vila har brytaren **OpenClaw
-   får föreslå klippet** och då fältet **Vad klippet visar**. Klippet ingår
-   fortfarande i sekvensen; OpenClaw kan dessutom föreslå det vid tur och
-   resultat, och då spelas det en gång innan sekvensen fortsätter. Valen och
-   beskrivningarna behålls när urvalet ändras. Spelmotorn behöver
-   runtimekapabilitet v32 innan en sådan sekvens kan sparas.
-4. Välj **Spara och publicera** överst på dealerns sida, eller spara utkastet
-   och välj **Publicera** i spelbordet. För PAOW är stegen
-   **Koppla 21 viloklipp** → **Spara och publicera** (eller **Tillgänglighet** ›
-   **Felsökning** › **Publicera PAOWs viloklipp**) i spelbordet (produktionsutkastet har
-   ingen sekvens än, så **Uppdatera till urvalet** visas inte). **Återgå till enbart basklippet** tar bort
-   sekvensen; originalen behålls.
+En dealer med vilosekvens (Kevins urval, till exempel Dragan) spelar sina
+viloklipp i ett viktat urval: knäppta händer i insatsfasen, händerna mot
+bordet under spelarens beslut, och övergångar spelas färdigt före nästa pose.
+För den dealern har **Körregel** också valet **I vilosekvensen**, som är
+förvalt för sekvensens klipp. **Av** och **Ibland** går inte i sekvensen, och
+**Vid spelhändelse** och **OpenClaw** går bara för ett klipp som börjar och
+slutar i vila; då spelas det en gång och sekvensen fortsätter. Rutan säger
+varför ett val inte går. Ett klipp som inte är med i sekvensen kan inte få en
+körregel här, och urvalet i sekvensen ändras inte i Admin.
 
 #### Övergångar och delat bord
 

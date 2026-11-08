@@ -204,7 +204,7 @@ Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och
 
 **Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin, partnerportalen och lobbyn.
 
-**Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som återstår av papperskorgen i koden står sist i tabellen.
+**Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som arkiverades före Ta bort står sist i tabellen; papperskorgens arkivering och återställning finns inte längre i koden.
 
 | Ord | I koden | Betydelse |
 | --- | --- | --- |
@@ -212,7 +212,6 @@ Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och
 | Raderas aldrig | `DELETION_KEEPS` i [deletion-contract.mjs](../apps/admin/lib/deletion-contract.mjs): `journal`, `ledger`, `publicationHistory` | Journalen, ledgern och publiceringshistoriken. |
 | Pausat | `room.state` är inte `live` | Spelbordet syns inte i lobbyn tills det öppnas igen. Admins sidor pausar inte ett helt bolag. |
 | Arkiverat | `project.dealerTrash`, `project.layerAssetTrash`, `archivedAt`; spelbord och bolag i `_scoutLifecycle` (komprimerat och hashat i den publicerade radens branding) | Det som arkiverades före Ta bort. Admin visar det märkt arkiverat (till exempel *Arkiverade dealers* och *Arkiverade spelbord*) med bara Ta bort. |
-| (kodrest, tas bort) | grenarna `dealers/archive(-check)`, `dealers/retire(-check)` och `videos/archive` i [studio-dealer-api.mjs](../apps/admin/lib/studio-dealer-api.mjs) och [studio-media-api.mjs](../apps/admin/lib/studio-media-api.mjs) (ingen HTTP-route), Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` | Papperskorgens arkivering och återställning. Ingen sida och inte adminroboten anropar dem; proven använder dem för att skapa gammalt arkiverat läge. Ta bort använder arkiveringen och avvecklingen (`retire*`) internt för att frikoppla en dealer. |
 
 Ett borttaget bolag stängs (`operators.status = 'suspended'`) och får `deletedAt` i `_scoutLifecycle` i en sista publicering utan spelbord. Bolagsraden, spelarna och nycklarna finns kvar som historik, men bolaget kan inte återställas och visas inte i Admins listor. Ett bolag som arkiverades före Ta bort har `suspended` och `archivedAt` och visas som *arkiverat*; ett avstängt bolag utan arkivtid visas som *avstängt*.
 

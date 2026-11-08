@@ -13,13 +13,13 @@ export function createPartnerReference({ env = () => process.env, fetchImpl = fe
   async function upstream(url, options) {
     let response;
     try { response = await fetchImpl(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15000) }); }
-    catch { throw new StudioError('Bettalotto kunde inte nås inom tidsgränsen.', 502); }
+    catch { throw new StudioError('Partner-API:t kunde inte nås inom tidsgränsen.', 502); }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new StudioError(`Bettalotto svarade ${response.status}. Kontrollera nyckelns behörighet.`, 502);
+      throw new StudioError(`Partner-API:t svarade ${response.status}. Kontrollera nyckelns behörighet.`, 502);
     }
     const reader = response.body?.getReader();
-    if (!reader) throw new StudioError('Bettalotto gav ett tomt svar.', 502);
+    if (!reader) throw new StudioError('Partner-API:t gav ett tomt svar.', 502);
     const chunks = []; let size = 0;
     try {
       for (;;) {
@@ -31,7 +31,7 @@ export function createPartnerReference({ env = () => process.env, fetchImpl = fe
       return JSON.parse(Buffer.concat(chunks).toString('utf8'));
     } catch (error) {
       if (error instanceof StudioError) throw error;
-      throw new StudioError('Bettalottos svar kunde inte läsas.', 502);
+      throw new StudioError('Partner-API:ts svar kunde inte läsas.', 502);
     } finally { reader.releaseLock(); }
   }
   function config() {

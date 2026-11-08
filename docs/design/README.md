@@ -38,6 +38,19 @@ Alla färger och typsnitt har sitt värde i [tokens.css](../../packages/ui/token
 
 Kontrasten provas i [ui-tokens](../../test/presentation/theme/ui-tokens.mjs): Admins kit och lobbyns ytor renderade i alla lägen, och lobbyns och webbens tokenpar beräknade ur tokenfilen, även startsidans lägesaccenter.
 
+## Rörelse
+
+Effekterna har ett gemensamt lager, [motion.css](../../packages/ui/motion.css), som laddas efter tokens.css på samma sätt, och en liten hjälpfil, [reveal.mjs](../../packages/ui/reveal.mjs), för övergången när något syns. Lagret har egna tokens för tid och easing (`--sg-ease-*`, `--sg-dur-*`, `--sg-stagger`) och blänket (`--sg-shine-*`), byggda på tokens.css färger, och fem klasser: kortvändningen (`.sg-flip` med `.sg-card-back`: logotypens märke vänds till ett spelkort i temat), blänket (`.sg-shine`), länkens understrykning (`.sg-link`), kortets lyft (`.sg-lift`) och övergången för grafik och instruktioner (`.sg-reveal`, `.sg-stagger` för steg och listor). Markupen för varje klass står i filens kommentarer. Reglerna:
+
+- Mörkt och lugnt, bläck och lime: ett smalt, mjukt ljussvep och en vändning på ungefär en halv sekund med mjuk easing. Inga gnistor, regnbågar eller studs.
+- Bara `transform` och `opacity` animeras; undantagen är understrykningens `background-size` och textblänkets `background-position`, som inte flyttar layouten. Inget lager ändrar ett elements storlek eller plats i flödet.
+- `prefers-reduced-motion: reduce` stänger av vändning, glidning, lyft och blänk; kvar blir färgskiften. Hover gäller bara pekare som kan hovra, och samma effekt nås med tangentbordet (`:focus-visible`).
+- Fokusringen (`--sg-mark`) döljs aldrig (R10): lagret sätter ingen `outline` och klipper inte värden.
+- Baksidor och dekor som bara är rörelse är `aria-hidden`, så logotypens tillgängliga namn är detsamma som utan lagret.
+- Filmlagren får aldrig egna `transform`-animationer, eftersom de följer filmen ruta för ruta: `packages/presentation/compositor/`, `services/game/public/card-presentation/` (även `game-cards.js`), `local-film-player.mjs` och `performance-player.mjs`. I spelklienten gäller lagret bara ordmärket (`index.html`, `styles.css` och inloggningsrutan `auth-modal`).
+
+Lagret provas i [ui-motion](../../test/presentation/theme/ui-motion.mjs): att motion.css bara läser `--sg-*` som finns, saknar egna färger och har blocket för minskad rörelse, att bara tillåtna egenskaper animeras och att reveal.mjs inte gör något utan `window`.
+
 ## Kontrollen
 
 `node tools/check-ui-rules.mjs` läser R1–R4, G1 (sju platser med minst 44 px tryckyta på stående telefonbredder, även för ett bord sparat med tre mobilplatser) och G6 i koden och skriver varningar med `fil:rad`; `--json` ger `{warnings:[{file,line,category,detail}]}`, den form kretsloppets sammanställning (`tools/check-all.mjs`) läser när orkestratorn registrerat kontrollen; tills dess körs den för hand. Varningar fäller inget; exitkod 1 betyder bara att kontrollen inte kunde köras. Regelregistret och vad varje regel läser står i verktygets huvud. Allt utom G1 och R4 är textheuristik: R1 räknar primära knappar som kan synas samtidigt per komponent, flikgren och dialog, och alternativ i samma villkor räknas en gång. R7 (gamla ord) läses av ordlistans egen kontroll (`tools/check-terminology.mjs`), som levereras i PR #918 och gäller efter merge; till dess granskas R7 manuellt mot [docs/TERMINOLOGI.md](../TERMINOLOGI.md). Provet finns i [test/delivery/check-ui-rules.mjs](../../test/delivery/check-ui-rules.mjs).
