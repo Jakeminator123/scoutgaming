@@ -143,6 +143,31 @@ test('deadline is shared by manifest, archive and receipt, not restarted for eve
   assert.ok(f.events.every(event=>event==='read'));
 });
 
+// 8 November 03:04:59Z: two banks (vera-v1 and maud) checked one after the
+// other overran the 5 s budget and disabled all moving speech until a deploy.
+test('banks verify in parallel inside the same 5 s deadline, in records order; one slow bank still times out', {timeout:15000}, async t=>{
+  const slow=(f,delays)=>{const load=f.input.loadBank;
+    f.input.loadBank=async(record,options)=>{const dealerId=Object.keys(f.banks).find(id=>f.banks[id].pathname===record.pathname);
+      await new Promise(resolve=>setTimeout(resolve,delays[dealerId]));return load(record,options);};};
+  const pair=await fixture(t,{dealers:['dragan','paow']}),over=await fixture(t,{dealers:['dragan','paow']});
+  // The first bank finishes last: sequentially 5.5 s, in parallel about 3 s.
+  slow(pair,{dragan:3000,paow:2500});slow(over,{dragan:100,paow:BANK_PREFLIGHT_MS+500});
+  const began=performance.now();
+  const [ready,timedOut]=await Promise.all([startMovingSpeech(pair.input),startMovingSpeech(over.input)]);
+  assert.equal(ready.status,'ready');assert.deepEqual(ready.lanes.map(lane=>lane.dealerId),['dragan','paow']);
+  assert.deepEqual(pair.events.filter(event=>!['read'].includes(event)).slice(0,4),['create:dragan','create:paow','reconcile:dragan','reconcile:paow']);
+  assert.equal(timedOut.reason,'bank_preflight_timeout');assert.equal(timedOut.service,null);
+  assert.ok(!over.events.some(event=>event.startsWith('create:')));
+  assert.ok(performance.now()-began<BANK_PREFLIGHT_MS+2000);
+  await ready.close();
+  // A fatal error in a later bank stays fatal; a rejected bank stays unavailable.
+  const fatal=await fixture(t,{dealers:['dragan','paow']}),failure=new TypeError('synthetic programming failure');
+  const load=fatal.input.loadBank;fatal.input.loadBank=async(record,options)=>record.pathname===fatal.banks.paow.pathname?Promise.reject(failure):load(record,options);
+  await assert.rejects(startMovingSpeech(fatal.input),error=>error===failure);
+  const rejected=await fixture(t,{dealers:['dragan','paow'],fault:'hash'});
+  assert.equal((await startMovingSpeech(rejected.input)).status,'unavailable');
+});
+
 test('production bank deadline leaves margin to actual supervisor readiness and hanging work cannot stop game admission', {timeout:15000},async t=>{
   const f=await fixture(t);let signal,release;
   const held=new Promise(resolve=>release=resolve);

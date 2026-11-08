@@ -55,9 +55,14 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
         || Object.keys(records).some(id=>!MOVING_DRIFT_DEALER_ID.test(id))) unavailable();
       if (configuration.profiles.length!==Object.keys(records).length) unavailable();
     } catch { unavailable(); }
+    // Banks verify in parallel inside the one shared deadline (8 November
+    // 03:04:59Z: two 12-14 MB banks in sequence overran 5 s and disabled all
+    // moving speech). Every bank settles before a result is chosen, and the
+    // first failure in records order is rethrown unchanged, exactly the error
+    // the sequential loop raised: a fatal error stays fatal, a rejected bank
+    // stays unavailable(), and `verified` keeps records order.
     const verified=await bankPreflight(async signal=>{
-      const banks=[];
-      for (const [dealerId,record] of Object.entries(records)) {
+      const settled=await Promise.allSettled(Object.entries(records).map(async([dealerId,record])=>{
         signal.throwIfAborted();
         const bank=await artifact(()=>loadBank(record,{signal}));
         signal.throwIfAborted();
@@ -68,9 +73,11 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
         signal.throwIfAborted();
         await artifact(()=>verifyFile(bank.receipt,{signal}));
         signal.throwIfAborted();
-        banks.push({dealerId,bank,profile});
-      }
-      return banks;
+        return {dealerId,bank,profile};
+      }));
+      const failed=settled.find(result=>result.status==='rejected');
+      if (failed) throw failed.reason;
+      return settled.map(result=>result.value);
     },bankTimeoutMs);
     const lanes=[];
     let service;
