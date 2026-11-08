@@ -2,11 +2,24 @@ import {readPackagePresentation} from '../../../packages/presentation/server/pre
 import {validateLayerAsset} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {currentPresentationMaterials} from '../../../packages/presentation/server/current-presentation-materials.mjs';
 import {canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
+import {CARD_IMAGE_SOURCES} from '../../../packages/presentation/contracts/room-environment.mjs';
+import {CARD_IMAGE,createCardImageCache,readCardImageSource} from './layer-card-image.mjs';
+
+/** RFC 9110 13.1.2 If-None-Match: `*`, or a list of entity tags compared weakly (a `W/` prefix is ignored). */
+export function noneMatch(header,etag) {
+  if(typeof header!=='string'||!header.trim())return false;
+  if(header.trim()==='*')return true;
+  const opaque=etag.replace(/^W\//,'');
+  return [...header.matchAll(/(?:W\/)?("[^"]*")/g)].some(([,tag])=>tag===opaque);
+}
 
 // `publicLayers(slug)` answers {packageRevision, ids} from the anonymous room catalogue: the public allowlist.
-export function createPublishedLayerAssets({readCurrentContext,privateMedia,publicLayers=null}) {
+// `<id>/card-<version>.webp` is the lobby card's small picture of the same layer (layer-card-image.mjs): the same
+// allowlist and publication checks, the version being the first 16 hex of the published file's sha256.
+export function createPublishedLayerAssets({readCurrentContext,privateMedia,publicLayers=null,cardImage=createCardImageCache()}) {
   if(typeof readCurrentContext!=='function'||typeof privateMedia!=='function')throw TypeError('Explicit uncached scoped material reader required');
   if(publicLayers!==null&&typeof publicLayers!=='function')throw TypeError('Invalid public layer reader');
+  if(typeof cardImage!=='function')throw TypeError('Invalid card image reader');
   const noStore={'Cache-Control':'private, no-store'};
   async function resolve(slug,id){
     const context=await readCurrentContext(slug);
@@ -26,12 +39,13 @@ export function createPublishedLayerAssets({readCurrentContext,privateMedia,publ
     catch{return null;}
   }
   return async function handle(request,{anonymous=false}={}) {
-    const url=new URL(request.url),match=/^\/api\/presentation\/layers\/([a-z][a-z0-9-]{0,62})\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(url.pathname);
+    const url=new URL(request.url),match=/^\/api\/presentation\/layers\/([a-z][a-z0-9-]{0,62})\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/card-([a-f0-9]{16})\.webp)?$/.exec(url.pathname);
     if(!match)return null;
     const published=anonymous?await publicRevision(request,url,match[1],match[2]):null;
     if(anonymous&&published===null)return null;
     if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{...noStore,Allow:'GET, HEAD'}});
     if(url.search)return new Response(null,{status:400,headers:noStore});
+    if(match[3])return card(request,match[1],match[2],match[3],anonymous,published);
     let response;
     try {
       const {asset,status,revision}=await resolve(match[1],match[2]);
@@ -52,4 +66,41 @@ export function createPublishedLayerAssets({readCurrentContext,privateMedia,publ
       return new Response(response.body,{status:response.status,headers});
     }catch{try{await response?.body?.cancel();}catch{}return Response.json({error:'presentation_asset_unavailable'},{status:503,headers:noStore});}
   };
+  // The small picture. Its address carries the original's hash, but the browser asks again on every reuse
+  // (`private, no-cache` with an ETag, answered 304 from here), exactly like the original: who may read it is decided
+  // on every request, so a removed or replaced material answers 404/410 at once and no stored drawing outlives it.
+  async function card(request,slug,id,version,anonymous,published) {
+    try {
+      const {asset,status,revision}=await resolve(slug,id);
+      if(anonymous&&(!asset||revision!==published))return null;
+      if(!asset)return new Response(null,{status,headers:noStore});
+      const {pathname,sha256,size,contentType}=asset;
+      // An original past the drawing limit has no small copy: 404, and the lobby card shows the original.
+      if(sha256.slice(0,16)!==version||!CARD_IMAGE_SOURCES.has(contentType)||!(size<=CARD_IMAGE.maxSourceBytes))return new Response(null,{status:404,headers:noStore});
+      const etag=`"card-${sha256}"`,headers={'Content-Type':'image/webp','Cache-Control':'private, no-cache',
+        ETag:etag,'X-Content-Type-Options':'nosniff'};
+      if(noneMatch(request.headers.get('if-none-match'),etag))return new Response(null,{status:304,headers});
+      // HEAD never reads or draws: the length only when the drawing is already in the cache.
+      if(request.method==='HEAD'){
+        const drawn=cardImage.peek?.(sha256);
+        return new Response(null,{status:200,headers:{...headers,...(drawn?{'Content-Length':String(drawn.length)}:{})}});
+      }
+      // The original is read whole and hash-verified by the private reader; range and validators are not passed on.
+      const source=new Headers(request.headers);
+      for(const name of ['range','if-range','if-none-match','if-match','if-modified-since','if-unmodified-since'])source.delete(name);
+      const bytes=await cardImage(sha256,async({signal}={})=>{
+        const response=await privateMedia({provider:'vercel-blob',pathname,sha256,size,contentType},new Request(request.url,{method:'GET',headers:source,signal}));
+        if(response.status!==200||response.headers.get('etag')!=='"sha256-'+sha256+'"'){try{await response.body?.cancel();}catch{}throw Error('card_image_source_unavailable');}
+        return readCardImageSource(response,Math.min(size,CARD_IMAGE.maxSourceBytes));
+      },{contentType});
+      const latest=await resolve(slug,id);
+      if(!latest.asset||canonicalStudioJson(latest.asset)!==canonicalStudioJson(asset)||anonymous&&latest.revision!==revision)
+        return new Response(null,{status:latest.status??410,headers:noStore});
+      return new Response(bytes,{status:200,headers:{...headers,'Content-Length':String(bytes.length)}});
+    }catch(error){
+      // A full queue: try again shortly; the lobby card shows the original meanwhile (catalogue-artwork.tsx).
+      const retry=error?.code==='card_image_busy'?{'Retry-After':'5'}:{};
+      return Response.json({error:'presentation_asset_unavailable'},{status:503,headers:{...noStore,...retry}});
+    }
+  }
 }
