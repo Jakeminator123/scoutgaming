@@ -102,8 +102,10 @@ const sources = Object.freeze([
   // ett delvis unikt index och journalens action-CHECK utökad med table-address.update och
   // portal-settings.update. Tolerant kod först: utan 028 läser lagret null och nekar skrivningar
   // (table_addresses_unavailable), så versionen blockerar aldrig readiness. Kräver en ledgerförd
-  // 022. Appliceras efter Jakobs ja ("ja 028").
-  { version:'028', file:'028-operator-table-addresses.sql', deploymentOptional:true,
+  // 022. Appliceras efter Jakobs ja ("ja 028"). requires: utan ledgerförd eller vald 022 står 028
+  // kvar som väntande (applyStudioMigrations), så att en databas utan 022 fortfarande svarar
+  // studio_migration_required i stället för att 028 skriver 022:s åtgärder i CHECK:en.
+  { version:'028', file:'028-operator-table-addresses.sql', deploymentOptional:true, requires:['022'],
     tables:['operator_table_addresses','operator_portal_settings'], indexes:['operator_table_addresses_current_idx'],
     fingerprintTables:['operator_table_addresses','operator_portal_settings','operator_audit_events'] },
 ]);
@@ -231,7 +233,8 @@ export async function loadStudioMigrations({ directory } = {}) {
     if (Buffer.byteLength(bytes, 'utf8') > 1024 * 1024 || bytes.includes('\0')) refuse('studio_migration_invalid_source', 422);
     const sql = bytes.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     validateSql(source, sql);
-    loaded.push(Object.freeze({ ...source, ...(source.fingerprintTables ? { fingerprintTables: Object.freeze([...source.fingerprintTables]) } : {}), tables: Object.freeze([...source.tables]), indexes: Object.freeze([...source.indexes]), sql, checksum: hash(sql) }));
+    loaded.push(Object.freeze({ ...source, ...(source.fingerprintTables ? { fingerprintTables: Object.freeze([...source.fingerprintTables]) } : {}),
+      ...(source.requires ? { requires: Object.freeze([...source.requires]) } : {}), tables: Object.freeze([...source.tables]), indexes: Object.freeze([...source.indexes]), sql, checksum: hash(sql) }));
   }
   return Object.freeze(loaded);
 }
@@ -507,7 +510,13 @@ export async function applyStudioMigrations({ pool, expectedTarget, confirm, def
     const verifiedTarget = await target(client);
     if (canonicalStudioJson(verifiedTarget) !== expected) refuse('studio_migration_target_mismatch');
     const before = await inspect(client, migrations), appliedNow = [];
-    const selected = before.toApply.filter(row => !deferred.has(row.version));
+    // An optional version whose prerequisite is neither ledgered nor selected stays pending with it:
+    // 028 without 022 would widen the journal CHECK past 022 and leave proofs that fail closed.
+    const available = new Set(before.applied.map(row => row.version)), selected = [];
+    for (const row of before.toApply) {
+      if (deferred.has(row.version) || row.deploymentOptional && (row.requires ?? []).some(version => !available.has(version))) continue;
+      selected.push(row); available.add(row.version);
+    }
     if (expectedVersions !== undefined && selected.map(row => row.version).join(',') !== expectedVersions.join(',')) refuse('studio_migration_selection_mismatch');
     for (const migration of selected) {
       await client.query(migration.sql);

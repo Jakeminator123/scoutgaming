@@ -7,8 +7,10 @@
 -- Tolerant code first: without 028 the store reads null (table_addresses_unavailable) and refuses
 -- writes (table_addresses_unavailable, portal_settings_unavailable); /game?...&table= is unchanged.
 -- Apply only after Jakob's explicit yes ("ja 028"), after a backup branch.
--- Rollback (only while both tables are empty and no journal row uses the two actions): drop the
--- two tables, restore 022's action list with the same DROP/ADD CONSTRAINT and delete the 028 ledger row.
+-- Rollback never touches the ledger, the journal or a recorded proof (AGENTS.md). The tables stay,
+-- empty and unused: roll the code back (earlier code does not know them) and the wider CHECK keeps
+-- accepting every journal row. A real removal is a new forward migration; the store then sees the
+-- missing tables (to_regclass, undefined_table) and falls back to its tolerant mode without a restart.
 --
 -- One address is unique per company (the primary key), not per game. A renamed table keeps its old
 -- address as 'previous': no other table may take it, the same table may take it back. The partial
@@ -30,8 +32,9 @@ CREATE TABLE croupier_studio.operator_table_addresses (
 );
 CREATE UNIQUE INDEX operator_table_addresses_current_idx ON croupier_studio.operator_table_addresses (environment_id, workspace_id, operator_id, room_id) WHERE state = 'current';
 -- One row per company. The logo is served from our own origin (PNG or WebP, at most 128 KiB, no
--- SVG and no external URL). embed_origins is canonical JSON text: a sorted list of at most five
--- https origins without path, written by the store only.
+-- SVG and no external URL), checked and decoded before it is stored; logo_sha256 is its hash,
+-- written with it so a read never hashes the bytes. embed_origins is canonical JSON text: a sorted
+-- list of at most five https origins without path, written by the store only.
 CREATE TABLE croupier_studio.operator_portal_settings (
   environment_id text NOT NULL CHECK (environment_id ~ '^[a-z][a-z0-9_-]{0,62}$'),
   workspace_id text NOT NULL CHECK (workspace_id ~ '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$'),
@@ -39,11 +42,12 @@ CREATE TABLE croupier_studio.operator_portal_settings (
   accent text CHECK (accent ~ '^#[0-9a-f]{6}$'),
   logo bytea CHECK (octet_length(logo) BETWEEN 1 AND 131072),
   logo_type text CHECK (logo_type IN ('image/png', 'image/webp')),
+  logo_sha256 text CHECK (logo_sha256 ~ '^[a-f0-9]{64}$'),
   embed_origins text NOT NULL CHECK (length(embed_origins) BETWEEN 2 AND 1400 AND embed_origins ~ '^\[("https://[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?"(,"https://[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?"){0,4})?\]$'),
   revision bigint NOT NULL CHECK (revision >= 1),
   actor_id text NOT NULL CHECK (actor_id ~ '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$'),
   occurred_at_ms bigint NOT NULL CHECK (occurred_at_ms >= 0),
-  CHECK ((logo IS NULL) = (logo_type IS NULL)),
+  CHECK ((logo IS NULL) = (logo_type IS NULL) AND (logo IS NULL) = (logo_sha256 IS NULL)),
   PRIMARY KEY (environment_id, workspace_id, operator_id),
   FOREIGN KEY (environment_id, workspace_id, operator_id)
     REFERENCES croupier_studio.operators (environment_id, workspace_id, operator_id)

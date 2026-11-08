@@ -95,7 +95,8 @@ Kodavstämning 1 november 2026:
   läser publiceringens spelbord och använder inte administrationsdokumentet som reserv.
   028 (operatörsvägen: spelbordets adress och bolagets portalinställningar) är tillagd
   som `deploymentOptional`: utan den läser lagret null och nekar skrivningar, och den
-  appliceras först efter Jakobs ja. Den kräver en ledgerförd 022.
+  appliceras först efter Jakobs ja. Den kräver en ledgerförd 022; utan den står 028 kvar
+  som väntande. Återgången rör aldrig ledgern: tabellerna lämnas tomma och oanvända.
   Äldre instruktioner om att vänta på L3 eller publicera utan 023 är förbrukade.
 - **Spel**, `croupier_game.storage_migrations`: `product-v1` kontrolleras
   vid start. `ops/neon-game/migrations.mjs` listar även 006–014 som

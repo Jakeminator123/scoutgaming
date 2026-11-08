@@ -26,7 +26,7 @@ Bytet till de fasta orden i [ADMIN-NY](plans/ADMIN-NY.md#orden) är gjort i Part
 | Dealers och scener | `assignment` i den publicerade radens branding | Det Scoutgaming gett bolaget. Partnerportalen säger *dealers och scener ni får använda*; verbet är *ge* eller *får använda*. Att ge bolaget dealers och scener är inte att publicera. | Dealer, Scen | tilldelning (utom Admins lånade verktyg) |
 | Journal | `operator_audit_events` | Bolagets händelselogg: publicering, team, spelbordens läge och förfrågningar | Team, Spelbord | |
 | Integration och API-nyckel | `croupier_auth.api_keys`, Partner-API `/api/v1/*` | Bolagets start av spelare från egen sajt | Spelare | |
-| Portalinställningar (byggs) | `croupier_studio.operator_portal_settings` (Studio 028): `accent`, `logo`/`logo_type`, `embed_origins` | Bolagets accentfärg, logga (PNG eller WebP, högst 128 kB) på den varumärkta inloggningen och de högst fem https-sajter som får bädda in spelet | Integration, Spelbordets adress | |
+| Portalinställningar (byggs) | `croupier_studio.operator_portal_settings` (Studio 028): `accent`, `logo`/`logo_type`/`logo_sha256`, `embed_origins` | Bolagets accentfärg, logga (PNG eller WebP, högst 128 kB) på den varumärkta inloggningen och de högst fem https-sajter som får bädda in spelet | Integration, Spelbordets adress | |
 
 ## 2. Spelbord
 

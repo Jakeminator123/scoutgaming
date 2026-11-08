@@ -1036,6 +1036,14 @@ test('028 is optional, adds only the two portal tables, their index and two jour
     const refused=await checkMigrationReadiness({pool:waiting,apply:true,confirm:true,only:['028'],skip});
     assert.equal(refused.exitCode,2);assert.equal(refused.code,code);
   }
+  // Deferring 022 leaves 028 pending with it: the database still answers studio_migration_required,
+  // never a broken proof, and naming 028 alone is refused before a statement runs.
+  waiting.calls.length=0;
+  const deferred=await applyStudioMigrations({pool:waiting,expectedTarget:target,confirm:true,deferOptional:['022']});
+  assert.deepEqual(deferred.appliedNow,[]);assert.deepEqual(deferred.optionalPending.map(row=>row.version),['022','028']);
+  assert.equal(waiting.calls.some(row=>row.marker==='ddl-028'),false);assert.equal(isStudioMigrationPlanReady(await planStudioMigrations({pool:waiting})),true);
+  await assert.rejects(applyStudioMigrations({pool:waiting,expectedTarget:target,confirm:true,deferOptional:['022'],expectedVersions:['028']}),refusal('studio_migration_selection_mismatch'));
+  assert.equal((await loadStudioMigrations()).find(row=>row.version==='028').requires.join(','),'022');
   // 028 without a ledgered 022 (022 after 028 would narrow the list), the widened CHECK without its
   // ledger row, or another list with it, breaks the proof.
   for(const edit of [state=>{state.ledger=state.ledger.filter(row=>row.version!=='022');},state=>{state.ledger=state.ledger.filter(row=>row.version!=='028');},
