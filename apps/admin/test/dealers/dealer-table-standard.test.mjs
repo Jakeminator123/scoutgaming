@@ -110,6 +110,16 @@ test('an environment with the deep Nordic table as default is outside the standa
   }
   unchanged(f,before);
 });
+test('the table in view gets its own placement from a manifest of its bytes, for the table picker on the scene page (Jakob 2026-11-08)',async()=>{
+  const f=setup({extra:[NORDIC_J3_MANIFEST]}),before=structuredClone(f.documents.get('project'));
+  const read=await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId:NORDIC_ID});
+  assert.deepEqual([read.table.status,read.table.tableId,read.table.sameMeasures],['ready',NORDIC_ID,true]);
+  assert.deepEqual(read.table.placement,J3_PLACEMENT);
+  assert.equal(read.standard.tableId,OLIVE_ID,'the standard stays bord A');
+  assert.equal((await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard',tableId:T2_ID})).table.status,'placement-missing','no manifest of these bytes here');
+  assert.equal((await f.service.studio.tableStandard('jakob-3',{compositionId:'jakob-3-standard'})).table,null,'without a table in view there is none');
+  unchanged(f,before);
+});
 
 // Standard 2 (2026-11-07) has no dealer yet when its first /snabb chain starts: the bank's placement is read from bord A's
 // manifests under any dealer (here Orbit, a PAOW dealer, as vera-v1 in production), and only a placement for that bank counts.

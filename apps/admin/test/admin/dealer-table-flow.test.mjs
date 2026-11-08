@@ -3,7 +3,9 @@ import test from 'node:test';
 import { addDealer, createEmptyProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { createDealerTable, dealerTableHinder, dealerTableView, smallBackgrounds, standardBackgrounds, standardScene } from '../../components/admin/dealer-table-flow.mjs';
-import { standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { sceneStandard } from '../../components/admin/scene-list.mjs';
+/** Det som avviker standarden (sceneStandard), som märket säger det. */
+const standardGaps = (lane, project, manifests) => sceneStandard(lane, project, manifests).gaps;
 import { laneEnvironmentFixed } from '../../client/admin/lib/room-quick-create.mjs';
 import { J3_PLACEMENT, STANDARD_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
@@ -35,7 +37,7 @@ test('den nya scenen är fast, sparbar och räknas som Standard 4', () => {
   assert.equal(lane.label, 'Clown · Boden');
   assert.equal(laneEnvironmentFixed(plan.project, lane), true, 'servern kräver en fast scen för ett nytt spelbord');
   assert.doesNotThrow(() => validateProject(plan.project));
-  assert.deepEqual(standardFourGaps(lane, plan.project, [STANDARD_J3_MANIFEST]), []);
+  assert.deepEqual(standardGaps(lane, plan.project, [STANDARD_J3_MANIFEST]), []);
   assert.deepEqual(standardScene({ project: plan.project, dealerId: 'clown', dealerLabel: 'Clown', background, standard, newKey: keys() }), { laneId: lane.id, project: null }, 'samma val ger samma scen');
 });
 

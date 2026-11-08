@@ -13,25 +13,35 @@ import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, type Tone } from '../p
 import { SceneCover } from './admin-cards';
 import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
-import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from './scene-edit.mjs';
+import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable, type SceneTableChoice } from './scene-edit.mjs';
 import { SceneCheckPanel, type SceneCheckRequest } from './scene-check-panel';
 import { SceneClipChoice } from './scene-clip-choice-card';
-import { laneCover } from './scene-list.mjs';
+import { dealerRest, laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 
 const client = createStudioClient();
 const chosen = (layer: { default: string | null; allowed: string[] }) => layer.default ?? layer.allowed[0] ?? '';
 
-/** Bordsstandarden för dealern, scenen och bordet (utan bord: bankens eget standardbord). Läses bara; inget skrivs. */
-export async function readStandard(dealerId: string, laneId: string, tableId: string) {
+async function readStandardBody(dealerId: string, laneId: string, tableId: string) {
   const table = tableId ? `/${encodeURIComponent(tableId)}` : '';
   const response = await fetch(labUrl(`/api/forge/${encodeURIComponent(dealerId)}/studio/table-standard/${encodeURIComponent(laneId)}${table}`),
     { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } });
   if (!response.ok) throw Error('Bordets plats kunde inte läsas.');
-  return (await response.json()).standard ?? null;
+  return await response.json();
+}
+/** Det scenkontrollen läser: bordsstandarden och det valda bordets egen plats (null utan bord). */
+export async function readSceneStandards(dealerId: string, laneId: string, tableId: string) {
+  const body = await readStandardBody(dealerId, laneId, tableId);
+  return { standard: body.standard ?? null, table: body.table ?? null };
+}
+/** Det bordsväljaren sätter: bordets egen uppmätta plats för scenens filmbank (Natt, Bläck), annars standarden. Läses bara. */
+export async function readTableChoice(dealerId: string, laneId: string, tableId: string) {
+  const body = await readStandardBody(dealerId, laneId, tableId);
+  return body.table?.status === 'ready' ? body.table : body.standard ?? null;
 }
 
-export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; name: string; badge: { label: string; tone: string }; gaps: string | null }) {
+/** `tables`: borden att välja, räknade av sidan ur alla dealers bordsmanifest (scene-edit.mjs sceneTables). */
+export function SceneEditor({ sceneId, name, badge, gaps, sameMeasures = false, tables }: { sceneId: string; name: string; badge: { label: string; tone: string }; gaps: string | null; sameMeasures?: boolean; tables: SceneTableChoice[] }) {
   const router = useRouter();
   const [workspace, setWorkspace] = useState<Workspace | null>(null), [draft, setDraft] = useState<StudioLane | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -46,7 +56,8 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
   useEffect(() => { void load(); }, [load]);
   const project: StudioProject | null = workspace?.project ?? null, saved = project?.lanes?.find(lane => lane.id === sceneId) ?? null;
   const backgrounds = useMemo(() => project && saved ? sceneBackgrounds(project, saved) : [], [project, saved]);
-  const tables = useMemo(() => project && saved ? sceneTables(project, saved) : [], [project, saved]);
+  const dealerId = draft ? chosen(draft.layers.dealer) : '', inventory = workspace?.inventory ?? null;
+  const rest = useMemo(() => project && dealerId ? dealerRest(project, inventory, dealerId) : null, [project, inventory, dealerId]);
   const inUse = useMemo(() => sceneTablesInUse(workspace?.catalog, sceneId), [workspace, sceneId]);
   const changed = Boolean(saved && draft && sceneChanged(saved, draft)), locked = busy || !draft;
 
@@ -55,7 +66,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
     if (tableId === chosen(saved.layers.table)) { setDraft({ ...draft, layers: { ...draft.layers, table: structuredClone(saved.layers.table) }, composition: structuredClone(saved.composition) }); return; }
     setBusy(true); setError('');
     try {
-      const standard = await readStandard(chosen(draft.layers.dealer), sceneId, tableId);
+      const standard = await readTableChoice(chosen(draft.layers.dealer), sceneId, tableId);
       const next = standard?.status === 'ready' ? withTable(project, draft, tableId, standard) : null;
       if (next) setDraft(next); else setError('Bordet är inte uppmätt för dealern och kan inte väljas här.');
     } catch (problem) { setError(problem instanceof Error ? problem.message : 'Bordet kunde inte väljas.'); }
@@ -80,14 +91,15 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
   }
 
   return <Page eyebrow={<Crumbs items={[{ label: 'Scener', href: SCENES_HREF }, { label: name }]} />} title={<>{name}<Badge tone={badge.tone as Tone}>{badge.label}</Badge></>}
-    intro={gaps ?? 'Följer standarden: standardbordet (bord A) på sin uppmätta plats och bakgrund i minst 1920 × 1080.'}
+    intro={gaps ?? (sameMeasures ? 'Följer standardens mått: bordet har bord A:s mått och plats, bara utseendet skiljer. Bakgrunden är minst 1920 × 1080.'
+      : 'Följer standarden: standardbordet (bord A) på sin uppmätta plats och bakgrund i minst 1920 × 1080.')}
     actions={<Btn tone="primary" disabled={locked || !changed || !draft?.label.trim()} onClick={() => void save()}>{busy ? 'Vänta…' : 'Spara'}</Btn>}>
     {error ? <Note tone="danger" role="alert">{error} {!workspace ? <Btn small onClick={() => void load()}>Läs in igen</Btn> : null}</Note> : null}
     {notice ? <Note tone="accent" role="status">{notice}</Note> : null}
     {!draft && !error ? <p className="small muted" role="status">Läser scenen…</p> : null}
     {draft && project && saved ? <div className="grid c2">
-      <Card title="Förhandsbild"><SceneCover cover={laneCover(draft, project.layerAssets ?? [])} />
-        <p className="small muted mt">Bakgrund och bord som spelaren ser dem. Dealern visas i spelet.</p></Card>
+      <Card title="Förhandsbild"><SceneCover cover={laneCover(draft, project.layerAssets ?? [], rest)} />
+        <p className="small muted mt">{rest ? 'Dealern, bakgrunden och bordet som spelaren ser dem på en dator.' : 'Bakgrunden och bordet som spelaren ser dem. Dealern har ingen vila än och syns inte här.'}</p></Card>
       <Card title="Scenen"><div className="stack">
         <div className="field"><label htmlFor="scene-name">Namn</label>
           <input id="scene-name" className="input" value={draft.label} maxLength={80} disabled={locked} onChange={event => setDraft({ ...draft, label: event.target.value })} /></div>
@@ -99,7 +111,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
         <Pick id="scene-table" label="Bord" value={chosen(draft.layers.table)} disabled={locked}
           options={[...(chosen(draft.layers.table) ? [] : [['', 'Inget bord valt'] as const]), ...tables.map(row => [row.id, row.own ? `${row.name} · egen plats` : row.name] as const)]}
           onChange={value => { if (value) void chooseTable(value); }} />
-        <p className="small muted">Ett standardbord hamnar på sin uppmätta plats, och dealern får standardens plats.</p>
+        <p className="small muted">Borden i listan är uppmätta för dealern. Bordet hamnar på sin uppmätta plats, och dealern får bordets plats.</p>
         {sceneDetails(project, draft).map(detail => <div key={detail.kind}>
           <Pick id={`scene-detail-${detail.kind}`} label={detail.label} value={detail.assetId} disabled={locked}
             options={[['', 'Ingen'] as const, ...detail.assets.map(row => [row.id, row.name] as const)]} onChange={value => setDraft(withDetail(draft, detail, value))} />
@@ -114,7 +126,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
     </div> : null}
     {draft ? <SceneClipChoice lane={draft} tables={inUse.length} disabled={locked} onChange={setDraft} /> : null}
     {project && saved ? <SceneCheckPanel sceneId={sceneId} project={project} lane={saved} inventory={workspace?.inventory ?? null} request={checkRequest}
-      disabled={busy || changed} loadStandard={readStandard} saveProject={next => client.save(next)} onSaved={adopt} /> : null}
+      disabled={busy || changed} loadStandard={readSceneStandards} saveProject={next => client.save(next)} onSaved={adopt} /> : null}
     {draft ? <Card title="Spelbord">{inUse.length ? <Rows>{inUse.map(room => <Row key={room.id} href={room.href} title={room.name} text={`${room.company} · publiceras på bolagets sida`} action={<span aria-hidden="true">→</span>} />)}</Rows>
       : <p className="small muted">Inget spelbord använder scenen. Sätt en dealer vid bord från dealerns sida.</p>}</Card> : null}
     {draft ? <Card title="Mer"><div className="actions">

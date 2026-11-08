@@ -18,7 +18,9 @@ import { applySceneFixes, checkScene, draftPrompt, meanLight, notDealer, sceneFi
 const chosen = (layer?: { default: string | null; allowed: string[] }) => layer?.default ?? layer?.allowed?.[0] ?? '';
 const TRIGGER: Record<SceneLogTrigger, string> = { sparad: 'Sparad', kontroll: 'Kontroll', 'rättning': 'Rättad', 'nytt-utkast': 'Nytt utkast' };
 const VIEW_SHORT: Record<string, string> = { dator: 'dator', hogt: 'högt fönster', mobil: 'mobil' };
-const FIX_TEXT = { standard: 'bord A på sin uppmätta plats', sko: 'skon bakom dealern' } as const;
+const FIX_TEXT = { standard: 'bord A på sin uppmätta plats', plats: 'bordets uppmätta plats', sko: 'skon bakom dealern' } as const;
+/** Det scenens sida läser för kontrollen: bordsstandarden och det valda bordets egen plats (scene-editor.tsx readSceneStandards). */
+type Standards = { standard: unknown; table: unknown } | null;
 
 /** Bildens pixlar i liten storlek (högst 160 px bred), eller null. */
 async function pixels(source: CanvasImageSource & { width?: number; height?: number; videoWidth?: number; videoHeight?: number }) {
@@ -122,11 +124,11 @@ export function SceneCheckPanel({ sceneId, project, lane, inventory, request, di
   sceneId: string; project: StudioProject; lane: StudioLane; inventory: VideoInventory | null;
   /** En ny begäran (efter Spara) kör kontrollen; Kontrollera på kortet gör samma sak. */
   request: SceneCheckRequest | null; disabled: boolean;
-  loadStandard: (dealerId: string, laneId: string, tableId: string) => Promise<unknown>;
+  loadStandard: (dealerId: string, laneId: string, tableId: string) => Promise<Standards>;
   saveProject: (project: StudioProject) => Promise<StudioProject>;
   onSaved: (project: StudioProject) => void;
 }) {
-  const [result, setResult] = useState<SceneCheck | null>(null), [standard, setStandard] = useState<unknown>(null);
+  const [result, setResult] = useState<SceneCheck | null>(null), [standard, setStandard] = useState<Standards>(null);
   const [log, setLog] = useState<SceneLogRow[] | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const handled = useRef(0), leaving = useRef<AbortController | null>(null);
   // Lämnas kontrollen avbryts en pågående ljusmätning (bilderna och filmen släpps).
@@ -141,7 +143,7 @@ export function SceneCheckPanel({ sceneId, project, lane, inventory, request, di
     try {
       const read = await loadStandard(chosen(scene.layers.dealer), sceneId, chosen(scene.layers.table)).catch(() => null);
       const tone = await readTone(current, scene, inventory, leaving.current?.signal);
-      const next = checkScene({ project: current, lane: scene, standard: read, inventory, tone });
+      const next = checkScene({ project: current, lane: scene, standard: read?.standard ?? null, table: read?.table ?? null, inventory, tone });
       setStandard(read); setResult(next);
       try { setLog(await logRequest(sceneId, { method: 'POST', body: JSON.stringify({ entry: sceneLogEntry(next, { trigger, action: actionTaken }) }) })); }
       catch { setError('Kontrollen gjordes men kunde inte sparas i scenloggen.'); }
@@ -157,7 +159,7 @@ export function SceneCheckPanel({ sceneId, project, lane, inventory, request, di
     if (!result) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const { lane: fixed, applied } = applySceneFixes(project, lane, sceneFixes(result), { standard });
+      const { lane: fixed, applied } = applySceneFixes(project, lane, sceneFixes(result), { standard: standard?.standard ?? null, table: standard?.table ?? null });
       const saved = applied.length ? await saveProject({ ...project, lanes: (project.lanes ?? []).map(row => row.id === fixed.id ? fixed : row) }) : project;
       onSaved(saved);
       setNotice(applied.length ? `Rättat: ${applied.map(id => FIX_TEXT[id]).join(' och ')}.` : 'Inget gick att rätta säkert.');
