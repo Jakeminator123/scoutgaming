@@ -7,6 +7,7 @@ import { withSharedRoomEntry } from './shared-room/shared-room-entry.mjs';
 import { consumeSharedRoomQaContext } from './shared-room/shared-room-qa-context.mjs';
 import { sharedRoomOrigins } from './shared-room/shared-room-origins.mjs';
 import {OPERATOR_NOT_FOUND_HTML} from '../../packages/navigation/operator-entry.mjs';
+import { parseTableAddressPath } from '../../packages/navigation/table-address.mjs';
 import { partnerLaunchOperator, partnerRefusalHtml, partnerRoomRefusal } from './access/partner-operator.mjs';
 import {currentAdministratorAccount} from './access/administrator-session.mjs';
 import { createPreviewPlayer } from './access/preview-session.mjs';
@@ -169,6 +170,8 @@ const publicOperatorRooms = (await import('./operators/public-operator-rooms.mjs
   store: publicOperatorStore, policy: studioPolicyRuntime?.policy ?? null,
 });
 const publicOperators = createPublicOperatorDirectory({ store: publicOperatorStore, readRooms: publicOperatorRooms.read });
+// Spelbordets adress /{bolag}/{spel}/{spelbord}: en omdirigering till dagens start (operators/table-address-api.mjs).
+const tableAddressApi = (await import('./operators/table-address-api.mjs')).createTableAddressApi({ store: publicOperatorStore });
 const publicOperatorPreview = studioPolicyRuntime ? (await import('./operators/public-operator-preview.mjs')).createPublicOperatorPreview({
   readCurrentContext: (await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
   privateMedia: sharedRoomQa?.privateMedia ?? ((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
@@ -660,6 +663,12 @@ const server = createServer(async (req, res) => {
     }
     if (await publicOperatorRooms.handle(req, res, pathname)) return;
     if (await handlePlayerSurface(req, res, pathname, {operators: publicOperators})) return;
+  }
+  // Only a path with the table address's form reaches the lookup; any other path asks nothing here.
+  if (parseTableAddressPath(pathname)) {
+    const result = await tableAddressApi(new Request(new URL(req.url, gameOrigin), { method: req.method }));
+    res.writeHead(result.status, Object.fromEntries(result.headers));
+    res.end(req.method === 'HEAD' ? undefined : await result.text()); return;
   }
   let authenticated=(await playerSession(req))?.playerId ?? null;
   const playerEntry=['/blackjack','/blackjack/','/roulette','/roulette/','/play/roulette','/play/roulette/'].includes(pathname);

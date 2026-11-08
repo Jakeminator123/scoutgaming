@@ -2,6 +2,7 @@ import { presentationPublicSource } from '../../presentation/public-modules.mjs'
 import { webMediaPath } from '../../studio-registry/web-media-aliases.mjs';
 import { gameEntryRedirect, approvedGameQuery, requestedGame, legacyGameStartRedirect, rouletteRoomSearch, rouletteDocumentPath, GAME_START_PATHS, GAME_CONTEXT_KEYS, ROULETTE_DOCUMENT_PATH, ROULETTE_DOCUMENT_PATHS } from '../game-entry.mjs';
 import { playerLobbyPath } from '../player-lobby.mjs';
+import { parseTableAddressPath } from '../table-address.mjs';
 import {adminDocumentHref} from '../admin-workspace-routes.mjs';
 import {legacyActivityDocumentHref} from '../control-flow.mjs';
 import { requestedOperator } from '../operator-entry.mjs';
@@ -56,6 +57,8 @@ export function backendPlatformPath(value) {
   if (!path) return false;
   return (path.startsWith('/packages/') && Boolean(presentationPublicSource(path))) || AUTH.has(path) || PLAYER.has(path) || PRESENTATION.has(path) || LAB_API.test(path) || ROULETTE_ROOM.has(path)
     || path === '/api/operators'
+    // A table address /{bolag}/{spel}/{spelbord}: the engine's lookup answers it with a redirect or 404 (platformRoute below).
+    || Boolean(parseTableAddressPath(path))
     || path === '/api/studio-game/command'
     || (value === path && SHARED_ROOM_COMMAND.test(path))
     || SHARED_ROOM_PRESENTATION.test(path) || roomPresentationMediaPath(path)
@@ -177,6 +180,13 @@ export function platformRoute(url, config, request) {
   if (config.nativeStudio && (path === '/admin-app/api/project'
     || /^\/admin-app\/api\/(?:videos|dealers|layer-assets|replies)(?:\/|$)/.test(path))) {
     return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };
+  }
+  // Ett spelbords adress /{bolag}/{spel}/{spelbord} (packages/navigation/table-address.mjs). Bara en giltig form når
+  // motorns uppslag (services/game/operators/table-address-api.mjs), som svarar med en omdirigering till dagens start
+  // eller 404. Bolaget nekar varje toppadress, så ingen ordinarie väg skuggas; allt annat stannar i frontend.
+  if (parseTableAddressPath(path)) {
+    if (isMutation(request)) return { kind: 'reject' };
+    return { kind: 'backend', tableAddress: true, destination: `${config.backendOrigin}${path}${url.search}` };
   }
   if (backendPlatformPath(path)) return { kind: 'backend', destination: `${config.backendOrigin}${path}${url.search}` };
   if (path === '/admin-app' || path.startsWith('/admin-app/')) return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };

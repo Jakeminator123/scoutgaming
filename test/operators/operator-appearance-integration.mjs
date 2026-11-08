@@ -8,6 +8,8 @@ import {createOperatorAppearanceBoundary,preserveAppearanceBets,consumeAppearanc
 import {createBlackjackBetControls} from '../../services/game/public/blackjack-bet-controls.mjs';
 import {backendPlatformPath} from '../../packages/navigation/server/platform-routing.mjs';
 import {handleSharedRoomHttp} from '../../services/game/shared-room/shared-room-http.mjs';
+import {parseTableAddressPath} from '../../packages/navigation/table-address.mjs';
+import {createTableAddressApi} from '../../services/game/operators/table-address-api.mjs';
 
 const {parse}=createRequire(new URL('../../apps/admin/package.json',import.meta.url))('next/dist/compiled/acorn');
 const [serverSource,appSource]=await Promise.all(['../../services/game/server.mjs','../../services/game/public/app.mjs'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
@@ -48,7 +50,7 @@ async function serverFixture({authenticated=true,available=true}={}){
     presentationCapabilitiesResponse:()=>null,compositionRuntimeResponse:async()=>null,
     boGameAuth:async()=>false,boLabAuth:async()=>false,auth:{handle:async()=>false},legacyBackofficeRedirect:()=>null,
     playerSession:async()=>authenticated?{playerId:'isolated-player'}:null,guestPreview:false,
-    playerPostOriginOk:()=>true,playerAccounts:true,...initialized},`return (${text(serverSource,handlerNode)});`);
+    playerPostOriginOk:()=>true,playerAccounts:true,parseTableAddressPath,tableAddressApi:createTableAddressApi({store:null}),...initialized},`return (${text(serverSource,handlerNode)});`);
   async function invoke(path='/api/operator/appearance?operator=north&table=qa-room',method='GET'){
     let body='';const headers={};const res={statusCode:0,headersSent:false,writableEnded:false,destroyed:false,
       setHeader(key,value){headers[key.toLowerCase()]=value;},writeHead(status,values={}){this.statusCode=status;this.headersSent=true;for(const [key,value]of Object.entries(values))this.setHeader(key,value);},
