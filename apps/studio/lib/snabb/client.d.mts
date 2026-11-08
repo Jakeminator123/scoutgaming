@@ -47,6 +47,8 @@ export class SnabbRequestError extends Error { status: number; code: string | nu
 export function snabbErrorMessage(status: number, code?: string | null): string;
 export function uploadSnabbPhoto(blob: Blob, options?: Options): Promise<SnabbFoto>;
 export const SNABB_OMFATTNINGAR: readonly SnabbOmfattning[];
+export const SNABB_OMFATTNING_LABELS: Readonly<Record<SnabbOmfattning, string>>;
+export const SNABB_OMFATTNING_TEXT: Readonly<Record<SnabbOmfattning, string>>;
 export function createSnabbChain(input: { etikett: string; beskrivning?: string; foto?: SnabbFoto; prov: boolean; omfattning: SnabbOmfattning }, options?: Options): Promise<SnabbChain>;
 export function readSnabbChain(kedja: string, options?: Options): Promise<SnabbChain>;
 export function listSnabbChains(options?: Options): Promise<{ kedjor: SnabbChain[]; riktigOppen: boolean; takMinst: number | null }>;

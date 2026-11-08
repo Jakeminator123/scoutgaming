@@ -1,7 +1,10 @@
 // Snabbjobbet från sidan /studio/snabb: anropen till Admins jobbväg /admin-app/api/jobs/snabb (apps/admin/lib/
 // snabb-api.mjs) med den inloggade Admin-sessionen (kakan bo_jwt, samma ursprung, som Admins jobbklient i
 // apps/admin/client/admin/lib/jobs.mjs). Sidan skickar namn, beskrivning och foto; servern bygger och köar kedjan, och läget ligger i
-// kön, så en omladdning läser bara kedjan igen. Inga importer: modulen körs i webbläsaren och i proven.
+// kön, så en omladdning läser bara kedjan igen. Enda importen är klippnivåernas kontrakt (ren data utan importer), så
+// modulen körs likadant i webbläsaren och i proven.
+
+import { CLIP_TIERS, CLIP_TIER_LABELS, CLIP_TIER_TEXT } from '../../../../packages/presentation/contracts/clip-tiers.mjs';
 
 export const SNABB_URL = '/admin-app/api/jobs/snabb';
 export const JOBS_URL = '/admin-app/api/jobs';
@@ -35,8 +38,10 @@ const MESSAGES = Object.freeze({
   snabb_pafyllning_saknas: 'Dealern kan inte fyllas på just nu.',
 });
 
-/** Kedjans klippnivåer (packages/presentation/contracts/clip-tiers.mjs CLIP_TIERS): sidan skickar alltid en av dem. */
-export const SNABB_OMFATTNINGAR = Object.freeze(['grund', 'utokad']);
+/** Kedjans klippnivåer, deras namn och vad som ingår, ur kontraktet (clip-tiers.mjs): sidan skickar alltid en av dem. */
+export const SNABB_OMFATTNINGAR = CLIP_TIERS;
+export const SNABB_OMFATTNING_LABELS = CLIP_TIER_LABELS;
+export const SNABB_OMFATTNING_TEXT = CLIP_TIER_TEXT;
 const omfattningOf = value => {
   if (!SNABB_OMFATTNINGAR.includes(value)) throw new SnabbRequestError(MESSAGES.snabb_omfattning_ogiltig, 400, 'snabb_omfattning_ogiltig');
   return value;

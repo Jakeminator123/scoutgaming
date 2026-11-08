@@ -5,7 +5,7 @@
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import styles from './snabb.module.css';
 import {
-  SNABB_OMFATTNINGAR, SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, pafyllSnabbKedja, paidCredits, tillbordSaknas,
+  SNABB_OMFATTNINGAR, SNABB_OMFATTNING_LABELS, SNABB_OMFATTNING_TEXT, SNABB_STATUS_TEXT, SnabbRequestError, cancelSnabbChain, createSnabbChain, listSnabbChains, omgorSnabbKlipp, pafyllSnabbKedja, paidCredits, tillbordSaknas,
   proceedSnabbChain, readSnabbChain, readSnabbJournal, readSnabbPlan, requestSnabbLobbyMedia, snabbAdminLinks, snabbArtifactBlob, snabbArtifactUrl, snabbNivaPris, snabbStepError,
   uploadSnabbPhoto,
   type SnabbChain, type SnabbJournal, type SnabbNivaPris, type SnabbOmfattning, type SnabbOmgorFack, type SnabbOmgorKostnad, type SnabbPlan, type SnabbStep,
@@ -280,11 +280,6 @@ function RecentChains({ recent, onOpen }: { recent: SnabbChain[]; onOpen: (kedja
 }
 const LAGE_TEXT: Record<SnabbChain['lage'], string> = { kontroll: 'Kontrolleras', redo: 'Väntar på dig', pagar: 'Pågår', klar: 'Klar', stoppad: 'Stannade' };
 
-// Klippnivåerna (packages/presentation/contracts/clip-tiers.mjs) med sidans ord: vad som ingår i varje.
-const OMFATTNING: Record<SnabbOmfattning, { rubrik: string; ingar: string }> = {
-  grund: { rubrik: 'Grund', ingar: 'Det spelet behöver: giv till platserna, dealerns kort, skon, vila som andas, en gest och att dealern kommer och går.' },
-  utokad: { rubrik: 'Utökad', ingar: 'Allt i Grund, och fler vilor (blinkar, kliar sig), väntstunder medan spelaren tänker och underlag för tal.' },
-};
 /**
  * Valet Grund eller Utökad. pris kommer ur kedjans plan (snabbNivaPris); utan plan visas valen utan siffror och priset i
  * Kör. Grund kan alltid fyllas på till Utökad när dealern är klar.
@@ -295,8 +290,8 @@ function OmfattningVal({ valt, pris, onChange, disabled = false }: { valt: Snabb
       <legend>Omfattning</legend>
       {SNABB_OMFATTNINGAR.map(niva => <label key={niva}>
         <input type="radio" name="omfattning" value={niva} checked={valt === niva} onChange={() => onChange(niva)} />
-        <span>{OMFATTNING[niva].rubrik}{niva === 'grund' ? ' (förval)' : ''}{pris && <span className={styles.price}>högst {nf(pris[niva].hogst)} credits</span>}
-          <small>{pris?.[niva].fack ? `${pris[niva].fack} klipptyper. ` : ''}{OMFATTNING[niva].ingar}</small></span>
+        <span>{SNABB_OMFATTNING_LABELS[niva]}{niva === 'grund' ? ' (förval)' : ''}{pris && <span className={styles.price}>högst {nf(pris[niva].hogst)} credits</span>}
+          <small>{pris?.[niva].fack ? `${pris[niva].fack} klipptyper. ` : ''}{SNABB_OMFATTNING_TEXT[niva]}</small></span>
       </label>)}
     </fieldset>
     <p className={styles.hint}>{pris
@@ -339,7 +334,7 @@ function SummaryView({ chain, plan, takMinst, busy, onProceed, onBack, alert }: 
     {checking && <p className={styles.lead} aria-live="polite"><span className={styles.spinner} aria-hidden="true" /> Kontrollerar och räknar kostnaden. Det kan ta upp till en minut.</p>}
     {failed && <p className={styles.alert} role="alert">{snabbStepError(chain.steg[0].job?.lastError) ?? 'Kontrollen misslyckades.'}</p>}
     <OmfattningVal valt={valt} pris={pris} disabled={checking || busy} onChange={setValt} />
-    {plan && byt && <p className={styles.note} aria-live="polite">{OMFATTNING[valt].rubrik}{pris ? ` kostar högst ${nf(pris[valt].hogst)} credits (${usd(pris[valt].hogst)})` : ''}. Tryck Räkna om: planen görs om för {OMFATTNING[valt].rubrik}, gratis, och du ser kostnaden innan något betalt startar.</p>}
+    {plan && byt && <p className={styles.note} aria-live="polite">{SNABB_OMFATTNING_LABELS[valt]}{pris ? ` kostar högst ${nf(pris[valt].hogst)} credits (${usd(pris[valt].hogst)})` : ''}. Tryck Räkna om: planen görs om för {SNABB_OMFATTNING_LABELS[valt]}, gratis, och du ser kostnaden innan något betalt startar.</p>}
     {plan && !byt && <dl className={styles.facts}>
       <div><dt>Kostnad</dt><dd>{chain.prov
         ? `Inget. En riktig dealer kostar högst ${nf(plan.kostnad.hogst)} credits (${usd(plan.kostnad.hogst)}).`
@@ -528,9 +523,10 @@ function PafyllPanel({ chain, onQueued }: { chain: SnabbChain; onQueued: (chain:
   const [busy, setBusy] = useState('');
   const [fel, setFel] = useState('');
   const pafyllning = chain.pafyllning;
-  // En påfyllning som redan är köad eller klar visas i OmgorStatus; workern gör ändå bara det som dealern saknar.
-  const fylld = chain.omgor && chain.omgor.klipp.some(row => row.klipp.startsWith('niva:')) && !['failed', 'cancelled'].includes(chain.omgor.status);
-  if (!pafyllning?.kan || fylld) return null;
+  // En påfyllning som körs just nu visas i OmgorStatus. Blev den klar men delvis (kedjans pafyllning listar fortfarande
+  // saknade delar, till exempel en underkänd tal-kropp) visas knappen igen så länge kedjan säger att den kan fyllas på.
+  const pagar = chain.omgor && chain.omgor.klipp.some(row => row.klipp.startsWith('niva:')) && ['queued', 'running'].includes(chain.omgor.status);
+  if (!pafyllning?.kan || pagar) return null;
   async function ask() {
     if (busy) return;
     setOppen(true); setKostnad(null); setFel(''); setBusy('pris');
