@@ -8,7 +8,7 @@ import { RESERVED_TOP_LEVEL } from '../../packages/navigation/operator-slug.mjs'
 // The same handler runs against the real store on PostgreSQL in table-address-postgres.mjs.
 const origin = 'https://www.example.test';
 const room = (id, extra = {}) => ({ schemaVersion: 2, id, name: id, operatorId: 'jakob', presentationLaneId: 'lane-a', gameLaneId: 'lane-a', state: 'live', ...extra });
-function fakeStore({ operator = { id: 'jakob', slug: 'jakobsspel', status: 'active' }, addresses, rooms, games = ['blackjack', 'roulette'], fail = false } = {}) {
+function fakeStore({ operator = { id: 'jakob', slug: 'jakobsspel', status: 'active' }, addresses, rooms, packageTables = [], games = ['blackjack', 'roulette'], fail = false } = {}) {
   const calls = [];
   const names = addresses ?? new Map([
     ['maud-skogen', { roomId: 'room-a', state: 'current', current: 'maud-skogen' }],
@@ -18,13 +18,16 @@ function fakeStore({ operator = { id: 'jakob', slug: 'jakobsspel', status: 'acti
     ['borta', { roomId: 'room-gone', state: 'current', current: 'borta' }],
     ['namnlos', { roomId: 'room-a', state: 'previous', current: null }],
   ]);
-  const tables = rooms ?? [room('room-a'), room('room-r', { game: 'roulette' }), room('room-p', { state: 'pending' })];
+  // rooms: null is a package from before Studio 023 (tables only, from packageTables).
+  const tables = rooms === null ? null : rooms ?? [room('room-a'), room('room-r', { game: 'roulette' }), room('room-p', { state: 'pending' })];
   const note = (name, ...args) => { calls.push([name, ...args]); if (fail) throw Error('database down'); };
   return { calls, store: {
     async getOperatorBySlug(slug) { note('getOperatorBySlug', slug); return slug === operator?.slug ? operator : null; },
-    async resolveTableAddress(id, address) { note('resolveTableAddress', id, address); return id === 'jakob' ? names.get(address) ?? null : null; },
-    async getCurrentPackage(id) { note('getCurrentPackage', id);
-      return { operatorId: id, revision: 3, games, tables: tables.map(item => item.id), rooms: tables }; },
+    // Like the real store: the package it checked the name against comes back only when asked for.
+    async resolveTableAddress(id, address, { withPackage = false } = {}) { note('resolveTableAddress', id, address);
+      const found = id === 'jakob' ? names.get(address) ?? null : null;
+      const pack = { operatorId: id, revision: 3, games, tables: tables ? tables.map(item => item.id) : packageTables, rooms: tables };
+      return found && withPackage ? { ...found, package: pack } : found; },
   } };
 }
 const ask = async (api, path, method = 'GET') => api(new Request(origin + path, { method }));
@@ -72,16 +75,16 @@ test('no open redirect: the target is a same-origin path built from the address;
   assert.equal(location(await ask(api, '/jakobsspel/blackjack/maud-dalen' + hostile)), '/jakobsspel/blackjack/maud-skogen');
 });
 
-test('an old name and a wrong game lead with 308 to the table\'s current address, query kept', async () => {
+test('an old name and a wrong game lead with a temporary 307 (a name can pass to another table) to the current address, query kept', async () => {
   const { store } = fakeStore(), api = createTableAddressApi({ store });
   const previous = await ask(api, '/jakobsspel/blackjack/maud-dalen?launch=a.b.c');
-  assert.equal(previous.status, 308);
+  assert.equal(previous.status, 307);
   assert.equal(location(previous), '/jakobsspel/blackjack/maud-skogen?launch=a.b.c');
   const wrongGame = await ask(api, '/jakobsspel/roulette/maud-skogen?dealer=paow');
-  assert.equal(wrongGame.status, 308);
+  assert.equal(wrongGame.status, 307);
   assert.equal(location(wrongGame), '/jakobsspel/blackjack/maud-skogen?dealer=paow');
   const both = await ask(api, '/jakobsspel/blackjack/hjulet');
-  assert.equal(both.status, 308);
+  assert.equal(both.status, 307);
   assert.equal(location(both), '/jakobsspel/roulette/hjulet');
   assert.equal((await ask(api, '/jakobsspel/roulette/hjulet')).status, 307, 'the redirect target is itself a 307');
 });
@@ -114,20 +117,41 @@ test('a path without the form, a reserved first segment and a write never ask th
     const response = await ask(api, '/jakobsspel/blackjack/maud-skogen', method);
     assert.equal(response.status, 405, method); assert.equal(response.headers.get('allow'), 'GET, HEAD');
   }
+  // Methods a Request refuses still get the 405, given as the plain {url, method} the engine passes.
+  for (const method of ['TRACE', 'TRACK', 'CONNECT']) {
+    assert.throws(() => new Request(origin + '/jakobsspel/blackjack/maud-skogen', { method }), TypeError, method);
+    const response = await api({ url: origin + '/jakobsspel/blackjack/maud-skogen', method });
+    assert.equal(response.status, 405, method); assert.equal(response.headers.get('allow'), 'GET, HEAD');
+  }
   assert.deepEqual(calls, []);
-  // The lookup order: company first, then the name, then the package.
+  // The lookup order: company first, then the name with the package the store checked it against (read once).
   await ask(api, '/jakobsspel/blackjack/maud-skogen');
-  assert.deepEqual(calls.map(([name]) => name), ['getOperatorBySlug', 'resolveTableAddress', 'getCurrentPackage']);
+  assert.deepEqual(calls.map(([name]) => name), ['getOperatorBySlug', 'resolveTableAddress']);
   calls.length = 0;
   await ask(api, '/okant-bolag/blackjack/maud-skogen');
   assert.deepEqual(calls, [['getOperatorBySlug', 'okant-bolag']], 'an unknown company asks nothing more');
 });
 
-test('a storage failure is a 503 without a redirect, never a 404 or another table', async () => {
-  const response = await ask(createTableAddressApi({ store: fakeStore({ fail: true }).store }), '/jakobsspel/blackjack/maud-skogen');
-  assert.equal(response.status, 503);
-  assert.equal(location(response), null);
-  assert.equal(response.headers.get('cache-control'), 'no-store');
+test('a storage failure is the same 404 outward, never a redirect or another table, and only the log says why', async () => {
+  const logged = [];
+  const log = { error: (...args) => logged.push(args), warn: () => assert.fail('no warning') };
+  const response = await ask(createTableAddressApi({ store: fakeStore({ fail: true }).store, log }), '/jakobsspel/blackjack/maud-skogen');
+  await assertNotFound(response, 'storage failure');
+  assert.deepEqual(logged, [['table_address_lookup_failed', { operator: 'jakobsspel', code: 'error' }]]);
+});
+
+test('a table in a package without rooms (before Studio 023) is the same 404 that today\'s start gives it, with the reason in the log', async () => {
+  const logged = [];
+  const log = { warn: (...args) => logged.push(args), error: () => assert.fail('no error') };
+  const api = createTableAddressApi({ store: fakeStore({ rooms: null, packageTables: ['room-a', 'room-r'] }).store, log });
+  await assertNotFound(await ask(api, '/jakobsspel/blackjack/maud-skogen'), 'package without rooms');
+  await assertNotFound(await ask(api, '/jakobsspel/blackjack/maud-dalen'), 'old name, package without rooms');
+  const undecided = { operator: 'jakobsspel', packageRevision: 3, reason: 'package_without_rooms' };
+  assert.deepEqual(logged, [['table_address_undecided', undecided], ['table_address_undecided', undecided]]);
+  // A table outside the package's tables is a plain absence, not logged.
+  logged.length = 0;
+  await assertNotFound(await ask(api, '/jakobsspel/blackjack/borta'), 'table outside tables');
+  assert.deepEqual(logged, []);
 });
 
 // The real engine HTTP callback (services/game/server.mjs), compiled without its startup side effects:
@@ -135,7 +159,6 @@ test('a storage failure is a 503 without a redirect, never a 404 or another tabl
 async function engineHandler({ tableAddressApi, playerSession }) {
   const [{ readFile }, { createRequire }] = await Promise.all([import('node:fs/promises'), import('node:module')]);
   const { handleSharedRoomHttp } = await import('../../services/game/shared-room/shared-room-http.mjs');
-  const { parseTableAddressPath } = await import('../../packages/navigation/table-address.mjs');
   const { parse } = createRequire(new URL('../../apps/admin/package.json', import.meta.url))('next/dist/compiled/acorn');
   const source = await readFile(new URL('../../services/game/server.mjs', import.meta.url), 'utf8');
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
@@ -146,7 +169,7 @@ async function engineHandler({ tableAddressApi, playerSession }) {
     movingSpeechService: null, sharedRoomsEnabled: false, handleSharedRoomHttp, sharedRoomCommand: null, sharedRoomChat: null, sharedRoomQa: null, studioLabSession: null,
     studioPolicyRuntime: {}, studioGameCommand: null, presentationCapabilitiesResponse: () => null, compositionRuntimeResponse: async () => null,
     auth: { handle: async () => false }, legacyBackofficeRedirect: () => null, playerSession, guestPreview: false, playerPostOriginOk: () => true,
-    playerAccounts: true, parseTableAddressPath, tableAddressApi };
+    playerAccounts: true, tableAddressApi };
   const handler = Function(...Object.keys(bindings), `return (${source.slice(handlerNode.start, handlerNode.end)});`)(...Object.values(bindings));
   return async (path, method = 'GET') => {
     let body = ''; const headers = {};
@@ -173,6 +196,10 @@ test('the real engine callback answers a table address before the player session
   const head = await invoke('/okant-bolag/blackjack/maud-skogen', 'HEAD');
   assert.equal(head.status, 404); assert.equal(head.body, '');
   assert.equal((await invoke('/jakobsspel/blackjack/maud-skogen', 'POST')).status, 405);
+  for (const method of ['TRACE', 'TRACK', 'CONNECT']) {
+    const refused = await invoke('/jakobsspel/blackjack/maud-skogen', method);
+    assert.equal(refused.status, 405, method); assert.equal(refused.headers.allow, 'GET, HEAD', method);
+  }
   assert.equal(sessions, 0, 'no player session is read for a table address');
 });
 

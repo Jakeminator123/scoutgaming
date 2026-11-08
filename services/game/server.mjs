@@ -7,7 +7,6 @@ import { withSharedRoomEntry } from './shared-room/shared-room-entry.mjs';
 import { consumeSharedRoomQaContext } from './shared-room/shared-room-qa-context.mjs';
 import { sharedRoomOrigins } from './shared-room/shared-room-origins.mjs';
 import {OPERATOR_NOT_FOUND_HTML} from '../../packages/navigation/operator-entry.mjs';
-import { parseTableAddressPath } from '../../packages/navigation/table-address.mjs';
 import { partnerLaunchOperator, partnerRefusalHtml, partnerRoomRefusal } from './access/partner-operator.mjs';
 import {currentAdministratorAccount} from './access/administrator-session.mjs';
 import { createPreviewPlayer } from './access/preview-session.mjs';
@@ -592,6 +591,13 @@ const server = createServer(async (req, res) => {
     const ready = (await storage.gamePool.query("SELECT to_regclass('croupier_game.roulette_tables') AS ready")).rows[0]?.ready;
     if (!ready) { res.writeHead(503,{'Cache-Control':'no-store'}); res.end(); return; }
   }
+  // The API decides the form itself and answers null (asking nothing) for any other path. A plain
+  // {url, method}, not a Request: TRACE, TRACK and CONNECT must reach its 405, not a Request error.
+  // Before the first Request below, which every path passes. Every route after it lives under a reserved
+  // first segment (RESERVED_TOP_LEVEL), so no address shadows one.
+  { const tableAddress = await tableAddressApi({ url: new URL(req.url, gameOrigin).href, method: req.method });
+    if (tableAddress) { res.writeHead(tableAddress.status, Object.fromEntries(tableAddress.headers));
+      res.end(req.method === 'HEAD' ? undefined : await tableAddress.text()); return; } }
   const capability= presentationCapabilitiesResponse(new Request('http://local'+req.url,{method:req.method,headers:req.headers??{}}));
   if(capability){res.writeHead(capability.status,Object.fromEntries(capability.headers));res.end(req.method==='HEAD'?undefined:await capability.text());return;}
   const compositionModule=await compositionRuntimeResponse(new Request('http://local'+req.url,{method:req.method}));
@@ -663,12 +669,6 @@ const server = createServer(async (req, res) => {
     }
     if (await publicOperatorRooms.handle(req, res, pathname)) return;
     if (await handlePlayerSurface(req, res, pathname, {operators: publicOperators})) return;
-  }
-  // Only a path with the table address's form reaches the lookup; any other path asks nothing here.
-  if (parseTableAddressPath(pathname)) {
-    const result = await tableAddressApi(new Request(new URL(req.url, gameOrigin), { method: req.method }));
-    res.writeHead(result.status, Object.fromEntries(result.headers));
-    res.end(req.method === 'HEAD' ? undefined : await result.text()); return;
   }
   let authenticated=(await playerSession(req))?.playerId ?? null;
   const playerEntry=['/blackjack','/blackjack/','/roulette','/roulette/','/play/roulette','/play/roulette/'].includes(pathname);

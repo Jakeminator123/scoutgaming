@@ -53,7 +53,7 @@ async function assertNotFound(response, message) {
   assert.equal(await response.text(), OPERATOR_NOT_FOUND_HTML, message);
 }
 
-test('with 028 the real store gives 307 to the game start, 308 for an old name or a wrong game, and one 404', async t => {
+test('with 028 the real store gives 307 to the game start, 307 for an old name or a wrong game, and one 404', async t => {
   const pool = await studioPool(); t.after(() => pool.end());
   const store = await createOperatorStore({ sql: pool, scope, now });
   await rename(store, BLACKJACK, 'maud-dalen', 0);
@@ -66,10 +66,10 @@ test('with 028 the real store gives 307 to the game start, 308 for an old name o
   assert.equal(current.headers.get('location'), `/game?game=blackjack&operator=jakobsspel&table=${BLACKJACK}&launch=a.b.c`);
   assert.equal((await ask(api, '/jakobsspel/roulette/hjulet')).headers.get('location'), `/game?game=roulette&operator=jakobsspel&table=${ROULETTE}`);
   const previous = await ask(api, '/jakobsspel/blackjack/maud-dalen?launch=a.b.c');
-  assert.equal(previous.status, 308);
+  assert.equal(previous.status, 307);
   assert.equal(previous.headers.get('location'), '/jakobsspel/blackjack/maud-skogen?launch=a.b.c');
   const wrongGame = await ask(api, '/jakobsspel/blackjack/hjulet');
-  assert.equal(wrongGame.status, 308);
+  assert.equal(wrongGame.status, 307);
   assert.equal(wrongGame.headers.get('location'), '/jakobsspel/roulette/hjulet');
   for (const [path, message] of [['/okant-bolag/blackjack/maud-skogen', 'unknown company'], ['/jakobsspel/blackjack/okant-bord', 'unknown name'],
     ['/annat-bolag/blackjack/maud-skogen', 'another company\'s name'], ['/jakobsspel/blackjack/vantar', 'a table that is not live']]) {
@@ -93,6 +93,30 @@ test('a wrong form and a reserved first segment send no statement to the databas
   assert.equal(seen.count, before, 'no statement for a refused form or method');
   await ask(api, '/jakobsspel/blackjack/maud-skogen');
   assert.ok(seen.count > before, 'a valid form does ask');
+});
+
+test('a hit reads the package once: company, name and package, plus the 028 check when its cache is cold', async t => {
+  const pool = await studioPool(); t.after(() => pool.end());
+  const { pool: watched, seen } = counted(pool);
+  const store = await createOperatorStore({ sql: watched, scope, now });
+  await rename(store, BLACKJACK, 'maud-dalen', 0);
+  await rename(store, BLACKJACK, 'maud-skogen', 1);
+  const api = createTableAddressApi({ store });
+  // The 028 check is cached per pool (60 s), so a warm hit is the steady state: three statements.
+  for (const [path, status] of [['/jakobsspel/blackjack/maud-skogen', 307], ['/jakobsspel/blackjack/maud-dalen', 307]]) {
+    const before = seen.count;
+    assert.equal((await ask(api, path)).status, status, path);
+    assert.equal(seen.count - before, 3, `${path}: operator, name, package`);
+  }
+  // The store still checks the table against the company's current package: a package without the
+  // table closes the address (no fourth read for it).
+  await pool.query(`INSERT INTO croupier_studio.operator_packages
+    (environment_id,workspace_id,operator_id,package_revision,lanes,games,tables,branding,published_at_ms,rooms)
+    VALUES ($1,$2,'jakob',2,'["lane-a"]','["blackjack","roulette"]',$3,'{}',$4,$5)`,
+  [scope.environment, scope.workspaceId, JSON.stringify([ROULETTE]), at + 1, canonicalStudioJson([room(ROULETTE, { game: 'roulette' })])]);
+  const before = seen.count;
+  await assertNotFound(await ask(api, '/jakobsspel/blackjack/maud-skogen'), 'table no longer in the current package');
+  assert.equal(seen.count - before, 3);
 });
 
 test('without 028 every address is the same 404 and the store keeps working', async t => {

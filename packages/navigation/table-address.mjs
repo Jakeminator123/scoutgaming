@@ -4,7 +4,8 @@ import {GAMES} from './game-entry.mjs';
 // Ett spelbords stabila adress på www: /{bolag}/{spel}/{spelbord}, till exempel
 // /jakobsspel/blackjack/maud-skogen (operatörsvägen, P3). Exakt tre delar: bolaget klarar
 // isOperatorSlug (som nekar varje toppadress i RESERVED_TOP_LEVEL), spelet är ett av GAMES och
-// spelbordets namn har samma form som Studio 028:s CHECK (operator-portal-store.mjs). Formen läses
+// spelbordets namn har samma form som Studio 028:s CHECK. isTableAddress är den enda definitionen av
+// namnets form: lagret (packages/operators/server/operator-portal-store.mjs) importerar den. Formen läses
 // ordagrant, utan avkodning: ett procenttecken, en stor bokstav eller ett snedstreck till faller.
 export const TABLE_ADDRESS_MIN_LENGTH = 2;
 export const TABLE_ADDRESS_MAX_LENGTH = 48;
