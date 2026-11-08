@@ -5,7 +5,7 @@
 // Bakgrunder har gamla Admins Skapa med AI bredvid rutan, som i biblioteket; bord väljer spel före uppladdningen.
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
+import { DeleteButton } from './tools/delete-dialog';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { LayerLibrary } from '../layer-library';
 import { MaterialAiLoader, TableGameChoice, type TableGame } from './material-upload-parts';

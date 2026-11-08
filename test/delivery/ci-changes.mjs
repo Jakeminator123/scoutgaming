@@ -16,7 +16,7 @@ const complete = Object.freeze({ scope: 'full', migration: true, moving: true, g
 // Push main: integration checks only; the PR's own ready CI ran the regression.
 const integration = Object.freeze({ scope: 'integration', migration: true, moving: false, gateway: true, draft: false, browser: 'none' });
 const DEPLOY_LEGS = ['studio-admin-contracts', 'access-presentation'];
-const ADMIN_STYLE_PATHS = ['base.css', 'globals.css', 'studio.css'].map(name => `apps/admin/client/admin/app/${name}`);
+const ADMIN_STYLE_PATHS = ['base.css', 'globals.css', 'admin.css'].map(name => `apps/admin/components/admin/tool-css/${name}`);
 
 test('only edits to the three existing Admin stylesheets select UI/build legs and retain required browser coverage', () => {
   const expected = ['studio-admin-contracts', 'access-presentation'];
@@ -34,10 +34,10 @@ test('only edits to the three existing Admin stylesheets select UI/build legs an
   }
   const css = change(ADMIN_STYLE_PATHS[0]);
   for (const path of ['unknown', 'docs/guide.md', 'test/presentation/theme/ui-tokens.mjs', 'tools/system-map.py', 'tools/ci-changes.mjs',
-    'apps/admin/client/admin/app/new.css', 'apps/admin/client/lobby/app/globals.css', 'apps/admin/client/runtime/preview.css',
-    'packages/ui/tokens.css', 'apps/admin/client/admin/app/page.tsx', 'apps/admin/client/build.mjs',
+    'apps/admin/components/admin/tool-css/new.css', 'apps/admin/client/lobby/app/globals.css', 'apps/admin/client/runtime/preview.css',
+    'packages/ui/tokens.css', 'apps/admin/components/admin/tool-css/page.tsx', 'apps/admin/client/build.mjs',
     'apps/admin/client/package.json', 'apps/admin/client/package-lock.json', 'apps/admin/client/.env.local',
-    'apps/admin/client/admin/app/schema.sql', 'apps/admin/client/admin/app/config.json', '.github/workflows/croupier.yml',
+    'apps/admin/components/admin/tool-css/schema.sql', 'apps/admin/components/admin/tool-css/config.json', '.github/workflows/croupier.yml',
     'apps/admin/lib/auth.mjs', 'services/game/games/blackjack/round.mjs', 'services/game/wallet.mjs']) {
     assert.equal(adminStylesOnly([change(path)]), false, path);
     assert.equal(scopeOf([css, change(path)]), 'full', `mixed changes: ${path}`);
@@ -45,7 +45,7 @@ test('only edits to the three existing Admin stylesheets select UI/build legs an
   }
   for (const extra of [{ status: 'A', before: '000000' }, { status: 'D', after: '000000' }, { status: 'R' },
     { status: 'T' }, { before: '120000' }, { after: '120000' }, { before: '100755' }, { after: '100755' },
-    { before: '000000' }, { path: 'apps/admin/client/admin/app/../app/base.css' }, { path: ADMIN_STYLE_PATHS[0].replaceAll('/', '\\') }]) {
+    { before: '000000' }, { path: 'apps/admin/components/admin/tool-css/../tool-css/base.css' }, { path: ADMIN_STYLE_PATHS[0].replaceAll('/', '\\') }]) {
     assert.equal(scopeOf([change(ADMIN_STYLE_PATHS[0], extra)]), 'full', JSON.stringify(extra));
   }
   assert.equal(scopeOf([change(ADMIN_STYLE_PATHS[0], { status: 'D', after: '000000' }),
@@ -587,7 +587,7 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     git('init','-q','-b','main'); git('config','user.name','CI fixture'); git('config','user.email','ci@example.invalid');
     git('config','core.hooksPath',join(root,'no-hooks'));
     mkdirSync(join(root,'docs')); put('README.md','base\n'); put('app.mjs','export const version = 1;\n');
-    mkdirSync(join(root, 'apps/admin/client/admin/app'), { recursive: true });
+    mkdirSync(join(root, 'apps/admin/components/admin/tool-css'), { recursive: true });
     for (const path of ADMIN_STYLE_PATHS) put(path, 'body { color: black; }\n');
     commit('base');
     git('checkout','-qb','docs'); put('docs/guide.md','guide\n'); commit('docs');
@@ -641,7 +641,7 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     put(ADMIN_STYLE_PATHS[1], 'body { color: blue; }\n'); commit('last commit is CSS only');
     git('checkout','main'); git('merge','--no-ff','runtime-then-css','-m','test mixed CSS merge');
     assert.equal(ciScope({cwd:root,env:prEnv()}), 'full', 'CSS at the tip cannot hide earlier runtime changes');
-    git('checkout','-qb','rename-css'); git('mv', ADMIN_STYLE_PATHS[0], 'apps/admin/client/admin/app/renamed.css'); commit('rename CSS');
+    git('checkout','-qb','rename-css'); git('mv', ADMIN_STYLE_PATHS[0], 'apps/admin/components/admin/tool-css/renamed.css'); commit('rename CSS');
     git('checkout','main'); git('merge','--no-ff','rename-css','-m','test CSS rename merge');
     assert.equal(ciScope({cwd:root,env:prEnv()}), 'full', 'real rename is classified from both deletion and addition');
     git('checkout','-qb','deploy'); mkdirSync(join(root,'services','openclaw','lab','deploy'),{recursive:true});

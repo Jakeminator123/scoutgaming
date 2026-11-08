@@ -1,4 +1,4 @@
-import type { DeletionCheck, DeletionKind, DeletionReceipt, DeletionTarget } from '../../client/admin/lib/deletion.mjs';
+import type { DeletionCheck, DeletionKind, DeletionReceipt, DeletionTarget } from './lib/deletion.mjs';
 
 export type BulkTarget = DeletionTarget & { expectedRevision: string };
 export type BulkEntry = { key: string; name: string; target: BulkTarget };

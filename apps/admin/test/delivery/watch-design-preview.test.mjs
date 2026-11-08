@@ -36,12 +36,12 @@ try {
     await new Promise((yes, no) => { child.once('error', no); child.once('close', code => code === 0 ? yes() : no(Error('compiler failed'))); });
   }
   const load = async path => (await import(pathToFileURL(resolve(root, path)).href)).default;
-  const value = await load('apps/admin/client/admin/entry.mjs');
+  const value = await load('apps/admin/client/lobby/entry.mjs');
   const shared = await load('packages/presentation/contracts/example.mjs');
   const registry = await load('packages/studio-registry/server/document-contract.mjs');
   const component = await load('apps/admin/components/example.mjs');
-  const css = await readFile(resolve(client, 'admin/app/studio.css'), 'utf8');
-  const featurePath = 'apps/admin/client/admin/new-feature/label.mjs';
+  const css = await readFile(resolve(client, 'lobby/app/globals.css'), 'utf8');
+  const featurePath = 'apps/admin/client/lobby/new-feature/label.mjs';
   const feature = await access(resolve(root, featurePath)).then(() => load(featurePath), () => null);
   const output = resolve(root, 'apps/admin/design-preview-build/admin');
   await mkdir(output, { recursive: true });
@@ -63,8 +63,8 @@ async function fixture(t, { hold = false, command } = {}) {
     await rm(root, { recursive: true, force: true });
   });
   await put('apps/admin/client/build.mjs', buildFixture);
-  await put('apps/admin/client/admin/entry.mjs', "export default 'initial';\n");
-  await put('apps/admin/client/admin/app/studio.css', '.title { color: red; }');
+  await put('apps/admin/client/lobby/entry.mjs', "export default 'initial';\n");
+  await put('apps/admin/client/lobby/app/globals.css', '.title { color: red; }');
   await put('apps/admin/components/example.mjs', "export default 'component';\n");
   await put('packages/presentation/contracts/example.mjs', "export default 'shared';\n");
   await put('packages/studio-registry/server/document-contract.mjs', "export default 'registry';\n");
@@ -85,10 +85,10 @@ test('real client, CSS, reused component and shared-contract edits rebuild the g
   const f = await fixture(t);
   assert.equal((await f.watcher.ready).code, 0);
   assert.equal((await f.output()).value, 'initial');
-  await f.put('apps/admin/client/admin/entry.mjs', "export default 'edited';\n");
+  await f.put('apps/admin/client/lobby/entry.mjs', "export default 'edited';\n");
   await f.built(2);
   assert.equal((await f.output()).value, 'edited');
-  await f.put('apps/admin/client/admin/app/studio.css', '.title { color: blue; }');
+  await f.put('apps/admin/client/lobby/app/globals.css', '.title { color: blue; }');
   await f.built(3);
   assert.equal((await f.output()).css, '.title { color: blue; }');
   await f.put('apps/admin/components/example.mjs', "export default 'updated component';\n");
@@ -106,25 +106,25 @@ test('real client, CSS, reused component and shared-contract edits rebuild the g
 test('new source directories and repeated atomic editor saves remain observable', async t => {
   const f = await fixture(t);
   await f.watcher.ready;
-  await f.put('apps/admin/client/admin/new-feature/label.mjs', "export default 'new feature';\n");
+  await f.put('apps/admin/client/lobby/new-feature/label.mjs', "export default 'new feature';\n");
   await f.built(2);
   assert.equal((await f.output()).feature, 'new feature');
   for (const [index, label] of ['atomic one', 'atomic two'].entries()) {
-    await f.put('apps/admin/client/admin/entry.mjs.tmp', `export default '${label}';\n`);
-    await rename(f.path('apps/admin/client/admin/entry.mjs.tmp'), f.path('apps/admin/client/admin/entry.mjs'));
+    await f.put('apps/admin/client/lobby/entry.mjs.tmp', `export default '${label}';\n`);
+    await rename(f.path('apps/admin/client/lobby/entry.mjs.tmp'), f.path('apps/admin/client/lobby/entry.mjs'));
     await f.built(index + 3);
     assert.equal((await f.output()).value, label);
   }
-  await f.put('apps/admin/client/admin/new-feature/label.mjs', "export default 'edited feature';\n");
+  await f.put('apps/admin/client/lobby/new-feature/label.mjs', "export default 'edited feature';\n");
   await f.built(5);
   assert.equal((await f.output()).feature, 'edited feature');
-  await rm(f.path('apps/admin/client/admin/new-feature'), { recursive: true });
+  await rm(f.path('apps/admin/client/lobby/new-feature'), { recursive: true });
   await f.built(6);
   assert.equal((await f.output()).feature, null);
-  await f.put('apps/admin/client/admin/new-feature/label.mjs', "export default 'recreated feature';\n");
+  await f.put('apps/admin/client/lobby/new-feature/label.mjs', "export default 'recreated feature';\n");
   await f.built(7);
   assert.equal((await f.output()).feature, 'recreated feature');
-  await f.put('apps/admin/client/admin/new-feature/label.mjs', "export default 'edited recreation';\n");
+  await f.put('apps/admin/client/lobby/new-feature/label.mjs', "export default 'edited recreation';\n");
   await f.built(8);
   assert.equal((await f.output()).feature, 'edited recreation');
   await f.put('apps/admin/.replacement-components/example.mjs', "export default 'replaced directory';\n");
@@ -153,16 +153,16 @@ test('build output, dependencies, caches, tests and private files do not cause r
   for (const file of [
     'apps/admin/design-preview-build/admin/app.js',
     'apps/admin/client/node_modules/example/index.mjs',
-    'apps/admin/client/admin/node_modules/example/index.mjs',
-    'apps/admin/client/admin/.cache/cache.json',
-    'apps/admin/client/admin/tests/example.mjs',
-    'apps/admin/client/admin/example.test.mjs',
-    'apps/admin/client/admin/example.spec.tsx',
-    'apps/admin/client/admin/.env.local',
-    'apps/admin/client/admin/secrets.json',
-    'apps/admin/client/admin/secrets/key.json',
-    'apps/admin/client/admin/data/example.json',
-    'apps/admin/client/admin/media/source.mp4',
+    'apps/admin/client/lobby/node_modules/example/index.mjs',
+    'apps/admin/client/lobby/.cache/cache.json',
+    'apps/admin/client/lobby/tests/example.mjs',
+    'apps/admin/client/lobby/example.test.mjs',
+    'apps/admin/client/lobby/example.spec.tsx',
+    'apps/admin/client/lobby/.env.local',
+    'apps/admin/client/lobby/secrets.json',
+    'apps/admin/client/lobby/secrets/key.json',
+    'apps/admin/client/lobby/data/example.json',
+    'apps/admin/client/lobby/media/source.mp4',
   ]) await f.put(file, 'not an input');
   await delay(450);
   assert.equal(f.ended().length, 1);
@@ -173,9 +173,9 @@ test('saves during a build coalesce into one follow-up without overlapping compi
   const f = await fixture(t);
   await f.watcher.ready;
   await f.put('hold-build', 'wait');
-  await f.put('apps/admin/client/admin/entry.mjs', "export default 'first change';\n");
+  await f.put('apps/admin/client/lobby/entry.mjs', "export default 'first change';\n");
   await until(async () => (await f.journal()).filter(line => line === 'start').length === 2, 'held build starts');
-  for (let i = 0; i < 8; i++) await f.put('apps/admin/client/admin/entry.mjs', `export default 'change ${i}';\n`);
+  for (let i = 0; i < 8; i++) await f.put('apps/admin/client/lobby/entry.mjs', `export default 'change ${i}';\n`);
   await delay(200);
   assert.equal(f.events.filter(event => event.type === 'build-start').length, 2);
   await rm(f.path('hold-build'));
@@ -190,11 +190,11 @@ test('saves during a build coalesce into one follow-up without overlapping compi
 test('a failed real build keeps watching and the next valid edit recovers', async t => {
   const f = await fixture(t);
   await f.watcher.ready;
-  await f.put('apps/admin/client/admin/entry.mjs', 'export default ;');
+  await f.put('apps/admin/client/lobby/entry.mjs', 'export default ;');
   await f.built(2);
   assert.notEqual(f.ended()[1].code, 0);
   assert.equal((await f.output()).value, 'initial');
-  await f.put('apps/admin/client/admin/entry.mjs', "export default 'recovered';\n");
+  await f.put('apps/admin/client/lobby/entry.mjs', "export default 'recovered';\n");
   await f.built(3);
   assert.equal(f.ended()[2].code, 0);
   assert.equal((await f.output()).value, 'recovered');
@@ -203,7 +203,7 @@ test('a failed real build keeps watching and the next valid edit recovers', asyn
 test('close drains the owned build and compiler child, drops queued work and releases all watchers', async t => {
   const f = await fixture(t, { hold: true });
   await until(async () => (await f.journal()).includes('start'), 'initial held build starts');
-  await f.put('apps/admin/client/admin/entry.mjs', "export default 'before close';\n");
+  await f.put('apps/admin/client/lobby/entry.mjs', "export default 'before close';\n");
   await delay(100);
   let closed = false;
   const stopping = f.watcher.close().then(() => { closed = true; });
@@ -214,7 +214,7 @@ test('close drains the owned build and compiler child, drops queued work and rel
   await stopping;
   assert.equal((await f.watcher.ready).code, 0);
   assert.equal(await readFile(f.path('compiler-finished'), 'utf8'), 'finished');
-  await f.put('apps/admin/client/admin/entry.mjs', "export default 'after close';\n");
+  await f.put('apps/admin/client/lobby/entry.mjs', "export default 'after close';\n");
   await delay(200);
   assert.equal(f.events.filter(event => event.type === 'build-start').length, 1);
   assert.deepEqual(await f.journal(), ['start', 'end']);
@@ -225,7 +225,7 @@ test('a child spawn failure is reported and can be closed without an unhandled e
   const result = await f.watcher.ready;
   assert.equal(result.error?.code, 'ENOENT');
   assert.notEqual(result.code, 0);
-  await f.put('apps/admin/client/admin/entry.mjs', "export default 'retry';\n");
+  await f.put('apps/admin/client/lobby/entry.mjs', "export default 'retry';\n");
   await f.built(2);
   assert.equal(f.ended()[1].error?.code, 'ENOENT');
   await f.watcher.close();

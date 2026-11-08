@@ -1,12 +1,12 @@
 // Ta bort flera material på en gång (Jakobs beslut Q7: ett steg, ingen papperskorg, konsekvensen först). Varje fil går
 // genom samma serverkontroll som ett enskilt kort (POST /admin-app/api/layer-assets/delete-check) och samma radering med
-// kontrollens planHash (client/admin/lib/deletion.mjs). Här finns ingen ny raderingsväg: bara ordningen och texterna.
+// kontrollens planHash (components/admin/lib/deletion.mjs). Här finns ingen ny raderingsväg: bara ordningen och texterna.
 //
 // Kontrollen binder sig till projektets revision, och varje radering höjer den. Därför tas filerna bort en i taget: den
 // första med kontrollen som visades, varje följande efter en ny kontroll mot den nya revisionen. Säger den nya kontrollen
 // något annat än den som visades (fler scener, spelbord eller ett nytt stopp) avbryts resten, och dialogen ber om en ny
 // kontroll i stället för att radera något användaren inte sett.
-import { deletionView } from '../../client/admin/lib/deletion.mjs';
+import { deletionView } from './lib/deletion.mjs';
 
 // Samma ordning används för dealerpapperskorgen (Töm papperskorgen, kind 'dealer'): `kind` och `noun` säger vad som tas bort.
 const KIND = 'material', NOUN = Object.freeze(['fil', 'filer']);

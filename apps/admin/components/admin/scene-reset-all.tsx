@@ -5,7 +5,7 @@
 // ändringen när bolaget publicerar dem, som i dag.
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import { createStudioClient } from './lib/admin-client.mjs';
 import { Btn, ConfirmDialog, Note } from '../portal/ui';
 import { sceneStandardQuery, withScenesReset } from './scene-edit.mjs';
 import { readSceneStandards } from './scene-editor';

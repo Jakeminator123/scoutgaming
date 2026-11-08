@@ -1,4 +1,4 @@
-import { createDeletionClient, deletionNotice, deletionView } from '../../client/admin/lib/deletion.mjs';
+import { createDeletionClient, deletionNotice, deletionView } from './lib/deletion.mjs';
 import { createPartnerJournalClient } from '../partner-journal-loader.mjs';
 import { plainText } from './company-rules.mjs';
 import { publishWords } from './table-publish.mjs';

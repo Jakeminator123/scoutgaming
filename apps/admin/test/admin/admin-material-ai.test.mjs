@@ -86,8 +86,8 @@ test('spelvalet för bord: Roulette väljer roulette och valet låses under uppl
 test('Skapa med AI monterar gamla dialogen oförändrad för bakgrund, utan spelbord, låst tills projektet lästs', () => {
   const seen = [];
   const overrides = { 'next/navigation': { useRouter: () => ({ refresh() {} }) },
-    '../../client/admin/components/studio/ai-background-dialog': { AiBackgroundDialog: props => { seen.push(props); return React.createElement('button', null, 'Skapa med AI'); } },
-    '../../client/admin/lib/connected-studio.mjs': { createStudioClient: () => ({ load: () => assert.fail('läses först i webbläsaren'), save: () => assert.fail('sparar aldrig av sig själv') }) } };
+    './tools/ai-background-dialog': { AiBackgroundDialog: props => { seen.push(props); return React.createElement('button', null, 'Skapa med AI'); } },
+    './lib/admin-client.mjs': { createStudioClient: () => ({ load: () => assert.fail('läses först i webbläsaren'), save: () => assert.fail('sparar aldrig av sig själv') }) } };
   const { MaterialAiTool } = jsxRequire(import.meta.url, overrides)('../../components/admin/material-ai-tool.tsx');
   const html = renderToStaticMarkup(React.createElement(MaterialAiTool));
   assert.match(html, />Skapa med AI</); assert.match(html, /Förslag efter din beskrivning/);

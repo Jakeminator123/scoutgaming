@@ -5,8 +5,8 @@ import type {MaterialTrashImpact} from '../lib/material-trash.mjs';
 import {layerAssetReferences} from '../lib/layer-asset-removal.mjs';
 import {requestJson} from './studio-types';
 import {validateStandardAppearance} from '../../../packages/presentation/contracts/standard-appearance.mjs';
-import {DeleteDialog} from '../client/admin/components/studio/delete-dialog';
-import {deletionNotice,type DeletionCheck,type DeletionReceipt} from '../client/admin/lib/deletion.mjs';
+import {DeleteDialog} from './admin/tools/delete-dialog';
+import {deletionNotice,type DeletionCheck,type DeletionReceipt} from './admin/lib/deletion.mjs';
 
 export function validMaterialTrashImpact(value:unknown,id:string,archived:boolean):value is MaterialTrashImpact {
  const row=value as MaterialTrashImpact|null;

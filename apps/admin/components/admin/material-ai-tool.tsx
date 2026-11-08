@@ -6,8 +6,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { AiBackgroundDialog } from '../../client/admin/components/studio/ai-background-dialog';
-import { createStudioClient, type VideoInventory } from '../../client/admin/lib/connected-studio.mjs';
+import { AiBackgroundDialog } from './tools/ai-background-dialog';
+import { createStudioClient, type VideoInventory } from './lib/admin-client.mjs';
 import { useLeaveGuard } from './leave-guard';
 
 const client = createStudioClient();

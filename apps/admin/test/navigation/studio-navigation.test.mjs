@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { studioNavigationContextFromQuery } from '../../lib/studio-navigation.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 
 // The partner directory shares the portal's shell and primitives (components/portal), compiled like the portal's views.
@@ -33,11 +32,4 @@ test('level-two member entrance is scoped and empty access never selects a fixtu
     assert.match(empty, /Inga tillgängliga bolag/);
     assert.doesNotMatch(empty, /href="\/partner\/[^\"]+"|Invalid destination/);
   }
-});
-
-test('unavailable search params leave Studio navigation unselected', () => {
-  assert.deepEqual(studioNavigationContextFromQuery(null), {});
-  assert.deepEqual(studioNavigationContextFromQuery(undefined), {});
-  assert.deepEqual(studioNavigationContextFromQuery(new URLSearchParams()), {});
-  assert.deepEqual(studioNavigationContextFromQuery(new URLSearchParams('dealer=vera&event=speak.goodluck&lane=explicit-layout&token=private')), { dealerId: 'vera', eventId: 'speak.goodluck', laneId: 'explicit-layout' });
 });

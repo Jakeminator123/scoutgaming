@@ -11,7 +11,7 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../.
 // Package roots contain shared browser helpers; their server folders are separate.
 export const designPreviewWatchRoots = Object.freeze([
   { path: 'apps/admin/client', recursive: false },
-  ...['admin', 'lobby', 'runtime'].map(name => ({ path: `apps/admin/client/${name}`, recursive: true })),
+  ...['lobby', 'runtime'].map(name => ({ path: `apps/admin/client/${name}`, recursive: true })),
   ...['components', 'lib', 'policies', 'app/fonts'].map(name => ({ path: `apps/admin/${name}`, recursive: true })),
   ...['navigation', 'player-catalog', 'shared', 'director', 'presentation', 'operators', 'studio-access', 'studio-registry', 'ui']
     .map(name => ({ path: `packages/${name}`, recursive: false })),

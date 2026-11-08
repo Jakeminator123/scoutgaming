@@ -1,4 +1,4 @@
-import { dealerCoverage } from '@/client/admin/lib/dealers/dealer-coverage.mjs';
+import { dealerCoverage } from '@/components/admin/lib/dealers/dealer-coverage.mjs';
 import { CardGrid, DealerThumb, ListCard } from '@/components/admin/admin-cards';
 import { ClipDealerButton } from '@/components/admin/clip-dealer-button';
 import { dealerRows } from '@/components/admin/dealer-list.mjs';

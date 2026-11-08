@@ -4,7 +4,7 @@ import {createSeedProject,createEmptyProject,addDealer,validateProject,buildRunt
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {lifecycleProject} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {registeredDealerIds,isActiveDealerId,isNewDealerId,BASE_DEALER_IDS} from '../../../../packages/presentation/contracts/dealer-identity.mjs';
-import {dealerIdFromName} from '../../client/admin/lib/dealers/dealer-directory.mjs';
+import {dealerIdFromName} from '../../components/admin/lib/dealers/dealer-directory.mjs';
 import {snabbImportPreflight} from '../../lib/dealers/snabb-import-plan.mjs';
 
 test('retired dealer history and trash remain readable without permitting restoration',()=>{

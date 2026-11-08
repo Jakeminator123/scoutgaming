@@ -986,7 +986,7 @@ function buildIdlePolicy(old, baseVideos, variantVideos) {
     ...(p.description ? { description: p.description } : {}) }))];
   return validateIdlePolicy(policy);
 }
-// Samma ändringar som Admins klippkarta gör (connected-studio.mjs bindClip, studio-policy.mjs addStudioIdleClip): grundloopen som
+// Samma ändringar som Admins klippkarta gör (admin-client.mjs bindClip, clip-policy.mjs addStudioIdleClip): grundloopen som
 // standard och vilopolicy med beteendeklippen, skoövergångarna som fackstandarder, givbanken och varje gest som talfackets standard.
 function buildBindings(project, inventory) {
   const need = (p) => { const v = prodFor(p, inventory.videos); if (!v) throw new Error(`klippet ${p.key} saknas i produktionen (kör clips)`); return v; };

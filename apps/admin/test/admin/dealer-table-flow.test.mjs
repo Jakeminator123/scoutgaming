@@ -6,7 +6,7 @@ import { createDealerTable, dealerTableHinder, dealerTableView, smallBackgrounds
 import { sceneStandard } from '../../components/admin/scene-list.mjs';
 /** Det som avviker standarden (sceneStandard), som märket säger det. */
 const standardGaps = (lane, project, manifests) => sceneStandard(lane, project, manifests).gaps;
-import { laneEnvironmentFixed } from '../../client/admin/lib/room-quick-create.mjs';
+import { laneEnvironmentFixed } from '../../components/admin/lib/room-quick-create.mjs';
 import { J3_PLACEMENT, STANDARD_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
 import { STANDARD_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { bankOwnCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';

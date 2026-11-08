@@ -13,7 +13,7 @@ import { applyThemeMode, readThemeMode, themeModeBootstrap, themeModes } from '.
 // theme). Keyboard focus of the kit is covered by the
 // existing css-focus-ring and admin-chart-focus browser suites.
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
-const admin = fileURLToPath(new URL('../../../apps/admin/client/admin/', import.meta.url));
+const admin = fileURLToPath(new URL('../../../apps/admin/components/admin/', import.meta.url));
 const require = createRequire(new URL('../../../apps/admin/package.json', import.meta.url));
 
 // Runs in the page: the contrast of every visible text node (and input value) against the surface it
@@ -59,7 +59,7 @@ function measureRenderedText(root) {
 // Admin components into #root.
 async function adminFixture(contents) {
   const { build } = require('esbuild'), postcss = require('postcss'), tailwind = require('@tailwindcss/postcss');
-  const globals = resolve(admin, 'app/globals.css');
+  const globals = resolve(admin, 'tool-css/globals.css');
   const css = (await postcss([tailwind({ base: admin })]).process(await readFile(globals, 'utf8'), { from: globals })).css;
   const { outputFiles } = await build({ stdin: { resolveDir: admin, loader: 'tsx', contents }, bundle: true, write: false, jsx: 'automatic', format: 'iife', platform: 'browser',
     alias: { react: resolve(admin, '../../node_modules/react'), 'react-dom': resolve(admin, '../../node_modules/react-dom') },
@@ -76,8 +76,8 @@ const launchBrowser = async () => {
 test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces in every theme', { skip: !browserModule }, async () => {
   const { css, script } = await adminFixture(`
     import {createRoot} from 'react-dom/client';
-    import {Card,CardDescription,Button,Kbd,Badge} from './components/ui/kit';
-    import {Field,Input} from './components/ui/form';
+    import {Card,CardDescription,Button,Kbd,Badge} from './kit/kit';
+    import {Field,Input} from './kit/form';
     createRoot(document.getElementById('root')).render(<Card title="Material" aside="Senast sparat">
       <CardDescription>Välj material för ditt bord.</CardDescription>
       <Field label="Namn" hint="Visas i Admin" error="Ange ett unikt namn"><Input defaultValue="Bord ett"/></Field>

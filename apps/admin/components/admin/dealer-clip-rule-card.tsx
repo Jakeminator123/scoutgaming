@@ -4,7 +4,7 @@
 // vilosekvens, I vilosekvensen. Ett val sparas direkt (OpenClaw när texten sparas); spelborden får det när någon
 // trycker Spara och publicera. Logiken ligger i dealer-clip-rule.mjs.
 import { useMemo, useRef, useState } from 'react';
-import { createStudioClient, type ClipSlot, type VideoInventory } from '../../client/admin/lib/connected-studio.mjs';
+import { createStudioClient, type ClipSlot, type VideoInventory } from './lib/admin-client.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { IdleVariantUse } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 import { Btn, Note } from '../portal/ui';

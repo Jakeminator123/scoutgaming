@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
+import { clipSlots } from '../../components/admin/lib/admin-client.mjs';
 import { FILMED_BANK_TEXT, busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotBank, slotLocks, slotTakes, standardChoice, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
 import { saveVoice, voiceErrorText, voiceFormProblem, voiceFormStart, voiceFromForm } from '../../components/admin/dealer-voice.mjs';
 import { movedDealerPage } from '../../components/admin/old-links.mjs';
@@ -199,7 +199,7 @@ test('the take list uses the names the slot matches on, never the file name or h
 test('the slot panel lists the names and keeps the file name and hash under Tekniska detaljer', () => {
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const { DealerSlotPanel } = jsxRequire(import.meta.url, {
-    '../../client/admin/components/studio/clip-delete-action': { ClipDeleteAction: () => null },
+    './tools/clip-delete-action': { ClipDeleteAction: () => null },
     './tool-surface': { ToolSurface: ({ children }) => children },
   })('../../components/admin/dealer-slot-panel.tsx');
   const { project: value, inventory } = idleWorkspace(), slot = slotOf(value, inventory, 'idle.ready');
@@ -276,7 +276,7 @@ test('the slot panel hands the rule card its hold and locks the take buttons whi
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
   const cards = [];
   const { DealerSlotPanel } = jsxRequire(import.meta.url, {
-    '../../client/admin/components/studio/clip-delete-action': { ClipDeleteAction: () => null },
+    './tools/clip-delete-action': { ClipDeleteAction: () => null },
     './tool-surface': { ToolSurface: ({ children }) => children },
     './dealer-clip-rule-card': { DealerClipRule: props => { cards.push(props); return null; } },
   })('../../components/admin/dealer-slot-panel.tsx');

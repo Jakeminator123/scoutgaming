@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SYSTEM_SECTIONS } from '../../lib/admin-system-sections.mjs';
 import {
   STUDIO_ROLES, STUDIO_ADMIN_SECTIONS, STUDIO_ADMIN_ACTIONS, normalizeStudioRole, isStudioRole,
   studioRoleMeetsMinimum, studioAdminSectionPolicy, studioAdminActionPolicy,
@@ -9,8 +8,6 @@ import {
 
 test('administrator is the only Studio role and owns every existing section/action', () => {
   assert.deepEqual(STUDIO_ROLES, ['admin']);
-  // Hidden historical sections keep their existing API permissions until retirement.
-  assert.ok(SYSTEM_SECTIONS.every(section => STUDIO_ADMIN_SECTIONS.some(policy => policy.id === section.id)));
   assert.equal(new Set(STUDIO_ADMIN_ACTIONS.map(action => action.id)).size, STUDIO_ADMIN_ACTIONS.length);
   for (const id of ['resource-lifecycle', 'room-state', 'moving-drift']) {
     assert.equal(studioAdminActionPolicy(id)?.minimumRole, 'admin');

@@ -1,4 +1,4 @@
-import { approvedGameOrigin, demoCreditReceipt, DEMO_CURRENCIES, DEMO_LANGUAGES, formatMoney, readCreditAmount } from '../../client/admin/lib/demo-builder.mjs';
+import { approvedGameOrigin, demoCreditReceipt, DEMO_CURRENCIES, DEMO_LANGUAGES, formatMoney, readCreditAmount } from './lib/demo-builder.mjs';
 import { normalizeDisplayName } from '../../../../packages/studio-access/display-name.mjs';
 import { approvedPartnerLaunchUrl } from '../../lib/partner-launch-url.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';

@@ -17,7 +17,7 @@ import { createStudioAdminAccounts } from '../../apps/admin/lib/studio-admin-acc
 import { createStudioAdminData } from '../../apps/admin/lib/studio-admin-data.mjs';
 import { readPartnerApiKeys } from '../../apps/admin/lib/partner-api-keys.mjs';
 import { approvedPartnerLaunchUrl } from '../../apps/admin/lib/partner-launch-url.mjs';
-import { demoLaunchLink } from '../../apps/admin/client/admin/lib/demo-builder.mjs';
+import { demoLaunchLink } from '../../apps/admin/components/admin/lib/demo-builder.mjs';
 
 const scope = Object.freeze({ environment: 'partner-key-test', workspaceId: 'isolated' });
 const origin = 'https://game.example.invalid';

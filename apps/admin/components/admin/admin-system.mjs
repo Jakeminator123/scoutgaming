@@ -1,4 +1,4 @@
-import { journalType } from '../../client/admin/lib/economy-journal.mjs';
+import { journalType } from './lib/economy-journal.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
 import { plural, wholeNumber } from './admin-overview.mjs';
 

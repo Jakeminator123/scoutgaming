@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConfirmDialog, Note } from '../portal/ui';
-import { createDeletionClient } from '../../client/admin/lib/deletion.mjs';
+import { createDeletionClient } from './lib/deletion.mjs';
 import { requestJson } from '../studio-types';
 import { bulkRemovalNotice, bulkRemovalView, checkMaterials, removeMaterials } from './material-bulk-removal.mjs';
 

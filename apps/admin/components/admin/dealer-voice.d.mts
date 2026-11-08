@@ -1,6 +1,6 @@
 import type { DealerVoiceDraft } from '../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import type { VideoInventory, createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import type { VideoInventory, createStudioClient } from './lib/admin-client.mjs';
 
 export const VOICE_PATH: string;
 export const LANGUAGES: readonly (readonly [string, string])[];

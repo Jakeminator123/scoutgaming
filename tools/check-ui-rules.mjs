@@ -22,11 +22,11 @@ export const UI_RULES = Object.freeze([
   { id: 'R1', rule: 'En primär lime-knapp per vy; dialoger och sidopaneler räknas som egna vyer.',
     reads: 'variant:\'primary\', variant="primary", "btn primary" och sg-btn-primary per vy: en komponent, dess tab===\'…\'-grenar och varje Dialog, Sheet, Drawer och <dialog> för sig; alternativ i samma villkor räknas en gång. Råa lime-klasser (bg-lime) och knappar utan variant läses inte.' },
   { id: 'R2', rule: 'Nivåväxlare, chips och flikar är 40 px höga.',
-    reads: 'chip-, flik- och växlarklasser i Admins kit (kit.tsx, tabs.tsx), partnerportalens CSS och portalradens nivåväxlare i studio.css: h-10/min-h-10 eller height/min-height ≥ 40 px.' },
+    reads: 'chip-, flik- och växlarklasser i Admins kit (kit.tsx, tabs.tsx), partnerportalens CSS och portalradens nivåväxlare i verktygsytans admin.css: h-10/min-h-10 eller height/min-height ≥ 40 px.' },
   { id: 'R3', rule: 'Visa inget som inte fungerar: ingen "kommer snart"-text.',
     reads: '"kommer snart", "kommer senare" och "inte ansluten ännu" i text utanför kommentarer.' },
   { id: 'R4', rule: 'Sidomeny i högst fem grupper.',
-    reads: 'adminNavigationGroups i packages/navigation/admin-navigation.mjs: fler än fem grupper eller en grupp utan länkar.' },
+    reads: 'adminMenu i apps/admin/components/admin/admin-menu.mjs, grupperad som sidomenyn (intilliggande poster med samma group): fler än fem grupper eller ett menyval utan adress.' },
   { id: 'G1', rule: 'Stående telefon visar alla sju platser, var och en med minst 44 px tryckyta.',
     reads: 'layoutGameOverlay i packages/presentation/runtime/game-overlay-layout.mjs, körd på stående telefonbredder med ett bord på sju och ett sparat på tre mobilplatser.' },
   { id: 'G6', rule: 'En spelare som lämnar får inga Hit/Stand- eller försäkringsknappar.',
@@ -37,13 +37,13 @@ const R1_ROOTS = ['apps/admin/client/', 'apps/admin/components/', 'apps/web/app/
 const R3_ROOTS = [...R1_ROOTS, 'services/game/public/'];
 const R3_PHRASES = ['kommer snart', 'kommer senare', 'inte ansluten ännu'];
 export const R2_TARGETS = Object.freeze([
-  { file: 'apps/admin/client/admin/components/ui/kit.tsx' },
-  { file: 'apps/admin/client/admin/components/ui/tabs.tsx' },
+  { file: 'apps/admin/components/admin/kit/kit.tsx' },
+  { file: 'apps/admin/components/admin/kit/tabs.tsx' },
   { file: 'apps/admin/components/portal/portal.css' },
-  // Only the portal row's level switch (1 Admin · 2 Partnerportalen · 3 Lobbyn) is read in studio.css.
-  { file: 'apps/admin/client/admin/app/studio.css', selectors: ['.studio-portal-bar nav a'] },
+  // Only the portal row's level switch (1 Admin · 2 Partnerportalen · 3 Lobbyn) is read in the tool surface's admin.css.
+  { file: 'apps/admin/components/admin/tool-css/admin.css', selectors: ['.studio-portal-bar nav a'] },
 ]);
-const NAVIGATION = 'packages/navigation/admin-navigation.mjs';
+const NAVIGATION = 'apps/admin/components/admin/admin-menu.mjs';
 const LAYOUT = 'packages/presentation/runtime/game-overlay-layout.mjs';
 const CONTROLLER = 'services/game/public/shared-room-controller.mjs';
 const MIN_TARGET_PX = 40;
@@ -393,15 +393,28 @@ export function placeholderTextWarnings(file, source) {
   return warnings;
 }
 
+/** Admins meny (adminMenu) som grupper, som sidomenyn ritar dem (navSections i components/portal/portal-shell.tsx):
+ *  intilliggande poster med samma group bildar en grupp, en post utan group är en egen. */
+export function menuGroups(menu) {
+  if (!Array.isArray(menu)) return undefined;
+  const groups = [];
+  for (const item of menu) {
+    const last = groups.at(-1);
+    if (item?.group && last?.group === item.group) last.links.push(item);
+    else groups.push({ id: item?.group ?? item?.id, group: item?.group, label: item?.group ?? item?.label ?? item?.id, links: [item] });
+  }
+  return groups;
+}
+
 export function navigationWarnings(file, source, groups) {
-  const declared = Math.max(1, source.split('\n').findIndex(line => /\badminNavigationGroups\s*=/.test(line)) + 1);
-  if (!Array.isArray(groups)) return [{ file, line: declared, category: 'R4', detail: 'adminNavigationGroups är ingen lista; menyns grupper kan inte läsas.' }];
+  const declared = Math.max(1, source.split('\n').findIndex(line => /\b(?:adminMenu|adminNavigationGroups)\s*=/.test(line)) + 1);
+  if (!Array.isArray(groups)) return [{ file, line: declared, category: 'R4', detail: 'adminMenu är ingen lista; menyns grupper kan inte läsas.' }];
   const warnings = [];
   if (groups.length > 5) warnings.push({ file, line: declared, category: 'R4', detail: `Sidomenyn har ${groups.length} grupper; högst fem.` });
-  for (const group of groups) {
-    if (Array.isArray(group?.links) && group.links.length) continue;
-    const line = source.split('\n').findIndex(text => typeof group?.id === 'string' && new RegExp(`id\\s*:\\s*['"]${group.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`).test(text)) + 1;
-    warnings.push({ file, line: line || declared, category: 'R4', detail: `Menygruppen ${group?.label ?? group?.id ?? '(utan namn)'} har inga länkar.` });
+  for (const link of groups.flatMap(group => Array.isArray(group?.links) ? group.links : [])) {
+    if (typeof link?.href === 'string' && link.href) continue;
+    const line = source.split('\n').findIndex(text => typeof link?.id === 'string' && text.includes(`'${link.id}'`)) + 1;
+    warnings.push({ file, line: line || declared, category: 'R4', detail: `Menyvalet ${link?.label ?? link?.id ?? '(utan namn)'} saknar adress.` });
   }
   return warnings;
 }
@@ -485,7 +498,7 @@ export async function checkUiRules({ root = resolve(fileURLToPath(new URL('..', 
     const source = read(target.file);
     warnings.push(...(target.file.endsWith('.css') ? cssHeightWarnings(target.file, source, target.selectors ?? null) : kitHeightWarnings(target.file, source)));
   }
-  const modules = [[NAVIGATION, 'R4', (source, module) => navigationWarnings(NAVIGATION, source, module.adminNavigationGroups)],
+  const modules = [[NAVIGATION, 'R4', (source, module) => navigationWarnings(NAVIGATION, source, menuGroups(module.adminMenu))],
     [LAYOUT, 'G1', (source, module) => seatRowWarnings(LAYOUT, source, module.layoutGameOverlay, module.MIN_TOUCH_PX)]];
   for (const [file, category, inspect] of modules) {
     if (!tracked.has(file)) { warnings.push({ file, line: 1, category, detail: 'Filen finns inte längre; uppdatera kontrollens lista (tools/check-ui-rules.mjs).' }); continue; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {studioCheckSummary,studioVersionStatus} from '../../client/admin/lib/dealers/dealer-studio-status.mjs';
+import {studioCheckSummary,studioVersionStatus} from '../../components/admin/lib/dealers/dealer-version-status.mjs';
 import {studioVersionCompatibility} from '../../lib/dealers/dealer-studio-versions.mjs';
 
 test('a saved environment version is a candidate: the data has no approval and no spelbord binding',()=>{

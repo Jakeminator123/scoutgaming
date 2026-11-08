@@ -7,7 +7,6 @@ import { createPartnerWorkspaceContext, operatorPackageRevision, validatePartner
 import { PARTNER_PERMISSIONS, PARTNER_VIEW_PERMISSIONS } from '../../../../packages/studio-access/server/partner-access-policy.mjs';
 import { PARTNER_VIEWS, workspaceSurfacePath } from '../../../../packages/navigation/workspace-surfaces.mjs';
 import { partnerNavigationItems, partnerRoomTabs } from '../../../../packages/navigation/partner-navigation.mjs';
-import { adminRoomTabs } from '../../../../packages/navigation/admin-navigation.mjs';
 import { STANDARD_OPERATOR_ROLES } from '../../lib/operator-admin-api.mjs';
 import { defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
@@ -87,7 +86,7 @@ test('the menu module names every view once, in both languages, and the room tab
     for (const language of ['sv', 'en']) assert.ok(item.label[language] && item.description[language], `${item.id} ${language}`);
     assert.equal(partnerCopy('sv')[item.id], item.label.sv); assert.equal(partnerCopy('en')[item.id], item.label.en);
   }
-  assert.deepEqual(partnerRoomTabs.map(tab => tab.id), adminRoomTabs.map(tab => tab.id).filter(id => id !== 'bolagets-val'));
+  assert.deepEqual(partnerRoomTabs.map(tab => tab.id), ['utseende', 'dealer', 'spel', 'tillganglighet', 'historik']);
 });
 
 test('a denied view renders the 403 card with role and permission inside the shell, never the view or its data', () => {

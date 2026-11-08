@@ -1,5 +1,5 @@
-import type {Catalog} from '../../client/admin/lib/connected-studio.mjs';
-import type {RoomReleaseFailure,RoomReleasePreview,RoomReleaseReceipt} from '../../client/admin/lib/room-release.mjs';
+import type {Catalog} from './lib/admin-client.mjs';
+import type {RoomReleaseFailure,RoomReleasePreview,RoomReleaseReceipt} from './lib/room-release.mjs';
 
 export type DealerReleaseRoom = {roomId:string;roomName:string;operatorId:string;operatorName:string};
 export type DealerReleaseSkipped = DealerReleaseRoom & {reason:string;href:string};

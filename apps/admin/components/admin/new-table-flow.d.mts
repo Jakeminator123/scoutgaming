@@ -1,5 +1,5 @@
-import type { Workspace } from '../../client/admin/lib/connected-studio.mjs';
-import type { QuickChoice, QuickStepId, QuickStepStatus, runQuickCreate } from '../../client/admin/lib/room-quick-create.mjs';
+import type { Workspace } from './lib/admin-client.mjs';
+import type { QuickChoice, QuickStepId, QuickStepStatus, runQuickCreate } from './lib/room-quick-create.mjs';
 
 type QuickResult = Awaited<ReturnType<typeof runQuickCreate>>;
 export type NewTableCompany = { id: string; slug: string; name: string };

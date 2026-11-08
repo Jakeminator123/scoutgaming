@@ -9,7 +9,7 @@ import {aiMotionEnabled,aiMotionSetup,aiMotionTicketKey,createAiMotionLoopApi} f
 import {createAiImageDailyLimit} from '../../lib/ai-background-api.mjs';
 import {createRunwayClient} from '../../lib/runway-client.mjs';
 import {createBackgroundAnimationEffect,createBackgroundAnimationProfile,normalizeBackgroundAnimationProfile,resolveBackgroundAnimationProfile} from '../../../../packages/presentation/contracts/background-animation-profile.mjs';
-import * as loop from '../../client/admin/lib/ai-background-loop.mjs';
+import * as loop from '../../components/admin/lib/ai-background-loop.mjs';
 
 // "Skapa bakgrundsloop" from the browser side against the real route (apps/admin/lib/ai-motion-loop.mjs) with a stubbed
 // Runway: no provider call, no network. The client's fetch is bridged to the route's handler as a same-origin request.
@@ -140,15 +140,15 @@ test('a paid order is remembered per background and zone for 24 hours, so a reop
 });
 
 // The dialog's states, rendered from the real view (ai-background-loop-dialog.tsx) with the real Admin kit.
-const require=createRequire(new URL('../../client/admin/components/studio/ai-background-loop-dialog.tsx',import.meta.url)),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
+const require=createRequire(new URL('../../components/admin/tools/ai-background-loop-dialog.tsx',import.meta.url)),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,URLSearchParams,URL,structuredClone,require:resolve});return module.exports;};
-const ui={},uiUrl=name=>new URL('../../client/admin/components/ui/'+name+'.tsx',import.meta.url);
+const ui={},uiUrl=name=>new URL('../../components/admin/kit/'+name+'.tsx',import.meta.url);
 const navigation={__esModule:true,default:({href,children})=>React.createElement('a',{href},children),usePathname:()=>'/admin',useSearchParams:()=>new URLSearchParams()};
-const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):name.endsWith('lib/admin-navigation')?{}:require(name);
-const backgroundLib=await import('../../client/admin/lib/ai-background.mjs');
-const dialog=compile(new URL('../../client/admin/components/studio/ai-background-loop-dialog.tsx',import.meta.url),name=>name==='../../lib/ai-background-loop.mjs'?loop
-  :name==='../../lib/ai-background.mjs'?backgroundLib:name.startsWith('../ui/')?uiRequire('./'+name.slice(6)):require(name));
+const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
+const backgroundLib=await import('../../components/admin/lib/ai-background.mjs');
+const dialog=compile(new URL('../../components/admin/tools/ai-background-loop-dialog.tsx',import.meta.url),name=>name==='../lib/ai-background-loop.mjs'?loop
+  :name==='../lib/ai-background.mjs'?backgroundLib:name.startsWith('../kit/')?uiRequire('./'+name.slice(7)):require(name));
 const view=props=>renderToStaticMarkup(React.createElement(dialog.AiBackgroundLoopView,{open:true,background:{...background,url:'/api/layer-assets/'+BACKGROUND_ID},zone:{id:'lampan',label:'Lampan',rect:[0,0,1,1]},
   phase:'form',status:null,statusError:'',prompt:'',order:null,progress:null,problem:null,formError:'',onPrompt(){},onClose(){},onStart(){},onRetry(){},...props}));
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');

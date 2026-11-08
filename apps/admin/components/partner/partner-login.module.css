@@ -1,0 +1,20 @@
+/* Partnerportalens inloggning. Reglerna är de som inloggningen använde ur gamla Admins administrationsvy
+   (components/studio-administration.module.css, raderad med talverktygen i ADMIN-NY steg 3). */
+.administration { composes: workspace from '../studio-theme.module.css'; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; min-width: 0; line-height: 1.6; }
+:is(.administration) > * { grid-column: 1 / -1; }
+.section h3, .section h4 { margin: 0 0 10px; }
+.section h3 { font-size: 18px; line-height: 1.4; }
+.section p { margin: 6px 0; }
+:is(.administration) button:not(:global(.sg-btn)) { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-soft); color: var(--text); min-height: 40px; padding: 9px 14px; cursor: pointer; font: inherit; }
+:is(.administration) button:not(:disabled):hover { border-color: var(--teal); }
+:is(.administration) button:disabled { opacity: .55; cursor: not-allowed; }
+:is(.administration) :is(button, input, select, summary, a, [tabindex]):focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.section { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 20px; background: var(--panel); overflow-wrap: anywhere; }
+.section > p { max-width: 90ch; }
+.notice { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; gap: 12px; padding-top: 12px; }
+.form h4 { grid-column: 1 / -1; }
+:is(.administration) label { display: grid; gap: 7px; font-size: 14px; }
+:is(.administration) input, :is(.administration) select { border: 1px solid var(--line); border-radius: 5px; padding: 9px 10px; }
+:is(.administration) input:not([type="checkbox"]), :is(.administration) select { min-height: 42px; }
+@media (max-width: 640px) { .section { padding: 14px; } }

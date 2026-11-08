@@ -2,12 +2,12 @@
 
 // Scenens sida: namn, bakgrund och bord med en förhandsbild, klippvalet (scene-clip-choice-card.tsx), scenkontrollen och Ta bort. Logiken ligger i scene-edit.mjs
 // och scene-check.mjs (scenkontrollen körs efter Spara och med Kontrollera, scene-check-panel.tsx).
-// Sparningen är projektets vanliga (connected-studio.mjs); spelborden får ändringen när de publiceras.
+// Sparningen är projektets vanliga (lib/admin-client.mjs); spelborden får ändringen när de publiceras.
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
-import { createStudioClient, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
+import { DeleteButton } from './tools/delete-dialog';
+import { createStudioClient, type Workspace } from './lib/admin-client.mjs';
 import { labUrl } from '../../lib/lab-url.mjs';
 import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows, type Tone } from '../portal/ui';
 import { SceneCover } from './admin-cards';

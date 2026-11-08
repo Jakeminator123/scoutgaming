@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { dealerCoverage } from '@/client/admin/lib/dealers/dealer-coverage.mjs';
+import { dealerCoverage } from '@/components/admin/lib/dealers/dealer-coverage.mjs';
 import '@/components/admin/admin-overview.css';
 import { AdminTabs } from '@/components/admin/admin-tabs';
 import { clipBadge } from '@/components/admin/dealer-list.mjs';

@@ -7,10 +7,10 @@ import {build} from 'esbuild';
 
 // Measure keyboard focus in the rendered Admin button (the kit), including forced colours. Old Admin's chart is gone.
 // Class names, colour tokens, outline widths and corner radii are implementation choices.
-const admin=fileURLToPath(new URL('../../client/admin/',import.meta.url));
+const admin=fileURLToPath(new URL('../../components/admin/',import.meta.url));
 const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const alias={react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url))};
-const fixture=`import {Button} from './components/ui/kit';`;
+const fixture=`import {Button} from './kit/kit';`;
 const bundle=(entry,options)=>build({stdin:{contents:entry,resolveDir:admin,loader:'tsx'},bundle:true,write:false,jsx:'automatic',alias,
   define:{'process.env.NODE_ENV':'"production"'},logLevel:'silent',...options}).then(result=>result.outputFiles[0].text);
 // Kontrast enligt WCAG 2.x utifrån webbläsarens beräknade rgb()-färger.
@@ -24,7 +24,7 @@ function contrast(a,b){
 
 test('Admin button retains visible keyboard focus and contrast in both themes and forced colours',{skip:!browserModule},async () => {
   const [{default:postcss},{default:tailwind}]=await Promise.all([import(pathToFileURL(createRequire(admin).resolve('postcss')).href),import(pathToFileURL(createRequire(admin).resolve('@tailwindcss/postcss')).href)]);
-  const globals=new URL('../../client/admin/app/globals.css',import.meta.url);
+  const globals=new URL('../../components/admin/tool-css/globals.css',import.meta.url);
   const css=(await postcss([tailwind({base:admin})]).process(await readFile(globals,'utf8'),{from:fileURLToPath(globals)})).css;
   const script=await bundle(fixture+`\nimport {createRoot} from 'react-dom/client';createRoot(document.getElementById('root')).render(<><button id="before">Före</button><div id="surface" style={{background:'var(--sg-surface)',padding:20}}><Button id="control">Åtgärd</Button></div></>);`,{platform:'browser',format:'iife'});
   const {chromium}=await import(pathToFileURL(browserModule).href);

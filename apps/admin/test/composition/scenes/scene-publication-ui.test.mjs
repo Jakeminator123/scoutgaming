@@ -11,7 +11,7 @@ import {defaultCompositionSettings} from '../../../../../packages/presentation/c
 import {appearanceReceipt} from '../../../components/partner-appearance-state.mjs';
 import * as scenePublication from '../../../lib/scene-publication.mjs';
 
-const file=new URL('../../../client/admin/components/studio/scene-publication.tsx',import.meta.url),require=createRequire(file);
+const file=new URL('../../../components/admin/tools/scene-publication.tsx',import.meta.url),require=createRequire(file);
 const {transformSync}=require('next/dist/build/swc');
 const compiled=transformSync(readFileSync(file,'utf8'),{filename:fileURLToPath(file),jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
 const response=(value,status=200)=>({ok:status>=200&&status<300,status,json:async()=>structuredClone(value)});

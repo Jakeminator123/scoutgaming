@@ -86,7 +86,7 @@ test('mapped, readiness and deliberate feature-off responses stay byte-identical
     [Object.assign(new Error('PRIVATE'),{statusCode:403}),403,{error:'studio_request_rejected'}],
     [Object.assign(new Error('PRIVATE'),{statusCode:409,code:'studio_media_in_use'}),409,{error:'studio_media_in_use'}],
     [new StudioStorageError('studio_conflict',409),409,{error:'studio_conflict',code:'studio_conflict'}],
-    // Ta bort för material: stoppet kommer fram med sin kod, så att dialogen säger varför (client/admin/lib/deletion.mjs).
+    // Ta bort för material: stoppet kommer fram med sin kod, så att dialogen säger varför (components/admin/lib/deletion.mjs).
     [new StudioStorageError('studio_material_published',409),409,{error:'studio_material_published',code:'studio_material_published'}],
     [new StudioStorageError('studio_material_in_archived_scene',409),409,{error:'studio_material_in_archived_scene',code:'studio_material_in_archived_scene'}],
     [new StudioStorageError('studio_invalid_scope',422),422,{error:'studio_native_unavailable'}],

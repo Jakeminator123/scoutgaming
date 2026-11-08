@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHAIR_NOTE, filterCounts, galleryFilter, galleryFilterHref, galleryModel, galleryName, galleryView, madeText, unusedLibrary, versionGroups } from '../../components/admin/material-gallery.mjs';
 import { bulkRemovalNotice, bulkRemovalView, checkMaterials, consequenceKey, removeMaterials } from '../../components/admin/material-bulk-removal.mjs';
-import { createDeletionClient, deletionView } from '../../client/admin/lib/deletion.mjs';
+import { createDeletionClient, deletionView } from '../../components/admin/lib/deletion.mjs';
 import { STANDARD_SHA, operators, project, rooms, states } from '../fixtures/material-gallery.mjs';
 
 // Materialgalleriet (Jakob 7 november 2026): korten, versionerna och Ta bort. Inga anrop till produktionen: Ta bort

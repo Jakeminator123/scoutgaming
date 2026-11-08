@@ -2,7 +2,7 @@ import { Building2, Spade, UserRound, UsersRound } from 'lucide-react';
 import { clipGaps, overviewCounts, plural, waitingRows, wholeNumber } from '@/components/admin/admin-overview.mjs';
 import '@/components/admin/admin-overview.css';
 import { Badge, Card, Empty, Note, Page, Row, Rows, Stat } from '@/components/portal/ui';
-import { dealerCoverage } from '@/client/admin/lib/dealers/dealer-coverage.mjs';
+import { dealerCoverage } from '@/components/admin/lib/dealers/dealer-coverage.mjs';
 import { adminSession, readAdminCatalog, readAdminSaved, readAdminVideos } from '@/lib/admin-pages';
 import { readAdminApi, tryAdminRead } from '@/lib/admin-reads';
 

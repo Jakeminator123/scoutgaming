@@ -24,7 +24,7 @@ Samma dealer kan förekomma på flera ytor med olika material. Ett porträttklip
 | --- | --- |
 | Startsida | [Hero](../../apps/web/components/landing/hero-card.tsx) visar ett neutralt casinokort med länk till lobbyn och en separat fantasysida med uttryckligt vald marknadsföringsfilm. Dekorationen är inte en spelprofil. |
 | Lobby | [Porträttkartan](../../apps/admin/client/lobby/lib/dealer-portraits.mjs) visar dealerns publicerade lobbymedia ur katalogen; annars visas namnet. Lobbyn visar bara katalogens dealers, inga handgjorda dealerbilder eller låsta teasers. |
-| Admin: miljö | [Scenförhandsvisningen](../../apps/admin/client/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. |
+| Admin: miljö | [Scenförhandsvisningen](../../apps/admin/components/admin/lib/scenes/scene-preview-media.mjs) läser sparat viloklipp och lager. |
 | Blackjack | [Profilvalet](../../services/game/public/dealer-filmed-profiles.mjs) använder spelbordets frysta filmprofil och publicerade version, med kodregistrets profil som reserv. [Serverns filmval](../../services/game/presentation/filmed-deal-selection.mjs) binder den committade spelhändelsen till exakt tagning och klipphash. |
 | Bord och bakgrund | [Lagertillgångar](../../packages/presentation/contracts/layer-asset-contract.mjs) har egna identiteter och roller. [Kompositionen](../../packages/presentation/runtime/presentation-composition.mjs) väljer bland annat geometri för det monterade bordets ID. Den publicerade versionen fryser kombinationen. |
 
@@ -145,7 +145,7 @@ den här filmbanken*. Inget av detta är visuell acceptans.
 
 ## Kort, marker och placering
 
-I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/admin/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/admin/client/admin/components/studio/studio-composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
+I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö → Kort och marker**. [Placeringseditorn](../../apps/admin/components/blackjack-scene-placement-editor.tsx) redigerar kort- och insatsplatser, skala och ankare; [kompositionspanelen](../../apps/admin/components/admin/tools/composition-panel.tsx) sparar `composition.blackjackTables` per bord-ID, separat för mobil och dator.
 
 **Bordsstandarden (v55, Jakob 7 november).** En standard, [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs) (`TABLE_STANDARD`), som Admin, spelet och /snabb läser: sju insatsrutor i alla format (även stående mobil), J3-borden kontaktrad 0,3925, spridningen 1,7, filmbankens reling (rad 737 av dealerns 1920, /snabbs `FILMBANK_BORDSKANT`), J3-bordets kontur och detaljens plats (skon ur filmbanken; ingen markerbricka, Jakob 7 november). En tabellrad sparad med tre mobilplatser (rutorna 3–5) godtas fortfarande och visas med sju: `blackjackLayoutSeats` i [composition-settings.mjs](../../packages/presentation/contracts/composition-settings.mjs) behåller de tre och härleder de fyra andra ur datorns sju med samma relativa lägen (minsta kvadrat över rutorna 3–5), så publicerade bord får sju utan ompublicering. Nya rader och manifest skriver sju, och en telefon ger varje ruta minst 44 px tryckyta (rutans del av bredden, högst 98 px). Väljaren *Bordsvy* är borta.
 
@@ -660,7 +660,7 @@ hittar basloopen (`ownDealerIdle`) och syskonen, mäter ett klipp i taget
 (`studio_clip_fit_busy` annars) och svarar med `sourceFit`, segment, lånade
 rutor och varningar utan att skriva något. Admin sparar passningen med den
 vanliga klassningsskrivningen (CAS på klippets revision,
-`apps/admin/client/admin/lib/clip-fit.mjs`), direkt efter uppladdning i
+`apps/admin/components/admin/lib/clip-fit.mjs`), direkt efter uppladdning i
 kartan och i intaget, med *Mät om passning* per klipp och *Mät passningar* /
 *Mät om alla* per dealer (`clip-fit.tsx`). Speltiden mäts först om den saknas.
 

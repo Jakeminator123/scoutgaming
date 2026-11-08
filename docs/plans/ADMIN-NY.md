@@ -75,9 +75,10 @@ De syns aldrig i gränssnittet och används inte i nya filnamn. [TERMINOLOGI.md]
 - Först av allt: en sidkarta som Jakob godkänner. En rad per sida: vad man gör där, vilka API-rutter som används,
   vilket befintligt verktyg som flyttas över, vad som raderas.
 
-Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`components/admin/tool-surface.tsx`):
+Verktyg som flyttades oförändrade från gamla Admin står i verktygsytan (`components/admin/tool-surface.tsx`). De ligger i
+`components/admin/tools/`, kitet i `components/admin/kit/` och deras webbläsarmoduler i `components/admin/lib/`:
 
-- Ytans stilmall är gamla Admins, kompilerad av `tools/admin-tool-css.cjs`. Den laddas bara av sidor som använder ytan;
+- Ytans stilmall är gamla Admins (`components/admin/tool-css/`), kompilerad av `tools/admin-tool-css.cjs`. Den laddas bara av sidor som använder ytan;
   `tools/check-admin-build.mjs` fäller bygget om en sida utanför `/admin` gör det.
 - Allt utan klass i första ledet, som förflygningen, gäller bara inne i ytan. Elementreglerna i `portal.css` och
   `app/globals.css` gäller inte där: de bär `:where(:not(.admin-tool *))`, som inte ändrar deras specificitet.
@@ -85,10 +86,13 @@ Verktyg som flyttas oförändrat från `client/admin` står i verktygsytan (`com
 - Verktyget laddas med `next/dynamic` och `ssr: false`: koden läser `location` och är inte byggd för servern.
 - `client/runtime/navigation.tsx` byter bara frågeparametrar i samma dokument. Allt annat är en ny sidladdning.
 
-### Steg 3: det gamla bort
+### Steg 3: det gamla bort (klart 8 november 2026)
 
-- `client/admin`, de 38 Admin-komponenterna i `components/`, de 25 klientmodulerna i `lib/` och Admins del av
-  esbuild-bygget raderas när sista sidan är ersatt.
+- Gamla Admins klient (`client/admin`) är borta: det Admin använder är flyttat till `components/admin/{tools,kit,lib,tool-css}`
+  (`studio-policy.mjs` heter `clip-policy.mjs`),
+  resten raderat, liksom talverktygen Taldrift och Svarsbibliotek, gamla menymodulen
+  (`packages/navigation/admin-navigation.mjs`) och Admins del av esbuild-bygget. Serverdelen bakom talverktygen
+  (`/admin-app/api/admin/moving-drift`, svarsbiblioteket) står kvar utan gränssnitt.
 - Lobbyns del av esbuild-bygget och `lib/design-preview*.mjs` står kvar tills Jakob beslutat om lobbyn ska in i
   samma Next-bygge, en fråga som ställs efter steg 2.
 - Lobbyn (nivå 3) behåller sitt utseende.
@@ -119,7 +123,7 @@ samma sak), en scen utan spelbord (Ny scen och Nytt spelbord skapar scenen i sam
 bolag (Jakobs beslut 4 november: det arkiverade kan bara tas bort) och stolar (en scen har ingen stol).
 
 Avsteg från sidkartan, beslutade av Jakob 6 november: språk, insatsprofil och öppna eller pausa ändras på bolagets
-spelbordskort i Admin, inte i Partnerportalen. Talverktygens kod ligger kvar oanvänd tills talet är beslutat.
+spelbordskort i Admin, inte i Partnerportalen. Talverktygens gränssnitt är raderat (8 november); deras API:er står kvar.
 
 Gamla klippkartan är borttagen (7 november): dess adress (`/admin/dealers/<id>/karta`) och gamla val i frågan
 (`?flik=`, `?panel=`, `?tool=`) leder till dealerns sidor (`components/admin/old-links.mjs`). Det som inte flyttades
@@ -127,14 +131,10 @@ med kartan: vilans schema och körregler, mätning per klipp (Mät omätta klipp
 klippassning per klipp, uppsättningskategorier, Importera mapp och intaget med förslag på fack, roulettens klipp,
 realtidstalets referens och förhandsvisningen av scenen. Spelbordets kort visar alltid Publicera, gråad med orsak.
 
-Kvar av steg 3:
+Kvar efter steg 3:
 
-- Flytta det Admin lånar ur `client/admin` (dialogerna, uppladdningens moduler, kitet och libs),
-  verktygsytans stilmall och proven som hör till, och rätta Atlas-ankarna i `tools/system-map/relations.json` i
-  samma PR.
-- Talverktygens kod (Taldrift, Svarsbibliotek, Dialogtest och det de bär: `components/studio-administration.tsx`,
-  `components/shared-table-proof.tsx`, `lib/studio-navigation.mjs`, `lib/admin-system-sections.mjs` med flera) står
-  kvar oanvänd tills talet är beslutat; raderas eller flyttas då.
+- Jakobs beslut om lobbyn ska in i samma Next-bygge (då försvinner `client/` och esbuild helt).
+- Namnbytet av `apps/admin` och `/admin-app`, efter Jakobs ja.
 - Skriva om användarguiden (`apps/admin/docs/README.md`), som från rubriken Menyn fortfarande beskriver gamla Admin.
 
 ## Kända fel att inte bygga in igen
