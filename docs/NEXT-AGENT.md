@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 7 november 2026 (eftermiddag).
+Aktuellt restarbete, uppdaterat 8 november 2026 (morgon); avsnittet "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -9,7 +9,34 @@ ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. L�
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
 
-## Läget
+## Läget 8 november (morgon)
+
+- `main` står på `1c4c89495` efter tågen 4–11 (#1191–#1233); motorn `croupier-v3` kör samma commit. Alla merges
+  går via ledarsessionen med `tools/merge-train.mjs` (ensam PR: `tools/merge-pr.mjs`); varje commit på `main`
+  startar om jobbmotorn, så starta inga betalda jobb förrän nattens sista merge är ute. Inga öppna PR:er.
+- Admin steg 3 är klart (#1231): `apps/admin/client/admin` finns inte längre, Taldrift- och Svarsbibliotekssidorna
+  är borta (servervägarna för rörligt tal, `moving-drift`, ligger kvar med avsikt). Klippvalets logik ligger i
+  `apps/admin/components/admin/lib/clip-policy.mjs` men saknar UI sedan steg 3: varianter per fack och flera
+  grundloopar ska byggas tillbaka (plan och utkast i `<återställningsmappen>/2026-11-08/admin-redigering/`,
+  okommittat i `.worktrees/admin-varianter-1108`). "Pausat"-raderna för Taldrift och Svarsbibliotek i
+  `dealer-page.mjs` ska bort.
+- Varför redigering i Admin kändes som att inget hände (#1224 rättade tre tysta fel): spelarens sparade
+  Utseende-val och bolagets val går före scenens bakgrund och bord, och spelarens meny räknas fram ur bolagets
+  publicerade scener. Kartläggning och beslutet M4/S1 för Jakob: `<återställningsmappen>/2026-11-08/admin-mappning/`.
+  Det finns ingen 1080-spärr för bakgrunder (gränserna är 128 MB och 64 Mpx).
+- Studio 028 är applicerad; spelbordets adress `/{bolag}/{spel}/{spelbord}` ger 307 till `/game` (#1230).
+- Snabbkedjan har ankarbilder (VILA/REDO) sedan 7 november kväll, till och från bord i helfigur, och delen mellan
+  VILA och helfiguren med dolda ben görs syntetiskt (#1219, 12 rutor, gratis). Dealers som gjordes före
+  ankarbilderna (bland andra Maud och Empa) kan få hår och ansikte som glider mellan klippen.
+- Rörligt tal: bankarkiven verifieras efter start (#1222), och starten är ren. Talet ligger i dag före och efter
+  given; läppsynk medan dealern delar ut kräver givklipp i talbankerna och en varm worker. Mål och kostnad står i
+  `<återställningsmappen>/2026-11-08/rorligt-tal/HANDOFF-rorligt-tal.md`. Veras testbudget är förbrukad.
+- Maud har personan "pensionär och före detta kommunalpolitiker" (publicerad 8 november). Nya dealers byggs inte
+  på pressfoton av verkliga, kända personer; Göran byggs därför ur en beskrivning (röst Bengt – Calm and Soft).
+- Väntar på Jakob: GitGuardian-incident 39804395 är ett falsklarm från en provfixtur och stängs i dashboarden;
+  Admin-lösenordet bör bytas.
+
+## Läget 7 november (eftermiddag)
 
 - Jakobs beslut 2026-11-04: **allt arbete sker i produktionen på `main` med en nystart av
   produktdata**; preprod och dev är uppskjutna. Ordningen står i
@@ -155,12 +182,7 @@ Ledaren samlar underagenternas grenar i samlings-PR:er (Jakobs beslut 7 november
 
 ## Öppna PR:er
 
-Lästa 7 november 16:00Z. Läs färsk status före merge.
-
-| PR | Vad | Väntar på |
-| --- | --- | --- |
-| #1164 | Jakobs andra agent: rörligt tal parallellt (förvärmning, TTS medan workern startar) | Rebas över namnbytet, grön CI och merge |
-
+Inga öppna PR:er 8 november 05:30Z. Läs färsk status före merge.
 ## Astrid (Jakobs beslut 2026-11-05)
 
 - Astrid är inte längre basdealer. Kamera, mikrofon och transkribering tas bort helt.
