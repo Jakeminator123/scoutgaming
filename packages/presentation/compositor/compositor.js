@@ -121,6 +121,40 @@ export function scenePlace(scene,background,table,geometry=stageGeometry(scene))
 }
 /** The hands' shadow (HAND_SHADOW) is drawn for a keyed dealer split at the rail of a shown table. */
 export const handShadowShown=(scene,tableAt)=>Boolean(tableAt&&scene.show.dealer&&scene.key?.enabled&&scene.key.mode==='composite'&&scene.layerMode==='split'&&scene.tableFront!==true);
+// Djupskärpa (Jakob 8 Nov 2026, comparing the rooms: Kasinohallen is best, its background a little dimmed so that the
+// sharpness lies on the dealer; Takvåningen and Skogen feel too sharp and unnatural). The background picture alone is
+// softened, never the table, the details, the dealer or the cards, by how sharp the picture is: the variance of its
+// Laplacian at 512 px wide over that at 128 px (backgroundSharpness), read once per picture in the part behind the dealer
+// (SCENE_DEPTH.region). A sharp photograph keeps about the same detail at every scale (ratio about 1: Takvåningen 1.00,
+// Skogen .84, Loungen .72); a picture already out of focus loses it at the fine scale (Kasinohallen .11). Below `soft`
+// nothing is softened, from `sharp` up by `radius` px of the picture (its own pixels, so a phone and a computer see the
+// same picture), linearly in between (depthRadius). Nothing is stored: scene.depth === false turns it off.
+export const SCENE_DEPTH=Object.freeze({soft:.25,sharp:.65,radius:5,region:Object.freeze({x:[.1,.9],y:[.1,.62]})});
+/** The variance of the Laplacian (4-neighbour) of the Rec. 709 luma of RGBA bytes `width` x `height`; null when too small. */
+export function laplaceVariance(data,width,height){
+  if(!(width>2&&height>2))return null;
+  const at=(x,y)=>{const i=4*(y*width+x);return (.2126*data[i]+.7152*data[i+1]+.0722*data[i+2])/255;};
+  let n=0,sum=0,square=0;
+  for(let y=1;y<height-1;y++)for(let x=1;x<width-1;x++){const v=4*at(x,y)-at(x-1,y)-at(x+1,y)-at(x,y-1)-at(x,y+1);n++;sum+=v;square+=v*v;}
+  return square/n-(sum/n)**2;
+}
+/** How sharp a picture is: the Laplacian's variance in a fine copy over that in a coarse one ({data,width,height}); null without both. */
+export function backgroundSharpness(fine,coarse){
+  const a=fine?laplaceVariance(fine.data,fine.width,fine.height):null,b=coarse?laplaceVariance(coarse.data,coarse.width,coarse.height):null;
+  return a!==null&&b>1e-6?a/b:null;
+}
+/** The background's blur radius in px of the picture for its sharpness (SCENE_DEPTH); 0 for none or an unread picture. */
+export function depthRadius(sharpness){
+  if(!Number.isFinite(sharpness))return 0;
+  return SCENE_DEPTH.radius*Math.max(0,Math.min(1,(sharpness-SCENE_DEPTH.soft)/(SCENE_DEPTH.sharp-SCENE_DEPTH.soft)));
+}
+// Filmkorn (Jakob 8 Nov 2026: Emil's clips have visible grain, ours are smooth): one very weak grain over the whole frame,
+// after every layer, so dealer, table and background look as if one camera took them. `amount` of light at most, a
+// triangular noise (two random bytes) from a 128 px tile, moved to a new place `fps` times a second; on her hands above
+// the cards (the front frame) too, where she is. Nothing is stored: scene.grain === false turns it off.
+export const FILM_GRAIN=Object.freeze({amount:.03,fps:24,tile:128});
+/** This moment's offset into the grain's tile (0..1 both ways): a new one `fps` times a second. */
+export function grainOffset(now=Date.now()){const tick=Math.floor(now*FILM_GRAIN.fps/1000);return [(tick*.6180339887)%1,(tick*.4142135624)%1];}
 // Dealerns händer över korten: a 2D canvas laid over the game's own cards takes what is drawn after them (her hands
 // pass, the whole dealer without a split, foreground and overlay); null clears it.
 function paintFront(front,source,width,height){
@@ -336,7 +370,7 @@ export class Compositor {
     this.cardCanvas = document.createElement('canvas'); this.cardCanvas.width=1080; this.cardCanvas.height=1920;
     this.cardRevision=0; this.lastCards=''; this.ready=true; this.skin=null; this.skinAt=-Infinity; this.alpha=Boolean(alpha);
     this.gl=canvas.getContext('webgl',{alpha:Boolean(alpha), antialias:false, premultipliedAlpha:true});
-    if (!this.gl) { this.cpu=new CanvasFallback(canvas,this.cardCanvas); this.onError('WebGL är avstängt här. Reservvisning med CPU används – lägre förhandsupplösning, oförändrade exportfiler.'); return; }
+    if (!this.gl) { this.cpu=new CanvasFallback(canvas,this.cardCanvas);this.cpu.owner=this; this.onError('WebGL är avstängt här. Reservvisning med CPU används – lägre förhandsupplösning, oförändrade exportfiler.'); return; }
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.ready=false;this.onError('Grafikkontexten tappades. Väntar på återställning.');});
     canvas.addEventListener('webglcontextrestored',()=>{this.textures.clear();this.init();this.ready=true;this.onError('Grafiken har återställts.');});
     this.init();
@@ -365,6 +399,8 @@ precision mediump float;
       uniform vec3 edge;uniform vec3 behind;  // kantbehandling: erode px, soft px, spill (edgeSettings); the colour behind this pass's edge
       uniform vec4 underRect;uniform float underOn,underFelt;  // the picture behind this pass (the room behind her body, the table behind her arms) and its rect in scene units; underFelt: its felt takes the chosen colour
       uniform vec3 shadow;  // the hands' shadow (pass 3, HAND_SHADOW): opacity, blur and drop in source px
+      uniform vec2 soften;  // djupskärpa: the background's blur radius in uv (SCENE_DEPTH, depthRadius), 0 for every other draw
+      uniform sampler2D noise;uniform vec3 grain;  // filmkorn (pass 4, FILM_GRAIN): amount, and this frame's offset into the noise tile
       // contourRow() in GLSL: the last segment that starts left of u decides; the ends hold.
       float railRow(float u){float y=contour[0].y;
         for(int i=1;i<16;i++){if(float(i)>=contourCount)break;vec2 a=contour[i-1],b=contour[i];
@@ -411,7 +447,17 @@ precision mediump float;
       float handsAt(vec2 t){return hasHand>.5?texture2D(hand,t).r:belowRail(t);}
       // What of her casts the hands' shadow at t: the keyed matte of the hands pass, the alpha matte included.
       float caster(vec2 t){float m=solid(t)*handsAt(t);return hasMask>.5?m*texture2D(mask,t).r:m;}
+      // Djupskärpa: the picture read over a disc of radius soften, its centre and three rings of eight, the middle ring turned
+      // against the others, weighted like a gaussian of half the radius.
+      vec4 softened(vec2 t){vec4 s=.1*texture2D(image,t);
+        for(int i=0;i<8;i++){float an=float(i)*.7853982;vec2 d=vec2(cos(an),sin(an)),e=vec2(cos(an+.3927),sin(an+.3927));
+          s+=.05*texture2D(image,t+d*soften/3.)+.035*texture2D(image,t+e*soften*2./3.)+.0275*texture2D(image,t+d*soften);}
+        return s;}
       void main(){
+        // Filmkorn (pass 4, FILM_GRAIN): a triangular noise n in -1..1 from the tile, per pixel of the frame; drawn with
+        // DST_ALPHA so it lands only where the frame has something (her hands on the front frame), toward white for n above
+        // 0 and toward black below, by |n| times the amount.
+        if(pass>3.5){vec4 q=texture2D(noise,gl_FragCoord.xy/${FILM_GRAIN.tile}.+grain.yz);float n=q.r+q.g-1.,g=abs(n)*grain.x;gl_FragColor=vec4(vec3(step(0.,n))*g,g);return;}
         // Handskugga (pass 3, HAND_SHADOW): the hands pass's matte shadow.z px higher, blurred over shadow.y px in seventeen
         // taps, dark at shadow.x, on the table below the rail only (the same rail as the CPU copy's clip).
         if(pass>2.5){float below=belowRail(uv),s=0.;
@@ -419,7 +465,7 @@ precision mediump float;
             for(int i=0;i<8;i++){float an=float(i)*.7853982;vec2 dir=vec2(cos(an),sin(an));
               s+=.04*caster(o+.5*dir*d)+.06*caster(o+dir*d);}}
           float dark=shadow.x*s*below*opacity;gl_FragColor=vec4(vec3(.03,.024,.016)*dark,dark);return;}
-        vec4 c=texture2D(image,uv);float alpha=c.a;
+        vec4 c=soften.x>0.?softened(uv):texture2D(image,uv);float alpha=c.a;
         if(toneOn>.5)c.rgb=feltTone(c.rgb);
         float row=contourCount>1.5?railRow(uv.x):splitY;
         float hands=hasHand>.5?texture2D(hand,uv).r:smoothstep(row-.002,row+.002,uv.y);
@@ -492,12 +538,32 @@ precision mediump float;
     const vs=compile(gl.VERTEX_SHADER,vertex),fs=compile(gl.FRAGMENT_SHADER,fragment),p=gl.createProgram();
     gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));this.program=p;gl.useProgram(p);
-    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef','edge','behind','under','underRect','underOn','underFelt','shadow'])this.u[n]=gl.getUniformLocation(p,n);
+    this.u={};for(const n of ['rect','res','image','mask','hand','keyOn','threshold','softness','despill','debugMode','pass','splitY','hasHand','hasMask','opacity','skin','sourcePx','propCard','propCardOn','propQuad','propQuadOn','propSize','contour','contourCount','gradeOn','lift','gain','toneOn','tone','feltRef','edge','behind','under','underRect','underOn','underFelt','shadow','soften','noise','grain'])this.u[n]=gl.getUniformLocation(p,n);
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,0,1,1,0,1,1]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
     this.white=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.white);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    // Filmkorn's tile (FILM_GRAIN): random bytes, read pixel by pixel and repeated (a power of two, so WebGL 1 repeats it).
+    const tile=FILM_GRAIN.tile,bytes=new Uint8Array(4*tile*tile);for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256);
+    this.noise=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.noise);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,tile,tile,0,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+    for(const [name,value] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.REPEAT]])gl.texParameteri(gl.TEXTURE_2D,name,value);
+  }
+  // Filmkorn over everything drawn so far on this frame (pass 4), at this moment's place in the tile.
+  grainPass(offset=grainOffset()){
+    const gl=this.gl,u=this.u;gl.useProgram(this.program);gl.activeTexture(gl.TEXTURE0+4);gl.bindTexture(gl.TEXTURE_2D,this.noise);
+    gl.uniform1i(u.noise,4);gl.uniform4f(u.rect,0,0,...this.logical);gl.uniform2f(u.res,...this.logical);gl.uniform1f(u.pass,4);gl.uniform3f(u.grain,FILM_GRAIN.amount,...offset);
+    gl.blendFuncSeparate?.(gl.DST_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,6);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  }
+  // The background picture's blur radius (depthRadius of backgroundSharpness), read once per picture (a film's first frame).
+  depthOf(source){
+    const key=source?.currentSrc||source?.src||'';this.depth??=new Map();
+    if(this.depth.has(key))return this.depth.get(key);
+    const w=source.videoWidth||source.naturalWidth||source.width||0,h=source.videoHeight||source.naturalHeight||source.height||0;if(!w||!h)return 0;
+    const {x,y}=SCENE_DEPTH.region,aspect=(y[1]-y[0])*h/((x[1]-x[0])*w),read=width=>{const height=Math.max(3,Math.round(width*aspect)),data=this.samplePixels(source,width,height,1,SCENE_DEPTH.region);return data?{data,width,height}:null;};
+    const fine=read(512);if(!fine)return 0;
+    const sharpness=backgroundSharpness(fine,read(128)),radius=depthRadius(sharpness);
+    this.depth.set(key,radius);this.depthSharpness=sharpness;return radius;
   }
   texture(source,unit=0){
     const gl=this.gl;gl.activeTexture(gl.TEXTURE0+unit);
@@ -545,7 +611,7 @@ precision mediump float;
     if(!w||!h||source instanceof HTMLVideoElement&&source.readyState<2)return null;
     const [x0,x1]=region?.x??[0,1],[y0,y1]=region?.y??[0,rows];
     try{this.sampleCanvas??=document.createElement('canvas');this.sampleCanvas.width=width;this.sampleCanvas.height=height;
-      const context=this.sampleCanvas.getContext('2d',{willReadFrequently:true});context.clearRect(0,0,width,height);
+      const context=this.sampleCanvas.getContext('2d',{willReadFrequently:true});context.imageSmoothingQuality='high';context.clearRect(0,0,width,height);
       context.drawImage(source,x0*w,y0*h,(x1-x0)*w,(y1-y0)*h,0,0,width,height);return context.getImageData(0,0,width,height).data;}catch{return null;}
   }
   // The room's grade from the background the scene shows: an image once, a film at most every two seconds.
@@ -607,15 +673,18 @@ precision mediump float;
   // pass's edge, without which the edge keeps its own colour.
   // under: {el, rect, tone} the picture behind this pass and its rect in scene units (look), read per pixel for the edge;
   // tone there is the felt's chosen colour. shadow: HAND_SHADOW for pass 3, the hands' shadow.
-  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null,edge=null,behind=null,under=null,shadow=null}={}){
+  // soften: the picture's blur radius in its own px (djupskärpa, the background alone).
+  draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null,edge=null,behind=null,under=null,shadow=null,soften=0}={}){
     if(!source)return;const gl=this.gl,u=this.u;gl.useProgram(this.program);
     const below=behind&&under?.el&&Array.isArray(under.rect)&&under.rect[2]>0&&under.rect[3]>0?under:null;
     this.texture(source,0);this.texture(mask,1);this.texture(hand,2);this.texture(below?.el??null,3);
     gl.uniform1i(u.image,0);gl.uniform1i(u.mask,1);gl.uniform1i(u.hand,2);gl.uniform1i(u.under,3);
     gl.uniform4f(u.underRect,...(below?.rect??[0,0,1,1]));gl.uniform1f(u.underOn,below?1:0);gl.uniform1f(u.underFelt,below?.tone?1:0);
     gl.uniform3f(u.shadow,...(shadow?[shadow.opacity,shadow.blur,shadow.drop]:[0,0,0]));
+    const width=source.videoWidth||source.naturalWidth||source.width||1,height=source.videoHeight||source.naturalHeight||source.height||1;
+    gl.uniform2f(u.soften,...(soften>0?[soften/width,soften/height]:[0,0]));
     gl.uniform4f(u.rect,...rect);gl.uniform2f(u.res,...this.logical);
-    const keyOn=Boolean(key?.enabled),width=source.videoWidth||source.naturalWidth||source.width||1,height=source.videoHeight||source.naturalHeight||source.height||1;
+    const keyOn=Boolean(key?.enabled);
     gl.uniform1f(u.keyOn,keyOn?1:0);gl.uniform1f(u.threshold,key?.threshold??.23);gl.uniform1f(u.softness,key?.softness??.15);
     gl.uniform1f(u.despill,key?.despill??0);gl.uniform1f(u.debugMode,debug);gl.uniform1f(u.pass,pass);gl.uniform1f(u.splitY,splitY);
     gl.uniform2f(u.skin,...(keyOn?skin??this.skinTone(source,width,height,key):DEFAULT_SKIN));
@@ -677,7 +746,9 @@ precision mediump float;
     const mask=get('matte')?.el,hand=get('handmatte')?.el,propCard=scene.propCard??null;
     // The keyed dealer matches the room he is shown in, unless the scene turns it off (scene.roomMatch false).
     const {grade,behind,edge,under}=Compositor.prototype.look.call(this,scene,actor,background,table,place);
-    const drawBackground=()=>{if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims));};
+    // Djupskärpa on the background alone; filmkorn over each finished frame (the front one too).
+    const soften=scene.depth!==false&&scene.show.background&&background?.el&&this.depthOf?this.depthOf(background.el):0,grained=scene.grain!==false&&Boolean(this.noise),offset=grainOffset();
+    const drawBackground=()=>{if(scene.show.background&&background?.el)this.draw(background.el,backgroundRect(scene,background,dims),{soften});};
     if(scene.key.mode!=='composite'){
       if(front)paintFront(front,null,width,height);clear();drawBackground();
       this.draw(actor,dealerRect,{key:{...scene.key,enabled:scene.key.enabled&&scene.key.mode==='alpha'},mask:scene.key.mode==='alpha'?mask:null,debug:scene.key.mode==='alpha'?2:0,propCard});return;
@@ -693,7 +764,7 @@ precision mediump float;
         const a=get(role);if(scene.show[role]&&a?.el)this.draw(a.el,sceneRect(a,scene[transform]));}
     };
     // The front frame first, alone on a transparent clear, copied out before this canvas paints its own frame.
-    if(front){clear(0);inFront();paintFront(front,this.canvas,width,height);}
+    if(front){clear(0);inFront();if(grained)this.grainPass(offset);paintFront(front,this.canvas,width,height);}
     clear();drawBackground();
     // Detaljer (the tray, the shoe) stand on the dealer plane (scene-details.mjs), opaque with their own alpha (no key, mask or
     // opacity). One behind the dealer (detailPasses) is drawn whole before her body and again below the rail after the table:
@@ -710,6 +781,7 @@ precision mediump float;
     if(handShadowShown(scene,tableAt))this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:3,splitY:scene.splitY,contour,shadow:HAND_SHADOW});
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(!front)inFront();
+    if(grained)this.grainPass(offset);
   }
   release(source){const r=this.textures.get(source);if(r&&this.gl)this.gl.deleteTexture(r.tex);this.textures.delete(source);}
   dispose(){if(!this.gl)return;for(const r of this.textures.values())this.gl.deleteTexture(r.tex);this.textures.clear();this.gl.deleteProgram(this.program);}
@@ -805,7 +877,9 @@ class CanvasFallback {
     const get=role=>assets.get(scene[role]),bg=get('background'),table=get('table'),at=place??scenePlace(scene,bg,table),{moved}=at;
     const rect=(a,trans)=>moved([x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width]);
     const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
-    if(at.background)draw(bg.el,at.background);
+    // Djupskärpa as in the shader: the canvas filter's blur (a standard deviation, half the radius) in this canvas's pixels.
+    if(at.background){const radius=scene.depth!==false?this.depthRadius?.(bg.el)??0:0,sigma=radius*(at.background[2]/(bg.el.naturalWidth||bg.el.videoWidth||bg.el.width||1))/3/2;
+      if(sigma>.05&&'filter' in ctx){ctx.filter=`blur(${sigma.toFixed(2)}px)`;draw(bg.el,at.background);ctx.filter='none';}else draw(bg.el,at.background);}
     const cardRect=at.plane,actorRect=at.dealer,tableAt=at.table;
     const ready=this.prepare(actor,scene,assets,at.contour,look);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
@@ -827,5 +901,17 @@ class CanvasFallback {
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);
     for(const role of ['foreground','overlay']){const a=get(role);if(a?.el&&scene.show[role])draw(a.el,rect(a,scene[role+'Transform']));}
+    // Filmkorn as in the shader: a tile of grey noise around the middle laid over with 'overlay', which leaves middle grey
+    // alone and moves the light by about twice the tile's distance from it, at this moment's place.
+    if(scene.grain!==false&&ctx.createPattern){const tile=this.grainTile(),[ox,oy]=grainOffset(),pattern=ctx.createPattern(tile,'repeat');
+      if(pattern){ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='overlay';ctx.translate(-ox*tile.width,-oy*tile.height);ctx.fillStyle=pattern;ctx.fillRect(0,0,width+tile.width,height+tile.height);ctx.restore();}}
   }
+  grainTile(){
+    if(this.tile)return this.tile;const size=FILM_GRAIN.tile;this.tile=document.createElement('canvas');this.tile.width=size;this.tile.height=size;
+    const ctx=this.tile.getContext('2d'),image=ctx.createImageData(size,size);
+    for(let i=0;i<image.data.length;i+=4){const n=Math.random()+Math.random()-1,v=Math.round(255*(.5+n*FILM_GRAIN.amount/2));image.data[i]=image.data[i+1]=image.data[i+2]=v;image.data[i+3]=255;}
+    ctx.putImageData(image,0,0);return this.tile;
+  }
+  // The background's blur radius for the CPU copy: the same reading as the shader's (Compositor.depthOf).
+  depthRadius(source){return this.owner?.depthOf?.(source)??0;}
 }
