@@ -19,7 +19,7 @@ export default async function ScenePage({ searchParams }: { searchParams: Promis
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
   if (one(params.export) !== '1' || runsOnVercel()) {
-    return <main className="vs-overview vs-overview-body">
+    return <main className="vs-overview-body">
       <h1>Scenen finns inte längre här</h1>
       <p>Den manuella videostudion är borttagen. En ny dealer görs på <a href={studioUrl('/snabb')}>Ny dealer</a>; bakgrund, bord och stol ändras i Admin.</p>
       {!runsOnVercel() && <p className="vs-note">Exportläget för skripten finns kvar lokalt: <code>/scen?export=1&amp;scene=&lt;id&gt;</code>.</p>}

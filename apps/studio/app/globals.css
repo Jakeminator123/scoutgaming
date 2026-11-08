@@ -1,14 +1,11 @@
-/* Grundstil för /studio. Tokens står i scene/studio.css (--vs-*). .vs-overview är startsidan och felsidan. */
+/* Grundstil för /studio. Färgerna är produktens standardtema (packages/ui/tokens.css, --sg-*), som Studio läser
+   genom sina namn --vs-* i scene/studio.css. Startsidan och Ny dealer delar ramen i app/studio-shell.tsx. */
+@import "../../../packages/ui/tokens.css";
 html { color-scheme: dark; }
-body { margin: 0; background: var(--vs-bg, #0D1714); color: var(--vs-text, #ECE7DC); font-family: var(--vs-font-text, system-ui); font-size: 14px; }
-a { color: var(--vs-brass, #D1AE6A); }
-a:hover { color: var(--vs-brass-hover, #E6C98C); }
+body { margin: 0; background: var(--vs-bg, #0A0B0D); color: var(--vs-text, #F2F1ED); font-family: var(--vs-font-text, system-ui); font-size: 14px; }
+a { color: var(--vs-accent-text, #D6FF3A); }
+a:hover { color: var(--vs-accent-hover, #E6FF85); }
 code { font-family: var(--vs-font-mono, monospace); font-size: .92em; }
-.vs-overview { color: var(--vs-text); font-family: var(--vs-font-text); }
-.vs-overview :focus-visible { outline: 2px solid var(--vs-focus); outline-offset: 2px; }
-.vs-overview-body { padding: 16px 20px 40px; max-width: 1200px; }
-.vs-overview h1 { font-family: var(--vs-font-logo); font-size: 28px; margin: 8px 0; }
-.vs-overview h2 { font-size: 16px; margin: 24px 0 8px; }
-.vs-overview table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.vs-overview th, .vs-overview td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--vs-line); vertical-align: top; }
-.vs-overview th { color: var(--vs-muted); font-weight: 500; }
+.vs-overview-body { padding: 16px 20px 40px; max-width: 1200px; color: var(--vs-text); font-family: var(--vs-font-text); }
+.vs-overview-body :focus-visible { outline: 2px solid var(--vs-focus); outline-offset: 2px; }
+.vs-overview-body h1 { font-family: var(--vs-font-display); font-size: 32px; text-transform: uppercase; margin: 8px 0; }

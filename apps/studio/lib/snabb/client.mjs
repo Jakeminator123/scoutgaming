@@ -14,7 +14,7 @@ const MESSAGES = Object.freeze({
   snabb_foto_ogiltig: 'Fotot ska vara en JPEG- eller PNG-bild på högst 4 MB.',
   snabb_foto_saknas: 'Fotot finns inte längre. Ladda upp det igen.',
   snabb_ogiltig: 'Ange ett namn och ett foto eller en beskrivning.',
-  snabb_riktig_stangd: 'Riktiga körningar öppnas när importen till Admin är klar. Använd provkörningen så länge.',
+  snabb_riktig_stangd: 'Riktiga körningar är avstängda just nu. Använd provkörningen så länge.',
   snabb_not_found: 'Snabbjobbet finns inte.',
   snabb_pagar: 'Ett steg körs redan. Vänta tills det är klart.',
   snabb_klar: 'Dealern är redan klar.',
