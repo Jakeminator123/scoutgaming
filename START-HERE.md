@@ -7,6 +7,8 @@ Läsordning:
 1. **START-HERE** (den här filen): produktväg, identiteter, publiceringsordning, hur man kör, testar och levererar.
 2. **[docs/NEXT-AGENT.md](docs/NEXT-AGENT.md)**: aktuellt läge, återstående aktiviteter och vem som agerar.
 
+Kartan över koden och dokumenten är **Atlas**: `python tools/atlas.py` bygger och öppnar den lokalt. Fliken **Börja här** ger en översikt per yta (spelet, Admin, Studio, jobbmotorn, tal, presentation, drift) med länkar till README och sakguider ([Atlas-guiden](tools/system-map/README.md)). Utan webbläsare läser du samma översikt direkt i [overview.json](tools/system-map/overview.json) eller [docs/README](docs/README.md).
+
 Reglerna står i [AGENTS.md](AGENTS.md). [Ordlistan](docs/TERMINOLOGI.md) förklarar produktens identiteter och deras kodnamn. Dokument och historiska planer beskriver arbetet; de fryser inte UX, mappar eller implementationer.
 
 ## En produktväg

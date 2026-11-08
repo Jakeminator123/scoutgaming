@@ -56,11 +56,12 @@ __pycache__/
 !/apps/web/public/images/
 !/apps/web/public/videos/
 
-# Moving worker: only the two reviewed vendor modules are source; a local
+# Moving worker: only the reviewed vendor modules (renderer and bank-prep helper) are source; a local
 # MuseTalk checkout and the build folder stay local.
 /services/moving-gpu-worker/vendor/*
 !/services/moving-gpu-worker/vendor/motor.py
 !/services/moving-gpu-worker/vendor/rorlig.py
+!/services/moving-gpu-worker/vendor/preprocessing_mp.py
 /services/moving-gpu-worker/.build/
 
 # Director local state. With LAB_DATA_DIR unset (Render sets it) the Director

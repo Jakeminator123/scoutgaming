@@ -243,10 +243,10 @@ test('one open question per actor and ten seconds between questions', async t =>
 });
 
 // PR 2: speech for the asker. A stubbed moving runtime records what the room hands it.
-function speechPorts({ supports = true, requested = true, prepare, still = null, stillSpeechDisabled, prewarm = false, roomEvidence } = {}) {
+function speechPorts({ supports = true, withholds = false, requested = true, prepare, still = null, stillSpeechDisabled, prewarm = false, roomEvidence } = {}) {
   const calls = { forContext: [], prepare: [], cancelled: [], prewarm: [], discarded: [] };
   const descriptor = Object.freeze({ schemaVersion: 1, kind: 'moving-speech-stream', id: 'a'.repeat(32), url: '/moving-speech-stream', ticket: 'body.sig' });
-  const movingSpeech = { supports: dealerId => supports && dealerId === 'paow', cancelOwner: owner => calls.cancelled.push(owner),
+  const movingSpeech = { supports: dealerId => supports && dealerId === 'paow', withholds: dealerId => withholds && dealerId === 'paow', cancelOwner: owner => calls.cancelled.push(owner),
     forContext: (context, presentationVersion, sessionRevision, options) => {
       calls.forContext.push({ context, presentationVersion, sessionRevision, options });
       return { prepare: async input => { calls.prepare.push(input); await input.beforeCostly(); return prepare ? prepare(input) : descriptor; },
@@ -315,6 +315,15 @@ test('without a moving lane the still-image stream is used; without acceptsSpeec
   h.tick(10000);
   const plain = (await frames(await h.post(ask({ requestId: 'chat-2' })))).at(-1);
   assert.equal(plain.decision.speechStream, undefined); assert.equal(plain.speech, undefined); assert.equal(still.prepared.length, 1);
+});
+
+test('a moving dealer whose bank is verifying or rejected answers text-only, never with the still-image stream', async t => {
+  const still = { prepared: [], prepare: async input => { still.prepared.push(input); return { kind: 'generated-speech-stream' }; } };
+  const ports = speechPorts({ supports: false, withholds: true, still }), h = await fixture(t, { speech: ports.speech });
+  const result = (await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1);
+  assert.equal(result.speech, 'text-only'); assert.equal(result.reason, 'moving_speech_dealer_unavailable');
+  assert.equal(result.decision.speechStream, undefined);
+  assert.equal(still.prepared.length, 0); assert.equal(ports.calls.forContext.length, 0);
 });
 
 test('review fix: 20 parallel questions from one member take at most one locked read', async t => {

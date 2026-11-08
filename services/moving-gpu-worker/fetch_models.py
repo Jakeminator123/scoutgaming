@@ -6,10 +6,18 @@ import sys
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent
+# The renderer's models are verified on every job; the bank prep models only for op "prep".
+LOCKS = ("models.lock.json", "prep-models.lock.json")
 
 
-def verify(directory):
-    entries = json.loads((ROOT / "models.lock.json").read_text())
+def _entries(lock):
+    if lock not in LOCKS:
+        raise ValueError("invalid_model_lock")
+    return json.loads((ROOT / lock).read_text())
+
+
+def verify(directory, lock="models.lock.json"):
+    entries = _entries(lock)
     for entry in entries:
         path = Path(directory) / entry["file"]
         if path.is_symlink() or not path.is_file() or path.stat().st_size != entry["bytes"]:
@@ -20,8 +28,8 @@ def verify(directory):
     return len(entries)
 
 
-def fetch(directory):
-    for entry in json.loads((ROOT / "models.lock.json").read_text()):
+def fetch(directory, lock="models.lock.json"):
+    for entry in _entries(lock):
         path = Path(directory) / entry["file"]
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
@@ -41,8 +49,8 @@ def fetch(directory):
             part.replace(path)
         finally:
             part.unlink(missing_ok=True)
-    return verify(directory)
+    return verify(directory, lock)
 
 
 if __name__ == "__main__":
-    print(json.dumps({"verifiedModels": fetch(sys.argv[1])}))
+    print(json.dumps({"verifiedModels": fetch(*sys.argv[1:3])}))

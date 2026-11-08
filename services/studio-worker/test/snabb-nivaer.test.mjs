@@ -63,23 +63,24 @@ test('a chain without a tier is planned exactly as before: Utökad, the same ind
   assert.equal(planera(utan).omfattning, 'utokad');
 });
 
-test('Grund plans only what the game needs; the plan shows the cost per tier (Standard 2: 2 006 and 3 514 for the dealer step)', () => {
+test('Grund plans only what the game needs; the plan shows the cost per tier (Standard 2: 1 806 and 3 114 for the dealer step)', () => {
   const utokad = planera(normaliseraIndata(bas())), grund = planera(normaliseraIndata(bas({ omfattning: 'grund' })));
   const ids = jobbId(grund);
   assert.ok(ids.some(id => /^dealer-block_10$/.test(id)) && ids.filter(id => /^dealer-block_/.test(id)).length === 10, 'all ten blocks');
   assert.deepEqual(ids.filter(id => /andning|gest|tillbord|franbord|helfigur/.test(id)), ['dealer-andning-a', 'dealer-andning-b', 'dealer-gest-a', 'dealer-gest-b',
-    'dealer-helfigur-a', 'dealer-tillbord-a-1', 'dealer-tillbord-a-2', 'dealer-franbord-a-1', 'dealer-franbord-a-2']);
+    'dealer-helfigur-a', 'dealer-tillbord-a-1', 'dealer-franbord-a-2']);
   assert.equal(ids.some(id => /blinkar|kliar|talkropp|vantbit/.test(id)), false);
   assert.ok(['blinkar-a', 'kliar-huvud-b', 'talkropp-b', 'vantbit-3-a', 'tillbord-b-1', 'helfigur-b'].every(s => jobbId(utokad).includes(`dealer-${s}`)));
   // Kostnaden: dealersteget på Standard 2 (foto, inget porträtt): Utökad som före nivåerna, Grund utan vilovarianterna (400),
-  // väntbitarna (300), tal-kroppen (400) och det andra till och från bord-paret (408).
-  assert.deepEqual([dealerSteg(utokad).ovre, dealerSteg(utokad).forvantat, dealerSteg(grund).ovre, dealerSteg(grund).forvantat], [3514, 3466, 2006, 1960]);
+  // väntbitarna (300), tal-kroppen (400) och det andra till och från bord-paret (208: ankaret och två wan3-delar; delen mellan
+  // VILA och ankaret är syntetisk sedan 2026-11-08).
+  assert.deepEqual([dealerSteg(utokad).ovre, dealerSteg(utokad).forvantat, dealerSteg(grund).ovre, dealerSteg(grund).forvantat], [3114, 3066, 1806, 1760]);
   assert.deepEqual(grund.nivaer, utokad.nivaer, 'the same table whichever tier the plan makes');
   assert.deepEqual(Object.entries(grund.nivaer).map(([niva, r]) => [niva, r.fack, r.dealer.jobb, r.dealer.ovre, r.dealer.forvantat]),
-    [['grund', 15, 25, 2006, 1960], ['utokad', 21, 39, 3514, 3466]]);
-  // PAOW (en kedja från före Standard 2): 2 032 och 3 540.
+    [['grund', 15, 23, 1806, 1760], ['utokad', 21, 35, 3114, 3066]]);
+  // PAOW (en kedja från före Standard 2): 1 832 och 3 140.
   const paow = planera(normaliseraIndata(bas({ filmbank: 'paow' })));
-  assert.deepEqual([paow.nivaer.grund.dealer.ovre, paow.nivaer.utokad.dealer.ovre], [2032, 3540]);
+  assert.deepEqual([paow.nivaer.grund.dealer.ovre, paow.nivaer.utokad.dealer.ovre], [1832, 3140]);
   assert.deepEqual(nivaIndata(normaliseraIndata(bas()), 'utokad'), normaliseraIndata(bas()), 'Utökad of a default plan is the plan itself');
   // Uttryckliga indata går före nivåns förval: raden för planens nivå är planens total, och den andra nivån behåller dem.
   for (const extra of [{ vantbitar: 2 }, { kandidater: { beteende: 3 } }, { omfattning: 'grund', talkropp: true }, { beteenden: ['ler'] }]) {
@@ -90,11 +91,11 @@ test('Grund plans only what the game needs; the plan shows the cost per tier (St
   assert.equal(nivaIndata(normaliseraIndata(bas({ kandidater: { beteende: 3 } })), 'grund').kandidater.beteende, 3);
   const md = planMarkdown(grund);
   assert.match(md, /## Kostnad per nivå/);
-  assert.match(md, /\| Grund \(vald\) \| 15 \| 25 \| 2 006 \| 1 960 \|/);
+  assert.match(md, /\| Grund \(vald\) \| 15 \| 23 \| 1 806 \| 1 760 \|/);
   assert.match(md, /niva:utokad/);
   // Kedjans plan (kinds/snabb.mjs): porträttet och dealersteget per nivå; utan foto två porträtt à 8.
-  const steg = [{ steg: 'portratt', hogst: 16, forvantat: 16 }, { steg: 'dealer', hogst: 2006, forvantat: 1960 }];
-  assert.deepEqual(snabbNivaer(grund, steg), { grund: { rubrik: 'Grund', fack: 15, hogst: 2022, forvantat: 1976 }, utokad: { rubrik: 'Utökad', fack: 21, hogst: 3530, forvantat: 3482 } });
+  const steg = [{ steg: 'portratt', hogst: 16, forvantat: 16 }, { steg: 'dealer', hogst: 1806, forvantat: 1760 }];
+  assert.deepEqual(snabbNivaer(grund, steg), { grund: { rubrik: 'Grund', fack: 15, hogst: 1822, forvantat: 1776 }, utokad: { rubrik: 'Utökad', fack: 21, hogst: 3130, forvantat: 3082 } });
   assert.equal(snabbNivaer({}, steg), null);
 });
 

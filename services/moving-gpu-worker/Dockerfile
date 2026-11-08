@@ -26,14 +26,22 @@ COPY requirements.lock wheels.lock ./
 RUN python3 -m venv /workspace/mt-venv && \
     /workspace/mt-venv/bin/python -m pip install --no-deps --require-hashes --only-binary=:all: -r wheels.lock && \
     /workspace/mt-venv/bin/python -m pip check
+# Bank prep (op "prep"): the same four-package MediaPipe overlay as services/moving-gpu-prep,
+# on the renderer's own NumPy/CFFI; --no-deps plus pip check reject any dependency change.
+COPY prep-wheels.lock ./
+RUN /workspace/mt-venv/bin/python -m pip install --no-deps --require-hashes --only-binary=:all: -r prep-wheels.lock && \
+    /workspace/mt-venv/bin/python -m pip check
 RUN mkdir -p /workspace/MuseTalk && cd /workspace/MuseTalk && git init -q && \
     git fetch -q --depth 1 https://github.com/TMElyralab/MuseTalk.git 0a89dec45a0192b824e3cf4daf96c239440c5ed8 && \
     git checkout -q FETCH_HEAD && test "$(git rev-parse HEAD)" = 0a89dec45a0192b824e3cf4daf96c239440c5ed8 && rm -rf .git && chmod -R a=rX /workspace/MuseTalk
 COPY . .
 RUN /workspace/mt-venv/bin/python fetch_models.py /workspace/MuseTalk/models && \
+    /workspace/mt-venv/bin/python fetch_models.py /workspace/MuseTalk/models prep-models.lock.json && \
     chmod -R a=rX /workspace/MuseTalk/models /opt/moving-worker && \
     /workspace/mt-venv/bin/python -c 'from contracts import verify_release; print(verify_release("."))' && \
     /workspace/mt-venv/bin/python -m unittest discover -s tests -v
+# The prep helper and MediaPipe import offline (the Face Landmarker model loads only in a prep job).
+RUN --network=none /workspace/mt-venv/bin/python -B -c 'import sys; sys.path.insert(0, "/opt/moving-worker/vendor"); import mediapipe, preprocessing_mp; from importlib.metadata import version; assert version("mediapipe") == "0.10.31"'
 # Models/source are immutable; the mounted /banks volume is read-only.
 # Per-job verified extraction and ephemeral engine files go under /tmp.
 RUN useradd --uid 10001 --create-home worker

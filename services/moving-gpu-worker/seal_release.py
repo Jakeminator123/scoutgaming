@@ -9,7 +9,9 @@ FILES = ("bake.py", "bank_download.py","diagnostics.py", "frame_contract.py", "c
          "vendor/motor.py", "vendor/rorlig.py", "source.json", "requirements.lock",
          "wheels.lock", "models.lock.json", "Dockerfile", "build-contract.json",
          "serverless.py", "requirements-serverless.lock", "serverless-wheels.lock",
-         ".gitattributes", "build.py", "lock_wheels.py", "seal_release.py")
+         ".gitattributes", "build.py", "lock_wheels.py", "seal_release.py",
+         "prep.py", "prep/build-moving-speech-bank.py", "vendor/preprocessing_mp.py", "prep-wheels.lock",
+         "prep-requirements.lock", "prep-models.lock.json", "prep-sources.lock.json")
 
 if __name__ == "__main__":
     payload = {"schemaVersion": 1, "files": {name: digest(ROOT / name) for name in sorted(FILES)}}
