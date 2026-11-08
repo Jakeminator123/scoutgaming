@@ -4,8 +4,7 @@ import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {seedLegacyVideo} from '../../fixtures/legacy-video.mjs';
-import {readUploads} from '../../../lib/video-local-readers.mjs';
-import { loadVideoRegistry, getVideoResponse, getLabVideoResponse } from '../../fixtures/local-video-registry.mjs';
+import { loadVideoRegistry, getVideoResponse, getLabVideoResponse, readUploads } from '../../fixtures/local-video-registry.mjs';
 import { createPresentationApi } from '../../../../../services/game/presentation/presentation-api.mjs';
 import { NextRequest } from '../../../node_modules/next/server.js';
 

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { canonicalStudioJson, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
-import { isStudioRole, normalizeStudioRole, meetsStudioAdminActionRole } from './studio-access-policy.mjs';
+import { isStudioRole, normalizeStudioRole, meetsStudioAdminActionRole } from '../../../packages/studio-access/studio-access-policy.mjs';
 import { normalizeDisplayName } from '../../../packages/studio-access/display-name.mjs';
 import { createStudioPasswordDelivery } from './studio-native-auth-actions.mjs';
 import { effectiveAccountRole } from '../../../packages/studio-access/account-role.mjs';

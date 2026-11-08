@@ -44,6 +44,20 @@ export class TalError extends Error {
   constructor(code, message) { super(message ?? code); this.name = 'TalError'; this.code = code; }
 }
 const stop = (code, message) => { throw new TalError(code, message); };
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+/**
+ * --origin som exakt ett ursprung (som tools/lobby-media-auto.mjs): https, eller http bara mot den egna datorn (localhost,
+ * 127.0.0.1, [::1]) för prov mot en lokal Admin. Inloggningen och bo_jwt skickas aldrig okrypterat över nätet; användarnamn,
+ * lösenord, sökväg, fråga eller avslutande snedstreck nekas.
+ */
+export function httpsOrigin(value) {
+  const usage = () => stop('usage', '--origin måste vara exakt ett https-ursprung (http bara för localhost, 127.0.0.1 och [::1]) utan användarnamn och lösenord');
+  let url; try { url = new URL(value); } catch { usage(); }
+  const secure = url.protocol === 'https:' || url.protocol === 'http:' && LOOPBACK.has(url.hostname);
+  if (!secure || url.username || url.password || url.origin !== value) usage();
+  return url.origin;
+}
 export const sha256 = buf => createHash('sha256').update(buf).digest('hex');
 const short = s => (typeof s === 'string' ? s.slice(0, 8) : String(s));
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -343,7 +357,8 @@ async function main() {
     entries = [{ file: clip, declaration: readJson(declFile)[path.basename(clip)] }];
   }
   if (!entries.length) stop('tal_inga_tagningar', 'inga tagningar med deklaration i mappen');
-  const origin = values.origin ? new URL(values.origin).origin : PRODUCTION_ORIGIN;
+  // Bara https och inga uppgifter i adressen: inloggningen och bo_jwt får aldrig gå okrypterat (som tools/lobby-media-auto.mjs).
+  const origin = values.origin ? httpsOrigin(values.origin) : PRODUCTION_ORIGIN;
   const contracts = await loadUploadContracts();
   const client = createAdminClient({ origin, apply: Boolean(values.apply), sessionCache: Boolean(values['session-cache']) });
   const me = await client.signIn();

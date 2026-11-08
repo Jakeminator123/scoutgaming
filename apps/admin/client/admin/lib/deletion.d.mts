@@ -12,6 +12,7 @@ export type DeletionAffects={
   rooms?:DeletionRoom[];operators?:{id:string;name:string;deleted?:boolean}[];versions?:{operatorId:string;packageRevision:number|null}[];
   compositions?:{id:string;name:string}[];clips?:number;lines?:{id:string;name:string}[];families?:{id:string;name:string}[];
   publishedVersions?:number;players?:number;apiKeys?:{id:string;name:string}[];materials?:number;coverage?:'complete'|'incomplete';
+  archive?:{dealerId:string;dealerName?:string;revision?:number|null;versionId:string|null;name:string;action:'remove'|'strip'|'blocked';text?:string}[];
 };
 export type DeletionCheck={
   kind?:DeletionKind;id:string;name?:string;allowed:boolean;requires:DeletionRequirement[];affects?:DeletionAffects|null;

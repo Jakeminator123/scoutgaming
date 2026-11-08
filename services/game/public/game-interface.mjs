@@ -47,8 +47,6 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
       }
       if(compactSeats)Object.assign(banner.style,{top:'auto',bottom:(scene.height-Math.min(...layout.seats.map(seat=>seat.y))+60*layout.controlScale+12)+'px'});
       Object.assign($('#dealer-cards').style,{left:(scene.left+layout.dealer.x-table.left)+'px',top:(scene.top+layout.dealer.y-table.top)+'px'});
-      if(filmedProfile&&layout.sourcePlane&&layout.tableId&&!layout.geometryWarning)
-        layout.filmedLayout={profileId:filmedProfile.id,tableId:layout.tableId,layout:layout.tableLayout,sourcePlane:layout.sourcePlane};
       localCards?.setProjection(layout,scene.width,scene.height);
       layoutDealControl();
       return;

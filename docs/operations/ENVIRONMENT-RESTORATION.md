@@ -8,9 +8,9 @@ Hur produktens data skyddas och hur man går tillbaka, för den enda produktväg
 
 | Data | Var | Skydd |
 | --- | --- | --- |
-| Konton, saldo, ledger, spel | Neon `croupier_game`, scheman `croupier_auth`, `croupier_game` | Backupgren före varje schemaändring och `pg_dump` enligt nedan; aldrig äldre backup över nyare plånbokstransaktioner |
+| Konton, saldo, ledger, spel | Neon, databas `scoutgaming_main` (sedan 2026-11-05), scheman `croupier_auth`, `croupier_game` | Backupgren före varje schemaändring och `pg_dump` enligt nedan; aldrig äldre backup över nyare plånbokstransaktioner |
 | Admin-data: dealers, bolag, spelbord, scener, publiceringar, spelinställningar, mediekatalog, talrepliker | Neon, schema `croupier_studio` | Samma backup; publicerade paket är frysta och ändras aldrig |
-| Mediebytes (original, banker, tagningar) | Privat Blob `croupier-media-private` | Vanlig livscykel bevarar original; uttrycklig avveckling följer [lagringsguidens avvecklingsordning](../storage/BLOB-NEON.md#avveckling-av-produktdata-och-original). Git är ingen backup av molnmedia |
+| Mediebytes (original, banker, tagningar) | Privat Blob `scoutgaming-main-media` (sedan 2026-11-05) | Vanlig livscykel bevarar original; uttrycklig avveckling följer [lagringsguidens avvecklingsordning](../storage/BLOB-NEON.md#avveckling-av-produktdata-och-original). Git är ingen backup av molnmedia |
 | Director-katalog och historik | Render-disk `/data/catalog` på `croupier-lab-director` | `tools/backup-render-state.mjs --profile director` |
 | Gateway-konfiguration och sessioner | Render-disk `/data/openclaw` på `croupier-lab-openclaw` | `tools/backup-render-state.mjs --profile gateway` |
 | Kod | GitHub `Jakeminator123/scoutgaming`, `main` | Ordinarie PR/CI; ingen force-push |
@@ -43,7 +43,7 @@ Kodåtergång, när en deploy är fel:
 
 **Backupgren före varje schemaändring i produktionen.** En Neon-gren från `main` är en omedelbar, fullständig kopia av alla databaser. Den skapas med Jakobs go före varje DDL, namnges `backup-<syfte>-<datum>` och raderas av Jakob tidigast en vecka efter ändringen. Hittills: `backup-before-008-010-20261027` (`br-round-wind-b120esv6`, 17:41:31Z), `backup-ren-start-20261028` (`br-morning-scene-b1a0ykzk`), `backup-before-o03-20261028` (`br-winter-sunset-b1dnm0kb`, LSN `0/2F1E6850`, 13:08:33Z) och `backup-api-key-operator-20261029` (`br-soft-river-b1h1g7wn`, 01:45:14Z). Projektets historik räcker sex timmar bakåt; inom det fönstret kan `main` också återställas till en tidpunkt (PITR). En grenåterställning skriver över allt efter tidpunkten, även plånbokstransaktioner, och används bara om ingen har spelat efter felet. PITR är inte provad.
 
-**`pg_dump` mot ett tomt mål** är den portabla vägen. Provad mot produktionens migrerade schema 28 oktober 2026: dump av backupgrenen och restore till databasen `croupier_restore_o03` på grenen `o03-restore-proof`, med identisk ögonblicksbild (S0 = S1), samma ledger och readiness och lika ägare och ACL på 94 objekt ([O03-kvittot](https://github.com/Jakeminator123/scoutgaming/blob/a05917c3a05f23963006fc4e778f9c4ac8bbadcf/docs/2026-10-28-O03-RELEASE-ACCEPTANCE.json), blocket `backup` i den daterade Git-versionen). Tidigare prov: preview 25 oktober och O02:s restore-replay 28 oktober.
+**`pg_dump` mot ett tomt mål** är den portabla vägen. Provad mot produktionens migrerade schema 28 oktober 2026: dump av backupgrenen och restore till databasen `croupier_restore_o03` på grenen `o03-restore-proof`, med identisk ögonblicksbild (S0 = S1), samma ledger och readiness och lika ägare och ACL på 94 objekt ([O03-kvittot](https://github.com/Jakeminator123/scoutgaming/blob/a05917c3a05f23963006fc4e778f9c4ac8bbadcf/docs/2026-10-28-O03-RELEASE-ACCEPTANCE.json), blocket `backup` i den daterade Git-versionen). Tidigare prov: preview 25 oktober och O02:s restore-replay 28 oktober. Stegen nedan är skrivna och provade för den tidigare databasen `croupier_game`, där rollen `croupier_game` äger allt. I `scoutgaming_main` äger migratorn `scoutgaming_main_migrator` databasen ([databasrollerna](DATABASE-ROLES.md#4-ny-databas-scoutgaming_main)); restorerollen och filtret i steg 5 är inte omprovade där.
 
 1. **Stoppa skrivare vid en verklig återställning:** spelmotorn, Vercel-API:erna och bakgrundsjobb, med Jakobs beslut och ett avtalat fönster. Ett restoreprov behöver inget stopp: dumpa då från en ny backupgren, som ingen skriver till.
 2. **Frys identiteten:** projekt, gren, endpoint, databas, roll och kodens SHA. `node tools/check-migration-readiness.mjs` (utan `--apply`) visar båda migreringsledgrarna (`studio-NNN` och `game-NNN`, se nedan).
@@ -223,7 +223,7 @@ Spelarens moduler på www.scoutgaming.tech byggs på Vercel ur `services/game/pu
 
 Ett oberoende prov utgår från en färsk GitHub-klon med egen `.git` och egna låsfilsinstallationer, utan gamla `node_modules`, byggfiler, env-filer eller privata data. Börja med en ren processmiljö (`PATH`, `NODE_OPTIONS`, `NODE_PATH`). Privata data som saknas i Git återställs inte för att få provet grönt.
 
-Kör `node apps/admin/start.mjs --no-open` (skriver lobbyns adress, startar inget), Studio-bygget och testsviterna. Flaggorna `--offline` och `--skip-build` är pensionerade och avvisas; äldre kvitton som nämner dem beskriver historik.
+Kör `node apps/admin/start.mjs --no-open` (skriver lobbyns adress, startar inget), byggena av `apps/admin`, `apps/studio` och `apps/web` och testsviterna. Flaggorna `--offline` och `--skip-build` är pensionerade och avvisas; äldre kvitton som nämner dem beskriver historik.
 
 | Behov | Minsta åtgärd |
 | --- | --- |

@@ -1,4 +1,4 @@
-import type { StudioRole, StudioAdminActionId, StudioAdminHandlerRequirement } from './studio-access-policy.mjs';
+import type { StudioRole, StudioAdminActionId, StudioAdminHandlerRequirement } from '../../../packages/studio-access/studio-access-policy.mjs';
 
 /** Future-only contract shapes; neither validation nor an activated route. */
 

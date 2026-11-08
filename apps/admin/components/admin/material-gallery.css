@@ -1,0 +1,44 @@
+/* Materialgalleriet (material-gallery-view.tsx, material-standards.tsx). Portalens kort (.room-grid, .room-card) bär grunden;
+   här står bara galleriets egna delar. Färger ur tokens.css (R5), fokus syns (R10). */
+.partner-portal .material-section{margin-top:28px}
+.partner-portal .admin-filters+.material-section,.partner-portal .material-section:first-of-type{margin-top:8px}
+.partner-portal .material-section>h2{font-size:15px;margin:0 0 12px}
+.partner-portal .material-grid{list-style:none;margin:0;padding:0;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.partner-portal .material-card{position:relative;height:100%}
+.partner-portal .material-card.picked{border-color:var(--sg-mark);box-shadow:0 0 0 2px var(--sg-mark)}
+/* Bord, stolar och detaljer har genomskinlig bakgrund: ett lugnt rutmönster visar formen. */
+.partner-portal .material-thumb.see-through{background:repeating-conic-gradient(var(--sg-surface-2) 0 25%,var(--sg-surface) 0 50%) 0 0/20px 20px}
+.partner-portal .material-thumb img.layer.whole{object-fit:contain}
+.partner-portal .material-thumb img.layer.fill{object-fit:cover}
+.partner-portal .material-plate{font-weight:700;font-size:15px;color:var(--sg-side-text)}
+.partner-portal .material-pick{position:absolute;top:8px;left:8px;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:rgba(15,16,18,.6);cursor:pointer}
+.partner-portal .material-pick input{width:18px;height:18px;margin:0;cursor:pointer;accent-color:var(--sg-lime)}
+.partner-portal .material-pick:focus-within{outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .material-foot{flex-wrap:wrap;align-items:center;gap:8px}
+.partner-portal .material-blocked{flex:1 1 100%;text-align:right}
+/* En sak i flera versioner: en ram över hela raden med versionerna i. */
+.partner-portal .material-group{grid-column:1/-1;padding:14px;border:1px dashed var(--sg-border);border-radius:var(--sg-radius);background:var(--sg-surface-2)}
+.partner-portal .material-group-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;margin-bottom:12px}
+.partner-portal .material-group-head h3{margin:0;font-size:14.5px}
+.partner-portal .material-group-head p{margin:2px 0 0}
+/* Valda kort: en rad som står kvar längst ned medan man bläddrar. */
+.partner-portal .material-selection{position:sticky;bottom:16px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:fit-content;margin:20px 0 0 auto;padding:10px 14px;border:1px solid var(--sg-border);border-radius:999px;background:var(--sg-surface);box-shadow:var(--sg-shadow-pop)}
+/* Standardrutan överst. */
+.partner-portal .material-standard{display:grid;gap:10px;margin:0 0 18px;padding:14px 16px;border:1px solid var(--sg-border);border-radius:var(--sg-radius);background:var(--sg-surface)}
+.partner-portal .material-standard-facts{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0}
+.partner-portal .material-standard-facts div{display:grid;gap:2px}
+.partner-portal .material-standard-facts dt{font-size:12px;color:var(--sg-muted)}
+.partner-portal .material-standard-facts dd{margin:0;font-weight:700}
+.partner-portal .material-standard-more{font-size:13px}
+.partner-portal .material-standard-more summary{cursor:pointer;width:fit-content;color:var(--sg-accent-text)}
+.partner-portal .material-standard-more ul{margin:8px 0;padding-left:18px;display:grid;gap:4px}
+.partner-portal .material-deviation ul{margin:2px 0 8px;padding-left:18px}
+.partner-portal .material-deviation p{margin:6px 0 0}
+/* Dialogen för flera: en rubrik per del. */
+.partner-portal .material-consequences{display:grid;gap:10px;margin:8px 0}
+.partner-portal .material-consequence{padding:8px 12px;border-radius:8px;background:var(--sg-surface-2)}
+.partner-portal .material-consequence.warn{background:var(--sg-warn-bg)}
+.partner-portal .material-consequence ul{margin:4px 0 0;padding-left:18px;font-size:13.5px}
+.partner-portal .material-consequence-label{margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--sg-muted)}
+.partner-portal .material-consequence.warn .material-consequence-label{color:var(--sg-warn-text)}
+@media (prefers-reduced-motion:reduce){.partner-portal .material-card{transition:none}}

@@ -6,11 +6,14 @@ export const PARTNER_BRANDING_FIELDS = Object.freeze(['lane','table','background
 export const PARTNER_ROOM_BRANDING_FIELDS = Object.freeze(['table','background','dealer','color',...TABLE_LOOK_BRANDING_FIELDS]);
 // The narrow publication can consume the whole draft only when its sole changes
 // are one room's material choices: background, table graphics or dealer. It keeps the
-// frozen presentation, so J08 gives only that room a new config when its effect changes
-// (a dealer change re-resolves the room's native material for the new dealer).
+// frozen presentation, so J08 gives only that room a new config when its effect changes.
+// A dealer change re-resolves the room's native material for the new dealer, which only
+// the server can judge (room-game-publication.mjs retainedRoomGameMaterial): `dealers` is
+// either true (the caller's J08 decides, as under the publication lock) or the dealer ids
+// the server found publishable for this room. Without it a dealer change is not narrow.
 // Inheritance changes count even if today's image is equal.
-const ROOM_MATERIAL_KEYS = Object.freeze(['background','table','dealer']);
-export function isRoomMaterialChange(live, draft, roomId) {
+const ROOM_MATERIAL_KEYS = Object.freeze(['background','table']);
+export function isRoomMaterialChange(live, draft, roomId, {dealers = null} = {}) {
   if (typeof roomId !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(roomId)) return false;
   const before = publicEditableBranding(live), after = publicEditableBranding(draft);
   if (PARTNER_BRANDING_FIELDS.some(key => before[key] !== after[key])) return false;
@@ -19,7 +22,10 @@ export function isRoomMaterialChange(live, draft, roomId) {
     if (id !== roomId && Object.hasOwn(before.roomOverrides ?? {}, id) !== Object.hasOwn(after.roomOverrides ?? {}, id)) return false;
     for (const key of PARTNER_ROOM_BRANDING_FIELDS) {
       if (before.roomOverrides?.[id]?.[key] === after.roomOverrides?.[id]?.[key]) continue;
-      if (id !== roomId || !ROOM_MATERIAL_KEYS.includes(key)) return false;
+      if (id !== roomId) return false;
+      const dealer = after.roomOverrides?.[id]?.dealer;
+      if (key === 'dealer' ? !(dealers === true || Array.isArray(dealers) && typeof dealer === 'string' && dealers.includes(dealer))
+        : !ROOM_MATERIAL_KEYS.includes(key)) return false;
       changed = true;
     }
   }

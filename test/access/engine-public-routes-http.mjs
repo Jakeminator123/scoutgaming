@@ -3,20 +3,18 @@
 // test/local-comparison-fixture.mjs and the HTTP half of test/media/generation-media.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { installPartnerApi } from '../../services/game/storage/async-partner-api.mjs';
 import { ENGINE_QA_SKIP, backofficeCookie, createEngineDatabase, freePort, insertCraigUser, installBaseStudioRuntime, startEngine } from '../fixtures/engine-qa.mjs';
 
 const known = '11111111-2222-3333-4444-555555555555';
-const readToken = randomBytes(32).toString('base64url');
 
 test('engine without a published presentation refuses dealer queries, retired local media and BO generation aliases', { skip: ENGINE_QA_SKIP }, async t => {
   const database = await createEngineDatabase(t), studio = await installBaseStudioRuntime(t, database);
   const admin = await insertCraigUser(database, { username: 'comparison-qa', email: 'comparison@example.invalid', password: randomBytes(24).toString('base64url'), role: 'superadmin' });
   const port = await freePort(), origin = `http://127.0.0.1:${port}`;
-  const engine = await startEngine(t, { database, port, preload: studio.preload, env: { ...studio.env, NODE_ENV: 'development', DEMO_GUEST_ACCESS: '1', PUBLIC_URL: origin, BO_URL: origin,
-    GENERATIONS_READ_TOKENS: createHash('sha256').update(readToken).digest('hex') } });
+  const engine = await startEngine(t, { database, port, preload: studio.preload, env: { ...studio.env, NODE_ENV: 'development', DEMO_GUEST_ACCESS: '1', PUBLIC_URL: origin } });
   const get = (path, { headers = {}, method = 'GET' } = {}) => fetch(engine.origin + path, { method, headers, redirect: 'manual' });
 
   for (const dealer of ['astrid', 'vera', 'amira', 'mei']) for (const path of ['/', '/game']) {
@@ -63,17 +61,13 @@ test('engine without a published presentation refuses dealer queries, retired lo
     const read = await get(path, { headers: { Cookie: cookie } });
     assert.equal(read.status, 410, path); assert.deepEqual(await read.json(), { error: 'legacy generation catalog retired' });
   }
-  const auth = { Authorization: `Bearer ${readToken}` };
-  for (const path of [`/api/v1/generations/${known}/video`, '/api/v1/generations']) {
-    const response = await get(path, { headers: auth });
-    assert.equal(response.status, 410);
-    assert.deepEqual(await response.json(), { error: 'legacy generation catalog retired' });
+  // /api/v1/generations was removed 2026-11-08: the engine answers it like any unknown /api/v1/ path.
+  for (const path of ['/api/v1/generations', '/api/v1/generations/mapping', `/api/v1/generations/${known}/video`]) {
+    const read = await get(path);
+    assert.equal(read.status, 405, path); assert.deepEqual(await read.json(), { error: 'POST only' });
+    const write = await get(path, { method: 'POST' });
+    assert.equal(write.status, 401, path); assert.deepEqual(await write.json(), { error: 'missing auth headers' });
   }
-  assert.equal((await get(`/api/v1/generations/${known}/video`, { headers: auth, method: 'POST' })).status, 405);
-  const mapping = await get('/api/v1/generations/mapping', { headers: auth });
-  // The local clip catalog is never served (Neon and Blob are fixed).
-  assert.equal(mapping.status, 404);
-  assert.deepEqual(await mapping.json(), { error: 'no mapping' });
   const rooms = await get('/api/operators/sg-test/rooms');
   // The operator store is Neon's (fixed); a company without a published package is unknown.
   assert.equal(rooms.status, 404); assert.equal(typeof (await rooms.json()).error, 'string');
@@ -83,7 +77,7 @@ test('engine without a published presentation refuses dealer queries, retired lo
 test('partner key pings, launches into its own credited wallet and keeps its secret out of the engine', { skip: ENGINE_QA_SKIP }, async t => {
   const database = await createEngineDatabase(t), studio = await installBaseStudioRuntime(t, database);
   const port = await freePort(), origin = `http://127.0.0.1:${port}`;
-  const engine = await startEngine(t, { database, port, preload: studio.preload, env: { ...studio.env, NODE_ENV: 'development', DEMO_GUEST_ACCESS: '1', PUBLIC_URL: origin, BO_URL: origin } });
+  const engine = await startEngine(t, { database, port, preload: studio.preload, env: { ...studio.env, NODE_ENV: 'development', DEMO_GUEST_ACCESS: '1', PUBLIC_URL: origin } });
   const { db, boDb } = database.store;
   // Key issuance only, through the engine's async partner module and its own CRAIG secret.
   const [{ v }] = await database.query("SELECT v FROM croupier_auth.meta WHERE k='jwt_secret'");

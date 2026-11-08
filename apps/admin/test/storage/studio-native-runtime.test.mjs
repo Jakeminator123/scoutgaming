@@ -86,12 +86,15 @@ test('mapped, readiness and deliberate feature-off responses stay byte-identical
     [Object.assign(new Error('PRIVATE'),{statusCode:403}),403,{error:'studio_request_rejected'}],
     [Object.assign(new Error('PRIVATE'),{statusCode:409,code:'studio_media_in_use'}),409,{error:'studio_media_in_use'}],
     [new StudioStorageError('studio_conflict',409),409,{error:'studio_conflict',code:'studio_conflict'}],
+    // Ta bort för material: stoppet kommer fram med sin kod, så att dialogen säger varför (client/admin/lib/deletion.mjs).
+    [new StudioStorageError('studio_material_published',409),409,{error:'studio_material_published',code:'studio_material_published'}],
+    [new StudioStorageError('studio_material_in_archived_scene',409),409,{error:'studio_material_in_archived_scene',code:'studio_material_in_archived_scene'}],
     [new StudioStorageError('studio_invalid_scope',422),422,{error:'studio_native_unavailable'}],
     [new StudioStorageError('studio_presentation_runtime_update_required',503),503,null],
     [{statusCode:503},503,{error:'studio_native_unavailable'}]];
   const {result,lines}=await capturedErrors(()=>Promise.all(cases.map(async([error])=>{const response=nativeStudioErrorResponse(error);return [response.status,await response.json()];})));
   cases.forEach(([,status,body],index)=>{assert.equal(result[index][0],status);if(body)assert.deepEqual(result[index][1],body);});
-  assert.equal(result[5][1].code,'studio_presentation_runtime_update_required');
+  assert.equal(result[7][1].code,'studio_presentation_runtime_update_required');
   assert.deepEqual(lines,[]);
 });
 

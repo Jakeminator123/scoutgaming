@@ -1,5 +1,5 @@
 import { registeredDealerIds } from '../../../packages/presentation/contracts/dealer-identity.mjs';
-import { isStudioRole, meetsStudioAdminActionRole } from './studio-access-policy.mjs';
+import { isStudioRole, meetsStudioAdminActionRole } from '../../../packages/studio-access/studio-access-policy.mjs';
 import { validateStudioScope, validateRevision, canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { createPlayerAdministration } from '../../../packages/storage/server/player-administration.mjs';
 import { PLAYER_OPERATOR_COLUMN, playerOperator } from '../../../packages/storage/server/player-operator.mjs';

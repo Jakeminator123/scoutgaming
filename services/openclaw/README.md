@@ -7,7 +7,7 @@ koden är ett labb.
 
 - [AI-dokumentationen](../../docs/AI/README.md)
 - [Director och Gateway: kodens ansvar](lab/README.md)
-- [Studio: användarguide](../../apps/admin/docs/README.md)
+- [Admin: användarguide](../../apps/admin/docs/README.md)
 - [Runtime och media](../../docs/media/PRESENTATION-RUNTIME.md)
 
 `node apps/admin/start.mjs --no-open` skriver den publicerade produktens
