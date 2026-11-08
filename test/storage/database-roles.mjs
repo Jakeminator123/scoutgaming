@@ -101,7 +101,7 @@ async function environment(name) {
   for (const file of GAME_MIGRATIONS) await migrator.query(await source(`ops/neon-game/${file}`));
   const plan = await planStudioMigrations({ pool: migrator });
   await applyStudioMigrations({ pool: migrator, expectedTarget: plan.target, confirm: true,
-    deferOptional: preview ? ['016', '018', '019', '021', '022', '027'] : [] });
+    deferOptional: preview ? ['016', '018', '019', '021', '022', '027', '028'] : [] });
   const evidence = { database: env.database, role: env.migrator, releaseSha: '1'.repeat(40), rollbackSha: '2'.repeat(40) };
   if (!preview) await runScript(migrator, (await prepareLissabonRetirement({ ...evidence, consumerInventorySha256: '3'.repeat(64),
     backupSha256: '4'.repeat(64), restoreReceiptSha256: '5'.repeat(64) })).sql);
@@ -502,7 +502,7 @@ test('read-only role: readiness reads both ledgers and the package count; --appl
   const ready = await checkMigrationReadiness({ pool: env.readonly, planGame: planGameMigrations });
   assert.equal(ready.exitCode, 0);
   assert.equal(ready.role, env.readonly.role);
-  assert.deepEqual(ready.optionalPending, ['016', '018', '019', '021', '022', '027']);
+  assert.deepEqual(ready.optionalPending, ['016', '018', '019', '021', '022', '027', '028']);
   assert.deepEqual(await countPackagesWithoutRooms({ pool: env.readonly }), { total: 0, scopes: [] });
   const ledger = async () => (await env.migrator.query('SELECT version FROM croupier_studio.storage_migrations ORDER BY version')).rows;
   const before = await ledger();

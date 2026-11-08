@@ -93,6 +93,8 @@ run_node_tests database migration-ledgers test/storage/migration-ledgers.mjs
 run_node_tests database database-roles test/storage/database-roles.mjs
 # Studio-jobbens kö och workerns roll (migrering 025, ops/neon-studio/roles/02-worker-role.sql och 03-worker-grants.sql).
 run_node_tests database studio-jobs test/storage/studio-job-queue.mjs
+# Operatörsvägen (migrering 028): spelbordets adress och bolagets portalinställningar.
+run_node_tests database operator-portal test/operators/operator-portal-postgres.mjs
 run_node_tests database seed-studio-registry test/delivery/seed-studio-registry.mjs
 run_node_tests database reachable-package-references test/storage/reachable-package-references.mjs
 run_node_tests presentation shared-room-persona-selection test/rooms/shared-room-presentation-selection.mjs

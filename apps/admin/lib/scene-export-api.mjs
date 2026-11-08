@@ -20,6 +20,7 @@ import {effectiveDealerCompositing} from '../../../packages/presentation/contrac
 import {SCENE_STILL_SIZE,desktopSceneStill} from '../../../packages/presentation/runtime/scene-still.mjs';
 import {railAt} from '../../../packages/presentation/compositor/geometry.js';
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
+import {imageSignatureMatches} from '../../../packages/shared/image-signature.mjs';
 
 const HEADERS=Object.freeze({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
 // Vercel's request body ceiling is 4.5 MB; the browser sends one WebP or PNG frame well below it.
@@ -37,8 +38,7 @@ export class SceneExportError extends Error { constructor(code) { super(code); t
 const exportFail=code=>{ throw new SceneExportError(code); };
 const invalid=()=>exportFail('scene_export_invalid_request');
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
-const signature=(bytes,type)=>type==='image/png'?bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))
-  :bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP';
+const signature=(bytes,type)=>imageSignatureMatches(type,bytes);
 
 /** {laneId, expectedRevision, dealer?: {videoId, frame}} with exact fields; the frame is a PNG or WebP data URL. */
 export function validateSceneExportRequest(body) {

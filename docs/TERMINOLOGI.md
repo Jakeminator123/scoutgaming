@@ -26,6 +26,7 @@ Bytet till de fasta orden i [ADMIN-NY](plans/ADMIN-NY.md#orden) är gjort i Part
 | Dealers och scener | `assignment` i den publicerade radens branding | Det Scoutgaming gett bolaget. Partnerportalen säger *dealers och scener ni får använda*; verbet är *ge* eller *får använda*. Att ge bolaget dealers och scener är inte att publicera. | Dealer, Scen | tilldelning (utom Admins lånade verktyg) |
 | Journal | `operator_audit_events` | Bolagets händelselogg: publicering, team, spelbordens läge och förfrågningar | Team, Spelbord | |
 | Integration och API-nyckel | `croupier_auth.api_keys`, Partner-API `/api/v1/*` | Bolagets start av spelare från egen sajt | Spelare | |
+| Portalinställningar (byggs) | `croupier_studio.operator_portal_settings` (Studio 028): `accent`, `logo`/`logo_type`/`logo_sha256`, `embed_origins` | Bolagets accentfärg, logga (PNG eller WebP, högst 128 kB) på den varumärkta inloggningen och de högst fem https-sajter som får bädda in spelet | Integration, Spelbordets adress | |
 
 ## 2. Spelbord
 
@@ -37,6 +38,7 @@ Bytet till de fasta orden i [ADMIN-NY](plans/ADMIN-NY.md#orden) är gjort i Part
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
 | Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade scenen. *Standardmaterialval* (`standardAppearance`) är det publicerade materialval som nya blackjackspel får från början; det ändrar inga befintliga spelbord | Material, Scen | utseende (för materialvalet), standardutseende, branding |
 | Delat bord | `services/game`, `shared-table`, `croupier_game.shared_table_*` | Flera spelare vid samma spelbord; enda spelvägen. Servern äger regler, kort, sko och saldo. | Spelinställningar | |
+| Spelbordets adress (byggs) | `croupier_studio.operator_table_addresses` (Studio 028): `address`, `room_id`, `state` `current`/`previous` | Spelbordets namn i adressen `/{bolag}/{spel}/{spelbord}`, unikt per bolag. Ett gammalt namn leder vidare och hör till sitt spelbord tills Scoutgaming släpper det | Spelbord, Integration | |
 | (visas inte) | `gameLaneId` → `administration.gameLanes[]`, genereras som `room-lane-<hash>` | Spelbordets uppspelningsbindning, se Interna begrepp | Dealer | |
 
 Spelbordet bär alltså tre saker: sina spelinställningar (utkast, publicering och huvud), sitt materialval och sin uppspelningsbindning.
