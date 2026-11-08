@@ -169,7 +169,7 @@ function idleWorkspace() {
     idleTake('vila-klia', 'Nora · vila_kliar-huvud_01 · 9f8e7d6c', situation), idleTake('vila-blink-2', 'Nora · vila_blinkar_02 · 55aa66bb', situation),
     idleTake('vila-okand', 'Nora · vila_kliar-huvud_02 · 1234abcd', situation), idleTake('vila-tom', 'Nora · vila_03 · deadbeef', situation)] };
   const variant = (videoId, description) => ({ videoId, durationMs: 3000, automatic: null, use: 'manual', ...(description ? { description } : {}) });
-  return { inventory, project: { ...value, dealerIdlePolicies: [{ dealerId: DEALER, policy: { schemaVersion: 1, familyId: `${DEALER}/idle.ready/${situation}`,
+  return { inventory, project: { ...value, dealerIdlePolicies: [{ dealerId: DEALER, policy: { schemaVersion: 1, familyId: `${DEALER}/idle.ready/ready`,
     base: [{ videoId: 'vila-bas', durationMs: 4000, weight: 100 }],
     variants: [variant('vila-blink', 'Blinkar lugnt'), variant('vila-klia', 'Kliar sig i huvudet: när spelaren undrar'), variant('vila-blink-2', 'Blinkar lugnt'), variant('vila-okand')] } }] } };
 }
