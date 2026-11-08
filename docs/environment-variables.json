@@ -469,7 +469,7 @@
       "codeOnlyNames_2026_10_29": {
         "note": "Read in code but never set in the Vercel project; none of them is a panel entry. Added after the 2026-10-29 read-only review so the checker covers their readers.",
         "CROUPIER_LAB_INTERNAL_SECRET": "Not set. Retired cloud-Lab boundary in apps/admin/lib/http-guard.mjs:19,30: with an https LAB_PUBLIC_URL and at least 32 bytes it admits x-croupier-lab-authorized requests to the local-only routes. Both are unset on Vercel, so those routes answer 403 there.",
-        "BETTALOTTO_PARTNER_*": "Local only. KEY_ID, SECRET, PLAYER_ID and BASE_URL for the local-only diagnostic /api/inputs/reference (apps/admin/lib/partner-observer.mjs:3-15,41, guarded at apps/admin/lib/partner-reference.mjs:52); legacy LAB_PARTNER_* aliases are read dynamically. CROUPIER_GAME_ORIGIN is the only accepted non-default origin there.",
+        "BETTALOTTO_PARTNER_*": "Local only. KEY_ID, SECRET, PLAYER_ID and BASE_URL for the local-only diagnostic /api/inputs/reference (apps/admin/lib/partner-observer.mjs:5-20,39-45, guarded at apps/admin/lib/partner-reference.mjs:52); legacy LAB_PARTNER_* aliases are read dynamically. Since 8 Nov 2026 BASE_URL has no default (the engine's former default https://bettalotto.se is no longer accepted): it is required and must be a loopback origin or exactly CROUPIER_GAME_ORIGIN.",
         "VERCEL": "Host-managed (Vercel sets it). apps/admin/tools/prepare-design-preview.mjs:16 then treats the build like CI.",
         "NEXT_PUBLIC_ADMIN_WORKSPACE": "Never set: an esbuild define in apps/admin/client/surface-bundle.mjs:24 (always 0), read by apps/admin/lib/lab-url.mjs:14. NEXT_PUBLIC_LAB_BASE_PATH is defined the same way, always /admin-app (also apps/admin/next.config.mjs)."
       },

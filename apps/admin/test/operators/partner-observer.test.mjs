@@ -4,20 +4,21 @@ import { createPartnerObserver, partnerEnvironment } from '../../lib/partner-obs
 
 // The partner reference (/api/inputs/reference) reads these settings. The
 // observer only reports their status; it never opens a connection.
-const env = { BETTALOTTO_PARTNER_KEY_ID: `ck_live_${'K'.repeat(24)}`, BETTALOTTO_PARTNER_SECRET: `cs_${'S'.repeat(43)}`, BETTALOTTO_PARTNER_PLAYER_ID: 'fixture-player' };
+const env = { BETTALOTTO_PARTNER_KEY_ID: `ck_live_${'K'.repeat(24)}`, BETTALOTTO_PARTNER_SECRET: `cs_${'S'.repeat(43)}`, BETTALOTTO_PARTNER_PLAYER_ID: 'fixture-player', BETTALOTTO_PARTNER_BASE_URL: 'http://127.0.0.1:4199' };
 
-test('unconfigured status discloses only missing names', () => {
+test('unconfigured status discloses only missing names and has no default origin', () => {
   const status = createPartnerObserver({ env: {} }).status();
   assert.equal(status.configured, false);
   assert.deepEqual(status.missing, Object.keys(env));
-  assert.equal(status.endpoint, 'https://bettalotto.se/api/v1/events');
+  assert.deepEqual(status.invalid, []);
+  assert.equal(status.endpoint, null);
   assert.equal(status.scope, 'events or play'); assert.equal(status.replay, false);
 });
 
 test('configured status never contains the configured credentials', () => {
   const text = JSON.stringify(createPartnerObserver({ env }).status());
   assert.equal(JSON.parse(text).configured, true);
-  for (const value of Object.values(env)) assert.ok(!text.includes(value));
+  for (const value of [env.BETTALOTTO_PARTNER_KEY_ID, env.BETTALOTTO_PARTNER_SECRET, env.BETTALOTTO_PARTNER_PLAYER_ID]) assert.ok(!text.includes(value));
 });
 
 test('placeholder, wrong-service and malformed credentials cannot claim configuration', () => {
@@ -31,7 +32,7 @@ test('placeholder, wrong-service and malformed credentials cannot claim configur
     assert.deepEqual(status.invalid, [name]);
     assert.ok(!JSON.stringify(status).includes(value));
   }
-  const legacy = { LAB_PARTNER_KEY_ID: 'key', LAB_PARTNER_SECRET: 'secret', LAB_PARTNER_PLAYER_ID: 'player' };
+  const legacy = { LAB_PARTNER_KEY_ID: 'key', LAB_PARTNER_SECRET: 'secret', LAB_PARTNER_PLAYER_ID: 'player', LAB_PARTNER_BASE_URL: env.BETTALOTTO_PARTNER_BASE_URL };
   const status = createPartnerObserver({ env: legacy }).status();
   assert.equal(status.configured, false);
   assert.deepEqual(status.invalid, ['BETTALOTTO_PARTNER_KEY_ID', 'BETTALOTTO_PARTNER_SECRET']);
@@ -43,8 +44,8 @@ test('legacy lab names remain fallback-only and diagnostics always name Bettalot
   const blankCanonical = createPartnerObserver({ env: { ...legacy, BETTALOTTO_PARTNER_KEY_ID: '' } }).status();
   assert.equal(blankCanonical.configured, false);
   assert.deepEqual(blankCanonical.missing, ['BETTALOTTO_PARTNER_KEY_ID']);
-  assert.equal(createPartnerObserver({ env: { ...legacy, LAB_PARTNER_BASE_URL: 'https://evil.test', BETTALOTTO_PARTNER_BASE_URL: 'https://bettalotto.se' } }).status().configured, true);
-  const invalidCanonical = createPartnerObserver({ env: { ...legacy, LAB_PARTNER_BASE_URL: 'https://bettalotto.se', BETTALOTTO_PARTNER_BASE_URL: 'https://evil.test' } }).status();
+  assert.equal(createPartnerObserver({ env: { ...legacy, LAB_PARTNER_BASE_URL: 'https://evil.test', BETTALOTTO_PARTNER_BASE_URL: 'http://localhost:4199' } }).status().configured, true);
+  const invalidCanonical = createPartnerObserver({ env: { ...legacy, LAB_PARTNER_BASE_URL: 'http://localhost:4199', BETTALOTTO_PARTNER_BASE_URL: 'https://evil.test' } }).status();
   assert.deepEqual(invalidCanonical.invalid, ['BETTALOTTO_PARTNER_BASE_URL']);
   // The partner reference signs with the key partnerEnvironment returns.
   const canonicalKey = `ck_live_${'C'.repeat(24)}`;
@@ -54,7 +55,8 @@ test('legacy lab names remain fallback-only and diagnostics always name Bettalot
 });
 
 test('URL allowlist rejects redirects, credentials, paths, lookalikes and arbitrary targets', () => {
-  for (const value of ['http://bettalotto.se', 'https://bettalotto.se:444', 'https://bettalotto.se.evil.test', 'https://169.254.169.254', 'file:///etc/passwd', 'https://name:secret@bettalotto.se', 'https://bettalotto.se/other', 'https://bettalotto.se/?token=hidden', 'https://bettalotto.se/#private']) {
+  // The engine's former default is no longer approved.
+  for (const value of ['https://bettalotto.se', 'http://bettalotto.se', 'https://bettalotto.se:444', 'https://bettalotto.se.evil.test', 'https://169.254.169.254', 'file:///etc/passwd', 'https://name:secret@bettalotto.se', 'https://bettalotto.se/other', 'https://bettalotto.se/?token=hidden', 'https://bettalotto.se/#private']) {
     const status = createPartnerObserver({ env: { ...env, BETTALOTTO_PARTNER_BASE_URL: value } }).status();
     assert.equal(status.configured, false, value); assert.equal(status.endpoint, null); assert.deepEqual(status.invalid, ['BETTALOTTO_PARTNER_BASE_URL']);
     assert.ok(!JSON.stringify(status).includes(value));

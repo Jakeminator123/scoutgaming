@@ -28,7 +28,6 @@ const fixture = () => ({
   PUBLIC_URL: 'https://game.example.test', CROUPIER_PUBLIC_ORIGIN: 'https://game.example.test',
   CROUPIER_VERCEL_TRANSPORT_ORIGIN: 'https://engine.example.test', RENDER_EXTERNAL_URL: 'https://engine.example.test',
   CROUPIER_VERCEL_INGRESS_SECRET: 'fixture-runtime-ingress-'.repeat(2),
-  BETTALOTTO_PARTNER_BASE_URL: 'https://game.example.test',
   OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test',
   OPENCLAW_PRODUCT_SPEECH_TOKEN: 'fixture-product-speech-token',
 });

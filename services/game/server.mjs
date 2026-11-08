@@ -264,7 +264,7 @@ API['/api/roulette/table'] = async ({id,playerId,context,...request}) => {
 
 // ---------- partner API v1 (operators / aggregators) ----------
 let partnerApi = null;
-function partner() { return partnerApi ??= installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl: process.env.PUBLIC_URL ?? 'https://bettalotto.se', publicGamePath: publicGamePath(),
+function partner() { return partnerApi ??= installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl: process.env.PUBLIC_URL ?? process.env.CROUPIER_PUBLIC_ORIGIN, publicGamePath: publicGamePath(),
   operatorById: partnerOperatorById }); }
 
 // ---------- native Studio identity and retained BO handoff/session ----------
@@ -444,7 +444,9 @@ async function authoritativeChatStatus(playerId, session, request, { allowCurren
 
 const scoutIdentity=(await craigIdentity(boDb));
 const playerAccounts = process.env.CROUPIER_PLAYER_ACCOUNTS === '1';
-const gameOrigin=sharedRoomQa?.publicOrigin??process.env.PUBLIC_URL??'https://bettalotto.se';
+// The cloud requires PUBLIC_URL equal to CROUPIER_PUBLIC_ORIGIN (ops/cloud/config.mjs); local starts give the latter.
+const gameOrigin=sharedRoomQa?.publicOrigin??process.env.PUBLIC_URL??process.env.CROUPIER_PUBLIC_ORIGIN;
+if(!gameOrigin) throw Error('public_origin_required');
 const frontendOrigin=sharedRoomQa?.publicOrigin??(cloudRuntime ? process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN??'' : '');
 // Single-origin ingress has no separate frontend origin; shared rooms then accept the canonical public origin.
 const roomOrigins=sharedRoomOrigins({qaOrigin:sharedRoomQa?.publicOrigin,frontendOrigin});
