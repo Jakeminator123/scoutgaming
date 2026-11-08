@@ -1,6 +1,6 @@
 import { isActiveDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { recordedSpeechForVideo } from '../../../packages/presentation/contracts/recorded-speech.mjs';
-import { createLiveIdleController, idleLanding, IDLE_LAND_GRACE_MS } from '../../../packages/presentation/runtime/live-idle.mjs';
+import { CHAT_TAKEOVER_READY_MS, chatTakeover, createLiveIdleController, idleLanding, IDLE_LAND_GRACE_MS } from '../../../packages/presentation/runtime/live-idle.mjs';
 import { sceneTransitionPlane } from '../../../packages/presentation/contracts/scene-transitions.mjs';
 
 // Player-facing speech and action-film texts. The browser's, server's or
@@ -277,6 +277,9 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // otherwise it ends at 'ended' and the next film still takes the prepared element. A step's prepared file goes first
   // and frees the slot (performance-player.mjs), and a plan's lookahead files go before it (K04 F7).
   let idleNext = null;
+  // An accepted chat clip that may take over the base loop (startChatTakeover): { videoId, since, timer }.
+  let takeover = null;
+  const dropTakeover = () => { clearTimeout(takeover?.timer); takeover = null; };
   const idleSeamOpen = () => typeof player.prepareIdleClip === 'function' && !closed && !packageChanged && !document.hidden && !departed
     && !(action && !idleDuringAction) && !speech && lookaheadOpen() && !ahead;
   const idleVideo = videoId => config.inventory.videos.find(item => item.id === videoId && item.dealer === dealerId) ?? null;
@@ -285,7 +288,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     const next = idle.upcoming?.();
     return next ? idleVideo(next.videoId) : null;
   };
-  const dropIdleNext = () => { idleNext?.controller.abort(); idleNext = null; player.cancelIdlePreparation?.(); };
+  const dropIdleNext = () => { dropTakeover(); idleNext?.controller.abort(); idleNext = null; player.cancelIdlePreparation?.(); };
   function prepareNextIdle() {
     if (!idleSeamOpen()) return;
     const video = upcomingIdle();
@@ -310,13 +313,57 @@ export async function createLocalPresentation({ player, host, dealerId, version,
     return upcomingIdle()?.sha256 === next.sha256 && player.idleClipReady?.(next.sha256) === true;
   };
   // An accepted OpenClaw or rule proposal plays at the next boundary: its file is fetched and verified now, and prepared
-  // as the next idle film when it is that boundary's clip, so it does not load in the seam.
-  function acceptedIdleOffer(videoId) {
+  // as the next idle film when it is that boundary's clip, so it does not load in the seam. A clip the player asked for
+  // in chat (chat) may also take over the base loop before that boundary (startChatTakeover).
+  function acceptedIdleOffer(videoId, { chat = false } = {}) {
     prepareNextIdle();
     const video = idleVideo(videoId);
-    if (!video || idleNext?.sha256 === video.sha256 || typeof player.warmLocalClip !== 'function' || closed || !lookaheadOpen() || ahead
-      || !/^[a-f0-9]{64}$/.test(video.sha256 ?? '')) return;
-    Promise.resolve().then(() => player.warmLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } })).catch(() => {});
+    if (video && idleNext?.sha256 !== video.sha256 && typeof player.warmLocalClip === 'function' && !closed && lookaheadOpen() && !ahead
+      && /^[a-f0-9]{64}$/.test(video.sha256 ?? '')) Promise.resolve().then(() => player.warmLocalClip({ media: { src: mediaUrl(video), sha256: video.sha256 } })).catch(() => {});
+    if (chat) startChatTakeover(videoId);
+  }
+  // A clip the player asked for in chat takes over the base loop that plays (Jakob 8 Nov 2026; chatTakeover in
+  // live-idle.mjs) instead of waiting up to a whole loop: once its prepared element can play on, the base lands on its
+  // last frame within 400 ms or is cut on the frame it shows, and the chat clip starts from that element. A file not
+  // ready within CHAT_TAKEOVER_READY_MS, a gesture that plays, a deal, a line, a hidden tab or a changed scene leave it
+  // to the next boundary as before. The controller does the bookkeeping (takeOver): base completed, chat clip current.
+  const CHAT_TAKEOVER_POLL_MS = 50;
+  function startChatTakeover(videoId) {
+    dropTakeover();
+    if (typeof idle?.takeoverOffer !== 'function' || typeof player.idleClipReady !== 'function') return;
+    const own = { videoId, since: performance.now(), timer: null }; takeover = own; stepChatTakeover(own);
+  }
+  // The base film that plays now when the controller lets this chat clip take it over ({ playId, element }), else null.
+  function takeoverTarget(own) {
+    const current = playing, element = current?.video, playId = idleRun;
+    if (closed || packageChanged || document.hidden || departed || action || speech || landing || presentationKind !== 'idle' || current?.kind !== 'idle'
+      || active !== current.own || current.own.signal.aborted || !element || idle.snapshot().clip?.playId !== playId) return null;
+    return idle.takeoverOffer(playId)?.videoId === own.videoId ? { playId, element } : null;
+  }
+  // landed: the base was sped up to land and has not handed over by its hard limit (IDLE_LAND_GRACE_MS after the plan).
+  function stepChatTakeover(own, { landed = false } = {}) {
+    if (takeover !== own) return;
+    own.timer = null;
+    const target = takeoverTarget(own), waitedMs = performance.now() - own.since;
+    // Not yet: the base has not started, or a gesture plays. Asked again until the file's limit, then left to the boundary.
+    if (!target) { if (!landed && waitedMs < CHAT_TAKEOVER_READY_MS) own.timer = setTimeout(() => stepChatTakeover(own), CHAT_TAKEOVER_POLL_MS); else takeover = null; return; }
+    const sha256 = idleVideo(own.videoId)?.sha256;
+    if (idleNext?.sha256 !== sha256) prepareNextIdle();
+    const { element } = target, ready = idleNext?.sha256 === sha256 && idleHandover();
+    const decision = landed ? { action: ready ? 'cut' : 'wait' } : chatTakeover({ base: true, ready, waitedMs, duration: element.duration,
+      currentTime: element.currentTime, playbackRate: element.playbackRate, paused: element.paused, ended: element.ended, seeking: element.seeking });
+    if (decision.action === 'prepare') { own.timer = setTimeout(() => stepChatTakeover(own), CHAT_TAKEOVER_POLL_MS); return; }
+    if (decision.action === 'land') {
+      // The seam hands over on the last frame (idleHandover names the chat clip); a late end is cut at the hard limit.
+      if (Math.abs(element.playbackRate - decision.rate) > 1e-3) element.playbackRate = decision.rate;
+      own.timer = setTimeout(() => stepChatTakeover(own, { landed: true }), decision.waitMs + IDLE_LAND_GRACE_MS); return;
+    }
+    takeover = null;
+    if (decision.action !== 'cut') return;
+    const next = idle.takeOver(target.playId).clip;
+    if (!next || next.playId === target.playId) return;
+    // The base film's frame is held (playLocalFilm's hold) while the chat clip starts from its prepared element.
+    ++serial; stop(); idleRun = 0; resumeIdle();
   }
   // Chrome rejects play() for video-only media in a hidden tab with "paused to
   // save power". That interrupts a healthy clip; it is not a broken file. On
@@ -475,7 +522,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if (controller.signal.aborted || closed || mode !== startedMode || version() !== revision) return;
       receipt({ event: 'idle-advice', state: 'selected', result, projectRevision: result.projectRevision, configurationSource });
       if (mode === 'active' && result.videoId && idle.offerVariant({ videoId: result.videoId, requestId, expiresAt: performance.now() + Math.max(0, Math.min(30000, Date.parse(at) + 30000 - Date.now())) }, { chat: true }))
-        acceptedIdleOffer(result.videoId);
+        acceptedIdleOffer(result.videoId, { chat: true });
     } catch { /* Advice is optional; automatic idle and gameplay continue. */ }
     finally { if (adviceController === controller) adviceController = null; }
   }
@@ -934,7 +981,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       const video = row && config.inventory?.videos.find(item => item.id === row.videoId && item.dealer === dealerId && item.sha256 === value.sha256);
       const accepted = Boolean(video && idle?.offerVariant({ videoId: row.videoId, requestId: value.requestId,
         expiresAt: performance.now() + Math.max(0, Math.min(30000, value.expiresAt - Date.now())) }, { chat: true }));
-      if (accepted) acceptedIdleOffer(row.videoId);
+      if (accepted) acceptedIdleOffer(row.videoId, { chat: true });
       return accepted;
     },
     get filmedMaterial() { return config.filmedMaterial?structuredClone(config.filmedMaterial):null; },

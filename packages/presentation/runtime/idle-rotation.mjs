@@ -178,6 +178,14 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       state: closed ? 'closed' : blocked(scene) ? 'blocked' : clip ? 'idle' : 'unavailable' };
   }
   const own = id => clip?.playId === id && !blocked(scene) && !closed;
+  // A chat proposal may take over the playing primary clip before its end (chatTakeover in live-idle.mjs): it has started
+  // at rest, nothing blocks the scene, no line is ready, and the waiting proposal is the player's chat clip that would
+  // follow it at this boundary (the same spacing as upcoming()). Any other clip, or a turn or result proposal, waits.
+  function takeable(id, at) {
+    if (!own(id) || !clip.started || !clip.standardBase || clip.to !== 'rest' || pose !== 'rest' || faulted || scene.speechReady) return null;
+    const offer = offers.peek(at);
+    return offer?.chat === true && offerable(offer.videoId, offer.use, clip.videoId, clip.head ? 0 : sinceHead + 1) ? offer : null;
+  }
   configure(policy, inventory); time(); choose(true);
   return Object.freeze({ mode: 'rotation', snapshot,
     updateScene(patch) {
@@ -242,6 +250,16 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       pose = clip.to; recent = rememberIdleClip(recent, clip.videoId); sinceHead = clip.head ? 0 : sinceHead + 1;
       clip = null;
       if (!playOffer(at)) { if (plan !== undefined && !faulted && (plan === null || !failed.has(plan.videoId))) adopt(plan); else choose(); }
+      return snapshot();
+    },
+    // The chat clip that may take over the playing primary clip now ({ videoId }), else null.
+    takeoverOffer(id) { const at = time(), offer = takeable(id, at); return offer ? { videoId: offer.videoId } : null; },
+    // The renderer ends the primary clip early for the waiting chat clip: it counts as completed (pose, variation memory,
+    // head spacing) and the chat clip plays as at a boundary; its first real start counts against the spacing (begin()).
+    takeOver(id) {
+      const at = time(); if (!takeable(id, at)) return snapshot();
+      planned = null; pose = clip.to; recent = rememberIdleClip(recent, clip.videoId); sinceHead = clip.head ? 0 : sinceHead + 1;
+      clip = null; if (!playOffer(at)) choose();
       return snapshot();
     },
     failed(id) {
