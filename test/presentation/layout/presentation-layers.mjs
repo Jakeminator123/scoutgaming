@@ -349,6 +349,16 @@ test('a chosen table that never loads gives way to the scene’s own table',asyn
   h.composition.close();
 });
 
+// Review of #1208 (6): a table chosen while the table plays never holds the dealer's next film.
+test('a chosen table still loading does not hold the next film',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const h=layerHarness();h.node('background').loaded(720,1280);h.node('table').loaded(1672,941);
+  assert.equal(await settledWithin(t,h.composition.prepareClip({mode:'alpha'}),0),true);
+  h.composition.setTable(h.assets.other.id);
+  assert.equal(await settledWithin(t,h.composition.prepareClip({mode:'alpha'}),0),true,'the film plays at once');
+  h.composition.close();
+});
+
 test('on a slow or unknown link the background film waits for the dealer’s first frame; a fast link loads it at once',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   for(const [connection,deferred] of [[null,true],[{downlink:0.4,effectiveType:'2g',saveData:false},true],[{...fastLink,effectiveType:'3g'},true],

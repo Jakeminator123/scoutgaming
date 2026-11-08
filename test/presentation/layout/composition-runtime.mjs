@@ -1353,12 +1353,45 @@ test('a picture still loading is left out and uploaded once whole, never drawn a
   table.complete=true;compositor.draw(table,[0,0,10,10]);
   assert.deepEqual(uploads,[table],'uploaded once it is whole');assert.equal(draws(),1);
   compositor.draw(table,[0,0,10,10]);assert.equal(uploads.length,1,'and not again while it is unchanged');
-  // A picture that cannot be read (cross-origin without CORS) is left out instead of failing the whole frame.
-  const foreign={src:'https://elsewhere.example/table.png',complete:true,naturalWidth:2048};
-  compositor.gl.texImage2D=()=>{throw new Error('SecurityError');};calls.length=0;
-  assert.doesNotThrow(()=>compositor.draw(foreign,[0,0,10,10]));assert.equal(draws(),0);
-  // A mask still loading is drawn as absent, not as an empty (black) matte.
-  compositor.gl.texImage2D=()=>{};calls.length=0;
-  compositor.draw({src:'/dealer.png',complete:true,naturalWidth:4},[0,0,10,10],{mask:{src:'/mask.png',complete:false,naturalWidth:4}});
-  assert.deepEqual(calls.find(call=>call[0]==='hasMask'),['hasMask',0]);assert.equal(draws(),1);
 }));
+
+// Review of #1208 (2): a matte still loading is not "no matte". Drawn without it, the dealer film's own background shows
+// opaque over the scene, the same rectangle; the dealer waits for her matte instead.
+test('a dealer whose matte is still loading is not drawn until the matte is whole',()=>withGlCompositor(({compositor,calls,uniforms})=>{
+  const draws=()=>calls.filter(call=>call[0]==='drawArrays').length,dealer={src:'/dealer.png',complete:true,naturalWidth:4};
+  const mask={src:'/mask.png',complete:false,naturalWidth:4},hand={src:'/hand.png',complete:false,naturalWidth:4};
+  calls.length=0;compositor.draw(dealer,[0,0,10,10],{mask,hand});assert.equal(draws(),0,'no dealer without her matte');
+  mask.complete=true;compositor.draw(dealer,[0,0,10,10],{mask,hand});assert.equal(draws(),0,'nor without her hands matte');
+  hand.complete=true;calls.length=0;compositor.draw(dealer,[0,0,10,10],{mask,hand});
+  assert.equal(draws(),1);assert.equal(uniforms().hasMask,1);assert.equal(uniforms().hasHand,1);
+}));
+
+// Review of #1208 (7): a picture that cannot be read (cross-origin without CORS) is left out instead of failing the whole
+// frame, and is not tried again every frame.
+test('an unreadable picture is left out and not uploaded again for the same address',()=>withGlCompositor(({compositor,calls})=>{
+  let tries=0;compositor.gl.texImage2D=()=>{tries++;throw new Error('SecurityError');};
+  const foreign={src:'https://elsewhere.example/table.png',complete:true,naturalWidth:2048};calls.length=0;
+  assert.doesNotThrow(()=>{compositor.draw(foreign,[0,0,10,10]);compositor.draw(foreign,[0,0,10,10]);});
+  assert.equal(calls.filter(call=>call[0]==='drawArrays').length,0);assert.equal(tries,1,'one try per address');
+}));
+
+// Review of #1208 (3): the scene's tone and the felt reference are read from a whole picture only; a half-loaded table
+// read once would be held for the session.
+test('pixel sampling waits for a whole picture',()=>withGlCompositor(probe=>{
+  const table={src:'/table.png',complete:false,naturalWidth:2048,naturalHeight:928};
+  assert.equal(probe.compositor.samplePixels(table,8,8),null);assert.equal(probe.samples,0);
+  table.complete=true;probe.sample(new Array(8*8*4).fill(1));assert.ok(probe.compositor.samplePixels(table,8,8));assert.equal(probe.samples,1);
+}));
+
+// Review of #1208 (4, 8): the CPU fallback shares the readiness check: a matte still loading holds the dealer back.
+test('the CPU fallback waits for a matte that is still loading',()=>{
+  const names=['document','HTMLVideoElement'],previous=names.map(name=>Object.getOwnPropertyDescriptor(globalThis,name));
+  class Canvas{width=0;height=0;addEventListener(){}getContext(kind){return kind==='webgl'?null:{clearRect(){},drawImage(){},putImageData(){},getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)})};}}
+  try{
+    globalThis.document={createElement:()=>new Canvas()};globalThis.HTMLVideoElement=class {};
+    const compositor=new Compositor(new Canvas(),()=>{});assert.ok(compositor.cpu);
+    const scene={matte:'matte',handmatte:'handmatte',key:{enabled:false,threshold:.23,softness:.15,despill:0},splitY:.4,layerMode:'split'};
+    const assets=new Map([['matte',{el:{src:'/mask.png',complete:false,naturalWidth:4}}]]);
+    assert.equal(compositor.cpu.prepare(new Canvas(),scene,assets),false);
+  }finally{names.forEach((name,index)=>{if(previous[index])Object.defineProperty(globalThis,name,previous[index]);else delete globalThis[name];});}
+});

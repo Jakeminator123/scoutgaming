@@ -111,7 +111,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   let zoneButtons=null,zoneScene=null,zoneSampler=null;
   const view=document.defaultView??globalThis;
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
-  const geometryListeners=new Set();
+  const geometryListeners=new Set(),tableListeners=new Set();
   let referenceFraming=null,lastGeometry='';
   // feltColour: the table colour the felt takes ('#rrggbb' or null); colourMatch: the page may turn the grade off too.
   let feltColour=null,colourMatch=true;
@@ -322,7 +322,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const node=mounts.get(role);if(!node)return;
     node.pause?.();compositor?.release?.(node);node.removeAttribute?.('src');if(node.tagName==='VIDEO')node.load?.();node.remove();mounts.delete(role);
   }
-  function render(role,id) {
+  // hold: the next film may wait for this layer (a scene's first mount); a choice made while the table plays never holds one.
+  function render(role,id,{hold=true}={}) {
     releaseLayer(role);
     selected.set(role,id);
     if(!current||!current[role].enabled)return;
@@ -338,7 +339,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     if(node.style)node.style.visibility=current.dealer.enabled?'hidden':'';host.append(node);mounts.set(role,node);
     if(defer){deferredTimer??=setTimeout(releaseDeferred,DEFERRED_LAYER_MS);deferred.set(role,()=>{node.preload='auto';node.autoplay=backgroundVisible;load(role,node,asset,{hold:false});
       if(backgroundVisible)Promise.resolve(node.play?.()).catch(()=>{});});return;}
-    load(role,node,asset,{hold:true});
+    load(role,node,asset,{hold});
   }
   // A detail is one still image per kind: no film waits for it, and it shows on the frame after it has loaded.
   function renderDetails(){
@@ -367,11 +368,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     node.addEventListener(type,loaded);node.addEventListener('error',failed);cancelLoads.set(role,cancel);
     if(hold){pending.set(role,entry);deadline=setTimeout(done,LAYER_DEADLINE_MS);}
   }
-  // A chosen table whose picture never loads gives way to the scene's own table, so the dealer stands at a table.
+  // A chosen table whose picture never loads gives way to the scene's own table. Until then no table is drawn, never a
+  // broken one. The app is told (onTableUnavailable) so it forgets the choice and returns to the scene's table between
+  // rounds; without a listener the scene's table comes back at once.
   function gaveUp(role){
-    const fallback=current?.table.default;
-    if(closed||role!=='table'||!fallback||selected.get('table')===fallback)return;
-    render('table',fallback);paintHeld();
+    const broken=selected.get('table'),fallback=current?.table.default;
+    if(closed||role!=='table'||!fallback||broken===fallback)return;
+    releaseLayer('table');paintHeld();
+    if(tableListeners.size)for(const listener of [...tableListeners])listener(broken,fallback);else set('table',fallback);
   }
   // A film waits at most LAYER_WAIT_MS for its layers; one still loading then stops holding films.
   function layersSettled(){
@@ -385,7 +389,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   function set(role,id) {if(!closed&&current&&current[role].allowed.includes(id)){
     players.get(role)?.pause();
     if(role==='background'&&id!==selected.get('background'))panControl?.reset();
-    render(role,id);paintHeld();if(backgroundVisible&&playbackAllowed(role))players.get(role)?.start();
+    render(role,id,{hold:false});paintHeld();if(backgroundVisible&&playbackAllowed(role))players.get(role)?.start();
   }}
   function replace(value) {
     if(closed)return;
@@ -491,6 +495,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   return {setBackground:id=>set('background',id),setTable:id=>set('table',id),replace,prepareClip,renderFrame,setPropCard,setMovingSpeechLayer,
     gameUi:()=>current?.settings?.[(compactQuery?.matches??host.clientWidth<=860)?'mobile':'desktop']?.gameUi,
     referencePlane,onGeometryChange(listener){geometryListeners.add(listener);return()=>geometryListeners.delete(listener);},
+    // (brokenId, defaultId) when a chosen table's picture cannot be loaded (gaveUp).
+    onTableUnavailable(listener){tableListeners.add(listener);return()=>tableListeners.delete(listener);},
     backgroundEvent:(eventId,eventKey)=>players.get('background')?.event(eventId,eventKey)??false,
     tableEvent:(eventId,eventKey)=>players.get('table')?.event(eventId,eventKey)??false,
     setBackgroundVisible(visible){backgroundVisible=Boolean(visible);
@@ -506,6 +512,6 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     setBackgroundExperienceEnabled(value){experienceEnabled=Boolean(value);if(!experienceEnabled)experiencePlayer?.setRunning(false);paintHeld();},
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},
-    close(){if(closed)return;closed=true;clearTimeout(deferredTimer);deferredTimer=undefined;setMovingSpeechLayer(null);geometryListeners.clear();closePlayers();++preparation;stopAnimation();
+    close(){if(closed)return;closed=true;clearTimeout(deferredTimer);deferredTimer=undefined;setMovingSpeechLayer(null);geometryListeners.clear();tableListeners.clear();closePlayers();++preparation;stopAnimation();
       experiencePlayer?.close();experiencePlayer=null;panControl?.close();panControl=null;zoneButtons?.close();zoneButtons=null;for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();front?.remove();front=null;}};
 }

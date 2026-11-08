@@ -23,7 +23,7 @@ import { displayChatDecision, cancelChatDecision, playChatDecision as playProduc
 import { createNativeSpeechBridge } from '../../../packages/presentation/runtime/lab-speech-bridge.mjs';
 import { createTableAudio } from './table-audio.mjs';
 import {gameLaneFromDocument} from '../../../packages/presentation/contracts/game-selection.mjs';
-import { applyTableColor, mountPlayerChoices, readChoices, resolvePlayerSelection, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
+import { applyTableColor, forgetTableChoice, mountPlayerChoices, readChoices, resolvePlayerSelection, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
 import { createPresentationStartup } from './presentation-startup.mjs';
 import { registeredFilmedProfile, frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { handValue } from './blackjack.mjs';
@@ -537,6 +537,9 @@ let bets = Array.from({ length: SEATS }, () => ({ main: 0, pp: 0, tp: 0 }));
 try { bets = consumeAppearanceBets(sessionStorage, entrySelection, SEATS) ?? bets; } catch { /* Browser storage can be unavailable; normal startup remains available. */ }
 let undoStack = []; // [{box, field, value}]
 let round = null;
+// The scene's own table, waiting for the round to end (onTableUnavailable above).
+let tableFallback = null;
+function applyTableFallback() { const apply = tableFallback; tableFallback = null; apply?.(); }
 let bustHeard = false; // a bust line was presented this round (announceRound: lose is its reserve)
 let busy = true; // opens after the server table has loaded
 const operatorAppearanceBoundary = createOperatorAppearanceBoundary({
@@ -1293,6 +1296,7 @@ async function finish() {
   updatePoseState({ dealerPose: 'unknown', actionOwner: 'none', idlePresented: null }, 'table-cleared');
   localPresentation?.state({ action: false });
   round = null; busy = false;
+  applyTableFallback();
   bets = bets.map(() => ({ main: 0, pp: 0, tp: 0 }));
   undoStack = [];
   clearTable();
@@ -1463,6 +1467,14 @@ if (playerChoice && entrySelection.choices) {
     },
   });
 }
+
+// A chosen table whose picture cannot be loaded (presentation-composition.mjs onTableUnavailable): forget the choice and
+// return to the scene's table between rounds. Registered here, below `round`; a table that gave up earlier comes back at once.
+if (playerChoice) layerComposition?.onTableUnavailable?.((_broken, fallback) => {
+  const { tableAsset: _forgotten, ...rest } = playerChoice.nextStored; playerChoice.nextStored = rest;
+  forgetTableChoice(document, choiceStorage, entrySelection.operator, fallback);
+  tableFallback = () => layerComposition.setTable(fallback); if (!(round || busy)) applyTableFallback();
+});
 
 // Dealer tables are available in the main controls, without a rehearsal URL.
 // Every server-selected lane narrows the row, with or without an operator.
