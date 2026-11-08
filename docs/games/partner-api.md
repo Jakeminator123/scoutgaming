@@ -70,7 +70,7 @@ Returns `{ ok, key, scopes, serverTime }`. Use to verify signing.
 The retired cloud list answers **410** { "error": "legacy_lobby_retired", "url": "/lobby" }. Published tables are listed in `/lobby`.
 
 ### POST /api/v1/launch (scope: launch)
-Get a game URL for one of your players. Open it in an iframe or a new tab. The session lasts 6 hours. For a bound key, the server puts that key's company in the signed claims and URL; use the returned URL unchanged.
+Get a game URL for one of your players. Open it in a new tab or as a top-level page; the game may only be framed by its own origin today. Embedding in an iframe on your site comes with a per-company list of allowed sites. The session lasts 6 hours. For a bound key, the server puts that key's company in the signed claims and URL; use the returned URL unchanged.
 ```json
 // request
 { "playerId": "your-player-123", "displayName": "Jakob", "currency": "EUR", "language": "sv", "returnUrl": "https://your-site/lobby" }
