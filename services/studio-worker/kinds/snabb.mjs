@@ -24,7 +24,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { SNABB_BETALDA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { SNABB_BETALDA, SNABB_PAFYLLNING_FILE, SNABB_PAFYLLNING_SCHEMA, SNABB_PLAN_SCHEMA } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { REQUIREMENTS, REQUIREMENT_TEXT, STANDARD_FILMBANK, createStepRunner, failure } from './snabblage.mjs';
 import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImport, snabbImportPreflight, snabbLobbyArtifact } from '../../../apps/admin/lib/dealers/snabb-import-plan.mjs';
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
@@ -392,6 +392,10 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
           ...(lobby ? [{ rel: SNABB_LOBBY_JSON, artifact: SNABB_LOBBY_JSON }] : [])],
         klipp: leverans.klipp.map(({ rel, sha256: sha, size, artifact, v3Artifact }) => ({ rel, sha256: sha, size, artifact, ...(v3Artifact ? { v3: v3Artifact } : {}) })) };
       await journal.artifact('leverans.json', `${JSON.stringify(index, null, 2)}\n`, { contentType: 'application/json' });
+      // Dealerns aktuella läge mot nästa klippnivå (vad den saknar efter dealersteget och omgörningarna): Admin läser bara det.
+      if (result.pafyllning?.schema === SNABB_PAFYLLNING_SCHEMA) {
+        await journal.artifact(SNABB_PAFYLLNING_FILE.slice('artifacts/'.length), `${JSON.stringify({ ...result.pafyllning, namn: p.namn }, null, 2)}\n`, { contentType: 'application/json' });
+      }
     });
     const counts = result.klippkarta ?? {};
     return { summary: `Klippkartan för ${p.etikett}: ${counts.klipp ?? leverans.klipp.length} klipp i facken, standardvila ${counts.vila ?? '–'}, ${counts.varianter ?? 0} varianter och ${counts.talfack ?? 0} talfack${counts.tillbord ? `, ${counts.tillbord === 2 ? 'till och från bord' : 'ett av till och från bord'} (grön skärm, frivilliga)` : ''}${lobby ? ', lobbymedia ur grundloopen' : ''}. Leveransen ligger i jobbets mapp.` };

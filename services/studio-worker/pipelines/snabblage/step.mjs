@@ -65,8 +65,10 @@ async function main() {
     const { byggKlippkarta } = await import('./lib/paket.mjs');
     const { leveransFiler } = await import('./lib/leverans.mjs');
     const { leveransRam } = await import('./lib/leverans.mjs');
+    const { pafyllningLage } = await import('./lib/dealer.mjs');
     const kk = await byggKlippkarta(ctx);
-    return { files: { 'status.json': L.status }, steg: { status: 'klar' }, leverans: leveransFiler(ctx, kk, { label: plan.indata?.etikett ?? indata.etikett ?? namn }), ram: await leveransRam(ctx),
+    // pafyllning: dealerns aktuella läge mot nästa klippnivå (vad den saknar nu), som kinds/snabb.mjs sparar för Admin.
+    return { files: { 'status.json': L.status }, steg: { status: 'klar' }, pafyllning: pafyllningLage(ctx, plan.omfattning ?? indata.omfattning), leverans: leveransFiler(ctx, kk, { label: plan.indata?.etikett ?? indata.etikett ?? namn }), ram: await leveransRam(ctx),
       klippkarta: { klipp: kk.counts?.clips ?? kk.clips?.length ?? 0, vila: kk.vila?.[0] ?? null, varianter: kk.behaviours?.length ?? 0, talfack: kk.speechSlots?.length ?? 0,
         tillbord: (kk.clips ?? []).filter(c => c.frivillig === true && c.eventId === 'transition.scene').length } };
   }

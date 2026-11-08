@@ -23,12 +23,13 @@ import { kontrolleraKlipp } from './klippkontroll.mjs';
 import { skrivV3 } from './v3.mjs';
 import { copyInto, layout, sha256File } from './util.mjs';
 
-// Längden står i den delade tabellen, som Admins pris för en omgjord tal-kropp också räknar med.
-export { OMGOR_TALKROPP_SEKUNDER as TALKROPP_SEKUNDER } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
-import { OMGOR_TALKROPP_SEKUNDER as TALKROPP_SEKUNDER } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+// Längden och filnamnet står i den delade tabellen, som Admins pris och påfyllningen också räknar med.
+import { OMGOR_TALKROPP_SEKUNDER, omgorVilaFil } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+
+export const TALKROPP_SEKUNDER = OMGOR_TALKROPP_SEKUNDER;
 export const TALKROPP_RUTOR = 240;
 export const TALKROPP_JOBB = /^dealer-talkropp-[a-z]$/;
-export const talkroppFil = n => `${n}_vila_talkropp_01.mp4`;
+export const talkroppFil = n => omgorVilaFil(n, 'talkropp');
 /** Raden i vila.json: manuell variant (spelas aldrig automatiskt), högst 80 tecken. */
 export const TALKROPP_VILA = Object.freeze({ use: 'manual', description: 'Tal-kropp: underlag för bakat tal (spelas inte av sig själv)' });
 export const TALKROPP_PROMPT = 'the dealer sits calmly with both hands resting on the table edge and looks straight into the camera, '
