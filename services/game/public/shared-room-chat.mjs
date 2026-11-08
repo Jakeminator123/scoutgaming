@@ -10,11 +10,13 @@ const notices = Object.freeze({
   shared_room_chat_too_soon: 'Vänta några sekunder innan nästa fråga.',
   shared_room_chat_busy: 'Dealern svarar redan på din fråga.',
   stale_round_revision: 'Rundan hann ändras. Skicka frågan igen.',
-  shared_room_chat_not_member: 'Ta en plats vid bordet för att chatta med dealern.',
   shared_room_authentication_required: 'Logga in för att chatta med dealern.',
   shared_room_forbidden: 'Logga in för att chatta med dealern.',
 });
 const failure = 'Dealern kunde inte svara just nu. Spelet fortsätter.';
+// The server answers only seated players (shared_room_chat_not_member, me.active); without a seat the field waits.
+const seatless = 'Ta plats för att prata med dealern', asking = 'Fråga dealern…';
+const seated = snapshot => !snapshot || snapshot.me?.active === true;
 const maxLines = 30;
 const label = line => line.who === 'dealer' ? 'dealern' : line.who === 'you' ? 'du' : line.seat ? `plats ${line.seat}` : 'spelare';
 const round = snapshot => snapshot.roundId ?? 'window:' + snapshot.windowId;
@@ -30,17 +32,19 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
   const panel = make('section', 'room-chat'), toggle = make('button', 'room-chat-toggle', 'Chatt'), unreadBadge = make('span', 'room-chat-unread');
   const body = make('div', 'room-chat-body'), log = make('ol', 'room-chat-log'), status = make('p', 'room-chat-status');
   const form = make('form', 'room-chat-form'), input = make('input', 'room-chat-input'), send = make('button', 'room-chat-send', 'Skicka');
-  const shut = make('button', 'room-chat-close', '×');
+  const shut = make('button', 'room-chat-close', '×'), hint = make('p', 'room-chat-hint', seatless);
   panel.id = 'shared-room-chat'; panel.setAttribute('aria-label', 'Chatt med dealern');
   body.id = 'shared-room-chat-body'; body.hidden = true;
   toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', body.id);
   unreadBadge.hidden = true; unreadBadge.setAttribute('aria-label', 'olästa');
   log.setAttribute('aria-live', 'polite'); status.setAttribute('role', 'status');
-  input.type = 'text'; input.maxLength = 1000; input.autocomplete = 'off'; input.placeholder = 'Fråga dealern…';
+  input.type = 'text'; input.maxLength = 1000; input.autocomplete = 'off'; input.placeholder = asking;
   input.setAttribute('aria-label', 'Meddelande till dealern'); send.type = 'submit';
+  // The placeholder shows the seat sentence; the hidden hint gives screen readers the same words (aria-describedby).
+  hint.id = 'shared-room-chat-hint'; hint.hidden = true;
   const sound = make('button', 'room-chat-sound'); sound.type = 'button'; sound.hidden = true;
   shut.type = 'button'; shut.setAttribute('aria-label', 'Stäng chatten');
-  toggle.append(unreadBadge); form.append(input, send); body.append(log, status, form, sound, shut); panel.append(toggle, body);
+  toggle.append(unreadBadge); form.append(input, send); body.append(log, status, form, sound, shut, hint); panel.append(toggle, body);
   // The folded pill is one of the seat controls in the header's flow (shared-room-view), so it can never cover a seat,
   // a bet or a decision at any width; opened, the log is an overlay below the header with its own close button.
   const host = document.getElementById?.('shared-room-controls');
@@ -52,7 +56,26 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
   const observer = header && typeof globalThis.ResizeObserver === 'function' ? new globalThis.ResizeObserver(place) : null;
   observer?.observe(header); place();
   const seen = new Set(), spoken = new Set();
-  let open = false, unread = 0, pending = null, closed = false;
+  let open = false, unread = 0, pending = null, closed = false, waiting = null;
+  // Without a seat the field stays focusable but read-only and aria-disabled, and says why; Skicka and Enter do nothing.
+  function update() {
+    if (closed) return;
+    const wait = !seated(state()?.snapshot);
+    send.disabled = wait || Boolean(pending);
+    if (wait === waiting) return;
+    waiting = wait; input.readOnly = wait; input.placeholder = wait ? seatless : asking;
+    if (wait) { input.setAttribute('aria-disabled', 'true'); input.setAttribute('aria-describedby', hint.id); }
+    else { input.removeAttribute('aria-disabled'); input.removeAttribute('aria-describedby'); }
+    panel.classList.toggle('room-chat-waiting', wait);
+  }
+  // A short line from the table itself, shown once in a row (a 403 after the seat was left, for example).
+  function tableLine(text) {
+    const last = log.lastElementChild;
+    if (last?.className === 'room-chat-line room-chat-system' && last.textContent === text) return;
+    log.append(make('li', 'room-chat-line room-chat-system', text));
+    while (log.children.length > maxLines) log.firstElementChild.remove();
+    log.scrollTop = log.scrollHeight;
+  }
   // One playback per answer line: the asker's NDJSON result and this socket's frame carry the same lineId.
   function play(key, descriptor) {
     if (!speak || !key || !descriptor || spoken.has(key)) return;
@@ -87,10 +110,11 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
   async function onSubmit(event) {
     event.preventDefault();
     const message = input.value.trim(), snapshot = state()?.snapshot;
-    if (closed || pending || !message) return;
+    update();
+    if (closed || pending || waiting || !message) return;
     if (!snapshot) { status.textContent = 'Bordet laddas fortfarande.'; return; }
     const controller = new AbortController(), requestId = 'chat-' + randomId();
-    pending = controller; send.disabled = true; status.textContent = CHAT_STAGES.text;
+    pending = controller; update(); status.textContent = CHAT_STAGES.text;
     try {
       const response = await fetchImpl(`/api/shared-room/${roomId}/chat`, { method: 'POST', credentials: 'same-origin', mode: 'same-origin',
         redirect: 'error', cache: 'no-store', signal: controller.signal,
@@ -105,15 +129,20 @@ export function createSharedRoomChatPanel({ document, roomId, state, fetchImpl, 
       else status.textContent = 'Dealern lät frågan vara.';
       if (react && decision?.reaction) try { react(decision.reaction); } catch { /* Optional presentation cannot fail the answer. */ }
     } catch (error) {
-      if (!closed && !controller.signal.aborted) status.textContent = notices[error?.message] ?? failure;
+      // The written question stays in the field; the seat rule is said in the chat, not as a silent failure.
+      if (closed || controller.signal.aborted) return;
+      if (error?.message === 'shared_room_chat_not_member') { status.textContent = ''; tableLine(seatless); }
+      else status.textContent = notices[error?.message] ?? failure;
     } finally {
-      if (pending === controller) { pending = null; if (!closed) send.disabled = false; }
+      if (pending === controller) { pending = null; update(); }
     }
   }
   toggle.addEventListener('click', onToggle); form.addEventListener('submit', onSubmit); sound.addEventListener('click', onSound);
-  shut.addEventListener('click', onClose); body.addEventListener('keydown', onKey);
+  shut.addEventListener('click', onClose); body.addEventListener('keydown', onKey); update();
   return Object.freeze({
     receive,
+    // The app calls update after every table render, so taking or leaving a seat changes the field at once.
+    update,
     close() {
       if (closed) return;
       closed = true; pending?.abort(); pending = null; observer?.disconnect();
