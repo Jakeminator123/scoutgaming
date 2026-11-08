@@ -73,7 +73,7 @@ test('vilans beteendeklipp heter som sin beskrivning och säger hur de väljs', 
     ['Tittar ned mot korten', 'Väljs automatiskt, ungefär var 4:e minut.', false],
     ['Höjer ögonbrynen', 'OpenClaw väljer klippet: när någon förolämpar dealern.', false],
     ['Ler och nickar', 'OpenClaw väljer klippet när det passar i chatten eller spelet.', false],
-    ['Nora · vila_4 · abc', 'Spelas bara vid prov, aldrig av sig självt.', false],
+    ['Beteende 5', 'Spelas bara vid prov, aldrig av sig självt.', false],
   ]);
   assert.equal(rows[0].clip.id, 'vila-bas');
   assert.deepEqual(stepStatus(step(dealerClipFlow(project, inventory, DEALER), 'wait')), { tone: 'ok', label: 'Klart' });
