@@ -58,7 +58,7 @@ async function setup(t, options = {}) {
     onStreamFailure:receipt=>{failures.push(receipt);return options.onStreamFailure?.(receipt);},
     onPreparationFailure:receipt=>{preparationFailures.push(receipt);return options.onPreparationFailure?.(receipt);},
     resolveOwner: async req => req.headers.cookie === 'owner=one' ? 'owner-one' : 'other-owner',
-    readEvidence: async context => { state.reads++; (state.contexts??=[]).push(context); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
+    readEvidence: async (context,_mediaId,_bank,evidenceOptions) => { state.reads++; (state.contexts??=[]).push(context); (state.evidenceSignals??=[]).push(evidenceOptions?.signal); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
     readPresentation:async()=>{state.presentationReads=(state.presentationReads??0)+1;const snapshot=state.receipt;await options.onPresentation?.(state);return snapshot;},publicVideo:(_context,id)=>({id,sha256:registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/registered-video/fixture/'+id}),
     readRest: async () => new Response(original, { headers: { 'content-type': 'video/mp4', 'content-length': String(original.length), 'cache-control': 'private, no-store' } }),
     bankRead: options.bankRead ?? (async () => assert.fail('runtime fixture must never download bank bytes')),
@@ -121,7 +121,7 @@ async function setup(t, options = {}) {
     return { socket, messages, opened, close, send: value => socket.send(JSON.stringify(value)),
       async played(){await until(()=>messages.some(m=>m.t==='done'));socket.send(JSON.stringify({t:'played',id:messages[0].plan.start.id}));} };
   };
-  return { runtime, state, input, trace, failures, preparationFailures, original, pcm, registry, base, address, sourceSet, connect,
+  return { runtime, state, evidence, input, trace, failures, preparationFailures, original, pcm, registry, base, address, sourceSet, connect,
     prepare: overrides => runtime.prepare({ ...input, ...overrides }), get admitted() { return admitted; } };
 }
 
@@ -1057,4 +1057,18 @@ test('drift Off: the prewarm starts no admission and leaves no receipt; the ques
   assert.equal(f.trace.includes('admit'), false); assert.deepEqual(f.preparationFailures, []);
   await assert.rejects(service.prepare({ ...q, text: f.input.text }), /drift_not_admitting/);
   assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, undefined);
+});
+
+test('a room answer reads only its own evidence reader from forContext, with the answer signal; a solo answer the generic one',async t=>{
+  const f=await setup(t,{warm:true}),room=Object.freeze({operatorSlug:'kasino',roomId:'room-a',packageRevision:2,dealerId:'dragan'}),calls=[];
+  const evidence=async(mediaId,bank,{signal}={})=>{calls.push({mediaId,dealerId:bank.sourceSet.dealerId,signal});const snapshot=f.evidence();
+    snapshot.publicVideo=id=>({id,sha256:f.registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/room-video/kasino/room-a/2/dragan/'+id});return snapshot;};
+  const d=await f.runtime.forContext(room,undefined,'s-room',{room:true,evidence}).prepare({...f.input,context:undefined});
+  assert.equal(f.state.reads,0,'the generic reader is never asked for a room answer');
+  assert.ok(calls.length>0&&calls.every(call=>call.mediaId===f.sourceSet.rest.videoId&&call.dealerId==='dragan'&&call.signal instanceof AbortSignal));
+  const asker=f.connect(d);assert.equal((await asker.opened).status,101);await until(()=>asker.messages.length>0);
+  assert.ok(asker.messages[0].sequence.sources.length>0);
+  assert.ok(asker.messages[0].sequence.sources.every(source=>source.url.startsWith('/api/presentation/room-video/kasino/room-a/2/dragan/')));
+  const solo=await setup(t,{warm:true});await solo.runtime.prepare(solo.input);
+  assert.ok(solo.state.reads>0&&solo.state.evidenceSignals.every(signal=>signal instanceof AbortSignal));
 });
