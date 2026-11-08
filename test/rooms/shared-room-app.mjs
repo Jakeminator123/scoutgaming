@@ -507,6 +507,26 @@ for(const stage of ['binding','mount','confirmation'])test(`window rollover duri
   assert.ok(restores.at(-1).receivedAt>=receivedAt,'the binding forwards the WS receipt time');
 });
 
+// Mauds bord 03:14Z: the chat field follows the seat at once, so every table render tells the chat panel.
+test('every table render updates the chat panel, so taking and leaving a seat changes its field at once',async t=>{
+  const {document}=documentFixture(),window=new EventTarget();window.location={origin:'https://game.invalid'};
+  const sockets=[],seen=[];
+  class Socket extends EventTarget{readyState=1;constructor(){super();sockets.push(this);}close(){this.readyState=3;}
+    message(s){this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({type:'shared-room-state',roomId,snapshot:s,presentation:null})}));}}
+  const app=await mountSharedRoomApp({document,window,createCommands:()=>({state:'idle',stop(){this.state='stopped';}}),
+    createView:()=>({bind(){},render(){},close(){}}),
+    createChat:({state})=>({receive(){},update:()=>seen.push(state().snapshot?.me?.active??null),close(){}}),
+    createSocket:options=>createSharedRoomClient({...options,WebSocket:Socket,reconnectDelayMs:1}),
+    fetchImpl:async url=>bindingResponse(url),createPresentation:async()=>({restoreSnapshot(){},present(){},close(){}})});
+  t.after(app.close);
+  sockets[0].message(seated(1));
+  for(let i=0;i<100&&!seen.includes(true);i++)await delay(2);
+  assert.equal(seen.at(-1),true,'the seated snapshot reaches the chat');
+  sockets[0].message(snapshot(2));
+  for(let i=0;i<100&&seen.at(-1)!==false;i++)await delay(2);
+  assert.equal(seen.at(-1),false,'the left seat reaches the chat');
+});
+
 // K04 R5: a moved window during mount or confirmation is not a failed start. The start screen keeps loading
 // (no alert, no reload button) until the fresh socket's binding makes it ready; any other conflict still fails it.
 for(const [stage,error] of [['mount','shared_room_presentation_stale'],['confirmation','shared_room_presentation_stale'],['confirmation','other_conflict']])
