@@ -24,6 +24,8 @@ export type SnabbChain = {
   /** Bara för en riktig kedja: den senaste omgörningen och facken som kan göras om. */
   omgor?: SnabbOmgor | null; omgorFack?: SnabbOmgorFack[]; omgorGrupper?: Record<SnabbOmgorFack['grupp'], string>;
   pafyllning?: SnabbPafyllning | null;
+  /** Sant när tal-kroppen (underlaget för talbakningen) saknas; då kan inget tal göras förrän den är påfylld. */
+  talkroppSaknas?: boolean;
 };
 export type SnabbNivaPris = { hogst: number; forvantat: number; fack: number | null };
 export type SnabbPlan = {

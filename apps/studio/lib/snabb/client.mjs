@@ -35,6 +35,7 @@ const MESSAGES = Object.freeze({
   snabb_omgor_ogiltig: 'Välj ett till åtta klipp att göra om.',
   snabb_omfattning_ogiltig: 'Välj Grund eller Utökad.',
   snabb_omfattning_last: 'Omfattningen går inte att byta längre, eftersom dealern redan har börjat göras. När den är klar kan du fylla på Grund till Utökad.',
+  snabb_pafyllning_ingen: 'Det finns inget att fylla på för den här dealern.',
   snabb_pafyllning_saknas: 'Dealern kan inte fyllas på just nu.',
 });
 
