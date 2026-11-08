@@ -114,6 +114,11 @@ export function standardBlocker(inventory, dealerId, slot, take, project = null)
   const video = clips.find(row => row.id === take.id);
   if (!video) return slot.sourceType === 'speak' ? 'Tagningen passar inte det här facket.' : 'Klippet hör inte till facket.';
   if (slot.eventId !== 'idle.ready' && filmedBankTake(project, inventory, dealerId, video)) return FILMED_BANK_TEXT;
+  // Ett beteendeklipp i vilan kan inte samtidigt bli grundloop: bindClip behåller vilans beteendeklipp, och samma klipp två
+  // gånger nekas av vilans kontroll med ett tekniskt fel ("Ogiltigt labbprojekt: dealerIdlePolicies …", 8 nov 2026).
+  if (slot.eventId === 'idle.ready' && project?.dealerIdlePolicies?.find(row => row.dealerId === dealerId)?.policy.variants.some(row => row.videoId === video.id)) {
+    return 'Klippet spelas redan i vilan som beteendeklipp (se Körregel) och kan inte samtidigt vara grundloop.';
+  }
   if (slot.sourceType === 'speak' && !speechSlotVideoFits(video, { dealerId, eventId: slot.eventId, situation: slot.situation, requireRecordedSpeech: slot.eventId === 'speak.other' })) {
     return slot.eventId === 'speak.other' && !video.classification?.recordedSpeech ? 'Tagningen saknar exakt text och kan inte bli standard här.' : 'Tagningen passar inte det här facket.';
   }

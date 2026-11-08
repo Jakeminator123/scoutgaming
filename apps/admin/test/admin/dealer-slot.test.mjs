@@ -312,3 +312,11 @@ test('a filmed deal bank has no standard to change: the slot says why and offers
   assert.equal(filmedBankSlot(project(), { videos: [dealTake('deal-a', 'nora_box1_1')] }, DEALER, slotOf(project(), { videos: [dealTake('deal-a', 'nora_box1_1')] }, 'deal.player.left', 'box0')), false,
     'an uploaded deal clip without a bank keeps Sätt som standard');
 });
+
+// Ett beteendeklipp i vilan kunde väljas som grundloop och gav då vilans tekniska fel (8 nov 2026); nu säger facket varför.
+test('a behaviour clip in the idle cannot become the base loop; a clip outside the idle can', () => {
+  const { project: value, inventory } = idleWorkspace(), slot = slotOf(value, inventory, 'idle.ready');
+  const takes = slotTakes(value, inventory, DEALER, slot), take = id => takes.find(row => row.id === id);
+  assert.match(standardBlocker(inventory, DEALER, slot, take('vila-blink'), value), /beteendeklipp/);
+  assert.equal(standardBlocker(inventory, DEALER, slot, take('vila-tom'), value), '');
+});
