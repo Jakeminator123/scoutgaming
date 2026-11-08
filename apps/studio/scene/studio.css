@@ -1,7 +1,7 @@
 /* Tokens för /studio (Studio och Ny dealer, och exportläget). Studio har produktens standardtema: bläck och lime ur
    packages/ui/tokens.css (--sg-*, importerad i app/globals.css), samma som Admin, lobbyn och webben. --vs-* är
    Studios namn på dem; komponenterna läser bara --vs-*. Lime är fyllning med mörk text (--sg-on-accent) och
-   accenttext (--sg-accent-text); rubriker i Big Shoulders. Tillvalstemat skapa (mörkgrönt och mässing) sätts inte här. */
+   accenttext (--sg-accent-text); rubriker i Big Shoulders (--sg-next-display, app/layout.tsx). Tillvalstemat skapa (mörkgrönt och mässing) sätts inte här. */
 :root {
   --vs-bg: var(--sg-bg); --vs-panel: var(--sg-surface); --vs-panel-2: var(--sg-surface-2); --vs-panel-3: var(--sg-strong);
   --vs-field: var(--sg-field); --vs-line: var(--sg-field-line); --vs-line-soft: var(--sg-border);
@@ -13,7 +13,7 @@
   --vs-live: var(--sg-ok); --vs-focus: var(--sg-mark);
   --vs-font-text: var(--sg-font-sans);
   --vs-font-mono: var(--sg-font-mono);
-  --vs-font-display: var(--font-display, "Big Shoulders"), "Arial Narrow", Impact, sans-serif;
+  --vs-font-display: var(--sg-next-display, "Big Shoulders"), "Arial Narrow", Impact, sans-serif;
   --vs-radius: 8px; --vs-radius-lg: 12px; --vs-control: 40px;
   --vs-scene-empty: #16241F;
 }
@@ -22,8 +22,6 @@
 .vs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--vs-control); padding: 0 14px; border-radius: var(--vs-radius); border: 1px solid var(--vs-line); background: var(--vs-panel-2); color: var(--vs-text); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .vs-btn:hover { border-color: var(--vs-accent-line); }
 .vs-btn:disabled { opacity: .55; cursor: default; }
-.vs-btn-accent { border: 0; background: var(--vs-accent); color: var(--vs-on-accent); font-weight: 700; }
-.vs-btn-accent:hover { background: var(--vs-accent-hover); color: var(--vs-on-accent); }
 
 /* Scenen (exportläget): bilderna tar inga pekare, så panoreringens egen yta under fotot och klickytorna lyssnar. */
 .vs-scene-svg { display: block; width: 100%; height: 100%; user-select: none; }
@@ -31,7 +29,7 @@
 .vs-hotspot-box { overflow: visible; }
 .vs-hotspot { appearance: none; display: flex; align-items: end; justify-content: center; width: 100%; height: 100%; border: 1px solid transparent; border-radius: 15px; background: transparent; color: var(--vs-text); cursor: pointer; padding: 10px; }
 .vs-hotspot span { opacity: 0; white-space: nowrap; background: rgba(10, 11, 13, .86); border: 1px solid var(--vs-accent-line); border-radius: 999px; padding: 8px 14px; font: 15px var(--vs-font-text); }
-.vs-hotspot:hover, .vs-hotspot:focus-visible { background: #f7d99c0c; border-color: #f7d99c40; outline: none; }
+.vs-hotspot:hover, .vs-hotspot:focus-visible { background: color-mix(in srgb, var(--vs-accent) 5%, transparent); border-color: var(--vs-accent-line); outline: none; }
 .vs-hotspot:hover span, .vs-hotspot:focus-visible span { opacity: 1; }
 .vs-dealer, .vs-dealer canvas { display: block; width: 100%; height: 100%; }
 .vs-dealer { position: relative; }
