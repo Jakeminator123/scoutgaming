@@ -1,6 +1,5 @@
-// Klippvalets ord och läsning: namnet på scenens läge och adressen till scenens sida. Partnerportalens Dealer-flik
-// läser härifrån, så modulen importerar inte projektmodellen; ändringarna ligger i scene-clip-choice.mjs.
-import { ADMIN_BASE } from './admin-menu.mjs';
+// Klippvalets ord och läsning: namnet på scenens läge. Partnerportalens Dealer-flik läser härifrån (och scenens
+// adress ur admin-menu.mjs sceneHref), så modulen importerar inte projektmodellen; ändringarna ligger i scene-clip-choice.mjs.
 
 /** Faserna som valet sätter på en gång. Bildgranskning (probe) ingår inte; den står bara under Mer. */
 export const CLIP_CHOICE_PHASES = Object.freeze(['idle', 'deal', 'reveal', 'speak']);
@@ -38,6 +37,3 @@ export const clipChoiceLabel = choice => choice === MIXED ? 'Blandat' : MODE_LAB
 
 /** Faserna som en rad, till exempel "Vila: Automatiskt · Giv: OpenClaw styr", för Blandat. */
 export const phaseSummary = lane => CLIP_CHOICE_PHASES.map(phase => `${PHASE_LABELS[phase]}: ${MODE_LABELS[phaseModeOf(lane, phase)] ?? phaseModeOf(lane, phase)}`).join(' · ');
-
-/** Scenens sida i Admin, där klippvalet ändras (samma adress som scene-edit.mjs sceneHref). */
-export const clipChoiceHref = laneId => `${ADMIN_BASE}/scenes/${encodeURIComponent(laneId)}`;

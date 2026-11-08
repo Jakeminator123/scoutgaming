@@ -2,6 +2,7 @@ import { isOperatorSlug } from '../../navigation/operator-slug.mjs';
 import { clipCompositing } from '../../presentation/runtime/presentation-composition.mjs';
 import { selectableLayerBases } from '../../presentation/contracts/background-playback-policy.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../presentation/contracts/room-game-config.mjs';
+import { CARD_IMAGE, CARD_IMAGE_SOURCES, cardImageVersion, roomPictureId } from '../../presentation/contracts/room-environment.mjs';
 
 const unavailable = () => { throw Error('operator_rooms_unavailable'); };
 class UnplayableOperatorRooms extends Error {
@@ -58,6 +59,17 @@ export async function readRoomConfigHeads(store, pack) {
 /** Same judgement as the shared table's room_config_missing: no binding, or a binding without a published head. */
 export function roomSettingsMissing(pack, roomId, heads) {
   return !Object.hasOwn(pack?.branding?.roomGameConfigVersions ?? {}, roomId) || heads instanceof Set && !heads.has(roomId);
+}
+
+/** The room card's small picture (≈640 px WebP the engine draws from the published file, served at
+ * `/api/presentation/layers/<bolag>/<id>/card-<version>.webp`): the card picture's id and its version (cardImageVersion),
+ * or null when the card has no drawable published image. An original past CARD_IMAGE.maxSourceBytes has no small copy
+ * (the engine answers 404), so the card shows the original at once. The id is one this catalogue already publishes. */
+export function roomCardImageVersion(room, assets) {
+  const id = roomPictureId(room), asset = id && assets?.find(item => item.id === id);
+  if (!asset || !CARD_IMAGE_SOURCES.has(asset.contentType) || !/^[a-f0-9]{64}$/.test(asset.sha256 ?? '')
+    || !(Number.isSafeInteger(asset.size) && asset.size > 0 && asset.size <= CARD_IMAGE.maxSourceBytes)) return null;
+  return { id, version: cardImageVersion(asset.sha256) };
 }
 
 /** The layer ids this anonymous catalogue itself publishes: each room's miljöbild, lobby portraits and every
@@ -168,10 +180,12 @@ export function createPublicOperatorRooms({ store = null, policy = null } = {}) 
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
       // head (services/game/shared-room/shared-room-access.mjs room_config_missing): without them the room is being prepared.
       const preparing = game === 'blackjack' && roomSettingsMissing(pack, room.id, heads);
-      result.rooms.push({ id: room.id, name: room.name, laneId: room.gameLaneId, ...(game === 'roulette' ? {game} : {}),
+      const row = { id: room.id, name: room.name, laneId: room.gameLaneId, ...(game === 'roulette' ? {game} : {}),
         ...(Object.hasOwn(ROOM_LIMIT_PRESETS, limitPreset ?? '') ? { limitPreset } : {}), ...(illustration ? { illustration } : {}), ...(portraits.length ? { portraits } : {}), ...(preparing ? { status: 'preparing' } : {}),
         presentation: { id: lane.id, label: lane.label }, dealerDefault: initial.dealer, dealers,
-        playUrl: `/play/${game}?` + new URLSearchParams({ operator: slug, table: room.id }).toString() });
+        playUrl: `/play/${game}?` + new URLSearchParams({ operator: slug, table: room.id }).toString() };
+      const cardImage = roomCardImageVersion(row, frozen.assets);
+      result.rooms.push(cardImage ? { ...row, cardImage } : row);
     }
     return validatePublicOperatorRooms(result, { operatorSlug: slug });
   }

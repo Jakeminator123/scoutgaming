@@ -43,7 +43,7 @@ async function serverFixture({authenticated=true,available=true}={}){
     }},`return (async()=>{${initializers};return {operatorAppearanceApi};})();`);
   const server=declaration(serverTree,'server').declarations.find(row=>row.id.name==='server');
   assert.equal(server.init.callee.name,'createServer');const handlerNode=server.init.arguments[0];assert.equal(handlerNode.type,'ArrowFunctionExpression');
-  const handler=compile({URL,Request,Response,Buffer,process:{env:{}},gameOrigin:'https://game.example.invalid',frontendOrigin:'https://frontend.example.invalid',
+  const handler=compile({URL,Request,Response,Buffer,process:{env:{}},gameOrigin:'https://game.example.invalid',studioOrigin:'https://game.example.invalid',frontendOrigin:'https://frontend.example.invalid',
     movingSpeechService:null,sharedRoomsEnabled:false,handleSharedRoomHttp,sharedRoomCommand:null,sharedRoomChat:null,sharedRoomQa:null,studioLabSession:null,studioPolicyRuntime:available?{}:null,studioGameCommand:null,
     presentationCapabilitiesResponse:()=>null,compositionRuntimeResponse:async()=>null,
     boGameAuth:async()=>false,boLabAuth:async()=>false,auth:{handle:async()=>false},legacyBackofficeRedirect:()=>null,

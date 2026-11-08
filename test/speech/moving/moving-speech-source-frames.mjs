@@ -2,28 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createMovingSourceFrames, readMovingSourceSamples} from '../../../packages/presentation/runtime/moving-speech-source-frames.mjs';
+import {movingSourceMp4, box} from '../../fixtures/moving-source-mp4.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const u32 = value => { const b = Buffer.alloc(4); b.writeUInt32BE(value); return b; };
-const box = (name, ...data) => { const b = Buffer.concat(data); return Buffer.concat([u32(b.length + 8), Buffer.from(name), b]); };
-const table = (name, rows) => box(name, u32(0), u32(rows.length), ...rows.flat().map(u32));
-function mp4({count = 80, reordered = true} = {}) {
-  const order = Array.from({length: count}, (_, i) => i);
-  if (reordered && count >= 5) order.splice(0, 5, 0, 4, 2, 1, 3);
-  const tkhd = Buffer.alloc(84); [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].forEach((v, i) => tkhd.writeUInt32BE(v, 40 + i * 4));
-  tkhd.writeUInt32BE(320 * 65536, 76); tkhd.writeUInt32BE(240 * 65536, 80);
-  const mdhd = Buffer.alloc(20); mdhd.writeUInt32BE(12288, 12);
-  const mvhd = Buffer.alloc(20); mvhd.writeUInt32BE(1000, 12);
-  const hdlr = Buffer.alloc(12); hdlr.write('vide', 8);
-  const avc = Buffer.alloc(78); avc.writeUInt16BE(320, 24); avc.writeUInt16BE(240, 26);
-  const payload = Buffer.concat(order.map(frame => Buffer.from([frame, 7, 9])));
-  return Buffer.concat([box('mdat', payload), box('moov', box('mvhd', mvhd), box('trak', box('tkhd', tkhd),
-    box('edts', box('elst', u32(0), u32(1), u32(Math.round(count * 1000 / 24)), u32(1024), u32(0x10000))),
-    box('mdia', box('mdhd', mdhd), box('hdlr', hdlr), box('minf', box('stbl',
-      box('stsd', u32(0), u32(1), box('avc1', avc, box('avcC', Buffer.from([1, 100, 0, 50, 255, 225, 0])))),
-      box('stsz', u32(0), u32(3), u32(count)), table('stts', [[count, 512]]),
-      table('ctts', order.map((frame, i) => [1, (frame - i + 2) * 512])),
-      table('stsc', [[1, count, 1]]), table('stco', [[8]]), table('stss', [[1]]))))))]);
-}
+const mp4 = movingSourceMp4;
 function fixture({badHash = false, stalled = false, badTimestamp = false, missing = false, dimensions = false, copiesThrow = false} = {}) {
   const bytes = mp4(), decoded = [], copies = [], decoders = [], drawn = [];
   const descriptor = {videoId: 'one', sha256: badHash ? 'a'.repeat(64) : hash(bytes), bytes: bytes.length, url: '/fixture', fps: 24, frameCount: 80, width: 320, height: 240};

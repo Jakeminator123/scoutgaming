@@ -96,6 +96,13 @@ export function generatedSpeechStreamConfiguration(env = process.env) {
     && typeof configuration.apiKey === 'string' && configuration.apiKey.length > 0 && !/\s/.test(configuration.apiKey) && sessionConfigured;
   return { enabled, configured, configuration };
 }
+/** Whether the still path's provider values are present: CARTESIA_API_KEY everywhere, and the
+ * RunPod session pair only where the stream itself requires it (the cloud runtime). Locally
+ * Cartesia alone is enough, as in generatedSpeechStreamConfiguration. Presence only; no value is read out. */
+export function stillSpeechProvidersPresent(env = process.env) {
+  const cloud = Boolean(generatedSpeechStreamConfiguration(env).configuration.session);
+  return ['CARTESIA_API_KEY', ...(cloud ? ['RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'] : [])].every(name => env[name]);
+}
 
 /** No websocket dependency is loaded unless this opt-in service is constructed.
  * prepare requires the dealer's stored speech profile and a profile-bound GPU

@@ -26,6 +26,7 @@ Bytet till de fasta orden i [ADMIN-NY](plans/ADMIN-NY.md#orden) är gjort i Part
 | Dealers och scener | `assignment` i den publicerade radens branding | Det Scoutgaming gett bolaget. Partnerportalen säger *dealers och scener ni får använda*; verbet är *ge* eller *får använda*. Att ge bolaget dealers och scener är inte att publicera. | Dealer, Scen | tilldelning (utom Admins lånade verktyg) |
 | Journal | `operator_audit_events` | Bolagets händelselogg: publicering, team, spelbordens läge och förfrågningar | Team, Spelbord | |
 | Integration och API-nyckel | `croupier_auth.api_keys`, Partner-API `/api/v1/*` | Bolagets start av spelare från egen sajt | Spelare | |
+| Portalinställningar (byggs) | `croupier_studio.operator_portal_settings` (Studio 028): `accent`, `logo`/`logo_type`/`logo_sha256`, `embed_origins` | Bolagets accentfärg, logga (PNG eller WebP, högst 128 kB) på den varumärkta inloggningen och de högst fem https-sajter som får bädda in spelet | Integration, Spelbordets adress | |
 
 ## 2. Spelbord
 
@@ -37,6 +38,7 @@ Bytet till de fasta orden i [ADMIN-NY](plans/ADMIN-NY.md#orden) är gjort i Part
 | Insatsprofil | `limitPreset` | Casual, Privé eller High | Spelinställningar | |
 | Materialval | `branding.roomOverrides[<spelbordets id>]` med `background`, `table`, `dealer`, `color` | Spelbordets egna val ovanpå bolagets; ändrar inte den delade scenen. *Standardmaterialval* (`standardAppearance`) är det publicerade materialval som nya blackjackspel får från början; det ändrar inga befintliga spelbord | Material, Scen | utseende (för materialvalet), standardutseende, branding |
 | Delat bord | `services/game`, `shared-table`, `croupier_game.shared_table_*` | Flera spelare vid samma spelbord; enda spelvägen. Servern äger regler, kort, sko och saldo. | Spelinställningar | |
+| Spelbordets adress (byggs) | `croupier_studio.operator_table_addresses` (Studio 028): `address`, `room_id`, `state` `current`/`previous` | Spelbordets namn i adressen `/{bolag}/{spel}/{spelbord}`, unikt per bolag. Ett gammalt namn leder vidare och hör till sitt spelbord tills Scoutgaming släpper det | Spelbord, Integration | |
 | (visas inte) | `gameLaneId` → `administration.gameLanes[]`, genereras som `room-lane-<hash>` | Spelbordets uppspelningsbindning, se Interna begrepp | Dealer | |
 
 Spelbordet bär alltså tre saker: sina spelinställningar (utkast, publicering och huvud), sitt materialval och sin uppspelningsbindning.
@@ -85,6 +87,8 @@ Bordsgeometri och kortspår ligger i dealerns filmprofil (`filmedProfile`), inte
 | Dealer | `project.dealers[]` (`id`, `label`) | Filmad person med egna klipp, röst och repliker | Scen, Spelbord | profil (för dealern) |
 | Underlag | Miljöversionens `source`; V3-typerna `dealer-reference` och `dealer-video`; bindningen pekar ut det med `dealerVersion` | Dealerns foto eller tysta video (eller en beskrivning) som en miljöversion bygger på. Där sammanhanget behövs skrivs *dealerns underlag*. Koden säger `dealerVersion` | Scen, Miljöversion | dealerversion, dealerunderlag, dealerrevision |
 | Klipp och klippkarta | `clip`, `media_records`, klippens platser (`slots`) | Filmad situation och vilken händelse i spelet den hör till | | |
+| Grund och Utökad (omfattning, klippnivå) | `omfattning` (`grund`, `utokad`) i Ny dealer-kedjan; `CLIP_TIERS`, `CLIP_TIER_SLOTS` och `CLIP_TIER_PLAN` i [clip-tiers.mjs](../packages/presentation/contracts/clip-tiers.mjs) | Hur mycket av dealerns klippserie som görs. *Grund*: det spelet behöver (grundloopen, givblocken för alla platser och dealerns, dolt kort och vändning, skon, den tysta gesten, Dealer kommer in / går ut). *Utökad* (förval och allt som gjordes före nivåerna): Grund plus vilovarianter, väntbitar, tal-kroppen och fler kandidater. *Fyll på* gör en Grund-dealer till Utökad i efterhand med bara det som saknas (omgörningen `niva:utokad`). *Ultra* (fler varianter av varje giv) kommer senare | Klipp och klippkarta, Ny dealer, Vila | |
+| Nödvändig, rekommenderad, valfri (fackets slag) | `slag`: `nodvandig`, `substantiell`, `rekreationell` (clip-tiers.mjs) | Hur viktigt ett fack är. *Nödvändigt*: Grund kräver det. *Substantiellt* (i UI *Rekommenderad*): inte nödvändigt men rekommenderat; Utökad gör det. *Rekreationellt* (i UI *Valfri*): en variant, vilken som helst som passar; ingen nivå planerar den, den läggs till med omgörningen | Grund och Utökad | |
 | Vila och körregel | `idle`, `rotation`, `idlePolicy`, `dealerIdlePolicies`, `mediaPolicy` | Dealerns grundloop och viloklipp mellan händelserna, och villkoren för uppspelning. Grundloopen (standardvilan, `base[0]`) andas bara och händerna ligger stilla. Beteendeklipp (`variants[]`; i klippkartan `role: variant`, `behaviour: true`) rör händerna, blickar, kliar sig eller reagerar och blir aldrig standard. **Vilosekvens** (`rotation`): viktat urval bland viloklippen, aldrig samma två gånger i rad, huvudrörelser sällan; **variationsminne**: de tre senaste klippen vägs ned (0, ¼, ½). **Väntbit** (`vantbit-<n>`): en vila på cirka 1 s som bara spelas medan spelaren bestämmer sig (fasen `decide`) | Klipp, Lobbymedia | |
 | Replik och tagning | `lines`, `take` | Exakt text och en godkänd inspelning av den. Talkedjans bakade tagningar godkänns automatiskt (granskaren `Talkedjan`) och står som **Klar** i Admin; en människa kan underkänna eller byta | Röst | |
 | Röst | `speechProfile.voice` | Dealerns sparade röst och modell | Replik | |
@@ -204,7 +208,7 @@ Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och
 
 **Två betydelser av "live".** I branding och utkast betyder `live` publicerat; i UI heter det *publicerat*. I `room.state` betyder `live` att spelbordet är öppet; i UI heter det *öppet*. Det gäller Admin, partnerportalen och lobbyn.
 
-**Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som återstår av papperskorgen i koden står sist i tabellen.
+**Livscykel.** Ta bort är ett steg (Jakobs beslut Q7): ingen papperskorg, inget Ångra och ingen spärr utöver det servern behöver för att inte peka på något som saknas. Det som arkiverades före Ta bort står sist i tabellen; papperskorgens arkivering och återställning finns inte längre i koden.
 
 | Ord | I koden | Betydelse |
 | --- | --- | --- |
@@ -212,7 +216,6 @@ Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och
 | Raderas aldrig | `DELETION_KEEPS` i [deletion-contract.mjs](../apps/admin/lib/deletion-contract.mjs): `journal`, `ledger`, `publicationHistory` | Journalen, ledgern och publiceringshistoriken. |
 | Pausat | `room.state` är inte `live` | Spelbordet syns inte i lobbyn tills det öppnas igen. Admins sidor pausar inte ett helt bolag. |
 | Arkiverat | `project.dealerTrash`, `project.layerAssetTrash`, `archivedAt`; spelbord och bolag i `_scoutLifecycle` (komprimerat och hashat i den publicerade radens branding) | Det som arkiverades före Ta bort. Admin visar det märkt arkiverat (till exempel *Arkiverade dealers* och *Arkiverade spelbord*) med bara Ta bort. |
-| (kodrest, tas bort) | grenarna `dealers/archive(-check)`, `dealers/retire(-check)` och `videos/archive` i [studio-dealer-api.mjs](../apps/admin/lib/studio-dealer-api.mjs) och [studio-media-api.mjs](../apps/admin/lib/studio-media-api.mjs) (ingen HTTP-route), Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` | Papperskorgens arkivering och återställning. Ingen sida och inte adminroboten anropar dem; proven använder dem för att skapa gammalt arkiverat läge. Ta bort använder arkiveringen och avvecklingen (`retire*`) internt för att frikoppla en dealer. |
 
 Ett borttaget bolag stängs (`operators.status = 'suspended'`) och får `deletedAt` i `_scoutLifecycle` i en sista publicering utan spelbord. Bolagsraden, spelarna och nycklarna finns kvar som historik, men bolaget kan inte återställas och visas inte i Admins listor. Ett bolag som arkiverades före Ta bort har `suspended` och `archivedAt` och visas som *arkiverat*; ett avstängt bolag utan arkivtid visas som *avstängt*.
 

@@ -21,7 +21,7 @@ const base = () => ({NODE_ENV:'production',PORT:'10000',  CROUPIER_GAME_DATABASE
   // The one production shape: signed Vercel ingress from the public origin to this Render transport.
   PUBLIC_URL:'https://game.example.test',CROUPIER_PUBLIC_ORIGIN:'https://game.example.test',
   RENDER_EXTERNAL_URL:'https://fixture-game.onrender.com',CROUPIER_VERCEL_TRANSPORT_ORIGIN:'https://fixture-game.onrender.com',
-  CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-'.repeat(4),BETTALOTTO_PARTNER_BASE_URL:'https://game.example.test',
+  CROUPIER_VERCEL_INGRESS_SECRET:'fixture-ingress-'.repeat(4),
   OPENCLAW_PRODUCT_SPEECH_URL:'https://speech.example.test',OPENCLAW_PRODUCT_SPEECH_TOKEN:'fixture-product-speech',
   CROUPIER_GENERATED_SPEECH:'1',CROUPIER_CLOUD_GENERATED_SPEECH:'1',CROUPIER_GENERATED_SPEECH_STREAMING:'1',
   CROUPIER_DEALER_SPEECH_PROFILES:'1',CROUPIER_SPEECH_STREAM_WORKER_SECRET:'fixture-worker-'.repeat(4),
@@ -197,6 +197,19 @@ test('start.mjs --check accepts Dragan alone and Dragan with a second dealer, an
   assert.match(logs.at(-1),/^Game configuration valid; optional speech unavailable\./);
 });
 
+test('start.mjs --check warns about a half still pair by variable name only; no pair stays silent',async t=>{
+  const {main}=await import('../../ops/cloud/start.mjs');
+  const bootstrap={CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER:'fixture-admin',CROUPIER_CLOUD_BOOTSTRAP_ADMIN_PASSWORD:'fixture-password-'.repeat(2)};
+  const warnings=[];t.mock.method(console,'log',()=>{});t.mock.method(console,'warn',line=>warnings.push(line));
+  const {CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID:_endpoint,...half}={...base(),...moving(),...bootstrap};
+  assert.equal(await main(['--check'],half),0);
+  assert.deepEqual(warnings.map(line=>JSON.parse(line)),[{event:'still_speech_unconfigured',reason:'missing',variable:'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'}]);
+  assert.equal(warnings.join('').includes(base().RUNPOD_API_KEY),false);
+  const {RUNPOD_API_KEY:_key,...none}=half;
+  assert.equal(await main(['--check'],none),0);
+  assert.equal(warnings.length,1);
+});
+
 test('moving provider identity is immutable and ticket secrets cannot reuse Astrid or provider credentials',()=>{
   const env={...base(),...moving()};
   for(const [key,bad] of [
@@ -264,17 +277,23 @@ test('today\'s production shape still starts: moving off, retired single-bank na
   }
 });
 
-test('streamed still-image speech is optional as a group: none means off, one of three still fails',()=>{
-  const still=['CARTESIA_API_KEY','RUNPOD_API_KEY','CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'];
+test('streamed still-image speech is optional: the RunPod pair alone gates it, Cartesia stands alone',()=>{
+  const still=['CARTESIA_API_KEY','RUNPOD_API_KEY','CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'],pair=still.slice(1);
   const without=Object.fromEntries(Object.entries({...base(),...moving()}).filter(([key])=>!still.includes(key)));
   const config=validateCloudConfig(without);
   assert.equal(config.speechProvider,null); assert.equal(config.streaming,true); assert.ok(config.movingSpeech);
   const web=childSpecifications(config,without).web.env;
   for(const key of still)assert.equal(web[key],undefined);
   assert.equal(web.CROUPIER_MOVING_SPEECH_ENABLED,'1');
-  assert.deepEqual(validateCloudConfig(base()).speechProvider,{cartesiaKey:'fixture-cartesia',runpodKey:'fixture-legacy-runpod',runpodEndpointId:'legacy-endpoint'});
-  for(const key of still){
-    assert.throws(()=>validateCloudConfig({...without,[key]:base()[key]}),/CARTESIA_API_KEY\/RUNPOD_API_KEY\/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID/,key);
+  assert.deepEqual(validateCloudConfig(base()).speechProvider,{runpodKey:'fixture-legacy-runpod',runpodEndpointId:'legacy-endpoint'});
+  // Cartesia alone, or with half the pair, keeps moving speech and Cartesia voices; only still is off.
+  for(const patch of [{},{RUNPOD_API_KEY:base().RUNPOD_API_KEY},{CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID:base().CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID}]){
+    const input={...without,CARTESIA_API_KEY:'fixture-cartesia',...patch},resolved=resolveCloudConfig(input);
+    const env=childSpecifications(resolved,input).web.env;
+    assert.equal(resolved.speechUnavailable,undefined); assert.equal(resolved.speechProvider,null); assert.ok(resolved.movingSpeech);
+    assert.equal(env.CROUPIER_SPEECH_STARTUP_DISABLED,'0'); assert.equal(env.CROUPIER_MOVING_SPEECH_ENABLED,'1');
+    assert.equal(env.CARTESIA_API_KEY,'fixture-cartesia');
+    for(const key of pair)assert.equal(env[key],undefined,key);
   }
   // The full-file job is removed: without streaming no speech path reads the provider, so none is required or forwarded.
   const unstreamed={...without,CROUPIER_GENERATED_SPEECH_STREAMING:'0',CROUPIER_DEALER_SPEECH_PROFILES:'0',CROUPIER_MOVING_SPEECH_ENABLED:'0'};
@@ -294,7 +313,7 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
     {CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'},
     {CROUPIER_MOVING_SPEECH_RUNPOD_API:'v3'},
     {CROUPIER_SPEECH_STREAM_WORKER_SECRET:''},
-    {CARTESIA_API_KEY:''},
+    {CARTESIA_API_KEY:'fixture cartesia'},
     {OPENCLAW_PRODUCT_SPEECH_URL:''},
     {OPENCLAW_SPEECH_TIMEOUT_MS:'oops'},
   ]) {

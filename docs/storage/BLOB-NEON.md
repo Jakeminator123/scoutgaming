@@ -80,7 +80,7 @@ Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och datab
 | `public` | 0 | tomt | – |
 | `croupier_auth` | 7 | personal (`users`), tokens, `meta`, auth-epoker, sessioner (`lab_sessions`), partnernycklar (`api_keys`, med `operator_id NOT NULL` sedan `game-012`), BO-resten `bo_lab_handoffs` | Studio och motorn (`users`, `meta`); Studio skapar nycklarna och motorn autentiserar dem |
 | `croupier_game` | 39 och 2 vyer från `pg_stat_statements` | spelare, saldo och transaktioner, spelarinloggning, delat bord (008–010), roulette, Partner-API:ts spelare och rundor, chattminne och probe | motorn, utom spelbordets spelinställningar (`shared_table_configs`, `shared_table_config_heads`; `packages/presentation/server/room-game-publication.mjs`) och spelaradministrationen (`packages/storage/server/player-administration.mjs`), som Studio skriver |
-| `croupier_studio` | 28 (31 med den valfria 021) | dokumentregistret (`documents`, `document_history`, `audit_events`, `media_records`), bolag och paket (`operator_*`), runtimekatalog och talrepliker, Forge | Studio, utom tal- och GPU-tabellerna (`speech_*`, `gpu_*`, `fullfile_*`, `operator_qa_*`, `moving_*`), som motorn skriver |
+| `croupier_studio` | 28 (31 med den valfria 021, 2 till med den valfria 028) | dokumentregistret (`documents`, `document_history`, `audit_events`, `media_records`), bolag och paket (`operator_*`, med 028 även spelbordens adresser `operator_table_addresses` och bolagets portalinställningar `operator_portal_settings`), runtimekatalog och talrepliker, Forge | Studio, utom tal- och GPU-tabellerna (`speech_*`, `gpu_*`, `fullfile_*`, `operator_qa_*`, `moving_*`), som motorn skriver |
 
 Schemat följer alltså inte skrivaren. Båda tjänsterna ansluter som approllen `scoutgaming_main_app`, med exakt de rättigheter skrivarna ovan behöver, och migratorn `scoutgaming_main_migrator` äger databasen ([databasrollerna](../operations/DATABASE-ROLES.md)).
 
@@ -93,6 +93,10 @@ Kodavstämning 1 november 2026:
   022 (partneråtgärder i journalen) är valfria kodkontrakt. 023 och paketets
   `operator_packages.rooms` krävs nu; `packages/operators/server/operator-store.mjs`
   läser publiceringens spelbord och använder inte administrationsdokumentet som reserv.
+  028 (operatörsvägen: spelbordets adress och bolagets portalinställningar) är tillagd
+  som `deploymentOptional`: utan den läser lagret null och nekar skrivningar, och den
+  appliceras först efter Jakobs ja. Den kräver en ledgerförd 022; utan den står 028 kvar
+  som väntande. Återgången rör aldrig ledgern: tabellerna lämnas tomma och oanvända.
   Äldre instruktioner om att vänta på L3 eller publicera utan 023 är förbrukade.
 - **Spel**, `croupier_game.storage_migrations`: `product-v1` kontrolleras
   vid start. `ops/neon-game/migrations.mjs` listar även 006–014 som
@@ -218,7 +222,7 @@ Frysta importkällor i `apps/admin/lib/dealers/dealer-import-sources.mjs` använ
 | Töm arkivet | `POST /admin-app/api/forge/studio/archive/delete-check`, `delete` | samma, regler i `apps/admin/lib/dealers/dealer-archive.mjs` |
 | Material sparat hos en dealer | `POST /admin-app/api/forge/<dealer>/studio/materials/<id>/delete-check`, `delete` | samma |
 
-Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, sin scen och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Ett aktivt material som ett publicerat spelbord visar ger `studio_material_published` (Ersätt först, Jakob 7 november 2026). Dealernas sparade scener (Forge-profilernas `studioVersions`) som pekar på materialet listas i `affects.archive` och tas bort i samma transaktion som materialets `pending`; en sparad scen som ensam bär bordets uppmätta plats behålls i stället utan materialet, och kan den varken tas bort eller släppa materialet ger det `studio_material_in_archived_scene`. Därefter håller ingen Forge-profil kvar filens bytes, och profilen kan sparas igen. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens HTTP-vägar `dealers/archive`, `dealers/retire` och `videos/archive` är borttagna, och adminroboten kan inte arkivera eller återställa; Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle` finns kvar utan anropare i produkten.
+Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, sin scen och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Ett aktivt material som ett publicerat spelbord visar ger `studio_material_published` (Ersätt först, Jakob 7 november 2026). Dealernas sparade scener (Forge-profilernas `studioVersions`) som pekar på materialet listas i `affects.archive` och tas bort i samma transaktion som materialets `pending`; en sparad scen som ensam bär bordets uppmätta plats behålls i stället utan materialet, och kan den varken tas bort eller släppa materialet ger det `studio_material_in_archived_scene`. Därefter håller ingen Forge-profil kvar filens bytes, och profilen kan sparas igen. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens arkivering och återställning är borttagna (grenarna `dealers/archive`, `dealers/retire` och `videos/archive` och Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle`, 8 november 2026); det som redan är arkiverat kan bara tas bort. Ta bort använder dealerns arkivering och avveckling internt (`changeDealerLifecycle`, `retireDealer`).
 
 Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser. Skydden som finns i koden ska återanvändas, inte byggas om:
 
@@ -269,8 +273,8 @@ kalibrering: dess egna tillåtna val och geometri måste redan finnas. Paketens
 oförändrade dealer-/mediebank återanvänds. Tidigare paket, spelkonfigurationer,
 betalningshistorik och Blobobjekt skrivs aldrig om. Nästa spelfönster hämtar
 den nya konfigurationen; en pågående runda behåller sin låsta version och åtkomst
-till originalet tills det tas bort. Separat `material-trash-check`/`material-trash`
-kräver inte att pågående eller arkiverade spelfönster släpper materialet.
+till originalet tills det tas bort. Ta bort (nedan) kräver inte att pågående
+eller arkiverade spelfönster släpper materialet.
 Levande projektval kopplas loss atomiskt. Frysta konfigurationer och paket
 behålls; presentationen använder ett redan tillåtet, tillgängligt val i samma
 scen eller ett tomt lager. En reservbordsgrafik behöver egen sparad geometri.
@@ -313,7 +317,7 @@ Prov: `apps/admin/test/media/lifecycle/layer-asset-deletion.test.mjs`.
 
 ### Avveckla en dealer i Admin
 
-`retire-check` och `archive-check` läser det valda dealer-ID:t och aktuell
+Dealerns `delete-check` (avvecklingens och arkiveringens planer) läser det valda dealer-ID:t och aktuell
 projektrevision. En ny tom dealer kräver varken administrationsdokument eller
 register över aktiva spelfönster. Kontrollstegen gör inga runtime-readiness-
 anrop; kapabilitet 41 krävs före apply. Auth, bolagsisolering, CAS och plantoken

@@ -296,15 +296,15 @@ function layerHarness({backgroundType='image/png',tableType='image/png',connecti
     loaded(width,height){if(this.tagName==='VIDEO'){this.videoWidth=width;this.videoHeight=height;this.readyState=4;this.dispatchEvent(new Event('loadeddata'));}
       else{this.naturalWidth=width;this.naturalHeight=height;this.complete=true;this.dispatchEvent(new Event('load'));}}
   }
-  const background=asset('background',1),table=asset('table',2),types={background:backgroundType,table:tableType};
+  const background=asset('background',1),table=asset('table',2),other=asset('table',3),types={background:backgroundType,table:tableType};
   const descriptor={schemaVersion:1,dealer:{enabled:true,compatibility:'per-clip'},
-    background:{enabled:true,mode:backgroundType.startsWith('video/')?'video':'image',default:background.id,allowed:[background.id]},table:{enabled:true,default:table.id,allowed:[table.id]},
-    assets:[background,table].map(({id,role,label})=>({id,role,label,contentType:types[role],src:`/api/presentation/room-layers/north/room-a/1/${id}`}))};
+    background:{enabled:true,mode:backgroundType.startsWith('video/')?'video':'image',default:background.id,allowed:[background.id]},table:{enabled:true,default:table.id,allowed:[table.id,other.id]},
+    assets:[background,table,other].map(({id,role,label})=>({id,role,label,contentType:types[role],src:`/api/presentation/room-layers/north/room-a/1/${id}`}))};
   const host={dataset:{},append(node){if(node.dataset?.layerAsset)nodes.set(node.dataset.layerAsset===background.id?'background':'table',node);}};
   const document={documentElement:{dataset:{}},querySelector:()=>host,createElement:tag=>new Node(tag)};
   const composition=createLayerComposition(document,descriptor,{connection,loadRuntime:async()=>({Compositor:class{
     constructor(canvas){this.canvas=canvas;}render(_scene,_actor,assets){rendered.push([...assets.keys()].sort());}dispose(){}}})});
-  return{composition,rendered,node:role=>nodes.get(role),video:{videoWidth:1920,videoHeight:1080},assets:{background,table}};
+  return{composition,rendered,node:role=>nodes.get(role),video:{videoWidth:1920,videoHeight:1080},assets:{background,table,other}};
 }
 async function settledWithin(t,promise,ms){let value='pending';promise.then(result=>{value=result;},error=>{value=error;});
   await flushLayers();for(let at=0;at<ms&&value==='pending';at+=250){t.mock.timers.tick(250);await flushLayers();}return value;}
@@ -332,6 +332,31 @@ test('a layer that fails to load is requested again a bounded number of times an
   t.mock.timers.tick(6000);assert.equal(table.sources.length,3,'and once more');table.dispatchEvent(new Event('error'));
   t.mock.timers.tick(60000);assert.equal(table.sources.length,3,'then it stays without the table');assert.equal(table.listeners.size,0);
   assert.equal(await settledWithin(t,h.composition.prepareClip({mode:'alpha'}),0),true);h.composition.close();
+});
+
+// Production 8 Nov 2026: a table chosen in Utseende whose picture never loads gives way to the scene's own table, so
+// the dealer stands at a table instead of in front of nothing.
+test('a chosen table that never loads gives way to the scene’s own table',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const h=layerHarness();h.node('background').loaded(720,1280);h.node('table').loaded(1672,941);
+  assert.equal(await settledWithin(t,h.composition.prepareClip({mode:'alpha'}),0),true);
+  h.composition.setTable(h.assets.other.id);const chosen=h.node('table');assert.equal(chosen.dataset.layerAsset,h.assets.other.id);
+  chosen.dispatchEvent(new Event('error'));t.mock.timers.tick(2000);chosen.dispatchEvent(new Event('error'));t.mock.timers.tick(6000);
+  assert.equal(h.node('table'),chosen,'it is requested again first');
+  chosen.dispatchEvent(new Event('error'));
+  const own=h.node('table');assert.notEqual(own,chosen);assert.equal(own.dataset.layerAsset,h.assets.table.id,'then the scene’s own table is mounted');
+  own.loaded(1672,941);h.composition.renderFrame(h.video,0);assert.deepEqual(h.rendered.at(-1),['background','table']);
+  h.composition.close();
+});
+
+// Review of #1208 (6): a table chosen while the table plays never holds the dealer's next film.
+test('a chosen table still loading does not hold the next film',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const h=layerHarness();h.node('background').loaded(720,1280);h.node('table').loaded(1672,941);
+  assert.equal(await settledWithin(t,h.composition.prepareClip({mode:'alpha'}),0),true);
+  h.composition.setTable(h.assets.other.id);
+  assert.equal(await settledWithin(t,h.composition.prepareClip({mode:'alpha'}),0),true,'the film plays at once');
+  h.composition.close();
 });
 
 test('on a slow or unknown link the background film waits for the dealer’s first frame; a fast link loads it at once',async t=>{

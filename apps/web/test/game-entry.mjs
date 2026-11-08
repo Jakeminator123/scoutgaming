@@ -338,3 +338,64 @@ test('an Admin cookie without a player session gets the ordinary player login fo
   }
   assert.equal(locations.admin,locations.none,'an Admin cookie behaves like no cookie');
 });
+
+// The landing page's own way in: Logga in in the main menu opens this login document, and the group
+// site link carries the scout/gaming wordmark. The real TSX is rendered on the server as the static page is.
+async function renderLanding() {
+  const {readFileSync,existsSync} = await import('node:fs');
+  const {createRequire} = await import('node:module');
+  const {dirname,resolve} = await import('node:path');
+  const {fileURLToPath} = await import('node:url');
+  const vm = await import('node:vm');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)),'..');
+  const require = createRequire(resolve(root,'package.json'));
+  const {transformSync} = require('esbuild');
+  const React = require('react');
+  const {renderToStaticMarkup} = require('react-dom/server');
+  const modules = new Map();
+  const load = path => {
+    const filename = [path,path+'.ts',path+'.tsx'].find(existsSync);
+    if (!filename) throw Error('Missing fixture module: '+path);
+    if (modules.has(filename)) return modules.get(filename).exports;
+    const module = {exports:{}};modules.set(filename,module);
+    const source = transformSync(readFileSync(filename,'utf8'),{sourcefile:filename,loader:filename.endsWith('.tsx') ? 'tsx' : 'ts',
+      format:'cjs',jsx:'automatic',target:'es2022'}).code;
+    const localRequire = spec => spec.startsWith('@/') ? load(resolve(root,spec.slice(2)))
+      : spec.startsWith('.') ? load(resolve(dirname(filename),spec)) : require(spec);
+    vm.runInThisContext('(function(require,module,exports){'+source+'\n})',{filename})(localRequire,module,module.exports);
+    return module.exports;
+  };
+  const html = renderToStaticMarkup(React.createElement(load(resolve(root,'app/page.tsx')).default));
+  return {html,nav:/<nav\b[^>]*aria-label="Huvudmeny"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? '',
+    links:[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([,attrs,body]) => ({attrs,body}))};
+}
+
+test('the landing menu signs in through /player-login as a secondary link, with no Admin entry',async () => {
+  const {html,nav,links} = await renderLanding();
+  const login = links.filter(link => /^\s*Logga in\s*$/.test(link.body));
+  assert.equal(login.length,1,'exactly one Logga in');
+  assert.match(login[0].attrs,/href="\/player-login"/);
+  assert.doesNotMatch(login[0].attrs,/\bbg-lime\b|target=/,'secondary, same tab');
+  assert.ok(nav.includes('href="/player-login"'),'Logga in sits in the main menu');
+  // The same address the game sends a signed-out player to; a signed-in visitor goes on from there.
+  const {playerLoginDestination} = await import('../../../packages/navigation/game-entry.mjs');
+  assert.equal(playerLoginDestination(new URL(env.CROUPIER_PUBLIC_ORIGIN+'/game')),'/player-login');
+  assert.doesNotMatch(html,/href="[^"]*admin/i);
+  assert.doesNotMatch(html,/>\s*Admin\s*</);
+});
+
+test('the landing group site link is the scout/gaming wordmark, external and told apart from the home logo',async () => {
+  const {links} = await renderLanding();
+  const group = links.filter(link => /href="https:\/\/scoutgaminggroup\.com\/"/.test(link.attrs));
+  assert.equal(group.length,1);
+  const [{attrs,body}] = group;
+  assert.match(attrs,/target="_blank"/);assert.match(attrs,/rel="noopener noreferrer"/);
+  // Same wordmark as the header logo (lime slash, lower case), smaller, with the external ↗.
+  assert.match(body,/<span aria-hidden="true">scout<span class="text-lime">\/<\/span>gaming<\/span>/);
+  assert.doesNotMatch(attrs,/\buppercase\b/);
+  assert.match(body,/<svg\b[^>]*aria-hidden="true"/);
+  assert.match(body,/<span class="sr-only">Scout Gaming Group, koncernens webbplats \(annan webbplats, öppnas i en ny flik\)<\/span>/);
+  const home = links.find(link => /href="\/"/.test(link.attrs));
+  assert.match(home.attrs,/aria-label="Scout Gaming Group, startsida"/);
+  assert.match(home.attrs,/\btext-xl\b/);assert.match(attrs,/\btext-base\b/);
+});

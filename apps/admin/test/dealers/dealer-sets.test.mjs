@@ -7,7 +7,6 @@ import { lifecycleProject } from '../../lib/dealers/dealer-lifecycle.mjs';
 import { createNeonProjectStore } from '../../lib/neon-project-store.mjs';
 import { createStudioRepository } from '../../../../packages/studio-registry/server/document-repository.mjs';
 import { createStudioMemoryPool } from '../../../../test/fixtures/studio-memory-pool.mjs';
-import { createStudioMediaApi } from '../../lib/studio-media-api.mjs';
 const id = '11111111-1111-4111-8111-111111111111', sha256 = 'a'.repeat(64);
 const scope = { environment: 'test', workspaceId: 'dealer-sets' };
 const classification = { dealerId: 'paow-v2', eventId: 'speak.goodluck', kind: 'speech', role: 'alternative', situation: 'goodluck', label: 'Exact take', notes: '', playback: 'once' };
@@ -71,12 +70,9 @@ test('CAS save/read roundtrip preserves archived category and shared references'
   await f.repo.classifyMedia(id, { sha256, expectedRevision: same.revision, metadata: { ...classification, archived: true }, actor: 'tester' });
   assert.equal((await f.repo.getMedia(id)).classification.archived, true);
 });
-test('HTTP media archive preserves category-owned files; category unlink does not erase bytes', async () => {
-  const f = await fixture(), saved = await f.store.save(set(f.saved.value), f.saved.revision);
-  const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://studio.example.invalid', 'https://lab.example.invalid'], publicHosts: ['studio.example.invalid', 'lab.example.invalid'] };
-  const api = createStudioMediaApi({ repository: f.repo, config, authorize: async () => ({ user: 'tester', role: 'admin', scope }), mutationTransaction: work => f.repo.transaction(work), videoRegistry: async () => ({ videos: [video()], families: [] }) });
-  const response = await api.handle(new Request('https://studio.example.invalid/admin-app/api/videos/archive', { method: 'POST', headers: { origin: 'https://studio.example.invalid', 'sec-fetch-site': 'same-origin', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, sha256, previous: classification, archived: true }) }));
-  assert.equal(response.status, 409); assert.equal((await response.json()).error, 'studio_media_in_use');
+test('media archive preserves category-owned files; category unlink does not erase bytes', async () => {
+  const f = await fixture(), saved = await f.store.save(set(f.saved.value), f.saved.revision), current = await f.repo.getMedia(id);
+  await assert.rejects(f.repo.classifyMedia(id, { sha256, expectedRevision: current.revision, metadata: { ...classification, archived: true }, actor: 'tester' }), denied('studio_media_in_use'));
   assert.equal((await f.repo.getMedia(id)).classification.archived, undefined);
   const detached = editDealerSet(saved, 'paow3', { clipIds: [] });
   await f.store.save(detached, saved.revision);
