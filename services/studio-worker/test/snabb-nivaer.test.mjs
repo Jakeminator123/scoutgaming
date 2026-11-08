@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CLIP_SLOT_KINDS, CLIP_TIERS, CLIP_TIER_PLAN, CLIP_TIER_SLOTS, clipTier, clipTierFill, clipTierSlotFor, clipTierSlots } from '../../../packages/presentation/contracts/clip-tiers.mjs';
+import { CLIP_SLOT_KINDS, CLIP_TIERS, CLIP_TIER_PLAN, CLIP_TIER_SLOTS, clipTier, clipTierFill, clipTierSlotFor, clipTierSlots, isClipTier, nextClipTier } from '../../../packages/presentation/contracts/clip-tiers.mjs';
 import { FORVAL, indataSha, nivaIndata, normaliseraIndata, planMarkdown, planera } from '../pipelines/snabblage/lib/planera.mjs';
 import { OMGOR_KLIPP, OMGOR_PAFYLLNING, omgorKlipp, omgorKostnad, omgorNiva, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
@@ -27,7 +27,9 @@ const ogiltig = text => error => error?.code === 'studio_job_invalid' && text.te
 
 test('the tiers: every slot has a kind and an area, Grund plans only the necessary ones, Utökad adds the recommended ones', () => {
   assert.deepEqual(CLIP_TIERS, ['grund', 'utokad']);
-  assert.deepEqual([clipTier(undefined), clipTier('grund'), clipTier('ultra'), clipTier('')], ['utokad', 'grund', null, null]);
+  assert.deepEqual([clipTier(undefined), clipTier('grund'), clipTier('ultra'), clipTier(''), clipTier(null)], ['utokad', 'grund', null, null, null]);
+  assert.deepEqual([isClipTier('grund'), isClipTier(null), isClipTier(undefined), isClipTier('Grund')], [true, false, false, false]);
+  assert.deepEqual([nextClipTier('grund'), nextClipTier('utokad'), nextClipTier(undefined)], ['utokad', null, null]);
   for (const row of CLIP_TIER_SLOTS) assert.ok(CLIP_SLOT_KINDS.includes(row.slag) && row.omrade && row.spel, row.id);
   // Grund: grundloopen, åtta giv (sju platser och dealern), dolt kort, vändning, skon, gesten, till och från bord och fabrikens
   // vila (gratis ur blocken).
@@ -78,6 +80,13 @@ test('Grund plans only what the game needs; the plan shows the cost per tier (St
   const paow = planera(normaliseraIndata(bas({ filmbank: 'paow' })));
   assert.deepEqual([paow.nivaer.grund.dealer.ovre, paow.nivaer.utokad.dealer.ovre], [2032, 3540]);
   assert.deepEqual(nivaIndata(normaliseraIndata(bas()), 'utokad'), normaliseraIndata(bas()), 'Utökad of a default plan is the plan itself');
+  // Uttryckliga indata går före nivåns förval: raden för planens nivå är planens total, och den andra nivån behåller dem.
+  for (const extra of [{ vantbitar: 2 }, { kandidater: { beteende: 3 } }, { omfattning: 'grund', talkropp: true }, { beteenden: ['ler'] }]) {
+    const p = planera(normaliseraIndata(bas(extra)));
+    assert.deepEqual([p.nivaer[p.omfattning].dealer.ovre, p.nivaer[p.omfattning].total.ovre], [dealerSteg(p).ovre, p.total.ovre], JSON.stringify(extra));
+  }
+  assert.equal(nivaIndata(normaliseraIndata(bas({ vantbitar: 2 })), 'grund').vantbitar, 2);
+  assert.equal(nivaIndata(normaliseraIndata(bas({ kandidater: { beteende: 3 } })), 'grund').kandidater.beteende, 3);
   const md = planMarkdown(grund);
   assert.match(md, /## Kostnad per nivå/);
   assert.match(md, /\| Grund \(vald\) \| 15 \| 25 \| 2 006 \| 1 960 \|/);
@@ -123,6 +132,9 @@ test('the fill to Utökad is one omgörning key alone, priced as everything Utö
   assert.deepEqual([fyll.hogst, fyll.forvantat, fyll.rader[0].rubrik, fyll.rader[0].delar.map(r => [r.klipp, r.hogst])], [900, 900, 'Fyll på till Utökad',
     [['beteende:blinkar', 100], ['beteende:kliar-huvud', 100], ['vantbit:1', 100], ['vantbit:2', 100], ['vantbit:3', 100], ['talkropp', 400]]]);
   assert.equal(omgorRubrik('talkropp'), 'Underlag för tal');
+  // Kedjans kandidater (som jobbmotorn) och bara det som saknas.
+  assert.deepEqual([omgorKostnad(['talkropp'], { kandidater: 1 }).hogst, omgorKostnad(['grundloop'], { kandidater: 3 }).hogst, omgorKostnad(['niva:utokad'], { delar: ['talkropp'], kandidater: 1 }).hogst], [200, 300, 200]);
+  assert.ok(OMGOR_KLIPP.test('niva:utokad') && !OMGOR_KLIPP.test('niva:') && !OMGOR_KLIPP.test('niva:ultra'));
   assert.deepEqual(dealer.omgorKostnad({ klipp: ['talkropp'], kandidater: 2 }).map(r => [r.klipp, r.modell, r.ovre, r.forvantat]), [['talkropp', 'wan3', 400, 400]]);
   assert.deepEqual(dealer._intern.omgorJobb('omgor2', ['talkropp', 'gest'], ['a', 'b'], ['a']), ['omgor2-gest', 'omgor2-talkropp-a', 'omgor2-talkropp-b']);
 });
@@ -152,7 +164,14 @@ test('a Grund dealer is filled to Utökad with only what it lacks; a fill with n
   assert.match(logs.join('\n'), /påfyllningen till utokad gör beteende:kliar-huvud, vantbit:1, vantbit:3, talkropp/);
   // Har dealern allt som Utökad har blir påfyllningen klar utan jobb.
   for (const f of [`${namn}_vila_kliar-huvud_01.mp4`, `${namn}_vila_vantbit-1_01.mp4`, `${namn}_vila_vantbit-3_01.mp4`, `${namn}_vila_talkropp_01.mp4`]) await writeFile(join(dir, 'vila', f), 'x');
+  // Stegets nr och klipp från förra omgörningen står kvar (ingen nr null).
+  await writeFile(join(dir, 'snabblage', 'status.json'), JSON.stringify({ omgor: { status: 'klar', nr: 3, klipp: ['pos1'] } }));
   const tom = await dealer.omgor(ctx(['niva:utokad']), { plan });
-  assert.deepEqual([tom.status, tom.klipp, tom.note], ['klar', [], 'inget saknas för utokad']);
+  assert.deepEqual([tom.status, tom.nr, tom.klipp, tom.saknas, tom.note], ['klar', 3, ['pos1'], [], 'inget saknas för utokad']);
+  // Kontrollerna först: en dealer som inte finns färdig är ett fel, också när inget skulle göras.
+  const utan = 'utan-pose', utanDir = join(roots.nyDealer, utan);
+  await mkdir(join(utanDir, 'vila'), { recursive: true });
+  for (const f of ['blinkar', 'kliar-huvud', 'vantbit-1', 'vantbit-2', 'vantbit-3', 'talkropp']) await writeFile(join(utanDir, 'vila', `${utan}_vila_${f}_01.mp4`), 'x');
+  await assert.rejects(dealer.omgor({ ...ctx(['niva:utokad']), namn: utan }, { plan }), /finns inte färdig/);
   await assert.rejects(dealer.omgor(ctx(['niva:utokad', 'pos1']), { plan }), /niva:utokad står ensam/);
 });

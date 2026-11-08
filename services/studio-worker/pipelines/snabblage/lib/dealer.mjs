@@ -34,7 +34,7 @@ import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, FILMBANKER, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
 import { blockNyckelbilder, nyckelbildText, nyckelbilder } from './nyckelbilder.mjs';
 import { ANKARE_REGEL, ANKARE_VERSION, POS_GOLV, andeIou, ankarVagar, ankraKlipp, dealerSeed, kortskydd, sakraAnkare, skarv } from './ankare.mjs';
-import { OMGOR_KLIPP, OMGOR_PAFYLLNING, OMGOR_VANTBITAR, omgorBlockKrock, omgorNiva, omgorVantbit } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { OMGOR_KLIPP, OMGOR_PAFYLLNING, OMGOR_VANTBITAR, omgorBlockKrock, omgorLeveransFil, omgorNiva, omgorVantbit } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, korrigeraReferensbild, korrigeringsOrdning, matBild, matKlipp, ramForRest, ramIdentitetSkal, referensKorrigeringText } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, klippPoser, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
 import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
@@ -1271,10 +1271,8 @@ const omgorJobb = (pfx, klipp, bokst, tbBokst) => [...(klipp.includes('grundloop
  * levererade i tillståndet. En vilovariant som levererats som underkänd kandidat finns och görs inte om här.
  */
 export function pafyllningKlipp(ctx, niva) {
-  const L = layout(ctx), n = ctx.namn;
-  const fil = k => (k === 'talkropp' ? join(L.dealer, 'vila', talkroppFil(n)) : omgorVantbit(k) ? variantFil(L, n, vantbitTyp(omgorVantbit(k)))
-    : omgorBeteende(k) ? variantFil(L, n, omgorBeteende(k)) : null);
-  return (OMGOR_PAFYLLNING[niva] ?? []).filter(k => !fil(k) || !existsSync(fil(k)));
+  const L = layout(ctx);
+  return (OMGOR_PAFYLLNING[niva] ?? []).filter(k => { const rel = omgorLeveransFil(k, ctx.namn); return !rel || !existsSync(join(L.dealer, ...rel.split('/'))); });
 }
 
 // ---- omgörningens slutposkrav: relativt dealerns egna levererade klipp -----------------------------------------------
@@ -1485,12 +1483,9 @@ export async function omgor(ctx, { plan }) {
   const pagaendeNu = (await subState(ctx)).omgor?.pagaende;
   const sammaBegaran = pagaendeNu && JSON.stringify(pagaendeNu.begard ?? pagaendeNu.klipp) === JSON.stringify(begard);
   const klippLista = !niva ? begard : sammaBegaran ? [...pagaendeNu.klipp] : pafyllningKlipp(ctx, niva);
-  if (niva && !klippLista.length) {
-    ctx.log(`omgor: påfyllningen till ${niva} har inget att göra; dealern har redan ${OMGOR_PAFYLLNING[niva].join(', ')}`);
-    return setStep(ctx, 'omgor', { status: 'klar', nr: null, klipp: [], begard, nya: [], note: `inget saknas för ${niva}` });
-  }
-  if (niva) ctx.log(`omgor: påfyllningen till ${niva} gör ${klippLista.join(', ')}`);
-  need(klippLista.length > 0 && klippLista.every(k => OMGOR_KLIPP.test(k) && !omgorNiva(k)), `omgor: ange klipp (grundloop, tillbord, pos1 … pos7, posdealer med -i/-v/-iv, hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<${Object.keys(BETEENDE).filter(b => b !== 'gest').join('|')}>, vantbit:<${OMGOR_VANTBITAR.join('|')}>, block:block_01 … block:block_05); fick ${JSON.stringify(ctx.klipp ?? [])}`);
+  if (niva && klippLista.length) ctx.log(`omgor: påfyllningen till ${niva} gör ${klippLista.join(', ')}`);
+  // En påfyllning utan något att göra är klar först efter kontrollerna nedan (dealern finns, ingen omgörning i flykt).
+  need((niva || klippLista.length > 0) && klippLista.every(k => OMGOR_KLIPP.test(k) && !omgorNiva(k)), `omgor: ange klipp (grundloop, tillbord, pos1 … pos7, posdealer med -i/-v/-iv, hole, hole-i, flip, vila_till_redo, redo_till_vila, beteende:<${Object.keys(BETEENDE).filter(b => b !== 'gest').join('|')}>, vantbit:<${OMGOR_VANTBITAR.join('|')}>, block:block_01 … block:block_05); fick ${JSON.stringify(ctx.klipp ?? [])}`);
   for (const k of klippLista) if (omgorBeteende(k)) need(BETEENDE[omgorBeteende(k)] && omgorBeteende(k) !== 'gest', `omgor: ${k} är ingen vilovariant`);
   // Kontraktet nekar redan ett helt block tillsammans med ett av dess egna klipp (snabb-omgor.mjs omgorBlockKrock).
   // Blockens innehåll är kedjans filmbanks (Standard 2:s block_02 är pos2, PAOW:s pos3–4), och bara bankens block finns.
@@ -1521,6 +1516,11 @@ export async function omgor(ctx, { plan }) {
     await sub(ctx, { omgor: { ...(st.omgor ?? {}), pagaende: null, klara: [...(st.omgor?.klara ?? []), avslutad] } });
     ctx.log(`omgor: omgörning ${korning.nr} (${korning.klipp.join(', ')}) avslutad utan fler anrop; ny omgörning med ${klippLista.join(', ')}`);
     st = await subState(ctx); korning = null;
+  }
+  // En påfyllning där dealern redan har allt: klar utan jobb. Stegets nr och klipp står kvar från förra omgörningen.
+  if (niva && !klippLista.length) {
+    ctx.log(`omgor: påfyllningen till ${niva} har inget att göra; dealern har redan ${OMGOR_PAFYLLNING[niva].join(', ')}`);
+    return setStep(ctx, 'omgor', { status: 'klar', begard, nya: [], saknas: [], note: `inget saknas för ${niva}` });
   }
   // Numret sparas som pågående först när hela planeringen gick igenom: en planering som stoppas spärrar ingenting.
   const ny = !korning;
@@ -1795,7 +1795,9 @@ export async function omgor(ctx, { plan }) {
   const varfor = k => (resultat[k]?.block ? (resultat[k].orsak ?? `${resultat[k].ersatta.length} av ${resultat[k].ersatta.length + resultat[k].nekade.length} klipp ersatta; kvar som förut: ${resultat[k].nekade.join(', ')}`)
     : resultat[k]?.status === 'done' || resultat[k]?.rader ? 'underkänd' : resultat[k]?.status ?? 'okänt');
   const note = underkanda.length ? `inte ersatta: ${underkanda.map(k => `${k} (${varfor(k)})`).join(', ')}` : null;
-  return setStep(ctx, 'omgor', { status: underkanda.length ? 'delvis' : 'klar', nr: korning.nr, klipp: klippLista, nya: nya.map(f => f.slice(L.dealer.length + 1).replace(/\\/g, '/')), note });
+  // En påfyllning skriver vad dealern fortfarande saknar (Admin läser det ur stegets status och erbjuder bara det igen).
+  return setStep(ctx, 'omgor', { status: underkanda.length ? 'delvis' : 'klar', nr: korning.nr, klipp: klippLista, nya: nya.map(f => f.slice(L.dealer.length + 1).replace(/\\/g, '/')), note,
+    ...(niva ? { begard, saknas: pafyllningKlipp(ctx, niva) } : {}) });
 }
 
 export const _intern = { till24, klipp, readFile, referensbild, omgorJobb, bytBlock, levereradePosIou, noteraNyaBlock, vantbitKlipp, ankarna, ankraLeverans };

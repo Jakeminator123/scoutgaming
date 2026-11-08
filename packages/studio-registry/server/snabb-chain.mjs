@@ -11,10 +11,12 @@
 //
 // Planen köas när sidan går från "Vem är dealern?" till "Så här blir det"; resten köas först när användaren
 // trycker Skapa dealern (snabbContinuation), med det tak som API:t räknat ut. Ett steg som lyckats köas aldrig
-// igen, och Försök igen fortsätter från första steget som inte lyckats. Inga importer utöver
-// kontraktet och node:crypto: modulen följer med workerns image (packages/studio-registry/server/).
+// igen, och Försök igen fortsätter från första steget som inte lyckats. Inga importer utöver kontraktet,
+// klippnivåerna (packages/presentation/contracts/clip-tiers.mjs, ren data) och node:crypto: modulen följer med workerns
+// image (packages/studio-registry/server/ och packages/presentation/).
 import { createHash } from 'node:crypto';
 import { SNABB_STEPS, isStudioJobId, isStudioJobTerminal } from './studio-jobs-contract.mjs';
+import { CLIP_TIER_DEFAULT } from '../../presentation/contracts/clip-tiers.mjs';
 
 export const SNABB_KIND = 'snabb';
 /**
@@ -71,8 +73,8 @@ export function snabbDealerId(etikett, taken = [], { prefix = '', accept = () =>
 export function snabbPlanPayload({ kedja, namn, etikett, prov, beskrivning, foto, omfattning }) {
   return { kedja, nr: 1, efter: null, steg: 'plan', namn, etikett, prov, ...(beskrivning ? { beskrivning } : {}), ...(foto ? { foto } : {}), ...(omfattning ? { omfattning } : {}) };
 }
-/** Kedjans klippnivå: den senaste planens omfattning (utokad när fältet saknas). */
-const omfattningAv = planJobs => planJobs.at(-1)?.payload?.omfattning ?? 'utokad';
+/** Kedjans klippnivå enligt planen: den senaste planjobbets omfattning (förvalet, Utökad, när fältet saknas). */
+const planensOmfattning = planJobs => planJobs.at(-1)?.payload?.omfattning ?? CLIP_TIER_DEFAULT;
 
 /** Planens fil, kontrollerad: {kostnad:{hogst, forvantat}, steg, tid, saknas, ...} eller null. */
 export function readSnabbPlan(value) {
@@ -105,7 +107,7 @@ export function snabbChainView(jobs, kedja) {
   const paid = own.filter(job => job.payload.steg !== 'plan').at(-1)?.payload.tak ?? null;
   return {
     kedja, namn: first.payload.namn, etikett: first.payload.etikett, prov: first.payload.prov === true, foto: first.payload.foto?.typ ?? null,
-    omfattning: omfattningAv(own.filter(job => job.payload.steg === 'plan')),
+    omfattning: planensOmfattning(own.filter(job => job.payload.steg === 'plan')),
     skapad: first.createdAt ?? null, lage, tak: paid, avbryts: steg.some(row => row.avbryts), planJobb: steg[0].job?.id ?? null, steg,
     // Alla kedjans jobb, även tidigare försök: sidan summerar BETALT ur deras journaler.
     jobb: own.map(job => ({ id: job.id, steg: job.payload.steg, status: job.status })),
@@ -124,14 +126,18 @@ export function snabbTalJobId(kedja, forsok) {
 
 /**
  * Talkedjans jobb för en klar riktig kedja: väntar i kön på GPU-köraren, med `efter` = kedjans senaste lyckade import
- * (dealern och tal-kroppen finns i Admin). jobs är kedjans snabb-jobb, tal dess tidigare tal-jobb. Kastar snabb_inte_klar,
- * snabb_prov eller snabb_tal_pagar (ett tal-jobb är redan köat eller körs). Svarar med {id, payload}.
+ * (dealern och tal-kroppen finns i Admin). jobs är kedjans snabb-jobb, tal dess tidigare tal-jobb. talkroppSaknas är sant
+ * när dealern inte har någon tal-kropp (en Grund-kedja som inte fyllts på; snabb-api.mjs räknar det ur omgörningarna).
+ * Kastar snabb_inte_klar, snabb_prov, snabb_tal_utan_talkropp eller snabb_tal_pagar (ett tal-jobb är redan köat eller
+ * körs). Svarar med {id, payload}.
  */
-export function snabbTalJob(jobs, kedja, { sprak = ['sv'], rost, repliker, tal = [] } = {}) {
+export function snabbTalJob(jobs, kedja, { sprak = ['sv'], rost, repliker, tal = [], talkroppSaknas = false } = {}) {
   const view = snabbChainView(jobs, kedja);
   if (!view) throw Object.assign(new Error('snabb_not_found'), { code: 'snabb_not_found' });
   if (view.prov) throw Object.assign(new Error('snabb_prov'), { code: 'snabb_prov' });
   if (view.lage !== 'klar') throw Object.assign(new Error('snabb_inte_klar'), { code: 'snabb_inte_klar' });
+  // Utan tal-kropp faller GPU-jobbet (tal_talkropp_saknas): nekas här, innan något köas.
+  if (talkroppSaknas) throw Object.assign(new Error('snabb_tal_utan_talkropp'), { code: 'snabb_tal_utan_talkropp' });
   const own = (tal ?? []).filter(job => job?.kind === TAL_KIND && job.payload?.kedja === kedja);
   if (own.some(job => !isStudioJobTerminal(job.status))) throw Object.assign(new Error('snabb_tal_pagar'), { code: 'snabb_tal_pagar' });
   const efter = view.steg.find(row => row.steg === 'import')?.job?.id;
