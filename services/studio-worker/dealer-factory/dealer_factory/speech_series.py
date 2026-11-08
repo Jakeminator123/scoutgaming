@@ -36,6 +36,7 @@ from . import runpod_bake as rb
 from .utils import load_json, save_json, sha256_file
 
 JOURNAL_NAME = "series_journal.jsonl"
+PREP_STEP = "runpod-prep"
 BANK_DIR = Path("generated") / "speech-bank"
 # Worker- och prep-imagen som bakade och förberedde Veras placebets 6 nov (release 0452…, se TAL-bakade-klipp.md).
 DEFAULT_WORKER_IMAGE = ("ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
@@ -256,26 +257,39 @@ class RunPodEndpoint:
         return f"RunPod-endpoint {self.endpoint}"
 
     def bake(self, job: dict[str, Any], line: str, language: str, known_job_id: str | None = None) -> tuple[str, Any, dict]:
-        if known_job_id:
-            job_id = known_job_id
-        else:
-            self.journal.write(step="runpod", line=line, language=language, status="submitting", endpoint=self.endpoint,
-                               requestId=job["binding"]["requestId"])
-            try:
-                r = self.http.post(f"{self.base}/run", json={"input": job}, headers=self.headers, timeout=60)
-            except Exception as exc:
-                self.journal.write(step="runpod", line=line, language=language, status="uncertain", reason=type(exc).__name__)
-                raise UncertainCall(f"RunPod svarade inte på /run ({type(exc).__name__})") from exc
-            if r.status_code >= 500 or r.status_code == 408:
-                self.journal.write(step="runpod", line=line, language=language, status="uncertain", reason=f"HTTP {r.status_code}")
-                raise UncertainCall(f"RunPod /run gav HTTP {r.status_code}")
-            if not r.ok:
-                self.journal.write(step="runpod", line=line, language=language, status="refused", reason=f"HTTP {r.status_code}")
-                raise RuntimeError(f"RunPod tog inte emot jobbet: HTTP {r.status_code}")
-            job_id = r.json()["id"]
-            self.journal.write(step="runpod", line=line, language=language, status="submitted", jobId=job_id,
-                               endpoint=self.endpoint)
-        deadline = time.monotonic() + self.timeout
+        job_id = known_job_id or self._submit({"input": job}, step="runpod", line=line, language=language,
+                                              requestId=job["binding"]["requestId"])
+        return self._wait(job_id, step="runpod", line=line, language=language, timeout=self.timeout)
+
+    def prep(self, job: dict[str, Any], key: str, known_job_id: str | None = None) -> tuple[str, Any, dict]:
+        """Bankförberedelsen (op "prep") för en dealer. RunPods jobbpolicy ger jobbet dess egen körtid; endpointens
+        förval (180 s för det rörliga talet) räcker inte för en bank. Journalrad: step runpod-prep, line = dealer-id."""
+        ttl = job["ttlSeconds"]
+        body = {"input": job, "policy": {"executionTimeout": (ttl + 120) * 1000, "ttl": (ttl + 3600) * 1000}}
+        job_id = known_job_id or self._submit(body, step=PREP_STEP, line=key, language="-",
+                                              requestId=job["binding"]["requestId"])
+        return self._wait(job_id, step=PREP_STEP, line=key, language="-", timeout=ttl + 3600)
+
+    def _submit(self, body: dict[str, Any], *, step: str, line: str, language: str, **row: Any) -> str:
+        self.journal.write(step=step, line=line, language=language, status="submitting", endpoint=self.endpoint, **row)
+        try:
+            r = self.http.post(f"{self.base}/run", json=body, headers=self.headers, timeout=60)
+        except Exception as exc:
+            self.journal.write(step=step, line=line, language=language, status="uncertain", reason=type(exc).__name__)
+            raise UncertainCall(f"RunPod svarade inte på /run ({type(exc).__name__})") from exc
+        if r.status_code >= 500 or r.status_code == 408:
+            self.journal.write(step=step, line=line, language=language, status="uncertain", reason=f"HTTP {r.status_code}")
+            raise UncertainCall(f"RunPod /run gav HTTP {r.status_code}")
+        if not r.ok:
+            self.journal.write(step=step, line=line, language=language, status="refused", reason=f"HTTP {r.status_code}")
+            raise RuntimeError(f"RunPod tog inte emot jobbet: HTTP {r.status_code}")
+        job_id = r.json()["id"]
+        self.journal.write(step=step, line=line, language=language, status="submitted", jobId=job_id,
+                           endpoint=self.endpoint)
+        return job_id
+
+    def _wait(self, job_id: str, *, step: str, line: str, language: str, timeout: float) -> tuple[str, Any, dict]:
+        deadline = time.monotonic() + timeout
         while True:
             try:
                 s = self.http.get(f"{self.base}/status/{job_id}", headers=self.headers, timeout=60)
@@ -286,7 +300,7 @@ class RunPodEndpoint:
             if status == "COMPLETED":
                 return job_id, body.get("output"), {key: body.get(key) for key in ("delayTime", "executionTime", "workerId")}
             if status in ("FAILED", "CANCELLED", "TIMED_OUT"):
-                self.journal.write(step="runpod", line=line, language=language, status="failed", jobId=job_id, runpod=status)
+                self.journal.write(step=step, line=line, language=language, status="failed", jobId=job_id, runpod=status)
                 output = body.get("output")
                 code = output.get("code") if isinstance(output, dict) else None
                 raise RuntimeError(f"RunPod-jobbet {job_id} slutade med {status}: {code or 'ingen kod'}")

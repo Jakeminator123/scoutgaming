@@ -9,7 +9,8 @@
   python cli.py speech    --name palma-man [--lines goodluck win] [--all-lines] [--voice-id ID] [--regenerate] --yes
   python cli.py speech-runpod --name vera --line placebets --admin-id vera-v1 --bank-dir <förberedd bank> \
                           --voice-id ID [--endpoint ID | --job-out job.json] [--talbas pingpong|vila] --yes
-  python cli.py speech-bank   --name vera --admin-id vera-v1 --idle vila.mp4 --idle-video-id <uuid> [--rest-frame 0] \n                          [--talkropp talkropp.mp4 --talkropp-video-id <uuid>]
+  python cli.py speech-bank   --name vera --admin-id vera-v1 --idle vila.mp4 --idle-video-id <uuid> [--rest-frame 0] \n                          [--talkropp talkropp.mp4 --talkropp-video-id <uuid>] \
+                          [--endpoint ID --pay-runpod [--blob-env-file .env.local]]   (RunPod i stället för lokal GPU)
   python cli.py speech-series --name vera --admin-id vera-v1 --language sv --voice-id ID \
                           [--talbas pingpong|vila|talkropp] [--endpoint ID] [--pay-elevenlabs] [--pay-runpod] \n                          [--clear-uncertain LINE ...]
 """
@@ -105,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--pay-elevenlabs", action="store_true", help="Tillåt ElevenLabs-anrop (betalt, tecken)")
     sp.add_argument("--pay-runpod", action="store_true", help="Tillåt RunPod-jobb (betalt, GPU-sekunder)")
     sp.add_argument("--clear-uncertain", nargs="*", default=[], help="Repliker vars osäkra anrop är kontrollerade för hand")
-    sp = sub.add_parser("speech-bank", help="Förbered dealerns bank för talbakning en gång (lokal Docker-GPU, gratis)")
+    sp = sub.add_parser("speech-bank", help="Förbered dealerns bank för talbakning en gång (lokal Docker-GPU, gratis, "
+                                            "eller --endpoint: RunPod, betalt, banken direkt till privat Blob)")
     sp.add_argument("--out", default=str(project_root() / "dealer_outputs"), help="Utdatarot")
     sp.add_argument("--name", required=True, help="Dealerns mappnamn")
     sp.add_argument("--admin-id", required=True, help="Dealerns id i Admin (blir bankens dealerId och workerAvatar)")
@@ -119,6 +121,14 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--talkropp-video-id", default=None, help="Tal-kroppens UUID i Admin (med --talkropp)")
     sp.add_argument("--prep-image", default=None, help="Prep-imagen (standard: 6 novembers digest)")
     sp.add_argument("--wsl-distro", default="Ubuntu")
+    sp.add_argument("--endpoint", default=None, help="RunPod-endpoint med worker-imagen (op prep) i stället för lokal Docker")
+    sp.add_argument("--pay-runpod", action="store_true", help="Tillåt RunPod-jobbet (betalt) och Blob-skrivningarna")
+    sp.add_argument("--release-sha256", default=None, help="Workerns releaseSha256 (standard: repots release.json)")
+    sp.add_argument("--ttl-seconds", type=int, default=900, help="Bankjobbets längsta körtid (60–1800 s)")
+    sp.add_argument("--blob-env-file", default=None, help="Env-fil med Blob-nyckeln (standard: repots .env.local)")
+    sp.add_argument("--blob-token-env", default="BLOB_READ_WRITE_TOKEN", help="Nyckelns namn i env-filen")
+    sp.add_argument("--expect-store", default=None, help="Stoppa om nyckeln gäller ett annat Blob-lager (t.ex. store_…)")
+    sp.add_argument("--clear-uncertain", action="store_true", help="Ett tidigare bankjobb med okänt utfall är kontrollerat för hand")
     args = parser.parse_args(argv)
 
     if args.cmd == "speech-runpod":
@@ -332,10 +342,16 @@ def _speech_series(args: argparse.Namespace) -> int:
 
 def _speech_bank(args: argparse.Namespace) -> int:
     from dealer_factory import speech_series as ss
+    from dealer_factory.bank_runpod import PlanOnly
     from dealer_factory.runpod_bake import OUTPUT_DIR
     dealer_dir = Path(args.out) / args.name
     dealer_dir.mkdir(parents=True, exist_ok=True)
-    docker = ss.LocalDocker(dealer_dir / OUTPUT_DIR / "_work", distro=args.wsl_distro)
+    if args.endpoint:
+        docker = _runpod_bank_prep(args, dealer_dir)
+        if docker is None:
+            return 2
+    else:
+        docker = ss.LocalDocker(dealer_dir / OUTPUT_DIR / "_work", distro=args.wsl_distro)
     sources = Path(args.sources_dir) if args.sources_dir else None
     if args.idle:
         if not args.idle_video_id:
@@ -356,7 +372,48 @@ def _speech_bank(args: argparse.Namespace) -> int:
     except ss.NoGpu as exc:
         print(f"STOPP: ingen GPU för bankförberedelsen. {exc}", file=sys.stderr)
         return 3
+    except PlanOnly as exc:
+        print(f"Bara plan: {exc}. CPU-poolen är byggd; inget betalt anrop och ingen Blob-skrivning är gjord.")
+        return 0
+    except ss.UncertainCall as exc:
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 1
+    if args.endpoint:
+        from dealer_factory.bank_runpod import RECORD_NAME
+        target = ss.bank_dir_for(dealer_dir, args.admin_id, bool(args.talkropp))
+        if (target / RECORD_NAME).is_file():
+            print(f"Bankposten för CROUPIER_MOVING_SPEECH_BANK_RECORDS: {target / RECORD_NAME}")
+        else:
+            # En bank som redan fanns lokalt (t.ex. förberedd på den lokala GPU:n) har ingen post ur Blob.
+            print(f"Ingen bankpost i {target}: banken är inte förberedd med --endpoint och ligger inte i Blob härifrån.")
+            return 1
     return 0
+
+
+def _runpod_bank_prep(args: argparse.Namespace, dealer_dir: Path):
+    """Bankförberedelsen på RunPod (op prep i moving-gpu-worker); se dealer_factory/bank_runpod.py."""
+    from dealer_factory import speech_series as ss
+    from dealer_factory.bank_runpod import JOURNAL_NAME, BlobHelper, RunPodBankPrep
+    from dealer_factory.runpod_bake import default_release_sha256
+    load_env_files()
+    release = args.release_sha256 or default_release_sha256()
+    if not release:
+        print("Workerns release saknas: ange --release-sha256.", file=sys.stderr)
+        return None
+    if not 60 <= args.ttl_seconds <= 1800:
+        print("--ttl-seconds ska vara 60–1800.", file=sys.stderr)
+        return None
+    env_file = Path(args.blob_env_file) if args.blob_env_file else project_root().parents[2] / ".env.local"
+    target = ss.bank_dir_for(dealer_dir, args.admin_id, bool(args.talkropp))
+    journal = ss.Journal(dealer_dir / ss.BANK_DIR / JOURNAL_NAME)
+    if args.clear_uncertain and ss.unresolved(journal.last(ss.PREP_STEP, args.admin_id, "-")):
+        journal.write(step=ss.PREP_STEP, line=args.admin_id, language="-", status="cleared",
+                      note="kontrollerat för hand; ett nytt bankjobb får skickas")
+    endpoint = ss.RunPodEndpoint(args.endpoint, os.environ.get("RUNPOD_API_KEY", "").strip(), journal)
+    blob = BlobHelper(env_file, args.blob_token_env, args.expect_store)
+    return RunPodBankPrep(endpoint=endpoint, blob=blob, journal=journal, release_sha256=release,
+                          admin_id=args.admin_id, work=target.with_name(target.name + "-runpod"),
+                          pay_runpod=args.pay_runpod, ttl_seconds=args.ttl_seconds)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@
     "protocol": "Existing pong/start/PCM/end/lapp/done plus mandatory pong.attestation and exact bind acknowledgement and per-chunk id/del ack (15s bound)",
     "rendering": "24fps, 220ms leading and 530ms trailing silence, 12-frame chunks; one utterance/job",
     "bake": "Job input op=bake (bake.py): bank binding, exact plan over bank takes starting and ending on the rest frame, 24kHz mono s16le PCM; result one MP4 (H.264 1080x1920 24fps track 1, AAC 48kHz mono track 2, audio exactly the video length) as base64 with an attestation. Bank only from MOVING_BANK_STORE; no callback, URL, upload or TTS. Serverless handler routes it; stdin wrapper: python bake.py",
+    "prep": "Job input op=prep (prep.py): bank binding with the CPU pool's receipt SHA256, one presigned private-Blob GET for exactly the pool archive (bank-receipt.json + <avatar>/{pool.mp4,takes.json,sources.json}) and one presigned PUT each for exactly one archive and one receipt pathname under croupier/media/dealers/<dealerId>/runtime/ (vercel-blob-allow-overwrite=false, vercel-blob-add-random-suffix=false). Runs prep/build-moving-speech-bank.py --pool with vendor/ (MediaPipe overlay prep-wheels.lock, models prep-models.lock.json), verifies the new bank with verify_bank, uploads archive then receipt and returns an attestation plus the receipt bytes; the caller verifies both uploads before any bank manifest exists. Serverless handler routes it",
     "admission": "Game server and budget journal own authorization, reservation, accepted provider job and finalization",
     "serverless": {
       "entrypoint": "serverless.py",
@@ -24,7 +25,8 @@
       "endpointWorkersMax": 1,
       "executionTimeoutSeconds": 180,
       "idleTimeoutSeconds": 5,
-      "deploymentApplied": false
+      "deploymentApplied": false,
+      "prepExecutionTimeout": "Set per job by the caller (RunPod policy.executionTimeout); endpoint default stays 180 s for live speech"
     },
     "bankDownload": {
       "schemaVersion": 1,
@@ -35,6 +37,18 @@
       "ioTimeoutSeconds": 15,
       "cache": "Hash-addressed /tmp/croupier-moving-banks, reverified on every hit; corrupt entries fail closed",
       "credentials": "Only job-bound capability URLs; no general Blob or provider key"
+    },
+    "bankPrep": {
+      "schemaVersion": 1,
+      "poolOrigin": "HTTPS <store>.private.blob.vercel-storage.com presigned GET (vercel-blob-signature); no redirects/proxies",
+      "uploadOrigin": "HTTPS vercel.com/api/blob/?pathname=<exact> presigned PUT; no overwrite, no random suffix",
+      "maximumPoolBytes": 1073741824,
+      "maximumArchiveBytes": 1073741824,
+      "maximumReceiptBytes": 131072,
+      "maximumTtlSeconds": 1800,
+      "ioTimeoutSeconds": 30,
+      "sources": "prep-sources.lock.json: byte copies of tools/build-moving-speech-bank.py and the prep helper",
+      "credentials": "Only job-bound presigned URLs for one pool read and two exact writes; no general Blob or provider key"
     }
   },
   "notes": [
