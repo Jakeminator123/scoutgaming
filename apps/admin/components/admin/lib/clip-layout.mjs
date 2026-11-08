@@ -1,7 +1,7 @@
 import { speechSlotStandard, speechSlotSituation } from '../../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { SCENE_TRANSITION_CAPTIONS, isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 import { clipsForSlot, currentClipId } from './admin-client.mjs';
-import { studioPolicyContext } from '../../../lib/clip-policy.mjs';
+import { studioPolicyContext } from './clip-policy.mjs';
 import { SPEECH_LINE_USE } from '../../../lib/dealers/speech-line-use.mjs';
 const captions = { greeting:'Välkommen', placebets:'Lägg insatser', goodluck:'Lycka till', insurance:'Försäkring', double:'Dubbling', peek:'Kontrollera kort', blackjack:'Blackjack', dealerblackjack:'Dealerns blackjack', bust:'Spelaren över 21', dealerbust:'Dealern över 21', win:'Vinst', push:'Lika', lose:'Förlust', sidebet:'Sidospel', chatter1:'Småprat 1', chatter2:'Småprat 2', farewell:'Tack för spelet', 'to-shoe':'Till skon', 'from-shoe':'Från skon', 'dealer-up':'Öppet kort', 'dealer-hole':'Dolt kort', ...SCENE_TRANSITION_CAPTIONS };
 export function slotCaption(slot) {

@@ -4,9 +4,9 @@ import { createSeedProject,addDealer,addVariant,validateProject,allowedPathDescr
 import { idleRotationSource } from '../../lib/idle-rotation-sources.mjs';
 import { kindForEvent } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { clipSlots,bindClip } from '../../components/admin/lib/admin-client.mjs';
-import { addStudioIdleClip,applyStudioIdlePolicy,applyStudioVariantPolicy,setStudioBaseWeight,studioPolicyContext,studioClipUsage,applyStudioIdleVariantPolicy,applyStudioIdleEventRule,studioIdleEventRule,IDLE_EVENT_RULES } from '../../lib/clip-policy.mjs';
+import { addStudioIdleClip,applyStudioIdlePolicy,applyStudioVariantPolicy,setStudioBaseWeight,studioPolicyContext,studioClipUsage,applyStudioIdleVariantPolicy,applyStudioIdleEventRule,studioIdleEventRule,IDLE_EVENT_RULES } from '../../components/admin/lib/clip-policy.mjs';
 import {selectRegisteredIdleRule} from '../../../../services/game/presentation/presentation-selection.mjs';
-import {applyStudioChatClipCondition,studioChatClipConditions,CHAT_CLIP_SOURCES} from '../../lib/clip-policy.mjs';
+import {applyStudioChatClipCondition,studioChatClipConditions,CHAT_CLIP_SOURCES} from '../../components/admin/lib/clip-policy.mjs';
 import {lifecycleProject} from '../../lib/dealers/dealer-lifecycle.mjs';
 
 const ids=[1,2,3,4,5,6].map(number=>`${String(number).repeat(8)}-${String(number).repeat(4)}-4${String(number).repeat(3)}-8${String(number).repeat(3)}-${String(number).repeat(12)}`);

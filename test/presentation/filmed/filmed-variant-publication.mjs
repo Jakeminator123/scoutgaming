@@ -11,7 +11,7 @@ import { captureFrozenDealerPlayback } from '../../../packages/presentation/serv
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 import { selectPendingFilmedVariant } from '../../../services/game/presentation/filmed-deal-variant.mjs';
 import { clipSlots } from '../../../apps/admin/components/admin/lib/admin-client.mjs';
-import { applyStudioVariantPolicy } from '../../../apps/admin/lib/clip-policy.mjs';
+import { applyStudioVariantPolicy } from '../../../apps/admin/components/admin/lib/clip-policy.mjs';
 
 const dealerId='variant-test',eventId='deal.player.centre',videoId='77777777-7777-4777-8777-777777777777';
 const hash=value=>createHash('sha256').update(value).digest('hex');

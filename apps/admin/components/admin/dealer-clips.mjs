@@ -1,6 +1,6 @@
 import { clipSlots, clipsForSlot, currentClipId } from './lib/admin-client.mjs';
 import { groupSlots, slotCaption, slotExplanation } from './lib/clip-layout.mjs';
-import { studioIdleEventRule } from '../../lib/clip-policy.mjs';
+import { studioIdleEventRule } from './lib/clip-policy.mjs';
 import { clipEventWord, everyText } from './dealer-clip-rule.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { idleClipNames, idlePolicyOf } from './take-names.mjs';

@@ -3,8 +3,8 @@ import { createStudioClient } from './lib/admin-client.mjs';
 import { dealerIdFromName } from './lib/dealers/dealer-directory.mjs';
 import { dealerHref } from './dealer-page.mjs';
 
-// Ny dealer med egna klipp på Dealers. Samma sparning som gamla Admins Skapa dealer
-// (client/admin/components/studio/dealer-create-dialog.tsx): id:t ur namnet med dealerIdFromName, addDealer och
+// Ny dealer med egna klipp på Dealers. Samma sparning som gamla Admins Skapa dealer (raderad):
+// id:t ur namnet med dealerIdFromName, addDealer och
 // projektets PUT. Servern nekar ett id som ett pågående snabbjobb har reserverat (lib/snabb-reservation.mjs).
 // Ett osäkert svar läses om och prövas mot registret; ett andra försök skapar aldrig en andra dealer.
 

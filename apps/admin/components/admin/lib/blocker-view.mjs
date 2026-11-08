@@ -1,4 +1,5 @@
 import {unmeasuredClips,measureClipsInOrder} from './media-timing.mjs';
+import {sceneHref as scenePageHref} from '../admin-menu.mjs';
 import {presentationPackageSize,presentationPackageSizeText} from '../../../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 // Spärrarna i Admin som en mening på svenska och en knapp till rätt plats (enkel väg §3).
@@ -12,8 +13,8 @@ const enc = encodeURIComponent;
 const roomHref = (roomId, flik) => id(roomId) ? '/admin/rooms/' + enc(roomId) + '?flik=' + flik : '/admin/companies';
 // Dealerns sida Klipp: facken, tagningarna, talets bedömning och uppladdningen (gamla klippkartans flikar är borta).
 const dealerHref = dealerId => id(dealerId) ? '/admin/dealers/' + enc(dealerId) : '/admin/dealers';
-// Scenlistan, med scenens id i frågan ?composition= (samma adress som gamla menymodulen gav).
-const sceneHref = compositionId => id(compositionId) ? '/admin/scenes?' + new URLSearchParams({ composition: compositionId }) : '/admin/scenes';
+// Scenens sida i Admin (admin-menu.mjs); utan giltigt id scenlistan.
+const sceneHref = compositionId => id(compositionId) ? scenePageHref(compositionId) : '/admin/scenes';
 const companyHref = (operatorId, flik) => id(operatorId) ? '/admin/companies/' + enc(operatorId) + '?flik=' + flik : '/admin/companies';
 const assignmentHref = operatorId => companyHref(operatorId, 'versioner');
 const assignment = ctx => ({label:'Öppna tilldelningen', href:assignmentHref(ctx.operatorId)});

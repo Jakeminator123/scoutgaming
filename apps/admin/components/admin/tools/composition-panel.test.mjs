@@ -48,7 +48,7 @@ function panelHarness(){
     if(name.endsWith('/admin-menu.mjs'))return adminMenu;
     if(name==='./table-standard-row')return {TableStandardRow,useTableStandard:options=>{standard.asked.push(options);return standard.read;}};
     if(name.endsWith('/layer-selectors'))return {LayerAssetSelect};
-    if(name.startsWith('../../'))return components;
+    if(/^\.\.\/\.\.\/(?!\.\.\/)/.test(name))return components;
     return require(name);
   };
   // Browser components and validators share one realm. A separate VM realm

@@ -1,7 +1,7 @@
-import type { StudioProject,StudioLine,MediaVariantPolicy } from '../../../packages/presentation/contracts/studio-model.mjs';
-import type { IdlePolicy,IdleVariantPolicy } from '../../../packages/presentation/runtime/idle-policy.mjs';
-import type { VideoInventory,VideoEntry,MediaFamily,ClipSlot } from '../components/admin/lib/admin-client.mjs';
-import type { PreparedIdleRotation } from './idle-rotation-sources.mjs';
+import type { StudioProject,StudioLine,MediaVariantPolicy } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import type { IdlePolicy,IdleVariantPolicy } from '../../../../../packages/presentation/runtime/idle-policy.mjs';
+import type { VideoInventory,VideoEntry,MediaFamily,ClipSlot } from './admin-client.mjs';
+import type { PreparedIdleRotation } from '../../../lib/idle-rotation-sources.mjs';
 export type StudioPolicyContext={kind:'idle'|'family'|'line';family:MediaFamily|null;line:StudioLine;clips:VideoEntry[];policy:IdlePolicy|null};
 export function studioPolicyContext(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot):StudioPolicyContext;
 export function prepareStudioIdleRotation(project:StudioProject,inventory:VideoInventory,dealerId:string,slot:ClipSlot,selection?:readonly string[]|null):PreparedIdleRotation|null;

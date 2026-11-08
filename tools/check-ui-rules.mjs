@@ -26,7 +26,7 @@ export const UI_RULES = Object.freeze([
   { id: 'R3', rule: 'Visa inget som inte fungerar: ingen "kommer snart"-text.',
     reads: '"kommer snart", "kommer senare" och "inte ansluten ännu" i text utanför kommentarer.' },
   { id: 'R4', rule: 'Sidomeny i högst fem grupper.',
-    reads: 'adminMenu i apps/admin/components/admin/admin-menu.mjs, grupperad efter group: fler än fem grupper eller en grupp utan länkar.' },
+    reads: 'adminMenu i apps/admin/components/admin/admin-menu.mjs, grupperad som sidomenyn (intilliggande poster med samma group): fler än fem grupper eller ett menyval utan adress.' },
   { id: 'G1', rule: 'Stående telefon visar alla sju platser, var och en med minst 44 px tryckyta.',
     reads: 'layoutGameOverlay i packages/presentation/runtime/game-overlay-layout.mjs, körd på stående telefonbredder med ett bord på sju och ett sparat på tre mobilplatser.' },
   { id: 'G6', rule: 'En spelare som lämnar får inga Hit/Stand- eller försäkringsknappar.',
@@ -40,7 +40,7 @@ export const R2_TARGETS = Object.freeze([
   { file: 'apps/admin/components/admin/kit/kit.tsx' },
   { file: 'apps/admin/components/admin/kit/tabs.tsx' },
   { file: 'apps/admin/components/portal/portal.css' },
-  // Only the portal row's level switch (1 Admin · 2 Partnerportalen · 3 Lobbyn) is read in studio.css.
+  // Only the portal row's level switch (1 Admin · 2 Partnerportalen · 3 Lobbyn) is read in the tool surface's admin.css.
   { file: 'apps/admin/components/admin/tool-css/admin.css', selectors: ['.studio-portal-bar nav a'] },
 ]);
 const NAVIGATION = 'apps/admin/components/admin/admin-menu.mjs';
@@ -393,16 +393,17 @@ export function placeholderTextWarnings(file, source) {
   return warnings;
 }
 
-/** Admins meny (adminMenu) som grupper: poster med samma group bildar en grupp, en post utan group är en egen. */
+/** Admins meny (adminMenu) som grupper, som sidomenyn ritar dem (navSections i components/portal/portal-shell.tsx):
+ *  intilliggande poster med samma group bildar en grupp, en post utan group är en egen. */
 export function menuGroups(menu) {
   if (!Array.isArray(menu)) return undefined;
-  const groups = new Map();
+  const groups = [];
   for (const item of menu) {
-    const id = item?.group ?? item?.id;
-    if (!groups.has(id)) groups.set(id, { id, label: id, links: [] });
-    groups.get(id).links.push(item);
+    const last = groups.at(-1);
+    if (item?.group && last?.group === item.group) last.links.push(item);
+    else groups.push({ id: item?.group ?? item?.id, group: item?.group, label: item?.group ?? item?.label ?? item?.id, links: [item] });
   }
-  return [...groups.values()];
+  return groups;
 }
 
 export function navigationWarnings(file, source, groups) {
@@ -410,10 +411,10 @@ export function navigationWarnings(file, source, groups) {
   if (!Array.isArray(groups)) return [{ file, line: declared, category: 'R4', detail: 'adminMenu är ingen lista; menyns grupper kan inte läsas.' }];
   const warnings = [];
   if (groups.length > 5) warnings.push({ file, line: declared, category: 'R4', detail: `Sidomenyn har ${groups.length} grupper; högst fem.` });
-  for (const group of groups) {
-    if (Array.isArray(group?.links) && group.links.length) continue;
-    const line = source.split('\n').findIndex(text => typeof group?.id === 'string' && new RegExp(`id\\s*:\\s*['"]${group.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`).test(text)) + 1;
-    warnings.push({ file, line: line || declared, category: 'R4', detail: `Menygruppen ${group?.label ?? group?.id ?? '(utan namn)'} har inga länkar.` });
+  for (const link of groups.flatMap(group => Array.isArray(group?.links) ? group.links : [])) {
+    if (typeof link?.href === 'string' && link.href) continue;
+    const line = source.split('\n').findIndex(text => typeof link?.id === 'string' && text.includes(`'${link.id}'`)) + 1;
+    warnings.push({ file, line: line || declared, category: 'R4', detail: `Menyvalet ${link?.label ?? link?.id ?? '(utan namn)'} saknar adress.` });
   }
   return warnings;
 }

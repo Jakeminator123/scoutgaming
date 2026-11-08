@@ -1,12 +1,12 @@
-import { validateProject, allowedPathDescriptors, addVariant, catalogEvents } from '../../../packages/presentation/contracts/studio-model.mjs';
-import { validateIdlePolicy } from '../../../packages/presentation/runtime/idle-policy.mjs';
-import { createRegisteredIdlePolicy, registeredIdleInventory } from '../../../packages/presentation/runtime/registered-idle-policy.mjs';
-import { IDLE_ROTATION_DEALERS, prepareIdleRotation, savedIdleRotationSelection } from './idle-rotation-sources.mjs';
-import { mediaVariantPolicy, upsertMediaVariantPolicy } from '../../../packages/presentation/runtime/media-family-policy.mjs';
-import { selectionFor } from '../../../packages/presentation/contracts/video-intake.mjs';
-import { clipSlots, clipsForSlot, configuredClipIds, currentClipId } from '../components/admin/lib/admin-client.mjs';
-import { CHAT_CLIP_PATHS, CHAT_CLIP_LIMITS, isChatClipPath, validChatClipPredicate } from '../../../packages/presentation/contracts/chat-clip-conditions.mjs';
-import { isSceneTransitionEvent } from '../../../packages/presentation/contracts/scene-transitions.mjs';
+import { validateProject, allowedPathDescriptors, addVariant, catalogEvents } from '../../../../../packages/presentation/contracts/studio-model.mjs';
+import { validateIdlePolicy } from '../../../../../packages/presentation/runtime/idle-policy.mjs';
+import { createRegisteredIdlePolicy, registeredIdleInventory } from '../../../../../packages/presentation/runtime/registered-idle-policy.mjs';
+import { IDLE_ROTATION_DEALERS, prepareIdleRotation, savedIdleRotationSelection } from '../../../lib/idle-rotation-sources.mjs';
+import { mediaVariantPolicy, upsertMediaVariantPolicy } from '../../../../../packages/presentation/runtime/media-family-policy.mjs';
+import { selectionFor } from '../../../../../packages/presentation/contracts/video-intake.mjs';
+import { clipSlots, clipsForSlot, configuredClipIds, currentClipId } from './admin-client.mjs';
+import { CHAT_CLIP_PATHS, CHAT_CLIP_LIMITS, isChatClipPath, validChatClipPredicate } from '../../../../../packages/presentation/contracts/chat-clip-conditions.mjs';
+import { isSceneTransitionEvent } from '../../../../../packages/presentation/contracts/scene-transitions.mjs';
 
 const fail = message => { throw Error(message); };
 const uses = new Set(['idle', 'transition', 'deal', 'reveal', 'speak', 'turn', 'settle']);

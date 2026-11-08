@@ -82,16 +82,17 @@ test('R3: placeholder promises in visible text warn per line; comments do not', 
   assert.equal(stripComments('const url="https://x.invalid"; // kommer\n').includes('https://x.invalid'), true, 'strings keep their slashes');
 });
 
-test('R4: more than five menu groups, or a group without links, warns at its line', () => {
-  const source = "export const adminNavigationGroups = [\n  {id:'a',links:[{}]},\n  {id:'b',links:[]},\n];";
-  assert.deepEqual(lines(navigationWarnings('nav.mjs', source, [{ id: 'a', links: [{}] }, { id: 'b', links: [] }])), [['R4', 3]]);
-  const six = Array.from({ length: 6 }, (_, index) => ({ id: 'g' + index, links: [{}] }));
+test('R4: more than five menu groups, or a menu entry without an address, warns at its line', () => {
+  const source = "export const adminMenu = [\n  {id:'a',href:'/admin'},\n  {id:'b',group:'S'},\n];";
+  assert.deepEqual(lines(navigationWarnings('nav.mjs', source, menuGroups([{ id: 'a', href: '/admin' }, { id: 'b', group: 'S' }]))), [['R4', 3]]);
+  const six = Array.from({ length: 6 }, (_, index) => ({ id: 'g' + index, links: [{ href: '/admin' }] }));
   assert.deepEqual(lines(navigationWarnings('nav.mjs', source, six)), [['R4', 1]]);
   assert.deepEqual(navigationWarnings('nav.mjs', source, six.slice(0, 5)), []);
   assert.deepEqual(lines(navigationWarnings('nav.mjs', source, undefined)), [['R4', 1]]);
-  // Admins meny grupperas efter group; en post utan group (Översikt) är en egen grupp.
-  assert.deepEqual(menuGroups([{ id: 'overview' }, { id: 'a', group: 'S' }, { id: 'b', group: 'S' }, { id: 'c', group: 'A' }]).map(group => [group.id, group.links.length]),
-    [['overview', 1], ['S', 2], ['A', 1]]);
+  // Som sidomenyn: intilliggande poster med samma group är en grupp, en post utan group är en egen, och samma
+  // group längre ned är en ny grupp.
+  assert.deepEqual(menuGroups([{ id: 'overview' }, { id: 'a', group: 'S' }, { id: 'b', group: 'S' }, { id: 'c', group: 'A' }, { id: 'd', group: 'S' }])
+    .map(group => [group.id, group.links.length]), [['overview', 1], ['S', 2], ['A', 1], ['S', 1]]);
   assert.equal(menuGroups(undefined), undefined);
 });
 

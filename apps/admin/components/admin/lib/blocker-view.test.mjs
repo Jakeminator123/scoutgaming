@@ -22,7 +22,7 @@ test('every blocker code is one Swedish line with a button to the right place an
   assert.equal(blockerView('studio_release_unchanged').tone, 'info', 'nothing to publish is not an error');
   assert.deepEqual(blockerView('studio_room_choices_draft_pending', ctx).action, {label:'Öppna Materialval', href:'/admin/rooms/north-a?flik=utseende'});
   assert.equal(blockerView('studio_presentation_shared_dealer_conflict', ctx).action.href, '/admin/companies/north?flik=versioner');
-  assert.equal(blockerView('studio_presentation_room_environment_required', ctx).action.href, '/admin/scenes?composition=lane-1');
+  assert.equal(blockerView('studio_presentation_room_environment_required', ctx).action.href, '/admin/scenes/lane-1');
   // Nytt spelbord: utan spelbord öppnas bolagets journal för utkastet; tilldelningens stopp öppnar tilldelningen.
   assert.deepEqual(blockerView('studio_room_choices_draft_pending', {operatorId:'north'}).action, {label:'Öppna bolagets journal', href:'/admin/companies/north?flik=journal'});
   assert.equal(blockerView('studio_presentation_package_too_large', ctx).action.href, '/admin/companies/north?flik=versioner');

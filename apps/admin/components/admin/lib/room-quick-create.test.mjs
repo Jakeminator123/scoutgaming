@@ -134,7 +134,7 @@ test('kedjan stannar med en mening och rätt knapp; bara ett osäkert svar förs
   assert.equal(puts(flaky), 0, 'standarden används igen, inget nytt sparas');
   assert.deepEqual(stopView('native_material_measurement_missing', {dealerId:'paow'}), {text:'Klippen saknar aktuell tidsmätning.', href:'/admin/dealers/paow', label:'Mät omätta klipp'});
   // Spärrarna har sin text i blocker-view.mjs; miljön öppnas under Miljöer.
-  assert.deepEqual(stopView('presentation_lane_incompatible', {laneId:'dragan-delad'}), {text:'Miljön saknar en spelbar dealer eller bakgrund.', href:'/admin/scenes?composition=dragan-delad', label:'Öppna miljön'});
+  assert.deepEqual(stopView('presentation_lane_incompatible', {laneId:'dragan-delad'}), {text:'Miljön saknar en spelbar dealer eller bakgrund.', href:'/admin/scenes/dragan-delad', label:'Öppna miljön'});
   assert.deepEqual(stopView('conflict'), {text:'Någon annan sparade just. Läs in igen.', action:'reload', label:'Läs in igen'});
 });
 

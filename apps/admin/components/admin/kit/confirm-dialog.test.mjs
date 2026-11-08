@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 // The Admin kit's dialog (components/admin/kit/dialog.tsx) with the kit it builds on.
-const tsx=name=>transformSync(readFileSync(new URL('.//'+name+'.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
+const tsx=name=>transformSync(readFileSync(new URL('./'+name+'.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 function load(name,extra={}){
   const module={exports:{}};
   runInNewContext(tsx(name),{module,exports:module.exports,require:dep=>Object.hasOwn(extra,dep)?extra[dep]:require(dep)});

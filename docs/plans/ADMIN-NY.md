@@ -89,7 +89,7 @@ Verktyg som flyttades oförändrade från gamla Admin står i verktygsytan (`com
 ### Steg 3: det gamla bort (klart 8 november 2026)
 
 - Gamla Admins klient (`client/admin`) är borta: det Admin använder är flyttat till `components/admin/{tools,kit,lib,tool-css}`
-  (`studio-policy.mjs` till `lib/clip-policy.mjs`),
+  (`studio-policy.mjs` heter `clip-policy.mjs`),
   resten raderat, liksom talverktygen Taldrift och Svarsbibliotek, gamla menymodulen
   (`packages/navigation/admin-navigation.mjs`) och Admins del av esbuild-bygget. Serverdelen bakom talverktygen
   (`/admin-app/api/admin/moving-drift`, svarsbiblioteket) står kvar utan gränssnitt.

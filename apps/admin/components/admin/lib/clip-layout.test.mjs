@@ -4,7 +4,7 @@ import {createSeedProject,addDealer,addVariant,allowedPathDescriptors} from '../
 import {kindForEvent} from '../../../../../packages/presentation/contracts/video-intake.mjs';
 import {bindSpeechSlotStandard} from '../../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import {clipSlots,bindClip,currentClipId} from './admin-client.mjs';
-import {addStudioIdleClip} from '../../../lib/clip-policy.mjs';
+import {addStudioIdleClip} from './clip-policy.mjs';
 import {groupSlots,affectedRooms,slotCaption,slotExplanation,isRenderedOutcome,layoutClipCards,clipLibraryGroups,clipLibraryForSlot,clipVariantChoices} from './clip-layout.mjs';
 
 function libraryFixture(eventId,situation,managed=false) {

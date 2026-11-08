@@ -1,5 +1,5 @@
 import { addStudioIdleClip, applyStudioChatClipCondition, applyStudioIdleEventRule, applyStudioIdleVariantPolicy, CHAT_PHRASE_MAX, clearStudioIdleEventRule,
-  IDLE_DESCRIPTION_MAX, IDLE_EVENT_RULES, idleDescription, studioChatClipConditions, studioIdleEventRule, studioPolicyContext } from '../../lib/clip-policy.mjs';
+  IDLE_DESCRIPTION_MAX, IDLE_EVENT_RULES, idleDescription, studioChatClipConditions, studioIdleEventRule, studioPolicyContext } from './lib/clip-policy.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { MAX_IDLE_VARIANTS, validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 
