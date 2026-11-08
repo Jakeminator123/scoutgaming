@@ -80,6 +80,8 @@ test('callback failure restores base and closed controllers never replay events'
 function compositionFixture({videoBase=false,dealerEnabled=true,table=false,otherTable=false,tableEvents=false,board=false,dealerFront}={}){
   const scenes=[],compositors=[],renderOptions=[];
   const timer=clock(),nodes=new Set(),appended=[],renders=[],tableRenders=[],released=[];
+  // imagesPending: the next <img> elements are still loading (no size, not complete) until their test loads them.
+  let imagesPending=false;
   class Node extends EventTarget{constructor(tag){super();Object.assign(this,{tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:720,naturalHeight:1280,
     videoWidth:720,videoHeight:1280,readyState:2,paused:false,playCount:0,pauseCount:0});}
     setAttribute(){}removeAttribute(){}append(node){nodes.add(node);appended.push(node);}remove(){nodes.delete(this);}
@@ -87,7 +89,7 @@ function compositionFixture({videoBase=false,dealerEnabled=true,table=false,othe
     getContext(){return{clearRect(){},drawImage(){}};}}
   const host=new Node('div');host.clientWidth=1080;host.clientHeight=1920;
   const document={hidden:false,documentElement:{dataset:{}},querySelector:()=>host,createElement:tag=>{
-    const node=new Node(tag);if(tag==='video'&&(!videoBase||[...nodes].some(node=>node.tagName==='VIDEO')))node.readyState=0;return node;}};
+    const node=new Node(tag);if(tag==='img'&&imagesPending)Object.assign(node,{complete:false,naturalWidth:0,naturalHeight:0});if(tag==='video'&&(!videoBase||[...nodes].some(node=>node.tagName==='VIDEO')))node.readyState=0;return node;}};
   const descriptor={schemaVersion:1,background:{enabled:true,mode:videoBase?'video':'image',allowed:[baseId,eventId],default:baseId},
     table:table?{enabled:true,allowed:[tableId,...(otherTable?[otherTableId]:[]),tableClipId],default:tableId}:{enabled:false,allowed:[],default:null},dealer:{enabled:dealerEnabled,compatibility:'per-clip'},
     assets:[{id:baseId,role:'background',label:'Base',contentType:videoBase?'video/mp4':'image/png',src:'/api/presentation/layers/north/'+baseId},
@@ -105,7 +107,7 @@ function compositionFixture({videoBase=false,dealerEnabled=true,table=false,othe
   class BoardCompositor extends Compositor{geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,stageGeometry(scene));}}
   const composition=createLayerComposition(document,descriptor,{loadRuntime:async()=>({Compositor:board?BoardCompositor:Compositor}),backgroundPlaybackOptions:timer,
     ...(dealerFront===undefined?{}:{dealerFront})});
-  return{composition,descriptor,nodes,appended,scenes,compositors,renderOptions,renders,tableRenders,released,timer,base:[...nodes].find(node=>node.dataset.layerAsset===baseId),
+  return{composition,descriptor,nodes,appended,scenes,compositors,renderOptions,renders,tableRenders,released,timer,imagesPending(value){imagesPending=value;},base:[...nodes].find(node=>node.dataset.layerAsset===baseId),
     tableBase:[...nodes].find(node=>node.dataset.layerAsset===tableId)};
 }
 
@@ -283,6 +285,38 @@ test('a table clip of another size never moves the blackjack plane; the base tab
   clip.dispatchEvent(new Event('ended'));assert.equal(f.tableRenders.at(-1),f.tableBase);
   assert.deepEqual(f.composition.referencePlane(),plane);assert.equal(changes,settled,'no snap back when the clip ends');
   f.composition.close();assert.equal(f.timer.size(),0);
+});
+
+// Review of #1208 (1): a chosen table that never loads gives way to the default table, whose clips then play again.
+test('a chosen table that never loads returns to the default table with its clips',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=compositionFixture({table:true,otherTable:true,tableEvents:true});
+  await f.composition.prepareClip();f.composition.renderFrame({videoWidth:720,videoHeight:1280});
+  f.imagesPending(true);f.composition.setTable(otherTableId);f.imagesPending(false);
+  const chosen=[...f.nodes].find(node=>node.dataset.layerAsset===otherTableId);
+  for(const wait of [2000,6000]){chosen.dispatchEvent(new Event('error'));t.mock.timers.tick(wait);}
+  chosen.dispatchEvent(new Event('error'));
+  assert.ok([...f.nodes].some(node=>node.dataset.layerAsset===tableId),'the default table is mounted again');
+  assert.equal(f.composition.tableEvent('speak.blackjack','round-1'),true,'and plays its clips');
+  f.composition.close();
+});
+
+// Review of #1208 (5, 6): with a listener the app is told which table failed and returns to the default itself (between
+// rounds); until then no table is drawn, and the broken one is not.
+test('a chosen table that never loads is reported to the app, which returns to the default table',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const f=compositionFixture({table:true,otherTable:true}),reports=[];f.composition.onTableUnavailable((...ids)=>reports.push(ids));
+  await f.composition.prepareClip();f.composition.renderFrame({videoWidth:720,videoHeight:1280});
+  f.imagesPending(true);f.composition.setTable(otherTableId);f.imagesPending(false);
+  const chosen=[...f.nodes].find(node=>node.dataset.layerAsset===otherTableId);
+  for(const wait of [2000,6000]){chosen.dispatchEvent(new Event('error'));t.mock.timers.tick(wait);}
+  chosen.dispatchEvent(new Event('error'));
+  assert.deepEqual(reports,[[otherTableId,tableId]]);
+  assert.equal(f.nodes.has(chosen),false,'the broken table is taken away');
+  assert.equal([...f.nodes].some(node=>node.dataset.layerAsset===tableId),false,'the default comes back when the app says so');
+  f.composition.renderFrame({videoWidth:720,videoHeight:1280});assert.equal(f.tableRenders.at(-1),undefined,'no table meanwhile');
+  f.composition.setTable(tableId);assert.equal(f.tableRenders.at(-1)?.dataset.layerAsset,tableId);
+  f.composition.close();
 });
 
 test('table clips belong to the default table: another selected table never plays them',async()=>{

@@ -34,7 +34,7 @@ import { openClawChat } from './chat/openclaw-chat.mjs';
 import { completeChatWithSpeech, selectChatSpeechStream, STILL_IMAGE_SPEECH_PAUSED } from './speech/generated/generated-speech-chat.mjs';
 import { dealerChatPersona } from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import { createChatResponseStream } from './chat/chat-response-stream.mjs';
-import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration } from './speech/generated/generated-speech-stream.mjs';
+import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration, stillSpeechProvidersPresent } from './speech/generated/generated-speech-stream.mjs';
 import { createDealerSpeechRuntime } from './speech/dealer-speech-runtime.mjs';
 import { createDealerSpeechReferenceService } from './speech/dealer-speech-reference.mjs';
 import { CHAT_STAGES } from '../../packages/presentation/contracts/chat-response.mjs';
@@ -75,6 +75,26 @@ if (process.env.CROUPIER_DATA_DIR !== undefined) throw Error('croupier_data_dir_
 const sharedRoomFlag = process.env.CROUPIER_SHARED_TABLE_ENABLED;
 if (sharedRoomFlag !== undefined && !['0','1'].includes(sharedRoomFlag)) throw Error('shared_room_flag_invalid');
 const sharedRoomsEnabled = sharedRoomFlag === '1';
+// The one public game origin (launch links, sessions, request URLs): the local QA launcher's
+// own origin, else PUBLIC_URL, else CROUPIER_PUBLIC_ORIGIN; a blank value counts as unset.
+// It must be an exact origin (scheme, host, port; no credentials, path, query or fragment).
+// The cloud pins PUBLIC_URL to CROUPIER_PUBLIC_ORIGIN over HTTPS (ops/cloud/config.mjs);
+// plain http is accepted only on loopback, for local QA and test fixtures.
+const gameOrigin = (() => {
+  const name = sharedRoomQa?.publicOrigin ? 'the shared-room QA origin'
+    : ['PUBLIC_URL', 'CROUPIER_PUBLIC_ORIGIN'].find(key => process.env[key]?.trim());
+  if (!name) throw Error('public_origin_required: set PUBLIC_URL or CROUPIER_PUBLIC_ORIGIN');
+  const value = sharedRoomQa?.publicOrigin || process.env[name];
+  let url = null;
+  try { url = new URL(value); } catch { /* reported below without echoing the value */ }
+  if (!url || url.origin !== value || !(url.protocol === 'https:'
+    || url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+    throw Error(`public_origin_invalid: ${name} must be an exact https origin (http only on loopback); PUBLIC_URL wins over CROUPIER_PUBLIC_ORIGIN`);
+  }
+  return url.origin;
+})();
+// Admin's Studio requests carry CROUPIER_PUBLIC_ORIGIN; locally PUBLIC_URL may differ from it.
+const studioOrigin = process.env.CROUPIER_PUBLIC_ORIGIN?.trim() ? process.env.CROUPIER_PUBLIC_ORIGIN : gameOrigin;
 let sharedRoomService = null;
 let sharedRoomCommand = null;
 let sharedRoomChat = null;
@@ -171,9 +191,10 @@ let speechStartupDisabled = process.env.CROUPIER_SPEECH_STARTUP_DISABLED === '1'
 const speechStartupStatus = {state:speechStartupDisabled ? 'unavailable' : process.env.CROUPIER_GENERATED_SPEECH === '1' ? 'configured' : 'disabled',
   ...(speechStartupDisabled ? {reason:'configuration_invalid'} : {})};
 // Streamed still-image speech is paused (Jakob 2026-11-05; see generated-speech-chat.mjs)
-// and optional: none of its three provider values means it is off.
+// and optional: it needs Cartesia, and in the cloud runtime also the RunPod pair; there Cartesia
+// alone serves own Cartesia voices and is not a configured still path (ops/cloud/config.mjs).
 let stillSpeechDisabled = STILL_IMAGE_SPEECH_PAUSED || speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
-  && !['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'].some(name => process.env[name]);
+  && !stillSpeechProvidersPresent(process.env);
 let movingSpeechService = null;
 const probeStore = (await createPlayerProbeStore(db, playerChatMemory));
 let activeProbeRuntime;
@@ -264,7 +285,7 @@ API['/api/roulette/table'] = async ({id,playerId,context,...request}) => {
 
 // ---------- partner API v1 (operators / aggregators) ----------
 let partnerApi = null;
-function partner() { return partnerApi ??= installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl: process.env.PUBLIC_URL ?? 'https://bettalotto.se', publicGamePath: publicGamePath(),
+function partner() { return partnerApi ??= installPartnerApi({ db, boDb, shoeCommand, newGame, getPlayer, logTx, jwtSign, publicUrl: gameOrigin, publicGamePath: publicGamePath(),
   operatorById: partnerOperatorById }); }
 
 // ---------- native Studio identity and retained BO handoff/session ----------
@@ -444,7 +465,7 @@ async function authoritativeChatStatus(playerId, session, request, { allowCurren
 
 const scoutIdentity=(await craigIdentity(boDb));
 const playerAccounts = process.env.CROUPIER_PLAYER_ACCOUNTS === '1';
-const gameOrigin=sharedRoomQa?.publicOrigin??process.env.PUBLIC_URL??'https://bettalotto.se';
+// gameOrigin is derived and validated at the top of startup.
 const frontendOrigin=sharedRoomQa?.publicOrigin??(cloudRuntime ? process.env.CROUPIER_VERCEL_FRONTEND_ORIGIN??'' : '');
 // Single-origin ingress has no separate frontend origin; shared rooms then accept the canonical public origin.
 const roomOrigins=sharedRoomOrigins({qaOrigin:sharedRoomQa?.publicOrigin,frontendOrigin});
@@ -527,7 +548,7 @@ const studioClipFit = studioPolicyRuntime && !sharedRoomQa ? await (async () => 
   const { withVerifiedPrivateMediaFile } = await import('./storage/blob-media.mjs');
   return createStudioClipFit({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
     repository:studioPolicyRuntime.repository, measurer:createClipFitMeasurer({privateMediaFile:withVerifiedPrivateMediaFile}),
-    origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin });
+    origin:studioOrigin });
 })() : null;
 // Lobbymedia: Admin asks the engine to derive a dealer's lobby still and silent loop from the base loop (ffmpeg here).
 // Same session, same absence on the isolated QA start as the clip fit above.
@@ -537,12 +558,12 @@ const studioLobbyMedia = studioPolicyRuntime && !sharedRoomQa ? await (async () 
   const { withVerifiedPrivateMediaFile } = await import('./storage/blob-media.mjs');
   return createStudioLobbyMedia({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
     repository:studioPolicyRuntime.repository, deriver:createLobbyMediaDeriver({privateMediaFile:withVerifiedPrivateMediaFile}),
-    origin:process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin });
+    origin:studioOrigin });
 })() : null;
 const server = createServer(async (req, res) => {
   try {
   if (movingSpeechService && await movingSpeechService.handleHttp(req,res)) return;
-  if (await handleSharedRoomHttp(req,res,{command:sharedRoomCommand,chat:sharedRoomChat,engineOrigin:sharedRoomQa?.publicOrigin ?? process.env.CROUPIER_PUBLIC_ORIGIN ?? gameOrigin})) return;
+  if (await handleSharedRoomHttp(req,res,{command:sharedRoomCommand,chat:sharedRoomChat,engineOrigin:sharedRoomQa?.publicOrigin ?? studioOrigin})) return;
   const pathname=new URL(req.url,'http://local').pathname;
   if (sharedRoomsEnabled && pathname === '/__cloud/shared-room-health') {
     const health = sharedRoomService?.health() ?? { ready:false };
@@ -554,7 +575,7 @@ const server = createServer(async (req, res) => {
     if(!route){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({error:pathname==='/api/studio-clip-fit'?'studio_clip_fit_unavailable':'studio_lobby_media_unavailable'}));return;}
     // A closed Admin tab ends the decoders and frees the one-at-a-time lock instead of working for nobody.
     const gone=new AbortController();res.on('close',()=>{if(!res.writableFinished)gone.abort();});
-    const request=new Request((process.env.CROUPIER_PUBLIC_ORIGIN||gameOrigin)+req.url,{method:req.method,headers:req.headers,signal:gone.signal,
+    const request=new Request(studioOrigin+req.url,{method:req.method,headers:req.headers,signal:gone.signal,
       ...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{})});
     const response=await route.handle(request);
     if(gone.signal.aborted)return;

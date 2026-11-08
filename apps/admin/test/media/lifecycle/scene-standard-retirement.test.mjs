@@ -7,6 +7,7 @@ import {readPackagePresentation} from '../../../../../packages/presentation/serv
 import {packageRoomAuthority} from '../../../../../packages/presentation/server/package-rooms.mjs';
 import {assertPublishedRoomGameConfig} from '../../../../../packages/presentation/server/room-game-publication.mjs';
 import {createPermanentDeletionApi} from '../../../lib/permanent-deletion-api.mjs';
+import {archiveOperatorInStore,archiveRoomInStore} from '../../fixtures/archived-lifecycle.mjs';
 
 const body={kind:'composition',id:'target-lane',useStandard:true};
 const apply=(f,check)=>f.request('resource-delete',{...body,token:check.token,confirmName:check.name});
@@ -86,8 +87,9 @@ for(const revoke of ['room','operator','archive'])test('old source package canno
  assert.equal(check.status,200);assert.equal((await apply(f,check.body)).status,200);
  const pack=await f.store.getCurrentPackage('target'),admin=await f.raw.readDocument('administration');
  const result=revoke==='room'?await f.request('room-state',{operatorId:'target',roomId:f.target.room.id,state:'pending',expectedAdministrationRevision:admin.revision,expectedPackageRevision:pack.revision})
-  :revoke==='operator'?await f.request('operator-lifecycle',{operatorId:'target',archived:true,expectedPackageRevision:pack.revision,expectedAdministrationRevision:admin.revision})
-  :await f.request('room-lifecycle',{operatorId:'target',roomId:f.target.room.id,archived:true,expectedPackageRevision:pack.revision,expectedAdministrationRevision:admin.revision});
+  // Old archived state (the lifecycle endpoints are gone): written directly in the store.
+  :{status:200,body:revoke==='operator'?await archiveOperatorInStore({repository:f.raw,operatorId:'target'})
+   :await archiveRoomInStore({repository:f.raw,operatorId:'target',roomId:f.target.room.id})};
  assert.equal(result.status,200,JSON.stringify(result.body));await assert.rejects(f.oldContext());
 });
 

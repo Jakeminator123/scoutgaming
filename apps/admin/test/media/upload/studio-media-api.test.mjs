@@ -9,40 +9,9 @@ import { createStudioMediaApi } from '../../../lib/studio-media-api.mjs';
 import { lobbyMediaAutoCandidates, lobbyMediaBaseChanges, lobbyMediaClassifiedDealer } from '../../../lib/dealers/dealer-lobby-media-api.mjs';
 import { createStudioRepository } from '../../../../../packages/studio-registry/server/document-repository.mjs';
 import { createStudioMemoryPool } from '../../../../../test/fixtures/studio-memory-pool.mjs';
-import { addDealer, createSeedProject } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { wrapNativePresentationRepository } from '../../../lib/presentation-runtime-readiness.mjs';
-import { negotiatePresentationCapabilityVersion, presentationCapabilitiesForVersion, PRESENTATION_CAPABILITY_VERSION_HEADER } from '../../../../../packages/presentation/capability-contract.mjs';
+import { presentationCapabilitiesForVersion, PRESENTATION_CAPABILITY_VERSION_HEADER } from '../../../../../packages/presentation/capability-contract.mjs';
 import { createStudioUploadService } from '../../../lib/studio-upload-service.mjs';
-import {fixture as publicationFixture} from '../../fixtures/standard-appearance.mjs';
-import {createNativePresentationMutationTransaction} from '../../../lib/studio-native-runtime.mjs';
-import {readPackagePresentation} from '../../../../../packages/presentation/server/presentation-package.mjs';
-
-test('video archive API preserves a frozen-only clip through current publication and a saved game pin',async t=>{
-  const f=await publicationFixture(t,'table',{differentDealer:true}),pack=await f.store.getCurrentPackage('target');
-  const frozen=readPackagePresentation(pack).playback.media,clip=frozen.find(row=>row.classification.kind==='action');
-  const project=await f.raw.readDocument('project');
-  for(const line of project.value.lines)for(const variant of line.variants)if(variant.videoGenerationId===clip.id)variant.videoGenerationId=null;
-  await f.raw.saveDocument('project',{value:project.value,expectedRevision:project.revision,actor:'fixture'});
-  assert.equal((await f.raw.findMediaReferences(clip.id)).references.some(row=>!row.historical),false);
-  const repository=wrapNativePresentationRepository(f.raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
-    fetchImpl:async(_url,{headers})=>Response.json(presentationCapabilitiesForVersion(Number(headers[PRESENTATION_CAPABILITY_VERSION_HEADER])))});
-  const api=createStudioMediaApi({repository,config:{...config,scope:f.scope},authorize:async()=>({user:'Admin',role:'admin',scope:f.scope}),
-    videoRegistry:async()=>({videos:await f.raw.listMedia()}),
-    mutationTransaction:createNativePresentationMutationTransaction({repository,pool:f.pool,scope:f.scope,boDb:{transaction:async work=>work()}})});
-  const current=await f.raw.getMedia(clip.id),body={id:current.id,sha256:current.sha256,previous:current.classification,archived:true};
-  const archive=async()=>{const response=await api.handle(request('/admin-app/api/videos/archive','POST',body));return {status:response.status,body:await response.json()};};
-  await f.oldContext();const before=await f.snapshot();
-  const published=await archive();assert.equal(published.status,409);assert.equal(published.body.code,'studio_media_published');
-  assert.deepEqual(await f.raw.getMedia(clip.id),current);assert.deepEqual(await f.snapshot(),before);await f.oldContext();
-  // Leave the genuine old config pin while unpublishing its package; history alone is not a consumer.
-  await f.store.publishPackage({actor:'fixture',operatorId:'target',expectedRevision:pack.revision,lanes:[],games:['blackjack'],tables:[],rooms:[],branding:{}});
-  const pinned=await archive();assert.equal(pinned.status,409);assert.equal(pinned.body.code,'studio_media_published');
-  assert.deepEqual(await f.raw.getMedia(clip.id),current);
-  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
-  const unbound=await archive();assert.equal(unbound.status,200,JSON.stringify(unbound.body));
-  assert.equal((await f.raw.getMedia(clip.id)).classification.archived,true);
-  assert.deepEqual(await f.store.getPackage('target',pack.revision),pack);
-});
 
 test('native classify blocks alpha and roulette on v11 before SQL, bytes or transaction admission',async()=>{
   for(const change of [{compositing:{mode:'alpha'}},{kind:'action',eventId:'roulette.wheel-start',situation:'wheel-start',game:'roulette',action:'wheel-start',startPose:'VILA',endPose:'WHEEL'}]){
@@ -65,23 +34,6 @@ test('native roulette classify with v12 reuses exact readiness inside SQL and pr
   assert.equal(row.sha256,f.record.sha256);assert.equal(row.pathname,f.record.pathname);assert.equal(row.size,f.record.size);
   assert.equal(probes,2,'one outer preflight, one admission probe, none while SQL is active');
   assert.equal(f.pool.snapshot().audits.length,before.audits.length+1);
-});
-
-test('archive preserves origin, role, refreshed authorization, exact hash/metadata and active-reference checks',async()=>{
-  for(const guard of ['origin','role','authorization','hash','metadata','reference']){
-    let authorizations=0;
-    const f=await fixture({authorize:async()=>({user:guard==='authorization'&&authorizations++?'Other':'Operator',role:guard==='role'?'reader':'admin',scope})});
-    const record=f.record;
-    if(guard==='reference'){
-      const saved=await f.repository.readDocument('project'),next=structuredClone(saved.value);
-      next.lines.find(line=>line.dealerId===record.classification.dealerId&&line.eventId===record.classification.eventId).variants[0].videoGenerationId=record.id;
-      seedSavedVideoProject(f.pool,scope,next);
-    }
-    const before=f.pool.snapshot(),body={id:record.id,sha256:guard==='hash'?'f'.repeat(64):record.sha256,previous:{...record.classification,...(guard==='metadata'?{label:'forged'}:{})},archived:true};
-    const response=await f.api.handle(request('/admin-app/api/videos/archive','POST',body,guard==='origin'?{origin:'https://foreign.invalid'}:{}));
-    assert.equal(response.status,['origin','role','authorization'].includes(guard)?403:409,guard);
-    assert.deepEqual(f.pool.snapshot(),before);
-  }
 });
 
 const origin = 'https://studio.example.invalid', scope = Object.freeze({environment:'test',workspaceId:'studio-test'});
@@ -244,7 +196,7 @@ test('native timing rejects a measurement for different bytes or clip identity',
   }
 });
 
-test('classification and archive preserve a byte-bound measurement without adding approval',async()=>{
+test('classification and an archived state preserve a byte-bound measurement without adding approval',async()=>{
   const f=await timingFixture();
   assert.equal((await f.api.handle(request('/admin-app/api/videos/measure-timing','POST',f.body))).status,200);
   let row=await f.repository.getMedia(mediaId);
@@ -253,8 +205,8 @@ test('classification and archive preserve a byte-bound measurement without addin
   row=await f.repository.getMedia(mediaId);
   assert.deepEqual(row.mediaTiming,timingFor(f.source));
   assert.equal(row.classification.recordedSpeech,undefined);
-  assert.equal((await f.api.handle(request('/admin-app/api/videos/archive','POST',{id:mediaId,sha256,
-    previous:row.classification,archived:true}))).status,200);
+  // Old archived state (the videos/archive route is gone): written directly in the repository.
+  await f.repository.classifyMedia(mediaId,{sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:true},actor:'fixture'});
   row=await f.repository.getMedia(mediaId);assert.equal(row.classification.archived,true);
   assert.deepEqual(row.mediaTiming,timingFor(f.source));
   const before=f.pool.snapshot();
@@ -412,93 +364,12 @@ test('Next stripped videos routes pass the logical public request through previe
   assert.equal(prepared,1);assert.equal(previews,1);assert.equal(pool.snapshot().audits.length,1);
 });
 
-test('archive is authenticated, reversible and stale-safe; it keeps the immutable file reference',async()=>{
-  const {api,record,repository}=await fixture();
-  const body={id:record.id,sha256:record.sha256,previous:record.classification,archived:true};
-  assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',body,{origin:'https://evil.invalid'}))).status,403);
-  assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',body))).status,200);
-  const saved=await repository.getMedia(record.id);assert.equal(saved.classification.archived,true);assert.equal(saved.pathname,record.pathname);
-  assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',body))).status,409);
-  assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',{...body,previous:saved.classification,archived:false}))).status,200);
-});
-test('archive refuses current references and classification cannot bypass the archive guard',async()=>{
-  const {api,record,repository}=await fixture();
-  const document=await repository.readDocument('project'),value=structuredClone(document.value);
-  const line=value.lines.find(row=>row.dealerId==='astrid'&&row.eventId==='idle.ready');line.variants[0].videoGenerationId=record.id;
-  await repository.saveDocument('project',{value,expectedRevision:document.revision,actor:'fixture'});
+test('classification cannot archive a clip and the old archive route is gone',async()=>{
+  const {api,record,pool}=await fixture(),before=pool.snapshot();
   const body={id:record.id,sha256:record.sha256,previous:record.classification};
-  const blocked=await api.handle(request('/admin-app/api/videos/archive','POST',{...body,archived:true}));
-  assert.equal(blocked.status,409);assert.equal((await blocked.json()).error,'studio_media_in_use');
   assert.equal((await api.handle(request('/admin-app/api/videos/classify','POST',{...body,metadata:{...record.classification,archived:true}}))).status,400);
-});
-
-async function archiveReadinessFixture({dealerId='fixture-dealer',compositing,available=true,afterPreflight=()=>{}}={}) {
-  const pool=createStudioMemoryPool(),rawRepository=createStudioRepository({pool,scope}),phases=[],versions=[];
-  let project=createSeedProject(),insideTransaction=false;
-  if(!project.dealers.some(row=>row.id===dealerId))project=addDealer(project,dealerId,'Fixture dealer');
-  seedSavedVideoProject(pool,scope,project);
-  const classification={dealerId,eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'Fixture clip',notes:'',
-    ...(compositing?{compositing}:{})};
-  const record={id:mediaId,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${mediaId}/${sha256}.mp4`,classification};
-  await rawRepository.registerMedia(record,{actor:'fixture'});
-  const principal={user:'Operator',role:'admin',scope};
-  const repository=wrapNativePresentationRepository({...rawRepository,transaction:async(work,options)=>{
-    assert.equal(insideTransaction,true);phases.push('media-transaction');
-    return rawRepository.transaction(work,options);
-  }},{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.example.invalid'},fetchImpl:async(url,options)=>{
-    assert.equal(insideTransaction,false,'capability HTTP must precede either transaction');
-    assert.equal(url,'https://runtime.example.invalid/api/presentation/capabilities');
-    phases.push('capabilities');
-    const version=negotiatePresentationCapabilityVersion(options.headers[PRESENTATION_CAPABILITY_VERSION_HEADER]);versions.push(version);
-    afterPreflight(principal);
-    return available?Response.json(presentationCapabilitiesForVersion(version)):new Response(null,{status:503});
-  }});
-  const api=createStudioMediaApi({repository,config,authorize:async()=>principal,
-    videoRegistry:async()=>({videos:await repository.listMedia()}),
-    mutationTransaction:(work,options={})=>repository.withMutationContext(async()=>{
-      phases.push('product-transaction');insideTransaction=true;
-      try{return await work();}finally{insideTransaction=false;}
-    },options.presentationMutation),
-  });
-  const body={id:record.id,sha256:record.sha256,previous:record.classification,archived:true};
-  return {api,body,record,repository:rawRepository,pool,phases,versions};
-}
-
-test('archive readiness preflights generic dealers and compositing before SQL, including restore',async()=>{
-  for(const options of [{},{dealerId:'astrid',compositing:{mode:'green-screen',threshold:0.3,softness:0.1,despill:0.2}}]){
-    const {api,body,record,repository,phases,versions}=await archiveReadinessFixture(options);
-    assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',body))).status,200);
-    const archived=await repository.getMedia(record.id);assert.equal(archived.classification.archived,true);
-    assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',{...body,previous:archived.classification,archived:false}))).status,200);
-    const restored=await repository.getMedia(record.id);assert.equal(restored.classification.archived,false);
-    assert.equal(restored.pathname,record.pathname);assert.equal(restored.sha256,record.sha256);
-    assert.deepEqual(phases,['capabilities','product-transaction','media-transaction','capabilities','product-transaction','media-transaction']);
-    assert.deepEqual(versions,options.dealerId?[2,2]:[3,3]);
-  }
-});
-
-test('archive readiness refuses an unavailable runtime before SQL without changing media or audits',async()=>{
-  const {api,body,pool,phases}=await archiveReadinessFixture({available:false}),before=pool.snapshot();
-  const response=await api.handle(request('/admin-app/api/videos/archive','POST',body));
-  assert.equal(response.status,503);assert.equal((await response.json()).code,'studio_presentation_runtime_update_required');
-  assert.deepEqual(phases,['capabilities']);assert.deepEqual(pool.snapshot(),before);
-});
-
-test('archive readiness preserves current authorization, metadata CAS and active-reference guards',async()=>{
-  for(const guard of ['authorization','stale','references']){
-    const {api,body,repository,pool}=await archiveReadinessFixture({
-      afterPreflight:principal=>{if(guard==='authorization')principal.role='reader';},
-    });
-    if(guard==='stale')body.previous={...body.previous,label:'Stale clip'};
-    if(guard==='references'){
-      const document=await repository.readDocument('project'),value=structuredClone(document.value);
-      value.lines.find(row=>row.dealerId===body.previous.dealerId&&row.eventId==='idle.ready').variants[0].videoGenerationId=body.id;
-      await repository.saveDocument('project',{value,expectedRevision:document.revision,actor:'fixture'});
-    }
-    const before=pool.snapshot(),response=await api.handle(request('/admin-app/api/videos/archive','POST',body));
-    assert.equal(response.status,guard==='authorization'?403:409);
-    assert.deepEqual(pool.snapshot(),before);
-  }
+  assert.equal((await api.handle(request('/admin-app/api/videos/archive','POST',{...body,archived:true}))).status,404);
+  assert.deepEqual(pool.snapshot(),before);
 });
 
 

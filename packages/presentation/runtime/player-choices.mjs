@@ -123,6 +123,15 @@ export function applyTableColor(document, color) {
   return true;
 }
 
+/**
+ * A chosen table the package could not show (presentation-composition.mjs onTableUnavailable): the stored choice is
+ * forgotten, so the next visit does not try it again, and the Utseende buttons press the scene's own table.
+ */
+export function forgetTableChoice(document, storage, operator, fallback) {
+  if (storage) { const { tableAsset: _forgotten, ...rest } = readChoices(storage, operator); writeChoices(storage, operator, rest); }
+  for (const button of document?.querySelectorAll?.('button[data-table-asset]') ?? []) button.setAttribute('aria-pressed', String(button.dataset.tableAsset === fallback));
+}
+
 function choiceButton(document, label, pressed) {
   const button = document.createElement('button');
   button.type = 'button';

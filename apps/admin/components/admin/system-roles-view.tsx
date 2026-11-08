@@ -75,8 +75,8 @@ function ToolsPart({ agent, state, blocked, drafts, setDraft, clearDraft }: { ag
     {current === 'custom' ? <Note tone="warn">Verktygen är ändrade i OpenClaws egen dashboard. Ett val här ersätter dem.</Note> : null}
     <fieldset className="mt" disabled={busy}>
       <legend className="sr-only">Vad {agentWords(agent.id).name.toLowerCase()} får göra</legend>
-      {CHOICES.map(([value, name, text]) => <label key={value} className="field" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', minHeight: 40 }}>
-        <input type="radio" name={`tools-${agent.id}`} value={value} checked={selected === value} onChange={() => setDraft(key, value === current ? undefined : value)} />
+      {CHOICES.map(([value, name, text]) => <label key={value} className="field" style={{ display: 'flex', flexDirection: 'row', gap: 8, alignItems: 'flex-start', minHeight: 40 }}>
+        <input type="radio" name={`tools-${agent.id}`} value={value} checked={selected === value} onChange={() => setDraft(key, value === current ? undefined : value)} style={{ flex: 'none', width: 16, height: 16, margin: '2px 0 0' }} />
         <span><strong>{name}</strong>{value === 'none' ? ' (förval)' : ''}<br /><span className="small muted">{text}</span></span>
       </label>)}
     </fieldset>

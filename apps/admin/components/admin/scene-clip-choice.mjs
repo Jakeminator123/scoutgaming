@@ -3,19 +3,22 @@
 // rullistor under Avancerat: automatik. Ett val sätter de fyra klippfaserna på en gång; Mer visar varje fas för sig, Av
 // och Bildgranskning (probe; scenens eget `lane.probe` när det finns). Sparas med scenens Spara (projektutkastet) och når
 // spelet när spelbordet publiceras. Orden och läsningen ligger i scene-clip-choice-words.mjs.
-import { LANE_PROBE_MODES, OPENCLAW_MODES } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { LANE_PROBE_MODES, OPENCLAW_MODES, OPENCLAW_PHASES } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { CLIP_CHOICE_PHASES, CLIP_CHOICES, CLIP_PHASES, MODE_LABELS } from './scene-clip-choice-words.mjs';
 
 export * from './scene-clip-choice-words.mjs';
 
 const choiceIds = new Set(CLIP_CHOICES.map(row => row.id));
 const hasProbeObject = lane => Boolean(lane?.probe && typeof lane.probe === 'object');
+// Projektet kräver alla fem faser i lane.openclaw (studio-model.mjs OPENCLAW_PHASES). En fas som saknas är av, som i
+// spelmotorn (phaseModeOf), så en scen utan openclaw-objekt får av i faserna som inte skrivs.
+const phasesOf = lane => ({ ...Object.fromEntries(OPENCLAW_PHASES.map(phase => [phase, 'off'])), ...lane?.openclaw });
 
 /** Scenen med ett av de fyra lägena i alla fyra klippfaser. Bildgranskning står kvar. Ett okänt läge ändrar inget. */
 export function withClipChoice(lane, mode) {
   if (!choiceIds.has(mode)) return lane;
   const next = structuredClone(lane);
-  next.openclaw = { ...next.openclaw, ...Object.fromEntries(CLIP_CHOICE_PHASES.map(phase => [phase, mode])) };
+  next.openclaw = { ...phasesOf(next), ...Object.fromEntries(CLIP_CHOICE_PHASES.map(phase => [phase, mode])) };
   return next;
 }
 
@@ -42,6 +45,6 @@ export function withPhaseMode(lane, phase, mode) {
     return next;
   }
   const next = structuredClone(lane);
-  next.openclaw = { ...next.openclaw, [phase]: mode };
+  next.openclaw = { ...phasesOf(next), [phase]: mode };
   return next;
 }

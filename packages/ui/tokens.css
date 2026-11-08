@@ -1,4 +1,6 @@
-/* Scoutgamings designtokens: den enda platsen där --sg-* får ett värde.
+/* Scoutgamings designtokens: den enda platsen där --sg-* får ett värde, utom rörelsens tokens
+   (--sg-ease-*, --sg-dur-*, --sg-shine-* med flera), som står i motion.css bredvid och bygger på
+   färgerna här.
    Läses av Studios Next-sidor (app/scout-theme.css), Admin (client/admin/app/studio.css), lobbyn
    (client/lobby/app/globals.css) och webben (apps/web/app/globals.css). Reglerna som ytorna
    mäts mot står i docs/design/README.md.

@@ -12,4 +12,4 @@ export type PartnerInputStatus = {
 export function createPartnerObserver(options?: { env?: Record<string, string | undefined> | (() => Record<string, string | undefined>) }): {
   status(): PartnerInputStatus;
 };
-export function partnerEnvironment(env: Record<string, string | undefined>): Record<PartnerEnvironmentName, string | undefined>;
+export function partnerEnvironment(env: Record<string, string | undefined>): Record<PartnerEnvironmentName | 'CROUPIER_GAME_ORIGIN', string | undefined>;

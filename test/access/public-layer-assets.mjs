@@ -116,7 +116,7 @@ async function engineHandler({publishedLayerAssets}) {
   const server=tree.body.find(node=>node.type==='VariableDeclaration'&&node.declarations.some(row=>row.id.name==='server')).declarations.find(row=>row.id.name==='server');
   assert.equal(server.init.callee.name,'createServer');
   const handlerNode=server.init.arguments[0];
-  const bindings={URL,Request,Response,Buffer,Readable,process:{env:{}},gameOrigin:'https://game.example.invalid',frontendOrigin:'https://frontend.example.invalid',
+  const bindings={URL,Request,Response,Buffer,Readable,process:{env:{}},gameOrigin:'https://game.example.invalid',studioOrigin:'https://game.example.invalid',frontendOrigin:'https://frontend.example.invalid',
     movingSpeechService:null,sharedRoomsEnabled:false,handleSharedRoomHttp,sharedRoomCommand:null,sharedRoomChat:null,sharedRoomQa:null,studioLabSession:null,
     studioPolicyRuntime:{},studioGameCommand:null,presentationCapabilitiesResponse:()=>null,compositionRuntimeResponse:async()=>null,
     boGameAuth:async()=>false,boLabAuth:async()=>false,auth:{handle:async()=>false},legacyBackofficeRedirect:()=>null,

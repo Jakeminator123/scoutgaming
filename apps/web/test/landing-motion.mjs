@@ -176,7 +176,7 @@ test('hydrated landing keeps casino navigation, fantasy playback on request and 
       await page.goto('https://landing.fixture.invalid/');
       await page.locator('html[data-fixture-ready="true"]').waitFor();
       await page.locator(`[data-landing-motion="${desktop ? 'desktop' : 'static'}"]`).waitFor();
-      const casino = page.getByRole('link', { name: 'Välj bolag, spelrum och dealer', exact: true });
+      const casino = page.getByRole('link', { name: 'Möt din dealer. Öppna lobbyn', exact: true });
       assert.equal(await casino.getAttribute('href'), '/lobby');
       assert.match(await casino.innerText(), /Möt din dealer/);
       if (desktop) {

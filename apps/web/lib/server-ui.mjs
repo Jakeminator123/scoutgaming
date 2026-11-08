@@ -49,7 +49,10 @@ export async function platformUiDocument(request, {env = process.env, directory 
   const config = platformConfiguration(env);
   const url = new URL(request.url);
   const path = url.pathname;
-  const headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'};
+  // Only our own origin may frame the game and the player sign-in (clickjacking on bets
+  // and buttons). Partner embedding comes later with a per-company list of allowed sites.
+  const headers = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN'};
   const canonical = gameEntryEnabled();
   const gameStart = GAME_START_PATHS.includes(path);
   const file = gameStart ? 'game.html' : canonical && LOGIN_PATHS.includes(path) ? 'blackjack.html' : null;

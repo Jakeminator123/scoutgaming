@@ -20,7 +20,7 @@ import { setTemplateDealers } from '../../lib/dealers/dealer-directory.mjs';
 import { laneWithTableStandard, usesTableStandard } from '../../../../../../packages/presentation/contracts/table-standard.mjs';
 import { tableStandardView } from '../../lib/scenes/table-standard-view.mjs';
 import { TableStandardRow, useTableStandard } from './table-standard-row';
-import { clipChoiceHref } from '../../../../components/admin/scene-clip-choice-words.mjs';
+import { sceneHref } from '../../../../components/admin/admin-menu.mjs';
 
 export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,localReferenceUrl,project,savedProject,inventory,room,compositionId,onSelect,game:requestedGame,dealerId,uses,roomChoicesPath,blocked,projectDirty,onEdit,onRegistered,onSaved,onBusyChange,inEnvironment=false}:{inEnvironment?:boolean;operatorId?:string;operatorSlug?:string;operatorName?:string;localReferenceUrl?:string;project:StudioProject;savedProject:StudioProject|null;inventory:VideoInventory;room?:Room;compositionId?:string;onSelect?:(id:string)=>void;game?:'blackjack'|'roulette';dealerId:string;uses:CompositionUse[];roomChoicesPath:string|null;blocked:boolean;projectDirty:boolean;onEdit:(project:StudioProject)=>void;onRegistered:(project:StudioProject,id:string,role:'background'|'table'|'illustration'|'background-audio',options?:{select?:boolean})=>void;onSaved:(project:StudioProject)=>void;onBusyChange:(busy:boolean)=>void}) {
   const [selectedLayout,setLayout]=useState<'mobile'|'desktop'>('mobile'),[error,setError]=useState('');
@@ -154,7 +154,7 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
     </details>
     {inEnvironment&&metadata&&<details><summary>Avancerat: namn och ny miljö</summary>{metadata}</details>}
     {/* Scenens sida läser det sparade projektet: med osparade ändringar öppnas den i en ny flik, så att utkastet här står kvar. */}
-    <p>Klippval, hur spelet väljer dealerns klipp, ställs in på {projectDirty?<><a href={clipChoiceHref(lane.id)} target="_blank" rel="noopener">scenens sida</a> (ny flik). Den visar det sparade; spara först för att se dina ändringar där.</>:<><a href={clipChoiceHref(lane.id)}>scenens sida</a>.</>}</p>
+    <p>Klippval, hur spelet väljer dealerns klipp, ställs in på {projectDirty?<><a href={sceneHref(lane.id)} target="_blank" rel="noopener">scenens sida</a> (ny flik). Den visar det sparade; spara först för att se dina ändringar där.</>:<><a href={sceneHref(lane.id)}>scenens sida</a>.</>}</p>
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

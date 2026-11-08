@@ -16,7 +16,7 @@ import * as scenePreviewMedia from './scenes/scene-preview-media.mjs';
 import * as tableStandard from '../../../../../packages/presentation/contracts/table-standard.mjs';
 import * as tableStandardViewModule from './scenes/table-standard-view.mjs';
 import {STANDARD_J3_MANIFEST,T2_V2_MANIFEST,tableAssetFor} from '../../../test/fixtures/table-standard-manifests.mjs';
-import * as clipWords from '../../../components/admin/scene-clip-choice-words.mjs';
+import * as adminMenu from '../../../components/admin/admin-menu.mjs';
 const require=createRequire(import.meta.url),React=require('react'),{transformSync}=require('esbuild');
 const nodes=(node,predicate)=>!node||typeof node!=='object'?[]:Array.isArray(node)?node.flatMap(child=>nodes(child,predicate)):[...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
 const text=node=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(''):node?.props?text(node.props.children):'';
@@ -45,7 +45,7 @@ function panelHarness(){
     if(name.includes('dealer-directory.mjs'))return {setTemplateDealers};
     if(name.includes('contracts/table-standard.mjs'))return tableStandard;
     if(name.includes('table-standard-view.mjs'))return tableStandardViewModule;
-    if(name.endsWith('/scene-clip-choice-words.mjs'))return clipWords;
+    if(name.endsWith('/admin-menu.mjs'))return adminMenu;
     if(name==='./table-standard-row')return {TableStandardRow,useTableStandard:options=>{standard.asked.push(options);return standard.read;}};
     if(name.endsWith('/layer-selectors'))return {LayerAssetSelect};
     if(name.includes('/components/'))return components;

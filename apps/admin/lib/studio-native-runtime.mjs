@@ -9,7 +9,7 @@ import {createHmac} from 'node:crypto';
 import { createLayerUploadService } from './layer-upload-service.mjs';
 import { layerMediaInspectionMessage } from '../../../packages/presentation/contracts/layer-upload-errors.mjs';
 import { inspectMediaTiming } from './layer-media-inspection.mjs';
-import { wrapNativePresentationRepository, nativeFilmedPlanningMutations, PRESENTATION_RETIREMENT_MUTATION, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
+import { wrapNativePresentationRepository, nativeFilmedPlanningMutations, presentationPackageRequiresV29, presentationPackageRequiresV30, PRESENTATION_RUNTIME_UPDATE_REQUIRED, PRESENTATION_RUNTIME_UPDATE_MESSAGE } from './presentation-runtime-readiness.mjs';
 import { createPostgresStore, validateGameConnection } from '../../../packages/storage/server/postgres-store.mjs';
 import { createStudioRepository } from '../../../packages/studio-registry/server/document-repository.mjs';
 import { planStudioMigrations, isStudioMigrationPlanReady } from '../../../ops/neon-studio/migrations.mjs';
@@ -131,7 +131,7 @@ export function createNativePresentationMutationTransaction({repository,boDb,poo
       for(const change of plan.changes)descriptors.push(...nativeFilmedPlanningMutations(change),{kind:'presentation-package',value:readPackagePresentation(change)});
     }
     if(materialTrash!==undefined){
-      if(materialTrash.archived&&!materialTrash.replacementId&&!materialTrash.useStandard)descriptors.push(PRESENTATION_RETIREMENT_MUTATION);
+      // Ersätt keeps the original, so it never retires a presentation.
       const operators=await createOperatorStore({sql:pool,scope});
       const plan=await materialTrashPlan({repository,operators,...materialTrash});
       // Only retained presentations that this deletion republishes matter.
