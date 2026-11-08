@@ -1,0 +1,15 @@
+export type ClipPhase = 'idle' | 'deal' | 'reveal' | 'speak' | 'probe';
+export type ClipMode = 'off' | 'rules' | 'random' | 'shadow' | 'active';
+export type ClipChoice = ClipMode | 'mixed';
+export type WithOpenclaw = { openclaw?: Partial<Record<ClipPhase, string>>; probe?: { mode?: string } } | null | undefined;
+export const CLIP_CHOICE_PHASES: readonly ('idle' | 'deal' | 'reveal' | 'speak')[];
+export const CLIP_PHASES: readonly ClipPhase[];
+export const PHASE_LABELS: Readonly<Record<ClipPhase, string>>;
+export const CLIP_CHOICES: readonly { id: 'rules' | 'random' | 'shadow' | 'active'; label: string; about: string }[];
+export const MODE_LABELS: Readonly<Record<ClipMode, string>>;
+export const MIXED: 'mixed';
+export function phaseModeOf(lane: WithOpenclaw, phase: ClipPhase): string;
+export function clipChoiceOf(lane: WithOpenclaw): ClipChoice;
+export function clipChoiceLabel(choice: string): string;
+export function phaseSummary(lane: WithOpenclaw): string;
+export function clipChoiceHref(laneId: string): string;

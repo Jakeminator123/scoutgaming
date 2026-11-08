@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { clipChoiceLabel, clipChoiceOf, CLIP_CHOICES, phaseOptions, phaseSummary, withClipChoice, withPhaseMode } from '../../components/admin/scene-clip-choice.mjs';
+import { clipChoiceLabel, clipChoiceOf, CLIP_CHOICES, phaseModeOf, phaseOptions, phaseSummary, withClipChoice, withPhaseMode } from '../../components/admin/scene-clip-choice.mjs';
 import { LANE_PROBE_MODES, OPENCLAW_MODES, validateProject, createSeedProject, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
 
@@ -96,4 +96,17 @@ test('without tables the text says so, and a locked page disables the choice', (
   const tree = h.render();
   assert.match(text(tree), /Inget spelbord använder den nu\./);
   assert.ok(nodes(tree, node => node.type === 'button').every(node => node.props.disabled === true));
+});
+
+test('Bildgranskning writes lane.probe.mode when the scene has its own probe object, since that is what the engine uses', () => {
+  const own = { ...lane({ probe: 'off' }), probe: { mode: 'off' } };
+  assert.equal(phaseModeOf(own, 'probe'), 'off');
+  const next = withPhaseMode(own, 'probe', 'active');
+  assert.deepEqual(next.probe, { mode: 'active' });
+  assert.equal(next.openclaw.probe, 'off', 'openclaw.probe does not apply while lane.probe exists');
+  assert.equal(phaseModeOf(next, 'probe'), 'active');
+  assert.equal(withPhaseMode(own, 'probe', 'rules'), own, 'lane.probe takes off, shadow or active');
+  assert.deepEqual(phaseOptions('probe', 'off', own).map(([id]) => id), [...LANE_PROBE_MODES]);
+  assert.equal(withPhaseMode(lane({}), 'probe', 'shadow').openclaw.probe, 'shadow', 'without the object openclaw.probe applies');
+  assert.doesNotThrow(() => validateProject({ ...createSeedProject(), lanes: [next] }));
 });

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import type { StudioLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { Badge, Btn, Card } from '../portal/ui';
 import { Pick } from './new-table-button';
-import { CLIP_CHOICES, CLIP_PHASES, MIXED, PHASE_LABELS, clipChoiceLabel, clipChoiceOf, phaseOptions, phaseSummary, withClipChoice, withPhaseMode, type ClipPhase } from './scene-clip-choice.mjs';
+import { CLIP_CHOICES, CLIP_PHASES, MIXED, PHASE_LABELS, clipChoiceLabel, clipChoiceOf, phaseModeOf, phaseOptions, phaseSummary, withClipChoice, withPhaseMode, type ClipPhase } from './scene-clip-choice.mjs';
 
 export function SceneClipChoice({ lane, tables, disabled, onChange }: { lane: StudioLane; tables: number; disabled: boolean; onChange: (lane: StudioLane) => void }) {
   const [more, setMore] = useState(false);
@@ -24,8 +24,8 @@ export function SceneClipChoice({ lane, tables, disabled, onChange }: { lane: St
       <div><Btn small tone="ghost" aria-expanded={more ? 'true' : 'false'} onClick={() => setMore(value => !value)}>{more ? 'Färre val' : 'Mer'}</Btn></div>
       {more ? <fieldset className="stack" disabled={disabled} aria-label="Klippval per fas">
         <p className="small muted">Varje fas för sig. Av betyder att grundklippet alltid används. Bildgranskning ingår inte i valet ovan.</p>
-        <div className="grid c2">{CLIP_PHASES.map(phase => <Pick key={phase} id={`clip-choice-${phase}`} label={PHASE_LABELS[phase]} value={lane.openclaw[phase as ClipPhase]} disabled={disabled}
-          options={phaseOptions(phase as ClipPhase, lane.openclaw[phase as ClipPhase])} onChange={value => onChange(withPhaseMode(lane, phase, value))} />)}</div>
+        <div className="grid c2">{CLIP_PHASES.map(phase => <Pick key={phase} id={`clip-choice-${phase}`} label={PHASE_LABELS[phase]} value={phaseModeOf(lane, phase as ClipPhase)} disabled={disabled}
+          options={phaseOptions(phase as ClipPhase, phaseModeOf(lane, phase as ClipPhase), lane)} onChange={value => onChange(withPhaseMode(lane, phase, value))} />)}</div>
       </fieldset> : null}
     </div>
   </Card>;

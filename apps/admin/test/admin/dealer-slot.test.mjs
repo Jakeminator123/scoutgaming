@@ -5,6 +5,8 @@ import { clipSlots } from '../../client/admin/lib/connected-studio.mjs';
 import { findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotTakes, standardBlocker, takeName, uploadToSlot } from '../../components/admin/dealer-slot.mjs';
 import { saveVoice, voiceErrorText, voiceFormProblem, voiceFormStart, voiceFromForm } from '../../components/admin/dealer-voice.mjs';
 import { movedDealerPage } from '../../components/admin/old-links.mjs';
+import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
+import { technicalName } from '../../components/admin/take-names.mjs';
 import { addDealer, createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { dealerVoiceDraft } from '../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
@@ -206,4 +208,40 @@ test('the slot panel lists the names and keeps the file name and hash under Tekn
   assert.doesNotMatch(list, /0a1b2c3d|14c1d336|vila_|Nora/, 'no file name, hash or dealer name in the list');
   const details = html.slice(html.indexOf('<details class="tech"'));
   assert.match(details, /Tekniska detaljer/); assert.match(details, /Nora · vila_grundloop_01 · 0a1b2c3d/, 'the shown take: file name and hash under Tekniska detaljer');
+});
+
+// Granskningen av #1192: en namnfunktion för kartan och listan, smalare filnamnsregel och tagningsnummer i stället för plats.
+const mapNames = (value, inventory) => Object.fromEntries(dealerClipFlow(value, inventory, DEALER).find(step => step.id === 'wait').clips.filter(row => row.clip).map(row => [row.clip.id, row.label]));
+const listNames = (value, inventory) => Object.fromEntries(slotTakes(value, inventory, DEALER, slotOf(value, inventory, 'idle.ready')).map(row => [row.id, takeName(row)]));
+
+test('the clip map and the take list give every rest clip the same name', () => {
+  const { project: value, inventory } = idleWorkspace();
+  const named = { ...value, clipLabels: { 'vila-klia': 'Kliar sig försiktigt' } };
+  const map = mapNames(named, inventory), list = listNames(named, inventory);
+  assert.deepEqual([map['vila-blink'], map['vila-blink-2']], ['Blinkar lugnt · 1', 'Blinkar lugnt · 2'], 'two equal names are numbered in the map too');
+  assert.equal(map['vila-klia'], 'Kliar sig försiktigt', 'a written name shows in the map as in the list');
+  for (const [id, label] of Object.entries(map)) assert.equal(list[id], label, id);
+  // Utan läsbart schema: det kopplade klippet heter Grundloop på båda ställena.
+  const loose = structuredClone(value); delete loose.dealerIdlePolicies;
+  const line = loose.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready');
+  line.variants.find(row => row.id === line.baselineVariantId).videoGenerationId = 'vila-blink';
+  const bound = Object.entries(mapNames(loose, inventory));
+  assert.ok(bound.length >= 1);
+  for (const [id, label] of bound) { assert.equal(label, 'Grundloop'); assert.equal(listNames(loose, inventory)[id], 'Grundloop'); }
+});
+
+test('a written name is kept unless it is a file name, a hash or the dealer', () => {
+  for (const ok of ['Giv/Visa', 'Lugn giv v1.25', 'Tempo 1.5x', 'Acceded', 'Blinkar 2']) assert.equal(technicalName(ok, 'Nora'), false, ok);
+  for (const bad of ['nora_box1_2.mp4', 'vila_blinkar_01', 'Blink 14c1d336', 'klipp.webm', 'Nora ler']) assert.equal(technicalName(bad, 'Nora'), true, bad);
+  const deal = { videos: [dealTake('deal-a', 'nora_box1_1'), dealTake('deal-b', 'nora_box1_2')] }, seat = slotOf(project(), deal, 'deal.player.left', 'box0');
+  assert.deepEqual(slotTakes({ ...project(), clipLabels: { 'deal-a': 'Giv/Visa', 'deal-b': 'Lugn giv v1.25' } }, deal, DEALER, seat).map(takeName), ['Lugn giv v1.25', 'Giv/Visa']);
+});
+
+test('rest takes outside the schedule are numbered by their take, so an upload does not rename them', () => {
+  const { project: value, inventory } = idleWorkspace(), situation = slotOf(value, inventory, 'idle.ready').situation;
+  const extra = [idleTake('vila-x3', 'Nora · vila_03 · 0b0b0b0b', situation), idleTake('vila-x5', 'Nora · vila_05 · 0c0c0c0c', situation)];
+  const before = listNames(value, { videos: [...inventory.videos.filter(row => row.id !== 'vila-tom'), ...extra] });
+  assert.deepEqual([before['vila-x3'], before['vila-x5']], ['Viloklipp · 3', 'Viloklipp · 5']);
+  const after = listNames(value, { videos: [...inventory.videos.filter(row => row.id !== 'vila-tom'), ...extra, idleTake('vila-x4', 'Nora · vila_04 · 0d0d0d0d', situation)] });
+  assert.deepEqual([after['vila-x3'], after['vila-x4'], after['vila-x5']], ['Viloklipp · 3', 'Viloklipp · 4', 'Viloklipp · 5']);
 });

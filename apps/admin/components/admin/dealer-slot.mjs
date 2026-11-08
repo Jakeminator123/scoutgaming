@@ -6,7 +6,7 @@ import { speechSlotVideoFits } from '../../../../packages/presentation/contracts
 import { studioRecordedSpeech, studioRecordedSpeechReviewRequest, studioRecordedSpeechStatus } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
-import { withTakeNames } from './take-names.mjs';
+import { takeNumber, withTakeNames } from './take-names.mjs';
 
 // Ett fack i dealerns klipp, öppnat till höger på sidan Klipp: tagningarna med högsta nummer först, vilken som är
 // standard, talets bedömning och uppladdningen. Inga egna serveranrop: projektets sparning (bindClip och
@@ -24,7 +24,6 @@ export function slotStandard(project, inventory, dealerId, slot) {
   try { return currentClipId(project, dealerId, slot, undefined, inventory) || ''; } catch { return ''; }
 }
 
-const takeNumber = value => { const match = typeof value === 'string' ? value.match(/(?:^|[_\-\s])(\d{1,3})(?:\.[a-z0-9]{2,4})?$/i) : null; return match ? Number(match[1]) : null; };
 const collator = new Intl.Collator('sv', { numeric: true });
 // Talkedjans tagningar godkänns automatiskt (recorded-speech.mjs) och står som Klar; en människas godkännande likaså.
 const REVIEW = Object.freeze({ approved: ['Klar', 'ok'], rejected: ['Underkänt', 'danger'], pending: ['Väntar på granskning', 'warn'] });
