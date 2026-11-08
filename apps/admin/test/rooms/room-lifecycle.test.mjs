@@ -18,6 +18,7 @@ import {presentationCapabilitiesForVersion} from '../../../../packages/presentat
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import {savedBlackjackTableGeometry} from '../../../../test/fixtures/saved-table-geometry.mjs';
 import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {archiveRoomInStore} from '../fixtures/archived-lifecycle.mjs';
 const scope={environment:'lifecycle-fixture',workspaceId:'isolated'};
 const origin='https://lifecycle.example.invalid',clone=value=>structuredClone(value);
 const actor={user:'internal',role:'admin',scope},clock=()=>1791753600000;
@@ -59,11 +60,14 @@ async function fixture({shared=false,nativeVersion,frozenAnchors=false}={}){
  const get=()=>service.handlers.get('GET /admin-app/api/admin/resource-lifecycle')({actor,scope});
  const pack=()=>stored(store=>store.getCurrentPackage('north'));
  const body=async(extra={})=>({operatorId:'north',roomId:room.id,archived:true,expectedAdministrationRevision:(await repository.readDocument('administration')).revision,expectedPackageRevision:(await pack()).revision,...extra});
- return {pool,repository,project,gameLane,room,stored,post,get,pack,body,service,gates};
+ // Old archived state (the room-lifecycle endpoint is gone): written directly in the store.
+ const archive=()=>archiveRoomInStore({repository,operatorId:'north',roomId:room.id,now:clock});
+ const stateBody=async(state='pending',extra={})=>{const value=await body(extra);delete value.archived;value.state=state;return value;};
+ return {pool,repository,project,gameLane,room,stored,post,get,pack,body,stateBody,archive,service,gates};
 }
-test('archive detaches a room, keeps immutable media/package history and exposes explicit persistent readouts',async()=>{
+test('an archived room stays detached, keeps immutable media/package history and has explicit persistent readouts',async()=>{
  const f=await fixture(),before=await f.pack();
- const archived=await f.post('room-lifecycle',await f.body());assert.equal(archived.status,200);
+ await f.archive();
  const read=await f.get(),room=read.rooms.find(row=>row.id==='room-north'),admin=(await f.repository.readDocument('administration')).value,pack=await f.pack();
  assert.equal(room.state,'archived');assert.ok(room.archivedAt);assert.equal(room.published,false);assert.equal(room.canRestore,true);
  assert.deepEqual(admin.rooms,[]);assert.equal(admin.gameLanes.some(row=>row.id===f.gameLane.id),false);assert.deepEqual(pack.tables,[]);
@@ -76,28 +80,10 @@ test('archive detaches a room, keeps immutable media/package history and exposes
  const again=await restarted.handlers.get('GET /admin-app/api/admin/resource-lifecycle')({actor,scope});assert.deepEqual(again.rooms,read.rooms);
 });
 
-test('admin observes roomless company archive and restore when administration revision stays unchanged',async()=>{
- const f=await fixture(),before=await f.get(),operator=before.operators.find(row=>row.id==='other');
- assert.equal(operator.roomCount,0);
- const archived=await f.post('operator-lifecycle',{operatorId:operator.id,archived:true,expectedPackageRevision:operator.packageRevision,expectedAdministrationRevision:before.administrationRevision});
- assert.equal(archived.status,200);assert.equal(archived.body.administrationRevision,before.administrationRevision);
- const afterArchive=await f.get();assert.equal(afterArchive.operators.find(row=>row.id===operator.id).status,'suspended');
- const restored=await f.post('operator-lifecycle',{operatorId:operator.id,archived:false,expectedPackageRevision:archived.body.packageRevision,expectedAdministrationRevision:afterArchive.administrationRevision});
- assert.equal(restored.status,200);assert.equal(restored.body.administrationRevision,before.administrationRevision);
- const afterRestore=await f.get();assert.equal(afterRestore.operators.find(row=>row.id===operator.id).status,'active');
-});
-test('restore preserves room identity, returns pending, and opening needs a separate tenant/revision checked action',async()=>{
- const f=await fixture();assert.equal((await f.post('room-lifecycle',await f.body())).status,200);
- const result=await f.post('room-lifecycle',await f.body({archived:false}));assert.equal(result.status,200);assert.equal(result.body.room.state,'pending');
- assert.equal(result.body.room.id,f.room.id);assert.deepEqual((await f.pack()).tables,[f.room.id]);
- const open=await f.body();delete open.archived;open.state='live';
- assert.equal((await f.post('room-state',open)).status,200);assert.equal((await f.get()).rooms[0].state,'live');
- const before=f.pool.snapshot();assert.equal((await f.post('room-state',{...open,operatorId:'other',expectedPackageRevision:null})).status,409);assert.deepEqual(f.pool.snapshot(),before);
-});
 // Plan L3 PR 3: Pausa/Öppna is a package revision (pkg+1) where only `rooms` differs, with and without
 // Studio 023; the document keeps the same state. With 023 every room writer sends `rooms` explicitly
 // (the fixture does not model the lock statement's document read, so nothing else could write them).
-test('pause, opening, archive and restore publish only their package rooms',async t=>{
+test('pause and opening publish only their package rooms',async t=>{
  const warn=t.mock.method(console,'warn',()=>{});
  const f=await fixture({shared:true}),before=await f.pack(),states=pack=>pack.rooms?.map(row=>[row.id,row.state])??null;
  const body=await f.body();delete body.archived;body.state='pending';
@@ -112,9 +98,6 @@ test('pause, opening, archive and restore publish only their package rooms',asyn
  assert.equal(opened.status,200);assert.equal(opened.body.packageRevision,before.revision+2);
  assert.deepEqual(states(await f.pack()),[[f.room.id,'live']]);
  assert.equal((await f.stored(store=>store.getCurrentPackage('other'))).revision,1,'another company stays unchanged');
- assert.equal((await f.post('room-lifecycle',await f.body())).status,200);assert.deepEqual(states(await f.pack()),[]);
- assert.equal((await f.post('room-lifecycle',await f.body({archived:false}))).status,200);
- assert.deepEqual(states(await f.pack()),[[f.room.id,'pending']]);
  assert.equal(warn.mock.calls.every(call=>call.arguments[0]==='operator_package_rooms_missing'),true);
 });
 // The pause moves only this company's settings drafts made on its current package (another company's draft
@@ -134,48 +117,20 @@ test('a pause moves only the company\'s own settings drafts and names the table 
  assert.deepEqual(journal.slice(-2).map(([revision,after])=>[revision,after.roomId,after.state]),
   [[before.revision+1,f.room.id,'pending'],[before.revision+2,f.room.id,'live']]);
 });
-test('cross-operator room archive is refused without changing either tenant',async()=>{
- const f=await fixture(),before=f.pool.snapshot();
- assert.equal((await f.post('room-lifecycle',await f.body({operatorId:'other',expectedPackageRevision:null}))).status,409);assert.deepEqual(f.pool.snapshot(),before);
-});
-test('stale revisions and concurrent archive requests cannot partially change documents or packages',async()=>{
- const f=await fixture();
- for(const changed of [{expectedAdministrationRevision:'old-admin'},{expectedPackageRevision:99}]){const before=f.pool.snapshot();assert.equal((await f.post('room-lifecycle',await f.body(changed))).status,409);assert.deepEqual(f.pool.snapshot(),before);}
- const input=await f.body(),results=await Promise.all([f.post('room-lifecycle',input),f.post('room-lifecycle',input)]);
- assert.deepEqual(results.map(row=>row.status).sort(),[200,409]);assert.equal(readOperatorLifecycle((await f.pack()).branding).rooms.length,1);
-});
-test('journal and package failures roll back room state and operator status atomically',async()=>{
- for(const action of ['room-lifecycle','operator-lifecycle'])for(const fault of ['publish-package','audit-write']){
-  const f=await fixture(),before=f.pool.snapshot(),body=action==='room-lifecycle'?await f.body():{operatorId:'north',archived:true,expectedPackageRevision:1,expectedAdministrationRevision:(await f.repository.readDocument('administration')).revision};
-  f.pool.fail(fault);assert.equal((await f.post(action,body)).status,503);assert.deepEqual(f.pool.snapshot(),before);
+test('room-state is refused for another tenant and on stale revisions without changing either tenant',async()=>{
+ const f=await fixture({shared:true});
+ for(const changed of [{operatorId:'other',expectedPackageRevision:1},{expectedAdministrationRevision:'old-admin'},{expectedPackageRevision:99}]){
+  const before=f.pool.snapshot();assert.equal((await f.post('room-state',await f.stateBody('pending',changed))).status,changed.operatorId?404:409);assert.deepEqual(f.pool.snapshot(),before);
  }
 });
-test('company trash detaches its rooms and generated adapters; company restore does not reopen them',async()=>{
- const f=await fixture();
- const archiveBody={operatorId:'north',archived:true,expectedPackageRevision:1,expectedAdministrationRevision:(await f.repository.readDocument('administration')).revision};
- const archived=await f.post('operator-lifecycle',archiveBody);assert.equal(archived.status,200);assert.equal(archived.body.operator.status,'suspended');assert.ok(archived.body.operator.archivedAt);
- const read=await f.get();assert.equal(read.operators.find(row=>row.id==='north').roomCount,0);assert.equal(read.operators.find(row=>row.id==='north').archivedRoomCount,1);
- assert.deepEqual((await f.repository.readDocument('administration')).value.rooms,[]);assert.deepEqual((await f.pack()).tables,[]);
- assert.equal((await f.repository.readDocument('administration')).value.gameLanes.some(row=>row.id===f.gameLane.id),false);
- const expectedAdministrationRevision=archived.body.administrationRevision;
- const restored=await f.post('operator-lifecycle',{operatorId:'north',archived:false,expectedPackageRevision:archived.body.packageRevision,expectedAdministrationRevision});assert.equal(restored.status,200);assert.equal(restored.body.operator.status,'active');assert.equal(restored.body.operator.archivedAt,null);
- assert.equal((await f.get()).rooms[0].state,'archived');assert.deepEqual((await f.pack()).tables,[]);
- const empty=await f.post('operator-lifecycle',{operatorId:'other',archived:true,expectedPackageRevision:null,expectedAdministrationRevision});assert.equal(empty.status,200);
- assert.equal((await f.post('operator-lifecycle',{operatorId:'other',archived:false,expectedPackageRevision:empty.body.packageRevision,expectedAdministrationRevision})).status,200);
- assert.equal((await f.post('room-lifecycle',await f.body({archived:false}))).body.room.state,'pending');
-});
-
-test('company trash rejects a changed structure and preserves another company sharing the adapter',async()=>{
- const f=await fixture({shared:true}),before=f.pool.snapshot();
- const body={operatorId:'north',archived:true,expectedPackageRevision:1,expectedAdministrationRevision:'stale'};
- assert.equal((await f.post('operator-lifecycle',body)).status,409);assert.deepEqual(f.pool.snapshot(),before);
- body.expectedAdministrationRevision=(await f.repository.readDocument('administration')).revision;
- assert.equal((await f.post('operator-lifecycle',body)).status,200);
- const admin=(await f.repository.readDocument('administration')).value;
- assert.deepEqual(admin.rooms.map(row=>row.id),['room-other']);assert.ok(admin.gameLanes.some(row=>row.id===f.gameLane.id));
+test('journal and package failures roll back room state atomically',async()=>{
+ for(const fault of ['publish-package','audit-write']){
+  const f=await fixture(),before=f.pool.snapshot();
+  f.pool.fail(fault);assert.equal((await f.post('room-state',await f.stateBody())).status,503);assert.deepEqual(f.pool.snapshot(),before);
+ }
 });
 test('ordinary publication preserves current lifecycle metadata and cannot replay archived table ids',async()=>{
- const f=await fixture(),old=await f.pack();assert.equal((await f.post('room-lifecycle',await f.body())).status,200);
+ const f=await fixture(),old=await f.pack();await f.archive();
  const current=await f.pack();
  const refreshed=await f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:current.revision,lanes:old.lanes,games:old.games,tables:[],branding:old.branding}));
  assert.deepEqual(readOperatorLifecycle(refreshed.branding),readOperatorLifecycle(current.branding));
@@ -183,20 +138,16 @@ test('ordinary publication preserves current lifecycle metadata and cannot repla
  const publicBranding=publicPackageBranding(current.branding);assert.equal(Object.hasOwn(publicBranding,OPERATOR_LIFECYCLE_KEY),false);
  const republished=withPackagePresentation(current.branding,readPackagePresentation(current));assert.deepEqual(readOperatorLifecycle(republished),readOperatorLifecycle(current.branding));
 });
-test('a removed published composition produces a clear restore blocker instead of silently using another presentation',async()=>{
- const f=await fixture();await f.post('room-lifecycle',await f.body());const pack=await f.pack();
+test('a removed published composition produces a clear restore blocker in the readout instead of silently using another presentation',async()=>{
+ const f=await fixture();await f.archive();const pack=await f.pack();
  await f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:[],games:['blackjack'],tables:[],branding:{}}));
  const read=await f.get();assert.equal(read.rooms[0].canRestore,false);assert.ok(read.rooms[0].restoreBlockers.includes('presentation_not_published'));
- const before=f.pool.snapshot();assert.equal((await f.post('room-lifecycle',await f.body({archived:false}))).status,409);assert.deepEqual(f.pool.snapshot(),before);
-});
-test('archiving one room keeps playback configuration used by another operator room',async()=>{
- const f=await fixture({shared:true});const unconfigured=(await f.get()).rooms.find(row=>row.operatorId==='other');assert.equal(unconfigured.canArchive,true);assert.equal(unconfigured.packageRevision,1);assert.equal((await f.post('room-lifecycle',await f.body())).status,200);
- const admin=(await f.repository.readDocument('administration')).value;assert.ok(admin.gameLanes.some(row=>row.id===f.gameLane.id));assert.equal(admin.rooms[0].operatorId,'other');
 });
 test('invalid methods, forged actor input and foreign origin cannot reach lifecycle writes',async()=>{
  const f=await fixture(),before=f.pool.snapshot();
- assert.equal((await f.post('operator-lifecycle',{operatorId:'north',archived:true,expectedPackageRevision:1,actor:'other'})).status,400);
- assert.equal((await f.post('room-lifecycle',await f.body(),{origin:'https://foreign.invalid'})).status,403);
+ assert.equal((await f.post('room-state',{...await f.stateBody(),actor:'other'})).status,400);
+ assert.equal((await f.post('room-state',await f.stateBody(),{origin:'https://foreign.invalid'})).status,403);
+ for(const action of ['room-lifecycle','operator-lifecycle'])assert.equal((await f.post(action,await f.body())).status,404,'the old trash endpoints are gone');
  await assert.rejects(f.service.handlers.get('GET /admin-app/api/admin/resource-lifecycle')({actor:{user:'partner',role:'partner'},scope}),{statusCode:403});
  assert.deepEqual(f.pool.snapshot(),before);
 });
@@ -206,8 +157,8 @@ test('lifecycle metadata has bounded, integrity checked encoding and is never tr
  branding[OPERATOR_LIFECYCLE_KEY].sha256='0'.repeat(64);assert.throws(()=>readOperatorLifecycle(branding),{code:'studio_invalid_resource_lifecycle'});
  assert.deepEqual(publicPackageBranding(branding),{dealer:'astrid'});
 });
-test('every lifecycle route declares its selected operator for frozen-package preflight',async()=>{
- for(const action of ['operator-lifecycle','room-lifecycle','room-state']){
+test('room-state declares its selected operator for frozen-package preflight',async()=>{
+ for(const action of ['room-state']){
   const options=[];let invoked=0;
   const api=createStudioAdminApi({authorize:async()=>actor,allowedOrigins:[origin],publicHosts:[new URL(origin).host],
    handlers:new Map([['POST /admin-app/api/admin/'+action,()=>{invoked++;return {ok:true};}]]),
@@ -218,34 +169,19 @@ test('every lifecycle route declares its selected operator for frozen-package pr
  }
 });
 
-for(const action of ['room-lifecycle','operator-lifecycle'])for(const nativeVersion of [19,20])test(`${action}: v${nativeVersion} cannot republish anchors held only in a frozen package`,async()=>{
- const f=await fixture({nativeVersion,frozenAnchors:true}),body=await f.body();if(action==='operator-lifecycle')delete body.roomId;
+for(const nativeVersion of [19,20])test(`room-state: v${nativeVersion} cannot republish anchors held only in a frozen package`,async()=>{
+ const f=await fixture({nativeVersion,frozenAnchors:true}),body=await f.stateBody();
  assert.equal(f.project.lanes[0].composition?.blackjackTables,undefined,'the saved draft has no anchors');
- const before=f.pool.snapshot(),offset=f.pool.trace.length,response=await f.post(action,body);
+ const before=f.pool.snapshot(),offset=f.pool.trace.length,response=await f.post('room-state',body);
  assert.equal(response.status,503);assert.equal(response.body.code,PRESENTATION_RUNTIME_UPDATE_REQUIRED);
  assert.deepEqual(f.gates.fetches,[21]);assert.equal(f.gates.transactions,0);assert.deepEqual(f.pool.snapshot(),before);
  assert.ok(!f.pool.trace.slice(offset).some(row=>['save-document','publish-package','operator-status','audit','audit-write'].includes(row.marker)));
 });
 
-for(const action of ['room-lifecycle','operator-lifecycle'])test(`${action}: v21 retains frozen anchors with ordinary ownership, revision and rollback rules`,async()=>{
- const f=await fixture({nativeVersion:21,frozenAnchors:true}),original=readPackagePresentation(await f.pack()),body=await f.body();if(action==='operator-lifecycle')delete body.roomId;
- const before=f.pool.snapshot();
- assert.equal((await f.post(action,{...body,expectedPackageRevision:99})).status,409);assert.deepEqual(f.pool.snapshot(),before);
- const foreign={...body,operatorId:'other',expectedPackageRevision:null};
- if(action==='room-lifecycle'){assert.equal((await f.post(action,foreign)).status,409);assert.deepEqual(f.pool.snapshot(),before);}
- f.pool.fail('publish-package');assert.equal((await f.post(action,body)).status,503);assert.deepEqual(f.pool.snapshot(),before,'all lifecycle writes roll back');
- const archived=await f.post(action,body);assert.equal(archived.status,200);assert.equal(archived.body.packageRevision,2);
- assert.deepEqual(readPackagePresentation(await f.pack()),original);
- const restored=await f.post(action,{...body,archived:false,expectedPackageRevision:2,expectedAdministrationRevision:archived.body.administrationRevision});
- assert.equal(restored.status,200);assert.equal(restored.body.packageRevision,3);assert.deepEqual(readPackagePresentation(await f.pack()),original);
- const rows=(await f.get()).rooms;assert.equal(rows[0].state,action==='room-lifecycle'?'pending':'archived');
- assert.ok(f.gates.fetches.includes(21));
-});
-
 test('lifecycle cannot acquire frozen anchors between preflight and its SQL transaction',async()=>{
- const f=await fixture({nativeVersion:21}),body=await f.body();body.expectedPackageRevision=2;
+ const f=await fixture({nativeVersion:21}),body=await f.stateBody();body.expectedPackageRevision=2;
  f.gates.beforeMutation=async()=>{const pack=await f.pack();await f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:1,lanes:pack.lanes,games:pack.games,tables:pack.tables,branding:withPackagePresentation(pack.branding,withFrozenAnchors(readPackagePresentation(pack)))}));};
- const admin=await f.repository.readDocument('administration'),response=await f.post('room-lifecycle',body);
+ const admin=await f.repository.readDocument('administration'),response=await f.post('room-state',body);
  assert.equal(response.status,503);assert.equal(response.body.code,PRESENTATION_RUNTIME_UPDATE_REQUIRED);
  assert.deepEqual(f.gates.fetches,[19],'no second HTTP call while holding SQL');
  assert.deepEqual(await f.repository.readDocument('administration'),admin);assert.equal((await f.pack()).revision,2);
@@ -255,6 +191,6 @@ test('lifecycle cannot acquire frozen anchors between preflight and its SQL tran
 test('lifecycle preflight reads only the selected operator package and preserves v19 for scenes without anchors',async()=>{
  const f=await fixture({nativeVersion:19}),pack=await f.pack();
  await f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'other',expectedRevision:null,lanes:pack.lanes,games:pack.games,tables:[],branding:withPackagePresentation({},withFrozenAnchors(readPackagePresentation(pack)))}));
- const response=await f.post('room-lifecycle',await f.body());assert.equal(response.status,200);assert.deepEqual(f.gates.fetches,[19]);
+ const response=await f.post('room-state',await f.stateBody());assert.equal(response.status,200);assert.deepEqual(f.gates.fetches,[19]);
  const foreign=await f.stored(store=>store.getCurrentPackage('other'));assert.equal(foreign.revision,1);
 });

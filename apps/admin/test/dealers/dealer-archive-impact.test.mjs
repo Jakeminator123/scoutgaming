@@ -16,9 +16,9 @@ import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-g
 import {readOperatorLifecycle} from '../../../../packages/operators/server/operator-lifecycle.mjs';
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
-import {changeDealerLifecycle} from '../../lib/dealers/dealer-lifecycle.mjs';
+import {changeDealerLifecycle,checkDealerArchive} from '../../lib/dealers/dealer-lifecycle.mjs';
+import {dealerRetirementPlan,retireDealer} from '../../lib/dealers/dealer-retirement.mjs';
 import {fixture as sqlFixture} from '../fixtures/standard-appearance.mjs';
-import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {wrapNativePresentationRepository} from '../../lib/presentation-runtime-readiness.mjs';
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
@@ -67,15 +67,13 @@ test('a new empty dealer can be checked and retired without administration or an
   }}))};
   const saved=await repository.initializeDocument('project',{value:addDealer(createSeedProject(),'empty','Empty'),actor:'fixture'});
   await assert.rejects(activeMaterialPins({repository,entries:[],dealerId:'empty'}),{code:'studio_material_pin_coverage_incomplete'});
-  const origin='https://empty.invalid',api=createStudioDealerApi({repository,mutationTransaction:work=>work(),
-   videoRegistry:async()=>({videos:[],families:[],summary:{readable:true,snapshotReadable:true}}),
-   authorize:async()=>({user:'Admin',role:'admin',scope}),
-   config:{scope,apiBase:'/api/admin',unifiedUi:true,allowedOrigins:[origin],publicHosts:['empty.invalid']}});
-  const request=(path,body)=>api.handle(new Request(origin+'/api/dealers/'+path,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));
+  // The archive and retire routes are gone; Ta bort (dealer-deletion.mjs) uses these internal steps.
+  const videoRegistry=async()=>({videos:[],families:[],summary:{readable:true,snapshotReadable:true}}),context={repository,mutationTransaction:work=>work(),stillAuthorized:async()=>'Admin'};
   const body={dealerId:'empty',expectedRevision:saved.revision,...(action==='retire'?{replacementDealerId:null}:{})},before=pool.snapshot();
-  const check=await request(action+'-check',body);assert.equal(check.status,200,await check.clone().text());
-  assert.deepEqual(pool.snapshot(),before);const {impact}=await check.json();
-  const result=await request(action,{...body,...(action==='retire'?{discardRestore:false}:{archived:true}),impactToken:impact.token});assert.equal(result.status,200,await result.clone().text());
+  const {impact}=action==='retire'?await dealerRetirementPlan({repository,inventory:await videoRegistry(),...body}):await checkDealerArchive({repository,body});
+  assert.deepEqual(pool.snapshot(),before);
+  if(action==='retire')await retireDealer({...context,videoRegistry,body:{...body,discardRestore:false,impactToken:impact.token}});
+  else await changeDealerLifecycle({...context,body:{...body,archived:true,impactToken:impact.token}});
   assert.equal((await repository.readDocument('project')).value.dealers.some(row=>row.id==='empty'),false);
   assert.equal(await repository.readDocument('administration'),null);
   assert.ok(!pool.trace.some(row=>/material-(persisted|round)/.test(row.marker)));
@@ -118,16 +116,12 @@ test('archive has atomic rollback and exactly one winning concurrent confirmatio
  assert.equal(results.find(row=>row.status==='rejected').reason.code,'studio_conflict');
 });
 
-test('real persisted window keeps its game config and room access after dealer withdrawal; foreign admins still cannot delete',async t=>{
- const f=await sqlFixture(t,'table',{differentDealer:true}),origin='https://archive.invalid';
- let actor={user:'synthetic-admin',role:'admin',scope:f.scope};
- const api=createStudioDealerApi({repository:f.raw,config:{scope:f.scope,apiBase:'/api/admin',unifiedUi:true,allowedOrigins:[origin],publicHosts:['archive.invalid']},
-  authorize:async()=>actor,videoRegistry:async()=>({videos:[]}),mutationTransaction:work=>work()});
- const post=async(path,body)=>{const response=await api.handle(new Request(origin+'/api/dealers/'+path,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));return {status:response.status,body:await response.json()};};
+// Ta bort archives a dealer internally (dealer-deletion.mjs); its route's authorization is proved in dealer-lifecycle.test.mjs.
+test('real persisted window keeps its game config and room access after dealer withdrawal',async t=>{
+ const f=await sqlFixture(t,'table',{differentDealer:true});
  const body={dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision},before=await f.snapshot(),old=await f.oldContext();
- for(const next of [{...actor,role:'player'},{...actor,scope:{...f.scope,workspaceId:'foreign'}}]){const previous=actor;actor=next;assert.equal((await post('archive-check',body)).status,403);actor=previous;}
- const check=await post('archive-check',body);assert.equal(check.status,200,JSON.stringify(check.body));
- const result=await post('archive',{...body,archived:true,impactToken:check.body.impact.token});assert.equal(result.status,200,JSON.stringify(result.body));
+ const {impact}=await checkDealerArchive({repository:f.raw,body});
+ await changeDealerLifecycle({repository:f.raw,mutationTransaction:work=>work(),stillAuthorized:async()=>'synthetic-admin',body:{...body,archived:true,impactToken:impact.token}});
  const after=await f.snapshot(),current=await f.oldContext();
  assert.deepEqual(after.packages,before.packages);assert.deepEqual(after.configs,before.configs);assert.deepEqual(after.pins,before.pins);
  assert.deepEqual(current.config,old.config);assert.equal(current.availability.dealerAvailable,false);assert.deepEqual(current.availability.media,[]);

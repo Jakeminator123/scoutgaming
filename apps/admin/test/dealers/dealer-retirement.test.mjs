@@ -13,7 +13,6 @@ import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/s
 import {captureFrozenPresentation} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {withoutPresentationLanes} from '../../../../packages/presentation/contracts/retained-presentation.mjs';
 import {dealerRetirementPlan,retireDealer} from '../../lib/dealers/dealer-retirement.mjs';
-import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
 import {assertLifecyclePackages,changeDealerLifecycle} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {readStandardAppearance} from '../../lib/standard-appearance.mjs';
 import {withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
@@ -226,14 +225,4 @@ test('paused retirement uses a separate server writer and keeps room state and s
  assert.equal((await f.repository.readDocument('administration')).value.rooms.find(row=>row.id==='dragan-table').state,'pending');
  const config=f.pool.snapshot().roomConfigs.find(row=>row.version===pack.branding.roomGameConfigVersions['dragan-table']).body;
  assert.equal(config.material.dealerId,'paow');assert.equal(config.limitPreset,'casual');
-});
-
-test('dealer retirement requires scoped staff, same origin and fresh authorization before writes',async()=>{
- const f=await fixture(),plan=await f.read(),config={allowedOrigins:['https://studio.example'],publicHosts:['studio.example'],apiBase:'/api/admin',authBase:'/api/auth',scope,unifiedUi:true};
- const body={dealerId:'dragan',expectedRevision:f.project.revision,replacementDealerId:null,impactToken:plan.impact.token,discardRestore:false};
- for(const invalid of ['partner','scope','origin','revoked']){
-  let calls=0;const before=f.pool.snapshot(),api=createStudioDealerApi({repository:f.repository,config,videoRegistry:async()=>f.inventory,mutationTransaction:work=>work(),authorize:async()=>({user:'Admin',role:invalid==='partner'||invalid==='revoked'&&++calls>1?'partner':'admin',scope:invalid==='scope'?{...scope,workspaceId:'other'}:scope})});
-  const response=await api.handle(new Request('https://studio.example/api/dealers/retire',{method:'POST',headers:{origin:invalid==='origin'?'https://other.example':'https://studio.example','sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));
-  assert.equal(response.status,403,invalid);assert.deepEqual(f.pool.snapshot(),before,invalid);
- }
 });

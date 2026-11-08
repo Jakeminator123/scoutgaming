@@ -18,7 +18,7 @@ import { PRESENTATION_PACKAGE_TOO_LARGE, presentationPackageSize } from '../../.
 // Spelbordets publicering och "Använd i miljön och i spelbordet" delar kontrakt och transaktion.
 const ROOM_RELEASE_ACTIONS = [ROOM_RELEASE_ACTION, AI_ADOPT_ACTION];
 const MAX_BODY = 64 * 1024;
-const administrationMutations = new Set(['tier','game-lane','game-lanes/create','game-lanes/remove','room-state','room-lifecycle']);
+const administrationMutations = new Set(['tier','game-lane','game-lanes/create','game-lanes/remove','room-state']);
 const renderActions = new Set(['players/password', 'players/status', 'apikeys/revoke', 'apikeys/rotate', 'apikeys/launch', 'apikeys/credit']);
 const publicErrors = new Map([[400, 'Invalid request'], [401, 'Authentication required'], [403, 'Access denied'], [404, 'Not found'], [405, 'Method not allowed'], [413, 'Request too large'], [415, 'JSON required'], [409, 'Conflict'], [422, 'Invalid data'], [423, 'Resource busy'], [429, 'Too many attempts'], [503, 'Action unavailable'], [500, 'Request failed']]);
 const RESOURCE_DELETE_CODES = new Set(['studio_resource_delete_blocked','studio_delete_name_mismatch','studio_conflict','studio_room_not_found','studio_composition_not_found','studio_operator_not_found','studio_operator_package_missing','studio_scene_replacement_scope_conflict','studio_scene_replacement_material_incompatible']);
@@ -165,14 +165,14 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       // hold that same product lock while validating current identity and writing.
       const presentationOptions = endpoint.action==='standard-appearance'
         ? {presentationDocuments:['project'],presentationMutation:STANDARD_APPEARANCE_MUTATION}
-        : ['material-trash-check','material-trash','material-replace-check','material-replace'].includes(endpoint.action)
-        ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,archived:endpoint.action.startsWith('material-replace')?true:body.archived,...(endpoint.action.startsWith('material-replace')?{replacementId:body.replacementId,useStandard:body.useStandard??false}:{}),expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
+        : ['material-replace-check','material-replace'].includes(endpoint.action)
+        ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,archived:true,replacementId:body.replacementId,useStandard:body.useStandard??false,expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
         // Ta bort: both documents, and for a room or a company that company's frozen package (the new version keeps it).
         : ['resource-delete-check','resource-delete'].includes(endpoint.action)
         ? { presentationDocuments: ['project','administration'], ...(body?.useStandard===true?{presentationSceneRetirement:{id:body.id}}:{}),
           ...(body?.kind==='room'&&typeof body.operatorId==='string'?{presentationOperatorIds:[body.operatorId]}:body?.kind==='operator'&&typeof body.id==='string'?{presentationOperatorIds:[body.id]}:{}),
           presentationMutation: {kind:body?.useStandard===true?'scene-retirement':'resource-lifecycle',value:{}} }
-        : ['operator-lifecycle','room-lifecycle','room-state'].includes(endpoint.action)
+        : endpoint.action === 'room-state'
         ? { presentationDocuments: ['project','administration'], presentationOperatorIds: [body.operatorId], presentationMutation: {kind:'resource-lifecycle',value:{}} }
         : endpoint.action === 'room-game-config'
         // Both actions write administration.roomGameConfigs; negotiate v23 before either SQL lock.

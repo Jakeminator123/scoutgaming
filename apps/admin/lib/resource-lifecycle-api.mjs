@@ -2,7 +2,7 @@ import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mj
 import * as savedGameDocumentContract from '../../../packages/studio-registry/server/document-contract.mjs';
 
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
-import {readOperatorLifecycle,withOperatorLifecycle,isDeletedOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
+import {readOperatorLifecycle,isDeletedOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {packageRoomsFor} from '../../../packages/presentation/server/package-rooms.mjs';
 import {canonicalStudioJson,StudioStorageError,validateStudioScope,validateRevision} from '../../../packages/studio-registry/server/document-contract.mjs';
@@ -89,53 +89,14 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
   }
   return result;
  });
- endpoint('POST','operator-lifecycle',async(context,operators)=>{
-  const body=context.body;exact(body,['operatorId','archived','expectedPackageRevision','expectedAdministrationRevision']);
-  if(!id(body.operatorId)||typeof body.archived!=='boolean'||!revision(body.expectedPackageRevision))fail('studio_invalid_request',400);
-  validateRevision(body.expectedAdministrationRevision);
-  const saved=await documents();
-  if(saved.administrationRevision!==body.expectedAdministrationRevision)fail('studio_conflict');
-  const {operator,pack,lifecycle}=await selected(operators,body.operatorId);
-  if((pack?.revision??null)!==body.expectedPackageRevision)fail('studio_conflict');
-  if(body.archived?operator.status!=='active'||lifecycle.operator!==null:operator.status!=='suspended'||lifecycle.operator===null)fail('studio_conflict');
-  const archivedAt=body.archived?new Date(now()).toISOString():lifecycle.operator.archivedAt;
-  lifecycle.operator=body.archived?{archivedAt}:null;
-  const input=packageInput(context.actor,operator.id,pack,structuredClone(pack?.branding??{}),{resourceType:'operator',resourceId:operator.id,archived:body.archived});
-  let administrationRevision=saved.administrationRevision;
-  if(body.archived||saved.administration.rooms.some(room=>room.operatorId===operator.id)){
-   const administration=structuredClone(saved.administration),config=gameLaneConfiguration(administration);
-   const rooms=administration.rooms.filter(room=>room.operatorId===operator.id);
-   for(const room of rooms){
-    const gameLane=config.gameLanes.find(row=>row.id===room.gameLaneId);
-    if(!isPresentationRoom(room)||!gameLane||!pack)fail('studio_room_configuration_missing');
-    if(lifecycle.rooms.some(entry=>entry.room.id===room.id))fail('studio_conflict');
-    lifecycle.rooms.push({archivedAt,room:structuredClone(room),gameLane:structuredClone(gameLane),sourcePackageRevision:pack.revision});
-   }
-   const ids=new Set(rooms.map(room=>room.id));
-   administration.rooms=administration.rooms.filter(room=>!ids.has(room.id));
-   const adapters=new Set(rooms.map(room=>room.gameLaneId));
-   administration.gameLanes=config.gameLanes.filter(lane=>!adapters.has(lane.id)||!lane.id.startsWith('room-lane-')||administration.rooms.some(room=>room.gameLaneId===lane.id));
-   administration.gameLane=administration.gameLanes.some(lane=>lane.id===config.gameLane)?config.gameLane:administration.gameLanes[0]?.id??null;
-   input.tables=input.tables.filter(value=>!ids.has(value));
-   if(input.branding.roomOverrides)for(const roomId of ids)delete input.branding.roomOverrides[roomId];
-   if(rooms.length)administrationRevision=(await repository.saveDocument('administration',{value:validateStudioGameAdministration(administration),expectedRevision:saved.administrationRevision,actor:context.actor.user})).revision;
-  }
-  // Restoring a company never republishes its rooms. Each room is restored
-  // explicitly as pending through the existing room lifecycle contract.
-  input.branding=withOperatorLifecycle(input.branding,lifecycle);
-  // The rooms taken out above are no longer in input.tables, so the saved document gives the same list.
-  input.rooms=packageRoomsFor(saved.administration,input);
-  const changed=await operators.changeOperatorStatus({...input,
-   status:body.archived?'suspended':'active',expectedStatus:operator.status});
-  return {ok:true,operator:{id:operator.id,slug:operator.slug,name:operator.name,status:changed.operator.status,archivedAt:lifecycle.operator?.archivedAt??null},administrationRevision,packageRevision:changed.package.revision};
- });
- for(const action of ['material-trash-check','material-trash','material-replace-check','material-replace'])endpoint('POST',action,async(context,operators)=>{
-  const replacing=action.startsWith('material-replace'),checking=action.endsWith('-check'),body=context.body;
-  const useStandard=replacing&&Object.hasOwn(body??{},'useStandard');
-  exact(body,['id',replacing?(useStandard?'useStandard':'replacementId'):'archived','expectedRevision',...(!checking?['impactToken']:[])]);
-  if(!id(body.id)||(replacing?(useStandard?body.useStandard!==true:!id(body.replacementId)):typeof body.archived!=='boolean'))fail('studio_invalid_request',400);
+ // Ersätt: byter alla aktiva val till en annan fil eller till standardens; originalet blir kvar tills det tas bort.
+ for(const action of ['material-replace-check','material-replace'])endpoint('POST',action,async(context,operators)=>{
+  const checking=action.endsWith('-check'),body=context.body;
+  const useStandard=Object.hasOwn(body??{},'useStandard');
+  exact(body,['id',useStandard?'useStandard':'replacementId','expectedRevision',...(!checking?['impactToken']:[])]);
+  if(!id(body.id)||(useStandard?body.useStandard!==true:!id(body.replacementId)))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
-  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:replacing?true:body.archived,replacementId:replacing?body.replacementId:undefined,useStandard,expectedRevision:body.expectedRevision,now});
+  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:true,replacementId:body.replacementId,useStandard,expectedRevision:body.expectedRevision,now});
   if(repository.withMutationContext){
    const retained=plan.changes.map(change=>readPackagePresentation(change)).filter(Boolean);
    await repository.withMutationContext(async()=>{},[...retained.map(value=>({kind:'presentation-package',value})),...plan.changes.flatMap(nativeFilmedPlanningMutations)]);
@@ -148,43 +109,6 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
    value:validateStudioGameAdministration(plan.administration),expectedRevision:plan.administrationDocument.revision,actor:context.actor.user});
   for(const change of plan.changes)await operators.publishPackage({...change,actor:context.actor.user,audit:operatorAuditContext(context.actor)});
   return {ok:true,project:saved.value,impact:plan.impact};
- });
- endpoint('POST','room-lifecycle',async(context,operators)=>{
-  const body=context.body;exact(body,['operatorId','roomId','archived','expectedAdministrationRevision','expectedPackageRevision']);
-  if(!id(body.operatorId)||!id(body.roomId)||typeof body.archived!=='boolean'||!revision(body.expectedPackageRevision))fail('studio_invalid_request',400);
-  validateRevision(body.expectedAdministrationRevision);
-  const saved={...await documents(),...await selected(operators,body.operatorId)};
-  if(saved.administrationRevision!==body.expectedAdministrationRevision||(saved.pack?.revision??null)!==body.expectedPackageRevision)fail('studio_conflict');
-  if(!saved.pack)fail('studio_operator_package_missing');
-  const administration=structuredClone(saved.administration),lifecycle=structuredClone(saved.lifecycle),input=packageInput(context.actor,body.operatorId,saved.pack,saved.pack.branding,{resourceType:'room',resourceId:body.roomId,archived:body.archived});
-  let room;
-  if(body.archived){
-   room=administration.rooms.find(row=>row.id===body.roomId);
-   if(!isPresentationRoom(room)||room.operatorId!==body.operatorId)fail('studio_room_not_found',404);
-   if(lifecycle.rooms.some(entry=>entry.room.id===room.id))fail('studio_conflict');
-   const config=gameLaneConfiguration(administration),gameLane=config.gameLanes.find(row=>row.id===room.gameLaneId);if(!gameLane)fail('studio_room_configuration_missing');
-   lifecycle.rooms.push({archivedAt:new Date(now()).toISOString(),room:structuredClone(room),gameLane:structuredClone(gameLane),sourcePackageRevision:saved.pack.revision});
-   administration.rooms=administration.rooms.filter(row=>row.id!==room.id);
-   // Generated playback entries have no independent purpose once their last
-   // room is archived. Explicit legacy/default configurations remain intact.
-   if(gameLane.id.startsWith('room-lane-')&&!administration.rooms.some(row=>row.gameLaneId===gameLane.id)){
-    administration.gameLanes=config.gameLanes.filter(row=>row.id!==gameLane.id);
-    administration.gameLane=config.gameLane===gameLane.id?administration.gameLanes[0]?.id??null:config.gameLane;
-   }
-   input.tables=input.tables.filter(value=>value!==room.id);
-   input.branding=structuredClone(input.branding);if(input.branding.roomOverrides)delete input.branding.roomOverrides[room.id];
-  }else{
-   const entry=lifecycle.rooms.find(row=>row.room.id===body.roomId);if(!entry)fail('studio_room_not_found',404);
-   const blockers=restoreBlockers(saved,entry);if(blockers.length)fail('studio_room_restore_blocked');
-   room={...entry.room,state:'pending'};
-   const config=gameLaneConfiguration(administration);
-   if(!config.gameLanes.some(row=>row.id===entry.gameLane.id)){administration.gameLanes=[...config.gameLanes,entry.gameLane];administration.gameLane=config.gameLane??entry.gameLane.id;}
-   administration.rooms.push(room);lifecycle.rooms=lifecycle.rooms.filter(row=>row.room.id!==room.id);input.tables=[...new Set([...input.tables,room.id])];
-  }
-  input.branding=withOperatorLifecycle(input.branding,lifecycle);input.rooms=packageRoomsFor(administration,input);
-  const changed=await repository.saveDocument('administration',{value:validateStudioGameAdministration(administration),expectedRevision:saved.administrationRevision,actor:context.actor.user});
-  const pack=await operators.publishPackage(input);
-  return {ok:true,room:{...room,...(body.archived?{state:'archived',archivedAt:lifecycle.rooms.find(entry=>entry.room.id===room.id).archivedAt}:{archivedAt:null})},administrationRevision:changed.revision,packageRevision:pack.revision};
  });
  // Admin och Partnerportalen byter läge med samma kod. Admins väg kontrollerar
  // administrationsdokumentets revision; partnerns väg (partner-table-api.mjs)
