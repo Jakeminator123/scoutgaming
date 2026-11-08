@@ -1058,3 +1058,29 @@ test('drift Off: the prewarm starts no admission and leaves no receipt; the ques
   await assert.rejects(service.prepare({ ...q, text: f.input.text }), /drift_not_admitting/);
   assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, undefined);
 });
+
+test('a lane whose bank archive is not verified yet is unsupported and never reaches admission', async t => {
+  let ready = false, admissions = 0;
+  const original = Buffer.from('synthetic-original');
+  const sourceSet = createMovingSpeechSourceSet({ dealerId: 'dragan', clips: [{ videoId, sha256: digest(original), bytes: original.length,
+    fps: 24, frameCount: 24, width: 1080, height: 1920 }], rest: { videoId, frame: 7 } });
+  const bank = { schemaVersion: 1, sourceSet, archive: record('bin', 'application/octet-stream', Buffer.from('bank')),
+    receipt: record('json', 'application/json', Buffer.from('{}')) };
+  const { EventEmitter } = await import('node:events');
+  const options = { server: new EventEmitter(), origin, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4),
+    lanes: [{ bank, sessions: { admit: async () => { admissions++; throw Error('fixture_no_admission'); } }, ready: () => ready }],
+    resolveOwner: async () => 'owner-one', readRegistry: async () => ({ videos: [] }), readEvidence: async () => { throw Error('fixture_no_evidence'); },
+    readRest: async () => new Response(null, { status: 404 }), onPreparationFailure: () => {},
+    dealerRuntime: { async prepareMoving() { throw Error('fixture_no_voice'); } } };
+  assert.throws(() => createMovingSpeechRuntime({ ...options, lanes: [{ ...options.lanes[0], ready: true }] }), /moving_speech_configuration/);
+  const runtime = createMovingSpeechRuntime(options);
+  t.after(() => runtime.close());
+  const input = { owner: 'owner-one', playerId: 'player-one', requestId: 'request-dragan', dealerId: 'dragan', text: 'Hej.',
+    context: { dealerId: 'dragan' }, beforeCostly: async () => {} };
+  assert.equal(runtime.supports('dragan'), false);
+  await assert.rejects(runtime.prepare(input), error => error.code === 'moving_speech_dealer_unavailable');
+  assert.equal(await runtime.prewarm(input), false);
+  assert.equal(admissions, 0);
+  ready = true;
+  assert.equal(runtime.supports('dragan'), true);
+});

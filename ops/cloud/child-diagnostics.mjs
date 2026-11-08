@@ -51,6 +51,11 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
     unresolved: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000 }),
   moving_speech_cleanup_requires_recovery: () => ({}),
+  // Background bank archive verification after readiness (speech-startup.mjs): the dealer turns on, or stays off.
+  moving_speech_bank: value => own(value, 'state') === 'ready'
+    ? pick(value, { dealerId: matches(DEALER), state: oneOf(new Set(['ready'])) })
+    : pick(value, { dealerId: matches(DEALER), state: oneOf(new Set(['unavailable'])),
+      reason: oneOf(new Set(['configuration_or_bank_invalid', 'bank_verification_timeout', 'bank_verification_error'])) }),
   // The shared table could not start; operators follow this line (ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
   shared_room_runtime_unavailable: () => ({}),
   generated_speech_still_disabled: () => ({}),

@@ -1123,6 +1123,8 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       api:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2'});
     const startup=await startMovingSpeech({env:process.env,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
+      // A dealer's moving speech turns on only after its archive verified after readiness.
+      onBank:status=>console[status.state==='ready'?'info':'warn'](JSON.stringify({event:'moving_speech_bank',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),
       verifyFile:(record,{signal})=>withVerifiedPrivateMediaFile(record,async()=>true,{...bankOptions,signal}),
       createLane:({dealerId,bank,profile,configuration})=>{
@@ -1138,7 +1140,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       readPresentation:playerId=>db.prepare('SELECT version,payload FROM native_presentations WHERE player_id=?').get(playerId),
       publicVideo:(frozen,id)=>frozenDealerContext.publicVideo(frozen,id),
       ticketSecret:process.env.CROUPIER_MOVING_SPEECH_TICKET_SECRET,bankOptions,
-      lanes:lanes.map(({bank,driftRuntime})=>({bank,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
+      lanes:lanes.map(({bank,driftRuntime,ready})=>({bank,ready,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
       resolveOwner:chatSessionOwner,readRegistry:studioMediaRuntime.videoRegistry,
       readEvidence:async (context,mediaId,bank)=>{

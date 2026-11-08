@@ -97,12 +97,14 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
     || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || !lanes.length || lanes.length > 8
     || lanes.some(lane => typeof lane?.sessions?.admit !== 'function'
-      || lane.admissionCheck !== undefined && typeof lane.admissionCheck !== 'function')
+      || lane.admissionCheck !== undefined && typeof lane.admissionCheck !== 'function'
+      || lane.ready !== undefined && typeof lane.ready !== 'function')
     || typeof dealerRuntime?.prepareMoving !== 'function' || [resolveOwner,readEvidence,readRegistry,readRest].some(fn=>typeof fn !== 'function')) fail('moving_speech_configuration');
   // Each bank is validated by its downloads; its source set names the dealer.
-  const dealers = new Map(lanes.map(({bank,sessions,admissionCheck}) => {
+  // ready(): false until the lane's bank archive is verified (speech-startup); that dealer is unsupported until then.
+  const dealers = new Map(lanes.map(({bank,sessions,admissionCheck,ready = () => true}) => {
     const downloads = createMovingBankDownloads({origin:workerOrigin,bank,read:bankRead,options:bankOptions,now});
-    return [bank.sourceSet.dealerId,Object.freeze({bank,sessions,admissionCheck,downloads})];
+    return [bank.sourceSet.dealerId,Object.freeze({bank,sessions,admissionCheck,ready,downloads})];
   }));
   if (dealers.size !== lanes.length) fail('moving_speech_configuration');
   // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
@@ -522,7 +524,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     &&record.presentationVersion===input.presentationVersion&&record.sessionRevision===input.sessionRevision
     &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context);
   const api = {
-    supports: dealerId => typeof dealerId === 'string' && dealers.has(dealerId),
+    supports: dealerId => typeof dealerId === 'string' && dealers.get(dealerId)?.ready() === true,
     observeCommitted(observation) {
       deals.committed(observation);
       // Invalidate active output even when the worker is stalled between chunks.
