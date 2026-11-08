@@ -72,11 +72,12 @@ export function Header() {
           <Link href="#hero" aria-label="Scoutgaming spellobby, till toppen">
             <ScoutLogo className="text-xl" />
           </Link>
-          <span aria-hidden className="hidden h-5 w-px bg-border md:block" />
-          <span className="eyebrow hidden md:inline">{"// Spellobby"}</span>
+          {/* Between lg and xl the steps share the row with the links; the eyebrow yields so nothing wraps. */}
+          <span aria-hidden className="hidden h-5 w-px bg-border md:block lg:hidden xl:block" />
+          <span className="eyebrow hidden whitespace-nowrap md:inline lg:hidden xl:inline">{"// Spellobby"}</span>
         </div>
 
-        <nav aria-label="Steg" className="hidden items-center lg:flex">
+        <nav aria-label="Steg" className="hidden items-center lg:ml-4 lg:flex xl:ml-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -149,13 +150,13 @@ export function Header() {
 
         <a
           href="/play/profil"
-          className="ml-auto mr-4 inline-flex min-h-11 shrink-0 items-center text-sm text-muted-foreground transition-colors hover:text-foreground lg:ml-0"
+          className="ml-auto mr-4 inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground lg:ml-4"
         >
           Min profil
         </a>
-        <a href="/play/historik" className="mr-4 inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground">Historik</a>
+        <a href="/play/historik" className="mr-4 inline-flex min-h-11 shrink-0 items-center text-sm text-muted-foreground hover:text-foreground">Historik</a>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden shrink-0 items-center gap-3 md:flex">
           {playUrl ? (
             <a
               href={playUrl} onClick={prepareLaunch} onAuxClick={prepareLaunch}
@@ -166,12 +167,12 @@ export function Header() {
             </a>
           ) : (
             <>
-              <span className="rounded-full border border-border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+              <span className="whitespace-nowrap rounded-full border border-border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                 18+ · Demo
               </span>
               <a
                 href={HOME_URL}
-                className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 Till startsidan
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
@@ -274,7 +275,7 @@ export function Header() {
 
 function pillClass(state: StepState, inView: boolean) {
   return cn(
-    "group flex items-center gap-2.5 rounded-full px-3 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-lime/60",
+    "group flex items-center gap-2.5 rounded-full px-3 py-1.5 text-sm lg:px-2 xl:px-3 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-lime/60",
     state === "locked" ? "cursor-not-allowed text-muted-foreground/60" : "text-foreground hover:bg-secondary/70",
     inView && state !== "locked" && "bg-secondary/70",
   );
@@ -327,7 +328,7 @@ function StepButton({
 }
 
 function Connector({ done }: { done: boolean }) {
-  return <span aria-hidden className={cn("mx-1 h-px w-8 transition-colors", done ? "bg-lime/60" : "bg-border")} />;
+  return <span aria-hidden className={cn("mx-1 h-px w-8 transition-colors lg:w-4 xl:w-8", done ? "bg-lime/60" : "bg-border")} />;
 }
 
 function MobileRow({
