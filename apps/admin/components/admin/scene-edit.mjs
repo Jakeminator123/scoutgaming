@@ -5,7 +5,7 @@ import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-
 import { laneWithTableStandard, standardDetails } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
 import { backgroundSizeGap, layerAssetImage } from './admin-list-view.mjs';
-import { ADMIN_BASE } from './admin-menu.mjs';
+import { sceneHref } from './admin-menu.mjs';
 import { smallBackgrounds, standardBackgrounds } from './dealer-table-flow.mjs';
 
 const chosen = layer => layer.default ?? layer.allowed[0] ?? null;
@@ -17,7 +17,7 @@ const same = (a, b) => canonical(a) === canonical(b);
 /** Bordets namn utan beskrivningen efter punkten: "Djupt olivbord J3 · oliv läder, valnöt, ben" blir "Djupt olivbord J3". */
 const tableName = label => plain(label).split(' · ')[0];
 
-export const sceneHref = id => `${ADMIN_BASE}/scenes/${encodeURIComponent(id)}`;
+export { sceneHref };
 /** Bordets plats: gamla Admins placeringsverktyg för scenen, på en egen sida under scenen. */
 export const scenePlaceHref = id => `${sceneHref(id)}/plats`;
 
