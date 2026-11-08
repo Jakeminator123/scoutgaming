@@ -6,7 +6,7 @@ import test from 'node:test';
 import { summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { speechMemoryPool as memoryPool } from '../../fixtures/speech-memory-pool.mjs';
-import { loadPGlite } from '../../fixtures/pglite-pool.mjs';
+import { loadPGlite, PGLITE_QUERY_OPTIONS } from '../../fixtures/pglite-pool.mjs';
 import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, FULLFILE_ADMISSION_REMAINING_MS, speechRequestKey } from '../../../services/game/speech/postgres-speech-journal.mjs';
 
 // Deterministic transaction fixture, not a substitute for real PostgreSQL DDL,
@@ -654,4 +654,55 @@ test('non-string or inaccessible guard codes cannot be coerced into a public dri
     assert.equal(f.pool.trace.at(-1),'ROLLBACK');
   }
   assert.equal(coerced,0);assert.equal(logs,0);
+});
+
+// Reviewed 002+013 DDL on real PostgreSQL. A moving session still 'reserved'
+// was never posted: it is released terminally, its spent request fails and the
+// append-only reservation stays. submission_started keeps blocking admission.
+test('never-submitted reserved moving session is released on PostgreSQL; submission_started stays open', async t => {
+  const db = await (await loadPGlite()).create();
+  t.after(() => db.close());
+  await db.exec('CREATE SCHEMA croupier_studio;');
+  for (const file of ['002-generation-journals.sql', '004-fullfile-reservations.sql', '013-moving-speech-admission.sql'])
+    await db.exec(await readFile(new URL(`../../../ops/neon-studio/${file}`, import.meta.url), 'utf8'));
+  let time = Date.parse('2026-11-08T10:00:00Z');
+  const client = { query: (sql, values = []) => db.query(sql, values.map(value => value === null || value === undefined || typeof value === 'string' ? value ?? null : String(value)), PGLITE_QUERY_OPTIONS) };
+  const journal = await createSpeechJournal({ pool: client, environmentId: 'isolated-qa', now: () => time });
+  await initPolicy(journal);
+  // The stuck production shape: an expired owner lease, fence 9, nothing posted.
+  const created = time - 86400000;
+  await db.query(`INSERT INTO croupier_studio.speech_execution_leases VALUES ('isolated-qa','stream-session','old-runtime',9,$1,false)`, [created + GPU_RESERVATION_WINDOW_MS]);
+  const seed = async (id, state, requestId) => {
+    const key = speechRequestKey(ownerHash, requestId);
+    await db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id,session_id,endpoint_id,worker_id,holder_id,lease_fence,state,created_at_ms)
+      VALUES ('isolated-qa',$1,'endpoint-fixture',$2,'old-runtime',9,$3,$4)`, [id, `croupier-${id}`, state, created]);
+    await db.query(`INSERT INTO croupier_studio.gpu_reservations VALUES ('isolated-qa',$1,'2026-11-07',250000)`, [id]);
+    await db.query(`INSERT INTO croupier_studio.speech_requests (environment_id,request_key,owner_hash,request_id,fingerprint,capability,state,lease_resource,holder_id,lease_fence,created_at_ms,updated_at_ms)
+      VALUES ('isolated-qa',$1,$2,$3,$4,'stream',$5,'stream-session','old-runtime',9,$6,$6)`, [key, ownerHash, requestId, fingerprint, state === 'reserved' ? 'reserved' : 'submission_started', created]);
+    await db.query(`INSERT INTO croupier_studio.moving_speech_bindings (environment_id,workspace_id,session_id,request_key,project_revision,binding,media_references,budget_id,budget_limit_micro_usd,reserved_micro_usd,created_at_ms)
+      VALUES ('isolated-qa','qa',$1,$2,'project','{}','[{}]','fixture-budget',5000000,250000,$3)`, [id, key, created]);
+    return key;
+  };
+  const key = await seed(sessionId, 'reserved', 'request-1');
+  await assert.rejects(streamLease(journal), rejection('generated_speech_recovery_required', 409));
+  const recovery = await journal.acquireLease({ resource: 'stream-session', holderId: 'runtime-a', ttlMs: GPU_RESERVATION_WINDOW_MS, recoveryOnly: true });
+  await assert.rejects(journal.releaseUnsubmittedMovingSession({ sessionId, lease: { ...recovery, fence: 9 } }), rejection('generated_speech_stale_fence', 409));
+  time += 1000;
+  const released = await journal.releaseUnsubmittedMovingSession({ sessionId, lease: recovery });
+  assert.deepEqual([released.state, released.jobId, released.terminalStatus, released.releasedAt], ['terminal', null, 'CANCELLED', time]);
+  assert.equal((await journal.releaseUnsubmittedMovingSession({ sessionId, lease: recovery })).releasedAt, time, 'idempotent');
+  const { rows: [request] } = await db.query('SELECT state, safe_error FROM croupier_studio.speech_requests WHERE request_key = $1', [key]);
+  assert.deepEqual({ ...request }, { state: 'failed', safe_error: 'generated_speech_moving_not_submitted' });
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM croupier_studio.gpu_reservations')).rows[0].n, 1, 'no refund');
+  await journal.releaseLease({ lease: recovery });
+  // A started submission may have reached the provider: it is never released here.
+  const lease = await streamLease(journal);
+  await db.query(`UPDATE croupier_studio.speech_execution_leases SET expires_at_ms = 0`);
+  await seed(sessionId2, 'submission_started', 'request-2');
+  const adopted = await journal.acquireLease({ resource: 'stream-session', holderId: 'runtime-b', ttlMs: GPU_RESERVATION_WINDOW_MS, recoveryOnly: true });
+  assert.ok(adopted.fence > lease.fence);
+  await assert.rejects(journal.releaseUnsubmittedMovingSession({ sessionId: sessionId2, lease: adopted }), rejection('generated_speech_session_already_attempted', 409));
+  const open = (await journal.listRecoverableSessions()).filter(row => row.releasedAt === null);
+  assert.deepEqual(open.map(row => [row.sessionId, row.state]), [[sessionId2, 'submission_started']]);
+  await assert.rejects(journal.releaseLease({ lease: adopted }), rejection('generated_speech_recovery_required', 409));
 });
