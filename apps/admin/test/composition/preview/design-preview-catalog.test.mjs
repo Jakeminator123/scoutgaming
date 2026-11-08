@@ -5,7 +5,6 @@ import { createPortraitRoomEntryFixture } from '../../../../../test/fixtures/por
 import { addDealer } from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import { parseLobbyCatalog, lobbySelection, playUrlFor } from '../../../client/lobby/lib/catalog.mjs';
 import {withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
-import {operatorLifecycleGroups} from '../../../client/admin/lib/studio-resource-lifecycle.mjs';
 import {readPackagePresentation,withPackagePresentation} from '../../../../../packages/presentation/server/presentation-package.mjs';
 import {materialSource} from '../../../../../packages/presentation/contracts/material-catalog.mjs';
 import {layerAssetPath} from '../../../../../packages/presentation/contracts/presentation-layers.mjs';
@@ -133,7 +132,9 @@ test('admin and public readers preserve historical sibling grants and expose the
 test('registered catalog exposes protected archive identity separately from legacy suspended companies',async()=>{
   const f=fixture(),archivedAt='2026-10-13T00:00:00.000Z';f.operators[0].status='suspended';
   f.pack.branding=withOperatorLifecycle(f.pack.branding,{schemaVersion:1,operator:{archivedAt},rooms:[]});
-  const result=await registeredDesignCatalog(f),groups=operatorLifecycleGroups(result.administration.operators);
+  const result=await registeredDesignCatalog(f),operators=result.administration.operators;
+  const groups={active:operators.filter(row=>row.status==='active'&&!row.archivedAt),trash:operators.filter(row=>Boolean(row.archivedAt)),
+    suspended:operators.filter(row=>row.status==='suspended'&&!row.archivedAt)};
   assert.deepEqual(groups.active,[]);assert.deepEqual(groups.trash.map(row=>row.slug),['north']);
   assert.equal(groups.trash[0].archivedAt,archivedAt);assert.deepEqual(groups.suspended.map(row=>row.slug),['another']);
   assert.equal(groups.suspended[0].archivedAt,null);assert.deepEqual(result.lobby.catalogs,[]);

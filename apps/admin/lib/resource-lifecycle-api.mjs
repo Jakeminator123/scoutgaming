@@ -11,7 +11,7 @@ import {isPresentationRoom} from '../../../packages/presentation/contracts/prese
 import { gameLaneConfiguration } from '../../../packages/presentation/contracts/game-lanes.mjs';
 import {isPresentationRoomLaneCompatible} from '../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {operatorAuditContext} from './operator-audit-context.mjs';
-import {isStudioRole} from './studio-access-policy.mjs';
+import {isStudioRole} from '../../../packages/studio-access/studio-access-policy.mjs';
 import {materialTrashPlan} from './material-trash.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });

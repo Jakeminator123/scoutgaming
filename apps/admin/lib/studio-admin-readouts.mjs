@@ -1,7 +1,7 @@
 import { SHOE_RULES } from '../../../packages/shared/blackjack-shoe-rules.mjs';
 import {EMAIL_TEMPLATES} from '../../../packages/shared/email-templates.mjs';
 import {validateStudioScope,canonicalStudioJson} from '../../../packages/studio-registry/server/document-contract.mjs';
-import {isStudioRole} from './studio-access-policy.mjs';
+import {isStudioRole} from '../../../packages/studio-access/studio-access-policy.mjs';
 
 const fail=()=>{throw Object.assign(Error('studio_admin_readout_unavailable'),{statusCode:503});};
 // Read only projections of persisted Render state. Card order, hole cards,

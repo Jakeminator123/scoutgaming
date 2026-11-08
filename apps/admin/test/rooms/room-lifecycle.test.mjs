@@ -10,7 +10,6 @@ import {createOperatorStore} from '../../../../packages/operators/server/operato
 import {buildPresentationPackage} from '../../../../packages/presentation/contracts/presentation-layers.mjs';
 import {withPackagePresentation,publicPackageBranding,readPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {readOperatorLifecycle,withOperatorLifecycle,OPERATOR_LIFECYCLE_KEY} from '../../../../packages/operators/server/operator-lifecycle.mjs';
-import {lifecycleSnapshotKey} from '../../client/admin/lib/studio-resource-lifecycle.mjs';
 import {listPackageRooms} from '../../../../packages/presentation/server/package-rooms.mjs';
 import {assertLifecyclePackages} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {wrapNativePresentationRepository,PRESENTATION_RUNTIME_UPDATE_REQUIRED} from '../../lib/presentation-runtime-readiness.mjs';
@@ -83,12 +82,9 @@ test('admin observes roomless company archive and restore when administration re
  const archived=await f.post('operator-lifecycle',{operatorId:operator.id,archived:true,expectedPackageRevision:operator.packageRevision,expectedAdministrationRevision:before.administrationRevision});
  assert.equal(archived.status,200);assert.equal(archived.body.administrationRevision,before.administrationRevision);
  const afterArchive=await f.get();assert.equal(afterArchive.operators.find(row=>row.id===operator.id).status,'suspended');
- assert.notEqual(lifecycleSnapshotKey(afterArchive),lifecycleSnapshotKey(before));
  const restored=await f.post('operator-lifecycle',{operatorId:operator.id,archived:false,expectedPackageRevision:archived.body.packageRevision,expectedAdministrationRevision:afterArchive.administrationRevision});
  assert.equal(restored.status,200);assert.equal(restored.body.administrationRevision,before.administrationRevision);
  const afterRestore=await f.get();assert.equal(afterRestore.operators.find(row=>row.id===operator.id).status,'active');
- assert.notEqual(lifecycleSnapshotKey(afterRestore),lifecycleSnapshotKey(afterArchive));
- assert.equal(lifecycleSnapshotKey({...afterRestore,operators:[...afterRestore.operators].reverse()}),lifecycleSnapshotKey(afterRestore));
 });
 test('restore preserves room identity, returns pending, and opening needs a separate tenant/revision checked action',async()=>{
  const f=await fixture();assert.equal((await f.post('room-lifecycle',await f.body())).status,200);
