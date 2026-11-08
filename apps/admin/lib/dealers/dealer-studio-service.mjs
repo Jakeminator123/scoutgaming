@@ -6,7 +6,7 @@ import {STUDIO_MATERIAL_ROLES,validateStudioMaterial} from './studio-material-ve
 import {adminMediaPreview,adminMediaResponse} from '../admin-media-response.mjs';
 import {filmBankFor} from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
 import {archiveClearPlan,archiveMaterialUses,holdsPlacementAlone,named,placementTables,profileWithoutMaterial,renumbered,versionRemovalRequires} from './dealer-archive.mjs';
-import {laneWithTableStandard,tableStandardFor,tableStandardForBank,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
+import {laneWithTableStandard,tablePlacementForTable,tableStandardFor,tableStandardForBank,usesTableStandard} from '../../../../packages/presentation/contracts/table-standard.mjs';
 
 const fail=(message,code='forge_invalid_version',statusCode=422)=>{throw Object.assign(Error(message),{code,statusCode});};
 // Inne i repositoryts transaktion överlever bara StudioStorageError (studioStorageFailure); texten följer med i detail.
@@ -150,7 +150,8 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
      * and the environment's composition-settings with it. There is one standard table (bord A), so `standard`
      * (read for the table in view) and `bankStandard` are the same standard. `prefill` is
      * the environment as it would be prefilled (no default table graphic and no placement of its own; always
-     * with bankStandard), `reset` with Återställ till standarden for the table in view. Nothing is written: Admin applies either to its own draft and saves it as usual.
+     * with bankStandard), `reset` with Återställ till standarden for the table in view. `table` is the table in view's own placement for the bank
+     * (tablePlacementForTable), null without a tableId. Nothing is written: Admin applies either to its own draft and saves it as usual.
      */
     async tableStandard(dealerId,{compositionId=null,tableId=null}={}){
       if(compositionId!==null&&!LANE_ID.test(compositionId)||tableId!==null&&(compositionId===null||!uuid.test(tableId)))fail('Ogiltig miljö eller bordsgrafik.');
@@ -162,7 +163,9 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
       if(compositionId&&!lane)fail('Miljön finns inte.','forge_version_missing',404);
       const plan=mode=>lane?laneWithTableStandard({project:value,compositionId,dealerId,standard:mode==='prefill'?bankStandard:standard,mode,tableId}):null;
       const prefill=plan('prefill'),reset=plan('reset');
-      return {standard,bankStandard,revision:saved.revision,
+      // The table in view's own placement (Natt, Bläck: bord A recoloured, with a manifest of their bytes), for the scene's table picker.
+      const table=tableId?tablePlacementForTable({filmBank:bank,project:value,manifests,tableId}):null;
+      return {standard,bankStandard,table,revision:saved.revision,
         prefill:prefill&&prefill.reason===null&&prefill.changed?prefill.lane:null,prefillReason:prefill?.reason??null,
         reset:reset&&reset.reason===null?reset.lane:null,resetReason:reset?.reason??null,
         inUse:Boolean(lane&&usesTableStandard(lane.composition,standard))};

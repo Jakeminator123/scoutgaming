@@ -10,7 +10,11 @@ export type Dealer = { id: string; name: string; portrait?: DealerLobbyPortrait 
 export type Room = {
   id: string; key: string; operatorId: string; name: string;
   game: 'blackjack' | 'roulette'; presentation: string; dealerDefault: string; dealers: RoomDealer[]; playUrl: string;
-  environmentLabel: string; environmentFixed: boolean; environmentKind: 'image' | 'video' | 'baked' | 'variable'; image?: string;
+  environmentLabel: string; environmentFixed: boolean; environmentKind: 'image' | 'video' | 'baked' | 'variable';
+  /** The card's published picture: the engine's small copy when the catalogue names one, otherwise the full file. */
+  image?: string;
+  /** The full published file, present only when `image` is its small copy: the card falls back to it. */
+  fullImage?: string;
   limitPreset?: string; illustration: RoomIllustration;
   /** An open room without published game settings: shown as "Förbereds", no game start. */
   preparing?: boolean;
@@ -20,6 +24,8 @@ export type Operator = {
   roomIds: string[]; dealerIds: string[];
   /** Bilden på bolagets första spelbord som har en; utan den visas bokstaven. */
   image?: string;
+  /** Den fullstora bilden när `image` är dess lilla kopia. */
+  fullImage?: string;
 };
 export type LobbyCatalog = { operators: Operator[]; rooms: Room[]; dealers: Dealer[] };
 export const staffLobby: boolean;

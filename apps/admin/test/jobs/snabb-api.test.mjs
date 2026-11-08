@@ -365,3 +365,96 @@ test('Skapa dealern: standardbordet måste ha en placering för kedjans filmbank
   assert.equal((await g.call('POST', `/${k2.kedja}/fortsatt`, {})).status, 202);
   assert.equal(asked.at(-1), 'kevin-paow-c7138759');
 });
+
+// Klippnivåerna (packages/presentation/contracts/clip-tiers.mjs, 2026-11-08): sidan skickar omfattning grund eller utokad
+// när kedjan skapas eller vid Skapa dealern; en annan omfattning innan något betalt köats gör om planen (gratis), och en klar
+// Grund-kedja har påfyllningen till Utökad som en omgörning (niva:utokad) med kostnaden.
+test('omfattning: grund or utokad at the start, a new tier before the paid steps redoes the plan, and a finished Grund chain offers the fill to Utökad', async () => {
+  const f = fixture({ riktigOppen: true });
+  for (const body of [{ etikett: 'Bo', beskrivning: 'man', prov: false, omfattning: 'ultra' }, { etikett: 'Bo', beskrivning: 'man', prov: false, omfattning: 1 }]) {
+    assert.deepEqual(await f.call('POST', '', body).then(r => [r.status, r.body.error]), [400, 'snabb_omfattning_ogiltig'], JSON.stringify(body));
+  }
+  assert.equal(f.rows.size, 0);
+  const created = await f.call('POST', '', { etikett: 'Bo', beskrivning: 'man 40 år, kort hår', prov: false, omfattning: 'grund' });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const { kedja, namn } = created.body.kedja;
+  assert.equal(created.body.kedja.omfattning, 'grund');
+  const plans = () => [...f.rows.values()].filter(row => row.payload.steg === 'plan');
+  assert.deepEqual(plans().map(row => row.payload.omfattning), ['grund']);
+  f.finish('plan');
+  f.planFile(kedja, planValue({ omfattning: 'grund', nivaer: { grund: { rubrik: 'Grund', fack: 15, hogst: 2006, forvantat: 1960 }, utokad: { rubrik: 'Utökad', fack: 21, hogst: 3514, forvantat: 3466 } } }));
+  for (const body of [{ omfattning: 'ultra' }, { omfattning: null }]) {
+    assert.deepEqual(await f.call('POST', `/${kedja}/fortsatt`, body).then(r => [r.status, r.body.error]), [400, 'snabb_omfattning_ogiltig'], JSON.stringify(body));
+  }
+  // Utökad i stället: planen görs om med den nya omfattningen, och inget betalt köas.
+  const byt = await f.call('POST', `/${kedja}/fortsatt`, { omfattning: 'utokad' });
+  assert.deepEqual([byt.status, byt.body.kedja.lage, byt.body.kedja.omfattning], [202, 'kontroll', 'utokad'], JSON.stringify(byt.body));
+  assert.deepEqual(plans().map(row => [row.payload.nr, row.payload.omfattning ?? null]), [[1, 'grund'], [2, 'utokad']]);
+  assert.equal(f.rows.size, 2, 'nothing paid is queued');
+  f.finish('plan');
+  f.planFile(plans()[1].id, planValue());
+  // Tillbaka till Grund, sedan Skapa dealern med samma omfattning: de betalda stegen köas som förut.
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, { omfattning: 'grund' })).status, 202);
+  f.finish('plan');
+  f.planFile(plans()[2].id, planValue({ omfattning: 'grund', kostnad: { hogst: 2006, forvantat: 1960 } }));
+  const started = await f.call('POST', `/${kedja}/fortsatt`, { omfattning: 'grund' });
+  assert.deepEqual([started.status, started.body.kedja.lage], [202, 'pagar'], JSON.stringify(started.body));
+  assert.deepEqual([...f.rows.values()].filter(row => row.payload.steg !== 'plan').map(row => [row.payload.steg, row.payload.tak]),
+    [['portratt', 2500], ['dealer', 2500], ['klippkarta', 2500], ['import', 2500]], 'Grund costs less than the smallest cap');
+  // När ett betalt steg har köats går omfattningen inte längre att byta (en stoppad kedja fortsätter med sin).
+  f.finish('portratt'); f.finish('dealer', 'failed'); f.finish('klippkarta', 'cancelled'); f.finish('import', 'cancelled');
+  assert.deepEqual(await f.call('POST', `/${kedja}/fortsatt`, { omfattning: 'utokad' }).then(r => [r.status, r.body.error]), [409, 'snabb_omfattning_last']);
+  assert.equal((await f.call('POST', `/${kedja}/fortsatt`, {})).status, 202, 'Försök igen keeps the tier');
+  for (const steg of ['dealer', 'klippkarta', 'import']) f.finish(steg);
+  // Klar: påfyllningen till Utökad med kostnaden enligt prislistan (vilovarianterna, väntbitarna och tal-kroppen, högst 900).
+  const klar = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.equal(klar.lage, 'klar');
+  assert.deepEqual([klar.pafyllning.till, klar.pafyllning.klipp, klar.pafyllning.kan, klar.pafyllning.kostnad.hogst], ['utokad', ['niva:utokad'], true, 900]);
+  assert.deepEqual(klar.pafyllning.delar.map(row => row.klipp), ['beteende:blinkar', 'beteende:kliar-huvud', 'vantbit:1', 'vantbit:2', 'vantbit:3', 'talkropp']);
+  assert.ok(klar.omgorFack.some(row => row.klipp === 'talkropp' && row.rubrik === 'Underlag för tal'));
+  // Omgörningen gäller bara kedjans egen dealer (bindningen created).
+  f.files.set(`croupier/jobs/${kedja}/artifacts/dealer-bindning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-dealer-bindning/1', kedja, dealerId: namn, state: 'created' })), type: 'application/json' });
+  const pris = await f.call('POST', `/${kedja}/omgor`, { klipp: ['niva:utokad'] });
+  assert.deepEqual([pris.status, pris.body.kostnad.hogst, pris.body.kostnad.rader[0].rubrik], [200, 900, 'Fyll på till Utökad'], JSON.stringify(pris.body));
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['niva:utokad', 'pos5'] })).body.error, 'snabb_omgor_ogiltig', 'a fill stands alone');
+  const before = f.rows.size;
+  const fyll = await f.call('POST', `/${kedja}/omgor`, { klipp: ['niva:utokad'], send: true });
+  assert.equal(fyll.status, 202, JSON.stringify(fyll.body));
+  const rows = [...f.rows.values()].slice(before);
+  assert.deepEqual(rows.map(row => [row.kind, row.payload.steg]), [['snabblage', 'omgor'], ['snabb', 'klippkarta'], ['snabb', 'import']]);
+  assert.deepEqual(rows[0].payload.klipp, ['niva:utokad']);
+  assert.deepEqual(fyll.body.kedja.omgor.klipp, [{ klipp: 'niva:utokad', rubrik: 'Fyll på till Utökad' }]);
+  // Efter varje klippkarta skriver jobbmotorn dealerns aktuella läge (artifacts/pafyllning.json); Admin läser bara den
+  // senaste lyckade klippkartans. Påfyllningen klar utom tal-kroppen (underkänd): kedjan är fortfarande Grund, påfyllningen
+  // erbjuder bara tal-kroppen, till kedjans kandidater (planens kandidater.beteende 1: 200), och talet nekas innan något köas
+  // (GPU-jobbet skulle falla utan tal-kropp).
+  const lage = (id, saknas) => f.files.set(`croupier/jobs/${id}/artifacts/pafyllning.json`, { body: Buffer.from(JSON.stringify({ schema: 'snabb-pafyllning/1', omfattning: 'grund', till: 'utokad', saknas, namn })), type: 'application/json' });
+  for (const row of rows) row.status = 'succeeded';
+  lage(rows[1].id, ['talkropp']);
+  f.planFile(plans()[2].id, planValue({ omfattning: 'grund', kandidater: { beteende: 1 } }));
+  const delvis = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.deepEqual([delvis.omfattning, delvis.talkroppSaknas, delvis.pafyllning.delar.map(row => row.klipp), delvis.pafyllning.kostnad.hogst], ['grund', true, ['talkropp'], 200], JSON.stringify(delvis.pafyllning));
+  assert.deepEqual(await f.call('POST', `/${kedja}/tal`, {}).then(r => [r.status, r.body.error]), [409, 'snabb_tal_utan_talkropp']);
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['talkropp'] })).body.kostnad.hogst, 200, 'the chain\'s candidates, as the worker');
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['niva:utokad'] })).body.kostnad.hogst, 200, 'the fill is priced for what is missing');
+  // Tal-kroppen görs om för sig; klippkartan efter den säger att inget saknas: kedjan är Utökad, ingen påfyllning (och en
+  // begärd påfyllning nekas i stället för att kosta 0), och talet köas.
+  const talkropp = await f.call('POST', `/${kedja}/omgor`, { klipp: ['talkropp'], send: true });
+  assert.equal(talkropp.status, 202, JSON.stringify(talkropp.body));
+  const rows2 = [...f.rows.values()].slice(-3);
+  for (const row of rows2) row.status = 'succeeded';
+  lage(rows2[1].id, []);
+  const fylld = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.deepEqual([fylld.omfattning, fylld.pafyllning, fylld.talkroppSaknas], ['utokad', null, false]);
+  assert.deepEqual(await f.call('POST', `/${kedja}/omgor`, { klipp: ['niva:utokad'] }).then(r => [r.status, r.body.error]), [409, 'snabb_pafyllning_ingen']);
+  assert.equal((await f.call('POST', `/${kedja}/tal`, {})).status, 202);
+  // Andra fält i /fortsatt ignoreras som före nivåerna (här: kedjan är klar).
+  assert.deepEqual(await f.call('POST', `/${kedja}/fortsatt`, { annat: 1 }).then(r => [r.status, r.body.error]), [409, 'snabb_klar']);
+  // En kedja utan omfattning (från före nivåerna) är Utökad och har ingen påfyllning.
+  const gammal = await f.call('POST', '', { etikett: 'Al', beskrivning: 'man', prov: false });
+  assert.equal(gammal.body.kedja.omfattning, 'utokad');
+  assert.equal('omfattning' in [...f.rows.values()].at(-1).payload, false);
+  f.finish('plan');
+  f.planFile(gammal.body.kedja.kedja, planValue());
+  assert.equal((await f.call('GET', `/${gammal.body.kedja.kedja}`)).body.kedja.pafyllning, null);
+});

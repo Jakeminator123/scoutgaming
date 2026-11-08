@@ -1,8 +1,7 @@
 // Scenens sida i Admin: vad som går att välja och hur ett val ändrar scenen. Inga anrop här.
-import { registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { DETAIL_KINDS, detailsInDrawOrder } from '../../../../packages/presentation/contracts/scene-details.mjs';
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import { laneWithTableStandard, standardDetails } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { followsStandardMeasures, laneWithTableStandard, standardDetails, tablePlacementForTable, tableStandardForBank } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
 import { backgroundSizeGap, layerAssetImage } from './admin-list-view.mjs';
 import { sceneHref } from './admin-menu.mjs';
@@ -50,16 +49,27 @@ export function sceneBackgroundOptions(rows, saved, draft) {
 }
 
 /**
- * Borden att välja bland: standardbordet (bord A, 2048 × 928, filmbankens Standardbord) och scenens eget när det är
- * ett annat. `own` säger att bordet har scenens egen placering och inte går att välja tillbaka efter ett byte.
+ * Borden att välja bland (Jakob 8 nov 2026): standardbordet (bord A, 2048 × 928, filmbankens Standardbord) först, sedan varje
+ * annat bord med en uppmätt plats för scenens dealers filmbank, alltså ett manifest för just den bilden (tablePlacementForTable;
+ * Natt och Bläck är bord A omfärgat). `manifests` är bordsmanifesten ur alla dealers material (scene-list.mjs tableManifests),
+ * så ett bord som bara är uppmätt för en annan filmbank finns inte här. Scenens eget bord står först när det inte är ett av dem:
+ * `own` säger att det har scenens egen placering och inte går att välja tillbaka efter ett byte. `standard`: bord A.
+ * `sameMeasures`: bordet har bord A:s ram, kontur och plats; bara utseendet skiljer.
  */
-export function sceneTables(project, lane) {
-  const assets = project.layerAssets ?? [], bank = filmBankFor(chosen(lane.layers.dealer), { project }), standard = bank ? registeredTableStandard(bank) : null;
-  const hashes = standard ? [standard.tableSha256] : [];
-  const rows = hashes.map(sha256 => assets.find(row => row.role === 'table' && row.sha256 === sha256 && row.width === 2048 && row.height === 928)).filter(Boolean)
-    .map(row => ({ id: row.id, name: tableName(row.label), own: false }));
-  const current = chosen(lane.layers.table), mine = current && !rows.some(row => row.id === current) ? assets.find(row => row.id === current) : null;
-  return mine ? [{ id: mine.id, name: tableName(mine.label), own: true }, ...rows] : rows;
+export function sceneTables(project, lane, manifests = []) {
+  const assets = project.layerAssets ?? [], bank = filmBankFor(chosen(lane.layers.dealer), { project });
+  // Bankens standard läses en gång. Bara dess tableId är standardbordet; en kopia med samma bytes är ett vanligt uppmätt bord,
+  // som märket och scenkontrollen räknar det (scene-list.mjs sceneStandard).
+  const bankStandard = bank ? tableStandardForBank({ filmBank: bank, project, manifests }) : null, standardId = bankStandard?.tableId ?? null;
+  const isStandard = row => row.id === standardId && row.width === 2048 && row.height === 928;
+  const tables = assets.filter(row => row.role === 'table');
+  const standards = tables.filter(isStandard).map(row => ({ id: row.id, name: tableName(row.label), own: false, standard: true, sameMeasures: true }));
+  const placed = bankStandard ? tables.filter(row => !isStandard(row)).map(row => [row, tablePlacementForTable({ filmBank: bank, project, manifests, tableId: row.id, bankStandard })])
+    .filter(([, found]) => found?.status === 'ready').map(([row, found]) => ({ id: row.id, name: tableName(row.label), own: false, standard: false, sameMeasures: followsStandardMeasures(found, row.id, assets) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv')) : [];
+  const rows = [...standards, ...placed], current = chosen(lane.layers.table);
+  const mine = current && !rows.some(row => row.id === current) ? assets.find(row => row.id === current) : null;
+  return mine ? [{ id: mine.id, name: tableName(mine.label), own: true, standard: false, sameMeasures: false }, ...rows] : rows;
 }
 
 /**
@@ -82,7 +92,8 @@ export function withBackground(saved, draft, backgroundId) {
 /** True när bytet av bakgrund tar bort scenens rörelse. */
 export const dropsMotion = (saved, draft) => Boolean(saved.backgroundExperience) && !draft.backgroundExperience;
 
-/** Scenen med ett standardbord och dess uppmätta placering (dealern och bordet får standardens plats), eller null. */
+/** Scenen med ett bord och dess uppmätta placering (dealern och bordet får platsen), eller null. `standard` är bordsstandarden eller
+ * bordets egen plats för filmbanken (tablePlacementForTable), som servern läser för bordet. */
 export function withTable(project, draft, tableId, standard) {
   const lane = structuredClone(draft), table = lane.layers.table;
   table.enabled = true; table.default = tableId;
@@ -142,13 +153,17 @@ export const sceneStandardQuery = lane => ({ dealerId: chosen(lane.layers.dealer
 /**
  * Återställ alla scener till standarden: varje scen får bordsstandardens bord på sin uppmätta plats, som när bordet väljs på
  * scenens sida (withTable). Ett bord utanför standarden byts mot standardbordet. standards: scenens id → standarden servern
- * läste, eller null. Ger projektet att spara och namnen på scenerna som återställdes och som inte gick.
+ * läste, eller null. tables: scenens id → det valda bordets egen plats (serverns `table`). Ett bord med standardens mått
+ * (Natt, Bläck: tablePlacementForTable sameMeasures) byts inte: bara dess plats återställs ur dess eget manifest.
+ * Ger projektet att spara och namnen på scenerna som återställdes och som inte gick.
  */
-export function withScenesReset(project, scenes, standards) {
+export function withScenesReset(project, scenes, standards, tables = {}) {
   let next = project;
   const done = [], failed = [];
   for (const { id, name } of scenes) {
-    const lane = (next.lanes ?? []).find(row => row.id === id), standard = standards[id];
+    const lane = (next.lanes ?? []).find(row => row.id === id), own = tables[id];
+    const keep = lane && followsStandardMeasures(own, chosen(lane.layers.table), next.layerAssets) ? own : null;
+    const standard = keep ?? standards[id];
     const reset = lane && standard?.status === 'ready' ? withTable(next, lane, standard.tableId, standard) : null;
     if (reset) { next = withScene(next, reset); done.push(name); } else failed.push(name);
   }

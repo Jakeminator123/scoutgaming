@@ -13,10 +13,11 @@ export function railMeasure(project: StudioProject, lane: StudioLane, view: Scen
 export function toneGap(tone: SceneTone | null): { want: number; ok: boolean; darker: boolean } | null;
 export function meanLight(data: Uint8ClampedArray | Uint8Array, width: number, height: number, options?: { x?: [number, number]; y?: [number, number]; skip?: ((r: number, g: number, b: number) => boolean) | null }): number | null;
 export function notDealer(r: number, g: number, b: number): boolean;
-export function checkScene(input: { project: StudioProject; lane: StudioLane; standard?: unknown; inventory?: VideoInventory | null; tone?: SceneTone | null;
+export function checkScene(input: { project: StudioProject; lane: StudioLane; standard?: unknown; table?: unknown; inventory?: VideoInventory | null; tone?: SceneTone | null;
   imageAnswers?: SceneCheckItem[]; rect?: unknown; clipFlow?: unknown }): SceneCheck;
 export function sceneFixes(result: SceneCheck): SceneFix[];
 export function changedSceneFields(before: object, after: object): string[];
-export function applySceneFixes(project: StudioProject, lane: StudioLane, fixes: readonly SceneFix[], options?: { standard?: unknown }): { lane: StudioLane; applied: SceneFix[]; skipped: string[] };
+export function applySceneFixes(project: StudioProject, lane: StudioLane, fixes: readonly SceneFix[], options?: { standard?: unknown; table?: unknown }): { lane: StudioLane; applied: SceneFix[]; skipped: string[] };
+export function measuredLook(project: StudioProject, lane: StudioLane, table: unknown): unknown;
 export function sceneLogEntry(result: SceneCheck, options: { trigger: SceneLogTrigger; action?: SceneLogAction }): SceneLogEntry;
 export function draftPrompt(result: SceneCheck): string;

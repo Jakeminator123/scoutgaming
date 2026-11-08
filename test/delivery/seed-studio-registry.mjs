@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createPglitePool } from '../fixtures/pglite-pool.mjs';
 import { fixtureDatabaseUrl } from '../fixtures/database-url.mjs';
 import { planStudioMigrations, applyStudioMigrations } from '../../ops/neon-studio/migrations.mjs';
+import { PARTNER_JOURNAL_ALTER } from '../../packages/operators/server/operator-audit-actions.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { createRenderStudioPolicy } from '../../services/game/storage/studio-runtime.mjs';
 import { createStudioRepository } from '../../packages/studio-registry/server/document-repository.mjs';
@@ -169,8 +170,11 @@ test('seed-studio-registry: refuses without the Studio schema or product-v1, wit
 
   // An incomplete Studio ledger is the engine's studio_game_schema_unavailable: refused the same way.
   const partial = await database(t);
-  // 025 (Studio-jobben), 026 (the larger package limit) and 027 (the speech budget ceilings) follow 023 in the
-  // ledger; without them the ledger stops before 023.
+  // 025 (Studio-jobben), 026 (the larger package limit), 027 (the speech budget ceilings) and 028 (table
+  // addresses, with 022's journal list back) follow 023 in the ledger; without them the ledger stops before 023.
+  await partial.query('DROP TABLE croupier_studio.operator_table_addresses, croupier_studio.operator_portal_settings');
+  await partial.query(PARTNER_JOURNAL_ALTER);
+  await partial.query("DELETE FROM croupier_studio.storage_migrations WHERE version='028'");
   await partial.query('ALTER TABLE croupier_studio.gpu_budget_policies DROP CONSTRAINT gpu_budget_policies_daily_budget_micro_usd_check, ADD CONSTRAINT gpu_budget_policies_daily_budget_micro_usd_check CHECK (daily_budget_micro_usd BETWEEN 1 AND 60000000)');
   await partial.query('ALTER TABLE croupier_studio.gpu_reservations DROP CONSTRAINT gpu_reservations_reserved_micro_usd_check, ADD CONSTRAINT gpu_reservations_reserved_micro_usd_check CHECK (reserved_micro_usd BETWEEN 1 AND 10000000)');
   await partial.query("DELETE FROM croupier_studio.storage_migrations WHERE version='027'");
