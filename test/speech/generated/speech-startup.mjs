@@ -48,7 +48,8 @@ async function fixture(t,{dealers=['dragan'],fault,beforeGet,onBodyCancel}={}) {
   const input={env,loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),
     verifyFile:(record,{signal})=>withVerifiedPrivateMediaFile(record,async()=>true,{...bankOptions,signal}),
     createLane:async({dealerId})=>{events.push('create:'+dealerId);return {
-      sessions:{reconcile:async()=>{events.push('reconcile:'+dealerId);return {unresolved:[]};}},
+      // The lost-reply health read must never delay listen: startup always defers it.
+      sessions:{reconcile:async options=>{events.push('reconcile:'+dealerId);assert.deepEqual(options,{deferExpiredRelease:true});return {unresolved:[]};}},
       start:()=>events.push('start:'+dealerId),close:async()=>events.push('close:'+dealerId)};},
     createService:async()=>{events.push('service');return {cancelDealer(){},close:async()=>events.push('close:service')};}};
   return {input,events,cacheDir,banks,profiles};

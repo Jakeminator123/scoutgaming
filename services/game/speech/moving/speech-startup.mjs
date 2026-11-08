@@ -87,7 +87,8 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
       }
       // Readiness of all journals precedes recovery and executor/provider work.
       for (const {dealerId,driftRuntime} of lanes) {
-        const recovery=await driftRuntime.sessions.reconcile();
+        // The lost-reply health read is deferred past listen (moving-speech-session.mjs).
+        const recovery=await driftRuntime.sessions.reconcile({deferExpiredRelease:true});
         if (recovery.unresolved.length) onRecovery({dealerId,unresolved:recovery.unresolved.length});
       }
       service=await createService(lanes);
