@@ -25,7 +25,7 @@ export function StandardBox({ standard, deviations }: { standard: Standard; devi
       <summary>Vad betyder det?</summary>
       <ul>
         <li><strong>Standardbordet</strong> är bordet alla scener utgår från: {standard.table} i {standard.tableSize}, {standard.seats} platser och skon bakom dealern, ingen markerbricka. Ett annat bord är ett <strong>eget bord</strong>; det behöver måtten {standard.tableSize} för att passa platserna.</li>
-        <li><strong>Scenramen</strong> är bakgrundens storlek: {standard.frame}, där de nedre {standard.band} är spelbilden med bord, dealer och kort. En bakgrund i {standard.band} fungerar också, och en bredare bild panoreras. En mindre bild blir suddig.</li>
+        <li><strong>Scenramen</strong> är bakgrundens form: {standard.frame}, där de nedre {standard.band} är spelbilden med bord, dealer och kort. Det är det minsta, inte ett tak: en större bild i samma form, till exempel 3840 × 2880 (4K), går att ladda upp och blir skarpare, men tyngre att hämta (välj gärna WebP). En bakgrund i {standard.band} fungerar också, och en bredare bild panoreras. En mindre bild blir suddig.</li>
         <li><strong>Filmbanken</strong> är filmen dealerns händer och kort följer. Nya dealers görs av {standard.bank}.</li>
       </ul>
       <p className="small"><a href={GLOSSARY_HREF} target="_blank" rel="noreferrer">Hela ordlistan</a></p>

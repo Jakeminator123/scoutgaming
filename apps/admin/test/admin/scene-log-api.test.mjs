@@ -64,3 +64,15 @@ test('scenloggen kräver nivå 1, en sparad scen, samma ursprung och en rad av r
   const noToken = createSceneLogApi({ repository, authorize: async () => admin, config }, { store: createSceneLogStore({ env: {}, client: blob.client }) });
   assert.equal((await noToken.handle(request('clown-hall'))).status, 503);
 });
+
+// I produktionen ger Next adressen utan basePath (/api/scene-log/<id>); 8 nov 2026 svarade loggen därför 404 och scenens
+// sida sa "Kontrollen gjordes men kunde inte sparas i scenloggen". Anropet ska nå samma scen med och utan prefixet.
+test('scenloggen nås också när Next lämnar adressen utan /admin-app', async () => {
+  const blob = memoryBlob(), store = createSceneLogStore({ env, client: blob.client });
+  const api = createSceneLogApi({ repository, authorize: async () => admin, config }, { store, now: () => new Date('2026-11-08T09:00:00Z') });
+  const bare = (method = 'GET', body) => new Request(`${origin}/api/scene-log/clown-hall`, { method,
+    headers: body ? { 'content-type': 'application/json', origin, 'sec-fetch-site': 'same-origin' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
+  assert.equal((await api.handle(bare())).status, 200);
+  assert.equal((await api.handle(bare('POST', { entry }))).status, 201);
+  assert.deepEqual(blob.puts, ['croupier/scenlogg/clown-hall.json']);
+});
