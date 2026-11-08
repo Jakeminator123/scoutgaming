@@ -33,6 +33,11 @@ function fixture(overrides={}) {
       const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
       if((saved?saved.state:state.state)!=='reserved')throw Error('generated_speech_session_already_attempted');
       if(saved)saved.state='terminal';else{state.state='terminal';state.request='failed';}state.sessionReleased=true;return{};},
+    async releaseExpiredSubmissionMovingSession({sessionId,endpointId,lease,jobs}){assert.ok(lease);assert.equal(endpointId,'endpointfixture');
+      assert.deepEqual(jobs,{inProgress:0,inQueue:0});events.push('release-expired');
+      const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
+      if(!saved||saved.jobId||!['submission_started','submission_uncertain'].includes(saved.state))throw Error('generated_speech_session_already_attempted');
+      saved.state='terminal';return{};},
     async failRequest(){state.request='submission_uncertain';},
     async requestCancel(){events.push('cancel-intent');},
     async recordProviderStatus({status}){events.push('terminal');state.terminal=status;},
@@ -216,6 +221,83 @@ test('a cancel after submission_started without a job stays unresolved, pinned a
   assert.equal(f.state.sessionReleased,undefined);assert.equal(f.state.released,false);assert.equal(f.state.cost,250000);
 });
 
+// 8 November 02:39Z: a lost POST reply left submission_uncertain without a job
+// and blocked every moving reply. Past the reservation window, a fresh 0/0
+// health read of the own endpoint proves no job can still exist.
+const DEAD_AFTER_MS=12*60*1000;
+const healthProvider=(jobs,reads=[])=>createMovingSpeechRunPod({endpointId:'endpointfixture',apiKey:'fixture-credential',expectedImage:image,
+  fetchImpl:async(url,options)=>{assert.equal(options.method,'GET');assert.ok(url.endsWith('/health'));reads.push(url);
+    const value=typeof jobs==='function'?jobs():jobs;if(value instanceof Error)throw value;
+    return Response.json({workers:{idle:1,ready:1,running:0,initializing:0,throttled:0,unhealthy:0},
+      jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0,...value}});}});
+const lostReply=(extra={})=>({endpointId:'endpointfixture',jobId:null,workerId:'prior-worker',sessionId:'6'.repeat(32),
+  state:'submission_uncertain',createdAt:Date.now()-DEAD_AFTER_MS-1000,...extra});
+
+test('lost-reply recovery: an expired submission_uncertain session without a job is released after a 0/0 health read',async()=>{
+  const logs=[],reads=[],uncertain=lostReply(),started=lostReply({sessionId:'7'.repeat(32),state:'submission_started'});
+  for(const saved of [uncertain,started]){
+    const f=fixture({recoverable:[saved],configuration:{workerState:healthProvider({},reads).workerState,log:event=>logs.push(event)}});
+    assert.deepEqual(await f.create.reconcile(),{recovered:[saved.sessionId],unresolved:[]});
+    assert.equal(saved.state,'terminal');assert.deepEqual(f.events.filter(event=>event.startsWith('release')),['release-expired','release']);
+    assert.equal(f.state.released,true,'the recovery lease is released');
+    for(const event of ['provider-submit','provider-status','provider-cancel','release-unsubmitted'])assert.equal(f.events.includes(event),false);
+  }
+  assert.equal(reads.length,2,'one fresh health read per session');
+  assert.deepEqual(logs,[{event:'moving_speech_submission_expired_released',state:'submission_uncertain'},
+    {event:'moving_speech_submission_expired_released',state:'submission_started'}]);
+});
+
+test('lost-reply recovery: a session younger than the reservation window stays unresolved without health read or lease',async()=>{
+  const reads=[],young=lostReply({createdAt:Date.now()-DEAD_AFTER_MS+60000}),old=lostReply({sessionId:'7'.repeat(32)});
+  const f=fixture({recoverable:[young],configuration:{workerState:healthProvider({},reads).workerState}});
+  assert.deepEqual(await f.create.reconcile(),{recovered:[],unresolved:[{sessionId:young.sessionId,reason:'submission_unresolved'}]});
+  assert.equal(young.state,'submission_uncertain');assert.equal(reads.length,0);assert.equal(f.events.includes('lease'),false);
+  const g=fixture({recoverable:[old],configuration:{workerState:healthProvider({},reads).workerState}});
+  assert.deepEqual(await g.create.reconcile(),{recovered:[old.sessionId],unresolved:[]},'the same session past the bound is released');
+});
+
+test('lost-reply recovery: any in-progress or queued job on the endpoint keeps the session unresolved',async()=>{
+  for(const jobs of [{inProgress:1},{inQueue:1},{inProgress:2,inQueue:3}]){
+    let current=jobs;const saved=lostReply();
+    const f=fixture({recoverable:[saved],configuration:{workerState:healthProvider(()=>current).workerState}});
+    assert.deepEqual(await f.create.reconcile(),{recovered:[],unresolved:[{sessionId:saved.sessionId,reason:'submission_unresolved'}]},JSON.stringify(jobs));
+    assert.equal(saved.state,'submission_uncertain');assert.equal(f.events.includes('release-expired'),false);assert.equal(f.events.includes('lease'),false);
+    current={};
+    assert.deepEqual(await f.create.reconcile(),{recovered:[saved.sessionId],unresolved:[]},'released once health is 0/0');
+  }
+});
+
+test('lost-reply recovery: a failed or malformed health read keeps the session unresolved',async()=>{
+  for(const failure of [Error('private provider diagnostic'),{inQueue:-1}]){
+    let current=failure;const saved=lostReply();
+    const f=fixture({recoverable:[saved],configuration:{workerState:healthProvider(()=>current).workerState}});
+    assert.deepEqual(await f.create.reconcile(),{recovered:[],unresolved:[{sessionId:saved.sessionId,reason:'submission_unresolved'}]});
+    assert.equal(saved.state,'submission_uncertain');assert.equal(f.events.includes('lease'),false);
+    current={};
+    assert.deepEqual(await f.create.reconcile(),{recovered:[saved.sessionId],unresolved:[]});
+  }
+  // A workerState without raw job counters is no proof either.
+  const saved=lostReply(),bare=fixture({recoverable:[saved]});
+  assert.deepEqual(await bare.create.reconcile(),{recovered:[],unresolved:[{sessionId:saved.sessionId,reason:'submission_unresolved'}]});
+});
+
+test('lost-reply recovery never touches a known job and leaves the reserved release (#1193) unchanged',async()=>{
+  const withJob=lostReply({sessionId:'8'.repeat(32),jobId:'prior-job',state:'running'});
+  const reserved=lostReply({sessionId:'9'.repeat(32),state:'reserved'}),uncertain=lostReply();
+  const f=fixture({recoverable:[withJob],configuration:{workerState:healthProvider({}).workerState}});
+  assert.deepEqual(await f.create.reconcile(),{recovered:[withJob.sessionId],unresolved:[]});
+  assert.equal(f.events.includes('release-expired'),false);assert.equal(f.events.includes('provider-status'),true,'known-job path');
+  const g=fixture({recoverable:[reserved],configuration:{workerState:healthProvider({}).workerState}});
+  assert.deepEqual(await g.create.reconcile(),{recovered:[reserved.sessionId],unresolved:[]});
+  assert.deepEqual(g.events.filter(event=>event.startsWith('release-')),['release-unsubmitted']);
+  const h=fixture({recoverable:[uncertain],configuration:{workerState:healthProvider({}).workerState}});
+  assert.deepEqual(await h.create.reconcile(),{recovered:[uncertain.sessionId],unresolved:[]});
+  assert.deepEqual(h.events.filter(event=>event.startsWith('release-')),['release-expired']);
+  // A live owner lease cannot be adopted: reported, never released.
+  const busy=lostReply(),locked=fixture({recoverable:[busy],leaseBusy:true,configuration:{workerState:healthProvider({}).workerState}});
+  assert.deepEqual(await locked.create.reconcile(),{recovered:[],unresolved:[{sessionId:busy.sessionId,reason:'recovery_unverified'}]});
+  assert.equal(busy.state,'submission_uncertain');
+});
 
 test('restart recovery leaves sessions of another configured dealer to that dealer; unknown endpoints stay unresolved',async()=>{
   const own={sessionId:'1'.repeat(32),endpointId:'endpointfixture',jobId:'prior-job',workerId:'prior-worker'};

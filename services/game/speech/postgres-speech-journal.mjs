@@ -636,6 +636,33 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
         return sessionResult(await updateSession(client, sessionId, { state: 'terminal', terminal_status: 'CANCELLED', terminal_reason: 'expired_missing_status', released_at_ms: time }));
       });
     },
+    // A moving submission_started/submission_uncertain session without a job ID
+    // (lost POST reply, 8 November 02:39Z) once no job it might have created can
+    // still exist. assertSubmissionWindow lets the only POST start no later than
+    // created + GPU_RESERVATION_WINDOW_MS - idle - jobTtl - providerIdle, so a job
+    // accepted then has left the provider (queue + run <= jobTtlMs) before
+    // created + GPU_RESERVATION_WINDOW_MS (the same bound as
+    // retireExpiredMissingSession), on this journal's own clock. The caller also
+    // passes a fresh health read of the session's endpoint: both inProgress and
+    // inQueue must be 0 (endpointId names the endpoint that was read). A known job, a younger session or any other state is
+    // refused. Reservation rows stay append-only (no refund), as in the
+    // never-submitted release above; job_id stays NULL.
+    async releaseExpiredSubmissionMovingSession({ sessionId, endpointId, lease, jobs } = {}) {
+      check(endpointId, endpointPattern);
+      if (!jobs || jobs.inProgress !== 0 || jobs.inQueue !== 0) fail('generated_speech_worker_not_drained', 409);
+      return transaction(async (client, time) => {
+        const saved = await getSession(client, sessionId, lease, time);
+        if (saved.endpoint_id !== endpointId) fail('generated_speech_moving_endpoint_mismatch', 409);
+        if (saved.released_at_ms !== null && !saved.job_id && saved.terminal_status === 'CANCELLED') return sessionResult(saved);
+        if (!['submission_started', 'submission_uncertain'].includes(saved.state) || saved.job_id || saved.released_at_ms !== null) fail('generated_speech_session_already_attempted', 409);
+        if (time < integer(saved.created_at_ms) + GPU_RESERVATION_WINDOW_MS) fail('generated_speech_session_not_expired', 409);
+        const bound = await row(client, 'get_moving', 'SELECT * FROM croupier_studio.moving_speech_bindings WHERE environment_id=$1 AND session_id=$2', [environment, sessionId]);
+        const request = bound && await getRequest(client, bound.request_key);
+        if (!request || request.capability !== 'stream') fail('generated_speech_journal_invalid', 409);
+        if (activeRequests.has(request.state)) await row(client, 'update_request', 'UPDATE croupier_studio.speech_requests SET state = $3, updated_at_ms = $4, safe_error = $5, package_id = $6, package_metadata = $7::jsonb WHERE environment_id = $1 AND request_key = $2 RETURNING *', [environment, request.request_key, 'failed', time, request.safe_error ?? 'generated_speech_moving_submission_expired', null, null]);
+        return sessionResult(await updateSession(client, sessionId, { state: 'terminal', terminal_status: 'CANCELLED', terminal_reason: 'expired_missing_status', released_at_ms: time }));
+      });
+    },
     async requestCancel({ sessionId, lease, jobId } = {}) {
       return transaction(async (client, time) => {
         const saved = await getSession(client, sessionId, lease, time); knownJob(saved, jobId);

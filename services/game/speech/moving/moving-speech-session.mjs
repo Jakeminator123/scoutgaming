@@ -36,8 +36,11 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   budgetId, totalBudgetMicroUsd, initialBudgetMicroUsd = totalBudgetMicroUsd, reserveMicroUsd, currentDailyBudgetMicroUsd, holderId,
   workerState, driftControl, foreignEndpointIds = [], lifetimeMs = MOVING_SPEECH_LIMITS.lifetimeMs,
   startupMs = Math.min(MOVING_SPEECH_LIMITS.startupMs, lifetimeMs), idleMs = 15000,
-  cleanupMs = 15000, pollMs = 500, connectionFactory = createMovingSpeechConnection } = {}) {
-  if (!journal || ['reserveMovingSession', 'assertMovingSession', 'listMovingSessions', 'releaseUnsubmittedMovingSession'].some(name => typeof journal[name] !== 'function')
+  cleanupMs = 15000, pollMs = 500, connectionFactory = createMovingSpeechConnection,
+  log = event => console.warn(JSON.stringify(event)) } = {}) {
+  if (!journal || ['reserveMovingSession', 'assertMovingSession', 'listMovingSessions', 'releaseUnsubmittedMovingSession',
+    'releaseExpiredSubmissionMovingSession'].some(name => typeof journal[name] !== 'function')
+    || typeof log !== 'function'
     || !provider || ['submit', 'cancel', 'status'].some(name => typeof provider[name] !== 'function')
     || typeof release !== 'function' || typeof workerState !== 'function'
     || driftControl !== undefined && (!driftControl || typeof driftControl.pin !== 'function')
@@ -53,6 +56,32 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   // Any other endpoint (retired, unknown) still stays unresolved here.
   const foreign = new Set(foreignEndpointIds);
   let active = null;
+  // A lost POST reply (submission_started/uncertain, no job ID) may have created
+  // a job, so it stays unresolved until no job can still exist: the POST starts
+  // at most at created + GPU_RESERVATION_WINDOW_MS - idle - jobTtlMs -
+  // providerIdleMs (assertSubmissionWindow), and RunPod drops a job jobTtlMs
+  // after acceptance whether queued or running. Past created +
+  // GPU_RESERVATION_WINDOW_MS (the journal re-checks on its own clock), a fresh
+  // health read of this endpoint with inProgress=0 and inQueue=0 proves it dead.
+  // Health is the adapter's serverless /health read (as for drain), not a
+  // management call. Any doubt keeps today's unresolved handling.
+  async function releaseExpiredSubmission(saved) {
+    const { state } = saved, kept = { sessionId: saved.sessionId, reason: 'submission_unresolved' };
+    if (!Number.isSafeInteger(saved.createdAt) || Date.now() < saved.createdAt + GPU_RESERVATION_WINDOW_MS) return kept;
+    let jobs;
+    try { jobs = (await bounded(s => workerState({ signal: s }), undefined, cleanupMs, 'generated_speech_moving_drain_unknown'))?.raw?.jobs; }
+    catch { return kept; }
+    if (jobs?.inProgress !== 0 || jobs?.inQueue !== 0) return kept;
+    try {
+      await journal.releaseExpiredSubmissionMovingSession({ sessionId: saved.sessionId, endpointId,
+        lease: await ownership.get({ recover: true }), jobs: { inProgress: jobs.inProgress, inQueue: jobs.inQueue } });
+      await ownership.release();
+    } catch { return { sessionId: saved.sessionId, reason: 'recovery_unverified' }; }
+    // Same rule as the never-submitted path: no recovery-only lease survives.
+    finally { if (ownership.current()) try { await ownership.release(); } catch {} }
+    try { log({ event: 'moving_speech_submission_expired_released', state }); } catch {}
+    return null;
+  }
 
   return Object.freeze({
     // Explicit recovery only. Never submits/replays a paid request, refunds a
@@ -73,6 +102,11 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             // Review fix (#1193): a failed release never keeps the recovery-only lease, or the next admit renews it
             // and is refused generated_speech_recovery_only. The journal still refuses while the session is open.
             finally { if (ownership.current()) try { await ownership.release(); } catch {} }
+            continue;
+          }
+          if (!saved.jobId && ['submission_started', 'submission_uncertain'].includes(saved.state) && saved.endpointId === endpointId) {
+            const kept = await releaseExpiredSubmission(saved);
+            if (kept) unresolved.push(kept); else recovered.push(saved.sessionId);
             continue;
           }
           if (!saved.jobId || saved.endpointId !== endpointId) {
