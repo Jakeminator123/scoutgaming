@@ -132,6 +132,11 @@ export function configuredClipIds(project, dealerId, slot, variantId, inventory)
 
 // The existing server still validates exact media bindings, role, scope, current
 // session and expected revision. A local edit neither publishes nor creates a room.
+/** Tagningarna (sha256) i dealerns filmade givbank; tom utan filmprofil. Ett klipp med en av dem kopplar bindClip som hela banken. */
+export function filmedBankTakeShas(project, inventory, dealerId) {
+  return new Set(filmedBankState(inventory, dealerId, { project })?.entries.map(row => row.take.sha256) ?? []);
+}
+
 export function bindClip(project, inventory, dealerId, slot, videoId, { variantId, durationMs, asAlternative = false } = {}) {
   validateProject(project);
   if(slot.game==='roulette')return validateProject(bindRouletteClip(project,inventory,dealerId,slot,videoId));
@@ -140,8 +145,7 @@ export function bindClip(project, inventory, dealerId, slot, videoId, { variantI
     || registeredSlot.sourceType!==slot.sourceType || registeredSlot.family?.id!==slot.family?.id) throw Error('Kortplatsen har ändrats. Välj den registrerade platsen igen.');
   const video = clipsForSlot(inventory, dealerId, slot).find(row => row.id === videoId);
   if (!video || !project.dealers.some(row => row.id === dealerId)) throw Error('Klippet passar inte denna dealer och kortplats.');
-  const bank=filmedBankState(inventory,dealerId,{project});
-  if(!asAlternative&&bank?.entries.some(row=>row.take.sha256===video.sha256))return bindFilmedBank(project,inventory,dealerId);
+  if(!asAlternative&&filmedBankTakeShas(project,inventory,dealerId).has(video.sha256))return bindFilmedBank(project,inventory,dealerId);
   if (asAlternative) {
     if (slot.family || slot.eventId !== 'transition.shoe' || !currentClipId(project, dealerId, slot, undefined, inventory)) {
       throw Error('Koppla först ett standardklipp i detta skonfack.');
