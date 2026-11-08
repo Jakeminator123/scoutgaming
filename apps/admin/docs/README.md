@@ -39,6 +39,15 @@ brett, 2048 × 928): en scen följer standarden med det på sin uppmätta plats.
 Standarden har ingen markerbricka, bara skon som detalj. **Återställ alla scener till standarden** på Scener ger varje
 scen vars bord eller bordets plats avviker standardbordet på sin plats och sparar; bakgrunden ändras inte, och spelborden får ändringen när de publiceras.
 
+**Klippval.** Kortet **Klippval** på scenens sida säger hur spelet väljer dealerns klipp i vila, giv, visa kort och
+tal: **Automatiskt** (klippen spelas när deras villkor stämmer), **Slump**, **OpenClaw skugga** (OpenClaw föreslår, men
+förslagen loggas bara) eller **OpenClaw styr** (OpenClaw väljer också bland klippen som är märkta för OpenClaw). Ett val
+sätter alla fyra på en gång. Har faserna olika lägen står det **Blandat**. **Mer** visar varje fas för sig, med **Av**
+(grundklippet används alltid) och **Bildgranskning**. Valet gäller alla spelbord som använder scenen: tryck **Spara**,
+och spelborden får det när de publiceras. En ny scen står på **OpenClaw styr** och Bildgranskning på **Av**. På
+spelbordet i Partnerportalen visar fliken **Dealer** scenens publicerade klippval för Scoutgamings personal, med en länk
+hit.
+
 **Scenkontroll.** Scenens sida kontrollerar scenen när du sparar, och när du trycker **Kontrollera** på kortet
 **Scenkontroll**. Kontrollen ser scenen som spelet ritar den på en dator (16:9), i ett högt fönster (4:3) och på en mobil
 (390 × 844): att bordets bortre reling ligger vid dealerns midja, att bakgrunden är minst 1920 × 1080 och räcker ovanför
@@ -381,17 +390,21 @@ startar medan dealern väntar. Det sparade valet är förvalt, och ett val spara
 direkt.
 
 - **Av**: spelas bara när du provar klippet.
-- **Ibland**: startar av sig själv och går tillbaka till vilan. Välj **Ofta**
-  (var 15:e sekund), **Ibland** (var 25:e) eller **Sällan** (var 60:e);
-  variation, paus och tak per minut följer med.
+- **Ibland**: startar av sig själv och går tillbaka till vilan, oavsett
+  scenens **Klippval**. Välj **Ofta** (var 15:e sekund), **Ibland** (var
+  25:e) eller **Sällan** (var 60:e); variation, paus och tak per minut följer
+  med.
 - **Vid spelhändelse**: startar efter vald händelse (spelarens tur, varje
   resultat, blackjack, dealern över 21, vinst, oavgjort eller förlust), när
-  miljöns **Automatik / OpenClaw** står på **Regler** eller **Aktiv**.
-- **OpenClaw**: OpenClaw väljer klippet i chatten eller vid tur och resultat.
-  Fältet **Vad klippet visar** (högst 80 tecken) krävs; utan det deltar
-  klippet inte i chatturvalet. **Spelaren säger** är frivilligt: skriver
-  spelaren de orden i chatten spelas klippet direkt. Tryck **Spara OpenClaw**
-  eller **Spara texten**.
+  scenens **Klippval** står på **Automatiskt** eller **OpenClaw styr**.
+- **OpenClaw**: OpenClaw väljer klippet i chatten eller vid tur och resultat,
+  när scenens **Klippval** står på **OpenClaw styr** (förvalet för nya
+  scener). En matchande händelseregel går först, och utan klipp på
+  **OpenClaw** spelas standard direkt utan AI-anrop. Fältet **Vad klippet
+  visar** (högst 80 tecken) krävs; utan det deltar klippet inte i
+  chatturvalet. **Spelaren säger** är frivilligt: skriver spelaren de orden i
+  chatten spelas klippet direkt. Tryck **Spara OpenClaw** eller **Spara
+  texten**.
 
 Ett klipp i facket som inte är med i vilan än blir beteendeklipp när du väljer
 en körregel. Klippkartan visar valet under klippets namn, till exempel
@@ -432,6 +445,9 @@ tagningarna på fliken **Klipp**, i steget **Tal**:
 
 1. Tryck på en replik. Rutan till höger visar facket med tagningarna,
    högsta tagningsnumret först (svenska före engelska vid samma nummer).
+   Tagningarna heter som facket de matchar: *Tagning 3*, annars fackets namn
+   (*Plats 3*), och i vilan som i klippkartan (*Grundloop*, *Blinkar lugnt*).
+   Filens namn och hash står under **Tekniska detaljer**.
 2. Välj en tagning och spela den med ljud. **Underkänn** stoppar den;
    **Ta bort bedömning** och **Godkänn tal** finns för en tagning som väntar.
 3. **Sätt som standard i facket** gör en annan tagning till den som spelas.
@@ -628,14 +644,10 @@ lobbybilden, annars bakgrunden och bordsgrafiken på sin placering för dator.
   bakgrunder och bordsgrafik.
 - **Uppspelning och händelser** (fällt under spelbilden): klipp på bakgrund
   och bordsgrafik, bakgrundens händelser och bakgrundsljud.
-- **Avancerat: namn, ny miljö och automatik** har miljöns namn, formuläret
-  **Ny miljö** och **Automatik / OpenClaw**, som väljer klippval per fas (Vänta, Deal, Visa, Tal,
-  Bildgranskning): **Av**, **Regler**, **Slump**, **Skuggläge** eller
-  **Aktiv**. Ett publicerat spelbord följer det här valet. En ny miljö står på
-  **Aktiv** (OpenClaw) i Vänta, Deal, Visa och Tal och på **Av** i
-  Bildgranskning; en befintlig miljö ändras bara här. **Aktiv** gör allt
-  **Regler** gör: ett klipp eller alternativ med bara regelval spelas när dess
-  villkor matchar, och OpenClaw väljer bland dem som är markerade OpenClaw.
+- **Klippval** (hur spelet väljer dealerns klipp per fas) ställs inte in här
+  utan på scenens sida; verktyget länkar dit. **OpenClaw styr** gör allt
+  **Automatiskt** gör: ett klipp eller alternativ med bara regelval spelas när
+  dess villkor matchar, och OpenClaw väljer bland dem som är markerade OpenClaw.
 
 #### Kort och marker
 

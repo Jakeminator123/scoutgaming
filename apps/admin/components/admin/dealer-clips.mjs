@@ -3,6 +3,7 @@ import { groupSlots, slotCaption, slotExplanation } from '../../client/admin/lib
 import { studioIdleEventRule, studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
 import { clipEventWord } from './dealer-clip-rule.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { idleClipNames } from './take-names.mjs';
 
 // Dealerns klipp som spelets gång: stegen i den ordning de spelas, varje steg med sina klipp, och en mening om
 // när varje klipp används. Varje rad bär sitt fack (`slotId`), så att facket kan öppnas till höger
@@ -22,8 +23,6 @@ const STEPS = Object.freeze({
 const firstSentence = text => { const end = String(text).indexOf('. '); return end < 0 ? String(text) : String(text).slice(0, end + 1); };
 /** "var 45:e sekund" upp till två minuter, sedan hela minuter. */
 const every = ms => { const seconds = Math.max(1, Math.round(ms / 1000)); return seconds < 120 ? `var ${seconds}:e sekund` : `var ${Math.round(seconds / 60)}:e minut`; };
-// Beteendeklippets beskrivning är skriven som "Vad dealern gör: när det passar". Namnet är det före kolonet.
-const describe = variant => { const [what, ...rest] = String(variant.description ?? '').split(':'); return { what: what.trim(), detail: rest.join(':').trim() }; };
 const playable = video => video ? { id: video.id, name: video.label, url: video.previewUrl, image: /^image\//.test(video.contentType ?? '') } : null;
 
 /** När ett beteendeklipp i vilan används, med körregelns ord (dealer-clip-rule.mjs). `eventId` är klippets spelhändelse. */
@@ -36,17 +35,21 @@ function variantWhen(variant, eventId = '') {
   return 'Spelas när klippets villkor stämmer.';
 }
 
-/** Vilans klipp: grundloopen först, sedan beteendeklippen i schemats ordning. Utan schema: det kopplade klippet. */
+/**
+ * Vilans klipp: grundloopen först, sedan beteendeklippen i schemats ordning. Utan schema: det kopplade klippet. Namnen
+ * kommer ur idleClipNames (take-names.mjs), samma som tagningslistan i facket.
+ */
 function idleClips(project, inventory, dealerId, slot) {
   const video = id => inventory.videos.find(row => row.id === id && row.available !== false);
   let policy = null;
   try { policy = studioPolicyContext(project, inventory, dealerId, slot).policy; } catch { /* utan läsbart schema visas bara det kopplade klippet */ }
+  const names = idleClipNames(project, inventory, dealerId, slot, policy);
   const base = policy?.base.length ? policy.base.map(row => row.videoId) : [currentClipId(project, dealerId, slot, undefined, inventory)].filter(Boolean);
-  const rows = base.map((id, index) => ({ key: `${slot.id}#bas-${index}`, slotId: slot.id, part: index ? 'variant' : 'base', label: base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: playable(video(id)), required: index === 0 }));
+  const rows = base.map((id, index) => ({ key: `${slot.id}#bas-${index}`, slotId: slot.id, part: index ? 'variant' : 'base', label: names.get(id) ?? (base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop'), when: 'Spelas hela tiden medan dealern väntar.', clip: playable(video(id)), required: index === 0 }));
   if (!rows.length) rows.push({ key: `${slot.id}#bas-0`, slotId: slot.id, part: 'base', label: 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: null, required: true });
   for (const [index, variant] of (policy?.variants ?? []).entries()) {
     const clip = playable(video(variant.videoId));
-    rows.push({ key: `${slot.id}#variation-${index}`, slotId: slot.id, part: 'variant', label: describe(variant).what || clip?.name || `Beteende ${index + 1}`, when: variantWhen(variant, variant.use === 'rules' ? studioIdleEventRule(project, dealerId, variant.videoId) : ''), clip, required: false });
+    rows.push({ key: `${slot.id}#variation-${index}`, slotId: slot.id, part: 'variant', label: names.get(variant.videoId) ?? `Beteende ${index + 1}`, when: variantWhen(variant, variant.use === 'rules' ? studioIdleEventRule(project, dealerId, variant.videoId) : ''), clip, required: false });
   }
   return rows;
 }
