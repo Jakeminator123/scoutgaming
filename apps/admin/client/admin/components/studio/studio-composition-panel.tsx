@@ -151,11 +151,8 @@ export function StudioCompositionPanel({operatorId,operatorSlug,operatorName,loc
       onChange={value=>{const next=structuredClone(lane);if(value)next.backgroundExperience=value;else delete next.backgroundExperience;if(!change(next))throw Error('Händelserna kunde inte läggas in. Kontrollera miljöutkastet och försök igen.');if(value)selectPreview('background',value.backgroundId);}}/>
     <LayerAssetManager project={project} role="background-audio" disabled={locked||projectDirty} onSaved={onSaved} onBusyChange={value=>uploading('material-background-audio',value)}/>
     </details>
-    <details><summary>{inEnvironment&&metadata?'Avancerat: namn, ny miljö och automatik':'Avancerat: automatik'}</summary>
-    {inEnvironment&&metadata}
-    <p><strong>Automatik / OpenClaw</strong>: hur spelmotorn väljer dealerklipp i varje fas. Av betyder att grundklippet alltid används.</p>
-    <fieldset disabled={locked} className="grid grid-cols-2 gap-3">{(['idle','deal','reveal','speak','probe'] as const).map(phase=><label key={phase} className="studio-field">{({idle:'Vänta',deal:'Deal',reveal:'Visa',speak:'Tal',probe:'Bildgranskning'})[phase]}<select value={lane.openclaw[phase]} onChange={event=>change({...lane,openclaw:{...lane.openclaw,[phase]:event.target.value}})}>{[['off','Av'],['rules','Regler'],['random','Slump'],['shadow','Skuggläge'],['active','Aktiv']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>)}</fieldset>
-    </details>
+    {inEnvironment&&metadata&&<details><summary>Avancerat: namn och ny miljö</summary>{metadata}</details>}
+    <p>Klippval, hur spelet väljer dealerns klipp, ställs in på <a href={'/admin/scenes/'+encodeURIComponent(lane.id)}>scenens sida</a>.</p>
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

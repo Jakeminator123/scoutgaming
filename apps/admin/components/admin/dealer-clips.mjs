@@ -2,6 +2,7 @@ import { clipSlots, clipsForSlot, currentClipId } from '../../client/admin/lib/c
 import { groupSlots, slotCaption, slotExplanation } from '../../client/admin/lib/studio-layout.mjs';
 import { studioPolicyContext } from '../../client/admin/lib/studio-policy.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { clipIdleBehaviour } from '../../../../packages/presentation/contracts/clip-naming.mjs';
 
 // Dealerns klipp som spelets gång: stegen i den ordning de spelas, varje steg med sina klipp, och en mening om
 // när varje klipp används. Varje rad bär sitt fack (`slotId`), så att facket kan öppnas till höger
@@ -35,17 +36,47 @@ function variantWhen(variant) {
   return 'Spelas när klippets villkor stämmer.';
 }
 
+// Ett beteende som filnamnet antyder (clip-naming.mjs clipIdleBehaviour), i klartext. Bara när beskrivningen saknas.
+const BEHAVIOUR_WORDS = Object.freeze({ blink: 'Blinkar', blinkning: 'Blinkar', klia: 'Kliar sig', blick: 'Tittar åt sidan', glance: 'Tittar åt sidan',
+  nick: 'Nickar', smile: 'Ler', leende: 'Ler', axlar: 'Rör axlarna', huvud: 'Rör huvudet', fingrar: 'Rör fingrarna', yawn: 'Gäspar', gasp: 'Gäspar',
+  gaspning: 'Gäspar', hand: 'Rör handen', vink: 'Vinkar', ogon: 'Rör ögonen', lutfram: 'Lutar sig fram', lutbak: 'Lutar sig bakåt', vridhoger: 'Vrider sig åt höger',
+  vridvanster: 'Vrider sig åt vänster', djupandetag: 'Andas djupt', rakrygg: 'Rätar på ryggen', harsvep: 'Stryker håret', vikt: 'Flyttar vikten' });
+/** Beteendet som klippets filnamn antyder, i klartext, eller tom sträng. Dealerns eget namn räknas inte. */
+function behaviourWord(video, dealerLabel) {
+  for (const name of [video?.classification?.label, video?.label]) {
+    const word = name ? BEHAVIOUR_WORDS[clipIdleBehaviour(name, { ignore: dealerLabel ? [dealerLabel] : [] })] : undefined;
+    if (word) return word;
+  }
+  return '';
+}
+
+/**
+ * Namnen på vilans klipp, samma som facken i klippkartan: grundloopen (Grundloop, Grundloop 2 …) och beteendeklippen efter
+ * sin beskrivning (Blinkar lugnt, Kliar sig i huvudet). Utan beskrivning: beteendet filnamnet antyder, annars Beteende N.
+ * Aldrig filnamnet eller hashen. Ger schemat (eller null) och en karta klippets id → namn.
+ */
+export function idleClipNames(project, inventory, dealerId, slot) {
+  let policy = null;
+  try { policy = studioPolicyContext(project, inventory, dealerId, slot).policy; } catch { /* utan läsbart schema finns inga namn ur schemat */ }
+  const dealerLabel = project.dealers?.find(row => row.id === dealerId)?.label ?? '';
+  const video = id => inventory.videos.find(row => row.id === id);
+  const names = new Map(), base = policy?.base ?? [];
+  base.forEach((row, index) => { if (!names.has(row.videoId)) names.set(row.videoId, base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop'); });
+  for (const [index, variant] of (policy?.variants ?? []).entries()) {
+    if (!names.has(variant.videoId)) names.set(variant.videoId, describe(variant).what || behaviourWord(video(variant.videoId), dealerLabel) || `Beteende ${index + 1}`);
+  }
+  return { policy, names, fallback: id => behaviourWord(video(id), dealerLabel) || 'Viloklipp' };
+}
+
 /** Vilans klipp: grundloopen först, sedan beteendeklippen i schemats ordning. Utan schema: det kopplade klippet. */
 function idleClips(project, inventory, dealerId, slot) {
   const video = id => inventory.videos.find(row => row.id === id && row.available !== false);
-  let policy = null;
-  try { policy = studioPolicyContext(project, inventory, dealerId, slot).policy; } catch { /* utan läsbart schema visas bara det kopplade klippet */ }
+  const { policy, names } = idleClipNames(project, inventory, dealerId, slot);
   const base = policy?.base.length ? policy.base.map(row => row.videoId) : [currentClipId(project, dealerId, slot, undefined, inventory)].filter(Boolean);
   const rows = base.map((id, index) => ({ key: `${slot.id}#bas-${index}`, slotId: slot.id, part: index ? 'variant' : 'base', label: base.length > 1 ? `Grundloop ${index + 1}` : 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: playable(video(id)), required: index === 0 }));
   if (!rows.length) rows.push({ key: `${slot.id}#bas-0`, slotId: slot.id, part: 'base', label: 'Grundloop', when: 'Spelas hela tiden medan dealern väntar.', clip: null, required: true });
   for (const [index, variant] of (policy?.variants ?? []).entries()) {
-    const clip = playable(video(variant.videoId));
-    rows.push({ key: `${slot.id}#variation-${index}`, slotId: slot.id, part: 'variant', label: describe(variant).what || clip?.name || `Beteende ${index + 1}`, when: variantWhen(variant), clip, required: false });
+    rows.push({ key: `${slot.id}#variation-${index}`, slotId: slot.id, part: 'variant', label: names.get(variant.videoId) ?? `Beteende ${index + 1}`, when: variantWhen(variant), clip: playable(video(variant.videoId)), required: false });
   }
   return rows;
 }
