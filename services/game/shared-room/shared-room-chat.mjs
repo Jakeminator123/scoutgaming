@@ -165,7 +165,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     const disconnected = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
-    let limit, owner, ports, delivered = false, reactionPromise, releaseReaction, memoryTurn = null, memorySettled = false, settleMemory = () => {};
+    // shared: the answer's speech went to the room (emitSpeech ran). From then on it is the table's, not the asker's.
+    let limit, owner, ports, delivered = false, shared = false, reactionPromise, releaseReaction, memoryTurn = null, memorySettled = false, settleMemory = () => {};
     const speech = { controller: new AbortController() }, newest = () => owner !== undefined && speaking.get(owner) === speech;
     // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
     // never text, ids or provider detail. Steps that did not run are absent.
@@ -324,6 +325,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
         };
         try {
+          shared = true;
           service.emitSpeech(roomId, { lineId, requestId: input.requestId, text, at: now() },
             recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
         } catch {}
@@ -371,7 +373,9 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       else if (lateReaction) void lateReaction.then(confirmReaction).then(value => { if (value) service.emitReaction?.(roomId, value); }).catch(() => {});
     } catch (error) {
       settleMemory(null);
-      if (owner && !delivered && newest()) cancelSpeech(ports, owner);
+      // Review fix (8 Nov 2026): the asker closing the tab during the reaction wait no longer cuts the table's
+      // started speech. Only a new question from this member (or the speech's own bounds) ends shared speech.
+      if (owner && !delivered && !shared && newest()) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);
       if (res.destroyed) return;
       if (res.headersSent) { stream.frame({ type: 'error', error: code }); res.end(); return; }

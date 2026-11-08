@@ -678,6 +678,20 @@ test('parallel speech: the table gets its speech tickets as soon as the descript
   release(); assert.deepEqual((await pending).at(-1).decision.speechStream, ports.descriptor);
 });
 
+test('review fix: the asker closing the tab during the reaction wait never cuts the table\'s started speech', async t => {
+  let release; const hold = new Promise(resolve => { release = resolve; });
+  const ports = speechPorts(), h = await fixture(t, { speech: ports.speech, reactionWaitMs: 40, react: async () => { await hold; return null; } });
+  t.after(() => release());
+  const controller = new AbortController();
+  const response = await h.post(ask({ acceptsSpeechStream: true }), { headers: { accept: CHAT_REACTION_ACCEPT }, signal: controller.signal });
+  assert.equal(response.status, 200);
+  for (let i = 0; i < 200 && !h.spoken.length; i++) await pause(5);
+  assert.equal(h.spoken.length, 1, 'the table has its tickets');
+  const before = ports.calls.cancelled.length;
+  controller.abort(); await pause(200);
+  assert.equal(ports.calls.cancelled.length, before, 'the shared speech belongs to the table once emitted');
+});
+
 test('parallel speech: the room question prewarms its dealer job before the model answers; silence discards it', async t => {
   const ports = speechPorts({ prewarm: true }); let modelSawPrewarm = null;
   const h = await fixture(t, { speech: ports.speech, decide: async request => { await pause(5); modelSawPrewarm = ports.calls.prewarm.length; return { kind: 'silence', requestId: request.requestId }; } });

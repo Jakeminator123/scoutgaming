@@ -66,10 +66,14 @@ export function classifyMovingWorkerRecord(record) {
  * INITIALIZING slots as health counts beyond the listed RUNNING ones
  * (initializing + running - RUNNING, never below 0), current-release slots
  * first. Those are `active` (counted INITIALIZING ones marked `starting`),
- * count against workersMax and must run exactly our release. Every other IDLE
- * or INITIALIZING slot is a cached slot (like v1's EXITED), without a ceiling.
- * THROTTLED, UNHEALTHY and anything unrecognised are uncertain and occupy. */
-export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'scaled-down',IDLE:'scaled-down'});
+ * count against workersMax and must run exactly our release. Every other IDLE,
+ * INITIALIZING or THROTTLED slot is a cached slot (like v1's EXITED), without
+ * a ceiling. THROTTLED (read live 8 November 2026 00:25Z: a listed THROTTLED
+ * slot while health said idle=1, throttled=0) is a slot waiting for a GPU, not
+ * a started one; as 'unknown' it occupied and the drift controller refused
+ * every admission (drift_worker_unknown). UNHEALTHY and anything unrecognised
+ * stay uncertain and occupy. */
+export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'scaled-down',IDLE:'scaled-down',THROTTLED:'scaled-down'});
 export function classifyMovingV2Worker(record) {
   const status = record?.status;
   return typeof status === 'string' && Object.hasOwn(MOVING_V2_WORKER_STATES, status) ? MOVING_V2_WORKER_STATES[status] : 'unknown';

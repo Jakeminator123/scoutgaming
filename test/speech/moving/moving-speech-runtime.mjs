@@ -1003,9 +1003,46 @@ test('a prewarm that reserved and then failed: the fallback is a new attempt wit
   const service = f.runtime.forContext(f.input.context, 7, 'browser-1'), { text, ...q } = f.input;
   assert.equal(await service.prewarm(q), false);
   const d = await service.prepare({ ...q, text });
-  assert.equal(f.admitted.requestId, q.requestId + ':p', 'the journal sees a new attempt');
+  assert.equal(f.admitted.requestId, fallbackRequestId(q.requestId), 'the journal sees a new attempt');
   assert.equal(d.requestId, q.requestId); assert.equal(d.presentationVersion, 7, 'the deal window was released by the failed prewarm and claimed again');
   assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, true);
+});
+
+const fallbackRequestId = requestId => requestId.slice(0, 80) + ':p:' + digest(requestId).slice(0, 32);
+const journalId = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+test('review fix: a 127-128 character request id still gets a valid, deterministic fallback key and the answer stays spoken', async t => {
+  for (const length of [126, 127, 128]) {
+    let submits = 0;
+    const f = await setup(t, { dedupe: true, onSubmit: () => { if (submits++ === 0) throw Error('generated_speech_moving_submission_unknown'); } });
+    const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = { ...question(f), requestId: 'r'.repeat(length) };
+    assert.equal(await service.prewarm(q), false);
+    const d = await service.prepare({ ...q, text: f.input.text });
+    assert.equal(d.kind, 'moving-speech-stream', 'the fallback is spoken, never text-only');
+    assert.notEqual(f.admitted.requestId, q.requestId, 'never the spent key');
+    assert.ok(journalId.test(f.admitted.requestId) && f.admitted.requestId.length <= 115);
+    assert.equal(f.admitted.requestId, fallbackRequestId(q.requestId), 'deterministic per request id');
+    assert.equal(d.requestId, q.requestId);
+  }
+  assert.notEqual(fallbackRequestId('r'.repeat(127)), fallbackRequestId('r'.repeat(128)));
+});
+
+test('review fix: live spent markers are never evicted; a full map grows and logs counts only', async t => {
+  const grown = [];
+  let submits = 0;
+  const f = await setup(t, { dedupe: true, onSubmit: () => { if (submits++ < 257) throw Error('generated_speech_moving_submission_unknown'); } });
+  // The fixture's runtime has no growth sink: count its console lines instead, they must hold no ids or text.
+  const warn = t.mock.method(console, 'warn', line => grown.push(line));
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f);
+  for (let i = 0; i < 257; i++) assert.equal(await service.prewarm({ ...q, requestId: 'spent-' + i }), false);
+  const lines = grown.filter(line => String(line).includes('moving_speech_spent_markers_grown'));
+  assert.equal(lines.length, 1);
+  assert.deepEqual(JSON.parse(lines[0]), { event: 'moving_speech_spent_markers_grown', size: 256, cap: 512 });
+  warn.mock.restore();
+  // The oldest marker is still live: its question admits under the fallback key, not the spent one.
+  const d = await service.prepare({ ...q, requestId: 'spent-0', text: f.input.text });
+  assert.equal(d.kind, 'moving-speech-stream');
+  assert.equal(f.admitted.requestId, fallbackRequestId('spent-0'));
 });
 
 test('a discarded or failed prewarm never ends the question\'s timing early', async t => {

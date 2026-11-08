@@ -74,6 +74,12 @@ const PREWARM_ADOPT_MS = 45000;
 // A new question first lets this dealer's cancelled attempts finish their journal cleanup (session cleanupMs 15 s),
 // so the one-attempt-per-dealer rule (generated_speech_session_busy) does not refuse the next prewarm.
 const DRAIN_WAIT_MS = 20000;
+// Spent prewarm markers (8 Nov 2026 review): only expired markers are evicted. A live marker that went missing made
+// the question reuse its spent journal key and the answer silently became text-only. A full map doubles its cap.
+const SPENT_MARKERS_CAP = 256;
+// The fallback attempt's journal key: always a valid ID (at most 115 characters), deterministic per request id.
+// requestId + ':p' was refused for a 127-128 character request id and the fallback silently reused the spent key.
+const movingFallbackRequestId = requestId => requestId.slice(0, 80) + ':p:' + digest(requestId).slice(0, 32);
 const idlePlaybackMs = record => Math.ceil(record.sequence.frames.length * 1000 / 24) + 5000;
 
 /** Opt-in moving path, one lane per dealer with a verified bank: its own
@@ -87,7 +93,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   bankOptions, readPresentation, publicVideo, now = Date.now, connectionMs = 15000,
   onStreamFailure = receipt => console.warn(JSON.stringify(receipt)),
   onPreparationFailure = receipt => console.warn(JSON.stringify(receipt)),
-  onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'}))} = {}) {
+  onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'})),
+  onSpentMarkersGrown = receipt => console.warn(JSON.stringify(receipt))} = {}) {
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
     || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || !lanes.length || lanes.length > 8
     || lanes.some(lane => typeof lane?.sessions?.admit !== 'function'
@@ -103,6 +110,13 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   const records = new Map(), pending = new Set(), warm = new Map();
   // A prewarm that reached the journal and then stopped unused: its question's fallback is a new attempt (own key).
   const spent = new Map(), spentKey = record => JSON.stringify([record.dealerId, digest(record.owner), record.requestId]);
+  let spentCap = SPENT_MARKERS_CAP;
+  // Never evicts a live marker. Its log line carries counts only, never ids, owners or text.
+  function markSpent(record) {
+    for(const [key,until] of spent)if(until<=now())spent.delete(key);
+    if(spent.size>=spentCap){spentCap*=2;try {onSpentMarkersGrown({event:'moving_speech_spent_markers_grown',size:spent.size,cap:spentCap});} catch {}}
+    spent.set(spentKey(record),now()+PREWARM_ADOPT_MS);
+  }
   // Timing marks for the chat's timing line: durations only, never text or ids. A caller's sink never fails speech.
   const since = record => Math.max(0, Math.round(performance.now() - record.startedAt));
   const mark = (record, stage, ms) => { try { if (!record.discarded && typeof record.onTiming === 'function') record.onTiming(stage, ms); } catch {} };
@@ -136,10 +150,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       try {onCleanupError();} catch {}
       return {cancelled:false,recoveryRequired:true};
     }).finally(()=>{records.delete(record.id);pending.delete(record);
-      if(record.prewarm&&!record.adopted&&record.admitting){
-        for(const [key,until] of spent)if(until<=now()||spent.size>=256)spent.delete(key);
-        spent.set(spentKey(record),now()+PREWARM_ADOPT_MS);
-      }
+      if(record.prewarm&&!record.adopted&&record.admitting)markSpent(record);
       if(!record.prewarm||record.adopted)mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
   }
@@ -600,7 +611,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         // This question's prewarm reached the journal with its request id and stopped unused: the fallback is a new
         // attempt (its own reservation, budget permitting) under a derived key; plan and descriptor keep the request id.
         const key=spentKey(input);
-        if(!record&&(spent.get(key)??0)>now()&&ID.test(input.requestId+':p'))fallbackKey=input.requestId+':p';
+        if(!record&&(spent.get(key)??0)>now())fallbackKey=movingFallbackRequestId(input.requestId);
         spent.delete(key);
         mark(record??input,'warm_hit',record?1:0);
         if(!record){record=createRecord(input);if(fallbackKey)record.journalRequestId=fallbackKey;await admitRecord(record,at);}
