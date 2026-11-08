@@ -19,7 +19,7 @@ function fixture(overrides={}) {
   Object.assign(journal,{
     async listMovingSessions(){return overrides.recoverable??[];},
     async acquireLease(){if(overrides.leaseBusy)throw Object.assign(Error('generated_speech_lease_busy'),{code:'generated_speech_lease_busy'});events.push('lease');return{resource:'stream-session',holderId:'fixture',fence:1};},
-    async renewLease({lease}){return lease;},async releaseLease(){events.push('release');state.released=true;},
+    async renewLease({lease}){return lease;},async releaseLease(){events.push('release');await overrides.releaseLease?.();state.released=true;},
     async reserveMovingSession(input){await overrides.driftGuard?.({phase:'reserve',...input});events.push('reserve');state.cost+=input.reserveMicroUsd;state.state='reserved';
       state.input=input;return{key:sha('1'),workerId:`croupier-${input.sessionId}`,...input};},
     async assertMovingSession(input){await overrides.driftGuard?.({phase:input.submissionPhase?'dispatch':'current',...input});
@@ -29,6 +29,7 @@ function fixture(overrides={}) {
     async attachJob({jobId}){events.push('attach');if(overrides.attachFailure)throw Error('generated_speech_journal_unavailable');state.state='running';state.jobId=jobId;},
     async markSubmissionUncertain(){events.push('unknown');state.state='submission_uncertain';},
     async releaseUnsubmittedMovingSession({sessionId,lease}){assert.ok(lease);events.push('release-unsubmitted');
+      await overrides.releaseUnsubmitted?.(sessionId);
       const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
       if((saved?saved.state:state.state)!=='reserved')throw Error('generated_speech_session_already_attempted');
       if(saved)saved.state='terminal';else{state.state='terminal';state.request='failed';}state.sessionReleased=true;return{};},
@@ -177,6 +178,31 @@ test('restart recovery releases only a never-submitted reserved session; started
   const owned={...reserved,state:'reserved'},busy=fixture({recoverable:[owned],leaseBusy:true});
   assert.deepEqual(await busy.create.reconcile(),{recovered:[],unresolved:[{sessionId:owned.sessionId,reason:'recovery_unverified'}]});
   assert.equal(owned.state,'reserved');assert.equal(busy.events.includes('release-unsubmitted'),false);
+});
+
+test('review fix (#1193): a lease-release error after the unsubmitted release is retried; a persistent one is reported, never released:true',async()=>{
+  let failures=1;
+  const f=fixture({releaseLease:()=>{if(failures-->0)throw Error('generated_speech_journal_unavailable');}});
+  const attempt=await f.admit(),before=f.events.filter(event=>event==='release').length;
+  await attempt.cancel();
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
+  assert.equal(f.events.filter(event=>event==='release').length-before,2,'the transient error was retried');
+  assert.equal(f.state.released,true);
+  const g=fixture({releaseLease:()=>{throw Error('generated_speech_journal_unavailable');}}),stuck=await g.admit();
+  await stuck.cancel();
+  assert.deepEqual(await stuck.closed,{released:false,reason:'lease_release_unverified'},'a held lease is never reported released');
+  assert.equal(g.state.sessionReleased,true);assert.equal(g.state.released,false);
+});
+
+test('review fix (#1193): recovery whose unsubmitted release throws still releases its recovery-only lease',async()=>{
+  const reserved={endpointId:'endpointfixture',jobId:null,workerId:'prior-worker',sessionId:'5'.repeat(32),state:'reserved'};
+  const f=fixture({recoverable:[reserved],releaseUnsubmitted:()=>{throw Error('generated_speech_journal_unavailable');}});
+  assert.deepEqual(await f.create.reconcile(),{recovered:[],unresolved:[{sessionId:reserved.sessionId,reason:'recovery_unverified'}]});
+  assert.equal(f.state.released,true,'the recovery lease was released in finally');
+  // The next admission acquires a fresh lease instead of renewing the recovery-only one.
+  const leases=f.events.filter(event=>event==='lease').length;
+  await (await f.admit()).cancel();
+  assert.equal(f.events.filter(event=>event==='lease').length,leases+1);
 });
 
 test('a cancel after submission_started without a job stays unresolved, pinned and charged',async()=>{

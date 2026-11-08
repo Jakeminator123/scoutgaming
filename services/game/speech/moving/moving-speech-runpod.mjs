@@ -71,8 +71,11 @@ export function classifyMovingWorkerRecord(record) {
  * a ceiling. THROTTLED (read live 8 November 2026 00:25Z: a listed THROTTLED
  * slot while health said idle=1, throttled=0) is a slot waiting for a GPU, not
  * a started one; as 'unknown' it occupied and the drift controller refused
- * every admission (drift_worker_unknown). UNHEALTHY and anything unrecognised
- * stay uncertain and occupy. */
+ * every admission (drift_worker_unknown). As many THROTTLED slots as health
+ * counts throttled are promoted like INITIALIZING ones (`active`, `starting`):
+ * a scale-up waiting for a GPU is not free capacity, or a second session could
+ * be reserved and two billed workers overlap once the GPU frees (#1193 review).
+ * UNHEALTHY and anything unrecognised stay uncertain and occupy. */
 export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'scaled-down',IDLE:'scaled-down',THROTTLED:'scaled-down'});
 export function classifyMovingV2Worker(record) {
   const status = record?.status;
@@ -263,9 +266,9 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     if (!response.ok) {await response.body?.cancel(); fail('moving_runpod_unavailable');}
     let value;
     try {value = JSON.parse(await boundedText(response, 65536));} catch {fail('moving_runpod_worker_state_unknown');}
-    const running = value?.workers?.running, initializing = value?.workers?.initializing;
-    if (![running, initializing].every(count => Number.isSafeInteger(count) && count >= 0)) fail('moving_runpod_worker_state_unknown');
-    return {running, initializing};
+    const running = value?.workers?.running, initializing = value?.workers?.initializing, throttled = value?.workers?.throttled;
+    if (![running, initializing, throttled].every(count => Number.isSafeInteger(count) && count >= 0)) fail('moving_runpod_worker_state_unknown');
+    return {running, initializing, throttled};
   }
 
   async function readV1({endpointId, expectedImage, signal, priority}) {
@@ -347,14 +350,15 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
       if (!isRecord(worker) || typeof worker.id !== 'string' || !ID.test(worker.id) || ids.has(worker.id)) fail('moving_runpod_workers_unknown');
       ids.add(worker.id);
     }
-    // Health decides how many INITIALIZING slots are started; current-release ones first.
+    // Health decides how many INITIALIZING and THROTTLED slots are started; current-release ones first.
     const health = await startedCounters(endpointId, signal);
     const listedRunning = list.workers.filter(worker => worker.status === 'RUNNING').length;
     const current = worker => worker.image === expectedImage && worker.isStale === false
       && movingWorkerVersionMatches(worker.version ?? null, endpointVersion, worker.isStale);
-    const startingIds = new Set(list.workers.filter(worker => worker.status === 'INITIALIZING')
-      .sort((a, b) => Number(current(b)) - Number(current(a)))
-      .slice(0, Math.max(0, health.initializing + health.running - listedRunning)).map(worker => worker.id));
+    const promote = (status, count) => list.workers.filter(worker => worker.status === status)
+      .sort((a, b) => Number(current(b)) - Number(current(a))).slice(0, Math.max(0, count)).map(worker => worker.id);
+    const startingIds = new Set([...promote('INITIALIZING', health.initializing + health.running - listedRunning),
+      ...promote('THROTTLED', health.throttled)]);
     const summary = summarizeMovingWorkerRecords(list.workers, {expectedImage, endpointVersion, workersMax:config.workersMax,
       scaledDownAllowance:Infinity,
       read:record => ({state:startingIds.has(record.id) ? 'active' : classifyMovingV2Worker(record), starting:startingIds.has(record.id),

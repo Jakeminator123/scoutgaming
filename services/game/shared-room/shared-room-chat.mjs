@@ -165,7 +165,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     const disconnected = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
-    // shared: the answer's speech went to the room (emitSpeech ran). From then on it is the table's, not the asker's.
+    // shared: the answer's speech reached another session at the table (emitSpeech returned and issued at least one
+    // other ticket). From then on it is the table's, not the asker's.
     let limit, owner, ports, delivered = false, shared = false, reactionPromise, releaseReaction, memoryTurn = null, memorySettled = false, settleMemory = () => {};
     const speech = { controller: new AbortController() }, newest = () => owner !== undefined && speaking.get(owner) === speech;
     // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
@@ -324,10 +325,17 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
           if (after.binding.actorId !== recipient.playerId || after.binding.sessionId !== recipient.owner || after.snapshot.me?.active !== true
             || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
         };
+        // Review fix (8 Nov 2026): the speech is the table's only once emitSpeech returned and at least one socket of
+        // another session got its own ticket. A throwing emit or a lone asker keeps the asker's cleanup, so closing
+        // the tab still stops paid GPU speech nobody else hears.
+        let others = 0;
         try {
-          shared = true;
-          service.emitSpeech(roomId, { lineId, requestId: input.requestId, text, at: now() },
-            recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
+          service.emitSpeech(roomId, { lineId, requestId: input.requestId, text, at: now() }, recipient => {
+            const issued = selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) });
+            if (issued && recipient?.owner !== owner) others++;
+            return issued;
+          });
+          shared = others > 0;
         } catch {}
       }
       const confirmReaction = async value => {

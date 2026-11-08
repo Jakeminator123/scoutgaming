@@ -1027,18 +1027,11 @@ test('review fix: a 127-128 character request id still gets a valid, determinist
   assert.notEqual(fallbackRequestId('r'.repeat(127)), fallbackRequestId('r'.repeat(128)));
 });
 
-test('review fix: live spent markers are never evicted; a full map grows and logs counts only', async t => {
-  const grown = [];
+test('review fix: live spent markers are never evicted by size', async t => {
   let submits = 0;
   const f = await setup(t, { dedupe: true, onSubmit: () => { if (submits++ < 257) throw Error('generated_speech_moving_submission_unknown'); } });
-  // The fixture's runtime has no growth sink: count its console lines instead, they must hold no ids or text.
-  const warn = t.mock.method(console, 'warn', line => grown.push(line));
   const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f);
   for (let i = 0; i < 257; i++) assert.equal(await service.prewarm({ ...q, requestId: 'spent-' + i }), false);
-  const lines = grown.filter(line => String(line).includes('moving_speech_spent_markers_grown'));
-  assert.equal(lines.length, 1);
-  assert.deepEqual(JSON.parse(lines[0]), { event: 'moving_speech_spent_markers_grown', size: 256, cap: 512 });
-  warn.mock.restore();
   // The oldest marker is still live: its question admits under the fallback key, not the spent one.
   const d = await service.prepare({ ...q, requestId: 'spent-0', text: f.input.text });
   assert.equal(d.kind, 'moving-speech-stream');

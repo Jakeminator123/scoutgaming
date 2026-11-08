@@ -347,7 +347,7 @@ test('v2 reads the serverless endpoint and its workers on api.runpod.io/v2 and k
   assert.equal(receipt.endpoint.image,image);assert.equal(receipt.workers.endpointVersion,4);
   assert.deepEqual({...receipt.capacity,activePods:undefined},{workersMin:0,workersMax:1,idleTimeout:5,executionTimeoutMs:180000,gpuCount:1,activePods:undefined});
   assert.deepEqual(receipt.configCorroboration,{source:'endpoint-config',endpointId:'owned123',endpointVersion:4,observedAtMs:100000});
-  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0,startedCounters:{running:0,initializing:0}});
+  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0,startedCounters:{running:0,initializing:0,throttled:0}});
   assert.equal(receipt.templateCorroboration,undefined);assert.equal(receipt.capacity.templateId,undefined);
   const limits=[{workers:{min:1,max:1,idleTimeout:5}},{workers:{min:0,max:2,idleTimeout:5}},{workers:{min:0,max:1}},
     {workers:{min:0,max:1,idleTimeout:null}},{workers:{min:0,max:1,idleTimeout:-1}},{workers:{min:0,max:1,idleTimeout:61}},
@@ -427,6 +427,23 @@ test('the live 8 November shape: a listed THROTTLED slot with health idle=1, thr
   // UNHEALTHY beside it still occupies, conservatively.
   const g=v2Fixture();g.state.owned123.list={endpointVersion:1,workers:[v2Worker({status:'THROTTLED',version:1}),v2Worker({id:'worker456',status:'UNHEALTHY',version:1})]};
   assert.deepEqual((await g.client().release()).capacity.activePods.map(pod=>[pod.id,pod.state]),[['worker456','unknown']]);
+});
+
+test('review fix (#1193): a listed THROTTLED slot that health counts throttled is a starting worker, never free capacity',async()=>{
+  const f=v2Fixture();f.state.owned123.list.workers=[v2Worker({id:'throttled1',status:'THROTTLED'}),v2Worker({id:'idle1',status:'IDLE'})];
+  f.health=()=>({workers:{idle:1,running:0,initializing:0,ready:1,throttled:1,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
+  const client=f.client(),receipt=await client.release();
+  assert.deepEqual(receipt.capacity.activePods,[{image,version:4,isStale:false,state:'active',starting:true,id:'throttled1'}]);
+  assert.deepEqual(receipt.workers.counts,{active:1,scaledDown:1,terminated:0,total:2});
+  assert.deepEqual(receipt.workersCorroboration.startedCounters,{running:0,initializing:0,throttled:1});
+  // A second session is never reserved beside the scale-up that waits for its GPU.
+  await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
+  // A stale THROTTLED slot counted by health is a paid worker of a release we do not own.
+  const g=v2Fixture();g.state.owned123.list.workers=[v2Worker({status:'THROTTLED',version:3})];
+  g.health=f.health;await assert.rejects(g.client().release(),/moving_worker_release_mismatch/);
+  // Health without a throttled counter is not capacity evidence.
+  const h=v2Fixture();h.health=()=>({workers:{idle:0,running:0,initializing:0,ready:0,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
+  await assert.rejects(h.client().release(),/moving_runpod_worker_state_unknown/);
 });
 
 test('null versions ("unknown" in the v2 schema) are decided by isStale and image, never guessed',async()=>{

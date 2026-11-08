@@ -70,6 +70,9 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               await journal.releaseUnsubmittedMovingSession({ sessionId: saved.sessionId, lease: await ownership.get({ recover: true }) });
               await ownership.release(); recovered.push(saved.sessionId);
             } catch { unresolved.push({ sessionId: saved.sessionId, reason: 'recovery_unverified' }); }
+            // Review fix (#1193): a failed release never keeps the recovery-only lease, or the next admit renews it
+            // and is refused generated_speech_recovery_only. The journal still refuses while the session is open.
+            finally { if (ownership.current()) try { await ownership.release(); } catch {} }
             continue;
           }
           if (!saved.jobId || saved.endpointId !== endpointId) {
@@ -150,8 +153,14 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try {
                 await journal.releaseUnsubmittedMovingSession({ sessionId: binding.sessionId, lease: await currentLease() });
               } catch { return { released: false, reason: 'submission_unresolved' }; }
-              try { await ownership.release(); } catch { /* The released session no longer blocks recovery. */ }
-              return { released: true, reason: 'not_submitted' };
+              // Review fix (#1193): the session is released, but its stream-session lease (TTL
+              // GPU_RESERVATION_WINDOW_MS) would refuse every other holder generated_speech_lease_busy.
+              // A transient journal error is retried; one that persists is reported, never released:true.
+              for (let attempt = 1; ; attempt++) {
+                try { await ownership.release(); return { released: true, reason: 'not_submitted' }; }
+                catch { if (attempt >= 3) return { released: false, reason: 'lease_release_unverified' }; }
+                await pause(pollMs);
+              }
             }
             return { released: false, reason: session ? 'submission_unresolved' : 'not_reserved' };
           }
