@@ -21,7 +21,7 @@ PHASES = (
     "bankReceiptFetchMs", "bankArchiveFetchMs", "bankExtractVerifyMs", "modelsVerifyMs",
     "engineSpawnMs", "enginePrepareMs", "pythonImportsMs", "modelAvatarWarmupMs", "warmupCheckMs",
     "callbackConnectMs", "bindWaitMs", "startWaitMs", "pcmReceiveMs",
-    "renderWallMs", "chunkSendMs", "chunkAckWaitMs", "engineStopMs",
+    "renderWallMs", "chunkSendMs", "chunkAckWaitMs", "engineStopMs", "bankUploadMs",
 )
 NUMBERS = {
     **{name: 3_600_000 for name in PHASES},

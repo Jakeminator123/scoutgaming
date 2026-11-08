@@ -14,7 +14,7 @@ python build.py --target runtime --tag croupier-moving-worker:local
 python build.py --target serverless --tag croupier-moving-worker:serverless
 ```
 
-Bygget använder pinnad Ubuntu-digest och snapshot, Python 3.12.3, låsta paket och SDK-tillägg samt MuseTalk-commit `0a89dec45a0192b824e3cf4daf96c239440c5ed8`. Modellfiler hämtas från fasta revisioner och avvisas vid avvikande storlek eller SHA-256. Ett hashbundet Ubuntu-CA-paket hämtas före HTTPS-apt; ingen TLS- eller signaturkontroll stängs av, och `apt-get update` avbryter vid varje hämtningsfel. Inga bankfilmer eller nycklar byggs in, och bygget gör aldrig push eller deploy.
+Bygget använder pinnad Ubuntu-digest och snapshot, Python 3.12.3, låsta paket och SDK-tillägg samt MuseTalk-commit `0a89dec45a0192b824e3cf4daf96c239440c5ed8`. Modellfiler hämtas från fasta revisioner och avvisas vid avvikande storlek eller SHA-256. Ett hashbundet Ubuntu-CA-paket hämtas före HTTPS-apt; ingen TLS- eller signaturkontroll stängs av, och `apt-get update` avbryter vid varje hämtningsfel. Inga bankfilmer eller nycklar byggs in, och bygget gör aldrig push eller deploy. Samma image förbereder banker (`op:"prep"`, se nedan).
 
 `release.json` binder runtimekällor, recept och låsfiler. Efter granskade ändringar: kör proven, `python seal_release.py` och kontrollera igen. Det är kodens releaseidentitet; kontrollplanet verifierar dessutom den driftsatta imagens digest. GPU-, spel- och bild/ljudkvitton krävs separat enligt `verificationRequirements` i `build-contract.json`; CPU-prov startar ingen GPU och verifierar ingen läppsynk.
 
@@ -95,6 +95,29 @@ Ett jobb med `op: "bake"` gör ett sparat talklipp i stället för en ström ([`
 - **Start**: serverless-handlern känner igen `op:"bake"`, stänger en kvarhållen strömmotor och kör bakningen i en egen process (dödas vid tidsgräns, högst 900 s). Utan RunPod-SDK: `python bake.py` läser `{id, input}` på stdin (högst 4 MiB) och skriver svaret på stdout.
 
 Anroparen är Dealer Factorys `cli.py speech-runpod` (en replik) och `cli.py speech-series` (alla repliker i talfacken för en dealer och ett språk, lokalt i Docker eller mot en endpoint; [`runpod_bake.py`](../studio-worker/dealer-factory/dealer_factory/runpod_bake.py), [`speech_series.py`](../studio-worker/dealer-factory/dealer_factory/speech_series.py)): ElevenLabs-ljud, talbas ur viloklippet (fram och tillbaka från vilorutan), jobbet, kontroll av svaret och `recordedSpeech`-deklarationen. Anroparen skriver om svarets behållare (stream copy, filmklocka 48 000): imagens ffmpeg avrundar ljudspårets längd så att Admins Mät speltid annars nekar klippet (`studio_media_timing_unsupported`, uppmätt på Veras `placebets` 6 nov); rutor, ljud och spår-ID är oförändrade, men SHA-256 i deklarationen gäller den omskrivna filen. CPU-proven (`tests/test_bake.py`, och anroparens prov i `services/studio-worker/test/python`) kör den riktiga `Motor.utterance` med stubbad modell; de visar inte läppsynk, GPU-tid eller RunPods storleksgränser.
+
+## Bankförberedelse på GPU (op "prep")
+
+Ett jobb med `op: "prep"` gör en dealers GPU-förberedda bank av CPU-poolen ([`prep.py`](prep.py)), i samma image som talet och bakningen. Byggaren är `prep/build-moving-speech-bank.py` och hjälparen `vendor/preprocessing_mp.py`, bytekopior av `tools/build-moving-speech-bank.py` och `services/moving-gpu-prep/sources/preprocessing_mp.py` (`prep-sources.lock.json`; proven jämför med originalen). MediaPipe-överlägget (`prep-wheels.lock`, `--no-deps` + `pip check`) och prep-modellerna (`prep-models.lock.json`, hämtas med `fetch_models.py <dir> prep-models.lock.json` vid bygget) är desamma som i den separata prep-imagen, som ligger kvar orörd för den lokala Docker-vägen.
+
+```json
+{
+  "schemaVersion": 1, "op": "prep", "ttlSeconds": 900,
+  "binding": {"schemaVersion": 1, "releaseSha256": "<64-hex>", "dealerId": "maud-v1", "workerAvatar": "maud-v1",
+              "sourceSetSha256": "<64-hex>", "poolReceiptSha256": "<CPU-poolens bank-receipt.json>", "requestId": "<opak>"},
+  "pool": {"url": "https://<store>.private.blob.vercel-storage.com/…?vercel-blob-delegation=…&vercel-blob-signature=…", "sha256": "<64-hex>", "bytes": 52428800},
+  "upload": {"storeId": "<store>",
+             "archive": {"url": "https://vercel.com/api/blob/?pathname=<exakt>&vercel-blob-allow-overwrite=false&vercel-blob-add-random-suffix=false&…", "pathname": "<exakt>", "contentType": "application/octet-stream"},
+             "receipt": {"url": "…", "pathname": "<exakt>", "contentType": "application/json"}}
+}
+```
+
+- **Kapabiliteter, ingen nyckel**: anroparen (Dealer Factory, `cli.py speech-bank --endpoint`) lägger poolen privat i Blob och gör med `@vercel/blob` `issueSignedToken` + `presignUrl` en GET för exakt poolen och en PUT för exakt arkivet och kvittot, giltiga ttl + 1 h. Workern godtar bara `*.private.blob.vercel-storage.com` för poolen och `vercel.com/api/blob/` med samma `pathname`, `allow-overwrite=false` och `add-random-suffix=false` för uppladdningen, under `croupier/media/dealers/<dealerId>/runtime/`; inga redirects eller proxy (`http.client`, standard-TLS). Poolen är högst 1 GiB, arkivet 1 GiB och kvittot 128 KiB; varje PUT är ett enda anrop (inte multipart).
+- **Poolen** är en tar med exakt `bank-receipt.json` och `<avatar>/{pool.mp4,takes.json,sources.json}`, vanliga filer. Bytes hashkontrolleras före uppackning, kvittots sha256 ska vara `poolReceiptSha256`, och status, dealer, avatar och source-set ska stämma.
+- **Förberedelsen** kör byggarens `--pool --expected-receipt-sha256 --prepare-with vendor/` i en egen processgrupp (dödas vid tidsgräns och avbrott). Den nya banken ska ha status prepared, `visualApproval:false`, rätt `inputReceiptSha256` och arkivhash, och den passerar `verify_bank`, samma kontroll som talet och bakningen gör på varje jobb. Först därefter laddas arkivet och sist kvittot upp.
+- **Svaret**: `{status:"complete", attestation:{...binding, jobId, avatarSha256, bankReceiptSha256, archiveBytes, receiptBytes, poolFrames}, uploads:{archive:{pathname,bytes}, receipt:{pathname,bytes}}, receipt:{sha256, bytes, base64}}`, utan adresser. Anroparen läser tillbaka båda filerna, jämför sha256 och storlek, kopierar dem till `croupier/media/dealers/<dealerId>/runtime/moving-bank/<uuid>/<sha256>.bin|.json` och skriver manifestet efter motorns `validateMovingBankArtifacts`; bankposten för `CROUPIER_MOVING_SPEECH_BANK_RECORDS` sparas lokalt, miljön ändras inte. Fel har fasta koder (`prep.FAILURE_CODES`).
+- **Körtid**: endpointens 180 s gäller det rörliga talet. Anroparen ger bankjobbet en egen `policy.executionTimeout` (ttl + 120 s) i `/run`. Maud (120 rutor) tog ungefär en minut på en RTX 3060 lokalt; på RunPod är tiden inte uppmätt.
+- **Prov**: `tests/test_prep.py` (kontrakt, adressomfång, tar-medlemmar, utdatakontroll, uppladdningsordning, routning) och anroparens `services/studio-worker/test/python/test_bank_runpod.py`, som kör hela kedjan genom `prep.run` med stubbad byggare och stubbat nät. De visar inte CUDA, MediaPipe på GPU, Blobs svar på presignerade PUT eller RunPods policy.
 
 ## Startformer och cache
 
