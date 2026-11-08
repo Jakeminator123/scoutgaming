@@ -14,7 +14,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
  * `data` ersätter det sidan läser.
  */
 async function materialPage(filter, data = {}) {
-  const seen = { uploads: [], removes: [], replaces: [], bulk: [] };
+  const seen = { uploads: [], removes: [], replaces: [], bulk: [], uses: [] };
   const load = jsxRequire(import.meta.url);
   const tools = { MaterialUpload: ({ role }) => { seen.uploads.push(role); return React.createElement('i', { 'data-upload': role }); },
     MaterialRemove: ({ name, target }) => { seen.removes.push({ name, target }); return React.createElement('i', { 'data-remove': target.id }); } };
@@ -23,6 +23,8 @@ async function materialPage(filter, data = {}) {
   const overrides = { 'next/navigation': { useRouter: () => ({ refresh() {} }), redirect: href => { throw Object.assign(Error('redirect'), { href }); } },
     '@/components/portal/ui': load('../../components/portal/ui.tsx'), './material-tools': tools, '@/components/admin/material-tools': tools,
     './material-replace-tool': replace, './material-bulk-remove': bulk,
+    './material-scene-use': { MaterialSceneUse: props => { seen.uses.push(props); return React.createElement('i', { 'data-use': props.id }); } },
+    '@/components/admin/material-scene-use.mjs': await import('../../components/admin/material-scene-use.mjs'), '@/components/admin/scene-list.mjs': await import('../../components/admin/scene-list.mjs'),
     '@/components/admin/material-gallery.mjs': await import('../../components/admin/material-gallery.mjs'), '@/components/admin/old-links.mjs': await import('../../components/admin/old-links.mjs'),
     '@/lib/admin-pages': { readAdminSaved: async () => ({ project: data.project ?? project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: data.states ?? states, failed: data.failed ?? [] }),
       readAdminCatalog: async () => ({ administration: { rooms: data.rooms ?? rooms, operators: data.operators ?? operators } }) } };
@@ -110,4 +112,14 @@ test('verktygen själva ritas: uppladdningsrutan och knappen Ta bort', () => {
   const target = { id: 'hall', pathname: 'p', sha256: 'a'.repeat(64), size: 48, expectedRevision: 'rev-9' };
   const html = renderToStaticMarkup(React.createElement(tools.MaterialRemove, { name: 'Hall', target }));
   assert.match(html, /class="admin-tool[^"]*"/); assert.match(html, />Ta bort</);
+});
+
+test('Använd i scen står på bakgrunder och bord i biblioteket, med scenerna sidan räknat', async () => {
+  const { seen } = await materialPage(undefined, { rooms: rooms.map(room => ({ ...room, operatorId: 'o' })) });
+  const ids = [...new Set(seen.uses.map(props => props.id))].sort();
+  assert.deepEqual(ids, ['bordA', 'bordA2', 'film', 'hall', 'pano', 'robot', 'svart'], 'detaljer och lobbymedia har ingen scen att sättas i');
+  const { choices } = seen.uses.find(props => props.id === 'hall');
+  assert.deepEqual(choices.scenes.map(scene => scene.name), ['Astrid · Svart', 'Vera · Hall']);
+  assert.deepEqual(choices.backgrounds, ['hall'], 'bara bakgrunder i minst 1920 × 1080 kan sättas');
+  assert.deepEqual(choices.scenes.find(scene => scene.id === 'vera-hall').companies, [{ name: 'Bolaget', href: '/admin/companies/o' }]);
 });

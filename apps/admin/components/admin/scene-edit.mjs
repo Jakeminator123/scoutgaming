@@ -2,7 +2,7 @@
 import { registeredTableStandard } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { DETAIL_KINDS, detailsInDrawOrder } from '../../../../packages/presentation/contracts/scene-details.mjs';
 import { filmBankFor } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
-import { laneWithTableStandard, standardDetails } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { laneWithTableStandard, standardDetails, tablePlacementForTable } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { companyHref } from './admin-companies.mjs';
 import { backgroundSizeGap, layerAssetImage } from './admin-list-view.mjs';
 import { ADMIN_BASE } from './admin-menu.mjs';
@@ -50,16 +50,24 @@ export function sceneBackgroundOptions(rows, saved, draft) {
 }
 
 /**
- * Borden att välja bland: standardbordet (bord A, 2048 × 928, filmbankens Standardbord) och scenens eget när det är
- * ett annat. `own` säger att bordet har scenens egen placering och inte går att välja tillbaka efter ett byte.
+ * Borden att välja bland (Jakob 8 nov 2026): standardbordet (bord A, 2048 × 928, filmbankens Standardbord) först, sedan varje
+ * annat bord med en uppmätt plats för scenens dealers filmbank, alltså ett manifest för just den bilden (tablePlacementForTable;
+ * Natt och Bläck är bord A omfärgat). `manifests` är bordsmanifesten ur alla dealers material (scene-list.mjs tableManifests),
+ * så ett bord som bara är uppmätt för en annan filmbank finns inte här. Scenens eget bord står först när det inte är ett av dem:
+ * `own` säger att det har scenens egen placering och inte går att välja tillbaka efter ett byte. `standard`: bord A.
+ * `sameMeasures`: bordet har bord A:s ram, kontur och plats; bara utseendet skiljer.
  */
-export function sceneTables(project, lane) {
+export function sceneTables(project, lane, manifests = []) {
   const assets = project.layerAssets ?? [], bank = filmBankFor(chosen(lane.layers.dealer), { project }), standard = bank ? registeredTableStandard(bank) : null;
-  const hashes = standard ? [standard.tableSha256] : [];
-  const rows = hashes.map(sha256 => assets.find(row => row.role === 'table' && row.sha256 === sha256 && row.width === 2048 && row.height === 928)).filter(Boolean)
-    .map(row => ({ id: row.id, name: tableName(row.label), own: false }));
-  const current = chosen(lane.layers.table), mine = current && !rows.some(row => row.id === current) ? assets.find(row => row.id === current) : null;
-  return mine ? [{ id: mine.id, name: tableName(mine.label), own: true }, ...rows] : rows;
+  const isStandard = row => Boolean(standard) && row.sha256 === standard.tableSha256 && row.width === 2048 && row.height === 928;
+  const tables = assets.filter(row => row.role === 'table');
+  const standards = tables.filter(isStandard).map(row => ({ id: row.id, name: tableName(row.label), own: false, standard: true, sameMeasures: true }));
+  const placed = bank ? tables.filter(row => !isStandard(row)).map(row => [row, tablePlacementForTable({ filmBank: bank, project, manifests, tableId: row.id })])
+    .filter(([, found]) => found?.status === 'ready').map(([row, found]) => ({ id: row.id, name: tableName(row.label), own: false, standard: false, sameMeasures: found.sameMeasures }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'sv')) : [];
+  const rows = [...standards, ...placed], current = chosen(lane.layers.table);
+  const mine = current && !rows.some(row => row.id === current) ? assets.find(row => row.id === current) : null;
+  return mine ? [{ id: mine.id, name: tableName(mine.label), own: true, standard: false, sameMeasures: false }, ...rows] : rows;
 }
 
 /**
@@ -82,7 +90,8 @@ export function withBackground(saved, draft, backgroundId) {
 /** True när bytet av bakgrund tar bort scenens rörelse. */
 export const dropsMotion = (saved, draft) => Boolean(saved.backgroundExperience) && !draft.backgroundExperience;
 
-/** Scenen med ett standardbord och dess uppmätta placering (dealern och bordet får standardens plats), eller null. */
+/** Scenen med ett bord och dess uppmätta placering (dealern och bordet får platsen), eller null. `standard` är bordsstandarden eller
+ * bordets egen plats för filmbanken (tablePlacementForTable), som servern läser för bordet. */
 export function withTable(project, draft, tableId, standard) {
   const lane = structuredClone(draft), table = lane.layers.table;
   table.enabled = true; table.default = tableId;

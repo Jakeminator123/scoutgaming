@@ -7,7 +7,8 @@ export function sceneFor(project: { lanes?: StudioLane[] }, segment: string): St
 /** `gap` är etiketten på en för liten bakgrund; den går att välja bara när den redan är scenens. */
 export function sceneBackgrounds(project: StudioProject, lane: StudioLane): { id: string; name: string; image: string; gap?: string }[];
 export function sceneBackgroundOptions(rows: readonly { id: string; name: string; gap?: string }[], saved: StudioLane, draft: StudioLane): [string, string, boolean][];
-export function sceneTables(project: StudioProject, lane: StudioLane): { id: string; name: string; own: boolean }[];
+export type SceneTableChoice = { id: string; name: string; own: boolean; standard: boolean; sameMeasures: boolean };
+export function sceneTables(project: StudioProject, lane: StudioLane, manifests?: readonly unknown[]): SceneTableChoice[];
 export function withBackground(saved: StudioLane, draft: StudioLane, backgroundId: string): StudioLane;
 export function dropsMotion(saved: StudioLane, draft: StudioLane): boolean;
 export function withTable(project: StudioProject, draft: StudioLane, tableId: string, standard: unknown): StudioLane | null;

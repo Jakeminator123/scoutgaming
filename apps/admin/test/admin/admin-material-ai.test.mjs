@@ -22,7 +22,8 @@ async function page(filter) {
   const replace = { MaterialReplace: props => { seen.replaces.push(props); return React.createElement('i', { 'data-replace': props.id }); } };
   const overrides = { 'next/navigation': { useRouter: () => ({ refresh() {} }), redirect() {} }, '@/components/portal/ui': jsxRequire(import.meta.url)('../../components/portal/ui.tsx'),
     '@/components/admin/material-gallery.mjs': gallery, '@/components/admin/old-links.mjs': oldLinks, './material-tools': tools, '@/components/admin/material-tools': tools,
-    './material-replace-tool': replace, './material-bulk-remove': { MaterialBulkRemove: () => null },
+    './material-replace-tool': replace, './material-bulk-remove': { MaterialBulkRemove: () => null }, './material-scene-use': { MaterialSceneUse: () => null },
+    '@/components/admin/material-scene-use.mjs': await import('../../components/admin/material-scene-use.mjs'), '@/components/admin/scene-list.mjs': await import('../../components/admin/scene-list.mjs'),
     '@/lib/admin-pages': { readAdminSaved: async () => ({ project, projectRevision: 'rev-9' }), readAdminDealerStudios: async () => ({ states: [], failed: [] }),
       readAdminCatalog: async () => ({ administration: { rooms: [], operators: [] } }) } };
   const load = jsxRequire(import.meta.url, overrides);

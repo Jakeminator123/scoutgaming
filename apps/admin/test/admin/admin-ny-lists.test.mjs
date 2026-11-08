@@ -5,7 +5,9 @@ import { clipBadge, dealerRows } from '../../components/admin/dealer-list.mjs';
 import { dealerIntro, dealerLandingsNote, dealerTabs } from '../../components/admin/dealer-page.mjs';
 import { studioCopyProfile } from '../../../../test/fixtures/native-room-game-material.mjs';
 import { archiveClearView, checkArchiveClear, checkSceneRemoval, clearArchive, dealerMaterialConsequences, removalConsequences, removeScene } from '../../components/admin/scene-archive.mjs';
-import { laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { dealerRest, laneCover, resettableScenes, sceneDealers, sceneRows, standardFourGaps } from '../../components/admin/scene-list.mjs';
+import { addDealer, createEmptyProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { desktopSceneStill, stillRectPercent } from '../../../../packages/presentation/runtime/scene-still.mjs';
 import { createDealerForgeStore } from '../../lib/dealers/dealer-forge-store.mjs';
 import { applyTableStandard, tableContourFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { J3_PLACEMENT, NORDIC_J3_MANIFEST, STANDARD_J3_MANIFEST, T2_PLACEMENT, T2_V2_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
@@ -71,7 +73,8 @@ test('Följer standarden kräver standardbordet (bord A), bakgrund i minst 1920 
     return lane('s', 'S', { composition, layers: { ...lane().layers, background: { mode: 'image', default: backgroundId, allowed: [backgroundId] }, table: { default: tableId, allowed: [tableId] } } });
   };
   assert.deepEqual(standardFourGaps(scene(OLIVE), project, manifests), []);
-  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), ['bord', 'bordets plats'], 'det nordiska bordet har samma mått men är inte standardbordet');
+  assert.deepEqual(standardFourGaps(scene(NORDIC), project, manifests), [], 'det nordiska bordet är inte bord A men har dess ram, kontur och plats: bara utseendet skiljer');
+  assert.deepEqual(standardFourGaps(scene(NORDIC), project, [STANDARD_J3_MANIFEST]), ['bord', 'bordets plats'], 'utan eget manifest är det ett annat bord');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'small' }), project, manifests), ['bakgrund']);
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'la' }), project, manifests), ['bakgrund'], '1774 × 887 är för liten');
   assert.deepEqual(standardFourGaps(scene(OLIVE, { backgroundId: 'panorama' }), project, manifests), [], 'ett panorama i 3840 × 1080 är standard');
@@ -193,4 +196,47 @@ test('Töm arkivet: dialogen säger hur många som tas bort och varför resten b
   assert.deepEqual(dealerMaterialConsequences({ archive: [{ name: 'Lounge vila', action: 'remove' }, { name: 'Bord', action: 'strip' }] }),
     ['Sparade scener i Arkivet som tas bort med materialet: Lounge vila.', 'Blir kvar utan materialet, eftersom de bär bordets uppmätta plats: Bord.']);
   assert.deepEqual(dealerMaterialConsequences({ archive: [] }), ['Ingen scen och inget spelbord använder materialet.']);
+});
+
+// Dealerns grundloop som klippregistret och projektet visar den (cloud-presentation.mjs): vilan är bunden till klippet.
+function withIdle(dealerId, classification = {}) {
+  const project = addDealer(createEmptyProject(), dealerId, 'Clown'), id = '0a1b2c3d-0000-4000-8000-000000000001', sha256 = 'e'.repeat(64);
+  const idle = project.lines.find(line => line.dealerId === dealerId && line.eventId === 'idle.ready');
+  idle.variants.find(variant => variant.id === idle.baselineVariantId).videoGenerationId = id;
+  const meta = { dealerId, eventId: 'idle.ready', kind: 'idle', role: 'alternative', situation: '', label: 'vila', notes: '',
+    compositing: { mode: 'green-screen', threshold: .2, softness: .1, despill: 0 }, ...classification };
+  return { project, inventory: { videos: [{ id, sha256, bytes: 4096, dealer: dealerId, available: true, classification: meta }] }, id };
+}
+
+test('dealerns vila i scenens bild: grundloopens första ruta, nycklad som i spelet och på dealerns plats', () => {
+  const { project, inventory, id } = withIdle('clown', { framing: { scale: 1.1, x: 0, y: .1 } });
+  const rest = dealerRest(project, inventory, 'clown');
+  assert.equal(rest.url, `/admin-app/api/videos/${id}`);
+  assert.deepEqual([rest.framing, rest.compositing, rest.sourceFit, rest.frame, rest.time], [{ scale: 1.1, x: 0, y: .1 }, { mode: 'green-screen', threshold: .2, softness: .1, despill: 0 }, null, 0, 0]);
+  assert.equal(dealerRest(project, inventory, 'okänd'), null, 'en dealer utan grundloop ger ingen vila');
+  assert.equal(dealerRest(project, null, 'clown'), null, 'utan klippregistret visas bakgrund och bord som förut');
+  assert.equal(dealerRest(project, withIdle('clown', { framing: { scale: 9, x: 0, y: 0 } }).inventory, 'clown'), null, 'trasig inramning ger ingen vila');
+  assert.notEqual(dealerRest(project, withIdle('clown', { framing: { scale: 1, x: 0, y: 0 } }).inventory, 'clown').key, rest.key, 'en ändrad inramning är en annan ruta');
+  const fit = { schemaVersion: 1, plane: { width: 1920, height: 1080, fps: 25 }, lead: 2, cuts: [10], fits: [[1, 4, 0], [1, 0, 0]] };
+  const fitted = dealerRest(project, withIdle('clown', { sourceFit: fit }).inventory, 'clown');
+  assert.deepEqual([fitted.frame, fitted.time, fitted.sourceFit.fits, fitted.sourceFit.cuts], [2, .08, [[1, 4, 0]], []], 'klippassningens första visade ruta');
+
+  const TB = '22222222-2222-4222-8222-222222222222';
+  const background = image('bg', 'background'), table = { ...image(TB, 'table'), width: 2048, height: 928 };
+  const composition = applyTableStandard(null, { tableId: TB, placement: J3_PLACEMENT, contour: tableContourFor(table) }, { dealerSplit: true });
+  const scene = lane('s', 'S', { composition, layers: { background: { mode: 'image', default: 'bg', allowed: ['bg'] }, table: { default: TB, allowed: [TB] }, dealer: { default: 'clown', allowed: ['clown'] } } });
+  const cover = laneCover(scene, [background, table], rest);
+  const still = desktopSceneStill({ composition, background, table, tableId: TB, dealer: true });
+  const box = stillRectPercent(still.layers.find(layer => layer.role === 'dealer').rect);
+  assert.deepEqual(cover.dealer.style, { left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }, 'samma geometri som spelets stillbild');
+  const row = composition.dealerSplit.y;
+  assert.equal(row, .3925);
+  assert.deepEqual(cover.dealer.parts, [{ under: true, clip: 'inset(0% 0 60.75% 0)' }, { under: false, clip: 'inset(39.25% 0 0% 0)' }], 'kroppen bakom bordet, händerna framför');
+  const whole = { ...scene, composition: applyTableStandard(null, { tableId: TB, placement: J3_PLACEMENT, contour: tableContourFor(table) }) };
+  assert.deepEqual(laneCover(whole, [background, table], rest).dealer.parts, [{ under: false, clip: null }], 'utan delning står hela dealern efter bordet');
+  assert.equal(laneCover(scene, [background, table]).dealer, null, 'utan vila: bakgrund och bord');
+  const baked = lane('b', 'B', { layers: { background: { mode: 'baked', default: null, allowed: [] }, table: { default: null, allowed: [] } } });
+  assert.equal(laneCover(baked, [], rest).dealer, null, 'en film med inbakad miljö har redan dealern');
+  const { used } = sceneRows({ states: [], project: { ...project, layerAssets: [background, table], lanes: [scene] }, rooms: [{ name: 'A', state: 'open', compositionId: 's' }], inventory });
+  assert.equal(used[0].cover.dealer.source.url, rest.url, 'Scener får vilan ur klippregistret');
 });

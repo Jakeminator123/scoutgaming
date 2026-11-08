@@ -9,6 +9,8 @@ import { MaterialRemove } from './material-tools';
 import { MaterialReplace } from './material-replace-tool';
 import { MaterialBulkRemove } from './material-bulk-remove';
 import { DealerMaterialRemove } from './dealer-material-remove';
+import { MaterialSceneUse } from './material-scene-use';
+import type { SceneUseChoices } from './material-scene-use.mjs';
 import type { BulkEntry } from './material-bulk-removal.mjs';
 import type { GalleryGroup, GalleryItem, GallerySection } from './material-gallery.mjs';
 import './material-gallery.css';
@@ -26,7 +28,10 @@ function Thumb({ item }: { item: GalleryItem }) {
   </div>;
 }
 
-function Card({ item, revision, picked, onPick }: { item: GalleryItem; revision: string; picked: boolean; onPick: (key: string, on: boolean) => void }) {
+// Använd i scen: en bakgrund eller ett bord i biblioteket, inte arkiverat (material-scene-use.mjs väljer scenerna).
+const usable = (item: GalleryItem) => item.source === 'library' && !item.archived && (item.role === 'background' || item.role === 'table');
+
+function Card({ item, revision, picked, onPick, scenes }: { item: GalleryItem; revision: string; picked: boolean; onPick: (key: string, on: boolean) => void; scenes: SceneUseChoices | null }) {
     const facts = [`${item.kind} · ${item.size} · ${item.made}`, item.uses, item.motion ? plural(item.motion, 'rörelseklipp', 'rörelseklipp') : null, item.line,
     item.source === 'dealer' ? [item.where, item.placement].filter(Boolean).join(' · ') : null].filter(Boolean) as string[];
   return <li className="material-card-item" data-material={item.key}>
@@ -44,6 +49,7 @@ function Card({ item, revision, picked, onPick }: { item: GalleryItem; revision:
       </div>
       <div className="room-card-foot material-foot">
         {item.blocked ? <span className="small muted material-blocked">{item.blocked}</span> : null}
+        {scenes && usable(item) ? <MaterialSceneUse id={item.key} name={item.name} role={item.role as 'background' | 'table'} choices={scenes} /> : null}
         {item.replace ? <MaterialReplace id={item.replace.id} name={item.replace.name} role={item.replace.role} /> : null}
         {item.remove ? <MaterialRemove name={item.name} target={{ ...item.remove, expectedRevision: revision }} /> : null}
         {item.dealerRemove ? <DealerMaterialRemove {...item.dealerRemove} name={item.name} /> : null}
@@ -64,8 +70,9 @@ function Group({ group, children, onUnused }: { group: GalleryGroup; children: R
   </li>;
 }
 
-/** `unused` är filtret Används inte: då finns Ta bort allt som inte används, för biblioteksfilerna i listan. */
-export function MaterialGallery({ sections, revision, unused = false }: { sections: GallerySection[]; revision: string; unused?: boolean }) {
+/** `unused` är filtret Används inte: då finns Ta bort allt som inte används, för biblioteksfilerna i listan. `scenes`: scenerna Använd i scen
+ * kan sätta materialet i (material-scene-use.mjs sceneUseChoices), null när de inte kunde räknas. */
+export function MaterialGallery({ sections, revision, unused = false, scenes = null }: { sections: GallerySection[]; revision: string; unused?: boolean; scenes?: SceneUseChoices | null }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set()), [bulk, setBulk] = useState<Bulk | null>(null);
   const all = sections.flatMap(section => [...section.groups.flatMap(group => group.items), ...section.singles]);
   const onPick = (key: string, on: boolean) => setPicked(current => { const next = new Set(current); if (on) next.add(key); else next.delete(key); return next; });
@@ -78,7 +85,7 @@ export function MaterialGallery({ sections, revision, unused = false }: { sectio
   const loose = unused ? all.filter(item => item.remove && !item.used) : [];
   const removeLoose = () => setBulk({ title: 'Ta bort allt som inte används?', entries: loose.map(entry), blocked: [],
     remaining: all.filter(item => item.dealerRemove).map(item => `${item.name} (sparad hos ${item.dealer}: Ta bort på kortet)`) });
-  const card = (item: GalleryItem) => <Card key={item.key} item={item} revision={revision} picked={picked.has(item.key)} onPick={onPick} />;
+  const card = (item: GalleryItem) => <Card key={item.key} item={item} revision={revision} picked={picked.has(item.key)} onPick={onPick} scenes={scenes} />;
   return <>
     {loose.length ? <div className="actions"><Btn small onClick={removeLoose} data-action="remove-all-unused">Ta bort allt som inte används ({loose.length})</Btn></div> : null}
     {sections.map(section => <section key={section.id} className="material-section" aria-labelledby={`material-${section.id}`}>
