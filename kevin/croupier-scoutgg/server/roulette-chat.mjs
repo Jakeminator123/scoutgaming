@@ -57,11 +57,14 @@ const FIXED = {
 };
 const OUT_SCHEMA = { type: 'OBJECT', properties: {
   say: { type: 'STRING', description: 'What you say to the player, in character.' },
-  memory: { type: 'STRING', description: 'One short thing worth remembering about this player next time (nickname, what they like, a running joke), or "none". Never money, wins, losses or personal data.' },
+  memory: { type: 'STRING', description: 'One short thing worth remembering about this player next time (nickname, what they like, a running joke), or "none". Never money, wins, losses, how they play (boxes, hands, cards, bets) or personal data.' },
   lore_used: { type: 'STRING', description: 'The id of the YOUR LIFE entry you used, or "none".' },
 }, required: ['say', 'memory', 'lore_used'] };
 
 const DEFAULT_NAME = /^(guest|visitor|player|friend|newcomer|regular)\s*\d+$/i;
+// Emil 8 Nov: her welcome said "spreading out across all six boxes again" to a player on four: the welcome sees only what
+// she remembers from earlier visits, never the table, so it may not talk about how anyone plays (a line that does is asked again)
+const SPELAT = /\b(box(es)?|boxar(na)?|hands?|händer(na)?|seats?|bets?|stakes?|insats(er|en)?|chips|marker)\b/i;
 // Emil 5 Nov: she called 0 and 32 "black" (the prompt only had the numbers): every number goes with its colour
 const RODA = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const medFarg = (n) => (Number.isInteger(+n) && +n >= 0 && +n <= 36 ? `${+n} ${+n === 0 ? 'green' : RODA.has(+n) ? 'red' : 'black'}` : String(n));
@@ -311,8 +314,9 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     const kand = fragad?.row && !DEFAULT_NAME.test(facts.namn ?? '');
     const uppdrag = kind === 'valkommen'
       ? [`A PLAYER JUST SAT DOWN AT YOUR TABLE: ${facts.namn && !DEFAULT_NAME.test(facts.namn) ? facts.namn : 'a new guest (no name yet, do not invent one)'}.`,
-         kand ? `You have met before (${fragad.row.visits} visit(s)). Welcome them back warmly; you may touch lightly on something you remember.${omFragad}` : 'Welcome them warmly to the table.',
-         'One or two short sentences, at most 18 words, spoken out loud. Never about money or bets.'].join('\n')
+         kand ? `You have met before (${fragad.row.visits} visit(s)). Welcome them back warmly; you may touch lightly on something you remember.${omFragad}
+What you remember is from EARLIER visits: it says nothing about what they do today. You cannot see their seat or cards yet.` : 'Welcome them warmly to the table.',
+         'One or two short sentences, at most 18 words, spoken out loud. Never about money, bets, boxes, hands or how they play.'].join('\n')
       : kind === 'resultat'
       // Emil 5 Nov: she has already called the number out loud ("32, red.") over the full picture of the wheel a moment
       // before this line; the line must never say it again ("32 red, and ..." was said twice)
@@ -348,7 +352,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
           const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
           let s = guardReply(String(JSON.parse(raw).say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
           if (s && kind === 'resultat') s = utanNummer(s, facts.nummer);   // the number is already called (Emil 5 Nov)
-          if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s)) {
+          if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s) && !(kind === 'valkommen' && SPELAT.test(s))) {
             t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
             return { text: s, kind, ms: Date.now() - t0, usage: j.usageMetadata ?? null };
           }

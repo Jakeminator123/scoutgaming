@@ -38,6 +38,9 @@ export function tableNow(v) {
   const up = (round.dealer ?? []).filter((c) => c.r), turn = round.phase === 'decisions' ? round.hands?.[round.active] : null;
   return `${phase}. Dealer (you): ${cardsText(up) || 'no cards yet'}${up.length > 1 ? ` = ${total(up)}` : ''}. ${hands.join('; ')}.` +
     (turn ? ` It is ${names[v.owners?.[turn.box]] ?? 'a player'}'s turn (box ${7 - turn.box}).` : '') +
+    // Emil 8 Nov: "that seventeen on box four is still standing strong" was heard after it had lost: before the dealer's
+    // hand is played no hand is safe
+    (round.phase === 'settled' ? '' : ' The dealer has not played her hand yet: never call a hand safe, strong or still standing, and never guess how it ends.') +
     ' Every hand is face up: talk about the cards as facts, never as advice or a prediction.';
 }
 

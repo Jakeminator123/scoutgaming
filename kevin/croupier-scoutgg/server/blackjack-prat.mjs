@@ -15,6 +15,10 @@ export const AKTIV_MS = 300_000;   // a player is active 5 min after a move or a
 const SEDD_MS = 12_000;            // a page that polled within this is at the table now
 const TYST_EFTER_CHATT = 25_000;
 const DEFAULT_NAME = /^(guest|visitor|player|friend|newcomer|regular)\s*\d+$/i;
+/** The table's state as far as her line about it goes: the round, its phase, whose turn, how many cards each hand has. */
+export const avtryck = (v) => v?.phase !== 'round' ? `mellan:${v?.roundId ?? ''}`
+  : [v.roundId, v.round?.phase, v.round?.active, (v.round?.hands ?? []).map((h) => `${h.box}:${h.cards.filter((c) => c.r).length}:${h.result ?? ''}`).join(','),
+     (v.round?.dealer ?? []).filter((c) => c.r).length].join('|');
 
 /**
  * chat: roulette-chat.mjs (prat); speak(room, text, lang) -> her line said with lip sync, or null (no warm worker: nothing
@@ -27,11 +31,12 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
   const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, igang: false, halsade: new Map() }).get(room);
   const aktiva = (B, t = now()) => [...B.sedda.entries()].filter(([, v]) => t - v.at < SEDD_MS && t - (v.aktiv ?? 0) < AKTIV_MS);
 
-  async function sag(room, kind, facts) {
+  async function sag(room, kind, facts, farsk = () => true) {
     const B = tab(room);
     B.igang = true;
     try {
       const r = await chat.prat({ tableId: room, kind, facts, lang: lang(room) });
+      if (r?.text && !farsk()) { log(`blackjack prat: bordet hann ändras, repliken släpps (${r.text.slice(0, 60)})`); return; }
       if (r?.text && worker(room)) await speak(room, r.text, lang(room));
     } catch (e) { log(`blackjack prat: ${e.message}`); }
     finally { B.igang = false; }
@@ -84,7 +89,17 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
       const medNamn = har.filter(([, x]) => x.namn && !DEFAULT_NAME.test(x.namn));
       const vald = !deciding && medNamn.length && random() < 0.55 ? medNamn[Math.floor(random() * medNamn.length)] : null;
       const skamt = !vald && random() < 0.35 ? (random() < 0.7 ? 'spel' : 'annat') : null;
-      sag(room, 'smaprat', { spelare: namn, bord: tableNow(v), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null, skamt });
+      // Emil 8 Nov: a line about the cards was heard after the hand had lost (the model and her talk track take seconds).
+      // While players decide, the line is said only if the table is as it was and she can say it at once; a settled round
+      // only until the next one is dealt
+      const fore = avtryck(v);
+      const farsk = () => {
+        let w = null;
+        try { w = view(room); } catch { return false; }
+        if (deciding) return avtryck(w) === fore && ledig(room) <= now() + 1500;
+        return !(w?.phase === 'round' && w.round?.phase !== 'settled' && w.roundId !== v?.roundId);
+      };
+      sag(room, 'smaprat', { spelare: namn, bord: tableNow(v), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null, skamt }, farsk);
     },
     _bord: bord,   // (prov)
   };
