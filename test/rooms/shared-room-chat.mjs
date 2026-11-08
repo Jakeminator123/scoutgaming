@@ -431,11 +431,11 @@ function fakeDocument() {
   const node = tag => {
     const element = { tagName: tag, className: '', textContent: '', hidden: false, id: '', value: '', children: [], attributes: {}, listeners: {},
       style: { setProperty() {} }, classList: { toggle() {} }, scrollTop: 0, scrollHeight: 0,
-      setAttribute(name, value) { this.attributes[name] = value; }, focus() {},
+      setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; }, focus() {},
       addEventListener(type, listener) { this.listeners[type] = listener; }, removeEventListener(type) { delete this.listeners[type]; },
       append(...nodes) { for (const child of nodes) { child.parent = this; this.children.push(child); } },
       remove() { const list = this.parent?.children; if (list) list.splice(list.indexOf(this), 1); },
-      get firstElementChild() { return this.children[0] ?? null; } };
+      get firstElementChild() { return this.children[0] ?? null; }, get lastElementChild() { return this.children.at(-1) ?? null; } };
     return element;
   };
   return { createElement: node, body: node('body') };
@@ -491,6 +491,88 @@ test('review fix (1b): the panel deduplicates on server line ids, so a reused re
   panel.receive({ lineId: ids.aliceA, requestId: 'chat-x', who: 'dealer', seat: null, text: 'Svar till Alice', at: 4 });
   const lines = log.children.map(item => item.children.map(part => part.textContent));
   assert.deepEqual(lines, [['plats 3', 'Bobs fråga'], ['dealern', 'Svar till Bob'], ['du', 'Alices fråga'], ['dealern', 'Svar till Alice']]);
+  panel.close();
+});
+
+// Mauds bord 03:14Z: utan plats nekar servern chatten (403 shared_room_chat_not_member), så fältet väntar och säger varför.
+const seatless = 'Ta plats för att prata med dealern';
+function seatPanel(createSharedRoomChatPanel, { fetchImpl = async () => assert.fail('a waiting field sends nothing') } = {}) {
+  let current = snapshot({ me: { id: 'player-a', seats: [], active: false, available: 100 } });
+  const document = fakeDocument();
+  const panel = createSharedRoomChatPanel({ document, roomId: 'room-a', state: () => ({ snapshot: current }), fetchImpl, randomId: () => 'seat' });
+  const root = document.body.children[0], body = root.children[1], form = body.children[2];
+  const take = () => { current = snapshot(); panel.update(); }, leave = () => { current = snapshot({ me: { id: 'player-a', seats: [], active: false, available: 100 } }); panel.update(); };
+  return { panel, take, leave, log: body.children[0], status: body.children[1], form, input: form.children[0], send: form.children[1], hint: body.children.find(node => node.className === 'room-chat-hint') };
+}
+const waits = ({ input, send, hint }) => input.placeholder === seatless && input.readOnly === true && input.attributes['aria-disabled'] === 'true'
+  && input.attributes['aria-describedby'] === hint?.id && hint.textContent === seatless && send.disabled === true;
+
+test('chatten utan plats: fältet väntar, Skicka och Enter gör ingenting och den skrivna texten finns kvar', async () => {
+  const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');
+  const view = seatPanel(createSharedRoomChatPanel);
+  assert.ok(view.hint?.id, 'the field is described by a hint element');
+  assert.equal(waits(view), true, 'without a seat the field waits with the seat sentence');
+  view.input.value = 'Vad har jag?';
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(view.input.value, 'Vad har jag?'); assert.equal(view.log.children.length, 0); assert.equal(view.status.textContent, '');
+  view.panel.close();
+});
+
+test('chatten: att ta plats öppnar fältet direkt och att lämna platsen ger väntläget tillbaka', async () => {
+  const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');
+  let requests = 0;
+  const view = seatPanel(createSharedRoomChatPanel, { fetchImpl: async (_url, options) => { requests++; const body = JSON.parse(options.body);
+    return new Response(JSON.stringify({ type: 'result', decision: { kind: 'generatedText', requestId: body.requestId, dealerId: 'paow',
+      questionLineId: 'q-' + 'f'.repeat(24), lineId: 'a-' + 'f'.repeat(24), exactText: 'Du har sexton.' } }) + '\n', { headers: { 'content-type': 'application/x-ndjson' } }); } });
+  view.take();
+  assert.equal(view.input.placeholder, 'Fråga dealern…'); assert.equal(view.input.readOnly, false); assert.equal(view.send.disabled, false);
+  assert.equal(view.input.attributes['aria-disabled'], undefined); assert.equal(view.input.attributes['aria-describedby'], undefined);
+  view.input.value = 'Vad har jag?';
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 1, 'a seated player asks the dealer'); assert.equal(view.input.value, '');
+  view.leave();
+  assert.equal(waits(view), true, 'leaving the seat returns the field to waiting');
+  view.input.value = 'En till';
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 1); assert.equal(view.input.value, 'En till');
+  view.panel.close();
+});
+
+test('chatten: ett 403 shared_room_chat_not_member blir ett kort meddelande i chatten och frågan står kvar i fältet', async () => {
+  const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');
+  let requests = 0;
+  const view = seatPanel(createSharedRoomChatPanel, { fetchImpl: async () => { requests++;
+    return new Response(JSON.stringify({ error: 'shared_room_chat_not_member' }), { status: 403, headers: { 'content-type': 'application/json' } }); } });
+  // The client still shows the seat (the player just left it on another device): the server has the last word.
+  view.take(); view.input.value = 'Vad har jag?';
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 1); assert.equal(view.input.value, 'Vad har jag?', 'the written question is kept');
+  assert.deepEqual(view.log.children.map(line => [line.className, line.textContent]), [['room-chat-line room-chat-system', seatless]]);
+  assert.equal(view.status.textContent, '', 'not a silent or separate failure line');
+  // Review of #1225 (finding 5): the refused field waits until the next table render, so the same question is not
+  // sent again and again while the client still shows the seat.
+  assert.equal(waits(view), true, 'the refused field waits');
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 1, 'a refused question is not sent again');
+  assert.equal(view.log.children.length, 1, 'the same sentence is not repeated line after line');
+  view.panel.update();
+  assert.equal(view.send.disabled, false, 'the next table render, still seated on the client, lets the player try again');
+  await view.form.listeners.submit({ preventDefault() {} });
+  assert.equal(requests, 2); assert.equal(view.log.children.length, 1, 'the same sentence is not repeated line after line');
+  view.panel.close();
+});
+
+// Review of #1225 (finding 6): before the first table state the field waits, as for a viewer.
+test('chatten före första ögonblicksbilden: fältet väntar och skickar ingenting', async () => {
+  const { createSharedRoomChatPanel } = await import('../../services/game/public/shared-room-chat.mjs');
+  const document = fakeDocument();
+  const panel = createSharedRoomChatPanel({ document, roomId: 'room-a', state: () => ({ snapshot: null }), fetchImpl: async () => assert.fail('nothing is sent'), randomId: () => 'early' });
+  const body = document.body.children[0].children[1], form = body.children[2];
+  const view = { input: form.children[0], send: form.children[1], hint: body.children.find(node => node.className === 'room-chat-hint') };
+  assert.equal(waits(view), true);
+  view.input.value = 'Hej';
+  await form.listeners.submit({ preventDefault() {} });
+  assert.equal(view.input.value, 'Hej');
   panel.close();
 });
 

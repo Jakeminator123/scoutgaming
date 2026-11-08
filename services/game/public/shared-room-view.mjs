@@ -15,7 +15,8 @@ function button(document,text,action) {
   const node=document.createElement('button'); node.type='button'; node.textContent=text;
   node.addEventListener('click',action); return node;
 }
-export function createSharedRoomView({ document, onLayout = () => {}, signInHref = '/player-login' }) {
+// onRender: called after every render (the app's chat follows the seat from it); it can never stop the table.
+export function createSharedRoomView({ document, onLayout = () => {}, signInHref = '/player-login', onRender = () => {} }) {
   const required=['scene','seats','chips','balance','total-bet','last-win','banner','deal-now','insurance','ins-yes','ins-no'];
   if(required.some(id=>!$(document,id)))throw new Error('shared_room_dom_unavailable');
   let actions,model,joining=null,closed=false;
@@ -322,7 +323,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     dockField();
     atRest(()=>{fitScreen();});
   }
-  function fitScreen(){
+  // depth: the console's passes within one measurement (fitConsole), so a changed scene is measured again at once.
+  function fitScreen(depth=0){
     const {phone,primary}=arrange();
     for(const [i,slot] of slots.entries())slot.root.classList.toggle('primary',i===primary);
     // Keep the controls below the actual cards/totals, including split hands. Never lift
@@ -336,15 +338,18 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const obstacles=totals.map(shown).filter(r=>r&&r.right>circle.left&&r.left<circle.right);
       const below=Math.max(circle.top,...obstacles.map(r=>r.bottom+8));
       slot.root.style.setProperty('--seat-clearance',`${Math.max(0,below-circle.top)}px`);
-      seatRects.push(shown(slot.join),shown(slot.state));
+      // The side bets' small stacks below the spot are part of the row: no control or console may cover them. A stack is
+      // measured once, by its lowest chip (the first; the others stand on it), without walking its ancestors again.
+      seatRects.push(shown(slot.join),shown(slot.state),...[slot.sides.pp,slot.sides.tp].map(side=>side.hidden?null:rect(side.children?.[0])).filter(r=>r?.width>0));
     }
     seatKey=placementKey();
     if(!hud)return;
-    hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');
-    const edge=rect(scene),floor=rect(hud);if(!edge||!floor)return;
+    hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');hud.classList?.remove?.('shared-sheet-slim');
+    const edge=rect(scene);let floor=rect(hud);if(!edge||!floor)return;
     const cards=[...totals,...document.querySelectorAll('#local-card-overlay .playing-card')].map(shown).filter(Boolean);
     const bottom=Math.max(edge.top+80,...seatRects.filter(Boolean).map(r=>r.bottom),...cards.map(r=>r.bottom));
     if(phone){
+      leaveConsole();
       // With no cards on the table, short phones can move only their touch row
       // above the dock. Filmed cards and totals never move with these controls.
       if(model.snapshot.phase==='bets')liftRow(bottom,floor);
@@ -352,11 +357,29 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
         // A round keeps the bottom controls in place, so a betting spot pushed below the cards can land under the
         // decision panel or the status line (mobile play test 2026-11-06). It steps aside instead of showing
         // through them (styles.css .seat-shared-covered); the wallet keeps the stake and the timer names the box.
+        // The deciding box's own spot is never hidden (Jakob 8 Nov 2026). Reaching into the sheet, it first rises towards
+        // 6 px above the sheet's edge as far as its own cards and total leave room. Still covered, the sheet leaves its
+        // wallet row for this round (styles.css .shared-sheet-slim; the decision line names the box and its stake) and
+        // the spot rises the rest of the way, over its total if it must: a short landscape phone has no other room.
+        // The other boxes' covered spots step aside.
+        const rise=(slot,toCards)=>{
+          const circle=shown(slot.join),edge=rect(hud);if(!circle||!edge||Math.min(circle.right,edge.right)-Math.max(circle.left,edge.left)<=1)return;
+          const above=toCards?cards.filter(r=>r.right>circle.left&&r.left<circle.right&&r.top<circle.top).map(r=>r.bottom+4):[];
+          const lift=Math.min(circle.bottom-(edge.top-6),circle.top-Math.max(-Infinity,...above));
+          if(lift>0)slot.root.style.setProperty('--seat-clearance',`${(parseFloat(slot.root.style.getPropertyValue?.('--seat-clearance'))||0)-lift}px`);
+        };
+        const reaches=slot=>{const circle=shown(slot.join),edge=rect(hud);return Boolean(circle&&edge&&circle.bottom>edge.top-6+.5&&Math.min(circle.right,edge.right)-Math.max(circle.left,edge.left)>1);};
+        const own=primary!==null&&slots[primary]&&!slots[primary].root.hidden?slots[primary]:null;
+        if(own&&reaches(own)){rise(own,true);if(reaches(own)){hud.classList?.add?.('shared-sheet-slim');if(reaches(own))rise(own,false);}}
         const bars=[...(hud.children??[])].map(shown).filter(Boolean);
-        for(const slot of slots){const circle=!slot.root.hidden&&shown(slot.join);if(circle&&bars.some(bar=>overlap(circle,bar)))slot.root.classList?.add?.('seat-shared-covered');}
+        for(const slot of slots){if(slot===own||slot.root.hidden)continue;const circle=shown(slot.join);if(circle&&bars.some(bar=>overlap(circle,bar)))slot.root.classList?.add?.('seat-shared-covered');}
       }
       return;
     }
+    // A changed scene is laid out at once (the presentation answers the resize synchronously) and measured again in
+    // this pass, so the steps below (beside, reserve, lift) always run on the final scene and nothing waits a frame.
+    const circles=slots.filter(slot=>!slot.root.hidden).map(slot=>shown(slot.join)).filter(Boolean);
+    if(fitConsole(edge,floor,[...seatRects.filter(Boolean),...cards],circles,depth>=CONSOLE_PASSES))return fitScreen(depth+1);
     // The tray stays at the screen's edge (styles.css), the same place in every round, while the seat row clears it.
     if(bottom+16<=floor.top)return;
     // A table whose boxes sit low leaves no room below them (production play test 2026-11-05: Kevin V3 at 1440x900,
@@ -377,6 +400,56 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     reserveFloor(edge,floor.height);
     // The betting window has no cards on the table, so its touch row steps above the controls as on a phone.
     if(model.snapshot.phase==='bets')liftRow(bottom,floor);
+  }
+  // Spelkonsolen ovanpå scenen (Jakob 8 Nov 2026, styles.css): the scene reaches in under the console as far as a 16:9
+  // picture needs, and the console then lies over the felt (data-shared-console="over", table-console.css). It never
+  // covers the seat row: the betting spots with room for their side bets' chips and outcome below them (SEAT_BELOW), the
+  // cards and the totals end at least CONSOLE_CLEAR px above it. A lower row caps the scene (--shared-scene-cap) at the
+  // height that keeps that clearance, down to the console's top, where the scene ends above the console as before and
+  // the controls step aside instead (below). The picture fills the scene's height there, so the row's position grows
+  // with it, except the spot's own pixels below its card (the presentation's SEAT_HALF_PX + 6 and what lies below the
+  // spot's centre): one step solves the cap and the next corrects what the estimate missed. A row that moves up again
+  // (another placement, a later table image) gives the scene its height back, only so often per window size, so the
+  // two directions cannot take turns.
+  // CONSOLE_PASSES: estimates within one measurement; the last pass that still finds the row too low puts the scene
+  // above the console. CONSOLE_SHRINKS bounds the steps per window size the same way, so the scene never creeps.
+  const CONSOLE_CLEAR=16,SEAT_BELOW=34,SEAT_FIXED=28,CONSOLE_GROWTHS=8,CONSOLE_LEAST=24,CONSOLE_PASSES=3,CONSOLE_SHRINKS=8;
+  let consoleSize='',consoleGrowths=0,consoleShrinks=0;
+  function setSceneCap(value){
+    const root=document.documentElement;if(!root?.style)return;
+    if(value===null)root.style.removeProperty?.('--shared-scene-cap');else root.style.setProperty('--shared-scene-cap',`${Math.max(0,Math.floor(value))}px`);
+    if(typeof view?.dispatchEvent==='function'&&typeof view.Event==='function')view.dispatchEvent(new view.Event('resize'));
+  }
+  function leaveConsole(){
+    const root=document.documentElement;if(!root?.style)return;
+    if(root.dataset)delete root.dataset.sharedConsole;
+    if(root.style.getPropertyValue?.('--shared-scene-cap'))root.style.removeProperty('--shared-scene-cap');
+  }
+  function fitConsole(edge,floor,rows,circles,last=false){
+    const root=document.documentElement;if(!root?.style)return false;
+    const width=view?.innerWidth??edge.width,height=view?.innerHeight??edge.bottom,size=`${Math.round(width)}x${Math.round(height)}`;
+    if(size!==consoleSize){consoleSize=size;consoleGrowths=0;consoleShrinks=0;}
+    const over=edge.bottom>floor.top+.5;if(root.dataset)root.dataset.sharedConsole=over?'over':'under';
+    const capped=Boolean(root.style.getPropertyValue?.('--shared-scene-cap'));
+    if(!circles.length||!(edge.height>0))return false;
+    const lowest=circles.reduce((low,circle)=>circle.bottom>low.bottom?circle:low);
+    const reach=Math.max(...rows.map(r=>r.bottom),...circles.map(r=>r.bottom+SEAT_BELOW));
+    const fixed=Math.max(0,reach-(lowest.top+lowest.height/2))+SEAT_FIXED;
+    const row=reach-edge.top,room=floor.top-CONSOLE_CLEAR-edge.top;
+    const wanted=row>fixed?edge.height*(room-fixed)/(row-fixed):Infinity;
+    // A scene that would reach only a few pixels in under the console ends at its top instead.
+    const under=height-(floor.height||0),least=under+CONSOLE_LEAST;
+    if(row<=room){
+      // Clear of the console. A capped scene grows back towards the 16:9 picture when the row leaves room for it.
+      if(last||!capped||!(wanted>edge.height+2)||wanted-2<least||row>room-4||consoleGrowths>=CONSOLE_GROWTHS)return false;
+      consoleGrowths++;
+      const target=Math.max(under,Math.min(height,width*9/16));
+      setSceneCap(wanted-2>=target?null:wanted-2);return true;
+    }
+    // The console stands below the scene already: the controls give way below (shared-hud-beside).
+    if(!over)return false;
+    const next=Number.isFinite(wanted)?Math.min(edge.height-1,wanted):0;
+    setSceneCap(last||++consoleShrinks>CONSOLE_SHRINKS||next<least?0:next);return true;
   }
   function liftRow(bottom,floor){
     const lift=Math.max(0,bottom-(floor.top-12));
@@ -424,9 +497,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     cleanups.push(()=>watch.disconnect());
   }
   let chipKey='';
-  return Object.freeze({
-    bind(value){actions=value;},
-    render(value){
+  const table={render(value){
       model=value;const s=value.snapshot,can=value.can,hints=value.hints??{};
       if(!value.busy||s?.me.active)joining=null;
       // An empty status box stays away: it overlays the table beside the first seat.
@@ -474,6 +545,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       // Settled bets stay on screen after wallet changes; an old receipt must not inherit the new currency.
       const betCurrency=s.phase==='settled'?s.me.lastSettlement?.currency:s.me.currency;
       $(document,'total-bet').textContent=money(s.me.seats.reduce((sum,i)=>sum+s.bets[i].main+s.bets[i].pp+s.bets[i].tp,0),betCurrency);
+      // A phone's sheet without its wallet row (.shared-sheet-slim) shows the stake in the decision line (styles.css).
+      timer.dataset.stake=$(document,'total-bet').textContent;
       $(document,'last-win').textContent=s.me.lastSettlement?money(s.me.lastSettlement.returned,s.me.lastSettlement.currency):'–';
       $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?(s.me.active?'Tryck på en ruta, lägg marker':'Tryck på en ruta för att ta plats'):s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
       // A narrow phone clamps the status line to two lines (styles.css); its full text stays in the title.
@@ -552,8 +625,11 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       laidOut={snapshot:s,focusSeat:value.focusSeat,seats:slots.map(slot=>slot.root)};onLayout(reserve?{...laidOut,reserve}:laidOut);
       // The frame's measurement is the one the card overlay's own changes for this snapshot would ask for (remeasure).
       onScreen();if(typeof view?.requestAnimationFrame==='function')remeasure();keepFocusSoon();
-    },
+  }};
+  return Object.freeze({
+    bind(value){actions=value;},
+    render(value){try{table.render(value);}finally{try{onRender(value);}catch{/* A listener never stops the table. */}}},
     get snapshot(){return model?.snapshot;},
-    close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());actions=null;document.documentElement?.style?.removeProperty?.('--shared-dock-h');},
+    close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());actions=null;document.documentElement?.style?.removeProperty?.('--shared-dock-h');leaveConsole();},
   });
 }
