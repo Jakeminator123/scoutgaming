@@ -73,7 +73,7 @@ skiljer kodkontrakt från efterföljande moln- och uppspelningsacceptans.
 
 ## Scheman och skrivare
 
-Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och databasen i det `croupier_game`; någon databas `croupier_production` finns inte. All produktdata ligger i den databasen, uppdelad i scheman. Läst 2026-10-29, 74 tabeller:
+Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och databasen i det `scoutgaming_main` (sedan 2026-11-05; den tidigare databasen `croupier_game` ligger kvar orörd till [fas 5](../plans/REN-PRODUKTION.md#fas-5-säkerhet-och-avveckling)); någon databas `croupier_production` finns inte. All produktdata ligger i den databasen, uppdelad i scheman. Läst 2026-10-29 i `croupier_game`, 74 tabeller:
 
 | Schema | Tabeller | Innehåll | Skrivs av |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ Neon-projektet heter `croupier-production` (`wandering-hill-60561912`) och datab
 | `croupier_game` | 39 och 2 vyer från `pg_stat_statements` | spelare, saldo och transaktioner, spelarinloggning, delat bord (008–010), roulette, Partner-API:ts spelare och rundor, chattminne och probe | motorn, utom spelbordets spelinställningar (`shared_table_configs`, `shared_table_config_heads`; `packages/presentation/server/room-game-publication.mjs`) och spelaradministrationen (`packages/storage/server/player-administration.mjs`), som Studio skriver |
 | `croupier_studio` | 28 (31 med den valfria 021) | dokumentregistret (`documents`, `document_history`, `audit_events`, `media_records`), bolag och paket (`operator_*`), runtimekatalog och talrepliker, Forge | Studio, utom tal- och GPU-tabellerna (`speech_*`, `gpu_*`, `fullfile_*`, `operator_qa_*`, `moving_*`), som motorn skriver |
 
-Schemat följer alltså inte skrivaren. Båda tjänsterna ansluter med rollen `croupier_game`, som äger allt utom `moving_drift_control`. Bytet till en approll med exakt de rättigheter skrivarna ovan behöver står i [databasrollerna](../operations/DATABASE-ROLES.md).
+Schemat följer alltså inte skrivaren. Båda tjänsterna ansluter som approllen `scoutgaming_main_app`, med exakt de rättigheter skrivarna ovan behöver, och migratorn `scoutgaming_main_migrator` äger databasen ([databasrollerna](../operations/DATABASE-ROLES.md)).
 
 Det finns två migreringsledgrar med krockande nummer: `ops/neon-game/011` och `012` är inte samma sak som `ops/neon-studio/011` och `012`. Ange alltid ledgern (`game-012`, Studio 012).
 
@@ -358,7 +358,7 @@ behöver; avslutade körlistor hör till Git-historiken.
 
 ## Spegling av ett lager till återställningsmappen
 
-`tools/blob-mirror.mjs` kopierar ett helt Blob-lager till en lokal mapp med ett SHA-256-kvitto per objekt. Lagret läses bara: listningen (samma API som `list()` i `@vercel/blob`, `x-api-version: 12`, alla cursorsidor) och en GET per objekt. Verktyget används för backupen i steg 2.1 i planen Ren produktion och för varje annan hemtagning av ett lager. Kör från huvudcheckouten; målet är återställningsmappen ([lokala mappar](../../START-HERE.md#lokala-mappar)) med en `README.md` som anger ägare, syfte och gallringsvillkor. Exemplen gäller produktionslagret `croupier-media-private` (`store_AqwvebTbBHarOjvG`).
+`tools/blob-mirror.mjs` kopierar ett helt Blob-lager till en lokal mapp med ett SHA-256-kvitto per objekt. Lagret läses bara: listningen (samma API som `list()` i `@vercel/blob`, `x-api-version: 12`, alla cursorsidor) och en GET per objekt. Verktyget används för backupen i steg 2.1 i planen Ren produktion och för varje annan hemtagning av ett lager. Kör från huvudcheckouten; målet är återställningsmappen ([lokala mappar](../../START-HERE.md#lokala-mappar)) med en `README.md` som anger ägare, syfte och gallringsvillkor. Exemplen gäller det tidigare produktionslagret `croupier-media-private` (`store_AqwvebTbBHarOjvG`), som speglades i steg 2.1.
 
 1. **Token.** Lagrets token finns i spelmotorns Render-miljö (`croupier-v3`, `srv-dbd6nfon74is73aiblf0`) som `BLOB_READ_WRITE_TOKEN`. Verktyget läser den med Renders REST-API (`GET https://api.render.com/v1/services/<srv-id>/env-vars`, sida för sida, med `RENDER_API_KEY` ur `.env.local`) och skriver den bara till den gitignorerade env-filen, under ett eget namn. Värdet visas aldrig. Svaren 429 och 5xx och ett tappat anrop försöks om upp till fyra gånger med paus (`Retry-After`, annars 2, 4 och 8 sekunder); ett felsvar läses aldrig utan stängs. En token till ett annat lager (`token_other_store`), en env-fil eller dess syskonfil `<fil>.tmp` som Git inte ignorerar (`env_file_not_ignored`; token skrivs först till `.tmp` och byter sedan namn) och ett befintligt namn med annat värde (`token_env_exists`, ersätts bara med `--replace`) nekas. `--replace` byter bara variabelns egen rad och behåller indrag, `export`, tomma rader och CRLF; en ersättning som skulle ändra någon annan variabel nekas (`token_env_replace_unsafe`):
    ```sh
