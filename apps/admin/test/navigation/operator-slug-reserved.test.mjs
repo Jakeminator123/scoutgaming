@@ -65,21 +65,23 @@ async function redirectSegments(config) {
     .map(rule => firstSegment(rule.source)).filter(Boolean);
 }
 
-// The platform router (apps/web/proxy.ts) sends unknown paths to the frontend. Any word in its sources
-// that it handles otherwise, on its own or as the head of a longer path, is a top-level address.
+// The platform router (apps/web/proxy.ts) sends unknown paths to the frontend, and a company's table address
+// /{bolag}/{spel}/{spelbord} to the engine's lookup (route.tableAddress). Any word in its sources that it
+// handles otherwise, on its own or as the head of a longer path, is a top-level address.
 const ROUTER_SOURCES = ['packages/navigation/server/platform-routing.mjs', 'packages/navigation/game-entry.mjs',
   'packages/navigation/workspace-surfaces.mjs', 'packages/server-transport/paths.mjs', 'packages/studio-registry/web-media-aliases.mjs'];
 const routing = platformConfiguration({
   CROUPIER_PUBLIC_ORIGIN: 'https://www.example.test', CROUPIER_BACKEND_ORIGIN: 'https://engine.example.invalid',
   CROUPIER_VERCEL_INGRESS_SECRET: 'isolated-unit-secret-'.repeat(3) });
-const routeKind = path => platformRoute(new URL(path, routing.publicOrigin), routing).kind;
+const routeKind = path => { const route = platformRoute(new URL(path, routing.publicOrigin), routing); return route.tableAddress ? 'table-address' : route.kind; };
+const companyAddress = kind => kind === 'frontend' || kind === 'table-address';
 // Candidates are the words in path position in those sources: after a slash (escaped or not) or as an
 // alternative in a pattern group. The router itself decides which of them are addresses.
 function routerSegments() {
   const words = [...new Set(ROUTER_SOURCES.flatMap(path =>
     [...read(path).matchAll(/(?:\/|\\\/|\(\?:|\|)([a-z][a-z0-9]*(?:-[a-z0-9]+)*)/g)].map(match => match[1])))];
   const rests = ['', '/', '/blackjack/maud-skogen', ...words.map(next => `/${next}/x`)];
-  return words.filter(word => rests.some(rest => routeKind(`/${word}${rest}`) !== 'frontend'));
+  return words.filter(word => rests.some(rest => !companyAddress(routeKind(`/${word}${rest}`))));
 }
 
 // Next serves its own files (/_next/static, /favicon.ico) past the proxy; the matcher names them.
@@ -118,12 +120,18 @@ test('every top-level address the product serves is refused as a company slug', 
     'api', 'snabb', 'lab', 'blackjack', 'roulette', 'control', 'bo', 'chat', '_next']) assert.ok(all.has(segment), segment);
 });
 
-test('reserved names are distinct and company slugs outside them stay valid and reach the frontend', () => {
+test('reserved names are distinct and company slugs outside them stay valid and reach the table address', () => {
   assert.equal(new Set(RESERVED_TOP_LEVEL).size, RESERVED_TOP_LEVEL.length);
   assert.ok(Object.isFrozen(RESERVED_TOP_LEVEL));
-  for (const slug of RESERVED_TOP_LEVEL) assert.equal(isOperatorSlug(slug), false, slug);
+  for (const slug of RESERVED_TOP_LEVEL) {
+    assert.equal(isOperatorSlug(slug), false, slug);
+    // A reserved first segment never reaches the table lookup, whatever follows it.
+    assert.notEqual(routeKind(`/${slug}/blackjack/maud-skogen`), 'table-address', slug);
+  }
   for (const slug of ['sg-test', 'demo-north', 'demo-south', 'emils-spelbolag', 'jakobsspel', 'kalles-bolag', 'a']) {
     assert.equal(isOperatorSlug(slug), true, slug);
-    assert.equal(routeKind(`/${slug}/blackjack/maud-skogen`), 'frontend', slug);
+    assert.equal(routeKind(`/${slug}/blackjack/maud-skogen`), 'table-address', slug);
+    assert.equal(routeKind(`/${slug}`), 'frontend', slug);
+    assert.equal(routeKind(`/${slug}/blackjack`), 'frontend', slug);
   }
 });
