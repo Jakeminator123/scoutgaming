@@ -1,6 +1,6 @@
 // Snabbjobbet från sidan /studio/snabb: anropen till Admins jobbväg /admin-app/api/jobs/snabb (apps/admin/lib/
-// snabb-api.mjs) med den inloggade Admin-sessionen (kakan bo_jwt, samma ursprung, som Admins jobbklient i
-// apps/admin/client/admin/lib/jobs.mjs). Sidan skickar namn, beskrivning och foto; servern bygger och köar kedjan, och läget ligger i
+// snabb-api.mjs) med den inloggade Admin-sessionen (kakan bo_jwt, samma ursprung). Sidan skickar namn, beskrivning
+// och foto; servern bygger och köar kedjan, och läget ligger i
 // kön, så en omladdning läser bara kedjan igen. Enda importen är klippnivåernas kontrakt (ren data utan importer), så
 // modulen körs likadant i webbläsaren och i proven.
 

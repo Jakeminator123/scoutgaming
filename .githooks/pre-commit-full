@@ -41,7 +41,6 @@ run_node_tests studio-a studio-tests-a "apps/admin/test/delivery/**/*.test.mjs" 
 run_node_tests studio-b studio-tests-b "apps/admin/test/access/**/*.test.mjs" "apps/admin/test/admin/**/*.test.mjs" "apps/admin/test/ai/**/*.test.mjs" "apps/admin/test/composition/**/*.test.mjs" "apps/admin/test/dealers/**/*.test.mjs" "apps/admin/test/rooms/**/*.test.mjs" "apps/admin/components/**/*.test.mjs"
 run_node_tests studio-b admin-theme test/presentation/theme/admin-tailwind.mjs test/presentation/theme/ui-tokens.mjs test/presentation/theme/ui-motion.mjs
 run_node_tests admin dealer-clip-guide test/media/dealer-clip-guide.mjs
-run_node_tests admin studio-jobs-client apps/admin/client/admin/lib/jobs.test.mjs
 run_node_tests admin dealer-persona-profile apps/admin/client/admin/lib/dealers/dealer-persona-profile.test.mjs
 run_node_tests admin saved-scene-preview apps/admin/client/admin/lib/scenes/scene-preview-media.test.mjs apps/admin/client/admin/lib/ai-proposal-preview.test.mjs
 run_node_tests admin moving-drift-ui apps/admin/client/admin/lib/moving-drift-ui.test.mjs
@@ -50,7 +49,7 @@ run_node_tests admin dealer-import apps/admin/client/admin/lib/dealers/dealer-im
 run_node_tests admin room-environment test/rooms/room-environment.mjs
 run_node_tests admin economy-journal apps/admin/client/admin/lib/economy-journal.test.mjs
 run_node_tests admin admin-routing apps/admin/client/runtime/admin-routing.test.mjs apps/admin/client/runtime/navigation.test.mjs
-run_node_tests admin resource-lifecycle apps/admin/client/admin/lib/studio-resource-lifecycle.test.mjs apps/admin/client/admin/lib/service-navigation.test.mjs
+run_node_tests admin service-navigation apps/admin/client/admin/lib/service-navigation.test.mjs
 run_node_tests admin dealer-directory apps/admin/client/admin/lib/dealers/dealer-directory.test.mjs apps/admin/client/admin/lib/confirm-dialog.test.mjs apps/admin/client/admin/lib/deletion.test.mjs
 run_node_tests admin room-release apps/admin/client/admin/lib/room-release.test.mjs apps/admin/client/admin/lib/media-timing.test.mjs apps/admin/client/admin/lib/clip-fit.test.mjs apps/admin/client/admin/lib/lobby-media.test.mjs apps/admin/client/admin/lib/room-quick-create.test.mjs apps/admin/client/admin/lib/blocker-view.test.mjs
 run_node_tests admin environment apps/admin/client/admin/lib/scenes/scenes-page.test.mjs apps/admin/client/admin/lib/scenes/v3-environments.test.mjs apps/admin/client/admin/lib/scenes/table-standard-view.test.mjs
