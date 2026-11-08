@@ -113,6 +113,8 @@
 .missing { margin: -10px 0 0; color: var(--vs-muted); font-size: 14px; }
 .choice label[data-disabled] { color: var(--vs-faint); }
 .choice small { display: block; color: var(--vs-faint); font-size: 13px; font-weight: 400; }
+.choice:disabled label { opacity: .6; }
+.price { margin-left: 10px; color: var(--vs-accent-text); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .recent summary, .redo summary { cursor: pointer; color: var(--vs-muted); font-size: 15px; font-weight: 600; min-height: 32px; }
 .redo { border-top: 1px solid var(--vs-line-soft); padding-top: 14px; }
 
