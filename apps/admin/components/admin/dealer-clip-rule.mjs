@@ -3,7 +3,7 @@ import { addStudioIdleClip, applyStudioChatClipCondition, applyStudioIdleEventRu
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { MAX_IDLE_VARIANTS, validateIdlePolicy } from '../../../../packages/presentation/runtime/idle-policy.mjs';
 
-// Körregeln för ett klipp i vilan, i rutan till höger på dealerns sida Klipp (dealer-clip-rule.tsx): hur ett
+// Körregeln för ett klipp i vilan, i rutan till höger på dealerns sida Klipp (dealer-clip-rule-card.tsx): hur ett
 // beteendeklipp startar medan dealern väntar. Skrivningen går genom studio-policy.mjs (samma väg som den tidigare
 // körregelpanelen) och projektets vanliga sparning; spelborden får ändringen med Spara och publicera.
 

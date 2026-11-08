@@ -1,4 +1,4 @@
-/* Körregeln i rutan till höger på dealerns sida Klipp (dealer-clip-rule.tsx). */
+/* Körregeln i rutan till höger på dealerns sida Klipp (dealer-clip-rule-card.tsx). */
 .partner-portal .clip-rule{display:grid;gap:8px}
 .partner-portal .clip-rule h4{margin:0;font-size:13px;font-weight:600}
 .partner-portal .clip-rule p,.partner-portal .clip-rule-note{margin:0}

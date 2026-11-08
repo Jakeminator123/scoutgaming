@@ -11,7 +11,7 @@ import type { StudioProject } from '../../../../packages/presentation/contracts/
 import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
-import { DealerClipRule } from './dealer-clip-rule';
+import { DealerClipRule } from './dealer-clip-rule-card';
 import { findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 

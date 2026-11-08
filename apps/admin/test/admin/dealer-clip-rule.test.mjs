@@ -144,7 +144,7 @@ test('i vilosekvensen nekas Av och Ibland begripligt, och OpenClaw och spelhänd
 
 test('rutan visar valen som radioknappar med det sparade valet förvalt, nekade val med skälet och OpenClaws två fält', () => {
   const require = createRequire(import.meta.url), React = require('react'), { renderToStaticMarkup } = require('react-dom/server');
-  const { DealerClipRule } = jsxRequire(import.meta.url)('../../components/admin/dealer-clip-rule.tsx');
+  const { DealerClipRule } = jsxRequire(import.meta.url)('../../components/admin/dealer-clip-rule-card.tsx');
   const render = (project, inventory, slot, videoId) => renderToStaticMarkup(React.createElement(DealerClipRule,
     { project, inventory, dealerId: DEALER, slot, videoId, disabled: false, onBusyChange() {}, onProject() {} }));
   const tag = (html, pattern) => html.match(new RegExp('<input[^>]*' + pattern + '[^>]*/>'))?.[0] ?? '';
