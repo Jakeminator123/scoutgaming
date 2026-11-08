@@ -8,8 +8,10 @@ import { openLayoutFixture, tableSnapshot, measureLayout } from './fixtures/shar
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE, channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
 const skip = !browserModule && 'Browser layout NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.';
-// 1280x720 (G8): a wide window of modest height keeps the bottom controls below the seat row.
-const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 720 }];
+// 1280x720 (G8): a wide window of modest height keeps the bottom controls below the seat row. 1280x960 and 2602x1734:
+// windows taller than 16:9, where the console stays below the scene (Jakob 8 Nov 2026).
+const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 720 },
+  { width: 1280, height: 960 }, { width: 2602, height: 1734 }];
 const cards = own => own.map((box, i) => ({ box, cards: [{ r: 'K', s: 'S', shoeDraw: 2 + i * 2 }, { r: '7', s: 'H', shoeDraw: 3 + i * 2 }] }));
 const past = () => { const now = Date.now(); return { turnAt: now - 3000, endAt: now - 1000 }; };
 const decision = (own, version = 2) => tableSnapshot({ version, own, phase: 'round', bets: Object.fromEntries(own.map(i => [i, { main: 25 }])), plan: past(),
@@ -593,5 +595,60 @@ test('Chrome low, wide seat row: the bottom controls cover no box, or the layout
     await context.close();
   }
   assert.deepEqual(findings, []);
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// Spelkonsolen ovanpå scenen (Jakob 8 Nov 2026): on a computer the scene reaches in under the console as far as a 16:9
+// picture needs, so the dealer is never smaller than with the console below the scene and larger where the height limits
+// the picture. The console's plate, its chips and buttons never cover a betting spot, its side bets' chips, a state word,
+// a card or a total: they end 16 px above it, else the scene gives way (placement v2 and a low row). A phone keeps its
+// sheet, which never covers the deciding or chosen box's spot.
+test('Chrome console over the scene: placement v2 and a low row at five window sizes, nothing under the console, the dealer never smaller', { skip, timeout: 600000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const own = [0, 3, 6], stakes = { 0: { main: 25 }, 3: { main: 50, pp: 5 }, 6: { main: 25 } };
+  const phases = [['insats', v => tableSnapshot({ version: v, own, bets: stakes })],
+    ['hand', v => { const s = decision(own, v); s.bets = s.bets.map((bet, i) => ({ ...bet, ...stakes[i] })); s.round.active = 1; return s; }],
+    ['avslutad', v => settled(own, v)]];
+  const covering = list => list.filter(finding => / täcker /.test(finding));
+  const findings = [], grown = {};
+  for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 1280, height: 960 }, { width: 2602, height: 1734 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width < 861;
+    for (const plane of ['v2', 'low']) {
+      const { page, context, show } = await fixture.open(viewport, { plane });
+      for (const [index, [label, snapshot]] of phases.entries()) {
+        await show(snapshot(index + 2));
+        // The scene may give way once or twice (a resize each); the layout settles within a few frames.
+        for (let i = 0; i < 6; i++) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const where = `${viewport.width}x${viewport.height} ${plane} ${label}`;
+        for (const finding of covering(await page.evaluate(measureLayout))) findings.push(`${where}: ${finding}`);
+        const m = await page.evaluate(() => {
+          const visible = node => node && node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getBoundingClientRect().width > 0;
+          const box = node => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+          const row = [...document.querySelectorAll('#seats .seat:not([hidden]) :is(.seat-shared-join, .seat-shared-state, .seat-chip), #local-card-overlay .playing-card, #local-card-overlay .card-totals [data-seat]')]
+            .filter(visible).map(box);
+          const hud = box(document.getElementById('hud-bottom')), scene = box(document.getElementById('scene'));
+          const primary = document.querySelector('#seats .seat.primary .seat-shared-join');
+          const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+          return { mode: document.documentElement.dataset.sharedConsole ?? null, scene: scene.bottom - scene.top, hudTop: hud.top, hudHeight: hud.bottom - hud.top,
+            gap: Math.min(...row.map(r => hud.top - r.bottom)), plate: row.filter(r => overlap(r, hud)).length,
+            primary: primary ? { shown: visible(primary), covered: overlap(box(primary), hud) } : null };
+        });
+        if (phone) {
+          if (m.primary && (!m.primary.shown || m.primary.covered)) findings.push(`${where}: arket täcker den aktiva ringen`);
+          continue;
+        }
+        // Today's scene ended at the console's top: the dealer is at least as large as then.
+        if (m.scene < viewport.height - m.hudHeight - .5) findings.push(`${where}: scenen ${m.scene} px är lägre än fönstret minus konsolen`);
+        if (m.mode === 'over' && (m.gap < 16 - .5 || m.plate)) findings.push(`${where}: konsolen ligger ${Math.round(m.gap)} px från raden och täcker ${m.plate}`);
+        if (plane === 'v2') grown[`${viewport.width}x${viewport.height}`] = Math.min(grown[`${viewport.width}x${viewport.height}`] ?? Infinity, m.scene - (viewport.height - m.hudHeight));
+      }
+      await context.close();
+    }
+  }
+  assert.deepEqual(findings, []);
+  // Placement v2 gains where the height limits the picture (16:9 and 16:10) and changes nothing where the width does.
+  assert.ok(grown['1920x1080'] > 120 && grown['1440x900'] > 60, `scenen växer: ${JSON.stringify(grown)}`);
+  assert.ok(Math.abs(grown['1280x960']) < 1 && Math.abs(grown['2602x1734']) < 1, `scenen orörd: ${JSON.stringify(grown)}`);
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });

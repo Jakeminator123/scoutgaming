@@ -1086,7 +1086,7 @@ html[data-shared-room="1"] #hud-bottom { grid-template-columns: minmax(0,1fr) au
 /* Long currency labels wrap inside the wallet instead of covering the chip controls. */
 html[data-shared-room="1"] #wallet { flex-wrap: wrap; }
 @media (max-width: 1280px) and (min-width: 861px) {
-  html[data-shared-room="1"] #add-funds { margin-left: 0; padding: 0; width: 36px; height: 36px; flex: 0 0 36px; font-size: 0; }
+  html[data-shared-room="1"] #add-funds { margin-left: 0; padding: 0; width: 44px; height: 44px; flex: 0 0 44px; font-size: 0; }
   html[data-shared-room="1"] #add-funds::before { content: '+'; font-size: 22px; }
 }
 html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-bottom select { pointer-events: auto; }
@@ -1252,7 +1252,7 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
 .room-chat-input { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 999px; outline: none;
   background: rgba(10,11,13,.72); border: 1px solid rgba(242,241,237,.14); color: #F2F1ED; font: 13px 'Inter', sans-serif; }
 .room-chat-input::placeholder { color: #8A929C; }
-.room-chat-send { padding: 0 14px; min-height: 36px; border-radius: 999px; cursor: pointer; border: none;
+.room-chat-send { padding: 0 14px; min-height: 44px; border-radius: 999px; cursor: pointer; border: none;
   background: #D6FF3A; color: #0A0B0D; font: 600 12px 'Space Grotesk', sans-serif; }
 .room-chat-send:disabled { opacity: .45; cursor: default; }
 .room-chat-body { position: relative; }
@@ -1345,9 +1345,9 @@ html[data-shared-room="1"] #chips .chip.sel { transform: translateY(-4px); box-s
 html[data-shared-room="1"] #chips .chip:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 5px; }
 html[data-shared-room="1"] #chips .chip:disabled { opacity: .5; cursor: default; }
 html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn, html[data-shared-room="1"] #max-btn { min-height: 44px; }
-/* A phone's demo top-up keeps a 40 px touch target (the native 32 px circle measured 32 px at 390 px width). */
+/* A phone's demo top-up keeps a 44 px touch target (the native 32 px circle measured 32 px at 390 px width). */
 @media (max-width: 860px) {
-  html[data-shared-room="1"] #add-funds { width: 40px; height: 40px; flex: 0 0 40px; }
+  html[data-shared-room="1"] #add-funds { width: 44px; height: 44px; flex: 0 0 44px; }
 }
 
 /* Utseende (packages/presentation/runtime/player-choices.mjs mountAppearanceChoices: the player's background and table,
@@ -1376,6 +1376,10 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
    so a low table can put a spot under the decision panel or the status line (shared-room-view.mjs fitScreen). A covered
    spot steps aside; the wallet keeps the stake and the timer names the box. */
 .seat-shared.seat-shared-covered .seat-shared-join { visibility: hidden; }
+/* The deciding box's own spot is never covered: a round's sheet leaves its wallet row first (shared-room-view.mjs). */
+@media (max-width: 860px) {
+  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom.shared-sheet-slim #wallet { display: none; }
+}
 
 .shared-room-timer { font: 700 13px 'Space Grotesk', sans-serif; color: #f2f1ed; font-variant-numeric: tabular-nums; }
 .shared-room-timer[hidden] { display: none; }
@@ -1475,7 +1479,7 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-contr
   html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom:not(.shared-hud-beside) { grid-template-areas: "wallet status"; }
 }
 @media (min-width: 1281px) {
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds { min-height: 36px; padding: 0 12px; border-radius: 10px; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .02em; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds { min-height: 44px; padding: 0 12px; border-radius: 10px; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .02em; }
 }
 /* G8: a wide window of modest height keeps the tray in two rows, so it stays below the seat row. */
 @media (min-width: 861px) and (max-height: 800px) {
@@ -1511,14 +1515,19 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-contr
 }
 
 /* ---------- Shared table: the bottom field is docked (Jakob 7 Nov 2026) ----------
-   The field lies along the screen's lower edge and the scene ends above it, so the controls never cover the rail, the
-   cards or a box. Its height is measured (shared-room-view.mjs dockField, --shared-dock-h) and kept per window size, so
-   the scene does not move between phases; the field fills that height. The scene's pan (--scene-pan-x/y) moves the
-   seats and cards inside the scene only, so the field never moves with it.
+   The field lies along the screen's lower edge. Its height is measured (shared-room-view.mjs dockField, --shared-dock-h)
+   and kept per window size, so the scene does not move between phases; the field fills that height. The scene's pan
+   (--scene-pan-x/y) moves the seats and cards inside the scene only, so the field never moves with it.
+   Spelkonsolen ovanpå scenen (Jakob 8 Nov 2026): the scene reaches in under the field as far as a 16:9 picture needs,
+   height max(window − field, min(window, width · 9/16)), so the dealer grows where the height limits the picture; where
+   the width limits it (a window taller than 16:9 plus the field) the field stays below the scene as before. The scene
+   never reaches over the boxes: shared-room-view.mjs fitConsole caps it (--shared-scene-cap) so the seat row, its chips
+   and the cards end at least 16 px above the field, down to the field's own top, where the scene ends above it again.
    A phone keeps its sheet over the scene's lower edge, as before: its portrait scene has room there, and a scene cut
    short by the sheet would turn wide and lose the seven boxes' width (the presentation reserves the sheet's height). */
 @media (min-width: 861px) {
-  html[data-shared-room="1"] #scene { height: calc(100vh - var(--shared-dock-h, 0px)); height: calc(100dvh - var(--shared-dock-h, 0px)); }
+  html[data-shared-room="1"] #scene { height: max(calc(100vh - var(--shared-dock-h, 0px)), min(100vh, 56.25vw, var(--shared-scene-cap, 100vh)));
+    height: max(calc(100dvh - var(--shared-dock-h, 0px)), min(100dvh, 56.25vw, var(--shared-scene-cap, 100dvh))); }
   html[data-shared-room="1"] #hud-bottom, html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { position: fixed; left: 0; right: 0; bottom: 0; top: auto;
     translate: none; width: auto; max-width: none; min-height: var(--shared-dock-h, 0px); box-sizing: border-box; border-radius: 0; border-width: 1px 0 0;
     justify-content: center; align-content: center; }
