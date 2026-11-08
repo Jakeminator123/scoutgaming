@@ -40,7 +40,7 @@ const toPosix = path => path.split(sep).join('/');
 const text = (root, path) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 
 // Glob subset used by the manifest: "**" (any directories) and "*" (within one name).
-function globRegExp(pattern) {
+export function globRegExp(pattern) {
   let source = '';
   for (let i = 0; i < pattern.length; i++) {
     if (pattern.startsWith('**/', i)) { source += '(?:.*/)?'; i += 2; }
