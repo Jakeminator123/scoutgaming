@@ -1,6 +1,6 @@
 'use client';
 
-// Scenens sida: namn, bakgrund och bord med en förhandsbild, klippvalet (scene-clip-choice.tsx), scenkontrollen och Ta bort. Logiken ligger i scene-edit.mjs
+// Scenens sida: namn, bakgrund och bord med en förhandsbild, klippvalet (scene-clip-choice-card.tsx), scenkontrollen och Ta bort. Logiken ligger i scene-edit.mjs
 // och scene-check.mjs (scenkontrollen körs efter Spara och med Kontrollera, scene-check-panel.tsx).
 // Sparningen är projektets vanliga (connected-studio.mjs); spelborden får ändringen när de publiceras.
 import { useRouter } from 'next/navigation';
@@ -15,7 +15,7 @@ import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
 import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from './scene-edit.mjs';
 import { SceneCheckPanel, type SceneCheckRequest } from './scene-check-panel';
-import { SceneClipChoice } from './scene-clip-choice';
+import { SceneClipChoice } from './scene-clip-choice-card';
 import { laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 

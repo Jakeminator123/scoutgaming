@@ -58,7 +58,7 @@ function harness(start, tables = 2) {
   let cursor = 0;
   const hooks = { ...React, useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = initial; return [slots[index], next => { slots[index] = typeof next === 'function' ? next(slots[index]) : next; }]; } };
   const Card = () => null, Badge = () => null, Btn = () => null, Pick = () => null;
-  const { SceneClipChoice } = jsxRequire(import.meta.url, { react: hooks, '../portal/ui': { Card, Badge, Btn }, './new-table-button': { Pick } })('../../components/admin/scene-clip-choice.tsx');
+  const { SceneClipChoice } = jsxRequire(import.meta.url, { react: hooks, '../portal/ui': { Card, Badge, Btn }, './new-table-button': { Pick } })('../../components/admin/scene-clip-choice-card.tsx');
   const changes = [], props = { lane: start, tables, disabled: false, onChange: next => { changes.push(next); props.lane = next; } };
   return { changes, props, Badge, Btn, Pick, render: () => { cursor = 0; return SceneClipChoice(props); } };
 }
