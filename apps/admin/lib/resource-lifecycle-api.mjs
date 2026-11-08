@@ -25,20 +25,6 @@ function lifecycleFor(pack,operatorId){
  if(value.rooms.some(entry=>entry.room.operatorId!==operatorId))fail('studio_invalid_resource_lifecycle',503);
  return value;
 }
-function restoreBlockers({operator,pack,administration,project},entry){
- const blockers=[];
- if(operator.status!=='active')blockers.push('operator_archived');
- if(administration.rooms.some(room=>room.id===entry.room.id))blockers.push('room_identity_in_use');
- const presentation=readPackagePresentation(pack),lane=presentation?.lanes.find(row=>row.id===entry.room.presentationLaneId);
- if(!lane)blockers.push('presentation_not_published');
- const {gameLanes}=gameLaneConfiguration(administration),gameLane=gameLanes.find(row=>row.id===entry.room.gameLaneId);
- if(gameLane&&!same(gameLane,entry.gameLane))blockers.push('playback_configuration_changed');
- if(!gameLane&&gameLanes.length>=32)blockers.push('playback_configuration_limit');
- if(!project?.dealers?.some(row=>row.id===entry.gameLane.dealer))blockers.push('dealer_not_available');
- if(lane&&!isPresentationRoomLaneCompatible(gameLane??entry.gameLane,lane,presentation,entry.room.game??'blackjack'))blockers.push('presentation_incompatible');
- if(administration.rooms.length>=1000)blockers.push('room_limit');
- return blockers;
-}
 function packageInput(actor,operatorId,pack,branding,lifecycle){return {actor:actor.user,audit:actor.audit??operatorAuditContext(actor),operatorId,
  expectedRevision:pack?.revision??null,lanes:[...(pack?.lanes??[])],games:[...(pack?.games??[])],tables:[...(pack?.tables??[])],branding,...(lifecycle?{lifecycle}:{})};}
 export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
@@ -73,9 +59,8 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
    if(isDeletedOperatorLifecycle(lifecycle))continue;
    result.operators.push({id:operator.id,slug:operator.slug,name:operator.name,status:operator.status,packageRevision:pack?.revision??null,lanes:[...(pack?.lanes??[])],
     archivedAt:lifecycle.operator?.archivedAt??null,roomCount:rooms.length,archivedRoomCount:lifecycle.rooms.length});
-   for(const room of rooms)result.rooms.push({...room,archivedAt:null,packageRevision:pack?.revision??null,published:Boolean(pack?.tables.includes(room.id)),canArchive:Boolean(pack),canRestore:false,restoreBlockers:[]});
-   for(const entry of lifecycle.rooms)result.rooms.push({...entry.room,state:'archived',archivedAt:entry.archivedAt,packageRevision:pack.revision,published:false,canArchive:false,
-    canRestore:restoreBlockers({...saved,operator,pack},entry).length===0,restoreBlockers:restoreBlockers({...saved,operator,pack},entry)});
+   for(const room of rooms)result.rooms.push({...room,archivedAt:null,packageRevision:pack?.revision??null,published:Boolean(pack?.tables.includes(room.id))});
+   for(const entry of lifecycle.rooms)result.rooms.push({...entry.room,state:'archived',archivedAt:entry.archivedAt,packageRevision:pack.revision,published:false});
    if(pack)published.push({operator,pack});
   }
   let history=[];
@@ -96,7 +81,7 @@ export function createResourceLifecycleApi({repository,scope,now=Date.now}={}){
   exact(body,['id',useStandard?'useStandard':'replacementId','expectedRevision',...(!checking?['impactToken']:[])]);
   if(!id(body.id)||(useStandard?body.useStandard!==true:!id(body.replacementId)))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
-  const plan=await materialTrashPlan({repository,operators,id:body.id,archived:true,replacementId:body.replacementId,useStandard,expectedRevision:body.expectedRevision,now});
+  const plan=await materialTrashPlan({repository,operators,id:body.id,replacementId:body.replacementId,useStandard,expectedRevision:body.expectedRevision,now});
   if(repository.withMutationContext){
    const retained=plan.changes.map(change=>readPackagePresentation(change)).filter(Boolean);
    await repository.withMutationContext(async()=>{},[...retained.map(value=>({kind:'presentation-package',value})),...plan.changes.flatMap(nativeFilmedPlanningMutations)]);

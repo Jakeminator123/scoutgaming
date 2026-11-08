@@ -168,9 +168,6 @@ test('repeated exports keep the shown picture, archive the rest and never fill t
   assert.deepEqual(pictures.map(row=>row.label).sort(),['Annan miljö · miljöbild v1','Studion · lobbybild v1','Studion · lobbybild v6']);
   assert.deepEqual(after.value.layerAssetTrash.map(row=>row.asset.label),['Studion · lobbybild v2','Studion · lobbybild v3','Studion · lobbybild v4','Studion · lobbybild v5']);
   assert.equal(after.value.lanes[0].illustration,first.id);
-  // An archived picture is restored like any material.
-  const restored=changeMaterialTrash(after.value,{id:after.value.layerAssetTrash[0].asset.id,archived:false});
-  assert.equal(restored.layerAssets.at(-1).label,'Studion · lobbybild v2');
 });
 
 test('a save that loses the race removes the new object and keeps the project',async t=>{

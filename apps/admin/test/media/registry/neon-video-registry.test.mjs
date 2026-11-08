@@ -167,7 +167,8 @@ test('captured response uses its original catalog after current Neon metadata ch
 
 test('trash dealer uploads remain readable in live and captured inventory without active registration',async t=>{
  const {addDealer}=await import('../../../../../packages/presentation/contracts/studio-model.mjs');
- const {changeDealerLifecycle,checkDealerArchive}=await import('../../../lib/dealers/dealer-lifecycle.mjs');
+ const {changeDealerLifecycle}=await import('../../../lib/dealers/dealer-lifecycle.mjs');
+ const {readDealerArchiveImpact}=await import('../../../lib/dealers/dealer-archive-impact.mjs');
  const f=await fixture(t),current=await f.repository.readDocument('project');
  const project=addDealer(current.value,'paow','PAOW');
  seedSavedVideoProject(f.pool,scope,project);
@@ -175,7 +176,7 @@ test('trash dealer uploads remain readable in live and captured inventory withou
  const {record:original,bytes}=await f.newMedia();
  const id=randomUUID(),record={...original,id,pathname:mediaBlobPath('dealers/paow/review/uploads',id,original.sha256,'mp4'),classification:{dealerId:'paow',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'PAOW',notes:''}};
  f.objects.set(record.pathname,bytes);await f.repository.registerMedia(record,{actor:'Admin'});
- const {impact}=await checkDealerArchive({repository:f.repository,body:{dealerId:'paow',expectedRevision:project.revision}});
+ const {impact}=await readDealerArchiveImpact({repository:f.repository,dealerId:'paow',expectedRevision:project.revision});
  const archived=await changeDealerLifecycle({repository:f.repository,mutationTransaction:work=>work(),stillAuthorized:async()=> 'Admin',body:{dealerId:'paow',archived:true,expectedRevision:project.revision,impactToken:impact.token}});
  const live=await f.registry.load(),captured=await f.registry.loadCaptured(await f.repository.readPresentationSnapshot());
  for(const inventory of [live,captured]){const video=inventory.videos.find(row=>row.id===id);assert.equal(video.dealer,'paow');assert.equal(video.classification.archived,true);assert.match(video.revision,/^studio-/);}

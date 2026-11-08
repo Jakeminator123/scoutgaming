@@ -14,7 +14,8 @@ import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../../packag
 import {STANDARD_OPERATOR_ROLES} from '../../../lib/operator-admin-api.mjs';
 import {addDealer} from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioRepository} from '../../../../../packages/studio-registry/server/document-repository.mjs';
-import {changeDealerLifecycle,checkDealerArchive} from '../../../lib/dealers/dealer-lifecycle.mjs';
+import {changeDealerLifecycle} from '../../../lib/dealers/dealer-lifecycle.mjs';
+import {readDealerArchiveImpact} from '../../../lib/dealers/dealer-archive-impact.mjs';
 import {createStudioMediaDeletion} from '../../../lib/studio-media-deletion.mjs';
 import {checkDealerDeletion,deleteDealer} from '../../../lib/dealers/dealer-deletion.mjs';
 import {runtimeCatalogJsonFixture} from '../../../../../test/fixtures/runtime-media-catalog.mjs';
@@ -51,21 +52,17 @@ const dealerUploads=dealerId=>[['deal.player.left','box0','action'],['deal.playe
  return {id,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${id}/${sha256}.mp4`,
   classification:{dealerId,eventId,kind,role:'alternative',situation,label:`Klipp ${index+1}`,notes:''}};
 });
-test('six uploads archive, restore and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
+test('six uploads archive and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
  const f=await fixture(t),saved=await f.raw.readDocument('project'),originals=dealerUploads('tova');
  let project=(await f.raw.saveDocument('project',{value:addDealer(saved.value,'tova','Tova'),expectedRevision:saved.revision,actor:'fixture'})).value;
  for(const row of originals)await f.raw.registerMedia(row,{actor:'operator'});
  const otherRows=(await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='tova');
  const packages=await f.raw.listLifecyclePackages();
- async function change(archived){
-  const body={dealerId:'tova',archived,expectedRevision:project.revision};
-  if(archived)body.impactToken=(await checkDealerArchive({repository:f.repository,body:{dealerId:'tova',expectedRevision:project.revision}})).impact.token;
-  project=await changeDealerLifecycle({repository:f.repository,mutationTransaction:f.config.presentationTransaction,stillAuthorized:async()=> 'fixture',body});
- }
- await change(true);assert.deepEqual([...project.dealerTrash[0].activeMediaIds].sort(),originals.map(row=>row.id).sort());
- await change(false);
- for(const original of originals){const {revision,updatedAt,...row}=await f.raw.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:false}});}
- await change(true);
+ const body={dealerId:'tova',archived:true,expectedRevision:project.revision};
+ body.impactToken=(await readDealerArchiveImpact({repository:f.repository,dealerId:'tova',expectedRevision:project.revision})).impact.token;
+ project=await changeDealerLifecycle({repository:f.repository,mutationTransaction:f.config.presentationTransaction,stillAuthorized:async()=> 'fixture',body});
+ assert.deepEqual([...project.dealerTrash[0].activeMediaIds].sort(),originals.map(row=>row.id).sort());
+ for(const original of originals){const {revision,updatedAt,...row}=await f.raw.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:true}});}
  let clock=Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000;const paths=[];
  const late=createStudioRepository({pool:f.pool,scope:{...f.scope,workspaceId:'late-import'}});
  const deletion=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,now:()=>clock,readIndex:()=>new Map(),
@@ -80,7 +77,6 @@ test('six uploads archive, restore and resume permanent purge through real SQL w
  assert.deepEqual(await deletion.checkDealer(input()),{allowed:true,cleanupPending:true,count:6});
  project=await deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'});
  assert.deepEqual(project.dealerTrash,[]);assert.equal(paths.length,0);
- await assert.rejects(change(false),{code:'studio_dealer_missing'});
  clock+=16*60*1000;
  // Runtime legacy JSON is decoded before deciding ownership; labels/prose and
  // bare content hashes alone do not name a media identity or pathname.

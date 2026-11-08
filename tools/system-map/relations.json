@@ -445,7 +445,7 @@
           "evidence":[{"path":"apps/admin/components/layer-asset-manager.tsx","match":"const result=await requestJson<{impact:unknown;ok?:boolean;project?:StudioProject}>('/api/admin/material-replace'+(apply?'':'-check'),{method:'POST',body:JSON.stringify(body)});"},{"path":"apps/admin/lib/studio-admin-api.mjs","match":": ['material-replace-check','material-replace'].includes(endpoint.action)"}]},
         {"id":"api-plan","source":"api","target":"plan","kind":"Anrop","label":"Färsk konsumentplan","conditional":true,
           "explanation":"Handlern anropar samma konsumentplan med explicit replacementId eller useStandard för kontroll och genomförande.",
-          "evidence":[{"path":"apps/admin/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,archived:true,replacementId:body.replacementId,useStandard,expectedRevision:body.expectedRevision,now});"}]},
+          "evidence":[{"path":"apps/admin/lib/resource-lifecycle-api.mjs","match":"const plan=await materialTrashPlan({repository,operators,id:body.id,replacementId:body.replacementId,useStandard,expectedRevision:body.expectedRevision,now});"}]},
         {"id":"plan-standard","source":"plan","target":"standard","kind":"Anrop","label":"Publicerad referens, scope och låsta fönster","conditional":true,
           "explanation":"Standardens förval, medierevisioner och målens verifierade konfigurationshuvuden binds i token. Okänd källa/pin, standardens eget bolag eller konfigurerade grannspel utanför urvalet nekar bytet före skrivning.",
           "evidence":[{"path":"apps/admin/lib/material-trash.mjs","symbol":"materialTrashPlan","match":"standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,"},{"path":"apps/admin/lib/material-trash.mjs","match":"const pins=standard?await activeMaterialPins({repository,entries,assetId:id}):[];"},{"path":"apps/admin/lib/material-trash.mjs","match":"targetConfigs.push(...await standardTargetConfigurations(repository,operators,pack,selected));"}]},
@@ -802,7 +802,7 @@
       "nodes": [
         {"id":"client","label":"Mediebibliotek","place":"Admin · deletion.mjs","col":0,"row":0},
         {"id":"api","label":"Behörig klassificering och radering","place":"studio-media-api.mjs","col":1,"row":0},
-        {"id":"dealer","label":"Dealerns atomiska arkiv/återställning","place":"dealers/dealer-lifecycle.mjs","col":1,"row":1},
+        {"id":"dealer","label":"Dealerns atomiska arkivering i Ta bort","place":"dealers/dealer-lifecycle.mjs","col":1,"row":1},
         {"id":"deletion","label":"Referenser → pending → deleted","place":"studio-media-deletion.mjs","col":2,"row":0},
         {"id":"registry","label":"Scope, revision och exakt identitet","place":"studio-registry/server/repository.mjs","col":3,"row":1},
         {"id":"catalog","label":"Aktuell runtimekatalog","place":"Neon · runtime_media_catalogs","col":4,"row":1},
@@ -821,8 +821,8 @@
         },
         {
           "id":"dealer-cascade","source":"dealer","target":"registry","kind":"Anrop","label":"Dokument + medier i samma transaktion",
-          "explanation":"Arkivering flyttar dealerns bindningar och dealerns projektgemensamma grundloop. Tidigare aktiva medier återställs tillsammans; tal och spelbord öppnas inte automatiskt.","conditional":true,
-          "evidence":[{"path":"apps/admin/lib/dealers/dealer-lifecycle.mjs","match":"for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:body.archived},actor});"}]
+          "explanation":"Ta bort arkiverar dealern först: bindningarna och dealerns projektgemensamma grundloop flyttas och de aktiva medierna arkiveras i samma transaktion. Det finns ingen återställning.","conditional":true,
+          "evidence":[{"path":"apps/admin/lib/dealers/dealer-lifecycle.mjs","match":"for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:true},actor});"}]
         },
         {
           "id":"api-delete","source":"api","target":"deletion","kind":"Anrop","label":"Permanent radering",

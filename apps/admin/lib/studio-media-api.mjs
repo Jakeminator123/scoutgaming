@@ -8,7 +8,6 @@ import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { requireSavedVideoDealer } from '../../../packages/studio-registry/server/video-dealer-registration.mjs';
 import {checkPermanentMediaDeletion} from './studio-media-deletion.mjs';
 import {validateVideoMetadata} from '../../../packages/presentation/contracts/video-intake.mjs';
-import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
 import {recordedSpeechAutoApproves, recordedSpeechIdentity} from '../../../packages/presentation/contracts/recorded-speech.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };

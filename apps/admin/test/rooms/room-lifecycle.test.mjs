@@ -69,7 +69,8 @@ test('an archived room stays detached, keeps immutable media/package history and
  const f=await fixture(),before=await f.pack();
  await f.archive();
  const read=await f.get(),room=read.rooms.find(row=>row.id==='room-north'),admin=(await f.repository.readDocument('administration')).value,pack=await f.pack();
- assert.equal(room.state,'archived');assert.ok(room.archivedAt);assert.equal(room.published,false);assert.equal(room.canRestore,true);
+ assert.equal(room.state,'archived');assert.ok(room.archivedAt);assert.equal(room.published,false);
+ for(const field of ['canArchive','canRestore','restoreBlockers'])assert.equal(Object.hasOwn(room,field),false,field);
  assert.deepEqual(admin.rooms,[]);assert.equal(admin.gameLanes.some(row=>row.id===f.gameLane.id),false);assert.deepEqual(pack.tables,[]);
  assert.equal(read.operators[0].archivedRoomCount,1);assert.deepEqual(read.operators[0].lanes,['mobile-phone']);assert.equal(read.operators[0].packageRevision,pack.revision);assert.equal(read.historyCoverage,'complete');
  assert.deepEqual(listPackageRooms({administration:admin,package:pack,operatorId:'north'}),[]);
@@ -137,11 +138,6 @@ test('ordinary publication preserves current lifecycle metadata and cannot repla
  const before=f.pool.snapshot();await assert.rejects(f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:refreshed.revision,lanes:old.lanes,games:old.games,tables:old.tables,branding:old.branding})),{statusCode:409});assert.deepEqual(f.pool.snapshot(),before);
  const publicBranding=publicPackageBranding(current.branding);assert.equal(Object.hasOwn(publicBranding,OPERATOR_LIFECYCLE_KEY),false);
  const republished=withPackagePresentation(current.branding,readPackagePresentation(current));assert.deepEqual(readOperatorLifecycle(republished),readOperatorLifecycle(current.branding));
-});
-test('a removed published composition produces a clear restore blocker in the readout instead of silently using another presentation',async()=>{
- const f=await fixture();await f.archive();const pack=await f.pack();
- await f.stored(store=>store.publishPackage({actor:'fixture',operatorId:'north',expectedRevision:pack.revision,lanes:[],games:['blackjack'],tables:[],branding:{}}));
- const read=await f.get();assert.equal(read.rooms[0].canRestore,false);assert.ok(read.rooms[0].restoreBlockers.includes('presentation_not_published'));
 });
 test('invalid methods, forged actor input and foreign origin cannot reach lifecycle writes',async()=>{
  const f=await fixture(),before=f.pool.snapshot();

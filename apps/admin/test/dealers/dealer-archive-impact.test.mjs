@@ -16,7 +16,7 @@ import {nativeRoomMaterialFixture} from '../../../../test/fixtures/native-room-g
 import {readOperatorLifecycle} from '../../../../packages/operators/server/operator-lifecycle.mjs';
 import { createSavedGamePolicy } from '../../../../packages/presentation/server/saved-game-policy.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
-import {changeDealerLifecycle,checkDealerArchive} from '../../lib/dealers/dealer-lifecycle.mjs';
+import {changeDealerLifecycle} from '../../lib/dealers/dealer-lifecycle.mjs';
 import {dealerRetirementPlan,retireDealer} from '../../lib/dealers/dealer-retirement.mjs';
 import {fixture as sqlFixture} from '../fixtures/standard-appearance.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
@@ -70,7 +70,7 @@ test('a new empty dealer can be checked and retired without administration or an
   // The archive and retire routes are gone; Ta bort (dealer-deletion.mjs) uses these internal steps.
   const videoRegistry=async()=>({videos:[],families:[],summary:{readable:true,snapshotReadable:true}}),context={repository,mutationTransaction:work=>work(),stillAuthorized:async()=>'Admin'};
   const body={dealerId:'empty',expectedRevision:saved.revision,...(action==='retire'?{replacementDealerId:null}:{})},before=pool.snapshot();
-  const {impact}=action==='retire'?await dealerRetirementPlan({repository,inventory:await videoRegistry(),...body}):await checkDealerArchive({repository,body});
+  const {impact}=action==='retire'?await dealerRetirementPlan({repository,inventory:await videoRegistry(),...body}):await readDealerArchiveImpact({repository,...body});
   assert.deepEqual(pool.snapshot(),before);
   if(action==='retire')await retireDealer({...context,videoRegistry,body:{...body,discardRestore:false,impactToken:impact.token}});
   else await changeDealerLifecycle({...context,body:{...body,archived:true,impactToken:impact.token}});
@@ -120,7 +120,7 @@ test('archive has atomic rollback and exactly one winning concurrent confirmatio
 test('real persisted window keeps its game config and room access after dealer withdrawal',async t=>{
  const f=await sqlFixture(t,'table',{differentDealer:true});
  const body={dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision},before=await f.snapshot(),old=await f.oldContext();
- const {impact}=await checkDealerArchive({repository:f.raw,body});
+ const {impact}=await readDealerArchiveImpact({repository:f.raw,...body});
  await changeDealerLifecycle({repository:f.raw,mutationTransaction:work=>work(),stillAuthorized:async()=>'synthetic-admin',body:{...body,archived:true,impactToken:impact.token}});
  const after=await f.snapshot(),current=await f.oldContext();
  assert.deepEqual(after.packages,before.packages);assert.deepEqual(after.configs,before.configs);assert.deepEqual(after.pins,before.pins);

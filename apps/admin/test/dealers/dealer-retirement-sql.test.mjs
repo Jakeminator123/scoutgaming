@@ -21,8 +21,12 @@ async function retirement(f){
  const snapshot=async()=>({...await f.snapshot(),media:(await f.pool.query('SELECT id,revision,record FROM croupier_studio.media_records ORDER BY id')).rows,
   drafts:(await f.pool.query('SELECT operator_id,draft_revision,base_package_revision,source_package_revision,branding FROM croupier_studio.operator_branding_drafts ORDER BY operator_id,draft_revision')).rows,
   audit:(await f.pool.query('SELECT action,subject,revision FROM croupier_studio.audit_events ORDER BY at,event_id')).rows});
- // The dealers/retire route is gone; Ta bort retires internally through retireDealer.
- const request=async body=>({status:200,body:await retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized:async()=>'synthetic-admin',body})});
+ // The dealers/retire route is gone; Ta bort retires internally through retireDealer. Like Ta bort's route the
+ // answer carries the fresh inventory, and a refusal keeps its own status instead of reading as success.
+ const request=async body=>{
+  try{const result=await retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized:async()=>'synthetic-admin',body});return {status:200,body:{...result,inventory:await videoRegistry()}};}
+  catch(error){return {status:Number.isInteger(error?.statusCode)?error.statusCode:500,body:{code:error?.code??String(error)}};}
+ };
  return {repository,read,apply,snapshot,request};
 }
 
@@ -84,6 +88,14 @@ test('retirement preserves unrelated bare branding and changes only the retired 
  const response=await r.request({dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision,
   replacementDealerId:'paow',discardRestore:false,impactToken:plan.impact.token});
  assert.equal(response.status,200,JSON.stringify(response.body));
+ assert.equal(response.body.project.dealers.some(row=>row.id==='dragan'),false);
+ const inventory=response.body.inventory.videos,retired=inventory.filter(row=>row.dealer==='dragan');
+ assert.deepEqual(inventory.map(row=>row.id).sort(),(await f.raw.listMedia({limit:5000})).map(row=>row.id).sort());
+ assert.ok(retired.length>0);for(const row of retired)assert.equal(row.classification.archived,true,row.id);
+ assert.ok(inventory.filter(row=>row.dealer==='paow').every(row=>row.classification.archived!==true));
+ const stale=await r.request({dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision,
+  replacementDealerId:'paow',discardRestore:false,impactToken:plan.impact.token});
+ assert.notEqual(stale.status,200,'a spent token cannot retire again');
  assert.deepEqual(await f.store.getBrandingDraft('source'),untouched);
  assert.deepEqual(await f.store.getCurrentPackage('source'),source);
  assert.deepEqual((await f.store.getBrandingDraft('target')).branding,{dealer:'paow',lane:'target-lane',label:'target draft'});

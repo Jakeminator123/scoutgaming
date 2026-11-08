@@ -279,12 +279,12 @@ test('background replacement changes media mode and removes source event clips w
  assert.equal(lane.layers.background.mode,'image');assert.deepEqual(lane.backgroundPlayback.rules,[]);
 });
 
-test('material trash removes active and archived draft references and restores only the asset',()=>{
+test('material trash removes active and archived draft references and keeps the asset in the trash',()=>{
  const project=createSeedProject(),target=asset(1,'table');project.lanes=[defaultPresentationLane('astrid')];project.layerAssets=[target];project.lanes[0].layers.table.default=target.id;project.lanes[0].layers.table.allowed=[target.id];
  const before=structuredClone(project),archived=changeMaterialTrash(project,{id:target.id,archived:true,now});
  assert.deepEqual(project,before);assert.deepEqual(archived.layerAssets,[]);assert.equal(archived.layerAssetTrash[0].asset.sha256,target.sha256);
  assert.equal(archived.lanes[0].layers.table.enabled,false);assert.equal(archived.lanes[0].layers.table.default,null);assert.deepEqual(archived.lanes[0].layers.table.allowed,[]);
- const restored=changeMaterialTrash(archived,{id:target.id,archived:false});assert.deepEqual(restored.layerAssets,[target]);assert.deepEqual(restored.lanes,archived.lanes);assert.deepEqual(restored.layerAssetTrash,[]);
+ assert.throws(()=>changeMaterialTrash(archived,{id:target.id,now}),{code:'studio_material_missing'},'nothing restores or re-archives a trashed asset');
  assert.throws(()=>validateProject({...archived,layerAssets:[target]}));
  const reattached=structuredClone(archived);reattached.lanes[0].layers.table.allowed=[target.id];assert.throws(()=>validateProject(reattached));
 });
@@ -308,13 +308,12 @@ test('trashing a table video referenced by a table rule removes the rule; trashi
  assert.equal(materialUsedBy(lane,clip.id),true);assert.equal(materialUsedBy({...lane,layers:{...lane.layers,table:{enabled:true,default:base.id,allowed:[base.id]}}},clip.id),true,'a rule alone keeps the clip in use');
  const removed=changeMaterialTrash(project,{id:clip.id,archived:true,now});
  assert.deepEqual(removed.lanes[0].tablePlayback,{schemaVersion:1,rules:[]});assert.deepEqual(removed.lanes[0].layers.table,{enabled:true,default:base.id,allowed:[base.id]});
- const restored=changeMaterialTrash(removed,{id:clip.id,archived:false});assert.deepEqual(restored.lanes,removed.lanes,'restore never reconnects rules');
  const baseless=changeMaterialTrash(project,{id:base.id,archived:true,now});
  assert.equal(baseless.lanes[0].layers.table.enabled,false);assert.deepEqual(baseless.lanes[0].tablePlayback.rules,[],'no base table means no living clips');
  assert.deepEqual(baseless.lanes[0].layers.table.allowed,[clip.id]);
 });
 
-test('table trash removes its saved anchors from active and archived compositions; restore never reconnects them',()=>{
+test('table trash removes its saved anchors from active and archived compositions',()=>{
  const project=createSeedProject(),target=asset(1,'table');project.lanes=[defaultPresentationLane('astrid')];project.layerAssets=[target];
  const lane=project.lanes[0];lane.layers.table={enabled:true,default:target.id,allowed:[target.id]};
  lane.composition={...defaultCompositionSettings(),blackjackTables:[savedBlackjackTableGeometry(target.id)]};
@@ -323,8 +322,6 @@ test('table trash removes its saved anchors from active and archived composition
   const removed=changeMaterialTrash(input,{id:target.id,archived:true,now});
   const rows=[...(removed.lanes??[]),...(removed.dealerTrash??[]).flatMap(row=>row.compositions??[])];
   assert.ok(rows.every(row=>!row.composition?.blackjackTables));
-  const restored=changeMaterialTrash(removed,{id:target.id,archived:false});
-  assert.deepEqual(restored.lanes,removed.lanes);assert.deepEqual(restored.dealerTrash,removed.dealerTrash);
  }
 });
 

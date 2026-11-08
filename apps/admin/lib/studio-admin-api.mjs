@@ -166,7 +166,7 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       const presentationOptions = endpoint.action==='standard-appearance'
         ? {presentationDocuments:['project'],presentationMutation:STANDARD_APPEARANCE_MUTATION}
         : ['material-replace-check','material-replace'].includes(endpoint.action)
-        ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,archived:true,replacementId:body.replacementId,useStandard:body.useStandard??false,expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
+        ? {presentationDocuments:['project','administration'],presentationMaterialTrash:{id:body.id,replacementId:body.replacementId,useStandard:body.useStandard??false,expectedRevision:body.expectedRevision},presentationMutation:{kind:'material-trash',value:{}}}
         // Ta bort: both documents, and for a room or a company that company's frozen package (the new version keeps it).
         : ['resource-delete-check','resource-delete'].includes(endpoint.action)
         ? { presentationDocuments: ['project','administration'], ...(body?.useStandard===true?{presentationSceneRetirement:{id:body.id}}:{}),
