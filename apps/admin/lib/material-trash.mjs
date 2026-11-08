@@ -16,56 +16,51 @@ import {isNativeRoomMaterial} from '../../../packages/presentation/contracts/nat
 const fail=(code='studio_material_missing')=>{throw new StudioStorageError(code,409);};
 // Background and table rules share one policy shape under `${role}Playback`.
 export const materialUsedBy=usesMaterial;
-export function changeMaterialTrash(project,{id,archived,replacementId,now=Date.now}){
+// With a replacement this is Ersätt; without one it moves the material out of the library into
+// layerAssetTrash (Ta bort's first step and the test fixtures). There is no way back out of the trash.
+export function changeMaterialTrash(project,{id,replacementId,now=Date.now}){
  const next=structuredClone(project),trash=next.layerAssetTrash??[];
- if(replacementId!==undefined&&!archived)fail('studio_material_replacement_incompatible');
- if(archived){
-  const asset=next.layerAssets?.find(row=>row.id===id);if(!asset)fail();
-  if(replacementId!==undefined){
-   const replacement=next.layerAssets.find(row=>row.id===replacementId);
-   if(!replacement||replacement.id===id||replacement.role!==asset.role||!['background','table'].includes(asset.role))fail('studio_material_replacement_incompatible');
-   for(const lane of next.lanes??[])replaceLaneMaterial(lane,asset,replacement);
-   // Keep the original available to locked game windows. Archiving is a
-   // separate request after the authoritative runtime pins have drained.
-   return validateProject(next);
-  }
-  if(trash.some(row=>row.asset.id===id))fail('studio_conflict');
-  next.layerAssetTrash=[...trash,{asset,archivedAt:new Date(now()).toISOString()}];
-  next.layerAssets=next.layerAssets.filter(row=>row.id!==id);
-  for(const lane of [...(next.lanes??[]),...(next.dealerTrash??[]).flatMap(entry=>entry.compositions??[])])retainAvailableLaneMaterials(lane,next.layerAssets);
- }else{
-  const entry=trash.find(row=>row.asset.id===id);if(!entry)fail();
-  if(next.layerAssets?.some(row=>row.id===id))fail('studio_conflict');
-  next.layerAssets=[...(next.layerAssets??[]),entry.asset];next.layerAssetTrash=trash.filter(row=>row.asset.id!==id);
+ const asset=next.layerAssets?.find(row=>row.id===id);if(!asset)fail();
+ if(replacementId!==undefined){
+  const replacement=next.layerAssets.find(row=>row.id===replacementId);
+  if(!replacement||replacement.id===id||replacement.role!==asset.role||!['background','table'].includes(asset.role))fail('studio_material_replacement_incompatible');
+  for(const lane of next.lanes??[])replaceLaneMaterial(lane,asset,replacement);
+  // Keep the original available to locked game windows until it is removed.
+  return validateProject(next);
  }
+ if(trash.some(row=>row.asset.id===id))fail('studio_conflict');
+ next.layerAssetTrash=[...trash,{asset,archivedAt:new Date(now()).toISOString()}];
+ next.layerAssets=next.layerAssets.filter(row=>row.id!==id);
+ for(const lane of [...(next.lanes??[]),...(next.dealerTrash??[]).flatMap(entry=>entry.compositions??[])])retainAvailableLaneMaterials(lane,next.layerAssets);
  return validateProject(next);
 }
 
+// Ersätt's plan (material-replace(-check) and its native negotiation in studio-native-runtime.mjs).
 // Read and apply use the same transaction and fresh revisions. The preview
 // token binds every publication so a new use cannot slip past confirmation.
-export async function materialTrashPlan({repository,operators,id,archived,replacementId,useStandard=false,expectedRevision,now=Date.now}){
+export async function materialTrashPlan({repository,operators,id,replacementId,useStandard=false,expectedRevision,now=Date.now}){
  const project=await repository.readDocument('project'),administrationDocument=await repository.readDocument('administration');
  if(!project||!administrationDocument)fail('studio_document_missing');
  if(project.revision!==expectedRevision)fail('studio_conflict');
- const asset=archived?project.value.layerAssets?.find(row=>row.id===id):project.value.layerAssetTrash?.find(row=>row.asset.id===id)?.asset;
+ const asset=project.value.layerAssets?.find(row=>row.id===id);
  if(!asset)fail();
  let standard=null;
  if(useStandard){
-  if(useStandard!==true||!archived||replacementId!==undefined||!project.value.standardAppearance)fail('studio_standard_appearance_unavailable');
+  if(useStandard!==true||replacementId!==undefined||!project.value.standardAppearance)fail('studio_standard_appearance_unavailable');
   standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope:repository.scope,
    reference:project.value.standardAppearance,project:project.value})));
   const layer=standard.presentation.lanes[0].layers[asset.role];
   replacementId=layer?.enabled&&layer.default;
   if(typeof replacementId!=='string'||replacementId===id||!standard.presentation.assets.some(row=>row.id===replacementId&&row.role===asset.role))fail('studio_standard_appearance_unavailable');
  }
- const next=changeMaterialTrash(project.value,{id,archived,replacementId,now});
+ const next=changeMaterialTrash(project.value,{id,replacementId,now});
  const replacement=replacementId===undefined?null:project.value.layerAssets.find(row=>row.id===replacementId);
  const compositions=[...(project.value.lanes??[]),...(project.value.dealerTrash??[]).flatMap(entry=>entry.compositions??[])];
- const affected=archived?compositions.filter(lane=>materialUsedBy(lane,id)||lane.illustration===id):[];
+ const affected=compositions.filter(lane=>materialUsedBy(lane,id)||lane.illustration===id);
  const entries=[];
  for(const operator of [...await operators.listOperators()].sort((a,b)=>a.id.localeCompare(b.id))){
   const pack=await operators.getCurrentPackage(operator.id),presentation=readPackagePresentation(pack);
-  const removed=new Set(archived?(presentation?.lanes??[]).filter(lane=>materialUsedBy(lane,id)).map(lane=>lane.id):[]);
+  const removed=new Set((presentation?.lanes??[]).filter(lane=>materialUsedBy(lane,id)).map(lane=>lane.id));
   entries.push({operator,pack,presentation,removed});
  }
  const pins=standard?await activeMaterialPins({repository,entries,assetId:id}):[];
@@ -103,10 +98,11 @@ export async function materialTrashPlan({repository,operators,id,archived,replac
  }
  for(const change of changes)change.rooms=packageRoomsFor(administration,change);
  if(standard&&affected.some(lane=>lane.id===standard.reference.presentationLaneId))fail('studio_standard_appearance_unavailable');
- const token=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id,archived,replacementId:replacementId??null,projectRevision:project.revision,administrationRevision:administrationDocument.revision,
+ const token=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id,archived:true,replacementId:replacementId??null,projectRevision:project.revision,administrationRevision:administrationDocument.revision,
   standard:standard?{reference:standard.reference,mediaPreconditions:standard.mediaPreconditions,targetConfigs}:null,
   pins,packages:entries.map(({operator,pack})=>({id:operator.id,status:operator.status,revision:pack?.revision??null}))})).digest('hex');
- const impact={token,id,archived:replacement?false:archived,archiveBlocked:false,label:asset.label,role:asset.role,
+ // Ersätt keeps the original, so the answer still says archived:false (the dialogs check the field).
+ const impact={token,id,archived:false,archiveBlocked:false,label:asset.label,role:asset.role,
   ...(standard?{standardAppearance:standard.reference,retainedWindows:pins.length}:{}),...(replacement?{replacement:{id:replacement.id,label:replacement.label}}:{}),compositions:affected.filter(lane=>!replacement||(project.value.lanes??[]).includes(lane)).map(lane=>({id:lane.id,label:compositionLabel(lane.label)})),rooms,
   operators:entries.filter(entry=>entry.removed.size).map(({operator})=>({id:operator.id,name:operator.name}))};
  return {impact,project:next,administration,administrationDocument,changes};

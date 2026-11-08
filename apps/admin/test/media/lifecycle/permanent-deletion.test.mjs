@@ -7,13 +7,15 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {partnerPostgresFixture} from '../../fixtures/partner-postgres.mjs';
 import {createResourceLifecycleApi} from '../../../lib/resource-lifecycle-api.mjs';
+import {archiveOperatorInStore,archiveRoomInStore} from '../../fixtures/archived-lifecycle.mjs';
 import {createPermanentDeletionApi} from '../../../lib/permanent-deletion-api.mjs';
 import {createStudioAdminApi} from '../../../lib/studio-admin-api.mjs';
 import {readOperatorLifecycle,withOperatorLifecycle} from '../../../../../packages/operators/server/operator-lifecycle.mjs';
 import {STANDARD_OPERATOR_ROLES} from '../../../lib/operator-admin-api.mjs';
 import {addDealer} from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import {createStudioRepository} from '../../../../../packages/studio-registry/server/document-repository.mjs';
-import {changeDealerLifecycle,checkDealerArchive} from '../../../lib/dealers/dealer-lifecycle.mjs';
+import {changeDealerLifecycle} from '../../../lib/dealers/dealer-lifecycle.mjs';
+import {readDealerArchiveImpact} from '../../../lib/dealers/dealer-archive-impact.mjs';
 import {createStudioMediaDeletion} from '../../../lib/studio-media-deletion.mjs';
 import {checkDealerDeletion,deleteDealer} from '../../../lib/dealers/dealer-deletion.mjs';
 import {runtimeCatalogJsonFixture} from '../../../../../test/fixtures/runtime-media-catalog.mjs';
@@ -31,14 +33,9 @@ async function fixture(t,role='admin'){
  const lifecycle=async()=>(await send('resource-lifecycle')).body;
  const pack=operatorId=>f.direct.getCurrentPackage(operatorId);
  const administrationRevision=async()=>(await f.repository.readDocument('administration')).revision;
- async function archiveOperator(operatorId){
-  const result=await send('operator-lifecycle',{operatorId,archived:true,expectedPackageRevision:(await pack(operatorId))?.revision??null,expectedAdministrationRevision:await administrationRevision()});
-  assert.equal(result.status,200,JSON.stringify(result.body));
- }
- async function archiveRoom(operatorId,roomId){
-  const result=await send('room-lifecycle',{operatorId,roomId,archived:true,expectedPackageRevision:(await pack(operatorId)).revision,expectedAdministrationRevision:await administrationRevision()});
-  assert.equal(result.status,200,JSON.stringify(result.body));
- }
+ // Old archived state (the lifecycle endpoints are gone): written directly in the store.
+ const archiveOperator=operatorId=>archiveOperatorInStore({repository:f.raw,operatorId,now:f.config.now});
+ const archiveRoom=(operatorId,roomId)=>archiveRoomInStore({repository:f.raw,operatorId,roomId,now:f.config.now});
  async function remove(target,confirmName){
   const check=await send('resource-delete-check',target);assert.equal(check.status,200,JSON.stringify(check.body));
   return {check:check.body,result:await send('resource-delete',{...target,confirmName:confirmName??check.body.name,token:check.body.token})};
@@ -55,21 +52,17 @@ const dealerUploads=dealerId=>[['deal.player.left','box0','action'],['deal.playe
  return {id,sha256,size:32,contentType:'video/mp4',pathname:`croupier/media/dealers/${dealerId}/review/uploads/${id}/${sha256}.mp4`,
   classification:{dealerId,eventId,kind,role:'alternative',situation,label:`Klipp ${index+1}`,notes:''}};
 });
-test('six uploads archive, restore and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
+test('six uploads archive and resume permanent purge through real SQL while other dealers and packages stay intact',async t=>{
  const f=await fixture(t),saved=await f.raw.readDocument('project'),originals=dealerUploads('tova');
  let project=(await f.raw.saveDocument('project',{value:addDealer(saved.value,'tova','Tova'),expectedRevision:saved.revision,actor:'fixture'})).value;
  for(const row of originals)await f.raw.registerMedia(row,{actor:'operator'});
  const otherRows=(await f.raw.listMedia()).filter(row=>row.classification.dealerId!=='tova');
  const packages=await f.raw.listLifecyclePackages();
- async function change(archived){
-  const body={dealerId:'tova',archived,expectedRevision:project.revision};
-  if(archived)body.impactToken=(await checkDealerArchive({repository:f.repository,body:{dealerId:'tova',expectedRevision:project.revision}})).impact.token;
-  project=await changeDealerLifecycle({repository:f.repository,mutationTransaction:f.config.presentationTransaction,stillAuthorized:async()=> 'fixture',body});
- }
- await change(true);assert.deepEqual([...project.dealerTrash[0].activeMediaIds].sort(),originals.map(row=>row.id).sort());
- await change(false);
- for(const original of originals){const {revision,updatedAt,...row}=await f.raw.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:false}});}
- await change(true);
+ const body={dealerId:'tova',archived:true,expectedRevision:project.revision};
+ body.impactToken=(await readDealerArchiveImpact({repository:f.repository,dealerId:'tova',expectedRevision:project.revision})).impact.token;
+ project=await changeDealerLifecycle({repository:f.repository,mutationTransaction:f.config.presentationTransaction,stillAuthorized:async()=> 'fixture',body});
+ assert.deepEqual([...project.dealerTrash[0].activeMediaIds].sort(),originals.map(row=>row.id).sort());
+ for(const original of originals){const {revision,updatedAt,...row}=await f.raw.getMedia(original.id);assert.deepEqual(row,{...original,classification:{...original.classification,archived:true}});}
  let clock=Date.parse(project.dealerTrash[0].archivedAt)+16*60*1000;const paths=[];
  const late=createStudioRepository({pool:f.pool,scope:{...f.scope,workspaceId:'late-import'}});
  const deletion=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,now:()=>clock,readIndex:()=>new Map(),
@@ -84,7 +77,6 @@ test('six uploads archive, restore and resume permanent purge through real SQL w
  assert.deepEqual(await deletion.checkDealer(input()),{allowed:true,cleanupPending:true,count:6});
  project=await deletion.removeDealer(input(),{stillAuthorized:async()=> 'fixture'});
  assert.deepEqual(project.dealerTrash,[]);assert.equal(paths.length,0);
- await assert.rejects(change(false),{code:'studio_dealer_missing'});
  clock+=16*60*1000;
  // Runtime legacy JSON is decoded before deciding ownership; labels/prose and
  // bare content hashes alone do not name a media identity or pathname.
@@ -160,11 +152,9 @@ test('an active company is removed in one step: suspended, gone from every list,
  assert.equal(typeof lifecycle.operator.deletedAt,'string');assert.deepEqual(pack.tables,[]);
  const [event]=await journal(f,'empty',pack.revision);
  assert.equal(event.action,'package.publish');assert.deepEqual(JSON.parse(event.changes).after.lifecycle,{resourceType:'operator',resourceId:'empty',archived:true,deleted:true});
- // Gone: not listed, no second check, no restore, and the id is never reused.
+ // Gone: not listed, no second check, and the id is never reused.
  assert.equal((await f.lifecycle()).operators.some(row=>row.id==='empty'),false);
  assert.equal((await f.send('resource-delete-check',{kind:'operator',id:'empty'})).status,404);
- const restore=await f.send('operator-lifecycle',{operatorId:'empty',archived:false,expectedPackageRevision:pack.revision,expectedAdministrationRevision:await f.administrationRevision()});
- assert.equal(restore.status,404);
  await assert.rejects(f.direct.createOperator({actor:'fixture',operatorId:'empty',slug:'empty-again',name:'Igen'}));
  // No later write can drop the marker or reactivate the company.
  const unmarked=withOperatorLifecycle(pack.branding,{...lifecycle,operator:{archivedAt:lifecycle.operator.archivedAt}});
