@@ -3170,8 +3170,6 @@ test('an accepted OpenClaw reaction is prepared at once and plays at the next se
   const value = { requestId: 'q-' + 'a'.repeat(24), videoId: alt, sha256: videos[1].sha256, expiresAt: Date.now() + 20000 };
   f.controller.start(); await settle(); await settle();
   const first = elements.at(-1); first.emit('playing'); first.frame(0); await settle(); await settle();
-  // On its last frames the base hands over at its seam whether or not the chat takeover has looked yet (it would land).
-  first.currentTime = 37 / 24;
   assert.equal(player.idlePrepared.key, videos[0].sha256, 'the standard follows the standard');
   assert.equal(f.controller.offerChatReaction(value), true); await settle(); await settle();
   assert.equal(player.idlePrepared.key, videos[1].sha256, 'the accepted reaction is made ready for the next seam');
@@ -3186,68 +3184,122 @@ test('an accepted OpenClaw reaction is prepared at once and plays at the next se
   prepared.emit('playing'); assert.equal(f.receipts.filter(row => row.event === 'idle' && row.state === 'start').at(-1).mediaId, alt);
 });
 
-// Chattklipp tar över (Jakob 8 Nov 2026; chatTakeover in live-idle.mjs): a 39-frame base loop, one chat clip.
-async function chatTakeoverFixture(t, { loaded = 4, at = 0 } = {}) {
+// Chattklipp tar över (Jakob 8 Nov 2026; chatTakeover in live-idle.mjs): a 39-frame base loop, one chat clip. The
+// takeover's clock and its readiness checks (every 50 ms) run on a fake clock: advance(ms) moves both, nothing waits.
+// rotation: a pose rotation whose chat clip is a head turn (not calm) and whose phase is read from phase().
+async function chatTakeoverFixture(t, { loaded = 4, at = 0, rotation = false, phase = () => 'bets' } = {}) {
+  let now = 0; t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const base = '00000000-0000-4000-8000-000000000083', alt = '00000000-0000-4000-8000-000000000084', familyId = 'linnea/idle.ready/ready';
   const idlePolicy = { schemaVersion: 1, familyId, base: [{ videoId: base, weight: 100, durationMs: 1625 }],
-    variants: [{ videoId: alt, durationMs: 1625, use: 'openclaw', description: 'Nickar vid en vänlig hälsning.', automatic: null }] };
+    variants: [{ videoId: alt, durationMs: 1625, use: 'openclaw', description: 'Nickar vid en vänlig hälsning.', automatic: null }],
+    ...(rotation ? { rotation: { clips: [{ videoId: base, phase: 'any', from: 'rest', to: 'rest', weight: 20, head: false, calm: true },
+      { videoId: alt, phase: 'any', from: 'rest', to: 'rest', weight: 1, head: true, calm: false }] } } : {}) };
   const videos = [base, alt].map((id, i) => ({ id, dealer: 'linnea', familyId, role: i ? 'variant' : 'standard', available: true, fileName: id + '.mp4', sha256: (i ? 'd' : 'c').repeat(64), src: '/frozen/' + id }));
   const customInventory = { videos, families: [{ id: familyId, dealerId: 'linnea', playbackType: 'idle-pool', standardIds: [base], variantIds: [alt] }] };
   const player = seamPlayer(t);
   const f = await controllerFixture(t, { dealerId: 'linnea', ownIdle: videos[0], idlePolicy, customInventory, openclaw: { idle: 'active' },
-    entry: { operator: 'north', roomId: 'room-a', packageRevision: 7 }, idleConfigRead: false, player });
+    entry: { operator: 'north', roomId: 'room-a', packageRevision: 7 }, idleConfigRead: false, player, idlePhase: phase });
   const elements = seamVideos(39, loaded);
   f.controller.start(); await settle(); await settle();
   const first = elements.at(-1); first.emit('playing'); first.frame(0); await settle(); await settle();
   first.currentTime = at;
   const accept = (requestId = 'q-' + 'a'.repeat(24)) => f.controller.offerChatReaction({ requestId, videoId: alt, sha256: videos[1].sha256, expiresAt: Date.now() + 20000 });
   const idleReceipts = state => f.receipts.filter(row => row.event === 'idle' && row.state === state);
-  return { f, player, elements, first, videos, accept, idleReceipts };
+  const advance = async ms => { now += ms; t.mock.timers.tick(ms); await settle(); await settle(); await settle(); };
+  // Plays the film on screen to its last frame, and to 'ended' when it does not hand over there.
+  const playOut = video => { for (let i = Math.round(video.currentTime * 24) + 1; i < 39 && !video.removed; i++) video.frame(i / 24);
+    if (!video.removed) { video.ended = true; video.emit('ended'); } };
+  const onScreen = () => elements.find(video => video.playCalls > 0 && !video.removed);
+  return { f, player, elements, first, videos, accept, idleReceipts, advance, playOut, onScreen, host: f.elements[0] };
 }
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-test('an accepted chat clip takes over the base loop at once from its prepared element; the base follows it', async t => {
+test('an accepted chat clip takes over the base loop from its prepared element; its receipt says taken_over', async t => {
   const c = await chatTakeoverFixture(t);
   assert.equal(c.accept(), true); await settle(); await settle();
   const prepared = c.player.idlePrepared.video, count = c.elements.length;
-  await pause(80); await settle(); await settle();
+  assert.equal(c.first.removed, undefined, 'nothing is cut before the next check');
+  await c.advance(50);
   assert.equal(c.first.removed, true, 'the base loop is cut on the frame it shows');
-  assert.equal(c.idleReceipts('interrupted').at(-1).mediaId, c.videos[0].id);
+  const cut = c.idleReceipts('interrupted').at(-1);
+  assert.deepEqual([cut.mediaId, cut.reason], [c.videos[0].id, 'taken_over'], 'its own reason, not a cancelled film');
+  assert.equal(c.idleReceipts('error').length, 0); assert.equal(c.f.status.textContent ?? '', '');
   assert.equal(c.elements.length, count, 'no element is made for the chat clip');
   assert.equal(prepared.playCalls, 1); prepared.emit('playing');
   assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[1].id);
   // The sequence goes on from the chat clip: the base loop follows it at its end.
-  prepared.frame(0); await settle(); await settle();
-  for (let i = 1; i < 39 && !prepared.removed; i++) prepared.frame(i / 24);
-  if (!prepared.removed) { prepared.ended = true; prepared.emit('ended'); }
-  await settle(); await settle(); await settle();
-  const next = c.elements.find(video => video.playCalls > 0 && !video.removed); next.emit('playing');
-  assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[0].id);
+  prepared.frame(0); await settle(); await settle(); c.playOut(prepared); await settle(); await settle(); await settle();
+  c.onScreen().emit('playing'); assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[0].id);
 });
 
-test('a base loop near its end lands on its last frame for the chat clip instead of being cut', async t => {
+test('a base loop near its end lands for the chat clip on the landing a deal uses', async t => {
   const c = await chatTakeoverFixture(t, { at: 35 / 24 });
   assert.equal(c.accept(), true); await settle(); await settle();
   const prepared = c.player.idlePrepared.video;
-  await pause(80);
+  await c.advance(50);
   assert.equal(c.first.removed, undefined, 'not cut'); assert.equal(c.first.playbackRate, 1.5, '4 frames left: 1.5x');
-  for (let i = 35; i < 39 && !c.first.removed; i++) c.first.frame(i / 24);
+  assert.equal(c.host.dataset.presentationLanding, '111', 'the landing is registered (startLanding)');
+  c.playOut(c.first);
   assert.equal(c.first.removed, true); assert.equal(c.idleReceipts('end').at(-1).handover, true, 'handed over on its last frame');
   await settle(); await settle(); await settle(); prepared.emit('playing');
   assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[1].id);
-  await pause(250); assert.equal(prepared.removed, undefined, 'the landing\'s hard limit never cuts the chat clip');
+  await c.advance(300); assert.equal(prepared.removed, undefined, 'the landing\'s hard limit never cuts the chat clip');
 });
 
-// A gesture that plays, and a proposal after a turn or a result, keep the boundary in the controller (idle-rotation.mjs).
-test('a chat clip whose element is not ready keeps the boundary: the base loop plays on and the chat clip follows it', async t => {
+test('a deal during the chat clip\'s landing waits for it; a landing past its hard limit is cut for the chat clip', async t => {
+  await t.test('a deal', async st => {
+    const c = await chatTakeoverFixture(st, { at: 35 / 24 });
+    assert.equal(c.accept(), true); await settle(); await settle(); await c.advance(50);
+    assert.equal(c.first.playbackRate, 1.5);
+    c.f.controller.state({ action: true });
+    assert.equal(c.first.removed, undefined, 'the deal lets the landing base finish (keepLanding)');
+    assert.equal(c.idleReceipts('interrupted').length, 0);
+    c.playOut(c.first); await settle();
+    assert.equal(c.idleReceipts('end').at(-1).mediaId, c.videos[0].id, 'it lands on its last frame');
+  });
+  await t.test('the hard limit', async st => {
+    const c = await chatTakeoverFixture(st, { at: 35 / 24 });
+    assert.equal(c.accept(), true); await settle(); await settle(); await c.advance(50);
+    const prepared = c.player.idlePrepared.video;
+    await c.advance(500);
+    assert.equal(c.first.removed, true, 'cut at the hard limit as the chat clip can play on');
+    assert.equal(c.idleReceipts('interrupted').at(-1).reason, 'taken_over'); assert.equal(c.idleReceipts('error').length, 0);
+    assert.equal(prepared.playCalls, 1);
+  });
+});
+
+test('a chat clip whose element is not ready within its limit keeps the boundary: the base plays on at its own pace', async t => {
   const c = await chatTakeoverFixture(t, { loaded: 1 });
-  assert.equal(c.accept(), true); await settle(); await settle(); await pause(100);
+  assert.equal(c.accept(), true); await settle(); await settle();
+  for (let waited = 0; waited < 1600; waited += 50) await c.advance(50);
   assert.equal(c.first.removed, undefined, 'the base loop plays on'); assert.equal(c.first.playbackRate, 1);
-  for (let i = 1; i < 39; i++) c.first.frame(i / 24);
-  assert.equal(c.first.removed, undefined); c.first.ended = true; c.first.emit('ended');
-  await settle(); await settle(); await settle();
-  c.elements.find(video => video.playCalls > 0 && !video.removed).emit('playing');
+  c.playOut(c.first); await settle(); await settle(); await settle();
+  c.onScreen().emit('playing');
   assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[1].id, 'it starts at the boundary as before');
+  assert.equal(c.idleReceipts('interrupted').length, 0);
+});
+
+test('a pose rotation reads the phase before the takeover: a head turn waits while the player decides', async t => {
+  await t.test('the player decides', async st => {
+    let phase = 'bets';
+    const c = await chatTakeoverFixture(st, { rotation: true, phase: () => phase });
+    // The player's decision began while the base loop plays: the controller's scene still says bets until it is read.
+    phase = 'decide';
+    assert.equal(c.accept(), true); await settle(); await settle();
+    await c.advance(50); await c.advance(50);
+    assert.equal(c.first.removed, undefined, 'the base is not cut for a clip that no longer fits the phase');
+    assert.equal(c.idleReceipts('interrupted').length, 0);
+    c.playOut(c.first); await settle(); await settle(); await settle();
+    c.onScreen().emit('playing');
+    assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[0].id, 'and it does not start at the boundary either');
+  });
+  await t.test('the player bets', async st => {
+    const c = await chatTakeoverFixture(st, { rotation: true });
+    assert.equal(c.accept(), true); await settle(); await settle(); await c.advance(50);
+    assert.equal(c.first.removed, true); assert.equal(c.idleReceipts('interrupted').at(-1).reason, 'taken_over');
+    c.player.idlePrepared?.video?.emit?.('playing');
+    c.onScreen().emit('playing'); assert.equal(c.idleReceipts('start').at(-1).mediaId, c.videos[1].id);
+  });
 });
 
 test('a reaction accepted before the idle shows its first frame is fetched and verified at once', async t => {

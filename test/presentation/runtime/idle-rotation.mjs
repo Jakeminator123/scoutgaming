@@ -576,3 +576,39 @@ test('rotation idle: another clip that plays, a rules proposal and an expired ch
   assert.equal(e.c.takeoverOffer(first.playId),null,'an expired chat clip never starts');
   assert.equal(e.c.takeOver(first.playId).clip.playId,first.playId);
 });
+
+// The renderer asks (takeoverOffer), then cuts (takeOver) once the chat clip's element can play on: takeOver checks the
+// proposal again, and when it no longer plays the base is not cut for anything else.
+test('own idle: a chat clip that expires between the offer and the takeover leaves the base playing to its boundary',()=>{
+  const o=ownChat(),base=o.c.snapshot().clip;o.c.presented(base.playId);
+  assert.equal(o.offer(o.id(2),{chat:true},1000),true);
+  assert.deepEqual(o.c.takeoverOffer(base.playId),{videoId:o.id(2)});
+  o.tick(1000);
+  const kept=o.c.takeOver(base.playId).clip;
+  assert.deepEqual([kept.playId,kept.videoId,kept.kind],[base.playId,o.id(1),'base'],'no clip takes the base\'s place early');
+  assert.equal(o.c.upcoming().videoId,o.id(1),'the expired chat clip is not named for the boundary either');
+  o.tick(4000);const next=o.c.completed(base.playId).clip;
+  assert.deepEqual([next.kind,next.videoId],['base',o.id(1)],'the sequence goes on at the boundary as before');
+});
+
+test('rotation idle: a chat clip that expires or no longer fits the phase leaves the primary clip playing',()=>{
+  const p=proposing(),target=p.id('blickhoger'),base=p.c.snapshot().clip;p.c.presented(base.playId);
+  assert.equal(p.policy.rotation.clips.find(row=>row.videoId===target).calm,false,'a head turn is not calm');
+  assert.equal(p.c.offerVariant({videoId:target,requestId:'phase-1',expiresAt:p.at()+30000},{chat:true}),true);
+  assert.deepEqual(p.c.takeoverOffer(base.playId),{videoId:target});
+  // The player's decision starts before the cut: as at the boundary, the clip no longer fits and the proposal is dropped.
+  p.c.updateScene({phase:'decide'});
+  assert.equal(p.c.takeoverOffer(base.playId),null);
+  const kept=p.c.takeOver(base.playId).clip;
+  assert.deepEqual([kept.playId,kept.standardBase],[base.playId,true],'the primary clip is not cut');
+  p.tick(1625);const next=p.c.completed(base.playId).clip;assert.notEqual(next.videoId,target);
+  assert.equal(p.policy.rotation.clips.find(row=>row.videoId===next.videoId).calm,true,'calm while the player decides');
+
+  const e=proposing(),chat=e.id('djupandetag'),first=e.c.snapshot().clip;e.c.presented(first.playId);
+  assert.equal(e.c.offerVariant({videoId:chat,requestId:'late-1',expiresAt:e.at()+1000},{chat:true}),true);
+  assert.deepEqual(e.c.takeoverOffer(first.playId),{videoId:chat});
+  e.tick(1000);
+  const same=e.c.takeOver(first.playId).clip;
+  assert.deepEqual([same.playId,same.standardBase],[first.playId,true],'expired between the offer and the cut: nothing else takes its place');
+  e.tick(625);assert.notEqual(e.c.completed(first.playId).clip.videoId,chat,'and it does not start at the boundary');
+});

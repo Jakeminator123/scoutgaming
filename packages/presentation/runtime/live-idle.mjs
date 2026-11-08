@@ -199,6 +199,13 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
   // An accepted proposal that would start at the next boundary, without taking it.
   const offerAtBoundary = (at, forceBase) => !forceBase && offered && offered.expiresAt > at && primary()
     && !failed.has(offered.videoId) && offerOpen(offered, at) ? offered : null;
+  // The accepted proposal becomes the current clip: at a boundary (selectNext) or taking over the base loop (takeOver).
+  function adoptOffer(candidate) {
+    offered = null;
+    clip = { playId: ++serial, kind: 'variant', videoId: candidate.videoId, requestId: candidate.requestId,
+      expiresAt: candidate.expiresAt, reason: candidate.use, ...(candidate.chat ? { chat: true } : {}),
+      repeat: false, standardBase: false, started: false, presented: false };
+  }
   // plan: the choice upcoming() already made for this boundary (undefined when none was made).
   function selectNext(at, forceBase = false, plan = undefined) {
     if (blocked(scene) || closed) { clip = null; return; }
@@ -206,21 +213,17 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
     if (offered && offered.expiresAt <= at) offered = null;
     if (!forceBase && offered && primary()) {
       const candidate = offered; offered = null;
-      if (!failed.has(candidate.videoId) && offerOpen(candidate, at)) {
-        clip = { playId: ++serial, kind: 'variant', videoId: candidate.videoId, requestId: candidate.requestId,
-          expiresAt: candidate.expiresAt, reason: candidate.use, ...(candidate.chat ? { chat: true } : {}),
-          repeat: false, standardBase: false, started: false, presented: false };
-        return;
-      }
+      if (!failed.has(candidate.videoId) && offerOpen(candidate, at)) { adoptOffer(candidate); return; }
     }
     if (plan !== undefined && (plan === null || (allowed.has(plan.videoId) && !failed.has(plan.videoId)))) { adopt(plan); return; }
     adopt(sequenceChoice(at, forceBase));
   }
   // A chat proposal may take over the playing base loop before its end (chatTakeover below): the base has started,
   // nothing blocks the scene, no line is ready and the waiting proposal is the player's chat clip that would start at
-  // this boundary. A proposal after a turn or a result, a scheduled variant or a gesture that plays waits as before.
-  const takeable = (playId, at) => Boolean(clip && clip.playId === playId && clip.started && clip.kind === 'base' && !clip.repeat
-    && !blocked(scene) && !closed && !scene.speechReady && offered?.chat === true && offerAtBoundary(at, false));
+  // this boundary (that proposal, else null). A proposal after a turn or a result, a scheduled variant or a gesture that
+  // plays waits as before.
+  const takeable = (playId, at) => clip && clip.playId === playId && clip.started && clip.kind === 'base' && !clip.repeat
+    && !blocked(scene) && !closed && !scene.speechReady && offered?.chat === true ? offerAtBoundary(at, false) : null;
   function snapshot() {
     const publicClip = clip ? { playId: clip.playId, kind: clip.kind, videoId: clip.videoId, reason: clip.reason,
       repeat: clip.repeat, standardBase: clip.standardBase, ...(clip.requestId ? { requestId: clip.requestId } : {}) } : null;
@@ -320,12 +323,14 @@ export function createLiveIdleController({ policy, inventory, dealerId = policyD
       const wasVariant = clip.kind === 'variant'; clip = null; selectNext(at, wasVariant, plan); return snapshot();
     },
     // The chat clip that may take over the playing base loop now ({ videoId }), else null.
-    takeoverOffer(playId) { const at = time(); return takeable(playId, at) ? { videoId: offered.videoId } : null; },
+    takeoverOffer(playId) { const offer = takeable(playId, time()); return offer ? { videoId: offer.videoId } : null; },
     // The renderer ends the base loop early for the waiting chat clip: the base counts as completed and the chat clip
-    // becomes the current clip, counted against its spacing when it really starts (started()), as at a boundary.
+    // becomes the current clip, counted against its spacing when it really starts (started()), as at a boundary. The
+    // proposal is checked again, at one time: one that expired or closed since takeoverOffer() leaves the base playing
+    // to its boundary, and nothing but that proposal ever takes the base's place early.
     takeOver(playId) {
-      const at = time(); if (!takeable(playId, at)) return snapshot();
-      planned = null; clip = null; selectNext(at, false); return snapshot();
+      const offer = takeable(playId, time()); if (!offer) return snapshot();
+      planned = null; adoptOffer(offer); return snapshot();
     },
     failed(playId) {
       const at = time();
@@ -372,12 +377,14 @@ export function idleLanding({ duration, currentTime, playbackRate = 1, paused = 
 // than that the natural boundary (on average half a 5 s loop away) is as near, and its seam keeps its own fallbacks.
 // A gesture that plays is never cut short: the chat clip waits for its boundary as before.
 export const CHAT_TAKEOVER_READY_MS = 1500;
+// Still within that limit, waitedMs after the chat clip was accepted (the one check of CHAT_TAKEOVER_READY_MS).
+export const chatTakeoverWaiting = waitedMs => Number.isFinite(waitedMs) && waitedMs >= 0 && waitedMs < CHAT_TAKEOVER_READY_MS;
 // { action: 'land', rate, waitMs } | { action: 'cut' } | { action: 'prepare' } (ask again shortly) | { action: 'wait' }
 // (leave it to the boundary). base: the playing film is a base loop the controller lets the chat clip take over
 // (takeoverOffer); ready: the chat clip's element can play on; waitedMs: since the chat clip was accepted.
 export function chatTakeover({ base = false, ready = false, waitedMs = 0, duration, currentTime, playbackRate = 1, paused = false, ended = false, seeking = false } = {}) {
   if (base !== true || paused || ended || seeking || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(currentTime)) return { action: 'wait' };
-  if (ready !== true) return Number.isFinite(waitedMs) && waitedMs >= 0 && waitedMs < CHAT_TAKEOVER_READY_MS ? { action: 'prepare' } : { action: 'wait' };
+  if (ready !== true) return chatTakeoverWaiting(waitedMs) ? { action: 'prepare' } : { action: 'wait' };
   const plan = idleLanding({ duration, currentTime, playbackRate, endsAtRest: true });
   return plan ? { action: 'land', ...plan } : { action: 'cut' };
 }
