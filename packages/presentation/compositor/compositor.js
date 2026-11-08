@@ -110,15 +110,14 @@ export function propQuadCoverage(quad,point,rows=1080){
   const d=Math.min(...q.map((a,i)=>quadEdge(point,a,q[(i+1)%4]))),k=rows/1080,t=Math.max(0,Math.min(1,(d+(PROP_QUAD_GROW+PROP_QUAD_SOFT)*k)/(PROP_QUAD_SOFT*k)));
   return t*t*(3-2*t);
 }
-/** Where the scene's layers stand, in scene units, as render() draws them: her plane (the card plane, and the dealer's
- * own rect for a 16:9 dealer), the shown table's rect, the split's contour, the background picture's rect and her rail
- * (the contour's row at the middle of her plane, else splitY). moved() shifts a reference-plane rect with the pan. */
+/** Where the scene's layers stand, in scene units, as both renderers draw them: her plane (the card plane, and the
+ * dealer's own rect for a 16:9 dealer), the shown table's rect, the split's contour and the background picture's rect.
+ * moved() shifts a reference-plane rect with the pan. */
 export function scenePlace(scene,background,table,geometry=stageGeometry(scene)){
   const {dims,s,x,y}=geometry,[shiftX,shiftY]=sceneShift(scene,background,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
   const plane=moved([x,y,1080*s,1920*s]),dealer=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):plane;
   const tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,geometry)):null,contour=scene.layerMode==='split'?handsContour(scene,tableAt,dealer):null;
-  return {dims,moved,plane,dealer,table:tableAt,contour,background:scene.show.background&&background?.el?backgroundRect(scene,background,dims):null,
-    rail:Array.isArray(contour)?contourRow(contour,.5):scene.splitY};
+  return {dims,moved,plane,dealer,table:tableAt,contour,background:scene.show.background&&background?.el?backgroundRect(scene,background,dims):null};
 }
 /** The hands' shadow (HAND_SHADOW) is drawn for a keyed dealer split at the rail of a shown table. */
 export const handShadowShown=(scene,tableAt)=>Boolean(tableAt&&scene.show.dealer&&scene.key?.enabled&&scene.key.mode==='composite'&&scene.layerMode==='split'&&scene.tableFront!==true);
@@ -151,7 +150,9 @@ export function roomGradeFromPixels(data){
 // Scenton (Jakob 7 Nov 2026: every background and table carries its darkness or lightness, and the dealer is matched to
 // the scene chosen; 8 Nov 2026, Maud on Kasinohallen: "lite dov belysning, hon känns lite för ljus"). A picture's tone is
 // its light (Rec. 709 luma, 0..1) and warmth ((R-B)/(R+G+B) of the mean colour) over the opaque pixels of a region; `key`
-// is the log-average light (exp of the mean log, Reinhard's key), which a few bright lamps barely move.
+// is the log-average light (exp of the mean log, Reinhard's key), which a few bright lamps barely move. The room's and the
+// dealer's light are both keys, so a dark room and a dealer with dark clothes are measured alike (NEUTRAL 2.1: Maud's key
+// is .96 of her mean, so 2.2 on her mean before).
 // The scene's tone is the room as the player sees it (toneView: the part of the background picture the scene shows, her
 // own silhouette left out, viewSkip): its key and its warmth. Until 8 Nov it was the mean of the picture's middle, two
 // parts, and of the table's far third, one part: Kasinohallen's tube lamps and lit wall read as a bright room while the
@@ -162,7 +163,7 @@ export function roomGradeFromPixels(data){
 // than +15 % or darker than -25 % (TONE_LIMITS), whatever the pictures are. In a dim room her contrast also comes down,
 // by up to TONE.contrast at the floor (dimContrast, softenContrast).
 export const TONE_LIMITS=Object.freeze({light:.15,dark:.25,warmth:.1}),DEALER_TONE_STEP=.1;
-export const TONE=Object.freeze({neutral:2.2,lightPull:.5,warmthPull:.6,contrast:.08});
+export const TONE=Object.freeze({neutral:2.1,lightPull:.5,warmthPull:.6,contrast:.08});
 export const TABLE_REGION=Object.freeze({x:[.2,.8],y:[0,1/3]}),VIEW_SAMPLE=Object.freeze([64,48]);
 const luma=([r,g,b])=>.2126*r+.7152*g+.0722*b,clamp01=v=>Math.max(0,Math.min(1,v));
 /** Mean light, log-average light (key), warmth and colour of the opaque RGBA pixels in a region (fractions of width and
@@ -178,14 +179,15 @@ export function toneOf(data,width,height,{x=[0,1],y=[0,1],skip=null}={}){
   const colour=sum.map(v=>v/n),total=colour[0]+colour[1]+colour[2];
   return {light:light/n,key:Math.exp(log/n)-.01,warmth:total>1e-6?(colour[0]-colour[2])/total:0,colour};
 }
-/** The scene's tone from the room the scene shows (a copy of its visible part, {data,width,height}, read with `skip`)
- * and the table picture ({data,width,height}): its light is the room's key (the table's only where no room reads). Its
- * warmth stays as on 7 Nov: the colour of the whole picture's middle (`whole`, SCENE_REGION; the visible part without
- * it) WARMTH_PARTS parts and the table's far third one part. Read on the visible part alone, Takvåningen's blue windows
- * turned her sweater grey in a warm booth. The table's colour is also the colour behind her arms. */
+/** The scene's tone from the room the scene shows (a copy of its visible part, {data,width,height}, read with `skip`;
+ * without a view the whole picture read in `region`, SCENE_REGION) and the table picture ({data,width,height}): its light
+ * is the room's key (the table's only where no room reads). Its warmth stays as on 7 Nov: the colour of the whole
+ * picture's middle (`whole`, SCENE_REGION; the room without it) WARMTH_PARTS parts and the table's far third one part.
+ * Read on the visible part alone, Takvåningen's blue windows turned her sweater grey in a warm booth. The table's colour
+ * is also the colour behind her arms. */
 export const SCENE_REGION=Object.freeze({x:[.2,.8],y:[.15,.85]}),WARMTH_PARTS=2;
-export function sceneToneFromPixels(background,table,skip=null,whole=null){
-  const room=background?toneOf(background.data,background.width,background.height,{skip}):null;
+export function sceneToneFromPixels(background,table,{skip=null,whole=null,region=null}={}){
+  const room=background?toneOf(background.data,background.width,background.height,{...(region??{}),skip}):null;
   const rail=table?toneOf(table.data,table.width,table.height,TABLE_REGION):null;
   const tone=room??rail;if(!tone)return null;
   const middle=(whole?toneOf(whole.data,whole.width,whole.height,SCENE_REGION):null)??room;
@@ -219,10 +221,12 @@ export function viewSkip(view,place,matte,key={},width=VIEW_SAMPLE[0],height=VIE
   };
 }
 const clampTo=(value,limit)=>Math.max(-limit,Math.min(limit,value));
-/** The dealer's RGB gain toward the scene's tone: her light ×(1-TONE_LIMITS.dark … 1+TONE_LIMITS.light), her warmth ±TONE_LIMITS.warmth. */
+/** The dealer's RGB gain toward the scene's tone: her light ×(1-TONE_LIMITS.dark … 1+TONE_LIMITS.light), her warmth
+ * ±TONE_LIMITS.warmth. Her key is her light where she has one (dealerToneFromPixels), as the scene's light is its key. */
 export function toneGain(scene,dealer,{neutral=TONE.neutral,lightPull=TONE.lightPull,warmthPull=TONE.warmthPull}={}){
-  if(!scene||!dealer||!(scene.light>0)||!(dealer.light>0))return [1,1,1];
-  const light=1+Math.max(-TONE_LIMITS.dark,Math.min(TONE_LIMITS.light,(scene.light*neutral/dealer.light)**lightPull-1));
+  const own=dealer?.key>0?dealer.key:dealer?.light;
+  if(!scene||!dealer||!(scene.light>0)||!(own>0))return [1,1,1];
+  const light=1+Math.max(-TONE_LIMITS.dark,Math.min(TONE_LIMITS.light,(scene.light*neutral/own)**lightPull-1));
   const warm=clampTo(warmthPull*(scene.warmth-dealer.warmth),TONE_LIMITS.warmth),base=[1+warm,1,1-warm],scale=light/luma(base);
   return base.map(v=>v*scale);
 }
@@ -401,15 +405,19 @@ precision mediump float;
       vec3 behindAt(){if(underOn<.5)return behind;vec2 t=(pos-underRect.xy)/underRect.zw;
         if(t.x<0.||t.y<0.||t.x>1.||t.y>1.)return behind;vec4 b=texture2D(under,t);
         return mix(behind,underFelt>.5?feltTone(b.rgb):b.rgb,b.a);}
-      // The hands pass's share at t: the hand matte, else below the rail (the contour, or the straight splitY).
-      float handsAt(vec2 t){if(hasHand>.5)return texture2D(hand,t).r;float row=contourCount>1.5?railRow(t.x):splitY;return smoothstep(row-.002,row+.002,t.y);}
+      // Below the rail at t (the contour, or the straight splitY): the table, where the hands' shadow lands.
+      float belowRail(vec2 t){float row=contourCount>1.5?railRow(t.x):splitY;return smoothstep(row-.002,row+.002,t.y);}
+      // The hands pass's share at t: the hand matte, else below the rail.
+      float handsAt(vec2 t){return hasHand>.5?texture2D(hand,t).r:belowRail(t);}
+      // What of her casts the hands' shadow at t: the keyed matte of the hands pass, the alpha matte included.
+      float caster(vec2 t){float m=solid(t)*handsAt(t);return hasMask>.5?m*texture2D(mask,t).r:m;}
       void main(){
         // Handskugga (pass 3, HAND_SHADOW): the hands pass's matte shadow.z px higher, blurred over shadow.y px in seventeen
-        // taps, dark at shadow.x, on the table below the rail only.
-        if(pass>2.5){float below=handsAt(uv),s=0.;
-          if(below>0.){vec2 o=uv-vec2(0.,shadow.z)*sourcePx,d=shadow.y*sourcePx;s=.2*solid(o)*handsAt(o);
+        // taps, dark at shadow.x, on the table below the rail only (the same rail as the CPU copy's clip).
+        if(pass>2.5){float below=belowRail(uv),s=0.;
+          if(below>0.){vec2 o=uv-vec2(0.,shadow.z)*sourcePx,d=shadow.y*sourcePx;s=.2*caster(o);
             for(int i=0;i<8;i++){float an=float(i)*.7853982;vec2 dir=vec2(cos(an),sin(an));
-              s+=.04*solid(o+.5*dir*d)*handsAt(o+.5*dir*d)+.06*solid(o+dir*d)*handsAt(o+dir*d);}}
+              s+=.04*caster(o+.5*dir*d)+.06*caster(o+dir*d);}}
           float dark=shadow.x*s*below*opacity;gl_FragColor=vec4(vec3(.03,.024,.016)*dark,dark);return;}
         vec4 c=texture2D(image,uv);float alpha=c.a;
         if(toneOn>.5)c.rgb=feltTone(c.rgb);
@@ -449,7 +457,8 @@ precision mediump float;
           // the film takes up to edge.z of the colour behind it (the room behind her body, the table behind her arms) instead
           // of the pink rim unspill gives a light sleeve over green; inside her, or without green, the colour stays.
           vec3 film=texture2D(image,uv).rgb;
-          c.rgb=mix(c.rgb,behindAt(),edge.z*max(edgeW,near)*smoothstep(0.,.06,film.g-max(film.r,film.b)));
+          // edgeW again after edgeUnmix, as the CPU copy reads its alpha.
+          edgeW=1.-smoothstep(.75,1.,a);c.rgb=mix(c.rgb,behindAt(),edge.z*max(edgeW,near)*smoothstep(0.,.06,film.g-max(film.r,film.b)));
           // A contact shadow on the filmed table is dark and led by green, so the dark floor above keeps it as a restless rim
           // round hands and cuffs (Jakob 6 Nov 2026, Vera). Orbit's waist needs that floor, so only a pixel beside the screen is shadow.
           // Hands pass only: a dark garment's green fringe has the same colour, and this bit Arga Clownen's black vest above the table.
@@ -519,13 +528,15 @@ precision mediump float;
       context.clearRect(0,0,w,h);context.drawImage(source,0,0,w,h);
       const data=context.getImageData(0,0,w,h).data;
       this.skin=pickSkin(data,this.skin??DEFAULT_SKIN);
-      const own=dealerToneFromPixels(data,w,h,key??{}),held=this.dealerTone;
-      if(own)this.dealerTone=held?{light:held.light+(own.light-held.light)*DEALER_TONE_STEP,warmth:held.warmth+(own.warmth-held.warmth)*DEALER_TONE_STEP}:{light:own.light,warmth:own.warmth};
-      // Her silhouette in the same copy: the room is read around her (viewSkip).
-      if(own)this.dealerMatte={data,width:w,height:h};
-    }catch{this.skin??=[...DEFAULT_SKIN];}
+      const own=dealerToneFromPixels(data,w,h,key??{}),held=this.dealerTone,step=(a,b)=>held?a+(b-a)*DEALER_TONE_STEP:b;
+      if(own)this.dealerTone={light:step(held?.light,own.light),key:step(held?.key??held?.light,own.key),warmth:step(held?.warmth,own.warmth)};
+      // Her silhouette in the same copy: the room is read around her (viewSkip). A frame without her, or another source,
+      // leaves no silhouette behind; its version is part of the scene tone's key.
+      this.setDealerMatte(own?{data,width:w,height:h}:null);
+    }catch{this.skin??=[...DEFAULT_SKIN];this.setDealerMatte(null);}
     return this.skin;
   }
+  setDealerMatte(matte){if(!matte&&!this.dealerMatte)return;this.dealerMatte=matte;this.dealerMatteVersion=(this.dealerMatteVersion??0)+1;}
   // A small copy of a layer's picture (the upper `rows` of it) for the room grade and the felt reference. null when it
   // cannot be read (not decoded yet, or a cross-origin picture without CORS): the dealer and the felt then stay as they are.
   // region: {x, y} fractions of the picture to read instead (the tone's band).
@@ -546,14 +557,16 @@ precision mediump float;
     this.grade={key,at:now,value};return value;
   }
   // The scene's tone (sceneToneFromPixels) from the room the scene shows and the table: once per pair of pictures and view
-  // (toneView, to a fiftieth of the picture; without one the whole picture), a film background at most every two
-  // seconds, like the room grade. skip leaves her silhouette out (viewSkip on VIEW_SAMPLE).
+  // (toneView, to a fiftieth of the picture; without one the picture's middle, SCENE_REGION) and silhouette (its
+  // version: her copy is read once a second), a film background at most every two seconds, like the room grade. skip
+  // leaves her silhouette out (viewSkip on VIEW_SAMPLE).
   sceneTone(background,table,view=null,skip=null){
-    const where=view?[...view.x,...view.y].map(v=>Math.round(v*50)/50).join(','):'whole';
+    const where=view?[...view.x,...view.y].map(v=>Math.round(v*50)/50).join(',')+`@${skip?this.dealerMatteVersion??0:'-'}`:'middle';
     const now=Date.now(),key=`${background?.currentSrc||background?.src||''}|${table?.currentSrc||table?.src||''}|${where}`,film=background instanceof HTMLVideoElement,held=this.tone;
     if(held?.key===key&&(!film||now-held.at<2000)&&(held.value||now-held.at<1000))return held.value;
     const read=(source,width,height,region=null)=>{const data=source?this.samplePixels(source,width,height,1,region):null;return data?{data,width,height}:null;};
-    const value=sceneToneFromPixels(read(background,...VIEW_SAMPLE,view),read(table,64,32),view?skip:null,view?read(background,64,48):null)??(held?.key===key?held.value:null);
+    const whole=read(background,64,48),rail=read(table,64,32);
+    const value=(view?sceneToneFromPixels(read(background,...VIEW_SAMPLE,view),rail,{skip,whole}):sceneToneFromPixels(whole,rail,{whole,region:SCENE_REGION}))??(held?.key===key?held.value:null);
     this.tone={key,at:now,value};return value;
   }
   // The dealer's look in this scene: the room's black point and the scene's tone as her grade, the colours behind her body
@@ -571,8 +584,8 @@ precision mediump float;
     const room=this.roomGrade(background.el),tone=this.sceneTone(background.el,tableEl,view,view?viewSkip(view,place,this.dealerMatte,scene.key):null);
     if(!room&&!tone)return {grade:null,behind:null,edge};
     const gain=toneGain(tone,this.dealerTone),grade=softenContrast({lift:room?.lift??[0,0,0],gain},(this.dealerTone?.light??0)*luma(gain),dimContrast(gain));
-    // data-room-grade (presentation-composition.mjs) publishes the gain she gets.
-    if(room)room.gain=gain;
+    // data-room-grade (presentation-composition.mjs) publishes the grade she gets (shown), contrast included.
+    if(room)room.shown=grade;
     const under=place?{plane:place.dealer,body:place.background?{el:background.el,rect:place.background}:null,
       hands:tableEl&&place.table?{el:tableEl,rect:place.table,tone:scene.feltTone?this.feltTone(tableEl,scene.feltTone):null}:null}:null;
     return {grade,behind:tone?{body:tone.background??tone.colour,hands:tone.table??tone.colour}:null,edge,under};
@@ -649,7 +662,7 @@ precision mediump float;
     if(!this.ready)return;
     if(this.cpu){paintFront(front,null,front?.width??0,front?.height??0);this.paintCards(cards,metadata,scene.anchors);
       const background=assets.get(scene.background),table=assets.get(scene.table);
-      this.cpu.render(scene,actor,assets,this.cardCanvas,this.look(scene,actor,background,table,scenePlace(scene,background,table)));return;}
+      const place=scenePlace(scene,background,table);this.cpu.render(scene,actor,assets,this.cardCanvas,this.look(scene,actor,background,table,place),place);return;}
     const gl=this.gl,geometry=this.geometry(scene),{dims,s,x,y}=geometry;this.logical=dims;
     const scale=heldScale(this,dims);const width=Math.round(dims[0]*scale),height=Math.round(dims[1]*scale);
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
@@ -693,7 +706,7 @@ precision mediump float;
     for(const {row,below} of details.afterTable){const a=detail(row);if(!a?.el)continue;const at=sceneRect(a,row);
       if(below)this.draw(a.el,at,{pass:2,splitY:splitRowIn(scene,dealerRect,at),contour:contourOnDealer(scene.tableContour,tableAt,at)});else this.draw(a.el,at);}
     const shadow=contactShadowCanvas(this,scene,tableAt,rect);if(shadow)this.draw(shadow,rect);
-    if(handShadowShown(scene,tableAt))this.draw(actor,dealerRect,{key:scene.key,hand,pass:3,splitY:scene.splitY,contour,shadow:HAND_SHADOW});
+    if(handShadowShown(scene,tableAt))this.draw(actor,dealerRect,{key:scene.key,mask,hand,pass:3,splitY:scene.splitY,contour,shadow:HAND_SHADOW});
     this.paintCards(cards,metadata,scene.anchors);if(scene.show.cards)this.draw(this.cardCanvas,rect);
     if(!front)inFront();
   }
@@ -760,24 +773,40 @@ class CanvasFallback {
     this.full.getContext('2d').putImageData(full,0,0);this.body.getContext('2d').putImageData(body,0,0);this.hands.getContext('2d').putImageData(hands,0,0);this.alpha.getContext('2d').putImageData(alpha,0,0);
     this.cacheKey=key;this.lastMask=mask;this.lastHand=hand;return true;
   }
+  // The hands' shadow on a canvas of the scene's size in canvas pixels (a third of scene units): the hands canvas drawn
+  // wholly left of it, its canvas shadow `drop` lower and blurred, moved back onto her hands. Only the shadow lands here.
+  handShadow(actorRect,width,height){
+    this.shadowLayer??=document.createElement('canvas');const canvas=this.shadowLayer;
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    const ctx=canvas.getContext('2d'),k=actorRect[3]/1920/3,[x,y,w,h]=actorRect.map(v=>v/3),away=Math.max(0,x+w)+HAND_SHADOW.blur*k*3+1;
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);
+    ctx.shadowColor=`rgba(8,6,4,${HAND_SHADOW.opacity})`;ctx.shadowBlur=HAND_SHADOW.blur*k;ctx.shadowOffsetX=away;ctx.shadowOffsetY=HAND_SHADOW.drop*k;
+    ctx.drawImage(this.hands,x-away,y,w,h);ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
+    return canvas;
+  }
   // A picture behind her (look's under: {el, rect}) drawn into this copy's 360 x 640 pixels of her plane; null without one.
+  // Kept per picture (a film per frame), rect and plane, so a still room is not copied again for every frame of her.
   underCopy(entry,plane,name){
     if(!entry?.el||!Array.isArray(entry.rect)||!Array.isArray(plane)||!(plane[2]>0&&plane[3]>0))return null;
     if(entry.el instanceof HTMLVideoElement&&entry.el.readyState<2)return null;
+    const signature=JSON.stringify([entry.el.currentSrc||entry.el.src||'',entry.el.currentTime??null,entry.rect,plane]);
+    this.underHeld??={};const held=this.underHeld[name];if(held?.signature===signature&&held.el===entry.el)return held.data;
     this[name]??=document.createElement('canvas');const canvas=this[name];canvas.width=360;canvas.height=640;
     const ctx=canvas.getContext('2d',{willReadFrequently:true}),[x,y,width,height]=entry.rect,[px,py,pw,ph]=plane;
-    try{ctx.clearRect(0,0,360,640);ctx.drawImage(entry.el,(x-px)*360/pw,(y-py)*640/ph,width*360/pw,height*640/ph);return ctx.getImageData(0,0,360,640).data;}catch{return null;}
+    let data=null;
+    try{ctx.clearRect(0,0,360,640);ctx.drawImage(entry.el,(x-px)*360/pw,(y-py)*640/ph,width*360/pw,height*640/ph);data=ctx.getImageData(0,0,360,640).data;}catch{data=null;}
+    this.underHeld[name]={signature,el:entry.el,data};return data;
   }
-  render(scene,actor,assets,cards,look=null){const {dims,s,x,y}=stageGeometry(scene),width=dims[0]/3,height=dims[1]/3;
+  // place: scenePlace(), as Compositor.render() gives it; read here when not given.
+  render(scene,actor,assets,cards,look=null,place=null){const {dims,s,x,y}=stageGeometry(scene),width=dims[0]/3,height=dims[1]/3;
     if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
     const ctx=this.ctx;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#05070b';ctx.fillRect(0,0,width,height);ctx.scale(1/3,1/3);
-    const get=role=>assets.get(scene[role]),bg=get('background'),[shiftX,shiftY]=sceneShift(scene,bg,dims),moved=([left,top,...rest])=>[left+shiftX,top+shiftY,...rest];
+    const get=role=>assets.get(scene[role]),bg=get('background'),table=get('table'),at=place??scenePlace(scene,bg,table),{moved}=at;
     const rect=(a,trans)=>moved([x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width]);
     const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
-    if(scene.show.background&&bg?.el)draw(bg.el,backgroundRect(scene,bg,dims));
-    const cardRect=moved([x,y,1080*s,1920*s]),actorRect=scene.dealerAspect?moved([(dims[0]-1920*s*scene.dealerAspect)/2+scene.stage[scene.layout].x*dims[0],y,1920*s*scene.dealerAspect,1920*s]):cardRect;
-    const table=get('table'),tableAt=scene.show.table&&table?.el?moved(tableRect(scene,table,stageGeometry(scene))):null;
-    const ready=this.prepare(actor,scene,assets,scene.layerMode==='split'?handsContour(scene,tableAt,actorRect):null,look);
+    if(at.background)draw(bg.el,at.background);
+    const cardRect=at.plane,actorRect=at.dealer,tableAt=at.table;
+    const ready=this.prepare(actor,scene,assets,at.contour,look);
     if(scene.key.mode!=='composite'){if(ready)draw(scene.key.mode==='alpha'?this.alpha:actor,actorRect);return;}
     const details=scene.show.table?detailPasses(scene):{beforeDealer:[],afterTable:[]},detail=row=>assets.get(`detail:${row.kind}`);
     for(const row of details.beforeDealer){const a=detail(row);if(a?.el)draw(a.el,rect(a,row));}
@@ -789,11 +818,11 @@ class CanvasFallback {
       if(!below){draw(a.el,at);continue;}
       ctx.save();ctx.beginPath();belowRail(scene,tableAt,actorRect,at).forEach(([px,py],i)=>ctx[i?'lineTo':'moveTo'](px,py));ctx.closePath();ctx.clip();draw(a.el,at);ctx.restore();}
     const shadow=contactShadowCanvas(this,scene,tableAt,cardRect);if(shadow)draw(shadow,cardRect);
-    // Handskugga (HAND_SHADOW): the hands canvas drawn a canvas width to the left, its canvas shadow back in place and
-    // `drop` lower, blurred, below the rail only. The canvas shadow is in canvas pixels, a third of scene units here.
-    if(ready&&handShadowShown(scene,tableAt)){const k=actorRect[3]/1920/3;ctx.save();ctx.beginPath();belowRail(scene,tableAt,actorRect,[0,0,dims[0],dims[1]]).forEach(([px,py],i)=>ctx[i?'lineTo':'moveTo'](px,py));ctx.closePath();ctx.clip();
-      ctx.shadowColor=`rgba(8,6,4,${HAND_SHADOW.opacity})`;ctx.shadowBlur=HAND_SHADOW.blur*k;ctx.shadowOffsetX=width;ctx.shadowOffsetY=HAND_SHADOW.drop*k;
-      draw(this.hands,[actorRect[0]-3*width,actorRect[1],actorRect[2],actorRect[3]]);ctx.restore();}
+    // Handskugga (HAND_SHADOW): painted on its own canvas the size of this one (handShadow), then drawn here below the
+    // rail only.
+    if(ready&&handShadowShown(scene,tableAt)){const shade=this.handShadow(actorRect,width,height);
+      ctx.save();ctx.beginPath();belowRail(scene,tableAt,actorRect,[0,0,dims[0],dims[1]]).forEach(([px,py],i)=>ctx[i?'lineTo':'moveTo'](px,py));ctx.closePath();ctx.clip();
+      draw(shade,[0,0,dims[0],dims[1]]);ctx.restore();}
     if(scene.show.cards)draw(cards,cardRect);
     if(ready&&scene.show.dealer&&scene.tableFront!==true)draw(scene.layerMode==='split'?this.hands:this.full,actorRect);
     for(const role of ['foreground','overlay']){const a=get(role);if(a?.el&&scene.show[role])draw(a.el,rect(a,scene[role+'Transform']));}

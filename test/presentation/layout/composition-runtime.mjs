@@ -415,7 +415,7 @@ test('WebGL shader keeps the stored key, its uniforms and the hand passes, and a
     'float span=screen-fg;if(span>.1)a=min(a,mix(1.,clamp((screen-gx(uv))/span,0.,1.),her));', // the film's own blend at her edge (edgeUnmix)
     'c.rgb=mix(c.rgb,behindAt(),edge.z*max(edgeW,near)*smoothstep(0.,.06,film.g-max(film.r,film.b)));', // kantbehandling's despill (edgeSpill), the colour behind read per pixel
     'vec2 t=(pos-underRect.xy)/underRect.zw;','return mix(behind,underFelt>.5?feltTone(b.rgb):b.rgb,b.a);}', // the picture behind this pass where the pixel is, else the mean
-    'if(pass>2.5){float below=handsAt(uv),s=0.;','float dark=shadow.x*s*below*opacity;gl_FragColor=vec4(vec3(.03,.024,.016)*dark,dark);return;}', // the hands' shadow (HAND_SHADOW)
+    'if(pass>2.5){float below=belowRail(uv),s=0.;','float caster(vec2 t){float m=solid(t)*handsAt(t);return hasMask>.5?m*texture2D(mask,t).r:m;}','float dark=shadow.x*s*below*opacity;gl_FragColor=vec4(vec3(.03,.024,.016)*dark,dark);return;}', // the hands' shadow (HAND_SHADOW)
     'if(pass>1.5||(pass>.5&&hands>0.)){vec3 raw=texture2D(image,uv).rgb;float shade=','keep=1.-.9*shade*wide;}', // contact shadows clip the hands pass only; the body reads the clip in the band
     'float skinPx=step(.2,c.r)*step(c.g,c.r)*step(.06,c.r-c.b)*step(.42*c.r,c.g);','a*=1.-inCard*(1.-skinPx);', // skin in front of the card (:54, :98)
     'if(hasMask>.5) alpha*=texture2D(mask,uv).r;','alpha*=opacity;float handsAlpha=alpha*keep*hands;','if(pass>.5&&pass<1.5){float rest=1.-handsAlpha;alpha=rest<1./256.?0.:min(1.,alpha*(1.-hands)/rest);}','if(pass>1.5)alpha=handsAlpha;', // hand passes exactly, no seam (splitBodyAlpha)
@@ -1238,7 +1238,7 @@ test('scenton: a picture\'s light, key and warmth; the scene\'s from the room it
   assert.ok(Math.abs(scene.light-toneOf(room.data,40,40).key)<1e-12,`the room's key: ${scene.light}`);const mixed=[0,1,2].map(k=>(WARMTH_PARTS*toneOf(room.data,40,40).colour[k]+[100,60,20][k]/255)/(WARMTH_PARTS+1));
   assert.ok(Math.abs(scene.warmth-(mixed[0]-mixed[2])/(mixed[0]+mixed[1]+mixed[2]))<1e-12,'warmth: the room\'s colour two parts, the far rail\'s one');assert.equal(WARMTH_PARTS,2);
   // With the whole picture the warmth is read in its middle, as on 7 Nov; the light stays the visible room's key.
-  const whole=image(40,40,(x,y)=>x>=8&&x<32&&y>=6&&y<34?[200,100,40]:[40,60,200]),warm=sceneToneFromPixels(room,table,null,whole);
+  const whole=image(40,40,(x,y)=>x>=8&&x<32&&y>=6&&y<34?[200,100,40]:[40,60,200]),warm=sceneToneFromPixels(room,table,{whole});
   assert.equal(warm.light,scene.light);assert.ok(warm.warmth>scene.warmth+.2,`the warm middle: ${warm.warmth}`);
   assert.deepEqual(scene.table.map(v=>Math.round(v*255)),[100,60,20],'the far third only');assert.deepEqual(scene.background.map(v=>Math.round(v*255)),[61,61,61]);
   assert.ok(Math.abs(sceneToneFromPixels(null,table).light-toneOf(table.data,40,36,TABLE_REGION).key)<1e-12,'no room read: the table stands in');
@@ -1250,8 +1250,8 @@ test('scenton: a picture\'s light, key and warmth; the scene\'s from the room it
 test('scenton: her gain leans toward the scene and never passes light -25 % / +15 % or warmth ±10 %',()=>{
   const lum=g=>.2126*g[0]+.7152*g[1]+.0722*g[2],warmShift=g=>(g[0]-g[2])/(g[0]+g[2]);
   assert.deepEqual(toneGain(null,{light:.5,warmth:0}),[1,1,1]);assert.deepEqual(toneGain({light:.3,warmth:.2},null),[1,1,1]);
-  // At NEUTRAL (her light 2.2 times the scene's) and the same warmth: no change.
-  const neutral=toneGain({light:.25,warmth:.1},{light:.55,warmth:.1});neutral.forEach(v=>assert.ok(Math.abs(v-1)<1e-9));
+  // At NEUTRAL (her key 2.1 times the scene's) and the same warmth: no change.
+  const neutral=toneGain({light:.25,warmth:.1},{light:.525,warmth:.1});neutral.forEach(v=>assert.ok(Math.abs(v-1)<1e-9));
   // Maud (.656, .12) on Kasinohallen's measured tone (.232, .212): a little darker and a little warmer, inside the ceiling.
   const kasino=toneGain({light:.232,warmth:.212},{light:.656,warmth:.12});
   assert.ok(lum(kasino)<.93&&lum(kasino)>.85,`darker: ${lum(kasino)}`);assert.ok(kasino[0]>kasino[2],'warmer');
@@ -1321,17 +1321,20 @@ test('Canvas2D: the colour behind from the pictures, and the hands\' shadow belo
   assert.equal(cpu.underCopy({el:{src:'room'},rect:[100,0,200,400]},[0,0,100,200],'underBody'),'room');
   assert.deepEqual(drawn[0],[360,0,720,1280]);
   assert.equal(cpu.underCopy(null,[0,0,100,200],'underBody'),null);assert.equal(cpu.underCopy({el:{},rect:[0,0,1,1]},null,'underBody'),null);
-  // The shadow: the hands canvas a canvas width to the left, its canvas shadow back in place, lower and blurred, clipped below the rail.
+  // The shadow: on its own canvas, the hands canvas drawn wholly left of it and its canvas shadow moved back onto her hands,
+  // lower and blurred; that canvas is drawn here under a clip below the rail, after her body and before her hands.
   const id=asset('table',2).id,scene=sceneForComposition(split(.3925,s=>{s.blackjackTables=[{...defaultBlackjackTableGeometry(id),contour:[[0,.2],[1,.2]]}];}),'desktop',{background:false},{enabled:true},{tableId:id});
-  const seen=[],context=cpu.ctx;let state={};
-  Object.assign(context,{save(){state={};},clip(){state.clip=true;},drawImage(source,...rect){seen.push({source,rect,shadowBlur:this.shadowBlur,shadowOffsetX:this.shadowOffsetX,shadowOffsetY:this.shadowOffsetY,shadowColor:this.shadowColor,clip:state.clip});},restore(){this.shadowBlur=0;this.shadowOffsetX=0;this.shadowOffsetY=0;state={};}});
+  const layerCalls=[],layer={width:0,height:0,getContext:()=>layerContext},layerContext={setTransform(){},clearRect(){},drawImage(source,...rect){layerCalls.push({source,rect,shadowBlur:this.shadowBlur,shadowOffsetX:this.shadowOffsetX,shadowOffsetY:this.shadowOffsetY,shadowColor:this.shadowColor});}};
+  cpu.shadowLayer=layer;const seen=[],context=cpu.ctx;let clipped=false;
+  Object.assign(context,{save(){clipped=false;},clip(){clipped=true;},drawImage(source,...rect){seen.push({source,rect,clip:clipped});},restore(){clipped=false;}});
   Object.assign(f.scene,scene);delete f.scene.handmatte;f.scene.table='table';f.assets.set('table',{el:{width:2048,height:928},width:2048,height:928});
   f.render();
-  const shade=seen.find(call=>call.source===cpu.hands&&call.shadowBlur>0),{dims,s,x,y}=stageGeometry(scene),k=1920*s/1920/3;
-  assert.ok(shade&&shade.clip,'drawn under a clip');assert.equal(shade.shadowOffsetX,dims[0]/3);assert.ok(Math.abs(shade.shadowOffsetY-HAND_SHADOW.drop*k)<1e-9);
-  assert.ok(Math.abs(shade.shadowBlur-HAND_SHADOW.blur*k)<1e-9);assert.equal(shade.shadowColor,`rgba(8,6,4,${HAND_SHADOW.opacity})`);
-  assert.equal(shade.rect[0],x-dims[0],'a canvas width to the left');
-  const order=seen.map(call=>call.source===cpu.hands?(call.shadowBlur>0?'shadow':'hands'):call.source===cpu.body?'body':'other');
+  const shade=layerCalls.find(call=>call.source===cpu.hands),{dims,s,x}=stageGeometry(scene),k=s/3;
+  assert.ok(shade.rect[0]+shade.rect[2]<=-HAND_SHADOW.blur*k,'wholly left of the canvas: nothing of her own lands on it');
+  assert.ok(Math.abs(shade.rect[0]+shade.shadowOffsetX-x/3)<1e-9,'its shadow back onto her hands');
+  assert.ok(Math.abs(shade.shadowOffsetY-HAND_SHADOW.drop*k)<1e-9&&Math.abs(shade.shadowBlur-HAND_SHADOW.blur*k)<1e-9);assert.equal(shade.shadowColor,`rgba(8,6,4,${HAND_SHADOW.opacity})`);
+  const painted=seen.find(call=>call.source===layer);assert.ok(painted.clip,'below the rail');assert.deepEqual(painted.rect,[0,0,dims[0],dims[1]]);
+  const order=seen.map(call=>call.source===layer?'shadow':call.source===cpu.hands?'hands':call.source===cpu.body?'body':'other');
   assert.ok(order.indexOf('body')<order.indexOf('shadow')&&order.indexOf('shadow')<order.indexOf('hands'),`${order}`);
 }));
 test('scenton: her own tone holds from the first reading and moves a tenth of the way per reading after it',()=>withGlCompositor(f=>{
@@ -1342,6 +1345,17 @@ test('scenton: her own tone holds from the first reading and moves a tenth of th
   assert.ok(Math.abs(f.compositor.dealerTone.light-(first.light+(first.light/2-first.light)*DEALER_TONE_STEP))<1e-9,'then a tenth of the way');
   f.sample(pixels(480*270,[20,200,40]));f.compositor.skinAt=-Infinity;const held=f.compositor.dealerTone;f.compositor.draw(actor,[0,0,1,1],{key});
   assert.equal(f.compositor.dealerTone,held,'a frame of only screen reads nothing and keeps her tone');
+  // Her silhouette goes with such a frame (another dealer, or none), and the scene's tone is read again for every new one.
+  assert.equal(f.compositor.dealerMatte,null,'no silhouette left behind');
+  f.sample(pixels(480*270,[200,150,120]));f.compositor.skinAt=-Infinity;f.compositor.draw(actor,[0,0,1,1],{key});
+  assert.ok(f.compositor.dealerMatte?.data,'a frame with her: her silhouette');assert.ok(f.compositor.dealerTone.key>0,'and her key');
+  const room={src:'/room.png',naturalWidth:640,naturalHeight:360},view={x:[0,1],y:[0,1]},skip=()=>false;
+  f.sample(pixels(64*48,[90,80,70]));const before=f.samples;
+  f.compositor.sceneTone(room,null,view,skip);f.compositor.sceneTone(room,null,view,skip);const once=f.samples;assert.ok(once>before,'read');
+  f.compositor.sceneTone(room,null,view,skip);assert.equal(f.samples,once,'held for the same silhouette');
+  f.compositor.setDealerMatte({data:[],width:1,height:1});f.compositor.sceneTone(room,null,view,skip);assert.ok(f.samples>once,'read again for a new one');
+  // Her key is her light in the gain, as the scene's light is its key.
+  toneGain({light:.25,warmth:0},{light:.9,key:.525,warmth:0}).forEach(v=>assert.ok(Math.abs(v-1)<1e-9));
 }));
 // Kantbehandling (Jakob 7 Nov 2026): the edge's alpha comes down, inner pixels stay as they are.
 test('kantbehandling: erosion and a soft edge at the matte\'s border, the inside untouched, settings per dealer',()=>{

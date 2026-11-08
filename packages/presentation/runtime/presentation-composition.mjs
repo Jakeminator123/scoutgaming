@@ -115,12 +115,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   let referenceFraming=null,lastGeometry='';
   // feltColour: the table colour the felt takes ('#rrggbb' or null); colourMatch: the page may turn the grade off too.
   let feltColour=null,colourMatch=true;
-  // The grade the compositor read from the shown room (compositor.js roomGrade), published on <html data-room-grade>
-  // when it changes. Its only reader, the contact take in performance-player.mjs, was removed 7 Nov 2026.
+  // The grade the dealer gets in the shown room (compositor.js look: the room's black point, the scene's tone and the
+  // contrast, `shown`), published on <html data-room-grade> when its text changes: the compositor updates it in place.
+  // Its only reader, the contact take in performance-player.mjs, was removed 7 Nov 2026.
   let publishedGrade;
   function publishGrade(scene=null){const value=scene?.roomMatch!==false&&scene?.show?.background&&scene?.key?.enabled?compositor?.grade?.value??null:null,root=document.documentElement;
-    if(value===publishedGrade||!root?.dataset)return;publishedGrade=value;
-    if(value)root.dataset.roomGrade=JSON.stringify({lift:value.lift.map(v=>+v.toFixed(4)),gain:value.gain.map(v=>+v.toFixed(4))});else delete root.dataset.roomGrade;}
+    const shown=value?.shown??(value?{lift:value.lift,gain:[1,1,1]}:null),text=shown?JSON.stringify({lift:shown.lift.map(v=>+v.toFixed(4)),gain:shown.gain.map(v=>+v.toFixed(4))}):null;
+    if(text===publishedGrade||!root?.dataset)return;publishedGrade=text;
+    if(text)root.dataset.roomGrade=text;else delete root.dataset.roomGrade;}
   function markColourMatch(){if(!(current?.colourMatch!==false&&colourMatch))publishGrade(null);}
   // presented: the scene the compositor paints. A full-scene clip hides background and table and
   // puts the 16:9 actor frame edge to edge (stage identity: the frame covers the composed 16:9 or 9:16
