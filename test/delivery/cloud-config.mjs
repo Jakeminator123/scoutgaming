@@ -264,17 +264,23 @@ test('today\'s production shape still starts: moving off, retired single-bank na
   }
 });
 
-test('streamed still-image speech is optional as a group: none means off, one of three still fails',()=>{
-  const still=['CARTESIA_API_KEY','RUNPOD_API_KEY','CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'];
+test('streamed still-image speech is optional: the RunPod pair alone gates it, Cartesia stands alone',()=>{
+  const still=['CARTESIA_API_KEY','RUNPOD_API_KEY','CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'],pair=still.slice(1);
   const without=Object.fromEntries(Object.entries({...base(),...moving()}).filter(([key])=>!still.includes(key)));
   const config=validateCloudConfig(without);
   assert.equal(config.speechProvider,null); assert.equal(config.streaming,true); assert.ok(config.movingSpeech);
   const web=childSpecifications(config,without).web.env;
   for(const key of still)assert.equal(web[key],undefined);
   assert.equal(web.CROUPIER_MOVING_SPEECH_ENABLED,'1');
-  assert.deepEqual(validateCloudConfig(base()).speechProvider,{cartesiaKey:'fixture-cartesia',runpodKey:'fixture-legacy-runpod',runpodEndpointId:'legacy-endpoint'});
-  for(const key of still){
-    assert.throws(()=>validateCloudConfig({...without,[key]:base()[key]}),/CARTESIA_API_KEY\/RUNPOD_API_KEY\/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID/,key);
+  assert.deepEqual(validateCloudConfig(base()).speechProvider,{runpodKey:'fixture-legacy-runpod',runpodEndpointId:'legacy-endpoint'});
+  // Cartesia alone, or with half the pair, keeps moving speech and Cartesia voices; only still is off.
+  for(const patch of [{},{RUNPOD_API_KEY:base().RUNPOD_API_KEY},{CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID:base().CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID}]){
+    const input={...without,CARTESIA_API_KEY:'fixture-cartesia',...patch},resolved=resolveCloudConfig(input);
+    const env=childSpecifications(resolved,input).web.env;
+    assert.equal(resolved.speechUnavailable,undefined); assert.equal(resolved.speechProvider,null); assert.ok(resolved.movingSpeech);
+    assert.equal(env.CROUPIER_SPEECH_STARTUP_DISABLED,'0'); assert.equal(env.CROUPIER_MOVING_SPEECH_ENABLED,'1');
+    assert.equal(env.CARTESIA_API_KEY,'fixture-cartesia');
+    for(const key of pair)assert.equal(env[key],undefined,key);
   }
   // The full-file job is removed: without streaming no speech path reads the provider, so none is required or forwarded.
   const unstreamed={...without,CROUPIER_GENERATED_SPEECH_STREAMING:'0',CROUPIER_DEALER_SPEECH_PROFILES:'0',CROUPIER_MOVING_SPEECH_ENABLED:'0'};
@@ -294,7 +300,7 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
     {CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'},
     {CROUPIER_MOVING_SPEECH_RUNPOD_API:'v3'},
     {CROUPIER_SPEECH_STREAM_WORKER_SECRET:''},
-    {CARTESIA_API_KEY:''},
+    {CARTESIA_API_KEY:'fixture cartesia'},
     {OPENCLAW_PRODUCT_SPEECH_URL:''},
     {OPENCLAW_SPEECH_TIMEOUT_MS:'oops'},
   ]) {

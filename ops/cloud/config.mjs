@@ -106,15 +106,17 @@ export function validateCloudConfig(env) {
   if (streaming && (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(dailyBudgetUsd)
     || Number(dailyBudgetUsd) <= 0 || Number(dailyBudgetUsd) > 80
     || Number(sessionReserveUsd) > Number(dailyBudgetUsd))) speechFail('CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD');
-  const cartesiaKey = env.CARTESIA_API_KEY || '';
+  // Only streams read provider keys; without streaming none is required, validated or forwarded.
+  const providerKey = value => value.length > 0 && value.length <= 2048 && !/\s/.test(value);
+  // Cartesia stands alone: own Cartesia voices (dealer-speech-runtime) and the still stream's voice.
+  const cartesiaKey = streaming ? env.CARTESIA_API_KEY || '' : '';
+  if (cartesiaKey && !providerKey(cartesiaKey)) speechFail('CARTESIA_API_KEY');
   const runpodKey = env.RUNPOD_API_KEY || '';
   const runpodEndpointId = env.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID || '';
-  // Still-image speech (the paused speech chain's still worker) is optional as a group: all three or none.
-  // Without it, moving speech still runs and registered still dealers answer text-only. Only the
-  // stream reads it; without streaming no speech path does, so nothing is required or forwarded.
-  const stillSpeech = streaming && Boolean(cartesiaKey || runpodKey || runpodEndpointId);
-  if (stillSpeech && (![cartesiaKey, runpodKey].every(value => value.length > 0 && value.length <= 2048 && !/\s/.test(value))
-    || !/^[A-Za-z0-9_-]{1,100}$/.test(runpodEndpointId))) speechFail('CARTESIA_API_KEY/RUNPOD_API_KEY/CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID');
+  // Still-image speech (the paused speech chain's still worker) is optional: it needs the RunPod
+  // pair and Cartesia. A partial, invalid or absent pair only leaves still-image speech off (still
+  // dealers answer text-only); moving speech and Cartesia voices are unaffected. No value is logged.
+  const stillSpeech = Boolean(cartesiaKey) && providerKey(runpodKey) && /^[A-Za-z0-9_-]{1,100}$/.test(runpodEndpointId);
   // Neon is the one registry and private Blob the one media store; no variable selects them
   // (docs/operations/ENVIRONMENT-VARIABLES.md, fixed values).
   const blobToken = env.BLOB_READ_WRITE_TOKEN || '';
@@ -211,13 +213,13 @@ export function validateCloudConfig(env) {
   if (!Number.isInteger(speechTimeoutMs) || speechTimeoutMs < 1000 || speechTimeoutMs > 30000) speechFail('OPENCLAW_SPEECH_TIMEOUT_MS');
   return Object.freeze({ gameOrigin, frontendOrigin, publicPort, gameDatabaseUrl, streamLane,
     vercelIngress: {...vercelIngress, ...(movingSpeech ? {movingWorkerOrigin:movingSpeech.workerOrigin} : {})},
-    director, productSpeech, timeoutMs, speechTimeoutMs, generatedSpeech, streaming, dealerSpeechProfiles, elevenLabsKey, movingSpeech,
+    director, productSpeech, timeoutMs, speechTimeoutMs, generatedSpeech, streaming, dealerSpeechProfiles, elevenLabsKey, cartesiaKey, movingSpeech,
     studioPolicy, blobToken, zonesDatabaseUrl,
     playerAccounts: env.CROUPIER_PLAYER_ACCOUNTS === '1',
     sharedTableEnabled: sharedTableFlag === '1',
     streamSecrets: streaming ? { workerSecret, ticketSecret, sessionReserveUsd, dailyBudgetUsd } : null,
     bootstrapAdmin: bootstrapUser ? { user: bootstrapUser, password: bootstrapPassword } : null,
-    speechProvider: stillSpeech ? { cartesiaKey, runpodKey, runpodEndpointId } : null });
+    speechProvider: stillSpeech ? { runpodKey, runpodEndpointId } : null });
 }
 
 // Only explicitly classified optional speech validation failures permit degradation.
@@ -286,8 +288,8 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: config.streamSecrets.sessionReserveUsd,
           CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: config.streamSecrets.dailyBudgetUsd,
         } : {}),
+        ...(config.streaming && config.cartesiaKey ? {CARTESIA_API_KEY:config.cartesiaKey} : {}),
         ...(config.speechProvider ? {
-          CARTESIA_API_KEY: config.speechProvider.cartesiaKey,
           RUNPOD_API_KEY: config.speechProvider.runpodKey,
           CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: config.speechProvider.runpodEndpointId,
         } : {}),

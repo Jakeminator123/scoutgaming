@@ -171,9 +171,10 @@ let speechStartupDisabled = process.env.CROUPIER_SPEECH_STARTUP_DISABLED === '1'
 const speechStartupStatus = {state:speechStartupDisabled ? 'unavailable' : process.env.CROUPIER_GENERATED_SPEECH === '1' ? 'configured' : 'disabled',
   ...(speechStartupDisabled ? {reason:'configuration_invalid'} : {})};
 // Streamed still-image speech is paused (Jakob 2026-11-05; see generated-speech-chat.mjs)
-// and optional: none of its three provider values means it is off.
+// and optional: it is off unless the RunPod pair and Cartesia are all present. Cartesia alone
+// serves own Cartesia voices and must not count as a configured still path (ops/cloud/config.mjs).
 let stillSpeechDisabled = STILL_IMAGE_SPEECH_PAUSED || speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
-  && !['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'].some(name => process.env[name]);
+  && !['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID'].every(name => process.env[name]);
 let movingSpeechService = null;
 const probeStore = (await createPlayerProbeStore(db, playerChatMemory));
 let activeProbeRuntime;
