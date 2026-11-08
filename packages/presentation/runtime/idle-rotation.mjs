@@ -144,6 +144,11 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     if (closed || blocked(scene) || faulted) { clip = null; return; }
     adopt(pick(pose, { primary }));
   }
+  // The playing clip has ended (completed) or been taken over (takeOver): its end pose, the variation memory and the
+  // head spacing go on from it.
+  function finishClip() {
+    pose = clip.to; recent = rememberIdleClip(recent, clip.videoId); sinceHead = clip.head ? 0 : sinceHead + 1; clip = null;
+  }
   // A proposed clip starts and ends at rest, carries the proposer's use and fits
   // the game phase the way the sequence itself would (calm while the player decides).
   // It keeps the sequence's own spacing too: never the clip just played, and a
@@ -178,6 +183,14 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
       state: closed ? 'closed' : blocked(scene) ? 'blocked' : clip ? 'idle' : 'unavailable' };
   }
   const own = id => clip?.playId === id && !blocked(scene) && !closed;
+  // A chat proposal may take over the playing primary clip before its end (chatTakeover in live-idle.mjs): it has started
+  // at rest, nothing blocks the scene, no line is ready, and the waiting proposal is the player's chat clip that would
+  // follow it at this boundary (the same spacing as upcoming()). Any other clip, or a turn or result proposal, waits.
+  function takeable(id, at) {
+    if (!own(id) || !clip.started || !clip.standardBase || clip.to !== 'rest' || pose !== 'rest' || faulted || scene.speechReady) return null;
+    const offer = offers.peek(at);
+    return offer?.chat === true && offerable(offer.videoId, offer.use, clip.videoId, clip.head ? 0 : sinceHead + 1) ? offer : null;
+  }
   configure(policy, inventory); time(); choose(true);
   return Object.freeze({ mode: 'rotation', snapshot,
     updateScene(patch) {
@@ -239,9 +252,22 @@ export function createRotationIdle({ policy, inventory, dealerId, random, scene,
     completed(id) {
       const at = time(); if (!own(id) || !clip.started) return snapshot();
       const plan = planned?.after === id ? planned.row : undefined; planned = null;
-      pose = clip.to; recent = rememberIdleClip(recent, clip.videoId); sinceHead = clip.head ? 0 : sinceHead + 1;
-      clip = null;
+      finishClip();
       if (!playOffer(at)) { if (plan !== undefined && !faulted && (plan === null || !failed.has(plan.videoId))) adopt(plan); else choose(); }
+      return snapshot();
+    },
+    // The chat clip that may take over the playing primary clip now ({ videoId }), else null.
+    takeoverOffer(id) { const at = time(), offer = takeable(id, at); return offer ? { videoId: offer.videoId } : null; },
+    // The renderer ends the primary clip early for the waiting chat clip: it counts as completed (pose, variation memory,
+    // head spacing) and the chat clip plays as at a boundary; its first real start counts against the spacing (begin()).
+    // Only that proposal takes the primary clip's place early: when it no longer plays (expired, closed, another phase),
+    // nothing changes and the primary clip plays on to its boundary.
+    takeOver(id) {
+      const at = time(); if (!takeable(id, at)) return snapshot();
+      const playing = clip, before = { pose, recent, sinceHead };
+      finishClip();
+      if (playOffer(at)) { planned = null; return snapshot(); }
+      clip = playing; ({ pose, recent, sinceHead } = before);
       return snapshot();
     },
     failed(id) {
