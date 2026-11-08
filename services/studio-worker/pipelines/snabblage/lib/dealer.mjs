@@ -41,7 +41,7 @@ import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
 import { felText, hamtaJobb, jobbStatus, planeraJobb, skickaJobb } from './jobb.mjs';
 import { GRON_ENHET_REGEL, GRON_ENHET_VERSION, gronEnhet, gronLage, noteraGronEnhet } from './gronenhet.mjs';
 import { skrivV3 } from './v3.mjs';
-import { tillBord, tillBordJobb } from './tillbord.mjs';
+import { tillBord, tillBordJobb, tillBordKandidater, tillBordKostnad } from './tillbord.mjs';
 import { TALKROPP_JOBB, TALKROPP_VILA, planeraTalkropp, talkropp, talkroppFil } from './talkropp.mjs';
 import { CLIP_TIER_DEFAULT, clipTier, nextClipTier } from '../../../../../packages/presentation/contracts/clip-tiers.mjs';
 import { copyInto, ensureDir, layout, need, r3, readJson, run, setStep, sha256File, writeJson } from './util.mjs';
@@ -702,12 +702,10 @@ export async function dealer(ctx, { plan }) {
     .map(([id, nr, c]) => ({ id, nr: Number(nr), c })).filter(j => VANTBITAR[j.nr]);
   for (const j of vbJobb) await planeraVantbit(ctx, { id: j.id, nr: j.nr, vila, text: `väntbit ${j.nr} (${VANTBITAR[j.nr].beskrivning}) kandidat ${j.c}` });
   // k. Till bord och från bord (betalda, frivilliga): bara när planen har jobben (en plan från före 2026-11-06 har dem inte).
-  // Kandidaterna ur planens jobb: dealer-tillbord-a-1 (helfigur, 2026-11-07) eller dealer-tillbord-a (från före); ankarets
-  // ur dealer-helfigur-a (en äldre plan har inga, och tillbord.mjs tar då förvalet).
-  const planJobb = plan.steg.find(s => s.id === 'dealer')?.jobb ?? [];
-  const tbBokst = [...new Set(planJobb.map(j => /^dealer-tillbord-([a-z])(?:-1)?$/.exec(j.id)?.[1]).filter(Boolean))];
-  const hfBokst = planJobb.map(j => /^dealer-helfigur-([a-z])$/.exec(j.id)?.[1]).filter(Boolean);
-  const tbHf = hfBokst.length ? { hbokst: hfBokst } : {};
+  // Kandidaterna ur planens jobb (tillbord.mjs tillBordKandidater, som kostnadstaket också läser); jobben är alltid
+  // tillBordJobb för dem, så en äldre plans jobb för de delar som nu är syntetiska skickas aldrig och väntas inte på.
+  const { bokst: tbBokst, hbokst: tbHbokst } = tillBordKandidater(plan.steg.find(s => s.id === 'dealer')?.jobb ?? []);
+  const tbHf = { hbokst: tbHbokst };
   if (!ctx.send) {
     if (tbBokst.length) await tillBord(ctx, { plan, vila, bokst: tbBokst, ...tbHf, till24, kor });
     ctx.log(`dealer: vila, beteenden, gest${tkBokst.length ? ', tal-kropp' : ''}${vbJobb.length ? ', väntbitar' : ''} och till/från bord är planerade (inget skickat). Kör med --send.`);
@@ -1214,6 +1212,7 @@ const omgorBeteendeJobb = (pfx, k) => (k === 'gest' ? `${pfx}-gest` : `${pfx}-be
 const omgorVantbitJobb = (pfx, k) => `${pfx}-vantbit-${omgorVantbit(k)}`;
 /** Kandidater per riktning när omgor gör till och från bord: ett par åt gången. */
 export const OMGOR_TILLBORD_KANDIDATER = 1;
+const OMGOR_TILLBORD_BOKST = Object.freeze(Array.from({ length: OMGOR_TILLBORD_KANDIDATER }, (_, i) => String.fromCharCode(97 + i)));
 const POSE = /VILA|REDO/g;
 /** Segmentets start- och slutpose ur bankens plan.json (lista, {start, end} eller text). */
 export function segmentPoser(seg) {
@@ -1250,9 +1249,10 @@ export function omgorKalla(block, seg) {
 export function omgorKostnad({ klipp, kandidater, rutor = {}, block: tabell = FILMBANKER.paow.block }) {
   const block = k => tabell.find(b => b.block === omgorBlock(k));
   return klipp.map(k => (k === 'grundloop' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(5).ovre, forvantat: kandidater * wan3(5).forvantat }
-    // Till och från bord: helfigur-ankaret (en bild) och en wan3-del per riktning (tillbord.mjs; den andra delen är syntetisk
-    // och gratis), OMGOR_TILLBORD_KANDIDATER av varje.
-    : k === 'tillbord' ? { klipp: k, modell: 'wan3 + gpt_image_2_5_flare', ovre: OMGOR_TILLBORD_KANDIDATER * (2 * wan3(5).ovre + PRIS.gpt_image_2_5_flare.credits), forvantat: OMGOR_TILLBORD_KANDIDATER * (2 * wan3(5).forvantat + PRIS.gpt_image_2_5_flare.forvantat) }
+    // Till och från bord: jobben som omgor planerar (tillBordJobb för OMGOR_TILLBORD_KANDIDATER: helfigur-ankaret och
+    // wan3-delarna; de syntetiska delarna har inget jobb). Sidans pris (snabb-omgor.mjs omgorKostnad) kan inte läsa
+    // tillbord.mjs, så snabb-tillbord.test.mjs låser att det är samma summa.
+    : k === 'tillbord' ? { klipp: k, modell: 'wan3 + gpt_image_2_5_flare', ...tillBordKostnad(tillBordJobb(OMGOR_TILLBORD_BOKST)) }
       : omgorBeteende(k) || omgorVantbit(k) || k === 'gest' ? { klipp: k, modell: 'wan3', ovre: wan3(5).ovre, forvantat: wan3(5).forvantat }
         // Tal-kroppen: kandidaterna som grundloopen (kandidater.beteende), wan3 10 s var.
         : k === 'talkropp' ? { klipp: k, modell: 'wan3', ovre: kandidater * wan3(10).ovre, forvantat: kandidater * wan3(10).forvantat }
@@ -1511,7 +1511,7 @@ export async function omgor(ctx, { plan }) {
   // Blockklippen skärs ur bankens block: banken måste vara kedjans (vila, gester och till/från bord görs ur VILA).
   if (klippLista.some(k => blockklipp(k) || omgorBlock(k))) await kedjansFilmbank(ctx, F, ind);
   const bokst = Array.from({ length: ind.kandidater.beteende }, (_, i) => String.fromCharCode(97 + i));
-  const tbBokst = Array.from({ length: OMGOR_TILLBORD_KANDIDATER }, (_, i) => String.fromCharCode(97 + i));
+  const tbBokst = [...OMGOR_TILLBORD_BOKST];
   let st = await subState(ctx);
   let korning = st.omgor?.pagaende;
   // En påbörjad omgörning med andra klipp spärrar bara medan något av dess jobb kan vara skickat och inte hämtat.

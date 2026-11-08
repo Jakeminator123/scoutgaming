@@ -6,7 +6,7 @@ import { bakgrundPrompt, portrattPrompt, stolPrompt, tolkaBord, tolkaDealer, tol
 import { PRIS, aleph2, filmbankAv, usd, wan3 } from './kostnad.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, GLID_STEG } from './klippkontroll.mjs';
-import { HELFIGUR_REGEL, tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
+import { HELFIGUR_REGEL, TILLBORD, tillBordJobb, TILLBORD_REGEL } from './tillbord.mjs';
 import { TALKROPP_REGEL, TALKROPP_SEKUNDER, talkroppJobb } from './talkropp.mjs';
 import { VANTBITAR, VANTBIT_RUTOR, VANTBIT_UT, vantbitJobb } from './dealer.mjs';
 import { OMGOR_VANTBITAR } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
@@ -118,9 +118,16 @@ export function normaliseraIndata(raw) {
 }
 export const indataSha = indata => sha256(Buffer.from(JSON.stringify({ ...indata, skapad: undefined })));
 
-/** Planens text för ett jobb i till och från bord (tillBordJobb). */
-const tillBordVad = t => (t.typ === 'helfigur' ? `helfigur-ankare kandidat ${t.kandidat}: dealern stående med hela figuren, på grönt (VILA och fotot som referenser)`
-  : `${t.riktning.situation === 'enter' ? 'till bord (Dealer kommer in)' : 'från bord (Dealer går ut)'} del ${t.del + 1}, 16:9: första = ${t.riktning.delar[t.del].forsta}, sista = ${t.riktning.delar[t.del].sista}`);
+/**
+ * Planens text för ett jobb i till och från bord (tillBordJobb). En wan3-del säger också vad riktningens andra del är: en
+ * syntetisk övergång har inget jobb och syns annars inte i planen.
+ */
+const tillBordVad = t => {
+  if (t.typ === 'helfigur') return `helfigur-ankare kandidat ${t.kandidat}: dealern stående med hela figuren, på grönt (VILA och fotot som referenser)`;
+  const r = t.riktning, d = r.delar[t.del];
+  const andra = r.delar.flatMap((x, i) => (i !== t.del && x.syntetisk ? [`; del ${i + 1} (${x.forsta} → ${x.sista}) är en syntetisk övergång, ${TILLBORD.syntetiskRutor} rutor (${String(TILLBORD.syntetiskRutor / 24).replace('.', ',')} s), gratis och utan jobb`] : [])).join('');
+  return `${r.situation === 'enter' ? 'till bord (Dealer kommer in)' : 'från bord (Dealer går ut)'} del ${t.del + 1} av ${r.delar.length}, wan3, 16:9: första = ${d.forsta}, sista = ${d.sista}${andra}`;
+};
 const job = (id, modell, endpoint, credits, vad) => ({ id, modell, endpoint, ovre: credits.ovre ?? credits, forvantat: credits.forvantat ?? credits.ovre ?? credits, vad });
 const letters = n => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i));
 
@@ -178,9 +185,10 @@ export function planera(indata, { roots = {}, nivaer: medNivaer = true } = {}) {
     ...letters(k.beteende).map(c => job(`dealer-andning-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'standardvilan (grundloopen, bara andas), första = sista ruta = VILA')),
     ...indata.beteenden.flatMap(b => letters(k.beteende).map(c => job(`dealer-${b}-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), `beteendevariant "${b}", första = sista ruta = VILA`))),
     ...(indata.gest ? letters(k.beteende).map(c => job(`dealer-gest-${c}`, 'wan3 (auto_1080p)', '/v1/image_to_video', wan3(5), 'tyst gest (en liten handrörelse vid bordet, aldrig mot munnen) för de tio talfacken, första = sista ruta = VILA')) : []),
-    // Till bord och från bord (transition.scene/enter, /exit): helfigur-ankaret och två wan3-delar per riktning och kandidat,
-    // dealerklipp på grön skärm. Alltid med i nya planer (normaliseraIndata); en indata från före 2026-11-06 saknar fältet
-    // (undefined) och får dem inte, så att en redan godkänd plan behåller sin kostnad.
+    // Till bord och från bord (transition.scene/enter, /exit): helfigur-ankaret och en wan3-del per riktning och kandidat (delen
+    // mellan VILA och ankaret är en syntetisk övergång, gratis och utan jobb; tillbord.mjs), dealerklipp på grön skärm. Alltid
+    // med i nya planer (normaliseraIndata); en indata från före 2026-11-06 saknar fältet (undefined) och får dem inte, så att
+    // en redan godkänd plan behåller sin kostnad.
     ...(indata.tillBord === true ? tillBordJobb(letters(k.entre)).map(t => job(t.id, t.modell, t.endpoint, t.credits, tillBordVad(t))) : []),
     // Tal-kroppen: underlaget som MuseTalk lägger munnen på i de bakade talklippen (wan3 10 s, läpparna stängda).
     ...(indata.talkropp === true ? talkroppJobb(letters(k.beteende)).map(t => job(t.id, 'wan3 (auto_1080p)', '/v1/image_to_video', t.credits,
@@ -199,11 +207,11 @@ export function planera(indata, { roots = {}, nivaer: medNivaer = true } = {}) {
       `Grundloopen: av ${k.beteende} wan3-kandidater väljs den med minst rest mot filmbankens bordskant och sedan lägst söm (MAD sista→första) bland dem som börjar och slutar i VILA (siluett-IoU ≥ 0,94), har golvet ≤ 0,5 %, står still med händerna (siluettändring < 1 % och luma < 1,5 % mot ruta 0, vila-matning.md) och vars reling inte vandrar (± ${BORDSKANT_TOLERANS} px). En kvarvarande lodrät rest mot filmbanken bärs av dealerns ram i leveransen (grundloopens passning).`,
       'Varianter och gest: siluett-IoU mot VILA ≥ 0,94 i första och sista rutan, golvet ≤ 0,5 %, och rörelse i målregionen (ögon för blinkar, huvud/hand för kliar-huvud, hand vid munnen för gesten). Högst rörelse bland godkända vinner.',
       'Fabrikens vila (fingrar) blir varianten ror-handerna (gratis).',
-      ...(indata.tillBord === true ? [`Till bord och från bord (alltid med, ${k.entre} kandidater per del; ett underkänt par stoppar inte dealern): ${HELFIGUR_REGEL} ${TILLBORD_REGEL}`] : []),
+      ...(indata.tillBord === true ? [`Till bord och från bord (alltid med, ${k.entre} kandidater per wan3-del; ett underkänt par stoppar inte dealern): ${HELFIGUR_REGEL} ${TILLBORD_REGEL}`] : []),
       ...(indata.talkropp === true ? [`Tal-kroppen (${k.beteende} kandidater): ${TALKROPP_REGEL}`] : []),
       ...(vantbitNr.length ? [`Väntbitarna (frivilliga, ${k.vantbit ?? 1} kandidat per väntbit): siluett-IoU mot VILA ≥ 0,94 i bitens första och sista ruta, golvet ≤ 0,5 % och klippkontrollen; mest rörelse i målregionen vinner. En väntbit som ingen kandidat klarar levereras inte, och dealern blir klar ändå.`] : []),
     ],
-    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_${indata.beteenden.length ? `{ror-handerna,${indata.beteenden.join(',')}}` : 'ror-handerna'}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.talkropp === true ? [`vila/${n}_vila_talkropp_01.mp4 (tal-kropp, manuell variant)`] : []), ...(vantbitNr.length ? [`vila/${n}_vila_vantbit-{${vantbitNr.join(',')}}_01.mp4 (väntbitar, fas decide)`] : []), ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, helfigur, 239 rutor)`] : []), 'klippkarta.json', 'vila.json'] });
+    utdata: ['admin_export/klipp/ (38)', 'admin_export/filmed_profile.json', `vila/${n}_vila_andning_01.mp4 (standard)`, `vila/${n}_vila_${indata.beteenden.length ? `{ror-handerna,${indata.beteenden.join(',')}}` : 'ror-handerna'}_01.mp4 (variant)`, `gest/${n}_gest_mun_01.mp4`, ...(indata.talkropp === true ? [`vila/${n}_vila_talkropp_01.mp4 (tal-kropp, manuell variant)`] : []), ...(vantbitNr.length ? [`vila/${n}_vila_vantbit-{${vantbitNr.join(',')}}_01.mp4 (väntbitar, fas decide)`] : []), ...(indata.tillBord === true ? [`scen/${n}_scen_{enter,exit}_01.mp4 (grön skärm, helfigur, ${TILLBORD.rutor} rutor)`] : []), 'klippkarta.json', 'vila.json'] });
   const omfattning = omfattningAv(indata.omfattning);
   if (omfattning !== CLIP_TIER_DEFAULT) antaganden.push(`Omfattning ${CLIP_TIER_LABELS[omfattning]}: bara det spelet behöver (grundloopen, blocken, gesten och till och från bord${indata.kandidater.entre === 1 ? ' med en kandidat per del' : ''}). Det som Utökad har utöver (${clipTierFill(omfattning, 'utokad').join(', ')}) fylls på i efterhand med omgörningen niva:utokad, som bara gör det dealern saknar.`);
   antaganden.push('Beteendevarianter och gest görs med wan3 auto_1080p (20 credits/s) med låst första och sista ruta = VILA i stället för gen4_turbo (720p, bara första rutan): klippen börjar och slutar då garanterat i vilan och behöver ingen fram-och-tillbaka-klippning. Det är klientens högsta kvalitet för bild till video (skript/entre-utgang/README.md).');

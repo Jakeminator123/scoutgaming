@@ -29,19 +29,25 @@
 //                  ritade ett eget bord och zoomade, och en del mellan VILA och en helfigur med synliga ben zoomade eller
 //                  klippte (benen ska dyka upp ur VILA:s gröna underdel), både bredvid planet och på hennes plats. Med den
 //                  dolda bilden i delen mot VILA och hela figuren där hon går blev alla fyra delarna lugna och godkända
+//   kontroll       den syntetiska delen visar VILA och ankaret samtidigt, så den används bara när de ligger på samma plats
+//                  ovanför relingen (syntetiskMatt: siluett-IoU ≥ krav.iouSyntetisk i huvud, hals, axlar och bålens mitt;
+//                  armarna skiljer sig med avsikt och räknas inte). Klarar ankaret inte det läggs inget klipp i facket,
+//                  som när en wan3-del inte klarar sina krav
 //   urval          per wan3-del k kandidater (k = planens entre; den syntetiska delen har varken kandidat eller urval):
 //                  godkänd = siluett-IoU ≥ 0,94 mot VILA i VILA-änden, ≥ 0,90 mot ankaret i ankaränden, ≤ 0,16 % dealerpixlar
 //                  i den tomma änden över hela bilden, och i varje ruta grön enhet: högst 0,5 % förgrund utanför dealerns
 //                  största sammanhängande figur (inga påhittade bord, stolar eller lösa föremål) och förgrunden högst 1,35
 //                  gånger den största av VILA och ankaret (ingen zoom). Delen med den tomma änden ska dessutom gå ut genom
 //                  bildens vänsterkant. Ben och fötter under relingen är tillåtna; den gamla golvregeln gäller inte här
-//   sammansättning sammanfoga: del 1 och del 2 (var och en med sitt rutantal, delRutor) möts i den delade rutan (del 2:s första ruta, som är ankaret, tas bort), 8
-//                  rutor på var sida tonas mot ankaret; i dealerplanet (x 656–1264) är allt under relingen (rad 415 i
-//                  16:9) tom.png (bordet står alltid där, och kompositorn lägger bara händerna i planet framför bordet,
-//                  compositor.js contourInSpan); VILA-änden tonas mot vila-16x9.png och den tomma änden mot tom.png
-//                  (ankareRutor rutor), så att klippet börjar och slutar exakt i VILA respektive i den tomma scenen
-//   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1920×1080, 24 fps, 120 + syntetiskRutor − 1 = 131 rutor,
-//                  -bf 0, utan ljud) + V3.
+//   sammansättning sammanfoga: del 1 och del 2 (var och en med sitt rutantal, delRutor) möts i den delade rutan (del 2:s
+//                  första ruta, som är ankaret, tas bort). wan3-delen tonas 8 rutor mot ankaret vid skarven, i dealerplanet
+//                  (x 656–1264) är allt under relingen (rad 415 i 16:9) tom.png (bordet står alltid där, och kompositorn
+//                  lägger bara händerna i planet framför bordet, compositor.js contourInSpan), och klippets tomma ände tonas
+//                  mot tom.png (ankareRutor rutor). Den syntetiska delen lämnas som den är: den är redan en linjär toning
+//                  som börjar exakt i VILA och slutar exakt i den dolda ankarbilden (där planet under relingen redan är
+//                  tom.png), och fler toningar ovanpå skulle göra den olinjär
+//   utdata         scen/<namn>_scen_enter_01.mp4 och _exit_01.mp4 (1920×1080, 24 fps, TILLBORD.rutor rutor: delRutor +
+//                  syntetiskRutor − 1, -bf 0, utan ljud) + V3.
 //                  Det färdiga klippet prövas av tillBordMatt och klippkontrollen (klippkontroll.mjs kontrolleraScenklipp)
 //
 // Klippen planeras för alla nya dealrar (planera.mjs), men ett underkänt eller misslyckat par stoppar aldrig dealern
@@ -49,22 +55,30 @@
 // dealern (capability v54, snabb-import-plan.mjs plan.scene). Saknas ett klipp visar /snabb och Admin det och erbjuder
 // omgörning (omgor tillbord).
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { decode, image, iou, probe, siluett } from './matning.mjs';
 import { felText, planeraJobb } from './jobb.mjs';
 import { PRIS, wan3 } from './kostnad.mjs';
-import { HELFIGUR, HELFIGUR_PROMPT, HELFIGUR_REGEL, helfigurBild, helfigurMatt, valjHelfigur, vilaProfil } from './helfigur.mjs';
+import { HELFIGUR, HELFIGUR_PROMPT, HELFIGUR_REGEL, figurProfil, helfigurBild, helfigurMatt, valjHelfigur, vilaProfil } from './helfigur.mjs';
 import { skrivV3 } from './v3.mjs';
 import { noteraAnkrad } from './ankare.mjs';
-import { copyInto, ensureDir, layout, r3, run, sha256File, writeJson } from './util.mjs';
+import { copyInto, ensureDir, layout, r3, readJsonSync, run, sha256File, writeJson } from './util.mjs';
+
+const RIKTNINGAR = Object.freeze([
+  Object.freeze({ id: 'tillbord', situation: 'enter', rubrik: 'Till bord', forsta: 'tom', sista: 'vila', start: 'TOM', slut: 'VILA',
+    delar: Object.freeze([Object.freeze({ forsta: 'tom', sista: 'helfigur' }), Object.freeze({ forsta: 'dold', sista: 'vila', syntetisk: true })]) }),
+  Object.freeze({ id: 'franbord', situation: 'exit', rubrik: 'Från bord', forsta: 'vila', sista: 'tom', start: 'VILA', slut: 'TOM',
+    delar: Object.freeze([Object.freeze({ forsta: 'vila', sista: 'dold', syntetisk: true }), Object.freeze({ forsta: 'helfigur', sista: 'tom' })]) }),
+]);
+// En wan3-del är 5 s = 120 rutor; den syntetiska övergången VILA ↔ dold är 12 rutor (0,5 s).
+const DEL_RUTOR = 120, SYNTETISK_RUTOR = 12;
+// Riktningens rutor: delarnas rutantal minus de delade ankarrutorna (en per skarv). Alla riktningar har samma längd.
+const RIKTNING_RUTOR = [...new Set(RIKTNINGAR.map(r => r.delar.reduce((s, d) => s + (d.syntetisk ? SYNTETISK_RUTOR : DEL_RUTOR), 0) - (r.delar.length - 1)))];
+if (RIKTNING_RUTOR.length !== 1) throw new Error(`tillbord.mjs: riktningarna har olika längd (${RIKTNING_RUTOR.join(', ')} rutor)`);
 
 export const TILLBORD = Object.freeze({
-  riktningar: Object.freeze([
-    Object.freeze({ id: 'tillbord', situation: 'enter', rubrik: 'Till bord', forsta: 'tom', sista: 'vila', start: 'TOM', slut: 'VILA',
-      delar: Object.freeze([Object.freeze({ forsta: 'tom', sista: 'helfigur' }), Object.freeze({ forsta: 'dold', sista: 'vila', syntetisk: true })]) }),
-    Object.freeze({ id: 'franbord', situation: 'exit', rubrik: 'Från bord', forsta: 'vila', sista: 'tom', start: 'VILA', slut: 'TOM',
-      delar: Object.freeze([Object.freeze({ forsta: 'vila', sista: 'dold', syntetisk: true }), Object.freeze({ forsta: 'helfigur', sista: 'tom' })]) }),
-  ]),
+  riktningar: RIKTNINGAR,
   // Kortskon i dealerplanets pixlar (1080×1920), som entre-utgang/prep.py --keep: den står kvar i den tomma bilden.
   sko: Object.freeze([800, 705, 920, 830]),
   // Klippets bild (16:9) och dealerplanet i den: 1080×1920 skalat till höjden 1080 är 607,5 px brett; 608 px vid x 656
@@ -79,17 +93,32 @@ export const TILLBORD = Object.freeze({
   // Planmaskens mjuka kant utanför dealerplanet (16:9-pixlar): benen tonas in när hon går ut ur planet i stället för att
   // dyka upp vid en lodrät linje under bordet.
   maskKant: 48,
-  // En wan3-del är 5 s = 120 rutor; den syntetiska övergången VILA ↔ dold är syntetiskRutor (0,5 s). Delarna delar
-  // ankarrutan: 120 + 12 − 1 = 131 rutor.
-  delRutor: 120, syntetiskRutor: 12, rutor: 131,
+  // Delarnas rutantal (DEL_RUTOR, SYNTETISK_RUTOR) och riktningens: delarna delar ankarrutan, 120 + 12 − 1.
+  delRutor: DEL_RUTOR, syntetiskRutor: SYNTETISK_RUTOR, rutor: RIKTNING_RUTOR[0],
   // Helfigur-ankarets kandidater (gpt_image_2_5_flare à 8 credits) i steget dealer.
   helfigurKandidater: 2,
   // tomPct räknas över hela 16:9-bilden: 0,16 % av 1920×1080 är samma yta som 0,5 % av dealerplanet (608×1080).
-  krav: Object.freeze({ iouVila: 0.94, iouHelfigur: 0.9, tomPct: 0.16, framandePct: 1, storlek: 1.35, hopp: 0.15 }),
+  // iouSyntetisk (syntetiskMatt): samma nivå som ankaränden i en wan3-del (iouHelfigur), men mellan VILA och ankaret självt i
+  // det som syns i båda bilderna. Ankaret läggs med hjässan på VILA:s rad och mitt på VILA:s mitt (helfigurBild), så kvar
+  // att fånga är ett ankare vars kropp ligger fel under huvudet eller vars skala är fel. Skalan får skilja upp till 15 %
+  // mellan huvudets och axlarnas kvot (HELFIGUR.krav.skalaAvvik), alltså cirka 7,5 % från VILA, vilket i zonen ger ungefär
+  // 0,91 och klarar sig. En förskjutning med en åttondel av huvudets bredd sidledes eller av dess höjd i höjdled (cirka
+  // 15 px i 1080p), eller en bål som lutar, hamnar under 0,90 och syns som en dubbel dealer under den halva sekund som
+  // toningen visar båda (uppmätt på provets figurer, snabb-tillbord.test.mjs).
+  krav: Object.freeze({ iouVila: 0.94, iouHelfigur: 0.9, iouSyntetisk: 0.9, tomPct: 0.16, framandePct: 1, storlek: 1.35, hopp: 0.15 }),
+  // Zonen för syntetiskMatt i VILA:s profil: axelbandet går axelband × (hjässa → axlar) under axlarna (överarmarna hänger
+  // där i båda poserna; armbågarna sitter längre ner), och bålens mitt är ± bal huvudbredder från VILA:s mitt (bål i båda
+  // poserna, också där händerna vilar framför den; midjan är minst två huvudbredder).
+  syntetiskZon: Object.freeze({ axelband: 0.5, bal: 0.8 }),
 });
-export const TILLBORD_REGEL = 'Två delar per riktning, låsta i helfigur-ankaret. Varje del: IoU ≥ 0,94 mot VILA i VILA-änden, ≥ 0,90 mot ankaret i ankaränden, ≤ 0,16 % dealerpixlar i den tomma änden över hela 16:9-bilden, '
-  + 'grön enhet i varje ruta (högst 0,5 % förgrund utanför dealerns figur, förgrunden högst 1,35 gånger VILA:s eller ankarets) och, för delen med den tomma änden, ut genom bildens vänsterkant; högst IoU vinner per del. '
-  + 'Ben och fötter får synas. Klarar ingen kandidat en del läggs inget klipp i facket (dealern blir klar ändå), och klippet görs om med omgor tillbord.';
+const tal = v => String(v).replace('.', ','), iouTal = v => v.toFixed(2).replace('.', ',');
+/** Det som kontrolleras i till och från bord (planens autoVal och val.json), ur TILLBORD.krav. */
+export const TILLBORD_REGEL = ((K = TILLBORD.krav) => `Per riktning en wan3-del mellan helfigur-ankaret och den tomma bilden och en syntetisk toning (${SYNTETISK_RUTOR} rutor, 0,5 s, gratis) mellan VILA och ankaret med benen dolda, låsta i ankaret. `
+  + `Toningen används bara när VILA och ankaret ligger på samma plats ovanför relingen: siluett-IoU ≥ ${iouTal(K.iouSyntetisk)} i huvud, hals, axlar och bålens mitt (armarna skiljer sig med avsikt och räknas inte). `
+  + `wan3-delen: IoU ≥ ${iouTal(K.iouHelfigur)} mot ankaret i ankaränden, ≤ ${tal(K.tomPct)} % dealerpixlar i den tomma änden över hela 16:9-bilden, grön enhet i varje ruta (högst ${tal(K.framandePct)} % förgrund utanför dealerns figur, `
+  + `förgrunden högst ${tal(K.storlek)} gånger VILA:s eller ankarets), figurens nedre kant hoppar högst ${Math.round(K.hopp * 100)} % av bildens höjd mellan två rutor, och dealern går ut genom bildens vänsterkant; högst IoU vinner. `
+  + `Det färdiga klippet: IoU ≥ ${iouTal(K.iouVila)} mot VILA i VILA-änden, ≤ ${tal(K.tomPct)} % dealerpixlar i den tomma änden, grön enhet och klippkontrollen. Ben och fötter får synas. `
+  + 'Klarar ingen wan3-kandidat, toningens kontroll eller det färdiga klippet kraven läggs inget klipp i facket (dealern blir klar ändå), och klippet görs om med omgor tillbord.')();
 export const tillBordFil = (n, situation) => `${n}_scen_${situation}_01.mp4`;
 export { HELFIGUR_REGEL };
 
@@ -120,6 +149,20 @@ export function tillBordJobb(bokst, prefix = 'dealer', hbokst = bokst.slice(0, T
     ...TILLBORD.riktningar.flatMap(r => r.delar.flatMap((d, del) => (d.syntetisk ? [] : bokst).map(c => ({ id: delId(prefix, r, c, del), typ: 'klipp', riktning: r, del, kandidat: c,
       modell: 'wan3 (auto_1080p)', endpoint: '/v1/image_to_video', credits: wan3(5) })))),
   ];
+}
+/** Vad jobben (tillBordJobb) kostar sammanlagt: {ovre, forvantat}. */
+export const tillBordKostnad = jobb => ({ ovre: jobb.reduce((s, j) => s + j.credits.ovre, 0), forvantat: jobb.reduce((s, j) => s + j.credits.forvantat, 0) });
+/**
+ * Kandidaterna ur planens dealerjobb (planera.mjs), som steget dealer och kostnadstaket (kinds/snabb-cap.mjs) läser dem:
+ * bokst ur dealer-tillbord-<c>-1 (helfigur, 2026-11-07) eller dealer-tillbord-<c> (från före), hbokst ur dealer-helfigur-<c>
+ * (en äldre plan har inga och får förvalet). Svarar {bokst, hbokst}; bokst är tom när planen inte har till och från bord.
+ * Vad som sedan planeras och skickas är alltid tillBordJobb(bokst, 'dealer', hbokst), aldrig planens äldre jobb-id.
+ */
+export function tillBordKandidater(planJobb) {
+  const ids = (planJobb ?? []).map(j => String(j?.id ?? ''));
+  const bokst = [...new Set(ids.map(id => /^dealer-tillbord-([a-z])(?:-1)?$/.exec(id)?.[1]).filter(Boolean))];
+  const hbokst = ids.map(id => /^dealer-helfigur-([a-z])$/.exec(id)?.[1]).filter(Boolean);
+  return { bokst, hbokst: hbokst.length ? hbokst : bokst.slice(0, TILLBORD.helfigurKandidater) };
 }
 
 /** Utvidgar en bitmask med en kvadrat med radien r (två genomgångar med löpande summor). */
@@ -281,47 +324,99 @@ export function valjTillBord(rader) {
   return rader.filter(r => r.status === 'done' && r.godkand).sort((a, b) => andIou(b) - andIou(a) || tomPct(a) - tomPct(b))[0] ?? null;
 }
 
+/**
+ * Kontrollen av den syntetiska delen (ren funktion på siluetterna w×h av 16:9-bilderna vila, dold och tom): toningen visar
+ * VILA och ankaret med dolda ben samtidigt, så de ska ligga på samma plats ovanför relingen, annars syns en dubbel dealer.
+ * Zonen är allt ovanför relingen utom armzonen, ur VILA:s profil (figurProfil): under axelbandet (axlarna och
+ * syntetiskZon.axelband × hjässa → axlar nedåt) räknas bara bålens mitt (± syntetiskZon.bal huvudbredder från VILA:s mitt).
+ * Där utanför skiljer armarna med avsikt (underarmarna framåt mot relingen i VILA, längs sidorna när hon står); i
+ * axelbandet hänger överarmarna i båda, och i bålens mitt är det bål i båda (händerna framför den ändrar inte siluetten).
+ * Förgrund i tom.png (kortskon) räknas inte. Svarar {iou, zon, godkand, fel} enligt TILLBORD.krav.iouSyntetisk.
+ */
+export function syntetiskMattMask({ vila, dold, tom = null }, w, h, { bild = TILLBORD.bild, reling = TILLBORD.reling, zon: Z = TILLBORD.syntetiskZon, krav = TILLBORD.krav.iouSyntetisk } = {}) {
+  const egen = m => { const e = new Uint8Array(m.length); for (let k = 0; k < m.length; k++) e[k] = m[k] & ((tom?.[k] ?? 0) ^ 1); return e; };
+  const a = egen(vila), b = egen(dold), relingY = Math.min(h, Math.round(reling * h / bild.h));
+  // Profilen bara ovanför relingen (masken är radvis, så de första relingY raderna är bilden ovanför den).
+  const p = figurProfil(a, w, relingY);
+  if (!p) return { iou: null, godkand: false, fel: ['VILA har inget huvud och inga axlar ovanför relingen'] };
+  const band = Math.min(relingY, p.axlar + Math.round(Z.axelband * (p.axlar - p.krona))), halv = Math.round(Z.bal * p.huvudBredd);
+  let snitt = 0, union = 0;
+  for (let y = 0; y < relingY; y++) {
+    const [x0, x1] = y < band ? [0, w] : [Math.max(0, p.mitt - halv), Math.min(w, p.mitt + halv + 1)];
+    for (let x = x0; x < x1; x++) { const k = y * w + x; snitt += a[k] & b[k]; union += a[k] | b[k]; }
+  }
+  const iou = r3(union ? snitt / union : 0), zon = { relingY, axelband: band, mitt: p.mitt, halvBal: halv, w, h };
+  const fel = iou >= krav ? [] : [`VILA och ankaret ligger inte på samma plats ovanför relingen: siluett-IoU ${iou} i huvud, axlar och bålens mitt (minst ${krav})`];
+  return { iou, zon, godkand: fel.length === 0, fel };
+}
+/** syntetiskMattMask på 16:9-bilderna (png) i full upplösning (gratis, tre avkodningar). */
+export async function syntetiskMatt(ctx, { vila, dold, tom = null }) {
+  const { w, h } = TILLBORD.bild, mask = async png => siluett(await decode(ctx, png, { width: w, height: h }));
+  return syntetiskMattMask({ vila: await mask(vila), dold: await mask(dold), tom: tom ? await mask(tom) : null }, w, h);
+}
+
 const sek = rutor => (rutor / 24).toFixed(6);
 /** En dels rutantal: syntetiskRutor för den tonade övergången, annars delRutor (wan3, 5 s). */
 export const delRutor = d => (d.syntetisk ? TILLBORD.syntetiskRutor : TILLBORD.delRutor);
 
 /**
  * Den syntetiska delen (gratis, en ffmpeg-körning): rutor rutor som tonar linjärt från forsta till sista (16:9-bilderna,
- * t.ex. vila-16x9.png → helfigur-dold-16x9.png). Första rutan är forsta och sista rutan sista.
+ * t.ex. vila-16x9.png → helfigur-dold-16x9.png). Första rutan är forsta och sista rutan sista. Finns ut redan och är
+ * indata oförändrade (bildernas sha256, rutantalet och toningens uttryck i <ut>.json, som skrivs när filen är klar)
+ * återanvänds den. Toningen räknas på rutans tid (T × 24 = rutans nummer från 0), inte på blend-filtrets N, som börjar på
+ * 1 i ffmpeg 9: med N började delen en tolftedel in i toningen och slutade med två lika rutor.
  */
 export async function syntetiskDel(ctx, { forsta, sista, ut, rutor = TILLBORD.syntetiskRutor }) {
-  const { bild } = TILLBORD, sc = `scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1,format=gbrp`;
+  const { bild } = TILLBORD, sc = `scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1,format=gbrp`, kvitto = `${ut}.json`;
+  const uttryck = `A+(B-A)*min(1\\,T*24/${Math.max(1, rutor - 1)})`;
+  const indata = { forsta: sha256File(forsta), sista: sha256File(sista), rutor, bild: `${bild.w}×${bild.h}`, uttryck };
+  if (existsSync(ut) && JSON.stringify(readJsonSync(kvitto, null)) === JSON.stringify(indata)) return ut;
+  // Kvittot tas bort före kodningen: en avbruten kodning lämnar aldrig en halv fil med ett giltigt kvitto.
+  await rm(kvitto, { force: true });
   const loop = png => ['-framerate', '24', '-loop', '1', '-i', png];
   await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...loop(forsta), ...loop(sista), '-filter_complex',
-    `[0:v]${sc}[a];[1:v]${sc}[b];[a][b]blend=all_expr='A+(B-A)*min(1\\,N/${Math.max(1, rutor - 1)})',format=yuv420p[v]`,
+    `[0:v]${sc}[a];[1:v]${sc}[b];[a][b]blend=all_expr='${uttryck}',format=yuv420p[v]`,
     '-map', '[v]', '-frames:v', String(rutor), '-r', '24', '-c:v', 'libx264', '-crf', '12', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', ut]);
+  await writeJson(kvitto, indata);
   return ut;
 }
 const tona = (slut, rutor, a) => (slut === 'borjan' ? `fade=t=out:st=0:d=${sek(a)}:alpha=1` : `fade=t=in:st=${sek(rutor - 1 - a)}:d=${sek(a)}:alpha=1`);
 
 /**
- * Sätter ihop en riktnings två delar (gratis, en ffmpeg-körning): del 1:s sista och del 2:s första ankareRutor rutor
- * tonas mot ankaret, del 2:s första ruta (ankaret, samma som del 1:s sista) tas bort, dealerplanet under relingen blir
- * tom.png i varje ruta (bilder.mask, planMask), och klippets ändar tonas mot sina bilder (vila-16x9.png eller tom.png).
- * Svarar ut (TILLBORD.rutor rutor: delarnas rutantal, delRutor, minus den delade).
+ * Sätter ihop en riktnings två delar (gratis, en ffmpeg-körning). En wan3-del tonas ankareRutor rutor mot ankaret vid
+ * skarven, får dealerplanet under relingen som tom.png i varje ruta (bilder.mask, planMask) och tonas i klippets ände mot
+ * sin bild (tom.png). En syntetisk del lämnas som den är: den är redan den linjära toningen mellan VILA och den dolda
+ * ankarbilden, börjar och slutar exakt i dem, och den dolda bilden har redan planet under relingen tomt; en toning ovanpå
+ * skulle göra övergången olinjär. Del 2:s första ruta (ankaret, samma som del 1:s sista) tas bort. Svarar ut
+ * (TILLBORD.rutor rutor: delarnas rutantal, delRutor, minus den delade).
  */
 export async function sammanfoga(ctx, { del1, del2, situation, bilder, ut }) {
   const { ankareRutor: a, bild } = TILLBORD;
   const r = TILLBORD.riktningar.find(x => x.situation === situation), sc = `scale=${bild.w}:${bild.h}:flags=lanczos,setsar=1`;
   const [n1, n2] = r.delar.map(delRutor), R = n1 + n2 - 1;
-  const loop = png => ['-framerate', '24', '-loop', '1', '-i', png];
-  const graf = [
-    `[0:v]${sc},trim=end_frame=${n1},setpts=PTS-STARTPTS[a0]`,
-    `[2:v]${sc},format=rgba,${tona('slut', n1, a)}[h1]`, '[a0][h1]overlay=shortest=1[a1]',
-    `[1:v]${sc},trim=end_frame=${n2},setpts=PTS-STARTPTS[b0]`,
-    `[3:v]${sc},format=rgba,${tona('borjan', n2, a)}[h2]`, '[b0][h2]overlay=shortest=1,trim=start_frame=1,setpts=PTS-STARTPTS[b1]',
-    '[a1][b1]concat=n=2:v=1:a=0[c]',
-    `[4:v]${sc},format=rgba[m]`, '[c][m]overlay=shortest=1[cm]',
-    `[5:v]${sc},format=rgba,${tona('borjan', R, a)}[s]`, '[cm][s]overlay=shortest=1[cs]',
-    `[6:v]${sc},format=rgba,${tona('slut', R, a)}[e]`, '[cs][e]overlay=shortest=1:format=yuv420,format=yuv420p[v]',
-  ].join(';');
-  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', del1, '-i', del2, ...loop(bilder[r.delar[0].sista]), ...loop(bilder[r.delar[1].forsta]), ...loop(bilder.mask),
-    ...loop(bilder[r.forsta]), ...loop(bilder[r.sista]), '-filter_complex', graf,
+  const inn = [], graf = [];
+  let kallor = 0;
+  const kalla = args => { inn.push(...args); return kallor++; };
+  // Bilden png över etiketten fran (tonad med tona(slut, …) när slut ges); svarar den nya etiketten.
+  const over = (fran, png, slut, rutor, namn) => {
+    const k = kalla(['-framerate', '24', '-loop', '1', '-i', png]);
+    graf.push(`[${k}:v]${sc},format=rgba${slut ? `,${tona(slut, rutor, a)}` : ''}[${namn}x]`, `[${fran}][${namn}x]overlay=shortest=1[${namn}]`);
+    return namn;
+  };
+  const delar = [del1, del2].map((fil, i) => {
+    const d = r.delar[i], n = [n1, n2][i], p = `d${i + 1}`;
+    graf.push(`[${kalla(['-i', fil])}:v]${sc},trim=end_frame=${n},setpts=PTS-STARTPTS[${p}]`);
+    let e = p;
+    if (!d.syntetisk) {
+      e = over(e, bilder[i === 0 ? d.sista : d.forsta], i === 0 ? 'slut' : 'borjan', n, `${p}a`);
+      e = over(e, bilder.mask, null, n, `${p}m`);
+      e = over(e, bilder[i === 0 ? r.forsta : r.sista], i === 0 ? 'borjan' : 'slut', n, `${p}e`);
+    }
+    graf.push(`[${e}]${i === 1 ? 'trim=start_frame=1,setpts=PTS-STARTPTS,' : ''}format=yuv420p[${p}k]`);
+    return `${p}k`;
+  });
+  graf.push(`[${delar[0]}][${delar[1]}]concat=n=2:v=1:a=0,format=yuv420p[v]`);
+  await run(ctx.tools.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...inn, '-filter_complex', graf.join(';'),
     '-map', '[v]', '-frames:v', String(R), '-r', '24', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-bf', '0', '-an', '-movflags', '+faststart', ut]);
   return ut;
 }
@@ -449,14 +544,20 @@ export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, hbokst = boks
     // Ankaret finns: klippen som väntade på det planeras nu (samma payload för redan skickade jobb).
     await planeraAlla(ankare.fil, ankare.dold);
     const bilder = { vila, tom, helfigur: ankare.fil, dold: ankare.dold, mask: await planMask(ctx, tom, join(dir, 'planmask.png')) };
+    // Den syntetiska delen används bara när VILA och ankaret ligger på samma plats ovanför relingen (syntetiskMatt; samma
+    // bilder i båda riktningarna, så en kontroll). Klarar den inte kravet blir det som en wan3-del utan godkänd kandidat:
+    // inget klipp i facket. wan3-delarna körs ändå, så att alla jobb blir avslutade och omgor tillbord gör ett nytt ankare.
+    const syntKontroll = await syntetiskMatt(ctx, { vila, dold: ankare.dold, tom });
     for (const r of TILLBORD.riktningar) {
       const fil = join(ut, tillBordFil(n, r.situation));
       if (fardiga.includes(r.situation)) { riktningar[r.situation] = { fil, klar: true }; continue; }
       const delar = [];
       for (const [del, d] of r.delar.entries()) {
         if (d.syntetisk) {
+          const rad = { kandidat: 'syntetisk', status: 'done', syntetisk: true, ...syntKontroll };
+          if (!syntKontroll.godkand) { delar.push({ rader: [rad], vald: null, fel: `den syntetiska övergången: ${syntKontroll.fel.join('; ')}` }); continue; }
           const fil = await syntetiskDel(ctx, { forsta: bilder[d.forsta], sista: bilder[d.sista], ut: join(dir, `${r.id}-syntetisk-${del + 1}.mp4`) });
-          delar.push({ rader: [{ kandidat: 'syntetisk', status: 'done', fil, syntetisk: true }], vald: { kandidat: 'syntetisk', fil } });
+          delar.push({ rader: [{ ...rad, fil }], vald: { kandidat: 'syntetisk', fil } });
           continue;
         }
         const rader = [];
@@ -473,7 +574,10 @@ export async function tillBord(ctx, { plan, vila: vilaPlan, bokst, hbokst = boks
         delar.push({ rader, vald: valjTillBord(rader) });
       }
       riktningar[r.situation] = { delar: delar.map(d => ({ rader: d.rader, vald: d.vald?.kandidat ?? null })), regel: TILLBORD_REGEL };
-      if (delar.some(d => !d.vald)) { riktningar[r.situation].fel = `ingen kandidat klarade del ${delar.findIndex(d => !d.vald) + 1}`; continue; }
+      if (delar.some(d => !d.vald)) {
+        riktningar[r.situation].fel = delar.map((d, i) => (d.vald ? null : d.fel ? `del ${i + 1}, ${d.fel}` : `ingen kandidat klarade del ${i + 1}`)).filter(Boolean).join('; ');
+        continue;
+      }
       const klart = await sammanfoga(ctx, { del1: delar[0].vald.fil, del2: delar[1].vald.fil, situation: r.situation, bilder, ut: join(dir, `${r.id}-${delar.map(d => d.vald.kandidat).join('')}-klar.mp4`) });
       // Hoppet prövas bara på wan3-delen: i det färdiga klippet är dealerplanet under relingen tomt, så den nedre kanten hoppar
       // med flit när benen går ut ur planet.

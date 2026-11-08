@@ -249,7 +249,9 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, hoppa: request.
 `);
   await mkdir(join(dir, 'anna', 'snabblage', '01-portratt'), { recursive: true });
   await writeFile(join(dir, 'anna', 'snabblage', '01-portratt', 'portratt.jpg'), 'jpg');
-  // Dealersteget: referensbild, block, grundloopen (två wan3 à 100) och till och från bord (fyra wan3 à 100), 2 270 i allt.
+  // Dealersteget: referensbild, block, grundloopen (två wan3 à 100) och till och från bord (fyra wan3 à 100 i en plan från före
+  // helfigur-ankaret), 2 270 i allt. Steget skickar i dag tillBordJobb för kandidaterna a och b: ankaret 2 × 8 och en wan3-del
+  // per riktning och kandidat, 416, och det är det taket reserverar (snabb-cap.mjs aktuellaFrivilliga).
   const dealerJobs = [{ id: 'dealer-referensbild', ovre: 8 }, { id: 'dealer-block_01', ovre: 1662 }, { id: 'dealer-andning-a', ovre: 100 }, { id: 'dealer-andning-b', ovre: 100 },
     ...['dealer-tillbord-a', 'dealer-tillbord-b', 'dealer-franbord-a', 'dealer-franbord-b'].map(id => ({ id, ovre: 100 }))];
   await writeFile(join(dir, 'anna', 'snabblage', 'plan.json'), JSON.stringify({ steg: [{ id: 'portratt', ovre: 0, forvantat: 0, jobb: [] }, { id: 'dealer', ovre: 2270, forvantat: 2270, jobb: dealerJobs }] }));
@@ -263,11 +265,11 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, hoppa: request.
   const step = { kedja: K, nr: 4, efter: randomUUID(), steg: 'dealer', namn: 'anna', etikett: 'Anna', prov: false, tak: 2500 };
   const env = { RUNWAY_API_KEY: 'key_fixture' };
 
-  // Utrymme finns: betalt 0 + resten 1 870 + paret 400 = 2 270 ≤ 2 500, så paret körs.
+  // Utrymme finns: betalt 0 + resten 1 870 + paret 416 = 2 286 ≤ 2 500, så paret körs.
   const room = run(kindFor([]), step, { workDir: dir, env });
   const roomResult = await room.result;
   assert.equal(roomResult.summary, 'Dealerns klipp för Anna är klara.');
-  assert.ok(room.calls.notes.includes('Kostnadstak 2500 credits: betalt hittills 0, steget kan kosta högst 1870 till. Till och från bord (frivilliga) kan kosta högst 400 till och ryms.'), room.calls.notes.join(' | '));
+  assert.ok(room.calls.notes.includes('Kostnadstak 2500 credits: betalt hittills 0, steget kan kosta högst 1870 till. Till och från bord (frivilliga) kan kosta högst 416 till och ryms.'), room.calls.notes.join(' | '));
   assert.ok(!room.calls.notes.some(text => /hoppades över/.test(text)));
 
   // Rött före rättelsen: två tidigare försök som vardera körde om grundloopen (2 × 200) åt marginalen. Dealersteget
@@ -277,7 +279,7 @@ process.stdout.write(JSON.stringify({ type: 'result', files: {}, hoppa: request.
   const eaten = run(kindFor([rerun(randomUUID()), rerun(randomUUID())]), step, { workDir: dir, env });
   const eatenResult = await eaten.result;
   assert.equal(eatenResult.summary, 'Dealerns klipp för Anna är klara. Till och från bord hoppades över (kostnadstaket).');
-  assert.ok(eaten.calls.notes.includes('Kostnadstak 2500 credits: betalt hittills 400, steget kan kosta högst 1870 till. Till och från bord (frivilliga, högst 400) ryms inte under taket och hoppas över; dealern blir klar utan dem.'), eaten.calls.notes.join(' | '));
+  assert.ok(eaten.calls.notes.includes('Kostnadstak 2500 credits: betalt hittills 400, steget kan kosta högst 1870 till. Till och från bord (frivilliga, högst 416) ryms inte under taket och hoppas över; dealern blir klar utan dem.'), eaten.calls.notes.join(' | '));
   assert.ok(eaten.calls.notes.some(text => /^Till och från bord hoppades över: kostnadstaket rymmer dem inte/.test(text)), eaten.calls.notes.join(' | '));
 
   // Resten av steget över taket stoppar fortfarande innan något körs.
@@ -290,9 +292,36 @@ test('the cap reserves the optional pair apart from the rest of the dealer step'
   const plan = { steg: [{ id: 'dealer', jobb: [{ id: 'dealer-andning-a', ovre: 100 }, { id: 'dealer-tillbord-a', ovre: 100 }, { id: 'dealer-franbord-a', ovre: 100 }] }] };
   const stateOf = snabbStepState({ roots: defaultRoots({ state }), namn: 'anna' });
   assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf }), 100, 'the required part leaves the optional pair out');
-  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf, frivilliga: true }), 200, 'the optional pair on its own');
+  // En plan från före helfigur-ankaret: steget skickar ankaret (8) och en wan3-del per riktning (2 × 100), inte planens rader.
+  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf, frivilliga: true }), 208, 'the optional pair on its own, as the step sends it');
   assert.ok(SNABB_FRIVILLIGA.test('dealer-franbord-b') && !SNABB_FRIVILLIGA.test('omgor1-tillbord-a') && !SNABB_FRIVILLIGA.test('dealer-andning-a'));
   assert.ok(['dealer-helfigur-a', 'dealer-tillbord-a-1', 'dealer-franbord-b-2'].every(id => SNABB_FRIVILLIGA.test(id)) && !SNABB_FRIVILLIGA.test('omgor1-helfigur-a'));
+});
+
+test('a plan from before the synthetic fade: its wan3 jobs for the parts that are now synthetic are never reserved, and the step never runs or waits on them', async () => {
+  const { tillBordJobb, tillBordKandidater } = await import('../pipelines/snabblage/lib/tillbord.mjs');
+  const state = await mkdtemp(join(tmpdir(), 'snabb-cap-gammal-plan-'));
+  // Planen som den gjordes 2026-11-07–08 (före PR #1219): ankaret 2 × 8 och fyra wan3-delar per kandidat à 100.
+  const gamla = ['a', 'b'].flatMap(c => ['tillbord-1', 'tillbord-2', 'franbord-1', 'franbord-2'].map(d => `dealer-${d.replace('-', `-${c}-`)}`));
+  const plan = { steg: [{ id: 'dealer', jobb: [{ id: 'dealer-andning-a', ovre: 100 }, { id: 'dealer-helfigur-a', ovre: 8 }, { id: 'dealer-helfigur-b', ovre: 8 }, ...gamla.map(id => ({ id, ovre: 100 }))] }] };
+  const syntetiska = ['dealer-tillbord-a-2', 'dealer-tillbord-b-2', 'dealer-franbord-a-1', 'dealer-franbord-b-1'];
+  assert.deepEqual(gamla.filter(id => syntetiska.includes(id)).sort(), [...syntetiska].sort());
+  // Ett tidigare försök (före ändringen) planerade alla åtta delarna; de syntetiska står kvar som planerade och väntande.
+  const status = async (id, st) => { const dir = join(state, 'anna', 'snabblage', 'jobb', id); await mkdir(dir, { recursive: true }); await writeFile(join(dir, 'status.json'), JSON.stringify({ status: st })); };
+  for (const [i, id] of syntetiska.entries()) await status(id, i % 2 ? 'väntar-på-indata' : 'planned');
+  const stateOf = snabbStepState({ roots: defaultRoots({ state }), namn: 'anna' });
+  // Rött före rättelsen: 16 + 8 × 100 = 816, varav 400 för jobb som steget aldrig skickar.
+  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf, frivilliga: true }), 416, 'the anchor and one wan3 part per direction and candidate');
+  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(), state: stateOf }), 100, 'the old parts are not a required cost either');
+  // Steget läser samma kandidater som en ny plan och kör (kor) bara tillBordJobb, där de syntetiska delarna inte finns.
+  const kandidater = tillBordKandidater(plan.steg[0].jobb);
+  assert.deepEqual(kandidater, { bokst: ['a', 'b'], hbokst: ['a', 'b'] });
+  const ids = tillBordJobb(kandidater.bokst, 'dealer', kandidater.hbokst).map(j => j.id);
+  assert.deepEqual(ids, ['dealer-helfigur-a', 'dealer-helfigur-b', 'dealer-tillbord-a-1', 'dealer-tillbord-b-1', 'dealer-franbord-a-2', 'dealer-franbord-b-2']);
+  assert.ok(syntetiska.every(id => !ids.includes(id)));
+  // Det som redan är betalt och klart i den nya listan reserveras inte igen.
+  for (const id of ['dealer-helfigur-a', 'dealer-helfigur-b', 'dealer-tillbord-a-1']) await status(id, 'done');
+  assert.equal(stepReservation({ plan, steg: 'dealer', counted: new Set(['dealer-helfigur-a', 'dealer-helfigur-b', 'dealer-tillbord-a-1']), state: stateOf, frivilliga: true }), 300);
 });
 
 test('the import step calls Admin with the server key until done, retries a dropped call and says clearly when the key is missing', async () => {

@@ -16,9 +16,13 @@
 //   - Till bord och från bord (dealer-tillbord-*, dealer-franbord-*; pipelines/snabblage/lib/tillbord.mjs) är frivilliga
 //     och reserveras för sig (frivilliga: true), med samma regel som snabblägets egna jobb: capCheck kör dem bara när
 //     taket rymmer dem utöver resten av steget, och annars hoppar dealersteget över paret i stället för att stoppas.
+//     Det som reserveras är jobben som steget faktiskt kan skicka, tillBordJobb för planens kandidater (tillBordKandidater,
+//     samma som steget dealer läser), inte planens rader: en plan från före 2026-11-08 har kvar wan3-jobben för delarna som
+//     nu är syntetiska (dealer-franbord-<c>-1, dealer-tillbord-<c>-2), och de skickas aldrig och reserveras inte.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tillBordJobb, tillBordKandidater } from '../pipelines/snabblage/lib/tillbord.mjs';
 
 const OPEN = new Set(['saknas', 'planned', 'sending', 'submitted', 'rejected', 'väntar-på-indata']);
 const BLOCK = /^dealer-(block_\d+)$/;
@@ -32,13 +36,14 @@ const readJson = path => { try { return JSON.parse(readFileSync(path, 'utf8')); 
  * Det steget högst kan kosta vid nästa körning, i credits. plan är snabblägets plan.json; counted är biblioteksjobben
  * vars kostnad redan står i en journal (credits > 0 eller okänt belopp); state svarar för tillståndet på disk:
  * libraryStatus(jobb) → status, factory.keyframe (sant när referensbilden finns), factory.blockDone(block).
- * Utan frivilliga räknas stegets nödvändiga jobb; med frivilliga: true bara de frivilliga (SNABB_FRIVILLIGA).
+ * Utan frivilliga räknas stegets nödvändiga jobb; med frivilliga: true bara de frivilliga (aktuellaFrivilliga).
  */
 export function stepReservation({ plan, steg, counted, state, frivilliga = false }) {
+  const rader = plan?.steg?.find(row => row?.id === steg)?.jobb ?? [];
   let credits = 0;
-  for (const job of plan?.steg?.find(row => row?.id === steg)?.jobb ?? []) {
+  for (const job of frivilliga === true ? aktuellaFrivilliga(rader) : rader.filter(row => !SNABB_FRIVILLIGA.test(String(row?.id ?? '')))) {
     const price = Number(job?.ovre ?? 0);
-    if (!(price > 0) || SNABB_FRIVILLIGA.test(String(job?.id ?? '')) !== (frivilliga === true)) continue;
+    if (!(price > 0)) continue;
     let reserve;
     if (REFERENS.test(job.id)) reserve = !counted.has(job.id) && !state.factory.blocksStarted;
     else if (BLOCK.test(job.id)) reserve = !state.factory.blockDone(BLOCK.exec(job.id)[1]) || !counted.has(job.id);
@@ -49,6 +54,18 @@ export function stepReservation({ plan, steg, counted, state, frivilliga = false
     if (reserve) credits += price;
   }
   return credits;
+}
+
+/**
+ * Till och från bord som steget kan skicka: tillBordJobb för planens kandidater, med planens pris för ett jobb som planen
+ * har och prislistans för ett som den saknar (en plan från före helfigur-ankaret har dealer-tillbord-<c> i stället). Ett
+ * planjobb som inte finns i listan reserveras aldrig. Svarar rader {id, ovre}.
+ */
+export function aktuellaFrivilliga(rader) {
+  const { bokst, hbokst } = tillBordKandidater(rader);
+  if (!bokst.length) return [];
+  const pris = new Map(rader.map(row => [String(row?.id ?? ''), row?.ovre]));
+  return tillBordJobb(bokst, 'dealer', hbokst).map(j => ({ id: j.id, ovre: pris.has(j.id) ? pris.get(j.id) : j.credits.ovre }));
 }
 
 /** Tillståndet på workerns disk för dealern namn (snabblägets jobbmappar och Dealer Factorys state.json). */
