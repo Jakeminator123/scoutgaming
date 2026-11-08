@@ -66,12 +66,13 @@ export const CLIP_TIER_PLAN = Object.freeze({
   utokad: Object.freeze({ beteenden: Object.freeze(['blinkar', 'kliar-huvud']), vantbitar: 3, talkropp: true, kandidater: Object.freeze({ entre: 2, beteende: 2, vantbit: 1 }) }),
 });
 
-/** Nivån ur ett värde: grund eller utokad, förval utokad när värdet saknas; null för ett okänt värde. */
-export function clipTier(value) {
-  if (value === undefined || value === null) return CLIP_TIER_DEFAULT;
-  return typeof value === 'string' && CLIP_TIERS.includes(value) ? value : null;
-}
+/** Den enda giltighetskontrollen: sant bara för en av nivåernas namn (grund, utokad); null och undefined är inga nivåer. */
+export const isClipTier = value => typeof value === 'string' && CLIP_TIERS.includes(value);
+/** Nivån ur ett fält som får saknas: förvalet när fältet saknas (undefined), annars nivån eller null för allt annat (null också). */
+export const clipTier = value => (value === undefined ? CLIP_TIER_DEFAULT : isClipTier(value) ? value : null);
 const rank = tier => CLIP_TIERS.indexOf(tier);
+/** Nivån efter `tier` i ordningen (påfyllningens mål), eller null för den högsta. */
+export const nextClipTier = tier => (isClipTier(tier) ? CLIP_TIERS[rank(tier) + 1] ?? null : null);
 /** Facken som nivån planerar (alla med niva på eller under nivån). */
 export function clipTierSlots(tier) {
   const t = clipTier(tier);

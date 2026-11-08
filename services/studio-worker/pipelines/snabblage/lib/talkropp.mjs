@@ -23,7 +23,9 @@ import { kontrolleraKlipp } from './klippkontroll.mjs';
 import { skrivV3 } from './v3.mjs';
 import { copyInto, layout, sha256File } from './util.mjs';
 
-export const TALKROPP_SEKUNDER = 10;
+// Längden står i den delade tabellen, som Admins pris för en omgjord tal-kropp också räknar med.
+export { OMGOR_TALKROPP_SEKUNDER as TALKROPP_SEKUNDER } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { OMGOR_TALKROPP_SEKUNDER as TALKROPP_SEKUNDER } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 export const TALKROPP_RUTOR = 240;
 export const TALKROPP_JOBB = /^dealer-talkropp-[a-z]$/;
 export const talkroppFil = n => `${n}_vila_talkropp_01.mp4`;

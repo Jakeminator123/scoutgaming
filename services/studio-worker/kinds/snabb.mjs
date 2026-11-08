@@ -30,6 +30,7 @@ import { SNABB_LOBBY_JSON, SNABB_LOBBY_SCHEMA, SNABB_PASSNING_JSON, planSnabbImp
 import { deriveLobbyMediaFiles } from '../../../packages/presentation/server/lobby-media-derivation.mjs';
 import { matPassning } from '../pipelines/snabblage/lib/passning.mjs';
 import { snabbStepState, stepReservation } from './snabb-cap.mjs';
+import { CLIP_TIER_DEFAULT } from '../../../packages/presentation/contracts/clip-tiers.mjs';
 
 /**
  * Scenens beskrivningar som biblioteket kräver i planen men som dealerkedjan aldrig kör (bakgrund, bord och stol
@@ -233,7 +234,9 @@ export function createSnabbKind({ jobBlob = null, chainJobs = null, stepState = 
     const kostnad = { hogst: steg.reduce((sum, row) => sum + row.hogst, 0), forvantat: steg.reduce((sum, row) => sum + row.forvantat, 0) };
     const value = {
       schema: SNABB_PLAN_SCHEMA, namn: p.namn, etikett: p.etikett, prov: p.prov, foto: Boolean(foto), filmbank: library.indata?.filmbank ?? 'paow',
-      kostnad, omfattning: library.omfattning ?? 'utokad', nivaer: snabbNivaer(library, steg),
+      kostnad, omfattning: library.omfattning ?? CLIP_TIER_DEFAULT, nivaer: snabbNivaer(library, steg),
+      // Kandidaterna för grundloopen och tal-kroppen: Admin räknar en omgörnings pris med dem (snabb-omgor.mjs omgorKostnad).
+      kandidater: { beteende: library.indata?.kandidater?.beteende ?? null },
       steg, tid: p.prov ? SNABB_TID.prov : SNABB_TID.riktig, saknas,
       tolkning: { dealer: library.tolkning?.dealer?.en ?? null, kladsel: library.tolkning?.dealer?.klader ?? null },
       varningar: (library.varningar ?? []).filter(text => !/--rum|--stol|Bordsstilen/.test(text)),

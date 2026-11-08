@@ -63,12 +63,18 @@ export function omfattningAv(value) {
 }
 /**
  * Indata med en annan nivås förval för det som nivån styr (vilovarianter, väntbitar, tal-kroppen och kandidater): underlaget
- * för planens kostnad per nivå. Fältet omfattning finns bara för en annan nivå än förvalet, som i normaliseraIndata.
+ * för planens kostnad per nivå. Ett värde som inte är planens egen nivås förval är uttryckligt i indata och står kvar, så att
+ * raden för planens nivå är planen själv. Fältet omfattning finns bara för en annan nivå än förvalet, som i normaliseraIndata.
  */
 export function nivaIndata(indata, niva) {
-  const N = CLIP_TIER_PLAN[omfattningAv(niva)], { omfattning: _bort, ...rest } = indata;
-  return { ...rest, kandidater: { ...indata.kandidater, ...N.kandidater }, beteenden: [...N.beteenden], talkropp: N.talkropp, vantbitar: N.vantbitar,
-    ...(niva !== CLIP_TIER_DEFAULT ? { omfattning: niva } : {}) };
+  const mal = omfattningAv(niva), egen = omfattningAv(indata.omfattning), N = CLIP_TIER_PLAN[mal], E = CLIP_TIER_PLAN[egen];
+  const { omfattning: _bort, ...rest } = indata;
+  const lika = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const forval = (key, value) => (lika(value, E[key]) ? N[key] : value);
+  const beteenden = forval('beteenden', indata.beteenden);
+  const kandidater = Object.fromEntries(Object.entries(indata.kandidater ?? {}).map(([key, value]) => [key, key in E.kandidater && value === E.kandidater[key] ? N.kandidater[key] : value]));
+  return { ...rest, kandidater, beteenden: Array.isArray(beteenden) ? [...beteenden] : beteenden, talkropp: forval('talkropp', indata.talkropp), vantbitar: forval('vantbitar', indata.vantbitar),
+    ...(mal !== CLIP_TIER_DEFAULT ? { omfattning: mal } : {}) };
 }
 /** Väntbitarnas jobb i planen: en indata utan fältet (från före 2026-11-07) har inga. */
 export const vantbitPlan = indata => (Number.isInteger(indata.vantbitar) ? OMGOR_VANTBITAR.slice(0, indata.vantbitar) : [])

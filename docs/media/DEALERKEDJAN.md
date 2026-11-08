@@ -69,7 +69,7 @@ Grund behåller två kandidater för grundloopen och gesten: utan en godkänd av
 
 Sidan skickar nivån som fältet `omfattning` (`grund` eller `utokad`; utan fältet `utokad`) i `POST /admin-app/api/jobs/snabb` eller i `POST …/snabb/<kedja>/fortsatt`. En annan nivå vid *fortsatt* innan något betalt köats gör om planen (gratis); därefter nekas bytet (`snabb_omfattning_last`). Planens fil (`snabb-plan.json`) har `omfattning` och `nivaer` (kedjans högsta och förväntade per nivå), och kedjans vy har `omfattning` och, för en Grund-kedja, `pafyllning`.
 
-**Fyll på** en klar Grund-dealer till Utökad med omgörningen `{klipp: ['niva:utokad']}` (`POST …/snabb/<kedja>/omgor`, först utan `send` för priset). Jobbmotorn gör bara det som dealern saknar i sitt tillstånd (`pafyllningKlipp` i `lib/dealer.mjs:1273`); klippkartan och importen lägger in det som utkast.
+**Fyll på** en klar Grund-dealer till Utökad med omgörningen `{klipp: ['niva:utokad']}` (`POST …/snabb/<kedja>/omgor`, först utan `send` för priset). Jobbmotorn gör bara det som dealern saknar i sitt tillstånd (`pafyllningKlipp` i `lib/dealer.mjs`) och skriver vad som fortfarande saknas i omgörningens status; klippkartan och importen lägger in det som utkast. Kedjans vy räknar `pafyllning` ur de lyckade omgörningarna (bara det som saknas, till kedjans kandidater) och visar kedjan som Utökad när inget saknas. Talet (`POST …/tal`) nekas med `snabb_tal_utan_talkropp` så länge en Grund-dealer saknar tal-kroppen.
 
 ### 3. Porträtt (gen4_image, bara utan foto)
 

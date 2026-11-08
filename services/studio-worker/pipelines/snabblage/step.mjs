@@ -58,7 +58,7 @@ async function main() {
   const indata = await readJson(L.indata, null);
   if (!indata) throw new Error(`ingen plan för ${namn}: köa steget plan med beskrivningarna först`);
   const plan = await readJson(L.plan);
-  if (S.planera(indata, { roots }).indataSha256 !== plan.indataSha256) throw new Error('plan.json är inaktuell: köa steget plan igen och läs plan.md');
+  if (S.indataSha(indata) !== plan.indataSha256) throw new Error('plan.json är inaktuell: köa steget plan igen och läs plan.md');
   ctx.adminId = plan.indata?.adminId ?? indata.adminId;
   // Snabbjobbets klippkarta (kinds/snabb.mjs): klippkartan utan scenens material, och leveransens filer.
   if (steg === 'klippkarta') {

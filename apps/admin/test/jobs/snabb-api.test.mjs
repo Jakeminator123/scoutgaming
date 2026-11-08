@@ -424,6 +424,28 @@ test('omfattning: grund or utokad at the start, a new tier before the paid steps
   assert.deepEqual(rows.map(row => [row.kind, row.payload.steg]), [['snabblage', 'omgor'], ['snabb', 'klippkarta'], ['snabb', 'import']]);
   assert.deepEqual(rows[0].payload.klipp, ['niva:utokad']);
   assert.deepEqual(fyll.body.kedja.omgor.klipp, [{ klipp: 'niva:utokad', rubrik: 'Fyll på till Utökad' }]);
+  // Före påfyllningen har dealern ingen tal-kropp: talet nekas innan något köas (GPU-jobbet skulle falla).
+  // Påfyllningen klar utom tal-kroppen (underkänd): jobbmotorn skriver det som saknas i stegets status. Kedjan är fortfarande
+  // Grund, och påfyllningen erbjuder bara tal-kroppen, till kedjans kandidater (planens kandidater.beteende 1: 200).
+  const omgorStatus = (id, omgor) => f.files.set(`croupier/jobs/${id}/artifacts/omgor-status.json`, { body: Buffer.from(JSON.stringify({ omgor })), type: 'application/json' });
+  for (const row of rows) row.status = 'succeeded';
+  omgorStatus(rows[0].id, { status: 'delvis', nr: 1, klipp: ['beteende:blinkar', 'beteende:kliar-huvud', 'vantbit:1', 'vantbit:2', 'vantbit:3', 'talkropp'], begard: ['niva:utokad'], saknas: ['talkropp'],
+    nya: [`vila/${namn}_vila_blinkar_01.mp4`] });
+  f.planFile(plans()[2].id, planValue({ omfattning: 'grund', kandidater: { beteende: 1 } }));
+  const delvis = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.deepEqual([delvis.omfattning, delvis.pafyllning.delar.map(row => row.klipp), delvis.pafyllning.kostnad.hogst], ['grund', ['talkropp'], 200], JSON.stringify(delvis.pafyllning));
+  assert.deepEqual(await f.call('POST', `/${kedja}/tal`, {}).then(r => [r.status, r.body.error]), [409, 'snabb_tal_utan_talkropp']);
+  assert.equal((await f.call('POST', `/${kedja}/omgor`, { klipp: ['talkropp'] })).body.kostnad.hogst, 200, 'the chain\'s candidates, as the worker');
+  // Tal-kroppen görs om för sig: den nya filen i omgörningens status. Inget saknas längre: kedjan är Utökad, ingen påfyllning,
+  // och talet köas.
+  const talkropp = await f.call('POST', `/${kedja}/omgor`, { klipp: ['talkropp'], send: true });
+  assert.equal(talkropp.status, 202, JSON.stringify(talkropp.body));
+  const rows2 = [...f.rows.values()].slice(-3);
+  for (const row of rows2) row.status = 'succeeded';
+  omgorStatus(rows2[0].id, { status: 'klar', nr: 2, klipp: ['talkropp'], begard: ['niva:utokad'], saknas: ['talkropp'], nya: [`vila/${namn}_vila_talkropp_01.mp4`] });
+  const fylld = (await f.call('GET', `/${kedja}`)).body.kedja;
+  assert.deepEqual([fylld.omfattning, fylld.pafyllning], ['utokad', null], 'a stale saknas from the fill is not read for a plain omgörning');
+  assert.equal((await f.call('POST', `/${kedja}/tal`, {})).status, 202);
   // En kedja utan omfattning (från före nivåerna) är Utökad och har ingen påfyllning.
   const gammal = await f.call('POST', '', { etikett: 'Al', beskrivning: 'man', prov: false });
   assert.equal(gammal.body.kedja.omfattning, 'utokad');
