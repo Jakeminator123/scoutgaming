@@ -179,6 +179,14 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
     await revalidateLocked(binding,{signal,snapshot});aborted(signal);
     return presentationContextLocked(binding.roomId,{operatorId:binding.operatorId,configVersion,signal});
   }
+  // The window's config as a presentation context, for the caller's shared read snapshot (as chatContext reads it,
+  // no G/S/R/P/A). No player binding: the caller has authorized the room (room speech, after chatContext). Null
+  // configVersion (no engine window yet) reads the current published head. It grants nothing.
+  async function readWindowPresentationContext({roomId,operatorId,configVersion=null,signal}={}) {
+    if(!isGameLaneId(roomId)||!id(operatorId)||configVersion!==null&&(typeof configVersion!=='string'||!/^room-config-[a-f0-9-]{36}$/.test(configVersion)))deny();
+    aborted(signal);
+    return presentationContextLocked(roomId,{operatorId,configVersion,signal});
+  }
   async function readPlanPresentationContextLocked({roomId,operatorId,configVersion,signal}={}) {
     // Internal coordinator port, never a player grant. The caller already owns
     // the scoped outer transaction and R/P/A locks and supplies its frozen config.
@@ -278,5 +286,5 @@ export function createSharedRoomAccess({auth,commandAuth,repository,scope,now=Da
       return (await createOperatorStore({sql,scope,now})).getPackage(operatorId,packageRevision);
     }));
   }
-  return Object.freeze({authorize,revalidate,revalidateLocked,readPresentationContextLocked,readPlanPresentationContextLocked,readPackage});
+  return Object.freeze({authorize,revalidate,revalidateLocked,readPresentationContextLocked,readWindowPresentationContext,readPlanPresentationContextLocked,readPackage});
 }
