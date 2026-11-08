@@ -151,13 +151,17 @@ export const sceneStandardQuery = lane => ({ dealerId: chosen(lane.layers.dealer
 /**
  * Återställ alla scener till standarden: varje scen får bordsstandardens bord på sin uppmätta plats, som när bordet väljs på
  * scenens sida (withTable). Ett bord utanför standarden byts mot standardbordet. standards: scenens id → standarden servern
- * läste, eller null. Ger projektet att spara och namnen på scenerna som återställdes och som inte gick.
+ * läste, eller null. tables: scenens id → det valda bordets egen plats (serverns `table`). Ett bord med standardens mått
+ * (Natt, Bläck: tablePlacementForTable sameMeasures) byts inte: bara dess plats återställs ur dess eget manifest.
+ * Ger projektet att spara och namnen på scenerna som återställdes och som inte gick.
  */
-export function withScenesReset(project, scenes, standards) {
+export function withScenesReset(project, scenes, standards, tables = {}) {
   let next = project;
   const done = [], failed = [];
   for (const { id, name } of scenes) {
-    const lane = (next.lanes ?? []).find(row => row.id === id), standard = standards[id];
+    const lane = (next.lanes ?? []).find(row => row.id === id), own = tables[id];
+    const keep = lane && own?.status === 'ready' && own.sameMeasures === true && own.tableId === chosen(lane.layers.table) ? own : null;
+    const standard = keep ?? standards[id];
     const reset = lane && standard?.status === 'ready' ? withTable(next, lane, standard.tableId, standard) : null;
     if (reset) { next = withScene(next, reset); done.push(name); } else failed.push(name);
   }

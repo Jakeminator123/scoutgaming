@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
+import { tablePlacementForTable, tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { kindForEvent } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { tableRect } from '../../../../packages/presentation/compositor/geometry.js';
 import { bindClip, clipSlots } from '../../client/admin/lib/connected-studio.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
-import { withScene } from '../../components/admin/scene-edit.mjs';
+import { withScene, withTable } from '../../components/admin/scene-edit.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';
 import { applySceneFixes, changedSceneFields, checkScene, draftPrompt, meanLight, notDealer, railMeasure, RAIL_TOLERANCE, SCENE_CHECK_LIMIT, SCENE_CHECK_REMARKS, SCENE_CHECK_VIEWS, SCENE_FIX_FIELDS,
   sceneFixes, sceneLogEntry, toneGap, validateSceneLogEntry } from '../../components/admin/scene-check.mjs';
@@ -176,4 +176,30 @@ test('ljuset: tillfällig luminansjämförelse utan greenscreen', () => {
   assert.deepEqual([toneGap({ scene: { light: .05 }, dealer: { light: .8 } }).ok, toneGap({ scene: { light: .05 }, dealer: { light: .8 } }).darker], [false, true]);
   const pixels = new Uint8ClampedArray([0, 255, 0, 255, 255, 255, 255, 255, 0, 0, 0, 0]);
   assert.equal(meanLight(pixels, 3, 1, { skip: notDealer }), 1, 'grönt och genomskinligt räknas inte');
+});
+
+test('ett bord med standardens mått (Natt, Bläck) godtas, och Rätta återställer bara dess plats utan att byta bord', () => {
+  const { project, lane, standard, inventory } = seed();
+  const table = tablePlacementForTable({ filmBank: standard.filmBank, project, manifests, tableId: NORDIC });
+  const nordic = withTable(project, lane, NORDIC, table), onNordic = withScene(project, nordic);
+  const ok = check({ project: onNordic, lane: nordic, standard, table, inventory, tone });
+  assert.deepEqual([state(ok, 'bord'), state(ok, 'plats')], ['ok', 'ok']);
+  assert.match(ok.items.find(row => row.id === 'bord').text, /Följer standardens mått/);
+  assert.deepEqual(found(check({ project: onNordic, lane: nordic, standard, inventory, tone })).filter(id => ['bord', 'plats'].includes(id)), ['bord'],
+    'utan bordets egen plats är det ett annat bord, som förut');
+
+  const moved = structuredClone(nordic); moved.composition.desktop.table.y += .1;
+  const saved = withScene(project, moved);
+  const before = check({ project: saved, lane: moved, standard, table, inventory, tone });
+  assert.equal(state(before, 'bord'), 'ok');
+  assert.deepEqual(sceneFixes(before), ['plats']);
+  const { lane: fixed, applied } = applySceneFixes(saved, moved, sceneFixes(before), { standard, table });
+  assert.deepEqual(applied, ['plats']);
+  assert.equal(fixed.layers.table.default, NORDIC, 'bordet byts inte');
+  assert.deepEqual(fixed.composition.desktop.table, nordic.composition.desktop.table, 'platsen ur bordets eget manifest');
+  assert.ok(changedSceneFields(moved, fixed).every(field => SCENE_FIX_FIELDS.includes(field)));
+  assert.deepEqual(found(check({ project: withScene(saved, fixed), lane: fixed, standard, table, inventory, tone })).filter(id => ['bord', 'plats'].includes(id)), []);
+  assert.doesNotThrow(() => sceneLogEntry(before, { trigger: 'rättning', action: { kind: 'rätta', applied: ['plats'] } }));
+  assert.deepEqual(applySceneFixes(saved, moved, ['plats'], { standard, table: null }).applied, [], 'utan bordets plats görs inget');
+  assert.deepEqual(applySceneFixes(saved, moved, ['plats'], { standard, table: { ...table, tableId: OLIVE } }).applied, [], 'en plats för ett annat bord används inte');
 });

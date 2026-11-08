@@ -14,7 +14,7 @@ export const SCENE_CHECK_LIMIT = 15, SCENE_CHECK_REMARKS = 3;
 export const SCENE_LOG_SCHEMA = 'scenlogg/1';
 export const SCENE_LOG_LIMIT = 30;
 export const SCENE_LOG_TRIGGERS = Object.freeze(['sparad', 'kontroll', 'rättning', 'nytt-utkast']);
-const FIX_IDS = ['standard', 'sko'];
+const FIX_IDS = ['standard', 'plats', 'sko'];
 const ITEM_ID = /^[a-z][a-z0-9-]{0,39}$/;
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
 const exact = (value, keys) => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');

@@ -6,7 +6,7 @@ export const SCENE_LOG_SCHEMA: 'scenlogg/1';
 export const SCENE_LOG_LIMIT: number;
 export type SceneLogTrigger = 'sparad' | 'kontroll' | 'rättning' | 'nytt-utkast';
 export const SCENE_LOG_TRIGGERS: readonly SceneLogTrigger[];
-export type SceneFix = 'standard' | 'sko';
+export type SceneFix = 'standard' | 'plats' | 'sko';
 export type SceneLogAction = null | { kind: 'rätta'; applied: SceneFix[] } | { kind: 'nytt-utkast' };
 export type SceneLogEntry = {
   schema: 'scenlogg/1'; trigger: SceneLogTrigger;

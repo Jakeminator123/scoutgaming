@@ -32,6 +32,11 @@ async function readStandardBody(dealerId: string, laneId: string, tableId: strin
 export async function readStandard(dealerId: string, laneId: string, tableId: string) {
   return (await readStandardBody(dealerId, laneId, tableId)).standard ?? null;
 }
+/** Det scenkontrollen läser: bordsstandarden och det valda bordets egen plats (null utan bord). */
+export async function readSceneStandards(dealerId: string, laneId: string, tableId: string) {
+  const body = await readStandardBody(dealerId, laneId, tableId);
+  return { standard: body.standard ?? null, table: body.table ?? null };
+}
 /** Det bordsväljaren sätter: bordets egen uppmätta plats för scenens filmbank (Natt, Bläck), annars standarden. Läses bara. */
 export async function readTableChoice(dealerId: string, laneId: string, tableId: string) {
   const body = await readStandardBody(dealerId, laneId, tableId);
@@ -122,7 +127,7 @@ export function SceneEditor({ sceneId, name, badge, gaps, sameMeasures = false, 
       </div></Card>
     </div> : null}
     {project && saved ? <SceneCheckPanel sceneId={sceneId} project={project} lane={saved} inventory={workspace?.inventory ?? null} request={checkRequest}
-      disabled={busy || changed} loadStandard={readStandard} saveProject={next => client.save(next)} onSaved={adopt} /> : null}
+      disabled={busy || changed} loadStandard={readSceneStandards} saveProject={next => client.save(next)} onSaved={adopt} /> : null}
     {draft ? <Card title="Spelbord">{inUse.length ? <Rows>{inUse.map(room => <Row key={room.id} href={room.href} title={room.name} text={`${room.company} · publiceras på bolagets sida`} action={<span aria-hidden="true">→</span>} />)}</Rows>
       : <p className="small muted">Inget spelbord använder scenen. Sätt en dealer vid bord från dealerns sida.</p>}</Card> : null}
     {draft ? <Card title="Mer"><div className="actions">

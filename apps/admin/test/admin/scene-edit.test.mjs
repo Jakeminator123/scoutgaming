@@ -250,3 +250,20 @@ test('Använd i scen: scenerna att välja, och sparningen sätter bakgrunden ell
   await assert.rejects(putMaterialInScene({ client, readPlacement, sceneId: 'borta', material: { id: BAR, role: 'background' } }), /finns inte längre/);
   assert.equal(saved.length, 2, 'ett misslyckat val sparar inget');
 });
+
+test('Återställ alla scener: ett bord med standardens mått behåller sitt utseende och får bara tillbaka sin plats', () => {
+  const { project, lane } = seed();
+  const table = tablePlacementForTable({ filmBank: 'kevin-paow-c7138759', project, manifests, tableId: NORDIC });
+  const nordic = withTable(project, lane, NORDIC, table), moved = structuredClone(nordic); moved.composition.desktop.table.y += .02;
+  const value = withScene(project, moved);
+  assert.deepEqual(standardFourGaps(moved, value, manifests), ['bordets plats']);
+  const standard = tableStandardFor({ dealerId: 'clown', project: value, manifests });
+  const { project: next, done } = withScenesReset(value, [{ id: lane.id, name: 'Natt' }], { [lane.id]: standard }, { [lane.id]: table });
+  const reset = next.lanes.find(row => row.id === lane.id);
+  assert.deepEqual(done, ['Natt']);
+  assert.equal(reset.layers.table.default, NORDIC, 'bordet byts inte');
+  assert.deepEqual(reset.composition.desktop.table, nordic.composition.desktop.table);
+  assert.deepEqual(standardFourGaps(reset, next, manifests), []);
+  const swapped = withScenesReset(value, [{ id: lane.id, name: 'Natt' }], { [lane.id]: standard }).project.lanes.find(row => row.id === lane.id);
+  assert.equal(swapped.layers.table.default, OLIVE, 'utan bordets egen plats byts bordet mot standardbordet, som förut');
+});
