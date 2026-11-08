@@ -11,6 +11,7 @@ import type { StudioProject } from '../../../../packages/presentation/contracts/
 import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
+import { DealerClipRule } from './dealer-clip-rule';
 import { findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -43,7 +44,7 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, onBusyC
   const busyRef = useRef(onBusyChange); busyRef.current = onBusyChange;
   useEffect(() => { busyRef.current(Boolean(working)); }, [working]);
   useEffect(() => () => { abort.current?.abort(); busyRef.current(false); }, []);
-  const take = takes.find(item => item.id === chosen) ?? takes.find(item => item.standard) ?? takes[0] ?? null;
+  const take = takes.find(item => item.id === chosen) ?? takes.find(item => row.part === 'variant' && item.id === row.clip?.id) ?? takes.find(item => item.standard) ?? takes[0] ?? null;
   // Vilans beteendeklipp och extra grundloopar väljs inte här: Sätt som standard gäller facket och grundloopen.
   const standardAllowed = row.part !== 'variant';
   const blocker = standardAllowed && take && !take.standard ? standardBlocker(inventory, dealerId, slot, take) : '';
@@ -103,6 +104,7 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, onBusyC
           {review.clear ? <Btn small disabled={disabled} onClick={() => void judge(null)}>Ta bort bedömning</Btn> : null}
         </div>
       </div> : null}
+      {slot.eventId === 'idle.ready' && take ? <DealerClipRule key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} videoId={take.id} disabled={disabled} onBusyChange={busy => busyRef.current(busy)} onProject={onProject} /> : null}
       <div className="actions clip-slot-actions">
         {standardAllowed && take && !take.standard ? <Btn small tone="primary" disabled={disabled || Boolean(blocker)} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
         <Btn small tone={empty ? 'primary' : 'default'} disabled={disabled} onClick={() => file.current?.click()}>Ladda upp klipp</Btn>

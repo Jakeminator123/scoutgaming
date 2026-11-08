@@ -69,11 +69,11 @@ test('vilans beteendeklipp heter som sin beskrivning och säger hur de väljs', 
   const rows = step(dealerClipFlow(project, inventory, DEALER), 'wait').clips;
   assert.deepEqual(rows.map(row => [row.label, row.when, row.required]), [
     ['Grundloop', 'Spelas hela tiden medan dealern väntar.', true],
-    ['Rättar till flugan', 'Väljs automatiskt, ungefär var 25:e sekund.', false],
-    ['Tittar ned mot korten', 'Väljs automatiskt, ungefär var 4:e minut.', false],
-    ['Höjer ögonbrynen', 'OpenClaw väljer klippet: när någon förolämpar dealern.', false],
-    ['Ler och nickar', 'OpenClaw väljer klippet när det passar i chatten eller spelet.', false],
-    ['Nora · vila_4 · abc', 'Spelas bara vid prov, aldrig av sig självt.', false],
+    ['Rättar till flugan', 'Ibland · var 25:e sekund', false],
+    ['Tittar ned mot korten', 'Ibland · var 4:e minut', false],
+    ['Höjer ögonbrynen', 'OpenClaw · ”Höjer ögonbrynen: när någon förolämpar dealern”', false],
+    ['Ler och nickar', 'OpenClaw · ”Ler och nickar”', false],
+    ['Nora · vila_4 · abc', 'Av · spelas bara vid prov', false],
   ]);
   assert.equal(rows[0].clip.id, 'vila-bas');
   assert.deepEqual(stepStatus(step(dealerClipFlow(project, inventory, DEALER), 'wait')), { tone: 'ok', label: 'Klart' });
