@@ -1,6 +1,6 @@
 # Scoutgaming: arbetsregler för agenter
 
-Ingången är [START-HERE.md](START-HERE.md) (produktväg, identiteter, publiceringsordning, köra, testa, leverera), därefter [NEXT-AGENT](docs/NEXT-AGENT.md) (läget). Den här filen är reglerna. Jakobs aktuella beslut styr uppdraget. Historiska inventeringar, layouter och filnamn är inte bevarandekrav, och dokumentation får inte få agenten att återinföra pensionerad kod.
+Ingången är [START-HERE.md](START-HERE.md) (produktväg, identiteter, publiceringsordning, köra, testa, leverera), därefter [NEXT-AGENT](docs/NEXT-AGENT.md) (läget). Den här filen är reglerna. Kartan över koden och dokumenten är Atlas: `python tools/atlas.py` bygger och öppnar den lokalt, och fliken **Börja här** ger en översikt per yta med länkar till README och sakguider ([Atlas-guiden](tools/system-map/README.md)). Utan webbläsare läser du samma översikt direkt i [overview.json](tools/system-map/overview.json) eller [docs/README](docs/README.md). Jakobs aktuella beslut styr uppdraget. Historiska inventeringar, layouter och filnamn är inte bevarandekrav, och dokumentation får inte få agenten att återinföra pensionerad kod.
 
 ## Produkt och källor
 

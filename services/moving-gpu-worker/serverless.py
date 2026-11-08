@@ -3,6 +3,7 @@ import asyncio
 import os
 import threading
 import bake
+import prep
 import diagnostics as diag
 from entrypoint import run
 from engine_cache import EngineCache
@@ -23,7 +24,7 @@ _SAFE_FAILURE_CODES = frozenset({
     "invalid_bank_archive", "bank_file_changed", "bank_sources_changed",
     "bank_geometry_mismatch", "session_not_bound", "worker_below_realtime_limit",
     "frame_plan_length_mismatch", "pcm_exceeds_plan",
-}) | bake.FAILURE_CODES
+}) | bake.FAILURE_CODES | prep.FAILURE_CODES
 
 
 def _failure_code(error):
@@ -50,6 +51,10 @@ async def handler(job):
                 await _CACHE.close()
                 result = await bake.run({"id":job["id"],"input":job["input"]},
                                         os.environ.get("MOVING_BANK_STORE","/banks"))
+            elif prep.requested(job["input"]):
+                # Bank preparation also owns the GPU alone; its builder runs in its own process group.
+                await _CACHE.close()
+                result = await prep.run({"id":job["id"],"input":job["input"]})
             else:
                 result = {"status": await run({"id":job["id"],"input":job["input"]},
                                    os.environ.get("MOVING_BANK_STORE","/banks"),

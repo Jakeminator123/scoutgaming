@@ -93,6 +93,8 @@ async function selectSpeech(ports, context, sessionRevision, {request, service} 
         ? roomEvidence({ presentationContext: context.presentationContext, operatorId: context.binding.operatorId }) : undefined;
       return { service: movingSpeech.forContext(context.presentationContext, undefined, sessionRevision, { room: true, ...playback, ...(evidence ? { evidence } : {}) }) };
     }
+    // A moving dealer whose bank is verifying or rejected stays text-only, never still-image speech.
+    if (movingSpeech?.withholds?.(context.dealerId) === true) return { reason: 'moving_speech_dealer_unavailable' };
     if (typeof speechStream?.prepare === 'function') return { service: speechStream };
     return { reason: stillSpeechDisabled ? 'generated_speech_still_not_configured' : 'moving_speech_dealer_unavailable' };
   } catch (error) { return { reason: speechReason(error) }; }

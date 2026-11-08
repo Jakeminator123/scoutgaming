@@ -22,6 +22,8 @@ import { createHash } from 'node:crypto';
 import { StudioStorageError, canonicalStudioJson } from '../../studio-registry/server/storage-contract.mjs';
 import { stillImageStructure } from '../../shared/image-signature.mjs';
 import { OPERATOR_PORTAL_STORAGE_VERSION, PORTAL_SETTINGS_ACTION, TABLE_ADDRESS_ACTION } from './operator-audit-actions.mjs';
+// Från packages/shared, inte packages/navigation: Studio-workerns image kopierar inte navigationen.
+import { isTableAddress } from '../../shared/table-address-name.mjs';
 
 export const TABLE_ADDRESSES_UNAVAILABLE = 'table_addresses_unavailable';
 export const PORTAL_SETTINGS_UNAVAILABLE = 'portal_settings_unavailable';
@@ -32,10 +34,8 @@ export const PORTAL_LOGO_MAX_SIDE = 2048;
 export const PORTAL_EMBED_ORIGINS_MAX = 5;
 export const PORTAL_LOGO_TYPES = Object.freeze(['image/png', 'image/webp']);
 const READY_TTL_MS = 60000;
-// Samma form som 028:s CHECK. P1 (packages/navigation/table-address.mjs) bär samma regel för
-// rutten; den här kopian håller lagret oberoende av den.
-const addressPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-export const isStoredTableAddress = value => typeof value === 'string' && value.length >= 2 && value.length <= 48 && addressPattern.test(value);
+// Samma form som 028:s CHECK och rutten (packages/shared/table-address-name.mjs är enda källan).
+export const isStoredTableAddress = isTableAddress;
 const roomPattern = /^[a-z][a-z0-9-]{0,63}$/;
 const reservedRooms = new Set(['original', 'constructor', 'prototype']);
 const accentPattern = /^#[0-9a-f]{6}$/;
@@ -112,12 +112,12 @@ export function createOperatorPortalStorage({ pool, scope, query, withOperatorLo
     return supplied === undefined ? input : { ...input, audit: { ...supplied, action } };
   }
   // The tables of the company's current package, through operator-store's own read and checks.
-  async function packageTables(run, operatorId) {
+  async function currentPackage(run, operatorId) {
     const pack = await currentPackageWith(run, operatorId);
-    if (!pack) return [];
-    if (pack.operatorId !== operatorId) fail('studio_corrupt_operator');
-    return pack.tables;
+    if (pack && pack.operatorId !== operatorId) fail('studio_corrupt_operator');
+    return pack;
   }
+  const packageTables = async (run, operatorId) => (await currentPackage(run, operatorId))?.tables ?? [];
 
   function addressRow(row, operatorId) {
     if (!row || row.environment_id !== scope.environment || row.workspace_id !== scope.workspaceId || row.operator_id !== operatorId
@@ -141,8 +141,10 @@ export function createOperatorPortalStorage({ pool, scope, query, withOperatorLo
   /**
    * {roomId, state, current} for a name of this company whose table is in its current package,
    * else null (also before 028): an old name never leads to a table the company no longer has.
+   * With {withPackage: true} the result also carries the package that check read (package), so a
+   * caller that needs it (the engine's table address) does not read it a second time.
    */
-  async function resolveTableAddress(operatorId, address) {
+  async function resolveTableAddress(operatorId, address, { withPackage = false } = {}) {
     operatorId = idText(operatorId);
     if (!isStoredTableAddress(address)) return null;
     return tolerantRead(async () => {
@@ -157,8 +159,9 @@ export function createOperatorPortalStorage({ pool, scope, query, withOperatorLo
       if (!['current', 'previous'].includes(row.state) || row.current !== null && !isStoredTableAddress(row.current)
         || row.state === 'current' && row.current !== address) fail('studio_corrupt_operator');
       const roomId = storedRoom(row.room_id);
-      if (!(await packageTables(query, operatorId)).includes(roomId)) return null;
-      return Object.freeze({ roomId, state: row.state, current: row.current });
+      const pack = await currentPackage(query, operatorId);
+      if (!pack?.tables.includes(roomId)) return null;
+      return Object.freeze({ roomId, state: row.state, current: row.current, ...(withPackage === true ? { package: pack } : {}) });
     });
   }
 

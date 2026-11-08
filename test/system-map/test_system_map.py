@@ -6,6 +6,8 @@ import importlib.util
 import io
 import json
 import os
+import posixpath
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -77,6 +79,22 @@ class Fixture(unittest.TestCase):
             {"id": "b", "label": "Callee", "place": "Fixture", "col": 1, "row": 0}], "edges": [
             {"id": "a-b", "source": "a", "target": "b", "kind": "Anrop", "label": "Run", "explanation": "Fixture calls run.",
              "conditional": False, "evidence": [{"path": "apps/ui/main.mjs", "match": "run();"}]}]}]}
+
+
+class OverviewMirrorTests(unittest.TestCase):
+    def test_docs_readme_mirrors_the_start_view(self):
+        """docs/README.md is the GitHub copy of overview.json: the same surfaces and the same links, in both directions."""
+        repo = SCRIPT.parent.parent
+        manifest = json.loads((repo / system_map.OVERVIEW).read_text(encoding="utf-8"))
+        text = (repo / "docs/README.md").read_text(encoding="utf-8")
+        section = text.split("## Översikt per yta", 1)[1].split("\n## ", 1)[0]
+        rows = [line for line in section.splitlines() if line.startswith("| ") and not line.startswith("| Yta") and not line.startswith("| ---")]
+        self.assertEqual([row.split("|")[1].strip() for row in rows], [area["label"] for area in manifest["areas"]])
+        for row, area in zip(rows, manifest["areas"]):
+            with self.subTest(area=area["id"]):
+                linked = {posixpath.normpath(posixpath.join("docs", target.split("#", 1)[0])) for target in re.findall(r"\]\(([^)]+)\)", row)}
+                expected = {link["path"] for link in area["links"]} - {"docs/README.md"}
+                self.assertEqual(linked, expected)
 
 
 class ReviewSummaryTests(unittest.TestCase):
@@ -159,6 +177,41 @@ class SystemMapTests(Fixture):
                                  str(self.root / ".cache/system-map/index.html"), "--review"],
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_start_view_links_are_checked_against_git_and_shown_first(self):
+        overview = self.root / system_map.OVERVIEW
+        links = [{"label": "Koden", "path": "src/main.py"}, {"label": "Mappen", "path": "src"}, {"label": "Borta", "path": "docs/gone.md"},
+                 {"label": "Ankare", "path": "src/main.py#x"}]
+        overview.write_text(json.dumps({"schemaVersion": 1, "title": "Börja här", "intro": "Fixture", "areas": [
+            {"id": "spelet", "label": "Spelet", "summary": "Regler", "links": links},
+            {"id": "igen", "label": "Igen", "summary": "Samma länk två gånger", "links": [links[2]]}]}), encoding="utf-8")
+        status, _, error = self.invoke()
+        self.assertEqual(status, 2, "an untracked overview.json is refused like an untracked START-HERE")
+        self.assertIn("overview.json", error)
+        self.command("add", ".")
+        self.command("-c", "user.name=System Map Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgSign=false", "commit", "--quiet", "-m", "overview")
+        status, _, error = self.invoke()
+        self.assertEqual(status, 1)
+        self.assertEqual(error.count("docs/gone.md"), 1, "one error per path, not per occurrence")
+        self.assertIn("Saknas i Git-revisionen", error)
+        self.assertIn("Osäker/otydlig referens", error)
+        data = self.artifact_data()
+        start, revision = data["start"], self.command("rev-parse", "HEAD")
+        self.assertEqual([link["status"] for link in start["areas"][0]["links"]], ["ok", "ok", "missing", "missing"])
+        self.assertTrue(start["areas"][0]["links"][0]["url"].endswith(f"/blob/{revision}/src/main.py"))
+        self.assertFalse(start["dirty"])
+        findings = [f for f in data["reviewSummary"]["findings"] if f["kind"] == "start-reference"]
+        self.assertEqual(sorted(f["detail"] for f in findings), sorted(["Saknas i Git-revisionen", start["areas"][0]["links"][3]["reason"]]))
+        result = subprocess.run(["node", str(Path(__file__).with_name("fixtures") / "ui.cjs"),
+                                 str(self.root / ".cache/system-map/index.html"), "--start"],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for broken in ({"schemaVersion": 2, "areas": []}, {"schemaVersion": 1, "areas": [{"id": "a", "label": "A", "summary": "", "links": []}]}):
+            with self.subTest(broken=broken):
+                overview.write_text(json.dumps(broken), encoding="utf-8")
+                status, _, error = self.invoke()
+                self.assertEqual(status, 2)
+                self.assertIn("overview.json", error)
 
     def test_open_uses_new_output_and_preserves_reference_error_status(self):
         for broken, expected in [(False, 0), (True, 1)]:

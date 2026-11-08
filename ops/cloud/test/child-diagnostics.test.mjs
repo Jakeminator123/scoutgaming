@@ -174,6 +174,16 @@ test('moving speech recovery is forwarded per dealer with a bounded dealer ID an
     assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_recovery', ...bad })), null, JSON.stringify(bad));
 });
 
+test('moving speech bank verification is forwarded per dealer with a fixed state and reason only', () => {
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_bank', dealerId: 'paow', state: 'ready', error: 'private' }))),
+    { event: 'moving_speech_bank', source: 'game', dealerId: 'paow', state: 'ready' });
+  for (const reason of ['configuration_or_bank_invalid', 'bank_verification_timeout', 'bank_verification_error'])
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_bank', dealerId: 'paow', state: 'unavailable', reason }))),
+      { event: 'moving_speech_bank', source: 'game', dealerId: 'paow', state: 'unavailable', reason });
+  for (const bad of [{ dealerId: 'paow', state: 'unavailable' }, { dealerId: 'paow', state: 'unavailable', reason: 'https://private.invalid' },
+    { dealerId: 'Paow', state: 'ready' }, { state: 'ready' }, { dealerId: 'paow', state: 'pending' }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_bank', ...bad })), null, JSON.stringify(bad));
+});
 
 test('optional speech startup diagnostic forwards only fixed unavailable status and reasons',()=>{
   const emitted=[];

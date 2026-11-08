@@ -42,9 +42,9 @@ export function filmbankAv(indata) {
 }
 // Grundloopen, varianterna, gesten, väntbitarna och till/från bord: wan3(5) = 100 per kandidat. Tal-kroppen (talkropp.mjs):
 // wan3(10) = 200 per kandidat, två kandidater = 400 per dealer. Väntbitarna (dealer.mjs VANTBITAR, 2026-11-07): tre à en
-// kandidat = 300 per dealer. Till och från bord i helfigur (tillbord.mjs, 2026-11-07): helfigur-ankaret 2 × 8 och åtta wan3-delar
-// à 100 = 816 (förväntat 812) i stället för 400; dealerstegets högsta blir då 3 540 (förväntat 3 494) på PAOW och 3 514 (förväntat 3 466) på
-// Standard 2. Blocken räknas på källan förlängd till hela sekunder för nyckelbilderna i par
+// kandidat = 300 per dealer. Till och från bord i helfigur (tillbord.mjs): helfigur-ankaret 2 × 8 och fyra wan3-delar à 100
+// (en per riktning och kandidat; delen mellan VILA och ankaret är syntetisk och gratis sedan 2026-11-08) = 416 (förväntat 412);
+// dealerstegets högsta blir då 3 140 (förväntat 3 094) på PAOW och 3 114 (förväntat 3 066) på Standard 2. Blocken räknas på källan förlängd till hela sekunder för nyckelbilderna i par
 // (nyckelbilder.mjs; PAOW 1 176 i stället för 1 122, Standard 2 1 150 i stället för 1 062).
 export const wan3 = (sekunder = 5) => ({ ovre: 20 * sekunder, forvantat: 20 * sekunder });
 export const usd = credits => (credits * USD_PER_CREDIT).toFixed(2).replace('.', ',');

@@ -331,11 +331,11 @@ test('the dealer plan makes the grundloop like the gestures, plans up to six ref
   // Spärren före blocken: den första referensbilden och fem omförsök (8 credits högst, förväntat 0 för omförsöken).
   const bilder = dealer.jobb.filter(j => j.id.startsWith('dealer-referensbild'));
   assert.deepEqual(bilder.map(j => [j.id, j.ovre, j.forvantat]), [['dealer-referensbild', 8, 6], ...[2, 3, 4, 5, 6].map(n => [`dealer-referensbild-${n}`, 8, 0])]);
-  // Till och från bord: fyra wan3-jobb à 100 (frivilliga; körs bara när taket rymmer dem, kinds/snabb.mjs). Tal-kroppen:
+  // Till och från bord: två wan3-jobb à 100 per kandidat (delen mellan VILA och ankaret är syntetisk; frivilliga; körs bara när taket rymmer dem, kinds/snabb.mjs). Tal-kroppen:
   // två wan3-jobb à 200 (10 s, talkropp.mjs).
   const tal = dealer.jobb.filter(j => j.id.startsWith('dealer-talkropp-'));
   assert.deepEqual(tal.map(j => [j.id, j.modell, j.endpoint, j.ovre]), [['dealer-talkropp-a', 'wan3 (auto_1080p)', '/v1/image_to_video', 200], ['dealer-talkropp-b', 'wan3 (auto_1080p)', '/v1/image_to_video', 200]]);
-  assert.deepEqual([dealer.ovre, dealer.forvantat], [3540, 3494]);
+  assert.deepEqual([dealer.ovre, dealer.forvantat], [3140, 3094]);
 });
 
 // Ledarens beslut 2026-11-07: standardvilan (grundloopen) levereras aldrig underkänd; en vilovariant som ingen kandidat
@@ -379,11 +379,11 @@ test('a candidate that fails the requirements: the grundloop is never delivered,
 test('the chain cap without a photo is 2 786 (two portrait images at 8) and 2 770 with one on PAOW, and 2 726 and 2 710 on Standard 2', async () => {
   const { planera, normaliseraIndata } = await import('../pipelines/snabblage/lib/planera.mjs');
   const kedja = (foto, filmbank) => planera(normaliseraIndata({ namn: 'kalle', ...indata, ...(foto ? { foto } : {}), ...(filmbank ? { filmbank } : {}) })).steg.filter(s => ['portratt', 'dealer'].includes(s.id)).reduce((sum, s) => sum + s.ovre, 0);
-  assert.equal(kedja('foto.jpg'), 3540);
-  assert.equal(kedja(null), 3556);
+  assert.equal(kedja('foto.jpg'), 3140);
+  assert.equal(kedja(null), 3156);
   // Standard 2 (astrid2-v1, ett block per -iu-tagning): blocken kostar högst 1 062 i stället för 1 122.
-  assert.equal(kedja('foto.jpg', 'astrid2'), 3514);
-  assert.equal(kedja(null, 'astrid2'), 3530);
+  assert.equal(kedja('foto.jpg', 'astrid2'), 3114);
+  assert.equal(kedja(null, 'astrid2'), 3130);
 });
 
 // Väntbitarna och vilosekvensen (Kevins vilor för alla dealers, 2026-11-07): kedjans förval är tre väntbitar à 100 credits
@@ -400,8 +400,9 @@ test('the dealer step plans three wait pieces at 100 each, an input from before 
   assert.deepEqual(vantbitPlan({ ...ny, vantbitar: 1, kandidater: { ...ny.kandidater, vantbit: 2 } }).map(v => v.id), ['dealer-vantbit-1-a', 'dealer-vantbit-1-b']);
   const { vantbitar: _vb, ...gammal } = ny;
   assert.deepEqual(vantbitPlan(gammal), []);
-  // Utan väntbitar: 2 824 före till och från bord i helfigur, som är med i alla planer med fältet tillBord (+416, 2026-11-07).
-  assert.equal(planera(gammal).steg.find(s => s.id === 'dealer').ovre, 3240, 'en plan från före väntbitarna planerar inga väntbitar');
+  // Utan väntbitar: 2 424 och till och från bord i helfigur, som är med i alla planer med fältet tillBord (416: ankaret 2 × 8
+  // och fyra wan3-delar; delen mellan VILA och ankaret är syntetisk sedan 2026-11-08).
+  assert.equal(planera(gammal).steg.find(s => s.id === 'dealer').ovre, 2840, 'en plan från före väntbitarna planerar inga väntbitar');
   assert.throws(() => normaliseraIndata({ namn: 'kalle', ...indata, vantbitar: 4 }), /vantbitar ska vara 0–3/);
   assert.equal(Object.keys(VANTBITAR).length, 3);
   // vila.json: en godkänd variant bär sin plats i sekvensen; en underkänd kandidat står utanför; väntbiten i fasen decide.

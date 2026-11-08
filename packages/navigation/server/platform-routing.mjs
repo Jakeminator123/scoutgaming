@@ -2,6 +2,7 @@ import { presentationPublicSource } from '../../presentation/public-modules.mjs'
 import { webMediaPath } from '../../studio-registry/web-media-aliases.mjs';
 import { gameEntryRedirect, approvedGameQuery, requestedGame, legacyGameStartRedirect, rouletteRoomSearch, rouletteDocumentPath, GAME_START_PATHS, GAME_CONTEXT_KEYS, ROULETTE_DOCUMENT_PATH, ROULETTE_DOCUMENT_PATHS } from '../game-entry.mjs';
 import { playerLobbyPath } from '../player-lobby.mjs';
+import { parseTableAddressPath } from '../table-address.mjs';
 import {adminDocumentHref} from '../admin-workspace-routes.mjs';
 import {legacyActivityDocumentHref} from '../control-flow.mjs';
 import { requestedOperator } from '../operator-entry.mjs';
@@ -39,6 +40,7 @@ const ROOM_PRESENTATION_MEDIA = [
   /^\/api\/presentation\/room-layers\/[a-z][a-z0-9-]{0,62}\/[a-z0-9_-]{1,128}\/([1-9][0-9]{0,15})\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,
 ];
 const roomPresentationMediaPath=path=>ROOM_PRESENTATION_MEDIA.some(pattern=>{const match=pattern.exec(path);return match&&Number.isSafeInteger(Number(match[1]));});
+const tableAddressPlatformPath = path => parseTableAddressPath(path) !== null;
 const PLAYER = new Set(['/api/operator/appearance','/api/player', '/api/profile', '/api/table', '/api/deposit', '/api/balance', '/api/currency', '/api/history', '/chat']);
 // /game?game=roulette sends the player to the engine's /play/roulette document; these are that document, its exact browser assets and API.
 const ROULETTE_ROOM = new Set(['/play/roulette','/play/roulette/','/roulette/round-controller.mjs','/roulette/app.mjs','/roulette/style.css','/roulette/scene.mjs','/roulette/media.mjs','/roulette/table-layout.mjs','/roulette/wheel.mjs','/roulette/wheel-motion.mjs','/roulette/assets/roulette-bord.png','/published-scene.mjs','/roulette-idle-contract.mjs','/roulette-start-contract.mjs','/material-catalog.mjs','/background-materials.mjs','/roulette-rules.mjs','/api/roulette/table']);
@@ -56,6 +58,9 @@ export function backendPlatformPath(value) {
   if (!path) return false;
   return (path.startsWith('/packages/') && Boolean(presentationPublicSource(path))) || AUTH.has(path) || PLAYER.has(path) || PRESENTATION.has(path) || LAB_API.test(path) || ROULETTE_ROOM.has(path)
     || path === '/api/operators'
+    // A table address /{bolag}/{spel}/{spelbord}: the engine's lookup answers it with a redirect or 404. This is the
+    // only place that admits the form: the engine's ingress (ops/cloud/vercel-ingress.mjs) and platformRoute both ask here.
+    || tableAddressPlatformPath(path)
     || path === '/api/studio-game/command'
     || (value === path && SHARED_ROOM_COMMAND.test(path))
     || SHARED_ROOM_PRESENTATION.test(path) || roomPresentationMediaPath(path)
@@ -178,7 +183,14 @@ export function platformRoute(url, config, request) {
     || /^\/admin-app\/api\/(?:videos|dealers|layer-assets|replies)(?:\/|$)/.test(path))) {
     return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };
   }
-  if (backendPlatformPath(path)) return { kind: 'backend', destination: `${config.backendOrigin}${path}${url.search}` };
+  if (backendPlatformPath(path)) {
+    // Ett spelbords adress /{bolag}/{spel}/{spelbord} (packages/navigation/table-address.mjs) släpps in av
+    // backendPlatformPath, samma kontroll som motorns ingress. Motorns uppslag (services/game/operators/table-address-api.mjs)
+    // svarar med en omdirigering till dagens start eller 404; en skrivning nekas här. Bolaget nekar varje toppadress.
+    const tableAddress = tableAddressPlatformPath(path);
+    if (tableAddress && isMutation(request)) return { kind: 'reject' };
+    return { kind: 'backend', ...(tableAddress ? { tableAddress: true } : {}), destination: `${config.backendOrigin}${path}${url.search}` };
+  }
   if (path === '/admin-app' || path.startsWith('/admin-app/')) return { kind: 'studio', destination: `${config.labUiOrigin}${path}${url.search}` };
   return { kind: 'frontend' };
 }

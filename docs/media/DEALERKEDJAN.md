@@ -142,7 +142,7 @@ Allt som inte är en giv görs med **wan3** (`POST /v1/image_to_video`, `auto_10
 | Tyst gest | 5 s | 2 | liten öppen handrörelse vid bordet, aldrig mot munnen (`:60`) |
 | Tal-kropp | 10 s | 2 | läpparna stängda, minst rörelse i munnen (`lib/talkropp.mjs`) |
 | Väntbitar **(gren)** | 5 s, används 25 rutor | 1 var, tre bitar | andas djupt, lutar huvudet, rör fingrarna (`VANTBITAR`, `lib/dealer.mjs:68`) |
-| Till och från bord **(gren)** | 2 × 5 s, 16:9 | 2 per del | två delar per riktning, låsta i helfigur-ankaret; dealern går in och ut genom vänsterkanten med hela figuren; alltid planerade, körs bara om taket rymmer dem (`lib/tillbord.mjs`, se nedan) |
+| Till och från bord **(gren)** | 5,5 s, 16:9 | 2 per wan3-del | en wan3-del och en syntetisk övergång per riktning, låsta i helfigur-ankaret; dealern går in och ut genom vänsterkanten med hela figuren; alltid planerade, körs bara om taket rymmer dem (`lib/tillbord.mjs`, se nedan) |
 
 Alla kandidater får grön enhet och klippkontrollen och måste ha samma siluett som VILA i båda ändarna (IoU ≥ 0,94). Fabrikens egen vila blir dessutom varianten *rör händerna* gratis. Vilosekvensen (vikter per klipp: andning 30, blinkar 25 …) står i `VILA_SEKVENS` (`lib/dealer.mjs:89`, **(gren)**).
 
@@ -153,12 +153,15 @@ wan3 svarar med 30 rutor per sekund; kedjan gör om det till 24 genom att hoppa 
 Jakob 7 november: "Dealern går ut och dealern går in ska båda vara med och skilja sig från resten av klippen … vi där behöver hela hennes figur och ingen maskning för bordet." Filmbanken och VILA visar dealern avskuren vid relingen, så kedjan gör först en bild av hela figuren och låser klippen i den (`lib/helfigur.mjs`, `lib/tillbord.mjs`):
 
 1. **Helfigur-ankaret.** gpt_image_2_5_flare (1088:1920, 8 credits, två kandidater) med VILA-bilden (`@vila`: kläder, hår, glasögon) och fotot eller porträttet (`@identity`) som referenser: samma person stående, hela figuren med skor, på plant grönt utan golv, bord eller sko (`HELFIGUR_PROMPT`). Kandidaten mäts mot VILA: hela figuren i bild (hjässa och fötter minst 1 % från kanten, högst 0,2 % dealerpixlar i ramen), skalan ur huvudets bredd och hjässa → axlar (de två kvoterna högst 15 % isär) och tröjans färg (ΔE högst 18; lägst vinner). Den valda nycklas och läggs på `tom.png` i VILA:s storlek med hjässan på VILA:s rad, mitt på hennes plats: `helfigur-16x9.png`, och samma bild med dealerplanet under relingen tomt: `helfigur-dold-16x9.png`.
-2. **Två delar per riktning**, wan3 5 s var: från bord = VILA → hon rätar på sig och står (sista = den dolda ankarbilden) + ankaret → går ut genom vänsterkanten (sista = `tom.png`); till bord = `tom.png` → går in och ställer sig (sista = ankaret) + den dolda ankarbilden → VILA. Prompterna säger att kameran står stilla utan zoom och att hela figuren syns, och använder aldrig ordet "table" (det fick wan3 att rita ett eget bord).
-3. **Urval per del** (delarna möts i samma ankare och väljs var för sig): IoU ≥ 0,94 mot VILA i VILA-änden, ≥ 0,90 mot ankaret i ankaränden, högst 0,16 % dealerpixlar i den tomma änden, och i varje ruta *grön enhet*: högst 1 % förgrund utanför dealerns största figur (påhittade föremål) och förgrunden högst 1,35 gånger VILA:s eller ankarets (zoom eller påhittat bord), och figurens nedre kant får inte hoppa mer än 15 % av bildhöjden mellan två rutor (ett klipp i klippet). Delen mot den tomma änden ska gå ut genom vänsterkanten. Ben och fötter får synas; golvregeln gäller inte här.
-4. **Sammansättning** (`sammanfoga`, gratis): delarna möts i den delade rutan (239 rutor, 10 s), 8 rutor på var sida tonas mot ankaret, dealerplanet under relingen är `tom.png` i varje ruta (med 48 px mjuk kant utanför planet), och ändarna tonas mot VILA respektive `tom.png`, så att klippet börjar och slutar exakt där spelet tar över. Det färdiga klippet mäts igen och prövas av klippkontrollen.
-5. **I spelet** ritar kompositorn dealerns händer framför bordet bara inom hennes eget 9:16-plan (`contourInSpan` i `packages/presentation/compositor/compositor.js`, `dealerPlaneSpan` i `contracts/dealer-framing.mjs`). Utanför planet, där hon går, står hela figuren bakom bordet: bordet döljer benen där det står, och på dator syns de under bordet och bredvid det när hon går ut. Inga sparade fält ändras, så ingen kapabilitetsversion behövs.
+2. **Två delar per riktning:** en syntetisk övergång (12 rutor, 0,5 s, gratis: `syntetiskDel` tonar VILA och den dolda ankarbilden i varandra) och en wan3-del på 5 s. Från bord = VILA tonas till den dolda ankarbilden + ankaret → går ut genom vänsterkanten (sista = `tom.png`); till bord = `tom.png` → går in och ställer sig (sista = ankaret) + den dolda ankarbilden tonas till VILA. wan3-prompterna säger att kameran står stilla utan zoom och att hela figuren syns, och använder aldrig ordet "table" (det fick wan3 att rita ett eget bord).
+3. **Kontroll av den syntetiska delen** (`syntetiskMatt`, gratis): toningen visar VILA och ankaret samtidigt, så den används bara när de ligger på samma plats ovanför relingen: siluett-IoU ≥ 0,90 i huvud, hals, axlar och bålens mitt. Armarna räknas inte (under axelbandet, halva avståndet hjässa → axlar under axlarna, räknas bara bålens mitt, ± 0,8 huvudbredder), eftersom de skiljer sig med avsikt. Kravet släpper igenom ankarets tillåtna skalskillnad (ungefär 0,91) men inte en förskjutning med en åttondel av huvudets bredd eller höjd, eller en bål som ligger fel under huvudet. Klarar ankaret inte kravet läggs inget klipp i facket, som när en wan3-del underkänns; dealern blir klar ändå och klippet görs om med omgor tillbord.
+4. **Urval per wan3-del** (den syntetiska delen har inget urval): ≥ 0,90 mot ankaret i ankaränden, högst 0,16 % dealerpixlar i den tomma änden, och i varje ruta *grön enhet*: högst 1 % förgrund utanför dealerns största figur (påhittade föremål) och förgrunden högst 1,35 gånger VILA:s eller ankarets (zoom eller påhittat bord), och figurens nedre kant får inte hoppa mer än 15 % av bildhöjden mellan två rutor (ett klipp i klippet). Delen ska gå ut genom vänsterkanten. Ben och fötter får synas; golvregeln gäller inte här.
+5. **Sammansättning** (`sammanfoga`, gratis): delarna möts i den delade rutan (120 + 12 − 1 = 131 rutor, 5,5 s). wan3-delen tonas 8 rutor mot ankaret vid skarven, dealerplanet under relingen är `tom.png` i varje ruta (med 48 px mjuk kant utanför planet), och den tomma änden tonas mot `tom.png`. Den syntetiska delen lämnas som den är: den är redan en linjär toning som börjar exakt i VILA och slutar i den dolda ankarbilden, och fler toningar ovanpå skulle göra den olinjär. Det färdiga klippet mäts igen (IoU ≥ 0,94 mot VILA i VILA-änden) och prövas av klippkontrollen.
+6. **I spelet** ritar kompositorn dealerns händer framför bordet bara inom hennes eget 9:16-plan (`contourInSpan` i `packages/presentation/compositor/compositor.js`, `dealerPlaneSpan` i `contracts/dealer-framing.mjs`). Utanför planet, där hon går, står hela figuren bakom bordet: bordet döljer benen där det står, och på dator syns de under bordet och bredvid det när hon går ut. Inga sparade fält ändras, så ingen kapabilitetsversion behövs.
 
 Varför två delar och ankaret på hennes plats (prov på Maud 7 november, 1 124 credits, `scoutgaming-recovery/2026-11-07/helfigur-inut/README.md`): ett enda 10 s-klipp VILA → tom ritade ett eget bord och zoomade, och en del från VILA direkt till en stående helfigur zoomade eller klippte (benen skulle dyka upp ur VILA:s gröna underdel). Med ankaret dolt under relingen i delen mot VILA och helt i delen där hon går blev alla fyra delarna lugna och godkända.
+
+Varför delen mellan VILA och den dolda ankarbilden är syntetisk (ledarens beslut 8 november, val A): i Mauds omgörningar 3 och 4 zoomade wan3-delen VILA → dold cirka 2,2× och klippte sedan till en helfigur med synliga ben, och delen dold → VILA reste sig inte tillbaka i omgörning 4. Båda ändarna är halvfigurer skurna i midjan i en stor grön bild, och prompten bad om hela figuren ned till skorna fast den dolda bilden saknar ben. I spelet täcker bordet allt under relingen i planet, så det enda som syns i övergången är att armarna lyfts eller sänks. Underlag: `scoutgaming-recovery/2026-11-08/maud-placering-2/`.
 
 ### 10. Leveransen (steget Klippkartan, gratis)
 
@@ -197,7 +200,7 @@ Importen lägger allt som utkast. Det som når spelarna är det som publiceras: 
 | gen4_image | porträtt utan foto | 8 credits per bild | billig och bra på ett neutralt porträtt |
 | gpt_image_2_5_flare | referensbilden; i v6 också bakgrund och bord (arbetsnamn, se nedan) | 8 (uppmätt 6–7) | följer en posebild och en identitetsbild samtidigt |
 | aleph2 | blocken: givklippen | 28 credits/s | den enda som flyttar ett utseende in i en *befintlig* rörelse. Korten, händerna och tiderna blir bankens, så Landningarna gäller utan ny mätning |
-| wan3 | grundloop, vilor, gest, tal-kropp, väntbitar, till och från bord (två delar per riktning) | 20 credits/s | gör klipp ur en start- och slutbild utan källvideo. Behövs där banken inte har någon rörelse att låna |
+| wan3 | grundloop, vilor, gest, tal-kropp, väntbitar, till och från bord (en del per riktning) | 20 credits/s | gör klipp ur en start- och slutbild utan källvideo. Behövs där banken inte har någon rörelse att låna |
 | ElevenLabs | rösten | per tecken (cirka 434 tecken för tio svenska repliker) | röstkvalitet och svenska |
 | MuseTalk | läppsynk på tal-kroppen | gratis (egen GPU) | ändrar bara munnen |
 | Runway avatars/Act-Two | gamla talvägen och Forge, inte snabbkedjan | – | se steg 12 |
@@ -232,7 +235,7 @@ Källor: `services/studio-worker/pipelines/snabblage/lib/kostnad.mjs:31-36`, `pa
 | Fabrikens givklipp (split) | crf 16, `-preset slow`, **med** B-rutor (ingen `-bf 0`); bara klipp som spelets MP4-läsare underkänner kodas om utan | `dealer_factory/media.py:140-141`, `lib/dealer.mjs:616-618` |
 | Filmbankens block | H.264 Constrained Baseline nivå 4.0, inga B-rutor, en I-ruta per block | [jobbmotorns guide](../../services/studio-worker/README.md#filmbanken-och-materialbanken) |
 | Bithastighet (ledarens mätning 7 november) | Mauds klipp 3,4–4,1 Mbit/s, bankens tagningar 5,7, Emils 7 | – |
-| Till och från bord | 1920 × 1080 (16:9), 239 rutor (två delar à 120 som delar ankarrutan) **(gren)**; dealerplanet centrerat (x 656–1264) med grön kant | `lib/tillbord.mjs:1-40` |
+| Till och från bord | 1920 × 1080 (16:9), 131 rutor (en syntetisk övergång à 12 och en wan3-del à 120 som delar ankarrutan) **(gren)**; dealerplanet centrerat (x 656–1264) med grön kant | `lib/tillbord.mjs:1-40` |
 | Referensbilden | målas 1088 × 1920, skalas till 1080 × 1920 | `dealer_factory/config.py:13` |
 | Scenramen | 1920 × 1440, band 1920 × 1080 nederst | `scene-standard.mjs:27-29` |
 | Bordet | bord A 2048 × 928, PNG med genomskinlighet | `table-standard.mjs:22` |
@@ -299,8 +302,8 @@ Standard 2, med foto, högsta möjliga (taket). Förväntat är det Runway bruka
 | Tal-kropp (2 × 10 s) | wan3 | 400 | 400 |
 | Väntbitar (3) **(gren)** | wan3 | 300 | 300 |
 | Helfigur-ankaret (2 bilder) **(gren)** | gpt_image_2_5_flare | 16 | 12 |
-| Till och från bord (2 riktningar × 2 delar × 2), alltid planerade **(gren)** | wan3 | 800 | 800 |
-| **Dealerns klipp** | | **3 514** | **3 466** |
+| Till och från bord (2 riktningar × 1 wan3-del × 2), alltid planerade **(gren)** | wan3 | 400 | 400 |
+| **Dealerns klipp** | | **3 114** | **3 066** |
 | Porträtt utan foto (2) | gen4_image | + 16 | + 16 |
 | Talet | ElevenLabs | cirka 434 tecken per språk | |
 | Läppsynk | MuseTalk | 0 | 0 |
@@ -311,11 +314,11 @@ Utan helfigur (till och från bord som ett klipp per riktning, 400) är summan 3
 
 | Nivå | Dealerns klipp, högst | Förväntat | Kedjan utan foto (+ porträtt) | Dealerns jobb |
 | --- | ---: | ---: | ---: | ---: |
-| Grund | 2 006 | 1 960 | 2 022 | 25 |
-| Utökad (förval, tabellen ovan) | 3 514 | 3 466 | 3 530 | 39 |
+| Grund | 1 806 | 1 760 | 1 822 | 23 |
+| Utökad (förval, tabellen ovan) | 3 114 | 3 066 | 3 130 | 35 |
 | Påfyllning Grund → Utökad (omgörningen, en kandidat per vilovariant, ingen andra till och från bord) | 900 | 900 | | 7 |
 
-Grund på Standard 2: referensbild 48, block 1 150, grundloop 200, gest 200, helfigur-ankaret 8 och till och från bord 400 (en kandidat per del). Grund ligger under det minsta kostnadstaket (2 500). På PAOW: 2 032 och 3 540. Planens tabell *Kostnad per nivå* (`plan.md`) och `nivaer` i `plan.json` räknas för varje dealer (`nivaKostnad`, `lib/planera.mjs:269`).
+Grund på Standard 2: referensbild 48, block 1 150, grundloop 200, gest 200, helfigur-ankaret 8 och till och från bord 200 (en kandidat per wan3-del; delen mellan VILA och ankaret är syntetisk). Grund ligger under det minsta kostnadstaket (2 500). På PAOW: 1 832 och 3 140. Planens tabell *Kostnad per nivå* (`plan.md`) och `nivaer` i `plan.json` räknas för varje dealer (`nivaKostnad`, `lib/planera.mjs:269`).
 
 ## Vad vi lärt oss 7 november
 
@@ -345,7 +348,7 @@ På `jakob/claude-samling-16-1107` och `-17-1107`, inte i `main` (7 november kv�
 - skon som detaljlager bakom dealern (capability v57),
 - Astrid (`astrid-6`) som Standard 2:s egen dealer,
 - till och från bord i helfigur, alltid med (helfigur-ankaret och två delar per riktning, grenen `jakob/claude-helfigur-inut-1107`),
-- kostnaden 3 514 (i `main` 2 798).
+- kostnaden 3 114 (före helfigur 2 798).
 
 På `jakob/claude-ankarbilder-1107` (bygger på Samling 17): ankarbilderna, REDO-blocket först, ankarsnäppningen och ett seed per dealer.
 

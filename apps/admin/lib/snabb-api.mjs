@@ -114,8 +114,8 @@ const plainText = (value, max) => typeof value === 'string' && value.trim().leng
 // kedjans högsta (porträtt + dealer) till 2 824 med foto och 2 840 utan (porträttets två gen4_image-bilder à 8) på PAOW,
 // så taket blir planens högsta för nya kedjor. Standard 2 (filmbanken astrid2-v1, ett block per -iu-tagning): 2 798 och 2 814.
 // Väntbitarna (2026-11-07, tre wan3-kandidater à 100) höjer det till 3 124 och 3 140 på PAOW, 3 098 och 3 114 på Standard 2.
-// Till och från bord i helfigur (2026-11-07, alltid med: helfigur-ankaret 2 × 8 och åtta wan3-delar à 100, 816 i stället för
-// 400) höjer det till 3 540 och 3 556 på PAOW, 3 514 och 3 530 på Standard 2.
+// Till och från bord i helfigur (alltid med: helfigur-ankaret 2 × 8 och fyra wan3-delar à 100, 416; delen mellan VILA och
+// ankaret är syntetisk sedan 2026-11-08) ger 3 140 och 3 156 på PAOW, 3 114 och 3 130 på Standard 2.
 export const SNABB_TAK_MINST = 2500;
 
 /**

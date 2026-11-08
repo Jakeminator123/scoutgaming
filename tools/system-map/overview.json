@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "title": "Börja här",
+  "intro": "Kodkartans översikt: en översikt per yta med länkar till README och sakguider. AGENTS.md äger arbetsreglerna; ingen av dem upprepas här. Samma översikt finns på GitHub i docs/README.md.",
+  "areas": [
+    {"id": "gemensamt", "label": "Gemensamt", "summary": "Ingång, arbetsregler, läget och orden. Läs START-HERE först; AGENTS äger reglerna.",
+     "links": [
+       {"label": "START-HERE: produktväg, köra, testa, leverera", "path": "START-HERE.md"},
+       {"label": "AGENTS: arbetsreglerna", "path": "AGENTS.md"},
+       {"label": "NEXT-AGENT: aktuellt läge", "path": "docs/NEXT-AGENT.md"},
+       {"label": "Ordlistan", "path": "docs/TERMINOLOGI.md"},
+       {"label": "Dokumentindex", "path": "docs/README.md"},
+       {"label": "Designguiden: UI-regler och tokens", "path": "docs/design/README.md"},
+       {"label": "Atlas: hur kartan byggs och kontrolleras", "path": "tools/system-map/README.md"}
+     ]},
+    {"id": "spelet", "label": "Spelet", "summary": "Spelmotorn i services/game (Render croupier-v3) äger spelregler, sko, kort och saldo. Spelklienten och startsidan byggs i apps/web.",
+     "links": [
+       {"label": "Spelmotorn och kodgränsen", "path": "services/game/README.md"},
+       {"label": "Spelklientens resurser", "path": "services/game/public/README.md"},
+       {"label": "Startsida och spelstart", "path": "apps/web/README.md"},
+       {"label": "Spel, regler och API", "path": "docs/games/README.md"},
+       {"label": "Blackjack", "path": "docs/games/blackjack/README.md"},
+       {"label": "Roulette", "path": "docs/games/roulette/README.md"},
+       {"label": "Slumpgeneratorn", "path": "docs/games/RNG.md"},
+       {"label": "Partner-API", "path": "docs/games/partner-api.md"},
+       {"label": "Motorns signaler", "path": "docs/games/SIGNALER.md"},
+       {"label": "Bolagen i koden", "path": "packages/operators/README.md"}
+     ]},
+    {"id": "admin", "label": "Admin", "summary": "apps/admin på /admin (API /admin-app/api): dealer, material, spelbord och publicering. Lobbyn och Partnerportalen byggs i samma app.",
+     "links": [
+       {"label": "Användarguiden: arbetsstegen i Admin", "path": "apps/admin/docs/README.md"},
+       {"label": "Appens kod", "path": "apps/admin/README.md"},
+       {"label": "Klientbygge, UI-kit och tema", "path": "apps/admin/client/README.md"},
+       {"label": "Partnerportalen", "path": "apps/admin/components/partner/README.md"},
+       {"label": "Behörighet och identitet", "path": "packages/studio-access/README.md"}
+     ]},
+    {"id": "studio", "label": "Studio", "summary": "apps/studio på /studio, skapandeytan: sidan Ny dealer (/snabb) och biblioteket för snabblägets steg.",
+     "links": [
+       {"label": "Studios guide", "path": "apps/studio/README.md"},
+       {"label": "Dealerkedjan: foto till spelbord", "path": "docs/media/DEALERKEDJAN.md"}
+     ]},
+    {"id": "jobbmotorn", "label": "Jobbmotorn", "summary": "services/studio-worker (Render scoutgaming-studio-worker) kör Jobb ur kön i Neon och skriver journal och filer i Blob.",
+     "links": [
+       {"label": "Jobbmotorn", "path": "services/studio-worker/README.md"},
+       {"label": "Registret och jobbkontraktet", "path": "packages/studio-registry/README.md"},
+       {"label": "Paows bank och GPU-körning", "path": "docs/media/PAOW-BANK-KORNING.md"},
+       {"label": "Kvittomall för bankkörning", "path": "docs/media/PAOW-BANK-ACCEPTANCE.template.json"},
+       {"label": "Rörlig talworker (RunPod)", "path": "services/moving-gpu-worker/README.md"}
+     ]},
+    {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw).",
+     "links": [
+       {"label": "AI och OpenClaw", "path": "docs/AI/README.md"},
+       {"label": "OpenClaw-guiden", "path": "docs/AI/openclaw/README.md"},
+       {"label": "OpenClaw i repot", "path": "services/openclaw/README.md"},
+       {"label": "Director och Gateway", "path": "services/openclaw/lab/README.md"},
+       {"label": "Talkedjan", "path": "docs/plans/TALKEDJA.md"},
+       {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"}
+     ]},
+    {"id": "presentation", "label": "Presentation", "summary": "packages/presentation väljer klipp, vila och scen; samma kod används av Admin och spelmotorn. Mediebytes ligger i Blob.",
+     "links": [
+       {"label": "Runtimeguiden: lagring och uppspelning", "path": "docs/media/PRESENTATION-RUNTIME.md"},
+       {"label": "Koden i packages/presentation", "path": "packages/presentation/README.md"},
+       {"label": "Klipp och format", "path": "docs/games/KLIPP-OCH-FORMAT.md"},
+       {"label": "Dealerbanken (blackjack)", "path": "docs/games/blackjack/DEALERBANK.md"},
+       {"label": "Klippkartan (roulette)", "path": "docs/games/roulette/KLIPPKARTA.md"},
+       {"label": "Kort på inspelad film", "path": "services/game/public/card-presentation/README.md"}
+     ]},
+    {"id": "drift", "label": "Drift och data", "summary": "Vercel, Render, Neon och Blob är den enda vägen; main är den enda produktvägen.",
+     "links": [
+       {"label": "Molnväg, merge och release", "path": "docs/operations/CLOUD-DELIVERY.md"},
+       {"label": "Molnindex", "path": "ops/cloud/README.md"},
+       {"label": "Render V3", "path": "ops/cloud/RENDER-V3.md"},
+       {"label": "Byggkontext", "path": "ops/cloud/CONTAINER-CONTEXT.md"},
+       {"label": "Miljövariabler (namn, aldrig värden)", "path": "docs/operations/ENVIRONMENT-VARIABLES.md"},
+       {"label": "Maskinläsbart variabelregister", "path": "docs/environment-variables.json"},
+       {"label": "Databasroller", "path": "docs/operations/DATABASE-ROLES.md"},
+       {"label": "Backup och återställning", "path": "docs/operations/ENVIRONMENT-RESTORATION.md"},
+       {"label": "Neon och Blob", "path": "docs/storage/BLOB-NEON.md"},
+       {"label": "PostgreSQL-gränsen", "path": "packages/storage/README.md"},
+       {"label": "Spelmotorns lagring", "path": "services/game/storage/README.md"}
+     ]}
+  ]
+}
