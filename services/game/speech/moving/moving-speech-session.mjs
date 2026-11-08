@@ -37,7 +37,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   workerState, driftControl, foreignEndpointIds = [], lifetimeMs = MOVING_SPEECH_LIMITS.lifetimeMs,
   startupMs = Math.min(MOVING_SPEECH_LIMITS.startupMs, lifetimeMs), idleMs = 15000,
   cleanupMs = 15000, pollMs = 500, connectionFactory = createMovingSpeechConnection } = {}) {
-  if (!journal || ['reserveMovingSession', 'assertMovingSession', 'listMovingSessions'].some(name => typeof journal[name] !== 'function')
+  if (!journal || ['reserveMovingSession', 'assertMovingSession', 'listMovingSessions', 'releaseUnsubmittedMovingSession'].some(name => typeof journal[name] !== 'function')
     || !provider || ['submit', 'cancel', 'status'].some(name => typeof provider[name] !== 'function')
     || typeof release !== 'function' || typeof workerState !== 'function'
     || driftControl !== undefined && (!driftControl || typeof driftControl.pin !== 'function')
@@ -64,6 +64,17 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
       try {
         for (const saved of await journal.listMovingSessions({ scope })) {
           if (saved.endpointId !== endpointId && foreign.has(saved.endpointId)) continue;
+          if (!saved.jobId && saved.state === 'reserved' && saved.endpointId === endpointId) {
+            // Never submitted. The recovery lease proves its owner is gone.
+            try {
+              await journal.releaseUnsubmittedMovingSession({ sessionId: saved.sessionId, lease: await ownership.get({ recover: true }) });
+              await ownership.release(); recovered.push(saved.sessionId);
+            } catch { unresolved.push({ sessionId: saved.sessionId, reason: 'recovery_unverified' }); }
+            // Review fix (#1193): a failed release never keeps the recovery-only lease, or the next admit renews it
+            // and is refused generated_speech_recovery_only. The journal still refuses while the session is open.
+            finally { if (ownership.current()) try { await ownership.release(); } catch {} }
+            continue;
+          }
           if (!saved.jobId || saved.endpointId !== endpointId) {
             unresolved.push({ sessionId: saved.sessionId, reason: !saved.jobId ? 'submission_unresolved' : 'endpoint_changed' }); continue;
           }
@@ -135,6 +146,21 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             }
             if (!session && ownership.current()) {
               try { await ownership.release(); } catch { /* Lost reserve COMMIT may own an open session. */ }
+            }
+            // Still 'reserved' in the journal proves no POST; the journal refuses
+            // submission_started, which may have reached the provider.
+            if (session && !observedJob) {
+              try {
+                await journal.releaseUnsubmittedMovingSession({ sessionId: binding.sessionId, lease: await currentLease() });
+              } catch { return { released: false, reason: 'submission_unresolved' }; }
+              // Review fix (#1193): the session is released, but its stream-session lease (TTL
+              // GPU_RESERVATION_WINDOW_MS) would refuse every other holder generated_speech_lease_busy.
+              // A transient journal error is retried; one that persists is reported, never released:true.
+              for (let attempt = 1; ; attempt++) {
+                try { await ownership.release(); return { released: true, reason: 'not_submitted' }; }
+                catch { if (attempt >= 3) return { released: false, reason: 'lease_release_unverified' }; }
+                await pause(pollMs);
+              }
             }
             return { released: false, reason: session ? 'submission_unresolved' : 'not_reserved' };
           }
