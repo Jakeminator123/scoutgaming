@@ -619,6 +619,23 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
         return sessionResult(await updateSession(client, sessionId, { state: 'submission_uncertain' }));
       });
     },
+    // A moving session still 'reserved' provably never reached the provider:
+    // markSubmissionStarted commits before the only POST. Release it terminally
+    // and close its spent request. Never touches submission_started/uncertain or
+    // a known job; reservation rows stay append-only (no refund). Schema 002 has
+    // no 'not_submitted' reason: no provider status exists, job_id stays NULL.
+    async releaseUnsubmittedMovingSession({ sessionId, lease } = {}) {
+      return transaction(async (client, time) => {
+        const saved = await getSession(client, sessionId, lease, time);
+        if (saved.released_at_ms !== null && !saved.job_id && saved.terminal_status === 'CANCELLED') return sessionResult(saved);
+        if (saved.state !== 'reserved' || saved.job_id || saved.released_at_ms !== null) fail('generated_speech_session_already_attempted', 409);
+        const bound = await row(client, 'get_moving', 'SELECT * FROM croupier_studio.moving_speech_bindings WHERE environment_id=$1 AND session_id=$2', [environment, sessionId]);
+        const request = bound && await getRequest(client, bound.request_key);
+        if (!request || request.capability !== 'stream') fail('generated_speech_journal_invalid', 409);
+        if (['reserved', 'submission_started'].includes(request.state)) await row(client, 'update_request', 'UPDATE croupier_studio.speech_requests SET state = $3, updated_at_ms = $4, safe_error = $5, package_id = $6, package_metadata = $7::jsonb WHERE environment_id = $1 AND request_key = $2 RETURNING *', [environment, request.request_key, 'failed', time, 'generated_speech_moving_not_submitted', null, null]);
+        return sessionResult(await updateSession(client, sessionId, { state: 'terminal', terminal_status: 'CANCELLED', terminal_reason: 'expired_missing_status', released_at_ms: time }));
+      });
+    },
     async requestCancel({ sessionId, lease, jobId } = {}) {
       return transaction(async (client, time) => {
         const saved = await getSession(client, sessionId, lease, time); knownJob(saved, jobId);
