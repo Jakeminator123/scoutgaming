@@ -19,6 +19,26 @@ export function findSlot(project, inventory, dealerId, slotId) {
   try { return clipSlots(project, inventory, dealerId, 'blackjack').find(slot => slot.id === slotId) ?? null; } catch { return null; }
 }
 
+/**
+ * Upptagenhet som räknas: varje `hold()` håller sidan upptagen och svarar med en frigörare som räknar ned en gång, hur
+ * många gånger den än anropas. En sparning som blir klar först släpper alltså inte en uppladdning som pågår (`set` är
+ * en React-setter för ett tal).
+ */
+export function busyHold(set) {
+  return () => { let held = true; set(count => count + 1); return () => { if (held) { held = false; set(count => count - 1); } }; };
+}
+
+/**
+ * Vad som är låst i facket. `working` är facket egen åtgärd, `ruleSaving` körregelns sparning, `deleting` borttagningen
+ * och `pageBusy` sidans räknade upptagenhet: en sparning som fortsätter efter att facket bytts låser också det nya
+ * facket. Borttagningen låser inte sin egen dialog; tagningsbytet låses inte av en publicering, bara av sparningar.
+ */
+export function slotLocks({ locked, working, ruleSaving, deleting, pageBusy, slot }) {
+  const own = Boolean(working) || Boolean(ruleSaving) || Boolean(deleting), elsewhere = Boolean(pageBusy) && !own;
+  return { disabled: Boolean(locked) || own || elsewhere || !slot, deleteDisabled: Boolean(locked) || Boolean(working) || Boolean(ruleSaving) || elsewhere || !slot,
+    switchDisabled: own || elsewhere };
+}
+
 /** Facket standard: det klipp spelet använder, eller tom sträng. */
 export function slotStandard(project, inventory, dealerId, slot) {
   try { return currentClipId(project, dealerId, slot, undefined, inventory) || ''; } catch { return ''; }

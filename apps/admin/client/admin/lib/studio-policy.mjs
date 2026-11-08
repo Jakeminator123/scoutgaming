@@ -157,6 +157,28 @@ export function applyStudioIdleEventRule(project,inventory,dealerId,slot,videoId
   return applyStudioIdlePolicy(draft,inventory,dealerId,slot,policy);
 }
 
+// Leaving Vid spelhändelse: the clip's binding drops its event conditions and rule selection, so no
+// rule selector plays it at a game event. Phrase conditions stay. Event triggers (idle.behavior.*) that
+// no clip, media family or archived dealer uses any more are removed; other trigger definitions stay.
+export function clearStudioIdleEventRule(project,inventory,dealerId,slot,videoId) {
+  const scope=studioPolicyContext(project,inventory,dealerId,slot);
+  if(scope.kind!=='idle'||!scope.policy?.variants.some(row=>row.videoId===videoId))fail('Välj ett kopplat beteendeklipp.');
+  const draft=structuredClone(project);
+  const line=draft.lines.find(row=>row.dealerId===dealerId&&row.eventId==='idle.ready');
+  const bound=line.variants.filter(row=>row.id!==line.baselineVariantId&&row.videoGenerationId===videoId);
+  const event=id=>!isChatClipPath(draft.triggers.find(row=>row.id===id)?.path);
+  if(!bound.some(row=>row.selection?.rules||row.triggerIds.some(event)))return project;
+  const dropped=new Set();
+  for(const variant of bound){
+    for(const id of variant.triggerIds)if(event(id))dropped.add(id);
+    variant.triggerIds=variant.triggerIds.filter(id=>!event(id));
+    variant.selection={rules:false,model:false,random:false,...variant.selection,rules:false};
+  }
+  const used=new Set(triggerUsers(draft).flatMap(row=>row.triggerIds));
+  draft.triggers=draft.triggers.filter(row=>!(dropped.has(row.id)&&row.id.startsWith('idle.behavior.')&&!used.has(row.id)));
+  return validateProject(draft);
+}
+
 export function studioPolicyContext(project, inventory, dealerId, slot) {
   const current = clipSlots(project, inventory, dealerId).find(row => row.id === slot.id);
   if (!project.dealers.some(row => row.id === dealerId) || !current || current.eventId !== slot.eventId

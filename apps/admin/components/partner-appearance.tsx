@@ -15,7 +15,8 @@ import {partnerRoomTabs} from '../../../packages/navigation/partner-navigation.m
 import {ROOM_LIMIT_PRESETS} from '../../../packages/presentation/contracts/room-game-config.mjs';
 import {CHIP_SKINS, CONSOLE_THEMES, DEFAULT_CHIP_SKIN, DEFAULT_CONSOLE_THEME} from '../../../packages/presentation/contracts/table-look.mjs';
 import {displayLabel, loadPreviewMedia, previewChoiceMedia} from './partner-preview-media.mjs';
-import {clipChoiceHref, clipChoiceLabel, clipChoiceOf} from './admin/scene-clip-choice-words.mjs';
+import {sceneHref} from './admin/admin-menu.mjs';
+import {clipChoiceLabel, clipChoiceOf} from './admin/scene-clip-choice-words.mjs';
 import {appearanceBranding, appearanceChangeCount, appearanceDraftBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, appearanceRoomStatus, changeAppearance, isRoomMaterialChange, resetAppearanceRoom, sameAppearance} from './partner-appearance-state.mjs';
 import type {AppearanceReview, EditableBranding, PartnerAppearanceInitial} from './partner-appearance-state.mjs';
 export type {PartnerAppearanceInitial} from './partner-appearance-state.mjs';
@@ -299,7 +300,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   // Klippvalet hör till scenen, inte spelbordet: en lugn rad med det publicerade valet och vägen dit det ändras.
   const clipChoiceLine = sceneLinks && lane ? <dl className={styles.quiet} data-clip-choice=""><div><dt>{t('Klippval','Clip choice')}</dt><dd>
     <span>{clipChoiceLabel(clipChoiceOf(lane))}</span><small>{t('gäller alla spelbord med scenen','applies to every table with the scene')}</small>
-    <a className={styles.linkButton} href={clipChoiceHref(lane.id)}>{t('Ändra på scenens sida','Change on the scene page')}</a></dd></div></dl> : null;
+    <a className={styles.linkButton} href={sceneHref(lane.id)}>{t('Ändra på scenens sida','Change on the scene page')}</a></dd></div></dl> : null;
   const editorFor = (keys: readonly LayerKey[]) => {
     const fields = choiceFields.filter(field => keys.includes(field.props.kind));
     return <fieldset className={styles.editor} disabled={!editable || busy}>
