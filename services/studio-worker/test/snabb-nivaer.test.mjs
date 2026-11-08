@@ -18,6 +18,7 @@ import { SNABB_SCEN_FORVAL, snabbNivaer } from '../kinds/snabb.mjs';
 import { defaultRoots } from '../kinds/snabblage.mjs';
 import { run } from '../pipelines/snabblage/lib/util.mjs';
 import * as dealer from '../pipelines/snabblage/lib/dealer.mjs';
+import { talkroppFil } from '../pipelines/snabblage/lib/talkropp.mjs';
 
 const bas = extra => ({ ...SNABB_SCEN_FORVAL, namn: 'prov-dealer', dealer: 'kvinna, vit skjorta och svart väst', foto: 'f.jpg', fotoSha256: 'a'.repeat(64), filmbank: 'astrid2', ...extra });
 const dealerSteg = plan => plan.steg.find(s => s.id === 'dealer');
@@ -152,6 +153,10 @@ test('a Grund dealer is filled to Utökad with only what it lacks; a fill with n
   const logs = [], ctx = klipp => ({ namn, roots, tools: { ffmpeg: 'ffmpeg', ffprobe: 'ffprobe' }, send: false, klipp, log: text => logs.push(text) });
   const plan = planera(normaliseraIndata({ ...SNABB_SCEN_FORVAL, namn, dealer: 'kvinna, vit skjorta och svart väst', foto: 'f.jpg', omfattning: 'grund' }));
   assert.deepEqual(dealer.pafyllningKlipp(ctx([]), 'utokad'), ['beteende:kliar-huvud', 'vantbit:1', 'vantbit:3', 'talkropp']);
+  // Klippkartans fil för Admin: dealerns aktuella läge mot nästa nivå (filnamnen är leveransens, dealer.mjs och talkropp.mjs).
+  assert.deepEqual(dealer.pafyllningLage(ctx([]), 'grund'), { schema: 'snabb-pafyllning/1', omfattning: 'grund', till: 'utokad', saknas: ['beteende:kliar-huvud', 'vantbit:1', 'vantbit:3', 'talkropp'] });
+  assert.deepEqual(dealer.pafyllningLage(ctx([]), undefined), { schema: 'snabb-pafyllning/1', omfattning: 'utokad', till: null, saknas: [] });
+  assert.equal(talkroppFil(namn), `${namn}_vila_talkropp_01.mp4`);
   const status = await dealer.omgor(ctx(['niva:utokad']), { plan });
   assert.equal(status.status, 'planerad', JSON.stringify(status));
   assert.deepEqual(status.klipp, ['beteende:kliar-huvud', 'vantbit:1', 'vantbit:3', 'talkropp']);
@@ -167,7 +172,7 @@ test('a Grund dealer is filled to Utökad with only what it lacks; a fill with n
   // Stegets nr och klipp från förra omgörningen står kvar (ingen nr null).
   await writeFile(join(dir, 'snabblage', 'status.json'), JSON.stringify({ omgor: { status: 'klar', nr: 3, klipp: ['pos1'] } }));
   const tom = await dealer.omgor(ctx(['niva:utokad']), { plan });
-  assert.deepEqual([tom.status, tom.nr, tom.klipp, tom.saknas, tom.note], ['klar', 3, ['pos1'], [], 'inget saknas för utokad']);
+  assert.deepEqual([tom.status, tom.nr, tom.klipp, tom.nya, tom.note], ['klar', 3, ['pos1'], [], 'inget saknas för utokad']);
   // Kontrollerna först: en dealer som inte finns färdig är ett fel, också när inget skulle göras.
   const utan = 'utan-pose', utanDir = join(roots.nyDealer, utan);
   await mkdir(join(utanDir, 'vila'), { recursive: true });

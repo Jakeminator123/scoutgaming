@@ -21,12 +21,12 @@
 //                                                  väntar i kön på GPU-köraren (services/studio-worker/tools/tal-korare.mjs)
 import { createHash, randomUUID } from 'node:crypto';
 import { StudioJobError, SNABB_FOTO_LIMIT, SNABB_FOTO_TYPES, isStudioJobId, isStudioJobTerminal, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { SNABB_KIND, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, TAL_KIND, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload, snabbTalJob } from '../../../packages/studio-registry/server/snabb-chain.mjs';
+import { SNABB_KIND, SNABB_PAFYLLNING_FILE, SNABB_PAFYLLNING_SCHEMA, SNABB_PLAN_FILE, SNABB_RIKTIG_OPPEN, TAL_KIND, readSnabbPlan, snabbChainView, snabbContinuation, snabbDealerId, snabbJobId, snabbPlanPayload, snabbTalJob } from '../../../packages/studio-registry/server/snabb-chain.mjs';
 import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { isNewDealerId } from '../../../packages/presentation/contracts/dealer-identity.mjs';
 import { snabbDealerBinding } from './snabb-binding.mjs';
-import { OMGOR_GRUPPER, OMGOR_KLIPP, OMGOR_MAX, OMGOR_PAFYLLNING, omgorFack, omgorFilmbank, omgorKlipp, omgorKostnad, omgorLeveransFil, omgorNiva, omgorOmfattning, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { OMGOR_GRUPPER, OMGOR_KLIPP, OMGOR_MAX, OMGOR_PAFYLLNING, omgorFack, omgorFilmbank, omgorKlipp, omgorKostnad, omgorNiva, omgorOmfattning, omgorRubrik } from '../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { nextClipTier } from '../../../packages/presentation/contracts/clip-tiers.mjs';
 
 /** Felkoderna och texterna som sidan visar (studio-jobs-api.mjs lägger dem i sitt felsvar). */
@@ -53,6 +53,7 @@ export const SNABB_MESSAGES = Object.freeze({
   snabb_tal_pagar: 'Talen för den här dealern väntar redan på datorn med grafikkortet eller görs nu.',
   snabb_tal_ogiltig: 'Ange språk (sv eller en), och om du vill en röst och vilka repliker.',
   snabb_tal_utan_talkropp: 'Dealern saknar underlaget för tal. Fyll på till Utökad först.',
+  snabb_pafyllning_ingen: 'Det finns inget att fylla på för den här dealern.',
 });
 /** Jobbtyperna vars namn (payload.namn) är en mapp i jobbtjänstens tillstånd: ett nytt dealer-id får inte krocka med dem. */
 const NAME_KINDS = Object.freeze([SNABB_KIND, 'snabblage']);
@@ -200,47 +201,51 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     // Facken med rubrikerna för kedjans filmbank (blockens innehåll skiljer mellan PAOW och Standard 2), i varje läge.
     // Utan läsbar plan (planen inte klar, eller lagret svarar inte) är banken okänd: inga fack, och omgor svarar 503.
     const { filmbank, kandidater } = known !== undefined ? known : await kedjansPlanInfo(chain);
-    // Klippnivån: planens, eller nästa nivå när en påfyllning (omgörningarna) har gett dealern allt som den nivån har.
-    const fyll = await pafyllning(chain, rows, { filmbank, kandidater, omgorJob });
-    return { ...chain, omfattning: fyll.omfattning, omgor, filmbank, omgorKandidater: kandidater, omgorFack: filmbank ? omgorFack(filmbank) : [], omgorGrupper: OMGOR_GRUPPER,
-      pafyllning: fyll.pafyllning };
+    // Klippnivån: planens, eller nästa nivå när dealern (jobbmotorns tillstånd) har allt som den nivån har.
+    const fyll = await fyllLage(chain, rows);
+    return { ...chain, omfattning: fyll.till && !fyll.saknas.length ? fyll.till : chain.omfattning, omgor, filmbank, omgorKandidater: kandidater,
+      omgorFack: filmbank ? omgorFack(filmbank) : [], omgorGrupper: OMGOR_GRUPPER, pafyllning: pafyllning(chain, fyll, { filmbank, kandidater }),
+      talkroppSaknas: fyll.saknas.includes('talkropp') };
   }
   /**
-   * Påfyllningen till nästa klippnivå (clip-tiers.mjs) för en kedja vars plan har en lägre nivå: vad dealern saknar av den
-   * nivåns klipp enligt kedjans lyckade omgörningar (varje omgörnings status i jobbets mapp: en påfyllning skriver vad som
-   * fortfarande saknas, en vanlig omgörning sina nya filer). Svarar {omfattning, pafyllning}: omfattning är nästa nivå när
-   * inget saknas, och pafyllning (annars null) omgörningens klipp (niva:<nivå>, ensamt), de klipp den gör och kostnaden enligt
-   * prislistan för just dem. kan är sant när kedjan är klar, så att omgörningen går att köa.
+   * Dealerns läge mot nästa klippnivå (clip-tiers.mjs) för en kedja vars plan har en lägre nivå: vad dealern saknar av den
+   * nivåns klipp enligt jobbmotorns tillstånd, som steget klippkarta skriver efter dealersteget och varje omgörning
+   * (artifacts/pafyllning.json, dealer.mjs pafyllningLage). Admin läser bara den senaste lyckade klippkartans fil. Utan
+   * den (ingen klippkarta än, eller en från före nivåerna) saknas allt. Svarar {till, saknas}; till är null för den högsta nivån.
    */
-  async function pafyllning(chain, rows, { filmbank, kandidater, omgorJob = null }) {
+  async function fyllLage(chain, rows) {
     const till = nextClipTier(chain.omfattning);
-    if (!till || !OMGOR_PAFYLLNING[till]) return { omfattning: chain.omfattning, pafyllning: null };
-    const saknas = new Set(OMGOR_PAFYLLNING[till]);
-    const ids = [...new Set(rows.filter(row => row.payload?.steg === 'klippkarta').map(row => row.payload.efter).filter(id => isStudioJobId(id ?? '') && !rows.some(row => row.id === id)))];
-    const omgorJobs = (await Promise.all(ids.map(id => (omgorJob?.id === id ? omgorJob : jobs.get(id)))))
-      .filter(job => job?.kind === OMGOR_KIND && job.status === 'succeeded' && job.payload?.steg === 'omgor' && job.payload?.namn === chain.namn && Array.isArray(job.payload.klipp))
-      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-    for (const job of omgorJobs) {
-      const steg = await omgorStatus(job.id);
-      if (!steg || !['klar', 'delvis'].includes(steg.status)) continue;
-      // En påfyllning skriver vad dealern saknar efteråt; en vanlig omgörning de nya filerna (stegets status slås ihop med den
-      // förra omgörningens, så fältet läses bara för den sortens omgörning som skriver det).
-      if (job.payload.klipp.some(omgorNiva) && Array.isArray(steg.saknas)) { for (const k of [...saknas]) if (!steg.saknas.includes(k)) saknas.delete(k); continue; }
-      const nya = new Set(Array.isArray(steg.nya) ? steg.nya : []);
-      for (const k of [...saknas]) if (nya.has(omgorLeveransFil(k, chain.namn))) saknas.delete(k);
-    }
-    if (!saknas.size) return { omfattning: till, pafyllning: null };
-    const klipp = [`niva:${till}`], delar = [...saknas], bank = filmbank ?? 'paow';
-    return { omfattning: chain.omfattning, pafyllning: { till, klipp, delar: delar.map(k => ({ klipp: k, rubrik: omgorRubrik(k, bank) })),
-      kostnad: omgorKostnad(klipp, { filmbank: bank, kandidater, delar }), kan: chain.lage === 'klar' } };
+    if (!till || !OMGOR_PAFYLLNING[till]) return { till: null, saknas: [] };
+    const full = OMGOR_PAFYLLNING[till];
+    const latest = rows.filter(row => row.payload?.steg === 'klippkarta' && row.status === 'succeeded').sort((a, b) => Number(a.payload.nr) - Number(b.payload.nr)).at(-1);
+    const value = latest ? await pafyllningFil(latest.id) : null;
+    const saknas = value?.schema === SNABB_PAFYLLNING_SCHEMA && value.till === till && Array.isArray(value.saknas) ? full.filter(k => value.saknas.includes(k)) : [...full];
+    return { till, saknas };
   }
-  /** Omgörningsjobbets steg i snabblagets status (artifacts/omgor-status.json, kinds/snabblage.mjs), eller null. */
-  async function omgorStatus(id) {
+  /** Klippkartans fil (ett lyckat jobb ändras aldrig): läst en gång per jobb och sparad, så att vyns poll inte läser om den. */
+  const pafyllningCache = new Map();
+  async function pafyllningFil(id) {
+    if (pafyllningCache.has(id)) return pafyllningCache.get(id);
+    let value = null;
     try {
-      const found = await files.get(studioJobBlobKey(id, 'artifacts/omgor-status.json'));
-      const bytes = found ? await streamBytes(found.stream, 256 * 1024) : null;
-      return bytes ? JSON.parse(bytes.toString('utf8'))?.omgor ?? null : null;
+      const found = await files.get(studioJobBlobKey(id, SNABB_PAFYLLNING_FILE));
+      const bytes = found ? await streamBytes(found.stream, 64 * 1024) : null;
+      value = bytes ? JSON.parse(bytes.toString('utf8')) : null;
     } catch { return null; }
+    if (pafyllningCache.size >= 500) pafyllningCache.delete(pafyllningCache.keys().next().value);
+    pafyllningCache.set(id, value);
+    return value;
+  }
+  /**
+   * Påfyllningen för kedjans vy: omgörningens klipp (niva:<nivå>, ensamt), de klipp som saknas och kostnaden enligt
+   * prislistan för just dem; null när inget saknas, för den högsta nivån och när planen (banken) inte går att läsa. kan är
+   * sant för en klar riktig kedja, så att omgörningen går att köa.
+   */
+  function pafyllning(chain, fyll, { filmbank, kandidater }) {
+    if (!filmbank || !fyll.till || !fyll.saknas.length) return null;
+    const klipp = [`niva:${fyll.till}`];
+    return { till: fyll.till, klipp, delar: fyll.saknas.map(k => ({ klipp: k, rubrik: omgorRubrik(k, filmbank) })),
+      kostnad: omgorKostnad(klipp, { filmbank, kandidater, delar: fyll.saknas }), kan: chain.lage === 'klar' && !chain.prov };
   }
   /**
    * Kedjans filmbank ur planens fil (snabb-plan.json filmbank; en plan från före Standard 2 saknar fältet och är PAOW) och
@@ -298,9 +303,10 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
   }
 
   async function proceed(kedja, actor, body = {}) {
-    if (body === null || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'omfattning')) fail('snabb_omfattning_ogiltig', 400);
-    const niva = body.omfattning === undefined ? null : omgorOmfattning(body.omfattning);
-    if (body.omfattning !== undefined && !niva) fail('snabb_omfattning_ogiltig', 400);
+    // Bara omfattning läses; andra fält ignoreras som förut (befintliga skript skickar ibland mer).
+    const begard = body !== null && typeof body === 'object' && !Array.isArray(body) ? body.omfattning : undefined;
+    const niva = begard === undefined ? null : omgorOmfattning(begard);
+    if (begard !== undefined && !niva) fail('snabb_omfattning_ogiltig', 400);
     const chain = await view(kedja);
     if (['kontroll', 'pagar'].includes(chain.lage)) fail('snabb_pagar', 409);
     if (chain.lage === 'klar') fail('snabb_klar', 409);
@@ -369,7 +375,12 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     if (!klipp) fail('snabb_omgor_ogiltig', 400);
     // Kedjans kandidater (som jobbmotorns omgor) och, för en påfyllning, bara det som kedjan fortfarande saknar.
     const kandidater = chain.omgorKandidater ?? undefined;
-    const kostnad = omgorKostnad(klipp, { filmbank, kandidater, delar: klipp.some(omgorNiva) ? chain.pafyllning?.delar.map(row => row.klipp) ?? [] : null });
+    // En påfyllning bara till den nivå som kedjans vy erbjuder, och bara när något saknas (annars vore priset 0 medan
+    // jobbmotorn gör det den själv hittar).
+    const niva = klipp.map(omgorNiva).find(Boolean);
+    if (niva && (chain.pafyllning?.till !== niva || !chain.pafyllning.delar.length)) fail('snabb_pafyllning_ingen', 409);
+    const kostnad = omgorKostnad(klipp, { filmbank, kandidater, delar: niva ? chain.pafyllning.delar.map(row => row.klipp) : null });
+    if (niva && !(kostnad.hogst > 0)) fail('snabb_pafyllning_ingen', 409);
     if (body.send !== true) return json({ klipp, kostnad });
     const entries = snabbOmgorJobs(rows, kedja, klipp, { filmbank });
     if (entries.some(row => row.kind === SNABB_KIND && row.payload.nr > 40)) fail('snabb_for_manga_forsok', 409);
@@ -390,7 +401,7 @@ export function createSnabbApi({ jobs, files, dealerIds = async () => [], base =
     let entry, request;
     try {
       // En Grund-dealer har ingen tal-kropp förrän den fyllts på (kedjans vy räknar det ur omgörningarna).
-      const talkroppSaknas = Boolean(chain.pafyllning?.delar.some(row => row.klipp === 'talkropp'));
+      const talkroppSaknas = chain.talkroppSaknas === true;
       entry = snabbTalJob(await jobs.listChain(SNABB_KIND, kedja), kedja, { sprak: body.sprak ?? ['sv'], rost: body.rost, repliker: body.repliker, tal: await jobs.listChain(TAL_KIND, kedja), talkroppSaknas });
       request = validateStudioJobRequest({ kind: TAL_KIND, payload: entry.payload });
     } catch (error) {

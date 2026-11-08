@@ -32,16 +32,20 @@ export const OMGOR_KLIPP = new RegExp(`^(grundloop|tillbord|gest|talkropp|${PAFY
 export const omgorNiva = klipp => { const m = /^niva:([a-z]+)$/.exec(klipp ?? ''); return m && PAFYLLNINGSNIVAER.includes(m[1]) ? m[1] : null; };
 /** Klippen som en påfyllning till nivån högst gör (de som nivån har och Grund saknar), i klippnivåernas ordning. */
 export const OMGOR_PAFYLLNING = Object.freeze(Object.fromEntries(PAFYLLNINGSNIVAER.map(niva => [niva, Object.freeze(clipTierFill(CLIP_TIERS[0], niva))])));
+/** Väntbitens typ i vila.json och filnamnet (vantbit-<n>; dealer.mjs vantbitTyp). */
+export const omgorVantbitTyp = nr => `vantbit-${nr}`;
 /**
- * Leveransens fil för ett av påfyllningens klipp (vilovariant, väntbit eller tal-kroppen), relativt dealerns mapp, eller null.
- * Jobbmotorn (dealer.mjs pafyllningKlipp) letar efter filen, och Admin läser den ur en omgörnings nya filer (snabb-api.mjs).
+ * Filnamnet för en vila/-leverans av typen typ (vilovariant, väntbit, talkropp): den enda definitionen. dealer.mjs
+ * (variantFil, vila.json) och talkropp.mjs (talkroppFil) bygger sina filnamn med den.
  */
+export const omgorVilaFil = (namn, typ) => `${namn}_vila_${typ}_01.mp4`;
+/** Leveransens fil för ett av påfyllningens klipp (vilovariant, väntbit eller tal-kroppen), relativt dealerns mapp, eller null. */
 export function omgorLeveransFil(klipp, namn) {
-  if (klipp === 'talkropp') return `vila/${namn}_vila_talkropp_01.mp4`;
+  if (klipp === 'talkropp') return `vila/${omgorVilaFil(namn, 'talkropp')}`;
   const vantbit = /^vantbit:([1-3])$/.exec(klipp ?? '')?.[1];
-  if (vantbit) return `vila/${namn}_vila_vantbit-${vantbit}_01.mp4`;
+  if (vantbit) return `vila/${omgorVilaFil(namn, omgorVantbitTyp(vantbit))}`;
   const beteende = /^beteende:([a-z-]+)$/.exec(klipp ?? '')?.[1];
-  return beteende ? `vila/${namn}_vila_${beteende}_01.mp4` : null;
+  return beteende ? `vila/${omgorVilaFil(namn, beteende)}` : null;
 }
 /** Högst så många klipp i en omgörning (kontraktet). */
 export const OMGOR_MAX = 8;

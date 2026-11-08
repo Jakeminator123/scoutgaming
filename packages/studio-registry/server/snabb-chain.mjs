@@ -27,6 +27,12 @@ export const SNABB_RIKTIG_OPPEN = true;
 /** Planens fil i planjobbets mapp (skriven av workern, läst av Studio och sidan). */
 export const SNABB_PLAN_FILE = 'artifacts/snabb-plan.json';
 export const SNABB_PLAN_SCHEMA = 'snabb-plan/1';
+/**
+ * Dealerns läge mot nästa klippnivå i klippkartans jobbmapp (skrivet av workern efter varje klippkarta, läst av Admin):
+ * {schema, omfattning, till, saknas}. saknas är de av nästa nivås klipp som dealern inte har i jobbmotorns tillstånd.
+ */
+export const SNABB_PAFYLLNING_FILE = 'artifacts/pafyllning.json';
+export const SNABB_PAFYLLNING_SCHEMA = 'snabb-pafyllning/1';
 /** Stegen som sidan visar, i kedjans ordning. Orden följer ordlistan: Dealer, Klipp, klippkarta. */
 export const SNABB_STEG = Object.freeze([
   Object.freeze({ steg: 'plan', rubrik: 'Kontroll och kostnad', text: 'Fotot och beskrivningen läses, kostnaden räknas och allt som behövs kontrolleras.' }),

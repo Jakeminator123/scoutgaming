@@ -34,7 +34,7 @@ import { decode, dealerklipp, probe, rorelse, siluett } from './matning.mjs';
 import { aleph2, FILMBANKER, filmbankAv, PRIS, wan3 } from './kostnad.mjs';
 import { blockNyckelbilder, nyckelbildText, nyckelbilder } from './nyckelbilder.mjs';
 import { ANKARE_REGEL, ANKARE_VERSION, POS_GOLV, andeIou, ankarVagar, ankraKlipp, dealerSeed, kortskydd, sakraAnkare, skarv } from './ankare.mjs';
-import { OMGOR_KLIPP, OMGOR_PAFYLLNING, OMGOR_VANTBITAR, omgorBlockKrock, omgorLeveransFil, omgorNiva, omgorVantbit } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
+import { OMGOR_KLIPP, OMGOR_PAFYLLNING, OMGOR_VANTBITAR, omgorBlockKrock, omgorLeveransFil, omgorNiva, omgorVantbit, omgorVantbitTyp, omgorVilaFil } from '../../../../../packages/studio-registry/server/snabb-omgor.mjs';
 import { BORDSKANT_TOLERANS, REFERENS_FORSOK, SKO_TOLERANS, filmbankensLage, korrigeraReferensbild, korrigeringsOrdning, matBild, matKlipp, ramForRest, ramIdentitetSkal, referensKorrigeringText } from './inramning.mjs';
 import { BAKGRUND_GRANS, GLID_GRANS, klippNamn, klippPoser, kontrolleraKlipp, kontrolleraLeverans, kontrolleraScenklipp, korrigeraFiler, korrigeraKlipp, korrigeringText, leveransKlipp, vilaReferens } from './klippkontroll.mjs';
 import { KORRIGERING_TAK, SKALA_GRANS } from './inramning.mjs';
@@ -43,6 +43,7 @@ import { GRON_ENHET_REGEL, GRON_ENHET_VERSION, gronEnhet, gronLage, noteraGronEn
 import { skrivV3 } from './v3.mjs';
 import { tillBord, tillBordJobb } from './tillbord.mjs';
 import { TALKROPP_JOBB, TALKROPP_VILA, planeraTalkropp, talkropp, talkroppFil } from './talkropp.mjs';
+import { CLIP_TIER_DEFAULT, clipTier, nextClipTier } from '../../../../../packages/presentation/contracts/clip-tiers.mjs';
 import { copyInto, ensureDir, layout, need, r3, readJson, run, setStep, sha256File, writeJson } from './util.mjs';
 
 const ANDNING_PROMPT = 'the dealer sits completely still with both hands resting on the table edge and breathes calmly: only the chest rises and falls gently, the head and both hands stay completely still, no blinking sequence, no gestures, no speech, locked camera, plain bright green background';
@@ -76,7 +77,7 @@ export const VANTBITAR = Object.freeze({
 export const VANTBIT_UT = 13;
 export const VANTBIT_RUTOR = 2 * VANTBIT_UT - 1;
 /** Väntbitens namn som vilovariant (vila/<namn>_vila_vantbit-<nr>_01.mp4) och dess jobb i steget dealer. */
-export const vantbitTyp = nr => `vantbit-${nr}`;
+export const vantbitTyp = omgorVantbitTyp;
 export const VANTBIT_JOBB = /^dealer-vantbit-([1-9])-([a-z])$/;
 export const vantbitJobb = (nr, c) => `dealer-vantbit-${nr}-${c}`;
 const SCHEMA = { 'ror-handerna': [45000, 15000, 30000, 1, 'Lyfter händerna lätt från bordet'], blinkar: [30000, 10000, 20000, 2], 'kliar-huvud': [90000, 30000, 60000, 1], blick: [45000, 15000, 30000, 1], nickar: [60000, 20000, 40000, 1], ler: [60000, 20000, 40000, 1],
@@ -1274,6 +1275,14 @@ export function pafyllningKlipp(ctx, niva) {
   const L = layout(ctx);
   return (OMGOR_PAFYLLNING[niva] ?? []).filter(k => { const rel = omgorLeveransFil(k, ctx.namn); return !rel || !existsSync(join(L.dealer, ...rel.split('/'))); });
 }
+/**
+ * Dealerns aktuella läge mot nästa klippnivå (steget klippkarta skriver det som artifacts/pafyllning.json, kinds/snabb.mjs):
+ * planens nivå, nästa nivå och de av dess klipp som dealern saknar i tillståndet just nu. Admin läser bara det.
+ */
+export function pafyllningLage(ctx, omfattning) {
+  const niva = clipTier(omfattning ?? undefined) ?? CLIP_TIER_DEFAULT, till = nextClipTier(niva);
+  return { schema: 'snabb-pafyllning/1', omfattning: niva, till, saknas: till ? pafyllningKlipp(ctx, till) : [] };
+}
 
 // ---- omgörningens slutposkrav: relativt dealerns egna levererade klipp -----------------------------------------------
 // Ett omgjort blockklipp prövades mot posebilden med IoU ≥ 0,94 i första och sista rutan. Det kravet nådde inte ens
@@ -1350,7 +1359,7 @@ async function levereradePosIou(ctx, { bankPlan, bild, utom = [], underkanda = [
   return rader;
 }
 /** En vilovariants fil (vila/<namn>_vila_<beteende>_01.mp4). */
-const variantFil = (L, n, typ) => join(L.dealer, 'vila', `${n}_vila_${typ}_01.mp4`);
+const variantFil = (L, n, typ) => join(L.dealer, 'vila', omgorVilaFil(n, typ));
 /**
  * vila.json efter en godkänd omgjord vilovariant eller väntbit: en ny variant får en rad (svarar true), en underkänd
  * kandidat (use manual) blir automatisk och delsteg.json beteenden säger att varianten nu är godkänd; en automatisk rad
@@ -1520,7 +1529,7 @@ export async function omgor(ctx, { plan }) {
   // En påfyllning där dealern redan har allt: klar utan jobb. Stegets nr och klipp står kvar från förra omgörningen.
   if (niva && !klippLista.length) {
     ctx.log(`omgor: påfyllningen till ${niva} har inget att göra; dealern har redan ${OMGOR_PAFYLLNING[niva].join(', ')}`);
-    return setStep(ctx, 'omgor', { status: 'klar', begard, nya: [], saknas: [], note: `inget saknas för ${niva}` });
+    return setStep(ctx, 'omgor', { status: 'klar', begard, nya: [], note: `inget saknas för ${niva}` });
   }
   // Numret sparas som pågående först när hela planeringen gick igenom: en planering som stoppas spärrar ingenting.
   const ny = !korning;
@@ -1795,9 +1804,9 @@ export async function omgor(ctx, { plan }) {
   const varfor = k => (resultat[k]?.block ? (resultat[k].orsak ?? `${resultat[k].ersatta.length} av ${resultat[k].ersatta.length + resultat[k].nekade.length} klipp ersatta; kvar som förut: ${resultat[k].nekade.join(', ')}`)
     : resultat[k]?.status === 'done' || resultat[k]?.rader ? 'underkänd' : resultat[k]?.status ?? 'okänt');
   const note = underkanda.length ? `inte ersatta: ${underkanda.map(k => `${k} (${varfor(k)})`).join(', ')}` : null;
-  // En påfyllning skriver vad dealern fortfarande saknar (Admin läser det ur stegets status och erbjuder bara det igen).
+  // Vad dealern sedan saknar skriver steget klippkarta (pafyllningLage), som köas efter varje omgörning.
   return setStep(ctx, 'omgor', { status: underkanda.length ? 'delvis' : 'klar', nr: korning.nr, klipp: klippLista, nya: nya.map(f => f.slice(L.dealer.length + 1).replace(/\\/g, '/')), note,
-    ...(niva ? { begard, saknas: pafyllningKlipp(ctx, niva) } : {}) });
+    ...(niva ? { begard } : {}) });
 }
 
 export const _intern = { till24, klipp, readFile, referensbild, omgorJobb, bytBlock, levereradePosIou, noteraNyaBlock, vantbitKlipp, ankarna, ankraLeverans };
