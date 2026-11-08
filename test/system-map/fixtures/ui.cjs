@@ -19,6 +19,7 @@ class Element {
   setAttribute(key,value){this.attrs[key]=String(value);if(key.startsWith('data-'))this.dataset[key.slice(5)]=String(value);if(key==='value')this.value=value;if(key==='hidden')this.hidden=true;}
   getAttribute(key){return this.attrs[key]??null;}
   append(...nodes){for(let node of nodes){if(typeof node==='string'){const text=new Element('#text');text.textContent=node;node=text;}node.remove();node.parent=this;this.children.push(node);}}
+  prepend(node){node.remove();node.parent=this;this.children.unshift(node);}
   replaceChildren(...nodes){for(const child of this.children)child.parent=null;this.children=[];this._text='';this.append(...nodes);}
   remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}
   querySelectorAll(selector){const found=[];for(const child of this.children){if(matches(child,selector))found.push(child);found.push(...child.querySelectorAll(selector));}return found;}
@@ -96,6 +97,22 @@ if(process.argv[3]==='--illustrated'){
   assert.equal(select.value,graphs.at(-1).id);
   assert.match(document.querySelector('#crumb').textContent,/konfiguration ≠ observerad drift/);
   console.log('Illustrated navigation, evidence, test references and stale state passed');
+  process.exit(0);
+}
+if(process.argv[3]==='--start'){
+  // The start view is the first tab and the default view when overview.json exists.
+  const data=JSON.parse(payload),tabs=document.querySelectorAll('[data-view]');
+  assert.equal(tabs[0].dataset.view,'start');
+  assert.equal(tabs[0].getAttribute('aria-pressed'),'true');
+  assert.equal(document.querySelector('#coverage').hidden,false);
+  const cards=document.querySelectorAll('[data-area]');
+  assert.deepEqual(cards.map(card=>card.getAttribute('data-area')),data.start.areas.map(area=>area.id));
+  const links=document.querySelector('#coverage').querySelectorAll('a').map(a=>a.href);
+  for(const link of data.start.areas.flatMap(area=>area.links))assert.ok(link.status==='ok'?links.includes(link.url)&&links.includes(link.local):!links.includes(link.url));
+  if(data.start.areas.some(area=>area.links.some(link=>link.status!=='ok')))assert.match(document.querySelector('#coverage').textContent,/saknas/);
+  view('overview');view('start');
+  assert.equal(document.querySelector('#eyebrow').textContent,'00 / BÖRJA HÄR');
+  console.log('Start view passed');
   process.exit(0);
 }
 if(process.argv[3]==='--overview'){

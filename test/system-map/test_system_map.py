@@ -160,6 +160,28 @@ class SystemMapTests(Fixture):
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_start_view_links_are_checked_against_git_and_shown_first(self):
+        overview = self.root / system_map.OVERVIEW
+        overview.write_text(json.dumps({"schemaVersion": 1, "title": "Börja här", "intro": "Fixture", "areas": [
+            {"id": "spelet", "label": "Spelet", "summary": "Regler", "links": [{"label": "Koden", "path": "src/main.py"},
+                                                                              {"label": "Borta", "path": "docs/gone.md"}]}]}), encoding="utf-8")
+        self.command("add", ".")
+        self.assertEqual(self.invoke()[0], 1)
+        start = self.artifact_data()["start"]
+        self.assertEqual([link["status"] for link in start["areas"][0]["links"]], ["ok", "missing"])
+        self.assertTrue(start["areas"][0]["links"][0]["url"].endswith("/blob/main/src/main.py"))
+        self.assertIn("start-reference", {f["kind"] for f in self.artifact_data()["reviewSummary"]["findings"]})
+        result = subprocess.run(["node", str(Path(__file__).with_name("fixtures") / "ui.cjs"),
+                                 str(self.root / ".cache/system-map/index.html"), "--start"],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for broken in ({"schemaVersion": 2, "areas": []}, {"schemaVersion": 1, "areas": [{"id": "a", "label": "A", "summary": "", "links": []}]}):
+            with self.subTest(broken=broken):
+                overview.write_text(json.dumps(broken), encoding="utf-8")
+                status, _, error = self.invoke()
+                self.assertEqual(status, 2)
+                self.assertIn("overview.json", error)
+
     def test_open_uses_new_output_and_preserves_reference_error_status(self):
         for broken, expected in [(False, 0), (True, 1)]:
             with self.subTest(broken=broken):

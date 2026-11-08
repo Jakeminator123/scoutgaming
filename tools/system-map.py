@@ -21,11 +21,13 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 import webbrowser
 
 HEADERS = ("Produktväg / ansvar", "Kod att börja i", "Data och drift", "Verifiering av gränsen")
 SOURCE = "START-HERE.md"
+OVERVIEW = "tools/system-map/overview.json"
+GITHUB_MAIN = "https://github.com/Jakeminator123/scoutgaming/blob/main/"
 TOKENS = re.compile(r"\[([^\[\]\n]+)\]\(([^()\s]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*")
 
 
@@ -109,6 +111,55 @@ def collect_references(root: Path, rows: list, revision: str) -> dict[str, tuple
     return references
 
 
+def read_overview(root: Path, revision: str) -> tuple[dict | None, list[str]]:
+    """Read the optional start view: one card per surface with links to README files and guides."""
+    file = root / OVERVIEW
+    if not file.is_file():
+        return None, []
+    try:
+        manifest = json.loads(file.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{OVERVIEW}: ogiltig JSON ({error}).") from error
+    areas = manifest.get("areas") if isinstance(manifest, dict) else None
+    if (manifest.get("schemaVersion") if isinstance(manifest, dict) else None) != 1 or not isinstance(areas, list) or not areas:
+        raise ValueError(f"{OVERVIEW}: kräver schemaVersion 1 och en icke-tom lista areas.")
+    ids, paths = set(), {}
+    for area in areas:
+        if (not isinstance(area, dict) or not all(isinstance(area.get(key), str) and area[key].strip() for key in ("id", "label", "summary"))
+                or area["id"] in ids or not isinstance(area.get("links"), list) or not area["links"]):
+            raise ValueError(f"{OVERVIEW}: varje yta kräver unikt id, label, summary och minst en länk.")
+        ids.add(area["id"])
+        for link in area["links"]:
+            if not isinstance(link, dict) or not all(isinstance(link.get(key), str) and link[key].strip() for key in ("label", "path")):
+                raise ValueError(f"{OVERVIEW}: ytan {area['id']} har en länk utan label och path.")
+            paths[link["path"]] = None
+    errors = []
+    for path in list(paths):
+        try:
+            paths[path] = local_reference(root, path)
+        except ValueError as error:
+            errors.append(f"{OVERVIEW}: {path} — {error}")
+    valid = [value[0] for value in paths.values() if value]
+    tracked = set(git(root, "--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", revision, "--", *valid).stdout.decode("utf-8").split("\0")) if valid else set()
+    result = []
+    for area in areas:
+        links = []
+        for link in area["links"]:
+            reference, status = paths[link["path"]], "ok"
+            if reference is None:
+                status = "invalid"
+            elif reference[0] not in tracked or not reference[1].is_file():
+                status = "missing"
+                errors.append(f"{OVERVIEW}: {link['path']} — {'Saknas i Git-revisionen' if reference[0] not in tracked else 'Git-spårad men saknas lokalt'}")
+            links.append({"label": link["label"], "path": link["path"], "status": status,
+                          "local": reference[1].as_uri() if status == "ok" else None,
+                          "url": GITHUB_MAIN + quote(reference[0], safe="/") if status == "ok" else None})
+        result.append({"id": area["id"], "label": area["label"], "summary": area["summary"], "links": links})
+    title, intro = manifest.get("title"), manifest.get("intro")
+    return {"title": title if isinstance(title, str) and title.strip() else "Börja här",
+            "intro": intro if isinstance(intro, str) else "", "source": OVERVIEW, "areas": result}, errors
+
+
 def inline(text: str, references: dict) -> str:
     output, start = [], 0
     for token in TOKENS.finditer(text):
@@ -130,7 +181,7 @@ def inline(text: str, references: dict) -> str:
     return "".join(output)
 
 
-def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anchors=False) -> dict:
+def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anchors=False, overview_errors=()) -> dict:
     """Describe existing evidence only; never select tests or change generator exit codes."""
     allowed = {f["id"] for f in data.get("catalogue", {}).get("files", [])}
     revision = data.get("revision")
@@ -172,6 +223,9 @@ def review_summary(data: dict, *, table_errors=(), table_warnings=(), strict_anc
                       else "Ansvarstabellens rad innehåller olänkad kodtext; den texten är inte filverifierad.")
             add(category, kind, "Ansvarstabellens referens behöver översyn", detail, SOURCE,
                 int(match[1]) if match else None, key=text, check=check)
+    for text in overview_errors:
+        add("map-error", "start-reference", "Startvyns länk behöver översyn",
+            "En länk i Börja här pekar inte på en Git-spårad fil.", OVERVIEW, None, key=text, check="always")
     for issue in data.get("issues", []):
         add("map-error", "source-anchor", "Kod- eller regelankare behöver översyn", issue["reason"],
             issue["path"], key=[issue["graph"], issue["edge"]], check="strict-anchors")
@@ -274,6 +328,8 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     dirty = git(root, "diff", "--no-ext-diff", "--no-textconv", "--quiet", "HEAD", "--", SOURCE, codes=(0, 1)).returncode == 1
     references = collect_references(root, rows, revision)
     errors, warnings, cards = [], [], []
+    # The start view: one card per surface, links checked against Git like the table's references.
+    overview, overview_errors = read_overview(root, revision)
     for index, (line, cells) in enumerate(rows, 1):
         for cell in cells:
             # Refuse half-parsed Markdown links instead of silently losing a reference.
@@ -298,6 +354,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     spec.loader.exec_module(graph_module)
     data = graph_module.build_graph(root, revision, root / "tools/system-map/relations.json")
     data["mediaObservation"] = observation
+    data["start"] = overview
     spec = importlib.util.spec_from_file_location("system_map_kretslopp", support / "kretslopp.py")
     kretslopp_module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(kretslopp_module)
@@ -324,6 +381,7 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     add_generated(data["environments"]["graph"])
     errors.extend(generated_errors)
     table_errors, table_warnings = list(errors), list(warnings)
+    errors.extend(overview_errors)
     for issue in data["issues"]:
         (errors if strict_anchors else warnings).append(f"Handgranskat kodankare behöver översyn: {issue['graph']}/{issue['edge']} — {issue['path']} ({issue['reason']}).")
     issues = "".join(f"<li>{escape(issue)}</li>" for issue in [*errors, *warnings])
@@ -342,7 +400,8 @@ def render(root: Path, *, strict_anchors: bool = False, media_observation: Path 
     data["referenceWarnings"] = warnings
     data["reportSchemaVersion"] = 1
     data["regenerateCommand"] = regenerate_command
-    data["reviewSummary"] = review_summary(data, table_errors=table_errors, table_warnings=table_warnings, strict_anchors=strict_anchors)
+    data["reviewSummary"] = review_summary(data, table_errors=table_errors, table_warnings=table_warnings, strict_anchors=strict_anchors,
+                                           overview_errors=overview_errors)
     if report_data is not None:
         report_data.update(data)
     encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")

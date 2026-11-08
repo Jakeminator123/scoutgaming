@@ -52,6 +52,18 @@ generatorn med `--strict-anchors`. Brutna eller tvetydiga ankare stoppar kontrol
 förbrukade samband tas bort. Kontrollen låser inga produkter, filnamn eller
 antal samband och kräver inte att pensionerad implementation återinförs.
 
+### Börja här
+
+Kartan öppnas på fliken **Börja här**: en översikt per yta (gemensamt,
+spelet, Admin, Studio, jobbmotorn, tal, presentation, drift och data) med
+länkar till README och sakguider. Underlaget är
+[overview.json](overview.json) med `schemaVersion: 1` och en lista `areas`;
+varje yta har `id`, `label`, `summary` och `links` med `label` + `path`.
+Varje `path` är en relativ reposökväg utan ankare och kontrolleras mot Git som
+ansvarstabellens länkar: en saknad fil är ett referensfel (exit 1), ogiltig
+struktur ger exit 2. Kartan syns inte på GitHub; [docs/README](../../docs/README.md)
+speglar samma översikt och ändras i samma PR. Utan filen öppnas Överblick.
+
 ### Spelkärna och drift
 
 Fliken **Spelkärna & drift** har två illustrerade kartor: V3:s regler,
@@ -589,6 +601,7 @@ normal uppdatering från main och ny CI vid paketöverlapp; en utebliven grafkan
 - `START-HERE.md`, avsnitt Systemkarta: fyra tabellkolumner anger ansvar,
   kodingångar, drift/data och beteenden att verifiera. Uppdatera sakunderlaget
   där när kontraktet ändras. Markdownlänkar verifieras som Git-spårade sökvägar.
+- `overview.json`: startvyn **Börja här**, se ovan.
 - `relations.json`: det obligatoriska manifestet för handgranskade kedjor, med
   `version: 1` och en `graphs`-lista. Saknad fil eller ogiltig struktur ger exit 2
   utan ny karta. Varje graf har ett unikt `id` samt `title`, `category`, `nodes` och `edges`;

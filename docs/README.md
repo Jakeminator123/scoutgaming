@@ -1,42 +1,34 @@
 # Dokument
 
-Börja i [START-HERE](../START-HERE.md); arbetsreglerna står i [AGENTS](../AGENTS.md). Välj sakguide efter frågan. Planer beskriver kvarvarande uppdrag, inte frysta mappar eller UI-layouter.
+Kodkartan Atlas är ingången: `python tools/atlas.py` bygger och öppnar den lokalt (`.cache/system-map/index.html`). Fliken **Börja här** visar en översikt per yta med länkar till README och sakguider, och resten av kartan visar ansvar, kodkedjor och prov ([Atlas-guiden](../tools/system-map/README.md)). Kartan syns inte på GitHub; tabellen nedan är samma översikt, byggd ur [overview.json](../tools/system-map/overview.json). Ändra båda i samma PR. [AGENTS](../AGENTS.md) äger arbetsreglerna och produktvägen i [START-HERE](../START-HERE.md).
+
+## Översikt per yta
+
+| Yta | Vad den är | README och sakguider |
+| --- | --- | --- |
+| Gemensamt | Ingång, arbetsregler, läget och orden | [START-HERE](../START-HERE.md), [AGENTS](../AGENTS.md), [NEXT-AGENT](NEXT-AGENT.md), [ordlistan](TERMINOLOGI.md), detta index, [designguiden](design/README.md), [Atlas-guiden](../tools/system-map/README.md) |
+| Spelet | Spelmotorn i `services/game` (Render `croupier-v3`) äger spelregler, sko, kort och saldo; spelklienten och startsidan byggs i `apps/web` | [spelmotorn](../services/game/README.md), [spelklientens resurser](../services/game/public/README.md), [startsidan](../apps/web/README.md), [spel och API](games/README.md), [blackjack](games/blackjack/README.md), [roulette](games/roulette/README.md), [slumpgeneratorn](games/RNG.md), [Partner-API](games/partner-api.md), [motorns signaler](games/SIGNALER.md), [bolagen i koden](../packages/operators/README.md) |
+| Admin | `apps/admin` på `/admin` (API `/admin-app/api`): dealer, material, spelbord och publicering; Lobbyn och Partnerportalen i samma app | [användarguiden](../apps/admin/docs/README.md), [appens kod](../apps/admin/README.md), [klientbygge, UI-kit och tema](../apps/admin/client/README.md), [Partnerportalen](../apps/admin/components/partner/README.md), [behörighet](../packages/studio-access/README.md) |
+| Studio | `apps/studio` på `/studio`, skapandeytan: sidan Ny dealer (`/snabb`) | [Studios guide](../apps/studio/README.md), [dealerkedjan](media/DEALERKEDJAN.md) |
+| Jobbmotorn | `services/studio-worker` (Render `scoutgaming-studio-worker`) kör Jobb ur kön i Neon | [jobbmotorn](../services/studio-worker/README.md), [registret och jobbkontraktet](../packages/studio-registry/README.md), [Paows bank och GPU-körning](media/PAOW-BANK-KORNING.md), [kvittomall](media/PAOW-BANK-ACCEPTANCE.template.json) (inget genomfört prov), [rörlig talworker](../services/moving-gpu-worker/README.md) |
+| Tal | Spelarens tal via Director och den privata OpenClaw Gateway | [AI och OpenClaw](AI/README.md), [OpenClaw-guiden](AI/openclaw/README.md), [OpenClaw i repot](../services/openclaw/README.md), [Director och Gateway](../services/openclaw/lab/README.md), [talkedjan](plans/TALKEDJA.md), [talkedjan och RunPod](media/TALKEDJA-RUNPOD.md) |
+| Presentation | `packages/presentation` väljer klipp, vila och scen för Admin och spelmotorn | [runtimeguiden](media/PRESENTATION-RUNTIME.md), [koden i `packages/presentation`](../packages/presentation/README.md), [klipp och format](games/KLIPP-OCH-FORMAT.md), [dealerbanken](games/blackjack/DEALERBANK.md), [klippkartan](games/roulette/KLIPPKARTA.md), [kort på inspelad film](../services/game/public/card-presentation/README.md) |
+| Drift och data | Vercel, Render, Neon och Blob; `main` är den enda produktvägen | [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md), [molnindex](../ops/cloud/README.md), [Render V3](../ops/cloud/RENDER-V3.md), [byggkontext](../ops/cloud/CONTAINER-CONTEXT.md), [miljövariabler](operations/ENVIRONMENT-VARIABLES.md) och [registret](environment-variables.json), [databasroller](operations/DATABASE-ROLES.md), [återställning](operations/ENVIRONMENT-RESTORATION.md), [Neon och Blob](storage/BLOB-NEON.md), [PostgreSQL-gränsen](../packages/storage/README.md), [spelmotorns lagring](../services/game/storage/README.md) |
+
+Den som ändrar ett kontrakt uppdaterar sakguiden i samma PR (se [Underhåll](#underhåll)).
 
 ## Läge och arbete
+
+Planer beskriver kvarvarande uppdrag, inte frysta mappar eller UI-layouter.
 
 | Fråga | Dokument | Uppdateras |
 | --- | --- | --- |
 | Vad händer nu? | [NEXT-AGENT](NEXT-AGENT.md) | Vid överlämning |
 | Organisationsarbete och verifiering | [KORPLAN-v2](plans/organisation/KORPLAN-v2.md) | Vid ny tilldelning, beslut eller verifiering |
 | Vem som samordnar vad: Jakob, Emil och Kevin | [ARBETSFÖRDELNING](plans/ARBETSFÖRDELNING.md) | När Jakob ändrar fördelningen |
+| Ny Admin i tre steg: nivå 2 som förlaga, nivå 1 byggd på den, det gamla raderas; de sex orden | [ADMIN-NY](plans/ADMIN-NY.md) | Aktivt uppdrag: per levererat steg; raderas när steg 3 är klart |
 | Föreslagna och uppskjutna uppdrag | [Framtida planer](plans/framtida/README.md) | När ett uppdrag väljs, omprövas eller avslutas |
 | UI/UX för alla ytor: kvarvarande fynd, målbild för det ogjorda och PR-ordning | [UI-UX](plans/UI-UX.md) | Per levererad UI/UX-PR; raderas när PR 2–8 är mergade och reglerna står i guiden |
-
-## Produkt och kontrakt
-
-| Fråga | Dokument | Uppdateras |
-| --- | --- | --- |
-| Vad orden betyder i UI, dokument och kod | [ordlistan](TERMINOLOGI.md), repots enda | När ett begrepp eller dess kodnamn ändras |
-| Ny Admin i tre steg: nivå 2 som förlaga, nivå 1 byggd på den, det gamla raderas; de sex orden | [ADMIN-NY](plans/ADMIN-NY.md) | Aktivt uppdrag: per levererat steg; raderas när steg 3 är klart |
-| Arbetssteg i Admin | [användarguiden](../apps/admin/docs/README.md) | När flöde eller betydelse ändras |
-| Studio (`/studio`, skapandeytan): sidan Ny dealer, biblioteket för snabblägets steg och vad som revs ur videostudion | [appens guide](../apps/studio/README.md) | När sidan, biblioteket eller exportläget ändras |
-| Lagring och uppspelning av dealermedia | [runtimeguiden](media/PRESENTATION-RUNTIME.md) | När kodens kontrakt ändras |
-| Hur en ny dealer skapas: foto → referensbild → klipp → Admin → tal → spelbord; modellerna, formaten, kontrollerna och kostnaden | [dealerkedjan](media/DEALERKEDJAN.md) | När en modell, ett format, en kontroll eller ett pris i kedjan ändras |
-| Blackjack, roulette, slumpgeneratorn och Partner-API | [games/](games/README.md) | När regler, format eller API ändras |
-| Admins klientbygge, UI-kit och tema | [klientguiden](../apps/admin/client/README.md#ui-tema-och-kontrakt), [partnerguiden](../apps/admin/components/partner/README.md) | I samma PR som implementationen ändras |
-| UI-regler (R1–R10, G1–G9), tokens, ljust och mörkt läge och UI-kontrollen | [designguiden](design/README.md) | När en regel, token eller kontrollen ändras |
-| AI och OpenClaw | [AI/](AI/README.md), [OpenClaw](AI/openclaw/README.md) med källindex, dashboard, deployment och produkttal | När modellflöde eller tjänst ändras |
-
-## Drift och miljö
-
-| Fråga | Dokument | Uppdateras |
-| --- | --- | --- |
-| Molnväg, merge och release | [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md), [Render V3](../ops/cloud/RENDER-V3.md), [molnindex](../ops/cloud/README.md), [byggkontext](../ops/cloud/CONTAINER-CONTEXT.md) | När driftvägen ändras |
-| Backup och återställning | [ENVIRONMENT-RESTORATION](operations/ENVIRONMENT-RESTORATION.md) | När återställningsvägen ändras |
-| Miljövariabler, aldrig värden | [ENVIRONMENT-VARIABLES](operations/ENVIRONMENT-VARIABLES.md), [maskinläsbart register](environment-variables.json) | I samma leverans som en variabel ändras |
-| Databasroller: migrator, app och läsroll | [DATABASE-ROLES](operations/DATABASE-ROLES.md) | När en tabell, en skrivväg eller ett rollnamn ändras |
-| Neon och Blob | [BLOB-NEON](storage/BLOB-NEON.md) | När schema eller lagringskontrakt ändras |
-| Paows bank och GPU-körning | [PAOW-BANK-KORNING](media/PAOW-BANK-KORNING.md), [kvittomall](media/PAOW-BANK-ACCEPTANCE.template.json) | När verktyg eller endpointmall ändras; kvittomallen är inget genomfört prov |
 | F11: överlapp, återanslutning och releasevillkor | [F11-DRIFTKVITTO](plans/organisation/F11-DRIFTKVITTO.md) | Vid nytt relevant prov; behåll medan releasebeslutet använder bevisen |
 
 ## Sakplaner
