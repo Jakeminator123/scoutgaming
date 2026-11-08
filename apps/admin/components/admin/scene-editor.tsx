@@ -1,6 +1,6 @@
 'use client';
 
-// Scenens sida: namn, bakgrund och bord med en förhandsbild, scenkontrollen och Ta bort. Logiken ligger i scene-edit.mjs
+// Scenens sida: namn, bakgrund och bord med en förhandsbild, klippvalet (scene-clip-choice-card.tsx), scenkontrollen och Ta bort. Logiken ligger i scene-edit.mjs
 // och scene-check.mjs (scenkontrollen körs efter Spara och med Kontrollera, scene-check-panel.tsx).
 // Sparningen är projektets vanliga (connected-studio.mjs); spelborden får ändringen när de publiceras.
 import { useRouter } from 'next/navigation';
@@ -15,6 +15,7 @@ import { SCENES_HREF } from './dealer-page.mjs';
 import { Pick } from './new-table-button';
 import { DETAIL_PLACE_FIELDS, detailPlacePercent, dropsMotion, sceneBackgroundOptions, sceneBackgrounds, sceneChanged, sceneDetails, scenePlaceHref, sceneTables, sceneTablesInUse, withBackground, withDetail, withDetailPlace, withScene, withTable } from './scene-edit.mjs';
 import { SceneCheckPanel, type SceneCheckRequest } from './scene-check-panel';
+import { SceneClipChoice } from './scene-clip-choice-card';
 import { laneCover } from './scene-list.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -111,6 +112,7 @@ export function SceneEditor({ sceneId, name, badge, gaps }: { sceneId: string; n
         {changed ? <div><Btn small tone="ghost" disabled={busy} onClick={() => { setDraft(structuredClone(saved)); setNotice(''); setError(''); }}>Ångra ändringar</Btn></div> : null}
       </div></Card>
     </div> : null}
+    {draft ? <SceneClipChoice lane={draft} tables={inUse.length} disabled={locked} onChange={setDraft} /> : null}
     {project && saved ? <SceneCheckPanel sceneId={sceneId} project={project} lane={saved} inventory={workspace?.inventory ?? null} request={checkRequest}
       disabled={busy || changed} loadStandard={readStandard} saveProject={next => client.save(next)} onSaved={adopt} /> : null}
     {draft ? <Card title="Spelbord">{inUse.length ? <Rows>{inUse.map(room => <Row key={room.id} href={room.href} title={room.name} text={`${room.company} · publiceras på bolagets sida`} action={<span aria-hidden="true">→</span>} />)}</Rows>

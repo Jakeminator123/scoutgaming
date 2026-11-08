@@ -60,8 +60,9 @@ test("the lobby shows the published miljöbild, Admin the saved one, and no bet 
   assert.equal(parseLobbyCatalog(plain).rooms[0].illustration.image, '/admin/_assets/lobby/images/lobby/room-salongen.png');
   assert.equal(parseLobbyCatalog(plain).rooms[0].image, undefined);
   // Publish a miljöbild with the room's environment, and save a newer one in the project.
-  const picture = (id, label) => { const asset = { schemaVersion: 1, id, role: 'illustration', label, sha256: id.replaceAll('-', '').padEnd(64, 'a').slice(0, 64), size: 4096, contentType: 'image/webp', width: 1920, height: 1080 }; asset.pathname = layerAssetPath(asset); return asset; };
-  const published = picture('00000000-0000-4000-8000-0000000000a1', 'Studion · miljöbild v1'), saved = picture('00000000-0000-4000-8000-0000000000a2', 'Studion · miljöbild v2');
+  // Each picture has its own hash, so the card version shows which file it came from.
+  const picture = (id, label, hex) => { const asset = { schemaVersion: 1, id, role: 'illustration', label, sha256: hex.repeat(64), size: 4096, contentType: 'image/webp', width: 1920, height: 1080 }; asset.pathname = layerAssetPath(asset); return asset; };
+  const published = picture('00000000-0000-4000-8000-0000000000a1', 'Studion · miljöbild v1', 'c'), saved = picture('00000000-0000-4000-8000-0000000000a2', 'Studion · miljöbild v2', 'd');
   assert.match(published.pathname, /^croupier\/media\/illustrations\//);
   const frozen = structuredClone(readPackagePresentation(f.pack)), laneId = f.room.presentationLaneId;
   frozen.assets.push(published); frozen.lanes.find(lane => lane.id === laneId).illustration = published.id;
@@ -70,8 +71,12 @@ test("the lobby shows the published miljöbild, Admin the saved one, and no bet 
     lanes: f.saved.project.lanes.map(lane => lane.id === laneId ? { ...lane, illustration: saved.id } : lane) };
   const result = await registeredDesignCatalog(f);
   assert.equal(result.lobby.catalogs[0].rooms[0].illustration, published.id);
-  const room = parseLobbyCatalog(result).rooms[0];
-  assert.equal(room.image, '/api/presentation/layers/north/' + published.id, 'the lobby reads the published package, never the draft');
+  // The catalogue names the small copy of the published miljöbild: its id, and the version from that file's sha256.
+  assert.deepEqual(result.lobby.catalogs[0].rooms[0].cardImage, { id: published.id, version: published.sha256.slice(0, 16) });
+  const room = parseLobbyCatalog(result).rooms[0], original = '/api/presentation/layers/north/' + published.id;
+  assert.equal(room.fullImage, original, 'the lobby reads the published package, never the draft');
+  assert.equal(room.image, `${original}/card-${published.sha256.slice(0, 16)}.webp`, 'the card shows the small copy of that published file');
+  assert.doesNotMatch(JSON.stringify(result.lobby) + JSON.stringify(room), new RegExp(`${saved.id}|${saved.sha256.slice(0, 16)}`), 'nothing of the draft picture');
   const adminRoom = result.administration.rooms.find(row => row.id === f.room.id);
   assert.equal(adminRoom.illustration, '/admin-app/api/layer-assets/' + saved.id, "Admin's room picture follows the saved environment");
   assert.equal(result.administration.compositions.find(row => row.id === laneId).illustration, '/admin-app/api/layer-assets/' + saved.id);

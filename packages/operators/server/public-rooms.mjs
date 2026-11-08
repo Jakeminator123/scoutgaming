@@ -2,10 +2,7 @@ import { isOperatorSlug } from '../../navigation/operator-slug.mjs';
 import { clipCompositing } from '../../presentation/runtime/presentation-composition.mjs';
 import { selectableLayerBases } from '../../presentation/contracts/background-playback-policy.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../presentation/contracts/room-game-config.mjs';
-import { roomPictureId } from '../../presentation/contracts/room-environment.mjs';
-
-/** Pictures the engine can draw as a card-sized WebP (services/game/storage/layer-card-image.mjs). */
-export const CARD_IMAGE_SOURCES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+import { CARD_IMAGE_SOURCES, roomPictureId } from '../../presentation/contracts/room-environment.mjs';
 
 const unavailable = () => { throw Error('operator_rooms_unavailable'); };
 class UnplayableOperatorRooms extends Error {

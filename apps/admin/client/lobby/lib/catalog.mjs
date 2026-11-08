@@ -49,9 +49,8 @@ export function parseLobbyCatalog(payload) {
     let picture;
     for (const room of catalog.rooms) {
       const environment = roomEnvironment(room, slug), original = roomIllustrationImage(room, slug) ?? environment.image;
-      const small = original && roomCardImage(room, slug), image = small ?? original;
-      const pictures = image ? { image, ...(small ? { fullImage: original } : {}) } : {};
-      picture ??= image && pictures;
+      const card = roomCardImage(room, slug), pictures = card ?? (original ? { image: original } : {});
+      picture ??= pictures.image && pictures;
       // Lobbymedia (v47): only the contract helper builds a portrait, for exactly the dealer id its row names.
       const portraitOf = dealer => {
         const portrait = roomDealerPortrait(room, dealer.id, slug);
