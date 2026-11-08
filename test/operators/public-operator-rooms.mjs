@@ -398,9 +398,11 @@ test('a published layer\'s card picture is drawn once, cached a year by the brow
 });
 
 test('the card picture keeps the original\'s gate: allowlist, revision, version and drawable type',async()=>{
-  const {state,request,background,table,version}=cardFixture();
+  const {state,handle,request,background,table,version}=cardFixture();
   assert.equal(await request('north',table.id,table.sha256.slice(0,16)),null,'not offered by a public room: the sign-in gate answers');
   assert.equal(await request('south',background.id,version),null);
+  // A catalogue of another revision: the yes of revision 4 above would otherwise be reused for 15 s.
+  handle.forgetPublicLayers('north');
   state.published={packageRevision:3,ids:new Set([background.id])};
   assert.equal(await request('north',background.id,version),null,'another package revision');
   state.published={packageRevision:4,ids:new Set([background.id])};

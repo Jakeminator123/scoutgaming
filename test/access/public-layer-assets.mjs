@@ -8,14 +8,14 @@ import {createEmptyProject,defaultPresentationLane} from '../../packages/present
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {withPackagePresentation,readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {publicCatalogLayerIds} from '../../packages/operators/server/public-rooms.mjs';
-import {createPublishedLayerAssets} from '../../services/game/storage/published-layer-assets.mjs';
+import {createPublishedLayerAssets,PUBLIC_LAYERS_CACHE_MS,PUBLIC_LAYERS_CACHE_LIMIT} from '../../services/game/storage/published-layer-assets.mjs';
 import {createPublicOperatorRooms} from '../../services/game/operators/public-operator-rooms.mjs';
 
 function asset(role,n) {
   const value={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:role,sha256:'a'.repeat(64),size:128,contentType:'image/png',width:720,height:1280};
   return {...value,pathname:layerAssetPath(value)};
 }
-function fixture() {
+function fixture({now=Date.now}={}) {
   const lane=defaultPresentationLane('nora'),background=asset('background',1),table=asset('table',2);
   lane.layers.background={enabled:true,mode:'image',default:background.id,allowed:[background.id]};
   lane.layers.table={enabled:true,default:table.id,allowed:[table.id],colors:['#123456']};
@@ -26,7 +26,7 @@ function fixture() {
   const handle=createPublishedLayerAssets({readCurrentContext:async slug=>slug==='north'?context():null,
     privateMedia:async(record,request)=>{state.mediaReads++;return new Response(request.method==='HEAD'?null:'verified',
       {headers:{ETag:`"sha256-${record.sha256}"`,'Content-Type':record.contentType}});},
-    publicLayers:async slug=>{state.publicReads++;if(state.published instanceof Error)throw state.published;return slug==='north'?state.published:null;}});
+    publicLayers:async slug=>{state.publicReads++;await state.gate;if(state.published instanceof Error)throw state.published;return slug==='north'?state.published:null;},now});
   const request=(slug,id,{method='GET',search='',anonymous=true}={})=>
     handle(new Request(`https://engine.test/api/presentation/layers/${slug}/${id}${search}`,{method}),{anonymous});
   return {state,handle,request,background,table};
@@ -103,6 +103,81 @@ test('concurrent anonymous pictures of one company share one catalogue read and 
   assert.equal(operatorReads,2,'a settled read is never reused');
   assert.equal(await rooms.publicLayers('Not a slug'),null);
   assert.equal(operatorReads,2);
+});
+
+// The allowlist read is the company's whole catalogue (about 3 s), so a yes is reused for at most 15 s per company.
+function clock(){const time={at:1_000_000};return {time,now:()=>time.at};}
+
+test('a yes of the allowlist is reused for 15 s and read again after; a write in this process forgets it',async()=>{
+  const {time,now}=clock(),{state,handle,request,background}=fixture({now});
+  assert.equal(PUBLIC_LAYERS_CACHE_MS,15_000);
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,1);
+  time.at+=PUBLIC_LAYERS_CACHE_MS-1;
+  assert.equal((await request('north',background.id,{method:'HEAD'})).status,200);assert.equal(state.publicReads,1,'cached within 15 s');
+  time.at+=1;
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2,'read again at 15 s');
+  handle.forgetPublicLayers('north');
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,3,'forgotten after a write in this process');
+  time.at-=60_000;
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,4,'a clock that went back reads again');
+});
+
+test('only a yes is cached: a missing layer, a failed read and an unknown or closed company ask again',async()=>{
+  const {time,now}=clock(),{state,request,background,table}=fixture({now});
+  assert.equal((await request('north',background.id)).status,200);
+  // A layer the cached list lacks (a newly published picture) is asked of the catalogue at once.
+  state.published={packageRevision:4,ids:new Set([background.id,table.id])};
+  assert.equal((await request('north',table.id)).status,200);assert.equal(state.publicReads,2);
+  assert.equal(await request('south',background.id),null);assert.equal(await request('south',background.id),null);
+  assert.equal(state.publicReads,4,'an unknown company is never cached');
+  state.published=Error('catalogue unavailable');time.at+=PUBLIC_LAYERS_CACHE_MS;
+  assert.equal(await request('north',background.id),null);assert.equal(await request('north',background.id),null);
+  assert.equal(state.publicReads,6,'a failed read is never cached');
+  // The company is closed: the renewed catalogue says nothing, and no earlier yes comes back.
+  state.published=null;
+  assert.equal(await request('north',background.id),null);
+  state.published={packageRevision:4,ids:new Set([background.id])};
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,8);
+  // Closed while a yes is cached: the uncached publication read refuses at once.
+  const closed=createPublishedLayerAssets({readCurrentContext:async()=>({operator:null,package:null}),privateMedia:async()=>assert.fail('closed company'),
+    publicLayers:async()=>({packageRevision:4,ids:new Set([background.id])}),now});
+  const url=`https://engine.test/api/presentation/layers/north/${background.id}`;
+  assert.equal(await closed(new Request(url),{anonymous:true}),null);assert.equal(await closed(new Request(url),{anonymous:true}),null);
+});
+
+test('a cached yes of an older package revision is read again once, so a republish shows its pictures at once',async()=>{
+  const {now}=clock(),{state,request,background}=fixture({now});
+  assert.equal((await request('north',background.id)).status,200);
+  state.pack={...state.pack,revision:5};state.published={packageRevision:5,ids:new Set([background.id])};
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2);
+  assert.equal((await request('north',background.id)).status,200);assert.equal(state.publicReads,2);
+  state.pack={...state.pack,revision:6};
+  assert.equal(await request('north',background.id),null,'the catalogue has not caught up: the gate answers');
+});
+
+test('concurrent misses of one company share one allowlist read',async()=>{
+  const {now}=clock(),{state,request,background}=fixture({now});
+  let release;state.gate=new Promise(resolve=>{release=resolve;});
+  const pending=[request('north',background.id),request('north',background.id,{method:'HEAD'}),request('north',background.id)];
+  await new Promise(resolve=>setImmediate(resolve));
+  release();
+  assert.deepEqual((await Promise.all(pending)).map(row=>row.status),[200,200,200]);
+  assert.equal(state.publicReads,1);
+});
+
+test('the allowlist cache keeps at most 100 companies, the least recently used leaving first',async()=>{
+  const {background}=fixture(),{now}=clock(),reads=new Map();
+  const {pack,materials}=fixture().state;
+  const handle=createPublishedLayerAssets({readCurrentContext:async()=>({operator:{id:'north-id'},package:pack,materials:{project:{dealers:[],layerAssets:materials},mediaRows:[]}}),
+    privateMedia:async record=>new Response('verified',{headers:{ETag:`"sha256-${record.sha256}"`}}),
+    publicLayers:async slug=>{reads.set(slug,(reads.get(slug)??0)+1);return {packageRevision:4,ids:new Set([background.id])};},now});
+  const get=slug=>handle(new Request(`https://engine.test/api/presentation/layers/${slug}/${background.id}`),{anonymous:true});
+  assert.equal(PUBLIC_LAYERS_CACHE_LIMIT,100);
+  for(let n=0;n<PUBLIC_LAYERS_CACHE_LIMIT;n++)assert.equal((await get('c'+n)).status,200);
+  await get('c0');assert.equal(reads.get('c0'),1,'c0 used again');
+  await get('c100');
+  await get('c0');await get('c100');assert.equal(reads.get('c0'),1);assert.equal(reads.get('c100'),1);
+  await get('c1');assert.equal(reads.get('c1'),2,'the least recently used company left the cache');
 });
 
 // The real engine request handler, compiled without its startup side effects (as in
