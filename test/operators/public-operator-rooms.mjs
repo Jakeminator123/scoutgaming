@@ -11,6 +11,11 @@ import {isUnplayableOperatorRooms} from '../../packages/operators/server/public-
 import {validatePublicOperatorRooms} from '../../packages/presentation/contracts/operator-rooms-contract.mjs';
 import {createPortraitRoomEntryFixture} from '../fixtures/portrait-room-entry.mjs';
 import {materialSource} from '../../packages/presentation/contracts/material-catalog.mjs';
+import {spawnSync} from 'node:child_process';
+import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
+import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
+import {createPublishedLayerAssets} from '../../services/game/storage/published-layer-assets.mjs';
+import {createCardImageCache,ffmpegCardImage} from '../../services/game/storage/layer-card-image.mjs';
 
 function asset(role,n) {
   const row={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:`${role} ${n}`,
@@ -338,4 +343,111 @@ test('v3 catalogue retains the same room and grants when its frozen default diff
   assert.equal(value.rooms[0].id,f.room.id);assert.equal(value.rooms[0].dealerDefault,'nora','existing company choice keeps precedence');
   assert.deepEqual(value.rooms[0].dealers.map(row=>row.id),['linnea','nora','selma','astrid']);
   assert.deepEqual(f.state.pack,before);
+});
+
+// Lobbykortets lilla bild (`<id>/card-<sha256-prefix>.webp`): katalogen namnger den för kortets bild, och motorn ritar
+// den med samma tillåtlista och publiceringskontroll som originalet, en gång per original, utan att lagra något.
+test('the catalogue names the small copy of the card picture: the default background the card shows, with its hash prefix',async()=>{
+  const f=fixture(),value=await f.api.read('north'),room=value.rooms[0];
+  const id=room.dealers.find(row=>row.id===room.dealerDefault).background.default;
+  assert.deepEqual(room.cardImage,{id,version:'a'.repeat(16)});
+  // The version is part of the validated public catalogue, and the anonymous allowlist already holds the id.
+  assert.deepEqual(validatePublicOperatorRooms(value,{operatorSlug:'north'}).rooms[0].cardImage,room.cardImage);
+});
+
+const CARD_WEBP=Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 small','latin1');
+function cardAsset(role,n,contentType='image/png') {
+  const value={schemaVersion:1,id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,role,label:role,sha256:String(n).repeat(64).slice(0,64),size:128,contentType,width:1920,height:1080};
+  return {...value,pathname:layerAssetPath(value)};
+}
+function cardFixture({draw,backgroundType='image/png'}={}) {
+  const lane=defaultPresentationLane('nora'),background=cardAsset('background',1,backgroundType),table=cardAsset('table',2);
+  lane.layers.background={enabled:true,mode:backgroundType.startsWith('video/')?'video':'image',default:background.id,allowed:[background.id]};
+  lane.layers.table={enabled:true,default:table.id,allowed:[table.id],colors:['#123456']};
+  const {presentation}=cloudPresentationFixture({project:{...createEmptyProject(),layerAssets:[background,table]},lanes:[lane]});
+  const pack={operatorId:'north-id',revision:4,lanes:[lane.id],games:['blackjack'],tables:[],branding:withPackagePresentation({name:'North'},presentation)};
+  const state={pack,materials:readPackagePresentation(pack).assets,published:{packageRevision:4,ids:new Set([background.id])},mediaReads:0,draws:0,mediaHeaders:[]};
+  const context=()=>({operator:{id:'north-id'},package:state.pack,materials:{project:{dealers:[],layerAssets:state.materials},mediaRows:[]}});
+  const handle=createPublishedLayerAssets({readCurrentContext:async slug=>slug==='north'?context():null,
+    privateMedia:async(record,request)=>{state.mediaReads++;state.mediaHeaders.push(Object.fromEntries(request.headers));
+      return new Response('original-bytes',{headers:{ETag:`"sha256-${record.sha256}"`,'Content-Type':record.contentType}});},
+    publicLayers:async slug=>slug==='north'?state.published:null,
+    cardImage:createCardImageCache({draw:draw??(async source=>{state.draws++;assert.equal(source.toString(),'original-bytes');return CARD_WEBP;})})});
+  const request=(slug,id,version,{method='GET',anonymous=true,headers={}}={})=>
+    handle(new Request(`https://engine.test/api/presentation/layers/${slug}/${id}/card-${version}.webp`,{method,headers}),{anonymous});
+  return {state,handle,request,background,table,version:background.sha256.slice(0,16)};
+}
+
+test('a published layer\'s card picture is drawn once, cached a year by the browser only, and revalidates to 304',async()=>{
+  const {state,request,background,version}=cardFixture();
+  const first=await request('north',background.id,version,{headers:{range:'bytes=0-3','if-none-match':'"sha256-x"'}});
+  assert.equal(first.status,200);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()),CARD_WEBP);
+  assert.equal(first.headers.get('content-type'),'image/webp');
+  assert.equal(first.headers.get('cache-control'),'private, max-age=31536000, immutable');
+  assert.equal(first.headers.get('etag'),`"card-${background.sha256}"`);
+  assert.equal(first.headers.get('content-length'),String(CARD_WEBP.length));
+  // The original is read whole: no range or validator from the card request reaches the private reader.
+  assert.equal(state.mediaHeaders[0].range,undefined);assert.equal(state.mediaHeaders[0]['if-none-match'],undefined);
+  const again=await request('north',background.id,version);
+  assert.equal(again.status,200);assert.equal(state.draws,1);assert.equal(state.mediaReads,1,'drawn once per original');
+  const head=await request('north',background.id,version,{method:'HEAD'});
+  assert.equal(head.status,200);assert.equal(head.body,null);
+  const cached=await request('north',background.id,version,{headers:{'if-none-match':`"card-${background.sha256}"`}});
+  assert.equal(cached.status,304);assert.equal(cached.headers.get('cache-control'),'private, max-age=31536000, immutable');
+});
+
+test('the card picture keeps the original\'s gate: allowlist, revision, version and drawable type',async()=>{
+  const {state,request,background,table,version}=cardFixture();
+  assert.equal(await request('north',table.id,table.sha256.slice(0,16)),null,'not offered by a public room: the sign-in gate answers');
+  assert.equal(await request('south',background.id,version),null);
+  state.published={packageRevision:3,ids:new Set([background.id])};
+  assert.equal(await request('north',background.id,version),null,'another package revision');
+  state.published={packageRevision:4,ids:new Set([background.id])};
+  const stale=await request('north',background.id,'f'.repeat(16));
+  assert.equal(stale.status,404);assert.equal(stale.headers.get('cache-control'),'private, no-store');
+  assert.equal(state.mediaReads,0);
+  // With a session the same handler serves any published layer of the package, still bound to its hash.
+  assert.equal((await request('north',table.id,table.sha256.slice(0,16),{anonymous:false})).status,200);
+  assert.equal((await request('north',background.id,version,{method:'POST',anonymous:false})).status,405);
+  // A withdrawn material answers like the original does, also once its drawing is cached.
+  state.materials=[];
+  assert.equal(await request('north',background.id,version),null);
+  assert.equal((await request('north',background.id,version,{anonymous:false})).status,410);
+});
+
+test('a video layer has no card picture, and a failed drawing answers 503 uncached and is tried again',async()=>{
+  let fail=true,draws=0;
+  const {request,background,version}=cardFixture({draw:async()=>{draws++;if(fail)throw Error('ffmpeg missing');return CARD_WEBP;}});
+  const failed=await request('north',background.id,version);
+  assert.equal(failed.status,503);assert.equal(failed.headers.get('cache-control'),'private, no-store');
+  fail=false;
+  assert.equal((await request('north',background.id,version)).status,200);
+  assert.equal(draws,2);
+  const video=cardFixture({backgroundType:'video/mp4'});
+  const answer=await video.request('north',video.background.id,video.version);
+  assert.equal(answer.status,404);assert.equal(video.state.mediaReads,0);assert.equal(video.state.draws,0);
+});
+
+test('the cache shares one drawing between concurrent requests and keeps a bounded number',async()=>{
+  let draws=0;const limits={cacheEntries:2,concurrency:1};
+  const cardImage=createCardImageCache({limits,draw:async source=>{draws++;await new Promise(resolve=>setTimeout(resolve,5));return Buffer.from(source);}});
+  const [one,two]=await Promise.all([cardImage('a',async()=>'a'),cardImage('a',async()=>assert.fail('shared'))]);
+  assert.equal(one,two);assert.equal(draws,1);
+  await cardImage('b',async()=>'b');await cardImage('c',async()=>'c');
+  await cardImage('a',async()=>'a');
+  assert.equal(draws,4,'the oldest drawing left the cache');
+  assert.throws(()=>createCardImageCache({draw:'ffmpeg'}),TypeError);
+});
+
+const ffmpegEncoders=spawnSync('ffmpeg',['-hide_banner','-encoders'],{encoding:'utf8'});
+test('ffmpeg draws a ≈640 px WebP from a large PNG',{skip:ffmpegEncoders.status!==0||!/libwebp/.test(ffmpegEncoders.stdout)?'ffmpeg with libwebp is not installed':false},async()=>{
+  const png=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=1920x1080','-frames:v','1','-f','image2pipe','-c:v','png','pipe:1'],{maxBuffer:64*1024*1024});
+  assert.equal(png.status,0);
+  const webp=await ffmpegCardImage()(png.stdout);
+  assert.equal(webp.toString('latin1',0,4),'RIFF');assert.equal(webp.toString('latin1',8,12),'WEBP');
+  assert.ok(webp.length<png.stdout.length/5,`${webp.length} < ${png.stdout.length}/5`);
+  const probe=spawnSync('ffprobe',['-v','error','-show_entries','stream=width,height','-of','csv=p=0','-i','pipe:0'],{input:webp,encoding:'utf8'});
+  if(probe.status===0)assert.equal(probe.stdout.trim(),'640,360');
+  await assert.rejects(ffmpegCardImage()(Buffer.from('not a picture')));
 });
