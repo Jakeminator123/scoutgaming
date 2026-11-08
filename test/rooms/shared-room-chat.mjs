@@ -241,13 +241,14 @@ test('one open question per actor and ten seconds between questions', async t =>
 });
 
 // PR 2: speech for the asker. A stubbed moving runtime records what the room hands it.
-function speechPorts({ supports = true, requested = true, prepare, still = null, stillSpeechDisabled } = {}) {
-  const calls = { forContext: [], prepare: [], cancelled: [] };
+function speechPorts({ supports = true, requested = true, prepare, still = null, stillSpeechDisabled, prewarm = false } = {}) {
+  const calls = { forContext: [], prepare: [], cancelled: [], prewarm: [], discarded: [] };
   const descriptor = Object.freeze({ schemaVersion: 1, kind: 'moving-speech-stream', id: 'a'.repeat(32), url: '/moving-speech-stream', ticket: 'body.sig' });
   const movingSpeech = { supports: dealerId => supports && dealerId === 'paow', cancelOwner: owner => calls.cancelled.push(owner),
     forContext: (context, presentationVersion, sessionRevision, options) => {
       calls.forContext.push({ context, presentationVersion, sessionRevision, options });
       return { prepare: async input => { calls.prepare.push(input); await input.beforeCostly(); return prepare ? prepare(input) : descriptor; },
+        ...(prewarm ? { prewarm: async input => { calls.prewarm.push(input); return true; }, discardPrewarm: async key => { calls.discarded.push(key); return true; } } : {}),
         // PR 4: one more listener's own ticket for the same answer.
         ...(options?.room ? { issue: (value, recipient) => { (calls.issued ??= []).push(recipient); return { ...value, ticket: 'ticket-' + calls.issued.length }; } } : {}) };
     } };
@@ -643,4 +644,70 @@ test('memory: the chosen display name reaches the dealer; failures answer withou
   assert.deepEqual(body.at(-1), { type: 'error', error: 'shared_room_chat_memory_changed' });
   assert.equal(forgotten.emitted.length, 1, 'only the question reached the room');
   await pause(20); assert.deepEqual(settled, [['fail']]);
+});
+
+// Parallel speech (7 Nov 2026).
+test('parallel speech: the asker may ask again once the answer is published; the new question stops the earlier speech, which keeps its text', async t => {
+  let first = true, reached; const hit = new Promise(resolve => { reached = resolve; });
+  const ports = speechPorts({ prepare: input => {
+    if (!first) return ports.descriptor;
+    first = false; reached();
+    return new Promise((_, reject) => input.signal.addEventListener('abort', () => reject(input.signal.reason), { once: true }));
+  } });
+  const h = await fixture(t, { speech: ports.speech });
+  const one = h.post(ask({ acceptsSpeechStream: true })).then(frames);
+  await hit; h.tick(10000);
+  const two = await h.post(ask({ requestId: 'chat-2', acceptsSpeechStream: true }));
+  assert.equal(two.status, 200, 'not shared_room_chat_busy while the first answer is still being voiced');
+  const second = (await frames(two)).at(-1), earlier = (await one).at(-1);
+  assert.deepEqual(second.decision.speechStream, ports.descriptor);
+  assert.equal(earlier.speech, 'text-only'); assert.equal(earlier.decision.exactText, 'Du har sexton, jag skulle stanna.');
+  assert.deepEqual(ports.calls.cancelled, [binding.sessionId, binding.sessionId], 'the earlier question\'s late failure never cancels the newer speech');
+  // Still one open question at a time before the text, and the cooldown counts from the question.
+  const soon = await h.post(ask({ requestId: 'chat-3' })); assert.equal(soon.status, 429); assert.deepEqual(await soon.json(), { error: 'shared_room_chat_too_soon' });
+});
+
+test('parallel speech: the table gets its speech tickets as soon as the descriptor exists, before the reaction wait and the asker\'s result', async t => {
+  let release; const hold = new Promise(resolve => { release = resolve; });
+  const ports = speechPorts(), h = await fixture(t, { speech: ports.speech, react: async () => { await hold; return null; } });
+  let done = false;
+  const pending = h.post(ask({ acceptsSpeechStream: true }), { headers: { accept: CHAT_REACTION_ACCEPT } }).then(frames).then(body => { done = true; return body; });
+  for (let i = 0; i < 200 && !h.spoken.length; i++) await pause(5);
+  assert.equal(h.spoken.length, 1, 'every room socket has its own ticket'); assert.ok(h.spoken[0].speech.ticket);
+  assert.equal(done, false, 'while the asker\'s result still waits for the reaction');
+  release(); assert.deepEqual((await pending).at(-1).decision.speechStream, ports.descriptor);
+});
+
+test('parallel speech: the room question prewarms its dealer job before the model answers; silence discards it', async t => {
+  const ports = speechPorts({ prewarm: true }); let modelSawPrewarm = null;
+  const h = await fixture(t, { speech: ports.speech, decide: async request => { await pause(5); modelSawPrewarm = ports.calls.prewarm.length; return { kind: 'silence', requestId: request.requestId }; } });
+  await frames(await h.post(ask({ acceptsSpeechStream: true }))); await pause(20);
+  assert.equal(modelSawPrewarm, 1, 'the prewarm started while the model was answering');
+  const [warm] = ports.calls.prewarm;
+  assert.equal(warm.owner, binding.sessionId); assert.equal(warm.playerId, 'player-a'); assert.equal(warm.requestId, 'chat-1'); assert.equal(Object.hasOwn(warm, 'text'), false);
+  assert.equal(ports.calls.prepare.length, 0);
+  assert.deepEqual(ports.calls.discarded[0], { dealerId: 'paow', owner: binding.sessionId, requestId: 'chat-1' });
+});
+
+test('parallel speech: the timing line carries prewarm, worker-ready, first PCM byte, first frame and warm hit', async t => {
+  const timings = [];
+  const ports = speechPorts({ prepare: input => {
+    input.onTiming('prewarm_ms', 120); input.onTiming('warm_hit', 1); input.onTiming('tts_first_byte_ms', 5); input.onTiming('worker_ready_ms', 9);
+    setTimeout(() => input.onTiming('first_frame_ms', 40), 40); return ports.descriptor;
+  } });
+  const h = await fixture(t, { speech: ports.speech, onTiming: entry => timings.push(entry) });
+  await frames(await h.post(ask({ acceptsSpeechStream: true })));
+  assert.equal(timings.length, 0, 'a moving answer\'s line waits for its first frame');
+  for (let i = 0; i < 100 && !timings.length; i++) await pause(5);
+  const [line] = timings;
+  assert.equal(line.prewarmMs, 120); assert.equal(line.warmHit, true); assert.equal(line.speech, 'stream');
+  for (const key of ['workerReadyMs', 'ttsFirstByteMs', 'firstFrameMs', 'totalMs']) assert.ok(Number.isInteger(line[key]) && line[key] >= 0, key);
+  assert.ok(line.firstFrameMs >= line.ttsFirstByteMs);
+  assert.deepEqual(Object.keys(line).filter(key => !/Ms$/.test(key)).sort(), ['reaction', 'speech', 'warmHit'], 'durations and closed labels only');
+});
+
+test('parallel speech: a question that cannot get speech (no acceptsSpeechStream) never prewarms a GPU job', async t => {
+  const ports = speechPorts({ prewarm: true }), h = await fixture(t, { speech: ports.speech });
+  await frames(await h.post(ask())); await pause(10);
+  assert.equal(ports.calls.forContext.length, 0); assert.deepEqual(ports.calls.prewarm, []);
 });

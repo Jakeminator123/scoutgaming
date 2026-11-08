@@ -127,18 +127,22 @@ function rejection(error, aborted) {
 }
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
-  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, speech = null, react = null, reactionWaitMs = 4000,
-  onTiming = null, memory = null, playerName = null, onMemoryProblem = null } = {}) {
+  fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, speech: speechPorts = null, react = null, reactionWaitMs = 4000,
+  onTiming = null, memory = null, playerName = null, onMemoryProblem = null, timingWaitMs = 330000 } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
     || !Number.isSafeInteger(reactionWaitMs) || reactionWaitMs < 0 || reactionWaitMs > 30000
+    || !Number.isSafeInteger(timingWaitMs) || timingWaitMs < 0 || timingWaitMs > 600000
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
-    || (speech !== null && typeof speech !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')
+    || (speechPorts !== null && typeof speechPorts !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')
     || (memory !== null && ['begin', 'conversation', 'current', 'remember'].some(key => typeof memory[key] !== 'function'))
     || (playerName !== null && typeof playerName !== 'function') || (onMemoryProblem !== null && typeof onMemoryProblem !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
   const origins = new Set([origin, engineOrigin]), limits = new Map(), open = new Set();
+  // owner -> the speech of that member's newest question. A newer question stops an older one's speech preparation
+  // without failing its text, and an older question's late cleanup never cancels the newer question's speech.
+  const speaking = new Map();
   // Chat memory (6 Nov 2026): history lives in the engine's Postgres (player_chat_memory, 30 replies,
   // 8000 characters, 30 days from last use), keyed by company, player and dealer, never by
   // configVersion or persona: it survives hands, reconnects, publications and deploys. A memory
@@ -162,9 +166,24 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     res.once('close', disconnected); open.add(controller);
     const stream = createChatResponseStream(res, { signal });
     let limit, owner, ports, delivered = false, reactionPromise, releaseReaction, memoryTurn = null, memorySettled = false, settleMemory = () => {};
+    const speech = { controller: new AbortController() }, newest = () => owner !== undefined && speaking.get(owner) === speech;
     // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
     // never text, ids or provider detail. Steps that did not run are absent.
+    // Parallel speech (7 Nov 2026): prewarmMs is the GPU job's admission and submit while the model answers;
+    // workerReadyMs, ttsFirstByteMs and firstFrameMs count from the question's arrival; warmHit: the answer used the prewarm;
+    // ttsStartedBeforeReady: voice was paid for before the worker had attested (a warm worker only).
     const started = performance.now(), timing = {};
+    let speechSettled; const speechDone = new Promise(resolve => { speechSettled = resolve; });
+    const since = () => Math.round(performance.now() - started);
+    const speechTiming = (stage, ms) => {
+      if (stage === 'prewarm_ms' && Number.isSafeInteger(ms) && ms >= 0) timing.prewarmMs = ms;
+      else if (stage === 'warm_hit') timing.warmHit = ms === 1;
+      else if (stage === 'tts_started_before_ready') timing.ttsStartedBeforeReady = ms === 1;
+      else if (stage === 'worker_ready_ms') timing.workerReadyMs ??= since();
+      else if (stage === 'tts_first_byte_ms') timing.ttsFirstByteMs ??= since();
+      else if (stage === 'first_frame_ms') { timing.firstFrameMs ??= since(); speechSettled(); }
+      else if (stage === 'speech_end_ms') speechSettled();
+    };
     const timed = async (step, work) => { const at = performance.now(); try { return await work(); } finally { timing[step] = Math.round(performance.now() - at); } };
     // The answer waits for its reaction only while a matched player phrase can still choose the clip.
     const reactionHold = new Promise(resolve => { releaseReaction = resolve; });
@@ -202,7 +221,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       // random thread id. The WS frame and the asker's NDJSON carry the same ids for deduplication.
       const thread = randomBytes(12).toString('hex'), questionLineId = 'q-' + thread, lineId = 'a-' + thread;
       // A new question supersedes this member's earlier, possibly still playing, answer.
-      owner = context.binding.sessionId; ports = speech?.() ?? null; cancelSpeech(ports, owner);
+      owner = context.binding.sessionId; ports = speechPorts?.() ?? null;
+      speaking.get(owner)?.controller.abort(); cancelSpeech(ports, owner); speaking.set(owner, speech);
       const status = sharedRoomChatStatus(context);
       const selected = input.acceptsSpeechStream ? await timed('speechSelectMs', () => selectSpeech(ports, context, status.sessionRevision, {request,service})) : {};
       const seat = Number.isSafeInteger(snapshot.me.seats?.[0]) ? snapshot.me.seats[0] + 1 : null;
@@ -258,7 +278,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       let decision;
       try {
         decision = await completeChatWithSpeech({ request: { requestId: input.requestId, message: input.message, history: history.map(turn => ({ ...turn })) },
-          status, owner, playerId: actorId, signal, readOwner: async () => latest.binding.sessionId, readStatus, streamService: selected.service ?? null,
+          status, owner, playerId: actorId, signal: AbortSignal.any([signal, speech.controller.signal]), readOwner: async () => latest.binding.sessionId, readStatus,
+          streamService: selected.service ?? null, onTiming: speechTiming,
           onProgress: stage => {
             if (stage === 'video-queue') { speechStarted = performance.now(); stream.frame({ type: 'progress', stage, elapsedMs: Math.max(0, now() - at) }); }
             else if (stage === 'ready' && speechStarted !== null) timing.speechMs = Math.round(performance.now() - speechStarted);
@@ -267,6 +288,9 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
             fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) })),
           onDecision: text => {
             published = text;
+            // The question is answered: this member may ask again (cooldown permitting) while the answer is spoken.
+            // A new question cancels this answer's speech as before.
+            limit.open = false;
             stream.frame({ type: 'preview', exactText: text });
             service.emitChat(roomId, { lineId, requestId: input.requestId, actorId: null, seat: null, text, at: now() });
             // The answer reached the room: only the asker's own row is written, off the answer's path.
@@ -279,7 +303,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       } catch (error) {
         // Text already reached the room: speech failure (busy, no bank, endpoint) never fails the answer.
         if (published === null || signal.aborted) throw error;
-        cancelSpeech(ports, owner);
+        if (newest()) cancelSpeech(ports, owner);
         selected.reason = speechReason(error);
         decision = { kind: 'generatedText', exactText: published };
       }
@@ -288,6 +312,22 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       // Silence stores the question without a fabricated answer, as on the solo table.
       if (!text) settleMemory({ kind: 'silence' });
       const speechStream = text && decision.speechStream ? decision.speechStream : null;
+      // PR 4: everyone at the table hears and sees the answer, as soon as its descriptor exists (7 Nov 2026: before the
+      // reaction wait and the asker's result; the client plays one descriptor per answer line). Each room socket gets its
+      // own ticket for the one GPU session (moving-speech-room-relay.mjs). A listener's freshness is its own unlocked
+      // chatMember read at redemption: no locked read per listener or chunk, so a spoken answer keeps its two locked reads.
+      if (speechStream?.kind === 'moving-speech-stream' && typeof selected.service?.issue === 'function' && typeof service.emitSpeech === 'function') {
+        const fresh = recipient => async req => {
+          const cookie = req?.headers?.cookie;
+          const after = await service.chatMember(Object.freeze({ headers: new Headers(typeof cookie === 'string' ? { cookie } : {}), signal: AbortSignal.timeout(5000) }), { roomId });
+          if (after.binding.actorId !== recipient.playerId || after.binding.sessionId !== recipient.owner || after.snapshot.me?.active !== true
+            || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
+        };
+        try {
+          service.emitSpeech(roomId, { lineId, requestId: input.requestId, text, at: now() },
+            recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
+        } catch {}
+      }
       const confirmReaction = async value => {
         if (!value) return null;
         try {
@@ -316,31 +356,22 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         ...(text && input.acceptsSpeechStream && !speechStream ? { speech: 'text-only', reason: selected.reason ?? 'moving_speech_unavailable' } : {}) });
       delivered = true;
       res.end();
-      if (onTiming) try {
-        onTiming({ ...timing, totalMs: Math.round(performance.now() - started),
+      if (onTiming) {
+        const summary = { totalMs: Math.round(performance.now() - started),
           speech: speechStream ? 'stream' : text && input.acceptsSpeechStream ? 'text-only' : 'none',
-          reaction: reaction ? 'with-answer' : lateReaction ? 'after-answer' : reactionPromise ? 'none' : 'not-requested' });
-      } catch {}
-      // PR 4: everyone at the table hears and sees the answer. Each room socket gets its own ticket for the one
-      // GPU session (moving-speech-room-relay.mjs). A listener's freshness is its own unlocked chatMember read at
-      // redemption: no locked read per listener or chunk, so a spoken answer keeps its two locked reads.
-      if (speechStream?.kind === 'moving-speech-stream' && typeof selected.service?.issue === 'function' && typeof service.emitSpeech === 'function') {
-        const fresh = recipient => async req => {
-          const cookie = req?.headers?.cookie;
-          const after = await service.chatMember(Object.freeze({ headers: new Headers(typeof cookie === 'string' ? { cookie } : {}), signal: AbortSignal.timeout(5000) }), { roomId });
-          if (after.binding.actorId !== recipient.playerId || after.binding.sessionId !== recipient.owner || after.snapshot.me?.active !== true
-            || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
-        };
-        try {
-          service.emitSpeech(roomId, { lineId, requestId: input.requestId, text, at: now() },
-            recipient => selected.service.issue(speechStream, { ...recipient, check: fresh(recipient) }));
-        } catch {}
+          reaction: reaction ? 'with-answer' : lateReaction ? 'after-answer' : reactionPromise ? 'none' : 'not-requested' };
+        const log = () => { try { onTiming({ ...timing, ...summary }); } catch {} };
+        // A moving answer's line waits for its first frame (or the end of its speech), bounded by a cold start.
+        if (speechStream?.kind === 'moving-speech-stream') {
+          let timer; void Promise.race([speechDone, new Promise(resolve => { timer = setTimeout(resolve, timingWaitMs); timer.unref?.(); })])
+            .then(() => { clearTimeout(timer); log(); });
+        } else log();
       }
       if (reaction) { try { service.emitReaction?.(roomId, reaction); } catch {} }
       else if (lateReaction) void lateReaction.then(confirmReaction).then(value => { if (value) service.emitReaction?.(roomId, value); }).catch(() => {});
     } catch (error) {
       settleMemory(null);
-      if (owner && !delivered) cancelSpeech(ports, owner);
+      if (owner && !delivered && newest()) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);
       if (res.destroyed) return;
       if (res.headersSent) { stream.frame({ type: 'error', error: code }); res.end(); return; }
@@ -348,6 +379,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     } finally {
       if (!delivered) controller.abort(); // Cancels optional work if text/speech failed first.
       if (limit) limit.open = false;
+      if (newest()) speaking.delete(owner);
       open.delete(controller);
       stream.close(); res.removeListener('close', disconnected);
     }
