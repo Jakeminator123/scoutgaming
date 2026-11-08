@@ -140,15 +140,14 @@ test('reduced motion and disabled sound drop occurrences; chance zero and active
   const sequence=clock.snapshot().effects.glow.sequence;clock.tick(12000,{audioEnabled:true});assert.equal(clock.snapshot().effects.glow.sequence,sequence);
   profile.effects[0].trigger.schedule.chancePercent=0;const never=createBackgroundExperienceClock(profile,{random:()=>0});never.tick(0);never.tick(100000);assert.equal(never.isOn(profile.effects[0]),false);
 });
-test('trash detaches an incomplete background experience; restore never reactivates it and replacement never reuses source zones',()=>{
+test('trash detaches an incomplete background experience and replacement never reuses source zones',()=>{
   const {source,audio,experience,assets}=fixture(),project=createSeedProject(),lane=defaultPresentationLane(project.dealers[0].id);
   lane.layers.background={enabled:true,mode:'image',default:source.id,allowed:[source.id]};lane.backgroundExperience=experience;project.lanes=[lane];project.layerAssets=assets;
   const before=JSON.stringify(project),removed=changeMaterialTrash(project,{id:audio.id,archived:true,now:()=>0});
   assert.equal(removed.lanes[0].backgroundExperience,undefined);
   assert.equal(removed.lanes[0].layers.background.default,source.id);
   assert.ok(removed.layerAssetTrash.some(row=>row.asset.id===audio.id));
-  const restored=changeMaterialTrash(removed,{id:audio.id,archived:false});
-  assert.equal(restored.lanes[0].backgroundExperience,undefined);assert.ok(restored.layerAssets.some(row=>row.id===audio.id));assert.equal(JSON.stringify(project),before);
+  assert.equal(JSON.stringify(project),before);
   const replacement={...source,id:id(4),sha256:'d'.repeat(64)};replacement.pathname=layerAssetPath(replacement);
   const pack=buildPresentationPackage(project,[lane.id],assets),next=replacePresentationMaterial(pack,source,replacement);
   assert.equal(next.lanes[0].backgroundExperience,undefined);assert.deepEqual(next.assets.map(row=>row.id),[replacement.id]);

@@ -68,6 +68,8 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   }
   const config = await preflight(env);
   if (config.speechUnavailable) console.warn(JSON.stringify({event:'speech_startup_unavailable',reason:'configuration_invalid'}));
+  // Names the variable, never its value; other speech keeps running.
+  if (config.stillSpeechWarning) console.warn(JSON.stringify({event:'still_speech_unconfigured',...config.stillSpeechWarning}));
   if (args[0] === '--check') {
     console.log((config.speechUnavailable ? 'Game configuration valid; optional speech unavailable.' : 'Cloud configuration valid.')
       + ' No services started; public TLS, login, persistence and playback are not verified.');

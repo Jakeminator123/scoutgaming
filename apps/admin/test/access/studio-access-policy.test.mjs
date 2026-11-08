@@ -19,10 +19,12 @@ test('administrator is the only Studio role and owns every existing section/acti
   // Hidden historical sections keep their existing API permissions until retirement.
   assert.ok(SYSTEM_SECTIONS.every(section => STUDIO_ADMIN_SECTIONS.some(policy => policy.id === section.id)));
   assert.equal(new Set(STUDIO_ADMIN_ACTIONS.map(action => action.id)).size, STUDIO_ADMIN_ACTIONS.length);
-  for (const id of ['resource-lifecycle', 'operator-lifecycle', 'room-lifecycle', 'room-state', 'moving-drift']) {
+  for (const id of ['resource-lifecycle', 'room-state', 'moving-drift']) {
     assert.equal(studioAdminActionPolicy(id)?.minimumRole, 'admin');
     for (const role of ['player', 'partner', 'staff', undefined]) assert.equal(meetsStudioAdminActionRole(role, id), false);
   }
+  // The old trash endpoints are gone (archived items can only be removed with Ta bort).
+  for (const id of ['operator-lifecycle', 'room-lifecycle', 'material-trash-check', 'material-trash']) assert.equal(studioAdminActionPolicy(id), null);
   assert.deepEqual(studioAdminActionPolicy('moving-drift').handlerRequirements,['moving-drift-control']);
   for (const role of ['admin','superadmin']) {
     assert.equal(normalizeStudioRole(role), 'admin');

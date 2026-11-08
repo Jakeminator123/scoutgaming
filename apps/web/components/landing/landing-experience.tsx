@@ -57,7 +57,7 @@ export function LandingLogo() {
 export function LandingHero() {
   const effects = useContext(DesktopContext)
   return effects ? <effects.HeroCard /> : (
-    <a href="/lobby" aria-label="Välj bolag, spelrum och dealer"
+    <a href="/lobby" aria-label="Möt din dealer. Öppna lobbyn"
       className="relative block aspect-[33/52] w-full max-w-sm overflow-hidden rounded-[2rem] border border-off/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime">
       <CasinoCardFace />
     </a>

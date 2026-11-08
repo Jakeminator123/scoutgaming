@@ -317,10 +317,6 @@ function request(body,apply){
  validateRevision(body.expectedRevision);
  return {dealerId:body.dealerId,expectedRevision:body.expectedRevision,replacementDealerId:body.replacementDealerId};
 }
-export async function checkDealerRetirement({repository,videoRegistry,body}){
- const input=request(body,false),inventory=await videoRegistry();
- return {impact:(await dealerRetirementPlan({repository,inventory,...input})).impact};
-}
 export async function retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized,body}){
  const input=request(body,true),inventory=await videoRegistry(),before=await dealerRetirementPlan({repository,inventory,includeReplacements:false,...input});
  if(before.impact.token!==body.impactToken)fail('studio_conflict');

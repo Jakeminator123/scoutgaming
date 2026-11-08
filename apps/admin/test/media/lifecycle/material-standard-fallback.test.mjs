@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture} from '../../fixtures/standard-appearance.mjs';
+import {archiveRoomInStore} from '../../fixtures/archived-lifecycle.mjs';
 
 for(const role of ['background','table'])test('standard '+role+' replacement uses the published reference and preserves old configs/pins',async t=>{
  const f=await fixture(t,role),reference=await f.choose(),body=await f.body(),before=await f.snapshot(),oldContext=await f.oldContext();
@@ -24,12 +25,6 @@ for(const role of ['background','table'])test('standard '+role+' replacement use
  const project=await f.raw.readDocument('project');assert.deepEqual(project.value.standardAppearance,reference);
  assert.equal(project.value.lanes.find(row=>row.id==='target-lane').layers[role].default,f.replacement.id);
  assert.ok(project.value.layerAssets.some(row=>row.id===f.original.id),'source bytes stay available for the old pin');
- const trash=await f.request('material-trash-check',{id:f.original.id,archived:true,expectedRevision:project.revision});
- assert.equal(trash.status,200,JSON.stringify(trash.body));assert.equal(trash.body.impact.archiveBlocked,false);
- const archived=await f.request('material-trash',{id:f.original.id,archived:true,expectedRevision:project.revision,impactToken:trash.body.impact.token});
- assert.equal(archived.status,200,JSON.stringify(archived.body));
- assert.equal((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.original.id),false);
- assert.deepEqual((await f.oldContext()).config,oldContext.config,'logical archival preserves the immutable game configuration');
 });
 
 test('standard fallback rejects missing source, stale plans, unknown pins and source archival',async t=>{
@@ -54,9 +49,8 @@ test('standard fallback rejects missing source, stale plans, unknown pins and so
  await f.pool.query('UPDATE croupier_game.shared_table_config_heads SET version=$2 WHERE room_id=$1',[f.target.room.id,f.target.published.configVersion]);
  const sourceBody={id:f.replacement.id,useStandard:true,expectedRevision:body.expectedRevision};assert.equal((await f.request('material-replace-check',sourceBody)).status,409);
  body=await f.body();preview=await f.request('material-replace-check',body);assert.equal(preview.status,200,JSON.stringify(preview.body));
- const archived=await f.request('room-lifecycle',{operatorId:'source',roomId:f.source.room.id,archived:true,
-  expectedPackageRevision:(await f.store.getCurrentPackage('source')).revision,expectedAdministrationRevision:(await f.raw.readDocument('administration')).revision});
- assert.equal(archived.status,200,JSON.stringify(archived.body));
+ // Old archived state (the room-lifecycle endpoint is gone): written directly in the store.
+ await archiveRoomInStore({repository:f.raw,operatorId:'source',roomId:f.source.room.id});
  const afterArchive=await f.snapshot();assert.equal((await f.request('material-replace',{...body,impactToken:preview.body.impact.token})).status,409);
  assert.deepEqual(await f.snapshot(),afterArchive,'archived source invalidates the plan before any target write');
 });

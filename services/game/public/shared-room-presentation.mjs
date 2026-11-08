@@ -5,7 +5,7 @@ import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, rowMargin, seatSpotWidth 
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
 import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
-import { resolvePlayerSelection, applyTableColor, appearanceOptions, mountAppearanceChoices, readChoices, sharedAppearanceStored, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
+import { resolvePlayerSelection, applyTableColor, appearanceOptions, forgetTableChoice, mountAppearanceChoices, readChoices, sharedAppearanceStored, writeChoices } from '../../../packages/presentation/runtime/player-choices.mjs';
 import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs';
 import { createSceneTransitionDirector } from './shared-room-scene-transitions.mjs';
 import { applyTableLook } from './table-look-client.mjs';
@@ -522,6 +522,12 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     onTable:id=>{composition.setTable(id);remember({tableAsset:id});},
     onEffects:enabled=>composition.setBackgroundExperienceEnabled?.(enabled),
     onAudio:enabled=>{if(enabled&&muted)onSound();composition.setBackgroundAudioEnabled?.(enabled);}}):()=>{};
+  // A chosen table whose picture cannot be loaded (presentation-composition.mjs onTableUnavailable): the choice is
+  // forgotten and the scene's own table comes back when no round is being played.
+  let tableFallback=null;
+  const applyTableFallback=()=>{if(!tableFallback||latest?.phase==='round')return;const id=tableFallback;tableFallback=null;composition?.setTable(id);};
+  const unTable=composition?.onTableUnavailable?.((_broken,fallback)=>{forgetTableChoice(document,appearanceStorage(window),selection.operator,fallback);
+    tableFallback=fallback;applyTableFallback();});
   // Musik beside Utseende: the player's own faint casino loops, kept in this browser (table-music-choices.mjs).
   const clearConsoleSettings=mountConsoleSettings(document,{storage:appearanceStorage(window),music:sharedTableMusic()});
   const visibility=()=>composition?.setBackgroundVisible?.(!document.hidden);
@@ -543,7 +549,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // Only a download hint: a preload that throws may never fail the snapshot that seated the player (production 7 Nov 2026).
     if(added&&snapshot.phase==='bets')Promise.resolve().then(()=>media.prepareSeats?.(seats)).catch(()=>{});
   }
-  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();clearConsoleSettings();unGeometry?.();ports.close();player.dispose();restoreColor();restoreLook();placeholder.remove();};
+  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();clearConsoleSettings();unGeometry?.();unTable?.();ports.close();player.dispose();restoreColor();restoreLook();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   // Dealerbyte: the table's new dealer comes in with its own entry clip (Dealer In) instead of standing there at once.
   if(arriving===true)Promise.resolve().then(()=>media.playSceneTransition?.('enter')).catch(()=>{});
@@ -551,7 +557,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // Dealerbyte: the leaving dealer's exit clip (Dealer Out); true when it played to its end. The table's own clock
     // (shared-room-scene-transitions.mjs) stops first, so it cannot start another clip over the change.
     async leave(){if(closed)return false;scenes.close();try{return await media.playSceneTransition?.('exit')===true;}catch{return false;}},
-    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
+    restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;applyTableFallback();preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,

@@ -45,8 +45,7 @@ export const STUDIO_ADMIN_ACTIONS = Object.freeze([
   ['operator-package', 'admin'], ['presentation-room', 'admin'],
   ['room-game-config', 'admin'], ['room-release', 'admin'], ['shared-table-proof', 'admin'],
   ['operator-create', 'admin'], ['operator-role', 'admin'], ['operator-membership', 'admin'],
-  ['standard-appearance','admin'], ['resource-lifecycle','admin'], ['operator-lifecycle','admin'], ['room-lifecycle','admin'], ['room-state','admin'],
-  ['material-trash-check','admin'], ['material-trash','admin'],
+  ['standard-appearance','admin'], ['resource-lifecycle','admin'], ['room-state','admin'],
   ['material-replace-check','admin'], ['material-replace','admin'],
   ['resource-delete-check','admin'], ['resource-delete','admin'],
 ].map(([id, minimumRole, requirements = []]) => Object.freeze({

@@ -8,7 +8,6 @@ import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { requireSavedVideoDealer } from '../../../packages/studio-registry/server/video-dealer-registration.mjs';
 import {checkPermanentMediaDeletion} from './studio-media-deletion.mjs';
 import {validateVideoMetadata} from '../../../packages/presentation/contracts/video-intake.mjs';
-import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
 import {recordedSpeechAutoApproves, recordedSpeechIdentity} from '../../../packages/presentation/contracts/recorded-speech.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
@@ -173,37 +172,6 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         const saved=await repository.readDocument('project');
         if(!saved)fail('studio_document_missing');
         return json({project:saved.value,inventory:await videoRegistry(),...(removed?.cleanupPending?{cleanupPending:true}:{})});
-      }
-      if (baseOverride === undefined && path === `${base}/archive` && request.method === 'POST') {
-        if (request.headers.get('origin') !== new URL(request.url).origin
-          || !['same-origin','none'].includes(request.headers.get('sec-fetch-site'))) fail('studio_request_rejected',403);
-        const body=await readStudioDocumentJson(request);
-        if(Object.keys(body).sort().join(',')!=='archived,id,previous,sha256'||typeof body.archived!=='boolean')fail('studio_invalid_request',400);
-        validateMediaId(body.id);
-        if(typeof mutationTransaction!=='function'||typeof repository?.findMediaReferences!=='function')fail('studio_mutation_transaction_required');
-        const source=await repository.getMedia(body.id);
-        if(!source)fail('studio_media_missing',404);
-        const proposedMetadata={...body.previous,archived:body.archived};
-        const presentationMutation={metadata:body.archived?proposedMetadata:writeMetadata(proposedMetadata)};
-        await mutationTransaction(async()=>{
-          await refresh();
-          await repository.transaction(async()=>{
-            const current=await repository.getMedia(body.id);
-            if(!current)fail('studio_media_missing',404);
-            if(current.deletion)fail('studio_media_deletion_pending',409);
-            if(!body.archived)await requireSavedVideoDealer(repository,current.classification.dealerId);
-            if(current.sha256!==body.sha256||canonicalStudioJson(body.previous)!==canonicalStudioJson(current.classification))fail('studio_conflict',409);
-            const usage=await repository.findMediaReferences(body.id);
-            if(body.archived&&usage.references.some(row=>!row.historical))fail('studio_media_in_use',409);
-            // Current packages, draft/restore sources and actual game pins can
-            // retain a clip after its project binding was removed. Publication
-            // shares this transaction's scope lock; unbound history is excluded.
-            if(body.archived)assertLifecyclePackages(await repository.listLifecyclePackages(),{mediaIds:[body.id]});
-            const metadata={...current.classification,archived:body.archived};
-            await repository.classifyMedia(body.id,{sha256:body.sha256,expectedRevision:current.revision,metadata:body.archived?metadata:writeMetadata(metadata),actor});
-          },{presentationMutation});
-        },{presentationMutation});
-        return json(await videoRegistry());
       }
       if (baseOverride === undefined && path === `${base}/classify` && request.method === 'POST') {
         if (request.headers.get('origin') !== new URL(request.url).origin
