@@ -1,4 +1,4 @@
-// Dealer Factorys Blob-steg för bankförberedelsen på RunPod (dealer-factory/moving_bank_blob.mjs) mot en falsk
+// Dealer Factorys Blob-steg för bankförberedelsen på RunPod (tools/moving-bank-blob.mjs) mot en falsk
 // Blob-klient: rätt namn och kapabiliteter, inga överskrivningar, och manifestet skrivs bara efter att båda
 // uppladdade filerna lästs tillbaka med rätt sha256 och storlek. Inget nät och ingen nyckel.
 import test from 'node:test';
@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanup, finish, stage, storeIdOf } from '../dealer-factory/moving_bank_blob.mjs';
+import { cleanup, finish, stage, storeIdOf } from '../tools/moving-bank-blob.mjs';
 import { validateMovingBankArtifacts } from '../../game/speech/moving/moving-speech-bank-artifacts.mjs';
 import { validateMovingSpeechSourceSet } from '../../game/speech/moving/moving-speech-bank.mjs';
 

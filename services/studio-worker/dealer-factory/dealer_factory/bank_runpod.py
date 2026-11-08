@@ -3,7 +3,7 @@
 Samma steg som lokalt fram till CPU-poolen (källset ur viloklippet → tools/build-moving-speech-bank.py). Sedan:
 
 1. Poolen packas som en tar med exakt bank-receipt.json + <avatar>/{pool.mp4,takes.json,sources.json}.
-2. moving_bank_blob.mjs `stage` lägger tar-filen privat i Blob och gör tre kortlivade, presignerade kapabiliteter: GET
+2. tools/moving-bank-blob.mjs `stage` lägger tar-filen privat i Blob och gör tre kortlivade, presignerade kapabiliteter: GET
    för exakt poolen och PUT för exakt arkivet och kvittot (inget överskrivande, fast namn, typ och storlek).
 3. Jobbet `op: "prep"` skickas till endpointen (services/moving-gpu-worker/prep.py). Workern har ingen Blob- eller
    leverantörsnyckel; den hämtar poolen, förbereder banken med den granskade renderaren, kontrollerar den med samma
@@ -36,7 +36,7 @@ from typing import Any, Callable
 from .utils import load_json, save_json, sha256_file
 
 POOL_FILES = ("pool.mp4", "takes.json", "sources.json")
-HELPER = Path(__file__).resolve().parents[1] / "moving_bank_blob.mjs"
+HELPER = Path(__file__).resolve().parents[2] / "tools" / "moving-bank-blob.mjs"
 RECORD_NAME = "moving-bank-record.json"
 JOURNAL_NAME = "bank_journal.jsonl"
 DEFAULT_TTL_SECONDS = 900
@@ -74,7 +74,7 @@ def pack_pool(pool_dir: Path, out_tar: Path) -> tuple[str, int, dict[str, Any]]:
 
 
 class BlobHelper:
-    """Node-hjälparen moving_bank_blob.mjs (@vercel/blob ur services/studio-worker). Nyckeln läses av Node ur env-filen;
+    """Node-hjälparen tools/moving-bank-blob.mjs (@vercel/blob ur services/studio-worker). Nyckeln läses av Node ur env-filen;
     den passerar aldrig Python, jobbet eller loggen."""
 
     def __init__(self, env_file: Path | None, token_env: str = "BLOB_READ_WRITE_TOKEN", expect_store: str | None = None,
@@ -271,7 +271,7 @@ class RunPodBankPrep:
         self.log(f"Banken i Blob: {result['folder']} (arkiv {result['bankHash'][:12]}…, {result.get('frames')} rutor)")
 
     def _cleanup(self, state: dict[str, Any]) -> None:
-        """Bara mellanprefixen moving-bank-input/ och moving-bank-prep/ (moving_bank_blob.mjs cleanup filtrerar);
+        """Bara mellanprefixen moving-bank-input/ och moving-bank-prep/ (tools/moving-bank-blob.mjs cleanup filtrerar);
         den slutliga runtime/moving-bank/ rörs aldrig."""
         try:
             self.blob.call("cleanup", {"dealerId": state["binding"]["dealerId"],

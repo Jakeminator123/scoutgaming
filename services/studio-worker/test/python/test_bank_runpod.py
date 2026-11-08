@@ -62,7 +62,7 @@ def make_pool(root):
 
 
 class FakeStore:
-    """Stands in for both the presigned URLs (worker side) and moving_bank_blob.mjs (caller side)."""
+    """Stands in for both the presigned URLs (worker side) and tools/moving-bank-blob.mjs (caller side)."""
 
     def __init__(self, root):
         self.root, self.objects, self.calls = root, {}, []
@@ -93,7 +93,7 @@ class FakeStore:
             assert hashlib.sha256(archive).hexdigest() == payload["archiveSha256"] and len(archive) == payload["archiveBytes"]
             assert hashlib.sha256(receipt).hexdigest() == payload["receiptSha256"]
             if self.fail_finish:
-                # As moving_bank_blob.mjs: a failure before the manifest leaves no archive file behind.
+                # As tools/moving-bank-blob.mjs: a failure before the manifest leaves no archive file behind.
                 raise RuntimeError("Blob-steget finish misslyckades: copied_size_changed")
             with Path(payload["archiveFile"]).open("xb") as output:
                 output.write(archive)
