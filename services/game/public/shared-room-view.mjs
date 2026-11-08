@@ -446,7 +446,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       // G6: a leaving player's hands stand on the server (coordinator.mjs); he gets no decision, countdown or insurance.
       const leavingRound=Boolean(s?.phase==='round'&&s.players?.find(p=>p.id===s.me.id)?.leaving===true);
       const ownDecision=!leavingRound&&s?.phase==='round'&&s.round?.phase==='decisions'&&s.me.seats.includes(activeBox);
-      const serverNow=value.serverNow??s?.serverNow,opens=s?.plan?.turnAt??0,deadline=s?.actionDeadline;
+      // Without a plan the decision opened actionMs before its deadline (coordinator.mjs), so the ring is not drawn empty.
+      const serverNow=value.serverNow??s?.serverNow,deadline=s?.actionDeadline,opens=s?.plan?.turnAt??(Number.isFinite(deadline)?deadline-(s.settings?.actionMs??15000):0);
       timer.hidden=!ownDecision;
       if(ownDecision)timer.textContent=`Ruta ${activeBox+1} · `+(serverNow<opens?`Beslut om ${Math.ceil((opens-serverNow)/1000)} s`
         :Number.isFinite(deadline)?deadline>serverNow?`${Math.ceil((deadline-serverNow)/1000)} s kvar`:'Tiden är slut':'Din tur');

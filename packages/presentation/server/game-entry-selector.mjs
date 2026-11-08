@@ -17,8 +17,7 @@ import { isOperatorSlug } from '../../navigation/operator-slug.mjs';
 import {readPackagePresentation, publicPackageBranding, resolvePackageRoomDealer} from './presentation-package.mjs';
 import {resolvePackageRoom} from './package-rooms.mjs';
 import {roomGame} from '../contracts/presentation-room.mjs';
-import {resolveRoomBranding} from '../../operators/contracts/branding.mjs';
-import {TABLE_LOOK_BRANDING_FIELDS} from '../contracts/table-look.mjs';
+import {PARTNER_BRANDING_FIELDS, resolveRoomBranding} from '../../operators/contracts/branding.mjs';
 
 export function createGameEntrySelector({ policy, packages = null, log = console.warn, game = 'blackjack' } = {}) {
   if (!['blackjack','roulette','any'].includes(game)) throw TypeError('Invalid game');
@@ -103,7 +102,7 @@ export function createGameEntrySelector({ policy, packages = null, log = console
     const branding={...storedBranding};
     if(frozen) {
       const resolved=resolveRoomBranding({lane:frozen.lanes[0].id,...storedBranding},room?.id,presentationLane.id);
-      for(const key of ['lane','dealer','table','background','color',...TABLE_LOOK_BRANDING_FIELDS,'roomOverrides'])delete branding[key];
+      for(const key of [...PARTNER_BRANDING_FIELDS,'roomOverrides'])delete branding[key];
       if((storedBranding.lane??frozen.lanes[0].id)!==presentationLane.id)delete branding.tableColor;
       Object.assign(branding,resolved);
     }

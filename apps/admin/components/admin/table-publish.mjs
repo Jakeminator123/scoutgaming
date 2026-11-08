@@ -21,6 +21,7 @@ const PHRASES = [
   [/Miljön är tilldelad ett bolag\./, 'Scenen används av ett bolag.'],
   [/Annat i bolagets tilldelning ändras \(andra miljöer eller dealers\)/, 'Annat ändras i bolagets dealers och scener'],
   [/Bolagets version skrivs om utan ändrat innehåll/, 'Det publicerade skrivs om utan ändrat innehåll'],
+  [/Annat i bolagets version ändras \(utöver miljöer och dealers\)/, 'Annat ändras i det publicerade'],
   [/Utkastet(?: \d+)? publiceras samtidigt/, 'Bolagets materialval publiceras samtidigt'],
   [/ \((bolagets|eget) val i utkastet\)/, ' ($1 val)'],
   [/Materialval \(utkast(?: \d+)?\)/, 'Materialval'],

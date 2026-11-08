@@ -22,6 +22,15 @@ const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
 const invalidBinding=()=>{throw new TypeError('shared_room_presentation_binding_invalid');};
 const abortError=()=>new DOMException('Shared room presentation replaced','AbortError');
 const unavailable=transient=>Object.assign(new Error('shared_room_presentation_binding_unavailable'),transient?{transient:true}:{});
+// Dealer Out may take this long before the next dealer takes the table; a clip that has not ended by then is left.
+export const DEALER_OUT_MS=12000;
+const bounded=(promise,ms)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),ms);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value);},()=>{clearTimeout(timer);resolve(false);});});
+// A restore stops waiting when its own signal aborts (a closed connection or page); the awaited work runs on.
+const untilAborted=(promise,signal)=>new Promise((resolve,reject)=>{
+  if(signal.aborted){reject(signal.reason);return;}
+  const abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});
+  promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);});
+});
 const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   if(signal.aborted){reject(signal.reason);return;}
   const abort=()=>{clearTimeout(timer);reject(signal.reason);};
@@ -64,6 +73,11 @@ const canonical=value=>JSON.stringify(value,(_key,item)=>object(item)?Object.fro
 function boundPresentation({document,window,roomId,signal,fetchImpl,createPresentation,transport,startupFor,onError,onRecovered,retryDelaysMs}){
   let current=null,job=null,generation=0,closed=false,confirming=null;
   const pending=new Set();
+  // Dealer Out is the leaving dealer's own sequence, started once and kept on that owner: a restore that is replaced
+  // or whose connection closes stops waiting for it, but the clip plays on, and the next restore waits for the same
+  // exit (a second leave() would find the clip busy and change the dealer mid-clip). Closing the page or the owner
+  // ends it; its time limit runs from the first start.
+  const departure=owned=>owned.departure??=bounded(owned.port?.leave?.(),DEALER_OUT_MS);
   function dispose(owned){
     if(!owned||owned.closed)return;
     owned.closed=true;owned.lifetime.abort();owned.port?.close();owned.startup.close();pending.delete(owned);
@@ -147,13 +161,19 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
           await current.port.restoreSnapshot(snapshot,{signal:connection,receivedAt});check();
           current.configVersion=binding.configVersion;current.windowId=binding.windowId;return;
         }
+        // Dealerbyte (Jakob 7 Nov 2026): when the table's dealer changes (a new published configuration names another
+        // dealer), the leaving dealer walks out with its exit clip (Dealer Out) and the next one walks in with its entry
+        // clip (Dealer In); only then does the new dealer take the table. The exit is bounded, so a missing or slow clip
+        // never holds the table, and the server's betting window runs on as before.
+        const leaving=current?.authorized&&!current.closed&&current.dealer&&current.dealer!==binding.selection.dealer?current:null;
+        if(leaving){await untilAborted(departure(leaving),active);check();}
         dispose(current);current=null;
-        candidate={key,lifetime:new AbortController(),port:null,closed:false,authorized:false,mismatch:null,startup:startupFor(binding.selection.dealer)};
+        candidate={key,dealer:binding.selection.dealer,lifetime:new AbortController(),port:null,closed:false,authorized:false,mismatch:null,startup:startupFor(binding.selection.dealer)};
         pending.add(candidate);
         const owned=candidate,mountSignal=combineAbortSignals([signal,owned.lifetime.signal]);
         const mismatch=()=>{if(owned.mismatch)throw owned.mismatch;};
         abortMount=()=>dispose(owned);active.addEventListener('abort',abortMount,{once:true});
-        const port=await createPresentation({document,window,selection:structuredClone(binding.selection),signal:mountSignal,transport,
+        const port=await createPresentation({document,window,selection:structuredClone(binding.selection),signal:mountSignal,transport,...(leaving?{arriving:true}:{}),
           // A frame of any other dealer is refused: before the binding is
           // confirmed it fails this restore, afterwards it closes the media.
           onReady:dealer=>{if(owned.closed||mountSignal.aborted||dealer===binding.selection.dealer)return;

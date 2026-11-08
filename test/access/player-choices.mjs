@@ -291,6 +291,15 @@ test('Utseende has Bakgrund and Bord with pressed state, and calls back once per
   remove(); assert.equal(panel.removed, true);
 });
 
+test('Utseende with panelClass keeps its rows in one element of that class under the summary', () => {
+  const document = dom();
+  mountAppearanceChoices(document, { options: appearanceOptions(appearance), background: ids[0], table: ids[2], panelClass: 'tc-popover' });
+  const panel = document.anchor.panel;
+  assert.deepEqual(panel.children.map(child => child.className ?? ''), ['', 'tc-popover']);
+  assert.equal(panel.children[0].textContent, 'Utseende');
+  assert.deepEqual(panel.children[1].children.map(row => row.attributes['aria-label']), ['Bakgrund', 'Bord']);
+});
+
 test('Utseende shows nothing when there is nothing to choose', () => {
   const document = dom(), one = { backgrounds: [{ id: ids[0], label: 'Salong' }], tables: [{ id: ids[2], label: 'Bord A' }] };
   mountAppearanceChoices(document, { options: one });

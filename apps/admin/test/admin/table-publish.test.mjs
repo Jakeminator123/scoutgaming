@@ -469,10 +469,10 @@ test('the confirmation lists what changes, once per change, in the same words', 
   assert.ok(rows.some(row => row.startsWith('Spelbordets val: Dealer: Vera → Orbit')));
   // A server without the package detail: the old summary row, in the new words.
   assert.ok(rows.includes('Följer med: Annat ändras i bolagets dealers och scener'));
-  // With the detail: exactly which scene and dealer go along, in the new words.
+  // With the detail: exactly which scene and dealer go along, in the new words (a label that is only the id takes the registry name).
   const detailed = publishChanges(preview({ changes: [{ area: 'package', lanes: [{ id: 'maud-prov', label: 'Maud prov', parts: ['background'], own: true }],
-    dealers: [{ id: 'vera', label: 'vera-label', parts: ['clips', 'idle'] }] }] }), { dealerNames: { vera: 'Vera' } });
-  assert.deepEqual(detailed, ['Följer med: Spelbordets scen: bakgrunder', 'Följer med: Dealern Vera: klipp och tal, vila']);
+    dealers: [{ id: 'vera', label: 'vera', parts: ['clips', 'idle'] }], other: true }] }), { dealerNames: { vera: 'Vera' } });
+  assert.deepEqual(detailed, ['Följer med: Spelbordets scen: bakgrunder', 'Följer med: Dealern Vera: klipp och tal, vila', 'Följer med: Annat ändras i det publicerade']);
   for (const row of detailed) assert.doesNotMatch(row, FORBIDDEN, row);
   for (const row of rows) assert.doesNotMatch(row, FORBIDDEN, row);
   assert.deepEqual(publishChanges(preview({ changes: [] })), []);

@@ -5,10 +5,10 @@ import { filmedFaceAtTime } from '../../../packages/presentation/contracts/filme
 import { filmRectOnFrame } from '../../../packages/presentation/contracts/dealer-framing.mjs';
 import { filmedPropRect, filmedTableBinding, filmedTrackLean, filmedTransferTiming, projectFilmedFace } from '../../../services/game/public/card-presentation/filmed-table-projection.mjs';
 
-function projection(boxes = [0,1,2,3,4,5,6]) {
+function projection(boxes = [0,1,2,3,4,5,6], layout = boxes.length===3?'mobile':'desktop') {
   return {x:40,y:320,scale:.4,adjusted:true,boxes,
     positions:{dealer:{cx:700,cy:120},...Object.fromEntries(boxes.map(box=>[String(box+1),{cx:100+box*180,cy:350}]))},
-    filmedLayout:{profileId:profile.id,tableId:'oak',layout:boxes.length===3?'mobile':'desktop',sourcePlane:{x:150,y:40,scale:.7}}};
+    filmedLayout:{profileId:profile.id,tableId:'oak',layout,sourcePlane:{x:150,y:40,scale:.7}}};
 }
 const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
 
@@ -19,8 +19,10 @@ test('filmed binding requires an explicit exact profile, source plane and comple
     p=>p.geometryWarning='Bordet ryms inte',p=>p.boxes=[],p=>p.boxes.pop(),p=>p.offsets={'4':NaN}]){
     const invalid=structuredClone(p);edit(invalid);assert.equal(filmedTableBinding(profile,invalid),null);
   }
-  const mobile=projection([4,5,6]);assert.ok(filmedTableBinding(profile,mobile));
-  assert.deepEqual(Object.keys(filmedTableBinding(profile,mobile).positions),['5','6','7','dealer']);
+  // Bordsstandarden: a phone shows all seven boxes and binds them, as a computer does; the old three-box window does not.
+  const mobile=projection(undefined,'mobile');assert.ok(filmedTableBinding(profile,mobile));
+  assert.deepEqual(Object.keys(filmedTableBinding(profile,mobile).positions),['1','2','3','4','5','6','7','dealer']);
+  assert.equal(filmedTableBinding(profile,projection([4,5,6],'mobile')),null);
 });
 
 test('changing source framing, board identity, seats or projection revokes the old binding',()=>{
