@@ -197,15 +197,16 @@
       for(const link of area.links){
         const item=el('li');
         if(link.status==='ok'){
-          const a=el('a','',link.label);a.href=link.url;a.target='_blank';a.rel='noopener';a.title=link.path+' på GitHub (main)';
+          const a=el('a','',link.label);a.href=link.url;a.target='_blank';a.rel='noopener';a.title=link.path+' på GitHub, revision '+data.start.revision.slice(0,12);
           const local=el('a','','lokal fil');local.href=link.local;local.target='_blank';local.rel='noopener';local.title=link.path;
           item.append(a,' · ',local);
-        }else item.append(el('span','broken',link.label+' ⚠ '+link.path+' saknas'));
+        }else item.append(el('span','broken',link.label+' ⚠ '+link.path+': '+link.reason));
         list.append(item);
       }
       card.append(list);grid.append(card);
     }
-    c.append(note('Källa: '+data.start.source+'. Länkarna kontrolleras mot Git när kartan byggs; det säger inte att texten är aktuell.'));
+    if(data.start.dirty)c.append(note(data.start.source+' är ändrad i arbetskopian efter revisionen; GitHub-länkarna visar revisionens filer.','warn'));
+    c.append(note('Källa: '+data.start.source+'. Länkarna kontrolleras mot Git-revisionen '+data.start.revision.slice(0,12)+' när kartan byggs; det säger inte att texten är aktuell.'));
   }
   function renderReview(){
     const c=$('#coverage');c.replaceChildren();$('#metrics').replaceChildren();const review=data.reviewSummary;

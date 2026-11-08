@@ -107,9 +107,18 @@ if(process.argv[3]==='--start'){
   assert.equal(document.querySelector('#coverage').hidden,false);
   const cards=document.querySelectorAll('[data-area]');
   assert.deepEqual(cards.map(card=>card.getAttribute('data-area')),data.start.areas.map(area=>area.id));
-  const links=document.querySelector('#coverage').querySelectorAll('a').map(a=>a.href);
-  for(const link of data.start.areas.flatMap(area=>area.links))assert.ok(link.status==='ok'?links.includes(link.url)&&links.includes(link.local):!links.includes(link.url));
-  if(data.start.areas.some(area=>area.links.some(link=>link.status!=='ok')))assert.match(document.querySelector('#coverage').textContent,/saknas/);
+  const coverage=document.querySelector('#coverage'),anchors=coverage.querySelectorAll('a'),broken=coverage.querySelectorAll('.broken');
+  for(const link of data.start.areas.flatMap(area=>area.links)){
+    if(link.status==='ok'){
+      assert.ok(link.url.includes('/blob/'+data.start.revision+'/'),'GitHub link must use the checked revision');
+      assert.ok(anchors.some(a=>a.href===link.url&&a.textContent===link.label));
+      assert.ok(anchors.some(a=>a.href===link.local));
+    }else{
+      assert.equal(link.url,null);assert.equal(link.local,null);
+      assert.ok(!anchors.some(a=>a.textContent===link.label),'a broken link must not be clickable');
+      assert.ok(broken.some(span=>span.textContent.includes(link.label)&&span.textContent.includes(link.reason)));
+    }
+  }
   view('overview');view('start');
   assert.equal(document.querySelector('#eyebrow').textContent,'00 / BÖRJA HÄR');
   console.log('Start view passed');

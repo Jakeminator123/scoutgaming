@@ -59,10 +59,14 @@ spelet, Admin, Studio, jobbmotorn, tal, presentation, drift och data) med
 länkar till README och sakguider. Underlaget är
 [overview.json](overview.json) med `schemaVersion: 1` och en lista `areas`;
 varje yta har `id`, `label`, `summary` och `links` med `label` + `path`.
-Varje `path` är en relativ reposökväg utan ankare och kontrolleras mot Git som
-ansvarstabellens länkar: en saknad fil är ett referensfel (exit 1), ogiltig
-struktur ger exit 2. Kartan syns inte på GitHub; [docs/README](../../docs/README.md)
-speglar samma översikt och ändras i samma PR. Utan filen öppnas Överblick.
+Varje `path` är en relativ reposökväg utan ankare, till en fil eller en mapp,
+och kontrolleras med samma hjälpare som ansvarstabellens länkar mot Git-revisionen
+(HEAD) och arbetskopian; GitHub-länkarna går till samma revision. En saknad
+sökväg är ett referensfel (exit 1), ett fel per sökväg med orsaken. Filen måste
+vara spårad i revisionen; ogiltig struktur ger exit 2, och en ändrad arbetskopia
+märks i vyn. Kartan syns inte på GitHub; [docs/README](../../docs/README.md)
+speglar samma översikt, och provet `OverviewMirrorTests` jämför dem. Utan filen
+öppnas Överblick.
 
 ### Spelkärna och drift
 

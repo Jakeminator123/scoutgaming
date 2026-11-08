@@ -1,6 +1,6 @@
 # Dokument
 
-Kodkartan Atlas är ingången: `python tools/atlas.py` bygger och öppnar den lokalt (`.cache/system-map/index.html`). Fliken **Börja här** visar en översikt per yta med länkar till README och sakguider, och resten av kartan visar ansvar, kodkedjor och prov ([Atlas-guiden](../tools/system-map/README.md)). Kartan syns inte på GitHub; tabellen nedan är samma översikt, byggd ur [overview.json](../tools/system-map/overview.json). Ändra båda i samma PR. [AGENTS](../AGENTS.md) äger arbetsreglerna och produktvägen i [START-HERE](../START-HERE.md).
+Läs [START-HERE](../START-HERE.md) och [AGENTS](../AGENTS.md) först. Kartan över koden och dokumenten är Atlas: `python tools/atlas.py` bygger och öppnar den lokalt (`.cache/system-map/index.html`). Fliken **Börja här** visar en översikt per yta med länkar till README och sakguider, och resten av kartan visar ansvar, kodkedjor och prov ([Atlas-guiden](../tools/system-map/README.md)). Kartan syns inte på GitHub; tabellen nedan är samma översikt, byggd ur [overview.json](../tools/system-map/overview.json), och ett prov i `test/system-map` jämför dem. Ändra båda i samma PR. AGENTS äger arbetsreglerna.
 
 ## Översikt per yta
 

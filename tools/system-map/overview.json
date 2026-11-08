@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "title": "Börja här",
-  "intro": "Kodkartans ingång: en översikt per yta med länkar till README och sakguider. AGENTS.md äger arbetsreglerna; ingen av dem upprepas här. Samma översikt finns på GitHub i docs/README.md.",
+  "intro": "Kodkartans översikt: en översikt per yta med länkar till README och sakguider. AGENTS.md äger arbetsreglerna; ingen av dem upprepas här. Samma översikt finns på GitHub i docs/README.md.",
   "areas": [
     {"id": "gemensamt", "label": "Gemensamt", "summary": "Ingång, arbetsregler, läget och orden. Läs START-HERE först; AGENTS äger reglerna.",
      "links": [
