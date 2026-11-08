@@ -6,16 +6,21 @@
 //            tre kortlivade, presignerade kapabiliteter görs: GET för exakt poolen och PUT för exakt två namn under
 //            .../runtime/moving-bank-prep/<uuid>/ (archive.bin, receipt.json; ingen överskrivning, inget slumpat suffix,
 //            fast innehållstyp och storlek). Workern får bara de tre adresserna, aldrig BLOB_READ_WRITE_TOKEN.
-//   finish   Läser tillbaka det workern lagt upp, kontrollerar sha256 och storlek mot jobbets kvitto, sparar banken lokalt,
-//            kopierar till croupier/media/dealers/<dealer>/runtime/moving-bank/<uuid>/<sha256>.bin|.json (samma form som
-//            de handbyggda bankerna 6–8 nov), skriver manifestet efter motorns egen validateMovingBankArtifacts och raderar
-//            in- och mellanfilerna. Svaret är bankposten för CROUPIER_MOVING_SPEECH_BANK_RECORDS.
+//   finish   Läser tillbaka det workern lagt upp, kontrollerar sha256 och storlek mot jobbets kvitto (arkivet strömmas
+//            till archiveFile medan det hashas, aldrig hela i minnet), kopierar till
+//            croupier/media/dealers/<dealer>/runtime/moving-bank/<uuid>/<sha256>.bin|.json (samma form som de handbyggda
+//            bankerna 6–8 nov), skriver manifestet efter motorns egen validateMovingBankArtifacts och raderar in- och
+//            mellanfilerna. Svaret är bankposten för CROUPIER_MOVING_SPEECH_BANK_RECORDS. Den lokala banken skrivs av
+//            Python först efter svaret (bank_runpod.py), så en avbruten finish lämnar aldrig en bank som ser färdig ut.
+//            Misslyckas bara den sista raderingen räknas banken ändå som klar (leftovers i svaret).
 //   cleanup  Raderar in- och mellanfiler efter ett misslyckat jobb (bara under moving-bank-input/ och moving-bank-prep/).
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, readFileSync, rmSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Transform } from 'node:stream';
 import { parseEnv } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -60,17 +65,69 @@ function loadBlob() {
   return createRequire(join(HERE, '..', 'package.json'))('@vercel/blob');
 }
 
-async function readAll(blob, pathname, token, limit) {
+async function readChunks(blob, pathname, token, limit, onChunk) {
   const result = await blob.get(pathname, { access: 'private', token, useCache: false, headers: { 'Accept-Encoding': 'identity' } });
   if (!result || result.statusCode !== 200 || !result.stream) fail('blob_read_failed');
-  const chunks = [];
   let size = 0;
   for await (const chunk of result.stream) {
     size += chunk.length;
     if (size > limit) fail('blob_read_too_large');
-    chunks.push(Buffer.from(chunk));
+    await onChunk(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
   }
+  return size;
+}
+
+async function readAll(blob, pathname, token, limit) {
+  const chunks = [];
+  await readChunks(blob, pathname, token, limit, (chunk) => { chunks.push(chunk); });
   return Buffer.concat(chunks);
+}
+
+// Streams a blob into a new file (never overwritten) while hashing; memory stays at one chunk.
+async function readToFile(blob, pathname, token, limit, file) {
+  const handle = await open(file, 'wx');
+  const hash = createHash('sha256');
+  let size;
+  try {
+    size = await readChunks(blob, pathname, token, limit, async (chunk) => {
+      hash.update(chunk);
+      await handle.write(chunk);
+    });
+  } catch (error) {
+    await handle.close();
+    rmSync(file, { force: true });
+    throw error;
+  }
+  await handle.close();
+  return { size, sha256: hash.digest('hex') };
+}
+
+async function hashFile(file) {
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of createReadStream(file)) { size += chunk.length; hash.update(chunk); }
+  return { size, sha256: hash.digest('hex') };
+}
+
+// The upload body for a large pool: the file streamed through a hash, so what was sent is checked after the put.
+function hashingStream(file) {
+  const hash = createHash('sha256');
+  const seen = { size: 0, sha256: null };
+  const through = new Transform({
+    transform(chunk, _encoding, done) { seen.size += chunk.length; hash.update(chunk); done(null, chunk); },
+    flush(done) { seen.sha256 = hash.digest('hex'); done(); },
+  });
+  createReadStream(file).on('error', (error) => through.destroy(error)).pipe(through);
+  return { body: through, seen };
+}
+
+async function bestEffortDelete(blob, pathnames, token) {
+  try {
+    if (pathnames.length) await blob.del(pathnames, { token });
+    return [];
+  } catch {
+    return pathnames;
+  }
 }
 
 export async function stage(input, { blob = loadBlob(), now = Date.now, uuid = randomUUID } = {}) {
@@ -79,14 +136,31 @@ export async function stage(input, { blob = loadBlob(), now = Date.now, uuid = r
   const ttlSeconds = Number(input.ttlSeconds);
   if (!IDENTITY.test(dealerId ?? '') || !SHA.test(poolSha256 ?? '') || !Number.isSafeInteger(poolBytes)
     || !Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 1800) fail('stage_input_invalid');
-  const bytes = readFileSync(poolTar);
-  if (bytes.length !== poolBytes || sha256(bytes) !== poolSha256) fail('pool_bytes_changed');
+  const checked = await hashFile(poolTar);
+  if (checked.size !== poolBytes || checked.sha256 !== poolSha256) fail('pool_bytes_changed');
   const id = uuid();
   const inputPath = paths.input(dealerId, id, poolSha256);
   const folder = paths.staging(dealerId, id);
-  const put = await blob.put(inputPath, bytes, { access: 'private', token, addRandomSuffix: false, allowOverwrite: false,
-    contentType: 'application/x-tar', multipart: bytes.length > MULTIPART_FROM });
-  if (put.pathname !== inputPath) fail('blob_pathname_changed');
+  const multipart = poolBytes > MULTIPART_FROM;
+  // Small pools go as one buffer; a large one is streamed (multipart) and its bytes are hashed again on the way out.
+  const sent = multipart ? hashingStream(poolTar) : null;
+  const body = multipart ? sent.body : readFileSync(poolTar);
+  try {
+    const put = await blob.put(inputPath, body, { access: 'private', token, addRandomSuffix: false, allowOverwrite: false,
+      contentType: 'application/x-tar', multipart });
+    if (put.pathname !== inputPath) fail('blob_pathname_changed');
+    const sentCheck = sent ? sent.seen : { size: body.length, sha256: sha256(body) };
+    if (sentCheck.size !== poolBytes || sentCheck.sha256 !== poolSha256) fail('pool_bytes_changed');
+    return await presignStage({ blob, token, storeId, now, ttlSeconds, inputPath, folder, poolSha256, poolBytes });
+  } catch (error) {
+    // Nothing is handed to the worker yet: a (possibly) uploaded pool goes again (only the temporary input prefix).
+    sent?.body.destroy();
+    await bestEffortDelete(blob, [inputPath], token);
+    throw error;
+  }
+}
+
+async function presignStage({ blob, token, storeId, now, ttlSeconds, inputPath, folder, poolSha256, poolBytes }) {
   // Queue time and a cold start come before the job's own lifetime; the capabilities end soon after.
   const validUntil = now() + (ttlSeconds + 3600) * 1000;
   const read = await blob.issueSignedToken({ token, pathname: inputPath, operations: ['get'], validUntil });
@@ -115,8 +189,9 @@ async function engineValidators() {
 
 export async function finish(input, { blob = loadBlob(), uuid = randomUUID, validators = null } = {}) {
   const { token } = readToken(input);
-  const { dealerId, staged, archiveSha256, archiveBytes, receiptSha256, receiptBytes, sourceSet, localDir } = input;
-  if (!IDENTITY.test(dealerId ?? '') || !SHA.test(archiveSha256 ?? '') || !SHA.test(receiptSha256 ?? '')
+  const { dealerId, staged, archiveSha256, archiveBytes, receiptSha256, receiptBytes, sourceSet, archiveFile } = input;
+  if (typeof archiveFile !== 'string' || !archiveFile
+    || !IDENTITY.test(dealerId ?? '') || !SHA.test(archiveSha256 ?? '') || !SHA.test(receiptSha256 ?? '')
     || !Number.isSafeInteger(archiveBytes) || archiveBytes < 1 || archiveBytes > MAX_ARCHIVE_BYTES
     || !Number.isSafeInteger(receiptBytes) || receiptBytes < 1 || receiptBytes > MAX_RECEIPT_BYTES
     || !temporaryPath(dealerId, staged?.archive) || !temporaryPath(dealerId, staged?.receipt)
@@ -129,37 +204,46 @@ export async function finish(input, { blob = loadBlob(), uuid = randomUUID, vali
   const receipt = JSON.parse(receiptData.toString('utf8'));
   if (receipt.status !== 'prepared' || receipt.dealerId !== dealerId || receipt.avatarSha256 !== archiveSha256
     || receipt.sourceSetSha256 !== checkedSources.sourceSetSha256 || checkedSources.dealerId !== dealerId) fail('uploaded_receipt_invalid');
-  const archive = await readAll(blob, staged.archive, token, MAX_ARCHIVE_BYTES);
-  if (archive.length !== archiveBytes || sha256(archive) !== archiveSha256) fail('uploaded_archive_changed');
-  if (localDir) {
-    mkdirSync(localDir, { recursive: false });
-    writeFileSync(join(localDir, `${receipt.workerAvatar}.tar`), archive, { flag: 'wx' });
-    writeFileSync(join(localDir, 'bank-receipt.json'), receiptData, { flag: 'wx' });
-  }
   const folder = paths.bank(dealerId, uuid());
   const archiveRecord = { provider: 'vercel-blob', pathname: `${folder}${archiveSha256}.bin`, contentType: 'application/octet-stream', size: archiveBytes, sha256: archiveSha256 };
   const receiptRecord = { provider: 'vercel-blob', pathname: `${folder}${receiptSha256}.json`, contentType: 'application/json', size: receiptBytes, sha256: receiptSha256 };
   const manifest = validateMovingBankArtifacts({ schemaVersion: 1, sourceSet, archive: archiveRecord, receipt: receiptRecord });
-  for (const [from, record] of [[staged.archive, archiveRecord], [staged.receipt, receiptRecord]]) {
-    const copied = await blob.copy(from, record.pathname, { access: 'private', token, addRandomSuffix: false,
-      allowOverwrite: false, contentType: record.contentType });
-    if (copied.pathname !== record.pathname) fail('blob_pathname_changed');
-    const head = await blob.head(record.pathname, { token });
-    if (head.size !== record.size) fail('copied_size_changed');
+  const archive = await readToFile(blob, staged.archive, token, MAX_ARCHIVE_BYTES, archiveFile);
+  if (archive.size !== archiveBytes || archive.sha256 !== archiveSha256) {
+    rmSync(archiveFile, { force: true });
+    fail('uploaded_archive_changed');
   }
   const manifestBytes = Buffer.from(JSON.stringify(manifest));
   const manifestSha = sha256(manifestBytes);
   const manifestRecord = { provider: 'vercel-blob', pathname: `${folder}${manifestSha}.json`, contentType: 'application/json', size: manifestBytes.length, sha256: manifestSha };
+  const copiedPaths = [];
+  try {
+    for (const [from, record] of [[staged.archive, archiveRecord], [staged.receipt, receiptRecord]]) {
+      const copied = await blob.copy(from, record.pathname, { access: 'private', token, addRandomSuffix: false,
+        allowOverwrite: false, contentType: record.contentType });
+      copiedPaths.push(record.pathname);
+      if (copied.pathname !== record.pathname) fail('blob_pathname_changed');
+      const head = await blob.head(record.pathname, { token });
+      if (head.size !== record.size) fail('copied_size_changed');
+    }
+  } catch (error) {
+    // No manifest names these copies yet, so they go with the failed attempt; the archive file too.
+    await bestEffortDelete(blob, copiedPaths, token);
+    rmSync(archiveFile, { force: true });
+    throw error;
+  }
   const written = await blob.put(manifestRecord.pathname, manifestBytes, { access: 'private', token, addRandomSuffix: false,
     allowOverwrite: false, contentType: 'application/json' });
   if (written.pathname !== manifestRecord.pathname) fail('blob_pathname_changed');
-  await blob.del([staged.archive, staged.receipt, staged.input], { token });
+  // The bank is complete once the manifest is stored: a failed delete of the temporary files is only reported.
+  const leftovers = await bestEffortDelete(blob, [staged.archive, staged.receipt, staged.input], token);
   return { record: manifestRecord, bankHash: archiveSha256, receiptSha256, manifestSha256: manifestSha, folder,
-    frames: receipt.poolFrames, bytes: archiveBytes };
+    frames: receipt.poolFrames, bytes: archiveBytes, workerAvatar: receipt.workerAvatar, leftovers };
 }
 
 export async function cleanup(input, { blob = loadBlob() } = {}) {
   const { token } = readToken(input);
+  if (!IDENTITY.test(input.dealerId ?? '')) fail('cleanup_input_invalid');
   const pathnames = (input.pathnames ?? []).filter((pathname) => temporaryPath(input.dealerId, pathname));
   if (pathnames.length) await blob.del(pathnames, { token });
   return { deleted: pathnames.length };

@@ -381,7 +381,12 @@ def _speech_bank(args: argparse.Namespace) -> int:
     if args.endpoint:
         from dealer_factory.bank_runpod import RECORD_NAME
         target = ss.bank_dir_for(dealer_dir, args.admin_id, bool(args.talkropp))
-        print(f"Bankposten för CROUPIER_MOVING_SPEECH_BANK_RECORDS: {target / RECORD_NAME}")
+        if (target / RECORD_NAME).is_file():
+            print(f"Bankposten för CROUPIER_MOVING_SPEECH_BANK_RECORDS: {target / RECORD_NAME}")
+        else:
+            # En bank som redan fanns lokalt (t.ex. förberedd på den lokala GPU:n) har ingen post ur Blob.
+            print(f"Ingen bankpost i {target}: banken är inte förberedd med --endpoint och ligger inte i Blob härifrån.")
+            return 1
     return 0
 
 

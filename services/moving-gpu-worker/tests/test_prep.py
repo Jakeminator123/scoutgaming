@@ -11,10 +11,14 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import shutil
+import socket
 import sys
 import tarfile
 import tempfile
+import threading
+import types
 import unittest
 from unittest.mock import patch
 
@@ -84,13 +88,15 @@ class PrepJob(unittest.IsolatedAsyncioTestCase):
         value.update(changes)
         return value
 
-    def fetch(self, url, destination, sha256, size):
+    def fetch(self, url, destination, sha256, size, *, abort=None):
+        self.assertIsInstance(abort, prep.Abort)
         self.assertEqual(url, POOL_URL)
         shutil.copyfile(self.pool, destination)
         if digest(destination) != sha256 or Path(destination).stat().st_size != size:
             raise ValueError("prep_pool_bytes_changed")
 
-    def put(self, target, store_id, path):
+    def put(self, target, store_id, path, *, abort=None):
+        self.assertIsInstance(abort, prep.Abort)
         self.assertEqual(store_id, STORE)
         self.uploads.append((target["pathname"], Path(path).read_bytes()))
 
@@ -254,6 +260,77 @@ class PrepJob(unittest.IsolatedAsyncioTestCase):
             result = await serverless.handler({"id": "job-8", "input": {"op": "prep"}})
         self.assertEqual({k: v for k, v in result.items() if k != "diagnostics"},
                          {"status": "failed", "code": "prep_upload_rejected"})
+
+
+class PrepTransfer(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipIf(sys.platform == "win32", "Windows wakes a blocked recv only on close; the worker image is Linux")
+    async def test_a_timeout_stops_the_transfer_thread_before_it_returns(self):
+        """asyncio.timeout around asyncio.to_thread would leave the thread reading; in_thread shuts the socket."""
+        left, right = socket.socketpair()
+        finished = threading.Event()
+
+        def transfer(*, abort):
+            abort.attach(types.SimpleNamespace(sock=left))
+            try:
+                while left.recv(1024):  # blocks: the peer never sends
+                    pass
+            finally:
+                finished.set()
+        try:
+            with self.assertRaises(TimeoutError):
+                async with asyncio.timeout(0.2):
+                    await prep.in_thread(transfer)
+            self.assertTrue(finished.is_set())
+        finally:
+            left.close()
+            right.close()
+
+    async def test_an_aborted_transfer_never_starts_after_the_abort(self):
+        abort = prep.Abort()
+        abort()
+        with self.assertRaises(TimeoutError):
+            abort.attach(types.SimpleNamespace(sock=None))
+
+    def test_connections_send_in_one_mebibyte_blocks(self):
+        connection = prep._connection(prep.urlsplit(POOL_URL))  # no abort: connects lazily, no network here
+        self.assertEqual(connection.blocksize, 1 << 20)
+
+    def test_the_put_names_its_size_up_front(self):
+        sent = {}
+
+        class Connection:
+            sock = None
+
+            def request(self, method, target, body=None, headers=None):
+                sent.update(method=method, target=target, headers=headers, body=body.read())
+
+            def getresponse(self):
+                return types.SimpleNamespace(status=200, read=lambda _n: json.dumps({"pathname": "a/b.bin"}).encode())
+
+            def close(self):
+                pass
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "archive.tar"
+            path.write_bytes(b"x" * 1234)
+            with patch.object(prep, "_connection", lambda _url, _abort=None: Connection()):
+                prep.http_put_file({"url": put_url("a/b.bin"), "pathname": "a/b.bin",
+                                    "contentType": "application/octet-stream"}, STORE, path, abort=prep.Abort())
+        self.assertEqual(sent["method"], "PUT")
+        self.assertEqual((sent["headers"]["Content-Length"], sent["headers"]["x-content-length"]), ("1234", "1234"))
+        self.assertEqual(len(sent["body"]), 1234)
+
+
+class PrepReadme(unittest.TestCase):
+    def test_the_readme_prep_example_is_a_complete_job(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        section = text[text.index("## Bankförberedelse"):]
+        example = json.loads(re.search(r"```json\n(.*?)\n```", section, re.S).group(1))
+        self.assertEqual(set(example), prep.JOB_KEYS)
+        self.assertEqual(set(example["binding"]), prep.BINDING_KEYS)
+        self.assertEqual(set(example["pool"]), {"url", "sha256", "bytes"})
+        self.assertEqual(set(example["upload"]), prep.UPLOAD_KEYS)
+        for kind in ("archive", "receipt"):
+            self.assertEqual(set(example["upload"][kind]), prep.TARGET_KEYS)
 
 
 class PrepSources(unittest.TestCase):

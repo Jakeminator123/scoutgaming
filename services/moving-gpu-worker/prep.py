@@ -22,10 +22,12 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import signal
+import socket
 import ssl
 import sys
 import tarfile
 import tempfile
+import threading
 from urllib.parse import parse_qs, urlsplit
 import diagnostics as diag
 from contracts import IDENTITY, OPAQUE, digest, fail, identifier, read_json, sha, verify_bank, verify_release
@@ -45,6 +47,7 @@ MAX_POOL_BYTES = 1024 ** 3
 MAX_ARCHIVE_BYTES = 1024 ** 3          # the same ceiling as bankDownload
 MAX_RECEIPT_BYTES = 128 * 1024         # the engine's manifest limit for the receipt
 IO_SECONDS = 30
+SEND_BLOCK_BYTES = 1 << 20             # http.client sends a file body in blocks of this size (default 8 KiB)
 POOL_FILES = ("pool.mp4", "takes.json", "sources.json")
 POOL_HOST = re.compile(r"[a-z0-9]{1,64}\.private\.blob\.vercel-storage\.com")
 STORE_ID = re.compile(r"[A-Za-z0-9]{1,64}")
@@ -153,20 +156,70 @@ def validate_job(job_input, release_sha, job_id):
 
 
 # ---------------------------------------------------------------------- HTTP ---
-def _connection(url):
+class Abort:
+    """Stops a blocking transfer from the event loop: the job's timeout or cancel shuts the socket down, so the
+    worker thread's next read or send fails at once and nothing is written after the job's directory is gone."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._connections = []
+        self.aborted = False
+
+    def attach(self, connection):
+        with self._lock:
+            self._connections.append(connection)
+        self.check()
+
+    def check(self):
+        if self.aborted:
+            raise TimeoutError("moving_worker_timeout")
+
+    def __call__(self):
+        with self._lock:
+            self.aborted = True
+            connections = list(self._connections)
+        for connection in connections:
+            sock = connection.sock
+            if sock is not None:
+                # The plain socket's shutdown: the file descriptor stops at once while the other thread may still
+                # be inside SSL read/write (SSLSocket.shutdown would also drop its TLS object under that thread).
+                with contextlib.suppress(OSError):
+                    socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+
+async def in_thread(call, *args):
+    """``call(*args, abort=...)`` in a worker thread. On timeout or cancel its socket is shut down and the thread is
+    awaited before the cancellation goes on: asyncio.timeout alone would leave the thread transferring."""
+    abort = Abort()
+    task = asyncio.ensure_future(asyncio.to_thread(call, *args, abort=abort))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        abort()
+        with contextlib.suppress(BaseException):
+            await task
+        raise
+
+
+def _connection(url, abort=None):
     # Default TLS verification; http.client never follows redirects or reads proxy settings.
-    return http.client.HTTPSConnection(url.hostname, 443, timeout=IO_SECONDS,
-                                       context=ssl.create_default_context())
+    connection = http.client.HTTPSConnection(url.hostname, 443, timeout=IO_SECONDS,
+                                             context=ssl.create_default_context(), blocksize=SEND_BLOCK_BYTES)
+    if abort is not None:
+        abort.attach(connection)
+        connection.connect()
+        abort.check()  # an abort during connect() found no socket to shut down
+    return connection
 
 
 def _target(url):
     return url.path + ("?" + url.query if url.query else "")
 
 
-def http_get_to_file(url_text, destination, sha256, size):
+def http_get_to_file(url_text, destination, sha256, size, *, abort=None):
     """Stream exactly ``size`` verified bytes to a new file; anything else fails closed."""
     url = urlsplit(url_text)
-    connection = _connection(url)
+    connection = _connection(url, abort)
     try:
         connection.request("GET", _target(url), headers={"Accept-Encoding": "identity"})
         response = connection.getresponse()
@@ -178,6 +231,8 @@ def http_get_to_file(url_text, destination, sha256, size):
         checksum, total = hashlib.sha256(), 0
         with Path(destination).open("xb") as output:
             while chunk := response.read(1024 * 1024):
+                if abort is not None:
+                    abort.check()
                 total += len(chunk)
                 if total > size:
                     fail("prep_pool_length_mismatch")
@@ -191,17 +246,23 @@ def http_get_to_file(url_text, destination, sha256, size):
         connection.close()
 
 
-def http_put_file(target, store_id, path):
-    """One presigned PUT of an exact local file; the store's answer must name the same pathname."""
+def http_put_file(target, store_id, path, *, abort=None):
+    """One presigned PUT of an exact local file; the store's answer must name the same pathname.
+
+    A single request, like @vercel/blob 2.8.0's own put() without ``multipart`` (the SDK has no client-side size cap
+    for it; the signed token caps the archive at 1 GiB). ``x-content-length`` is what the SDK sends with upload
+    progress, so the store knows the size before the body."""
     url = urlsplit(target["url"])
     size = Path(path).stat().st_size
-    connection = _connection(url)
+    connection = _connection(url, abort)
     try:
         with Path(path).open("rb") as body:
             connection.request("PUT", _target(url), body=body, headers={
-                "Content-Length": str(size), "x-api-version": BLOB_API_VERSION,
+                "Content-Length": str(size), "x-content-length": str(size), "x-api-version": BLOB_API_VERSION,
                 "x-vercel-blob-access": "private", "x-content-type": target["contentType"],
                 "x-vercel-blob-store-id": store_id})
+        if abort is not None:
+            abort.check()
         response = connection.getresponse()
         raw = response.read(65537)
         if response.status != 200 or len(raw) > 65536:
@@ -316,7 +377,7 @@ async def run(job, *, fetch=http_get_to_file, put=http_put_file, builder=run_bui
                 verify_models(models)
                 verify_models(models, "prep-models.lock.json")
             with diag.phase("bankArchiveFetchMs"):
-                await asyncio.to_thread(fetch, pool["url"], work / "pool.tar", pool["sha256"], pool["bytes"])
+                await in_thread(fetch, pool["url"], work / "pool.tar", pool["sha256"], pool["bytes"])
             extract_pool(work / "pool.tar", work / "pool", binding)
             (work / "pool.tar").unlink()
             with diag.phase("renderWallMs"):
@@ -327,8 +388,8 @@ async def run(job, *, fetch=http_get_to_file, put=http_put_file, builder=run_bui
             archive_bytes = archive.stat().st_size
             with diag.phase("bankUploadMs"):
                 # Archive first: a stored receipt always names an archive that is already stored.
-                await asyncio.to_thread(put, upload["archive"], upload["storeId"], archive)
-                await asyncio.to_thread(put, upload["receipt"], upload["storeId"], receipt_path)
+                await in_thread(put, upload["archive"], upload["storeId"], archive)
+                await in_thread(put, upload["receipt"], upload["storeId"], receipt_path)
     diag.record(renderFrames=receipt["poolFrames"], encodedBytes=archive_bytes)
     return {"status": "complete",
             "attestation": {**attestation, "avatarSha256": receipt["avatarSha256"],

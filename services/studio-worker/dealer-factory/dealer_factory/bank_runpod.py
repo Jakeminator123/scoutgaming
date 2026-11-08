@@ -8,10 +8,14 @@ Samma steg som lokalt fram till CPU-poolen (källset ur viloklippet → tools/bu
 3. Jobbet `op: "prep"` skickas till endpointen (services/moving-gpu-worker/prep.py). Workern har ingen Blob- eller
    leverantörsnyckel; den hämtar poolen, förbereder banken med den granskade renderaren, kontrollerar den med samma
    verify_bank som talet och bakningen och laddar upp arkiv och kvitto. Svaret har kvittots bytes och en attestering.
-4. Svaret kontrolleras mot jobbet; `finish` läser tillbaka båda filerna ur Blob, jämför sha256 och storlek, sparar
-   banken lokalt (samma mapp som den lokala förberedelsen), kopierar till bankens slutliga plats och skriver manifestet
-   efter motorns validateMovingBankArtifacts. Bankposten (för CROUPIER_MOVING_SPEECH_BANK_RECORDS) sparas i
-   moving-bank-record.json bredvid banken. Miljön ändras inte här.
+4. Svaret kontrolleras mot jobbet; `finish` läser tillbaka båda filerna ur Blob (arkivet strömmas till <bank>.partial/),
+   jämför sha256 och storlek, kopierar till bankens slutliga plats och skriver manifestet efter motorns
+   validateMovingBankArtifacts. Först därefter blir den lokala banken (samma mapp som den lokala förberedelsen) med
+   bankposten moving-bank-record.json (för CROUPIER_MOVING_SPEECH_BANK_RECORDS) synlig i ett enda namnbyte. Miljön
+   ändras inte här.
+5. Misslyckas jobbet, svaret eller finish innan manifestet finns raderas mellanfilerna i Blob (bara under
+   moving-bank-input/ och moving-bank-prep/). När manifestet finns raderas ingenting mer; en avbruten körning skriver
+   bara den lokala banken vid nästa start.
 
 Betalt kräver `--pay-runpod`; utan den byggs bara den gratis CPU-poolen och planen skrivs ut. Jobbet journalförs före
 och efter /run (bank_journal.jsonl): ett jobb med okänt utfall skickas aldrig om, ett känt jobb-id läses av.
@@ -134,7 +138,8 @@ def verify_prep_result(output: Any, binding: dict[str, Any], staged: dict[str, s
     uploads = output.get("uploads") or {}
     if ((uploads.get("archive") or {}).get("pathname") != staged["archive"]
             or (uploads.get("receipt") or {}).get("pathname") != staged["receipt"]
-            or (uploads.get("archive") or {}).get("bytes") != att["archiveBytes"]):
+            or (uploads.get("archive") or {}).get("bytes") != att["archiveBytes"]
+            or (uploads.get("receipt") or {}).get("bytes") != att["receiptBytes"]):
         raise ValueError("prep_uploads_mismatch")
     return att, data
 
@@ -161,11 +166,17 @@ class RunPodBankPrep:
             raise UncertainCall("Ett tidigare bankjobb har okänt utfall och skickas inte om; kontrollera RunPods "
                                 "historik och kör sedan med --clear-uncertain")
         state_file = self.work / "prep-state.json"
+        staging = out_dir.with_name(out_dir.name + ".partial")
         known = last.get("jobId") if last and last.get("status") == "submitted" else None
         if known:
             if not state_file.is_file():
                 raise UncertainCall(f"Bankjobbet {known} är skickat men tillståndsfilen saknas; skickas inte om")
             state = load_json(state_file)
+            if state.get("finished"):
+                # Banken finns redan i Blob (manifestet är skrivet); bara den lokala kopian och bankposten saknas.
+                self.log(f"Bankjobbet {known} är redan klart i Blob; den lokala banken skrivs nu")
+                self._commit(state, out_dir, staging, state_file)
+                return
             self.log(f"Läser av det redan skickade bankjobbet {known} (gratis)")
         else:
             pool_tar = self.work / "pool.tar"
@@ -181,50 +192,87 @@ class RunPodBankPrep:
             request_id = f"{self.admin_id[:30]}-bank-{secrets.token_hex(4)}"
             job = build_prep_job(receipt=receipt, receipt_sha256=receipt_sha256, release_sha256=self.release,
                                  stage=stage, request_id=request_id, ttl_seconds=self.ttl)
-            # Bara namn och bindning sparas; de presignerade adresserna lämnar aldrig minnet.
-            state = {"binding": job["binding"], "staged": stage["staged"],
+            # Bara namn, bindning och jobbets egen livslängd sparas; de presignerade adresserna lämnar aldrig minnet.
+            state = {"binding": job["binding"], "staged": stage["staged"], "ttlSeconds": self.ttl,
                      "sourceSet": load_json(Path(pool_dir) / receipt["workerAvatar"] / "sources.json")}
-            save_json(state_file, state)
+            try:
+                save_json(state_file, state)
+            except Exception:
+                self._cleanup(state)
+                raise
+        # Ett återupptaget jobb väntas in med sin egen livslängd, inte med den här körningens --ttl-seconds
+        # (tillståndsfiler från före 8 nov saknar fältet).
+        ttl = int(state.get("ttlSeconds", self.ttl))
         try:
             if known:
-                job_id, output, meta = self.endpoint.prep({"ttlSeconds": self.ttl, "binding": state["binding"]},
+                job_id, output, meta = self.endpoint.prep({"ttlSeconds": ttl, "binding": state["binding"]},
                                                           self.admin_id, known)
             else:
                 job_id, output, meta = self.endpoint.prep(job, self.admin_id)
         except UncertainCall:
-            raise
+            raise  # jobbet kan fortfarande köra och använda sina adresser; inget raderas
         except Exception:
             self._cleanup(state)
             raise
-        if out_dir.is_dir() and not any(out_dir.iterdir()):
-            out_dir.rmdir()  # en tom mapp efter ett avbrutet försök; en bank skrivs aldrig över
-        out_dir.parent.mkdir(parents=True, exist_ok=True)
         try:
             att, receipt_bytes = verify_prep_result(output, state["binding"], state["staged"], job_id)
+            if staging.exists():
+                shutil.rmtree(staging)  # ett avbrutet försök; inget manifest pekar på det
+            staging.mkdir(parents=True)
             result = self.blob.call("finish", {
                 "dealerId": state["binding"]["dealerId"], "staged": state["staged"],
                 "archiveSha256": att["avatarSha256"], "archiveBytes": att["archiveBytes"],
                 "receiptSha256": att["bankReceiptSha256"], "receiptBytes": att["receiptBytes"],
-                "sourceSet": state["sourceSet"], "localDir": str(out_dir)})
+                "sourceSet": state["sourceSet"],
+                "archiveFile": str(staging / f"{state['binding']['workerAvatar']}.tar")})
+            if result.get("bankHash") != att["avatarSha256"] or result.get("receiptSha256") != att["bankReceiptSha256"]:
+                raise ValueError("finish_result_mismatch")
         except Exception:
+            # Inget manifest finns: mellanfilerna i Blob (poolen, arkivet, kvittot) och den lokala halvbanken går.
+            self._cleanup(state)
+            shutil.rmtree(staging, ignore_errors=True)
             self.journal.write(step=PREP_STEP, line=self.admin_id, language="-", status="failed", jobId=job_id,
                                reason="verification")
             raise
-        if sha256_file(out_dir / "bank-receipt.json") != att["bankReceiptSha256"] or \
-                (out_dir / "bank-receipt.json").read_bytes() != receipt_bytes:
-            raise ValueError("Den lokala bankkopian stämmer inte med jobbets kvitto")
+        if result.get("leftovers"):
+            self.log(f"Banken är klar, men {len(result['leftovers'])} mellanfiler i Blob kunde inte raderas")
+        # Manifestet finns: från och med här raderas ingenting i Blob, och en avbruten körning skriver bara den lokala
+        # banken vid nästa start (state.finished).
+        state["finished"] = {"jobId": job_id, "meta": meta, "result": result,
+                             "receipt": base64.b64encode(receipt_bytes).decode("ascii"),
+                             "archiveBytes": att["archiveBytes"]}
+        save_json(state_file, state)
+        self._commit(state, out_dir, staging, state_file)
+
+    def _commit(self, state: dict[str, Any], out_dir: Path, staging: Path, state_file: Path) -> None:
+        """Den lokala banken (kvitto, arkiv, bankpost) blir synlig i ett enda namnbyte, sist av allt."""
+        from .speech_series import PREP_STEP
+        finished = state["finished"]
+        result, job_id, meta = finished["result"], finished["jobId"], finished["meta"]
+        receipt_bytes = base64.b64decode(finished["receipt"])
+        archive = staging / f"{state['binding']['workerAvatar']}.tar"
+        if not archive.is_file() or archive.stat().st_size != finished["archiveBytes"]:
+            raise RuntimeError(f"Banken finns i Blob ({result['record']['pathname']}) men den lokala arkivkopian i "
+                               f"{staging} saknas eller är ändrad")
+        (staging / "bank-receipt.json").write_bytes(receipt_bytes)
         record = {"dealerId": state["binding"]["dealerId"], "record": result["record"], "bankHash": result["bankHash"],
                   "receiptSha256": result["receiptSha256"], "manifestSha256": result["manifestSha256"],
                   "frames": result.get("frames"), "bytes": result.get("bytes"),
                   "releaseSha256": state["binding"]["releaseSha256"], "job": {"id": job_id, **meta},
                   "env": {"CROUPIER_MOVING_SPEECH_BANK_RECORDS": {state["binding"]["dealerId"]: result["record"]}}}
-        save_json(out_dir / RECORD_NAME, record)
+        save_json(staging / RECORD_NAME, record)
+        if out_dir.is_dir() and not any(out_dir.iterdir()):
+            out_dir.rmdir()  # en tom mapp efter ett avbrutet försök; en bank skrivs aldrig över
+        out_dir.parent.mkdir(parents=True, exist_ok=True)
+        staging.rename(out_dir)
         self.journal.write(step=PREP_STEP, line=self.admin_id, language="-", status="complete", jobId=job_id,
                            bankHash=result["bankHash"], manifest=result["record"]["pathname"], **meta)
         state_file.unlink(missing_ok=True)
         self.log(f"Banken i Blob: {result['folder']} (arkiv {result['bankHash'][:12]}…, {result.get('frames')} rutor)")
 
     def _cleanup(self, state: dict[str, Any]) -> None:
+        """Bara mellanprefixen moving-bank-input/ och moving-bank-prep/ (moving_bank_blob.mjs cleanup filtrerar);
+        den slutliga runtime/moving-bank/ rörs aldrig."""
         try:
             self.blob.call("cleanup", {"dealerId": state["binding"]["dealerId"],
                                        "pathnames": list(state["staged"].values())})

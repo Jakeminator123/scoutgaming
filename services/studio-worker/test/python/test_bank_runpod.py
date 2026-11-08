@@ -66,6 +66,7 @@ class FakeStore:
 
     def __init__(self, root):
         self.root, self.objects, self.calls = root, {}, []
+        self.fail_finish, self.leftovers, self.cleaned = False, [], []
 
     # caller side ----------------------------------------------------------
     def check(self):
@@ -91,24 +92,26 @@ class FakeStore:
             archive, receipt = self.objects[payload["staged"]["archive"]], self.objects[payload["staged"]["receipt"]]
             assert hashlib.sha256(archive).hexdigest() == payload["archiveSha256"] and len(archive) == payload["archiveBytes"]
             assert hashlib.sha256(receipt).hexdigest() == payload["receiptSha256"]
-            out = Path(payload["localDir"])
-            out.mkdir()
-            (out / f"{DEALER}.tar").write_bytes(archive)
-            (out / "bank-receipt.json").write_bytes(receipt)
+            if self.fail_finish:
+                # As moving_bank_blob.mjs: a failure before the manifest leaves no archive file behind.
+                raise RuntimeError("Blob-steget finish misslyckades: copied_size_changed")
+            with Path(payload["archiveFile"]).open("xb") as output:
+                output.write(archive)
             record = {"provider": "vercel-blob", "pathname": f"croupier/media/dealers/{DEALER}/runtime/moving-bank/f/m.json",
                       "contentType": "application/json", "size": 10, "sha256": "e" * 64}
             return {"ok": True, "record": record, "bankHash": payload["archiveSha256"],
                     "receiptSha256": payload["receiptSha256"], "manifestSha256": "e" * 64, "folder": "f/", "frames": 2,
-                    "bytes": len(archive)}
+                    "bytes": len(archive), "leftovers": self.leftovers}
         if command == "cleanup":
+            self.cleaned.extend(payload["pathnames"])
             return {"ok": True, "deleted": len(payload["pathnames"])}
         raise AssertionError(command)
 
     # worker side ----------------------------------------------------------
-    def fetch(self, url, destination, sha256, size):
+    def fetch(self, url, destination, sha256, size, *, abort=None):
         Path(destination).write_bytes(self.objects["input"])
 
-    def put(self, target, store_id, path):
+    def put(self, target, store_id, path, *, abort=None):
         self.objects[target["pathname"]] = Path(path).read_bytes()
 
 
@@ -154,10 +157,22 @@ class BankOnRunPod(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def preparer(self, pay=True, tamper=None):
-        self.endpoint = WorkerEndpoint(self.store, self.archive, self.prepared_receipt, tamper)
+    def preparer(self, pay=True, tamper=None, endpoint=None, ttl_seconds=br.DEFAULT_TTL_SECONDS):
+        self.endpoint = endpoint or WorkerEndpoint(self.store, self.archive, self.prepared_receipt, tamper)
         return br.RunPodBankPrep(endpoint=self.endpoint, blob=self.store, journal=self.journal, release_sha256=H,
-                                 admin_id=DEALER, work=self.root / "work", pay_runpod=pay, log=lambda _m: None)
+                                 admin_id=DEALER, work=self.root / "work", pay_runpod=pay, ttl_seconds=ttl_seconds,
+                                 log=lambda _m: None)
+
+    def receipt_sha(self):
+        return hashlib.sha256((self.pool / "bank-receipt.json").read_bytes()).hexdigest()
+
+    def assert_temporaries_cleaned(self):
+        staged = {f"croupier/media/dealers/{DEALER}/runtime/moving-bank-input/u/p.tar",
+                  f"croupier/media/dealers/{DEALER}/runtime/moving-bank-prep/u/archive.bin",
+                  f"croupier/media/dealers/{DEALER}/runtime/moving-bank-prep/u/receipt.json"}
+        self.assertEqual(set(self.store.cleaned), staged)
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.target.with_name(self.target.name + ".partial").exists())
 
     def test_pool_job_worker_and_caller_agree_end_to_end(self):
         receipt_sha = hashlib.sha256((self.pool / "bank-receipt.json").read_bytes()).hexdigest()
@@ -206,6 +221,80 @@ class BankOnRunPod(unittest.TestCase):
             self.preparer(tamper=tamper).prep(self.pool, receipt_sha, self.target)
         self.assertNotIn("finish", self.store.calls)
         self.assertFalse((self.target / br.RECORD_NAME).exists())
+        self.assert_temporaries_cleaned()
+
+    def test_a_completed_job_with_a_failed_answer_cleans_the_temporary_blobs(self):
+        def failed(output):
+            output.clear()
+            output.update(status="failed", code="prep_builder_failed")
+        with self.assertRaisesRegex(RuntimeError, "prep_builder_failed"):
+            self.preparer(tamper=failed).prep(self.pool, self.receipt_sha(), self.target)
+        self.assert_temporaries_cleaned()
+        self.assertEqual(self.journal.last(ss.PREP_STEP, DEALER, "-")["status"], "failed")
+
+    def test_a_failed_finish_leaves_no_local_bank_and_cleans_the_temporary_blobs(self):
+        self.store.fail_finish = True
+        with self.assertRaisesRegex(RuntimeError, "copied_size_changed"):
+            self.preparer().prep(self.pool, self.receipt_sha(), self.target)
+        self.assert_temporaries_cleaned()
+        # The next run sees no bank, so it does not say "Banken finns redan och återanvänds".
+        self.assertFalse((self.target / "bank-receipt.json").exists())
+
+    def test_leftover_temporaries_after_the_manifest_do_not_fail_the_bank(self):
+        self.store.leftovers = ["croupier/media/dealers/dragan/runtime/moving-bank-prep/u/archive.bin"]
+        self.preparer().prep(self.pool, self.receipt_sha(), self.target)
+        self.assertTrue((self.target / br.RECORD_NAME).is_file())
+        self.assertEqual(self.store.cleaned, [])
+        self.assertEqual(self.journal.last(ss.PREP_STEP, DEALER, "-")["status"], "complete")
+
+    def test_an_interrupted_local_commit_is_finished_next_run_without_a_new_job_or_blob_step(self):
+        real_rename = Path.rename
+
+        def crash_once(path, target):
+            if path.name.endswith(".partial"):
+                raise OSError("disk full")
+            return real_rename(path, target)
+        with patch.object(Path, "rename", crash_once), self.assertRaises(OSError):
+            self.preparer().prep(self.pool, self.receipt_sha(), self.target)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.store.cleaned, [])  # the manifest exists: nothing in Blob is deleted
+        # RunPodEndpoint journals "submitted" before waiting; the stub endpoint does not.
+        self.journal.write(step=ss.PREP_STEP, line=DEALER, language="-", status="submitted", jobId="job-1")
+        self.preparer().prep(self.pool, self.receipt_sha(), self.target)
+        self.assertEqual(self.endpoint.jobs, [])
+        self.assertEqual(self.store.calls, ["stage", "finish"])
+        read_bank(self.target)
+        self.assertTrue((self.target / br.RECORD_NAME).is_file())
+        self.assertEqual(self.journal.last(ss.PREP_STEP, DEALER, "-")["status"], "complete")
+
+    def test_a_resumed_job_is_awaited_with_its_own_ttl(self):
+        class Uncertain:
+            endpoint = "ep-1"
+
+            def __init__(self):
+                self.jobs = []
+
+            def check(self):
+                return "ep-1"
+
+            def prep(self, job, key, known_job_id=None):
+                self.jobs.append((job["ttlSeconds"], known_job_id))
+                raise ss.UncertainCall("inte klart i tid")
+        endpoint = Uncertain()
+        with self.assertRaises(ss.UncertainCall):
+            self.preparer(endpoint=endpoint, ttl_seconds=1500).prep(self.pool, self.receipt_sha(), self.target)
+        self.journal.write(step=ss.PREP_STEP, line=DEALER, language="-", status="submitted", jobId="job-1")
+        with self.assertRaises(ss.UncertainCall):
+            self.preparer(endpoint=endpoint, ttl_seconds=300).prep(self.pool, self.receipt_sha(), self.target)
+        self.assertEqual(endpoint.jobs, [(1500, None), (1500, "job-1")])
+        self.assertEqual(self.store.cleaned, [])  # an uncertain job may still use its capabilities
+
+    def test_receipt_upload_bytes_must_match_the_attestation(self):
+        def tamper(output):
+            output["uploads"]["receipt"]["bytes"] += 1
+        with self.assertRaisesRegex(ValueError, "prep_uploads_mismatch"):
+            self.preparer(tamper=tamper).prep(self.pool, self.receipt_sha(), self.target)
+        self.assert_temporaries_cleaned()
 
 
 class Http:
