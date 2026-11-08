@@ -37,6 +37,14 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      {
+        // The player area has buttons and forms; like /game (lib/server-ui.mjs) only our own origin may frame it.
+        source: "/play/:area(profil|historik)",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
     ]
   },
 }

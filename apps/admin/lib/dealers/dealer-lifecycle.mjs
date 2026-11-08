@@ -98,28 +98,22 @@ export function assertLifecyclePackages(rows,{dealerId,mediaIds=[]}){
     if(mediaIds.some(id=>contains(pack,id)||contains(presentation,id)))fail('studio_media_published');
   }
 }
-export async function checkDealerArchive({repository,body}){
-  if(!body||Object.keys(body).sort().join(',')!=='dealerId,expectedRevision'||typeof body.dealerId!=='string')fail('studio_invalid_request',400);
-  const plan=await readDealerArchiveImpact({repository,...body});
-  lifecycleProject(plan.projectDocument.value,{...body,archived:true,records:plan.records});
-  return {impact:plan.impact};
-}
+// Ta bort arkiverar dealern atomiskt i samma transaktion som raderingen (dealer-deletion.mjs);
+// det finns ingen återställning, så bara arkiveringen finns kvar här.
 export async function changeDealerLifecycle({repository,mutationTransaction,stillAuthorized,body}){
   if(typeof repository?.saveDealerLifecycle!=='function'||typeof mutationTransaction!=='function')fail('studio_mutation_transaction_required',503);
-  const keys=body?.archived===true?'archived,dealerId,expectedRevision,impactToken':'archived,dealerId,expectedRevision';
-  if(!body||Object.keys(body).sort().join(',')!==keys||typeof body.archived!=='boolean'||typeof body.dealerId!=='string'
-    ||body.archived&&(typeof body.impactToken!=='string'||!(/^[a-f0-9]{64}$/).test(body.impactToken)))fail('studio_invalid_request',400);
+  if(!body||Object.keys(body).sort().join(',')!=='archived,dealerId,expectedRevision,impactToken'||body.archived!==true||typeof body.dealerId!=='string'
+    ||typeof body.impactToken!=='string'||!(/^[a-f0-9]{64}$/).test(body.impactToken))fail('studio_invalid_request',400);
   validateRevision(body.expectedRevision);
-  const plan=body.archived?await readDealerArchiveImpact({repository,dealerId:body.dealerId,expectedRevision:body.expectedRevision}):null;
-  const before=plan?.projectDocument??await repository.readDocument('project');
+  const plan=await readDealerArchiveImpact({repository,dealerId:body.dealerId,expectedRevision:body.expectedRevision});
+  const before=plan.projectDocument;
   if(!before||before.revision!==body.expectedRevision)fail('studio_conflict');
-  if(plan&&plan.impact.token!==body.impactToken)fail('studio_conflict');
-  const records=plan?.records??await repository.listMedia({limit:5000});
+  if(plan.impact.token!==body.impactToken)fail('studio_conflict');
+  const records=plan.records;
   const next=lifecycleProject(before.value,{...body,records});
-  const cascade=body.archived||before.value.dealerTrash?.find(entry=>entry.dealer.id===body.dealerId)?.schemaVersion===2;
-  const descriptors=[...(body.archived?[PRESENTATION_RETIREMENT_MUTATION]:[]),...(cascade?[{kind:'dealer-archive',value:next}]:[]),{kind:'project',value:next},
-    ...(plan?[{kind:'administration',value:plan.administration}]:[]),
-    ...(plan?.packageChanges??[]).flatMap(change=>{
+  const descriptors=[PRESENTATION_RETIREMENT_MUTATION,{kind:'dealer-archive',value:next},{kind:'project',value:next},
+    {kind:'administration',value:plan.administration},
+    ...(plan.packageChanges??[]).flatMap(change=>{
       const presentation=readPackagePresentation(change);
       return [...nativeFilmedPlanningMutations(change),...(presentation?[{kind:'presentation-package',value:presentation}]:[])];
     }),
@@ -131,21 +125,18 @@ export async function changeDealerLifecycle({repository,mutationTransaction,stil
     const currentRecords=await repository.listMedia({limit:5000});
     if(canonicalStudioJson(currentRecords)!==canonicalStudioJson(records))fail('studio_conflict');
     const owned=currentRecords.filter(row=>row.classification.dealerId===body.dealerId);
-    if(body.archived){
-      for(const row of owned){
-        const usage=await repository.findMediaReferences(row.id);
-        if(!Array.isArray(usage?.references))fail('studio_media_delete_coverage_incomplete',503);
-        if(usage.references.some(ref=>!ref.historical&&!['project','administration'].includes(ref.kind)))fail('studio_media_in_use');
-      }
-      await applyDealerArchiveImpact({repository,dealerId:body.dealerId,expectedRevision:body.expectedRevision,impactToken:body.impactToken,actor});
+    for(const row of owned){
+      const usage=await repository.findMediaReferences(row.id);
+      if(!Array.isArray(usage?.references))fail('studio_media_delete_coverage_incomplete',503);
+      if(usage.references.some(ref=>!ref.historical&&!['project','administration'].includes(ref.kind)))fail('studio_media_in_use');
     }
-    const entry=body.archived?next.dealerTrash.find(row=>row.dealer.id===body.dealerId):before.value.dealerTrash.find(row=>row.dealer.id===body.dealerId);
-    const activeIds=new Set(entry.activeMediaIds);
+    await applyDealerArchiveImpact({repository,dealerId:body.dealerId,expectedRevision:body.expectedRevision,impactToken:body.impactToken,actor});
+    const activeIds=new Set(next.dealerTrash.find(row=>row.dealer.id===body.dealerId).activeMediaIds);
     // Both writes use the outer repository.transaction's one SQL client.
     // Archive detaches category links before media classification; any failure
-    // rolls back the document, media, history and audit. Restore reverses this.
-    const saved=body.archived?await repository.saveDealerLifecycle(next,{expectedRevision:before.revision,actor}):null;
-    for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:body.archived},actor});
-    return (saved??await repository.saveDealerLifecycle(next,{expectedRevision:before.revision,actor})).value;
+    // rolls back the document, media, history and audit.
+    const saved=await repository.saveDealerLifecycle(next,{expectedRevision:before.revision,actor});
+    for(const row of owned)if(activeIds.has(row.id))await repository.classifyMedia(row.id,{sha256:row.sha256,expectedRevision:row.revision,metadata:{...row.classification,archived:true},actor});
+    return saved.value;
   }),{presentationMutation:descriptors});
 }

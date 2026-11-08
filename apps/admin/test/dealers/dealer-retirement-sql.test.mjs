@@ -7,7 +7,7 @@ import {createNativePresentationMutationTransaction} from '../../lib/studio-nati
 import {presentationCapabilitiesForVersion,PRESENTATION_CAPABILITY_VERSION_HEADER} from '../../../../packages/presentation/capability-contract.mjs';
 import {createSharedRoomAccess} from '../../../../services/game/shared-room/shared-room-access.mjs';
 import {assertLifecyclePackages} from '../../lib/dealers/dealer-lifecycle.mjs';
-import {createStudioDealerApi} from '../../lib/studio-dealer-api.mjs';
+import {archiveRoomInStore} from '../fixtures/archived-lifecycle.mjs';
 
 async function retirement(f){
  const repository=wrapNativePresentationRepository(f.raw,{env:{CROUPIER_BACKEND_ORIGIN:'https://runtime.invalid'},
@@ -21,12 +21,12 @@ async function retirement(f){
  const snapshot=async()=>({...await f.snapshot(),media:(await f.pool.query('SELECT id,revision,record FROM croupier_studio.media_records ORDER BY id')).rows,
   drafts:(await f.pool.query('SELECT operator_id,draft_revision,base_package_revision,source_package_revision,branding FROM croupier_studio.operator_branding_drafts ORDER BY operator_id,draft_revision')).rows,
   audit:(await f.pool.query('SELECT action,subject,revision FROM croupier_studio.audit_events ORDER BY at,event_id')).rows});
- const origin='https://retirement.invalid',api=createStudioDealerApi({repository,videoRegistry,mutationTransaction,
-  config:{scope:f.scope,apiBase:'/api/admin',unifiedUi:true,allowedOrigins:[origin],publicHosts:['retirement.invalid']},
-  authorize:async()=>({user:'synthetic-admin',role:'admin',scope:f.scope})});
- const request=async body=>{const response=await api.handle(new Request(origin+'/api/dealers/retire',{method:'POST',
-  headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(body)}));
-  return {status:response.status,body:await response.json()};};
+ // The dealers/retire route is gone; Ta bort retires internally through retireDealer. Like Ta bort's route the
+ // answer carries the fresh inventory, and a refusal keeps its own status instead of reading as success.
+ const request=async body=>{
+  try{const result=await retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized:async()=>'synthetic-admin',body});return {status:200,body:{...result,inventory:await videoRegistry()}};}
+  catch(error){return {status:Number.isInteger(error?.statusCode)?error.statusCode:500,body:{code:error?.code??String(error)}};}
+ };
  return {repository,read,apply,snapshot,request};
 }
 
@@ -44,10 +44,7 @@ test('isolated SQL retires an archived room dealer despite its pinned window and
  const current=await f.store.getCurrentPackage('target'),neighbour=current.rooms.find(room=>room.id!==f.target.room.id);
  const oldVersion=current.branding.roomGameConfigVersions[neighbour.id];
  // A real persisted old window remains proof, never a visual deletion lock.
- const admin=await f.raw.readDocument('administration');
- const archived=await f.request('room-lifecycle',{operatorId:'target',roomId:f.target.room.id,archived:true,
-  expectedAdministrationRevision:admin.revision,expectedPackageRevision:current.revision});
- assert.equal(archived.status,200,JSON.stringify(archived.body));
+ await archiveRoomInStore({repository:f.raw,operatorId:'target',roomId:f.target.room.id});
  const pack=await f.store.getCurrentPackage('target');
  await f.store.saveBrandingDraft({actor:'fixture',operatorId:'target',expectedPackageRevision:pack.revision,expectedDraftRevision:0,branding:pack.branding,sourcePackageRevision:current.revision});
  const plan=await r.read(null);assert.deepEqual(plan.impact.blockers,[]);assert.equal(plan.impact.replacementRequired,false);
@@ -78,7 +75,7 @@ test('isolated SQL replaces the exact active dealer while preserving neighbour l
  await assertNewLaunch(f,neighbour,pack.branding.roomGameConfigVersions[neighbour.id]);
 });
 
-test('retirement API preserves unrelated bare branding and changes only the retired dealer choice',async t=>{
+test('retirement preserves unrelated bare branding and changes only the retired dealer choice',async t=>{
  const f=await fixture(t,'table',{differentDealer:true,neighbour:true}),r=await retirement(f);
  await f.pool.query('DELETE FROM croupier_game.shared_table_rooms WHERE room_id=$1',[f.target.room.id]);
  const source=await f.store.getCurrentPackage('source'),target=await f.store.getCurrentPackage('target');
@@ -91,6 +88,14 @@ test('retirement API preserves unrelated bare branding and changes only the reti
  const response=await r.request({dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision,
   replacementDealerId:'paow',discardRestore:false,impactToken:plan.impact.token});
  assert.equal(response.status,200,JSON.stringify(response.body));
+ assert.equal(response.body.project.dealers.some(row=>row.id==='dragan'),false);
+ const inventory=response.body.inventory.videos,retired=inventory.filter(row=>row.dealer==='dragan');
+ assert.deepEqual(inventory.map(row=>row.id).sort(),(await f.raw.listMedia({limit:5000})).map(row=>row.id).sort());
+ assert.ok(retired.length>0);for(const row of retired)assert.equal(row.classification.archived,true,row.id);
+ assert.ok(inventory.filter(row=>row.dealer==='paow').every(row=>row.classification.archived!==true));
+ const stale=await r.request({dealerId:'dragan',expectedRevision:(await f.raw.readDocument('project')).revision,
+  replacementDealerId:'paow',discardRestore:false,impactToken:plan.impact.token});
+ assert.notEqual(stale.status,200,'a spent token cannot retire again');
  assert.deepEqual(await f.store.getBrandingDraft('source'),untouched);
  assert.deepEqual(await f.store.getCurrentPackage('source'),source);
  assert.deepEqual((await f.store.getBrandingDraft('target')).branding,{dealer:'paow',lane:'target-lane',label:'target draft'});

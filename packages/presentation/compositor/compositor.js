@@ -123,6 +123,13 @@ export function scenePlace(scene,background,table,geometry=stageGeometry(scene))
 export const handShadowShown=(scene,tableAt)=>Boolean(tableAt&&scene.show.dealer&&scene.key?.enabled&&scene.key.mode==='composite'&&scene.layerMode==='split'&&scene.tableFront!==true);
 // Dealerns händer över korten: a 2D canvas laid over the game's own cards takes what is drawn after them (her hands
 // pass, the whole dealer without a split, foreground and overlay); null clears it.
+// A picture the GPU cannot take yet: a video without its current frame, or an <img> whose bytes have not all arrived. Such an
+// <img> already has its size (naturalWidth from the header), but texImage2D fails on it ("bad image data") and leaves the
+// texture without data, which samples as opaque black: a table chosen in Utseende drew as a black rectangle over the
+// dealer and the felt (production 8 Nov 2026). The one readiness check for WebGL, the CPU fallback and pixel sampling.
+export function pictureUnready(source){
+  return source instanceof HTMLVideoElement?source.readyState<2:source?.complete===false||source?.naturalWidth===0;
+}
 function paintFront(front,source,width,height){
   if(!front)return;
   if(front.width!==width||front.height!==height){front.width=width;front.height=height;}
@@ -499,19 +506,26 @@ precision mediump float;
     this.white=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.white);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   }
+  // Binds the source's texture; true when it holds a picture. Only a finished upload counts: a picture that is not ready
+  // (pictureUnready) is tried again on the next frame, and until one upload has succeeded draw() leaves the layer out
+  // instead of drawing an empty, black texture. A picture that cannot be read (cross-origin without CORS) is not tried
+  // again for the same address.
   texture(source,unit=0){
     const gl=this.gl;gl.activeTexture(gl.TEXTURE0+unit);
-    if(!source){gl.bindTexture(gl.TEXTURE_2D,this.white);return;}
+    if(!source){gl.bindTexture(gl.TEXTURE_2D,this.white);return true;}
     let record=this.textures.get(source);
-    if(!record){record={tex:gl.createTexture(),version:null};this.textures.set(source,record);gl.bindTexture(gl.TEXTURE_2D,record.tex);
+    if(!record){record={tex:gl.createTexture(),version:null,uploaded:false};this.textures.set(source,record);gl.bindTexture(gl.TEXTURE_2D,record.tex);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);}
     gl.bindTexture(gl.TEXTURE_2D,record.tex);
     const version=source instanceof HTMLVideoElement?source.currentSrc+'@'+source.currentTime:source===this.cardCanvas?this.cardRevision:source.src||'static';
     if(record.version!==version){
-      if(source instanceof HTMLVideoElement && source.readyState<2)return;
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);record.version=version;
+      const address=source.currentSrc||source.src||'';
+      if(record.unreadable===address||pictureUnready(source))return record.uploaded;
+      try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);}catch{record.unreadable=address;return record.uploaded;}
+      record.version=version;record.uploaded=true;
     }
+    return record.uploaded;
   }
   // Kevin picked the skin from the rest image; this flow has only the keyed frame itself, so the
   // eyedropper reads a quarter-size copy of it at most once a second and keeps the last good pick.
@@ -542,7 +556,7 @@ precision mediump float;
   // region: {x, y} fractions of the picture to read instead (the tone's band).
   samplePixels(source,width,height,rows=1,region=null){
     const w=source.videoWidth||source.naturalWidth||source.width||0,h=source.videoHeight||source.naturalHeight||source.height||0;
-    if(!w||!h||source instanceof HTMLVideoElement&&source.readyState<2)return null;
+    if(!w||!h||pictureUnready(source))return null;
     const [x0,x1]=region?.x??[0,1],[y0,y1]=region?.y??[0,rows];
     try{this.sampleCanvas??=document.createElement('canvas');this.sampleCanvas.width=width;this.sampleCanvas.height=height;
       const context=this.sampleCanvas.getContext('2d',{willReadFrequently:true});context.clearRect(0,0,width,height);
@@ -579,7 +593,7 @@ precision mediump float;
     const edge=edgeSettings(scene.key);
     if(scene.roomMatch===false||!scene.show.background||!background?.el||!scene.key.enabled)return {grade:null,behind:null,edge};
     const width=actor?.videoWidth||actor?.naturalWidth||actor?.width||0,height=actor?.videoHeight||actor?.naturalHeight||actor?.height||0;
-    if(actor&&width&&height&&!(actor instanceof HTMLVideoElement&&actor.readyState<2))this.skinTone(actor,width,height,scene.key);
+    if(actor&&width&&height&&!pictureUnready(actor))this.skinTone(actor,width,height,scene.key);
     const tableEl=scene.show.table?table?.el??null:null,view=toneView(place);
     const room=this.roomGrade(background.el),tone=this.sceneTone(background.el,tableEl,view,view?viewSkip(view,place,this.dealerMatte,scene.key):null);
     if(!room&&!tone)return {grade:null,behind:null,edge};
@@ -609,8 +623,12 @@ precision mediump float;
   // tone there is the felt's chosen colour. shadow: HAND_SHADOW for pass 3, the hands' shadow.
   draw(source,rect,{key=null,pass=0,mask=null,hand=null,splitY=.4,opacity=1,debug=0,propCard=null,skin=null,contour=null,grade=null,tone=null,edge=null,behind=null,under=null,shadow=null}={}){
     if(!source)return;const gl=this.gl,u=this.u;gl.useProgram(this.program);
-    const below=behind&&under?.el&&Array.isArray(under.rect)&&under.rect[2]>0&&under.rect[3]>0?under:null;
-    this.texture(source,0);this.texture(mask,1);this.texture(hand,2);this.texture(below?.el??null,3);
+    const candidate=behind&&under?.el&&Array.isArray(under.rect)&&under.rect[2]>0&&under.rect[3]>0?under:null;
+    // A layer without a picture yet is left out, and so is a layer whose matte has none: an absent matte would show the
+    // dealer film's own background opaque, the same rectangle as an empty table texture. A picture behind her that is not
+    // ready yet is read as the mean colour instead.
+    if(!this.texture(source,0)||!this.texture(mask,1)||!this.texture(hand,2))return;
+    const below=candidate&&this.texture(candidate.el,3)?candidate:null;if(!below)this.texture(null,3);
     gl.uniform1i(u.image,0);gl.uniform1i(u.mask,1);gl.uniform1i(u.hand,2);gl.uniform1i(u.under,3);
     gl.uniform4f(u.underRect,...(below?.rect??[0,0,1,1]));gl.uniform1f(u.underOn,below?1:0);gl.uniform1f(u.underFelt,below?.tone?1:0);
     gl.uniform3f(u.shadow,...(shadow?[shadow.opacity,shadow.blur,shadow.drop]:[0,0,0]));
@@ -728,7 +746,8 @@ class CanvasFallback {
     this.hands=document.createElement('canvas');this.hands.width=360;this.hands.height=640;
     this.alpha=document.createElement('canvas');this.alpha.width=360;this.alpha.height=640;
   }
-  mask(el){if(!el)return null;
+  // false: a matte that is not ready (pictureUnready), so the dealer waits for it; null: no matte.
+  mask(el){if(!el)return null;if(pictureUnready(el))return false;
     // Canvas masks publish decoded-frame revisions through src, like WebGL textures.
     const version=(el.currentSrc||el.src||'')+'@'+(el.currentTime??''),width=el.videoWidth||el.naturalWidth||el.width||0,height=el.videoHeight||el.naturalHeight||el.height||0;
     let record=this.maskCache.get(el);
@@ -739,13 +758,13 @@ class CanvasFallback {
     Object.assign(record,{version,width,height,data});this.maskCache.set(el,record);return data;}
   // contour: the table's rail on the actor's uv (contourOnDealer), or null for the straight splitY. look: the dealer's
   // grade, the colours behind her and the edge settings (Compositor.look), the same as the shader's.
-  prepare(actor,scene,assets,contour=null,look=null){if(!actor)return false;if(actor instanceof HTMLVideoElement&&actor.readyState<2)return false;
+  prepare(actor,scene,assets,contour=null,look=null){if(!actor||pictureUnready(actor))return false;
     // The tone (grade, the colours behind her) follows the room and drifts a little every second (look()): the key holds
     // it at two decimals, so a still frame is not prepared again (edgeMatte and the pixel pass) for a change no one sees.
     const under=look?.under,source=entry=>entry?.el?.currentSrc||entry?.el?.src||'';
     const key=(actor.currentSrc||actor.src||'')+'@'+(actor.currentTime||0)+'/'+JSON.stringify([scene.key,scene.matte,scene.handmatte,scene.splitY,scene.layerMode,contour,look?.edge??null])
       +'/'+JSON.stringify([look?.grade??null,look?.behind??null,under?[under.plane,under.body?.rect,under.hands?.rect,source(under.body),source(under.hands)]:null],(_,value)=>typeof value==='number'?Math.round(value*100)/100:value);
-    const mask=this.mask(assets.get(scene.matte)?.el),hand=this.mask(assets.get(scene.handmatte)?.el);
+    const mask=this.mask(assets.get(scene.matte)?.el),hand=this.mask(assets.get(scene.handmatte)?.el);if(mask===false||hand===false)return false;
     if(this.cacheKey===key&&this.lastMask===mask&&this.lastHand===hand)return true;
     this.rawctx.clearRect(0,0,360,640);this.rawctx.drawImage(actor,0,0,360,640);const raw=this.rawctx.getImageData(0,0,360,640),src=raw.data;
     const full=new ImageData(new Uint8ClampedArray(src),360,640),body=new ImageData(new Uint8ClampedArray(src),360,640),hands=new ImageData(new Uint8ClampedArray(src),360,640),alpha=new ImageData(360,640);
@@ -789,7 +808,7 @@ class CanvasFallback {
   // Kept per picture (a film per frame), rect and plane, so a still room is not copied again for every frame of her.
   underCopy(entry,plane,name){
     if(!entry?.el||!Array.isArray(entry.rect)||!Array.isArray(plane)||!(plane[2]>0&&plane[3]>0))return null;
-    if(entry.el instanceof HTMLVideoElement&&entry.el.readyState<2)return null;
+    if(pictureUnready(entry.el))return null;
     const signature=JSON.stringify([entry.el.currentSrc||entry.el.src||'',entry.el.currentTime??null,entry.rect,plane]);
     this.underHeld??={};const held=this.underHeld[name];if(held?.signature===signature&&held.el===entry.el)return held.data;
     this[name]??=document.createElement('canvas');const canvas=this[name];canvas.width=360;canvas.height=640;
@@ -804,7 +823,7 @@ class CanvasFallback {
     const ctx=this.ctx;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#05070b';ctx.fillRect(0,0,width,height);ctx.scale(1/3,1/3);
     const get=role=>assets.get(scene[role]),bg=get('background'),table=get('table'),at=place??scenePlace(scene,bg,table),{moved}=at;
     const rect=(a,trans)=>moved([x+trans.x*1080*s,y+trans.y*1920*s,trans.width*1080*s,trans.width*1080*s*a.height/a.width]);
-    const draw=(el,r)=>{if(el&&(!(el instanceof HTMLVideoElement)||el.readyState>=2))ctx.drawImage(el,...r);};
+    const draw=(el,r)=>{if(el&&!pictureUnready(el))ctx.drawImage(el,...r);};
     if(at.background)draw(bg.el,at.background);
     const cardRect=at.plane,actorRect=at.dealer,tableAt=at.table;
     const ready=this.prepare(actor,scene,assets,at.contour,look);

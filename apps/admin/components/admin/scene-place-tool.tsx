@@ -14,8 +14,9 @@ import { ToolSurface } from './tool-surface';
 const SAVED = /^Utkastet är sparat/;
 const noop = () => {};
 
-/** `standard` säger att scenen följer bordsstandarden, så att bordet står på sin uppmätta plats. */
-export function ScenePlaceTool({ sceneId, name, standard }: { sceneId: string; name: string; standard: boolean }) {
+/** `standard` säger att scenen följer bordsstandarden, så att bordet står på sin uppmätta plats; `sameMeasures` att bordet är ett
+ * annat än bord A med standardens mått (märket Följer standardens mått). */
+export function ScenePlaceTool({ sceneId, name, standard, sameMeasures = false }: { sceneId: string; name: string; standard: boolean; sameMeasures?: boolean }) {
   const workspace = useEnvironmentWorkspace({ active: true, refreshKey: 0, onChanged: noop });
   const { data, base, status, busy, dirty, error, notice, conflicts, stale } = workspace;
   const lane = data?.project.lanes?.find(row => row.id === sceneId) ?? null;
@@ -28,7 +29,7 @@ export function ScenePlaceTool({ sceneId, name, standard }: { sceneId: string; n
       {dirty ? <Btn disabled={busy} onClick={discard}>Ångra ändringar</Btn> : null}
       <Btn tone="primary" disabled={locked || !dirty || conflicts.length > 0} onClick={() => void workspace.save()}>{busy ? 'Vänta…' : 'Spara'}</Btn>
     </>}>
-    {standard ? <Note role="status">Scenen följer standarden: bordet står redan på sin uppmätta plats. Flytta det bara om scenen ska avvika.</Note> : null}
+    {standard ? <Note role="status">{sameMeasures ? 'Scenen följer standardens mått' : 'Scenen följer standarden'}: bordet står redan på sin uppmätta plats. Flytta det bara om scenen ska avvika.</Note> : null}
     {error ? <Note tone="danger" role="alert">{error} {stale ? <Btn small onClick={() => void workspace.compare()}>Jämför med det senast sparade</Btn> : null}
       {!data ? <Btn small onClick={() => void workspace.load()}>Läs in igen</Btn> : null}</Note> : null}
     {conflicts.length ? <Note tone="warn" role="alert">Någon annan har ändrat samma sak: {conflicts.join(', ')}. Det du har flyttat finns kvar, men Spara väntar tills du väljer.

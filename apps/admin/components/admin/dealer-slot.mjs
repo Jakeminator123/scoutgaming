@@ -6,6 +6,7 @@ import { speechSlotVideoFits } from '../../../../packages/presentation/contracts
 import { studioRecordedSpeech, studioRecordedSpeechReviewRequest, studioRecordedSpeechStatus } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
 import { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
+import { takeNumber, withTakeNames } from './take-names.mjs';
 
 // Ett fack i dealerns klipp, öppnat till höger på sidan Klipp: tagningarna med högsta nummer först, vilken som är
 // standard, talets bedömning och uppladdningen. Inga egna serveranrop: projektets sparning (bindClip och
@@ -18,12 +19,31 @@ export function findSlot(project, inventory, dealerId, slotId) {
   try { return clipSlots(project, inventory, dealerId, 'blackjack').find(slot => slot.id === slotId) ?? null; } catch { return null; }
 }
 
+/**
+ * Upptagenhet som räknas: varje `hold()` håller sidan upptagen och svarar med en frigörare som räknar ned en gång, hur
+ * många gånger den än anropas. En sparning som blir klar först släpper alltså inte en uppladdning som pågår (`set` är
+ * en React-setter för ett tal).
+ */
+export function busyHold(set) {
+  return () => { let held = true; set(count => count + 1); return () => { if (held) { held = false; set(count => count - 1); } }; };
+}
+
+/**
+ * Vad som är låst i facket. `working` är facket egen åtgärd, `ruleSaving` körregelns sparning, `deleting` borttagningen
+ * och `pageBusy` sidans räknade upptagenhet: en sparning som fortsätter efter att facket bytts låser också det nya
+ * facket. Borttagningen låser inte sin egen dialog; tagningsbytet låses inte av en publicering, bara av sparningar.
+ */
+export function slotLocks({ locked, working, ruleSaving, deleting, pageBusy, slot }) {
+  const own = Boolean(working) || Boolean(ruleSaving) || Boolean(deleting), elsewhere = Boolean(pageBusy) && !own;
+  return { disabled: Boolean(locked) || own || elsewhere || !slot, deleteDisabled: Boolean(locked) || Boolean(working) || Boolean(ruleSaving) || elsewhere || !slot,
+    switchDisabled: own || elsewhere };
+}
+
 /** Facket standard: det klipp spelet använder, eller tom sträng. */
 export function slotStandard(project, inventory, dealerId, slot) {
   try { return currentClipId(project, dealerId, slot, undefined, inventory) || ''; } catch { return ''; }
 }
 
-const takeNumber = value => { const match = typeof value === 'string' ? value.match(/(?:^|[_\-\s])(\d{1,3})(?:\.[a-z0-9]{2,4})?$/i) : null; return match ? Number(match[1]) : null; };
 const collator = new Intl.Collator('sv', { numeric: true });
 // Talkedjans tagningar godkänns automatiskt (recorded-speech.mjs) och står som Klar; en människas godkännande likaså.
 const REVIEW = Object.freeze({ approved: ['Klar', 'ok'], rejected: ['Underkänt', 'danger'], pending: ['Väntar på granskning', 'warn'] });
@@ -53,17 +73,17 @@ export function slotTakes(project, inventory, dealerId, slot) {
     rows.set(row.id, { ...rows.get(row.id), id: row.id, label: row.label, take: row.take, language: row.language, url: row.url ?? '', image: false, audio: row.audio, available: row.available, speech: row });
   }
   const order = new Map(clips.map((video, index) => [video.id, index]));
-  return [...rows.values()].map(row => {
+  return withTakeNames(project, inventory, dealerId, slot, [...rows.values()].map(row => {
     const review = row.speech?.speech ? REVIEW[row.speech.speech.review.status] ?? null : null;
     return { ...row, standard: row.id === standard, review: review ? { label: review[0], tone: review[1] } : row.speech ? { label: studioRecordedSpeechStatus(row.speech), tone: '' } : null };
   }).sort((a, b) => (b.take ?? -1) - (a.take ?? -1)
     || (a.language.startsWith('sv') ? 0 : 1) - (b.language.startsWith('sv') ? 0 : 1)
     || (order.get(b.id) ?? -1) - (order.get(a.id) ?? -1)
-    || collator.compare(b.label, a.label));
+    || collator.compare(b.label, a.label)));
 }
 
-/** Tagningens namn i listan: "Tagning 3" när numret är känt, annars filens namn. */
-export const takeName = take => take.take === null || take.take === undefined ? take.label : `Tagning ${take.take}`;
+/** Tagningens namn i listan (take-names.mjs), aldrig filens namn. */
+export const takeName = take => take.name || (take.take === null || take.take === undefined ? 'Tagning' : `Tagning ${take.take}`);
 
 /** Varför tagningen inte kan bli standard i facket, eller tom sträng. */
 export function standardBlocker(inventory, dealerId, slot, take) {

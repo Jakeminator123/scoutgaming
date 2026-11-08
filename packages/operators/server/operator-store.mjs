@@ -18,6 +18,7 @@ import { OPERATOR_LIFECYCLE_KEY, readOperatorLifecycle, isDeletedOperatorLifecyc
 // Samma nyckel som PARTNER_ASSIGNMENT_KEY (packages/presentation/server/presentation-package.mjs).
 const ASSIGNMENT_KEY = 'assignment';
 import { OPERATOR_AUDIT_ACTIONS, PARTNER_REQUEST_ACTIONS, PARTNER_TABLE_ACTIONS, PARTNER_JOURNAL_STORAGE_VERSION } from './operator-audit-actions.mjs';
+import { createOperatorPortalStorage } from './operator-portal-store.mjs';
 import { isAdministratorRole } from '../../studio-access/account-role.mjs';
 import { PARTNER_PERMISSIONS, isPartnerPermission, isOperatorAdmin } from '../../studio-access/server/partner-access-policy.mjs';
 import {
@@ -153,10 +154,13 @@ function queryRunner(sql) {
 
 // sql is async (text, values) => rows, or a client with sql.query(text, values).
 // The same bound-parameter shape as the other Postgres stores. Not a template tag.
-export async function createOperatorStore({ sql, scope, now = Date.now, transaction = null } = {}) {
+// decodeImage (optional): async (bytes, type) => {format, width, height}, e.g. sharpImageDecoder
+// (packages/shared/image-signature.mjs). Without it a new portal logo is refused.
+export async function createOperatorStore({ sql, scope, now = Date.now, transaction = null, decodeImage = null } = {}) {
   scope = validateStudioScope(scope);
   const run = queryRunner(sql);
-  if (typeof now !== 'function' || transaction !== null && typeof transaction !== 'function') fail('studio_invalid_configuration', 503);
+  if (typeof now !== 'function' || transaction !== null && typeof transaction !== 'function'
+    || decodeImage !== null && typeof decodeImage !== 'function') fail('studio_invalid_configuration', 503);
   const parameters = [scope.environment, scope.workspaceId];
   async function query(text, values = []) {
     let result;
@@ -295,8 +299,10 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
       WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3 ORDER BY user_id`, [idText(operatorId)]);
     return Object.freeze(rows.map(membership));
   }
-  async function getCurrentPackage(operatorId) {
-    const rows = await query(`/* operator-store:current-package */
+  async function getCurrentPackage(operatorId) { return currentPackageWith(query, operatorId); }
+  // The same read inside a transaction (txQuery), for the stores built on this one.
+  async function currentPackageWith(run, operatorId) {
+    const rows = await run(`/* operator-store:current-package */
       SELECT ${packageColumns} FROM croupier_studio.operator_packages p
       WHERE environment_id=$1 AND workspace_id=$2 AND operator_id=$3
       ORDER BY package_revision DESC LIMIT 1`, [idText(operatorId)]);
@@ -458,13 +464,17 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
     const after = countActiveAdmins(afterMemberships, afterRoles);
     if (before >= 1 && after === 0) fail('studio_last_operator_admin', 409);
   }
-  async function auditWrite(txQuery, input, { operatorId, action, resourceType, resourceId, beforeRevision = null, afterRevision = null, before = null, after = null }) {
-    const actor = actorOf(input);
+  // The journal's actor id for an input: the audit context's, else the hashed actor (system).
+  // auditWrite and the stores that stamp a row with its actor (operator-portal-store.mjs) share it.
+  function auditActorId(input) {
     const supplied = optionalOwn(input, 'audit');
-    const context = supplied === undefined ? {
-      actorId: 'actor-' + createHash('sha256').update(actor).digest('hex'), accessClass: 'system', requestId: randomUUID(),
-    } : supplied;
-    const actorId = idText(ownValue(context, 'actorId'));
+    return supplied === undefined ? 'actor-' + createHash('sha256').update(actorOf(input)).digest('hex') : idText(ownValue(supplied, 'actorId'));
+  }
+  async function auditWrite(txQuery, input, { operatorId, action, resourceType, resourceId, beforeRevision = null, afterRevision = null, before = null, after = null }) {
+    actorOf(input);
+    const supplied = optionalOwn(input, 'audit');
+    const actorId = auditActorId(input);
+    const context = supplied === undefined ? { actorId, accessClass: 'system', requestId: randomUUID() } : supplied;
     const accessClass = ownValue(context, 'accessClass'), requestId = ownValue(context, 'requestId');
     if (!auditClasses.has(accessClass) || typeof requestId !== 'string' || !uuidPattern.test(requestId)) fail('studio_invalid_data', 422);
     const requestedAction = optionalOwn(context, 'action') ?? action;
@@ -1000,8 +1010,13 @@ export async function createOperatorStore({ sql, scope, now = Date.now, transact
   }
   async function saveBrandingDraft(input={}) { return changeBrandingDraft(input,false); }
   async function publishBrandingDraft(input={}) { return changeBrandingDraft(input,true); }
+  // Studio 028 (operatörsvägen): spelbordets adress och bolagets portalinställningar, i bolagets
+  // lås och med bolagets journal. Tolerant före 028 (operator-portal-store.mjs).
+  const portal = createOperatorPortalStorage({ pool: sql, scope, query, withOperatorLock, lockOperator, auditWrite, clock,
+    currentPackageWith, decodeImage, ownValue, optionalOwn, idText, integer, actorOf, auditActorId });
 
   return Object.freeze({
+    ...portal,
     scope, assertExtendedPresentationReady, listAuditEvents, listOperators, listOperatorPublications, getOperatorBySlug, getOperatorById, listRoles, getRole, getMembership, listMemberships,
     getCurrentPackage, getPublishedRoomLimitPresets, getPublishedRoomConfigHeads, getCurrentPresentationContext, getPackage, listPackages, getBrandingDraft, saveBrandingDraft, publishBrandingDraft, resolvePartnerContext, createOperator, changeOperatorStatus, upsertRole, upsertMembership, publishPackage, publishDealerRetirementPackage, publishRoomGameConfig,
     assertPartnerJournalReady, recordPartnerTableEvent, isRoomPausedByPartner, recordPartnerRequest,

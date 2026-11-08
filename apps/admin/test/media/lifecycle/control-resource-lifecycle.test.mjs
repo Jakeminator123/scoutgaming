@@ -42,7 +42,7 @@ function loadTs(fileUrl, overrides = {}) {
 
 const source=new URL('../../../components/control-resource-lifecycle.tsx',import.meta.url);
 const company=(id='north',extra={})=>({id,slug:id,name:id==='north'?'North':'South',status:'active',packageRevision:4,lanes:['standard'],archivedAt:null,roomCount:1,archivedRoomCount:0,...extra});
-const room=(extra={})=>({id:'room-one',name:'Nordiska rummet',operatorId:'north',presentationLaneId:'standard',state:'live',archivedAt:null,packageRevision:4,published:true,canArchive:true,canRestore:false,restoreBlockers:[],...extra});
+const room=(extra={})=>({id:'room-one',name:'Nordiska rummet',operatorId:'north',presentationLaneId:'standard',state:'live',archivedAt:null,packageRevision:4,published:true,...extra});
 const snapshot=(extra={})=>({administrationRevision:'admin-1',operators:[company(),company('south')],rooms:[room()],...extra});
 function harness(props={}) {
   const slots=[],effects=[],requests=[],changed=[],busy=[],uncertain=[];let cursor=0,queued=[];
@@ -113,7 +113,7 @@ test('failed readback after a saved mutation blocks another write and retains a 
 });
 
 test('an external write lock and missing package both disable mutations, and unmounted reads are ignored',async()=>{
-  const h=harness({disabled:true});await h.ready(snapshot({operators:[company('north',{packageRevision:null,lanes:[]})],rooms:[room({packageRevision:null,published:false,canArchive:false})]}));
+  const h=harness({disabled:true});await h.ready(snapshot({operators:[company('north',{packageRevision:null,lanes:[]})],rooms:[room({packageRevision:null,published:false})]}));
   assert.equal(h.button('room-state').props.disabled,true);
   h.button('room-state').props.onClick();h.confirm().props.onClick();assert.equal(h.requests.length,1);
   const late=harness();late.render();late.unmount();await late.reply(0,snapshot());assert.equal(late.changed.length,0);
@@ -182,7 +182,7 @@ test('a pending card action is replaced as one room and action, never mixed with
 // Ta bort (Jakobs beslut Q7): the shared lifecycle only pauses and opens tables. Removal is the Ta bort dialog on the
 // table and the company; nothing here archives, lists a trash or restores.
 test('the rooms lifecycle offers no archive, trash or restore, and an archived room is not listed',async()=>{
-  const h=harness();await h.ready(snapshot({rooms:[room(),room({id:'archived',name:'Borttaget',state:'archived',archivedAt:'2026-10-12',canArchive:false,canRestore:true})]}));
+  const h=harness();await h.ready(snapshot({rooms:[room(),room({id:'archived',name:'Borttaget',state:'archived',archivedAt:'2026-10-12'})]}));
   for(const action of ['room-archive','room-restore','operator-lifecycle'])assert.equal(h.button(action),undefined,action);
   assert.doesNotMatch(h.html(),/Borttaget|papperskorg|Återställ/i);
   assert.equal(h.nodes(node=>node.props?.['aria-pressed']!==undefined).length,0,'no Spelbord/Papperskorg toggle');

@@ -5,8 +5,8 @@ import { createPartnerReference } from '../../lib/partner-reference.mjs';
 import { createPartnerTrace, appendPartnerTrace, exportPartnerTrace, TRACE_RECORD_LIMIT, TRACE_BYTE_LIMIT } from '../../lib/partner-trace.mjs';
 
 const LOCAL = 'http://127.0.0.1:4188/api/inputs/reference';
-const ORIGIN = 'https://bettalotto.se';
-const env = { BETTALOTTO_PARTNER_KEY_ID: `ck_live_${'K'.repeat(24)}`, BETTALOTTO_PARTNER_SECRET: `cs_${'S'.repeat(43)}`, BETTALOTTO_PARTNER_PLAYER_ID: 'reference-fixture' };
+const ORIGIN = 'http://127.0.0.1:4199';
+const env = { BETTALOTTO_PARTNER_KEY_ID: `ck_live_${'K'.repeat(24)}`, BETTALOTTO_PARTNER_SECRET: `cs_${'S'.repeat(43)}`, BETTALOTTO_PARTNER_PLAYER_ID: 'reference-fixture', BETTALOTTO_PARTNER_BASE_URL: ORIGIN };
 const request = action => new Request(LOCAL, action ? { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:4188' }, body: JSON.stringify({ action }) } : undefined);
 const service = fetchImpl => createPartnerReference({ env, fetchImpl, now: () => 123456000 });
 
@@ -97,7 +97,7 @@ test('client-supplied identity/destination, foreign origins, query settings and 
 });
 
 test('launch responses cannot redirect to another origin or unrelated endpoint', async () => {
-  for (const url of ['https://other.test/?launch=token', `${ORIGIN}/api/delete?launch=token`, `${ORIGIN}/`, 'javascript:alert(1)', `https://name:password@bettalotto.se/?launch=token`]) {
+  for (const url of ['https://other.test/?launch=token', `${ORIGIN}/api/delete?launch=token`, `${ORIGIN}/`, 'javascript:alert(1)', `http://name:password@127.0.0.1:4199/?launch=token`]) {
     for (const action of ['launch', 'launch-staged-base']) {
       const response = await service(async () => Response.json({ url })).endpoint(request(action));
       assert.equal(response.status, 502);

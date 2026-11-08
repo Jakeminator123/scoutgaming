@@ -28,7 +28,6 @@ const fixture = () => ({
   PUBLIC_URL: 'https://game.example.test', CROUPIER_PUBLIC_ORIGIN: 'https://game.example.test',
   CROUPIER_VERCEL_TRANSPORT_ORIGIN: 'https://engine.example.test', RENDER_EXTERNAL_URL: 'https://engine.example.test',
   CROUPIER_VERCEL_INGRESS_SECRET: 'fixture-runtime-ingress-'.repeat(2),
-  BETTALOTTO_PARTNER_BASE_URL: 'https://game.example.test',
   OPENCLAW_PRODUCT_SPEECH_URL: 'https://speech.example.test',
   OPENCLAW_PRODUCT_SPEECH_TOKEN: 'fixture-product-speech-token',
 });
@@ -268,6 +267,53 @@ test('streaming secrets and switch reach Web only after explicit paid speech opt
   assert.throws(() => validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: '18', CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '17.99' }), /CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD/);
   for (const value of ['', '0', '-1', '80.01', '80.000001', 'NaN', '0.20']) {
     assert.throws(() => validateCloudConfig({ ...env, CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: value }), /CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD/);
+  }
+});
+
+test('Cartesia stands alone; the still-image RunPod pair is optional and a partial pair only turns still speech off', () => {
+  const env = { ...fixture(), CROUPIER_GENERATED_SPEECH: '1', CROUPIER_CLOUD_GENERATED_SPEECH: '1',
+    CROUPIER_GENERATED_SPEECH_STREAMING: '1', CROUPIER_DEALER_SPEECH_PROFILES: '1', CARTESIA_API_KEY: 'fixture-cartesia',
+    CROUPIER_SPEECH_STREAM_WORKER_SECRET: 'fixture-worker-secret-longer-than-32-characters',
+    CROUPIER_SPEECH_STREAM_TICKET_SECRET: 'fixture-ticket-secret-longer-than-32-characters',
+    CROUPIER_SPEECH_RUNPOD_SESSION_RESERVE_USD: '0.25', CROUPIER_SPEECH_RUNPOD_DAILY_BUDGET_USD: '9.94' };
+  // Each unusable pair is classified by variable name, never by value; no pair at all is deliberate.
+  for (const [patch, warning] of [[{}, null],
+    [{ RUNPOD_API_KEY: 'fixture-dead-runpod' }, { reason: 'missing', variable: 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID' }],
+    [{ CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: 'fixture-endpoint' }, { reason: 'missing', variable: 'RUNPOD_API_KEY' }],
+    [{ RUNPOD_API_KEY: 'fixture runpod', CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: 'fixture-endpoint' }, { reason: 'invalid', variable: 'RUNPOD_API_KEY' }],
+    [{ RUNPOD_API_KEY: 'fixture-runpod', CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: 'bad/endpoint' }, { reason: 'invalid', variable: 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID' }]]) {
+    const input = { ...env, ...patch }, config = validateCloudConfig(input), web = childSpecifications(config, input).web.env;
+    assert.equal(config.streaming, true); assert.equal(config.speechUnavailable, undefined);
+    assert.equal(config.speechProvider, null, JSON.stringify(patch));
+    assert.deepEqual(config.stillSpeechWarning, warning, JSON.stringify(patch));
+    for (const value of Object.values(patch)) assert.equal(JSON.stringify(config.stillSpeechWarning).includes(value), false);
+    assert.equal(web.CROUPIER_SPEECH_STARTUP_DISABLED, '0');
+    assert.equal(web.CROUPIER_GENERATED_SPEECH_STREAMING, '1'); assert.equal(web.CROUPIER_DEALER_SPEECH_PROFILES, '1');
+    assert.equal(web.CARTESIA_API_KEY, 'fixture-cartesia');
+    for (const key of ['RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID']) assert.equal(web[key], undefined, key);
+  }
+  // A full pair with Cartesia keeps the (paused) still path configured as before.
+  const full = { ...env, RUNPOD_API_KEY: 'fixture-runpod', CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID: 'fixture-endpoint' };
+  const fullConfig = validateCloudConfig(full), fullWeb = childSpecifications(fullConfig, full).web.env;
+  assert.deepEqual(fullConfig.speechProvider, { runpodKey: 'fixture-runpod', runpodEndpointId: 'fixture-endpoint' });
+  assert.equal(fullConfig.stillSpeechWarning, null);
+  assert.deepEqual([fullWeb.CARTESIA_API_KEY, fullWeb.RUNPOD_API_KEY, fullWeb.CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID],
+    ['fixture-cartesia', 'fixture-runpod', 'fixture-endpoint']);
+  // The pair without Cartesia cannot run the still stream: still off, the pair is not forwarded.
+  const { CARTESIA_API_KEY: _cartesia, ...noCartesia } = full;
+  const noCartesiaConfig = validateCloudConfig(noCartesia), noCartesiaWeb = childSpecifications(noCartesiaConfig, noCartesia).web.env;
+  assert.deepEqual(noCartesiaConfig.stillSpeechWarning, { reason: 'missing', variable: 'CARTESIA_API_KEY' });
+  for (const key of ['CARTESIA_API_KEY', 'RUNPOD_API_KEY', 'CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID']) assert.equal(noCartesiaWeb[key], undefined, key);
+  // Cartesia reaches Web only for a reader: own voices (profiles) or the still stream, like ElevenLabs.
+  const noProfiles = { ...env, CROUPIER_DEALER_SPEECH_PROFILES: '0' };
+  assert.equal(childSpecifications(validateCloudConfig(noProfiles), noProfiles).web.env.CARTESIA_API_KEY, undefined);
+  const stillOnly = { ...full, CROUPIER_DEALER_SPEECH_PROFILES: '0' };
+  assert.equal(childSpecifications(validateCloudConfig(stillOnly), stillOnly).web.env.CARTESIA_API_KEY, 'fixture-cartesia');
+  // A malformed Cartesia key is still an optional-speech error, and its message names no value;
+  // control characters are refused like dealer-speech-runtime refuses them, not only whitespace.
+  for (const value of ['fixture cartesia', 'fixture\u0001cartesia', 'fixture\u007fcartesia', 'x'.repeat(2049)]) {
+    assert.throws(() => validateCloudConfig({ ...env, CARTESIA_API_KEY: value }),
+      error => error.message === 'Invalid or missing CARTESIA_API_KEY.', JSON.stringify(value));
   }
 });
 
