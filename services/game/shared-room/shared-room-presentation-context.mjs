@@ -13,6 +13,18 @@ const urlForRoom=src=>typeof src==='string'?src.replace('/api/presentation/regis
   .replace('/api/presentation/registered-idle/','/api/presentation/room-idle/'):src;
 const videoForRoom=video=>video?{...video,src:urlForRoom(video.src)}:video;
 
+/** Rörligt tal på delat bord (8 Nov 2026): the speech evidence of a room answer is the frozen presentation the
+ * room's active config serves, as captured by readPlanPresentationContextLocked (binding, head, configMatches,
+ * games, effect and adapter synthesis), never a package a generic reader derives again. The answer's context must
+ * be exactly that capture's. Clips are named by room-video URLs like every clip at the table. Metadata only. */
+export async function roomSpeechPresentation(captured,presentationContext) {
+  if(!captured?.context||!same(captured.context,presentationContext))fail();
+  const view=createActiveRoomPresentationContext({saved:captured.saved,context:captured.context,
+    availability:captured.availability,privateMedia:()=>fail()});
+  const frozenContext=await view.resolve(captured.context);
+  return {frozenContext,publicVideo:id=>view.publicVideo(frozenContext,id)};
+}
+
 /** Request-local view of the one active config's exact package. This factory
  * owns no SQL reader and cannot choose another historical package. Its caller
  * captures current authority before and after any unlocked provider work. */

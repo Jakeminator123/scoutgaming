@@ -128,15 +128,3 @@ test('logout/account changes cancel actual registered and built-in turns only fo
   assert.equal(foreign.signal.aborted,false);assert.equal(invalid.signal.aborted,false);
   assert.equal(cancelPlayerChats(active,'absent','player_logged_out'),0);
 });
-
-test('a room served from its older bound package is judged by the current package games',async()=>{
-  const f=fixture(),args=[];
-  // The reader substitutes the room's bound package; the current package (roomAuthorityPackage) still publishes blackjack.
-  const saved={...clone(f.saved),roomAuthorityPackage:{...clone(f.saved.package),revision:9}};
-  delete saved.package.games;
-  const resolve=createPublishedChatResolver({readCurrentContext:async(...values)=>{args.push(values);return clone(saved);},readPresentation:()=>clone(f.presentation)});
-  assert.equal((await resolve(clone(context))).dealer.id,'paow');
-  assert.deepEqual(args,[['north',7,{roomId:'paow-room',dealerId:'paow'}]]);
-  saved.roomAuthorityPackage.games=['roulette'];
-  await assert.rejects(resolve(clone(context)),error=>error.code==='chat_dealer_unavailable');
-});

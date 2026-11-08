@@ -2,6 +2,7 @@ import { createDealerPersonaContext, dealerPersonaRevision, tableDealerPersona }
 import { readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
 import { createSharedRoomAccess } from './shared-room-access.mjs';
 import { createSharedRoomPresentationAccess } from './shared-room-presentation-access.mjs';
+import { roomSpeechPresentation } from './shared-room-presentation-context.mjs';
 import { createSharedRoomChannel, projectSharedRoomSnapshot } from './shared-room-channel.mjs';
 import { parseSharedRoomCommand, projectSharedRoomCommandResult } from './shared-room-command-contract.mjs';
 import { createSharedRoomUpgrade } from './shared-room-upgrade.mjs';
@@ -335,6 +336,28 @@ export function createSharedRoomService({
       return Object.freeze({ binding, dealerId, presentationContext, snapshot, ...(persona?{persona,playbackPersonaRevision:dealer.personaRevision}:{}) });
     }, combined);
   }
+  // Rörligt tal (8 Nov 2026): a room answer's publication evidence, re-read for every freshness check. The room's
+  // engine window names its config (as chatContext reads it); readPlanPresentationContextLocked runs the room's own
+  // chain. No player binding: chatContext authorized the asker, and the answer outlives the asker for the table's
+  // other listeners. It grants nothing and serves no bytes.
+  async function speechPresentation(presentationContext, { signal } = {}) {
+    if (typeof repository?.sharedTransaction !== 'function' || typeof runtime.withSnapshotRead !== 'function'
+      || typeof access.readPlanPresentationContextLocked !== 'function') throw unavailable();
+    const roomId = presentationContext?.roomId;
+    if (typeof roomId !== 'string' || !roomId) throw unavailable();
+    return read(async active => {
+      assertSharedPostgresOwner(); requireRoomReady(roomId);
+      const captured = await repository.sharedTransaction(() => runtime.withSnapshotRead({ rooms: [roomId], players: [] }, async reader => {
+        const room = await reader.room(roomId); active.throwIfAborted();
+        const config = typeof room?.configVersion === 'string' ? await reader.config(roomId, room.configVersion) : null;
+        active.throwIfAborted();
+        if (config?.configVersion !== room?.configVersion || typeof config?.operatorId !== 'string') throw unavailable();
+        return access.readPlanPresentationContextLocked({ roomId, operatorId: config.operatorId, configVersion: config.configVersion, signal: active });
+      }), { snapshot: true });
+      active.throwIfAborted();
+      return roomSpeechPresentation(captured, presentationContext);
+    }, signal);
+  }
   // The speech adapter captures this callback from authenticated room chat.
   // There is no new client route, and no caller-provided scope grants authority.
   async function acknowledgeDealerPlayback({ request, playerId, roomId, presentationContext, expected, evidence } = {}) {
@@ -424,7 +447,7 @@ export function createSharedRoomService({
     });
     return closing;
   }
-  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
+  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, speechPresentation, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
     handleUpgrade: (request, socket, head) => upgrade.handleUpgrade(request, socket, head) });
 }
 

@@ -21,7 +21,6 @@ import {currentPresentationMaterials,readCurrentPresentationMaterials} from './c
 import {retainAvailableLaneMaterials} from '../contracts/material-availability.mjs';
 import {sceneTransitionReferences} from '../runtime/scene-transitions.mjs';
 import {sourceFitFitsTiming} from '../contracts/dealer-source-fit.mjs';
-import {roomPresentationEffect} from './room-game-publication.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
@@ -66,8 +65,6 @@ function publicIdle(record, context) {
  * snapshot including current scoped materials; the game-entry cache cannot
  * authorize media here. Current records can revoke frozen bytes, never replace
  * them. Engine-owned contexts may supply their separately captured availability.
- * readCurrentContext(slug, packageRevision, {roomId, dealerId}): the room and
- * dealer let a reader serve the package that room's active config is bound to.
  */
 export function createFrozenDealerPresentationContext({ readCurrentContext, readPresentation, privateMedia } = {}) {
   if (typeof readCurrentContext !== 'function' || typeof readPresentation !== 'function' || typeof privateMedia !== 'function') {
@@ -75,7 +72,7 @@ export function createFrozenDealerPresentationContext({ readCurrentContext, read
   }
   async function resolve(input) {
     const context = validateContext(input);
-    const saved = await readCurrentContext(context.operatorSlug, context.packageRevision, { roomId: context.roomId, dealerId: context.dealerId });
+    const saved = await readCurrentContext(context.operatorSlug, context.packageRevision);
     if (!saved) fail('studio_presentation_idle_context_unavailable', 503);
     const { operator, package: pack, administration } = saved;
     if (!operator || operator.slug !== context.operatorSlug || operator.status !== 'active') {
@@ -214,54 +211,12 @@ export function sameFrozenPackage(current, previous) {
     && canonicalStudioJson(current.branding[PRESENTATION_PACKAGE_KEY]) === canonicalStudioJson(previous.branding[PRESENTATION_PACKAGE_KEY]);
 }
 
-// J08 (room-game-publication.mjs) binds each room to its active config in the
-// current package (branding.roomGameConfigVersions[roomId]), and that config to
-// the package revision it was published in. A room whose effect is unchanged
-// keeps that older revision. The reader follows the same chain: an older
-// revision is served for one room only when it is exactly the revision the
-// room's active config is bound to, and only for that room's own dealer.
-const configVersionPattern = /^room-config-[a-f0-9-]{36}$/;
-function activeRoomBinding(current, roomId) {
-  const bindings = current?.branding?.roomGameConfigVersions;
-  const version = bindings && typeof bindings === 'object' && Object.hasOwn(bindings, roomId) ? bindings[roomId] : null;
-  return typeof version === 'string' && configVersionPattern.test(version) ? version : null;
-}
-function boundConfig(rows, { version, roomId, operatorId, packageRevision }) {
-  if (rows.length !== 1 || rows[0].version !== version) return null;
-  let body;
-  try { body = typeof rows[0].body === 'string' ? JSON.parse(rows[0].body) : rows[0].body; } catch { return null; }
-  return body?.configVersion === version && body.roomId === roomId && body.operatorId === operatorId
-    && body.packageRevision === packageRevision ? body : null;
-}
-// The bound room's dealer as J08 resolves it (roomPresentationEffect, with
-// retainedRoomGameMaterial's source room). Anything but a definite dealer is
-// no substitution: the old 409 package_changed answer.
-function boundRoomDealer(current, bound, config) {
-  try {
-    const room = bound.rooms?.find(row => row?.id === config.roomId)
-      ?? (bound.rooms == null ? current.rooms?.find(row => row?.id === config.roomId) : null);
-    if (!room || room.presentationLaneId !== config.presentationLaneId) return null;
-    const { dealerId } = roomPresentationEffect(bound, room);
-    return typeof dealerId === 'string' ? dealerId : null;
-  } catch { return null; }
-}
-
 // All database authority comes from one uncached repeatable-read snapshot.
 // No provider/media operation runs while this reader owns its SQL client.
 export function createFrozenDealerContextReader({ pool, scope } = {}) {
   scope = validateStudioScope(scope);
   if (typeof pool?.connect !== 'function') throw new TypeError('Scoped SQL pool required');
-  // Packages and configs are immutable: one bound room's dealer is decoded once.
-  const boundDealers = new Map();
-  const dealerFor = (current, bound, config) => {
-    const key = [current.operatorId, bound.revision, current.revision, config.roomId, config.configVersion].join('|');
-    if (!boundDealers.has(key)) {
-      boundDealers.set(key, boundRoomDealer(current, bound, config));
-      while (boundDealers.size > 128) boundDealers.delete(boundDealers.keys().next().value);
-    }
-    return boundDealers.get(key);
-  };
-  const readCurrent = async (slug, packageRevision = null, { roomId = null, dealerId = null } = {}) => {
+  const readCurrent = async (slug, packageRevision = null) => {
     if (!isOperatorSlug(slug)) return { operator: null, package: null };
     let client, active = false;
     try {
@@ -274,27 +229,13 @@ export function createFrozenDealerContextReader({ pool, scope } = {}) {
       } };
       const store = await createOperatorStore({ sql, scope });
       const operator = await store.getOperatorBySlug(slug);
-      let result = { operator: null, package: null }, bound = null, config = null;
+      let result = { operator: null, package: null };
       if (operator?.status === 'active') {
         let pack = await store.getCurrentPackage(operator.id);
         const roomAuthorityPackage = pack;
         if (Number.isSafeInteger(packageRevision) && packageRevision > 0 && pack && packageRevision < pack.revision) {
-          // A historical package today's decoder refuses is not an outage: the old revision is
-          // refused as package_changed (409), exactly as an unrelated presentation is.
-          let previous = null;
-          try { previous = await store.getPackage(operator.id, packageRevision); }
-          catch (error) { if (error?.code !== 'studio_corrupt_operator') throw error; }
+          const previous = await store.getPackage(operator.id, packageRevision);
           if (sameFrozenPackage(pack, previous)) pack = previous;
-          else if (previous && isGameLaneId(roomId) && isDealerId(dealerId)) {
-            const version = activeRoomBinding(pack, roomId);
-            // Same unscoped $1/$2 typing as the other shared_table_configs reads (operator-store.mjs).
-            const rows = version ? (await sql.query(`/* frozen-dealer:room-config */ SELECT h.version,c.body
-              FROM croupier_game.shared_table_config_heads h LEFT JOIN croupier_game.shared_table_configs c
-              ON c.room_id=h.room_id AND c.version=h.version
-              WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND h.room_id=$3`, [scope.environment, scope.workspaceId, roomId])).rows : [];
-            config = version ? boundConfig(rows, { version, roomId, operatorId: operator.id, packageRevision }) : null;
-            if (config && previous.branding?.roomGameConfigVersions?.[roomId] === version) bound = previous;
-          }
         }
         const saved = await sql.query(`/* frozen-dealer:administration */ SELECT value FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind=$3`, [scope.environment, scope.workspaceId, 'administration']);
         if (saved.rows.length !== 1) throw new StudioStorageError('studio_document_missing', 503);
@@ -302,8 +243,6 @@ export function createFrozenDealerContextReader({ pool, scope } = {}) {
       }
       const committed = await client.query('COMMIT'); active = false;
       if (committed?.command === 'ROLLBACK') throw new StudioStorageError('studio_transaction_rolled_back', 503);
-      // Decoding the bound package is pure work, done after the SQL client is free.
-      if (bound && dealerFor(result.package, bound, config) === dealerId) result = { ...result, package: bound };
       return result;
     } catch (error) {
       if (active) try { await client.query('ROLLBACK'); } catch {}
