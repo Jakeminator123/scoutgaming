@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMovingSpeechSession } from '../../../services/game/speech/moving/moving-speech-session.mjs';
+import { createMovingSpeechSession, EXPIRED_HEALTH_MS } from '../../../services/game/speech/moving/moving-speech-session.mjs';
+import { GPU_RESERVATION_WINDOW_MS } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { movingTrialBudget } from '../../../services/game/speech/moving/moving-speech-budget.mjs';
@@ -33,11 +34,14 @@ function fixture(overrides={}) {
       const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
       if((saved?saved.state:state.state)!=='reserved')throw Error('generated_speech_session_already_attempted');
       if(saved)saved.state='terminal';else{state.state='terminal';state.request='failed';}state.sessionReleased=true;return{};},
-    async releaseExpiredSubmissionMovingSession({sessionId,endpointId,lease,jobs}){assert.ok(lease);assert.equal(endpointId,'endpointfixture');
-      assert.deepEqual(jobs,{inProgress:0,inQueue:0});events.push('release-expired');
+    async releaseExpiredSubmissionMovingSession({sessionId,endpointId,lease,proof}){assert.ok(lease);assert.equal(endpointId,'endpointfixture');
+      // The raw health snapshot is the journal's evidence, not two caller-picked numbers.
+      assert.deepEqual([proof.workers,proof.busy,proof.available,proof.raw.jobs.inProgress,proof.raw.jobs.inQueue],[0,0,0,0,0]);
+      events.push('release-expired');state.proof=proof;
       const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
+      assert.equal(proof.workerId,saved?.workerId);
       if(!saved||saved.jobId||!['submission_started','submission_uncertain'].includes(saved.state))throw Error('generated_speech_session_already_attempted');
-      saved.state='terminal';return{};},
+      saved.state='terminal';return{evidence:{raw:proof.raw}};},
     async failRequest(){state.request='submission_uncertain';},
     async requestCancel(){events.push('cancel-intent');},
     async recordProviderStatus({status}){events.push('terminal');state.terminal=status;},
@@ -224,12 +228,14 @@ test('a cancel after submission_started without a job stays unresolved, pinned a
 // 8 November 02:39Z: a lost POST reply left submission_uncertain without a job
 // and blocked every moving reply. Past the reservation window, a fresh 0/0
 // health read of the own endpoint proves no job can still exist.
-const DEAD_AFTER_MS=12*60*1000;
-const healthProvider=(jobs,reads=[])=>createMovingSpeechRunPod({endpointId:'endpointfixture',apiKey:'fixture-credential',expectedImage:image,
+const DEAD_AFTER_MS=GPU_RESERVATION_WINDOW_MS;
+const idleWorkers={idle:1,ready:1,running:0,initializing:0,throttled:0,unhealthy:0};
+const healthProvider=(jobs,reads=[],workers={})=>createMovingSpeechRunPod({endpointId:'endpointfixture',apiKey:'fixture-credential',expectedImage:image,
   fetchImpl:async(url,options)=>{assert.equal(options.method,'GET');assert.ok(url.endsWith('/health'));reads.push(url);
     const value=typeof jobs==='function'?jobs():jobs;if(value instanceof Error)throw value;
-    return Response.json({workers:{idle:1,ready:1,running:0,initializing:0,throttled:0,unhealthy:0},
+    return Response.json({workers:{...idleWorkers,...workers},
       jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0,...value}});}});
+const idleRaw={workers:idleWorkers,jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}};
 const lostReply=(extra={})=>({endpointId:'endpointfixture',jobId:null,workerId:'prior-worker',sessionId:'6'.repeat(32),
   state:'submission_uncertain',createdAt:Date.now()-DEAD_AFTER_MS-1000,...extra});
 
@@ -243,8 +249,8 @@ test('lost-reply recovery: an expired submission_uncertain session without a job
     for(const event of ['provider-submit','provider-status','provider-cancel','release-unsubmitted'])assert.equal(f.events.includes(event),false);
   }
   assert.equal(reads.length,2,'one fresh health read per session');
-  assert.deepEqual(logs,[{event:'moving_speech_submission_expired_released',state:'submission_uncertain'},
-    {event:'moving_speech_submission_expired_released',state:'submission_started'}]);
+  assert.deepEqual(logs,[{event:'moving_speech_submission_expired_released',state:'submission_uncertain',evidence:{raw:idleRaw}},
+    {event:'moving_speech_submission_expired_released',state:'submission_started',evidence:{raw:idleRaw}}]);
 });
 
 test('lost-reply recovery: a session younger than the reservation window stays unresolved without health read or lease',async()=>{
@@ -297,6 +303,71 @@ test('lost-reply recovery never touches a known job and leaves the reserved rele
   const busy=lostReply(),locked=fixture({recoverable:[busy],leaseBusy:true,configuration:{workerState:healthProvider({}).workerState}});
   assert.deepEqual(await locked.create.reconcile(),{recovered:[],unresolved:[{sessionId:busy.sessionId,reason:'recovery_unverified'}]});
   assert.equal(busy.state,'submission_uncertain');
+});
+
+// Review #1218 (1): health jobs 0/0 is not drain. A started (running) or
+// unhealthy worker may still bill for the lost job, as confirmWorkerDrained requires.
+test('lost-reply recovery requires confirmWorkerDrained drain: a running or unhealthy worker with 0/0 jobs keeps the session',async()=>{
+  for(const workers of [{running:1},{unhealthy:1},{running:2,idle:0}]){
+    const saved=lostReply(),f=fixture({recoverable:[saved],configuration:{workerState:healthProvider({},[],workers).workerState}});
+    assert.deepEqual(await f.create.reconcile(),{recovered:[],unresolved:[{sessionId:saved.sessionId,reason:'submission_unresolved'}]},JSON.stringify(workers));
+    assert.equal(saved.state,'submission_uncertain');assert.equal(f.events.includes('release-expired'),false);assert.equal(f.events.includes('lease'),false);
+  }
+  // A bare drain without the raw counters is no evidence either.
+  const saved=lostReply(),bare=fixture({recoverable:[saved],configuration:{workerState:async()=>({workers:0,busy:0,available:0,raw:{workers:idleWorkers}})}});
+  assert.deepEqual((await bare.create.reconcile()).unresolved,[{sessionId:saved.sessionId,reason:'submission_unresolved'}]);
+});
+
+// Review #1218 (2): at process start the provider read must not delay listen.
+test('lost-reply recovery at startup returns before the health read and releases in the background',async()=>{
+  let answer;const held=new Promise(resolve=>{answer=resolve;});
+  const reads=[],provider=healthProvider({},reads),saved=lostReply(),logs=[];
+  const f=fixture({recoverable:[saved],configuration:{log:event=>logs.push(event),workerState:async options=>{await held;return provider.workerState(options);}}});
+  const result=await f.create.reconcile({deferExpiredRelease:true});
+  assert.deepEqual(result.unresolved,[{sessionId:saved.sessionId,reason:'submission_release_deferred'}]);
+  assert.deepEqual(result.recovered,[]);assert.equal(f.events.includes('lease'),false,'nothing acquired before listen');
+  await assert.rejects(f.admit(),/generated_speech_session_busy/,'admission waits for the background release');
+  answer();
+  assert.deepEqual(await result.deferred,{recovered:[saved.sessionId],unresolved:[]});
+  assert.equal(saved.state,'terminal');assert.equal(f.state.released,true);assert.equal(reads.length,1);
+  assert.equal(logs[0].event,'moving_speech_submission_expired_released');
+  // A younger session is not deferred; its reconcile stays synchronous and unresolved.
+  const young=lostReply({createdAt:Date.now()-60000}),g=fixture({recoverable:[young]});
+  assert.deepEqual(await g.create.reconcile({deferExpiredRelease:true}),{recovered:[],unresolved:[{sessionId:young.sessionId,reason:'submission_unresolved'}]});
+});
+
+test('lost-reply background health read is bounded by EXPIRED_HEALTH_MS, not cleanupMs; a later reconcile waits for it',{timeout:15000},async()=>{
+  assert.ok(EXPIRED_HEALTH_MS<=5000);
+  const saved=lostReply(),logs=[],began=performance.now();
+  const f=fixture({recoverable:[saved],configuration:{cleanupMs:30000,log:event=>logs.push(event),workerState:({signal})=>new Promise(()=>{})}});
+  const result=await f.create.reconcile({deferExpiredRelease:true});
+  assert.ok(performance.now()-began<1000,'reconcile itself returns at once');
+  const next=f.create.reconcile();
+  assert.deepEqual(await result.deferred,{recovered:[],unresolved:[{sessionId:saved.sessionId,reason:'submission_unresolved'}]});
+  assert.ok(performance.now()-began<EXPIRED_HEALTH_MS+2000,'never the 30 s cleanup bound');
+  assert.deepEqual(logs,[{event:'moving_speech_submission_expired_kept',reason:'submission_unresolved'}]);
+  assert.equal(saved.state,'submission_uncertain');
+  assert.equal((await next).unresolved.length,1,'the waiting reconcile ran after the background one');
+});
+
+// Review #1218 (3): the lease release is its own step. A committed journal
+// release is recovered, and the recovery lease is retried, never left for 720 s.
+test('a lease-release error after a committed no-job release still reports recovered and retries the lease',async()=>{
+  const reserved={endpointId:'endpointfixture',jobId:null,workerId:'prior-worker',sessionId:'5'.repeat(32),state:'reserved'};
+  for(const saved of [reserved,lostReply()]){const original=saved.state;
+    let failures=1;const logs=[];
+    const f=fixture({recoverable:[saved],releaseLease:()=>{if(failures-->0)throw Error('generated_speech_journal_unavailable');},
+      configuration:{workerState:healthProvider({}).workerState,log:event=>logs.push(event)}});
+    assert.deepEqual(await f.create.reconcile(),{recovered:[saved.sessionId],unresolved:[]},saved.state);
+    assert.equal(f.events.filter(event=>event==='release').length,2,'the transient lease error was retried');
+    assert.equal(f.state.released,true);
+    const stuck={...saved,state:original};
+    const g=fixture({recoverable:[stuck],releaseLease:()=>{throw Error('generated_speech_journal_unavailable');},
+      configuration:{workerState:healthProvider({}).workerState,log:event=>logs.push(event)}});
+    assert.deepEqual(await g.create.reconcile(),{recovered:[stuck.sessionId],unresolved:[]},'the journal release is not reported unverified');
+    assert.equal(g.events.filter(event=>event==='release').length,3);
+    assert.ok(logs.some(event=>event.event==='moving_speech_recovery_lease_unverified'));
+  }
 });
 
 test('restart recovery leaves sessions of another configured dealer to that dealer; unknown endpoints stay unresolved',async()=>{

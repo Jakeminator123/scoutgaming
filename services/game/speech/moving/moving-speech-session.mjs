@@ -11,6 +11,8 @@ import { verifyMovingCapacity } from './moving-speech-capacity.mjs';
 const terminal = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT']);
 const jobPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const fail = (code, statusCode = 409) => { throw Object.assign(Error(code), { code, statusCode }); };
+// Lost-reply recovery health read; at process start it runs after listen.
+export const EXPIRED_HEALTH_MS = 5000;
 const positive = (n, max) => Number.isSafeInteger(n) && n > 0 && n <= max;
 function bounded(work, signal, ms, code) {
   const deadline = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(ms)]);
@@ -55,56 +57,83 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   // Another configured dealer's endpoint belongs to that dealer's own recovery.
   // Any other endpoint (retired, unknown) still stays unresolved here.
   const foreign = new Set(foreignEndpointIds);
-  let active = null;
+  let active = null, deferred = null;
+  // A recovery lease (TTL GPU_RESERVATION_WINDOW_MS) never outlives its use: a
+  // transient journal error is retried, a persistent one is logged. Never throws.
+  async function dropLease() {
+    for (let attempt = 1; ; attempt++) {
+      try { await ownership.release(); return true; }
+      catch { if (attempt >= 3) { try { log({ event: 'moving_speech_recovery_lease_unverified' }); } catch {} return false; } }
+      await pause(pollMs);
+    }
+  }
+  // Shared by both no-job releases (#1193 reserved, 8 November lost reply). The
+  // lease release has its own step: a committed journal release is recovered
+  // even if the lease release fails, and a failed one never keeps the lease.
+  async function releaseWithoutJob(sessionId, work) {
+    let result;
+    try { result = await work(await ownership.get({ recover: true })); }
+    catch { await dropLease(); return { kept: { sessionId, reason: 'recovery_unverified' } }; }
+    await dropLease();
+    return { result };
+  }
   // A lost POST reply (submission_started/uncertain, no job ID) may have created
   // a job, so it stays unresolved until no job can still exist: the POST starts
   // at most at created + GPU_RESERVATION_WINDOW_MS - idle - jobTtlMs -
   // providerIdleMs (assertSubmissionWindow), and RunPod drops a job jobTtlMs
   // after acceptance whether queued or running. Past created +
   // GPU_RESERVATION_WINDOW_MS (the journal re-checks on its own clock), a fresh
-  // health read of this endpoint with inProgress=0 and inQueue=0 proves it dead.
-  // Health is the adapter's serverless /health read (as for drain), not a
-  // management call. Any doubt keeps today's unresolved handling.
+  // health read of this endpoint must show the same drain as confirmWorkerDrained
+  // (workers=0, busy=0, available=0) and no job in progress or queue: a started
+  // worker may still bill for the lost job. The raw snapshot goes to the journal
+  // as evidence. Health is the adapter's serverless /health read, not a
+  // management call, bounded by EXPIRED_HEALTH_MS. Any doubt keeps the session.
+  const expiredAge = saved => Number.isSafeInteger(saved.createdAt) && Date.now() >= saved.createdAt + GPU_RESERVATION_WINDOW_MS;
   async function releaseExpiredSubmission(saved) {
     const { state } = saved, kept = { sessionId: saved.sessionId, reason: 'submission_unresolved' };
-    if (!Number.isSafeInteger(saved.createdAt) || Date.now() < saved.createdAt + GPU_RESERVATION_WINDOW_MS) return kept;
-    let jobs;
-    try { jobs = (await bounded(s => workerState({ signal: s }), undefined, cleanupMs, 'generated_speech_moving_drain_unknown'))?.raw?.jobs; }
+    if (!expiredAge(saved)) return kept;
+    let health;
+    try { health = await bounded(s => workerState({ signal: s }), undefined, Math.min(cleanupMs, EXPIRED_HEALTH_MS), 'generated_speech_moving_drain_unknown'); }
     catch { return kept; }
-    if (jobs?.inProgress !== 0 || jobs?.inQueue !== 0) return kept;
-    try {
-      await journal.releaseExpiredSubmissionMovingSession({ sessionId: saved.sessionId, endpointId,
-        lease: await ownership.get({ recover: true }), jobs: { inProgress: jobs.inProgress, inQueue: jobs.inQueue } });
-      await ownership.release();
-    } catch { return { sessionId: saved.sessionId, reason: 'recovery_unverified' }; }
-    // Same rule as the never-submitted path: no recovery-only lease survives.
-    finally { if (ownership.current()) try { await ownership.release(); } catch {} }
-    try { log({ event: 'moving_speech_submission_expired_released', state }); } catch {}
+    const jobs = health?.raw?.jobs;
+    if (health?.workers !== 0 || health.busy !== 0 || health.available !== 0 || jobs?.inProgress !== 0 || jobs?.inQueue !== 0) return kept;
+    const proof = { ...health, workerId: saved.workerId };
+    const { kept: unverified, result } = await releaseWithoutJob(saved.sessionId,
+      lease => journal.releaseExpiredSubmissionMovingSession({ sessionId: saved.sessionId, endpointId, lease, proof }));
+    if (unverified) return unverified;
+    try { log({ event: 'moving_speech_submission_expired_released', state, evidence: result?.evidence ?? null }); } catch {}
     return null;
   }
 
   return Object.freeze({
     // Explicit recovery only. Never submits/replays a paid request, refunds a
     // reservation, guesses a job ID or touches an Astrid/foreign-scope session.
-    async reconcile() {
+    // deferExpiredRelease (process start): the lost-reply health read runs in
+    // the background, so it never delays server.listen. The session stays
+    // unresolved ('submission_release_deferred') and admission busy until the
+    // returned `deferred` promise settles; a later reconcile waits for it.
+    async reconcile({ deferExpiredRelease = false } = {}) {
+      if (deferred) await deferred;
       if (active) fail('generated_speech_session_busy', 429);
       const operation = {}; active = operation;
-      const recovered = [], unresolved = [];
+      const recovered = [], unresolved = [], later = [];
+      let handedOff = false;
       try {
         for (const saved of await journal.listMovingSessions({ scope })) {
           if (saved.endpointId !== endpointId && foreign.has(saved.endpointId)) continue;
           if (!saved.jobId && saved.state === 'reserved' && saved.endpointId === endpointId) {
             // Never submitted. The recovery lease proves its owner is gone.
-            try {
-              await journal.releaseUnsubmittedMovingSession({ sessionId: saved.sessionId, lease: await ownership.get({ recover: true }) });
-              await ownership.release(); recovered.push(saved.sessionId);
-            } catch { unresolved.push({ sessionId: saved.sessionId, reason: 'recovery_unverified' }); }
             // Review fix (#1193): a failed release never keeps the recovery-only lease, or the next admit renews it
             // and is refused generated_speech_recovery_only. The journal still refuses while the session is open.
-            finally { if (ownership.current()) try { await ownership.release(); } catch {} }
+            const { kept } = await releaseWithoutJob(saved.sessionId,
+              lease => journal.releaseUnsubmittedMovingSession({ sessionId: saved.sessionId, lease }));
+            if (kept) unresolved.push(kept); else recovered.push(saved.sessionId);
             continue;
           }
           if (!saved.jobId && ['submission_started', 'submission_uncertain'].includes(saved.state) && saved.endpointId === endpointId) {
+            if (deferExpiredRelease && expiredAge(saved)) {
+              later.push(saved); unresolved.push({ sessionId: saved.sessionId, reason: 'submission_release_deferred' }); continue;
+            }
             const kept = await releaseExpiredSubmission(saved);
             if (kept) unresolved.push(kept); else recovered.push(saved.sessionId);
             continue;
@@ -129,8 +158,23 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             await ownership.release(); recovered.push(saved.sessionId);
           } catch { unresolved.push({ sessionId: saved.sessionId, reason: 'recovery_unverified' }); }
         }
-        return { recovered, unresolved };
-      } finally { if (active === operation) active = null; }
+        if (!later.length) return { recovered, unresolved };
+        handedOff = true;
+        const background = (async () => {
+          const result = { recovered: [], unresolved: [] };
+          try {
+            for (const saved of later) {
+              let kept;
+              try { kept = await releaseExpiredSubmission(saved); } catch { kept = { sessionId: saved.sessionId, reason: 'recovery_unverified' }; }
+              if (kept) { result.unresolved.push(kept); try { log({ event: 'moving_speech_submission_expired_kept', reason: kept.reason }); } catch {} }
+              else result.recovered.push(saved.sessionId);
+            }
+            return result;
+          } finally { if (active === operation) active = null; deferred = null; }
+        })();
+        deferred = background;
+        return { recovered, unresolved, deferred: background };
+      } finally { if (!handedOff && active === operation) active = null; }
     },
     async admit({ ownerHash, userId, requestId, fingerprint, binding: sourceBinding, mediaReferences,
       projectRevision, beforeCostly, signal, bankDownload, driftAdmission: preparedAdmission } = {}) {
@@ -190,11 +234,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               // Review fix (#1193): the session is released, but its stream-session lease (TTL
               // GPU_RESERVATION_WINDOW_MS) would refuse every other holder generated_speech_lease_busy.
               // A transient journal error is retried; one that persists is reported, never released:true.
-              for (let attempt = 1; ; attempt++) {
-                try { await ownership.release(); return { released: true, reason: 'not_submitted' }; }
-                catch { if (attempt >= 3) return { released: false, reason: 'lease_release_unverified' }; }
-                await pause(pollMs);
-              }
+              return await dropLease() ? { released: true, reason: 'not_submitted' } : { released: false, reason: 'lease_release_unverified' };
             }
             return { released: false, reason: session ? 'submission_unresolved' : 'not_reserved' };
           }

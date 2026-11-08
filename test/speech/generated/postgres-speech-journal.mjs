@@ -15,6 +15,10 @@ const ownerHash = 'a'.repeat(64), otherOwner = 'b'.repeat(64), fingerprint = 'c'
 const emptyWorker = Object.freeze({ workers: 0, busy: 0, available: 0 });
 const sessionId = '1'.repeat(32), sessionId2 = '2'.repeat(32);
 const proof = id => ({ workerId: `croupier-${id}`, ...emptyWorker });
+// Raw /health snapshot as the RunPod adapter returns it (summarizeMovingWorkerHealth).
+const healthProof = (id, workers = {}, jobs = {}) => ({ workerId: `croupier-${id}`, ...summarizeMovingWorkerHealth({
+  workers: { idle: 1, ready: 1, running: 0, initializing: 0, throttled: 0, unhealthy: 0, ...workers },
+  jobs: { completed: 3, failed: 1, inProgress: 0, inQueue: 0, retried: 0, ...jobs } }) });
 const rejection = (code, status) => error => error.code === code && error.message === code && (status === undefined || error.statusCode === status);
 async function fixture({ environmentId = 'isolated-qa', stamp = Date.parse('2026-10-03T12:00:00Z'), dbClock = false } = {}) {
   let time = stamp;
@@ -732,14 +736,24 @@ test('expired lost-reply moving session (no job) is released on PostgreSQL only 
   time += 120000;
   await assert.rejects(streamLease(journal), rejection('generated_speech_recovery_required', 409));
   const recovery = await journal.acquireLease({ resource: 'stream-session', holderId: 'runtime-a', ttlMs: GPU_RESERVATION_WINDOW_MS, recoveryOnly: true });
-  const idle = { inProgress: 0, inQueue: 0 }, release = extra => journal.releaseExpiredSubmissionMovingSession({ sessionId, endpointId: 'endpoint-fixture', lease: recovery, jobs: idle, ...extra });
+  const release = extra => journal.releaseExpiredSubmissionMovingSession({ sessionId, endpointId: 'endpoint-fixture', lease: recovery, proof: healthProof(sessionId), ...extra });
   // Younger than the bound (one millisecond short): unresolved.
   time = created + GPU_RESERVATION_WINDOW_MS - 1;
   await assert.rejects(release(), rejection('generated_speech_session_not_expired', 409));
   time = created + GPU_RESERVATION_WINDOW_MS;
   // Any in-progress or queued job, or no read at all: unresolved.
-  for (const jobs of [{ inProgress: 1, inQueue: 0 }, { inProgress: 0, inQueue: 1 }, { inProgress: '0', inQueue: 0 }, {}, undefined])
-    await assert.rejects(release({ jobs }), rejection('generated_speech_worker_not_drained', 409), JSON.stringify(jobs));
+  for (const jobs of [{ inProgress: 1 }, { inQueue: 1 }])
+    await assert.rejects(release({ proof: healthProof(sessionId, {}, jobs) }), rejection('generated_speech_worker_not_drained', 409), JSON.stringify(jobs));
+  // Review #1218 (1, 8): the journal checks the raw snapshot itself, with the
+  // confirmWorkerDrained drain. Health jobs 0/0 beside a started (billed) or
+  // unhealthy worker, a hand-made 0/0 pair, a foreign worker ID or a snapshot
+  // without counters is no evidence.
+  const bare = healthProof(sessionId);
+  for (const proof of [healthProof(sessionId, { running: 1 }), healthProof(sessionId, { unhealthy: 1 }),
+    { ...bare, workers: 1 }, { ...bare, available: 1 }, { ...bare, raw: { ...bare.raw, workers: { ...bare.raw.workers, running: 1 } } },
+    { ...bare, raw: { ...bare.raw, jobs: { ...bare.raw.jobs, inProgress: '0' } } }, { ...bare, raw: { jobs: bare.raw.jobs } },
+    { workerId: bare.workerId, ...emptyWorker }, { inProgress: 0, inQueue: 0 }, healthProof(sessionId2), {}, undefined])
+    await assert.rejects(release({ proof }), rejection('generated_speech_worker_not_drained', 409), JSON.stringify(proof));
   await assert.rejects(release({ endpointId: 'endpoint-other' }), rejection('generated_speech_moving_endpoint_mismatch', 409));
   await assert.rejects(release({ lease: { ...recovery, fence: 4 } }), rejection('generated_speech_stale_fence', 409));
   // A known job or a never-submitted reservation is not this operation's.
@@ -753,6 +767,8 @@ test('expired lost-reply moving session (no job) is released on PostgreSQL only 
   const released = await release();
   assert.deepEqual([released.state, released.jobId, released.terminalStatus, released.terminalReason, released.releasedAt],
     ['terminal', null, 'CANCELLED', 'expired_missing_status', time]);
+  assert.deepEqual(released.evidence, { workerId: `croupier-${sessionId}`, workers: 0, busy: 0, available: 0, raw: healthProof(sessionId).raw }, 'the raw snapshot is the evidence');
+  assert.ok(Object.isFrozen(released.evidence));
   assert.equal((await release()).releasedAt, time, 'idempotent');
   const { rows: [request] } = await db.query('SELECT state, safe_error FROM croupier_studio.speech_requests WHERE request_key = $1', [key]);
   assert.deepEqual({ ...request }, { state: 'failed', safe_error: 'generated_speech_moving_submission_unknown' }, 'original safe error kept');
@@ -768,10 +784,61 @@ test('expired lost-reply moving session (no job) is released on PostgreSQL only 
     VALUES ('isolated-qa','qa',$1,$2,'project','{}','[{}]','fixture-budget',5000000,250000,$3)`, [sessionId2, key2, created2]);
   time = created2 + GPU_RESERVATION_WINDOW_MS;
   const adopted = await journal.acquireLease({ resource: 'stream-session', holderId: 'runtime-b', ttlMs: GPU_RESERVATION_WINDOW_MS, recoveryOnly: true });
-  assert.equal((await journal.releaseExpiredSubmissionMovingSession({ sessionId: sessionId2, endpointId: 'endpoint-fixture', lease: adopted, jobs: idle })).terminalStatus, 'CANCELLED');
+  assert.equal((await journal.releaseExpiredSubmissionMovingSession({ sessionId: sessionId2, endpointId: 'endpoint-fixture', lease: adopted, proof: healthProof(sessionId2) })).terminalStatus, 'CANCELLED');
   const { rows: [started] } = await db.query('SELECT state, safe_error FROM croupier_studio.speech_requests WHERE request_key = $1', [key2]);
   assert.deepEqual({ ...started }, { state: 'failed', safe_error: 'generated_speech_moving_submission_expired' });
   await journal.releaseLease({ lease: adopted });
   const next = await streamLease(journal);
   assert.equal(next.recoveryOnly, false, 'paid admission is possible again');
+});
+
+// Review #1218 (7, 9): one shared no-job release. Each operation is idempotent
+// only for a session it closed itself, and the expiry release checks age first.
+test('no-job moving releases accept only their own released sessions on PostgreSQL; expiry checks age first', async t => {
+  const db = await (await loadPGlite()).create();
+  t.after(() => db.close());
+  await db.exec('CREATE SCHEMA croupier_studio;');
+  for (const file of ['002-generation-journals.sql', '004-fullfile-reservations.sql', '013-moving-speech-admission.sql'])
+    await db.exec(await readFile(new URL(`../../../ops/neon-studio/${file}`, import.meta.url), 'utf8'));
+  let time = Date.parse('2026-11-08T05:00:00Z');
+  const client = { query: (sql, values = []) => db.query(sql, values.map(value => value === null || value === undefined || typeof value === 'string' ? value ?? null : String(value)), PGLITE_QUERY_OPTIONS) };
+  const journal = await createSpeechJournal({ pool: client, environmentId: 'isolated-qa', now: () => time });
+  await initPolicy(journal);
+  // An expired earlier owner; the recovery lease adopts the first open session.
+  await db.query(`INSERT INTO croupier_studio.speech_execution_leases VALUES ('isolated-qa','stream-session','old-runtime',4,0,false)`);
+  let lease = { holderId: 'old-runtime', fence: 4 };
+  const seed = async (id, state, requestId, requestState, created) => {
+    const key = speechRequestKey(ownerHash, requestId);
+    await db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id,session_id,endpoint_id,worker_id,holder_id,lease_fence,state,created_at_ms)
+      VALUES ('isolated-qa',$1,'endpoint-fixture',$2,$3,$4,$5,$6)`, [id, `croupier-${id}`, lease.holderId, lease.fence, state, created]);
+    await db.query(`INSERT INTO croupier_studio.speech_requests (environment_id,request_key,owner_hash,request_id,fingerprint,capability,state,lease_resource,holder_id,lease_fence,created_at_ms,updated_at_ms)
+      VALUES ('isolated-qa',$1,$2,$3,$4,'stream',$5,'stream-session',$6,$7,$8,$8)`, [key, ownerHash, requestId, fingerprint, requestState, lease.holderId, lease.fence, created]);
+    await db.query(`INSERT INTO croupier_studio.moving_speech_bindings (environment_id,workspace_id,session_id,request_key,project_revision,binding,media_references,budget_id,budget_limit_micro_usd,reserved_micro_usd,created_at_ms)
+      VALUES ('isolated-qa','qa',$1,$2,'project','{}','[{}]','fixture-budget',5000000,250000,$3)`, [id, key, created]);
+  };
+  const expire = id => journal.releaseExpiredSubmissionMovingSession({ sessionId: id, endpointId: 'endpoint-fixture', lease, proof: healthProof(id) });
+  const unsubmitted = id => journal.releaseUnsubmittedMovingSession({ sessionId: id, lease });
+  // A young never-submitted session released by #1193 is not an expired
+  // submission: the age check refuses it before any idempotent return.
+  await seed(sessionId, 'reserved', 'request-young', 'reserved', time);
+  lease = await journal.acquireLease({ resource: 'stream-session', holderId: 'runtime-a', ttlMs: GPU_RESERVATION_WINDOW_MS, recoveryOnly: true });
+  const youngRelease = await unsubmitted(sessionId);
+  assert.equal(youngRelease.terminalStatus, 'CANCELLED');
+  await assert.rejects(expire(sessionId), rejection('generated_speech_session_not_expired', 409));
+  // Old enough (aged in the row, the lease stays valid), it is still not this operation's release.
+  await db.query('UPDATE croupier_studio.gpu_sessions SET created_at_ms = $2 WHERE session_id = $1', [sessionId, time - GPU_RESERVATION_WINDOW_MS]);
+  await assert.rejects(expire(sessionId), rejection('generated_speech_session_already_attempted', 409));
+  assert.equal((await unsubmitted(sessionId)).releasedAt, youngRelease.releasedAt, 'its own release stays idempotent');
+  // An expired submission released here is not a never-submitted release.
+  await seed(sessionId2, 'submission_started', 'request-lost', 'submission_started', time - GPU_RESERVATION_WINDOW_MS);
+  const expired = await expire(sessionId2);
+  assert.equal(expired.terminalStatus, 'CANCELLED');
+  await assert.rejects(unsubmitted(sessionId2), rejection('generated_speech_session_already_attempted', 409));
+  assert.equal((await expire(sessionId2)).releasedAt, expired.releasedAt, 'its own release stays idempotent');
+  // A terminal session with another reason or a job is neither operation's.
+  const other = '3'.repeat(32);
+  await seed(other, 'submission_uncertain', 'request-other', 'failed', time - GPU_RESERVATION_WINDOW_MS);
+  await db.query(`UPDATE croupier_studio.gpu_sessions SET state='terminal', terminal_status='TIMED_OUT', terminal_reason='expired_missing_status', released_at_ms=$2 WHERE session_id=$1`, [other, time]);
+  await assert.rejects(expire(other), rejection('generated_speech_session_already_attempted', 409));
+  await assert.rejects(unsubmitted(other), rejection('generated_speech_session_already_attempted', 409));
 });
