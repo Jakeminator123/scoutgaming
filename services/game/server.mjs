@@ -169,6 +169,8 @@ const publicOperatorRooms = (await import('./operators/public-operator-rooms.mjs
   store: publicOperatorStore, policy: studioPolicyRuntime?.policy ?? null,
 });
 const publicOperators = createPublicOperatorDirectory({ store: publicOperatorStore, readRooms: publicOperatorRooms.read });
+// Spelbordets adress /{bolag}/{spel}/{spelbord}: en omdirigering till dagens start (operators/table-address-api.mjs).
+const tableAddressApi = (await import('./operators/table-address-api.mjs')).createTableAddressApi({ store: publicOperatorStore });
 const publicOperatorPreview = studioPolicyRuntime ? (await import('./operators/public-operator-preview.mjs')).createPublicOperatorPreview({
   readCurrentContext: (await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
   privateMedia: sharedRoomQa?.privateMedia ?? ((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
@@ -589,6 +591,13 @@ const server = createServer(async (req, res) => {
     const ready = (await storage.gamePool.query("SELECT to_regclass('croupier_game.roulette_tables') AS ready")).rows[0]?.ready;
     if (!ready) { res.writeHead(503,{'Cache-Control':'no-store'}); res.end(); return; }
   }
+  // The API decides the form itself and answers null (asking nothing) for any other path. A plain
+  // {url, method}, not a Request: TRACE, TRACK and CONNECT must reach its 405, not a Request error.
+  // Before the first Request below, which every path passes. Every route after it lives under a reserved
+  // first segment (RESERVED_TOP_LEVEL), so no address shadows one.
+  { const tableAddress = await tableAddressApi({ url: new URL(req.url, gameOrigin).href, method: req.method });
+    if (tableAddress) { res.writeHead(tableAddress.status, Object.fromEntries(tableAddress.headers));
+      res.end(req.method === 'HEAD' ? undefined : await tableAddress.text()); return; } }
   const capability= presentationCapabilitiesResponse(new Request('http://local'+req.url,{method:req.method,headers:req.headers??{}}));
   if(capability){res.writeHead(capability.status,Object.fromEntries(capability.headers));res.end(req.method==='HEAD'?undefined:await capability.text());return;}
   const compositionModule=await compositionRuntimeResponse(new Request('http://local'+req.url,{method:req.method}));
