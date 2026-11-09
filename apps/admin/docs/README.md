@@ -253,6 +253,14 @@ Status per tagning: **Klar**, **Underkänt**, **Väntar på granskning** eller *
 godkännas). Bedömningen binds till filens exakta hash, text, språk och tagning; den är ingen mätning av läppsynk.
 En underkänd tagning spelas inte. Tagningarna används vid spelborden först efter **Spara och publicera**.
 
+**Prova talet** kör dealerns rörliga tal genom samma kedja som vid bordet, vid dealerns första öppna publicerade
+blackjackbord: **Fråga dealern** låter OpenClaw svara med dealerns publicerade persona, **Säg exakt** säger texten
+ordagrant (högst 500 tecken). Dealerns viloklipp spelas med munlagret i rutan, och raden under visar tid till text,
+talstart, rutor per sekund och tappade rutor. Varje prov reserverar sitt belopp mot dealerns provbudget (beloppet
+visas); en slut budget visas som **Provbudgeten för dealern är slut.** Högst tio prov per inloggning och ett prov åt
+gången per dealer. **Avbryt** stoppar provet, och **Spara inspelning** laddar ner provet som webm med ljud för att
+bedöma bilden. Kortet visas utan knappar när dealern saknar rörligt tal eller inget öppet spelbord.
+
 ### Används av
 
 **Spelbord** (med bolag och **Öppet** eller **Pausat**), **Scener** med dealern, **Krävs för spel** (giv, vila och

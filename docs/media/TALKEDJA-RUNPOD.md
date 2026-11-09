@@ -48,6 +48,8 @@ Cleanup (Kevins förslag, inget raderas utan hans ja): behåll Kevins prod-pod, 
 
 Per-dealer-kartan finns redan för rörligt tal: `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och en driftprofil med egen endpoint per dealer, budget per dealer (`movingTrialBudget` i `services/game/speech/moving/moving-speech-budget.mjs`). En-dealer-gränsen i `moving-speech-runtime.mjs` togs bort i T3, och stillbildsvägen har aldrig haft den. Det som stoppar Paow bredvid Dragan är verifierad bank (T4), aktuell provider-/röstbindning och återstående uppspelningsacceptans (T5); referensvalet finns redan i Admin. Därför ingen ny karta i den här PR:n.
 
+**Prova talet** på dealerns sida i Admin (`POST /api/moving-speech-trial`, `services/game/speech/moving/moving-speech-trial.mjs`) kör den här kedjan, OpenClaw, rösten och den rörliga workern, mot dealerns viloklipp med samma admission, budget och journal som en spelares fråga, och ersätter labbets separata testyta (`/maud-test`).
+
 ## Kontrollplanet och anropsbudgeten
 
 Motorn läser rörligt tals endpoint (gränser, image, workers) med RunPods management-API `https://api.runpod.io/v2`: `GET /v2/serverless/{id}/workers` vid varje ny läsning och `GET /v2/serverless/{id}` bara när workerlistans konfigurationsversion ändrats eller efter högst 5 minuter. Gamla `rest.runpod.io/v1` pensioneras 15 november 2026 och finns kvar som reservväg med `CROUPIER_MOVING_SPEECH_RUNPOD_API=v1` ([miljöguiden](../operations/ENVIRONMENT-VARIABLES.md)). Jobben (`/run`, `/status`, `/cancel`, `/health` på `api.runpod.ai/v2`) är oförändrade och har egen kvot per endpoint.
