@@ -12,7 +12,7 @@ import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentat
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
 import { DealerClipRule } from './dealer-clip-rule-card';
-import { BaseLoops, SlotVariant } from './dealer-slot-variants';
+import { BaseLoops, SlotVariant } from './dealer-slot-variants-panel';
 import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotBank, slotLocks, slotStandard, slotTakes, standardChoice, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 

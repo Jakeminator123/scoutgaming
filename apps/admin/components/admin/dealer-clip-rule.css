@@ -13,7 +13,7 @@
 .partner-portal .clip-rule-choice input{flex:none;width:16px;height:16px;margin:2px 0 0;padding:0;accent-color:var(--sg-mark)}
 .partner-portal .clip-rule-openclaw{display:grid;gap:8px}
 
-/* Varianter och grundloopar i samma ruta (dealer-slot-variants.tsx). */
+/* Varianter och grundloopar i samma ruta (dealer-slot-variants-panel.tsx). */
 .partner-portal .clip-variant-more{display:grid;gap:8px}
 .partner-portal .clip-variant-more summary{cursor:pointer;font-weight:600}
 .partner-portal .clip-variant-number{display:flex;align-items:center;gap:8px}
