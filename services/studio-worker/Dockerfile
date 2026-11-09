@@ -32,10 +32,17 @@ COPY packages/studio-registry/server/ packages/studio-registry/server/
 COPY apps/admin/lib/ apps/admin/lib/
 COPY apps/studio/lib/ apps/studio/lib/
 COPY apps/studio/scene/ apps/studio/scene/
+# Talbanken (kinds/talbank.mjs): motorns källmängd och bankmanifest (exakt de filer som laddas, inte hela spelmotorn), CPU-poolens
+# byggare (bara stdlib och ffmpeg) och den rörliga talworkerns release, som bankjobbets bindning ska ha.
+COPY services/game/speech/moving/moving-speech-bank.mjs services/game/speech/moving/moving-speech-bank-artifacts.mjs services/game/speech/moving/moving-speech-limits.mjs services/game/speech/moving/moving-speech-pcm.mjs services/game/speech/moving/moving-speech-plan.mjs services/game/speech/moving/moving-speech-timing.mjs services/game/speech/moving/
+COPY services/game/storage/blob-media.mjs services/game/storage/
+COPY tools/build-moving-speech-bank.py tools/
+COPY services/moving-gpu-worker/release.json services/moving-gpu-worker/
 # Workern. test/image.test.mjs kontrollerar listan mot importerna.
 COPY services/studio-worker/main.mjs services/studio-worker/entrypoint.sh services/studio-worker/
 COPY services/studio-worker/lib/ services/studio-worker/lib/
 COPY services/studio-worker/kinds/ services/studio-worker/kinds/
+COPY services/studio-worker/tools/moving-bank-blob.mjs services/studio-worker/tools/
 # Snabblägets bibliotek och ny-dealers skript (källa: pipelines/snabblage/SOURCE.md och skript/SOURCE.md); steget körs i en
 # egen process (step.mjs).
 COPY services/studio-worker/pipelines/ services/studio-worker/pipelines/

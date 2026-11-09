@@ -4,6 +4,7 @@ import { assertNativeStudioRequest, nativeStudioErrorResponse, studioNativeRunti
 import { normalizeNativeStudioRequest } from './studio-native-request.mjs';
 import { movingSpeechBanksAllowed } from '../../../packages/presentation/contracts/dealer-speech-profile.mjs';
 import { SNABB_RESERVED_CODE, createSnabbReservations } from './snabb-reservation.mjs';
+import { carryServerOwnedMovingSpeech } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
 const json = value => Response.json(value, { headers: {
@@ -95,7 +96,14 @@ export function createStudioDocumentApi({ repository, authorize, config, validat
         const current = await authorize(request);
         if (documentSession(current,scope) !== actor || current.role !== role) fail('studio_request_rejected',403);
         await assertReservations();
-        return store.save(body.project,body.expectedRevision);
+        // Talbanken (dealers[].movingSpeech) är serverägd: utkastet får det sparade värdet tillbaka och en ändring nekas med
+        // 409 (bara jobbet talbank skriver fältet, apps/admin/lib/talbank-route.mjs). Läses inne i transaktionen, efter
+        // spelmotorns kapabilitetskontroll; en samtidig ny talbank ändrar revisionen, så sparningen nekas då i stället för att
+        // skriva över den.
+        let project;
+        try { project = carryServerOwnedMovingSpeech(body.project, await store.load()); }
+        catch (error) { if (error?.code === 'studio_moving_speech_server_owned') fail(error.code, 409); throw error; }
+        return store.save(project,body.expectedRevision);
       }, {presentationMutation:{kind:'project',value:body.project}});
       if (before) { try { lobbyMediaAuto.schedule({ request, dealerIds: lobbyMediaAuto.changes(before, saved) }); } catch { /* The save stands. */ } }
       return json({project:saved});

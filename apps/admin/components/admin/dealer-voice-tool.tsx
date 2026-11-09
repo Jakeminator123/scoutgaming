@@ -13,6 +13,7 @@ import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows } from '../portal/ui';
 import { AdminTabs } from './admin-tabs';
 import { DEALERS_HREF, dealerHref, dealerIntro, dealerTabs, pausedSpeechTools } from './dealer-page.mjs';
 import { DealerPublish } from './dealer-publish';
+import { DealerTalbank } from './dealer-talbank';
 import { LANGUAGES, saveVoice, voiceErrorText, voiceFormProblem, voiceFormStart, voiceFromForm } from './dealer-voice.mjs';
 import { ToolSurface } from './tool-surface';
 import { useLeaveGuard } from './use-leave-guard';
@@ -141,6 +142,7 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
     {workspace && project && dealer ? <>
       <Card title="Persona"><ToolSurface><DealerPersonaProfile key={dealer.id} project={project} dealer={dealer} blocked={held || voiceBusy} projectDirty={voiceDirty} onSaved={saved} onRefresh={load} onBusyChange={setPersonaBusy} onDirtyChange={setPersonaDirty} /></ToolSurface></Card>
       <Card title="Röst"><VoiceForm key={dealer.id} workspace={workspace} dealer={dealer} blocked={held || personaDirty || personaBusy} onSaved={saved} onRefresh={load} onBusyChange={setVoiceBusy} onDirtyChange={setVoiceDirty} /></Card>
+      <DealerTalbank key={`talbank-${dealer.id}`} dealerId={dealer.id} />
       <Card title="Inspelat tal" aside="Godkänns automatiskt"><Rows><Row href={dealerHref(dealerId)} title="Öppna klippen" text="Tryck på en replik under Tal för att lyssna, byta tagning eller underkänna den. Nya tagningar är klara direkt." /></Rows></Card>
       <Card title="Talverktyg"><Rows>{pausedSpeechTools.map(tool => <Row key={tool.id} title={tool.title} text={tool.text} chip={<Badge tone="danger">Pausat</Badge>} />)}</Rows></Card>
     </> : null}

@@ -8,6 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtinModules } from 'node:module';
+import { TALBANK_REPO_FILES } from '../kinds/talbank.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = path => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');
@@ -80,6 +81,8 @@ test('the image copies what main.mjs and the snabblage steps load and installs o
   const sources = app.flatMap(copy => copy.sources);
   const covered = file => sources.some(source => (source.endsWith('/') ? file.startsWith(source) : file === source));
   for (const file of files) assert.ok(covered(file), `${file} is copied into the image`);
+  // Talbankens filer som läses med sökväg (CPU-poolens byggare och talworkerns release), utanför importerna.
+  for (const file of TALBANK_REPO_FILES) { assert.ok(statSync(resolve(root, file)).isFile(), file); assert.ok(covered(file), `${file} is copied into the image`); }
   // The worker's own directories hold only loaded files and the library's data; a repository directory is copied whole
   // (its modules change with the product) but only when a step loads something from it.
   const data = file => file.startsWith(`${pipeline}/skript/`) || /^services\/studio-worker\/pipelines\/snabblage\/(?:lib\/py\/[a-z_]+\.py|mallar\/[a-z0-9.-]+\.json|requirements\.txt)$/.test(file);
@@ -116,7 +119,7 @@ test('the image copies what main.mjs and the snabblage steps load and installs o
   const allowed = ignore.split('\n').filter(line => line.startsWith('!')).map(line => line.slice(1));
   assert.equal(ignore.split('\n').find(line => line && !line.startsWith('#')), '**');
   const pipelineData = walkFiles(`${service}/pipelines/`).filter(file => data(file) && !file.endsWith('/SOURCE.md'));
-  const expected = [...new Set([...app[0].sources, ...worker, `${service}/entrypoint.sh`, ...pipelineData, ...factory, ...repo])].sort();
+  const expected = [...new Set([...app[0].sources, ...worker, `${service}/entrypoint.sh`, ...pipelineData, ...factory, ...repo, ...TALBANK_REPO_FILES])].sort();
   // "dir/*.ext" matches the files with that extension directly in dir, "dir/**" everything below dir; anything else is exact.
   const matches = (pattern, file) => {
     if (pattern.endsWith('/**')) return file.startsWith(pattern.slice(0, -2));

@@ -6,7 +6,9 @@
 //   STUDIO_WORKER_TOKEN           Bearer-token för /status och /wake (minst 32 tecken)
 //   RUNWAY_API_KEY                valfri: betalda jobbtyper; RUNWAY_API_KEY_DESKTOP nekas
 //   STUDIO_WORKER_ADMIN_TOKEN     valfri: Bearer-nyckeln till Admins importväg för snabbjobbet (samma värde i Admin)
-//   CROUPIER_PUBLIC_ORIGIN        valfri: Admins publika ursprung (https), dit snabbjobbets import går
+//   CROUPIER_PUBLIC_ORIGIN        valfri: Admins publika ursprung (https), dit snabbjobbets import och talbanken går
+//   STUDIO_WORKER_RUNPOD_API_KEY  valfri: RunPod-nyckeln för talbankens bankförberedelse (op "prep"); bara jobbtypen talbank
+//   STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID  valfri: förvald endpoint för talbanken när dealern saknar egen (Admins driftprofil)
 //   PORT, RENDER_GIT_COMMIT       sätts av Render
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -42,6 +44,10 @@ export function readWorkerConfig(env = process.env) {
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['', '/'].includes(url.pathname)) refuse('studio_worker_public_origin_invalid');
     publicOrigin = url.origin;
   }
+  const runpodKey = env.STUDIO_WORKER_RUNPOD_API_KEY?.trim() ?? '';
+  if (runpodKey && /\s/.test(runpodKey)) refuse('studio_worker_runpod_key_invalid');
+  const prepEndpoint = env.STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID?.trim() ?? '';
+  if (prepEndpoint && !/^[a-z0-9]{8,40}$/.test(prepEndpoint)) refuse('studio_worker_prep_endpoint_invalid');
   return Object.freeze({
     connectionString: database.href, scope: Object.freeze(scope), token, port, version,
     blobEnv: Object.freeze({ BLOB_READ_WRITE_TOKEN: env.BLOB_READ_WRITE_TOKEN.trim() }),
@@ -51,6 +57,9 @@ export function readWorkerConfig(env = process.env) {
       ...(env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}),
       ...(adminToken ? { STUDIO_WORKER_ADMIN_TOKEN: adminToken } : {}),
       ...(publicOrigin ? { CROUPIER_PUBLIC_ORIGIN: publicOrigin } : {}),
+      // Talbankens RunPod-nyckel och förvalda endpoint: bara jobbtypen talbank, i workerns egen process.
+      ...(runpodKey ? { STUDIO_WORKER_RUNPOD_API_KEY: runpodKey } : {}),
+      ...(prepEndpoint ? { STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: prepEndpoint } : {}),
     }),
   });
 }
