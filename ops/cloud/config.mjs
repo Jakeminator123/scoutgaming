@@ -7,6 +7,7 @@ import { createPostgresStore } from '../../services/game/storage/postgres-store.
 import { validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
 import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { MOVING_SPEECH_COST_ENV, movingSpeechCostSettingErrors } from '../../services/game/speech/moving/moving-speech-budget.mjs';
 import { movingBankRecordShape, movingBankBelongsTo } from '../../packages/presentation/server/moving-speech-bank-record.mjs';
 
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -209,13 +210,22 @@ export function validateCloudConfig(env) {
       // moving and still-image speech off, so it is refused here, before the deploy.
       if (!/^[a-f0-9]{64}$/.test(profile.bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (env bank for ${dealerId} needs its 64-hex bankHash; remove it from ${banksName} to serve it from the project document)`);
     }
+    // Cost estimate and warm reservation (PR F): optional decimals in USD. A
+    // malformed one stops moving speech here at deploy; the engine itself would
+    // fall back to the code default rather than refuse to start. Only set
+    // values are forwarded, trimmed.
+    const costErrors = movingSpeechCostSettingErrors(env);
+    if (costErrors.length) speechFail(costErrors.join('/'));
+    const costSettings = Object.fromEntries(MOVING_SPEECH_COST_ENV.filter(name => typeof env[name] === 'string' && env[name].trim())
+      .map(name => [name, env[name].trim()]));
     // Warm worker (9 Nov 2026): optional price, daily warm cap, hold and presence-only cap; unset uses
     // the defaults. A malformed value turns only warm off (the engine logs it and cools a warm
     // endpoint); turning moving speech off would leave no lane to set workersMin back to 0.
     const warm = Object.fromEntries(['CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR', 'CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD',
       'CROUPIER_MOVING_SPEECH_WARM_HOLD_MS', 'CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS'].map(name => [name, env[name]]).filter(([, value]) => value));
     movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
-      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles), warm: Object.freeze(warm) });
+      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles), costSettings: Object.freeze(costSettings),
+      warm: Object.freeze(warm) });
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
     ? httpsOrigin(env.CROUPIER_VERCEL_FRONTEND_ORIGIN, 'CROUPIER_VERCEL_FRONTEND_ORIGIN') : '';
@@ -324,6 +334,7 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_MOVING_SPEECH_RELEASE_SHA256: config.movingSpeech.releaseSha256,
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,
           CROUPIER_MOVING_SPEECH_WORKER_ORIGIN: config.movingSpeech.workerOrigin,
+          ...config.movingSpeech.costSettings,
           ...config.movingSpeech.warm,
         } : {}),
         CROUPIER_PRESENTATION_DIRECTOR_URL: config.director.url,

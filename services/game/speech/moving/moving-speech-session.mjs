@@ -1,4 +1,4 @@
-import { MOVING_BUDGET_MAX_MICRO_USD } from './moving-speech-budget.mjs';
+import { MOVING_BUDGET_MAX_MICRO_USD, movingSpeechCostPolicy, verifyMovingCostPolicy } from './moving-speech-budget.mjs';
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { GPU_RESERVATION_WINDOW_MS } from '../../../../packages/presentation/contracts/speech-journal-constants.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -30,12 +30,16 @@ function bounded(work, signal, ms, code) {
 /** Server-only, one utterance per admitted job. Provider adapter returns
  * submit -> {id}, status -> {status}; it must honor the supplied AbortSignal,
  * never retry a POST; execution stays <=180 seconds, total job TTL <=540 seconds.
- * reserveMicroUsd covers cold start, bank transfer, inference, voice and drain.
+ * reserveMicroUsd covers cold start, bank transfer, inference, voice and drain;
+ * warmReserveMicroUsd (<= reserveMicroUsd) replaces it when the admission's
+ * capacity proof shows the owned worker running. Every released attempt is then
+ * settled to its costPolicy estimate (journal.settleMovingSession).
  * budgetId is a stable operator mandate ID, never a per-request/browser value.
  * No policy bootstrap, provider call, timer or acquisition at construction.
  */
 export function createMovingSpeechSession({ journal, scope, origin, endpointId, release, provider,
-  budgetId, totalBudgetMicroUsd, initialBudgetMicroUsd = totalBudgetMicroUsd, reserveMicroUsd, currentDailyBudgetMicroUsd, holderId,
+  budgetId, totalBudgetMicroUsd, initialBudgetMicroUsd = totalBudgetMicroUsd, reserveMicroUsd, warmReserveMicroUsd = reserveMicroUsd,
+  costPolicy = movingSpeechCostPolicy({}), currentDailyBudgetMicroUsd, holderId,
   workerState, driftControl, foreignEndpointIds = [], lifetimeMs = MOVING_SPEECH_LIMITS.lifetimeMs,
   startupMs = Math.min(MOVING_SPEECH_LIMITS.startupMs, lifetimeMs), idleMs = 15000,
   cleanupMs = 15000, pollMs = 500, connectionFactory = createMovingSpeechConnection,
@@ -49,15 +53,41 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
     || !Array.isArray(foreignEndpointIds) || foreignEndpointIds.length > 8
     || foreignEndpointIds.some(id => typeof id !== 'string' || !id || id === endpointId)
     || !positive(totalBudgetMicroUsd, MOVING_BUDGET_MAX_MICRO_USD) || !positive(reserveMicroUsd, Math.min(totalBudgetMicroUsd,5000000))
-    || !positive(initialBudgetMicroUsd, totalBudgetMicroUsd)
+    || !positive(initialBudgetMicroUsd, totalBudgetMicroUsd) || !positive(warmReserveMicroUsd, reserveMicroUsd)
     || !positive(currentDailyBudgetMicroUsd, 80000000) || !positive(lifetimeMs, MOVING_SPEECH_LIMITS.lifetimeMs)
     || !positive(startupMs, Math.min(MOVING_SPEECH_LIMITS.startupMs, lifetimeMs))
     || !positive(idleMs, 15000) || !positive(cleanupMs, 30000) || !positive(pollMs, 1000)) fail('invalid_generated_speech_moving_configuration', 422);
+  let settlement;
+  try { settlement = verifyMovingCostPolicy({ gpuRateMicroUsdPerSecond: costPolicy?.gpuRateMicroUsdPerSecond, minChargeMicroUsd: costPolicy?.minChargeMicroUsd }); }
+  catch { fail('invalid_generated_speech_moving_configuration', 422); }
   const ownership = createSpeechJournalLease({ journal, resource: 'stream-session', holderId });
   // Another configured dealer's endpoint belongs to that dealer's own recovery.
   // Any other endpoint (retired, unknown) still stays unresolved here.
   const foreign = new Set(foreignEndpointIds);
   let active = null, deferred = null;
+  // Settlement after a release (PR F): the reservation follows the estimated
+  // cost. Optional journal operation; a failure (for example an app role without
+  // UPDATE on the two budget tables) keeps the full reservation and never changes
+  // the release. The log carries amounts, basis and outcome, no session or player id.
+  const providerMs = value => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? Math.round(value) : undefined;
+  async function settle(sessionId, observed) {
+    if (typeof journal.settleMovingSession !== 'function') return null;
+    try {
+      // RunPod's executionTime and delayTime (queue and cold start), both ms, when
+      // the provider adapter forwards them; the delay counts only beside an execution time.
+      const executionMs = providerMs(observed?.executionTime), delayMs = executionMs === undefined ? undefined : providerMs(observed?.delayTime);
+      const result = await journal.settleMovingSession({ sessionId, policy: settlement,
+        ...(executionMs === undefined ? {} : { executionMs }), ...(delayMs === undefined ? {} : { delayMs }) });
+      try { log({ event: 'moving_speech_budget_settled', budgetId: result.budgetId, beforeMicroUsd: result.beforeMicroUsd,
+        afterMicroUsd: result.afterMicroUsd, dayBeforeMicroUsd: result.dayBeforeMicroUsd, dayAfterMicroUsd: result.dayAfterMicroUsd,
+        estimateMicroUsd: result.estimateMicroUsd, basis: result.basis, reason: `${result.terminalStatus}/${result.terminalReason}`,
+        changed: result.changed, bindingKept: result.bindingKept }); } catch {}
+      return result;
+    } catch (error) {
+      try { log({ event: 'moving_speech_budget_settle_failed', code: typeof error?.code === 'string' ? error.code.slice(0, 100) : 'unknown' }); } catch {}
+      return null;
+    }
+  }
   // A recovery lease (TTL GPU_RESERVATION_WINDOW_MS) never outlives its use: a
   // transient journal error is retried, a persistent one is logged. Never throws.
   async function dropLease() {
@@ -75,6 +105,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
     try { result = await work(await ownership.get({ recover: true })); }
     catch { await dropLease(); return { kept: { sessionId, reason: 'recovery_unverified' } }; }
     await dropLease();
+    await settle(sessionId);
     return { result };
   }
   // A lost POST reply (submission_started/uncertain, no job ID) may have created
@@ -156,6 +187,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             await journal.recordProviderStatus({ sessionId: saved.sessionId, jobId: saved.jobId, lease, status });
             await journal.confirmWorkerDrained({ sessionId: saved.sessionId, lease, proof: { workerId: saved.workerId, ...empty } });
             await ownership.release(); recovered.push(saved.sessionId);
+            await settle(saved.sessionId);
           } catch { unresolved.push({ sessionId: saved.sessionId, reason: 'recovery_unverified' }); }
         }
         if (!later.length) return { recovered, unresolved };
@@ -185,7 +217,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
       const binding = verifyMovingSpeechBinding({ ...sourceBinding, schemaVersion: 1,
         sessionId: randomBytes(16).toString('hex'), attemptId: randomUUID(), nonce: randomBytes(32).toString('hex') });
       const operation = {}; active = operation;
-      let session, connection, submission, acceptedJob, observedJob, finalized, readiness, admittedCapacity, driftAdmission;
+      let session, connection, submission, acceptedJob, observedJob, finalized, readiness, admittedCapacity, driftAdmission, reserved;
       const life = new AbortController();
       const requestSignal = AbortSignal.any([life.signal, ...(signal ? [signal] : [])]);
       const admittedAtMs = Date.now(), expiresAtMs = admittedAtMs + lifetimeMs;
@@ -231,6 +263,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try {
                 await journal.releaseUnsubmittedMovingSession({ sessionId: binding.sessionId, lease: await currentLease() });
               } catch { return { released: false, reason: 'submission_unresolved' }; }
+              await settle(binding.sessionId);
               // Review fix (#1193): the session is released, but its stream-session lease (TTL
               // GPU_RESERVATION_WINDOW_MS) would refuse every other holder generated_speech_lease_busy.
               // A transient journal error is retried; one that persists is reported, never released:true.
@@ -246,9 +279,9 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
           }
           const until = Date.now() + cleanupMs;
           while (Date.now() < until) {
-            let status;
-            try { status = (await bounded(s => provider.status({ jobId: acceptedJob, signal: s }), undefined,
-              Math.max(1, until - Date.now()), 'generated_speech_moving_status_unknown'))?.status; }
+            let status, observed;
+            try { observed = await bounded(s => provider.status({ jobId: acceptedJob, signal: s }), undefined,
+              Math.max(1, until - Date.now()), 'generated_speech_moving_status_unknown'); status = observed?.status; }
             catch { return { released: false, reason: 'provider_status_unknown' }; }
             if (terminal.has(status)) {
               await journal.recordProviderStatus({ sessionId: binding.sessionId, lease, jobId: acceptedJob, status });
@@ -258,6 +291,9 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                 proof: { workerId: session.workerId, workers: 0, busy: 0, available: 0 } });
               await journal.completeRequest({ key: session.key, lease });
               await ownership.release();
+              // RunPod's executionTime plus delayTime (ms) when the provider adapter
+              // forwards them; otherwise the journal's own bounded span is the estimate.
+              await settle(binding.sessionId, observed);
               return { released: true, status };
             }
             if (!['IN_QUEUE', 'IN_PROGRESS'].includes(status)) return { released: false, reason: 'provider_status_unknown' };
@@ -285,9 +321,13 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         if (verifyMovingWorkerRelease(receipt).endpointId !== endpointId) fail('generated_speech_moving_endpoint_mismatch');
         const capacity = await bounded(s => observeCapacity(receipt,s), requestSignal, idleMs, 'generated_speech_moving_drain_unknown');
         admittedCapacity=capacity.verified;
+        // A running owned worker (warm capacity proof) skips the cold start, so the
+        // attempt reserves the smaller warm amount; anything else reserves cold.
+        reserved = admittedCapacity?.mode === 'warm' && warmReserveMicroUsd < reserveMicroUsd
+          ? { microUsd: warmReserveMicroUsd, reason: 'warm' } : { microUsd: reserveMicroUsd, reason: 'cold' };
         session = await journal.reserveMovingSession({ scope, ownerHash, requestId, fingerprint, binding, mediaReferences,
           projectRevision, budgetId, totalBudgetMicroUsd, initialBudgetMicroUsd, sessionId: binding.sessionId, endpointId,
-          lease, driftAdmission, reserveMicroUsd, currentBudgetMicroUsd: currentDailyBudgetMicroUsd, workerState: capacity.state,
+          lease, driftAdmission, reserveMicroUsd: reserved.microUsd, currentBudgetMicroUsd: currentDailyBudgetMicroUsd, workerState: capacity.state,
           ...(capacity.proof ? {movingCapacity:capacity.proof}:{}) });
         connection = await connectionFactory({ origin, release: receipt, attestationBinding: binding,
           signal: requestSignal, lifetimeMs, startupMs, idleMs, finalize, chunkAcknowledgements: true,
@@ -308,6 +348,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         // (the runtime also does once its own worker has attested); a cold or legacy admission waits for ready, so a
         // cold start never pays for voice.
         warm: admittedCapacity?.mode === 'warm',
+        // The admission's reservation choice, for the runtime's timing line.
+        reserveMicroUsd: reserved.microUsd, reserveReason: reserved.reason,
         callbackUrl: connection.callbackUrl, handleUpgrade: connection.handleUpgrade, closed: connection.closed,
         // runtime.current calls this during voice/output freshness checks. Do
         // not call beforeCostly here: that callback itself reenters runtime.

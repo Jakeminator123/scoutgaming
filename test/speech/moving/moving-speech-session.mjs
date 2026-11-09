@@ -48,6 +48,7 @@ function fixture(overrides={}) {
     async confirmWorkerDrained(){assert.ok(state.terminal);events.push('drained');state.released=true;},
     async completeRequest(){events.push('request-complete');state.request='completed';},
   });
+  if(overrides.settle)journal.settleMovingSession=async input=>{events.push('settle');return overrides.settle(input);};
   const provider={async submit(input){events.push('provider-submit');state.post=input;return overrides.submit?overrides.submit(input):{id:'accepted-job'};},
     async cancel(){events.push('provider-cancel');},async status(input){events.push('provider-status');return overrides.providerStatus?overrides.providerStatus(input):{status:overrides.status??'COMPLETED'};}};
   const create=createMovingSpeechSession({journal,provider,scope:{environment:'qa_moving',workspaceId:'fixture'},
@@ -706,4 +707,42 @@ test('user abort during an in-flight status read preserves cancellation and igno
     assert.equal(f.state.cost,250000);assert.equal(f.events.includes('terminal'),false);
     assert.equal(f.events.filter(event=>event==='provider-submit').length,1);
   }finally{late();await attempt.cancel();}
+});
+// PR F (9 November 2026): the reservation follows the worker and the cost.
+test('a warm capacity proof reserves the warm amount, a cold admission the cold one; both settle after release',async()=>{
+  const logs=[],settled=[];
+  const settle=input=>{settled.push(input);return{budgetId:'same-authorized-run',beforeMicroUsd:100000,afterMicroUsd:53284,dayBeforeMicroUsd:100000,
+    dayAfterMicroUsd:53284,estimateMicroUsd:53284,basis:input.executionMs===undefined?'no_job':'execution_time',terminalStatus:'COMPLETED',terminalReason:'provider',changed:true,bindingKept:false};};
+  const warm=fixture({settle,providerStatus:()=>({status:'COMPLETED',executionTime:4321,delayTime:91234.4}),configuration:{warmReserveMicroUsd:100000,log:event=>logs.push(event),
+    release:async()=>movingCapacityFixture().release,workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture().health)}});
+  const attempt=await warm.admit();
+  assert.deepEqual([attempt.warm,attempt.reserveMicroUsd,attempt.reserveReason,warm.state.input.reserveMicroUsd],[true,100000,'warm',100000]);
+  await attempt.dispatch({cancel(){}},{onChunk:async()=>{}});
+  assert.equal((await attempt.closed).released,true);
+  assert.deepEqual(settled.map(({sessionId,executionMs,delayMs,policy})=>[sessionId,executionMs,delayMs,{...policy}]),
+    [[attempt.sessionId,4321,91234,{gpuRateMicroUsdPerSecond:760,minChargeMicroUsd:50000}]],'the provider execution and cold-start delay reach the journal');
+  assert.ok(warm.events.indexOf('settle')>warm.events.indexOf('drained'),'settled only after the release');
+  const line=logs.find(event=>event.event==='moving_speech_budget_settled');
+  assert.deepEqual(line,{event:'moving_speech_budget_settled',budgetId:'same-authorized-run',beforeMicroUsd:100000,afterMicroUsd:53284,
+    dayBeforeMicroUsd:100000,dayAfterMicroUsd:53284,estimateMicroUsd:53284,basis:'execution_time',reason:'COMPLETED/provider',changed:true,bindingKept:false});
+  assert.equal(JSON.stringify(logs).includes(attempt.sessionId),false,'no session id in the log');
+  // No capacity proof of a running worker: the cold amount, and a never-submitted release also settles.
+  const cold=fixture({settle,configuration:{warmReserveMicroUsd:100000}}),next=await cold.admit();
+  assert.deepEqual([next.warm,next.reserveMicroUsd,next.reserveReason,cold.state.input.reserveMicroUsd],[false,250000,'cold',250000]);
+  await next.cancel();assert.deepEqual(await next.closed,{released:true,reason:'not_submitted'});
+  assert.deepEqual(cold.events.slice(-3),['release-unsubmitted','settle','release']);
+  assert.equal(settled.at(-1).executionMs,undefined);assert.equal(Object.hasOwn(settled.at(-1),'delayMs'),false);
+});
+
+test('a failed settlement keeps the reservation and the release; invalid warm or cost settings are refused',async()=>{
+  const logs=[];
+  const f=fixture({settle:async()=>{throw Object.assign(Error('generated_speech_journal_unavailable'),{code:'generated_speech_journal_unavailable'});},
+    configuration:{log:event=>logs.push(event)}});
+  const attempt=await f.admit();
+  assert.equal(attempt.reserveMicroUsd,250000,'without a warm amount the cold reserve stays');
+  await attempt.dispatch({cancel(){}},{onChunk:async()=>{}});
+  assert.equal((await attempt.closed).released,true);
+  assert.deepEqual(logs.filter(event=>event.event.startsWith('moving_speech_budget')),[{event:'moving_speech_budget_settle_failed',code:'generated_speech_journal_unavailable'}]);
+  for(const configuration of [{warmReserveMicroUsd:250001},{warmReserveMicroUsd:0},{costPolicy:{gpuRateMicroUsdPerSecond:0,minChargeMicroUsd:50000}},{costPolicy:null}])
+    assert.throws(()=>fixture({configuration}),/configuration/,JSON.stringify(configuration));
 });

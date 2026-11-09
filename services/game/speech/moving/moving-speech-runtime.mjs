@@ -518,6 +518,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       bankDownload:async({sessionSignal,ttlMs})=>{record.download=record.lane.downloads.issue({
         signal:AbortSignal.any([signal,sessionSignal]),ttlMs,authorize:()=>current(record,{submissionPhase:true})});return record.download.descriptor;}});
     record.id=record.session.sessionId;record.binding=record.session.binding; records.set(record.id,record);
+    // The admission's reservation (PR F): amount and whether a warm worker let it reserve less.
+    mark(record,'reserve_micro_usd',record.session.reserveMicroUsd??0);mark(record,'reserve_warm',record.session.reserveReason==='warm'?1:0);
     at('submit'); await record.session.submit();
     // Cold start and attestation overlap the model and the voice. ready() is memoized: finish awaits the same promise.
     record.readying=Promise.resolve().then(()=>record.session.ready()).then(value=>{record.workerReady=true;mark(record,'worker_ready_ms',since(record));return value;});

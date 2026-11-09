@@ -76,6 +76,30 @@ test('moving configuration is explicit and passes its private values to Web only
   assert.deepEqual(withoutMoving,legacy.web.env);
 });
 
+// PR F: the cost settings are checked at deploy (a clear error naming the
+// variable, never the value) and forwarded only when set, so the engine never
+// meets a malformed one; unset, the engine keeps its code defaults.
+test('moving speech cost settings are validated at deploy and forwarded to Web only when set',()=>{
+  const names=['CROUPIER_MOVING_SPEECH_GPU_RATE_USD_PER_SECOND','CROUPIER_MOVING_SPEECH_MIN_CHARGE_USD','CROUPIER_MOVING_SPEECH_WARM_RESERVE_USD'];
+  const unset=children({...base(),...moving()}).web.env;
+  for(const name of names)assert.equal(Object.hasOwn(unset,name),false,name);
+  const set=children({...base(),...moving(),CROUPIER_MOVING_SPEECH_GPU_RATE_USD_PER_SECOND:' 0.00031 ',
+    CROUPIER_MOVING_SPEECH_MIN_CHARGE_USD:'0.02',CROUPIER_MOVING_SPEECH_WARM_RESERVE_USD:''}).web.env;
+  assert.equal(set.CROUPIER_MOVING_SPEECH_GPU_RATE_USD_PER_SECOND,'0.00031');
+  assert.equal(set.CROUPIER_MOVING_SPEECH_MIN_CHARGE_USD,'0.02');
+  assert.equal(Object.hasOwn(set,'CROUPIER_MOVING_SPEECH_WARM_RESERVE_USD'),false,'an empty entry is unset');
+  for(const [name,value] of [[names[0],'0'],[names[0],'1e-4'],[names[0],'0.02'],[names[1],'-0.05'],[names[1],'1.21'],[names[2],'abc'],[names[2],'2']]){
+    const env={...base(),...moving(),[name]:value};
+    assert.throws(()=>validateCloudConfig(env),error=>error.message===`Invalid or missing ${name}.`,`${name}=${value}`);
+    // Like the other moving settings: speech is turned off, the game itself still starts.
+    const resolved=resolveCloudConfig(env);
+    assert.equal(resolved.speechUnavailable,true);assert.equal(resolved.movingSpeech,null);
+  }
+  // Disabled moving speech neither reads nor forwards them.
+  const off=children({...base(),...moving(),CROUPIER_MOVING_SPEECH_ENABLED:'0',[names[0]]:'abc'}).web.env;
+  assert.equal(Object.hasOwn(off,names[0]),false);
+});
+
 test('moving drift forwards the validated baseline to the game child without unrelated environment',()=>{
   const env={...base(),...moving(),UNRELATED_PROVIDER_SECRET:'must-not-leak',CROUPIER_STUDIO_MOVING_DRIFT_OTHER:'must-not-leak'};
   const config=validateCloudConfig(env);
