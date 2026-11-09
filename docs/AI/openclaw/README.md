@@ -48,10 +48,24 @@ enspelarvägen behåller 2,2 s (3,7 s med transport).
 Svaret och talet väntar bara på ett klipp som en träffad fras valt, och högst 4 s;
 utan frasträff går svaret direkt och Directorns råd följer efter. En senare
 reaktion kontrolleras mot ett färskt läge och skickas sedan till bordets uttag.
+Bordets modellpass (9 nov 2026): varje fråga vid det delade bordet ber Directorn om ett enda
+modellpass (`escalate: false` i talkuvertet, `packages/director/speech-routing.mjs`). Talpassets modell
+och JSON-läge består, men frågan går aldrig vidare till den djupa modellen; `OPENCLAW_SPEECH_DEEP_MODEL`
+gäller bara enspelarbordet. Modellen väljs som förut av Directorn: med `OPENCLAW_SPEECH_ROUTING=adaptive`
+Luna, med `fixed` rollen `croupier-speech` i Admin › Modeller (då utan JSON-läge). En Director från före
+ändringen avvisar flaggan med 400 innan modellen anropas; motorn skickar då frågan en gång till utan
+flaggan (`routeStage: relay-legacy`, kan eskalera) tills Directorn driftsatts. Talvägen väljs parallellt
+med minnesstegen (visningsnamn, minnesreservation och faktaläsning, också de parallella), och
+GPU-förvärmningen startar så snart talvägen finns; bara modellanropet väntar på minnet.
+
 Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text. Med rörligt
 tal har raden också `prewarmMs` (GPU-jobbets antagning och start medan modellen svarar),
 `workerReadyMs`, `ttsFirstByteMs` och `firstFrameMs` (räknat från frågan) och `warmHit`
-(svaret använde förvärmningen) och `ttsStartedBeforeReady` (rösten betalades innan workern attesterats, bara med varm worker); raden skrivs när första rutan finns. Varje
+(svaret använde förvärmningen) och `ttsStartedBeforeReady` (rösten betalades innan workern attesterats, bara med varm worker); raden skrivs när första rutan finns.
+Raden har också `routeStage` (`complete`, `escalate`, `error`, `relay`, `relay-legacy`), `escalated`
+och `requestedModel` (`gateway-default` via Directorn, som loggar sin modell i `product_speech_route`). En antagen
+fråga som misslyckas skriver också raden, med de steg den hann, `modelMs` och den publika koden i `error`
+(till exempel `product_speech_timeout`). Varje
 chattreaktion ger dessutom en rad `shared_room_chat_reaction` med en sluten
 `outcome` (`candidate`, `baseline`, `timeout`, `shadow`, `off`, `stale-config`,
 `stale-recipient`, `not-permitted`, `incomplete`, `unavailable`, `error`),
