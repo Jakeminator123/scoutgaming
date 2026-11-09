@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button"
 import { useFantasyMode, type SiteMode } from "./fantasy-mode"
 import { LandingLogo } from "./landing-experience"
 
-// Plain text links. "Spela" below is an outline shortcut; the page's one filled primary is in the hero (R1).
+// Plain text links, underlined by the motion layer's sweep on hover and focus (.sg-link inside .sg-link-host,
+// packages/ui/motion.css). "Spela" below is an outline shortcut; the page's one filled primary is in the hero (R1).
 // The group's site carries the same scout/gaming wordmark as the header logo, told apart by its place
 // in the menu, a smaller size and the external ↗; hovering it still turns the card to Scout Fantasy.
 const PRIMARY: { label: string; href: string; mode: SiteMode; external?: boolean }[] = [
@@ -36,7 +37,7 @@ export function SiteNav() {
                   href={item.href}
                   {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                   className={`inline-flex min-h-11 cursor-pointer items-center gap-1 text-base text-off ${
-                    item.external ? "font-semibold tracking-tight" : "font-bold tracking-[0.15em] uppercase"
+                    item.external ? "font-semibold tracking-tight" : "sg-link-host font-bold tracking-[0.15em] uppercase"
                   } ${glow} ${mode === item.mode ? "text-lime drop-shadow-[0_0_8px_var(--scout-lime)]" : ""}`}
                   onPointerEnter={() => setHover(item.mode)}
                   onPointerLeave={() => setHover(null)}
@@ -47,12 +48,12 @@ export function SiteNav() {
                     <span aria-hidden="true">scout<span className="text-lime">/</span>gaming</span>
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                     <span className="sr-only">Scout Gaming Group, koncernens webbplats (annan webbplats, öppnas i en ny flik)</span>
-                  </> : item.label}
+                  </> : <span className="sg-link">{item.label}</span>}
                 </a>
               </li>
             ))}
-            <li><a href="/snabb" className={`text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}>Skapa dealer</a></li>
-            <li><Link href="/about" className={`text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}>Om oss</Link></li>
+            <li><a href="/snabb" className={`sg-link-host text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}><span className="sg-link">Skapa dealer</span></a></li>
+            <li><Link href="/about" className={`sg-link-host text-base font-bold tracking-[0.15em] text-off uppercase ${glow}`}><span className="sg-link">Om oss</span></Link></li>
           </ul>
 
         </div>
@@ -60,9 +61,9 @@ export function SiteNav() {
         <div className="flex shrink-0 items-center gap-4">
           <a
             href={LOGIN_PATH}
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-off/80 transition-colors duration-300 hover:text-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"
+            className="sg-link-host inline-flex min-h-11 items-center text-sm font-semibold text-off/80 transition-colors duration-300 hover:text-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime"
           >
-            Logga in
+            <span className="sg-link">Logga in</span>
           </a>
           <Button
             asChild
@@ -77,8 +78,8 @@ export function SiteNav() {
         </div>
       </nav>
       <div className="mt-4 flex justify-end gap-6 lg:hidden">
-        <a href="/snabb" className="inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime">Skapa dealer</a>
-        <Link href="/about" className="inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime">Om oss</Link>
+        <a href="/snabb" className="sg-link-host inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime"><span className="sg-link">Skapa dealer</span></a>
+        <Link href="/about" className="sg-link-host inline-flex min-h-11 items-center text-sm text-off/80 hover:text-lime"><span className="sg-link">Om oss</span></Link>
       </div>
     </header>
   )

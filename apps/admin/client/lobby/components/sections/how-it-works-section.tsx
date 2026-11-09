@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { PLAY_URL } from "@/lib/lobby-data";
+import { revealOnScroll } from "../../../../../../packages/ui/reveal.mjs";
 
 const rows = [
   { label: "Spelbord", value: "Spel och miljö i ett val", note: "Varje spelbord har en speltyp och en publicerad miljö." },
@@ -8,11 +10,15 @@ const rows = [
 ];
 
 export function HowItWorksSection() {
+  // Rubriken glider in och de tre stegen kommer ett i taget när avsnittet syns (packages/ui/motion.css, reveal.mjs);
+  // utan skript eller med minskad rörelse syns allt direkt.
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => revealOnScroll(section.current), []);
   return (
-    <section className="relative border-t border-border bg-card py-20 md:py-28">
+    <section ref={section} className="relative border-t border-border bg-card py-20 md:py-28">
       <div className="px-5 md:px-10 lg:px-16">
         <div className="grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-4">
+          <div className="sg-reveal lg:col-span-4">
             <p className="eyebrow">{"// Så fungerar det"}</p>
             <h2 className="display mt-3 text-balance text-4xl text-off md:text-5xl">
               Tre steg. <span className="font-serif font-medium italic text-muted-foreground">Sedan sitter du.</span>
@@ -30,7 +36,7 @@ export function HowItWorksSection() {
             </a>
           </div>
 
-          <dl className="lg:col-span-8">
+          <dl className="sg-stagger lg:col-span-8">
             {rows.map((row, i) => (
               <div
                 key={row.label}

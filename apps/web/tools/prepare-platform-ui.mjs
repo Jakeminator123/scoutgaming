@@ -20,11 +20,16 @@ export async function preparePlatformUi({ env = process.env, output = app } = {}
     for (const entry of await readdir(directory, {withFileTypes: true})) {
       const name = prefix + entry.name;
       if (entry.isDirectory()) { if (entry.name !== 'frontend-preview') await publish(join(directory, entry.name), name + '/'); continue; }
-      if (!/\.(?:mjs|js|css|json)$/.test(name)) continue;
+      if (!/\.(?:mjs|js|css|json|woff2)$/.test(name)) continue;
+      const target = join(output, 'public', name);
+      // The heading typeface of the player pages (PLAYER_PAGE_ASSETS) is the one binary file: copied as bytes.
+      if (name.endsWith('.woff2')) {
+        await mkdir(dirname(target), {recursive: true}); await writeFile(target, await readFile(join(directory, entry.name)));
+        files.push('/' + name); continue;
+      }
       let text = await readFile(join(directory, entry.name), 'utf8');
       if (name === 'blackjack-entry.mjs') text = await readFile(join(repo, 'services/game/public/blackjack-entry.mjs'), 'utf8');
       if (name === 'auth-modal.mjs') text = text.replace('/frontend-preview/blackjack/', '/blackjack');
-      const target = join(output, 'public', name);
       await mkdir(dirname(target), {recursive: true}); await writeFile(target, text);
       files.push('/' + name);
     }

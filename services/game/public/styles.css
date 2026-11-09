@@ -116,7 +116,9 @@ html[data-presentation-startup]:not([data-presentation-startup="ready"]) #scene 
 #hud-top button, #hud-top input, #wallet, #bottom-right button, #chip-row button, .chip { pointer-events: auto; }
 #hud-top { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 14px 18px; z-index: 40; }
 /* Scout brand */
-.scout-lockup { display: flex; align-items: center; gap: 10px; }
+/* Ordmärket i HUD:en: märket vänds till ett ess och ordet blänker (rörelselagret, /sg-motion.css). #hud-top
+   stänger av pekaren för sina barn, så märket tar emot den själv; baksidan får märkets hörn. */
+.scout-lockup { display: flex; align-items: center; gap: 10px; pointer-events: auto; --sg-flip-radius: 4px; }
 .scout-mark { width: 26px; height: 26px; color: #F2F1ED; }
 .scout-word { font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 21px; letter-spacing: -0.04em; color: #F2F1ED; line-height: 1; }
 .scout-word i { font-style: normal; color: #B5DC1F; }

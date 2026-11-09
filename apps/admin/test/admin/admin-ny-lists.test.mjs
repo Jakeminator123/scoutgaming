@@ -179,8 +179,8 @@ test('en knapp i kortets fot ligger inne i kortets ram och utanför länken', as
   const { ListCard } = jsxRequire(import.meta.url)('../../components/admin/admin-cards.tsx');
   const card = props => renderToStaticMarkup(React.createElement(ListCard, { href: '/x', thumb: null, title: 'Scen', lines: [], ...props }));
   const html = card({ foot: React.createElement('button', null, 'Ta bort') });
-  assert.match(html, /^<li><div class="room-card with-foot"><a href="\/x" class="room-card-link">.*<\/a><div class="room-card-foot"><button>Ta bort<\/button><\/div><\/div><\/li>$/);
-  assert.match(card({}), /^<li><a href="\/x" class="room-card">/, 'utan fot är hela kortet länken som förut');
+  assert.match(html, /^<li><div class="room-card with-foot sg-lift"><a href="\/x" class="room-card-link">.*<\/a><div class="room-card-foot"><button>Ta bort<\/button><\/div><\/div><\/li>$/);
+  assert.match(card({}), /^<li><a href="\/x" class="room-card sg-lift">/, 'utan fot är hela kortet länken som förut');
 });
 
 test('Ny scen erbjuder dealers som inte är arkiverade, i namnordning', () => {

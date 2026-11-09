@@ -64,7 +64,11 @@ export function PortalShell({ surface, name, sub, eyebrow = null, navLabel, nav,
     <PortalRoot.Provider value={portalRoot}><PageEyebrow.Provider value={eyebrow}>
       <div className="shell">
         <aside className="side">
-          <div className="brand"><span className="mark" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><div><div className="name">{name}</div><div className="sub">{sub}</div></div></div>
+          {/* Märket vänds till ett ess (packages/ui/motion.css); hela märket är dekor, namnet står i texten bredvid. */}
+          <div className="brand sg-flip-host"><span className="sg-flip sg-flip--filled" aria-hidden="true"><span className="sg-flip__card">
+            <span className="mark sg-flip__face">{name.slice(0, 1).toUpperCase()}</span>
+            <span className="sg-flip__back sg-card-back"><span className="sg-card-back__rank">A</span><span className="sg-card-back__suit">♠</span></span>
+          </span></span><div><div className="name">{name}</div><div className="sub">{sub}</div></div></div>
           {beforeNav}
           <nav aria-label={navLabel}>{navSections(nav).map(({ group, items }, index) => group
             ? <div className="nav-group" role="group" aria-labelledby={`nav-group-${index}`} key={`group-${index}`}><p className="nav-heading" id={`nav-group-${index}`}>{group}</p>{items.map(link)}</div>

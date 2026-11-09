@@ -16,13 +16,21 @@ const session = { PartnerSessionActions: () => React.createElement('div', { 'dat
 const stub = name => () => React.createElement('section', { 'data-view': name });
 const markup = element => renderToStaticMarkup(element).replace(/_R_[0-9a-zA-Z]+_/g, 'ID').replace(/<svg\b[^>]*\bclass="([^"]*)"[^>]*>.*?<\/svg>/g, '<svg class="$1"/>');
 
+// The brand mark is the motion layer's card flip since steg 2 (packages/ui/motion.css): the letter is the front of a
+// card whose back is an ace, all of it aria-hidden. The fixture predates it, so the comparison folds it back.
+const flip = letter => `<div class="brand sg-flip-host"><span class="sg-flip sg-flip--filled" aria-hidden="true"><span class="sg-flip__card"><span class="mark sg-flip__face">${letter}</span>`
+  + '<span class="sg-flip__back sg-card-back"><span class="sg-card-back__rank">A</span><span class="sg-card-back__suit">♠</span></span></span></span>';
+const [flipHead, flipTail] = flip('\0').split('\0');
+const unflipped = html => html.split(flipHead).map((part, index) => index === 0 ? part
+  : '<div class="brand"><span class="mark" aria-hidden="true">' + part.replace(flipTail, '</span>')).join('');
+
 const directoryUrl = new URL('../../components/partner/partner-workspace.tsx', import.meta.url);
 const operatorUrl = new URL('../../components/partner/partner-operator-workspace.jsx', import.meta.url);
 const shellUrl = new URL('../../components/portal/portal-shell.tsx', import.meta.url);
 
 test('the company list renders the same shell as before the move', () => {
   const { PartnerWorkspace } = jsxRequire(directoryUrl, { './partner-copy.mjs': words, './partner-session-actions': session })('./partner-workspace.tsx');
-  assert.equal(markup(React.createElement(PartnerWorkspace, { user: 'jakob', accessClass: 'internal-admin', operators: [{ slug: 'prov-bet', name: 'Prov Bet' }] })), before.directory);
+  assert.equal(unflipped(markup(React.createElement(PartnerWorkspace, { user: 'jakob', accessClass: 'internal-admin', operators: [{ slug: 'prov-bet', name: 'Prov Bet' }] }))), before.directory);
 });
 
 test('the company view renders the same shell as before the move', () => {
@@ -32,7 +40,7 @@ test('the company view renders the same shell as before the move', () => {
   const initialSnapshot = { schemaVersion: 2, preview: false, accessClass: 'internal-admin', operator, operators: [operator, { id: 'annat', slug: 'annat-bet', name: 'Annat Bet' }], role: { id: 'partner-admin', label: 'rollen' },
     permissions: ['overview.read', 'team.read'], packageRevision: '7', generatedAt: '2026-10-28T12:00:00Z', tables: [], team: [], invitations: 2, draft: null, publications: [],
     assignment: { games: [], dealers: [{ id: 'paow', label: 'PAOW' }], lanes: [], backgrounds: [], tables: [] } };
-  assert.equal(markup(React.createElement(PartnerOperatorWorkspace, { surface: 'partner', user: 'jakob', apiBase: '/fixture/snapshot', initialSnapshot })), before.operator);
+  assert.equal(unflipped(markup(React.createElement(PartnerOperatorWorkspace, { surface: 'partner', user: 'jakob', apiBase: '/fixture/snapshot', initialSnapshot }))), before.operator);
 });
 
 test('a client page gives the shell its own plain links, subtext and page eyebrow', async () => {
@@ -45,7 +53,7 @@ test('a client page gives the shell its own plain links, subtext and page eyebro
     foot: React.createElement(PortalUser, { user: 'anna', role: 'Personal' }), overlays: React.createElement('aside', { 'data-overlay': 'stub' }),
   }, React.createElement(Page, { title: 'Dealers' })));
   assert.equal(html, '<div class="partner-portal" data-surface="admin" data-theme="light" lang="sv"><div class="shell"><aside class="side">'
-    + '<div class="brand"><span class="mark" aria-hidden="true">S</span><div><div class="name">scoutgaming</div><div class="sub">Egen undertext</div></div></div>'
+    + flip('S') + '<div><div class="name">scoutgaming</div><div class="sub">Egen undertext</div></div></div>'
     + '<nav aria-label="Meny"><a href="/admin/dealers" class="nav" aria-current="page"><svg class="nav-icon"/><span class="label">Dealers</span><span class="count">3</span></a>'
     + '<a href="/admin/bolag" class="nav"><span class="label">Bolag</span></a></nav>'
     + '<div class="foot"><div class="who"><span class="avatar" aria-hidden="true">AN</span><div><div><b>anna</b></div><div class="small">Personal</div></div></div></div></aside>'

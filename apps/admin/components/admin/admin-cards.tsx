@@ -20,7 +20,8 @@ export function ListCard({ href, thumb, title, lines, badge, foot, version }: { 
     <div className="room-card-text"><span className="strong ellipsis" title={title}>{title}</span>{lines.filter(Boolean).map(line => <span key={line} className="small muted">{line}</span>)}</div>
     {badge || version ? <div className="room-card-chips">{version ? <VersionChip version={version} /> : null}{badge}</div> : null}
   </div></>;
-  const frost = version ? ` admin-${version}` : '';
+  // sg-lift: rörelselagrets kortlyft (packages/ui/motion.css; kortets regler i components/portal/portal.css), bara på kort som är länkar.
+  const frost = `${version ? ` admin-${version}` : ''}${href ? ' sg-lift' : ''}`;
   // Med en fot är kortet en ram runt länken och foten: en knapp får inte ligga i en länk, och inte utanför kortet.
   if (foot) return <li><div className={`room-card with-foot${frost}`}>{href ? <a href={href} className="room-card-link">{body}</a> : <div>{body}</div>}<div className="room-card-foot">{foot}</div></div></li>;
   return <li>{href ? <a href={href} className={`room-card${frost}`}>{body}</a> : <div className={`room-card${frost}`}>{body}</div>}</li>;

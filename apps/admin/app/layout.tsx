@@ -8,7 +8,8 @@ import './globals.css';
 import './scout-theme.css';
 
 // Local variable fonts (app/fonts/README.md). Builds no longer depend on fonts.googleapis.com.
-const display = localFont({ src: './fonts/space-grotesk-latin-wght-normal.woff2', weight: '300 700', variable: '--sg-next-display', display: 'swap' });
+// Rubriker i Big Shoulders, text i Inter och siffror i JetBrains Mono, samma filer som Studio och webben.
+const display = localFont({ src: './fonts/big-shoulders-latin-wght-normal.woff2', weight: '100 900', variable: '--sg-next-display', display: 'swap', adjustFontFallback: false });
 const body = localFont({ src: './fonts/inter-latin-wght-normal.woff2', weight: '100 900', variable: '--sg-next-body', display: 'swap' });
 const mono = localFont({ src: './fonts/jetbrains-mono-latin-wght-normal.woff2', weight: '100 800', variable: '--sg-next-mono', display: 'swap' });
 

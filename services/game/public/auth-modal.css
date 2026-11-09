@@ -4,7 +4,7 @@
 #auth-modal .auth-brand {font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:32px;letter-spacing:-.045em;line-height:1;white-space:nowrap;color:#F2F1ED;margin:4px 0 30px}
 #auth-modal .auth-brand span {color:#D6FF3A}
 #auth-modal .auth-eyebrow {font:500 10px 'JetBrains Mono',monospace;letter-spacing:.18em;color:rgba(242,241,237,.55)}
-#auth-modal h2 {font:600 30px 'Space Grotesk',sans-serif;letter-spacing:-.035em;margin:12px 0}
+#auth-modal h2 {font:600 30px var(--sg-font-display,'Big Shoulders',sans-serif);letter-spacing:-.005em;margin:12px 0}
 #auth-purpose {line-height:1.6;color:rgba(242,241,237,.65);font-size:13px}
 #auth-modal label {display:block;font:500 10px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;margin:24px 0 10px}
 #auth-modal input {box-sizing:border-box;display:block;width:100%;background:#14161A;color:#F2F1ED;border:1px solid rgba(242,241,237,.2);border-radius:5px;padding:14px;font:16px 'Space Grotesk',sans-serif}

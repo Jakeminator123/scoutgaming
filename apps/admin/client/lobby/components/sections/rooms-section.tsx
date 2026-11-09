@@ -24,11 +24,12 @@ export function RoomsSection() {
           {displayedRooms.map((item, i) => {
             const selected = room?.key === item.key;
             const companyName = operators.find(row => row.id === item.operatorId)?.name;
-            return <li key={item.key} className={cn('[perspective:1400px]', displayedRooms.length === 2
+            // sg-lift (packages/ui/motion.css) lyfter kortet med skugga; det sitter på raden, eftersom kortet klipper sitt innehåll.
+            return <li key={item.key} className={cn('[perspective:1400px] rounded-lg', !locked && 'sg-lift', displayedRooms.length === 2
               ? i === 0 ? 'md:col-span-3 md:row-span-2' : 'md:col-span-1 md:row-span-2'
               : i % 3 === 0 ? 'md:col-span-2 md:row-span-2' : 'md:col-span-2 md:row-span-1')}>
               <button type="button" disabled={locked} aria-pressed={selected} onClick={() => selectRoom(item.key)}
-                className={cn('group relative h-full w-full overflow-hidden rounded-lg border bg-card text-left transition-[transform,border-color] duration-500 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime', selected ? 'border-lime' : 'border-border', !locked && 'hover:-translate-y-1 hover:border-lime')}>
+                className={cn('group relative h-full w-full overflow-hidden rounded-lg border bg-card text-left transition-[border-color] duration-500 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime', selected ? 'border-lime' : 'border-border', !locked && 'hover:border-lime')}>
                 <CatalogueArtwork image={item.image} fullImage={item.fullImage} illustration={item.illustration} game={item.game} selected={selected} fadeDelay={i * 80} className="absolute inset-0 h-full w-full" />
                 <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-3"><span className="font-mono text-[10px] uppercase tracking-wider text-off/80">Bord {pad(i + 1)}</span>
                   {selected ? <span className="inline-flex items-center gap-1 rounded-full bg-lime px-2 py-1 text-xs text-ink"><Check size={13} />Valt</span> : <span className="rounded-full border border-off/30 bg-ink/40 px-2 py-1 font-mono text-[9px] uppercase text-off/80">{locked ? companyName ?? 'Välj bolag' : item.preparing ? 'Förbereds' : 'Publicerat'}</span>}

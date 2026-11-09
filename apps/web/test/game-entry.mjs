@@ -372,7 +372,8 @@ async function renderLanding() {
 
 test('the landing menu signs in through /player-login as a secondary link, with no Admin entry',async () => {
   const {html,nav,links} = await renderLanding();
-  const login = links.filter(link => /^\s*Logga in\s*$/.test(link.body));
+  // The link's text may sit in an inner span (the motion layer's underline, .sg-link).
+  const login = links.filter(link => /^\s*Logga in\s*$/.test(link.body.replace(/<[^>]+>/g, '')));
   assert.equal(login.length,1,'exactly one Logga in');
   assert.match(login[0].attrs,/href="\/player-login"/);
   assert.doesNotMatch(login[0].attrs,/\bbg-lime\b|target=/,'secondary, same tab');

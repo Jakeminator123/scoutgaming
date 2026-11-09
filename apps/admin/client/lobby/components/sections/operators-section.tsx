@@ -32,10 +32,11 @@ export function OperatorsSection() {
       </div>}
       {status === 'ready' && !operators.length && <p role="status" className="mt-10 rounded-lg border border-dashed border-border p-6 text-muted-foreground">Inga spelbolag är tillgängliga i den publicerade katalogen ännu.</p>}
       {status === 'ready' && operators.length > 0 && <ul aria-label="Spelbolag" className="mt-10 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        {operators.map((op, i) => <li key={op.id} className="[perspective:1200px]">
+        {/* sg-lift (packages/ui/motion.css) lyfter kortet med skugga; det sitter på raden, eftersom kortet klipper sitt innehåll. */}
+        {operators.map((op, i) => <li key={op.id} className="sg-lift rounded-lg [perspective:1200px]">
           <button type="button" aria-pressed={operator?.id === op.id} onClick={() => selectOperator(op.id)}
             className={cn('group relative flex aspect-[3/4] w-full origin-left flex-col justify-between overflow-hidden rounded-lg border bg-card p-4 text-left transition-[transform,border-color,opacity] duration-500 hover:border-lime focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime',
-              operator?.id === op.id ? 'border-lime' : 'border-border hover:[transform:rotateY(-6deg)_translateY(-4px)]', operator && operator.id !== op.id && 'opacity-60 hover:opacity-100')}>
+              operator?.id === op.id ? 'border-lime' : 'border-border', operator && operator.id !== op.id && 'opacity-60 hover:opacity-100')}>
             {pictures.shown(op.image, op.fullImage) ? <><img src={pictures.shown(op.image, op.fullImage)} alt="" loading="lazy" decoding="async"
               onError={event => pictures.fail(event.currentTarget.getAttribute('src') ?? '')} style={{ background: operatorTint(op.id) }}
               className="absolute inset-0 h-full w-full object-cover opacity-70 transition-opacity duration-500 group-hover:opacity-100 motion-reduce:transition-none" />

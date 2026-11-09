@@ -21,12 +21,23 @@ const cormorant = localFont({
   variable: "--font-cormorant",
 })
 
-const geistMono = localFont({
-  src: "./fonts/GeistMono-Variable.woff2",
+// Rubriker i Big Shoulders och siffror i JetBrains Mono, samma filer och --sg-next-* som Admin och Studio
+// (fonts/README.md); Cormorant är kvar bara för de dekorativa spelkorten.
+const display = localFont({
+  src: "./fonts/big-shoulders-latin-wght-normal.woff2",
   weight: "100 900",
   style: "normal",
   display: "swap",
-  variable: "--font-geist-mono",
+  adjustFontFallback: false,
+  variable: "--sg-next-display",
+})
+
+const mono = localFont({
+  src: "./fonts/jetbrains-mono-latin-wght-normal.woff2",
+  weight: "100 800",
+  style: "normal",
+  display: "swap",
+  variable: "--sg-next-mono",
 })
 
 export const metadata: Metadata = {
@@ -46,7 +57,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="sv" className={`${inter.variable} ${cormorant.variable} ${geistMono.variable} bg-background dark`} suppressHydrationWarning>
+    <html lang="sv" className={`${inter.variable} ${cormorant.variable} ${display.variable} ${mono.variable} bg-background dark`} suppressHydrationWarning>
       <head>
         {/* Samma lägesval som Admin, partnerportalen och lobbyn (sg-theme). Mörkt är standard; ett
             vanligt skript i <head> byter till light före första målningen, next/script gör det inte. */}

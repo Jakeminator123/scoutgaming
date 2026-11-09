@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { useCallback, useEffect, useRef } from "react"
+import { LogoCard } from "./logo-card"
 
 const WORM = 160
 const FLIGHT_MS = 1150
@@ -9,7 +9,9 @@ const ON_LOAD_MS = 700
 
 /**
  * The logo with a lime "laser worm" that shoots up from the hero's lower left and lands in the
- * slash, once when the page is revealed and again whenever the logo is hovered or focused.
+ * slash, once when the page is revealed. Hover and focus belong to the card flip (LogoCard), which
+ * turns the slash away; a laser landing on the hidden slash would collide with it, so it no longer
+ * fires on hover or focus.
  */
 export function LogoLaser() {
   const slashRef = useRef<HTMLSpanElement>(null)
@@ -25,6 +27,8 @@ export function LogoLaser() {
     const paths = [glowRef.current, coreRef.current]
     if (!slash || !svg || flyingRef.current || paths.some((p) => !p)) return
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    // The card is turned (or turning) under the pointer or focus: its slash is hidden.
+    if (slash.closest(".sg-flip-host")?.matches(":hover, :focus-within")) return
 
     const vw = window.innerWidth
     const vh = window.innerHeight
@@ -75,19 +79,13 @@ export function LogoLaser() {
 
   return (
     <>
-      <Link
-        href="/"
-        className="text-xl font-semibold tracking-tight text-off"
-        aria-label="Scout Gaming Group, startsida"
-        onPointerEnter={fire}
-        onFocus={fire}
-      >
+      <LogoCard>
         scout
         <span ref={slashRef} className="inline-block text-lime">
           /
         </span>
         gaming
-      </Link>
+      </LogoCard>
       <svg
         ref={svgRef}
         aria-hidden="true"

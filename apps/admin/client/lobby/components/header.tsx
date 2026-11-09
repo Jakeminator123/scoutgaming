@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Lock, Menu, Plus, X } from "lucide-react";
-import { ScoutLogo } from "@/components/scout-logo";
+import { ScoutLogo, ScoutLogoCard } from "@/components/scout-logo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -69,8 +69,8 @@ export function Header() {
     >
       <div className="flex h-16 items-center justify-between px-5 md:px-10 lg:px-16">
         <div className="flex items-center gap-4">
-          <Link href="#hero" aria-label="Scoutgaming spellobby, till toppen">
-            <ScoutLogo className="text-xl" />
+          <Link href="#hero" aria-label="Scoutgaming spellobby, till toppen" className="sg-flip-host rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime">
+            <ScoutLogoCard><ScoutLogo className="text-xl" /></ScoutLogoCard>
           </Link>
           {/* Between lg and xl the steps share the row with the links; the eyebrow yields so nothing wraps. */}
           <span aria-hidden className="hidden h-5 w-px bg-border md:block lg:hidden xl:block" />
@@ -150,11 +150,11 @@ export function Header() {
 
         <a
           href="/play/profil"
-          className="ml-auto mr-4 inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground lg:ml-4"
+          className="sg-link-host ml-auto mr-4 inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground lg:ml-4"
         >
-          Min profil
+          <span className="sg-link">Min profil</span>
         </a>
-        <a href="/play/historik" className="mr-4 inline-flex min-h-11 shrink-0 items-center text-sm text-muted-foreground hover:text-foreground">Historik</a>
+        <a href="/play/historik" className="sg-link-host mr-4 inline-flex min-h-11 shrink-0 items-center text-sm text-muted-foreground hover:text-foreground"><span className="sg-link">Historik</span></a>
 
         <div className="hidden shrink-0 items-center gap-3 md:flex">
           {playUrl ? (
@@ -172,7 +172,7 @@ export function Header() {
               </span>
               <a
                 href={HOME_URL}
-                className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground"
+                className="sg-link inline-flex items-center gap-1 whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 Till startsidan
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
