@@ -141,6 +141,8 @@ export function describeCheck([command, ...args]) {
       + 'ta bort registreringar för raderade eller flyttade prov i samma commit; bara verkliga hjälpmoduler klassas i tools/orphan-tests-exceptions.json' };
   if (tool === 'tools/check-documentation.mjs') return { name: 'Dokumentlänkar och ankare',
     why: 'en relativ länk eller ett ankare pekar på något som inte finns; rätta länken eller rubriken' };
+  if (tool === 'tools/check-admin-imports.mjs') return { name: 'Admins importer (Vercel-bygget)',
+    why: 'en modul utanför apps/admin som Admin importerar läser ett paket; Vercel installerar bara apps/admin/node_modules, så Admins bygge faller med Module not found. Flytta den rena delen till en modul utan paketet eller gå via en modul i apps/admin' };
   if (tool === 'tools/check-environment-variables.mjs') return { name: 'Miljövariabler',
     why: 'en variabel läses eller tas bort utan att stå rätt i docs/environment-variables.json och docs/operations/ENVIRONMENT-VARIABLES.md, eller saknas Admins beroenden (npm --prefix apps/admin ci)' };
   if (tool === '--check') return { name: `Syntax: ${args[1]}`, why: 'syntaxfel i filen' };
@@ -449,6 +451,13 @@ export function checkPlan(mode, { changes = [], root = repositoryRoot, testWorke
     || (mode === 'focused' && !isDocumentationPath(path)))) {
     commands.push([process.execPath, 'tools/check-environment-variables.mjs']);
   }
+  // Admin's import graph may not reach a package import outside apps/admin (Vercel installs only Admin's
+  // packages): any Admin source, any module Admin can reach outside it, or the check itself.
+  if (existsSync(resolve(root, 'tools/check-admin-imports.mjs')) && changes.some(({path}) =>
+    /^(?:apps\/admin\/(?:app|lib|components|client)\/.+\.[cm]?[jt]sx?|(?:services|packages|ops)\/.+\.[cm]?[jt]s|tools\/check-admin-imports\.mjs)$/.test(path)
+    && !/\.(?:test|spec)\.[^.]+$/.test(path))) {
+    commands.push([process.execPath, 'tools/check-admin-imports.mjs']);
+  }
   if (changes.some(({path}) => /^apps\/web\/.+\.[cm]?[jt]sx?$/.test(path))) {
     commands.push([process.execPath, 'apps/web/node_modules/typescript/bin/tsc',
       '--project', 'apps/web/tsconfig.json', '--noEmit', '--incremental', 'false']);
@@ -652,7 +661,7 @@ function isAutomaticMerge(git, tree, parents) {
 
 // Hook code: a commit that changes it without having been checked cannot be vouched for by running the same
 // changed code afterwards, so such a commit is refused rather than checked again.
-export const HOOK_PATHS = /^(?:\.githooks\/|tools\/(?:precommit-checks|check-push-target|check-repo-limits|check-orphan-tests|check-documentation|documentation-paths|check-environment-variables|worktree-deps|main-checkout)\.mjs$|tools\/(?:repository-policy|repo-limits-allowlist|orphan-tests-exceptions)\.json$)/;
+export const HOOK_PATHS = /^(?:\.githooks\/|tools\/(?:precommit-checks|check-push-target|check-repo-limits|check-orphan-tests|check-documentation|documentation-paths|check-environment-variables|check-admin-imports|worktree-deps|main-checkout)\.mjs$|tools\/(?:repository-policy|repo-limits-allowlist|orphan-tests-exceptions)\.json$)/;
 
 // The commits of a push that were never checked. updates: the pre-push stdin lines.
 export function uncheckedCommits(git, updates, trustedTrees) {
