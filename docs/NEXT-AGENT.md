@@ -31,10 +31,10 @@ En daterad uppgift här är inte aktuell molnacceptans.
   när workern är varm; den kräver UPDATE för approllen på `gpu_reservations` och `moving_speech_bindings`: Jakob kör
   `ops/neon-studio/roles/01-grants.sql` som migratorn i produktionen och preview, sedan mergas #1242 och
   `node tools/moving-budget-settle.mjs --apply --environment production` sänker de gamla reservationerna (torrkörningen visar 21,60 → 1,41 USD).
-- Öppet: **#1245** tal under given på delade bordet (repliken vid rundans första insats, renderad mot givklippen med Emils tider, fallback
-  till `goodluck`); inkopplingen (rumsläge med givplan i `moving-speech-runtime.mjs`, `createSharedRoomOpeningLine` i `server.mjs`,
-  Atlas-ankaret `engine-signals/outbox-channel`, webbläsarprovets WS-URL) byggs på samma gren. För att höras kräver den banker med
-  givklipp: bygg Mauds och Veras talbanker med knappen i Admin när motorn kör v58. Director-deploy för #1240. Visuell acceptans av läppsynken
+- **#1245** tal under given på delade bordet är mergat och i drift (main `314f3b5fe`): repliken begärs vid rundans första insats, bara när
+  någon i rummet lyssnar, renderas mot givklippen med Emils tider och faller tillbaka till `goodluck`; en betald replik per runda, rumsläget
+  `forRoomOpening` i `moving-speech-runtime.mjs`, `createSharedRoomOpeningLine` i `server.mjs`. För att höras kräver den banker med
+  givklipp: bygg Mauds och Veras talbanker med knappen i Admin (motorn kör v58). Director-deploy för #1240. Visuell acceptans av läppsynken
   är inte gjord (`skript/spela-in-2.mjs` i `<återställningsmappen>/2026-11-08/rorligt-tal/`). Läget Varm i Admins API är inte öppnat;
   automatisk värmning i Sparläge gäller. Granskningarnas följdfynd (varm worker, bankregistret, budgeten, talbanken) står i briefen.
 
@@ -237,7 +237,7 @@ Ledaren samlar underagenternas grenar i samlings-PR:er (Jakobs beslut 7 november
 
 ## Öppna PR:er
 
-9 november 06:00Z: **#1242** (talbudgeten, väntar på rättighetsfilen) och **#1245** (tal under given, inkopplingen byggs på grenen). Läs färsk status före merge.
+9 november 06:25Z: **#1242** (talbudgeten, väntar på att Jakob kör rättighetsfilen). Läs färsk status före merge.
 
 ## Astrid (Jakobs beslut 2026-11-05)
 
