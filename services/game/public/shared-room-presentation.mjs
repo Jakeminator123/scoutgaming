@@ -1,6 +1,6 @@
 import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
-import { layoutGameOverlay, isStandingPhone } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import { layoutGameOverlay, isStandingPhone, isLyingPhone } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, rowMargin, seatSpotWidth } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
@@ -547,9 +547,10 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     const plane=composition?.referencePlane();
     const boxes=[...SEAT_BOXES];
     const width=scene.width,height=scene.height;
-    // Spread the seven touch targets only on a standing phone. A landscape phone is the compositor's desktop
-    // scene (width ≥ height); using the HUD's 860 px query here stretched the seats off the table.
-    const compact=isStandingPhone(width,height);
+    // Spread the seven touch targets over the width only on a standing phone. A lying phone is the compositor's desktop
+    // scene (width ≥ height): its boxes keep the desktop row and only move apart to TOUCH_ROW_PITCH_PX (touchRow),
+    // so a finger has 44 px and the row stays on the table; the HUD's 860 px query here stretched the seats off it.
+    const compact=isStandingPhone(width,height),touchRow=!compact&&isLyingPhone(width,height);
     // Reserve the bottom dock's height, independent of its optional placement beside
     // the desktop hand. Only the fixed-size seat circles remain on the felt.
     // The bottom controls change height with the phase (a phone's dock and chips belong to the betting window). The
@@ -571,7 +572,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // below the hand total at a fixed pixel size, in every window shape. A phone moves its seven touch targets apart
     // only as far as they need, evenly around the boxes.
     const edge=compact?rowMargin(width,boxes.length):12;
-    if(plane)projected=layoutGameOverlay(plane,boxes,{left:edge,right:width-edge,top:80,bottom:Math.max(200,floor-below+16)},{compact,filmedProfile,seatHalf:SEAT_HALF_PX});
+    if(plane)projected=layoutGameOverlay(plane,boxes,{left:edge,right:width-edge,top:80,bottom:Math.max(200,floor-below+16)},{compact,touchRow,filmedProfile,seatHalf:SEAT_HALF_PX});
     // Without a composition plane the seats stand on the dealer's filmed landings (shared-room-layout.mjs); the
     // calibrated row only stands in for a dealer without a filmed profile. No board or dealer is selected here.
     else projected=fallbackSeatLayout({width,height,boxes,filmedProfile,compact:Boolean(compact)});

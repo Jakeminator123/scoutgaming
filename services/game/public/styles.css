@@ -215,8 +215,10 @@ html[data-presentation-standard="three-layer"] .seat-inner { transform:scale(var
    table, and a free box shows nothing else than that and its number. All stake controls use one labelled dock, so
    owning neighbouring seats never creates extra rows on the felt. A dark hairline follows the ivory edge, so the marker
    reads on a dark felt (Orbit) and on a light one (Vera · Nordisk) alike.
-   The root is a real 44 px box centred on the layout point (Safari misses overflowing children of a 0×0 origin).
-   Pan (--scene-pan-x/y) is on the seat itself so #seats can stay pointer-transparent for the felt. */
+   The root is a real 44 px box centred on the layout point (Safari misses overflowing children of a 0×0 origin), and
+   that box is the button's own: the root takes no press the button did not take before, so a finger on the bare felt
+   beside it still pans the scene (background-pan.mjs PAN_CONTROLS). Pan (--scene-pan-x/y) is on the seat itself so
+   #seats can stay pointer-transparent for the felt. */
 .seat.seat-shared { --seat-spot: var(--seat-spot-w, 64px); --seat-chip-w: max(42px, calc(var(--seat-spot) * .78));
   width: var(--seat-spot); min-width: var(--seat-spot); height: 44px; pointer-events: auto;
   transform: translate(-50%, calc(-50% + var(--seat-clearance, 0px))) translate3d(var(--scene-pan-x, 0px), var(--scene-pan-y, 0px), 0); }
@@ -1079,8 +1081,9 @@ html[data-table-color] #felt-brand { color: var(--table-felt); }
 /* Panorering (runtime/background-pan.mjs): the background can be dragged; the arrow keys work on the focused film. */
 #scene[data-background-pan="on"] {cursor:grab;}
 /* A drag is one camera over the whole scene (compositor/geometry.js sceneShift): the seats and cards above the film go with it.
-   Seats take --scene-pan-x/y on the marker itself (see .seat-shared); transforming #seats as a 0-size layer missed taps on iOS. */
-#scene[data-background-pan="on"] #local-card-overlay {transform:translate3d(var(--scene-pan-x,0px),var(--scene-pan-y,0px),0);}
+   The shared table's seats take --scene-pan-x/y on the marker itself (see .seat-shared, a real box for iOS taps); the
+   single player's 0×0 seats still move as the #seats layer. */
+#scene[data-background-pan="on"] #local-card-overlay, html:not([data-shared-room="1"]) #scene[data-background-pan="on"] #seats {transform:translate3d(var(--scene-pan-x,0px),var(--scene-pan-y,0px),0);}
 #scene[data-background-panning="true"] {cursor:grabbing;}
 #scene[data-background-pan="on"] :is(#hud-top,#hud-bottom) {cursor:auto;}
 .presentation-composed-film:focus-visible {outline:2px solid #d6ff3a;outline-offset:-4px;}
@@ -1537,8 +1540,9 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-contr
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "bg status status status" "chips chips chips chips" "wallet wallet right right"; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: bg; justify-self: start; align-self: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips .chip { --chip-size: 44px; font-size: 11px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 4px; justify-content: center; order: -1; flex: 1 0 100%; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { gap: 4px; flex-wrap: wrap; overflow: visible; justify-self: stretch; justify-content: center; row-gap: 6px; }
+  /* One line: Ångra, the six chips and Dubbla/Upprepa fit a 667 px row, so the sheet stays three rows and the scene above keeps its height. */
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 4px; justify-content: center; flex: 0 1 auto; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { gap: 4px; flex-wrap: nowrap; overflow: visible; justify-self: stretch; justify-content: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #bottom-right { gap: 4px; flex-wrap: nowrap; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) :is(#bottom-right button, #undo-btn, #double-btn, #max-btn) { min-height: 40px; height: 40px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { min-height: 40px; justify-content: flex-end; }

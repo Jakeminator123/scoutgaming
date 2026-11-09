@@ -158,7 +158,7 @@
             },
             {
               "path": "services/game/public/shared-room-presentation.mjs",
-              "match": "import { layoutGameOverlay, isStandingPhone } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';"
+              "match": "import { layoutGameOverlay, isStandingPhone, isLyingPhone } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';"
             },
             {
               "path": "services/game/public/local-card-overlay.mjs",

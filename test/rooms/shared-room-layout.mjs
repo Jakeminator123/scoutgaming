@@ -3,14 +3,12 @@
 // separately in test/rooms/shared-room-layout-browser.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { LEAVING_TEXT, PAYOUT_LAYERS, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, boxOutcomes, chipStack, fallbackSeatLayout, outcomeShown, payoutStack, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
-import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
+import { projectTableGamePlane, TOUCH_ROW_PITCH_PX } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
 import { cardViewDepth } from '../../packages/presentation/contracts/card-view.mjs';
 import { mountSharedRoomPresentation } from '../../services/game/public/shared-room-presentation.mjs';
@@ -132,11 +130,28 @@ test('seat markers: the betting spot stands on the bet point and takes the width
     }
     manual.port.close();
   }
-  const desktop = await mountBank(plane({}), { width: 1440, height: 900 });
-  const landscape = await mountBank(plane({}), { width: 844, height: 390 });
+  // A table drawn across the lying phone's scene: its boxes are 78 px apart, so they stand where the computer has them.
+  const roomy = { referencePlane: () => ({ tableGeometry: tableGeometry(undefined), rect: { x: 0, y: 60, width: 844, height: 260 } }),
+    onGeometryChange: () => () => {}, setBackground() {}, setTable() {}, close() {} };
+  const desktop = await mountBank(roomy, { width: 1440, height: 900 });
+  const landscape = await mountBank(roomy, { width: 844, height: 390 });
   for (const [box, node] of landscape.seats.entries())
     assert.equal(node.style.left, desktop.seats[box].style.left, `landscape phone box ${box + 1} stays on the table, not a spread phone row`);
   desktop.port.close(); landscape.port.close();
+  // Review of #1255 (finding 2): a small 16:9 table on a lying phone draws its boxes 12–25 px apart. The markers then
+  // stand TOUCH_ROW_PITCH_PX apart around the same middle, each a 44 px finger wide; a computer keeps the drawn boxes.
+  const crowded = { referencePlane: () => ({ tableGeometry: tableGeometry(undefined), rect: { x: 322, y: 60, width: 200, height: 150 } }),
+    onGeometryChange: () => () => {}, setBackground() {}, setTable() {}, close() {} };
+  const lying = await mountBank(crowded, { width: 844, height: 390 }), computer = await mountBank(crowded, { width: 1440, height: 900 });
+  const lefts = seats => seats.map(node => Number.parseFloat(node.style.left));
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const phoneLefts = lefts(lying.seats), deskLefts = lefts(computer.seats);
+  for (const [box, left] of deskLefts.entries()) assert.ok(Math.abs(left - (322 + (.22 + .093 * box) * 200)) < 1e-6, `computer box ${box + 1} on its drawn box`);
+  phoneLefts.slice(1).forEach((left, i) => assert.ok(left - phoneLefts[i] >= TOUCH_ROW_PITCH_PX - 1e-6, `lying phone boxes ${i + 1}/${i + 2} a finger apart`));
+  assert.ok(Math.abs(mean(phoneLefts) - mean(deskLefts)) < 1e-6, 'the touch row keeps the table\'s middle');
+  for (const node of lying.seats) assert.equal(Number.parseFloat(node.style.getPropertyValue('--seat-spot-w')), SEAT_SPOT_WIDTH.min, 'each marker is a 44 px finger wide');
+  for (const node of computer.seats) assert.ok(Number.parseFloat(node.style.getPropertyValue('--seat-spot-w')) < 20, 'the computer\'s markers stay inside the drawn gaps');
+  lying.port.close(); computer.port.close();
   // Automatic landing: the spot stands in its landing's column, below it.
   const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries()) {
@@ -150,8 +165,8 @@ test('seat markers: the betting spot stands on the bet point and takes the width
 test('a marker takes the width the row leaves: two never touch, a crowded row shrinks instead of overlapping, a lone box lies flat', () => {
   const row = gap => ({ seats: [0, 1, 2].map(i => ({ x: 100 + i * gap })) });
   assert.equal(seatSpotWidth(row(60)), 60 - SEAT_SPOT_WIDTH.gap);
-  assert.equal(seatSpotWidth(row(20)), 19, 'closer than 44 px: the marker stays inside the gap so taps hit the intended box');
-  assert.ok(seatSpotWidth(row(20)) < 20);
+  assert.equal(seatSpotWidth(row(20)), 20, 'closer than 44 px: the marker stays inside the pitch so clicks hit the intended box');
+  assert.equal(seatSpotWidth(row(44)), SEAT_SPOT_WIDTH.min, 'the 320 px phone\'s 44 px pitch keeps a full finger: two markers touch, none overlaps');
   assert.equal(seatSpotWidth(row(52)), SEAT_SPOT_WIDTH.min);
   assert.equal(seatSpotWidth(row(300)), SEAT_SPOT_WIDTH.max);
   assert.equal(seatSpotWidth({ seats: [{ x: 10 }] }), SEAT_SPOT_WIDTH.max);
@@ -651,12 +666,4 @@ test('an own bet flies from the chosen chip to its box, and Ångra sends it back
   view.render({ snapshot: at(0), can: everything, chip: 10, notice: '', connected: true });
   assert.equal(flown.length, 2, 'Ångra sends it back'); assert.equal(flown[1].node.className, 'seat-chip-fly c10'); assert.equal(document.body.children.filter(node => node.className.startsWith('seat-chip-fly')).length, 2);
   view.close();
-});
-
-test('shared overlay CSS has one scene-sized host and a real seat hit box, not a 0×0 origin', () => {
-  const css = readFileSync(fileURLToPath(new URL('../../services/game/public/styles.css', import.meta.url)), 'utf8');
-  assert.match(css, /html\[data-shared-room="1"\] #table2d \{ inset: 0;/);
-  assert.match(css, /\.seat\.seat-shared \{[^}]*width: var\(--seat-spot\)/s);
-  assert.match(css, /\.seat-shared \.seat-shared-inner \{ left: 0; top: 0; width: 100%; height: 100%; translate: none; pointer-events: auto; \}/);
-  assert.match(css, /html\[data-shared-room="1"\] #scene \{ height: max\(120px, calc\(100svh - var\(--shared-dock-h, 0px\)\)\);/);
 });

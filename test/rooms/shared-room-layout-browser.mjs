@@ -184,13 +184,13 @@ test('Chrome saved board: phone rotation keeps real composition anchors and comp
         const result=await page.evaluate(async focus=>{
           window.fixture.app.controller.focusSeat(focus);
           await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
-          const {layoutGameOverlay,isStandingPhone}=await import('/packages/presentation/runtime/game-overlay-layout.mjs');
+          const {layoutGameOverlay,isStandingPhone,isLyingPhone}=await import('/packages/presentation/runtime/game-overlay-layout.mjs');
           const {frozenFilmedProfile}=await import('/dealer-filmed-profiles.mjs');
           const scene=document.getElementById('scene').getBoundingClientRect(),plane=window.fixture.referencePlane();
           const boxes=[...document.querySelectorAll('.seat:not([hidden])')].map(node=>Number(node.dataset.seat));
-          const compact=isStandingPhone(scene.width,scene.height);
+          const compact=isStandingPhone(scene.width,scene.height),touchRow=isLyingPhone(scene.width,scene.height);
           const expected=layoutGameOverlay(plane,boxes,{left:12,right:scene.width-12,top:80,bottom:scene.height-12},
-            {compact,filmedProfile:frozenFilmedProfile('paow'),seatHalf:22});
+            {compact,touchRow,filmedProfile:frozenFilmedProfile('paow'),seatHalf:22});
           const centre=node=>{const r=node.getBoundingClientRect();return r.left+r.width/2;};
           return {layout:plane.tableLayout,boxes,anchors:boxes.map((box,index)=>({box,
             card:centre(document.querySelector('#local-card-overlay .card-totals [data-seat="'+(box+1)+'"]')),
@@ -204,10 +204,9 @@ test('Chrome saved board: phone rotation keeps real composition anchors and comp
           assert.ok(Math.abs(anchor.card-anchor.expectedCard)<1,`${where} box ${anchor.box}: card anchor`);
           assert.ok(Math.abs(anchor.bet-anchor.expectedBet)<1,`${where} box ${anchor.box}: bet anchor`);
         }
-        // Wide landscape retains the existing seven-seat desktop UI. Its
-        // spacing is independent of this scene fix; compact rotations must
-        // keep every control visible and clickable in both directions.
-        if(compact)assert.deepEqual(await page.evaluate(measureLayout),[],`${where} focus ${focus}: controls after rotation`);
+        // The lying phone keeps the desktop row, its targets a finger apart (touchRow); both rotations must keep every
+        // control visible, clickable and 44 px in both directions.
+        assert.deepEqual(await page.evaluate(measureLayout),[],`${where} focus ${focus}: controls after rotation`);
       }
     }
     await context.close();
@@ -497,20 +496,21 @@ test('Chrome shared-table dock: labelled bets, split clearance and stable pendin
 test('Chrome seat markers: one marker per box stands on the seat point, and a free box shows no label', { skip, timeout: 120000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
-  for (const viewport of [viewports[0], viewports[1], viewports[2], viewports[3]]) {
+  for (const viewport of [viewports[0], viewports[1], viewports[2], viewports[3], { width: 667, height: 375 }, { width: 844, height: 390 }]) {
     const { page, context, show } = await fixture.open(viewport, { plane: 'composed' });
     const where = `${viewport.width}x${viewport.height}`;
     await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
     const rows = await page.evaluate(async () => {
-      const { layoutGameOverlay, isStandingPhone } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
+      const { layoutGameOverlay, isStandingPhone, isLyingPhone } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
       const { frozenFilmedProfile } = await import('/dealer-filmed-profiles.mjs');
       const { rowMargin } = await import('/shared-room-layout.mjs');
       const scene = document.getElementById('scene').getBoundingClientRect(), plane = window.fixture.referencePlane();
       const boxes = [...document.querySelectorAll('.seat:not([hidden])')].map(node => Number(node.dataset.seat));
-      // A standing phone's margin gives way to seven 44 px touch targets (shared-room-layout.mjs rowMargin).
-      const compact = isStandingPhone(scene.width, scene.height), edge = compact ? rowMargin(scene.width, boxes.length) : 12;
+      // A standing phone's margin gives way to seven 44 px touch targets (shared-room-layout.mjs rowMargin); a lying
+      // phone keeps the desktop row with its targets a finger apart (touchRow).
+      const compact = isStandingPhone(scene.width, scene.height), touchRow = isLyingPhone(scene.width, scene.height), edge = compact ? rowMargin(scene.width, boxes.length) : 12;
       const expected = layoutGameOverlay(plane, boxes, { left: edge, right: scene.width - edge, top: 80, bottom: scene.height - 12 },
-        { compact, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
+        { compact, touchRow, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
       const centre = node => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
       return boxes.map((box, index) => ({ box, spot: centre(document.querySelector(`.seat[data-seat="${box}"] .seat-shared-join`)),
           seat: { x: scene.left + expected.seats[index].x, y: scene.top + expected.seats[index].y } }));

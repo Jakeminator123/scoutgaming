@@ -203,8 +203,10 @@ export function measureLayout() {
     if (!inside(rect)) { findings.push(`${label}: utanför skärmen`); continue; }
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     if (hit !== node && !node.contains(hit)) findings.push(`${label}: täckt av ${hit ? name(hit.closest('button,select,a,[id]') ?? hit) : 'inget'}`);
-    // The table's own controls (seats, seat bar, dock, action zone) keep 44 px touch targets.
+    // The table's own controls (seats, seat bar, dock, action zone) keep 44 px touch targets; on a phone (the HUD's
+    // 860 px query, standing or lying) a betting spot is a finger wide too, not only a finger high.
     if (rect.height < 43.5 && node.closest('#seats,#shared-room-controls,#shared-room-dock,#shared-room-actions,#shared-room-connection')) findings.push(`${label}: ${Math.round(rect.height)} px hög`);
+    if (rect.width < 43.5 && innerWidth <= 860 && node.closest('#seats')) findings.push(`${label}: ${Math.round(rect.width)} px bred`);
   }
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   for (let i = 0; i < controls.length; i++) for (let j = i + 1; j < controls.length; j++)
