@@ -13,6 +13,7 @@ import { createFilmedStepReader } from './shared-room-filmed-steps.mjs';
 import { frozenPlaybackProject } from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import { pendingDealerPlaybackCondition } from './room-playback-condition.mjs';
 import { selectPendingFilmedVariant } from '../presentation/filmed-deal-variant.mjs';
+import { noteMovingSpeechPresence } from '../speech/moving/moving-speech-warm-policy.mjs';
 
 const unavailable = () => Object.assign(new Error('shared_room_service_unavailable'), { statusCode: 503 });
 const stopped = () => new DOMException('Shared room service stopped', 'AbortError');
@@ -294,6 +295,9 @@ export function createSharedRoomService({
     // Presence of an open, revalidated socket: the bound actor in the bound room only.
     touch: (binding, { signal }) => read(() => {
       if (typeof runtime.coordinator.seen !== 'function') throw unavailable();
+      // Rörligt tal (9 Nov 2026): a seated socket keeps the room dealer's GPU warm (moving-speech-warm-policy.mjs).
+      noteMovingSpeechPresence(binding.roomId, () => read(async active => { assertSharedPostgresOwner(); return (await windowPresentation(binding.roomId,
+        [binding.actorId], active, configVersion => access.readPresentationContextLocked(binding, { configVersion, signal: active, snapshot: true })))?.context?.dealerId; }));
       return runtime.coordinator.seen(binding.roomId, binding.actorId);
     }, signal),
   });

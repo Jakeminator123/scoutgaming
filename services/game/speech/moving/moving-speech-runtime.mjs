@@ -10,6 +10,7 @@ import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idl
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
 import { createDealerPlaybackCondition } from './dealer-playback-condition.mjs';
+import { movingSpeechWarmPolicy, noteMovingSpeechActivity } from './moving-speech-warm-policy.mjs';
 const {WebSocketServer,WebSocket}=createRequire(new URL('../../package.json',import.meta.url))('ws');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -135,6 +136,18 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // Timing marks for the chat's timing line: durations only, never text or ids. A caller's sink never fails speech.
   const since = record => Math.max(0, Math.round(performance.now() - record.startedAt));
   const mark = (record, stage, ms) => { try { if (!record.discarded && typeof record.onTiming === 'function') record.onTiming(stage, ms); } catch {} };
+  // Warm worker (9 Nov 2026): one line per spoken answer, from the finished text to its first mouth frame.
+  // workerState: warm = admission saw a running worker (kept warm or still idle), ready = this answer's own worker had
+  // attested before the text, cold = it waited for a cold start. Durations, dealer and kind only; never text or ids.
+  const firstFrame = record => {
+    if (record.firstFrame) return;
+    record.firstFrame = true; mark(record, 'first_frame_ms', since(record));
+    try {
+      console.info(JSON.stringify({event:'moving_speech_start', dealerId:record.dealerId, room:record.room === true,
+        workerState:record.workerStateAtText ?? 'cold', warmHit:record.adopted === true,
+        textToFirstFrameMs:Number.isFinite(record.textAt) ? Math.max(0, Math.round(performance.now() - record.textAt)) : null}));
+    } catch {}
+  };
   // PR 4: a room answer is one GPU session with one buffer that every listener at the table reads (room relay).
   const relay = createMovingSpeechRoomRelay({ticketSecret,resolveOwner,now,ticketMs:connectionMs,lifetimeMs:connectionMs+TRANSPORT_MS});
   const deals=createMovingDealReservations({now});
@@ -165,6 +178,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       try {onCleanupError();} catch {}
       return {cancelled:false,recoveryRequired:true};
     }).finally(()=>{records.delete(record.id);pending.delete(record);
+      // A line's end holds its dealer warm for another hold period (moving-speech-warm-policy.mjs).
+      if(record.admitting)noteMovingSpeechActivity(record.dealerId,'speech');
       if(record.prewarm&&!record.adopted&&record.admitting)markSpent(record);
       if(!record.prewarm||record.adopted)mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
@@ -220,7 +235,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       await record.session.dispatch(record.input,{onChunk:async (meta,bytes)=>{
         phase='chunk-current'; if(!broadcast.listened())fail('moving_speech_no_listeners'); await current(record,{asker:false});
         phase='chunk-send'; if(!broadcast.push([[JSON.stringify(meta),false],[bytes,true]],meta.rutor.length))fail('moving_speech_cancelled');
-        if(!record.firstFrame){record.firstFrame=true;mark(record,'first_frame_ms',since(record));}
+        firstFrame(record);
         phase='dispatch';
       }});
       // The completed producer has released its journal lease. Playback keeps
@@ -298,7 +313,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         phase = 'chunk-current'; await current(record);
         phase = 'chunk-send';
         await send(ws,JSON.stringify(meta)); await send(ws,bytes,true);
-        if(!record.firstFrame){record.firstFrame=true;mark(record,'first_frame_ms',since(record));}
+        firstFrame(record);
         phase = 'dispatch';
       }});
       if(record.idle)record.produced=true;
@@ -411,6 +426,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   async function admitRecord(record,at) {
     const {bank,sessions}=record.lane,signal=record.signal;
     at('guard');
+    // A question (or its prewarm) holds this dealer warm (moving-speech-warm-policy.mjs).
+    noteMovingSpeechActivity(record.dealerId,'speech');
     await drained(record);
     await record.beforeCostly(); signal.throwIfAborted();
     record.driftAdmission=await record.lane.admissionCheck?.();
@@ -485,6 +502,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     // (capacity proof, session.warm) or this job's worker has already attested and been bound (the prewarm made it
     // ready while the model answered). Otherwise it waits for ready, as before. ttsStartedBeforeReady books the risk.
     const early=record.session.warm===true||record.workerReady===true;
+    record.textAt=performance.now();
+    record.workerStateAtText=record.session.warm===true?'warm':record.workerReady===true?'ready':'cold';
     mark(record,'tts_started_before_ready',early&&!record.workerReady?1:0);
     let speaking=early?voice():null;
     try {
@@ -548,6 +567,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     withholds: dealerId => typeof dealerId === 'string' && dealers.has(dealerId) && dealers.get(dealerId).ready() !== true,
     observeCommitted(observation) {
       deals.committed(observation);
+      // A solo round start with a moving dealer holds that dealer warm (moving-speech-warm-policy.mjs).
+      if(observation?.command?.op==='start')noteMovingSpeechActivity(observation.command.dealer,'solo');
       // Invalidate active output even when the worker is stalled between chunks.
       for(const record of new Set([...pending,...records.values()])){
         if(record.playerId!==observation.playerId||!record.reservation)continue;
@@ -693,7 +714,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       dealers.delete(dealerId); retire(previous);
       return api.cancelDealer(dealerId);
     },
-    async close() {closing=true;server.off('upgrade',upgrade);relay.close();for(const lane of [...dealers.values(),...retired])lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
+    async close() {closing=true;releaseWarmGate();server.off('upgrade',upgrade);relay.close();for(const lane of [...dealers.values(),...retired])lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
   };
+  // Only a dealer this runtime supports (bank verified) is kept warm.
+  const releaseWarmGate=movingSpeechWarmPolicy.gate(dealerId=>api.supports(dealerId));
   return Object.freeze(api);
 }
