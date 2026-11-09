@@ -3,7 +3,13 @@ import { calibration } from '../../../packages/presentation/contracts/calibratio
 import { blackjackLayoutSeats } from '../../../packages/presentation/contracts/composition-settings.mjs';
 // A phone's controls (the bottom dock, chips and buttons). The table shows its seven boxes in every format
 // (Bordsstandarden, table-standard.mjs); a phone only makes their touch targets smaller.
-export const BLACKJACK_COMPACT_QUERY='(max-width: 860px)';
+export const BLACKJACK_COMPACT_MAX_WIDTH=860;
+export const BLACKJACK_COMPACT_QUERY=`(max-width: ${BLACKJACK_COMPACT_MAX_WIDTH}px)`;
+// Overlay compact (spread the seven touch targets) is a standing phone: the compositor's portrait scene
+// and a phone-width window. HUD/menu keep BLACKJACK_COMPACT_QUERY, including a landscape phone.
+export function isStandingPhone(width,height,maxWidth=BLACKJACK_COMPACT_MAX_WIDTH){
+  return Number(width)<Number(height)&&Number(width)<=maxWidth;
+}
 // The smallest touch target of a box on a phone, in px (WCAG 2.5.5's 44 × 44), and the largest a box takes.
 export const MIN_TOUCH_PX=44,MAX_TOUCH_PX=98;
 

@@ -178,17 +178,17 @@ test('Chrome saved board: phone rotation keeps real composition anchors and comp
     let version=2;
     for(const viewport of [portrait,{width:portrait.height,height:portrait.width},portrait]){
       await page.setViewportSize(viewport);
-      const compact=viewport.width<=860,where=`${viewport.width}x${viewport.height}`;
+      const compact=viewport.width<viewport.height&&viewport.width<=860,where=`${viewport.width}x${viewport.height}`;
       for(const focus of compact?[0,3,6]:[3]){
         const snapshot=decision([0,1,2,3,4,5,6],++version);snapshot.round.active=focus;await show(snapshot);
         const result=await page.evaluate(async focus=>{
           window.fixture.app.controller.focusSeat(focus);
           await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
-          const {layoutGameOverlay}=await import('/packages/presentation/runtime/game-overlay-layout.mjs');
+          const {layoutGameOverlay,isStandingPhone}=await import('/packages/presentation/runtime/game-overlay-layout.mjs');
           const {frozenFilmedProfile}=await import('/dealer-filmed-profiles.mjs');
           const scene=document.getElementById('scene').getBoundingClientRect(),plane=window.fixture.referencePlane();
           const boxes=[...document.querySelectorAll('.seat:not([hidden])')].map(node=>Number(node.dataset.seat));
-          const compact=matchMedia('(max-width: 860px)').matches;
+          const compact=isStandingPhone(scene.width,scene.height);
           const expected=layoutGameOverlay(plane,boxes,{left:12,right:scene.width-12,top:80,bottom:scene.height-12},
             {compact,filmedProfile:frozenFilmedProfile('paow'),seatHalf:22});
           const centre=node=>{const r=node.getBoundingClientRect();return r.left+r.width/2;};
@@ -502,13 +502,13 @@ test('Chrome seat markers: one marker per box stands on the seat point, and a fr
     const where = `${viewport.width}x${viewport.height}`;
     await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
     const rows = await page.evaluate(async () => {
-      const { layoutGameOverlay } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
+      const { layoutGameOverlay, isStandingPhone } = await import('/packages/presentation/runtime/game-overlay-layout.mjs');
       const { frozenFilmedProfile } = await import('/dealer-filmed-profiles.mjs');
       const { rowMargin } = await import('/shared-room-layout.mjs');
       const scene = document.getElementById('scene').getBoundingClientRect(), plane = window.fixture.referencePlane();
       const boxes = [...document.querySelectorAll('.seat:not([hidden])')].map(node => Number(node.dataset.seat));
-      // A phone's margin gives way to seven 44 px touch targets (shared-room-layout.mjs rowMargin).
-      const compact = matchMedia('(max-width: 860px)').matches, edge = compact ? rowMargin(scene.width, boxes.length) : 12;
+      // A standing phone's margin gives way to seven 44 px touch targets (shared-room-layout.mjs rowMargin).
+      const compact = isStandingPhone(scene.width, scene.height), edge = compact ? rowMargin(scene.width, boxes.length) : 12;
       const expected = layoutGameOverlay(plane, boxes, { left: edge, right: scene.width - edge, top: 80, bottom: scene.height - 12 },
         { compact, filmedProfile: frozenFilmedProfile('paow'), seatHalf: 22 });
       const centre = node => { const r = node.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };

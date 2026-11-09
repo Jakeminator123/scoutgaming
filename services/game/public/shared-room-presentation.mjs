@@ -1,6 +1,6 @@
 import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import { combineAbortSignals, combineTimedAbortSignals } from './abort-signals.mjs';
-import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import { layoutGameOverlay, isStandingPhone } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { SEAT_BOXES, SEAT_HALF_PX, fallbackSeatLayout, rowMargin, seatSpotWidth } from './shared-room-layout.mjs';
 import { frozenFilmedProfile, frozenFilmedVariants } from './dealer-filmed-profiles.mjs';
 import { planFilmedTimeline, filmedStepPhase } from '../../../packages/presentation/runtime/filmed-deal-timeline.mjs';
@@ -544,10 +544,12 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   function layout(value=lastLayout){
     if(!value)return;lastLayout=value;
     const scene=host.getBoundingClientRect(),table=document.getElementById('table2d').getBoundingClientRect();
-    const plane=composition?.referencePlane(),compact=window.matchMedia?.(BLACKJACK_COMPACT_QUERY).matches;
-    // Every format shows the seven boxes (Bordsstandarden); a phone makes their touch targets smaller.
+    const plane=composition?.referencePlane();
     const boxes=[...SEAT_BOXES];
     const width=scene.width,height=scene.height;
+    // Spread the seven touch targets only on a standing phone. A landscape phone is the compositor's desktop
+    // scene (width ≥ height); using the HUD's 860 px query here stretched the seats off the table.
+    const compact=isStandingPhone(width,height);
     // Reserve the bottom dock's height, independent of its optional placement beside
     // the desktop hand. Only the fixed-size seat circles remain on the felt.
     // The bottom controls change height with the phase (a phone's dock and chips belong to the betting window). The
@@ -579,7 +581,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     cards.setProjection(projected,width,height);
   }
   const unGeometry=composition?.onGeometryChange(layout);
-  const resize=()=>layout();window.addEventListener('resize',resize);sound?.addEventListener('click',onSound);paintSound();
+  const resize=()=>layout();window.addEventListener('resize',resize);window.addEventListener('orientationchange',resize);
+  window.visualViewport?.addEventListener('resize',resize);sound?.addEventListener('click',onSound);paintSound();
   composition?.setBackgroundAudioMuted?.(muted);
   // Utseende: the player's own background and table among the published ones, kept per company in this browser
   // (player-choices.mjs), and the background's effects and sound.
@@ -618,7 +621,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // Only a download hint: a preload that throws may never fail the snapshot that seated the player (production 7 Nov 2026).
     if(added&&snapshot.phase==='bets')Promise.resolve().then(()=>media.prepareSeats?.(seats)).catch(()=>{});
   }
-  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();clearConsoleSettings();unGeometry?.();unTable?.();ports.close();player.dispose();restoreColor();restoreLook();placeholder.remove();};
+  const close=()=>{if(closed)return;closed=true;reactions.clear();scenes.close();clearTimeout(captionTimer);window.removeEventListener('resize',resize);window.removeEventListener('orientationchange',resize);window.visualViewport?.removeEventListener('resize',resize);sound?.removeEventListener('click',onSound);document.removeEventListener?.('visibilitychange',visibility);clearBackgroundControls();clearConsoleSettings();unGeometry?.();unTable?.();ports.close();player.dispose();restoreColor();restoreLook();placeholder.remove();};
   try{signal?.throwIfAborted();media.start();}catch(error){close();throw error;}
   // Dealerbyte: the table's new dealer comes in with its own entry clip (Dealer In) instead of standing there at once.
   if(arriving===true)Promise.resolve().then(()=>media.playSceneTransition?.('enter')).catch(()=>{});

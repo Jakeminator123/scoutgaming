@@ -28,7 +28,7 @@ function coveredSpots() {
 test('Chrome low seat row: the bottom controls cover no betting spot at 1440x900, 1366x768, 1920x1080 and 390x844', { skip, timeout: 180000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 667, height: 375 }]) {
     for (const [label, snapshot] of [
       ['own box 4 chosen, no bet (the play test)', tableSnapshot({ own: [3] })],
       ['own box 4 with a bet', tableSnapshot({ own: [3], bets: { 3: { main: 25 } }, others: { 1: 'bob' } })],

@@ -3,6 +3,8 @@
 // separately in test/rooms/shared-room-layout-browser.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
@@ -120,7 +122,7 @@ test('desktop seats stand on the filmed landings of an automatic table, on Admin
 // G7 (Jakob 6 Nov 2026): one marker per box, on the overlay layout's seat point, as wide as the row leaves.
 test('seat markers: the betting spot stands on the bet point and takes the width the row leaves, on desktop and phone', async () => {
   // Manual geometry: the card box at y .3 and the bet box at y .45 of the 450 px table rectangle that starts at y 450.
-  for (const size of [undefined, { width: 390, height: 844 }]) {
+  for (const size of [undefined, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
     const manual = await mountBank(plane({}), size), shown = manual.seats.filter(node => !node.hidden);
     assert.equal(shown.length, 7);
     for (const node of shown) {
@@ -130,6 +132,11 @@ test('seat markers: the betting spot stands on the bet point and takes the width
     }
     manual.port.close();
   }
+  const desktop = await mountBank(plane({}), { width: 1440, height: 900 });
+  const landscape = await mountBank(plane({}), { width: 844, height: 390 });
+  for (const [box, node] of landscape.seats.entries())
+    assert.equal(node.style.left, desktop.seats[box].style.left, `landscape phone box ${box + 1} stays on the table, not a spread phone row`);
+  desktop.port.close(); landscape.port.close();
   // Automatic landing: the spot stands in its landing's column, below it.
   const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries()) {
@@ -140,10 +147,12 @@ test('seat markers: the betting spot stands on the bet point and takes the width
   automatic.port.close();
 });
 
-test('a marker takes the width the row leaves: two never touch, a crowded row keeps the touch target, a lone box lies flat', () => {
+test('a marker takes the width the row leaves: two never touch, a crowded row shrinks instead of overlapping, a lone box lies flat', () => {
   const row = gap => ({ seats: [0, 1, 2].map(i => ({ x: 100 + i * gap })) });
   assert.equal(seatSpotWidth(row(60)), 60 - SEAT_SPOT_WIDTH.gap);
-  assert.equal(seatSpotWidth(row(20)), SEAT_SPOT_WIDTH.min);
+  assert.equal(seatSpotWidth(row(20)), 19, 'closer than 44 px: the marker stays inside the gap so taps hit the intended box');
+  assert.ok(seatSpotWidth(row(20)) < 20);
+  assert.equal(seatSpotWidth(row(52)), SEAT_SPOT_WIDTH.min);
   assert.equal(seatSpotWidth(row(300)), SEAT_SPOT_WIDTH.max);
   assert.equal(seatSpotWidth({ seats: [{ x: 10 }] }), SEAT_SPOT_WIDTH.max);
 });
@@ -642,4 +651,12 @@ test('an own bet flies from the chosen chip to its box, and Ångra sends it back
   view.render({ snapshot: at(0), can: everything, chip: 10, notice: '', connected: true });
   assert.equal(flown.length, 2, 'Ångra sends it back'); assert.equal(flown[1].node.className, 'seat-chip-fly c10'); assert.equal(document.body.children.filter(node => node.className.startsWith('seat-chip-fly')).length, 2);
   view.close();
+});
+
+test('shared overlay CSS has one scene-sized host and a real seat hit box, not a 0×0 origin', () => {
+  const css = readFileSync(fileURLToPath(new URL('../../services/game/public/styles.css', import.meta.url)), 'utf8');
+  assert.match(css, /html\[data-shared-room="1"\] #table2d \{ inset: 0;/);
+  assert.match(css, /\.seat\.seat-shared \{[^}]*width: var\(--seat-spot\)/s);
+  assert.match(css, /\.seat-shared \.seat-shared-inner \{ left: 0; top: 0; width: 100%; height: 100%; translate: none; pointer-events: auto; \}/);
+  assert.match(css, /html\[data-shared-room="1"\] #scene \{ height: max\(120px, calc\(100svh - var\(--shared-dock-h, 0px\)\)\);/);
 });
