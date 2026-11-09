@@ -126,7 +126,7 @@ export function standardChoice({ project, inventory, dealerId, slot, take, bank 
     // Ett beteendeklipp i vilan kan inte samtidigt bli grundloop: bindClip behåller vilans beteendeklipp, och samma klipp två
     // gånger nekas av vilans kontroll med ett tekniskt fel ("Ogiltigt labbprojekt: … idlepolicy", 8 nov 2026).
     if (policy?.variants.some(row => row.videoId === video.id)) return { code: 'behaviour-clip', text: 'Klippet spelas redan i vilan som beteendeklipp (se Körregel) och kan inte samtidigt vara grundloop.' };
-    if (policy?.base.length > 1) return { code: 'base-pool', text: 'Vilan har flera grundloopar. Välj bland dem i stället för att byta standard.' };
+    if (policy?.base.length > 1) return { code: 'base-pool', text: 'Vilan har flera grundloopar. Ändra dem under Grundloopar nedan.' };
   }
   if (slot.sourceType === 'speak' && !speechSlotVideoFits(video, { dealerId, eventId: slot.eventId, situation: slot.situation, requireRecordedSpeech: slot.eventId === 'speak.other' })) {
     return { code: 'speech', text: slot.eventId === 'speak.other' && !video.classification?.recordedSpeech ? 'Tagningen saknar exakt text och kan inte bli standard här.' : 'Tagningen passar inte det här facket.' };

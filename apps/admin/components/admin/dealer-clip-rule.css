@@ -12,3 +12,12 @@
 .partner-portal .clip-rule-choice:has(input:focus-visible){outline:2px solid var(--sg-mark);outline-offset:2px}
 .partner-portal .clip-rule-choice input{flex:none;width:16px;height:16px;margin:2px 0 0;padding:0;accent-color:var(--sg-mark)}
 .partner-portal .clip-rule-openclaw{display:grid;gap:8px}
+
+/* Varianter och grundloopar i samma ruta (dealer-slot-variants.tsx). */
+.partner-portal .clip-variant-more{display:grid;gap:8px}
+.partner-portal .clip-variant-more summary{cursor:pointer;font-weight:600}
+.partner-portal .clip-variant-number{display:flex;align-items:center;gap:8px}
+.partner-portal .clip-variant-number input{width:6em}
+.partner-portal .clip-variant-loops{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.partner-portal .clip-variant-loops li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface)}
+.partner-portal .clip-variant-loops .clip-take-name{flex:1 1 140px;font-size:13px}

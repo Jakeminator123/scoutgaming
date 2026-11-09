@@ -12,6 +12,7 @@ import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentat
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
 import { DealerClipRule } from './dealer-clip-rule-card';
+import { BaseLoops, SlotVariant } from './dealer-slot-variants';
 import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotBank, slotLocks, slotStandard, slotTakes, standardChoice, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 
@@ -59,6 +60,8 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
   // Dealerns filmade givbank räknas en gång; valet avgörs per tagning (standardChoice). I givbanken (Maud, Vera …) väljer
   // spelet tagning efter händernas läge: facket säger det och har ingen Sätt som standard.
   const bank = useMemo(() => slotBank(project, inventory, dealerId), [project, inventory, dealerId]);
+  // Tagningarnas namn som listan visar dem, för varianterna och grundlooparna.
+  const names = useMemo(() => new Map(takes.map(item => [item.id, takeName(item)])), [takes]);
   const choice = standardAllowed && take ? standardChoice({ project, inventory, dealerId, slot, take, bank }) : null;
   const offerStandard = Boolean(choice && choice.code !== 'standard' && choice.code !== 'filmed-bank');
   const review = reviewChoices(take);
@@ -118,6 +121,8 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
         </div>
       </div> : null}
       {slot.eventId === 'idle.ready' && take ? <DealerClipRule key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} videoId={take.id} disabled={disabled} hold={holdRule} onProject={onProject} /> : null}
+      {slot.eventId === 'idle.ready' && standardAllowed ? <BaseLoops project={project} inventory={inventory} dealerId={dealerId} slot={slot} takeId={take?.id ?? ''} disabled={disabled} hold={holdRule} onProject={onProject} names={names} /> : null}
+      {slot.eventId !== 'idle.ready' && take ? <SlotVariant key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} takeId={take.id} bank={bank} disabled={disabled} hold={holdRule} onProject={onProject} names={names} /> : null}
       <div className="actions clip-slot-actions">
         {offerStandard ? <Btn small tone="primary" disabled={disabled || choice?.code !== ''} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
         <Btn small tone={empty ? 'primary' : 'default'} disabled={disabled} onClick={() => file.current?.click()}>Ladda upp klipp</Btn>
