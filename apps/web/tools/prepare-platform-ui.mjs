@@ -22,7 +22,8 @@ export async function preparePlatformUi({ env = process.env, output = app } = {}
       if (entry.isDirectory()) { if (entry.name !== 'frontend-preview') await publish(join(directory, entry.name), name + '/'); continue; }
       if (!/\.(?:mjs|js|css|json|woff2)$/.test(name)) continue;
       const target = join(output, 'public', name);
-      // The heading typeface of the player pages (PLAYER_PAGE_ASSETS) is the one binary file: copied as bytes.
+      // The player pages' three typefaces (PLAYER_PAGE_ASSETS: Big Shoulders, Inter, JetBrains Mono) are the binary
+      // files: copied as bytes.
       if (name.endsWith('.woff2')) {
         await mkdir(dirname(target), {recursive: true}); await writeFile(target, await readFile(join(directory, entry.name)));
         files.push('/' + name); continue;

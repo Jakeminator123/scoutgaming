@@ -171,5 +171,11 @@ test('real entry serves login and preserves account/table identity across a serv
       const asset=await fetch(origin+path);assert.equal(asset.status,200,path);assert.match(asset.headers.get('content-type'),type);
       assert.equal(await asset.text(),body,path);
     }
+    // The typefaces revalidate like the other static files: their ETag answers 304 without the bytes again.
+    const font=await fetch(origin+'/sg-inter.woff2'),etag=font.headers.get('etag');
+    assert.equal(font.status,200);assert.equal(font.headers.get('content-type'),'font/woff2');assert.match(etag??'',/^".+"$/);
+    assert.deepEqual(Buffer.from(await font.arrayBuffer()),await readFile(new URL('../../packages/ui/fonts/inter-latin-wght-normal.woff2',import.meta.url)));
+    const cached=await fetch(origin+'/sg-inter.woff2',{headers:{'if-none-match':etag}});
+    assert.equal(cached.status,304);assert.equal(cached.headers.get('etag'),etag);
   } finally {await stop();await rm(directory,{recursive:true,force:true});}
 });

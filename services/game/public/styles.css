@@ -1,5 +1,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 :root {
+  /* The game page is dark only: native parts (the chat log's and the sign-in's scrollbars, a select's list) are
+     dark like the panels they sit in. Set here on purpose, not inherited from /sg-tokens.css by chance. */
+  color-scheme: dark;
   --felt: #2c7b50;
   --felt-dark: #1d5c39;
   --gold: #d9c06a;
@@ -120,6 +123,9 @@ html[data-presentation-startup]:not([data-presentation-startup="ready"]) #scene 
    stänger av pekaren för sina barn, så märket tar emot den själv; baksidan får märkets hörn. */
 .scout-lockup { display: flex; align-items: center; gap: 10px; pointer-events: auto; --sg-flip-radius: 4px; }
 .scout-mark { width: 26px; height: 26px; color: #F2F1ED; }
+/* Märket ligger i kortets framsida (ett block): som radelement fick det ett glapp under baslinjen, och
+   raden blev 4 px högre än märket. */
+.scout-lockup .scout-mark { display: block; }
 .scout-word { font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 21px; letter-spacing: -0.04em; color: #F2F1ED; line-height: 1; }
 .scout-word i { font-style: normal; color: #B5DC1F; }
 .eyebrow { font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; }
@@ -1308,6 +1314,14 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
   .shared-room-controls .room-chat-toggle { width: 44px; padding: 0; font-size: 0; }
   .shared-room-controls .room-chat-toggle::before { content: ''; display: block; width: 20px; height: 20px; margin: auto;
     background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6ff3a' stroke-width='1.8'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
+  /* The title's line under the wordmark keeps one row, so the seat controls below it end above a seat row that the
+     bottom controls lift high (320x568 with a wallet without currency: Mer stood 5 px into box 7). The limits shorten
+     (the wallet repeats the currency), a long stake profile stops at half the row, and AI DEALER stays whole. */
+  html[data-shared-room="1"] #game-title .sub { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; overflow: hidden; }
+  html[data-shared-room="1"] #game-title .sub > * { flex: none; }
+  html[data-shared-room="1"] #game-title .sub > :is(#table-profile, #limits) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  html[data-shared-room="1"] #game-title .sub > #table-profile { max-width: 50%; }
+  html[data-shared-room="1"] #game-title .sub > #limits { flex: 0 1 auto; }
 }
 
 @media (min-width: 861px) {
