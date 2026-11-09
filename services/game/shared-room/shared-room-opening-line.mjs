@@ -16,13 +16,15 @@ import { unsafeChatText } from './shared-room-channel.mjs';
 //
 // Ports (all optional work stays behind them; nothing here calls a provider directly):
 // - requestLine({roomId, roundKey, requestId, dealerId, names, language, status, signal}) -> text | null
-// - speech.prewarm({roomId, roundKey, requestId, dealerId, context}) -> Promise<boolean>
-// - speech.prepare({roomId, roundKey, requestId, dealerId, context, text, receipt, cueFor, reservation, signal})
+// - speech.prewarm({roomId, roundKey, requestId, dealerId, context, operatorId}) -> Promise<boolean>
+// - speech.prepare({roomId, roundKey, requestId, dealerId, context, operatorId, text, receipt, cueFor, reservation, signal})
 //     -> {descriptor: {id}, takeKey, cue}: renders the line over the planned opening (receipt: {version, payload} of
 //     the predicted events), the mouth map from cue.frame and cue.silenceMs of silence before the voice, so speech
 //     frame k is plan frame k. reservation.assertCurrent() throws once the plan no longer holds (drop late packets).
 // - speech.issue(descriptor, recipient) -> per-socket descriptor | null; speech.discard({roomId, requestId, descriptor})
 // - onOpening({roomId, ver, speechId, issue}): the start carries the line; hand each socket its ticket.
+// operatorId is the room's operator from describe (the room's publication is read with it); null when not described.
+// In the engine the speech port is the moving runtime's forRoomOpening (moving-speech-runtime.mjs), wired in server.mjs.
 const WORDS = 10, CHARS = 80, TEXT_MS = 20000, LINE_MS = 120000, MAX_RENDERS = 2;
 const HEX64 = /^[a-f0-9]{64}$/, HEX32 = /^[a-f0-9]{32}$/;
 
@@ -85,7 +87,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       let reservation = null;
       const bind = takeKey => { reservation = reservations.claim(entry.roomId, entry.roundKey, takeKey); entry.reservation = reservation; return reservation; };
       const result = await speech.prepare({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
-        dealerId: entry.dealerId, context: entry.context, text: entry.text, signal: entry.controller.signal,
+        dealerId: entry.dealerId, context: entry.context, operatorId: entry.operatorId, text: entry.text, signal: entry.controller.signal,
         receipt: { version: entry.version, payload: JSON.stringify(events) }, cueFor: plan => openingSpeechCue(plan),
         reservation: { bind, assertCurrent: () => { if (!reservation) throw Object.assign(Error('moving_deal_changed'), { code: 'moving_deal_changed' }); reservation.assertCurrent(); } } });
       if (entry.state !== 'rendering' || entry.renders !== attempt) return;
@@ -110,12 +112,12 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       try { described = await entry.describe({ signal }); } catch { described = null; }
       if (entry.state !== 'asking') return;
       if (typeof described?.dealerId !== 'string' || !described.dealerId) { drop(entry, 'opening_line_dealer_unavailable'); return; }
-      Object.assign(entry, { dealerId: described.dealerId, context: described.context ?? null, language: described.language ?? entry.language,
+      Object.assign(entry, { dealerId: described.dealerId, context: described.context ?? null, operatorId: described.operatorId ?? null, language: described.language ?? entry.language,
         status: described.status ?? null, names: Array.isArray(described.names) && described.names.length ? described.names : entry.names });
     }
     // Prewarm and text in parallel: the cold start overlaps the model.
     const warm = Promise.resolve().then(() => speech.prewarm({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
-      dealerId: entry.dealerId, context: entry.context })).catch(() => false);
+      dealerId: entry.dealerId, context: entry.context, operatorId: entry.operatorId })).catch(() => false);
     let text = null;
     try {
       text = openingLineText(await requestLine({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
@@ -137,9 +139,9 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
     get enabled() { return enabled; },
     displayName,
     /** After a committed bet while the window is open. boxes: the boxed seats; names: display names at the table. */
-    // describe({signal}) -> {dealerId, context, language, status, names}: read lazily, only for a round's first bet
+    // describe({signal}) -> {dealerId, context, operatorId, language, status, names}: read lazily, only for a round's first bet
     // (the service's chat context); a caller that already knows them passes dealerId (and the rest) instead.
-    observeBets({ roomId, roundKey, version = 1, dealerId = null, context = null, boxes = [], names = [], language = 'sv', status = null, describe = null } = {}) {
+    observeBets({ roomId, roundKey, version = 1, dealerId = null, context = null, operatorId = null, boxes = [], names = [], language = 'sv', status = null, describe = null } = {}) {
       if (!enabled || typeof roomId !== 'string' || !roomId || typeof roundKey !== 'string' || !roundKey
         || (typeof dealerId !== 'string' || !dealerId) && typeof describe !== 'function') return null;
       const seats = [...new Set(boxes)].filter(box => Number.isSafeInteger(box) && box >= 0 && box <= 6).sort((a, b) => b - a);
@@ -159,7 +161,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       }
       if (!seats.length) return null;
       reservations.committed(roomId, roundKey);
-      entry = { roomId, roundKey, version: Number.isSafeInteger(version) && version > 0 ? version : 1, dealerId, context, boxes: seats, names, language,
+      entry = { roomId, roundKey, version: Number.isSafeInteger(version) && version > 0 ? version : 1, dealerId, context, operatorId, boxes: seats, names, language,
         status, describe: typeof dealerId === 'string' && dealerId ? null : describe, requestId: 'opening-' + randomBytes(12).toString('hex'), state: 'asking', renders: 0, controller: new AbortController(),
         text: null, descriptor: null, takeKey: null, cue: null, reservation: null };
       // Never longer than a round: an unused line is dropped and its GPU stopped.

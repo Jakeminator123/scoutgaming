@@ -102,6 +102,21 @@ test('no text, a refused text, a bank without the opening takes or a dealer chan
   // Without the runtime's room-deal speech (or without a text port) nothing is asked for at all.
   const off = createSharedRoomOpeningLine();
   assert.equal(off.enabled, false); assert.equal(bets(off), null);
+  // Rörligt tal off (server.mjs passes no speech port): no text is asked for and no GPU is warmed.
+  let asked = 0;
+  const silent = createSharedRoomOpeningLine({ speech: null, requestLine: async () => { asked++; return 'Lycka till!'; } });
+  assert.equal(silent.enabled, false); assert.equal(bets(silent), null); await settle(); assert.equal(asked, 0);
+});
+
+test('describe reads the room once per round; its operator reaches prewarm and prepare (the room publication reader)', async () => {
+  const { calls, port } = speechPort(); let described = 0;
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async input => `Lycka till, ${input.names[0]}!` });
+  const describe = async () => { described++; return { dealerId: 'dragan', context: { dealerId: 'dragan', roomId: 'room-a' }, operatorId: 'operator-a', names: ['Maja'] }; };
+  line.observeBets({ roomId: 'room-a', roundKey: 'window-a', boxes: [0], describe }); await settle();
+  line.observeBets({ roomId: 'room-a', roundKey: 'window-a', boxes: [0], describe }); await settle();
+  assert.equal(described, 1);
+  assert.equal(calls.prewarm[0].operatorId, 'operator-a'); assert.equal(calls.prepare[0].operatorId, 'operator-a');
+  assert.equal(calls.prepare[0].text, 'Lycka till, Maja!');
 });
 
 test('plan change: new seats render once more; a start with other takes drops the line and its late packets', async () => {

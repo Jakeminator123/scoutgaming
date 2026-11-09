@@ -1077,7 +1077,32 @@ if (sharedRoomsEnabled) {
     import('./storage/shared-command-auth.mjs'), import('./shared-room/shared-room-command.mjs'), import('./shared-room/shared-room-chat.mjs'),
   ]);
   const commandAuth = createSharedCommandAuth({db,boDb,scope:studioPolicyRuntime.scope,playerAccounts});
+  // PR E (tal under given): the table's opening line, said over the opening deal (shared-room-opening-line.mjs). Only
+  // with rörligt tal on; per round only for a dealer with an enabled voice profile and a verified bank (lane), else the
+  // start plays goodluck as before. The moving runtime starts after this service, so the speech port reads it per call.
+  let openingLine=null;
+  if(!speechStartupDisabled&&process.env.CROUPIER_MOVING_SPEECH_ENABLED==='1'){
+    const {createSharedRoomOpeningLine,openClawOpeningLine}=await import('./shared-room/shared-room-opening-line.mjs');
+    let roomOpening=null;
+    const opening=()=>movingSpeechService?(roomOpening??=movingSpeechService.forRoomOpening({evidence:movingRoomEvidence})):null;
+    const speaks=async dealerId=>movingSpeechService?.supports(dealerId)===true&&await dealerSpeechRuntime?.requested?.(dealerId)===true;
+    // One model pass (escalate false, as the table's chat): the dealer's persona from the status, a short line with the names.
+    const askLine=openClawOpeningLine({decide:(request,status,options)=>openClawChat(request,status,{...options,escalate:false})});
+    openingLine=createSharedRoomOpeningLine({
+      speech:Object.freeze({
+        prewarm:async input=>await speaks(input.dealerId)?opening().prewarm(input):false,
+        prepare:async input=>{if(!await speaks(input.dealerId))throw Object.assign(Error('moving_speech_dealer_unavailable'),{code:'moving_speech_dealer_unavailable'});return opening().prepare(input);},
+        issue:(descriptor,recipient)=>opening()?.issue(descriptor,recipient)??null,
+        discard:input=>opening()?.discard(input)??Promise.resolve(false),
+      }),
+      // No line (and no model call) for a dealer that cannot say it.
+      requestLine:async input=>await speaks(input.dealerId)?askLine(input):null,
+      displayName:(_request,context)=>readChatDisplayName(db,{playerId:context.binding.actorId,sessionId:context.binding.sessionId}),
+      onTrace:({event,reason,renders})=>console.info(JSON.stringify({event,...(reason?{reason}:{}),...(renders?{renders}:{})})),
+    });
+  }
   sharedRoomService = createSharedRoomService({
+    openingLine,
     pool:storage.gamePool, walletMode:'demo', auth, commandAuth,
     repository:studioPolicyRuntime.repository, scope:studioPolicyRuntime.scope,
     privateMedia:sharedRoomQa?.privateMedia??((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,signal:request.signal,

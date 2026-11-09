@@ -428,7 +428,8 @@ export function createSharedRoomService({
           const context = await chatContext(captured, { roomId, signal });
           if (context.snapshot.windowId !== snapshot.windowId || !context.presentationContext) return null;
           const displayName = typeof openingLine.displayName === 'function' ? await openingLine.displayName(captured, context) : null;
-          return { dealerId: context.dealerId, context: context.presentationContext, language: context.snapshot.settings?.language ?? 'sv',
+          return { dealerId: context.dealerId, context: context.presentationContext, operatorId: context.binding.operatorId,
+            language: context.snapshot.settings?.language ?? 'sv',
             names: displayName ? [displayName] : [],
             status: sharedRoomChatStatus({ dealerId: context.dealerId, binding: context.binding, snapshot: context.snapshot,
               persona: context.persona ?? null, displayName }) };

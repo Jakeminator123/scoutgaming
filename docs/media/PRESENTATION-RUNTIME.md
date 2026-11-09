@@ -922,10 +922,22 @@ bakade `goodluck` före korten.
   1,2 s på att repliken börjar; annars spelas `goodluck` på sin plats. Talspelaren spelar givens tagningar med munnen
   och lägger varje täckt kort när dess tagning är slut. Slutar repliken mitt i given tar mediavägen resten av korten.
   Pose-gaten (`speech-pose-gate.mjs` `reserveDeal(..., {room:true})`) avbryter repliken vid reveal, avräkning eller gest.
-- **Kvar för att det ska höras:** körningen (`moving-speech-runtime.mjs`) behöver ett rumsläge med givplan
-  (`forContext` ger i dag rumsläge bara utan `presentationVersion`, och givplanen läses ur solobordets
-  `native_presentations`) och `server.mjs` behöver koppla in `createSharedRoomOpeningLine` i
-  `createSharedRoomService({openingLine})`. Utan dem är `openingLine` av och allt är som förut. Se
+- **Körningen** (`moving-speech-runtime.mjs` `forRoomOpening`) är talporten. Repliken är ett rumssvar utan frågeställare:
+  ägaren är rummet (`room-opening:<rum>`), och samma antagning, budget och journal gäller som för varje svar. `prewarm`
+  antar och skickar jobbet medan texten tas fram. `prepare` kör `prepareMovingDealPlan` på den förutsagda kvittensen
+  (rummets frysta kontext och bankens källmängd) före röst och antagning (vid förvärmning före rösten), binder
+  reservationen till planens tagningsnyckel (`preparedOpeningTakeKey`), lägger `cue.silenceMs` tystnad före rösten och
+  öppnar reläet med `planKey`/`planCurrent`. Bufferten väntar tills starten delar ut biljetterna; utan lyssnare stoppas
+  jobbet först när någon har haft en biljett. En andra rendering (andra rutor) får en egen journalnyckel. En bank utan
+  givklippen ger `moving_deal_source_mismatch` utan att något betalt jobb startar (ett förvärmt jobb stoppas).
+- **Inkopplingen** (`server.mjs`): med `CROUPIER_MOVING_SPEECH_ENABLED=1` skapas `createSharedRoomOpeningLine` med
+  körningens port (läses per anrop, eftersom körningen startar efter rumstjänsten), `requestLine` på OpenClaw
+  (`openClawChat` med `escalate:false`, dealerns persona ur statusen) och spelarens visningsnamn, och ges till
+  `createSharedRoomService({openingLine})`. `describe` ger också rummets operatör, som rumspubliceringen läses med.
+  Är rörligt tal av saknas porten och funktionen är av. Saknar dealern bana eller aktiv röstprofil ställs ingen
+  modellfråga och inget jobb startar. I båda fallen spelas `goodluck` som förut. Klientens `opening-speech=1` släpps
+  igenom av motorns och plattformens socketvägar (`shared-room-upgrade.mjs`, `server-transport/paths.mjs`) bara efter
+  `chat-reactions=1`. En äldre server som vägrar frågan ger först ett försök utan repliken, sedan utan reaktioner. Se
   [TALKEDJA T5](../plans/TALKEDJA.md#t5-rörligt-tal-bank-och-acceptans-återstår).
 
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).

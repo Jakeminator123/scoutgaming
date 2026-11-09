@@ -5,7 +5,7 @@ import { createRegisteredMovingSpeech, assertMovingSpeechSource } from './moving
 import { createMovingBankDownloads } from './moving-speech-bank-artifacts.mjs';
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from './moving-speech-timing.mjs';
-import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint} from './moving-speech-deal-plan.mjs';
+import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint,preparedOpeningTakeKey} from './moving-speech-deal-plan.mjs';
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
@@ -89,7 +89,14 @@ const DRAIN_WAIT_MS = 20000;
 // The fallback attempt's journal key: always a valid ID (at most 115 characters), deterministic per request id.
 // requestId + ':p' was refused for a 127-128 character request id and the fallback silently reused the spent key.
 const movingFallbackRequestId = requestId => requestId.slice(0, 80) + ':p:' + digest(requestId).slice(0, 32);
+// PR E: the opening line's later render (its seats changed) is a new attempt under its own key, never the first one's.
+const movingRenderRequestId = (requestId, n) => requestId.slice(0, 80) + ':r' + n + ':' + digest(requestId).slice(0, 24);
 const idlePlaybackMs = record => Math.ceil(record.sequence.frames.length * 1000 / 24) + 5000;
+// PR E: the shared table's opening line (shared-room-opening-line.mjs) belongs to the room, not to a player: one owner
+// per room for the journal key and cancellation. Budget, admission and journal are the dealer's, as for every answer.
+const openingOwner = roomId => 'room-opening:' + roomId;
+// The relay's bound on one broadcast's playback (moving-speech-room-relay.mjs).
+const RELAY_PLAYBACK_MS = 47000;
 
 /** Opt-in moving path, one lane per dealer with a verified bank: its own
  * sessions (endpoint), drift admission and bank capabilities. A dealer without
@@ -125,6 +132,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   }
   // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
   const records = new Map(), pending = new Set(), warm = new Map();
+  // PR E: descriptor -> the opening line's take key and cue, for the opening port's answer.
+  const opened = new WeakMap();
   // A prewarm that reached the journal and then stopped unused: its question's fallback is a new attempt (own key).
   const spent = new Map(), spentKey = record => JSON.stringify([record.dealerId, digest(record.owner), record.requestId]);
   // Never evicts a live marker. Insertion order is expiry order (a re-marked key moves to the end), so the sweep
@@ -190,7 +199,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.signal.throwIfAborted(); if(asker) await record.beforeCostly();
     if(checkSession&&!record.produced) await record.session?.assertCurrent?.({submissionPhase});
     await record.voice.assertFresh();
-    if(record.deal){
+    if(record.deal&&record.openingPlan){
+      // PR E: the room's opening line holds while the table still deals the plan it was rendered for.
+      record.openingPlan.reservation.assertCurrent();
+    }else if(record.deal){
       record.reservation.assertCurrent();
       const receipt=await readPresentation(record.playerId);
       if(!receipt||presentationFingerprint(receipt)!==record.deal.fingerprint)fail('moving_deal_changed');
@@ -204,7 +216,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.signal.throwIfAborted();
     // A newer committed deal may replace the reservation during either read.
     // Keep this final check synchronous after every awaited freshness check.
-    if(record.deal)record.reservation.assertCurrent();
+    if(record.deal)(record.openingPlan?.reservation??record.reservation).assertCurrent();
     return evidence;
   }
   async function owner(record,req) {
@@ -225,6 +237,19 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       ...(record.sequence?{sequence:record.sequence}:{}),
       audio:{format:'s16le',sampleRate:24000,channels:1,byteLength:record.pcm.length}});
   }
+  // Resolves after ms or once the record is aborted.
+  const pause=(record,ms)=>new Promise(resolve=>{
+    const done=()=>{clearTimeout(timer);record.signal.removeEventListener('abort',done);resolve();};
+    const timer=setTimeout(done,ms);record.signal.addEventListener('abort',done,{once:true});
+    if(record.signal.aborted)done();
+  });
+  // Someone can hear the room answer. An opening line (PR E) is rendered before the start that hands out its tickets:
+  // until the first listener has a ticket it needs none (its plan reservation and timer bound it), afterwards as any
+  // room answer. strict: only a real listener or ticket counts (the wait before the end).
+  const heard=(record,strict=false)=>{
+    if(record.broadcast.listened()){record.heard=true;return true;}
+    return !strict&&Boolean(record.opening)&&!record.heard;
+  };
   // Room answer: the worker streams into the relay at once, never waiting for a listener's credit. Every chunk
   // passes the dealer's freshness (session, voice, publication) once, however many listeners read it; the asker
   // leaving the table or a new round does not end it for the others. Nobody listening and no ticket left to
@@ -233,7 +258,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     const broadcast=record.broadcast;let phase='dispatch';
     try {
       await record.session.dispatch(record.input,{onChunk:async (meta,bytes)=>{
-        phase='chunk-current'; if(!broadcast.listened())fail('moving_speech_no_listeners'); await current(record,{asker:false});
+        phase='chunk-current'; if(!heard(record))fail('moving_speech_no_listeners'); await current(record,{asker:false});
         phase='chunk-send'; if(!broadcast.push([[JSON.stringify(meta),false],[bytes,true]],meta.rutor.length))fail('moving_speech_cancelled');
         firstFrame(record);
         phase='dispatch';
@@ -243,14 +268,17 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       record.produced=true; await releaseProducer(record);
       await current(record,{asker:false});
       phase='done';
+      // PR E: an opening line usually finishes rendering during the betting window, before anyone has a ticket. It
+      // stays buffered (not done, so the relay does not settle it) until the committed start hands out tickets, while
+      // its plan holds; a changed plan, a dropped line or the record's own timer ends it.
+      while(record.opening&&!record.heard&&!heard(record,true)){
+        await pause(record,500);
+        await current(record,{asker:false});
+      }
       broadcast.push([[JSON.stringify({t:'done',id:record.input.plan.start.id,frames:record.input.plan.timeline.length}),false]]);
       broadcast.end(); phase='played';
       while(broadcast.state!=='closed'){
-        await new Promise(resolve=>{
-          const done=()=>{clearTimeout(timer);record.signal.removeEventListener('abort',done);resolve();};
-          const timer=setTimeout(done,500);record.signal.addEventListener('abort',done,{once:true});
-          if(record.signal.aborted)done();
-        });
+        await pause(record,500);
         if(broadcast.state==='closed')break;
         await current(record,{asker:false});
       }
@@ -419,6 +447,24 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     }).finally(()=>{clearTimeout(timer);record.signal.removeEventListener('abort',abort);});
     record.signal.throwIfAborted();
   }
+  // PR E: the opening line's plan over the deal the table will deal (the predicted receipt, the room's frozen context
+  // and this bank's source set), bound to its take key in the room's reservation before any voice. cue (Emil's timing,
+  // openingSpeechCue) says where the mouth map starts; its silenceMs goes before the voice, so speech frame k is plan
+  // frame k. A bank without the takes fails here (moving_deal_source_mismatch) and the table plays goodluck.
+  function planOpening(record) {
+    const {bank}=record.lane,{receipt,cueFor,reservation}=record.openingPlan,frozenContext=record.evidence.frozenContext;
+    const video=record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(frozenContext,id):null);
+    if(typeof video!=='function'||typeof cueFor!=='function'||typeof reservation?.bind!=='function'||typeof reservation.assertCurrent!=='function')fail('moving_deal_unavailable');
+    const deal=prepareMovingDealPlan({receipt,version:receipt?.version,frozenContext,sourceSet:bank.sourceSet,publicVideo:video});
+    const takeKey=preparedOpeningTakeKey(deal),cue=cueFor(deal);
+    if(!/^[a-f0-9]{64}$/.test(takeKey??'')||!Number.isSafeInteger(cue?.frame)||cue.frame<0||cue.frame>=deal.frames.length
+      ||!Number.isSafeInteger(cue.silenceMs)||cue.silenceMs<0)fail('moving_deal_unavailable');
+    reservation.bind(takeKey);reservation.assertCurrent();
+    record.deal=deal;record.openingTake=Object.freeze({takeKey,cue});
+    record.sequence={version:deal.version,steps:deal.steps,sources:deal.sources,
+      frames:deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
+        sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
+  }
   // Everything before the text: drift admission, profile/voice verification, publication evidence, deal or idle
   // source, registry, RunPod admission (cost reservation) and the one submit. Worker readiness starts at once and is
   // awaited only by finish. The admission fingerprint carries no text; the exact text is bound into the plan
@@ -438,7 +484,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>record.beforeCostly(...args)});
     at('publication');
     record.evidence=await evidenceFor(record,bank);
-    if(record.presentationVersion!==undefined){
+    if(record.openingPlan){at('deal-plan');planOpening(record);}
+    else if(record.opening){/* A prewarmed opening line: its plan follows with the text (finishRecord). */}
+    else if(record.presentationVersion!==undefined){
       at('deal-plan');
       if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
       record.reservation=deals.claim(record.playerId,record.dealerId,record.presentationVersion,
@@ -481,6 +529,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // start message (karta, id with planSha256) before its first PCM chunk, so PCM is sent after the TTS has ended.
   async function finishRecord(record,at) {
     const {bank}=record.lane,signal=record.signal,input=record;
+    // An adopted opening prewarm learns its plan with the text, before any voice is paid for.
+    if(record.openingPlan&&!record.deal){at('deal-plan');planOpening(record);}
     const registered=createRegisteredMovingSpeech({readRegistry,verifyBank:async()=>{
       // Ready has already compared this exact receipt with the worker that
       // verified the private archive, source set and loaded geometry.
@@ -511,7 +561,13 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       at('current'); await current(record);
     } catch(error) {if(record.voiceFailure){at('voice');throw record.voiceFailure;}throw error;}
     at('voice');
-    const voiced=await (speaking??=voice());record.pcm=voiced.pcm;
+    let voiced=await (speaking??=voice());
+    if(record.openingTake?.cue.silenceMs){
+      // PR E: the cue's silence before the voice (24 kHz s16le mono), so the voice lands on its plan frame.
+      const pcm=Buffer.concat([Buffer.alloc(record.openingTake.cue.silenceMs*24*2),voiced.pcm]);voiced.pcm.fill(0);
+      voiced={pcm,sha256:digest(pcm)};
+    }
+    record.pcm=voiced.pcm;
     const frameCount=movingSpeechPcmFrameCount(record.pcm.length);
     if(record.idle)record.sequence=prepareMovingIdlePlan(record.idle,frameCount);
     const frames=Array.from({length:frameCount},(_,k)=>record.idle
@@ -522,28 +578,41 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       binding:{sessionId:record.id,talkId:input.requestId,revision:1,profileRevision:record.voice.profileRevision,textSha256:digest(input.text),audioSha256:voiced.sha256},
       frames,audio:{pcm:record.pcm,format:'s16le',sampleRate:24000,channels:1},signal});
     at('current'); await current(record);
+    // An opening line plays as long as its voice or its deal, whichever is longer (the relay's bound at most).
+    const playbackMs=record.openingTake?Math.min(RELAY_PLAYBACK_MS,Math.ceil(Math.max(record.input.plan.timeline.length,record.sequence.frames.length)*1000/24)+5000)
+      :input.room?idlePlaybackMs(record):0;
     if(input.room){
-      const onPlayed=createDealerPlaybackCondition({context:record.context,playbackScope:record.playbackScope,
+      // An opening line has no asker and no persona reply to acknowledge: every socket at the table gets its ticket at the start.
+      const onPlayed=record.opening?null:createDealerPlaybackCondition({context:record.context,playbackScope:record.playbackScope,
         project:record.evidence.frozenContext.project,exactText:record.text,eventId:record.id,issuedAt:now(),now,
         onPlayed:record.onPlayed,assertCurrent:()=>current(record,{asker:false})});
+      // PR E: the opening line is bound to its plan: once the table no longer deals it, no packet or ticket leaves the relay.
+      const plan=record.openingTake?{planKey:digest(JSON.stringify([record.opening.roomId,record.opening.roundKey,record.openingTake.takeKey])),
+        planCurrent:()=>{record.openingPlan.reservation.assertCurrent();return true;}}:{};
       record.broadcast=relay.open({id:record.id,attemptId:record.binding.attemptId,nonce:record.binding.nonce,planId:record.input.plan.start.id,
-        frames:record.input.plan.timeline.length,playbackMs:idlePlaybackMs(record),owner:input.owner,playerId:input.playerId,dealerId:input.dealerId,data:record.evidence,onPlayed});
+        frames:record.input.plan.timeline.length,playbackMs,owner:input.owner,playerId:input.playerId,dealerId:input.dealerId,data:record.evidence,onPlayed,...plan});
       record.broadcast.push([[readyMessage(record),false]]);
       record.broadcast.push([[JSON.stringify({t:'pcm',id:record.id,byteLength:record.pcm.length}),false],[record.pcm,true]]);
-      // The asker is the first listener; the chat route issues one more ticket per room socket.
-      const askerCheck=record.beforeCostly;
-      const issued=record.broadcast.issue({owner:input.owner,playerId:input.playerId,check:()=>askerCheck()});
-      record.expiresAt=issued.expiresAt;record.ticket=issued.ticket;
+      if(record.opening)record.expiresAt=now()+connectionMs;
+      else {
+        // The asker is the first listener; the chat route issues one more ticket per room socket.
+        const askerCheck=record.beforeCostly;
+        const issued=record.broadcast.issue({owner:input.owner,playerId:input.playerId,check:()=>askerCheck()});
+        record.expiresAt=issued.expiresAt;record.ticket=issued.ticket;
+      }
     } else record.expiresAt=now()+connectionMs;
     const body=Buffer.from(JSON.stringify({sessionId:record.id,exp:record.expiresAt,attemptId:record.binding.attemptId,nonce:record.binding.nonce})).toString('base64url');
     record.descriptor=Object.freeze({schemaVersion:1,kind:'moving-speech-stream',id:record.id,requestId:input.requestId,dealerId:input.dealerId,
-      exactText:input.text,textSha256:digest(input.text),reviewStatus:'pending',url:'/moving-speech-stream',ticket:record.ticket??body+'.'+sign(body),expiresAt:record.expiresAt,
+      exactText:input.text,textSha256:digest(input.text),reviewStatus:'pending',url:'/moving-speech-stream',
+      // An opening line's descriptor carries no ticket of its own: each socket gets one from issue at the start.
+      ticket:record.opening?null:record.ticket??body+'.'+sign(body),expiresAt:record.expiresAt,
       profileRevision:record.voice.profileRevision,avatarSha256:bank.archive.sha256,attemptId:record.binding.attemptId,nonce:record.binding.nonce,compositing:record.voice.compositing??null,
       ...(record.sequence?{...(record.deal?{presentationVersion:record.deal.version}:{sequenceKind:'idle'}),
         sequenceSha256:digest(JSON.stringify(record.sequence))}:{})});
+    if(record.openingTake)opened.set(record.descriptor,record.openingTake);
     if(input.room){
       // Independent of pump's awaited freshness reads and the relay socket.
-      record.timer=setTimeout(()=>void cancel(record),connectionMs+TRANSPORT_MS+idlePlaybackMs(record));record.timer.unref?.();
+      record.timer=setTimeout(()=>void cancel(record),connectionMs+TRANSPORT_MS+playbackMs);record.timer.unref?.();
       record.state='pumping';void pump(record);return record.descriptor;
     }
     record.state='prepared';record.timer=setTimeout(()=>void cancel(record),connectionMs);record.timer.unref?.();
@@ -560,7 +629,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // The same question, owner and room/deal context as the prewarm; anything else is never adopted.
   const sameRequest=(record,input)=>record.owner===input.owner&&record.requestId===input.requestId&&record.playerId===input.playerId
     &&record.presentationVersion===input.presentationVersion&&record.sessionRevision===input.sessionRevision
-    &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context);
+    &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context)
+    &&JSON.stringify(record.opening??null)===JSON.stringify(input.opening??null);
   const api = {
     supports: dealerId => typeof dealerId === 'string' && dealers.get(dealerId)?.ready() === true,
     // A moving dealer whose bank is still verifying or was rejected: no speech at all (text only), never still-image speech.
@@ -583,6 +653,51 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         ...(typeof evidence==='function'?{readPublication:evidence}:{})}:{})});
       return {prepare:input=>api.prepare(bound(input)),prewarm:input=>api.prewarm(bound(input)),
         discardPrewarm:input=>api.discardPrewarm(input),...(room?{issue:api.issue}:{})};
+    },
+    // PR E: the shared table's opening line (shared-room-opening-line.mjs speech port). A room answer without an asker,
+    // rendered over the opening the table will deal: prewarm({roomId, roundKey, requestId, dealerId, context, operatorId})
+    // admits and submits while the text is asked for; prepare({..., text, receipt, cueFor, reservation, signal}) plans the
+    // deal (prepareMovingDealPlan), binds the reservation to its take key, puts cue.silenceMs before the voice and opens
+    // the relay bound to that plan. It resolves {descriptor, takeKey, cue}; issue hands each socket its own ticket at the
+    // start; discard stops the line (one render by its descriptor, else everything of that request). Admission, budget
+    // and journal are the same as for every answer. evidence({presentationContext, operatorId}): the room's publication
+    // reader (moving-speech-evidence.mjs createRoomSpeechEvidence), one per line.
+    forRoomOpening:({evidence}={})=>{
+      // requestId -> renders: a second render of the same line (the seats changed) gets its own journal key.
+      const renders=new Map();
+      const bound=input=>{
+        if(!ID.test(input?.roomId??'')||typeof input.roundKey!=='string'||!input.roundKey)fail('moving_speech_input');
+        const signal=input.signal instanceof AbortSignal?input.signal:undefined;
+        const reader=typeof evidence==='function'?evidence({presentationContext:input.context,operatorId:input.operatorId}):undefined;
+        return {requestId:input.requestId,dealerId:input.dealerId,context:input.context,owner:openingOwner(input.roomId),playerId:openingOwner(input.roomId),
+          room:true,opening:Object.freeze({roomId:input.roomId,roundKey:input.roundKey}),signal,beforeCostly:async()=>{signal?.throwIfAborted();},
+          ...(typeof reader==='function'?{readPublication:reader}:{})};
+      };
+      return Object.freeze({
+        prewarm:input=>{try{return api.prewarm(bound(input));}catch{return Promise.resolve(false);}},
+        async prepare(input) {
+          const value=bound(input),n=(renders.get(value.requestId)??0)+1;
+          renders.delete(value.requestId);renders.set(value.requestId,n);
+          if(renders.size>256)renders.delete(renders.keys().next().value);
+          const descriptor=await api.prepare({...value,text:input.text,...(n>1?{journalRequestId:movingRenderRequestId(value.requestId,n)}:{}),
+            openingPlan:Object.freeze({receipt:input.receipt,cueFor:input.cueFor,reservation:input.reservation})}).catch(error=>{
+            // Plan failures carry their code (moving_deal_source_mismatch, ...) to the line's trace.
+            if(typeof error?.code!=='string'&&/^moving_deal_[a-z_]{1,48}$/.test(error?.message??''))error.code=error.message;
+            throw error;
+          });
+          const taken=opened.get(descriptor);
+          if(!taken)fail('moving_deal_unavailable');
+          return Object.freeze({descriptor,takeKey:taken.takeKey,cue:taken.cue});
+        },
+        issue:(descriptor,recipient)=>api.issue(descriptor,recipient),
+        discard({roomId,requestId,descriptor}={}) {
+          if(!ID.test(roomId??''))return Promise.resolve(false);
+          const owner=openingOwner(roomId);
+          const targets=typeof descriptor?.id==='string'?[records.get(descriptor.id)].filter(record=>record?.owner===owner)
+            :active().filter(record=>record.owner===owner&&record.requestId===requestId);
+          return Promise.all(targets.map(discard)).then(()=>targets.length>0);
+        },
+      });
     },
     // One more listener for a room answer: the same descriptor with that recipient's own single-use ticket, or null
     // once the answer's buffer is gone (that listener keeps the text).
@@ -648,6 +763,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           if(await entry.admitted&&!entry.record.cancelled&&!entry.record.signal.aborted){
             record=entry.record;pending.add(record);record.adopted=true;
             record.text=input.text;record.beforeCostly=input.beforeCostly;
+            if(input.openingPlan)record.openingPlan=input.openingPlan;
             if(typeof input.onTiming==='function')record.onTiming=input.onTiming;
             if(input.signal&&input.signal!==record.inputSignal)follow(record,input.signal);
           } else await discard(entry.record);
