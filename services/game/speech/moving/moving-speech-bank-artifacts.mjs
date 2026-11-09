@@ -1,25 +1,15 @@
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { randomBytes } from 'node:crypto';
 import {MOVING_BANK_DIAGNOSTIC_HEADER,movingBankDiagnostic} from '../../../../packages/presentation/contracts/moving-bank-diagnostics.mjs';
-import { validatePrivateMedia, getPrivateMedia, withVerifiedPrivateMediaFile } from '../../storage/blob-media.mjs';
-import { validateMovingSpeechSourceSet } from './moving-speech-bank.mjs';
-import { movingBankPrefix, movingBankRecordShape } from '../../../../packages/presentation/server/moving-speech-bank-record.mjs';
+import { getPrivateMedia, withVerifiedPrivateMediaFile } from '../../storage/blob-media.mjs';
+import { movingBankRecordShape } from '../../../../packages/presentation/server/moving-speech-bank-record.mjs';
+// The manifest check lives in its own module without the Blob client, so Admin can import it
+// (see moving-speech-bank-manifest.mjs); the engine and the worker keep this entry point.
+import { validateMovingBankArtifacts } from './moving-speech-bank-manifest.mjs';
+export { validateMovingBankArtifacts };
 
 const fail = () => { throw Error('moving_bank_artifacts_invalid'); };
 const PREFIX = '/api/moving-speech/bank/';
-
-/** Derived bank bytes are private Blob artifacts. Original registry media is
- * independently checked on admission; this immutable manifest grants no access. */
-export function validateMovingBankArtifacts(value) {
-  if (value?.schemaVersion !== 1) fail();
-  const sourceSet = validateMovingSpeechSourceSet(value.sourceSet);
-  const archive = validatePrivateMedia(value.archive), receipt = validatePrivateMedia(value.receipt);
-  const prefix = movingBankPrefix(sourceSet.dealerId);
-  if (!archive.pathname.startsWith(prefix) || !receipt.pathname.startsWith(prefix)
-    || archive.contentType !== 'application/octet-stream' || receipt.contentType !== 'application/json'
-    || receipt.size > 128 * 1024) fail();
-  return Object.freeze({schemaVersion:1, sourceSet, archive:Object.freeze({...archive}), receipt:Object.freeze({...receipt})});
-}
 
 /** Keep large derived-bank downloads uncompressed without changing other media clients. */
 export function movingBankStorageOptions(blobClient) {

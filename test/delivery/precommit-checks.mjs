@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   parseStagedChanges, readStagedChanges, readCommittedChanges, readMergeHead, verificationMode, parseArgs, runChecks, isolatedGitEnvironment, checkPlan, focusedTests, changesTestRegistration,
-  SOURCE_CONSUMER_LIMIT, SOURCE_CONSUMER_SEARCH_LIMIT,
+  describeCheck, SOURCE_CONSUMER_LIMIT, SOURCE_CONSUMER_SEARCH_LIMIT,
 } from '../../tools/precommit-checks.mjs';
 
 const change = (path, status = 'M') => ({ path, status });
@@ -144,6 +144,20 @@ test('the focused hook runs the environment guard for changed source files, not 
   assert.equal(runs(checkPlan('focused', { changes: [change('docs/guide.md')] })), 0);
   assert.equal(runs(checkPlan('documentation', { changes: [change('docs/environment-variables.json')] })), 1);
   assert.equal(runs(checkPlan('documentation', { changes: [change('docs/guide.md')] })), 0);
+});
+
+test('the focused hook checks Admin\'s import graph for Admin source, modules it can reach and the check itself, not for prose or tests', () => {
+  const guard = [process.execPath, 'tools/check-admin-imports.mjs'].join(' ');
+  const runs = plan => plan.filter(args => args.join(' ') === guard).length;
+  for (const path of ['apps/admin/lib/dealers/talbank-bank.mjs', 'apps/admin/app/api/jobs/[[...path]]/route.ts', 'apps/admin/components/admin/kit.tsx',
+    'services/game/storage/blob-media.mjs', 'packages/presentation/server/record.mjs', 'ops/neon-studio/provenance.mjs', 'tools/check-admin-imports.mjs']) {
+    assert.equal(runs(checkPlan('focused', { changes: [change(path)] })), 1, path);
+  }
+  for (const path of ['docs/guide.md', 'apps/admin/test/jobs/talbank-route.test.mjs', 'services/game/speech/x.test.mjs', 'apps/admin/next.config.mjs', 'apps/web/app/page.tsx', 'tools/merge-pr.mjs']) {
+    assert.equal(runs(checkPlan('focused', { changes: [change(path)] })), 0, path);
+  }
+  assert.equal(runs(checkPlan('documentation', { changes: [change('docs/guide.md')] })), 0);
+  assert.equal(describeCheck([process.execPath, 'tools/check-admin-imports.mjs']).name, 'Admins importer (Vercel-bygget)');
 });
 
 test('staged parser preserves unusual filenames and rejects malformed output', () => {

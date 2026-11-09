@@ -9,7 +9,9 @@
 //   - källorna: varje klipp är dealerns egen publicerade media med samma bytes (motorns assertMovingSpeechSource)
 // Läsarna injiceras (read: hela filen upp till en gräns, digest: sha256 och storlek strömmat); ingen nyckel passerar här.
 import { createHash } from 'node:crypto';
-import { validateMovingBankArtifacts } from '../../../../services/game/speech/moving/moving-speech-bank-artifacts.mjs';
+// The manifest module, not moving-speech-bank-artifacts.mjs: that one pulls in the engine's Blob client, whose
+// @vercel/blob import resolves from services/game and is not installed on Vercel, where only apps/admin's packages are.
+import { validateMovingBankArtifacts } from '../../../../services/game/speech/moving/moving-speech-bank-manifest.mjs';
 import { assertMovingSpeechSource } from '../../../../services/game/speech/moving/moving-speech-bank.mjs';
 import { MOVING_SPEECH_MANIFEST_MAX_BYTES, validateMovingSpeechManifestRecord } from '../../../../packages/studio-registry/server/moving-speech-registration.mjs';
 

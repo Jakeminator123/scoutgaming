@@ -49,6 +49,9 @@ run_node_tests repository repo-limits test/delivery/check-repo-limits.mjs
 run_check contracts documentation-links 60 node tools/check-documentation.mjs
 run_node_tests contracts documentation-link-tests test/delivery/check-documentation.mjs
 run_node_tests contracts ui-rules test/delivery/check-ui-rules.mjs
+# Admin builds on Vercel with only apps/admin/node_modules: no package import in a module outside apps/admin that Admin reaches.
+run_check contracts admin-imports 60 node tools/check-admin-imports.mjs
+run_node_tests contracts admin-imports-tests test/delivery/check-admin-imports.mjs
 run_node_tests contracts portable-workflows test/delivery/portable-workflows.mjs
 run_check contracts system-map-tests 90 python -m unittest discover -s test/system-map -v
 run_check contracts system-map-anchors 60 python tools/system-map.py --strict-anchors
