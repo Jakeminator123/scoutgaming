@@ -10,6 +10,8 @@
 //   POST /admin-app/api/jobs/<id>/cancel            begär avbrytning → 202 {job}
 //   /admin-app/api/jobs/snabb/…                     snabbjobbet (/studio/snabb): kedjan av jobb, se snabb-api.mjs
 //   POST /admin-app/api/jobs/<id>/import            bara jobbtjänsten, med servernyckeln: snabbjobbets import (snabb-import-route.mjs)
+//   GET|POST /admin-app/api/jobs/talbank/<dealer>    dealerns talbank: läget och Bygg talbank (talbank-route.mjs)
+//   GET|POST /admin-app/api/jobs/<id>/talbank        bara jobbtjänsten, med servernyckeln: klippen och den färdiga banken
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
@@ -19,6 +21,7 @@ import { readStudioDocumentJson } from './studio-document-api.mjs';
 import { createStudioJobStore } from './studio-jobs-store.mjs';
 import { SNABB_MESSAGES, createSnabbApi } from './snabb-api.mjs';
 import { createSnabbImportRoute } from './snabb-import-route.mjs';
+import { TALBANK_MESSAGES, createTalbankRoutes, talbankRuntime } from './talbank-route.mjs';
 
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const json = (value, status = 200) => Response.json(value, { status, headers });
@@ -38,6 +41,7 @@ const MESSAGES = Object.freeze({
   studio_job_storage_failed: 'Jobbens lager svarade inte. Försök igen.',
   studio_migration_required: 'Jobbkön är inte installerad i databasen ännu (migrering 025).',
   ...SNABB_MESSAGES,
+  ...TALBANK_MESSAGES,
 });
 function jobsErrorResponse(error) {
   const code = typeof error?.code === 'string' ? error.code : null;
@@ -53,7 +57,7 @@ export function studioJobFiles(base, job) {
   return Object.freeze({ journal: `${base}/${job.id}/files/journal.json`, package: `${base}/${job.id}/files/PAKET.md` });
 }
 
-export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env, dealerIds = null, snabbOptions = {}, importer = null } = {}) {
+export function createStudioJobsApi({ authorize, config, repository, store, blob, env = process.env, dealerIds = null, snabbOptions = {}, importer = null, talbank = null } = {}) {
   if (typeof authorize !== 'function' || !config || !['/api/admin', '/admin-app/api/admin'].includes(config.apiBase)) fail('studio_invalid_configuration', 503);
   const scope = validateStudioScope(config.scope), base = `${config.apiBase === '/api/admin' ? '/api' : '/admin-app/api'}/jobs`;
   const jobs = store ?? createStudioJobStore({ repository, scope });
@@ -66,6 +70,10 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
   const snabb = createSnabbApi({ jobs, files, dealerIds: projectDealerIds, base, ...snabbOptions });
   const snabbImport = createSnabbImportRoute({ jobs, files, env,
     importer: importer ?? (() => { throw Object.assign(new Error('studio_snabb_import_unavailable'), { code: 'studio_snabb_import_unavailable', statusCode: 503 }); }) });
+  // Talbanken: runtime ger projektet, katalogen och sparningen (talbankRuntime); utan den svarar vägarna 503.
+  const unavailable = () => fail('studio_native_unavailable', 503);
+  const talbankRoutes = createTalbankRoutes({ jobs, env, runtime: talbank
+    ?? { loadProject: unavailable, inventory: unavailable, mediaRecords: unavailable, saveProject: unavailable, readers: unavailable } });
   async function principal(request) {
     const session = await authorize(request);
     if (!session || !['admin', 'superadmin'].includes(session.role)
@@ -97,6 +105,8 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
       const parts = url.pathname.slice(base.length).split('/').filter(Boolean);
       // Jobbtjänstens import har ingen session: servernyckeln och jobbet självt prövas i routen (snabb-import-route.mjs).
       if (request.method === 'POST' && parts.length === 2 && parts[1] === 'import') return await snabbImport.handle(request, parts[0]);
+      // Talbankjobbets klipp och färdiga bank: samma servernyckel, prövas i talbank-route.mjs.
+      if (parts.length === 2 && parts[1] === 'talbank' && parts[0] !== 'talbank') return await talbankRoutes.worker(request, parts[0]);
       const first = await principal(request);
       const read = ['GET', 'HEAD'].includes(request.method);
       if (!read && (request.headers.get('origin') !== url.origin || !['same-origin', 'none'].includes(request.headers.get('sec-fetch-site')))) fail('studio_request_rejected', 403);
@@ -121,6 +131,14 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
           if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
         }
         return await snabb.handle({ request, parts: parts.slice(1), read, actor: first.actor });
+      }
+      if (parts[0] === 'talbank') {
+        await requireReady();
+        if (!read) {
+          const current = await principal(request);
+          if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
+        }
+        return await talbankRoutes.session({ parts: parts.slice(1), read, actor: first.actor });
       }
       const id = parts[0];
       if (!isStudioJobId(id)) fail('studio_job_not_found', 404);
@@ -166,7 +184,8 @@ let apiPromise;
 async function nativeJobsApi() {
   apiPromise ??= studioNativeRuntime().then(runtime => createStudioJobsApi({ authorize: runtime.authorize, config: runtime.config, repository: runtime.repository,
     snabbOptions: { standardPlacement: standardPlacementOf(runtime) },
-    importer: async files => (await import('./dealers/snabb-import.mjs')).createSnabbImport({ runtime, jobBlob: files }) }))
+    importer: async files => (await import('./dealers/snabb-import.mjs')).createSnabbImport({ runtime, jobBlob: files }),
+    talbank: talbankRuntime(runtime) }))
     .catch(error => { apiPromise = undefined; throw error; });
   return apiPromise;
 }

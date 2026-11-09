@@ -7,6 +7,7 @@
 !services/studio-worker/entrypoint.sh
 !services/studio-worker/lib/*.mjs
 !services/studio-worker/kinds/*.mjs
+!services/studio-worker/tools/moving-bank-blob.mjs
 !services/studio-worker/pipelines/snabblage/step.mjs
 !services/studio-worker/pipelines/snabblage/requirements.txt
 !services/studio-worker/pipelines/snabblage/lib/*.mjs
@@ -31,3 +32,12 @@
 !apps/admin/lib/**
 !apps/studio/lib/**
 !apps/studio/scene/**
+!services/game/speech/moving/moving-speech-bank.mjs
+!services/game/speech/moving/moving-speech-bank-artifacts.mjs
+!services/game/speech/moving/moving-speech-limits.mjs
+!services/game/speech/moving/moving-speech-pcm.mjs
+!services/game/speech/moving/moving-speech-plan.mjs
+!services/game/speech/moving/moving-speech-timing.mjs
+!services/game/storage/blob-media.mjs
+!tools/build-moving-speech-bank.py
+!services/moving-gpu-worker/release.json

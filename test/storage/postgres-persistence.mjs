@@ -132,7 +132,8 @@ test('native project PUT and scoped memory serialize game then Studio without cr
     // Studio repository connection. Moving Studio onto that outer client would
     // make its own repository connection wait forever for the same lock.
     mutationTransaction:work=>store.boDb.transaction(work),
-    gamePolicy:{projectStore:()=>({async save(project,expectedRevision){
+    // load: the PUT reads the saved project inside the mutation to carry the server-owned dealers[].movingSpeech back.
+    gamePolicy:{projectStore:()=>({load:async()=>null,async save(project,expectedRevision){
       assert.equal(expectedRevision,'before');nativeSaving.resolve();await chatAttempted.promise;
       return repository.transaction(async()=>{trace.push('native:saved');return {...project,revision:'after'};});
     }})},

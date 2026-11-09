@@ -1360,7 +1360,34 @@
           "maxLength": 120,
           "pattern": "\\S"
         },
-        "speechProfile": { "$ref": "#/$defs/dealerSpeechProfile" }
+        "speechProfile": { "$ref": "#/$defs/dealerSpeechProfile" },
+        "movingSpeech": { "$ref": "#/$defs/dealerMovingSpeech" }
+      }
+    },
+    "dealerMovingSpeech": {
+      "description": "Talbanken (serverägd): skrivs bara av jobbet talbank via Admins jobbrutt och publiceras aldrig (packages/studio-registry/server/moving-speech-registration.mjs).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "record", "bankHash", "sourceSetSha256", "enabled", "jobId", "builtAtMs"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "record": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider", "pathname", "contentType", "size", "sha256"],
+          "properties": {
+            "provider": { "const": "vercel-blob" },
+            "pathname": { "type": "string", "pattern": "^croupier/media/dealers/[a-z][a-z0-9-]{0,39}/runtime/moving-bank/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/[a-f0-9]{64}[.]json$" },
+            "contentType": { "const": "application/json" },
+            "size": { "type": "integer", "minimum": 1, "maximum": 131072 },
+            "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        },
+        "bankHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "sourceSetSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "enabled": { "type": "boolean" },
+        "jobId": { "type": ["string", "null"], "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$" },
+        "builtAtMs": { "type": "integer", "minimum": 0 }
       }
     },
     "event": {

@@ -41,6 +41,11 @@ services:
       # Betalda jobbtyper (snabbläget); aldrig RUNWAY_API_KEY_DESKTOP, som stoppar starten.
       - key: RUNWAY_API_KEY
         sync: false
+      # Talbanken (kinds/talbank.mjs): RunPod-nyckeln för bankförberedelsen och förvald endpoint när dealern saknar egen.
+      - key: STUDIO_WORKER_RUNPOD_API_KEY
+        sync: false
+      - key: STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID
+        sync: false
     # Exakt Dockerfilens COPY-källor (test/image.test.mjs jämför), så att en merge som inte rör imagen
     # inte startar om workern och avbryter ett pågående steg. Satt i Render via API 2026-11-06.
     buildFilter:
@@ -55,6 +60,15 @@ services:
         - apps/admin/lib/**
         - apps/studio/lib/**
         - apps/studio/scene/**
+        - services/game/speech/moving/moving-speech-bank.mjs
+        - services/game/speech/moving/moving-speech-bank-artifacts.mjs
+        - services/game/speech/moving/moving-speech-limits.mjs
+        - services/game/speech/moving/moving-speech-pcm.mjs
+        - services/game/speech/moving/moving-speech-plan.mjs
+        - services/game/speech/moving/moving-speech-timing.mjs
+        - services/game/storage/blob-media.mjs
+        - tools/build-moving-speech-bank.py
+        - services/moving-gpu-worker/release.json
       ignoredPaths:
         - services/studio-worker/test/**
         - services/studio-worker/README.md
