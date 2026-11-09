@@ -6,6 +6,7 @@ import { bindClip, clipsForSlot, currentClipId } from './lib/admin-client.mjs';
 import { addStudioIdleClip, applyStudioChatClipCondition, applyStudioIdlePolicy, applyStudioVariantPolicy, setStudioBaseWeight, studioChatClipConditions,
   studioPolicyContext } from './lib/clip-policy.mjs';
 import { readIdleVideoDuration } from '../../lib/idle-video-duration.mjs';
+import { saveErrorText } from './dealer-slot.mjs';
 
 // Varianter i dealerns fack, i rutan till höger på sidan Klipp (dealer-slot-variants.tsx). Två delar som fanns i gamla
 // klippkartan och föll bort i Admin steg 3 (5545c0467, Jakob 8 nov 2026: "man kan inte längre välja olika varianter"):
@@ -73,8 +74,14 @@ export function takeVariantState(project, inventory, dealerId, slot, takeId, ban
   if (bank?.shas.has(video.sha256)) return { kind: 'bank', text: '', variants };
   const row = variants.rows.find(item => item.videoId === takeId);
   if (row) return { kind: 'variant', row, text: '', variants };
-  if (currentClipId(project, dealerId, slot, undefined, inventory) === takeId) return { kind: 'standard', text: '', variants };
+  const standard = currentClipId(project, dealerId, slot, undefined, inventory);
+  // Utan standard läser spelet fackets första klipp som standard (currentClipId), så en ny variant blev standarden och
+  // nästa Sätt som standard skrev över den.
+  if (!standard) return { kind: 'none', text: 'Sätt en standard i facket först.', variants };
+  if (standard === takeId) return { kind: 'standard', text: '', variants };
   if (variants.kind === 'family') return { kind: 'none', text: 'Fackets varianter är fasta. Klippet kan inte läggas till här.', variants };
+  // bindClip läser filmbanken för varje koppling och stoppar med bankens eget fel (som standardChoice i dealer-slot.mjs).
+  if (bank?.error) return { kind: 'none', text: 'Dealerns filmbank kunde inte läsas, så tagningen kan inte läggas till som variant. Läs in sidan igen.', variants };
   return { kind: 'candidate', text: '', variants };
 }
 
@@ -201,9 +208,15 @@ export async function withBaseLoop({ project, inventory, dealerId, slot, videoId
   return addStudioIdleClip(project, inventory, dealerId, slot, videoId, durationMs, true);
 }
 
-/** Ett fel i ord för rutan (clip-policy.mjs egna fel är redan ord; valideringens tekniska fel får en vanlig mening). */
+const NOT_VALID = 'Ändringen går inte ihop med dealerns klipp. Läs in sidan igen och försök på nytt.';
+/**
+ * Ett fel i ord för rutan. Projektkontrollens fel (StudioValidationError, som bär statusCode 400 fast det aldrig nått
+ * servern) och andra tekniska valideringsfel får en vanlig mening; serverns svar går genom saveErrorText;
+ * clip-policy.mjs egna fel är redan ord.
+ */
 export function variantErrorText(cause) {
   const message = cause instanceof Error ? cause.message : '';
-  if (!message || /^Ogiltigt labbprojekt|^Ogiltig idlepolicy|^variants:/.test(message)) return 'Ändringen går inte ihop med dealerns klipp. Läs in sidan igen och försök på nytt.';
-  return message;
+  if (cause?.name === 'StudioValidationError' || /^Ogiltigt labbprojekt|^Ogiltig idlepolicy|^variants:/.test(message)) return NOT_VALID;
+  if (cause?.statusCode ?? cause?.status) return saveErrorText(cause);
+  return message || NOT_VALID;
 }

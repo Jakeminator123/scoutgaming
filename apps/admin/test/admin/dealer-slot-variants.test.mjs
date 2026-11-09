@@ -4,7 +4,7 @@ import { bindClip, clipSlots, currentClipId } from '../../components/admin/lib/a
 import { slotBank } from '../../components/admin/dealer-slot.mjs';
 import { NEW_VARIANT_SELECTION, baseLoopBlocker, baseLoops, slotVariants, takeVariantState, variantConditions, variantErrorText, variantPhrase, variantWayText,
   withBaseLoop, withBaseWeight, withMainLoop, withSlotVariant, withVariantPhrase, withVariantPolicy, withoutBaseLoop, withoutSlotVariant } from '../../components/admin/dealer-slot-variants.mjs';
-import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { StudioValidationError, addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 // Varianter och grundloopar i dealerns fack (dealer-slot-variants.mjs), tillbaka efter Admin steg 3 (Jakob 8 nov 2026: "man
 // kan inte längre välja olika varianter"). Allt mot syntetiska projekt; inget nätverk och ingen sparning.
@@ -107,7 +107,36 @@ test('several base loops: add one (its length read from the file), share, make m
   assert.throws(() => withBaseWeight(next, inventory, DEALER, slot, IDLE.bas, 0), /andel/i);
 });
 
-test('technical validation errors are said in plain words; the policy helpers own words pass through', () => {
-  assert.match(variantErrorText(Error('Ogiltigt labbprojekt: dealerIdlePolicies: x')), /går inte ihop/);
+test('a slot without a standard offers no variant: the new variant would have become the standard', () => {
+  const inventory = { videos: [dealTake('deal-a', 'nora_box1_1', 'a'), dealTake('deal-b', 'nora_box1_2', 'b')] };
+  const value = project(), slot = slotOf(value, inventory, 'deal.player.left', 'box0');
+  assert.equal(currentClipId(value, DEALER, slot, undefined, inventory), '');
+  const state = takeVariantState(value, inventory, DEALER, slot, 'deal-b', noBank);
+  assert.deepEqual([state.kind, state.text], ['none', 'Sätt en standard i facket först.']);
+  assert.throws(() => withSlotVariant(value, inventory, DEALER, slot, 'deal-b', noBank), /Sätt en standard i facket först/);
+});
+
+test('an unreadable filmed bank stops Lägg till som variant with plain words, not the bank error from bindClip', () => {
+  const { value, inventory, slot } = dealWorkspace();
+  const broken = { shas: new Set(), error: 'filmProfile.takes[3]: sha256 saknas' };
+  const state = takeVariantState(value, inventory, DEALER, slot, 'deal-b', broken);
+  assert.equal(state.kind, 'none');
+  assert.match(state.text, /filmbank kunde inte läsas/);
+  assert.doesNotMatch(state.text, /sha256/);
+  assert.throws(() => withSlotVariant(value, inventory, DEALER, slot, 'deal-b', broken), /filmbank kunde inte läsas/);
+  assert.equal(takeVariantState(value, inventory, DEALER, slot, 'deal-a', broken).kind, 'standard', 'the standard is still shown as the standard');
+});
+
+test('technical validation errors are said in plain words; server answers go through saveErrorText; the policy helpers own words pass through', () => {
+  const plain = /går inte ihop med dealerns klipp/;
+  assert.match(variantErrorText(Error('Ogiltigt labbprojekt: dealerIdlePolicies: x')), plain);
+  // Projektkontrollens fel bär statusCode 400 utan att ha nått servern; det får inte nå användaren oöversatt.
+  const validation = new StudioValidationError(['dealerIdlePolicies: nora: base[1].videoId saknas']);
+  assert.equal(validation.statusCode, 400);
+  assert.match(variantErrorText(validation), plain);
+  assert.match(variantErrorText(Object.assign(Error('lines[3]: x'), { name: 'StudioValidationError', statusCode: 400 })), plain, 'known by its name too');
+  assert.match(variantErrorText(Object.assign(Error('En annan ändring har sparats.'), { statusCode: 409 })), /Någon annan sparade samtidigt/);
+  assert.equal(variantErrorText(Object.assign(Error('N1-behörigheten saknas eller har gått ut. Logga in igen.'), { statusCode: 401 })), 'Logga in igen.');
   assert.equal(variantErrorText(Error('Högst fyra basklipp.')), 'Högst fyra basklipp.');
+  assert.match(variantErrorText('inte ett fel'), plain);
 });

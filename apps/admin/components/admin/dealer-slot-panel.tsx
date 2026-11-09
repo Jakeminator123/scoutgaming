@@ -121,7 +121,9 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
         </div>
       </div> : null}
       {slot.eventId === 'idle.ready' && take ? <DealerClipRule key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} videoId={take.id} disabled={disabled} hold={holdRule} onProject={onProject} /> : null}
-      {slot.eventId === 'idle.ready' && standardAllowed ? <BaseLoops project={project} inventory={inventory} dealerId={dealerId} slot={slot} takeId={take?.id ?? ''} disabled={disabled} hold={holdRule} onProject={onProject} names={names} /> : null}
+      {/* Nyckeln är det klickade valet, inte den visade tagningen: Gör till huvudklipp byter standarden och därmed den
+          visade tagningen, och då ska kvittot stå kvar; ett eget tagningsbyte, en uppladdning eller borttagning rensar det. */}
+      {slot.eventId === 'idle.ready' && standardAllowed ? <BaseLoops key={chosen} project={project} inventory={inventory} dealerId={dealerId} slot={slot} takeId={take?.id ?? ''} disabled={disabled} hold={holdRule} onProject={onProject} names={names} /> : null}
       {slot.eventId !== 'idle.ready' && take ? <SlotVariant key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} takeId={take.id} bank={bank} disabled={disabled} hold={holdRule} onProject={onProject} names={names} /> : null}
       <div className="actions clip-slot-actions">
         {offerStandard ? <Btn small tone="primary" disabled={disabled || choice?.code !== ''} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}

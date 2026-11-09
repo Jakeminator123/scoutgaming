@@ -9,7 +9,7 @@ import { createStudioClient, type ClipSlot, type VideoInventory } from './lib/ad
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { CHAT_PHRASE_MAX } from './lib/clip-policy.mjs';
 import { Badge, Btn, Note } from '../portal/ui';
-import { saveErrorText, type SlotBank } from './dealer-slot.mjs';
+import type { SlotBank } from './dealer-slot.mjs';
 import { PRIORITY_LIMITS, VARIANT_WAYS, baseLoopBlocker, baseLoops, takeVariantState, variantConditions, variantErrorText, variantPhrase, variantWayText,
   withBaseLoop, withBaseWeight, withMainLoop, withSlotVariant, withVariantPhrase, withVariantPolicy, withoutBaseLoop, withoutSlotVariant } from './dealer-slot-variants.mjs';
 import './dealer-clip-rule.css';
@@ -26,8 +26,6 @@ type Shared = { project: StudioProject; inventory: VideoInventory; dealerId: str
   /** Tagningarnas namn i facket (videoId → namn), som listan visar dem. */
   names: Map<string, string> };
 
-const errorText = (cause: unknown) => (cause as { statusCode?: number })?.statusCode ? saveErrorText(cause) : variantErrorText(cause);
-
 /** En sparning i taget: räknar fram projektet, sparar det och lämnar det till sidan. Avbryts inte när rutan stängs. */
 function useSave({ hold, onProject }: Pick<Shared, 'hold' | 'onProject'>) {
   const [working, setWorking] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState('');
@@ -41,7 +39,7 @@ function useSave({ hold, onProject }: Pick<Shared, 'hold' | 'onProject'>) {
       latest.current.onProject(await client.save(next));
       setNotice(`${done} Spara och publicera när spelborden ska få det.`);
       return true;
-    } catch (cause) { setError(errorText(cause)); return false; }
+    } catch (cause) { setError(variantErrorText(cause)); return false; }
     finally { release(); running.current = false; setWorking(false); }
   }
   return { save, working, notice, error, clear: () => { setNotice(''); setError(''); } };
