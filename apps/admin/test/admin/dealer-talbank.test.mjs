@@ -1,8 +1,8 @@
-// Kortet Talbank (apps/admin/components/admin/dealer-talbank.mjs): läget i ord, vad som ingår och när knappen går att trycka på.
+// Kortet Talbank (apps/admin/components/admin/dealer-talbank-view.mjs): läget i ord, vad som ingår och när knappen går att trycka på.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TALBANK_COST, talbankErrorText, talbankHref, talbankView } from '../../components/admin/dealer-talbank.mjs';
+import { TALBANK_COST, talbankErrorText, talbankHref, talbankView } from '../../components/admin/dealer-talbank-view.mjs';
 
 test('the card says the state in words, what is included and the rough cost, and builds only when it can', () => {
   assert.equal(talbankHref('anna-v1'), '/admin-app/api/jobs/talbank/anna-v1');
@@ -22,7 +22,7 @@ test('the card says the state in words, what is included and the rough cost, and
 });
 
 test('no technical words reach the card, and it sits on the voice page', () => {
-  const words = [readFileSync(new URL('../../components/admin/dealer-talbank.mjs', import.meta.url), 'utf8'), readFileSync(new URL('../../components/admin/dealer-talbank.tsx', import.meta.url), 'utf8')]
+  const words = [readFileSync(new URL('../../components/admin/dealer-talbank-view.mjs', import.meta.url), 'utf8'), readFileSync(new URL('../../components/admin/dealer-talbank.tsx', import.meta.url), 'utf8')]
     .join('\n').match(/'[^'\n]*'|>[^<{}\n]+</g).join(' ');
   for (const word of ['worker', 'hash', 'endpoint', 'manifest', 'RunPod', 'GPU', 'Blob']) assert.equal(new RegExp(word, 'i').test(words.replace(/\/admin-app\/api\/jobs\/talbank/g, '')), false, word);
   assert.match(readFileSync(new URL('../../components/admin/dealer-voice-tool.tsx', import.meta.url), 'utf8'), /<DealerTalbank key=\{`talbank-\$\{dealer\.id\}`\} dealerId=\{dealer\.id\} \/>/);

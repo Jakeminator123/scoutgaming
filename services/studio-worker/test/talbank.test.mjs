@@ -13,6 +13,7 @@ import { readWorkerConfig } from '../lib/config.mjs';
 import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { verifyTalbankBank, createTalbankBlobReaders } from '../../../apps/admin/lib/dealers/talbank-bank.mjs';
 import { validateDealerMovingSpeech, movingSpeechRegistration } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
+import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const TOKEN = 'vercel_blob_rw_AbCdEf123456_secretpart';
@@ -212,7 +213,7 @@ test('the pool tar holds exactly the receipt and the three pool files, regular, 
 
 test('the worker registers talbank and keeps the RunPod key and default endpoint in its own process environment only', () => {
   assert.equal(typeof createWorkerKinds().talbank, 'function');
-  const base = { STUDIO_WORKER_DATABASE_URL: 'postgres://u:p@ep-x.eu-central-1.aws.neon.tech/db?sslmode=verify-full', CROUPIER_STUDIO_ENVIRONMENT_ID: 'production',
+  const base = { STUDIO_WORKER_DATABASE_URL: fixtureDatabaseUrl('postgresql://ep-x.eu-central-1.aws.neon.tech/db?sslmode=verify-full', 'db_worker'), CROUPIER_STUDIO_ENVIRONMENT_ID: 'production',
     CROUPIER_STUDIO_WORKSPACE_ID: 'croupier', BLOB_READ_WRITE_TOKEN: TOKEN, STUDIO_WORKER_TOKEN: 't'.repeat(40) };
   assert.deepEqual(readWorkerConfig({ ...base, STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT }).kindEnv,
     { STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT });

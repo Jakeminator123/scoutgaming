@@ -4,7 +4,7 @@
 // knappen Bygg talbank. Servern väljer klippen (vilan och givklippen) och köar jobbet; medan det byggs läses läget om.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Btn, Card, Note } from '../portal/ui';
-import { TALBANK_COST, talbankErrorText, talbankHref, talbankView } from './dealer-talbank.mjs';
+import { TALBANK_COST, talbankErrorText, talbankHref, talbankView } from './dealer-talbank-view.mjs';
 
 const POLL_MS = 15_000;
 

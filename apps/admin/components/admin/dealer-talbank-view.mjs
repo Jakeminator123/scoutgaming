@@ -1,5 +1,5 @@
 // Kortet Talbank på dealerns sida Röst och persona: adressen, texterna och läget som visas. Ren modul (provas i
-// apps/admin/test/admin/dealer-talbank.test.mjs); kortet själv är dealer-talbank.tsx. Servern väljer klippen och
+// apps/admin/test/admin/dealer-talbank.test.mjs); kortet själv är dealer-talbank.tsx (eget namn: './dealer-talbank' ska peka på kortet). Servern väljer klippen och
 // endpointen (apps/admin/lib/talbank-route.mjs); sidan skickar bara dealern.
 
 export const talbankHref = dealerId => `/admin-app/api/jobs/talbank/${encodeURIComponent(dealerId)}`;
