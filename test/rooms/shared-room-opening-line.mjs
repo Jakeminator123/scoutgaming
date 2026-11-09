@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { DRAGAN_KEVIN_PROFILE as profile } from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
+import { withFilmedSteps, createFilmedStepReader } from '../../services/game/shared-room/shared-room-filmed-steps.mjs';
+import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
+import { createSharedRoomOpeningLine, openingLineText, openingLinePrompt, openClawOpeningLine } from '../../services/game/shared-room/shared-room-opening-line.mjs';
+import { committedOpeningTakeKey } from '../../services/game/speech/moving/moving-speech-deal-plan.mjs';
+import { withMovingOpening } from '../../services/game/presentation/partner-presentation.mjs';
+import { OPENING_SPEECH_QUERY } from '../../services/game/public/shared-room-opening-speech.mjs';
+
+// PR E (tal under given): "Hon ska röra på munnen när hon pratar, medan hon delar ut." (Jakob 8 Nov 2026)
+const sha = text => createHash('sha256').update(text).digest('hex');
+const id = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const toShoe = { id: id(900), sha256: sha('to-shoe'), durationMs: 1000 }, fromShoe = { id: id(901), sha256: sha('from-shoe'), durationMs: 1000 };
+const material = { revision: 'native-film-v2-' + 'c'.repeat(64), dealerId: 'dragan', language: 'sv', leadMs: 1500, cardMs: 1800,
+  media: [...profile.takes.map((take, index) => ({ id: id(index + 1), sha256: take.sha256 })), { id: toShoe.id, sha256: toShoe.sha256 }, { id: fromShoe.id, sha256: fromShoe.sha256 }],
+  film: { schemaVersion: 1, profileId: profile.id, transitions: { toShoe, fromShoe } } };
+const deal = (box, shoeDraw) => ({ type: 'deal', to: 'box', box, handIndex: 0, shoeDraw, faceDown: false, card: { r: '5', s: '♠', shoeDraw }, clip: { action: 'deal-left' }, family: 'deal' });
+const dealer = (shoeDraw, faceDown = false) => ({ type: 'deal', to: 'dealer', box: null, handIndex: 0, shoeDraw, faceDown,
+  card: faceDown ? null : { r: 'K', s: '♠', shoeDraw }, clip: { action: 'deal-dealer' }, family: 'deal' });
+const opening = (boxes = [0]) => [{ type: 'speak', line: 'goodluck', blocking: true, family: 'goodluck' },
+  ...boxes.map((box, i) => deal(box, 41 + i)), dealer(41 + boxes.length), ...boxes.map((box, i) => deal(box, 42 + boxes.length + i)), dealer(42 + 2 * boxes.length, true),
+  { type: 'turn', box: boxes[0], handIndex: 0, legalActions: ['hit', 'stand'] }];
+const plan = (events, extra = {}) => ({ roomId: 'room-a', ver: 4, talkId: 'talk-4', auditSeq: 9, kind: 'plan', status: 'ready', windowId: 'window-a',
+  configVersion: 'config-a', language: 'sv', startAt: 1000, endAt: 30000, lines: [{ index: 0, line: 'goodluck', lineId: 'a'.repeat(32) }], events, ...extra });
+const settle = async (n = 20) => { for (let i = 0; i < n; i++) await new Promise(setImmediate); };
+const cue = { after: 0, frame: 9, silenceMs: 375, audioLeadMs: 220 };
+
+// The speech port as the runtime fulfils it: the bank's takes for the predicted opening, the reservation bound to them.
+function speechPort({ fail = null, hold = null } = {}) {
+  const calls = { prewarm: [], prepare: [], discard: [], issue: [] };
+  let n = 0;
+  return { calls, port: {
+    prewarm: async input => { calls.prewarm.push(input); return true; },
+    async prepare(input) {
+      calls.prepare.push(input);
+      if (hold) await hold;
+      if (fail) throw Object.assign(Error(fail), { code: fail });
+      const events = JSON.parse(input.receipt.payload);
+      const takeKey = committedOpeningTakeKey(withFilmedSteps(plan(events), material).events);
+      input.reservation.bind(takeKey); input.reservation.assertCurrent();
+      return { descriptor: { id: String(++n).repeat(32).slice(0, 32) }, takeKey, cue };
+    },
+    issue: (descriptor, recipient) => { calls.issue.push([descriptor.id, recipient.playerId]); return { kind: 'moving-speech-stream', id: descriptor.id, ticket: 'ticket-' + recipient.playerId }; },
+    discard: async input => { calls.discard.push(input); return true; },
+  } };
+}
+const bets = (line, boxes = [0], extra = {}) => line.observeBets({ roomId: 'room-a', roundKey: 'window-a', dealerId: 'dragan', boxes, names: ['Jakob'], ...extra });
+const reader = line => createFilmedStepReader({ readConfig: async (roomId, version) => ({ roomId, configVersion: version, material }),
+  opening: (roomId, presentation) => line.resolve(roomId, presentation) });
+
+test('in time: the start\'s goodluck becomes the speak-moving step with the generated line, said once per round', async () => {
+  const { calls, port } = speechPort(), openings = [];
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async input => `Lycka till, ${input.names[0]}!`, onOpening: value => openings.push(value) });
+  assert.equal(bets(line), 'asking');
+  await settle();
+  assert.equal(calls.prewarm.length, 1, 'the GPU warms while the text is asked for');
+  assert.equal(calls.prepare.length, 1); assert.equal(calls.prepare[0].text, 'Lycka till, Jakob!');
+  assert.deepEqual(JSON.parse(calls.prepare[0].receipt.payload).filter(e => e.type === 'deal').map(e => [e.to, e.box, e.faceDown]),
+    [['box', 0, false], ['dealer', null, false], ['box', 0, false], ['dealer', null, true]]);
+  bets(line); await settle(); assert.equal(calls.prepare.length, 1, 'another bet on the same seats renders nothing new');
+  const enriched = await reader(line)('room-a', plan(opening()));
+  const step = enriched.events[0].moving;
+  assert.equal(enriched.events[0].type, 'speak'); assert.equal(enriched.events[0].line, 'goodluck'); assert.equal(enriched.events[0].blocking, true, 'goodluck stays the fallback');
+  assert.equal(step.text, 'Lycka till, Jakob!'); assert.deepEqual(step.cue, cue); assert.match(step.planKey, /^[a-f0-9]{64}$/);
+  assert.deepEqual(enriched.events.slice(1).map(e => e.type), ['deal', 'deal', 'deal', 'deal', 'turn'], 'the cards are unchanged');
+  assert.equal(openings.length, 1); assert.equal(openings[0].ver, 4);
+  assert.deepEqual(openings[0].issue({ owner: 's', playerId: 'player-b' }), { kind: 'moving-speech-stream', id: step.speechId, ticket: 'ticket-player-b' });
+  // The same start read again (every socket) gets the same answer and never a second line.
+  assert.deepEqual(line.resolve('room-a', plan(opening())), line.resolve('room-a', plan(opening())));
+  assert.equal(openings.length, 1);
+  assert.equal(line.resolve('room-a', plan(opening(), { ver: 5 })), null, 'one line per round');
+});
+
+test('late: a line that is not ready at the start is dropped and goodluck plays as today; the deal never waits', async () => {
+  let release; const hold = new Promise(resolve => { release = resolve; });
+  const { calls, port } = speechPort({ hold });
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => 'Lycka till, Jakob!' });
+  bets(line); await settle();
+  const started = Date.now(), enriched = await reader(line)('room-a', plan(opening()));
+  assert.ok(Date.now() - started < 500);
+  assert.equal(enriched.events[0].moving, undefined); assert.equal(enriched.events[0].line, 'goodluck'); assert.equal(enriched.events[0].blocking, true);
+  release(); await settle();
+  assert.equal(calls.discard.length, 1, 'the late render is stopped');
+});
+
+test('no text, a refused text, a bank without the opening takes or a dealer change: goodluck', async () => {
+  for (const setup of [
+    { requestLine: async () => null }, { requestLine: async () => { throw Error('openclaw_unavailable'); } },
+    { requestLine: async () => 'Lycka till och välkomna till bordet allihop, nu kör vi en riktigt lång runda' },
+    { requestLine: async () => 'Lycka till‮!' }, { requestLine: async () => 'Lycka till!', fail: 'moving_deal_source_mismatch' },
+    { requestLine: async () => 'Lycka till!', dealer: 'maud' },
+  ]) {
+    const { port } = speechPort({ fail: setup.fail }), traces = [];
+    const line = createSharedRoomOpeningLine({ speech: port, requestLine: setup.requestLine, onTrace: value => traces.push(value) });
+    bets(line); await settle();
+    if (setup.dealer) bets(line, [0], { dealerId: setup.dealer });
+    assert.equal((await reader(line)('room-a', plan(opening()))).events[0].moving, undefined);
+    assert.ok(traces.some(value => value.event === 'opening_line_dropped'), JSON.stringify(traces));
+  }
+  // Without the runtime's room-deal speech (or without a text port) nothing is asked for at all.
+  const off = createSharedRoomOpeningLine();
+  assert.equal(off.enabled, false); assert.equal(bets(off), null);
+});
+
+test('plan change: new seats render once more; a start with other takes drops the line and its late packets', async () => {
+  const { calls, port } = speechPort();
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => 'Lycka till, Jakob!' });
+  bets(line, [0]); await settle();
+  const first = calls.prepare[0].reservation;
+  bets(line, [0, 3]); await settle();
+  assert.equal(calls.prepare.length, 2, 'rendered again for the new opening');
+  assert.equal(calls.discard.length, 1, 'the first render is stopped');
+  assert.throws(() => first.assertCurrent(), /moving_deal_changed/);
+  // The table commits box 0 only (the second player left before the start): other takes than the line's.
+  const second = calls.prepare[1].reservation;
+  const enriched = await reader(line)('room-a', plan(opening([0])));
+  assert.equal(enriched.events[0].moving, undefined);
+  assert.throws(() => second.assertCurrent(), /moving_deal_changed/, 'its remaining packets are dropped');
+  // A third change has no render left: goodluck.
+  const again = createSharedRoomOpeningLine({ speech: speechPort().port, requestLine: async () => 'Lycka till!' });
+  bets(again, [0]); await settle(); bets(again, [0, 3]); await settle(); bets(again, [3]); await settle();
+  assert.equal((await reader(again)('room-a', plan(opening([3])))).events[0].moving, undefined);
+});
+
+test('a start that reveals or settles at once (dealer blackjack) never carries the line', async () => {
+  const line = createSharedRoomOpeningLine({ speech: speechPort().port, requestLine: async () => 'Lycka till!' });
+  bets(line); await settle();
+  const events = [...opening().slice(0, -1), { type: 'reveal', to: 'dealer', card: { r: 'A', s: '♠' }, shoeDraw: 44 }, { type: 'settle', dealerTotal: 21, dealerBlackjack: true, hands: [] }];
+  assert.equal((await reader(line)('room-a', plan(events))).events[0].moving, undefined);
+  assert.deepEqual(withMovingOpening(events, { speechId: 'a'.repeat(32), planKey: 'b'.repeat(64), text: 'Hej', cue }), events);
+});
+
+test('the channel sends the moving goodluck to every socket and each socket its own ticket; malformed steps are refused', async t => {
+  const origin = 'https://game.invalid', binding = { actorId: 'player-a', sessionId: 'session-a', operatorId: 'operator-a', roomId: 'room-a', packageRevision: 7, expiresAt: Date.now() + 60000 };
+  const snapshot = { contract: 'blackjack-table/1', roomId: 'room-a', version: 1, presentationVer: 4, configVersion: 'config-a', windowId: 'window-a', phase: 'round',
+    roundId: 'round-a', turnSeq: 0, owners: ['player-a', null, null, null, null, null, null], seatGen: [1, 0, 0, 0, 0, 0, 0], bets: Array.from({ length: 7 }, () => ({ main: 0, pp: 0, tp: 0 })),
+    deadline: null, actionDeadline: null, plan: null, round: null, shoe: null, players: [], serverNow: 1000,
+    me: { id: 'player-a', seats: [0], memberGen: 1, active: true, available: 100, pausedUntil: null, insuranceDue: false, lastSettlement: null } };
+  const line = createSharedRoomOpeningLine({ speech: speechPort().port, requestLine: async () => 'Lycka till, Jakob!' });
+  bets(line); await settle();
+  let presentation = await reader(line)('room-a', plan(opening()));
+  const channel = createSharedRoomChannel({ origin, authorize: async () => binding, revalidate: async () => binding,
+    readSnapshot: async () => snapshot, readPresentation: async () => presentation });
+  t.after(() => channel.close());
+  const frames = [], closed = [];
+  const socket = { readyState: 1, bufferedAmount: 0, listeners: {}, on(event, fn) { this.listeners[event] = fn; }, off() {},
+    send(text, done) { frames.push(JSON.parse(text)); done?.(); }, close(code, reason) { closed.push({ code, reason }); this.readyState = 3; } };
+  // Only a socket that asked for opening frames gets one; a plain socket keeps goodluck.
+  const plain = { ...socket, listeners: {}, sent: [], send(text, done) { this.sent.push(JSON.parse(text)); done?.(); } };
+  (await channel.prepare(new Request(`${origin}/shared-room/room-a`, { headers: { origin } }))).attach(plain);
+  (await channel.prepare(new Request(`${origin}/shared-room/room-a${OPENING_SPEECH_QUERY}`, { headers: { origin } }))).attach(socket);
+  for (let n = 0; n < 50 && !frames.length && !closed.length; n++) await new Promise(setImmediate);
+  assert.deepEqual(closed, []);
+  const sent = frames[0].presentation.events[0].moving;
+  assert.deepEqual({ type: frames[0].presentation.events[0].type, text: sent.text, cue: sent.cue }, { type: 'speak', text: 'Lycka till, Jakob!', cue });
+  channel.emitOpeningSpeech('room-a', { ver: 4, speechId: sent.speechId }, recipient => ({ kind: 'moving-speech-stream', ticket: 'own-' + recipient.playerId }));
+  assert.deepEqual(frames.at(-1), { type: 'shared-room-opening-speech', roomId: 'room-a', ver: 4, speechId: sent.speechId,
+    speech: { kind: 'moving-speech-stream', ticket: 'own-player-a' } });
+  assert.equal(plain.sent.some(frame => frame.type === 'shared-room-opening-speech'), false);
+  assert.throws(() => channel.emitOpeningSpeech('room-a', { ver: 4, speechId: 'nope' }, () => null), /rejected/);
+  presentation = { ...presentation, events: presentation.events.map((event, index) => index === 0 ? { ...event, moving: { ...event.moving, cue: { ...event.moving.cue, audioLeadMs: 0 } } } : event) };
+  channel.emitCommitted('room-a');
+  for (let n = 0; n < 50 && closed.length < 2; n++) await new Promise(setImmediate);
+  assert.deepEqual(closed, [{ code: 1011, reason: 'shared_room_unavailable' }, { code: 1011, reason: 'shared_room_unavailable' }], 'both sockets refuse it');
+});
+
+test('the opening line text is short and personal; the OpenClaw adapter takes only a generated text', async () => {
+  assert.equal(openingLineText('  Lycka   till, Jakob! '), 'Lycka till, Jakob!');
+  assert.equal(openingLineText('ett två tre fyra fem sex sju åtta nio tio elva'), null);
+  assert.equal(openingLineText(''), null); assert.equal(openingLineText(7), null);
+  assert.match(openingLinePrompt({ names: ['Jakob', 'Maud', 'Jakob'] }), /Jakob, Maud med deras namn, högst åtta ord.*Lycka till, Jakob!/);
+  assert.match(openingLinePrompt({ names: [], language: 'en' }), /the players, at most eight words/);
+  const seen = [];
+  const ask = openClawOpeningLine({ decide: async (request, status) => { seen.push([request, status]); return { kind: 'generatedText', exactText: 'Lycka till, Jakob!' }; } });
+  assert.equal(await ask({ requestId: 'opening-1', names: ['Jakob'], language: 'sv', status: { dealerId: 'maud' }, signal: AbortSignal.timeout(1000) }), 'Lycka till, Jakob!');
+  assert.deepEqual(seen[0][0].history, []); assert.deepEqual(seen[0][1], { dealerId: 'maud' });
+  const silent = openClawOpeningLine({ decide: async () => ({ kind: 'silence' }) });
+  assert.equal(await silent({ requestId: 'opening-2', names: [], status: {}, signal: AbortSignal.timeout(1000) }), null);
+});

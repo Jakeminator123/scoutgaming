@@ -7,6 +7,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 // recipient: {owner, playerId, signal?, check?(req)}: owner is the session the ticket is bound to (resolveOwner of
 // the redeeming request must equal it), signal aborts with the room socket that got the ticket, check is the
 // recipient's own (unlocked) freshness read. data is what the rest download needs (the runtime's evidence).
+// PR E (tal under given): a line said over the opening deal is bound to that deal's plan. planKey names the plan
+// (room, round and take key) and planCurrent() says whether the table still deals it; once it does not, the broadcast
+// closes, no ticket is issued or redeemed and no further packet reaches any listener (late packets are dropped, never
+// shown on another plan's frames). retirePlan(planKey) closes it at once when the table commits a different start.
 const fail = code => { throw Object.assign(Error(code), { code, statusCode: 403 }); };
 const same = (a, b) => typeof a === 'string' && typeof b === 'string'
   && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -18,8 +22,10 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
   const sign = body => createHmac('sha256', ticketSecret).update(body).digest('base64url');
   const broadcasts = new Map();
 
-  function open({ id, attemptId, nonce, planId, frames, playbackMs = 0, owner, playerId, dealerId, data = null, onPlayed = null }) {
+  function open({ id, attemptId, nonce, planId, frames, playbackMs = 0, owner, playerId, dealerId, data = null, onPlayed = null,
+    planKey = null, planCurrent = null }) {
     if (typeof id !== 'string' || broadcasts.has(id) || !Number.isSafeInteger(frames) || frames < 1 || frames > maxFrames
+      || (planKey !== null || planCurrent !== null) && (typeof planKey !== 'string' || !planKey || typeof planCurrent !== 'function')
       || !Number.isSafeInteger(playbackMs) || playbackMs < 0 || playbackMs > 47000
       || onPlayed !== null && typeof onPlayed !== 'function') fail('moving_speech_relay_invalid');
     const items = [], tickets = new Map(), listeners = new Set(), wakers = new Set(), closesAt = now() + lifetimeMs + playbackMs;
@@ -44,8 +50,16 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
       if (latest <= now()) { close(); return; }
       settleTimer = setTimeout(settle, latest - now() + 1); settleTimer.unref?.();
     }
+    // A plan-bound broadcast whose plan no longer holds is closed; a throwing check counts as not current.
+    const planHolds = () => {
+      if (!planCurrent) return true;
+      let current = false; try { current = planCurrent() === true; } catch {}
+      if (!current) close();
+      return current;
+    };
     const b = {
       id, attemptId, nonce, planId, frames, playbackMs, owner, playerId, dealerId, data, items, listeners, wakers, tickets, redeemed: new Set(),
+      planKey, planHolds,
       get state() { return state; },
       confirmPlayed: onPlayed && (() => {
         // Every listener heard the same broadcast. Collapse concurrent ACKs;
@@ -54,7 +68,7 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
         return playedCommit;
       }),
       push(parts, count = 0) {
-        if (state !== 'open') return false;
+        if (state !== 'open' || !planHolds()) return false;
         const copied = parts.map(([part, binary]) => [binary ? Buffer.from(part) : part, binary]);
         framesIn += count; bytes += copied.reduce((sum, [part]) => sum + Buffer.byteLength(part), 0);
         if (framesIn > frames || bytes > maxBytes) { close(); return false; }
@@ -67,7 +81,7 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
       },
       fail: close, close, settle,
       issue(recipient) {
-        if (state === 'closed' || state === 'failed' || recipient?.signal?.aborted || typeof recipient?.owner !== 'string' || !recipient.owner
+        if (state === 'closed' || state === 'failed' || !planHolds() || recipient?.signal?.aborted || typeof recipient?.owner !== 'string' || !recipient.owner
           || typeof recipient.playerId !== 'string') return null;
         const exp = Math.min(now() + ticketMs, closesAt);
         if (exp <= now()) return null;
@@ -88,7 +102,7 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     let claim; try { claim = JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { fail('moving_speech_ticket'); }
     const b = broadcasts.get(claim?.sessionId), entry = b?.tickets.get(claim?.r);
     if (!b || !entry || entry.used || !same(ticket, entry.ticket) || entry.exp <= now() || !['open', 'done'].includes(b.state)
-      || entry.recipient.signal?.aborted) fail('moving_speech_ticket');
+      || entry.recipient.signal?.aborted || !b.planHolds()) fail('moving_speech_ticket');
     entry.used = true;
     try {
       if (!same(await resolveOwner(req, entry.recipient.playerId), entry.recipient.owner)) fail('moving_speech_owner_changed');
@@ -139,6 +153,7 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     try {
       for (;;) {
         signal.throwIfAborted();
+        if (!b.planHolds()) fail('moving_deal_changed');
         if (index < b.items.length) {
           const item = b.items[index];
           if (credit < item.frames) { await pause(creditTimeoutMs); continue; }
@@ -190,5 +205,5 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
 
   const matching = test => [...broadcasts.values()].filter(test).forEach(b => b.close());
   return Object.freeze({ open, redeem, attach, authorizeRest, get: id => broadcasts.get(id) ?? null,
-    cancel: matching, close: () => matching(() => true) });
+    cancel: matching, retirePlan: planKey => matching(b => b.planKey !== null && b.planKey === planKey), close: () => matching(() => true) });
 }

@@ -29,7 +29,8 @@ async function setup(t, options = {}) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = `ws://127.0.0.1:${server.address().port}/moving-speech-stream`, sockets = [];
   t.after(async () => { for (const socket of sockets) socket.terminate(); relay.close(); wss.close(); await new Promise(resolve => server.close(resolve)); });
-  const broadcast = relay.open({ id, attemptId: 'attempt-1', nonce: 'nonce-1', planId, frames: 36, playbackMs: options.playbackMs ?? 0, owner: sessions.alice, playerId: 'alice', dealerId: 'paow', data: { rest: 'evidence' },onPlayed:options.onPlayed??null });
+  const broadcast = relay.open({ id, attemptId: 'attempt-1', nonce: 'nonce-1', planId, frames: 36, playbackMs: options.playbackMs ?? 0, owner: sessions.alice, playerId: 'alice', dealerId: 'paow', data: { rest: 'evidence' },onPlayed:options.onPlayed??null,
+    ...(options.planCurrent ? { planKey: options.planKey ?? 'room-a:window-1:' + 'c'.repeat(64), planCurrent: options.planCurrent } : {}) });
   broadcast.push([[JSON.stringify({ t: 'ready', id }), false]]);
   broadcast.push([[JSON.stringify({ t: 'pcm', id, byteLength: 4 }), false], [Buffer.from([1, 2, 3, 4]), true]]);
   // Each room socket's lifetime: the channel aborts it when that socket closes.
@@ -239,4 +240,34 @@ test('a failed condition transaction may retry through another valid listener',a
   const [a,b]=['alice','bob'].map(name=>f.connect(f.broadcast.issue(f.recipient(name)).ticket,name));
   await completeFor(f,[a,b]);a.socket.send(JSON.stringify({t:'played',id:planId}));assert.notEqual(await a.close,1000);
   b.socket.send(JSON.stringify({t:'played',id:planId}));assert.equal(await b.close,1000);assert.equal(calls,2);
+});
+
+// PR E (tal under given): the opening line is bound to the deal plan it was rendered for.
+test('a plan-bound line stops for every listener once its plan no longer holds; no ticket and no late packet after', async t => {
+  let holds = true;
+  const f = await setup(t, { planCurrent: () => holds });
+  const a = f.connect(f.broadcast.issue(f.recipient('alice')).ticket, 'alice');
+  assert.equal(await a.opened, 101);
+  await until(() => a.messages.length === 3);
+  f.broadcast.push(chunk(0, 12), 12); a.credit(12);
+  await until(() => a.messages.length === 5);
+  holds = false;
+  assert.equal(f.broadcast.push(chunk(1, 12), 12), false, 'a late packet is dropped');
+  assert.equal(f.broadcast.state, 'closed');
+  assert.equal(f.broadcast.issue(f.recipient('bob')), null, 'no ticket for a stale plan');
+  await a.close;
+  assert.equal(a.messages.filter(m => Array.isArray(m)).length, 2, 'the pcm and the packet of the plan that held, nothing later');
+});
+
+test('retirePlan closes the line of a start the table did not commit; a throwing check counts as stale', async t => {
+  const f = await setup(t, { planCurrent: () => true, planKey: 'room-a:window-1:' + 'd'.repeat(64) });
+  f.relay.retirePlan('room-a:window-1:' + 'e'.repeat(64));
+  assert.equal(f.broadcast.state, 'open', 'another plan is untouched');
+  f.relay.retirePlan('room-a:window-1:' + 'd'.repeat(64));
+  assert.equal(f.broadcast.state, 'closed');
+  assert.equal(f.relay.get(id), null);
+  const g = await setup(t, { planCurrent: () => { throw Error('moving_deal_changed'); } });
+  assert.equal(g.broadcast.issue(g.recipient('alice')), null);
+  assert.throws(() => g.relay.open({ id: 'b'.repeat(32), attemptId: 'x', nonce: 'y', planId, frames: 12, owner: 's', playerId: 'p', dealerId: 'd', planKey: 'k' }),
+    /moving_speech_relay_invalid/, 'a plan key needs its check');
 });

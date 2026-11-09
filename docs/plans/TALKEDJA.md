@@ -79,6 +79,14 @@ och Paow i samma miljö: Dialogtest, spelad hand, omladdning, kvitto per
 dealer och budgettak. Jakob bedömer ljud och läppsynk. Produktionsaktivering
 är ett eget driftsbeslut, inte en följd av att UI:t kan spara profilen.
 
+**Tal under given på det delade bordet (PR E, 9 november 2026).** Öppningsrepliken genereras med spelarnas namn och
+sägs över öppningsgiven på Emils tider (600 ms in i greppet, 62 % in i ett landat kort, ljudet 0,22 s före bilden);
+`goodluck` är reserven. Server, rumsreservation, relä, kanal, pose-gate och klient finns
+([PRESENTATION-RUNTIME](../media/PRESENTATION-RUNTIME.md#öppningsrepliken-under-given-speak-moving-pr-e)). Kvar:
+körningens rumsläge med givplan (`speech.prewarm/prepare/issue/discard` enligt kontraktet i
+`shared-room-opening-line.mjs`, tystnad `cue.silenceMs` före rösten) och inkopplingen i `server.mjs`. Provet är en
+unik replik ("Lycka till, Jakob!") på Mauds bord, med givklippen i banken (PR C).
+
 ### T6. Dealerantaganden i aktiva talkedjor
 
 Följ de faktiska konsumenterna i `dealer-chat-persona.mjs`,

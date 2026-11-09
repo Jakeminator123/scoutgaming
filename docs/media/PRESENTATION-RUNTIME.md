@@ -893,6 +893,41 @@ Ett nytt fönster med samma konfiguration öppnas direkt i klienten, och bindnin
 Svarar den med fel eller en annan bindning läser nästa snapshot bindningen först och stannar där. En ny konfiguration
 läses alltid före media och kontroller, och servern prövar varje kommando som förut.
 
+### Öppningsrepliken under given (`speak-moving`, PR E)
+
+Jakob 8 november 2026 om Mauds inspelning: "Hon ska röra på munnen när hon pratar, medan hon delar ut." På det delade
+bordet kan rundans öppningsreplik genereras för spelarna vid bordet och sägas över öppningsgiven, i stället för den
+bakade `goodluck` före korten.
+
+- **Servern** (`services/game/shared-room/shared-room-opening-line.mjs`): rundans första insats ber om texten (kort,
+  personlig, spelarnas visningsnamn, högst cirka åtta ord, dealerns persona; `openClawOpeningLine` på den vanliga
+  OpenClaw-vägen) och förvärmer GPU:n samtidigt. När texten finns renderas repliken mot den giv bordet kommer att dela
+  (`predictOpeningEvents`: varje ruta höger till vänster, dealerns öppna kort, rutorna igen, hålkortet). En replik per
+  rum och runda (betfönstret), högst två renderingar om rutorna ändras.
+- **Emils tider** (`openingSpeechCue` i `moving-speech-deal-plan.mjs`): rösten börjar 600 ms in i greppet mot skon
+  före första kortet, eller 62 % in i ett korts tagning efter det; munkartan börjar 220 ms tidigare på en hel ruta av
+  tagningen (arbetarens ledtid, `LEAD_MS`). `cue.silenceMs` är tystnaden före rösten, så att talruta k är givens ruta k
+  från första tagningens första ruta. Kropp och kort kommer från originaltagningarna.
+- **Vid `start`** avgör servern en gång (filmstegsläsarens `enrich`, efter `withFilmedSteps`): är repliken klar och
+  renderad för exakt de tagningar starten fick (`committedOpeningTakeKey`) får startens `goodluck` en `moving`-del
+  (`withMovingOpening` i `partner-presentation.mjs`): `{speechId, planKey, text, cue}`. Händelsen är fortfarande
+  `speak goodluck` med sitt standardklipp, så en klient utan biljett spelar `goodluck` som förut. Varje socket får en
+  egen biljett i ramen `shared-room-opening-speech` (bara sockets som öppnats med `OPENING_SPEECH_QUERY`).
+- **Reservationen** (`createRoomDealReservations`) gäller rummets runda och tagningsnyckel. En ny runda, en start med
+  andra tagningar eller en släppt rendering gör att `assertCurrent()` kastar `moving_deal_changed`; reläet
+  (`planKey`/`planCurrent`, `retirePlan`) stänger då sändningen och sena paket når ingen tittare.
+- **Reserv:** ingen text, en text som inte duger, en bank utan givklippen (`moving_deal_source_mismatch`), en replik som
+  inte är klar vid `start`, en start som visar hålkortet direkt (dealerns blackjack) eller andra tagningar ger
+  `goodluck` som i dag. Given väntar aldrig. Klienten (`shared-room-presentation.mjs` `openingRun`) väntar högst
+  1,2 s på att repliken börjar; annars spelas `goodluck` på sin plats. Talspelaren spelar givens tagningar med munnen
+  och lägger varje täckt kort när dess tagning är slut. Slutar repliken mitt i given tar mediavägen resten av korten.
+  Pose-gaten (`speech-pose-gate.mjs` `reserveDeal(..., {room:true})`) avbryter repliken vid reveal, avräkning eller gest.
+- **Kvar för att det ska höras:** körningen (`moving-speech-runtime.mjs`) behöver ett rumsläge med givplan
+  (`forContext` ger i dag rumsläge bara utan `presentationVersion`, och givplanen läses ur solobordets
+  `native_presentations`) och `server.mjs` behöver koppla in `createSharedRoomOpeningLine` i
+  `createSharedRoomService({openingLine})`. Utan dem är `openingLine` av och allt är som förut. Se
+  [TALKEDJA T5](../plans/TALKEDJA.md#t5-rörligt-tal-bank-och-acceptans-återstår).
+
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 
 - Rumsvägarna är `/shared-room/*` (WebSocket via Vercel-tjänsten `speech`) och `/api/shared-room/*`. I enkel-origin-layouten (PR #442) godtas den publika originen som webbläsarorigin.

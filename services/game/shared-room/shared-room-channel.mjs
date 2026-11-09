@@ -1,4 +1,5 @@
 import { CHAT_REACTION_QUERY, validChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
+import { OPENING_SPEECH_QUERY } from '../public/shared-room-opening-speech.mjs';
 /** Read-only transport adapter, not a WebSocket listener. Ports must return the reviewed
  * coordinator snapshot / K04 current projection, never raw room, audit or shoe state.
  * authorize(request,{roomId}) and revalidate(binding,{signal}) return the same fixed
@@ -44,7 +45,9 @@ const clipRef = fields('id sha256');
 const filmed = {filmedTake:fields('profileId takeKey id sha256'),filmedTransitions:{before:clipRef,after:clipRef}};
 // Speech lag (28 Oct 2026): a spoken line's standard clip (shared-room-filmed-steps.mjs withSpeechTakes).
 const eventShapes = {
-  speak:{...fields('type line blocking family silent'),speechTake:clipRef},idle:fields('type family'),
+  // PR E: moving = the opening line over the deal (partner-presentation.mjs withMovingOpening); goodluck stays its fallback.
+  speak:{...fields('type line blocking family silent'),speechTake:clipRef,moving:{...fields('speechId planKey text'),cue:fields('after frame silenceMs audioLeadMs')}},
+  idle:fields('type family'),
   deal:{...fields('type to box handIndex faceDown shoeDraw family'),card,clip:fields('action prefer fallback'),...filmed},
   reveal:{...fields('type to shoeDraw family'),card,...filmed},
   settle:{...fields('type dealerTotal dealerBlackjack'),hands:list(fields('box stake returned outcome'),28)},
@@ -99,6 +102,11 @@ function publicPair(rawSnapshot,rawPresentation,binding) {
     if(take!==undefined&&(!sha(take)||!id(take.profileId)||!id(take.takeKey)))fail();
     if(moves!==undefined&&(take===undefined||!object(moves)||['before','after'].some(key=>moves[key]!==null&&!sha(moves[key]))))fail();
     if(value.speechTake!==undefined&&!sha(value.speechTake))fail();
+    const moving=value.moving;
+    if(moving!==undefined&&(value.type!=='speak'||value.line!=='goodluck'||!object(moving)||typeof moving.speechId!=='string'||!/^[a-f0-9]{32}$/.test(moving.speechId)
+      ||typeof moving.planKey!=='string'||!/^[a-f0-9]{64}$/.test(moving.planKey)||typeof moving.text!=='string'||!moving.text.trim()
+      ||moving.text.length>200||unsafeChatText.test(moving.text)||!object(moving.cue)
+      ||!['after','frame','silenceMs'].every(key=>Number.isSafeInteger(moving.cue[key])&&moving.cue[key]>=0)||moving.cue.audioLeadMs!==220))fail();
     return value;
   });
   if(!Array.isArray(p.lines))fail();
@@ -154,9 +162,10 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     const roomId=url.pathname.slice('/shared-room/'.length);
     // The browser Origin can differ from the engine host. The listener owns its
     // transport host; this adapter owns the exact browser origin and room path.
-    const reactions = url.search === CHAT_REACTION_QUERY;
+    // PR E: a socket that asks for opening-line frames (OPENING_SPEECH_QUERY) also takes reactions.
+    const openingFrames = url.search === OPENING_SPEECH_QUERY, reactions = openingFrames || url.search === CHAT_REACTION_QUERY;
     if(url.username||url.password||url.search&&!reactions||url.hash||!url.pathname.startsWith('/shared-room/')
-      ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId+(reactions?CHAT_REACTION_QUERY:''))fail('shared_room_request_rejected',403);
+      ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId+url.search)fail('shared_room_request_rejected',403);
     const binding=bind(await bounded(signal=>authorize(request,{roomId,signal}),new AbortController(),readTimeoutMs),roomId,now);
     let used=false;
     return Object.freeze({attach(socket) {
@@ -275,7 +284,17 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
           ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
         socket.send(data,error=>{if(error)broken();});
       };
-      const connection={close,requestRefresh,observe,roomId,chat,speak,react};
+      const opening=(ver,speechId,issue)=>{
+        if(closed||!openingFrames)return;
+        let speech=null;
+        try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:lifetime.signal}));}catch{}
+        if(!speech)return;
+        const data=JSON.stringify({type:'shared-room-opening-speech',roomId,ver,speechId,speech});
+        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
+          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
+        socket.send(data,error=>{if(error)broken();});
+      };
+      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening};
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
       socket.on('message',inbound);socket.on('close',cleanup);socket.on('error',broken);
@@ -320,6 +339,13 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
         ||text.length>1000||unsafeChatText.test(text)||!integer(at)||typeof issue!=='function')fail('shared_room_request_rejected',400);
       const entry=Object.freeze({lineId,requestId,actorId:null,seat:null,text,at});
       for(const connection of rooms.get(roomId)??[])connection.speak(entry,issue);
+    },
+    // PR E: the opening line over the deal, per socket with that socket's own ticket (issue as for emitSpeech). ver is
+    // the room's committed start whose goodluck carries the moving part; a socket without a ticket plays goodluck.
+    emitOpeningSpeech(roomId,{ver,speechId}={},issue){
+      if(stopped)return;
+      if(!id(roomId)||!integer(ver)||typeof speechId!=='string'||!/^[a-f0-9]{32}$/.test(speechId)||typeof issue!=='function')fail('shared_room_request_rejected',400);
+      for(const connection of rooms.get(roomId)??[])connection.opening?.(ver,speechId,issue);
     },
     // Transient: no history/reconnect replay, and never sent to an older client.
     emitReaction(roomId,reaction){
