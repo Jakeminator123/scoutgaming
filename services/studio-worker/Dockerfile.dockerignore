@@ -34,6 +34,7 @@
 !apps/studio/scene/**
 !services/game/speech/moving/moving-speech-bank.mjs
 !services/game/speech/moving/moving-speech-bank-artifacts.mjs
+!services/game/speech/moving/moving-speech-bank-manifest.mjs
 !services/game/speech/moving/moving-speech-limits.mjs
 !services/game/speech/moving/moving-speech-pcm.mjs
 !services/game/speech/moving/moving-speech-plan.mjs

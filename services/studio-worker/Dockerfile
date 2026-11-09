@@ -34,7 +34,7 @@ COPY apps/studio/lib/ apps/studio/lib/
 COPY apps/studio/scene/ apps/studio/scene/
 # Talbanken (kinds/talbank.mjs): motorns källmängd och bankmanifest (exakt de filer som laddas, inte hela spelmotorn), CPU-poolens
 # byggare (bara stdlib och ffmpeg) och den rörliga talworkerns release, som bankjobbets bindning ska ha.
-COPY services/game/speech/moving/moving-speech-bank.mjs services/game/speech/moving/moving-speech-bank-artifacts.mjs services/game/speech/moving/moving-speech-limits.mjs services/game/speech/moving/moving-speech-pcm.mjs services/game/speech/moving/moving-speech-plan.mjs services/game/speech/moving/moving-speech-timing.mjs services/game/speech/moving/
+COPY services/game/speech/moving/moving-speech-bank.mjs services/game/speech/moving/moving-speech-bank-artifacts.mjs services/game/speech/moving/moving-speech-bank-manifest.mjs services/game/speech/moving/moving-speech-limits.mjs services/game/speech/moving/moving-speech-pcm.mjs services/game/speech/moving/moving-speech-plan.mjs services/game/speech/moving/moving-speech-timing.mjs services/game/speech/moving/
 COPY services/game/storage/blob-media.mjs services/game/storage/
 COPY tools/build-moving-speech-bank.py tools/
 COPY services/moving-gpu-worker/release.json services/moving-gpu-worker/
