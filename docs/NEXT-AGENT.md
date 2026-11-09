@@ -23,9 +23,14 @@ En daterad uppgift här är inte aktuell molnacceptans.
   kortet Talbank, motorkapabilitet v58; motorn måste köra v58 före första talbanken).
 - Drift 9 november: worker-release `ff4c8151…` publicerad (`ghcr.io/jakeminator123/moving-gpu-worker@sha256:268daf1a…`); produktionens
   RunPod-endpoints flyttade till Jakobs eget konto (vera-v1 `1pt07624s5iqfg`, maud `bo8xu23swg5cmr`), Render `croupier-v3` och Vercel
-  pekar dit; jobbmotorn har `STUDIO_WORKER_RUNPOD_API_KEY` och `STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID`. Kevins gamla endpoints
-  `e6v2vc74f416cj`/`swffj4peuk4i5p` står redan på max 0 och kan raderas när talet verifierats på de nya. Läs `moving_speech_bank ready`
-  och `moving_speech_warm` efter varje motordeploy.
+  pekar dit; jobbmotorn har `STUDIO_WORKER_RUNPOD_API_KEY` och `STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID`. Två RunPod-konton: Jakobs
+  privata bär produktionens rörliga tal (Render `croupier-v3` och studio-workern, verifierat 9 november 14:35Z); Kevins bär bara de gamla
+  Astrid-, PAOW- och Dragan-endpointsen, och hans kopior av Maud och Vera (`e6v2vc74f416cj`, `swffj4peuk4i5p`) raderades 14:40Z på
+  Jakobs ja. Rör inget annat på Kevins konto. Läs `moving_speech_bank ready` och `moving_speech_warm` efter varje motordeploy.
+- **Admins Vercel-bygge föll från #1247 (05:50Z) till #1252:** Admin importerade motorns Blob-klient, Vercel installerar bara
+  `apps/admin/node_modules`, och CI bygger inte Admin, så produktionen (Admin och spelklienten i samma projekt) stod kvar på `4c46b0e77`
+  utan rött. Rättning och kontrollen `tools/check-admin-imports.mjs` i [CLOUD-DELIVERY](operations/CLOUD-DELIVERY.md#från-merge-till-produktion).
+  Efter varje merge som rör `apps/admin` eller `apps/web`: läs Vercels deploylista och kräv READY på main-commiten.
 - Budget (eftermiddag): **#1242** är mergat och i drift (main `82c9e3f11`, motorn deployad dit 14:05Z): ett släppt försöks reservation
   avräknas till uppskattad kostnad, och ett försök mot varm worker reserverar 0,25 USD. Rättighetsfilen `ops/neon-studio/roles/01-grants.sql`
   är körd som migratorn i produktionen (inte i preview, som saknar migratoradress i `.env.local`). Avräkningen av Veras 11 och Mauds 7
@@ -237,7 +242,7 @@ Ledaren samlar underagenternas grenar i samlings-PR:er (Jakobs beslut 7 november
 
 ## Öppna PR:er
 
-9 november 14:15Z: inga öppna PR:er från ledaren utöver **#1251** (rättning av avräkningsverktyget). Läs färsk status före merge.
+9 november 14:50Z: **#1252** (Admins Vercel-bygge, talbankens manifestkontroll utan Blob-klienten) om den inte redan är mergad. Läs färsk status före merge.
 
 ## Astrid (Jakobs beslut 2026-11-05)
 
