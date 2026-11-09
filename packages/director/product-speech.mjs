@@ -160,11 +160,15 @@ function playResults(value) {
   return structuredClone(value);
 }
 
+// escalate is optional and only ever false: that request is answered in one pass (speech-routing.mjs).
 export function normalizeProductSpeechEnvelope(value) {
-  if (!exact(value, ['request', 'status', ...(value?.model === undefined ? [] : ['model'])]) || (value.model !== undefined && !PRODUCT_SPEECH_MODELS.includes(value.model))) fail('invalid_product_speech_envelope');
+  if (!exact(value, ['request', 'status', ...['model', 'escalate'].filter(key => value?.[key] !== undefined)])
+    || (value.model !== undefined && !PRODUCT_SPEECH_MODELS.includes(value.model))
+    || (value.escalate !== undefined && value.escalate !== false)) fail('invalid_product_speech_envelope');
   const normalizedStatus = status(value.status);
   const normalizedRequest = request(value.request);
-  return { request: normalizedRequest, status: normalizedStatus, ...(value.model === undefined ? {} : {model:value.model}) };
+  return { request: normalizedRequest, status: normalizedStatus, ...(value.model === undefined ? {} : {model:value.model}),
+    ...(value.escalate === false ? { escalate: false } : {}) };
 }
 
 export function validateProductSpeechChoice(value, envelopeValue, {modelOutput=false} = {}) {
@@ -205,7 +209,7 @@ function requireSpeechRole(settings) {
 export async function decideProductSpeech(envelopeValue, settings, fetchImpl = fetch, completeImpl = complete, operation = {}) {
   const envelope = normalizeProductSpeechEnvelope(envelopeValue);
   requireSpeechRole(settings);
-  const routing = speechRoutingConfiguration(settings, envelope.status.dealerId, envelope.model);
+  const routing = speechRoutingConfiguration(settings, envelope.status.dealerId, envelope.model, { escalate: envelope.escalate !== false });
   const budget = speechRoutingBudget(routing, operation);
   const body = {
     model: settings.speechAgent, stream: false, tool_choice: 'none', max_completion_tokens: SPEECH_PASS_TOKENS,
@@ -217,7 +221,7 @@ export async function decideProductSpeech(envelopeValue, settings, fetchImpl = f
       + (envelope.status.persona ? automaticDealerChatSystemText(envelope.status.persona) : dealerChatSystemText(envelope.status.dealerId)) },
       { role: 'user', content: JSON.stringify(envelope) }],
   };
-  for (let attempt = 0; attempt < (routing.adaptive ? 2 : 1); attempt++) {
+  for (let attempt = 0; attempt < (routing.escalate ? 2 : 1); attempt++) {
     const model = attempt ? routing.deepModel : envelope.model ?? (routing.adaptive ? 'gpt-6-luna' : undefined);
     const report = stage => {
       // Telemetry is a closed projection, never text, request IDs or provider errors.
@@ -242,7 +246,7 @@ export async function decideProductSpeech(envelopeValue, settings, fetchImpl = f
       if (attempt === 1) pass.max_completion_tokens = SPEECH_DEEP_PASS_TOKENS;
     }
     pass.user = `croupier-product-speech:${envelope.request.requestId}${envelope.status.persona ? ':' + dealerPersonaReceipt(envelope.status.persona) : ''}${routing.adaptive ? `:attempt-${attempt}` : ''}`;
-    if (routing.adaptive && attempt === 0) pass.messages[0].content += '\n' + SPEECH_ROUTING_SYSTEM;
+    if (routing.escalate && attempt === 0) pass.messages[0].content += '\n' + SPEECH_ROUTING_SYSTEM;
     let content;
     budget.remaining();
     report('start');
@@ -255,7 +259,7 @@ export async function decideProductSpeech(envelopeValue, settings, fetchImpl = f
     budget.remaining();
     let choice;
     try { choice = JSON.parse(content); } catch { fail('invalid_openclaw_speech_json', 502); }
-    if (routing.adaptive && attempt === 0 && choice?.kind === 'escalate') {
+    if (routing.escalate && attempt === 0 && choice?.kind === 'escalate') {
       validateSpeechEscalation(choice, envelope);
       report('escalate');
       continue;
@@ -276,20 +280,39 @@ function speechRelayEndpoint(value) {
   return url;
 }
 
-export async function relayProductSpeech(envelopeValue, settings, fetchImpl = fetch) {
+// operation.onRouting gets one closed entry per relay: stage 'relay', or 'relay-legacy' when a Director deployed
+// before the escalate flag refused it and the request was sent once more without it (that Director may escalate).
+export async function relayProductSpeech(envelopeValue, settings, fetchImpl = fetch, operation = {}) {
   const envelope = normalizeProductSpeechEnvelope(envelopeValue);
   requireSpeechRole(settings);
   if (!settings.speechUrl || !settings.speechToken) fail('product_speech_relay_not_configured', 503);
   const { timeoutMs } = speechRoutingConfiguration(settings, envelope.status.dealerId, envelope.model);
+  const started = performance.now(), signal = AbortSignal.timeout(timeoutMs);
+  const report = stage => {
+    try { operation.onRouting?.({ stage, attempt: 1, requestedModel: envelope.model ?? 'gateway-default', elapsedMs: Math.round(performance.now() - started) }); } catch {}
+  };
+  const send = value => fetchImpl(speechRelayEndpoint(settings.speechUrl), {
+    method: 'POST', redirect: 'error', signal,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.speechToken}` },
+    body: JSON.stringify(value),
+  });
   try {
-    const response = await fetchImpl(speechRelayEndpoint(settings.speechUrl), {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.speechToken}` },
-      body: JSON.stringify(envelope),
-    });
+    let response = await send(envelope), legacy = false;
+    // Deploy order (9 Nov 2026): the engine may reach an older Director that rejects the unknown key before any
+    // model call or ledger entry. Only that exact refusal is sent again, once, without the flag; the shared
+    // timeout still bounds both.
+    if (envelope.escalate === false && response.status === 400) {
+      const refusal = await boundedJson(response, 4096).catch(() => null);
+      if (refusal?.error !== 'invalid_product_speech_envelope') fail('product_speech_http_400', 400);
+      const { escalate, ...previous } = envelope;
+      response = await send(previous); legacy = true;
+    }
     if (!response.ok) { await response.body?.cancel(); fail(`product_speech_http_${response.status}`, response.status >= 500 ? 503 : response.status); }
-    return validateProductSpeechChoice(await boundedJson(response, 256 * 1024), envelope);
+    const choice = validateProductSpeechChoice(await boundedJson(response, 256 * 1024), envelope);
+    report(legacy ? 'relay-legacy' : 'relay');
+    return choice;
   } catch (error) {
+    report('error');
     if (error instanceof GatewayError) throw error;
     fail(['TimeoutError', 'AbortError'].includes(error.name) ? 'product_speech_timeout' : 'product_speech_unreachable', 503);
   }

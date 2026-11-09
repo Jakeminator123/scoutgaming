@@ -6,8 +6,8 @@ import { RETIRED_STORAGE_KEYS } from './retired-storage.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
-import { validatePrivateMedia } from '../../packages/studio-registry/server/private-media-contract.mjs';
 import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingBankRecordShape, movingBankBelongsTo } from '../../packages/presentation/server/moving-speech-bank-record.mjs';
 
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WEB_PORT = 4173;
@@ -164,23 +164,20 @@ export function validateCloudConfig(env) {
     catch { speechFail(prefix + 'WORKER_ORIGIN'); }
     if (workerOrigin !== httpsOrigin(env.RENDER_EXTERNAL_URL, 'RENDER_EXTERNAL_URL')
       || workerOrigin !== vercelIngress.transportOrigin) speechFail(prefix + 'WORKER_ORIGIN');
-    // One private, hash-bound bank manifest per dealer: {"<dealerId>": <record>}.
+    // One private, hash-bound bank manifest per dealer: {"<dealerId>": <record>}. Empty ({}) only when every bank is
+    // in the project document (checked with the profiles below; docs/media/TALKEDJA-RUNPOD.md, release 1).
     const banksName = prefix + 'BANK_RECORDS', banksJson = env[banksName];
     let bankRecords;
     try {
       if (typeof banksJson !== 'string' || Buffer.byteLength(banksJson) > 128 * 1024) throw Error();
       const parsed = JSON.parse(banksJson), dealers = parsed && typeof parsed === 'object' ? Object.keys(parsed) : [];
-      if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || !dealers.length || dealers.length > 8
+      if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || dealers.length > 8
         || dealers.some(dealerId => !MOVING_DRIFT_DEALER_ID.test(dealerId))) throw Error();
-      bankRecords = Object.fromEntries(dealers.map(dealerId => {
-        const record = validatePrivateMedia(parsed[dealerId]);
-        if (record.contentType !== 'application/json' || record.size > 128 * 1024
-          || !/^croupier\/media\/dealers\/[a-z][a-z0-9-]{0,39}\/runtime\/moving-bank\//.test(record.pathname)) throw Error();
-        return [dealerId, record];
-      }));
+      bankRecords = Object.fromEntries(dealers.map(dealerId => [dealerId, movingBankRecordShape(parsed[dealerId])]));
     } catch { speechFail(banksName); }
+    // The same prefix rule as a bank in the project document (moving-speech-bank-record.mjs).
     for (const [dealerId, record] of Object.entries(bankRecords)) {
-      if (!record.pathname.startsWith(`croupier/media/dealers/${dealerId}/runtime/moving-bank/`)) speechFail(`${banksName} (bank of another dealer for ${dealerId})`);
+      if (!movingBankBelongsTo(record, dealerId)) speechFail(`${banksName} (bank of another dealer for ${dealerId})`);
     }
     const runpodKey = env[prefix + 'RUNPOD_API_KEY'];
     const image = env[prefix + 'IMAGE'], releaseSha256 = env[prefix + 'RELEASE_SHA256'], movingTicket = env[prefix + 'TICKET_SECRET'];
@@ -198,14 +195,27 @@ export function validateCloudConfig(env) {
     catch { speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES'); }
     if (!drift || drift.profiles.some(profile => !/^[a-z0-9]{6,64}$/.test(profile.endpointId)
       || profile.releaseDigest !== releaseSha256)) speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES');
-    for (const { dealerId } of drift.profiles) {
-      if (!Object.hasOwn(bankRecords, dealerId)) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (profile without a bank for ${dealerId})`);
+    // No env bank ({}) is release 1 only: every profile is then a document slot.
+    if (!Object.keys(bankRecords).length && drift.profiles.some(({ bankHash }) => /^[a-f0-9]{64}$/.test(bankHash ?? ''))) speechFail(banksName);
+    // Transition (two releases): a profile without an env bank is the endpoint slot of a bank in the
+    // project document; it names no bank hash of its own (e.g. "document"). A 64-hex hash needs its env bank.
+    for (const { dealerId, bankHash } of drift.profiles) {
+      if (!Object.hasOwn(bankRecords, dealerId) && /^[a-f0-9]{64}$/.test(bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (profile without a bank for ${dealerId})`);
     }
     for (const dealerId of Object.keys(bankRecords)) {
-      if (!drift.profiles.some(profile => profile.dealerId === dealerId)) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
+      const profile = drift.profiles.find(candidate => candidate.dealerId === dealerId);
+      if (!profile) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
+      // An env bank is verified against its profile's hash at start; a document slot there would turn every
+      // moving and still-image speech off, so it is refused here, before the deploy.
+      if (!/^[a-f0-9]{64}$/.test(profile.bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (env bank for ${dealerId} needs its 64-hex bankHash; remove it from ${banksName} to serve it from the project document)`);
     }
+    // Warm worker (9 Nov 2026): optional price, daily warm cap, hold and presence-only cap; unset uses
+    // the defaults. A malformed value turns only warm off (the engine logs it and cools a warm
+    // endpoint); turning moving speech off would leave no lane to set workersMin back to 0.
+    const warm = Object.fromEntries(['CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR', 'CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD',
+      'CROUPIER_MOVING_SPEECH_WARM_HOLD_MS', 'CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS'].map(name => [name, env[name]]).filter(([, value]) => value));
     movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
-      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles) });
+      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles), warm: Object.freeze(warm) });
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
     ? httpsOrigin(env.CROUPIER_VERCEL_FRONTEND_ORIGIN, 'CROUPIER_VERCEL_FRONTEND_ORIGIN') : '';
@@ -314,6 +324,7 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_MOVING_SPEECH_RELEASE_SHA256: config.movingSpeech.releaseSha256,
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,
           CROUPIER_MOVING_SPEECH_WORKER_ORIGIN: config.movingSpeech.workerOrigin,
+          ...config.movingSpeech.warm,
         } : {}),
         CROUPIER_PRESENTATION_DIRECTOR_URL: config.director.url,
         CROUPIER_PRESENTATION_DIRECTOR_TOKEN: config.director.token,

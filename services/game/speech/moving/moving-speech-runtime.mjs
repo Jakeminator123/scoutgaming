@@ -3,15 +3,22 @@ import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
 import { createRegisteredMovingSpeech, assertMovingSpeechSource } from './moving-speech-bank.mjs';
 import { createMovingBankDownloads } from './moving-speech-bank-artifacts.mjs';
+import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from './moving-speech-timing.mjs';
 import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint} from './moving-speech-deal-plan.mjs';
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
 import { createDealerPlaybackCondition } from './dealer-playback-condition.mjs';
+import { movingSpeechWarmPolicy, noteMovingSpeechActivity } from './moving-speech-warm-policy.mjs';
 const {WebSocketServer,WebSocket}=createRequire(new URL('../../package.json',import.meta.url))('ws');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
+// Lanes added while running (bank registry) up to this many dealers; the env start keeps its own limit of 8.
+export const MOVING_SPEECH_MAX_LANES = 32;
+const validLane = lane => typeof lane?.sessions?.admit === 'function'
+  && (lane.admissionCheck === undefined || typeof lane.admissionCheck === 'function')
+  && (lane.ready === undefined || typeof lane.ready === 'function');
 const fail = code => {throw Object.assign(Error(code),{code,statusCode:503});};
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const STREAM_FAILURE_CODES = new Set([
@@ -98,18 +105,24 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   onPreparationFailure = receipt => console.warn(JSON.stringify(receipt)),
   onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'}))} = {}) {
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
-    || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || !lanes.length || lanes.length > 8
-    || lanes.some(lane => typeof lane?.sessions?.admit !== 'function'
-      || lane.admissionCheck !== undefined && typeof lane.admissionCheck !== 'function'
-      || lane.ready !== undefined && typeof lane.ready !== 'function')
+    || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || lanes.length > 8
+    || lanes.some(lane => !validLane(lane))
     || typeof dealerRuntime?.prepareMoving !== 'function' || [resolveOwner,readEvidence,readRegistry,readRest].some(fn=>typeof fn !== 'function')) fail('moving_speech_configuration');
   // Each bank is validated by its downloads; its source set names the dealer.
   // ready(): false until the lane's bank archive is verified (speech-startup); that dealer is unsupported until then.
-  const dealers = new Map(lanes.map(({bank,sessions,admissionCheck,ready = () => true}) => {
+  const laneOf = ({bank,sessions,admissionCheck,ready = () => true}) => {
     const downloads = createMovingBankDownloads({origin:workerOrigin,bank,read:bankRead,options:bankOptions,now});
-    return [bank.sourceSet.dealerId,Object.freeze({bank,sessions,admissionCheck,ready,downloads})];
-  }));
+    return Object.freeze({bank,sessions,admissionCheck,ready,downloads});
+  };
+  const dealers = new Map(lanes.map(lane => [lane.bank.sourceSet.dealerId,laneOf(lane)]));
   if (dealers.size !== lanes.length) fail('moving_speech_configuration');
+  // A replaced or removed lane (bank registry, speech-startup.mjs): attempts that already hold it (record.lane)
+  // finish on it, and its bank capabilities are served until they can no longer be valid.
+  const retired = new Set();
+  function retire(lane) {
+    retired.add(lane);
+    const timer=setTimeout(()=>{retired.delete(lane);lane.downloads.close();},MOVING_SPEECH_LIMITS.lifetimeMs);timer.unref?.();
+  }
   // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
   const records = new Map(), pending = new Set(), warm = new Map();
   // A prewarm that reached the journal and then stopped unused: its question's fallback is a new attempt (own key).
@@ -123,6 +136,18 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // Timing marks for the chat's timing line: durations only, never text or ids. A caller's sink never fails speech.
   const since = record => Math.max(0, Math.round(performance.now() - record.startedAt));
   const mark = (record, stage, ms) => { try { if (!record.discarded && typeof record.onTiming === 'function') record.onTiming(stage, ms); } catch {} };
+  // Warm worker (9 Nov 2026): one line per spoken answer, from the finished text to its first mouth frame.
+  // workerState: warm = admission saw a running worker (kept warm or still idle), ready = this answer's own worker had
+  // attested before the text, cold = it waited for a cold start. Durations, dealer and kind only; never text or ids.
+  const firstFrame = record => {
+    if (record.firstFrame) return;
+    record.firstFrame = true; mark(record, 'first_frame_ms', since(record));
+    try {
+      console.info(JSON.stringify({event:'moving_speech_start', dealerId:record.dealerId, room:record.room === true,
+        workerState:record.workerStateAtText ?? 'cold', warmHit:record.adopted === true,
+        textToFirstFrameMs:Number.isFinite(record.textAt) ? Math.max(0, Math.round(performance.now() - record.textAt)) : null}));
+    } catch {}
+  };
   // PR 4: a room answer is one GPU session with one buffer that every listener at the table reads (room relay).
   const relay = createMovingSpeechRoomRelay({ticketSecret,resolveOwner,now,ticketMs:connectionMs,lifetimeMs:connectionMs+TRANSPORT_MS});
   const deals=createMovingDealReservations({now});
@@ -153,6 +178,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       try {onCleanupError();} catch {}
       return {cancelled:false,recoveryRequired:true};
     }).finally(()=>{records.delete(record.id);pending.delete(record);
+      // A line's end holds its dealer warm for another hold period (moving-speech-warm-policy.mjs).
+      if(record.admitting)noteMovingSpeechActivity(record.dealerId,'speech');
       if(record.prewarm&&!record.adopted&&record.admitting)markSpent(record);
       if(!record.prewarm||record.adopted)mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
@@ -208,7 +235,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       await record.session.dispatch(record.input,{onChunk:async (meta,bytes)=>{
         phase='chunk-current'; if(!broadcast.listened())fail('moving_speech_no_listeners'); await current(record,{asker:false});
         phase='chunk-send'; if(!broadcast.push([[JSON.stringify(meta),false],[bytes,true]],meta.rutor.length))fail('moving_speech_cancelled');
-        if(!record.firstFrame){record.firstFrame=true;mark(record,'first_frame_ms',since(record));}
+        firstFrame(record);
         phase='dispatch';
       }});
       // The completed producer has released its journal lease. Playback keeps
@@ -286,7 +313,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         phase = 'chunk-current'; await current(record);
         phase = 'chunk-send';
         await send(ws,JSON.stringify(meta)); await send(ws,bytes,true);
-        if(!record.firstFrame){record.firstFrame=true;mark(record,'first_frame_ms',since(record));}
+        firstFrame(record);
         phase = 'dispatch';
       }});
       if(record.idle)record.produced=true;
@@ -399,6 +426,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   async function admitRecord(record,at) {
     const {bank,sessions}=record.lane,signal=record.signal;
     at('guard');
+    // A question (or its prewarm) holds this dealer warm (moving-speech-warm-policy.mjs).
+    noteMovingSpeechActivity(record.dealerId,'speech');
     await drained(record);
     await record.beforeCostly(); signal.throwIfAborted();
     record.driftAdmission=await record.lane.admissionCheck?.();
@@ -473,6 +502,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     // (capacity proof, session.warm) or this job's worker has already attested and been bound (the prewarm made it
     // ready while the model answered). Otherwise it waits for ready, as before. ttsStartedBeforeReady books the risk.
     const early=record.session.warm===true||record.workerReady===true;
+    record.textAt=performance.now();
+    record.workerStateAtText=record.session.warm===true?'warm':record.workerReady===true?'ready':'cold';
     mark(record,'tts_started_before_ready',early&&!record.workerReady?1:0);
     let speaking=early?voice():null;
     try {
@@ -536,6 +567,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     withholds: dealerId => typeof dealerId === 'string' && dealers.has(dealerId) && dealers.get(dealerId).ready() !== true,
     observeCommitted(observation) {
       deals.committed(observation);
+      // A solo round start with a moving dealer holds that dealer warm (moving-speech-warm-policy.mjs).
+      if(observation?.command?.op==='start')noteMovingSpeechActivity(observation.command.dealer,'solo');
       // Invalidate active output even when the worker is stalled between chunks.
       for(const record of new Set([...pending,...records.values()])){
         if(record.playerId!==observation.playerId||!record.reservation)continue;
@@ -640,9 +673,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       let response;
       try {
         const request=new Request(origin+req.url,{method:req.method,headers:req.headers});
-        // A capability no bank issued gets the ordinary denial of the first bank.
-        const issuers=[...dealers.values()];
-        response=await (issuers.find(lane=>lane.downloads.owns(request))??issuers[0]).downloads.response(request);
+        // A capability no bank issued gets the ordinary denial of the first bank. No lane yet (every bank in the
+        // project document, none verified so far): no bank capability exists, only the rest path below.
+        const issuers=[...dealers.values(),...retired],issuer=issuers.find(lane=>lane.downloads.owns(request))??issuers[0];
+        response=issuer?await issuer.downloads.response(request):null;
         if (!response) {
           const match=/^\/api\/moving-speech\/([a-f0-9]{32})\/rest$/.exec(path);
           if (!match || !['GET','HEAD'].includes(req.method) || new URL(req.url,origin).search) fail('moving_speech_rest_unavailable');
@@ -664,7 +698,25 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     cancelDealer: dealerId=>{relay.cancel(b=>b.dealerId===dealerId);return Promise.all(active().filter(r=>r.dealerId===dealerId).map(cancel));},
     cancelOwner: value=>{relay.cancel(b=>b.owner===value);return Promise.all(active().filter(r=>r.owner===value).map(cancel));},
     cancelPlayer: value=>{relay.cancel(b=>b.playerId===value);return Promise.all(active().filter(r=>r.playerId===value).map(cancel));},
-    async close() {closing=true;server.off('upgrade',upgrade);relay.close();for(const lane of dealers.values())lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
+    // Bank registry (speech-startup.mjs): a verified lane goes live without a restart. A dealer's earlier lane is
+    // replaced: new questions use the new bank at once, attempts that already started finish on the old one.
+    addLane(lane) {
+      if (closing || !validLane(lane)) fail('moving_speech_configuration');
+      const next=laneOf(lane),dealerId=next.bank.sourceSet.dealerId,previous=dealers.get(dealerId);
+      if (!previous && dealers.size >= MOVING_SPEECH_MAX_LANES) {next.downloads.close();fail('moving_speech_configuration');}
+      dealers.set(dealerId,next);
+      if (previous) retire(previous);
+    },
+    // The dealer is off (rejected, conflicting or withdrawn bank): its attempts are cancelled.
+    removeLane(dealerId) {
+      const previous=typeof dealerId==='string'?dealers.get(dealerId):undefined;
+      if (!previous) return Promise.resolve([]);
+      dealers.delete(dealerId); retire(previous);
+      return api.cancelDealer(dealerId);
+    },
+    async close() {closing=true;releaseWarmGate();server.off('upgrade',upgrade);relay.close();for(const lane of [...dealers.values(),...retired])lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
   };
+  // Only a dealer this runtime supports (bank verified) is kept warm.
+  const releaseWarmGate=movingSpeechWarmPolicy.gate(dealerId=>api.supports(dealerId));
   return Object.freeze(api);
 }

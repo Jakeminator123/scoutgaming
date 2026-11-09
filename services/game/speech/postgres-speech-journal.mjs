@@ -625,6 +625,38 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
           .map(saved=>({ ...sessionResult(saved), key:saved.request_key }));
       });
     },
+    // Warm worker (9 Nov 2026): one aligned chunk of kept-warm GPU time counts against the shared daily cap like a
+    // session reservation, and against its own warm cap. No DDL: the chunk is a gpu_sessions row born terminal and
+    // released (holder 'moving-warm', never open, so no recovery, listing or busy rule sees it) plus its
+    // gpu_reservations row. Idempotent per endpoint and chunk start, so a restart books nothing twice.
+    async reserveMovingWarmTime({ endpointId, chunkStartMs, chunkMs, reserveMicroUsd, currentBudgetMicroUsd, warmBudgetMicroUsd } = {}) {
+      check(endpointId, endpointPattern); microUsd(reserveMicroUsd);
+      microUsd(currentBudgetMicroUsd, MAX_DAILY_MICRO_USD); microUsd(warmBudgetMicroUsd, MAX_DAILY_MICRO_USD);
+      if (!Number.isSafeInteger(chunkMs) || chunkMs < 60000 || 86400000 % chunkMs !== 0 || !Number.isSafeInteger(chunkStartMs)
+        || chunkStartMs < 0 || chunkStartMs % chunkMs !== 0) fail('invalid_generated_speech_journal_input', 422);
+      const sessionId = createHash('sha256').update(`moving-warm\0${environment}\0${endpointId}\0${chunkStartMs}`).digest('hex').slice(0, 32);
+      return transaction(async (client, time) => {
+        // Only the current or a near-future chunk; never a past one, never more than a day ahead.
+        if (chunkStartMs + chunkMs <= time || chunkStartMs > time + 86400000) fail('generated_speech_warm_window_invalid', 409);
+        const saved = await row(client, 'get_session', 'SELECT * FROM croupier_studio.gpu_sessions WHERE environment_id = $1 AND session_id = $2', [environment, sessionId]);
+        if (saved) {
+          if (saved.holder_id !== 'moving-warm' || saved.endpoint_id !== endpointId) fail('generated_speech_journal_invalid', 409);
+          return { sessionId, existing: true };
+        }
+        const policy = await getPolicy(client, currentBudgetMicroUsd), day = new Date(chunkStartMs).toISOString().slice(0, 10);
+        if (await dayUsed(client, day) + reserveMicroUsd > policy.dailyBudgetMicroUsd) fail('generated_speech_daily_budget_exhausted', 429);
+        const warm = integer((await row(client, 'warm_day_sum', `SELECT coalesce(sum(r.reserved_micro_usd),0)::bigint AS used
+          FROM croupier_studio.gpu_reservations r JOIN croupier_studio.gpu_sessions s ON s.environment_id=r.environment_id AND s.session_id=r.session_id
+          WHERE r.environment_id=$1 AND r.day=$2::date AND s.holder_id='moving-warm'`, [environment, day])).used);
+        if (warm + reserveMicroUsd > warmBudgetMicroUsd) fail('generated_speech_warm_budget_exhausted', 429);
+        await row(client, 'insert_warm_session', `INSERT INTO croupier_studio.gpu_sessions (environment_id, session_id, endpoint_id, worker_id,
+          holder_id, lease_fence, state, created_at_ms, terminal_status, terminal_reason, released_at_ms)
+          VALUES ($1, $2, $3, $4, 'moving-warm', 1, 'terminal', $5, 'COMPLETED', 'provider', $5) RETURNING *`,
+          [environment, sessionId, endpointId, `croupier-${sessionId}`, time]);
+        await row(client, 'insert_reservation', 'INSERT INTO croupier_studio.gpu_reservations (environment_id, session_id, day, reserved_micro_usd) VALUES ($1, $2, $3::date, $4) RETURNING *', [environment, sessionId, day, reserveMicroUsd]);
+        return { sessionId, existing: false, day, reservedMicroUsd: reserveMicroUsd };
+      });
+    },
     async markSubmissionStarted({ sessionId, endpointId, lease, driftAdmission } = {}) {
       return transaction(async (client, time) => {
         const saved = await getSession(client, sessionId, lease, time, true);

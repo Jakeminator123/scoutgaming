@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {MOVING_BANK_DIAGNOSTIC_HEADER,movingBankDiagnostic} from '../../../../packages/presentation/contracts/moving-bank-diagnostics.mjs';
 import { validatePrivateMedia, getPrivateMedia, withVerifiedPrivateMediaFile } from '../../storage/blob-media.mjs';
 import { validateMovingSpeechSourceSet } from './moving-speech-bank.mjs';
+import { movingBankPrefix, movingBankRecordShape } from '../../../../packages/presentation/server/moving-speech-bank-record.mjs';
 
 const fail = () => { throw Error('moving_bank_artifacts_invalid'); };
 const PREFIX = '/api/moving-speech/bank/';
@@ -13,7 +14,7 @@ export function validateMovingBankArtifacts(value) {
   if (value?.schemaVersion !== 1) fail();
   const sourceSet = validateMovingSpeechSourceSet(value.sourceSet);
   const archive = validatePrivateMedia(value.archive), receipt = validatePrivateMedia(value.receipt);
-  const prefix = `croupier/media/dealers/${sourceSet.dealerId}/runtime/moving-bank/`;
+  const prefix = movingBankPrefix(sourceSet.dealerId);
   if (!archive.pathname.startsWith(prefix) || !receipt.pathname.startsWith(prefix)
     || archive.contentType !== 'application/octet-stream' || receipt.contentType !== 'application/json'
     || receipt.size > 128 * 1024) fail();
@@ -31,8 +32,7 @@ export function movingBankStorageOptions(blobClient) {
 }
 
 export async function loadMovingBankArtifacts(record, options = {}) {
-  validatePrivateMedia(record);
-  if (record.contentType !== 'application/json' || record.size > 128 * 1024) fail();
+  try { movingBankRecordShape(record); } catch { fail(); }
   return withVerifiedPrivateMediaFile(record, async handle =>
     validateMovingBankArtifacts(JSON.parse(await handle.readFile({encoding:'utf8'}))), options);
 }
