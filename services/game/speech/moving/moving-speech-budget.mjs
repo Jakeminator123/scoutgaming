@@ -27,18 +27,36 @@ export const MOVING_COLD_RESERVE_MICRO_USD = 1200000;
 // covers the billed idle tail (providerIdleMs) and an attempt that never ran.
 export const MOVING_SPEECH_COST_DEFAULTS = Object.freeze({ gpuRateUsdPerSecond: 0.00076, minChargeUsd: 0.05, warmReserveUsd: 0.25 });
 const decimal = /^(?:0|[1-9]\d{0,2})(?:\.\d{1,9})?$/;
-function usdSetting(raw, fallback, minimum, maximum) {
-  if (raw === undefined || raw === '') return fallback;
+// The three server settings: [env name, default USD, lowest, highest].
+const COST_SETTINGS = Object.freeze({
+  rate: ['CROUPIER_MOVING_SPEECH_GPU_RATE_USD_PER_SECOND', MOVING_SPEECH_COST_DEFAULTS.gpuRateUsdPerSecond, 0.000001, 0.01],
+  minimum: ['CROUPIER_MOVING_SPEECH_MIN_CHARGE_USD', MOVING_SPEECH_COST_DEFAULTS.minChargeUsd, 0.000001, MOVING_COLD_RESERVE_MICRO_USD / 1e6],
+  warm: ['CROUPIER_MOVING_SPEECH_WARM_RESERVE_USD', MOVING_SPEECH_COST_DEFAULTS.warmReserveUsd, 0.000001, MOVING_COLD_RESERVE_MICRO_USD / 1e6],
+});
+// undefined = unset (default applies), NaN = malformed or out of range.
+function usdSetting(raw, minimum, maximum) {
+  if (raw === undefined || raw === '') return undefined;
   const value = typeof raw === 'string' && decimal.test(raw.trim()) ? Number(raw.trim()) : NaN;
-  if (!(value >= minimum && value <= maximum)) throw Error('invalid_moving_speech_cost_policy');
-  return value;
+  return value >= minimum && value <= maximum ? value : NaN;
 }
-/** Server configuration only, never a request value. A malformed value turns
- * the dealer's moving lane off (fail closed) instead of guessing a price. */
-export function movingSpeechCostPolicy(env = process.env) {
-  const rate = usdSetting(env.CROUPIER_MOVING_SPEECH_GPU_RATE_USD_PER_SECOND, MOVING_SPEECH_COST_DEFAULTS.gpuRateUsdPerSecond, 0.000001, 0.01);
-  const minimum = usdSetting(env.CROUPIER_MOVING_SPEECH_MIN_CHARGE_USD, MOVING_SPEECH_COST_DEFAULTS.minChargeUsd, 0.000001, MOVING_COLD_RESERVE_MICRO_USD / 1e6);
-  const warm = usdSetting(env.CROUPIER_MOVING_SPEECH_WARM_RESERVE_USD, MOVING_SPEECH_COST_DEFAULTS.warmReserveUsd, 0.000001, MOVING_COLD_RESERVE_MICRO_USD / 1e6);
+export const MOVING_SPEECH_COST_ENV = Object.freeze(Object.values(COST_SETTINGS).map(([name]) => name));
+/** The names of the set but malformed cost settings (deploy validation,
+ * ops/cloud/config.mjs). Never the values. */
+export function movingSpeechCostSettingErrors(env = process.env) {
+  return Object.values(COST_SETTINGS).filter(([name, , minimum, maximum]) => Number.isNaN(usdSetting(env[name], minimum, maximum))).map(([name]) => name);
+}
+/** Server configuration only, never a request value. The deploy check
+ * (ops/cloud/config.mjs) refuses a malformed value; should one still reach the
+ * engine, that setting falls back to its default so the engine starts (the
+ * settlement cap and the cold reservation stay unchanged). `strict` throws
+ * instead (the settlement tool, which must not apply a guessed price). */
+export function movingSpeechCostPolicy(env = process.env, { strict = false } = {}) {
+  const pick = ([name, fallback, minimum, maximum]) => {
+    const value = usdSetting(env[name], minimum, maximum);
+    if (Number.isNaN(value) && strict) throw Error('invalid_moving_speech_cost_policy');
+    return value === undefined || Number.isNaN(value) ? fallback : value;
+  };
+  const rate = pick(COST_SETTINGS.rate), minimum = pick(COST_SETTINGS.minimum), warm = pick(COST_SETTINGS.warm);
   return verifyMovingCostPolicy({ gpuRateMicroUsdPerSecond: Math.round(rate * 1e9) / 1e3,
     minChargeMicroUsd: Math.round(minimum * 1e6), warmReserveMicroUsd: Math.max(Math.round(warm * 1e6), Math.round(minimum * 1e6)) });
 }
@@ -51,23 +69,39 @@ export function verifyMovingCostPolicy(policy) {
 // The longest a job can bill: RunPod drops it jobTtlMs after acceptance, and the
 // flex worker idles at most providerIdleMs after it (both inside the window).
 export const MOVING_BILLABLE_MAX_MS = MOVING_SPEECH_LIMITS.jobTtlMs + MOVING_SPEECH_LIMITS.providerIdleMs;
+// The request error releaseUnsubmittedMovingSession writes: the one durable proof
+// that an attempt without a job ID never reached submission_started.
+export const MOVING_NOT_SUBMITTED_ERROR = 'generated_speech_moving_not_submitted';
 /** Cost estimate of one released moving attempt from durable journal facts.
- * no_job: never got a provider job (released unsubmitted, or a lost POST reply
- * released as expired_missing_status after a 0/0 health read) -> minimum charge.
- * execution_time: the provider's executionTime (ms) when the caller has it.
- * journal_bound: otherwise the journal's own created -> released span, capped at
+ * no_job: provably never submitted (hasJob false and notSubmitted true: released
+ * from 'reserved' before the only POST) -> minimum charge. An attempt that
+ * reached submission_started/submission_uncertain without a job ID (lost POST
+ * reply, later expired_missing_status) may still have run at RunPod, so it counts
+ * as a job.
+ * execution_time: the provider's executionTime (ms) plus its delayTime (queue and
+ * cold start, ms) when the caller has them.
+ * journal_bound: otherwise the journal's own created -> released span (the whole
+ * MOVING_BILLABLE_MAX_MS when the span is missing), capped at
  * MOVING_BILLABLE_MAX_MS; an upper bound, so the estimate is never too low. */
-export function movingSessionCostEstimate({ hasJob, executionMs, createdAtMs, releasedAtMs } = {}, policy) {
+export function movingSessionCostEstimate({ hasJob, notSubmitted, executionMs, delayMs, createdAtMs, releasedAtMs } = {}, policy) {
   const { gpuRateMicroUsdPerSecond: rate, minChargeMicroUsd: minimum } = verifyMovingCostPolicy(policy);
+  const ms = value => Number.isSafeInteger(value) && value >= 0;
   let basis, billableMs;
-  if (hasJob !== true) { basis = 'no_job'; billableMs = 0; }
-  else if (Number.isSafeInteger(executionMs) && executionMs >= 0) { basis = 'execution_time'; billableMs = Math.min(executionMs, MOVING_BILLABLE_MAX_MS); }
+  if (hasJob !== true && notSubmitted === true) { basis = 'no_job'; billableMs = 0; }
+  else if (ms(executionMs)) { basis = 'execution_time'; billableMs = Math.min(executionMs + (ms(delayMs) ? delayMs : 0), MOVING_BILLABLE_MAX_MS); }
   else {
     basis = 'journal_bound';
-    const span = Number.isSafeInteger(createdAtMs) && Number.isSafeInteger(releasedAtMs) && releasedAtMs >= createdAtMs ? releasedAtMs - createdAtMs : MOVING_BILLABLE_MAX_MS;
+    const span = ms(createdAtMs) && ms(releasedAtMs) && releasedAtMs >= createdAtMs ? releasedAtMs - createdAtMs : MOVING_BILLABLE_MAX_MS;
     billableMs = Math.min(span, MOVING_BILLABLE_MAX_MS);
   }
   return Object.freeze({ estimateMicroUsd: minimum + Math.ceil(billableMs * rate / 1000), basis, billableMs });
+}
+/** The settled amount of one reservation row: the estimate, but never above the
+ * larger of the row and the cold reservation. A cold row is lowered to the
+ * estimate; a warm row whose attempt cost more (the worker left and the job
+ * cold-started) is raised to the estimate, at most to the cold 1.20 USD. */
+export function movingSettledMicroUsd(reservedMicroUsd, estimateMicroUsd) {
+  return Math.min(estimateMicroUsd, Math.max(reservedMicroUsd, MOVING_COLD_RESERVE_MICRO_USD));
 }
 export function movingTrialBudget(dealerId, env = process.env) {
   if (typeof dealerId !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(dealerId)) throw Error('invalid_moving_budget_dealer');
@@ -81,7 +115,7 @@ export function movingTrialBudget(dealerId, env = process.env) {
     // Daily ceiling 60 → 80 USD on 7 November 2026 (Jakob; migration 027).
     reserveMicroUsd: MOVING_COLD_RESERVE_MICRO_USD, currentDailyBudgetMicroUsd: 80000000,
     // An admission whose capacity proof shows the owned worker running reserves
-    // this instead; every released attempt is settled down to costPolicy.
+    // this instead; every released attempt is settled to its costPolicy estimate.
     warmReserveMicroUsd, costPolicy,
   });
 }

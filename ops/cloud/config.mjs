@@ -8,6 +8,7 @@ import { validateGameConnection } from '../../packages/storage/server/postgres-s
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
 import { validatePrivateMedia } from '../../packages/studio-registry/server/private-media-contract.mjs';
 import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { MOVING_SPEECH_COST_ENV, movingSpeechCostSettingErrors } from '../../services/game/speech/moving/moving-speech-budget.mjs';
 
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WEB_PORT = 4173;
@@ -204,8 +205,16 @@ export function validateCloudConfig(env) {
     for (const dealerId of Object.keys(bankRecords)) {
       if (!drift.profiles.some(profile => profile.dealerId === dealerId)) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
     }
+    // Cost estimate and warm reservation (PR F): optional decimals in USD. A
+    // malformed one stops moving speech here at deploy; the engine itself would
+    // fall back to the code default rather than refuse to start. Only set
+    // values are forwarded, trimmed.
+    const costErrors = movingSpeechCostSettingErrors(env);
+    if (costErrors.length) speechFail(costErrors.join('/'));
+    const costSettings = Object.fromEntries(MOVING_SPEECH_COST_ENV.filter(name => typeof env[name] === 'string' && env[name].trim())
+      .map(name => [name, env[name].trim()]));
     movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
-      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles) });
+      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles), costSettings: Object.freeze(costSettings) });
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
     ? httpsOrigin(env.CROUPIER_VERCEL_FRONTEND_ORIGIN, 'CROUPIER_VERCEL_FRONTEND_ORIGIN') : '';
@@ -314,6 +323,7 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_MOVING_SPEECH_RELEASE_SHA256: config.movingSpeech.releaseSha256,
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,
           CROUPIER_MOVING_SPEECH_WORKER_ORIGIN: config.movingSpeech.workerOrigin,
+          ...config.movingSpeech.costSettings,
         } : {}),
         CROUPIER_PRESENTATION_DIRECTOR_URL: config.director.url,
         CROUPIER_PRESENTATION_DIRECTOR_TOKEN: config.director.token,

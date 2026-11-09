@@ -33,7 +33,7 @@ function bounded(work, signal, ms, code) {
  * reserveMicroUsd covers cold start, bank transfer, inference, voice and drain;
  * warmReserveMicroUsd (<= reserveMicroUsd) replaces it when the admission's
  * capacity proof shows the owned worker running. Every released attempt is then
- * settled down to its costPolicy estimate (journal.settleMovingSession).
+ * settled to its costPolicy estimate (journal.settleMovingSession).
  * budgetId is a stable operator mandate ID, never a per-request/browser value.
  * No policy bootstrap, provider call, timer or acquisition at construction.
  */
@@ -69,11 +69,15 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   // cost. Optional journal operation; a failure (for example an app role without
   // UPDATE on the two budget tables) keeps the full reservation and never changes
   // the release. The log carries amounts, basis and outcome, no session or player id.
-  async function settle(sessionId, executionMs) {
+  const providerMs = value => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER ? Math.round(value) : undefined;
+  async function settle(sessionId, observed) {
     if (typeof journal.settleMovingSession !== 'function') return null;
     try {
+      // RunPod's executionTime and delayTime (queue and cold start), both ms, when
+      // the provider adapter forwards them; the delay counts only beside an execution time.
+      const executionMs = providerMs(observed?.executionTime), delayMs = executionMs === undefined ? undefined : providerMs(observed?.delayTime);
       const result = await journal.settleMovingSession({ sessionId, policy: settlement,
-        ...(Number.isFinite(executionMs) && executionMs >= 0 ? { executionMs: Math.round(executionMs) } : {}) });
+        ...(executionMs === undefined ? {} : { executionMs }), ...(delayMs === undefined ? {} : { delayMs }) });
       try { log({ event: 'moving_speech_budget_settled', budgetId: result.budgetId, beforeMicroUsd: result.beforeMicroUsd,
         afterMicroUsd: result.afterMicroUsd, dayBeforeMicroUsd: result.dayBeforeMicroUsd, dayAfterMicroUsd: result.dayAfterMicroUsd,
         estimateMicroUsd: result.estimateMicroUsd, basis: result.basis, reason: `${result.terminalStatus}/${result.terminalReason}`,
@@ -287,9 +291,9 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                 proof: { workerId: session.workerId, workers: 0, busy: 0, available: 0 } });
               await journal.completeRequest({ key: session.key, lease });
               await ownership.release();
-              // RunPod's executionTime (ms) when the provider adapter forwards it;
-              // otherwise the journal's own bounded span is the estimate.
-              await settle(binding.sessionId, observed?.executionTime);
+              // RunPod's executionTime plus delayTime (ms) when the provider adapter
+              // forwards them; otherwise the journal's own bounded span is the estimate.
+              await settle(binding.sessionId, observed);
               return { released: true, status };
             }
             if (!['IN_QUEUE', 'IN_PROGRESS'].includes(status)) return { released: false, reason: 'provider_status_unknown' };

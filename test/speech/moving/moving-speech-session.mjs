@@ -713,14 +713,14 @@ test('a warm capacity proof reserves the warm amount, a cold admission the cold 
   const logs=[],settled=[];
   const settle=input=>{settled.push(input);return{budgetId:'same-authorized-run',beforeMicroUsd:100000,afterMicroUsd:53284,dayBeforeMicroUsd:100000,
     dayAfterMicroUsd:53284,estimateMicroUsd:53284,basis:input.executionMs===undefined?'no_job':'execution_time',terminalStatus:'COMPLETED',terminalReason:'provider',changed:true,bindingKept:false};};
-  const warm=fixture({settle,providerStatus:()=>({status:'COMPLETED',executionTime:4321}),configuration:{warmReserveMicroUsd:100000,log:event=>logs.push(event),
+  const warm=fixture({settle,providerStatus:()=>({status:'COMPLETED',executionTime:4321,delayTime:91234.4}),configuration:{warmReserveMicroUsd:100000,log:event=>logs.push(event),
     release:async()=>movingCapacityFixture().release,workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture().health)}});
   const attempt=await warm.admit();
   assert.deepEqual([attempt.warm,attempt.reserveMicroUsd,attempt.reserveReason,warm.state.input.reserveMicroUsd],[true,100000,'warm',100000]);
   await attempt.dispatch({cancel(){}},{onChunk:async()=>{}});
   assert.equal((await attempt.closed).released,true);
-  assert.deepEqual(settled.map(({sessionId,executionMs,policy})=>[sessionId,executionMs,{...policy}]),
-    [[attempt.sessionId,4321,{gpuRateMicroUsdPerSecond:760,minChargeMicroUsd:50000}]],'the provider execution time reaches the journal');
+  assert.deepEqual(settled.map(({sessionId,executionMs,delayMs,policy})=>[sessionId,executionMs,delayMs,{...policy}]),
+    [[attempt.sessionId,4321,91234,{gpuRateMicroUsdPerSecond:760,minChargeMicroUsd:50000}]],'the provider execution and cold-start delay reach the journal');
   assert.ok(warm.events.indexOf('settle')>warm.events.indexOf('drained'),'settled only after the release');
   const line=logs.find(event=>event.event==='moving_speech_budget_settled');
   assert.deepEqual(line,{event:'moving_speech_budget_settled',budgetId:'same-authorized-run',beforeMicroUsd:100000,afterMicroUsd:53284,
@@ -731,7 +731,7 @@ test('a warm capacity proof reserves the warm amount, a cold admission the cold 
   assert.deepEqual([next.warm,next.reserveMicroUsd,next.reserveReason,cold.state.input.reserveMicroUsd],[false,250000,'cold',250000]);
   await next.cancel();assert.deepEqual(await next.closed,{released:true,reason:'not_submitted'});
   assert.deepEqual(cold.events.slice(-3),['release-unsubmitted','settle','release']);
-  assert.equal(settled.at(-1).executionMs,undefined);
+  assert.equal(settled.at(-1).executionMs,undefined);assert.equal(Object.hasOwn(settled.at(-1),'delayMs'),false);
 });
 
 test('a failed settlement keeps the reservation and the release; invalid warm or cost settings are refused',async()=>{
