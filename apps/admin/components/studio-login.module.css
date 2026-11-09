@@ -22,7 +22,7 @@
 
 .card h1 {
   margin: 0 0 8px;
-  font-family: var(--sg-font-display), "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--sg-font-display);
   font-size: 32px;
   font-weight: 600;
   letter-spacing: -0.02em;

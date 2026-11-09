@@ -13,7 +13,7 @@
 @media(max-width:700px){.preview-admin .admin-workspace-tool .sg-page{padding:16px}.admin-workspace-tool .sg-page-head{gap:10px}}
 /* Färgerna och lägena kommer från tokenfilen (mörkt standard, ljust med klassen light på <html>).
    Admin har ingen next/font: typsnittsplatserna pekar på Admins egna typsnittsfiler (runtime/preview.css). */
-:root { --sg-next-body: PreviewInter; --sg-next-display: PreviewSpace; --sg-next-mono: PreviewMono; }
+:root { --sg-next-body: PreviewInter; --sg-next-display: PreviewDisplay; --sg-next-mono: PreviewMono; }
 .preview-admin {
   --font-sans: PreviewInter;
   font-family: var(--sg-font-body);

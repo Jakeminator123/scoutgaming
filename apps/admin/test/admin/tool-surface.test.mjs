@@ -42,7 +42,7 @@ test('the tool stylesheet reaches nothing outside the tool surface except its ow
     }
   });
   assert.ok(rules > 1000, 'the stylesheet was compiled');
-  root.walkDecls(decl => assert.doesNotMatch(decl.value, /^Preview(?:Inter|Space|Mono)$/, `${decl.prop} would replace the page's real fonts`));
+  root.walkDecls(decl => assert.doesNotMatch(decl.value, /^Preview(?:Inter|Display|Mono)$/, `${decl.prop} would replace the page's real fonts`));
 });
 
 test('Next compiles every other stylesheet exactly as it does without a PostCSS file', async t => {
