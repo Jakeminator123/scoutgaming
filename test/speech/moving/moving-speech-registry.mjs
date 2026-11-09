@@ -28,7 +28,9 @@ function manualTimer() {
 async function fixture(t,{envDealers=['dragan'],slots=['paow']}={}) {
   const cacheDir=await mkdtemp(join(tmpdir(),'speech-registry-'));
   t.after(()=>rm(cacheDir,{recursive:true,force:true}));
-  const files=new Map(),events=[],statuses=[],lanes=[],clock=manualTimer(),reads={manifest:0};
+  // faults.get(pathname): true makes that private read fail like an unreachable store (503), 'missing' answers
+  // as if the file were gone (404), a promise holds it.
+  const files=new Map(),events=[],statuses=[],lanes=[],clock=manualTimer(),reads={manifest:0},faults={get:()=>false};
   function put(dealerId,bytes,extension,contentType,kind) {
     const sha256=hash(bytes),pathname=`croupier/media/dealers/${dealerId}/runtime/moving-bank/${randomUUID()}/${sha256}.${extension}`;
     const value={provider:'vercel-blob',pathname,sha256,size:bytes.length,contentType};
@@ -51,6 +53,10 @@ async function fixture(t,{envDealers=['dragan'],slots=['paow']}={}) {
     CROUPIER_MOVING_SPEECH_BANK_RECORDS:JSON.stringify(Object.fromEntries(envDealers.map(id=>[id,envBanks[id].record]))),CROUPIER_STUDIO_MOVING_DRIFT_API:'1',
     CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify(profiles),CROUPIER_MOVING_SPEECH_RELEASE_SHA256:hash('release')};
   const bankOptions={...movingBankStorageOptions({get:async pathname=>{
+    const fault=faults.get(pathname);
+    if(fault===true)throw Error('synthetic outage');
+    if(fault==='missing')return null;
+    if(fault)await fault;
     const entry=files.get(pathname);if(!entry)return null;
     if(entry.kind==='manifest')reads.manifest++;
     return {statusCode:200,blob:{url:'https://fixture.private.blob.vercel-storage.com/'+pathname,pathname,size:entry.record.size,contentType:entry.record.contentType},
@@ -70,7 +76,7 @@ async function fixture(t,{envDealers=['dragan'],slots=['paow']}={}) {
     createService:async()=>{events.push('service');return service;},
     readProject:async({signal})=>{assert.ok(signal instanceof AbortSignal);events.push('read:project');return structuredClone(doc);}};
   const setDoc=(id,value,revision)=>{const d=doc.value.dealers.find(row=>row.id===id);if(value===undefined)delete d.movingSpeech;else d.movingSpeech=value;doc.revision=revision;};
-  return {input,events,statuses,lanes,clock,reads,bank,field,envBanks,doc,setDoc,env,profiles,service};
+  return {input,events,statuses,lanes,clock,reads,faults,bank,field,envBanks,doc,setDoc,env,profiles,service};
 }
 const ofEvent=(statuses,event)=>statuses.filter(s=>s.event===event);
 
@@ -162,6 +168,54 @@ test('a rejected document bank turns off only its dealer and is not retried unti
   await result.close();
 });
 
+test('a passing read failure is no rejection: retried after 1, 2, 4, 8 intervals up to 5 minutes without a field change, the revision read again until it got through',async t=>{
+  const f=await fixture(t),paow=f.bank('paow');
+  let outage=true,attempts=0;
+  f.faults.get=pathname=>{ if (!pathname.includes('/paow/')) return false; attempts++; return outage; };
+  f.input.readProjectRevision=async({signal})=>{assert.ok(signal instanceof AbortSignal);return f.doc.revision;};
+  f.setDoc('paow',f.field(paow),'r1');
+  const result=await startMovingSpeech(f.input);await result.startVerification();
+  const armed=()=>f.clock.timers.some(e=>e.ms===MOVING_SPEECH_REGISTRY_INTERVAL_MS&&!e.cleared);
+  const projectReads=()=>f.events.filter(e=>e==='read:project').length;
+  await until(armed);
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_bank_retry'),[{event:'moving_speech_bank_retry',dealerId:'paow',state:'unavailable',source:'document',reason:'bank_read_failed'}]);
+  assert.equal(ofEvent(f.statuses,'moving_speech_bank_rejected').length,0,'a store outage is not a fault of the bank');
+  assert.equal(result.lanes[0].ready(),true,'the env dealer serves meanwhile');
+  // Tick 1 was the start; the same field (and the same revision) is tried again on ticks 2, 4, 8, 16 and then every 10.
+  const tried=[1];
+  for (let tick=2;tick<=26;tick++) {
+    const before=attempts,reads=projectReads();
+    f.clock.tick();await until(()=>projectReads()===reads+1&&armed());
+    if (attempts>before) tried.push(tick);
+  }
+  assert.deepEqual(tried,[1,2,4,8,16,26]);
+  assert.equal(projectReads(),26,'an unread revision makes every interval read the document');
+  assert.equal(ofEvent(f.statuses,'moving_speech_bank_retry').length,1,'one log line, not one per attempt');
+  // The store is back: the next due attempt takes the bank into service, and then the revision counts as read.
+  outage=false;
+  for (let tick=27;tick<=36&&!result.registryStatus().live.includes('paow');tick++) { const reads=projectReads();f.clock.tick();await until(()=>projectReads()===reads+1&&armed()); }
+  assert.deepEqual(result.registryStatus().live,['paow']);
+  const reads=projectReads();f.clock.tick();await until(armed);await settle();
+  assert.equal(projectReads(),reads,'the same revision is not read again once every bank got through');
+  await result.close();
+});
+
+test('a bank deadline is a passing failure (retried), a missing manifest a rejection (kept off until the field changes)',async t=>{
+  const f=await fixture(t,{slots:['paow','vera-v1']}),paow=f.bank('paow'),vera=f.bank('vera-v1');
+  const held=new Promise(()=>{});
+  f.faults.get=pathname=>pathname.includes('/paow/')?held:pathname===vera.record.pathname?'missing':false;
+  f.setDoc('paow',f.field(paow),'r1');f.setDoc('vera-v1',f.field(vera),'r1');
+  const result=await startMovingSpeech(f.input);await result.startVerification();
+  // Banks are verified one at a time (paow first, in document order): its read hangs until the 5 s deadline fires.
+  await until(()=>f.events.includes('read:project')&&f.clock.timers.filter(e=>e.ms===BANK_PREFLIGHT_MS&&!e.cleared).length===1);
+  const deadline=f.clock.timers.find(e=>e.ms===BANK_PREFLIGHT_MS&&!e.cleared);deadline.cleared=true;deadline.callback();
+  await until(()=>ofEvent(f.statuses,'moving_speech_bank_retry').length===1&&ofEvent(f.statuses,'moving_speech_bank_rejected').length===1);
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_bank_retry').map(s=>[s.dealerId,s.reason]),[['paow','bank_preflight_timeout']]);
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_bank_rejected').map(s=>[s.dealerId,s.reason]),[['vera-v1','configuration_or_bank_invalid']]);
+  assert.deepEqual(result.registryStatus().live,[]);
+  await result.close();
+});
+
 test('a document bank without an env drift profile stays off (no endpoint); a disabled or removed bank leaves service',async t=>{
   const f=await fixture(t),astrid=f.bank('astrid6'),paow=f.bank('paow');
   f.doc.value.dealers.push({id:'astrid6',label:'Astrid'});
@@ -175,6 +229,25 @@ test('a document bank without an env drift profile stays off (no endpoint); a di
   await until(()=>f.events.includes('close:paow#2'));
   assert.deepEqual(result.registryStatus().live,[]);
   await result.close();
+});
+
+test('release 1: no env bank at all ({}) starts when a profile is a document slot, and the document carries the banks',async t=>{
+  const f=await fixture(t,{envDealers:[],slots:['paow']}),paow=f.bank('paow');
+  assert.equal(f.env.CROUPIER_MOVING_SPEECH_BANK_RECORDS,'{}');
+  f.setDoc('paow',f.field(paow),'r1');
+  const result=await startMovingSpeech(f.input);
+  assert.equal(result.status,'ready');assert.deepEqual(result.lanes,[]);
+  await result.startVerification();
+  await until(()=>result.registryStatus().live.includes('paow'));
+  assert.deepEqual(f.events.filter(e=>/paow/.test(e)),['create:paow#1','reconcile:paow#1','add:paow','start:paow#1']);
+  await result.close();
+  // Without the registry nothing could serve: speech stays unavailable, as before.
+  const g=await fixture(t,{envDealers:[],slots:['paow']});delete g.input.readProject;
+  assert.equal((await startMovingSpeech(g.input)).status,'unavailable');
+  // Every profile names a hash: an empty map is still refused.
+  const h=await fixture(t,{slots:[]});
+  h.input.env.CROUPIER_MOVING_SPEECH_BANK_RECORDS='{}';
+  assert.equal((await startMovingSpeech(h.input)).status,'unavailable');
 });
 
 test('without the registry only env banks get lanes; a profile that names a hash still needs its env bank',async t=>{

@@ -330,6 +330,17 @@ test('ett avbrutet anrop återupptas utan dubbletter, och en dealer i papperskor
     error => error.code === 'studio_snabb_import_conflict' && error.statusCode === 409 && /papperskorgen/.test(error.detail) && error.phase === 'dealer');
 });
 
+// Granskningen av #1241: kopplingarnas sparning frågar efter bankerna med det sparade projektet, som projektets PUT och Admins vy.
+test('kopplingarnas bankkontroll får det sparade projektet', async t => {
+  const seen = [];
+  const f = await fixture(t, undefined, { runtimePatch: { movingSpeechDealers: project => { seen.push(project); return []; } } });
+  let result;
+  for (let call = 0; call < 200 && !result?.done; call += 1) result = await run(f, { budgetMs: 50 });
+  assert.equal(result.done, true);
+  assert.ok(seen.length >= 1, 'kopplingarna sparades');
+  for (const project of seen) { assert.equal(typeof project?.revision, 'string'); assert.ok(Array.isArray(project.dealers)); }
+});
+
 test('dealern är bunden till kedjan: en ny dealer får bindningen före den skapas, och en dealer som inte är kedjans fylls aldrig på', async t => {
   // Bindningen i två steg: claim före createDealer och confirm efter; bara en bekräftad bindning äger dealern.
   const memory = (initial = null) => { const stats = { value: initial, claims: 0, confirms: 0 };

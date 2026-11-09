@@ -164,13 +164,14 @@ export function validateCloudConfig(env) {
     catch { speechFail(prefix + 'WORKER_ORIGIN'); }
     if (workerOrigin !== httpsOrigin(env.RENDER_EXTERNAL_URL, 'RENDER_EXTERNAL_URL')
       || workerOrigin !== vercelIngress.transportOrigin) speechFail(prefix + 'WORKER_ORIGIN');
-    // One private, hash-bound bank manifest per dealer: {"<dealerId>": <record>}.
+    // One private, hash-bound bank manifest per dealer: {"<dealerId>": <record>}. Empty ({}) only when every bank is
+    // in the project document (checked with the profiles below; docs/media/TALKEDJA-RUNPOD.md, release 1).
     const banksName = prefix + 'BANK_RECORDS', banksJson = env[banksName];
     let bankRecords;
     try {
       if (typeof banksJson !== 'string' || Buffer.byteLength(banksJson) > 128 * 1024) throw Error();
       const parsed = JSON.parse(banksJson), dealers = parsed && typeof parsed === 'object' ? Object.keys(parsed) : [];
-      if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || !dealers.length || dealers.length > 8
+      if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || dealers.length > 8
         || dealers.some(dealerId => !MOVING_DRIFT_DEALER_ID.test(dealerId))) throw Error();
       bankRecords = Object.fromEntries(dealers.map(dealerId => [dealerId, movingBankRecordShape(parsed[dealerId])]));
     } catch { speechFail(banksName); }
@@ -194,13 +195,19 @@ export function validateCloudConfig(env) {
     catch { speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES'); }
     if (!drift || drift.profiles.some(profile => !/^[a-z0-9]{6,64}$/.test(profile.endpointId)
       || profile.releaseDigest !== releaseSha256)) speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES');
+    // No env bank ({}) is release 1 only: every profile is then a document slot.
+    if (!Object.keys(bankRecords).length && drift.profiles.some(({ bankHash }) => /^[a-f0-9]{64}$/.test(bankHash ?? ''))) speechFail(banksName);
     // Transition (two releases): a profile without an env bank is the endpoint slot of a bank in the
     // project document; it names no bank hash of its own (e.g. "document"). A 64-hex hash needs its env bank.
     for (const { dealerId, bankHash } of drift.profiles) {
       if (!Object.hasOwn(bankRecords, dealerId) && /^[a-f0-9]{64}$/.test(bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (profile without a bank for ${dealerId})`);
     }
     for (const dealerId of Object.keys(bankRecords)) {
-      if (!drift.profiles.some(profile => profile.dealerId === dealerId)) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
+      const profile = drift.profiles.find(candidate => candidate.dealerId === dealerId);
+      if (!profile) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
+      // An env bank is verified against its profile's hash at start; a document slot there would turn every
+      // moving and still-image speech off, so it is refused here, before the deploy.
+      if (!/^[a-f0-9]{64}$/.test(profile.bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (env bank for ${dealerId} needs its 64-hex bankHash; remove it from ${banksName} to serve it from the project document)`);
     }
     movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
       ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles) });

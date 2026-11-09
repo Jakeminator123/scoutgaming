@@ -15,8 +15,11 @@ export const BANK_ARCHIVE_VERIFY_MS = 120000;
 const MAX_LANES = 32;
 const SHA = /^[a-f0-9]{64}$/;
 const realTimer = (callback, ms) => { const timer=setTimeout(callback,ms); timer.unref?.(); return () => clearTimeout(timer); };
+// transient: null for a real rejection (manifest, hash, prefix, profile, sources), or the reason a
+// passing failure (deadline, abort, storage or network read) is logged with; the bank registry retries
+// a transient failure and keeps a real rejection off until the document field changes.
 class SpeechUnavailable extends Error {
-  constructor(reason='configuration_or_bank_invalid') { super(reason); this.reason=reason; }
+  constructor(reason='configuration_or_bank_invalid', transient=null) { super(reason); this.reason=reason; this.transient=transient; }
 }
 // Settles with the work, or rejects with the signal's reason once it aborts. A
 // result that arrives after the abort is dropped (and its rejection handled).
@@ -32,7 +35,7 @@ function untilAborted(promise, signal) {
  * wins and is what the caller sees; work that ignores its signal cannot hold the caller. */
 async function withDeadline(work, ms, timer, extraSignal, reason) {
   const controller=new AbortController();
-  const stop=timer(()=>controller.abort(new SpeechUnavailable(reason)),ms);
+  const stop=timer(()=>controller.abort(new SpeechUnavailable(reason,reason)),ms);
   const signal=extraSignal ? AbortSignal.any([controller.signal,extraSignal]) : controller.signal;
   try { return await untilAborted(Promise.resolve().then(()=>work(signal)),signal); }
   finally { stop(); }
@@ -41,13 +44,19 @@ const unavailable = () => { throw new SpeechUnavailable(); };
 const bankCodes = new Set(['moving_bank_artifacts_invalid','moving_bank_invalid_sources',
   'moving_bank_invalid_source','moving_bank_invalid_rest','moving_bank_sources_changed']);
 
+// A read that may succeed next time: aborted or timed out, or the private store answered 5xx/408
+// (unreachable, interrupted). 404 (missing) and 409 (hash or metadata changed) are the bank's own fault.
+const passingRead = error => ['AbortError','TimeoutError'].includes(error?.name)
+  || error instanceof StudioError && (error.statusCode===408 || error.statusCode>=500);
+
 // No provider, journal or listener exists during this stage. Only artifact/data
 // errors are optional; programming, filesystem and database failures propagate.
+// The reason stays configuration_or_bank_invalid for both kinds (the start and its log lines are unchanged).
 async function artifact(work) {
   try { return await work(); }
   catch (error) {
-    if (error instanceof StudioError || error instanceof SyntaxError
-      || ['AbortError','TimeoutError'].includes(error?.name) || bankCodes.has(error?.message)) unavailable();
+    if (passingRead(error)) throw new SpeechUnavailable(undefined,'bank_read_failed');
+    if (error instanceof StudioError || error instanceof SyntaxError || bankCodes.has(error?.message)) unavailable();
     throw error;
   }
 }
@@ -149,8 +158,11 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
       workerOrigin=exactPlatformOrigin(env.CROUPIER_MOVING_SPEECH_WORKER_ORIGIN, 'CROUPIER_MOVING_SPEECH_WORKER_ORIGIN');
       configuration=movingDriftConfiguration(env);
       records=JSON.parse(env.CROUPIER_MOVING_SPEECH_BANK_RECORDS ?? 'null');
+      // Release 1 of the transition (docs/media/TALKEDJA-RUNPOD.md): no env bank at all ({}) when the registry
+      // reads the document and at least one profile is a document bank's endpoint slot (no 64-hex bankHash).
+      const documentOnly=readProject!==undefined && Boolean(configuration?.profiles.some(profile=>!SHA.test(profile.bankHash??'')));
       if (!configuration || !records || typeof records!=='object' || Array.isArray(records)
-        || Object.keys(records).length<1 || Object.keys(records).length>8
+        || Object.keys(records).length<(documentOnly?0:1) || Object.keys(records).length>8
         || Object.keys(records).some(id=>!MOVING_DRIFT_DEALER_ID.test(id))) unavailable();
       // The same prefix rule as a document bank: the manifest lies in its own dealer's moving-bank folder.
       records=Object.fromEntries(Object.entries(records).map(([dealerId,record])=>[dealerId,movingBankRecord(dealerId,record)]));
@@ -242,7 +254,8 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
           hasProfile:dealerId=>Boolean(movingDriftDealerProfile(configuration,dealerId)),
           readProject:()=>bounded(readProject),readRevision:readProjectRevision&&(()=>bounded(readProjectRevision)),
           activate,deactivate,cancelDealer:dealerId=>service.cancelDealer(dealerId),
-          isRejection:error=>error instanceof SpeechUnavailable,report:onBank,timer,intervalMs:registryIntervalMs});
+          isRejection:error=>error instanceof SpeechUnavailable,
+          transientReason:error=>error instanceof SpeechUnavailable ? error.transient : null,report:onBank,timer,intervalMs:registryIntervalMs});
       }
       for (const {dealerId,driftRuntime} of lanes) driftRuntime.start(()=>service.cancelDealer(dealerId));
       return {service,lanes,close,status:'ready',startVerification,registryStatus:()=>registry?.status()??null};

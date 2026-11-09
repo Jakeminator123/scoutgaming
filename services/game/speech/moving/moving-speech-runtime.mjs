@@ -104,7 +104,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   onPreparationFailure = receipt => console.warn(JSON.stringify(receipt)),
   onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'}))} = {}) {
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
-    || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || !lanes.length || lanes.length > 8
+    || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || lanes.length > 8
     || lanes.some(lane => !validLane(lane))
     || typeof dealerRuntime?.prepareMoving !== 'function' || [resolveOwner,readEvidence,readRegistry,readRest].some(fn=>typeof fn !== 'function')) fail('moving_speech_configuration');
   // Each bank is validated by its downloads; its source set names the dealer.
@@ -652,9 +652,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       let response;
       try {
         const request=new Request(origin+req.url,{method:req.method,headers:req.headers});
-        // A capability no bank issued gets the ordinary denial of the first bank.
-        const issuers=[...dealers.values(),...retired];
-        response=await (issuers.find(lane=>lane.downloads.owns(request))??issuers[0]).downloads.response(request);
+        // A capability no bank issued gets the ordinary denial of the first bank. No lane yet (every bank in the
+        // project document, none verified so far): no bank capability exists, only the rest path below.
+        const issuers=[...dealers.values(),...retired],issuer=issuers.find(lane=>lane.downloads.owns(request))??issuers[0];
+        response=issuer?await issuer.downloads.response(request):null;
         if (!response) {
           const match=/^\/api\/moving-speech\/([a-f0-9]{32})\/rest$/.exec(path);
           if (!match || !['GET','HEAD'].includes(req.method) || new URL(req.url,origin).search) fail('moving_speech_rest_unavailable');

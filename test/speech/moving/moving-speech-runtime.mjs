@@ -702,7 +702,8 @@ test('two dealers are two lanes: each attempt uses only its own bank, sessions, 
       assert.equal(input.sourceSet, byDealer(input.dealerId).bank.sourceSet);
       return { profileRevision: h, compositing: null, async assertFresh() {}, async *source() {} };
     } } };
-  for (const invalid of [[], [options.lanes[0], options.lanes[0]], Array(9).fill(options.lanes[0]), [{ ...options.lanes[0], sessions: {} }]])
+  // No lane at all is valid since the bank registry (release 1: every bank in the project document); see the last test.
+  for (const invalid of [[options.lanes[0], options.lanes[0]], Array(9).fill(options.lanes[0]), [{ ...options.lanes[0], sessions: {} }]])
     assert.throws(() => createMovingSpeechRuntime({ ...options, lanes: invalid }), /moving_speech_configuration/);
   runtime = createMovingSpeechRuntime(options);
   t.after(async () => { await runtime.close(); await new Promise(resolve => server.close(resolve)); });
@@ -1167,4 +1168,19 @@ test('bank registry: addLane takes a dealer into service without a restart, repl
   assert.throws(() => runtime.addLane(laneFor(bankFor('extra', 'n'), 'extra')), /moving_speech_configuration/);
   runtime.addLane(laneFor(bankFor('d1', 'again'), 'd1-again'));
   assert.equal(admissions.length, 0);
+});
+
+test('bank registry: with every bank in the project document the runtime starts without a lane and denies a capability no bank issued', async t => {
+  const { EventEmitter } = await import('node:events');
+  const runtime = createMovingSpeechRuntime({ server: new EventEmitter(), origin, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4), lanes: [],
+    resolveOwner: async () => 'owner-one', readRegistry: async () => ({ videos: [] }), readEvidence: async () => { throw Error('fixture_no_evidence'); },
+    readRest: async () => new Response(null, { status: 404 }), onPreparationFailure: () => {},
+    dealerRuntime: { async prepareMoving() { throw Error('fixture_no_voice'); } } });
+  t.after(() => runtime.close());
+  assert.equal(runtime.supports('paow'), false);
+  for (const url of [`/api/moving-speech/${'a'.repeat(32)}/rest`, '/api/moving-speech/bank/archive']) {
+    const statuses = [];
+    assert.equal(await runtime.handleHttp({ url, method: 'GET', headers: {} }, { writeHead: status => statuses.push(status), end: () => {} }), true);
+    assert.deepEqual(statuses, [403]);
+  }
 });

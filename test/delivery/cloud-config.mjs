@@ -187,6 +187,14 @@ test('bank and profile refusals name the dealer: wrong dealer, profile without a
     assert.deepEqual(JSON.parse(slot.movingSpeech.bankRecords),{dragan:privateManifest});
     assert.deepEqual(JSON.parse(slot.movingSpeech.driftProfiles).map(profile=>profile.bankHash),[driftProfile.bankHash,bankHash]);
   }
+  // An env bank whose profile is a document slot would fail its hash check at start and turn every speech off:
+  // refused before the deploy, naming the dealer.
+  refuse({[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash:'document'}])},
+    /DRIFT_PROFILES \(env bank for paow needs its 64-hex bankHash; remove it from CROUPIER_MOVING_SPEECH_BANK_RECORDS/);
+  // Release 1: every bank in the project document, no env bank at all.
+  const documentOnly=validateCloudConfig({...env,[banks]:'{}',[profiles]:JSON.stringify([{...driftProfile,bankHash:'document'},{...paowProfile,bankHash:'document'}])});
+  assert.deepEqual(JSON.parse(documentOnly.movingSpeech.bankRecords),{});
+  refuse({[banks]:'{}',[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash:'document'}])},/^Invalid or missing CROUPIER_MOVING_SPEECH_BANK_RECORDS\.$/);
   // One endpoint, profile ID and dealer per profile: a shared endpoint would let one dealer's Off drain the other.
   for(const shared of [{...paowProfile,endpointId:driftProfile.endpointId},{...paowProfile,id:driftProfile.id},{...paowProfile,dealerId:'dragan'}])
     refuse({[profiles]:JSON.stringify([driftProfile,shared])},/CROUPIER_STUDIO_MOVING_DRIFT_API\/PROFILES/);
