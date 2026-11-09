@@ -1,0 +1,8 @@
+.scene-editor-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(19rem, 1fr); gap: 1rem; align-items: start; }
+.scene-editor-layout > * { min-width: 0; }
+.scene-conflict-options { display: grid; gap: .75rem; padding: 1rem; margin: .75rem 0; border: 1px solid var(--sg-border); border-radius: 8px; }
+.scene-conflict-options label { display: flex; align-items: start; gap: .5rem; cursor: pointer; }
+/* Admins globala inputregel ger full bredd; en radioknapp ska stå i sin egen lilla ruta bredvid texten. */
+.scene-conflict-options input[type=radio] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; padding: 0; }
+.scene-editor-savebar { position: sticky; bottom: .75rem; z-index: 5; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .75rem 1rem; border: 1px solid var(--sg-border); border-radius: 12px; background: var(--sg-surface); box-shadow: var(--sg-shadow); }
+@media (max-width: 980px) { .scene-editor-layout { grid-template-columns: minmax(0, 1fr); } }

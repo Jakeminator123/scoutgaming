@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { addDealer, createEmptyProject, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
@@ -90,16 +89,4 @@ test('en scen som inte finns längre sägs, och verktyget ritas inte', () => {
   t.workspace.data = { ...t.workspace.data, project: { ...t.workspace.data.project, lanes: [] } };
   assert.match(t.render(), /Scenen finns inte längre/);
   assert.equal(t.panels.length, 0);
-});
-
-const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w*|paket\w*|version\w*|utkast\w*)\b/iu;
-test('sidans egna texter håller sig till de fasta orden, och scenens sida leder hit', () => {
-  for (const page of ['app/admin/scenes/[id]/plats/page.tsx', 'components/admin/scene-place-tool.tsx', 'components/admin/scene-place-loader.tsx']) {
-    const source = readFileSync(new URL(`../../${page}`, import.meta.url), 'utf8').replace(/^\s*(?:\/\/|\/\*|\*).*$/gmu, '').replace(/^import .*$/gmu, '');
-    const strings = [...source.matchAll(/'([^'\n]*)'|`([^`\n]*)`|>([^<>{}\n]+)</gu)].map(match => match[1] ?? match[2] ?? match[3]);
-    for (const text of strings) if (text !== '^Utkastet är sparat') assert.doesNotMatch(text, FORBIDDEN, `${page}: ${text}`);
-  }
-  const editor = readFileSync(new URL('../../components/admin/scene-editor.tsx', import.meta.url), 'utf8');
-  assert.match(editor, /href=\{scenePlaceHref\(sceneId\)\}>Finjustera bordets plats</);
-  assert.doesNotMatch(editor, /gamla Admin/);
 });

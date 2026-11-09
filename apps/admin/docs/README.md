@@ -17,12 +17,23 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
 3. **Bolag** → bolaget. På spelbordets kort ändrar du **Spelinställningar** (bordsspråk, insatsprofil), trycker
    **Publicera** efter en ändring och **Pausa** eller **Öppna**.
 
-Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara**, och publicera sedan spelbordet på
+Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara utkast**, och publicera sedan spelbordet på
 bolagets sida. Det går också från materialet: **Material** → kortet för en bakgrund eller ett bord → **Använd i scen** →
 välj scen → **Spara**. Bakgrunden eller bordet sätts i scenen som på scenens sida, och inget publiceras; dialogen länkar till
 bolaget där du publicerar spelbordet. Ett bord kan bara sättas i scener vars dealer bordet är uppmätt för. Scenens
 bordsväljare visar standardbordet (bord A) och varje annat bord som är uppmätt för scenens dealer, till exempel Natt och
 Bläck (bord A i andra färger). Ett bord hamnar på sin uppmätta plats, och ett bord du bytt bort går att välja tillbaka.
+
+**Spara utkast** sparar scenen men ändrar inte spelet. Har scenen osparade ändringar syns en rad längst ned med
+**Spara utkast**. Under **Spelbord** står borden som visar scenen; **Öppna bolaget** leder till bolagets sida där
+spelbordet publiceras.
+
+Om någon annan hunnit spara: välj **Läs senaste och behåll utkast**. Oberoende namn- och scenändringar förs ihop.
+Om båda har ändrat samma del väljer du **Behåll mitt utkast** eller **Använd senast sparat** för den delen.
+Bild, placering och klipp hålls ihop så att olika dealers mått inte blandas. **Använd valen i utkastet** sparar
+ingenting; granska först och välj sedan **Spara utkast**. Scenkontrollen börjar om, så ett gammalt resultat gäller
+aldrig den nya versionen. En borttagen scen återskapas inte automatiskt.
+
 Ladda upp en ny bakgrund under **Material**. En bakgrund ska vara minst 1920 × 1080 px oavsett bredd
 (16:9, 4:3-ramen eller ett panorama); en mindre bild märks *Avviker: för liten (minst 1920 × 1080)* och går inte att
 välja. Måtten är det minsta, inget tak: en 4:3-bild i 3840 × 2880 (4K) laddas upp på samma sätt (högst 128 MB) och
