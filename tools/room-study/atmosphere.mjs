@@ -7,19 +7,20 @@ export function createShade() {
   return {
     update(dusk, enabled) { uniforms.studyDusk.value = dusk; uniforms.studyShade.value = enabled ? 1 : 0; },
     apply(material) {
+      const weight={value:1};material.userData.studyShadeWeight=weight;
       material.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, uniforms);
+        Object.assign(shader.uniforms, uniforms,{studyShadeWeight:weight});
         shader.vertexShader = 'varying vec3 studyPosition;\n' + shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>',
           'studyPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
-        shader.fragmentShader = 'varying vec3 studyPosition;\nuniform float studyDusk;\nuniform float studyShade;\n' + shader.fragmentShader;
+        shader.fragmentShader = 'varying vec3 studyPosition;\nuniform float studyDusk;\nuniform float studyShade;\nuniform float studyShadeWeight;\n' + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `
           #include <dithering_fragment>
           float terrain = dot(studyPosition.xz, vec2(0.76, 0.65))
             + 0.35 * sin(studyPosition.z * 0.85) + 0.20 * sin(studyPosition.x * 1.8);
           float edge = mix(7.0, -6.0, studyDusk);
           float shade = smoothstep(edge - 0.35, edge + 0.7, terrain)
-            * smoothstep(0.02, 0.3, studyDusk) * studyShade;
+            * smoothstep(0.02, 0.3, studyDusk) * studyShade * studyShadeWeight;
           gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.47, 0.56, 0.68), shade);
         `);
       };

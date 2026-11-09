@@ -9,21 +9,61 @@
 <body>
   <header><a class="brand" href="./">S<span>↗</span> <strong>SCOUTGAMING</strong></a><span class="study-label">RUMSSTUDIE / 02</span><span class="local-dot">Fotografi möter 3D</span></header>
   <main>
-    <section class="intro"><div><p class="eyebrow">FOTOGRAFISK YTA. VERKLIG FORM.</p><h1>Samma rum.<br><em>Din sittplats.</em></h1></div><p>Rummet står stilla. Du flyttar dig.<br>Fotomaterial på ett bord med form och skuggor.</p></section>
+    <section class="intro"><div><p class="eyebrow">LOKAL JÄMFÖRELSE · PNG / 3D / DEALER</p><h1>Samma rum.<br><em>Två sätt att vara där.</em></h1></div><p>Behåll filmerna. Prova perspektivet.<br>Växla bord och se var en enda bildvinkel räcker.</p></section>
     <section class="workspace" aria-label="Interaktiv rumsstudie">
       <div class="view-column">
         <div class="scene" id="scene" tabindex="0" aria-label="Skogsvy. Dra åt sidan för att flytta, upp och ned för att titta. Skrolla eller nyp för zoom. Piltangenter styr vyn, plus och minus zoomar. Hem återställer vyn.">
           <img id="fallback" alt="Ljus björkskog med en stig" hidden>
           <canvas id="world" aria-label="Fotopanorama och ett fototexturerat 3D-bord"></canvas>
-          <div class="scene-top"><span class="glass"><i></i> SKOGSRUMMET</span><span class="glass" id="quality-badge">Laddar bilden…</span></div>
+          <div class="scene-top"><span class="glass"><i></i> <span id="environment-name">Skogsrummet</span></span><span class="glass" id="quality-badge">Laddar bilden…</span></div>
           <div class="scene-bottom"><span id="scene-hint">Dra för att flytta kameran</span><button id="fullscreen" aria-label="Visa rummet i helskärm">⛶</button></div>
           <p id="load-error" role="status" hidden></p>
         </div>
         <div class="scene-toolbar"><div><span class="live-dot"></span><span id="light-state">Solljus</span></div><button id="pause" aria-pressed="false">Pausa molnen</button><button id="reset-view">Till plats fyra</button><span id="render-size"></span></div>
         <p class="caption" id="source-credit">Fotopanorama och material: Poly Haven / CC0.</p>
+        <details id="cards-panel" class="cards-panel" open>
+          <summary>Kontrollpanel · spela med <span id="cards-dealer-name">PAOW</span></summary>
+          <label>Dealer <select id="cards-dealer"><option value="paow" selected>PAOW · grundsekvens</option><option value="arga">Arga clownen · granskat urval</option></select></label>
+          <p class="helper" id="cards-calibration">PAOW: mittenytan är kalibrerad.</p>
+          <div class="card-actions"><label>Spelyta <select id="cards-area"><option value="1">1 · vänster</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4 · mitten</option><option value="5">5</option><option value="6">6</option><option value="7">7 · höger</option></select></label><label>Testinsats <select id="cards-stake"><option>25</option><option selected>50</option><option>100</option></select></label></div>
+          <p class="helper" id="cards-round">En aktiv spelyta per runda. Testmarker utan pengar eller utbetalningar.</p>
+          <p class="helper">52 kort. Dealern stannar på alla 17. Ingen split eller dubbling.</p>
+          <div class="card-actions"><button id="cards-new" disabled>Ny runda</button><button id="cards-hit" disabled>Ta kort</button><button id="cards-stand" disabled>Stanna</button><button id="cards-clear">Dölj korten</button></div>
+          <div class="card-hands"><p><strong>Du <span id="cards-player-total">—</span></strong><br><span id="cards-player-hand">—</span></p><p><strong>Dealer <span id="cards-dealer-total">—</span></strong><br><span id="cards-dealer-hand">—</span></p></div>
+          <p id="cards-result" role="status">Välj Ny runda för att börja.</p>
+          <p class="helper">Riktiga rörelser efter vald yta. Filmkortet byts mot ditt spelkort när handen har släppt. Byt bord eller vrid vyn för att jämföra.</p>
+        </details>
+        <section class="dealer-plan" aria-label="Plan för befintliga dealerklipp">
+          <p class="eyebrow">A / BEHÅLL ERA DEALERKLIPP</p>
+          <h2>Filmen bakom bordet. Blicken fri.</h2>
+          <p>Börja från en fast sittplats. Här spelas era klipp som en lokal genomgång. I spelet ska den befintliga uppspelaren fortsätta styra klippval, tal och tajming.</p>
+          <div class="demo-steps"><button id="demo-front">1 · Rekommenderad frontvy</button><button id="demo-side">2 · Flytta till plats ett</button><button id="demo-follow">3 · Låt dealern följa kameran</button></div>
+          <p id="comparison-note" role="status">Förbereder dealerns riktiga klipp…</p>
+          <p class="helper">Sidoförflyttning avslöjar plattheten. Kameraföljning döljer kanten men vrider hela personen och kan flytta händerna från bordets ankare. Större vinklar kräver fler tagningar eller djupdata.</p>
+          <details id="relight-study"><summary>Jämför ett förberett ljusprov · idle</summary><video id="relight-video" controls loop muted playsinline preload="none" aria-label="Originalet till vänster och förberett ljus till höger" src="./local-media/relight-comparison.mp4"></video><p class="helper">Original till vänster, varmare vänsterljus och svalare högerljus till höger. Förbehandlad färg och ljusmask, inte AI-omljussättning. Samma 39 bildrutor och tider; jämförelsefilen är förminskad.</p></details>
+        </section>
       </div>
       <aside class="controls" aria-label="Justera rummet">
-        <div class="control-title"><span>01 / UTFORSKA</span><button id="reset">Återställ</button></div>
+        <div class="control-title"><span>01 / JÄMFÖR</span><button id="reset">Återställ</button></div>
+        <label for="environment">Miljö</label><select id="environment"><option value="forest">Natur · skog</option><option value="la">Los Angeles · skyskrapa</option><option value="vegas">Las Vegas · kasino</option></select>
+        <p class="helper" id="environment-effects">Två fasta effekter: solljus/moln och fallande löv.</p>
+        <label for="table-model">Bord i vyn</label><select id="table-model"><option value="3d">3D-bord · befintlig modell</option><option value="png">PNG-bord · fotografisk bild</option></select>
+        <p class="helper" id="table-model-note">3D-bordet har volym och riktiga skuggor.</p>
+        <label for="dealer-mode">Dealerplacering</label><select id="dealer-mode"><option value="fixed">Fast bildplan · rekommenderad frontvy</option><option value="follow">Följ kameran · jämför kompromissen</option><option value="off">Dölj dealern</option></select>
+        <button id="real-dealer" class="action">Spela granskat klippurval</button>
+        <label for="dealer-clip">Välj ett klipp</label><select id="dealer-clip" disabled><option>Läser den lokala klippkartan…</option></select>
+        <div class="clip-navigation"><button id="clip-prev">← Föregående</button><button id="clip-next">Nästa →</button></div>
+        <label class="toggle"><input type="checkbox" id="clip-loop"><span>Loopa bara valt klipp</span></label>
+        <p class="helper" id="real-dealer-status" role="status">Lokala kopior av era befintliga klipp.</p>
+        <label class="toggle"><input type="checkbox" id="dealer-fit" checked><span>Passa mage och händer mot bordet · prov</span></label>
+        <p class="helper">På 3D-bordet viks bilden vid gamla bordskanten. PNG använder bildens perspektiv. Stäng av för att jämföra glappet. Ingen av metoderna är en färdig spelkalibrering.</p>
+        <label class="toggle"><input type="checkbox" id="dealer-light" checked><span>Klippet följer scenens ljus och skugga</span></label>
+        <button id="demo-light" class="text-action">Visa skugga över klipp och bord</button>
+        <label class="toggle"><input type="checkbox" id="dealer-frame"><span>Visa dealerbildens kanter</span></label>
+        <label for="dealer-file">Prova lokal PNG eller video</label><input id="dealer-file" type="file" accept="image/png,video/webm,video/mp4">
+        <button id="dealer-clear" class="text-action">Dölj dealern</button>
+        <p class="helper" id="dealer-file-note">En egen fil stannar i webbläsaren. Vanlig MP4 är opak; transparent video behöver alfa. Klipprovet är ljudlöst.</p>
+        <div class="separator"></div>
         <label for="source">Se hur hybriden fungerar</label><select id="source"><option value="photo">Fotomaterial på 3D</option><option value="wire">Visa 3D-geometrin</option><option value="clay">Utan fototexturer</option></select>
         <label for="quality">Panoramats upplösning</label><select id="quality"><option value="auto">Automatisk · anpassa till enheten</option><option value="4096">4096 × 2048 · hög</option><option value="2048">2048 × 1024 · mellan</option><option value="1024">1024 × 512 · låg</option></select>
         <p class="helper" id="quality-reason"></p>
@@ -35,14 +75,16 @@
         <p class="helper">Fotobaserade ytkartor. Samma geometri och belysning i båda varianterna.</p>
         <div class="separator"></div>
         <div class="control-title"><span>02 / ETT GEMENSAMT LJUS</span><span id="sun-value">100 %</span></div>
-        <div class="range-label"><label for="sunset">Solnedgång</label><output id="sunset-out" for="sunset">Dag</output></div><input id="sunset" type="range" min="0" max="100" step="any" value="0">
+        <div id="daylight-controls">
+        <div class="range-label"><label id="sunset-label" for="sunset">Solnedgång</label><output id="sunset-out" for="sunset">Dag</output></div><input id="sunset" type="range" min="0" max="100" step="any" value="0">
         <button class="action" id="play-sunset" aria-pressed="false">Spela solnedgång · 45 s <span>↗</span></button>
         <label class="toggle"><input type="checkbox" id="spatial-shade" checked><span>Skugga vandrar över skog och bord</span></label>
-        <div class="range-label"><label for="cloud">Molnet täcker solen</label><output id="cloud-out" for="cloud">0 %</output></div><input id="cloud" type="range" min="0" max="100" value="0">
+        <div id="cloud-controls"><div class="range-label"><label for="cloud">Molnet täcker solen</label><output id="cloud-out" for="cloud">0 %</output></div><input id="cloud" type="range" min="0" max="100" value="0">
         <label class="toggle"><input type="checkbox" id="cloud-auto" checked><span>Moln passerar automatiskt</span></label>
+        </div></div>
         <label class="toggle"><input type="checkbox" id="light-sync" checked><span>Riktiga skuggor mot marken</span></label>
         <label class="toggle"><input type="checkbox" id="leaves" checked><span>Fallande löv · experiment</span></label>
-        <p class="helper">Solen sänks och blir varmare. Bordets skuggor räknas i 3D; skogens vandrande skugga är en visuell approximation ovanpå fotografiet.</p>
+        <p class="helper" id="atmosphere-note">Bordets skuggor räknas i 3D; bakgrundens ljus är en visuell approximation ovanpå bilden.</p>
         <div class="separator"></div>
         <div class="control-title"><span>03 / VÄLJ DIN SITTPLATS</span></div>
         <div class="seats" aria-label="Sittplatser"><button data-seat="1" aria-label="Plats ett" aria-pressed="false">1</button><button data-seat="2" aria-label="Plats två" aria-pressed="false">2</button><button data-seat="3" aria-label="Plats tre" aria-pressed="false">3</button><button data-seat="4" aria-label="Plats fyra" aria-pressed="true">4</button><button data-seat="5" aria-label="Plats fem" aria-pressed="false">5</button><button data-seat="6" aria-label="Plats sex" aria-pressed="false">6</button><button data-seat="7" aria-label="Plats sju" aria-pressed="false">7</button></div>
