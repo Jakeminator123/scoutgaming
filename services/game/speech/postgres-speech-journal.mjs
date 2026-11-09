@@ -1,5 +1,5 @@
 import {sanitizeDriftGuardDiagnostic} from '../moving-drift-diagnostics.mjs';
-import { MOVING_BUDGET_MAX_MICRO_USD, validMovingBudgetAmendment, freshMovingBudgetAmendment } from './moving/moving-speech-budget.mjs';
+import { MOVING_BUDGET_MAX_MICRO_USD, validMovingBudgetAmendment, freshMovingBudgetAmendment, movingSessionCostEstimate, verifyMovingCostPolicy } from './moving/moving-speech-budget.mjs';
 import { createHash } from 'node:crypto';
 import { StudioStorageError, validateStudioEnvironmentId, validateStudioScope, canonicalStudioJson } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { verifyMovingSpeechBinding } from './moving/moving-speech-binding.mjs';
@@ -264,7 +264,8 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
     return { reserveMicroUsd:reserve, reservationWindowMs:GPU_RESERVATION_WINDOW_MS };
   };
   // All paid capabilities share one daily cap and the same advisory lock. A
-  // completed/cancelled/uncertain request still consumes its original amount.
+  // completed/cancelled/uncertain request consumes its original amount until a
+  // released moving attempt is settled down to its estimate (settleMovingSession).
   const dayUsed = async (client, day) => integer((await row(client, 'day_sum', `SELECT coalesce(sum(reserved_micro_usd),0)::bigint AS used FROM (
     SELECT reserved_micro_usd FROM croupier_studio.gpu_reservations WHERE environment_id=$1 AND day=$2::date
     UNION ALL SELECT reserved_micro_usd FROM croupier_studio.fullfile_reservations WHERE environment_id=$1 AND day=$2::date
@@ -652,7 +653,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
     // A moving session still 'reserved' provably never reached the provider:
     // markSubmissionStarted commits before the only POST. Release it terminally
     // and close its spent request. Never touches submission_started/uncertain or
-    // a known job; reservation rows stay append-only (no refund). Schema 002 has
+    // a known job; no refund here (only settleMovingSession lowers it). Schema 002 has
     // no 'not_submitted' reason: no provider status exists, job_id stays NULL.
     async releaseUnsubmittedMovingSession({ sessionId, lease } = {}) {
       return releaseMovingWithoutJob({ sessionId, lease, states: ['reserved'], requestStates: ['reserved', 'submission_started'],
@@ -669,7 +670,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
     // it): the confirmWorkerDrained drain (workers=0, busy=0, available=0, this
     // worker ID) plus raw job/worker counters with nothing in progress, queued,
     // running or unhealthy. A known job, a younger session or any other state is
-    // refused. Reservation rows stay append-only (no refund), as in the
+    // refused. No refund here (only settleMovingSession lowers it), as in the
     // never-submitted release above; job_id stays NULL. Schema 002 has no column
     // for the snapshot, so the checked copy is returned as `evidence` for the log.
     async releaseExpiredSubmissionMovingSession({ sessionId, endpointId, lease, proof } = {}) {
@@ -716,6 +717,51 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
         const saved = await getSession(client, sessionId, lease, time); knownJob(saved, jobId); drained(proof, saved.worker_id);
         if (saved.terminal_status || time < integer(saved.created_at_ms) + GPU_RESERVATION_WINDOW_MS) fail('generated_speech_session_not_expired', 409);
         return sessionResult(await updateSession(client, sessionId, { state: 'terminal', terminal_status: 'TIMED_OUT', terminal_reason: 'expired_missing_status', released_at_ms: time }));
+      });
+    },
+    // Settlement (PR F, 9 November 2026). A RELEASED moving attempt's reservation
+    // is lowered to its cost estimate (movingSessionCostEstimate) in both its UTC
+    // day rows (gpu_reservations) and the dealer's cumulative budget
+    // (moving_speech_bindings), in one transaction under reserveGpu's advisory
+    // lock. Only ever lowers: each amount becomes min(current, estimate), never
+    // above the original reservation. Idempotent: the estimate depends only on
+    // durable journal facts (and the caller's provider executionMs, if any), so a
+    // repeated call changes nothing. A binding counted by a durable amendment
+    // (created at or after the binding) keeps its amount, so the amendment's
+    // reserved-before evidence stays a lower bound of the budget's sum. No lease:
+    // a released session has no owner, and this can never admit, submit or raise
+    // spend. The daily ceiling, budget IDs and amendments are unchanged.
+    async settleMovingSession({ sessionId, executionMs, policy } = {}) {
+      check(sessionId, sessionIdPattern);
+      if (executionMs !== undefined && (!Number.isSafeInteger(executionMs) || executionMs < 0)) fail('invalid_generated_speech_journal_input', 422);
+      try { policy = verifyMovingCostPolicy(policy); } catch { fail('invalid_generated_speech_budget', 422); }
+      return transaction(async client => {
+        const saved = await row(client, 'get_session', 'SELECT * FROM croupier_studio.gpu_sessions WHERE environment_id = $1 AND session_id = $2', [environment, sessionId]);
+        if (!saved) fail('generated_speech_not_found', 404);
+        if (saved.released_at_ms === null || !saved.terminal_status) fail('generated_speech_session_not_released', 409);
+        const bound = await row(client, 'get_moving', 'SELECT * FROM croupier_studio.moving_speech_bindings WHERE environment_id=$1 AND session_id=$2', [environment, sessionId]);
+        const days = (await client.query(`/* speech:session_reservations */ SELECT to_char(day,'YYYY-MM-DD') AS day,reserved_micro_usd
+          FROM croupier_studio.gpu_reservations WHERE environment_id=$1 AND session_id=$2 ORDER BY day`, [environment, sessionId])).rows;
+        if (!bound || !days.length) fail('generated_speech_journal_invalid', 409);
+        const { estimateMicroUsd, basis, billableMs } = movingSessionCostEstimate({ hasJob: saved.job_id !== null, executionMs,
+          createdAtMs: integer(saved.created_at_ms), releasedAtMs: integer(saved.released_at_ms) }, policy);
+        const ready = await row(client, 'moving_amendments_ready', "SELECT to_regclass('croupier_studio.moving_speech_budget_amendments') IS NOT NULL AS present");
+        const counted = ready?.present ? await row(client, 'moving_amendments_since', `SELECT count(*)::bigint AS count FROM croupier_studio.moving_speech_budget_amendments
+          WHERE environment_id=$1 AND budget_id=$2 AND created_at_ms>=$3`, [environment, bound.budget_id, bound.created_at_ms]) : null;
+        const bindingKept = integer(counted?.count ?? 0) > 0;
+        const before = integer(bound.reserved_micro_usd), after = bindingKept ? before : Math.min(before, estimateMicroUsd);
+        const dayBefore = days.map(day => integer(day.reserved_micro_usd)), dayAfter = dayBefore.map(amount => Math.min(amount, estimateMicroUsd));
+        for (const [index, day] of days.entries()) if (dayAfter[index] < dayBefore[index]) await row(client, 'settle_reservation',
+          'UPDATE croupier_studio.gpu_reservations SET reserved_micro_usd=$4 WHERE environment_id=$1 AND session_id=$2 AND day=$3::date AND reserved_micro_usd>$4 RETURNING day',
+          [environment, sessionId, day.day, dayAfter[index]]);
+        if (after < before) await row(client, 'settle_moving',
+          'UPDATE croupier_studio.moving_speech_bindings SET reserved_micro_usd=$3 WHERE environment_id=$1 AND session_id=$2 AND reserved_micro_usd>$3 RETURNING session_id',
+          [environment, sessionId, after]);
+        const total = values => values.reduce((sum, value) => sum + value, 0);
+        return Object.freeze({ sessionId, budgetId: bound.budget_id, terminalStatus: saved.terminal_status, terminalReason: saved.terminal_reason,
+          basis, billableMs, estimateMicroUsd, beforeMicroUsd: before, afterMicroUsd: after, bindingKept,
+          dayBeforeMicroUsd: total(dayBefore), dayAfterMicroUsd: total(dayAfter),
+          changed: after < before || dayAfter.some((amount, index) => amount < dayBefore[index]) });
       });
     },
     async listRecoverableSessions() {
