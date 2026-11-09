@@ -129,7 +129,7 @@ test('native project writes dispatch through the shared game-policy store valida
   let dispatched = 0;
   const gamePolicy = {projectStore:({actor}) => {
     assert.equal(actor,'Operator');
-    return {save:async () => {dispatched++; throw Object.assign(new Error('shared tier validation failed'),{statusCode:409});}};
+    return {load:async () => null,save:async () => {dispatched++; throw Object.assign(new Error('shared tier validation failed'),{statusCode:409});}};
   }};
   const {api,initial,pool} = await fixture({gamePolicy});
   const response = await api.handle(request(undefined,{method:'PUT',body:{project:initial.value,expectedRevision:initial.revision}}));
@@ -321,4 +321,32 @@ test('a save that gives a dealer its base loop schedules its lobbymedia after th
   const stale = await put(again, again.revision);
   assert.equal(stale.status, 409); assert.equal(scheduled.length, 2, 'a refused save schedules nothing');
   assert.equal(pool.snapshot().audits.at(-1).actor, 'Operator');
+});
+
+// Talbanken (dealers[].movingSpeech) är serverägd: Admins klient kan inte lägga till, ändra eller ta bort den.
+test('a client save carries the saved talbank over and refuses adding or changing it', async () => {
+  const movingSpeech = { schemaVersion: 1, record: { provider: 'vercel-blob', pathname: `croupier/media/dealers/astrid/runtime/moving-bank/11111111-1111-4111-8111-111111111111/${'a'.repeat(64)}.json`,
+    contentType: 'application/json', size: 900, sha256: 'a'.repeat(64) }, bankHash: 'b'.repeat(64), sourceSetSha256: 'c'.repeat(64), enabled: true, jobId: null, builtAtMs: 1 };
+  const pool = createStudioMemoryPool(), repository = createStudioRepository({ pool, scope });
+  const seed = createSeedProject(); seed.dealers.find(row => row.id === 'astrid').movingSpeech = movingSpeech;
+  const initial = await repository.initializeDocument('project', { value: seed, actor: 'migration' });
+  const api = createStudioDocumentApi({ repository, config, authorize: async () => ({ user: 'Operator', role: 'admin', scope }),
+    validateProjectBindings: async () => {}, mutationTransaction: async work => work() });
+  const put = project => api.handle(request(undefined, { method: 'PUT', body: { project, expectedRevision: initial.revision } }));
+  for (const change of [
+    draft => { draft.dealers.find(row => row.id === 'astrid').movingSpeech.enabled = false; },
+    draft => { draft.dealers.find(row => row.id === 'astrid').movingSpeech.record.size = 901; },
+    draft => { draft.dealers.find(row => row.id === 'astrid').movingSpeech = null; },
+    draft => { draft.dealers.push({ id: 'nora', label: 'Nora', movingSpeech: { ...movingSpeech, record: { ...movingSpeech.record, pathname: movingSpeech.record.pathname.replace('/astrid/', '/nora/') } } }); },
+  ]) {
+    const draft = structuredClone(initial.value); change(draft);
+    const before = pool.snapshot(), response = await put(draft);
+    assert.equal(response.status, 409); assert.deepEqual(pool.snapshot(), before, 'no write');
+  }
+  const draft = structuredClone(initial.value); delete draft.dealers.find(row => row.id === 'astrid').movingSpeech; draft.events[0].label = 'Ny etikett';
+  const response = await put(draft);
+  assert.equal(response.status, 200);
+  const saved = (await response.json()).project;
+  assert.deepEqual(saved.dealers.find(row => row.id === 'astrid').movingSpeech, movingSpeech);
+  assert.equal(saved.events[0].label, 'Ny etikett');
 });

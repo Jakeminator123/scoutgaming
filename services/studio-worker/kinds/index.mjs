@@ -5,18 +5,20 @@
 //   echo        gratis rökprov för kedjan
 //   snabblage   snabbläget, ett steg per jobb (adapter runt pipelines/snabblage, källan i dess SOURCE.md)
 //   snabb       snabbjobbet (/studio/snabb): en dealer ur foto och/eller beskrivning, en kedja med ett steg per jobb
+//   talbank     dealerns talbank (rörligt tal) ur vilan och givklippen: CPU-poolen här, op "prep" på endpointen, bindningen i Admin
 // Senare typer enligt motorkärnans plan (docs/plans/MOTORKARNA.md, steg 12): klippmätning och lobbymedia.
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
 import { createBankReader } from '../lib/bank.mjs';
 import { runEcho } from './echo.mjs';
 import { createSnabbKind } from './snabb.mjs';
 import { createSnabblageKind } from './snabblage.mjs';
+import { createTalbankKind } from './talbank.mjs';
 
 /**
  * Typerna med workerns resurser. blobEnv är lagrets token (config.blobEnv); filmbankens läsare får den,
  * medan stegets egen miljö (config.kindEnv) bara bär RUNWAY_API_KEY. client är workerns @vercel/blob-laddare.
  */
-export function createWorkerKinds({ blobEnv = null, client = null, snabblage = {}, snabb = {} } = {}) {
+export function createWorkerKinds({ blobEnv = null, client = null, snabblage = {}, snabb = {}, talbank = {} } = {}) {
   const bank = blobEnv && client ? createBankReader({ env: blobEnv, client }) : null;
   // Snabbjobbets plan läser fotot ur planjobbets mapp med samma token; stegets process får det aldrig.
   const jobBlob = blobEnv && client ? createStudioJobBlob({ env: blobEnv, client }) : null;
@@ -24,6 +26,8 @@ export function createWorkerKinds({ blobEnv = null, client = null, snabblage = {
     echo: runEcho,
     snabblage: createSnabblageKind({ ...snabblage, bank }),
     snabb: createSnabbKind({ ...snabb, bank, jobBlob }),
+    // Talbanken läser dealerns klipp och skriver banken i lagret med samma token; utan lager nekas jobbet (talbank_nyckel_saknas).
+    talbank: createTalbankKind({ ...talbank, blobEnv, client }),
   });
 }
 

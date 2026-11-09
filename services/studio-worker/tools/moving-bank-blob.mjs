@@ -14,6 +14,12 @@
 //            Python först efter svaret (bank_runpod.py), så en avbruten finish lämnar aldrig en bank som ser färdig ut.
 //            Misslyckas bara den sista raderingen räknas banken ändå som klar (leftovers i svaret).
 //   cleanup  Raderar in- och mellanfiler efter ett misslyckat jobb (bara under moving-bank-input/ och moving-bank-prep/).
+//   verify   Torrkörning före bindningen: kontrollerar en färdig bank (manifestpost, manifest, kvitto, arkivets bytes och att
+//            källorna är dealerns publicerade medier i katalogen inventoryFile) med samma kod som Admins rutt
+//            (apps/admin/lib/dealers/talbank-bank.mjs) och svarar med värdet för dealers[].movingSpeech som kvitto. Skriver
+//            ingenting; bindningen görs av Admin (POST /admin-app/api/jobs/<id>/talbank, jobbet talbank).
+//
+// Jobbtypen talbank (kinds/talbank.mjs) kör stage, finish och cleanup i workerns egen process med lagrets token ur blobEnv.
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, readFileSync, rmSync } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -40,8 +46,9 @@ export function storeIdOf(token) {
   return match[1];
 }
 
-export function readToken({ envFile, tokenEnv = 'BLOB_READ_WRITE_TOKEN', expectStore } = {}) {
-  const env = envFile ? parseEnv(readFileSync(envFile, 'utf8')) : process.env;
+// env: en miljö i processen (workerns blobEnv, kinds/talbank.mjs) i stället för processens egen; aldrig ur stdin.
+export function readToken({ envFile, tokenEnv = 'BLOB_READ_WRITE_TOKEN', expectStore, env: given = null } = {}) {
+  const env = envFile ? parseEnv(readFileSync(envFile, 'utf8')) : given ?? process.env;
   const token = env[tokenEnv] ?? '';
   const storeId = storeIdOf(token);
   if (expectStore && `store_${storeId}` !== expectStore && storeId !== expectStore) fail('blob_store_unexpected');
@@ -249,7 +256,21 @@ export async function cleanup(input, { blob = loadBlob() } = {}) {
   return { deleted: pathnames.length };
 }
 
-const COMMANDS = { stage, finish, cleanup };
+export async function verify(input, { blob = loadBlob() } = {}) {
+  const { token } = readToken(input);
+  if (!IDENTITY.test(input.dealerId ?? '') || typeof input.inventoryFile !== 'string') fail('verify_input_invalid');
+  const url = rel => pathToFileURL(join(ROOT, rel)).href;
+  const { verifyTalbankBank, createTalbankBlobReaders } = await import(url('apps/admin/lib/dealers/talbank-bank.mjs'));
+  const { movingSpeechRegistration } = await import(url('packages/studio-registry/server/moving-speech-registration.mjs'));
+  const inventory = JSON.parse(readFileSync(input.inventoryFile, 'utf8'));
+  const checked = await verifyTalbankBank({ dealerId: input.dealerId, result: input, inventory,
+    ...createTalbankBlobReaders({ token, client: blob }) });
+  const movingSpeech = movingSpeechRegistration({ record: checked.record, bankHash: checked.bankHash, sourceSetSha256: checked.sourceSetSha256,
+    enabled: input.enabled !== false, jobId: null, builtAtMs: Number.isSafeInteger(input.builtAtMs) ? input.builtAtMs : Date.now() }, { dealerId: input.dealerId });
+  return { dryRun: true, dealerId: input.dealerId, clips: checked.clips, frames: checked.frames, movingSpeech };
+}
+
+const COMMANDS = { stage, finish, cleanup, verify };
 
 async function main() {
   const command = COMMANDS[process.argv[2]];
