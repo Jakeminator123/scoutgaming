@@ -123,11 +123,11 @@ test('missing pod identity, duplicate capacity and contradictory aggregate healt
   await assert.rejects(summary.observer.observe(),rejects);
 });
 
-test('the observer rejects a different endpoint, stale evidence and changed min0/max1 limits',async()=>{
+test('the observer rejects a different endpoint, stale evidence and limits beyond min0|1/max1',async()=>{
   for(const change of [
     ({proof})=>{proof.release.endpoint.id='anotherendpoint';},
     ({proof})=>{proof.release.observedAtMs=stamp-15001;},
-    ({proof})=>{proof.release.capacity.workersMin=1;},
+    ({proof})=>{proof.release.capacity.workersMin=2;},
     ({proof})=>{proof.release.capacity.workersMax=0;},
     ({proof})=>{proof.release.capacity.idleTimeout=61;},
     ({proof})=>{proof.release.workers.workersMax=2;},

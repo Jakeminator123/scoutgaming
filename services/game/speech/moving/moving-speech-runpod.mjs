@@ -44,6 +44,10 @@ export const MOVING_RUNPOD_READS_PER_OBSERVATION = Object.freeze({v2:1,v1:2});
 // Back off before a 429 once any window has this many requests left or fewer.
 const RATE_LIMIT_RESERVE = 2;
 const MAX_WAIT_MS = 86400000;
+/** Warm worker (9 Nov 2026): workersMin is 0 (on demand) or 1 (one kept-warm
+ * worker, set only by the drift executor through setWorkersMin). Anything else
+ * is a configuration we do not own. workersMax stays exactly 1. */
+export const MOVING_WORKERS_MIN = Object.freeze([0, 1]);
 
 /** v1 provider worker records are pods. `desiredStatus` RUNNING is the only state
  * that occupies a billed GPU (cold start, processing or idle-timeout wait).
@@ -183,7 +187,8 @@ async function boundedText(response, limit) {
 /** One rate-limit-aware management client per API key and process, shared by
  * every moving endpoint (RunPod's quota is per user, not per endpoint). It owns
  * the request ceiling, the 429/Retry-After block and, per endpoint, the shared
- * release receipt. Reads only; it never creates, edits or retries a paid job.
+ * release receipt. It never creates, deletes or retries a paid job; its one
+ * write is setWorkersMin (workersMin 0|1 only, never max, template or image).
  * A 429 or a nearly empty window never loops: every read fails without a
  * request until the provider's Retry-After (or RateLimit reset) plus jitter. */
 export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = fetch, now = Date.now, random = Math.random,
@@ -215,24 +220,31 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     overBudget = true;
     throw Object.assign(Error('moving_runpod_unavailable'), {code:'moving_runpod_unavailable', rateBudget:true});
   };
-  async function get(url, {signal, resource, priority = 'demand'}) {
+  // priority 'write' (setWorkersMin and its configuration read, a few an hour)
+  // skips our own ceiling so a shutdown is never refused by it; it still counts
+  // in the window and still honours a provider 429/RateLimit block.
+  async function get(url, {signal, resource, priority = 'demand', method = 'GET', body}) {
     const startedAt = now();
     // Blocked by a 429/RateLimit answer: no request, and no evidence was read.
     if (startedAt < blockedUntilMs) throw Object.assign(Error('moving_runpod_unavailable'), {code:'moving_runpod_unavailable', rateLimited:true});
     while (sent.length && startedAt - sent[0].at >= 60000) sent.shift();
     const demand = priority !== 'scheduled', demandSent = sent.filter(entry => entry.demand);
-    if (sent.length >= budgetPerMinute) budgetRefusal(resource, budgetPerMinute, sent[0].at, startedAt, demand);
-    if (demand && demandSent.length >= budgetPerMinute - observationBudgetPerMinute) {
-      budgetRefusal(resource, budgetPerMinute - observationBudgetPerMinute, demandSent[0]?.at ?? startedAt, startedAt, demand);
+    if (priority !== 'write') {
+      if (sent.length >= budgetPerMinute) budgetRefusal(resource, budgetPerMinute, sent[0].at, startedAt, demand);
+      if (demand && demandSent.length >= budgetPerMinute - observationBudgetPerMinute) {
+        budgetRefusal(resource, budgetPerMinute - observationBudgetPerMinute, demandSent[0]?.at ?? startedAt, startedAt, demand);
+      }
+      const scheduledSent = sent.filter(entry => !entry.demand);
+      if (!demand && scheduledSent.length >= observationBudgetPerMinute) {
+        budgetRefusal(resource, observationBudgetPerMinute, scheduledSent[0]?.at ?? startedAt, startedAt, demand);
+      }
+      overBudget = false;
     }
-    const scheduledSent = sent.filter(entry => !entry.demand);
-    if (!demand && scheduledSent.length >= observationBudgetPerMinute) {
-      budgetRefusal(resource, observationBudgetPerMinute, scheduledSent[0]?.at ?? startedAt, startedAt, demand);
-    }
-    overBudget = false;
     sent.push({at:startedAt, demand});
     const timeout = AbortSignal.timeout(15000);
-    const response = await fetchImpl(url, {method:'GET',redirect:'error',headers:{authorization:`Bearer ${apiKey}`},
+    const response = await fetchImpl(url, {method,redirect:'error',
+      headers:{authorization:`Bearer ${apiKey}`,...(body ? {'content-type':'application/json'} : {})},
+      ...(body ? {body:JSON.stringify(body)} : {}),
       signal:signal ? AbortSignal.any([signal, timeout]) : timeout});
     const policy = parseRunPodRateLimitPolicy(header(response, 'ratelimit-policy'));
     const remaining = parseRunPodRateLimit(header(response, 'ratelimit'));
@@ -253,6 +265,8 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     block(startedAt, longest ? Math.min(MAX_WAIT_MS, longest.resetSeconds * 1000) : 0,
       longest && {event:'moving_runpod_rate_backoff',status:response.status,resource,window:longest.window,policy,remaining});
     if (!response.ok) {await response.body?.cancel(); fail('moving_runpod_unavailable');}
+    // A write's answer is never evidence: the next read is.
+    if (method !== 'GET') {await response.body?.cancel(); return null;}
     const raw = await boundedText(response, 1024 * 1024);
     try {return JSON.parse(raw);} catch {fail('moving_runpod_response_invalid');}
   }
@@ -273,7 +287,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
 
   async function readV1({endpointId, expectedImage, signal, priority}) {
     const value = await get(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeTemplate=true&includeWorkers=true`,{signal,priority,resource:'endpoint'});
-    if (!isRecord(value) || value.id !== endpointId || value.workersMin !== 0 || value.workersMax !== 1
+    if (!isRecord(value) || value.id !== endpointId || !MOVING_WORKERS_MIN.includes(value.workersMin) || value.workersMax !== 1
       || !Number.isInteger(value.idleTimeout) || value.idleTimeout < 0 || value.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
       || !Number.isInteger(value.executionTimeoutMs) || value.executionTimeoutMs < 1000 || value.executionTimeoutMs > 180000
       || value.gpuCount !== 1 || Object.hasOwn(value,'workers') && !Array.isArray(value.workers)) fail('moving_runpod_limits_changed');
@@ -336,7 +350,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
       entry.config = null;
       const value = await get(base, {signal, priority, resource:'endpoint'});
       const workers = value?.workers;
-      if (!isRecord(value) || value.id !== endpointId || !isRecord(workers) || workers.min !== 0 || workers.max !== 1
+      if (!isRecord(value) || value.id !== endpointId || !isRecord(workers) || !MOVING_WORKERS_MIN.includes(workers.min) || workers.max !== 1
         || !Number.isInteger(workers.idleTimeout) || workers.idleTimeout < 0 || workers.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
         || !Number.isInteger(value.timeout) || value.timeout < 1000 || value.timeout > 180000
         || !isRecord(value.gpu) || value.gpu.count !== 1 || value.type !== undefined && value.type !== 'QUEUE') fail('moving_runpod_limits_changed');
@@ -413,7 +427,36 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     try {return structuredClone(await pending);}
     finally {if (entry.pending === pending) entry.pending = null;}
   }
-  return Object.freeze({api, release});
+  /** Warm worker (9 Nov 2026): the only management write. Sets one owned
+   * endpoint's workersMin to 0 or 1 and nothing else. v2 first reads the
+   * endpoint (our workersMax 1 and idle timeout) and sends the whole workers
+   * object as read with only min changed (max pinned to 1), so a replacing
+   * PATCH neither widens it nor drops a field;
+   * v1 PATCHes workersMin alone. No retry. The cached configuration and
+   * receipt of that endpoint are dropped either way: the next observation
+   * reads the result, the answer to the PATCH proves nothing. */
+  async function setWorkersMin({endpointId, workersMin, signal} = {}) {
+    if (!/^[a-z0-9]{6,64}$/.test(endpointId ?? '') || !MOVING_WORKERS_MIN.includes(workersMin)) fail('moving_runpod_configuration');
+    try {
+      if (api === 'v2') {
+        const base = `https://api.runpod.io/v2/serverless/${endpointId}`;
+        const value = await get(base, {signal, priority:'write', resource:'endpoint'});
+        const workers = value?.workers;
+        if (!isRecord(value) || value.id !== endpointId || !isRecord(workers) || workers.max !== 1
+          || !Number.isInteger(workers.idleTimeout) || workers.idleTimeout < 0
+          || workers.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs) fail('moving_runpod_limits_changed');
+        await get(base, {signal, priority:'write', resource:'endpoint-write', method:'PATCH',
+          body:{workers:{...workers, min:workersMin, max:1}}});
+      } else {
+        await get(`https://rest.runpod.io/v1/endpoints/${endpointId}`, {signal, priority:'write', resource:'endpoint-write',
+          method:'PATCH', body:{workersMin}});
+      }
+    } finally {
+      for (const [key, entry] of endpoints) if (key.startsWith(`${endpointId}\n`)) {entry.config = null; entry.receipt = null;}
+    }
+    return {endpointId, workersMin};
+  }
+  return Object.freeze({api, release, setWorkersMin});
 }
 
 /** One owned endpoint, one bounded request, no automatic submission retry.
@@ -442,6 +485,9 @@ export function createMovingSpeechRunPod({endpointId, apiKey, expectedImage, fet
     release({signal, maxAgeMs = receiptMaxAgeMs, requireWorkers = false, priority = 'demand'}={}) {
       return control.release({endpointId, expectedImage, signal, maxAgeMs:Math.min(maxAgeMs, receiptMaxAgeMs), requireWorkers, priority});
     },
+    /** Warm worker: this endpoint's workersMin, 0 or 1 (see the control plane). */
+    ...(typeof control.setWorkersMin === 'function'
+      ? {setWorkersMin:({workersMin, signal} = {}) => control.setWorkersMin({endpointId, workersMin, signal})} : {}),
     async submit({input,signal}) {
       const value = await call(base+'/run',{signal,body:{input,policy:{executionTimeout:MOVING_SPEECH_LIMITS.executionMs,ttl:MOVING_SPEECH_LIMITS.jobTtlMs}}});
       if (!ID.test(value?.id ?? '')) fail('moving_runpod_submission_uncertain');

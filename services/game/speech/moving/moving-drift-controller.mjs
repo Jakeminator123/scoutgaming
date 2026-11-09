@@ -8,6 +8,8 @@ const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const clone=value=>structuredClone(value);
 const emptyCost=()=>({estimatedMicroUsd:null,source:null,quotedAtMs:null,shutdownTailMs:null});
+/** An automatic warm hold (Saving only) never reaches further than this. */
+export const MOVING_DRIFT_AUTO_WARM_MAX_MS=3600000;
 const initial=now=>({schemaVersion:1,revision:0,operationId:null,desired:{mode:'off',profileId:null,endsAtMs:null},
   observation:null,updatedAtMs:now,lastCommand:null,cost:emptyCost()});
 
@@ -18,6 +20,11 @@ const initial=now=>({schemaVersion:1,revision:0,operationId:null,desired:{mode:'
  * nextAction is a proposal for a future fenced executor, never an execution receipt.
  * An optional executor lease gates the min0/max1 on-demand runtime. Warm mode
  * still requires independent shutdown and a separately reserved idle budget.
+ * Warm worker (9 Nov 2026): Saving may carry an automatic warm hold
+ * (state.autoWarm, holdWarm) that the executor turns into workersMin 1 until
+ * its deadline. It is not a command: revision and operationId stay unchanged,
+ * so pinned admissions survive it; any command, Off or drain ends it.
+ * capabilities.warmBudget may be a pure synchronous quote (command, now) => grant.
  */
 export function createMovingDriftController({store,profiles,capabilities={}}={}) {
   if(typeof store?.transact!=='function'||!Array.isArray(profiles)||!profiles.length) fail('drift_invalid_configuration',422);
@@ -31,7 +38,10 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
   // input order do not change identity; endpoint/release/bank changes do.
   const catalogueFingerprint=createHash('sha256').update(JSON.stringify([...catalogue.values()]
     .map(p=>[p.id,p.endpointId,p.releaseDigest,p.bankHash]).sort((a,b)=>a[0]<b[0]?-1:1))).digest('hex');
-  const caps=clone(capabilities);
+  const {warmBudget:warmGrant,...plainCapabilities}=capabilities??{};
+  const caps=clone(plainCapabilities);
+  if(typeof warmGrant==='function') caps.warmBudget=warmGrant;
+  else if(warmGrant!==undefined) caps.warmBudget=clone(warmGrant);
   const connected=caps.connected===true;
   const warmAvailable=connected&&caps.warm===true&&caps.independentDeadline===true;
   const publicCapabilities={connected,allowedModes:connected?['off','saving',...(warmAvailable?['warm']:[])]:['off'],
@@ -50,6 +60,9 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
       // The old expected revision is now stale; a retry cannot restart this period.
       state.lastCommand=null;
     }
+    // An automatic hold belongs to one Saving operation and ends at its own deadline.
+    if(state.autoWarm&&(now>=state.autoWarm.untilMs||state.autoWarm.operationId!==state.operationId
+      ||state.desired.mode!=='saving'||state.drainRequired===true)) delete state.autoWarm;
     return state;
   }
   const transact=work=>store.transact((saved,now)=>{
@@ -92,14 +105,23 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
     }
     const configurationMatches=obs.applied?.revision===state.revision&&obs.applied?.operationId===state.operationId
       &&obs.applied?.profileId===state.desired.profileId&&obs.applied?.mode===state.desired.mode
-      &&obs.applied?.workersMin===(state.desired.mode==='warm'?1:0)&&obs.applied?.workersMax===1;
+      // Saving takes a job with or without a kept-warm worker; the executor owns
+      // that worker's deadline. Warm requires it, Off requires none.
+      &&(state.desired.mode==='warm'?[1]:state.desired.mode==='saving'?[0,1]:[0]).includes(obs.applied?.workersMin)
+      &&obs.applied?.workersMax===1;
     const busy=obs.busyJobs+obs.queuedJobs>0;
     if(state.desired.mode!=='off' && (!connected || state.desired.mode==='warm'&&!warmAvailable)) {
       if(occupied.length) action(busy?'drain':'stop');
       return error(!connected?'drift_runtime_unavailable':'drift_warm_unavailable');
     }
+    const warmCoverage=state.desired.mode==='warm'&&integer(obs.providerDeadlineMs)&&obs.providerDeadlineMs>now
+      &&obs.providerDeadlineMs<=state.desired.endsAtMs&&integer(obs.budgetCoveredUntilMs)
+      &&obs.budgetCoveredUntilMs>=state.desired.endsAtMs+state.cost.shutdownTailMs;
     if(!configurationMatches || state.desired.mode==='off'||state.drainRequired===true) {
-      result.observed={status:'stopping',atMs:obs.observedAtMs,reasonCode:null};
+      // An executor that kept Warm cold for lack of journalled budget says so.
+      const uncovered=state.desired.mode==='warm'&&!warmCoverage&&obs.applied?.revision===state.revision
+        &&obs.applied?.operationId===state.operationId&&obs.applied?.workersMin===0;
+      result.observed={status:'stopping',atMs:obs.observedAtMs,reasonCode:uncovered?'drift_warm_coverage_missing':null};
       if(busy) action('drain');
       else if(occupied.length) action('stop');
       else if(!configurationMatches) action('apply',{mode:state.desired.mode,profileId:state.desired.profileId,endsAtMs:state.desired.endsAtMs});
@@ -111,16 +133,19 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
       atMs:obs.observedAtMs,reasonCode:null};
     action('none');
     if(state.desired.mode==='warm') {
-      const coverage=integer(obs.providerDeadlineMs)&&obs.providerDeadlineMs>now&&obs.providerDeadlineMs<=state.desired.endsAtMs
-        &&integer(obs.budgetCoveredUntilMs)&&obs.budgetCoveredUntilMs>=state.desired.endsAtMs+state.cost.shutdownTailMs;
-      if(!coverage) {
+      if(!warmCoverage) {
         result.observed.reasonCode='drift_warm_coverage_missing';
         if(worker) action(busy?'drain':'stop');
         else action('inspect');
         return result;
       }
-      if(!worker||!result.readiness.modelReady) {action('prepare',{profileId:selected.id});return result;}
-      if(!warmAvailable) return error('drift_warm_unavailable');
+      // A provider control-plane worker carries no attestation (null hashes):
+      // like Saving it may take a job, whose own binding proves the bank. A
+      // claimed attestation that is not ready yet still waits.
+      if(worker&&!result.readiness.modelReady&&(worker.releaseDigest!==null||worker.bankHash!==null)) {
+        action('prepare',{profileId:selected.id});return result;
+      }
+      if(!worker||!result.readiness.modelReady) action('prepare',{profileId:selected.id});
     }
     if(!connected) return error('drift_runtime_unavailable');
     if(worker?.state==='initializing'||busy) {result.admission.reasonCode='drift_busy';return result;}
@@ -129,7 +154,7 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
   }
   function warmCost(cmd,now) {
     const duration=cmd.durationSeconds;
-    const grant=caps.warmBudget,endsAtMs=now+duration*1000;
+    const grant=typeof caps.warmBudget==='function'?caps.warmBudget(cmd,now):caps.warmBudget,endsAtMs=now+duration*1000;
     if(!grant||grant.commandId!==cmd.commandId||grant.expectedRevision!==cmd.expectedRevision||grant.profileId!==cmd.profileId
       ||!id(grant.reservationId)||!integer(grant.limitMicroUsd)||grant.limitMicroUsd<1||!integer(grant.coveredUntilMs)
       ||!integer(grant.rateMicroUsdPerHour)||grant.rateMicroUsdPerHour<1||!integer(grant.quotedAtMs)
@@ -231,7 +256,19 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
       state.execution={holderId,profileId,fence,leaseUntilMs:now+leaseMs,catalogueFingerprint,
         observedAtMs:same?previous.observedAtMs:null};
       return {holderId,profileId,fence,revision:state.revision,operationId:state.operationId,
-        desired:clone(state.desired),drainRequired:state.drainRequired===true,leaseUntilMs:now+leaseMs};
+        desired:clone(state.desired),drainRequired:state.drainRequired===true,leaseUntilMs:now+leaseMs,
+        autoWarm:state.autoWarm?{untilMs:state.autoWarm.untilMs}:null,serverNowMs:now};
+    }),
+    // Internal server input only (a seated table or a spoken line). Holds a
+    // Saving dealer warm for holdMs from the database clock; never a browser write.
+    holdWarm:async({holdMs}={})=>transact((state,now)=>{
+      if(!integer(holdMs)||holdMs<1000||holdMs>MOVING_DRIFT_AUTO_WARM_MAX_MS) fail('drift_invalid_configuration',422);
+      if(!warmAvailable) return {held:false,started:false,reasonCode:'drift_warm_unavailable'};
+      if(state.desired.mode!=='saving'||state.drainRequired===true||!catalogue.has(state.desired.profileId)
+        ||!id(state.operationId)) return {held:false,started:false,reasonCode:'drift_auto_warm_not_saving'};
+      const started=!state.autoWarm,untilMs=now+holdMs;
+      if(started||state.autoWarm.untilMs<untilMs) state.autoWarm={untilMs,operationId:state.operationId};
+      return {held:true,started,untilMs:state.autoWarm.untilMs};
     }),
     invalidateExecution:async execution=>transact(state=>{
       if(state.execution?.holderId===execution?.holderId&&state.execution?.fence===execution?.fence
@@ -273,7 +310,8 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
       // Preserve the original left-to-right guard priority and public error.
       if(!['reserve','current','submit','dispatch'].includes(phase)||!id(sessionId)) reject('invalid_context');
       if(!profile) reject('profile_missing');
-      if(state.desired.mode!=='saving') reject('mode_not_saving');
+      // Warm admits like Saving once the warm capability is configured.
+      if(state.desired.mode!=='saving'&&!(state.desired.mode==='warm'&&warmAvailable)) reject('mode_not_saving');
       if(state.drainRequired===true) reject('draining');
       if(!runtimeConnected(state,now)) reject('runtime_unavailable');
       if(admission?.revision!==state.revision) reject('revision_changed');

@@ -209,8 +209,13 @@ export function validateCloudConfig(env) {
       // moving and still-image speech off, so it is refused here, before the deploy.
       if (!/^[a-f0-9]{64}$/.test(profile.bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (env bank for ${dealerId} needs its 64-hex bankHash; remove it from ${banksName} to serve it from the project document)`);
     }
+    // Warm worker (9 Nov 2026): optional price, daily warm cap, hold and presence-only cap; unset uses
+    // the defaults. A malformed value turns only warm off (the engine logs it and cools a warm
+    // endpoint); turning moving speech off would leave no lane to set workersMin back to 0.
+    const warm = Object.fromEntries(['CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR', 'CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD',
+      'CROUPIER_MOVING_SPEECH_WARM_HOLD_MS', 'CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS'].map(name => [name, env[name]]).filter(([, value]) => value));
     movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
-      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles) });
+      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles), warm: Object.freeze(warm) });
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
     ? httpsOrigin(env.CROUPIER_VERCEL_FRONTEND_ORIGIN, 'CROUPIER_VERCEL_FRONTEND_ORIGIN') : '';
@@ -319,6 +324,7 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_MOVING_SPEECH_RELEASE_SHA256: config.movingSpeech.releaseSha256,
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,
           CROUPIER_MOVING_SPEECH_WORKER_ORIGIN: config.movingSpeech.workerOrigin,
+          ...config.movingSpeech.warm,
         } : {}),
         CROUPIER_PRESENTATION_DIRECTOR_URL: config.director.url,
         CROUPIER_PRESENTATION_DIRECTOR_TOKEN: config.director.token,
