@@ -1167,6 +1167,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
     const movingRunPodControl=createMovingRunPodControlPlane({apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,
       api:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2'});
     const startup=await startMovingSpeech({env:process.env,
+      readProject:()=>repository.readDocument('project'),readProjectRevision,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
       // A dealer's moving speech turns on only after its archive verified once the server listens.
       // bank_verification_error is an unexpected filesystem/programming error: all moving speech is off until restart.

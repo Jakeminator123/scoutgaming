@@ -43,7 +43,8 @@ function documentSession(session, scope) {
 
 // These are Studio policy endpoints, not BO reader/staff administration access.
 // Exact saved documents only; request drafts never become game policy implicitly.
-// movingSpeechDealers: the dealers with a moving bank in this environment (movingDriftDealerIds); none when absent.
+// movingSpeechDealers(savedProject): the dealers whose moving bank the engine serves (env profiles and the saved
+// project's dealers[].movingSpeech, the same list Admin shows); none when absent.
 // lobbyMediaAuto (lobbyMediaAutoScheduler, dealer-lobby-media-api.mjs): a dealer that gets its base loop in a save and
 // has no lobbymedia gets them after the response; absent, a save does nothing more.
 export function createStudioDocumentApi({ repository, authorize, config, validateProjectBindings, gamePolicy, mutationTransaction, movingSpeechDealers = () => [], lobbyMediaAuto, reservations = null } = {}) {
@@ -84,11 +85,14 @@ export function createStudioDocumentApi({ repository, authorize, config, validat
         const saved = new Set(((await store.load())?.dealers ?? []).map(row => row.id));
         if ([...reserved.keys()].some(id => !saved.has(id))) fail(SNABB_RESERVED_CODE, 409);
       };
-      // The bank check is the server's, not only Admin's: the saved project is read only when a motion reference
-      // would be refused without it, so an unchanged active profile (Dragan) stays saveable.
-      const banks = movingSpeechDealers();
-      if (!movingSpeechBanksAllowed(body.project, null, banks) && !movingSpeechBanksAllowed(body.project, await store.load(), banks))
-        fail('studio_speech_bank_missing', 422);
+      // The bank check is the server's, not only Admin's: the saved project is read only when the draft requests AI
+      // speech with a motion reference. Its banks are the saved project's (what Admin shows, document banks
+      // included), and an unchanged active profile (Dragan) stays saveable.
+      if (!movingSpeechBanksAllowed(body.project, null, [])) {
+        const savedProject = await store.load(), banks = movingSpeechDealers(savedProject);
+        if (!movingSpeechBanksAllowed(body.project, null, banks) && !movingSpeechBanksAllowed(body.project, savedProject, banks))
+          fail('studio_speech_bank_missing', 422);
+      }
       // The saved project is read first only when the draft has a dealer with a base loop and no lobbymedia, so the
       // save can tell a dealer that gets its base loop now from one that already had it.
       const before = lobbyMediaAuto?.candidates(body.project).length ? await store.load().catch(() => null) : null;
