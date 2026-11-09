@@ -31,10 +31,13 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
     ||!integer(currentBudgetMicroUsd)||currentBudgetMicroUsd<1||typeof now!=='function'||typeof timer!=='function'
     ||typeof log!=='function') throw driftError('drift_invalid_configuration',422);
   const chunkCost=movingSpeechWarmCost(settings,settings.chunkMs);
-  // knownMin: the endpoint's last observed or written workersMin; null until the first one.
+  // knownMin: the endpoint's last observed or confirmed workersMin; null until
+  // the first one and while a write is unconfirmed (a timed-out PATCH may have landed).
   let knownMin=null,cancelDeadline=null,deadlineAtLocalMs=null,onDeadline=null,lastFailSafeAt=-Infinity,lastRefusal=null;
+  let lastWriteFailedAt=-Infinity;
   const covered=new Set();let refused=null;
-  const report=event=>{try {log(Object.freeze({event:'moving_speech_warm',dealerId,endpointId,...event}));} catch {}};
+  // The endpoint id is configuration, not log content: the dealer names the lane.
+  const report=event=>{try {log(Object.freeze({event:'moving_speech_warm',dealerId,...event}));} catch {}};
 
   function wanted(execution) {
     const at=execution.serverNowMs,desired=execution.desired;
@@ -70,12 +73,19 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
     cancelDeadline=timer(()=>{cancelDeadline=null;void Promise.resolve().then(()=>onDeadline?.())
       .catch(()=>failSafe('deadline'));},delay);
   }
+  // After a failed write the next one waits a minute (a write is a GET plus a
+  // PATCH outside our read ceiling): no request, refused as busy.
+  const writeBackoff=()=>now()-lastWriteFailedAt<MOVING_WARM_FAIL_SAFE_INTERVAL_MS;
   async function write(workersMin) {
-    await provider.setWorkersMin({workersMin});
+    if(writeBackoff()) throw driftError('drift_busy',503);
+    knownMin=null;
+    try {await provider.setWorkersMin({workersMin});}
+    catch(error) {lastWriteFailedAt=now();throw error;}
     knownMin=workersMin;
   }
   async function failSafe(reason) {
-    if(knownMin===0) return false;
+    // Acts unless the endpoint is known to be cold (also after an unconfirmed write).
+    if(knownMin===0||writeBackoff()) return false;
     const at=now();
     if(at-lastFailSafeAt<MOVING_WARM_FAIL_SAFE_INTERVAL_MS) return false;
     lastFailSafeAt=at;
@@ -124,7 +134,8 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
     async close() {
       cancelDeadline?.();cancelDeadline=null;deadlineAtLocalMs=null;onDeadline=null;
       // A stopped process cannot keep a deadline; the next process re-warms if still wanted.
-      if(knownMin===1) {
+      if(knownMin!==0) {
+        lastWriteFailedAt=-Infinity; // Shutdown always tries once.
         try {await write(0);report({mode:'cold',reason:'shutdown',estimatedMicroUsd:0});}
         catch {report({mode:'unknown',reason:'shutdown_failed'});}
       }

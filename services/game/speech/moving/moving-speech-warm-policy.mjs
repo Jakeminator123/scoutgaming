@@ -8,12 +8,17 @@
  *   and end (moving-speech-runtime.mjs), hold that dealer.
  * Each hold lasts the configured hold (CROUPIER_MOVING_SPEECH_WARM_HOLD_MS,
  * default 15 min) from the latest activity: the worker cools 15 min after the
- * last player left or the last line ended. Admin's mode decides in the drift
+ * last player left or the last line ended. Room presence alone holds a dealer
+ * at most CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS (default 1 h) after its last
+ * spoken line or solo round (or, without one, after the first presence in
+ * this process): a forgotten tab does not keep a GPU warm until the warm cap. Admin's mode decides in the drift
  * row (controller.holdWarm): Off never warms, Saving allows it, Warm is
  * Admin's own timed period. This module only forwards activity, at most once a
  * minute per dealer; the drift executor journals the cost and writes the
  * provider. Hooks never throw and never delay the table.
  */
+import {MOVING_WARM_IDLE_MAX_DEFAULT_MS} from '../../../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
+
 export const MOVING_SPEECH_WARM_REFRESH_MS = 60000;
 /** A room's dealer is read again after this long (a republished table may change it). */
 export const MOVING_SPEECH_ROOM_DEALER_TTL_MS = 300000;
@@ -21,13 +26,17 @@ const ROOM_LIMIT = 1000;
 const DEALER = /^[a-z][a-z0-9-]{0,39}$/;
 
 export function createMovingSpeechWarmPolicy({now = Date.now} = {}) {
-  const lanes = new Map(), rooms = new Map(), sent = new Map();
+  // engaged: per dealer, the last spoken line or solo round (or the first room presence).
+  const lanes = new Map(), rooms = new Map(), sent = new Map(), engaged = new Map();
   let supports = null;
   function activity(dealerId, reason) {
     const lane = typeof dealerId === 'string' ? lanes.get(dealerId) : undefined;
     // A dealer whose bank is not verified yet (or was rejected) is not warmed.
     if (!lane || supports && supports(dealerId) !== true) return false;
     const at = now(), last = sent.get(dealerId);
+    if (reason !== 'room') engaged.set(dealerId, at);
+    else if (!engaged.has(dealerId)) engaged.set(dealerId, at);
+    else if (at - engaged.get(dealerId) >= (lane.idleMaxMs ?? MOVING_WARM_IDLE_MAX_DEFAULT_MS)) return false;
     if (last !== undefined && at >= last && at - last < Math.min(MOVING_SPEECH_WARM_REFRESH_MS, Math.floor(lane.holdMs / 4))) return false;
     sent.set(dealerId, at);
     // A refused or failed hold is retried on the next activity after the same interval, never in a loop.
@@ -54,13 +63,14 @@ export function createMovingSpeechWarmPolicy({now = Date.now} = {}) {
   }
   return Object.freeze({
     activity, presence,
-    /** One drift runtime per dealer: {hold({reason}) => Promise, holdMs}. Returns its unregister. */
+    /** One drift runtime per dealer: {hold({reason}) => Promise, holdMs, idleMaxMs?}. Returns its unregister. */
     register(dealerId, lane) {
-      if (typeof dealerId !== 'string' || typeof lane?.hold !== 'function' || !Number.isSafeInteger(lane.holdMs) || lane.holdMs < 1) {
+      if (typeof dealerId !== 'string' || typeof lane?.hold !== 'function' || !Number.isSafeInteger(lane.holdMs) || lane.holdMs < 1
+        || lane.idleMaxMs !== undefined && (!Number.isSafeInteger(lane.idleMaxMs) || lane.idleMaxMs < 1)) {
         throw Object.assign(Error('moving_speech_warm_configuration'), {code:'moving_speech_warm_configuration'});
       }
-      lanes.set(dealerId, lane); sent.delete(dealerId);
-      return () => { if (lanes.get(dealerId) === lane) { lanes.delete(dealerId); sent.delete(dealerId); } };
+      lanes.set(dealerId, lane); sent.delete(dealerId); engaged.delete(dealerId);
+      return () => { if (lanes.get(dealerId) === lane) { lanes.delete(dealerId); sent.delete(dealerId); engaged.delete(dealerId); } };
     },
     /** The speech runtime's readiness: only a dealer it supports is warmed. Returns its release. */
     gate(predicate) {

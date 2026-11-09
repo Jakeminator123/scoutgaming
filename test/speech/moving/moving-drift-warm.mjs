@@ -19,14 +19,16 @@ const rejects=code=>error=>error.code===code;
 const silent=()=>{};
 
 function fixture({journalError=null,warmSettings=settings}={}) {
-  let time=epoch,row=null,queue=Promise.resolve(),min=0,timerCallback=null,timerDelay=null,claimError=null;
+  let time=epoch,row=null,queue=Promise.resolve(),min=0,timerCallback=null,timerDelay=null,claimError=null,writeFailure=null;
   const writes=[],reservations=[],events=[];
   const store={transact(fn){const task=queue.then(()=>{if(claimError)throw claimError;
     const result=fn(structuredClone(row),time);row=structuredClone(result.state);return structuredClone(result.value);});
     queue=task.catch(()=>{});return task;}};
   const capabilities={connected:true,requireExecutor:true,warm:true,independentDeadline:true,warmBudget:movingSpeechWarmQuote(warmSettings)};
   const controller=createMovingDriftController({store,profiles:[profile],capabilities});
-  const provider={async setWorkersMin({workersMin}){writes.push(workersMin);min=workersMin;}};
+  // writeFailure(workersMin) => {error, landed}: the PATCH fails (landed: it still took effect, e.g. a timeout).
+  const provider={async setWorkersMin({workersMin}){writes.push(workersMin);const failure=writeFailure?.(workersMin);
+    if(!failure||failure.landed)min=workersMin;if(failure)throw failure.error;}};
   const journal={async reserveMovingWarmTime(input){if(journalError)throw journalError;reservations.push(input);return {existing:false};}};
   const warm=createMovingDriftWarm({provider,journal,dealerId:'dragan',endpointId:profile.endpointId,settings:warmSettings,
     currentBudgetMicroUsd:80000000,now:()=>time,log:event=>events.push(event),
@@ -37,7 +39,7 @@ function fixture({journalError=null,warmSettings=settings}={}) {
     sessions:{reconcile:async()=>({recovered:[],unresolved:[]})},cancelActive:async()=>{},readOpenSessions:async()=>[]});
   return {controller,executor,warm,writes,reservations,events,row:()=>row,advance:ms=>{time+=ms;},now:()=>time,
     setMin:value=>{min=value;},min:()=>min,fireTimer:()=>timerCallback?.(),timerDelay:()=>timerDelay,
-    failClaims:error=>{claimError=error;}};
+    failClaims:error=>{claimError=error;},failWrites:fn=>{writeFailure=fn;}};
 }
 const saving=status=>({expectedRevision:status.revision,commandId:'save-'+status.revision,mode:'saving',profileId:'base'});
 const off=status=>({expectedRevision:status.revision,commandId:'off-'+status.revision,mode:'off'});
@@ -51,11 +53,13 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 test('warm settings: defaults, a zero cap turns warm off, malformed values never enable it',()=>{
   assert.deepEqual({...settings},{enabled:true,reason:null,rateMicroUsdPerHour:1100000,dailyBudgetMicroUsd:10000000,
-    holdMs:900000,shutdownTailMs:60000,chunkMs:MOVING_WARM_CHUNK_MS});
+    holdMs:900000,idleMaxMs:3600000,shutdownTailMs:60000,chunkMs:MOVING_WARM_CHUNK_MS});
+  assert.equal(movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS:'1800000'}).idleMaxMs,1800000);
   assert.equal(movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0'}).enabled,false);
   assert.equal(movingSpeechWarmQuote(movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0'})),undefined);
   for(const env of [{CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'abc'},{CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'0'},
-    {CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'81'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'1000'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'90000.5'}]) {
+    {CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'81'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'1000'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'90000.5'},
+    {CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS:'59999'},{CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS:'86400001'},{CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS:'1h'}]) {
     assert.deepEqual({...movingSpeechWarmSettings(env)},{enabled:false,reason:'configuration_invalid'},JSON.stringify(env));
   }
   const custom=movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'0.89',CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'600000'});
@@ -87,6 +91,7 @@ test('Saving: a hold warms the endpoint, journals its chunk and reports coverage
   assert.equal(f.reservations[0].reserveMicroUsd,275000);assert.equal(f.reservations[0].warmBudgetMicroUsd,10000000);
   assert.equal(status.observed.status,'loading');assert.equal(status.admission.allowed,true,'a kept-warm worker admits in Saving');
   assert.equal(f.events.at(-1).mode,'warm');assert.equal(f.events.at(-1).reason,'auto');assert.equal(f.events.at(-1).estimatedMicroUsd,293334);
+  assert.equal(f.events.at(-1).dealerId,'dragan');assert.equal('endpointId' in f.events.at(-1),false,'the endpoint id is never logged');
   assert.equal(f.timerDelay(),settings.holdMs+250);
   // A second tick neither writes nor books again.
   await f.executor.tick();assert.deepEqual(f.writes,[1]);assert.equal(f.reservations.length,2);
@@ -185,6 +190,79 @@ test('close() cools a warm worker; a cold one is left alone',async()=>{
   const g=await savingFixture();await g.executor.close();assert.deepEqual(g.writes,[]);
 });
 
+test('an unconfirmed write (timed-out PATCH that landed) leaves the minimum unknown: shutdown and the fail-safe still set 0',async()=>{
+  const timeout=Object.assign(Error('timeout'),{code:'moving_runpod_unavailable'});
+  const f=await savingFixture();
+  f.failWrites(workersMin=>workersMin===1?{error:timeout,landed:true}:null);
+  await f.controller.holdWarm({holdMs:settings.holdMs});
+  await assert.rejects(f.executor.tick(),rejects('moving_runpod_unavailable'));
+  assert.equal(f.min(),1);
+  await f.executor.close();
+  assert.deepEqual(f.writes,[1,0]);assert.equal(f.min(),0);assert.equal(f.events.at(-1).reason,'shutdown');
+  // The independent deadline's fail-safe also acts on an unknown minimum.
+  const g=await savingFixture();
+  g.failWrites(workersMin=>workersMin===1?{error:timeout,landed:true}:null);
+  await g.controller.holdWarm({holdMs:settings.holdMs});
+  await assert.rejects(g.executor.tick());
+  g.failWrites(null);g.advance(settings.holdMs+250);g.failClaims(Object.assign(Error('db down'),{code:'drift_store_unavailable'}));
+  g.fireTimer();for(let i=0;i<6;i++) await settle();
+  assert.deepEqual(g.writes,[1,0]);assert.equal(g.min(),0);assert.equal(g.events.at(-1).reason,'fail_safe_tick_failed');
+});
+
+test('a failed write is not retried for a minute: no GET+PATCH on every 10 s tick',async()=>{
+  const f=await savingFixture();
+  f.failWrites(()=>({error:Object.assign(Error('down'),{code:'moving_runpod_unavailable'})}));
+  await f.controller.holdWarm({holdMs:settings.holdMs});
+  await assert.rejects(f.executor.tick(),rejects('moving_runpod_unavailable'));
+  for(let i=0;i<5;i++) {f.advance(10000);await assert.rejects(f.executor.tick(),rejects('drift_busy'));}
+  assert.deepEqual(f.writes,[1],'within a minute: no new write request');
+  f.advance(10000);f.failWrites(null);
+  await f.executor.tick();
+  assert.deepEqual(f.writes,[1,1]);assert.equal(f.min(),1);
+});
+
+test('warm off in this process: an endpoint found at workersMin 1 is cooled (once a minute) and never counts as evidence',async()=>{
+  let row=null,min=1,time=epoch;const writes=[],observed=[];
+  const store={async transact(work){const result=work(structuredClone(row),time);row=structuredClone(result.state);return structuredClone(result.value);}};
+  const controller=createMovingDriftController({store,profiles:[profile],capabilities:{connected:true,requireExecutor:true}});
+  const observer={async observe(){observed.push(min);return {observedAtMs:time,workers:[],busyJobs:0,queuedJobs:0,workersMin:min,workersMax:1};}};
+  let landed=false;
+  const executor=createMovingDriftExecutor({controller,profile,observer,holderId:'server-a',now:()=>time,
+    coolStray:async()=>{writes.push(0);if(landed)min=0;},
+    sessions:{reconcile:async()=>({recovered:[],unresolved:[]})},cancelActive:async()=>{},readOpenSessions:async()=>[]});
+  // The write did not take effect yet: the tick fails, and the next one within a minute does not write again.
+  await assert.rejects(executor.tick(),rejects('drift_observation_unverified'));
+  assert.deepEqual(writes,[0]);assert.deepEqual(observed,[1,1],'the write is followed by a fresh read');
+  time+=10000;await assert.rejects(executor.tick(),rejects('drift_observation_unverified'));
+  assert.deepEqual(writes,[0]);
+  time+=50000;landed=true;
+  const status=await executor.tick();
+  assert.deepEqual(writes,[0,0]);assert.equal(min,0);assert.equal(status.observed.reasonCode,null);
+  // Without a provider write the tick still refuses the evidence.
+  min=1;const plain=createMovingDriftExecutor({controller,profile,observer,holderId:'server-a',now:()=>time,
+    sessions:{reconcile:async()=>({recovered:[],unresolved:[]})},cancelActive:async()=>{},readOpenSessions:async()=>[]});
+  await assert.rejects(plain.tick(),rejects('drift_observation_unverified'));
+  assert.throws(()=>createMovingDriftExecutor({controller,profile,observer,holderId:'server-a',coolStray:'yes',
+    sessions:{reconcile:async()=>({})},cancelActive:async()=>{},readOpenSessions:async()=>[]}),rejects('drift_invalid_configuration'));
+});
+
+test('policy: room presence alone holds a dealer at most idleMaxMs after its last line or solo round',async()=>{
+  let time=epoch;const holds=[];
+  const policy=createMovingSpeechWarmPolicy({now:()=>time});
+  policy.register('dragan',{holdMs:900000,idleMaxMs:3600000,hold:async({reason})=>{holds.push(reason);return {held:true};}});
+  const resolve=async()=>'dragan';
+  policy.presence('room-1',resolve);await settle();await settle();
+  for(let minute=1;minute<60;minute++) {time+=60000;policy.presence('room-1',resolve);await settle();}
+  assert.equal(holds.length,60);
+  time+=60000;policy.presence('room-1',resolve);await settle();
+  assert.equal(holds.length,60,'a forgotten tab stops holding after an hour');
+  time+=7200000;policy.presence('room-1',resolve);await settle();assert.equal(holds.length,60);
+  assert.equal(policy.activity('dragan','speech'),true);await settle();
+  time+=60000;policy.presence('room-1',resolve);await settle();
+  assert.deepEqual(holds.slice(-2),['speech','room'],'a spoken line starts a new hour');
+  assert.throws(()=>policy.register('paow',{holdMs:900000,idleMaxMs:0,hold:async()=>{}}),/moving_speech_warm_configuration/);
+});
+
 test('policy: room presence resolves its dealer once, activity is throttled, unsupported dealers are never held',async()=>{
   let time=epoch;const holds=[];
   const policy=createMovingSpeechWarmPolicy({now:()=>time});
@@ -211,9 +289,9 @@ test('policy: room presence resolves its dealer once, activity is throttled, uns
   unregister();time+=60000;assert.equal(policy.activity('dragan','speech'),false);
 });
 
-test('RunPod v2 write: reads its own limits, PATCHes only workers.min with max 1 and drops the cached receipt',async()=>{
+test('RunPod v2 write: reads its own limits, PATCHes the read workers object with only min changed (max 1) and drops the cached receipt',async()=>{
   const image='ghcr.io/jakeminator123/moving-gpu-worker@sha256:'+'a'.repeat(64);
-  let endpoint={id:'owned123',image,workers:{min:0,max:1,idleTimeout:5},timeout:180000,gpu:{count:1}};
+  let endpoint={id:'owned123',image,workers:{min:0,max:1,idleTimeout:5,scalerType:'QUEUE_DELAY',scalerValue:4},timeout:180000,gpu:{count:1}};
   const calls=[];
   const fetchImpl=async(url,options)=>{
     calls.push({url,method:options.method,body:options.body?JSON.parse(options.body):undefined});
@@ -228,7 +306,7 @@ test('RunPod v2 write: reads its own limits, PATCHes only workers.min with max 1
   await client.setWorkersMin({workersMin:1});
   assert.deepEqual(calls.slice(-2).map(call=>[call.method,call.url,call.body]),[
     ['GET','https://api.runpod.io/v2/serverless/owned123',undefined],
-    ['PATCH','https://api.runpod.io/v2/serverless/owned123',{workers:{min:1,max:1,idleTimeout:5}}]]);
+    ['PATCH','https://api.runpod.io/v2/serverless/owned123',{workers:{min:1,max:1,idleTimeout:5,scalerType:'QUEUE_DELAY',scalerValue:4}}]]);
   // Our own read ceiling (4 a minute) is spent; the write still went out, and the next read is refused.
   await assert.rejects(client.release(),error=>error.rateBudget===true);
   for(const bad of [2,-1,'1',null]) await assert.rejects(client.setWorkersMin({workersMin:bad}),/moving_runpod_configuration/);
@@ -295,13 +373,13 @@ test('journal: warm chunks are idempotent, count in the shared daily cap and sto
 
 test('runtime factory: warm needs the provider write, the journal reservation and an enabled cap; start registers the hold',async()=>{
   const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
-  const make=async({provider={},journal={},env={}}={})=>{
+  const make=async({provider={},journal={},env={},observer=()=>0}={})=>{
     let row=null;const registered=[];
     const runtime=await createMovingDriftRuntime({pool:{},scope:{environment:'isolated-drift',workspaceId:'qa'},configuration:{profiles:[profile]},
       dealerId:'dragan',endpointId:profile.endpointId,releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,env,
       provider:{release(){},workerState(){},...provider},sessionOptions:{currentDailyBudgetMicroUsd:80000000},
       journalFactory:async()=>({listMovingSessions:async()=>[],...journal}),sessionFactory:()=>({reconcile:async()=>({recovered:[],unresolved:[]})}),
-      observerFactory:()=>({observe:async()=>({observedAtMs:epoch,workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1})}),
+      observerFactory:()=>({observe:async()=>({observedAtMs:epoch,workers:[],busyJobs:0,queuedJobs:0,workersMin:observer(),workersMax:1})}),
       storeFactory:()=>({transact:work=>Promise.resolve().then(()=>{const next=work(structuredClone(row),epoch);row=structuredClone(next.state);return next.value;})}),
       warmPolicy:{register:(dealerId,lane)=>{registered.push([dealerId,lane.holdMs]);return ()=>registered.push('unregistered');}}});
     return {runtime,registered};
@@ -318,5 +396,14 @@ test('runtime factory: warm needs the provider write, the journal reservation an
     assert.deepEqual((await off.runtime.tick()).capabilities.allowedModes,['off','saving']);
     assert.equal(off.runtime.hold,undefined);off.runtime.start(async()=>{});assert.deepEqual(off.registered,[]);
     await off.runtime.close();
+  }
+  // Warm off (cap 0 or malformed WARM_*) with a provider write: an endpoint at workersMin 1 is set to 0.
+  for(const env of [{CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'oops'}]) {
+    let min=1;const written=[];
+    const {runtime}=await make({...writable,env,provider:{setWorkersMin:async({workersMin})=>{written.push(workersMin);min=workersMin;}},
+      observer:()=>min});
+    const status=await runtime.tick();
+    assert.deepEqual(written,[0]);assert.equal(status.capabilities.allowedModes.includes('warm'),false);
+    await runtime.close();
   }
 });

@@ -10,26 +10,33 @@ export const MOVING_WARM_CHUNK_MS = 900000;
 export const MOVING_WARM_SHUTDOWN_TAIL_MS = 60000;
 /** A quoted warm grant is valid this long (controller warmCost maxQuoteAgeMs). */
 export const MOVING_WARM_QUOTE_MAX_AGE_MS = 60000;
-const DEFAULTS = Object.freeze({rateUsdPerHour:1.10, dailyBudgetUsd:10, holdMs:900000});
+/** Room presence alone keeps a dealer warm at most this long after the last
+ * spoken line or solo round (a forgotten tab must not hold it all day). */
+export const MOVING_WARM_IDLE_MAX_DEFAULT_MS = 3600000;
+const DEFAULTS = Object.freeze({rateUsdPerHour:1.10, dailyBudgetUsd:10, holdMs:900000, idleMaxMs:MOVING_WARM_IDLE_MAX_DEFAULT_MS});
 
 function decimal(raw, fallback, minimum, maximum) {
   if (raw === undefined || raw === '') return fallback;
-  if (typeof raw !== 'string' || !/^\d{1,6}(?:\.\d{1,6})?$/.test(raw)) return NaN;
+  if (typeof raw !== 'string' || !/^\d{1,9}(?:\.\d{1,6})?$/.test(raw)) return NaN; // Ranges below bound the value.
   const value = Number(raw);
   return value >= minimum && value <= maximum ? value : NaN;
 }
 
-/** Hourly price, daily cap for warm time and hold after the last player or
- * speech. A daily cap of 0 turns automatic and manual warm off; any malformed
- * value also turns warm off ({enabled:false, reason:'configuration_invalid'}). */
+/** Hourly price, daily cap for warm time, hold after the last player or
+ * speech and the presence-only cap. A daily cap of 0 turns automatic and
+ * manual warm off; any malformed value also turns warm off ({enabled:false,
+ * reason:'configuration_invalid'}); the engine then cools a warm endpoint. */
 export function movingSpeechWarmSettings(env = {}) {
   const rate = decimal(env.CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR, DEFAULTS.rateUsdPerHour, 0.01, 10);
   const daily = decimal(env.CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD, DEFAULTS.dailyBudgetUsd, 0, 80);
   const hold = decimal(env.CROUPIER_MOVING_SPEECH_WARM_HOLD_MS, DEFAULTS.holdMs, 60000, 3600000);
-  if ([rate, daily, hold].some(Number.isNaN) || !Number.isSafeInteger(hold)) return Object.freeze({enabled:false, reason:'configuration_invalid'});
+  const idleMax = decimal(env.CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS, DEFAULTS.idleMaxMs, 60000, 86400000);
+  if ([rate, daily, hold, idleMax].some(Number.isNaN) || !Number.isSafeInteger(hold) || !Number.isSafeInteger(idleMax)) {
+    return Object.freeze({enabled:false, reason:'configuration_invalid'});
+  }
   const rateMicroUsdPerHour = Math.round(rate * 1e6), dailyBudgetMicroUsd = Math.round(daily * 1e6);
   return Object.freeze({enabled:dailyBudgetMicroUsd > 0, reason:dailyBudgetMicroUsd > 0 ? null : 'disabled',
-    rateMicroUsdPerHour, dailyBudgetMicroUsd, holdMs:hold, shutdownTailMs:MOVING_WARM_SHUTDOWN_TAIL_MS, chunkMs:MOVING_WARM_CHUNK_MS});
+    rateMicroUsdPerHour, dailyBudgetMicroUsd, holdMs:hold, idleMaxMs:idleMax, shutdownTailMs:MOVING_WARM_SHUTDOWN_TAIL_MS, chunkMs:MOVING_WARM_CHUNK_MS});
 }
 
 /** Estimated cost of `ms` of warm time (rounded up to whole micro-USD). */

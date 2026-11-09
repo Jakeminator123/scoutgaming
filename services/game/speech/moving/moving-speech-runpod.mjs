@@ -430,7 +430,8 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
   /** Warm worker (9 Nov 2026): the only management write. Sets one owned
    * endpoint's workersMin to 0 or 1 and nothing else. v2 first reads the
    * endpoint (our workersMax 1 and idle timeout) and sends the whole workers
-   * object with those values unchanged, so a replacing PATCH cannot widen it;
+   * object as read with only min changed (max pinned to 1), so a replacing
+   * PATCH neither widens it nor drops a field;
    * v1 PATCHes workersMin alone. No retry. The cached configuration and
    * receipt of that endpoint are dropped either way: the next observation
    * reads the result, the answer to the PATCH proves nothing. */
@@ -445,7 +446,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
           || !Number.isInteger(workers.idleTimeout) || workers.idleTimeout < 0
           || workers.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs) fail('moving_runpod_limits_changed');
         await get(base, {signal, priority:'write', resource:'endpoint-write', method:'PATCH',
-          body:{workers:{min:workersMin, max:1, idleTimeout:workers.idleTimeout}}});
+          body:{workers:{...workers, min:workersMin, max:1}}});
       } else {
         await get(`https://rest.runpod.io/v1/endpoints/${endpointId}`, {signal, priority:'write', resource:'endpoint-write',
           method:'PATCH', body:{workersMin}});
