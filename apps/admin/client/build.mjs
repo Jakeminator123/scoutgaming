@@ -48,7 +48,7 @@ for (const [surface, src] of [['lobby', '/admin/_assets/lobby/theme-mode.js'], [
   await writeFile(document, html);
 }
 await mkdir(resolve(output, 'fonts'), { recursive: true });
-for (const [name, original] of Object.entries({ inter: 'inter-latin-wght-normal', space: 'space-grotesk-latin-wght-normal', mono: 'jetbrains-mono-latin-wght-normal' })) {
+for (const [name, original] of Object.entries({ inter: 'inter-latin-wght-normal', display: 'big-shoulders-latin-wght-normal', mono: 'jetbrains-mono-latin-wght-normal' })) {
   await cp(resolve(root, '../app/fonts', original + '.woff2'), resolve(output, 'fonts', name + '.woff2'));
 }
 console.log('Workspaces built: /admin/lobby and /lobby (registered catalogues).');

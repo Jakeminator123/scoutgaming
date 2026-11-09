@@ -1,9 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { observeDecorativeMotion } from "@/lib/decorative-motion"
 import { CasinoCardFace } from "./casino-card"
+import { LogoCard } from "./logo-card"
 
 type Effects = typeof import("./desktop-effects")
 const DesktopContext = createContext<Effects | null>(null)
@@ -48,9 +48,7 @@ export function LandingEffects() {
 export function LandingLogo() {
   const effects = useContext(DesktopContext)
   return effects ? <effects.LogoLaser /> : (
-    <Link href="/" aria-label="Scout Gaming Group, startsida" className="text-xl font-semibold tracking-tight text-off">
-      scout<span className="text-lime">/</span>gaming
-    </Link>
+    <LogoCard>scout<span className="text-lime">/</span>gaming</LogoCard>
   )
 }
 

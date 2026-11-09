@@ -16,8 +16,9 @@
    --sg-info-*, --sg-danger-* och chip-paret.
    Markeringar och fokusringar ska använda --sg-mark, som har minst 3:1 mot alla ytor i alla
    lägen; Admins Tailwind-klasser gör det (focusRing i kit.tsx, ring-sg-mark) och ett källprov
-   vaktar dem. Typsnitten läser --sg-next-*, som Next sätter med next/font och Admin med sina
-   egna typsnittsfiler; tokenfilen laddar inga webbfonter, bara systemreserver. */
+   vaktar dem. Typsnitten läser --sg-next-*, som Next sätter med next/font och lobbyn med sina
+   egna typsnittsfiler; tokenfilen laddar inga webbfonter, bara familjenamn och systemreserver
+   (spelklientens /sg-fonts.css ger familjerna ur fonts/, services/game/player/player-page-assets.mjs). */
 :root {
   color-scheme: dark;
   --sg-bg: #0A0B0D;
@@ -70,7 +71,9 @@
   --sg-font-sans: var(--sg-next-body, Inter), Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   /* Äldre namn för --sg-font-sans; komponenterna läser det tills skalet byts. */
   --sg-font-body: var(--sg-font-sans);
-  --sg-font-display: var(--sg-next-display, "Space Grotesk"), "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Rubriker i Big Shoulders, text i Inter, siffror i JetBrains Mono på alla ytor (Admin, partnerportalen,
+     lobbyn, webben, Studio och spelets rubriker); spelkortens och filmlagrens typsnitt är egna. */
+  --sg-font-display: var(--sg-next-display, "Big Shoulders"), "Big Shoulders", "Arial Narrow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --sg-font-mono: var(--sg-next-mono, "JetBrains Mono"), "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 

@@ -1,6 +1,8 @@
 /* Grundstil för /studio. Färgerna är produktens standardtema (packages/ui/tokens.css, --sg-*), som Studio läser
-   genom sina namn --vs-* i scene/studio.css. Startsidan och Ny dealer delar ramen i app/studio-shell.tsx. */
+   genom sina namn --vs-* i scene/studio.css. Startsidan och Ny dealer delar ramen i app/studio-shell.tsx.
+   Rörelselagret (motion.css) laddas direkt efter tokens: Studios märke vänds till ett spelkort (studio-shell.tsx). */
 @import "../../../packages/ui/tokens.css";
+@import "../../../packages/ui/motion.css";
 html { color-scheme: dark; }
 body { margin: 0; background: var(--vs-bg, #0A0B0D); color: var(--vs-text, #F2F1ED); font-family: var(--vs-font-text, system-ui); font-size: 14px; }
 a { color: var(--vs-accent-text, #D6FF3A); }

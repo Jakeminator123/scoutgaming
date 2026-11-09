@@ -1,5 +1,7 @@
-/* Next-sidornas skal. Alla --sg-* kommer från tokenfilen; den här filen har bara regler. */
+/* Next-sidornas skal. Alla --sg-* kommer från tokenfilen; den här filen har bara regler. Rörelselagret
+   (motion.css) laddas direkt efter tokens och gäller Admin och Partnerportalen (PortalShell, portal.css). */
 @import '../../../packages/ui/tokens.css';
+@import '../../../packages/ui/motion.css';
 
 .sg-shell {
   font-family: var(--sg-font-body);
@@ -152,7 +154,7 @@
 }
 .sg-page-head h1 {
   margin: 0;
-  font-family: var(--sg-font-display), "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--sg-font-display);
   font-size: 40px;
   font-weight: 600;
   letter-spacing: -0.02em;

@@ -989,7 +989,10 @@ const server = createServer(async (req, res) => {
   if (playerAsset) {
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end(); return; }
     const body = playerAsset.read();
-    res.writeHead(200, { 'Content-Type': playerAsset.type, 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-cache' });
+    // Revalidated like the other static files below: a repeat visit gets 304 instead of the typefaces again (~125 KB).
+    const etag = `"${createHash('sha1').update(body).digest('base64url')}"`;
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' }); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': playerAsset.type, 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-cache', ETag: etag });
     res.end(req.method === 'HEAD' ? undefined : body); return;
   }
   if (['/game', '/game/'].includes(decoded)) path = '/index.html';

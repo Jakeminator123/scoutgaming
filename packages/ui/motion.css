@@ -145,7 +145,10 @@
      padding som skiljer sig från kopians (den ärver den). */
 .sg-shine { position: relative; }
 .sg-shine::after {
+  /* Kopian är dekor: alternativtexten "" håller den utanför det tillgängliga namnet (annars läses
+     ordet två gånger); webbläsare utan alternativtext läser den första raden. */
   content: attr(data-sg-shine);
+  content: attr(data-sg-shine) / "";
   position: absolute;
   inset: 0;
   padding: inherit;
@@ -208,9 +211,14 @@
   transition: background-size var(--sg-dur-slow) var(--sg-ease-out), color var(--sg-dur-base) var(--sg-ease-out);
 }
 @media (hover: hover) {
-  .sg-link:hover { background-size: 100% 1px; }
+  .sg-link:hover,
+  .sg-link-host:hover .sg-link { background-size: 100% 1px; }
 }
-.sg-link:focus-visible { background-size: 100% 1px; }
+.sg-link:focus-visible,
+.sg-link-host:focus-visible .sg-link { background-size: 100% 1px; }
+/* En länk som är en hög ruta (minst 44 px för fingrar) har texten mitt i rutan; linjen hamnar då
+   under texten om den ritas på ett inre element: <a class="sg-link-host"><span class="sg-link">…</span></a>.
+   Länken är värd för hover och fokus. */
 
 /* ---------- Kortets lyft ----------
    <article class="sg-lift">. Kortet lyfts --sg-lift och skuggan (::after) tonar in; en kant i

@@ -1,7 +1,7 @@
 @font-face{font-family:PreviewInter;src:url('/admin/_assets/fonts/inter.woff2') format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:PreviewSpace;src:url('/admin/_assets/fonts/space.woff2') format('woff2');font-weight:300 700;font-display:swap}
+@font-face{font-family:PreviewDisplay;src:url('/admin/_assets/fonts/display.woff2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:PreviewMono;src:url('/admin/_assets/fonts/mono.woff2') format('woff2');font-weight:100 800;font-display:swap}
-:root{--font-sans:PreviewSpace;--font-mono:PreviewMono;--font-inter:PreviewInter;--font-geist-mono:PreviewMono;--font-cormorant:Georgia;--preview-banner-height:0px}
+:root{--font-sans:PreviewInter;--font-mono:PreviewMono;--font-inter:PreviewInter;--font-geist-mono:PreviewMono;--font-cormorant:Georgia;--sg-next-display:PreviewDisplay;--sg-next-body:PreviewInter;--sg-next-mono:PreviewMono;--preview-banner-height:0px}
 body{margin:0}
 .preview-admin{height:100dvh}.preview-mobile-nav{display:none}
 .preview-admin section[aria-label="Klippkarta"]{min-height:440px}

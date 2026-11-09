@@ -19,7 +19,7 @@ export default function Home() {
               <p className="mb-5 font-mono text-xs tracking-[0.25em] text-lime uppercase">
                 {"// Live-dealer blackjack för spelbolag"}
               </p>
-              <h1 className="mb-6 text-[clamp(2.25rem,9vw,3rem)] leading-[1.02] font-semibold tracking-tight text-off md:text-6xl lg:text-7xl">
+              <h1 className="mb-6 text-[clamp(2.25rem,9vw,3rem)] leading-[1.02] font-semibold tracking-normal text-off md:text-6xl lg:text-7xl">
                 {/* Only what the lobby offers: the page has no signal for a published roulette spelbord. */}
                 Live blackjack
                 <br />
