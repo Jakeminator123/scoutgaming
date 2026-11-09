@@ -143,6 +143,8 @@ export function SceneCheckPanel({ sceneId, project, lane, inventory, request, di
     try {
       const read = await loadStandard(chosen(scene.layers.dealer), sceneId, chosen(scene.layers.table)).catch(() => null);
       const tone = await readTone(current, scene, inventory, leaving.current?.signal);
+      // Kontrollen lämnades under mätningen (sidan läste in en annan version): inget resultat och ingen loggrad för den gamla.
+      if (leaving.current?.signal.aborted) return;
       const next = checkScene({ project: current, lane: scene, standard: read?.standard ?? null, table: read?.table ?? null, inventory, tone });
       setStandard(read); setResult(next);
       try { setLog(await logRequest(sceneId, { method: 'POST', body: JSON.stringify({ entry: sceneLogEntry(next, { trigger, action: actionTaken }) }) })); }

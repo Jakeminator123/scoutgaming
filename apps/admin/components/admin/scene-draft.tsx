@@ -30,7 +30,8 @@ export function reconcileSceneDraft(base: StudioLane, mine: StudioLane, latest: 
     conflicts.push(part);
     return choices[part] === 'latest' ? remote : local;
   };
-  const label = pick('label', base.label, mine.label, latest.label);
+  // Namnet trimmas vid sparning, så mellanslag i kanten är ingen skillnad.
+  const label = pick('label', base.label.trim(), mine.label.trim(), latest.label.trim());
   const rest = pick('content', content(base), content(mine), content(latest));
   return { draft: structuredClone({ ...rest, label }) as StudioLane, conflicts,
     unresolved: conflicts.filter(part => !choices[part]) };

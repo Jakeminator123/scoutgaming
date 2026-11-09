@@ -30,7 +30,8 @@ spelbordet publiceras.
 
 Om någon annan hunnit spara: välj **Läs senaste och behåll utkast**. Oberoende namn- och scenändringar förs ihop.
 Om båda har ändrat samma del väljer du **Behåll mitt utkast** eller **Använd senast sparat** för den delen.
-Bild, placering och klipp hålls ihop så att olika dealers mått inte blandas. **Använd valen i utkastet** sparar
+Bild, placering och klippval hålls ihop så att olika dealers mått inte blandas; har ni ändrat var sin av dem räknas det
+ändå som samma del. **Använd valen i utkastet** sparar
 ingenting; granska först och välj sedan **Spara utkast**. Scenkontrollen börjar om, så ett gammalt resultat gäller
 aldrig den nya versionen. En borttagen scen återskapas inte automatiskt.
 

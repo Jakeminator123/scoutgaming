@@ -101,7 +101,8 @@ export function SceneEditor({ sceneId, name, badge, gaps, sameMeasures = false, 
     setBusy(true); setError('');
     try {
       const latest = await client.load(), lane = latest.project.lanes?.find(row => row.id === sceneId);
-      if (!lane) throw new Error('Scenen har tagits bort. Ditt utkast finns kvar här men kan inte sparas över en borttagen scen.');
+      // Scenen är borta: ingen omläsning hjälper, så spärren släpps och Ångra ändringar går att trycka.
+      if (!lane) { setNeedsReload(false); throw new Error('Scenen har tagits bort. Ditt utkast finns kvar här men kan inte sparas över en borttagen scen.'); }
       const result = reconcileSceneDraft(saved, draft, lane);
       if (result.unresolved.length) setRecovery({ base: saved, mine: draft, latest, choices: {} });
       else applyRecovery(latest, result.draft);
@@ -182,7 +183,7 @@ export function SceneEditor({ sceneId, name, badge, gaps, sameMeasures = false, 
                 onChange={event => setDraft(withDetailPlace(draft, detail.kind, field, event.target.valueAsNumber))} /></label>)}
           </fieldset> : null}
         </div>)}
-        {changed ? <div><Btn small tone="ghost" disabled={locked} onClick={() => { setDraft(structuredClone(saved)); setNotice(''); setError(''); }}>Ångra ändringar</Btn></div> : null}
+        {changed ? <div><Btn small tone="ghost" disabled={busy} onClick={() => { setDraft(structuredClone(saved)); setNeedsReload(false); setRecovery(null); setNotice(''); setError(''); }}>Ångra ändringar</Btn></div> : null}
       </div></Card>
     </div> : null}
     {draft ? <SceneClipChoice lane={draft} tables={inUse.length} disabled={locked} onChange={setDraft} /> : null}
