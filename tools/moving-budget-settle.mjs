@@ -141,8 +141,10 @@ async function readPrivileges(client) {
 }
 
 /** `client` is a connected pg client (or any {query}); `pool` is what the journal
- * gets for --apply (pg.Pool, or the same query-only client). */
-export async function runMovingBudgetSettle({ client, pool = client, apply = false, environmentId = null, policy = movingSpeechCostPolicy(process.env, { strict: true }),
+ * gets for --apply (pg.Pool, or by default a query-only view of `client`). The
+ * journal calls connect() on anything that has it, and a connected pg.Client
+ * refuses a second connect, so the client itself is never handed over. */
+export async function runMovingBudgetSettle({ client, pool = { query: (text, values) => client.query(text, values) }, apply = false, environmentId = null, policy = movingSpeechCostPolicy(process.env, { strict: true }),
   journalFactory = createSpeechJournal, now = () => Date.now() } = {}) {
   await client.query('BEGIN READ ONLY');
   let rows, database, privileges;
