@@ -1140,11 +1140,11 @@
           "evidence": [
             {
               "path": "services/game/chat/openclaw-chat.mjs",
-              "match": "? await relayProductSpeech(envelope, settings, fetchImpl)"
+              "match": "? await relayProductSpeech(envelope, settings, fetchImpl, operation)"
             },
             {
               "path": "packages/director/product-speech.mjs",
-              "match": "const response = await fetchImpl(speechRelayEndpoint(settings.speechUrl), {"
+              "match": "const send = value => fetchImpl(speechRelayEndpoint(settings.speechUrl), {"
             }
           ]
         },
@@ -1182,7 +1182,7 @@
           "evidence": [
             {
               "path": "services/game/chat/openclaw-chat.mjs",
-              "match": ": await decideProductSpeech(envelope, settings, fetchImpl, completeImpl ?? undefined);"
+              "match": ": await decideProductSpeech(envelope, settings, fetchImpl, completeImpl ?? undefined, operation);"
             },
             {
               "path": "packages/director/openclaw.mjs",

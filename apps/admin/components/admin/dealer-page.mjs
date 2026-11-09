@@ -33,3 +33,18 @@ export function dealerIntro({ operators, rooms, scenes }) {
   const used = operators.length ? `Används av ${operators.map(row => row.name).join(', ')}` : 'Inget bolag använder dealern';
   return `${used} · ${rooms} spelbord · ${scenes === 1 ? '1 scen' : `${scenes} scener`}`;
 }
+
+/**
+ * Prova talet: the open blackjack table the trial speaks at (its published idle clip and persona), or null when the
+ * dealer has no moving speech in this environment or no open published table. The engine checks the table again.
+ */
+export function speechTrialRoom(catalog, dealerId) {
+  if (!catalog?.movingSpeech?.dealerIds?.includes(dealerId)) return null;
+  const operators = catalog.administration?.operators ?? [];
+  for (const room of catalog.administration?.rooms ?? []) {
+    const operator = operators.find(row => row.id === room.operatorId);
+    if (room.game === 'blackjack' && room.published && room.playable && !room.settingsMissing && room.state === 'live'
+      && room.dealerIds.includes(dealerId) && operator?.slug && operator.status === 'active') return { operatorSlug: operator.slug, roomId: room.id, name: room.name };
+  }
+  return null;
+}
