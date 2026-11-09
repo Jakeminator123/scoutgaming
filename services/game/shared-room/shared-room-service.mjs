@@ -13,6 +13,7 @@ import { createFilmedStepReader } from './shared-room-filmed-steps.mjs';
 import { frozenPlaybackProject } from '../../../packages/presentation/contracts/frozen-dealer-playback.mjs';
 import { pendingDealerPlaybackCondition } from './room-playback-condition.mjs';
 import { selectPendingFilmedVariant } from '../presentation/filmed-deal-variant.mjs';
+import { sharedRoomChatStatus } from './shared-room-chat.mjs';
 import { noteMovingSpeechPresence } from '../speech/moving/moving-speech-warm-policy.mjs';
 
 const unavailable = () => Object.assign(new Error('shared_room_service_unavailable'), { statusCode: 503 });
@@ -32,6 +33,9 @@ const projectFaults = (rooms, blocked) => Object.freeze((Array.isArray(rooms) ? 
 // presentation plan, and how long one waits for its config's line lengths before the plan's allowance applies.
 const PLAN_OPS = new Set(['ready', 'act', 'insurance']);
 const PREPARE_SPEECH_MS = 1500;
+// PR E (tal under given): the commands that place or change bets in an open window; the round's first one asks for the
+// opening line (shared-room-opening-line.mjs).
+const OPENING_BET_OPS = new Set(['bet', 'undo', 'clear', 'doubleBets', 'allSeats', 'repeat']);
 const projectContention = value => Object.freeze({ count: Number.isSafeInteger(value?.count) && value.count >= 0 ? value.count : 0,
   lastAt: timestamp(value?.lastAt) });
 
@@ -48,7 +52,7 @@ const projectContention = value => Object.freeze({ count: Number.isSafeInteger(v
 export function createSharedRoomService({
   pool, walletMode, origin, engineOrigin, scope, auth, commandAuth, repository, privateMedia,
   clock = { now: Date.now }, random, intervalMs, onError, onCommandTiming = null, onPlanBudgetFallback = null,
-  lockTimeoutMs, statementTimeoutMs, readTimeoutMs, WebSocketServer,
+  lockTimeoutMs, statementTimeoutMs, readTimeoutMs, WebSocketServer, openingLine = null,
 } = {}, {
   createAccess = createSharedRoomAccess, createChannel = createSharedRoomChannel,
   createUpgrade = createSharedRoomUpgrade, createRuntime = createPostgresTableRuntime,
@@ -259,6 +263,7 @@ export function createSharedRoomService({
         catch { /* Measuring never changes a committed command. */ }
         for (const room of notifyRooms) channel.emitCommitted(room);
         if (seen) channel.emitActorsCommitted(admission.actors, { exceptRoom: roomId });
+        if (seen) observeOpeningBets(request, roomId, parsed.op, response.snapshot);
         return response;
       } finally { admissions.delete(token); }
     }, combined);
@@ -266,7 +271,8 @@ export function createSharedRoomService({
   // Speech lag (28 Oct 2026): a spoken line also carries its room's standard clip, from the package its config is bound to.
   const filmedSteps = typeof runtime.store?.read?.config === 'function'
     ? createFilmedStepReader({ readConfig: (roomId, version) => runtime.store.read.config(roomId, version),
-      ...(typeof access.readPackage === 'function' ? { readPackage: (operatorId, revision) => access.readPackage(operatorId, revision) } : {}) })
+      ...(typeof access.readPackage === 'function' ? { readPackage: (operatorId, revision) => access.readPackage(operatorId, revision) } : {}),
+      ...(openingLine?.enabled ? { opening: openingStep } : {}) })
     : async (_roomId, presentation) => presentation;
   let presentationAccess;
   function presentationRead(method,args,selectFrozen) {
@@ -410,6 +416,37 @@ export function createSharedRoomService({
       return Object.freeze({ binding, snapshot });
     }, combined);
   }
+  // PR E: a committed bet in an open window. Never blocks or fails the command; the line is only ever an addition.
+  function observeOpeningBets(request, roomId, op, snapshot) {
+    if (!openingLine?.enabled || !OPENING_BET_OPS.has(op) || snapshot?.phase !== 'bets' || state !== 'running') return;
+    try {
+      const boxes = (snapshot.bets ?? []).flatMap((bet, box) => bet?.main > 0 && snapshot.owners?.[box] ? [box] : []);
+      // The bettor's cookie only: the request's own signal ends with its response.
+      const captured = Object.freeze({ headers: new Headers(request?.headers ?? {}) });
+      openingLine.observeBets({ roomId, roundKey: snapshot.windowId, version: snapshot.presentationVer + 1, boxes,
+        // Only while a socket at the table can hear it: no model question and no GPU for nobody.
+        listening: () => channel.hearsOpening?.(roomId) === true,
+        describe: async ({ signal }) => {
+          const context = await chatContext(captured, { roomId, signal });
+          if (context.snapshot.windowId !== snapshot.windowId || !context.presentationContext) return null;
+          const displayName = typeof openingLine.displayName === 'function' ? await openingLine.displayName(captured, context) : null;
+          return { dealerId: context.dealerId, context: context.presentationContext, operatorId: context.binding.operatorId,
+            language: context.snapshot.settings?.language ?? 'sv',
+            names: displayName ? [displayName] : [],
+            status: sharedRoomChatStatus({ dealerId: context.dealerId, binding: context.binding, snapshot: context.snapshot,
+              persona: context.persona ?? null, displayName }) };
+        } });
+    } catch { /* The start plays goodluck. */ }
+  }
+  // PR E: the committed start's opening line (decided once per start), and each socket's own ticket for it. No socket
+  // got a ticket: the buffered line is stopped at once instead of waiting for its timer.
+  function openingStep(roomId, presentation) {
+    return openingLine.resolve(roomId, presentation, { onOpening: ({ ver, speechId, issue, discard }) => {
+      let sent = 0;
+      try { if (state === 'running') sent = channel.emitOpeningSpeech(roomId, { ver, speechId }, issue); } catch { sent = 0; }
+      if (!(sent > 0)) void Promise.resolve().then(() => discard?.()).catch(() => {});
+    } });
+  }
   function emitChat(roomId, entry) { requireReady(); channel.emitChat(roomId, entry); }
   function emitSpeech(roomId, entry, issue) { requireReady(); channel.emitSpeech(roomId, entry, issue); }
   function emitReaction(roomId, reaction) { requireReady(); channel.emitReaction(roomId, reaction); }
@@ -418,7 +455,7 @@ export function createSharedRoomService({
     lifetime.abort(stopped());
     const outcomes = [];
     // Invoke immediately, not in later microtasks: no late admission after stop.
-    for (const close of [() => channel.close(), () => upgrade.close(), () => runtime.stop()]) {
+    for (const close of [() => channel.close(), () => upgrade.close(), () => runtime.stop(), () => openingLine?.close?.()]) {
       try { outcomes.push(Promise.resolve(close())); } catch (error) { outcomes.push(Promise.reject(error)); }
     }
     cleanup = Promise.allSettled(outcomes).then(async results => {

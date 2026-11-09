@@ -202,3 +202,38 @@ test('all four dealers use the same renderer-independent held-for-pose path', as
     assert.deepEqual(output, [`display:${dealerId}`, `speech:${dealerId}`]);
   }
 });
+
+// PR E (tal under given): the shared table's opening line is deal-bound like solo deal speech, bound to the room's
+// committed plan version, and never outlives the deal.
+test('a room opening line reserves the deal on the plan version and plays without an idle proof',async()=>{
+  const {gate,queued}=manualHarness('maud'),j=job('maud'),accepted=gate.receive(j);
+  gate.reserveDeal(j.jobId,57,{room:true});
+  assert.equal(gate.state.dealerPose,'deal-preparing');
+  gate.responseReady(j.jobId,{kind:'generatedText',exactText:'Lycka till, Jakob!',speechStream:{kind:'moving-speech-stream',presentationVersion:57}});
+  assert.equal(queued.length,1);
+  await queued[0](new AbortController().signal);
+  assert.equal((await accepted.completion).status,'completed');
+  assert.throws(()=>harnessReserve(0));
+  function harnessReserve(version){const h=manualHarness('maud'),k=job('maud');h.gate.receive(k);h.gate.reserveDeal(k.jobId,version,{room:true});}
+});
+test('reveal, settlement or a gesture cancels a room opening line mid-line; solo deal speech keeps its own check',async()=>{
+  for(const change of [{dealerPose:'action',actionOwner:'reveal'},{dealerPose:'standard-idle',actionOwner:'none'},{dealerPose:'action',actionOwner:'gesture'}]){
+    let speaking;const reached=new Promise(resolve=>{speaking=resolve;});
+    const queued=[];const gate=createSpeechPoseGate({initialState:actionState('maud'),enqueue(run){queued.push(run);},
+      async onSpeech(_reply,{signal}){speaking();await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));}});
+    const j=job('maud'),accepted=gate.receive(j);gate.reserveDeal(j.jobId,57,{room:true});
+    gate.responseReady(j.jobId,{kind:'generatedText',exactText:'Lycka till!',speechStream:{kind:'moving-speech-stream',presentationVersion:57}});
+    const run=queued[0](new AbortController().signal);await reached;
+    gate.updateRendererState({dealerPose:'deal-speech'});assert.equal(gate.get(j.jobId).status,'speaking','the deal pose keeps it');
+    gate.updateRendererState(change);await run;
+    const receipt=await accepted.completion;assert.equal(receipt.status,'cancelled');assert.equal(receipt.reason,'deal-pose-lost');
+  }
+  // Solo: the player itself checks its pose per frame; the gate does not end it when the pose returns after the line.
+  let finish;const queued=[];const gate=createSpeechPoseGate({initialState:actionState('dragan'),enqueue(run){queued.push(run);},
+    onSpeech:()=>new Promise(resolve=>{finish=resolve;})});
+  const j=job('dragan'),accepted=gate.receive(j);gate.reserveDeal(j.jobId,3);
+  gate.responseReady(j.jobId,{kind:'generatedText',exactText:'Hej.',speechStream:{kind:'moving-speech-stream',presentationVersion:3}});
+  const run=queued[0](new AbortController().signal);await new Promise(setImmediate);
+  gate.updateRendererState({dealerPose:'unknown',speechOwner:'none'});finish();await run;
+  assert.equal((await accepted.completion).status,'completed');
+});

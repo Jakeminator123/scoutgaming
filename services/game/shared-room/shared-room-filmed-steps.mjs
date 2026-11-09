@@ -2,6 +2,7 @@ import { nativeRoomFilmedPlanning } from '../../../packages/presentation/contrac
 import { planFilmedDealSequence, orderFilmedPresentationEvents } from '../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import { nativeRoomSpeechClips, nativeRoomSpeechDurations } from '../../../packages/presentation/server/native-room-speech-clips.mjs';
 import { applyFilmedChoices } from '../../../packages/presentation/contracts/native-room-filmed-choices.mjs';
+import { withMovingOpening } from '../presentation/partner-presentation.mjs';
 
 // K04 F5c: a committed plan's filmed step choices travel with the plan itself.
 // POST /api/presentation/select took a median 3.3 s in staging (G lock and a frozen
@@ -88,8 +89,11 @@ export function withSpeechTakes(presentation, clips) {
 // coordinator's plan budget inside its transaction: no SQL and no read starts there. prepare(roomId,
 // configVersion) reads them ahead, outside that transaction.
 const PREPARE_RETRY_MS = 5000, PREPARE_NONE_MS = 60000;
-export function createFilmedStepReader({ readConfig, readPackage = null, maxEntries = 64 } = {}) {
-  if (typeof readConfig !== 'function' || readPackage !== null && typeof readPackage !== 'function'
+// opening(roomId, presentation), optional (PR E): the room's opening line for a committed start with its filmed takes,
+// or null (shared-room-opening-line.mjs resolve). It decides once per start; the result is cached with the plan, so
+// every socket gets the same step.
+export function createFilmedStepReader({ readConfig, readPackage = null, maxEntries = 64, opening = null } = {}) {
+  if (typeof readConfig !== 'function' || readPackage !== null && typeof readPackage !== 'function' || opening !== null && typeof opening !== 'function'
     || !Number.isSafeInteger(maxEntries) || maxEntries < 1) throw new TypeError('Explicit config reader required');
   const cache = new Map(), speech = new Map(), reading = new Map(), plans = new Map();
   const remember = (map, key, value) => { map.set(key, value); if (map.size > maxEntries) map.delete(map.keys().next().value); return value; };
@@ -146,7 +150,12 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
     // so reuse its result only when the events are byte-equal.
     if (cached && JSON.stringify(cached.source.events) === JSON.stringify(presentation.events)) return cached.value;
     const clips = presentation.events.some(event => event?.type === 'speak') ? await speechClips(roomId, config) : null;
-    const value = withSpeechTakes(withFilmedSteps(presentation, config.material), clips);
+    let value = withSpeechTakes(withFilmedSteps(presentation, config.material), clips);
+    if (opening && value.kind === 'plan' && value.events.some(event => event?.type === 'speak' && event.line === 'goodluck' && !event.moving)) {
+      // The line is only ever an addition: a failing resolver leaves goodluck as it was.
+      let line = null; try { line = opening(roomId, value); } catch { line = null; }
+      if (line) value = { ...value, events: withMovingOpening(value.events, line) };
+    }
     return clips === undefined ? value : remember(plans, key, { source: presentation, value }).value;
   }, { speechDurations, prepare });
 }

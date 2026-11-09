@@ -1,0 +1,93 @@
+// PR E (tal under given): the shared table's opening line said over the opening deal, in the room client.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setImmediate as turn } from 'node:timers/promises';
+import { createSharedRoomPresentationPorts } from '../../services/game/public/shared-room-presentation.mjs';
+import { readOpeningSpeech, openingSpeechStep, openingSequenceMatches, createOpeningSpeechStore, OPENING_SPEECH_QUERY } from '../../services/game/public/shared-room-opening-speech.mjs';
+
+const roomId = 'room-a', actor = 'alice', speechId = 'a'.repeat(32), text = 'Lycka till, Jakob!';
+const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
+function snapshot(presentationVer) {
+  return { contract: 'blackjack-table/1', roomId, version: presentationVer, presentationVer, configVersion: 'cfg-1', windowId: 'window-1',
+    phase: 'round', roundId: 'round-1', turnSeq: 0, owners: [actor, null, null, null, null, null, null], seatGen: Array(7).fill(0), bets: Array.from({ length: 7 }, () => ({ main: 0, pp: 0, tp: 0 })),
+    players: [], deadline: null, actionDeadline: null, plan: null, round: null, serverNow: 1000, unopened: false,
+    me: { id: actor, seats: [0], memberGen: 0, active: true, available: 1000, pausedUntil: 0, insuranceDue: false, lastSettlement: null } };
+}
+const moving = { speechId, planKey: 'b'.repeat(64), text, cue: { after: 0, frame: 9, silenceMs: 375, audioLeadMs: 220 } };
+const events = [{ type: 'speak', line: 'goodluck', blocking: true, moving }, { type: 'deal', to: 'box', box: 0, shoeDraw: 1, faceDown: false },
+  { type: 'deal', to: 'dealer', box: null, shoeDraw: 2, faceDown: false }, { type: 'deal', to: 'box', box: 0, shoeDraw: 3, faceDown: false },
+  { type: 'deal', to: 'dealer', box: null, shoeDraw: 4, faceDown: true }, { type: 'turn', box: 0, handIndex: 0, legalActions: ['hit'] }];
+const plan = { roomId, ver: 2, kind: 'plan', talkId: 'talk', startAt: 1000, endAt: 100000, events };
+const sequence = { version: 2, steps: events.slice(1, 5).map((event, i) => ({ first: i * 10, end: i * 10 + 10, event: { to: event.to, box: event.box, faceDown: event.faceDown, shoeDraw: i + 1 } })) };
+const descriptor = { schemaVersion: 1, kind: 'moving-speech-stream', id: speechId, requestId: 'opening-1', dealerId: 'paow', exactText: text, presentationVersion: 2 };
+
+function harness({ playSpeech, muted = () => false } = {}) {
+  const shown = [], presented = [], states = [], captions = [];
+  const media = { state: patch => states.push(patch), present: event => { presented.push(event); return Promise.resolve(true); }, close() {} };
+  const cards = { restore() {}, sync() {}, clear() {}, show: draw => shown.push(draw), reveal() {}, close() {} };
+  const composition = { prepareClip() {}, renderFrame: () => true, setMovingSpeechLayer() {}, close() {} };
+  const ports = createSharedRoomPresentationPorts({ media, cards, composition, clock: () => 1000, dealerId: 'paow', host: { id: 'scene' }, muted,
+    caption: { show: value => captions.push(value) }, playSpeech });
+  const signal = new AbortController().signal;
+  // A mount first, then the start as a new state on the same connection.
+  ports.restoreSnapshot(snapshot(1), { signal, receivedAt: 1000 }); ports.restoreSnapshot(snapshot(2), { signal, receivedAt: 1000 });
+  return { ports, shown, presented, states, captions, signal };
+}
+
+test('the frame, the step and the sequence are read exactly; the socket asks for them with its own query', () => {
+  assert.equal(OPENING_SPEECH_QUERY, '?chat-reactions=1&opening-speech=1');
+  const frame = { type: 'shared-room-opening-speech', roomId, ver: 2, speechId, speech: descriptor };
+  assert.deepEqual(readOpeningSpeech(frame, roomId), { ver: 2, speechId, speech: descriptor });
+  for (const bad of [{ ...frame, roomId: 'room-b' }, { ...frame, extra: 1 }, { ...frame, ver: 0 }, { ...frame, speech: { ...descriptor, id: 'c'.repeat(32) } }])
+    assert.throws(() => readOpeningSpeech(bad, roomId), /shared_room_invalid_state/);
+  const step = openingSpeechStep(plan);
+  assert.deepEqual([step.index, step.covered], [0, [1, 2, 3, 4]]);
+  assert.equal(openingSpeechStep({ ...plan, events: [...events, { type: 'reveal', to: 'dealer', shoeDraw: 4 }] }), null);
+  assert.equal(openingSpeechStep({ ...plan, events: events.map(({ moving: _m, ...event }) => event) }), null);
+  assert.equal(openingSequenceMatches(sequence, events, step.covered), true);
+  assert.equal(openingSequenceMatches({ steps: sequence.steps.slice(1) }, events, step.covered), false);
+  assert.equal(openingSequenceMatches({ steps: sequence.steps.map((row, i) => i === 0 ? { ...row, event: { ...row.event, box: 3 } } : row) }, events, step.covered), false);
+  const store = createOpeningSpeechStore({ limit: 2 });
+  store.offer({ ver: 1, speechId, speech: 1 }); store.offer({ ver: 2, speechId, speech: 2 }); store.offer({ ver: 3, speechId, speech: 3 });
+  assert.equal(store.take(1, speechId), null); assert.equal(store.take(2, 'c'.repeat(32)), null); assert.equal(store.take(2, speechId), 2); assert.equal(store.take(2, speechId), null);
+});
+
+test('with its ticket the line is said over the deal: no goodluck clip, the speech player deals the covered cards', async () => {
+  const h = harness({ playSpeech: async (value, options) => {
+    assert.equal(value, descriptor); assert.equal(options.exactText, text);
+    options.onSequenceReady(sequence); await options.beforeStart(); options.onStart(text);
+    for (let k = 0; k < 40; k++) { options.onSequenceFrame(sequence, k); if (k % 10 === 0) await turn(); }
+    options.onSequenceEnd();
+  } });
+  h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  await h.ports.present(plan, { signal: h.signal });
+  assert.deepEqual(h.presented, [], 'neither goodluck nor the covered takes went to the media path');
+  assert.deepEqual(h.shown, [1, 2, 3, 4], 'each covered card once, in order');
+  assert.deepEqual(h.captions, [text]);
+  assert.ok(h.states.some(patch => patch.speech === true));
+});
+
+test('without a ticket, muted, or a line that fails before it starts: goodluck plays in its place as before', async () => {
+  for (const setup of [{ ticket: false }, { ticket: true, muted: () => true }, { ticket: true, playSpeech: async () => { throw Error('moving_speech_unavailable'); } },
+    { ticket: true, playSpeech: async options => options, wrongSequence: true }]) {
+    const h = harness({ muted: setup.muted, playSpeech: setup.wrongSequence
+      ? async (_value, options) => { options.onSequenceReady({ ...sequence, version: 3 }); options.onStart(text); }
+      : setup.playSpeech ?? (async () => {}) });
+    if (setup.ticket) h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+    await h.ports.present(plan, { signal: h.signal });
+    assert.equal(h.presented[0]?.line, 'goodluck', JSON.stringify(setup));
+    assert.deepEqual(h.presented.slice(1).map(event => event.shoeDraw), [1, 2, 3, 4], 'the media path deals as always');
+  }
+});
+
+test('a line that fails mid-deal leaves the remaining cards to the media path', async () => {
+  const h = harness({ playSpeech: async (_value, options) => {
+    options.onSequenceReady(sequence); options.onStart(text);
+    for (let k = 0; k < 15; k++) options.onSequenceFrame(sequence, k);
+    await turn(); throw Error('moving_speech_unavailable');
+  } });
+  h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  await h.ports.present(plan, { signal: h.signal });
+  assert.deepEqual(h.shown.slice(0, 1), [1], 'the first card came with the line');
+  assert.deepEqual(h.presented.map(event => event.shoeDraw), [2, 3, 4]);
+});

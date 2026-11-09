@@ -196,7 +196,7 @@ test('Chrome built shared-room mount: desktop/mobile DOM, HTTP intent/retry, WS 
     emitChat: (room, entry) => { for (const socket of sockets) socket.send(chatFrame(room, entry)); } } });
   wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
-    assert.equal(req.url, `/shared-room/${roomId}?chat-reactions=1`); assert.equal(req.headers.origin, origin); assert.equal(req.headers.cookie, cookie);
+    assert.equal(req.url, `/shared-room/${roomId}?chat-reactions=1&opening-speech=1`); assert.equal(req.headers.origin, origin); assert.equal(req.headers.cookie, cookie);
     wss.handleUpgrade(req, socket, head, client => {
       sockets.add(client); const connection = { client, close: deferred() }; wsConnections.push(connection);
       client.once('close', () => { sockets.delete(client); connection.close.resolve(); }); client.send(stateFrame());

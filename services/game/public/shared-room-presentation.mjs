@@ -10,6 +10,7 @@ import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs'
 import { createSceneTransitionDirector } from './shared-room-scene-transitions.mjs';
 import { applyTableLook } from './table-look-client.mjs';
 import { mountConsoleSettings, sharedTableMusic } from './table-music-choices.mjs';
+import { createOpeningSpeechStore, openingSpeechStep, openingSequenceMatches } from './shared-room-opening-speech.mjs';
 
 const colorOwner=Symbol('shared-room-color');
 function roomColor(document,color){
@@ -42,6 +43,9 @@ function roomColor(document,color){
 // whoever needs the same bytes next, and after turnAt the rest of the plan shows its cards without film.
 // A part that already shows frames plays on; its own take clock ends it.
 const MAX_STEP_WAIT_MS = 5000, MAX_TIMER_MS = 2147483647;
+// PR E: how long the start waits for its opening line to begin before goodluck takes its place (its ticket and first
+// frames are already buffered when the start arrives, so this is only a bound).
+const OPENING_START_MS = 1200;
 const stepLate = () => Object.assign(new DOMException('Step time is over', 'AbortError'), { late: true });
 const DEALER_LOADING = 'Dealern laddas…', DEALER_UNAVAILABLE = 'Dealern kunde inte visas.';
 // The room's configuration is read once per mount, and without it the dealer cannot be shown. Production 5 Nov
@@ -84,6 +88,54 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   // speaking: the one chat answer that owns the dealer's speech. A presentation, a disconnect, a newer answer or close
   // hands the dealer over (stop); the idle film is then theirs to restart, never this answer's.
   let speaking = null;const idleWaiters = new Set();
+  // PR E: tickets for the starts' opening lines (shared-room-opening-speech.mjs), taken by the start that plays.
+  const openingTickets = createOpeningSpeechStore();
+  // PR E (tal under given): the start's opening line, said over the opening deal by the speech player. The player
+  // renders the deal's own takes (its sequence) with the mouth over them and places each covered card as its take ends;
+  // the media path does not play those takes meanwhile. Null (goodluck as before) without a ticket, a speech player,
+  // sound or this dealer's line. waitStart: whether it started in time; waitCard: until a covered card is placed or the
+  // line failed. A line that fails leaves the rest of the deal to the media path, as always.
+  function openingRun(presentation, { signal, commit, isCommitted }) {
+    const step = openingSpeechStep(presentation);
+    if (!step || !playSpeech || muted() || closed || !state) return null;
+    const descriptor = openingTickets.take(presentation.ver, step.moving.speechId);
+    if (!descriptor || !PLAYABLE_SPEECH_KINDS.has(descriptor.kind) || !dealerId || descriptor.dealerId !== dealerId
+      || descriptor.exactText !== step.moving.text) return null;
+    const controller = new AbortController(), roomId = state.roomId, waiters = new Set();
+    const relay = () => controller.abort(signal.reason);
+    signal?.addEventListener('abort', relay, { once: true });
+    let started = false, failed = false, placed = 0;
+    const wake = () => { for (const waiter of [...waiters]) waiter(); };
+    const until = (ready, ms) => new Promise(resolve => {
+      if (ready() || failed || controller.signal.aborted) { resolve(); return; }
+      const done = () => { clearTimeout(timer); waiters.delete(check); resolve(); };
+      const check = () => { if (ready() || failed || controller.signal.aborted) done(); };
+      const timer = setTimeout(done, Math.max(0, Math.min(ms, MAX_TIMER_MS)));
+      waiters.add(check);
+    });
+    const place = through => { for (; placed < Math.min(through, step.covered.length); placed++) commit(step.covered[placed]); wake(); };
+    const current = () => {
+      controller.signal.throwIfAborted();
+      if (closed || state.roomId !== roomId) throw new Error('shared_room_speech_stale');
+      if (muted()) throw new Error('shared_room_speech_muted');
+    };
+    const done = Promise.resolve().then(() => playSpeech(descriptor, { exactText: descriptor.exactText, dealerId, requestId: descriptor.requestId,
+      mount: host, signal: controller.signal, beforeStart: async () => current(), assertCurrent: current,
+      prepareRendering: (compositing, framing, sourceFit) => sourceFit ? composition?.prepareClip(compositing ?? undefined, framing, { sourceFit }) : composition?.prepareClip(compositing ?? undefined, framing),
+      renderFrame: (video, presented, mediaTime) => (mediaTime === undefined ? composition?.renderFrame(video, presented) : composition?.renderFrame(video, presented, mediaTime)) ?? false,
+      setMovingSpeechLayer: layer => composition?.setMovingSpeechLayer(layer),
+      onSequenceReady: sequence => { current(); if (sequence.version !== presentation.ver || !openingSequenceMatches(sequence, presentation.events, step.covered)) throw new Error('shared_room_opening_sequence'); },
+      // A frame of a later take means every earlier take has landed its card.
+      onSequenceFrame: (sequence, k) => { const at = sequence.steps.findIndex(row => k >= row.first && k < row.end); if (at > placed) place(at); },
+      onSequenceEnd: () => place(step.covered.length),
+      onStart: text => { started = true; media.state({ action: true, speech: true }); caption?.show(text); wake(); } }))
+      .catch(() => { failed = true; })
+      .finally(() => { signal?.removeEventListener('abort', relay); if (placed < step.covered.length) failed = true; wake(); });
+    return Object.freeze({ index: step.index, covers: index => step.covered.includes(index), done,
+      waitStart: async ms => { await until(() => started, ms); if (!started) { controller.abort(new DOMException('Opening line late', 'AbortError')); return false; } return !failed; },
+      waitCard: (index, ms) => until(() => isCommitted(index), ms),
+      stop: reason => { if (!controller.signal.aborted) controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); } });
+  }
   const speechLive = () => Boolean(speaking?.live && !speaking.controller.signal.aborted);
   const untilIdle = signal => new Promise((resolve, reject) => {
     if (!playing) { resolve(); return; }
@@ -199,9 +251,21 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       if(superseded?.aborted)onSuperseded();else superseded?.addEventListener('abort',onSuperseded,{once:true});
       const layerEvents=event=>{for(const layerEvent of ['backgroundEvent','tableEvent'])composition?.[layerEvent]?.(event.type==='speak'?'speak.'+event.line:event.type,`${presentation.talkId}:${presentation.ver}:${event.shoeDraw??event.line}`);};
       playing=true;
+      // PR E: the opening line over the deal, or null (goodluck plays as before).
+      const opening=presentation.kind==='plan'?openingRun(presentation,{signal,commit,isCommitted:index=>committed.has(index)}):null;
       try {
         for(const [index,event] of presentation.events.entries()){
           signal?.throwIfAborted();if(closed)return;cursor=index;
+          if(opening){
+            // The line replaces goodluck only once it really started; else goodluck plays in its own place, no gap.
+            if(index===opening.index&&await opening.waitStart(OPENING_START_MS)){layerEvents(event);continue;}
+            if(opening.covers(index)&&!committed.has(index)){
+              await opening.waitCard(index,turnAt===null?MAX_STEP_WAIT_MS:Math.max(0,turnAt-tableNow()));
+              signal?.throwIfAborted();if(closed)return;
+              if(committed.has(index))continue;
+            } else if(index>opening.index&&!opening.covers(index)&&!['turn','idle','settle'].includes(event.type))opening.stop('gesture');
+            if(committed.has(index))continue;
+          }
           if(event.type==='idle'||event.type==='turn'||event.type==='settle')continue;
           // A silent gesture has no time in this plan (nativeRoomSilentLines): the cards go on, its layer events still fire.
           if(event.silent===true){layerEvents(event);continue;}
@@ -311,8 +375,11 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
             }
           }
         }
+        // The line may run on past the last card (the dealer at rest); the table waits for it like for a take.
+        if(opening){await opening.done;signal?.throwIfAborted();}
         restoredThrough=presentation.ver;completedSequence=true;
       } finally {
+        opening?.stop('presentation-ended');
         clearTimeout(turnTimer);clearTimeout(supersedeTimer);superseded?.removeEventListener('abort',onSuperseded);playing=false;
         if(completedSequence&&!closed&&!signal?.aborted){
           // A state held during the plan reaches the cards and the dealer now.
@@ -372,7 +439,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         if(owner.live&&!closed&&([null,'caller'].includes(owner.reason)||(owner.reason==='replaced'&&!speechLive())))media.state({speech:false,ready:readyOf(state)});
       }
     },
-    close(){if(closed)return;closed=true;speaking?.stop('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
+    // PR E: this socket's ticket for a start's opening line (shared-room-client.mjs onOpeningSpeech).
+    openingSpeech(value){if(!closed&&Number.isSafeInteger(value?.ver)&&value.speech)openingTickets.offer(value);},
+    close(){if(closed)return;closed=true;openingTickets.clear();speaking?.stop('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
   });
 }
 
@@ -561,6 +630,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,
+    openingSpeech:value=>ports.openingSpeech(value),
     // The chat's "Slå på ljud" for a text-only answer: the same toggle as the sound button.
     enableSound(){if(!closed&&muted)onSound();},
     close,

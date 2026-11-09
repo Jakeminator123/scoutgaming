@@ -90,6 +90,7 @@ test('unknown query, hash, encoding, alias and invalid room ids fail before any 
   const h = setup(t);
   for (const path of ['/shared-room', '/shared-room/', '/shared-room/a/', '/shared-room/a?actorId=other', '/shared-room/a?',
     '/shared-room/a?chat-reactions=0', '/shared-room/a?chat-reactions=1&chat-reactions=1', '/shared-room/a?chat-reactions=%31',
+    '/shared-room/a?opening-speech=1', '/shared-room/a?opening-speech=1&chat-reactions=1', '/shared-room/a?chat-reactions=1&opening-speech=0',
     '/shared-room/a#fragment', '/shared-room/%61', '/shared-room/../a', '/shared-room/a/b', '/shared-room/' + 'a'.repeat(129),
     '/api/shared-room/a', '/admin-app/shared-room/a', '/%73hared-room/a']) {
     const raw = h.upgrade(req(path)); await turn(); assert.equal(raw.upgraded, false, path);
@@ -104,6 +105,12 @@ test('reaction-frame opt-in crosses the public proxy unchanged with the same coo
   assert.equal(h.upstreams[0].url, 'wss://engine.example.test/shared-room/room-a?chat-reactions=1');
   assert.equal(h.upstreams[0].settings.headers.cookie, headers.cookie);
   assert.equal(raw.upgraded, false); h.upstreams[0].open(); await until(() => raw.upgraded);
+});
+
+test('PR E: the opening-line opt-in (after the reaction opt-in) crosses the public proxy unchanged', async t => {
+  const h = setup(t); h.upgrade(req('/shared-room/room-a?chat-reactions=1&opening-speech=1'));
+  assert.equal(h.upstreams.length, 1);
+  assert.equal(h.upstreams[0].url, 'wss://engine.example.test/shared-room/room-a?chat-reactions=1&opening-speech=1');
 });
 
 test('room requires exact browser origin/cookie and rejects worker credentials or subprotocols', async t => {
