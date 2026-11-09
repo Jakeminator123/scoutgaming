@@ -1122,3 +1122,49 @@ test('room: with the real room reader, a retired dealer or an archived bank clip
     if (change === 'retired') assert.equal(f.failures[0].code, 'moving_speech_context_changed');
   }
 });
+
+test('bank registry: addLane takes a dealer into service without a restart, replaces its bank for new questions only, removeLane turns it off', async t => {
+  const original = Buffer.from('synthetic-original'), admissions = [];
+  const bankFor = (dealerId, label) => {
+    const sourceSet = createMovingSpeechSourceSet({ dealerId, clips: [{ videoId, sha256: digest(original), bytes: original.length,
+      fps: 24, frameCount: 24, width: 1080, height: 1920 }], rest: { videoId, frame: 7 } });
+    const own = (extension, type, bytes) => ({ ...record(extension, type, bytes), pathname: record(extension, type, bytes).pathname.replace('/dragan/', `/${dealerId}/`) });
+    return { schemaVersion: 1, sourceSet, archive: own('bin', 'application/octet-stream', Buffer.from('bank ' + label)),
+      receipt: own('json', 'application/json', Buffer.from('{}')) };
+  };
+  const checks = [], gates = new Map();
+  const laneFor = (bank, name) => ({ bank, sessions: { admit: async () => { admissions.push(name); throw Error('fixture_stop_after_admission'); } },
+    admissionCheck: async () => { checks.push(name); await gates.get(name)?.promise; return { dealerId: bank.sourceSet.dealerId }; } });
+  const ask = requestId => runtime.prepare({ owner: 'owner-one', playerId: 'player-one', requestId, dealerId: 'paow', text: 'Hej.',
+    context: { dealerId: 'paow' }, beforeCostly: async () => {} });
+  const { EventEmitter } = await import('node:events');
+  const runtime = createMovingSpeechRuntime({ server: new EventEmitter(), origin, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4),
+    lanes: [laneFor(bankFor('dragan', 'env'), 'dragan')],
+    resolveOwner: async () => 'owner-one', readRegistry: async () => ({ videos: [] }), readEvidence: async () => { throw Error('fixture_no_evidence'); },
+    readRest: async () => new Response(null, { status: 404 }), onPreparationFailure: () => {},
+    dealerRuntime: { async prepareMoving() { throw Error('fixture_no_voice'); } } });
+  t.after(() => runtime.close());
+  assert.equal(runtime.supports('paow'), false); assert.equal(runtime.withholds('paow'), false);
+  runtime.addLane(laneFor(bankFor('paow', 'one'), 'paow-one'));
+  assert.equal(runtime.supports('paow'), true); assert.equal(runtime.supports('dragan'), true);
+  // An attempt under way keeps its lane when the bank is replaced; the next question uses the new lane.
+  let release; gates.set('paow-one', { promise: new Promise(resolve => { release = resolve; }) });
+  const running = ask('request-running');
+  await until(() => checks.includes('paow-one'));
+  runtime.addLane(laneFor(bankFor('paow', 'two'), 'paow-two'));
+  assert.equal(runtime.supports('paow'), true);
+  release(); await assert.rejects(running);
+  await assert.rejects(ask('request-next'));
+  assert.deepEqual(checks, ['paow-one', 'paow-two']);
+  for (const invalid of [{}, { bank: bankFor('paow', 'x'), sessions: {} }, { bank: { schemaVersion: 2 }, sessions: { admit: async () => {} } }])
+    assert.throws(() => runtime.addLane(invalid), /moving_speech_configuration|moving_bank_artifacts_invalid/);
+  assert.equal(runtime.supports('paow'), true, 'a refused lane leaves the current one in place');
+  await runtime.removeLane('paow');
+  assert.equal(runtime.supports('paow'), false); assert.equal(runtime.withholds('paow'), false, 'a removed dealer is unsupported, not withheld');
+  assert.deepEqual(await runtime.removeLane('paow'), []);
+  // At most 32 dealers while running.
+  for (let i = 1; i < 32; i++) runtime.addLane(laneFor(bankFor('d' + i, 'n'), 'd' + i));
+  assert.throws(() => runtime.addLane(laneFor(bankFor('extra', 'n'), 'extra')), /moving_speech_configuration/);
+  runtime.addLane(laneFor(bankFor('d1', 'again'), 'd1-again'));
+  assert.equal(admissions.length, 0);
+});

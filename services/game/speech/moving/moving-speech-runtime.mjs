@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
 import { createRegisteredMovingSpeech, assertMovingSpeechSource } from './moving-speech-bank.mjs';
 import { createMovingBankDownloads } from './moving-speech-bank-artifacts.mjs';
+import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from './moving-speech-timing.mjs';
 import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint} from './moving-speech-deal-plan.mjs';
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
@@ -12,6 +13,11 @@ import { createDealerPlaybackCondition } from './dealer-playback-condition.mjs';
 const {WebSocketServer,WebSocket}=createRequire(new URL('../../package.json',import.meta.url))('ws');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
+// Lanes added while running (bank registry) up to this many dealers; the env start keeps its own limit of 8.
+export const MOVING_SPEECH_MAX_LANES = 32;
+const validLane = lane => typeof lane?.sessions?.admit === 'function'
+  && (lane.admissionCheck === undefined || typeof lane.admissionCheck === 'function')
+  && (lane.ready === undefined || typeof lane.ready === 'function');
 const fail = code => {throw Object.assign(Error(code),{code,statusCode:503});};
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const STREAM_FAILURE_CODES = new Set([
@@ -99,17 +105,23 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'}))} = {}) {
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
     || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || !lanes.length || lanes.length > 8
-    || lanes.some(lane => typeof lane?.sessions?.admit !== 'function'
-      || lane.admissionCheck !== undefined && typeof lane.admissionCheck !== 'function'
-      || lane.ready !== undefined && typeof lane.ready !== 'function')
+    || lanes.some(lane => !validLane(lane))
     || typeof dealerRuntime?.prepareMoving !== 'function' || [resolveOwner,readEvidence,readRegistry,readRest].some(fn=>typeof fn !== 'function')) fail('moving_speech_configuration');
   // Each bank is validated by its downloads; its source set names the dealer.
   // ready(): false until the lane's bank archive is verified (speech-startup); that dealer is unsupported until then.
-  const dealers = new Map(lanes.map(({bank,sessions,admissionCheck,ready = () => true}) => {
+  const laneOf = ({bank,sessions,admissionCheck,ready = () => true}) => {
     const downloads = createMovingBankDownloads({origin:workerOrigin,bank,read:bankRead,options:bankOptions,now});
-    return [bank.sourceSet.dealerId,Object.freeze({bank,sessions,admissionCheck,ready,downloads})];
-  }));
+    return Object.freeze({bank,sessions,admissionCheck,ready,downloads});
+  };
+  const dealers = new Map(lanes.map(lane => [lane.bank.sourceSet.dealerId,laneOf(lane)]));
   if (dealers.size !== lanes.length) fail('moving_speech_configuration');
+  // A replaced or removed lane (bank registry, speech-startup.mjs): attempts that already hold it (record.lane)
+  // finish on it, and its bank capabilities are served until they can no longer be valid.
+  const retired = new Set();
+  function retire(lane) {
+    retired.add(lane);
+    const timer=setTimeout(()=>{retired.delete(lane);lane.downloads.close();},MOVING_SPEECH_LIMITS.lifetimeMs);timer.unref?.();
+  }
   // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
   const records = new Map(), pending = new Set(), warm = new Map();
   // A prewarm that reached the journal and then stopped unused: its question's fallback is a new attempt (own key).
@@ -641,7 +653,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       try {
         const request=new Request(origin+req.url,{method:req.method,headers:req.headers});
         // A capability no bank issued gets the ordinary denial of the first bank.
-        const issuers=[...dealers.values()];
+        const issuers=[...dealers.values(),...retired];
         response=await (issuers.find(lane=>lane.downloads.owns(request))??issuers[0]).downloads.response(request);
         if (!response) {
           const match=/^\/api\/moving-speech\/([a-f0-9]{32})\/rest$/.exec(path);
@@ -664,7 +676,23 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     cancelDealer: dealerId=>{relay.cancel(b=>b.dealerId===dealerId);return Promise.all(active().filter(r=>r.dealerId===dealerId).map(cancel));},
     cancelOwner: value=>{relay.cancel(b=>b.owner===value);return Promise.all(active().filter(r=>r.owner===value).map(cancel));},
     cancelPlayer: value=>{relay.cancel(b=>b.playerId===value);return Promise.all(active().filter(r=>r.playerId===value).map(cancel));},
-    async close() {closing=true;server.off('upgrade',upgrade);relay.close();for(const lane of dealers.values())lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
+    // Bank registry (speech-startup.mjs): a verified lane goes live without a restart. A dealer's earlier lane is
+    // replaced: new questions use the new bank at once, attempts that already started finish on the old one.
+    addLane(lane) {
+      if (closing || !validLane(lane)) fail('moving_speech_configuration');
+      const next=laneOf(lane),dealerId=next.bank.sourceSet.dealerId,previous=dealers.get(dealerId);
+      if (!previous && dealers.size >= MOVING_SPEECH_MAX_LANES) {next.downloads.close();fail('moving_speech_configuration');}
+      dealers.set(dealerId,next);
+      if (previous) retire(previous);
+    },
+    // The dealer is off (rejected, conflicting or withdrawn bank): its attempts are cancelled.
+    removeLane(dealerId) {
+      const previous=typeof dealerId==='string'?dealers.get(dealerId):undefined;
+      if (!previous) return Promise.resolve([]);
+      dealers.delete(dealerId); retire(previous);
+      return api.cancelDealer(dealerId);
+    },
+    async close() {closing=true;server.off('upgrade',upgrade);relay.close();for(const lane of [...dealers.values(),...retired])lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
   };
   return Object.freeze(api);
 }

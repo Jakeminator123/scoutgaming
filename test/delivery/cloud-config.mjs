@@ -180,6 +180,13 @@ test('bank and profile refusals name the dealer: wrong dealer, profile without a
   refuse({[banks]:JSON.stringify({dragan:privateManifest})},/DRIFT_PROFILES \(profile without a bank for paow\)/);
   refuse({[profiles]:JSON.stringify([driftProfile])},/BANK_RECORDS \(bank without a drift profile for paow\)/);
   refuse({[profiles]:JSON.stringify([driftProfile,{...paowProfile,dealerId:'astrid'}])},/DRIFT_PROFILES \(profile without a bank for astrid\)/);
+  // Transition (PR C2): a profile that names no bank hash of its own is the endpoint slot of a bank in the
+  // project document and needs no env bank; the env bank map and its prefix rule are unchanged.
+  for(const bankHash of ['document','pending']) {
+    const slot=validateCloudConfig({...env,[banks]:JSON.stringify({dragan:privateManifest}),[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash}])});
+    assert.deepEqual(JSON.parse(slot.movingSpeech.bankRecords),{dragan:privateManifest});
+    assert.deepEqual(JSON.parse(slot.movingSpeech.driftProfiles).map(profile=>profile.bankHash),[driftProfile.bankHash,bankHash]);
+  }
   // One endpoint, profile ID and dealer per profile: a shared endpoint would let one dealer's Off drain the other.
   for(const shared of [{...paowProfile,endpointId:driftProfile.endpointId},{...paowProfile,id:driftProfile.id},{...paowProfile,dealerId:'dragan'}])
     refuse({[profiles]:JSON.stringify([driftProfile,shared])},/CROUPIER_STUDIO_MOVING_DRIFT_API\/PROFILES/);

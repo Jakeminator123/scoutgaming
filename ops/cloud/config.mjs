@@ -6,8 +6,8 @@ import { RETIRED_STORAGE_KEYS } from './retired-storage.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
-import { validatePrivateMedia } from '../../packages/studio-registry/server/private-media-contract.mjs';
 import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingBankRecordShape, movingBankBelongsTo } from '../../packages/presentation/server/moving-speech-bank-record.mjs';
 
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WEB_PORT = 4173;
@@ -172,15 +172,11 @@ export function validateCloudConfig(env) {
       const parsed = JSON.parse(banksJson), dealers = parsed && typeof parsed === 'object' ? Object.keys(parsed) : [];
       if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || !dealers.length || dealers.length > 8
         || dealers.some(dealerId => !MOVING_DRIFT_DEALER_ID.test(dealerId))) throw Error();
-      bankRecords = Object.fromEntries(dealers.map(dealerId => {
-        const record = validatePrivateMedia(parsed[dealerId]);
-        if (record.contentType !== 'application/json' || record.size > 128 * 1024
-          || !/^croupier\/media\/dealers\/[a-z][a-z0-9-]{0,39}\/runtime\/moving-bank\//.test(record.pathname)) throw Error();
-        return [dealerId, record];
-      }));
+      bankRecords = Object.fromEntries(dealers.map(dealerId => [dealerId, movingBankRecordShape(parsed[dealerId])]));
     } catch { speechFail(banksName); }
+    // The same prefix rule as a bank in the project document (moving-speech-bank-record.mjs).
     for (const [dealerId, record] of Object.entries(bankRecords)) {
-      if (!record.pathname.startsWith(`croupier/media/dealers/${dealerId}/runtime/moving-bank/`)) speechFail(`${banksName} (bank of another dealer for ${dealerId})`);
+      if (!movingBankBelongsTo(record, dealerId)) speechFail(`${banksName} (bank of another dealer for ${dealerId})`);
     }
     const runpodKey = env[prefix + 'RUNPOD_API_KEY'];
     const image = env[prefix + 'IMAGE'], releaseSha256 = env[prefix + 'RELEASE_SHA256'], movingTicket = env[prefix + 'TICKET_SECRET'];
@@ -198,8 +194,10 @@ export function validateCloudConfig(env) {
     catch { speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES'); }
     if (!drift || drift.profiles.some(profile => !/^[a-z0-9]{6,64}$/.test(profile.endpointId)
       || profile.releaseDigest !== releaseSha256)) speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES');
-    for (const { dealerId } of drift.profiles) {
-      if (!Object.hasOwn(bankRecords, dealerId)) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (profile without a bank for ${dealerId})`);
+    // Transition (two releases): a profile without an env bank is the endpoint slot of a bank in the
+    // project document; it names no bank hash of its own (e.g. "document"). A 64-hex hash needs its env bank.
+    for (const { dealerId, bankHash } of drift.profiles) {
+      if (!Object.hasOwn(bankRecords, dealerId) && /^[a-f0-9]{64}$/.test(bankHash ?? '')) speechFail(`CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (profile without a bank for ${dealerId})`);
     }
     for (const dealerId of Object.keys(bankRecords)) {
       if (!drift.profiles.some(profile => profile.dealerId === dealerId)) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
