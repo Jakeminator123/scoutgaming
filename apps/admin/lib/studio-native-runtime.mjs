@@ -40,7 +40,7 @@ import { isCompanyTeamReadQuery, isPresentationRoomReadQuery, isStandardAppearan
 import { createOperatorPackageApi } from './operator-package-api.mjs';
 import { createOperatorMaterialStore } from './operator-material-store.mjs';
 import { createDesignCatalogReader } from './design-preview-catalog.mjs';
-import { movingDriftDealerIds } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { createMovingSpeechBankReader, movingSpeechServedDealerIds } from './moving-speech-banks.mjs';
 import { createOperatorAdminApi } from './operator-admin-api.mjs';
 import { createResourceLifecycleApi } from './resource-lifecycle-api.mjs';
 import { createPermanentDeletionApi } from './permanent-deletion-api.mjs';
@@ -56,10 +56,16 @@ import { performance } from 'node:perf_hooks';
 const { createStudioGamePolicy } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
 // The cause stays server-side for the 503 log; responses never serialize it.
-// Admin › Röst och tal: which dealers have a drift profile with a bank hash
-// here (Vercel's CROUPIER_STUDIO_MOVING_DRIFT_PROFILES). Ids only, no endpoints.
-export function withMovingSpeechDealers(readCatalog, env) {
-  return async () => ({ ...await readCatalog(), movingSpeech: { dealerIds: movingDriftDealerIds(env) } });
+// Admin › Röst och tal: which dealers' moving banks the engine serves: the project document's
+// dealers[].movingSpeech with Vercel's CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (env fallback when the
+// document cannot be read). Ids only, no endpoints, bank references or hashes.
+export function withMovingSpeechDealers(readCatalog, env, readProject) {
+  return async () => {
+    const catalog = await readCatalog();
+    let project;
+    if (readProject) { try { project = (await readProject())?.value ?? null; } catch { project = undefined; } }
+    return { ...catalog, movingSpeech: { dealerIds: movingSpeechServedDealerIds(env, project) } };
+  };
 }
 const unavailable = cause => { throw Object.assign(cause === undefined ? new Error('studio_native_unavailable') : new Error('studio_native_unavailable', { cause }), { statusCode: 503 }); };
 const denied = () => { throw Object.assign(new Error('studio_request_rejected'), { statusCode: 403 }); };
@@ -253,8 +259,12 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
       publicHosts: config.publicHosts, apiBase: config.apiBase, mutationTransaction });
     const native={ api, authorize, config, repository, gamePolicy, authActions, uploads, layerUploads, mediaDeletion,layerDeletion,
       replyRepository:createSpeechReplyRepository({sql:pool,scope:config.scope}),
-      readDesignCatalog: withMovingSpeechDealers(createDesignCatalogReader({ pool, scope: config.scope, policy: gamePolicy }), env),
-      movingSpeechDealers: () => movingDriftDealerIds(env),
+      readDesignCatalog: withMovingSpeechDealers(createDesignCatalogReader({ pool, scope: config.scope, policy: gamePolicy }), env,
+        () => repository.readDocument('project')),
+      // project: the saved project when the caller passes it (document banks count); without it env only.
+      movingSpeechDealers: project => movingSpeechServedDealerIds(env, project),
+      // Server-only read for the dealer page's bank card: {[dealerId]: {bankHash, builtAtMs, clipCount, enabled, source}}.
+      movingSpeechBanks: createMovingSpeechBankReader({ env, readProject: () => repository.readDocument('project') }),
       listLaneOperators: lanePackages.listOperators,
       listOperatorDirectory: operatorAdmin.listOperatorDirectory,
       mutationTransaction, ...media,
