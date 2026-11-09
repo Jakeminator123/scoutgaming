@@ -155,7 +155,53 @@ test('sidans verktyg ritas innan scenen är läst, med Spara avstängd', () => {
   const { SceneEditor } = jsxRequire(import.meta.url, { 'next/navigation': { useRouter: () => ({ refresh() {} }) } })('../../components/admin/scene-editor.tsx');
   const html = renderToStaticMarkup(React.createElement(SceneEditor, { sceneId: 's', name: 'Clown · Hall', badge: { label: 'Följer standarden', tone: 'ok' }, gaps: null, tables: [] }));
   assert.match(html, /Clown · Hall/); assert.match(html, /Följer standarden/); assert.match(html, /Läser scenen/);
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Spara</);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Spara utkast</);
+});
+
+const { reconcileSceneDraft, isRevisionConflict } = jsxRequire(import.meta.url)('../../components/admin/scene-draft.tsx');
+
+test('omläsning behåller mitt namn, andras scenändring och senaste projektets övriga innehåll', () => {
+  const { project, lane } = seed(), mine = { ...lane, label: 'Mitt namn' };
+  const remote = withBackground(lane, lane, BAR);
+  const latest = { ...project, revision: 'p2', lanes: [remote, { ...lane, id: 'annan-scen', label: 'Annan ändring' }] };
+  const before = structuredClone({ project, mine, latest });
+  const result = reconcileSceneDraft(lane, mine, remote);
+  assert.deepEqual(result.unresolved, []);
+  assert.equal(result.draft.label, 'Mitt namn');
+  assert.deepEqual(result.draft.layers.background, remote.layers.background);
+  const ready = withScene(latest, result.draft);
+  assert.equal(ready.revision, 'p2');
+  assert.deepEqual(ready.lanes[1], latest.lanes[1]);
+  assert.deepEqual({ project, mine, latest }, before, 'varken utkast eller inlästa data ändras på plats');
+});
+
+test('samma samtidiga val är ingen konflikt; nyckelordning påverkar inte jämförelsen', () => {
+  const { lane } = seed(), mine = { ...lane, label: 'Samma namn' };
+  const latest = Object.fromEntries(Object.entries(mine).reverse());
+  assert.deepEqual(reconcileSceneDraft(lane, mine, latest).unresolved, []);
+});
+
+test('krockande namn kräver ett uttryckligt val och båda alternativen fungerar', () => {
+  const { lane } = seed(), mine = { ...lane, label: 'Mitt' }, latest = { ...lane, label: 'Annat' };
+  assert.deepEqual(reconcileSceneDraft(lane, mine, latest).unresolved, ['label']);
+  assert.equal(reconcileSceneDraft(lane, mine, latest, { label: 'latest' }).draft.label, 'Annat');
+  const result = reconcileSceneDraft(lane, mine, latest, { label: 'mine' });
+  assert.equal(result.draft.label, 'Mitt'); assert.deepEqual(result.unresolved, []);
+});
+
+test('bild, geometri och klipp blandas inte automatiskt mellan två samtidiga scenändringar', () => {
+  const { lane } = seed(), mine = withBackground(lane, lane, BAR);
+  const latest = structuredClone(lane); latest.composition = { ...latest.composition, tableFront: !latest.composition?.tableFront };
+  assert.deepEqual(reconcileSceneDraft(lane, mine, latest).unresolved, ['content']);
+  assert.deepEqual(reconcileSceneDraft(lane, mine, latest, { content: 'mine' }).draft, mine);
+  assert.deepEqual(reconcileSceneDraft(lane, mine, latest, { content: 'latest' }).draft, latest);
+});
+
+test('omläsning byter inte scenidentitet och bara 409 behandlas som sparandekonflikt', () => {
+  const { lane } = seed();
+  assert.throws(() => reconcileSceneDraft(lane, lane, { ...lane, id: 'annan' }), /identitet/);
+  assert.equal(isRevisionConflict(Object.assign(new Error('conflict'), { statusCode: 409 })), true);
+  for (const problem of [null, '409', new Error('network'), { statusCode: 403 }, { statusCode: 422 }]) assert.equal(isRevisionConflict(problem), false);
 });
 
 test('Detaljer: scenen erbjuder det filmbanken har plats för, och valet lägger detaljen på bankens plats', () => {

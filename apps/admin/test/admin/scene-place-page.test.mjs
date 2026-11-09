@@ -100,6 +100,6 @@ test('sidans egna texter håller sig till de fasta orden, och scenens sida leder
     for (const text of strings) if (text !== '^Utkastet är sparat') assert.doesNotMatch(text, FORBIDDEN, `${page}: ${text}`);
   }
   const editor = readFileSync(new URL('../../components/admin/scene-editor.tsx', import.meta.url), 'utf8');
-  assert.match(editor, /href=\{scenePlaceHref\(sceneId\)\}>Finjustera bordets plats</);
+  assert.match(editor, /href=\{scenePlaceHref\(sceneId\)\}[^>]*>Finjustera bordets plats</);
   assert.doesNotMatch(editor, /gamla Admin/);
 });
