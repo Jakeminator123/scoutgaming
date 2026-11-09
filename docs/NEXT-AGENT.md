@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 8 november 2026 (morgon); avsnittet "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 9 november 2026 (natt); avsnitten "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -8,6 +8,32 @@ Kör först `node tools/clean-worktrees.mjs` (läsande): varje arbetskopia med o
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
+
+## Läget 9 november (natt)
+
+- `main` står på `03acf7ee8`. Mergat i natt: **#1236** scenens sida tål att någon annan sparat (409 behåller utkastet,
+  *Läs senaste och behåll utkast* jämför tre vägar, scenkontrollen börjar om vid ny version; `scene-draft.tsx`,
+  webbläsarprov `scene-editor-browser.test.mjs`), **#1237** varianter i dealerns fack och flera grundloopar i vilan
+  tillbaka på sidan Klipp (`dealer-slot-variants.mjs` + `-panel.tsx`; två moduler med samma basnamn i en mapp stoppas
+  av `module-basenames`-provet och av webpack), och **#1238** rörelselagret steg 2 (Big Shoulders och JetBrains Mono som egna woff2 i Admin, Studio, webben och
+  spelklienten, `packages/ui/motion.css`; spelets HUD vid ≤360 px är kortad så att *Mer* inte täcker satsningsruta 7,
+  ett fel som fanns i produktion; motorn `croupier-v3` deployas till samma commit).
+- Städat: 20 tomma restmappar under `.worktrees/`, rumsstudien (`jakob/codex-skogsrum-4k-1107`, PR #1156 stängd; resten
+  sparat på grenen på GitHub), `jakob/claude-skapa-look-1106` (bundle i `<återställningsmappen>/2026-11-09/`), Codex
+  worktree `admin-ux-1108` (överspelad av #1236). Inga worktrees med okommittat arbete återstår.
+- Codex-agenten "UI/UX 2" (ChatGPT) startade från repot 8 november och ville fortsätta med: ny scen utan att först
+  välja bolag, rättvisande namn och grupper under Material, och `docs/TERMINOLOGI.md:19` som pekar på
+  `apps/admin/client/admin`, som inte finns längre. Inget av det är påbörjat.
+- Följer senare från granskningarna: #1237 villkorslistan visar vilans villkor för givvarianter och platsvillkor med
+  tekniska ord; #1236 `adopt` i `scene-editor.tsx` kan skriva över ett pågående namnbyte när Rätta blir klar
+  (fanns före PR:en).
+- Startsidan: en fristående kandidat (`new-front2`, pnpm, Next 16 + three/R3F/motion) finns lokalt hos Jakob utanför
+  repot; bedömd 3/10 i svårighet att lägga in i `apps/web`, men den visar Astrid och gamla rumsnamn. Jakob har inte
+  beslutat.
+- Läsande kontroll i produktionen: `POST /admin-app/api/auth/login` kräver rubrikerna `origin` (samma origin) och
+  `sec-fetch-site: same-origin`, JSON `{user, pass}` utan `returnTo`; svaret sätter `bo_jwt`.
+- Väntar på Jakob: GitGuardian-incident 39804395 (falsklarm från provfixtur) stängs i dashboarden; Admin-lösenordet
+  bör bytas (det har stått i chatt igen 9 november).
 
 ## Läget 8 november (morgon)
 
