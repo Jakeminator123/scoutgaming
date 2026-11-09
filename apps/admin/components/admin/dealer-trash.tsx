@@ -4,7 +4,7 @@
 // vanliga dialog, eller Töm papperskorgen: samma serverkontroll för varje dealer, en i taget (material-bulk-remove.tsx).
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
+import { DeleteButton } from './tools/delete-dialog';
 import { Btn } from '../portal/ui';
 import { MaterialBulkRemove } from './material-bulk-remove';
 import { ToolSurface } from './tool-surface';

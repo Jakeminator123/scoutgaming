@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import * as release from '../../client/admin/lib/room-release.mjs';
+import * as release from '../../components/admin/lib/room-release.mjs';
 import * as dealerRelease from '../../components/admin/dealer-release.mjs';
 import {addDealer,createEmptyProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
-import {createStudioClient} from '../../client/admin/lib/connected-studio.mjs';
-import {createLobbyMedia,dealerLobbyBase} from '../../client/admin/lib/lobby-media.mjs';
-import {roomReleaseBlocker,roomReleaseBody} from '../../client/admin/lib/room-release.mjs';
+import {createStudioClient} from '../../components/admin/lib/admin-client.mjs';
+import {createLobbyMedia,dealerLobbyBase} from '../../components/admin/lib/lobby-media.mjs';
+import {roomReleaseBlocker,roomReleaseBody} from '../../components/admin/lib/room-release.mjs';
 import {dealerPublishState,dealerReleaseFailureScope,dealerReleaseRooms,planDealerRelease,prepareDealerRelease,runDealerRelease} from '../../components/admin/dealer-release.mjs';
 import {jsxRequire} from '../fixtures/jsx-require.mjs';
 

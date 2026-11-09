@@ -1,8 +1,8 @@
-import { DEMO_NAME_MAX, demoFormRequirement, demoKeyName, demoPermissions, demoRooms, editDemo, launchDemo, readDemoSession, revokeDemoKey } from '../../client/admin/lib/demo-builder.mjs';
+import { DEMO_NAME_MAX, demoFormRequirement, demoKeyName, demoPermissions, demoRooms, editDemo, launchDemo, readDemoSession, revokeDemoKey } from './lib/demo-builder.mjs';
 import { byName } from './admin-list-view.mjs';
 
 // Demolänk på bolagets sida: bolaget är redan valt, så det som återstår är spelbord och namn. Reglerna och
-// anropen är gamla Admins egna (client/admin/lib/demo-builder.mjs): vilka spelbord som går att välja, nyckeln
+// anropen är gamla Admins egna (components/admin/lib/demo-builder.mjs): vilka spelbord som går att välja, nyckeln
 // med minsta rättigheter, testsessionen och länken. Här finns bara dialogens läge och orden.
 
 /** Varför spelbordet inte går att välja, med nya Admins ord. Regeln själv är demoRooms. */

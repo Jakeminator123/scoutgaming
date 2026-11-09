@@ -80,6 +80,15 @@ html[data-shared-room="1"][data-console-theme] #hud-bottom:not(.shared-hud-besid
 @media (max-width: 860px) {
   html[data-shared-room="1"][data-console-theme] #hud-bottom:not(.shared-hud-beside)::before { left: 18px; right: 18px; }
 }
+/* Over the scene (Jakob 8 Nov 2026, shared-room-view.mjs fitConsole sets data-shared-console="over"): the console lets the
+   table show through, darkening from 30 % at its top to 80 % at the wallet; the accent line stays and no shadow falls
+   on the felt above it. No backdrop blur: over the dealer's film it would be painted again every frame (review of #1225).
+   Below the scene it keeps the theme's own panel. */
+@media (min-width: 861px) {
+  html[data-shared-room="1"][data-shared-console="over"] #hud-bottom:not(.shared-hud-beside) {
+    background: linear-gradient(180deg, rgba(10,11,13,.3) 0%, rgba(10,11,13,.62) 45%, rgba(10,11,13,.8) 100%);
+    border-top-color: rgba(242,241,237,.08); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
 /* Wallet: the balance in the accent, the other figures in the text colour, a hairline between them. */
 html[data-shared-room="1"][data-console-theme] #wallet label { color: var(--tc-muted); }
 html[data-shared-room="1"][data-console-theme] #wallet span { color: var(--tc-text); font-family: var(--tc-display); font-variant-numeric: tabular-nums; }

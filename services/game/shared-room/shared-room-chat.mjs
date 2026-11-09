@@ -75,7 +75,7 @@ function speechReason(error) {
  * on the bank's rest frame when the dealer has a lane (room context, never a deal presentationVersion),
  * else the still-image stream. Null service plus a reason means the answer stays text-only. */
 async function selectSpeech(ports, context, sessionRevision, {request, service} = {}) {
-  const { movingSpeech, speechStream, dealerSpeech, stillSpeechDisabled } = ports ?? {};
+  const { movingSpeech, speechStream, dealerSpeech, stillSpeechDisabled, roomEvidence } = ports ?? {};
   try {
     if (await dealerSpeech?.requested?.(context.dealerId) !== true) return { reason: 'generated_speech_profile_not_enabled' };
     if (movingSpeech?.supports?.(context.dealerId) && context.presentationContext?.dealerId === context.dealerId) {
@@ -88,8 +88,13 @@ async function selectSpeech(ports, context, sessionRevision, {request, service} 
           playerId:context.binding.actorId,roomId:context.binding.roomId,presentationContext:context.presentationContext,
           expected:{configVersion:context.snapshot.configVersion},evidence}),
       } : {};
-      return { service: movingSpeech.forContext(context.presentationContext, undefined, sessionRevision, { room: true, ...playback }) };
+      // The answer's own publication reader: the room's window config, captured once at admission.
+      const evidence = typeof roomEvidence === 'function'
+        ? roomEvidence({ presentationContext: context.presentationContext, operatorId: context.binding.operatorId }) : undefined;
+      return { service: movingSpeech.forContext(context.presentationContext, undefined, sessionRevision, { room: true, ...playback, ...(evidence ? { evidence } : {}) }) };
     }
+    // A moving dealer whose bank is verifying or rejected stays text-only, never still-image speech.
+    if (movingSpeech?.withholds?.(context.dealerId) === true) return { reason: 'moving_speech_dealer_unavailable' };
     if (typeof speechStream?.prepare === 'function') return { service: speechStream };
     return { reason: stillSpeechDisabled ? 'generated_speech_still_not_configured' : 'moving_speech_dealer_unavailable' };
   } catch (error) { return { reason: speechReason(error) }; }

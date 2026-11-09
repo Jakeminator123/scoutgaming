@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEMO_KEY_SCOPES,DEMO_STEPS,DemoError,chooseCompany,chooseDealer,chooseRoom,creditDemo,demoCompanies,demoCreditReceipt,demoCredits,demoDealers,demoDisplayName,demoErrorMessage,demoFormRequirement,demoKeyName,demoLaunchLink,demoPermissions,demoReceipt,demoRooms,
-  editDemo,expiryText,goToStep,initialDemoState,launchDemo,nextLabel,nextStep,previousStep,reachableStep,readCreditAmount,readDemoCatalog,revokeDemoKey,stepRequirement} from '../../../client/admin/lib/demo-builder.mjs';
+  editDemo,expiryText,goToStep,initialDemoState,launchDemo,nextLabel,nextStep,previousStep,reachableStep,readCreditAmount,readDemoCatalog,revokeDemoKey,stepRequirement} from '../../../components/admin/lib/demo-builder.mjs';
 import {approvedPartnerLaunchUrl} from '../../../lib/partner-launch-url.mjs';
 import {designPreviewPages,designPreviewReturnTo} from '../../../lib/design-preview-paths.mjs';
 import {meetsStudioAdminActionRole,studioAdminActionPolicy} from '../../../../../packages/studio-access/studio-access-policy.mjs';

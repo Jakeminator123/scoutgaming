@@ -2,7 +2,7 @@
 import type {StudioLane, LayerAsset} from '../../../packages/presentation/contracts/studio-model.mjs';
 import {layerAssetFitsGame} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
-import {aiTableFitsTemplate} from '../client/admin/lib/ai-background.mjs';
+import {aiTableFitsTemplate} from './admin/lib/ai-background.mjs';
 
 export function LayerAssetSelect({role,lane,assets,onChange,permissions=true,game='blackjack'}:{role:'background'|'table';lane:StudioLane;assets:LayerAsset[];onChange:(lane:StudioLane)=>void;permissions?:boolean;game?:'blackjack'|'roulette'}) {
   const rows = assets.filter(asset=>asset.role===role&&layerAssetFitsGame(asset,game)), layer=lane.layers[role];

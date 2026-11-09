@@ -48,9 +48,9 @@ function tool(state = {}) {
     load: async () => {}, edit() {}, save: async () => {}, compare: async () => {}, savedRemote() {}, setChildBusy() {}, keepDraft() {}, discard() {},
     registered: (...args) => registered.push(args), ...state };
   const overrides = {
-    '../../client/admin/components/studio/environment-workspace': { useEnvironmentWorkspace: () => workspace },
-    '../../client/admin/components/studio/studio-composition-panel': { StudioCompositionPanel: props => { panels.push(props); return React.createElement('i', { 'data-panel': props.compositionId }); } },
-    '../../client/admin/lib/connected-studio.mjs': { compositionUses: () => [] },
+    './tools/environment-workspace': { useEnvironmentWorkspace: () => workspace },
+    './tools/composition-panel': { StudioCompositionPanel: props => { panels.push(props); return React.createElement('i', { 'data-panel': props.compositionId }); } },
+    './lib/admin-client.mjs': { compositionUses: () => [] },
   };
   const { ScenePlaceTool } = jsxRequire(import.meta.url, overrides)('../../components/admin/scene-place-tool.tsx');
   return { lane, workspace, panels, registered, render: props => renderToStaticMarkup(React.createElement(ScenePlaceTool, { sceneId: lane.id, name: 'Clown · Hall', standard: false, ...props })) };

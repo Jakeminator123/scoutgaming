@@ -7,7 +7,7 @@ import { sourceFitAt, validateDealerSourceFit } from '../../../../packages/prese
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import { desktopSceneStill, stillRectPercent } from '../../../../packages/presentation/runtime/scene-still.mjs';
 import { sceneHref } from './scene-edit.mjs';
-import { V3_STATUS, v3Environments } from '../../client/admin/lib/scenes/v3-environments.mjs';
+import { V3_STATUS, v3Environments } from './lib/scenes/v3-environments.mjs';
 import { backgroundFollowsStandard } from '../../../../packages/presentation/contracts/appearance-options.mjs';
 import { byName, displayName, isImage, layerAssetImage, studioPath, tablesText } from './admin-list-view.mjs';
 

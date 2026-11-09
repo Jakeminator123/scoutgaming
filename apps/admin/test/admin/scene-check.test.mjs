@@ -5,7 +5,7 @@ import { addDealer, createSeedProject, validateProject } from '../../../../packa
 import { tablePlacementForTable, tableStandardFor } from '../../../../packages/presentation/contracts/table-standard.mjs';
 import { kindForEvent } from '../../../../packages/presentation/contracts/video-intake.mjs';
 import { tableRect } from '../../../../packages/presentation/compositor/geometry.js';
-import { bindClip, clipSlots } from '../../client/admin/lib/connected-studio.mjs';
+import { bindClip, clipSlots } from '../../components/admin/lib/admin-client.mjs';
 import { standardScene, standardBackgrounds } from '../../components/admin/dealer-table-flow.mjs';
 import { withScene, withTable } from '../../components/admin/scene-edit.mjs';
 import { dealerClipFlow } from '../../components/admin/dealer-clips.mjs';

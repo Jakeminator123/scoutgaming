@@ -132,6 +132,15 @@ export function omgorBlockKrock(klipp, filmbank = 'paow') {
 const aleph2 = sekunder => ({ hogst: Math.ceil(sekunder * 28), forvantat: Math.floor(sekunder) * 28 });
 const WAN3 = 100;
 /**
+ * Till och från bord i en omgörning: helfigur-ankaret (en gpt_image_2_5_flare-bild, 8 credits, uppmätt 6) och en wan3-del
+ * per riktning (workerns tillbord.mjs tillBordJobb; delen mellan VILA och ankaret är syntetisk och gratis). Priset kan inte
+ * härledas ur tillBordJobb här: paketet läses av Admin, och tillbord.mjs läser prislistan i kostnad.mjs, som läser
+ * blocktabellerna härifrån, så en import åt andra hållet blir ett kretsberoende och drar in workerns ffmpeg-kod i Admin.
+ * services/studio-worker/test/snabb-tillbord.test.mjs låser i stället att priset är summan av de jobb som workerns omgor
+ * planerar och samma som workerns omgorKostnad (taket).
+ */
+const OMGOR_TILLBORD_PRIS = Object.freeze({ hogst: 2 * WAN3 + 8, forvantat: 2 * WAN3 + 6 });
+/**
  * Kandidaterna för grundloopen och tal-kroppen i en omgörning: kedjans kandidater.beteende (snabb-plan.json kandidater, som
  * jobbmotorns omgor tar ur planens indata), förval 2.
  */
@@ -206,8 +215,7 @@ export function omgorKostnad(klipp, { filmbank = 'paow', kandidater = BETEENDE_K
     }
     const pris = k === 'grundloop' ? { hogst: k2 * WAN3, forvantat: k2 * WAN3 }
       : k === 'talkropp' ? { hogst: k2 * wan3Pris(OMGOR_TALKROPP_SEKUNDER), forvantat: k2 * wan3Pris(OMGOR_TALKROPP_SEKUNDER) }
-      // Helfigur-ankaret (en gpt_image_2_5_flare-bild, 8 credits, uppmätt 6) och två wan3-delar per riktning (tillbord.mjs).
-      : k === 'tillbord' ? { hogst: 4 * WAN3 + 8, forvantat: 4 * WAN3 + 6 }
+      : k === 'tillbord' ? { ...OMGOR_TILLBORD_PRIS }
         : k.startsWith('beteende:') || omgorVantbit(k) || k === 'gest' ? { hogst: WAN3, forvantat: WAN3 }
           : omgorBlock(k) ? { hogst: blockRad(omgorBlock(k), filmbank).ovre, forvantat: blockRad(omgorBlock(k), filmbank).forvantat }
           : aleph2(omgorKallaRutor(RUTOR[omgorFilmbank(filmbank) ?? 'paow'][k] ?? ALEPH2_MIN_RUTOR) / 24);

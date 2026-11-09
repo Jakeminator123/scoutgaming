@@ -1,9 +1,14 @@
-# Admin- och lobbyklienten
+# Lobbyklienten
 
 `apps/admin/client` innehåller lobbyns UI-källa (den interna `/admin/lobby` och den publika
-`/lobby`) och de Admin-delar som Admins Next-sidor (`apps/admin/app/admin`) lånar. Klienten hör till Studios npm-paket (`apps/admin/package.json`
-och dess låsfil) men har ett eget esbuild-bygge; Studio äger rutter, inloggning
-och server-API:er.
+`/lobby`) och navigationsadaptern som både lobbyn och Admins verktyg använder (`runtime/`). Klienten hör till
+Admins npm-paket (`apps/admin/package.json` och dess låsfil) men har ett eget esbuild-bygge; Admin äger rutter,
+inloggning och server-API:er.
+
+Admin byggs bara av Next (ADMIN-NY steg 3, 8 november 2026). Det Admin lånade ur gamla Admins klient ligger nu
+under `apps/admin/components/admin/`: verktygen i `tools/`, kitet i `kit/`, webbläsarmodulerna med sina prov i
+`lib/` och verktygsytans stilmall i `tool-css/` (kompilerad av `tools/admin-tool-css.cjs`). Talverktygen
+(Taldrift, Svarsbibliotek) och gamla menymodulen är raderade; Git har dem kvar.
 
 Klientens beroenden och byggverktyg (React, esbuild, TypeScript, Tailwind,
 postcss) står i `apps/admin/package.json`; Tailwind och postcss är samma som i
@@ -13,7 +18,6 @@ postcss) står i `apps/admin/package.json`; Tailwind och postcss är samma som i
 
 | Del | Ansvar |
 | --- | --- |
-| `admin/` | Delar som Admins Next-sidor lånar: klippkartan, dialogerna, kitet (`components/ui`) och modulerna i `lib`. Gamla Admins egen bunt (`entry.tsx` och dess sidor) är borttagen. |
 | `lobby/` | Lobbyn, med skilda katalogadaptrar för intern visning och publik spelaringång |
 | `runtime/` | Navigations- och bildadaptrar, gemensam CSS och den publika lobbykatalogen |
 | `build.mjs` | Typkontrollerar lobbyn och bygger de två lobbypaketen till `apps/admin/design-preview-build/` |
@@ -24,17 +28,6 @@ och `build` med verktygen från Studios `npm ci`; den installerar ingenting.
 `app/lobby/[[...path]]/route.ts` serverar det publika lobbybygget utan
 Admin-paketet. Den publika lobbyn läser bara publicerad katalogdata via
 `runtime/public-lobby-catalog.mjs` och `packages/player-catalog`.
-
-[`admin/lib/roulette/`](admin/lib/roulette/) samlar klippbindning, startredigering
-och mediegranskning med deklarationer och fyra beteendeprov. Komponenterna i
-`admin/components/studio/` använder samma moduler; full regression registrerar
-proven på deras nya sökvägar.
-
-[`admin/lib/dealers/`](admin/lib/dealers/) samlar dealerregister, lobbymedia,
-uppspelning, filmprofiler och klippimport med deklarationer och beteendeprov.
-Klippintaget använder samma dealerbundna katalog och importvalidering som
-chattimporten. Röstprofilens komponentprov finns i samma grupp; komponenterna
-ligger fortsatt i `admin/components/studio/`.
 
 ## UI, tema och kontrakt
 
@@ -54,7 +47,7 @@ kontrollen `tools/check-ui-rules.mjs`, står i [designguiden](../../../docs/desi
 I Admins kit är flikar, filterchips och portalradens nivåväxlare minst 40 px höga (R2);
 en statusbricka (`Badge`) är inte klickbar och undantas.
 
-Återanvänd [Admin-kitet](admin/components/ui/kit.tsx), [sidhuvudet](admin/components/ui/page-header.tsx)
+Återanvänd [Admin-kitet](../components/admin/kit/kit.tsx), [sidhuvudet](../components/admin/kit/page-header.tsx)
 och befintliga formulär-, tabell- och dialogkomponenter. Partnerportalens egna
 adaptrar beskrivs i [dess guide](../components/partner/README.md). De har levande
 konsumenter och kan förenklas tillsammans med dem. Historiska pixelmått, menyantal

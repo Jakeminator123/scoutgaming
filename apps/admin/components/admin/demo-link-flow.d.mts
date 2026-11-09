@@ -1,4 +1,4 @@
-import type { DemoAdministration, DemoForm, DemoKey, DemoLaunch, DemoPermissions } from '../../client/admin/lib/demo-builder.mjs';
+import type { DemoAdministration, DemoForm, DemoKey, DemoLaunch, DemoPermissions } from './lib/demo-builder.mjs';
 
 export type DemoTable = { id: string; name: string; dealers: { id: string; name: string }[]; hinder: string };
 export type DemoLinkCompany = { id: string; slug: string; name: string };

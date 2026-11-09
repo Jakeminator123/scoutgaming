@@ -6,8 +6,8 @@
 // Kontrollerna är rena funktioner i scene-check.mjs; här läses standarden, ljuset och loggen.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { AiBackgroundDialog } from '../../client/admin/components/studio/ai-background-dialog';
-import type { VideoInventory } from '../../client/admin/lib/connected-studio.mjs';
+import { AiBackgroundDialog } from './tools/ai-background-dialog';
+import type { VideoInventory } from './lib/admin-client.mjs';
 import { labUrl } from '../../lib/lab-url.mjs';
 import { Badge, Btn, Card, Note } from '../portal/ui';
 import { layerAssetImage } from './admin-list-view.mjs';

@@ -1,7 +1,7 @@
 'use client';
 
 // Ta bort dealern: gamla Admins dialog med serverns kontroll först (delete-dialog.tsx), i verktygsytan.
-import { DeleteButton } from '../../client/admin/components/studio/delete-dialog';
+import { DeleteButton } from './tools/delete-dialog';
 import { DEALERS_HREF } from './dealer-page.mjs';
 import { ToolSurface } from './tool-surface';
 

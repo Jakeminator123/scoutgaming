@@ -2,8 +2,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {labBasePath,labUrl} from '../lib/lab-url.mjs';
 import styles from './control-resource-lifecycle.module.css';
-import {ConfirmDialog} from '../client/admin/components/ui/dialog';
-import {Button,buttonVariants} from '../client/admin/components/ui/kit';
+import {ConfirmDialog} from './admin/kit/dialog';
+import {Button,buttonVariants} from './admin/kit/kit';
 
 type Operator = {id:string;slug:string;name:string;status:string;lanes:string[];packageRevision:number|null;archivedAt:string|null;roomCount:number;archivedRoomCount:number};
 type Room = {id:string;name:string;operatorId:string;presentationLaneId:string;state:string;archivedAt:string|null;packageRevision:number|null;published:boolean};

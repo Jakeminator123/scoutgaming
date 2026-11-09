@@ -3,7 +3,7 @@
 // Delar av uppladdningsrutan på Material. Skapa med AI läses bara i webbläsaren: dialogen och dess förhandsvisning
 // är gamla Admins klientkod. Spelvalet för bord är samma par av kitets knappar som i gamla Admins bibliotek.
 import dynamic from 'next/dynamic';
-import { chipVariants, cn } from '../../client/admin/components/ui/kit';
+import { chipVariants, cn } from './kit/kit';
 
 export type TableGame = 'blackjack' | 'roulette';
 

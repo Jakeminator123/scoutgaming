@@ -215,6 +215,8 @@ test('the allowlist cache keeps at most 100 companies, the least recently used l
 async function engineHandler({publishedLayerAssets}) {
   const [{readFile},{createRequire},{Readable,Writable}]=await Promise.all([import('node:fs/promises'),import('node:module'),import('node:stream')]);
   const {handleSharedRoomHttp}=await import('../../services/game/shared-room/shared-room-http.mjs');
+  const {parseTableAddressPath}=await import('../../packages/navigation/table-address.mjs');
+  const {createTableAddressApi}=await import('../../services/game/operators/table-address-api.mjs');
   const {parse}=createRequire(new URL('../../apps/admin/package.json',import.meta.url))('next/dist/compiled/acorn');
   const source=await readFile(new URL('../../services/game/server.mjs',import.meta.url),'utf8');
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});
@@ -225,7 +227,8 @@ async function engineHandler({publishedLayerAssets}) {
     movingSpeechService:null,sharedRoomsEnabled:false,handleSharedRoomHttp,sharedRoomCommand:null,sharedRoomChat:null,sharedRoomQa:null,studioLabSession:null,
     studioPolicyRuntime:{},studioGameCommand:null,presentationCapabilitiesResponse:()=>null,compositionRuntimeResponse:async()=>null,
     boGameAuth:async()=>false,boLabAuth:async()=>false,auth:{handle:async()=>false},legacyBackofficeRedirect:()=>null,
-    playerSession:async()=>null,guestPreview:false,playerPostOriginOk:()=>true,playerAccounts:true,publishedLayerAssets};
+    playerSession:async()=>null,guestPreview:false,playerPostOriginOk:()=>true,playerAccounts:true,publishedLayerAssets,
+    parseTableAddressPath,tableAddressApi:createTableAddressApi({store:null})};
   const handler=Function(...Object.keys(bindings),`return (${source.slice(handlerNode.start,handlerNode.end)});`)(...Object.values(bindings));
   return async (path,method='GET')=>{
     let body='';const headers={};

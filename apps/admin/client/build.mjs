@@ -51,4 +51,4 @@ await mkdir(resolve(output, 'fonts'), { recursive: true });
 for (const [name, original] of Object.entries({ inter: 'inter-latin-wght-normal', display: 'big-shoulders-latin-wght-normal', mono: 'jetbrains-mono-latin-wght-normal' })) {
   await cp(resolve(root, '../app/fonts', original + '.woff2'), resolve(output, 'fonts', name + '.woff2'));
 }
-console.log('Workspaces built: /admin/lobby and /lobby (registered catalogues) and the assistant chat import.');
+console.log('Workspaces built: /admin/lobby and /lobby (registered catalogues).');

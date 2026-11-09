@@ -61,9 +61,11 @@ rad en fras för ett tillåtet `openclaw`-klipp väljer servern klippet direkt, 
 modellen (`provider: phrase_match`; vid flera träffar högst bindningsprioritet).
 Utan träff är samma klipp en fri kandidat för modellen: frasvillkoret ändrar inte
 klippets urvalsläge. Kopior av samma film (samma medie-ID eller sha256) och klipp
-med samma beskrivning visas för modellen en gång. Spelvyns spärrar: klippet börjar
-när pågående loop är slut, ett chattklipp högst var 15:e sekund och samma klipp
-högst var 30:e sekund; förslag efter tur och resultat startar högst ett per minut
+med samma beskrivning visas för modellen en gång. Spelvyns spärrar: chattklippet tar
+över grundloopen inom 0,4 s (grundloopen landar på sin sista ruta eller klipps, när
+chattklippets fil är förberedd inom 1,5 s), men ett beteendeklipp som spelar får spela
+klart; ett chattklipp högst var 15:e sekund och samma klipp högst var 30:e sekund;
+förslag efter tur och resultat börjar vid nästa klippgräns och högst ett per minut
 (`CHAT_CLIP_INTERVAL_MS` m.fl. i `packages/presentation/runtime/idle-rotation.mjs`). Dealerns textsvar avböjer aldrig små
 gester (`PRODUCT_SPEECH_SYSTEM` i `packages/director/product-speech.mjs`).
 

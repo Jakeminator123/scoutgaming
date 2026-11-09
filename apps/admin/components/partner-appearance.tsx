@@ -252,7 +252,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const effectiveOf = (key: LayerKey) => selected[key] ?? inherited[key] ?? lane?.layers[key]?.default ?? undefined;
   const lockedText = (key: LayerKey) => key === 'background' && lane?.layers.background.mode === 'baked' ? t('inbakad i dealerfilmen', 'part of the dealer video')
     : key === 'dealer' && !dealerChoices.length ? t('ingen dealer kan användas i det här spelet', 'no dealer can be used in this game')
-    : roomLayout && !adminChoices ? t('låst i det publicerade', 'locked in what is published') : roomLayout ? t('fast i spelbordets miljö', 'fixed in the table environment') : t('låst av Scoutgaming', 'locked by Scoutgaming');
+    : roomLayout && !adminChoices ? t('låst i det publicerade', 'locked in what is published') : roomLayout ? t('fast i scenen', 'fixed in the scene') : t('låst av Scoutgaming', 'locked by Scoutgaming');
   const unlocked = LAYERS.filter(key => allowed.has(key));
   const locked = LAYERS.filter(key => !allowed.has(key) && (key !== 'background' || lane?.layers.background.enabled !== false) && (key !== 'table' || lane?.layers.table.enabled !== false));
   const layerChoices = (key: LayerKey) => {

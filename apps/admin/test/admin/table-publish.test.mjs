@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
-import { BLOCKER_CODES, MATERIAL_REASONS, RELEASE_REASONS } from '../../client/admin/lib/blocker-view.mjs';
-import { roomReleaseBlocker, roomReleaseErrorMessage } from '../../client/admin/lib/room-release.mjs';
+import { BLOCKER_CODES, MATERIAL_REASONS, RELEASE_REASONS } from '../../components/admin/lib/blocker-view.mjs';
+import { roomReleaseBlocker, roomReleaseErrorMessage } from '../../components/admin/lib/room-release.mjs';
 import { readFile } from 'node:fs/promises';
 import { READ_TIMEOUT_MS, createReadTurns, createTablePublish, publishBlockers, publishChanges, publishView, publishWords } from '../../components/admin/table-publish.mjs';
 

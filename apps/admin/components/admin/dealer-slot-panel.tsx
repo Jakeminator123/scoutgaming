@@ -5,14 +5,14 @@
 // Sätt som standard i facket, Ladda upp klipp och Ta bort. Varje ändring sparas
 // direkt; spelborden får den när någon trycker Spara och publicera. Logiken ligger i dealer-slot.mjs.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ClipDeleteAction } from '../../client/admin/components/studio/clip-delete-action';
-import { createStudioClient, type VideoInventory, type Workspace } from '../../client/admin/lib/connected-studio.mjs';
+import { ClipDeleteAction } from './tools/clip-delete-action';
+import { createStudioClient, type VideoInventory, type Workspace } from './lib/admin-client.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { Badge, Btn, Note, TechnicalDetails, type Tone } from '../portal/ui';
 import { ClipScreen, type ReelClip } from './dealer-clip-flow';
 import { DealerClipRule } from './dealer-clip-rule-card';
-import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotLocks, slotStandard, slotTakes, standardBlocker, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
+import { busyHold, findSlot, reviewChoices, reviewSpeechTake, saveErrorText, saveSlotStandard, slotBank, slotLocks, slotStandard, slotTakes, standardChoice, takeName, uploadToSlot, type SlotTake } from './dealer-slot.mjs';
 import { ToolSurface } from './tool-surface';
 
 const client = createStudioClient();
@@ -56,7 +56,11 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
   const take = takes.find(item => item.id === chosen) ?? takes.find(item => row.part === 'variant' && item.id === row.clip?.id) ?? takes.find(item => item.standard) ?? takes[0] ?? null;
   // Vilans beteendeklipp och extra grundloopar väljs inte här: Sätt som standard gäller facket och grundloopen.
   const standardAllowed = row.part !== 'variant';
-  const blocker = standardAllowed && take && !take.standard ? standardBlocker(inventory, dealerId, slot, take) : '';
+  // Dealerns filmade givbank räknas en gång; valet avgörs per tagning (standardChoice). I givbanken (Maud, Vera …) väljer
+  // spelet tagning efter händernas läge: facket säger det och har ingen Sätt som standard.
+  const bank = useMemo(() => slotBank(project, inventory, dealerId), [project, inventory, dealerId]);
+  const choice = standardAllowed && take ? standardChoice({ project, inventory, dealerId, slot, take, bank }) : null;
+  const offerStandard = Boolean(choice && choice.code !== 'standard' && choice.code !== 'filmed-bank');
   const review = reviewChoices(take);
   const { disabled, deleteDisabled, switchDisabled } = slotLocks({ locked, working, ruleSaving: ruleSaves > 0, deleting, pageBusy, slot });
   const empty = !takes.length;
@@ -115,14 +119,14 @@ export function DealerSlotPanel({ row, nav, dealerId, workspace, locked, holdBus
       </div> : null}
       {slot.eventId === 'idle.ready' && take ? <DealerClipRule key={take.id} project={project} inventory={inventory} dealerId={dealerId} slot={slot} videoId={take.id} disabled={disabled} hold={holdRule} onProject={onProject} /> : null}
       <div className="actions clip-slot-actions">
-        {standardAllowed && take && !take.standard ? <Btn small tone="primary" disabled={disabled || Boolean(blocker)} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
+        {offerStandard ? <Btn small tone="primary" disabled={disabled || choice?.code !== ''} onClick={() => void setStandard()}>Sätt som standard i facket</Btn> : null}
         <Btn small tone={empty ? 'primary' : 'default'} disabled={disabled} onClick={() => file.current?.click()}>Ladda upp klipp</Btn>
         <input ref={file} type="file" hidden accept=".mp4,.webm,video/mp4,video/webm" aria-label={`Ladda upp klipp till ${row.label}`}
           onChange={event => { const picked = event.target.files?.[0]; event.target.value = ''; if (picked) void upload(picked); }} />
         {take ? <ToolSurface><ClipDeleteAction key={take.id} inventory={inventory} catalog={catalog} dealerId={dealerId} videoId={take.id} disabled={deleteDisabled}
           onBusyChange={setDeleting} onDone={result => { if (result.kind === 'deleted') { setChosen(''); setNotice(result.notice); onReload(); } }} /></ToolSurface> : null}
       </div>
-      {blocker ? <p className="small muted">{blocker}</p> : null}
+      {choice?.text && !(choice.code === 'filmed-bank' && locked) ? <p className="small muted">{choice.text}</p> : null}
       {working ? <p className="small muted" role="status">{working}</p> : null}
       {notice ? <p className="small" role="status">{notice}</p> : null}
       {error ? <Note tone="danger" role="alert">{error} <Btn small tone="ghost" onClick={onReload}>Läs in igen</Btn></Note> : null}

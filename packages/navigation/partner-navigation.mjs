@@ -1,12 +1,10 @@
-// Partnerportalens meny, delad av skalet och Hjälp (samma stil som admin-navigation.mjs). id är
+// Partnerportalens meny, delad av skalet och Hjälp. id är
 // adressledet i PARTNER_VIEWS (workspace-surfaces.mjs). Behörigheten per menyval läses ur
 // PARTNER_VIEW_PERMISSIONS (packages/studio-access/server/partner-access-policy.mjs), så att menyn
 // och servern aldrig har två kartor. Ordningen följer Johns nivå 2-skiss: Dealers är en läsvy över
 // de dealers bolaget är tilldelat (dealern byts under Spelbord › Dealer), Rapporter är rundor och
 // pengar per spelbord (id `reports`). Spelare visas med ett ärligt tomläge tills spelare kopplats
 // till bolaget. Orden följer docs/TERMINOLOGI.md.
-import { adminRoomTabs } from './admin-navigation.mjs';
-
 const item = (id, icon, sv, en, descriptionSv, descriptionEn) => Object.freeze({ id, icon,
   label: Object.freeze({ sv, en }), description: Object.freeze({ sv: descriptionSv, en: descriptionEn }) });
 
@@ -29,8 +27,9 @@ export const partnerNavigationItems = Object.freeze([
     'Vad rollen får göra, orden och hur ni begär material.', 'What the role may do, the words and how to request material.'),
 ]);
 
-// Spelbordets flikar: samma id:n som Admins rumsflikar, så att Admins förhandsvisning kan landa på
-// rätt flik. Bolagets val är Admins vy över bolagets val och finns inte i portalen. Fliken med
-// bakgrund och bordsgrafik heter Materialval (ordlistan); id:t `utseende` står kvar för bokmärken.
-export const partnerRoomTabs = Object.freeze(adminRoomTabs.filter(tab => tab.id !== 'bolagets-val')
-  .map(tab => Object.freeze({ ...tab, ...(tab.id === 'utseende' ? { label: 'Materialval' } : {}) })));
+// Spelbordets flikar. Fliken med bakgrund och bordsgrafik heter Materialval (ordlistan); id:t `utseende`
+// står kvar för bokmärken. id:na är adressens ?flik= och får inte bytas.
+export const partnerRoomTabs = Object.freeze([
+  { id: 'utseende', label: 'Materialval' }, { id: 'dealer', label: 'Dealer' }, { id: 'spel', label: 'Spelinställningar' },
+  { id: 'tillganglighet', label: 'Tillgänglighet' }, { id: 'historik', label: 'Historik' },
+].map(tab => Object.freeze(tab)));

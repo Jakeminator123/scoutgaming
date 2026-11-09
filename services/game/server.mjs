@@ -169,6 +169,8 @@ const publicOperatorRooms = (await import('./operators/public-operator-rooms.mjs
   store: publicOperatorStore, policy: studioPolicyRuntime?.policy ?? null,
 });
 const publicOperators = createPublicOperatorDirectory({ store: publicOperatorStore, readRooms: publicOperatorRooms.read });
+// Spelbordets adress /{bolag}/{spel}/{spelbord}: en omdirigering till dagens start (operators/table-address-api.mjs).
+const tableAddressApi = (await import('./operators/table-address-api.mjs')).createTableAddressApi({ store: publicOperatorStore });
 const publicOperatorPreview = studioPolicyRuntime ? (await import('./operators/public-operator-preview.mjs')).createPublicOperatorPreview({
   readCurrentContext: (await import('../../packages/presentation/server/frozen-dealer-presentation.mjs')).createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}),
   privateMedia: sharedRoomQa?.privateMedia ?? ((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,
@@ -196,6 +198,10 @@ const speechStartupStatus = {state:speechStartupDisabled ? 'unavailable' : proce
 let stillSpeechDisabled = STILL_IMAGE_SPEECH_PAUSED || speechStartupDisabled || process.env.CROUPIER_GENERATED_SPEECH_STREAMING === '1'
   && !stillSpeechProvidersPresent(process.env);
 let movingSpeechService = null;
+// Set by a ready moving-speech startup; run once the server listens (archive hashing stays out of the readiness window).
+let startMovingBankVerification = null;
+// Rörligt tal vid delat bord: ({presentationContext, operatorId}) -> one answer's room evidence reader, set with the moving runtime.
+let movingRoomEvidence = null;
 const probeStore = (await createPlayerProbeStore(db, playerChatMemory));
 let activeProbeRuntime;
 async function loadProbeRuntime() {
@@ -587,6 +593,13 @@ const server = createServer(async (req, res) => {
     const ready = (await storage.gamePool.query("SELECT to_regclass('croupier_game.roulette_tables') AS ready")).rows[0]?.ready;
     if (!ready) { res.writeHead(503,{'Cache-Control':'no-store'}); res.end(); return; }
   }
+  // The API decides the form itself and answers null (asking nothing) for any other path. A plain
+  // {url, method}, not a Request: TRACE, TRACK and CONNECT must reach its 405, not a Request error.
+  // Before the first Request below, which every path passes. Every route after it lives under a reserved
+  // first segment (RESERVED_TOP_LEVEL), so no address shadows one.
+  { const tableAddress = await tableAddressApi({ url: new URL(req.url, gameOrigin).href, method: req.method });
+    if (tableAddress) { res.writeHead(tableAddress.status, Object.fromEntries(tableAddress.headers));
+      res.end(req.method === 'HEAD' ? undefined : await tableAddress.text()); return; } }
   const capability= presentationCapabilitiesResponse(new Request('http://local'+req.url,{method:req.method,headers:req.headers??{}}));
   if(capability){res.writeHead(capability.status,Object.fromEntries(capability.headers));res.end(req.method==='HEAD'?undefined:await capability.text());return;}
   const compositionModule=await compositionRuntimeResponse(new Request('http://local'+req.url,{method:req.method}));
@@ -827,13 +840,16 @@ const server = createServer(async (req, res) => {
         };
         const speechTrace = randomBytes(8).toString('hex');
         const registeredSpeech = await dealerSpeechRuntime?.requested(dealerId);
+        // A moving dealer whose bank is verifying or rejected answers text-only; it never falls back to still-image speech.
+        const movingWithheld = movingSpeechService?.withholds(dealerId) === true;
         const selectedSpeechStream = movingSpeechService?.supports(dealerId)
-          ? movingSpeechService.forContext(chatAuthorization.presentationContext,incoming.presentationVersion,incoming.sessionRevision) : speechStreamService;
+          ? movingSpeechService.forContext(chatAuthorization.presentationContext,incoming.presentationVersion,incoming.sessionRevision)
+          : movingWithheld ? null : speechStreamService;
         if(incoming.presentationVersion!==undefined&&(!movingSpeechService?.supports(dealerId)
           ||!Number.isSafeInteger(incoming.presentationVersion)||String(incoming.presentationVersion)!==incoming.roundRevision))
           throw Object.assign(Error('invalid_moving_deal_context'),{statusCode:409});
         const speechRoute = selectChatSpeechStream({ registeredSpeech, selected: selectedSpeechStream,
-          acceptsSpeechStream: incoming.acceptsSpeechStream, stillSpeechDisabled });
+          acceptsSpeechStream: incoming.acceptsSpeechStream, stillSpeechDisabled: stillSpeechDisabled || movingWithheld });
         const decision = await completeChatWithSpeech({ request, status, owner, playerId: authenticated,
           onTiming: (stage, ms) => {
             if (speechStreamService && incoming.acceptsSpeechStream === true && Number.isSafeInteger(ms) && ms >= 0) {
@@ -1083,7 +1099,7 @@ if (sharedRoomsEnabled) {
     },
     playerName:binding=>readChatDisplayName(db,{playerId:binding.actorId,sessionId:binding.sessionId}),
     onMemoryProblem:code=>console.warn(JSON.stringify({event:'shared_room_chat_memory_unavailable',code})),
-    speech:()=>({movingSpeech:movingSpeechService,speechStream:speechStreamService,dealerSpeech:dealerSpeechRuntime,stillSpeechDisabled})});
+    speech:()=>({movingSpeech:movingSpeechService,speechStream:speechStreamService,dealerSpeech:dealerSpeechRuntime,stillSpeechDisabled,roomEvidence:movingRoomEvidence})});
   gameUpgradeDispatcher = createGameUpgradeDispatcher(server);
   gameUpgradeDispatcher.port('room').on('upgrade',sharedRoomService.handleUpgrade);
   // Receiver and game schema readiness precede listener admission. Startup never installs SQL.
@@ -1115,7 +1131,23 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       import('./speech/moving/moving-speech-runtime.mjs'),import('./storage/blob-media.mjs'),import('node:module')]);
     const bankOptions=movingBankStorageOptions(createRequire(new URL('./package.json',import.meta.url))('@vercel/blob'));
     const repository=studioPolicyRuntime.repository;
-    const {assertMovingSpeechSource}=await import('./speech/moving/moving-speech-bank.mjs');
+    const {movingPublicationEvidence,createRoomSpeechEvidence,createSignalledQuery}=await import('./speech/moving/moving-speech-evidence.mjs');
+    // An answer's signal reaches every evidence query: an aborted answer issues none and drops a late result.
+    // (node-postgres cannot cancel a query in flight; statement_timeout bounds it.)
+    const movingQuery=createSignalledQuery((text,values)=>storage.pool.query(text,values));
+    const readBankMedia=async(bank,{signal}={})=>(await movingQuery('SELECT id,revision,record FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])',
+      [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,bank.sourceSet.clips.map(clip=>clip.videoId)],{signal})).rows;
+    const readProjectRevision=async({signal}={})=>{
+      const rows=(await movingQuery('SELECT revision FROM croupier_studio.documents WHERE environment_id=$1 AND workspace_id=$2 AND kind=$3',
+        [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,'project'],{signal})).rows;
+      if(rows.length!==1)throw Error('moving_speech_publication_changed');
+      return rows[0].revision;
+    };
+    // A room answer's publication is its window config (shared-room-service.mjs speechPublication), captured once.
+    movingRoomEvidence=sharedRoomService?({presentationContext,operatorId})=>createRoomSpeechEvidence({
+      capture:({signal})=>sharedRoomService.speechPublication(presentationContext,{operatorId,signal}),
+      unchanged:(configVersion,{signal})=>sharedRoomService.speechPublicationCurrent(presentationContext.roomId,configVersion,{signal}),
+      readMedia:readBankMedia,readProjectRevision}):null;
     // One rate-limit-aware management client for every lane: RunPod's quota is
     // per API key, and the shared client also shares each endpoint's receipt.
     // ops/cloud/config.mjs validated the API value; the control plane rejects anything else.
@@ -1123,6 +1155,9 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       api:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2'});
     const startup=await startMovingSpeech({env:process.env,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
+      // A dealer's moving speech turns on only after its archive verified once the server listens.
+      // bank_verification_error is an unexpected filesystem/programming error: all moving speech is off until restart.
+      onBank:status=>console[status.state==='ready'?'info':status.reason==='bank_verification_error'?'error':'warn'](JSON.stringify({event:'moving_speech_bank',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),
       verifyFile:(record,{signal})=>withVerifiedPrivateMediaFile(record,async()=>true,{...bankOptions,signal}),
       createLane:({dealerId,bank,profile,configuration})=>{
@@ -1138,27 +1173,15 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       readPresentation:playerId=>db.prepare('SELECT version,payload FROM native_presentations WHERE player_id=?').get(playerId),
       publicVideo:(frozen,id)=>frozenDealerContext.publicVideo(frozen,id),
       ticketSecret:process.env.CROUPIER_MOVING_SPEECH_TICKET_SECRET,bankOptions,
-      lanes:lanes.map(({bank,driftRuntime})=>({bank,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
+      lanes:lanes.map(({bank,driftRuntime,ready})=>({bank,ready,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
       resolveOwner:chatSessionOwner,readRegistry:studioMediaRuntime.videoRegistry,
-      readEvidence:async (context,mediaId,bank)=>{
-        const [frozenContext,project,media]=await Promise.all([
-          frozenDealerContext.resolve(context),repository.readDocument('project'),
-          storage.pool.query('SELECT id,revision,record FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND id=ANY($3::uuid[])',
-            [studioPolicyRuntime.scope.environment,studioPolicyRuntime.scope.workspaceId,bank.sourceSet.clips.map(clip=>clip.videoId)])]);
-        const records=bank.sourceSet.clips.map(clip=>{
-          const matches=media.rows.filter(row=>row.id===clip.videoId),saved=matches[0];
-          if(matches.length!==1||!saved?.record)throw Error('moving_speech_bank_source_missing');
-          const record={...saved.record,revision:saved.revision};
-          assertMovingSpeechSource({...record,dealer:record.classification?.dealerId,available:true,storage:'private-blob',bytes:record.size},bank.sourceSet.dealerId,clip);
-          return record;
-        });
-        const record=records.find(row=>row.id===mediaId);
-        const published=frozenContext.records.find(row=>row.id===mediaId);
-        if (!record || !project || frozenContext.schemaVersion!==3 || !published || published.sha256!==record.sha256
-          || published.pathname!==record.pathname || published.size!==record.size) throw Error('moving_speech_publication_changed');
-        return {frozenContext,projectRevision:project.revision,record,
-          mediaReferences:records.map(record=>({id:record.id,pathname:record.pathname,revision:record.revision,sha256:record.sha256}))};
+      readEvidence:async (context,mediaId,bank,{signal}={})=>{
+        signal?.throwIfAborted();
+        const [frozenContext,project,rows]=await Promise.all([
+          frozenDealerContext.resolve(context),repository.readDocument('project'),readBankMedia(bank,{signal})]);
+        signal?.throwIfAborted();
+        return movingPublicationEvidence({frozenContext,projectRevision:project?.revision??null},rows,mediaId,bank);
       },
       readRest:({record},request)=>getPrivateMedia({provider:'vercel-blob',pathname:record.pathname,sha256:record.sha256,
         size:record.size,contentType:record.contentType},request),
@@ -1172,6 +1195,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       Object.assign(speechStartupStatus,{state:'unavailable',reason:startup.reason});
     } else {
       speechStartupStatus.state='ready';
+      startMovingBankVerification=startup.startVerification;
       const existing=speechStreamService;
       // Existing login/logout/profile/room cancellation continues to reach both
       // paths; the still-image preparation and relay methods remain unchanged.
@@ -1212,5 +1236,9 @@ export const sharedRoomQaRuntime = sharedRoomQa ? Object.freeze({
   }),
   close: () => gameShutdown.stop(),
 }) : null;
-server.listen(port, host, () => console.log(`croupier demo on http://${host}:${port}`));
+server.listen(port, host, () => {
+  console.log(`croupier demo on http://${host}:${port}`);
+  // Each moving dealer stays text-only until its bank archive verified (speech-startup.mjs).
+  void startMovingBankVerification?.();
+});
 

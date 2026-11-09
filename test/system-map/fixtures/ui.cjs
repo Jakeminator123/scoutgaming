@@ -19,6 +19,7 @@ class Element {
   setAttribute(key,value){this.attrs[key]=String(value);if(key.startsWith('data-'))this.dataset[key.slice(5)]=String(value);if(key==='value')this.value=value;if(key==='hidden')this.hidden=true;}
   getAttribute(key){return this.attrs[key]??null;}
   append(...nodes){for(let node of nodes){if(typeof node==='string'){const text=new Element('#text');text.textContent=node;node=text;}node.remove();node.parent=this;this.children.push(node);}}
+  prepend(node){node.remove();node.parent=this;this.children.unshift(node);}
   replaceChildren(...nodes){for(const child of this.children)child.parent=null;this.children=[];this._text='';this.append(...nodes);}
   remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}
   querySelectorAll(selector){const found=[];for(const child of this.children){if(matches(child,selector))found.push(child);found.push(...child.querySelectorAll(selector));}return found;}
@@ -96,6 +97,31 @@ if(process.argv[3]==='--illustrated'){
   assert.equal(select.value,graphs.at(-1).id);
   assert.match(document.querySelector('#crumb').textContent,/konfiguration ≠ observerad drift/);
   console.log('Illustrated navigation, evidence, test references and stale state passed');
+  process.exit(0);
+}
+if(process.argv[3]==='--start'){
+  // The start view is the first tab and the default view when overview.json exists.
+  const data=JSON.parse(payload),tabs=document.querySelectorAll('[data-view]');
+  assert.equal(tabs[0].dataset.view,'start');
+  assert.equal(tabs[0].getAttribute('aria-pressed'),'true');
+  assert.equal(document.querySelector('#coverage').hidden,false);
+  const cards=document.querySelectorAll('[data-area]');
+  assert.deepEqual(cards.map(card=>card.getAttribute('data-area')),data.start.areas.map(area=>area.id));
+  const coverage=document.querySelector('#coverage'),anchors=coverage.querySelectorAll('a'),broken=coverage.querySelectorAll('.broken');
+  for(const link of data.start.areas.flatMap(area=>area.links)){
+    if(link.status==='ok'){
+      assert.ok(link.url.includes('/blob/'+data.start.revision+'/'),'GitHub link must use the checked revision');
+      assert.ok(anchors.some(a=>a.href===link.url&&a.textContent===link.label));
+      assert.ok(anchors.some(a=>a.href===link.local));
+    }else{
+      assert.equal(link.url,null);assert.equal(link.local,null);
+      assert.ok(!anchors.some(a=>a.textContent===link.label),'a broken link must not be clickable');
+      assert.ok(broken.some(span=>span.textContent.includes(link.label)&&span.textContent.includes(link.reason)));
+    }
+  }
+  view('overview');view('start');
+  assert.equal(document.querySelector('#eyebrow').textContent,'00 / BÖRJA HÄR');
+  console.log('Start view passed');
   process.exit(0);
 }
 if(process.argv[3]==='--overview'){

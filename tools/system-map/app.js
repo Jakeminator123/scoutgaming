@@ -150,14 +150,17 @@
     state.view=view;state.selected=null;if(reset)state.focus=null;
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
     document.querySelectorAll('.domain').forEach(b=>b.classList.remove('active'));
-    const listing=['coverage','inventory','versions','review'].includes(view);
+    const listing=['start','coverage','inventory','versions','review'].includes(view);
     $('#coverage').hidden=!listing;$('#canvas-wrap').hidden=listing;
     $('#chain').hidden=!['chains','illustrated'].includes(view);$('#back').hidden=true;$('#edge-filter').hidden=listing;
     if(!$('#chain').hidden){
       const graphs=view==='illustrated'?illustratedGraphs:data.graphs.filter(g=>['code','kretslopp','environments'].includes(g.category));
       $('#chain').replaceChildren(...graphs.map(graph=>{const option=el('option','',graph.title);option.value=graph.id;return option;}));
     }
-    if(view==='overview'){
+    if(view==='start'){
+      title(data.start.title,'En översikt per yta med länkar till README och sakguider. AGENTS.md äger arbetsreglerna.','00 / BÖRJA HÄR');
+      $('#crumb').textContent='Ytor → README och sakguider';renderStart();closeDetail();
+    }else if(view==='overview'){
       title('Från spelare till serverbeslut','Följ anrop, gemensamma kontrakt och data genom produkten.','01 / SYSTEMÖVERSIKT');
       $('#crumb').textContent='Produktvägen · handgranskade samband';
       setGraph(data.graphs.find(g=>g.id==='runtime')||emptyGraph());
@@ -181,6 +184,29 @@
     }else if(view==='review'){
       title('Vad behöver granskas?','Prioriterat källunderlag för människor och agenter. Ingen totalpoäng för produkten.','07 / GRANSKNING');$('#crumb').textContent='Kartfel → granskning → analysgränser';renderReview();closeDetail();
     }else{title('Vad finns belagt – och vad saknas?','Testreferenser och dokumenterade provkrav är ingångar till granskning, inte testresultat.','06 / PROV OCH KONTROLLER');$('#crumb').textContent='Källunderlag, inte en hälsopoäng';renderCoverage();showWelcome();}
+  }
+  // The start view from tools/system-map/overview.json: links are checked against Git when the map is built.
+  function renderStart(){
+    const c=$('#coverage');c.replaceChildren();
+    if(data.start.intro)c.append(el('p','',data.start.intro));
+    const grid=el('div','coverage-grid');c.append(grid);
+    for(const area of data.start.areas){
+      const card=el('article','coverage-card start-area');card.setAttribute('data-area',area.id);
+      card.append(el('h3','',area.label),el('p','',area.summary));
+      const list=el('ul');
+      for(const link of area.links){
+        const item=el('li');
+        if(link.status==='ok'){
+          const a=el('a','',link.label);a.href=link.url;a.target='_blank';a.rel='noopener';a.title=link.path+' på GitHub, revision '+data.start.revision.slice(0,12);
+          const local=el('a','','lokal fil');local.href=link.local;local.target='_blank';local.rel='noopener';local.title=link.path;
+          item.append(a,' · ',local);
+        }else item.append(el('span','broken',link.label+' ⚠ '+link.path+': '+link.reason));
+        list.append(item);
+      }
+      card.append(list);grid.append(card);
+    }
+    if(data.start.dirty)c.append(note(data.start.source+' är ändrad i arbetskopian efter revisionen; GitHub-länkarna visar revisionens filer.','warn'));
+    c.append(note('Källa: '+data.start.source+'. Länkarna kontrolleras mot Git-revisionen '+data.start.revision.slice(0,12)+' när kartan byggs; det säger inte att texten är aktuell.'));
   }
   function renderReview(){
     const c=$('#coverage');c.replaceChildren();$('#metrics').replaceChildren();const review=data.reviewSummary;
@@ -667,8 +693,9 @@
   $('#canvas').addEventListener('pointerup',endDrag);$('#canvas').addEventListener('pointercancel',endDrag);
   $('#canvas').addEventListener('wheel',event=>{event.preventDefault();const r=$('#canvas').getBoundingClientRect();zoom(Math.exp(-event.deltaY*.0015),event.clientX-r.left,event.clientY-r.top);},{passive:false});
   $('#plus').onclick=()=>zoom(1.2);$('#minus').onclick=()=>zoom(1/1.2);$('#fit').onclick=fit;
-  $('#back').onclick=()=>setView('network');$('#help').onclick=showLimits;$('#home').onclick=event=>{event.preventDefault();setView('overview');};
+  $('#back').onclick=()=>setView('network');$('#help').onclick=showLimits;$('#home').onclick=event=>{event.preventDefault();setView(data.start?'start':'overview');};
   $('#edge-filter').onchange=event=>{state.filter=event.target.value;draw();};
+  if(data.start){const tab=el('button','','Börja här');tab.setAttribute('data-view','start');tab.setAttribute('aria-pressed','false');$('.views').prepend(tab);}
   const reviewTab=el('button','','Granskning');reviewTab.setAttribute('data-view','review');reviewTab.setAttribute('aria-pressed','false');$('.views').append(reviewTab);
   if(illustratedGraphs.length){const tab=el('button','','Spelkärna & drift');tab.setAttribute('data-view','illustrated');tab.setAttribute('aria-pressed','false');$('.views').append(tab);}
   document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
@@ -690,5 +717,5 @@
   $('#status').textContent=(data.issues.length?data.issues.length+' kodankare behöver översyn · ':'')+data.generated+' · '+data.stats.tracked+' spårade filer · '+data.stats.excluded+' undantagna · '+data.stats.dirty+' ändrade kodfiler';
   new ResizeObserver(()=>fit()).observe($('#canvas-wrap'));
   document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeDetail();$('#search-results').hidden=true;}});
-  setView('overview');
+  setView(data.start?'start':'overview');
 })();

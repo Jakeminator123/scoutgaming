@@ -12,7 +12,7 @@ import {ROOM_LIMIT_PRESETS,ROOM_GAME_TIMERS} from '../../packages/presentation/c
 import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {nativeRoomMaterialFixture,nativeRoomMaterialChoicesFixture,measuredFixtureRecord,capturePackagePresentation} from '../fixtures/native-room-game-material.mjs';
 import {resolveNativeRoomGameMaterial} from '../../packages/presentation/server/native-room-game-material.mjs';
-import {createActiveRoomPresentationContext} from '../../services/game/shared-room/shared-room-presentation-context.mjs';
+import {createActiveRoomPresentationContext,roomSpeechPresentation} from '../../services/game/shared-room/shared-room-presentation-context.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
 import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {changeMaterialTrash} from '../../apps/admin/lib/material-trash.mjs';
@@ -630,4 +630,58 @@ test('the room company check runs inside the channel prepare, so the upgrade ref
     partner(h);assert.equal(typeof (await channel.prepare(request())).attach,'function');
     delete h.state.pack.branding.roomGameConfigVersions['room-a'];await assert.rejects(channel.prepare(request()),{code:'room_config_missing',statusCode:403});
   } finally {channel.close();h.assertReleased();}
+});
+
+// Rörligt tal på delat bord (8 Nov 2026, Veras bord): a room answer's speech evidence is the room window's config
+// capture (readWindowPresentationContext in the caller's shared read snapshot, as chatContext reads it).
+// (This fixture's pool knows plain transactions only; the service test covers the shared snapshot.)
+const planCapture=(h,configVersion=null)=>h.repository.transaction(()=>h.access.readWindowPresentationContext({roomId:'room-a',operatorId:'north',configVersion}));
+const staleSpeech={code:'shared_room_presentation_stale',statusCode:409};
+
+test('room speech evidence of an older bound revision speaks through the renamed adapter, only for the room dealer',async()=>{
+  const h=retiredNeighbourFixture(),before=clone(h.state);
+  // The package is at revision 2, the room's config is still bound to 1 and its adapter was renamed.
+  const captured=await planCapture(h,h.original.configVersion),context={operatorSlug:'north',roomId:'room-a',packageRevision:1,dealerId:'paow'};
+  assert.equal(h.state.pack.package_revision,2);assert.deepEqual(captured.context,context);
+  const {frozenContext,publicVideo}=await roomSpeechPresentation(captured,context);
+  assert.equal(frozenContext.context.packageRevision,1);assert.equal(frozenContext.dealer.id,'paow');assert.equal(frozenContext.schemaVersion,3);
+  assert.ok(frozenContext.records.length>0&&frozenContext.records.every(row=>row.classification.dealerId==='paow'));
+  for(const row of frozenContext.records)assert.match(publicVideo(row.id).src,/^\/api\/presentation\/room-video\/north\/room-a\/1\/paow\//);
+  // The bound lane also allowed dragan: another dealer, revision or room is never this room's evidence.
+  for(const other of [{...context,dealerId:'dragan'},{...context,packageRevision:2},{...context,roomId:'room-b'},{...context,operatorSlug:'south'}])
+    await assert.rejects(roomSpeechPresentation(captured,other),staleSpeech);
+  assert.deepEqual(h.state,before);h.assertReleased();
+});
+
+test('room speech evidence follows exactly the window config: a rebound or restored room refuses the old context',async()=>{
+  const h=activeHistoryFixture(),old={operatorSlug:'north',roomId:'room-a',packageRevision:1,dealerId:'dragan'};
+  assert.equal((await roomSpeechPresentation(await planCapture(h,h.original.configVersion),old)).frozenContext.context.packageRevision,1);
+  // Rebound (new settings) or back to an equal effect (A -> B -> A): the window's config names revision 2.
+  const rebound=await planCapture(h,h.state.heads['room-a']);
+  assert.equal(rebound.context.packageRevision,2);
+  await assert.rejects(roomSpeechPresentation(rebound,old),staleSpeech);
+  await assert.rejects(roomSpeechPresentation(rebound,{...old,dealerId:'paow'}),staleSpeech);
+  h.assertReleased();
+});
+
+test('room speech evidence refuses a deviating old package and keeps corruption an outage',async()=>{
+  for(const change of [h=>{h.state.packageHistory[0].operator_id='foreign';},h=>{delete h.state.packageHistory[0].branding.roomGameConfigVersions['room-a'];}]){
+    const h=retiredNeighbourFixture();change(h);
+    await assert.rejects(planCapture(h,h.original.configVersion),denied);h.assertReleased();
+  }
+  const corrupt=fixture(),version=corrupt.state.configs['room-a'].configVersion;corrupt.state.configs['room-a']='{bad JSON';
+  await assert.rejects(planCapture(corrupt,version),{code:'studio_storage_unavailable',statusCode:503});corrupt.assertReleased();
+  const failing=fixture();failing.fail('operator-store:current-package');
+  await assert.rejects(planCapture(failing,failing.state.configs['room-a'].configVersion),error=>error.statusCode===503);failing.assertReleased();
+});
+
+test('room speech evidence without an engine window reads the current head, as chat does',async()=>{
+  const h=activeHistoryFixture(),head=await planCapture(h,null);
+  assert.equal(head.config.configVersion,h.state.heads['room-a']);assert.equal(head.context.packageRevision,2);
+  assert.equal((await roomSpeechPresentation(head,head.context)).frozenContext.context.packageRevision,2);
+  const neighbour=retiredNeighbourFixture(),bound=await planCapture(neighbour,null);
+  assert.equal(bound.context.packageRevision,1,'a neighbour head still bound to revision 1 is read as such');
+  for(const value of [{roomId:'Room A'},{operatorId:''},{configVersion:'not-a-config'}])
+    await assert.rejects(h.repository.transaction(()=>h.access.readWindowPresentationContext({roomId:'room-a',operatorId:'north',configVersion:null,...value})),denied);
+  h.assertReleased();neighbour.assertReleased();
 });

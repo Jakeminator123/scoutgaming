@@ -1,7 +1,7 @@
-import type { ClipSlot, VideoInventory, createStudioClient } from '../../client/admin/lib/connected-studio.mjs';
+import type { ClipSlot, VideoInventory, createStudioClient } from './lib/admin-client.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import type { StudioRecordedSpeech, StudioRecordedSpeechVerdict } from '../../../../packages/presentation/contracts/studio-speech.mjs';
-import type { measureClipFit } from '../../client/admin/lib/clip-fit.mjs';
+import type { measureClipFit } from './lib/clip-fit.mjs';
 import type { uploadNativeVideo } from '../../lib/upload-native-video.mjs';
 
 export type SlotTake = { id: string; name: string; label: string; take: number | null; language: string; url: string; image: boolean; audio: boolean; available: boolean;
@@ -12,7 +12,11 @@ export function slotLocks(input: { locked: boolean; working: string; ruleSaving:
 export function slotStandard(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot): string;
 export function slotTakes(project: StudioProject, inventory: VideoInventory, dealerId: string, slot: ClipSlot | null): SlotTake[];
 export function takeName(take: Pick<SlotTake, 'take'> & { name?: string }): string;
-export function standardBlocker(inventory: VideoInventory, dealerId: string, slot: ClipSlot | null, take: SlotTake | null | undefined): string;
+export type SlotBank = { shas: Set<string>; error: string };
+export function slotBank(project: StudioProject, inventory: VideoInventory, dealerId: string): SlotBank;
+export const FILMED_BANK_TEXT: string;
+export type StandardChoiceCode = '' | 'standard' | 'filmed-bank' | 'none' | 'unavailable' | 'outside' | 'bank-unreadable' | 'behaviour-clip' | 'base-pool' | 'speech';
+export function standardChoice(input: { project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot | null; take: SlotTake | null | undefined; bank: SlotBank }): { code: StandardChoiceCode; text: string };
 export function saveSlotStandard(input: { client: ReturnType<typeof createStudioClient>; project: StudioProject; inventory: VideoInventory; dealerId: string; slot: ClipSlot; videoId: string;
   signal?: AbortSignal; readDuration?: (src: string, options?: { signal?: AbortSignal }) => Promise<number> }): Promise<StudioProject>;
 export function saveErrorText(cause: unknown): string;

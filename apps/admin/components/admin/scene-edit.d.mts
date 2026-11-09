@@ -1,4 +1,4 @@
-import type { Catalog } from '../../client/admin/lib/connected-studio.mjs';
+import type { Catalog } from './lib/admin-client.mjs';
 import type { StudioLane, StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 export function sceneHref(id: string): string;

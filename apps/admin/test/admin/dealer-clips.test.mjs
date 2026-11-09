@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { bindClip, clipSlots } from '../../client/admin/lib/connected-studio.mjs';
+import { bindClip, clipSlots } from '../../components/admin/lib/admin-client.mjs';
 import { dealerClipFlow, dealerReel, nextInReel, reelToPlay, stepStatus } from '../../components/admin/dealer-clips.mjs';
 import { addDealer, createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { kindForEvent } from '../../../../packages/presentation/contracts/video-intake.mjs';
