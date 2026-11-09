@@ -834,6 +834,9 @@ test('Studio engine tools transport only their exact paths and the retired previ
   assert.equal(backendPlatformPath('/api/studio-lobby-media'),true);
   assert.deepEqual(platformRoute(new URL('/api/studio-lobby-media',config.publicOrigin),config),{kind:'backend',destination:config.backendOrigin+'/api/studio-lobby-media'});
   for(const path of ['/api/studio-lobby-media/','/api/studio-lobby-media/'+id,'/api/studio-lobby-medias']) assert.equal(backendPlatformPath(path),false,path);
+  // Prova talet: one exact path for Admin's trial of a dealer's moving speech.
+  assert.equal(backendPlatformPath('/api/moving-speech-trial'),true);
+  for(const path of ['/api/moving-speech-trial/','/api/moving-speech-trial/'+id,'/api/moving-speech-trials']) assert.equal(backendPlatformPath(path),false,path);
 });
 test('bare game start enters the existing lobby without reading a player session or saved global lane',async()=>{
   const unifiedEnv={...env,};

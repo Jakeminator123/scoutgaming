@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
 import { createSharedRoomChat, sharedRoomChatRound } from '../../services/game/shared-room/shared-room-chat.mjs';
-import { projectOpenClawGameStatus } from '../../services/game/chat/openclaw-chat.mjs';
+import { openClawChat, projectOpenClawGameStatus } from '../../services/game/chat/openclaw-chat.mjs';
 import {createDealerPersonaContext} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {CHAT_REACTION_ACCEPT} from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
@@ -840,4 +840,113 @@ test('a room answer hands the moving runtime its own publication reader for the 
   await frames(await h.post(ask({ acceptsSpeechStream: true })));
   assert.deepEqual(made, [{ presentationContext: roomContext, operatorId: binding.operatorId }]);
   assert.equal(ports.calls.forContext[0].options.evidence, reader); assert.equal(ports.calls.forContext[0].options.room, true);
+});
+
+// Faster text at the table (9 Nov 2026): one model pass, prewarm before memory, parallel steps, failures logged.
+const gateway = { baseUrl: 'https://gateway.invalid', gatewayKey: 'fixture', speechAgent: 'openclaw/croupier-speech',
+  speechRouting: 'adaptive', speechDeepModel: 'gpt-6.1-sol', adviceTimeoutMs: 8000 };
+// The real openClawChat and Director package with a stubbed provider: reply(envelope, call) returns the model's JSON.
+const realDecide = (calls, reply) => (value, status, options) => openClawChat(value, status, { ...options,
+  completeImpl: async (_settings, body) => { calls.push(body); return JSON.stringify(reply(JSON.parse(body.messages.at(-1).content), calls.length)); } });
+const echo = (envelope, extra) => ({ requestId: envelope.request.requestId, dealerId: envelope.status.dealerId,
+  sessionRevision: envelope.status.sessionRevision, roundRevision: envelope.status.roundRevision, ...extra });
+
+test('one pass at the table: adaptive Director routing never escalates a room question, and the timing line names the route', async t => {
+  const calls = [], timings = [];
+  const h = await fixture(t, { settings: gateway, onTiming: entry => timings.push(entry),
+    decide: realDecide(calls, envelope => echo(envelope, { kind: 'generatedText', text: answered })) });
+  const result = (await frames(await h.post(ask()))).at(-1);
+  assert.equal(result.decision.exactText, answered);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].messages[0].content.includes('escalation control object'), false, 'the table never offers escalation');
+  assert.deepEqual(calls[0].response_format, { type: 'json_object' }, 'the speech pass keeps JSON mode');
+  assert.equal(JSON.parse(calls[0].messages.at(-1).content).escalate, false);
+  assert.equal(timings.length, 1);
+  assert.equal(timings[0].routeStage, 'complete'); assert.equal(timings[0].escalated, false); assert.equal(timings[0].requestedModel, 'gpt-6-luna');
+  assert.deepEqual(Object.keys(timings[0]).filter(key => !/Ms$/.test(key)).sort(), ['escalated', 'reaction', 'requestedModel', 'routeStage', 'speech']);
+  // A model that escalates anyway gets no deep model: the question fails once, and its line is still written.
+  const stubborn = [], failed = [];
+  const s = await fixture(t, { settings: gateway, onTiming: entry => failed.push(entry),
+    decide: realDecide(stubborn, envelope => echo(envelope, { kind: 'escalate', reason: 'multi_step_reasoning' })) });
+  assert.deepEqual((await frames(await s.post(ask()))).at(-1), { type: 'error', error: 'invalid_openclaw_speech_choice' });
+  assert.equal(stubborn.length, 1, 'no second, deep pass');
+  assert.equal(failed.length, 1); assert.equal(failed[0].error, 'invalid_openclaw_speech_choice'); assert.ok(Number.isInteger(failed[0].modelMs));
+});
+
+test('a model timeout writes the timing line with modelMs and the public code; a rejected question before admission does not', async t => {
+  const timings = [];
+  const h = await fixture(t, { onTiming: entry => timings.push(entry), decide: async (_value, _status, options) => {
+    options.onRouting({ stage: 'start', attempt: 1, requestedModel: 'gateway-default', elapsedMs: 0 });
+    await pause(40); options.onRouting({ stage: 'error', attempt: 1, requestedModel: 'gateway-default', elapsedMs: 40 });
+    throw Object.assign(Error('product_speech_timeout'), { code: 'product_speech_timeout', statusCode: 503 });
+  } });
+  assert.deepEqual((await frames(await h.post(ask()))).at(-1), { type: 'error', error: 'product_speech_timeout' });
+  assert.equal(timings.length, 1);
+  const [line] = timings;
+  assert.equal(line.error, 'product_speech_timeout'); assert.equal(line.routeStage, 'error'); assert.equal(line.requestedModel, 'gateway-default');
+  assert.equal(line.escalated, undefined, 'unknown, not false');
+  assert.ok(line.modelMs >= 35, 'the slow model is visible'); assert.ok(line.totalMs >= line.modelMs);
+  for (const key of ['memberMs', 'contextMs', 'memoryMs']) assert.ok(Number.isInteger(line[key]), key);
+  // Too soon: never admitted, so no line.
+  assert.equal((await h.post(ask({ requestId: 'chat-2' }))).status, 429);
+  assert.equal(timings.length, 1);
+});
+
+test('the GPU prewarm starts before the memory steps finish, and the model waits for memory', async t => {
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const order = [], ports = speechPorts({ prewarm: true }), seen = [];
+  const turn = { history: [{ role: 'user', text: 'Hej igen' }, { role: 'assistant', text: 'Välkommen tillbaka.' }],
+    commit: async () => order.push('commit'), fail: async () => order.push('fail'), cancel: async () => order.push('cancel') };
+  const memory = { begin: async () => { order.push('begin'); await gate; order.push('begun'); return turn; },
+    conversation: async () => assert.fail('no persona'), current: async () => true, remember: async () => {} };
+  const h = await fixture(t, { speech: ports.speech, memory, decide: async request => {
+    order.push('model'); seen.push(request); return { kind: 'generatedText', requestId: request.requestId, exactText: answered }; } });
+  const pending = h.post(ask({ acceptsSpeechStream: true })).then(frames);
+  for (let i = 0; i < 200 && !ports.calls.prewarm.length; i++) await pause(5);
+  assert.equal(ports.calls.prewarm.length, 1, 'prewarmed while memory is still reading');
+  assert.deepEqual(order, ['begin'], 'and the model has not been asked yet');
+  release();
+  const result = (await pending).at(-1);
+  assert.deepEqual(result.decision.speechStream, ports.descriptor);
+  assert.deepEqual(order.slice(0, 3), ['begin', 'begun', 'model']);
+  assert.deepEqual(seen[0].history, turn.history, 'the model still gets the history');
+  assert.equal(ports.calls.discarded.length, 0, 'the prewarmed job was handed over');
+});
+
+test('display name, turn reservation and fact read run side by side and give the same answer input', async t => {
+  const persona = createDealerPersonaContext({ label: 'Orbit', personaProfile: dealerPersonaProfileView({ id: 'paow' }).profile }, ['operator-a', 'room-a', 2, 'config-a']);
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const started = [], facts = { asOf: Date.now(), facts: [] };
+  const turn = { history: [{ role: 'user', text: 'Hej' }], commit: async () => {}, fail: async () => {}, cancel: async () => {} };
+  const memory = { begin: async () => { started.push('begin'); await gate; return turn; },
+    conversation: async () => { started.push('conversation'); await gate; return { context: facts }; }, current: async () => true, remember: async () => {} };
+  const h = await fixture(t, { memory, contextOverride: () => ({ persona }), playerName: async () => { started.push('name'); await gate; return 'Jakob'; } });
+  const pending = h.post(ask()).then(frames);
+  for (let i = 0; i < 200 && started.length < 3; i++) await pause(5);
+  assert.deepEqual([...started].sort(), ['begin', 'conversation', 'name'], 'all three started before any finished');
+  release();
+  assert.equal((await pending).at(-1).decision.exactText, answered);
+  const [{ request, status }] = h.decided;
+  assert.equal(status.displayName, 'Jakob'); assert.deepEqual(request.history, turn.history); assert.deepEqual(status.conversationMemory, facts);
+  // The reservation fails: the facts read beside it are dropped and only the reservation's problem is logged.
+  const problems = [];
+  const failing = await fixture(t, { memory: { ...memory, begin: async () => { throw Object.assign(Error('x'), { code: 'player_memory_registry_unavailable' }); } },
+    contextOverride: () => ({ persona }), onMemoryProblem: code => problems.push(code) });
+  await frames(await failing.post(ask()));
+  assert.equal(failing.decided[0].status.conversationMemory, undefined); assert.deepEqual(failing.decided[0].request.history, []);
+  assert.deepEqual(problems, ['player_memory_registry_unavailable']);
+});
+
+test('a question cancelled while its reservation is still being made settles that reservation once it exists', async t => {
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  let begun; const reached = new Promise(resolve => { begun = resolve; });
+  const settled = [];
+  const turn = { history: [], commit: async () => settled.push('commit'), fail: async () => settled.push('fail'), cancel: async () => settled.push('cancel') };
+  const h = await fixture(t, { memory: { begin: async () => { begun(); await gate; return turn; }, conversation: async () => null, current: async () => true, remember: async () => {} },
+    decide: async () => assert.fail('no model after the tab closed') });
+  const controller = new AbortController();
+  const response = h.post(ask(), { signal: controller.signal }).then(value => value.text()).catch(() => null);
+  await reached; controller.abort(); await response; await pause(20);
+  release(); await pause(20);
+  assert.deepEqual(settled, ['cancel']);
 });

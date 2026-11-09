@@ -48,6 +48,8 @@ Cleanup (Kevins förslag, inget raderas utan hans ja): behåll Kevins prod-pod, 
 
 Per-dealer-kartan finns redan för rörligt tal: `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och en driftprofil med egen endpoint per dealer, budget per dealer (`movingTrialBudget` i `services/game/speech/moving/moving-speech-budget.mjs`). En-dealer-gränsen i `moving-speech-runtime.mjs` togs bort i T3, och stillbildsvägen har aldrig haft den. Det som stoppar Paow bredvid Dragan är verifierad bank (T4), aktuell provider-/röstbindning och återstående uppspelningsacceptans (T5); referensvalet finns redan i Admin. Därför ingen ny karta i den här PR:n.
 
+**Prova talet** på dealerns sida i Admin (`POST /api/moving-speech-trial`, `services/game/speech/moving/moving-speech-trial.mjs`) kör den här kedjan, OpenClaw, rösten och den rörliga workern, mot dealerns viloklipp med samma admission, budget och journal som en spelares fråga, och ersätter labbets separata testyta (`/maud-test`).
+
 ## Banken i dokumentet
 
 Från PR C2 (9 november 2026) kan dealerns bank stå i projektdokumentet, `dealers[].movingSpeech = {schemaVersion:1, record, bankHash, sourceSetSha256, enabled, jobId, builtAtMs}`, där `record` är samma manifestpost som ett värde i `CROUPIER_MOVING_SPEECH_BANK_RECORDS`. Bara servern skriver fältet (Admins jobbväg); det publiceras aldrig.
