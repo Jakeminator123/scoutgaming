@@ -19,11 +19,11 @@ services:
     # lib/config.mjs) ligger före det, så ett avbrutet jobb hinner köas om.
     maxShutdownDelaySeconds: 60
     # Snabblägets tillstånd mellan stegjobben (plan, stegstatus, jobbmappar, fabrikens dealer_outputs, banker och
-    # ny-dealers skript) ligger på /var/data/snabblage. 5 GB, 0,25 USD/GB och månad.
+    # ny-dealers skript) ligger på /var/data/snabblage. 25 GB sedan 9 november 2026 (talbankens råpool kräver upp till 10 GB per bygge), 0,25 USD/GB och månad.
     disk:
       name: studio-worker-data
       mountPath: /var/data
-      sizeGB: 5
+      sizeGB: 25
     envVars:
       # Workerns egen roll (scoutgaming_main_worker, ops/neon-studio/roles/02-worker-role.sql), pooler-värd, sslmode=verify-full.
       - key: STUDIO_WORKER_DATABASE_URL

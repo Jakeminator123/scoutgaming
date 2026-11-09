@@ -164,7 +164,7 @@ test('render.yaml names the registry variables of the worker, with secrets kept 
   assert.match(blueprint, /autoDeployTrigger: commit\r?\n/);
   assert.match(blueprint, /maxShutdownDelaySeconds: 60\r?\n/);
   // The snabblage state (/var/data/snabblage, kinds/snabblage.mjs) lives on the disk.
-  assert.match(blueprint, /\n {4}disk:\n {6}name: studio-worker-data\n {6}mountPath: \/var\/data\n {6}sizeGB: 5\n/);
+  assert.match(blueprint, /\n {4}disk:\n {6}name: studio-worker-data\n {6}mountPath: \/var\/data\n {6}sizeGB: 25\n/);
   assert.match(blueprint, /\n {4}plan: standard\n/);
   assert.ok(registry.blocked.includes('RUNWAY_API_KEY_DESKTOP'));
 });
