@@ -326,7 +326,9 @@ test('settlement tool: the dry run writes nothing, --apply settles once and prin
  // --apply writes one named environment only.
  await assert.rejects(runMovingBudgetSettle({client:f.client,policy:POLICY,apply:true}),/moving_budget_settle_environment_required/);
  assert.deepEqual([await f.amounts(a),await f.amounts(b)],[{binding:1200000,days:[1200000]},{binding:1200000,days:[1200000]}]);
- const applied=await runMovingBudgetSettle({client:f.client,policy:POLICY,apply:true,environmentId:'isolated-qa',now:()=>Date.parse('2026-11-09T12:00:00Z')});
+ // The CLI passes a connected pg.Client, which has connect() and refuses a second call.
+ const connected={...f.client,connect:()=>Promise.reject(new Error('Client has already been connected. You cannot reuse a client.'))};
+ const applied=await runMovingBudgetSettle({client:connected,policy:POLICY,apply:true,environmentId:'isolated-qa',now:()=>Date.parse('2026-11-09T12:00:00Z')});
  assert.deepEqual(applied.receipt,{kind:'moving_budget_settle_receipt',appliedAtUtc:'2026-11-09T12:00:00.000Z',database:'postgres',
   policy:{gpuRateUsdPerSecond:0.00076,minChargeUsd:0.05},
   budgets:[{budgetId:'maud-test-20261017',sessions:1,settled:0,beforeMicroUsd:1200000,afterMicroUsd:1200000},
