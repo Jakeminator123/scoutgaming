@@ -566,6 +566,16 @@ const studioLobbyMedia = studioPolicyRuntime && !sharedRoomQa ? await (async () 
     repository:studioPolicyRuntime.repository, deriver:createLobbyMediaDeriver({privateMediaFile:withVerifiedPrivateMediaFile}),
     origin:studioOrigin });
 })() : null;
+// Prova talet: Admin runs one answer through the moving-speech chain (moving-speech-trial.mjs). Same session as above.
+const movingSpeechTrial = studioPolicyRuntime && !sharedRoomQa ? await (async () => {
+  const { createMovingSpeechTrial, createSpeechTrialRooms } = await import('./speech/moving/moving-speech-trial.mjs');
+  const { createFrozenDealerContextReader } = await import('../../packages/presentation/server/frozen-dealer-presentation.mjs');
+  return createMovingSpeechTrial({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
+    origin:studioOrigin, movingSpeech:()=>movingSpeechService, resolveRoom:createSpeechTrialRooms({ scope:studioPolicyRuntime.scope,
+      readCurrentContext:createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}), authorizeDealer:authorizeChatDealer }) });
+})() : null;
+// A trial's stream belongs to the administrator's session; every other stream to the player's.
+const movingSpeechOwner = (req, playerId) => movingSpeechTrial?.owns(playerId) ? movingSpeechTrial.resolveOwner(req, playerId) : chatSessionOwner(req, playerId);
 const server = createServer(async (req, res) => {
   try {
   if (movingSpeechService && await movingSpeechService.handleHttp(req,res)) return;
@@ -576,9 +586,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(health.ready ? 200 : 503, { 'Content-Type':'application/json', 'Cache-Control':'private, no-store' });
     res.end(JSON.stringify({...health,speech:{...speechStartupStatus}})); return;
   }
-  if (pathname==='/api/studio-clip-fit'||pathname==='/api/studio-lobby-media') {
-    const route=pathname==='/api/studio-clip-fit'?studioClipFit:studioLobbyMedia;
-    if(!route){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({error:pathname==='/api/studio-clip-fit'?'studio_clip_fit_unavailable':'studio_lobby_media_unavailable'}));return;}
+  if (pathname==='/api/studio-clip-fit'||pathname==='/api/studio-lobby-media'||pathname==='/api/moving-speech-trial') {
+    const route=pathname==='/api/studio-clip-fit'?studioClipFit:pathname==='/api/studio-lobby-media'?studioLobbyMedia:movingSpeechTrial;
+    if(!route){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({error:pathname==='/api/studio-clip-fit'?'studio_clip_fit_unavailable':pathname==='/api/studio-lobby-media'?'studio_lobby_media_unavailable':'speech_trial_unavailable'}));return;}
     // A closed Admin tab ends the decoders and frees the one-at-a-time lock instead of working for nobody.
     const gone=new AbortController();res.on('close',()=>{if(!res.writableFinished)gone.abort();});
     const request=new Request(studioOrigin+req.url,{method:req.method,headers:req.headers,signal:gone.signal,
@@ -1178,7 +1188,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       ticketSecret:process.env.CROUPIER_MOVING_SPEECH_TICKET_SECRET,bankOptions,
       lanes:lanes.map(({bank,driftRuntime,ready})=>({bank,ready,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
-      resolveOwner:chatSessionOwner,readRegistry:studioMediaRuntime.videoRegistry,
+      resolveOwner:movingSpeechOwner,readRegistry:studioMediaRuntime.videoRegistry,
       readEvidence:async (context,mediaId,bank,{signal}={})=>{
         signal?.throwIfAborted();
         const [frozenContext,project,rows]=await Promise.all([
