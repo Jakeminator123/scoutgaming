@@ -13,6 +13,7 @@ import {DRAGAN_KEVIN_PROFILE} from '../../../packages/presentation/contracts/fil
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
 import {createRoomDealReservations,openingSpeechCue,predictOpeningEvents,prepareMovingDealPlan,preparedOpeningTakeKey} from '../../../services/game/speech/moving/moving-speech-deal-plan.mjs';
+import {movingSpeechWarmPolicy} from '../../../services/game/speech/moving/moving-speech-warm-policy.mjs';
 
 const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex'), h = 'a'.repeat(64), sessionId = '1'.repeat(32);
@@ -1287,4 +1288,26 @@ test('opening line: a dealer without a lane gets no job; prewarm adoption, disca
   assert.match(f.admitted.requestId, /^opening-2:r2:[a-f0-9]{24}$/);
   assert.equal(port.issue(one.descriptor, { owner: 'owner-one', playerId: 'player-one' }), null, 'the discarded render is gone');
   assert.ok(port.issue(two.descriptor, { owner: 'owner-one', playerId: 'player-one' }));
+});
+
+test("opening line: the line's signal stops a submitted prewarm; the dealer's warm hold grows only once the line plays", async t => {
+  const holds = [];
+  // The fixture's own solo round starts hold too ('solo'); only spoken lines count here.
+  t.after(movingSpeechWarmPolicy.register('dragan', { hold: async ({ reason }) => { if (reason === 'speech') holds.push(reason); }, holdMs: 1 }));
+  const g = await setup(t, { deal: true }), warmPort = g.runtime.forRoomOpening(), controller = new AbortController();
+  assert.equal(await warmPort.prewarm({ ...warmInput(openingInput(openingRound())), signal: controller.signal }), true);
+  controller.abort();
+  await waitFor(() => g.state.cancelled === 1);
+  assert.equal(g.state.dispatched, 0); assert.equal(g.trace.includes('tts'), false);
+  // Rendered during the window: no hold yet (nobody hears it), and none from the stopped prewarm.
+  const f = await setup(t, { deal: true }), round = openingRound(), port = f.runtime.forRoomOpening();
+  const { descriptor, takeKey } = await port.prepare(openingInput(round));
+  await waitFor(() => f.state.producerDone); await pause(20);
+  assert.deepEqual(holds, []);
+  round.rooms.planned('room-a', 'window-a', takeKey); round.claim.finish();
+  assert.ok(port.issue(descriptor, { owner: 'owner-one', playerId: 'player-one' }));
+  assert.ok(port.issue(descriptor, { owner: 'owner-two', playerId: 'player-two' }));
+  await pause(5);
+  assert.deepEqual(holds, ['speech'], 'the first ticket holds the dealer warm, once');
+  await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor });
 });

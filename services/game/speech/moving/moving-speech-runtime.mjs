@@ -187,8 +187,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       try {onCleanupError();} catch {}
       return {cancelled:false,recoveryRequired:true};
     }).finally(()=>{records.delete(record.id);pending.delete(record);
-      // A line's end holds its dealer warm for another hold period (moving-speech-warm-policy.mjs).
-      if(record.admitting)noteMovingSpeechActivity(record.dealerId,'speech');
+      // A line's end holds its dealer warm for another hold period (moving-speech-warm-policy.mjs). An opening line
+      // (PR E) only once it was played: a line nobody heard never extends the hold.
+      if(record.admitting&&(!record.opening||record.heard))noteMovingSpeechActivity(record.dealerId,'speech');
       if(record.prewarm&&!record.adopted&&record.admitting)markSpent(record);
       if(!record.prewarm||record.adopted)mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
@@ -472,8 +473,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   async function admitRecord(record,at) {
     const {bank,sessions}=record.lane,signal=record.signal;
     at('guard');
-    // A question (or its prewarm) holds this dealer warm (moving-speech-warm-policy.mjs).
-    noteMovingSpeechActivity(record.dealerId,'speech');
+    // A question (or its prewarm) holds this dealer warm (moving-speech-warm-policy.mjs). An opening line (PR E) does
+    // so only when it is played (forRoomOpening issue), never while it is merely rendered for the start.
+    if(!record.opening)noteMovingSpeechActivity(record.dealerId,'speech');
     await drained(record);
     await record.beforeCostly(); signal.throwIfAborted();
     record.driftAdmission=await record.lane.admissionCheck?.();
@@ -689,7 +691,12 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           if(!taken)fail('moving_deal_unavailable');
           return Object.freeze({descriptor,takeKey:taken.takeKey,cue:taken.cue});
         },
-        issue:(descriptor,recipient)=>api.issue(descriptor,recipient),
+        // The line plays: its first ticket holds the dealer warm, as a question does.
+        issue(descriptor,recipient) {
+          const issued=api.issue(descriptor,recipient),record=issued?records.get(descriptor.id):null;
+          if(record&&!record.playNoted){record.playNoted=true;noteMovingSpeechActivity(record.dealerId,'speech');}
+          return issued;
+        },
         discard({roomId,requestId,descriptor}={}) {
           if(!ID.test(roomId??''))return Promise.resolve(false);
           const owner=openingOwner(roomId);

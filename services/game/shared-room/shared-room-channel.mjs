@@ -285,16 +285,17 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
         socket.send(data,error=>{if(error)broken();});
       };
       const opening=(ver,speechId,issue)=>{
-        if(closed||!openingFrames)return;
+        if(closed||!openingFrames)return false;
         let speech=null;
         try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:lifetime.signal}));}catch{}
-        if(!speech)return;
+        if(!speech)return false;
         const data=JSON.stringify({type:'shared-room-opening-speech',roomId,ver,speechId,speech});
         if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
-          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
+          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return false;}
         socket.send(data,error=>{if(error)broken();});
+        return true;
       };
-      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening};
+      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening,openingFrames,get closed(){return closed;}};
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
       socket.on('message',inbound);socket.on('close',cleanup);socket.on('error',broken);
@@ -342,10 +343,20 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     },
     // PR E: the opening line over the deal, per socket with that socket's own ticket (issue as for emitSpeech). ver is
     // the room's committed start whose goodluck carries the moving part; a socket without a ticket plays goodluck.
+    // Returns how many sockets got a ticket (0: nobody hears it, and the caller stops the line).
     emitOpeningSpeech(roomId,{ver,speechId}={},issue){
-      if(stopped)return;
+      if(stopped)return 0;
       if(!id(roomId)||!integer(ver)||typeof speechId!=='string'||!/^[a-f0-9]{32}$/.test(speechId)||typeof issue!=='function')fail('shared_room_request_rejected',400);
-      for(const connection of rooms.get(roomId)??[])connection.opening?.(ver,speechId,issue);
+      let sent=0;
+      for(const connection of rooms.get(roomId)??[])if(connection.opening?.(ver,speechId,issue)===true)sent++;
+      return sent;
+    },
+    // PR E: a socket in the room asked for opening frames (OPENING_SPEECH_QUERY). Without one no opening line is asked
+    // for: no model, no GPU.
+    hearsOpening(roomId){
+      if(stopped||!id(roomId))return false;
+      for(const connection of rooms.get(roomId)??[])if(connection.openingFrames&&!connection.closed)return true;
+      return false;
     },
     // Transient: no history/reconnect replay, and never sent to an older client.
     emitReaction(roomId,reaction){

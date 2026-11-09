@@ -1090,7 +1090,8 @@ if (sharedRoomsEnabled) {
     const askLine=openClawOpeningLine({decide:(request,status,options)=>openClawChat(request,status,{...options,escalate:false})});
     openingLine=createSharedRoomOpeningLine({
       speech:Object.freeze({
-        prewarm:async input=>await speaks(input.dealerId)?opening().prewarm(input):false,
+        // input.signal is the line's own: dropping the line while speaks() is read, or after, stops the submitted job.
+        prewarm:async input=>await speaks(input.dealerId)&&!input.signal?.aborted?opening().prewarm(input):false,
         prepare:async input=>{if(!await speaks(input.dealerId))throw Object.assign(Error('moving_speech_dealer_unavailable'),{code:'moving_speech_dealer_unavailable'});return opening().prepare(input);},
         issue:(descriptor,recipient)=>opening()?.issue(descriptor,recipient)??null,
         discard:input=>opening()?.discard(input)??Promise.resolve(false),

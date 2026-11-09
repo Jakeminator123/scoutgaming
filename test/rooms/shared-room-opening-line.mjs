@@ -194,3 +194,81 @@ test('the opening line text is short and personal; the OpenClaw adapter takes on
   const silent = openClawOpeningLine({ decide: async () => ({ kind: 'silence' }) });
   assert.equal(await silent({ requestId: 'opening-2', names: [], status: {}, signal: AbortSignal.timeout(1000) }), null);
 });
+
+test('at most one paid line per round: expiry, a drop or a used line never asks again in the same window', async () => {
+  const { calls, port } = speechPort(); let asked = 0;
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => { asked++; return 'Lycka till!'; }, lineMs: 20 });
+  bets(line); await settle();
+  assert.equal(calls.prewarm.length, 1); assert.equal(asked, 1);
+  await new Promise(resolve => setTimeout(resolve, 40)); await settle();
+  // The window is still open after the line expired: removing and placing bets starts nothing new.
+  assert.equal(bets(line, [0, 3]), null); assert.equal(bets(line), null); await settle();
+  assert.equal(calls.prewarm.length, 1); assert.equal(asked, 1); assert.equal(calls.prepare.length, 1);
+  // The next round gets its own line.
+  assert.equal(bets(line, [0], { roundKey: 'window-b' }), 'asking'); await settle(); assert.equal(asked, 2);
+  // A used line: its round is done too.
+  assert.ok((await reader(line)('room-a', plan(opening(), { windowId: 'window-b' }))).events[0].moving);
+  assert.equal(bets(line, [0], { roundKey: 'window-b' }), null); assert.equal(asked, 2);
+  // The marks are bounded (256, oldest out): the oldest round may ask again, a recent one may not.
+  let n = 0;
+  const many = createSharedRoomOpeningLine({ speech: speechPort().port, requestLine: async () => { n++; return null; } });
+  for (let round = 0; round <= 256; round++) { bets(many, [0], { roundKey: 'w-' + round }); await settle(2); }
+  await settle();
+  assert.equal(n, 257);
+  assert.equal(bets(many, [0], { roundKey: 'w-1' }), null, 'a recent round stays done');
+  assert.equal(bets(many, [0], { roundKey: 'w-0' }), 'asking', 'the oldest mark was evicted');
+});
+
+test('nobody can hear it: no model question, no prewarm; a listener later lets the next bet ask', async () => {
+  const { calls, port } = speechPort(); let asked = 0, hears = false;
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => { asked++; return 'Lycka till!'; } });
+  assert.equal(bets(line, [0], { listening: () => hears }), null); await settle();
+  assert.equal(bets(line, [0], { listening: () => { throw Error('channel_closed'); } }), null); await settle();
+  assert.equal(asked, 0); assert.equal(calls.prewarm.length, 0);
+  // The only listener leaves while the room is described: nothing paid starts, and the round stays open.
+  hears = true;
+  let release; const held = new Promise(resolve => { release = resolve; });
+  const describe = async () => { await held; return { dealerId: 'dragan', context: { dealerId: 'dragan' }, operatorId: 'operator-a', names: ['Maja'] }; };
+  assert.equal(line.observeBets({ roomId: 'room-a', roundKey: 'window-a', boxes: [0], describe, listening: () => hears }), 'asking');
+  hears = false; release(); await settle();
+  assert.equal(asked, 0); assert.equal(calls.prewarm.length, 0);
+  hears = true;
+  assert.equal(bets(line, [0], { listening: () => hears }), 'asking'); await settle();
+  assert.equal(asked, 1); assert.equal(calls.prewarm.length, 1);
+});
+
+test('the prewarm carries the line\'s signal: a dropped line aborts its submitted job', async () => {
+  const { calls, port } = speechPort();
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => 'Lycka till!' });
+  bets(line); await settle();
+  const { signal } = calls.prewarm[0];
+  assert.ok(signal instanceof AbortSignal); assert.equal(signal.aborted, false);
+  bets(line, [0], { dealerId: 'maud' });
+  assert.equal(signal.aborted, true);
+});
+
+test('a start no socket hears: the buffered line is discarded at once; the channel counts the tickets it sent', async t => {
+  const { calls, port } = speechPort(), openings = [];
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => 'Lycka till!', onOpening: value => openings.push(value) });
+  bets(line); await settle();
+  const step = (await reader(line)('room-a', plan(opening()))).events[0].moving;
+  assert.ok(step); assert.equal(calls.discard.length, 0);
+  await openings[0].discard();
+  assert.equal(calls.discard.length, 1); assert.equal(calls.discard[0].descriptor.id, step.speechId);
+  const origin = 'https://game.invalid', binding = { actorId: 'player-a', sessionId: 'session-a', operatorId: 'operator-a', roomId: 'room-a', packageRevision: 7, expiresAt: Date.now() + 60000 };
+  const channel = createSharedRoomChannel({ origin, authorize: async () => binding, revalidate: async () => binding,
+    readSnapshot: async () => { throw Error('not read'); }, readPresentation: async () => null });
+  t.after(() => channel.close());
+  const socket = () => ({ readyState: 1, bufferedAmount: 0, sent: [], on() {}, off() {}, send(text, done) { this.sent.push(text); done?.(); }, close() { this.readyState = 3; } });
+  const issue = recipient => ({ kind: 'moving-speech-stream', ticket: 'own-' + recipient.playerId });
+  assert.equal(channel.hearsOpening('room-a'), false);
+  (await channel.prepare(new Request(`${origin}/shared-room/room-a`, { headers: { origin } }))).attach(socket());
+  assert.equal(channel.hearsOpening('room-a'), false, 'a plain socket keeps goodluck');
+  assert.equal(channel.emitOpeningSpeech('room-a', { ver: 4, speechId: 'a'.repeat(32) }, issue), 0);
+  const listener = (await channel.prepare(new Request(`${origin}/shared-room/room-a${OPENING_SPEECH_QUERY}`, { headers: { origin } }))).attach(socket());
+  assert.equal(channel.hearsOpening('room-a'), true); assert.equal(channel.hearsOpening('room-b'), false);
+  assert.equal(channel.emitOpeningSpeech('room-a', { ver: 4, speechId: 'a'.repeat(32) }, () => null), 0, 'no ticket, no listener');
+  assert.equal(channel.emitOpeningSpeech('room-a', { ver: 4, speechId: 'a'.repeat(32) }, issue), 1);
+  listener.close();
+  assert.equal(channel.hearsOpening('room-a'), false);
+});

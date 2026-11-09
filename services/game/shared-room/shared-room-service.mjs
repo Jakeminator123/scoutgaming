@@ -424,6 +424,8 @@ export function createSharedRoomService({
       // The bettor's cookie only: the request's own signal ends with its response.
       const captured = Object.freeze({ headers: new Headers(request?.headers ?? {}) });
       openingLine.observeBets({ roomId, roundKey: snapshot.windowId, version: snapshot.presentationVer + 1, boxes,
+        // Only while a socket at the table can hear it: no model question and no GPU for nobody.
+        listening: () => channel.hearsOpening?.(roomId) === true,
         describe: async ({ signal }) => {
           const context = await chatContext(captured, { roomId, signal });
           if (context.snapshot.windowId !== snapshot.windowId || !context.presentationContext) return null;
@@ -436,10 +438,13 @@ export function createSharedRoomService({
         } });
     } catch { /* The start plays goodluck. */ }
   }
-  // PR E: the committed start's opening line (decided once per start), and each socket's own ticket for it.
+  // PR E: the committed start's opening line (decided once per start), and each socket's own ticket for it. No socket
+  // got a ticket: the buffered line is stopped at once instead of waiting for its timer.
   function openingStep(roomId, presentation) {
-    return openingLine.resolve(roomId, presentation, { onOpening: ({ ver, speechId, issue }) => {
-      if (state === 'running') channel.emitOpeningSpeech(roomId, { ver, speechId }, issue);
+    return openingLine.resolve(roomId, presentation, { onOpening: ({ ver, speechId, issue, discard }) => {
+      let sent = 0;
+      try { if (state === 'running') sent = channel.emitOpeningSpeech(roomId, { ver, speechId }, issue); } catch { sent = 0; }
+      if (!(sent > 0)) void Promise.resolve().then(() => discard?.()).catch(() => {});
     } });
   }
   function emitChat(roomId, entry) { requireReady(); channel.emitChat(roomId, entry); }

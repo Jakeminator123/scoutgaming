@@ -905,7 +905,10 @@ bakade `goodluck` före korten.
   personlig, spelarnas visningsnamn, högst cirka åtta ord, dealerns persona; `openClawOpeningLine` på den vanliga
   OpenClaw-vägen) och förvärmer GPU:n samtidigt. När texten finns renderas repliken mot den giv bordet kommer att dela
   (`predictOpeningEvents`: varje ruta höger till vänster, dealerns öppna kort, rutorna igen, hålkortet). En replik per
-  rum och runda (betfönstret), högst två renderingar om rutorna ändras.
+  rum och runda (betfönstret), högst två renderingar om rutorna ändras. En runda vars replik har använts, släppts eller
+  löpt ut (120 s) får ingen ny, hur länge fönstret än står öppet (avslutsmarkering per rum och runda, de senaste 256).
+  Ingen fråga och ingen förvärmning startar om ingen socket i rummet har bett om `opening-speech`
+  (`hearsOpening` i `shared-room-channel.mjs`); en senare insats provar igen när någon lyssnar.
 - **Emils tider** (`openingSpeechCue` i `moving-speech-deal-plan.mjs`): rösten börjar 600 ms in i greppet mot skon
   före första kortet, eller 62 % in i ett korts tagning efter det; munkartan börjar 220 ms tidigare på en hel ruta av
   tagningen (arbetarens ledtid, `LEAD_MS`). `cue.silenceMs` är tystnaden före rösten, så att talruta k är givens ruta k
@@ -932,6 +935,11 @@ bakade `goodluck` före korten.
   öppnar reläet med `planKey`/`planCurrent`. Bufferten väntar tills starten delar ut biljetterna; utan lyssnare stoppas
   jobbet först när någon har haft en biljett. En andra rendering (andra rutor) får en egen journalnyckel. En bank utan
   givklippen ger `moving_deal_source_mismatch` utan att något betalt jobb startar (ett förvärmt jobb stoppas).
+  Förvärmningen får replikens avbrottssignal, så ett inskickat jobb stoppas när repliken släpps. Fick ingen socket en
+  biljett vid starten stoppas bufferten direkt (`discard`). Dealerns varma hålltid förlängs först när repliken spelas
+  (första biljetten), inte när den förvärms eller renderas. Repliken går före spelarens fråga på samma dealer under
+  fönstret: medan den förvärms eller renderas håller den dealerns GPU, och en fråga får då ingen egen förvärmning och
+  gör sitt enda försök med texten (sessionens upptagetregel kan avböja det rörliga talet; svaret står då kvar som text).
 - **Inkopplingen** (`server.mjs`): med `CROUPIER_MOVING_SPEECH_ENABLED=1` skapas `createSharedRoomOpeningLine` med
   körningens port (läses per anrop, eftersom körningen startar efter rumstjänsten), `requestLine` på OpenClaw
   (`openClawChat` med `escalate:false`, dealerns persona ur statusen) och spelarens visningsnamn, och ges till
