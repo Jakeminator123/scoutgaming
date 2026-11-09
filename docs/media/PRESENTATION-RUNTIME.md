@@ -157,6 +157,8 @@ I Admin: **Miljöer och material → öppna miljön → Redigera gemensam miljö
 
 **Detaljlager: skon bakom dealern (v57, Jakob 7 november).** En detaljrad med `behind: true` (bara `true`; utan fältet framför som förut) står mellan bordet och dealern, som filmens egen sko: hennes arm och hand går framför skon när hon drar ett kort, och ett kort som spelet ritar kan komma ur skons öppning. Standardens sko har fältet (`SHOE` i [registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs), `TABLE_STANDARD.shoe`), och Admins scensida skriver det när skon väljs. Med dealern delad vid relingen (`dealerSplit`, utan `tableFront`) ritas en sådan detalj hel före hennes kropp, som täcker den, och igen nedanför relingen efter bordet, på sin plats bland detaljerna: på filten, under korten, kontaktskuggan och hennes händer (`detailPasses` i [geometry.js](../../packages/presentation/compositor/geometry.js); WebGL med delningens handpass på detaljens egna pixlar och relingen avbildad på dess ruta, Canvas2D med en klippning längs relingen, `belowRail`). Utan delning ritas dealern i ett pass efter alla detaljer, och med `tableFront` står alla detaljer framför henne, båda som förut. Scenstillbilden ([scene-still.mjs](../../packages/presentation/runtime/scene-still.mjs), med `details`: detaljbildernas storlekar) ger samma lager med `rows` från kontaktraden och nedåt; Admins scenkort, Admins förhandsvisning på *Bordets plats* (samma kompositör, med scenens detaljbilder) och miljöbildens export ritar därmed skon som spelet. En äldre motor nekar nyckeln, så Admin sparar den först när motorn annonserar v57; ett fryst paket utan fältet ritas som förut. Platsen kommer ur standarden (`standardDetails` i [table-standard.mjs](../../packages/presentation/contracts/table-standard.mjs): skon ur filmbanken i [registry.mjs](../../packages/presentation/contracts/filmed-profiles/registry.mjs)) och typerna ur [scene-details.mjs](../../packages/presentation/contracts/scene-details.mjs). Filmens egen sko är nyckelfärgad och försvinner, och dealerklippet är stående, så det ser aldrig skons bakre del. Skons bild ritar därför hela skon, opak med sin egen alfa (ingen nyckel, mask eller delning). Platsen går att justera per scen utan kodändring: scenens sida i Admin visar *Vänster*, *Uppifrån* och *Bredd* i procent av dealerns bild för en vald detalj, och ett nytt materialval (en ny skobild) behåller scenens plats; *bakom dealern* följer standarden. Lobbyn ritar inga detaljer.
 
+**Talbanken på dealern (v58, 9 november).** `dealers[].movingSpeech` ([kontraktet](../../packages/studio-registry/server/moving-speech-registration.mjs)) är dealerns serverägda talbank för rörligt tal: manifestposten (samma form som ett värde i `CROUPIER_MOVING_SPEECH_BANK_RECORDS`), arkivets hash, källmängden, `enabled`, jobbet och tiden. Bara jobbet talbank skriver fältet ([workerns guide](../../services/studio-worker/README.md#talbank)); projektets PUT bär över det och nekar en ändring. En äldre motor nekar nyckeln, så Admin sparar den först när motorn annonserar v58. Fältet fryses aldrig in i ett paket: de frysta dealerraderna väljer sina fält och nekar okända.
+
 **Dealerns kontaktrad (v48).** Valfria `composition.dealerSplit: {y}` (0 < y < 1) är raden där dealerns midja möter bordskanten, som andel av hennes 16:9-aktörsplan uppifrån efter inramningen (med standardinramning källraden genom källhöjden, Vera 739/1920 = 0,385): kompositören ritar då kroppen ovanför raden bakom bordet och händerna under den framför, och lobbybildens export delar dealern på samma rad, medan `tableFront: true` och roulettens handregion går före och en miljö utan fältet ritar hela dealern framför bordet som tidigare. Bordets placering bär raden, och den gäller dealers vars film har filmbankens inramning: de djupa J3-borden har 0,3925, relingens underkant mot filten, så allt av dealern ovanför relingen står bakom bordet och händerna ligger på filten. En dealer vars film står annorlunda (genererad film kan driva) behöver egen plan och egen rad i sin miljö; Admin har ännu inget reglage för raden.
 
 [Den gemensamma layoutmotorn](../../packages/presentation/runtime/game-overlay-layout.mjs) beräknar positionerna. [Enspelarens gränssnitt](../../services/game/public/game-interface.mjs) och [det delade bordets presentation](../../services/game/public/shared-room-presentation.mjs) använder dem för klientens kort/marker och klickytor. Filmens landningsprofil och serverns kort-/insatstillstånd är separata underlag; CSS är inte ensam källa för koordinaterna.
@@ -892,6 +894,61 @@ Ett nytt fönster med samma konfiguration öppnas direkt i klienten, och bindnin
 (`confirmWindow` i `shared-room-app.mjs`). Läsningen tog 3–6 s i produktionen 6 november, och vyn väntade in den.
 Svarar den med fel eller en annan bindning läser nästa snapshot bindningen först och stannar där. En ny konfiguration
 läses alltid före media och kontroller, och servern prövar varje kommando som förut.
+
+### Öppningsrepliken under given (`speak-moving`, PR E)
+
+Jakob 8 november 2026 om Mauds inspelning: "Hon ska röra på munnen när hon pratar, medan hon delar ut." På det delade
+bordet kan rundans öppningsreplik genereras för spelarna vid bordet och sägas över öppningsgiven, i stället för den
+bakade `goodluck` före korten.
+
+- **Servern** (`services/game/shared-room/shared-room-opening-line.mjs`): rundans första insats ber om texten (kort,
+  personlig, spelarnas visningsnamn, högst cirka åtta ord, dealerns persona; `openClawOpeningLine` på den vanliga
+  OpenClaw-vägen) och förvärmer GPU:n samtidigt. När texten finns renderas repliken mot den giv bordet kommer att dela
+  (`predictOpeningEvents`: varje ruta höger till vänster, dealerns öppna kort, rutorna igen, hålkortet). En replik per
+  rum och runda (betfönstret), högst två renderingar om rutorna ändras. En runda vars replik har använts, släppts eller
+  löpt ut (120 s) får ingen ny, hur länge fönstret än står öppet (avslutsmarkering per rum och runda, de senaste 256).
+  Ingen fråga och ingen förvärmning startar om ingen socket i rummet har bett om `opening-speech`
+  (`hearsOpening` i `shared-room-channel.mjs`); en senare insats provar igen när någon lyssnar.
+- **Emils tider** (`openingSpeechCue` i `moving-speech-deal-plan.mjs`): rösten börjar 600 ms in i greppet mot skon
+  före första kortet, eller 62 % in i ett korts tagning efter det; munkartan börjar 220 ms tidigare på en hel ruta av
+  tagningen (arbetarens ledtid, `LEAD_MS`). `cue.silenceMs` är tystnaden före rösten, så att talruta k är givens ruta k
+  från första tagningens första ruta. Kropp och kort kommer från originaltagningarna.
+- **Vid `start`** avgör servern en gång (filmstegsläsarens `enrich`, efter `withFilmedSteps`): är repliken klar och
+  renderad för exakt de tagningar starten fick (`committedOpeningTakeKey`) får startens `goodluck` en `moving`-del
+  (`withMovingOpening` i `partner-presentation.mjs`): `{speechId, planKey, text, cue}`. Händelsen är fortfarande
+  `speak goodluck` med sitt standardklipp, så en klient utan biljett spelar `goodluck` som förut. Varje socket får en
+  egen biljett i ramen `shared-room-opening-speech` (bara sockets som öppnats med `OPENING_SPEECH_QUERY`).
+- **Reservationen** (`createRoomDealReservations`) gäller rummets runda och tagningsnyckel. En ny runda, en start med
+  andra tagningar eller en släppt rendering gör att `assertCurrent()` kastar `moving_deal_changed`; reläet
+  (`planKey`/`planCurrent`, `retirePlan`) stänger då sändningen och sena paket når ingen tittare.
+- **Reserv:** ingen text, en text som inte duger, en bank utan givklippen (`moving_deal_source_mismatch`), en replik som
+  inte är klar vid `start`, en start som visar hålkortet direkt (dealerns blackjack) eller andra tagningar ger
+  `goodluck` som i dag. Given väntar aldrig. Klienten (`shared-room-presentation.mjs` `openingRun`) väntar högst
+  1,2 s på att repliken börjar; annars spelas `goodluck` på sin plats. Talspelaren spelar givens tagningar med munnen
+  och lägger varje täckt kort när dess tagning är slut. Slutar repliken mitt i given tar mediavägen resten av korten.
+  Pose-gaten (`speech-pose-gate.mjs` `reserveDeal(..., {room:true})`) avbryter repliken vid reveal, avräkning eller gest.
+- **Körningen** (`moving-speech-runtime.mjs` `forRoomOpening`) är talporten. Repliken är ett rumssvar utan frågeställare:
+  ägaren är rummet (`room-opening:<rum>`), och samma antagning, budget och journal gäller som för varje svar. `prewarm`
+  antar och skickar jobbet medan texten tas fram. `prepare` kör `prepareMovingDealPlan` på den förutsagda kvittensen
+  (rummets frysta kontext och bankens källmängd) före röst och antagning (vid förvärmning före rösten), binder
+  reservationen till planens tagningsnyckel (`preparedOpeningTakeKey`), lägger `cue.silenceMs` tystnad före rösten och
+  öppnar reläet med `planKey`/`planCurrent`. Bufferten väntar tills starten delar ut biljetterna; utan lyssnare stoppas
+  jobbet först när någon har haft en biljett. En andra rendering (andra rutor) får en egen journalnyckel. En bank utan
+  givklippen ger `moving_deal_source_mismatch` utan att något betalt jobb startar (ett förvärmt jobb stoppas).
+  Förvärmningen får replikens avbrottssignal, så ett inskickat jobb stoppas när repliken släpps. Fick ingen socket en
+  biljett vid starten stoppas bufferten direkt (`discard`). Dealerns varma hålltid förlängs först när repliken spelas
+  (första biljetten), inte när den förvärms eller renderas. Repliken går före spelarens fråga på samma dealer under
+  fönstret: medan den förvärms eller renderas håller den dealerns GPU, och en fråga får då ingen egen förvärmning och
+  gör sitt enda försök med texten (sessionens upptagetregel kan avböja det rörliga talet; svaret står då kvar som text).
+- **Inkopplingen** (`server.mjs`): med `CROUPIER_MOVING_SPEECH_ENABLED=1` skapas `createSharedRoomOpeningLine` med
+  körningens port (läses per anrop, eftersom körningen startar efter rumstjänsten), `requestLine` på OpenClaw
+  (`openClawChat` med `escalate:false`, dealerns persona ur statusen) och spelarens visningsnamn, och ges till
+  `createSharedRoomService({openingLine})`. `describe` ger också rummets operatör, som rumspubliceringen läses med.
+  Är rörligt tal av saknas porten och funktionen är av. Saknar dealern bana eller aktiv röstprofil ställs ingen
+  modellfråga och inget jobb startar. I båda fallen spelas `goodluck` som förut. Klientens `opening-speech=1` släpps
+  igenom av motorns och plattformens socketvägar (`shared-room-upgrade.mjs`, `server-transport/paths.mjs`) bara efter
+  `chat-reactions=1`. En äldre server som vägrar frågan ger först ett försök utan repliken, sedan utan reaktioner. Se
+  [TALKEDJA T5](../plans/TALKEDJA.md#t5-rörligt-tal-bank-och-acceptans-återstår).
 
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 

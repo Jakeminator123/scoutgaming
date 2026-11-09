@@ -65,3 +65,23 @@ export function presentationEvents(prevView, view, op, extra = {}) {
   if (op === 'collect') ev.push({ type: 'speak', line: 'placebets' }, { type: 'idle' });
   return ev;
 }
+
+// PR E (tal under given, 9 Nov 2026): the shared table's opening line said over the opening deal. When the room's
+// generated line is ready for exactly this start (shared-room-opening-line.mjs), its goodluck step becomes the
+// speak-moving step: the same speak event with a 'moving' part. It keeps the goodluck line, family, blocking and
+// standard clip (speechTake) as its fallback: a client that cannot play the moving line (or does not know the part)
+// plays goodluck in the same place, as before. The part names the room's speech (speechId), the plan it was rendered
+// for (planKey: the opening's take key), the text and Emil's cue (moving-speech-deal-plan.mjs openingSpeechCue). Game
+// facts are never touched: only this one speech instruction changes.
+const HEX = (value, length) => typeof value === 'string' && value.length === length && /^[a-f0-9]+$/.test(value);
+export function withMovingOpening(events, opening) {
+  if (!Array.isArray(events) || !opening || !HEX(opening.speechId, 32) || !HEX(opening.planKey, 64)
+    || typeof opening.text !== 'string' || !opening.text.trim() || opening.text.length > 200
+    || !Number.isSafeInteger(opening.cue?.frame) || opening.cue.frame < 0 || !Number.isSafeInteger(opening.cue.after)
+    || !Number.isSafeInteger(opening.cue.silenceMs) || opening.cue.audioLeadMs !== 220) return events;
+  const index = events.findIndex(event => event?.type === 'speak' && event.line === 'goodluck' && !event.moving);
+  if (index < 0 || events.some(event => event?.type === 'reveal' || event?.type === 'settle')) return events;
+  const step = { ...events[index], moving: { speechId: opening.speechId, planKey: opening.planKey, text: opening.text,
+    cue: { after: opening.cue.after, frame: opening.cue.frame, silenceMs: opening.cue.silenceMs, audioLeadMs: 220 } } };
+  return events.map((event, i) => i === index ? step : event);
+}

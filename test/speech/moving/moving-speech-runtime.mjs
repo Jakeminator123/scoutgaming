@@ -12,6 +12,8 @@ import { createRoomSpeechEvidence } from '../../../services/game/speech/moving/m
 import {DRAGAN_KEVIN_PROFILE} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
+import {createRoomDealReservations,openingSpeechCue,predictOpeningEvents,prepareMovingDealPlan,preparedOpeningTakeKey} from '../../../services/game/speech/moving/moving-speech-deal-plan.mjs';
+import {movingSpeechWarmPolicy} from '../../../services/game/speech/moving/moving-speech-warm-policy.mjs';
 
 const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex'), h = 'a'.repeat(64), sessionId = '1'.repeat(32);
@@ -33,7 +35,8 @@ async function setup(t, options = {}) {
   const original = Buffer.from('synthetic-original'), pcm = options.pcm ?? Buffer.alloc(36000, 1), trace = [], sockets = [], failures = [], preparationFailures = [];
   const dealClips=options.deal?DRAGAN_KEVIN_PROFILE.takes.map((take,i)=>({videoId:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,
     sha256:take.sha256,bytes:100+i,fps:24,frameCount:take.frames,width:1080,height:1920})):[];
-  const sourceSet = createMovingSpeechSourceSet({ dealerId: 'dragan', clips: [...dealClips,{ videoId, sha256: digest(original), bytes: original.length,
+  // bankDealClips false: the bank lacks the deal takes the publication has (an opening line falls back to goodluck).
+  const sourceSet = createMovingSpeechSourceSet({ dealerId: 'dragan', clips: [...(options.bankDealClips === false ? [] : dealClips),{ videoId, sha256: digest(original), bytes: original.length,
     fps: 24, frameCount: 24, width: 1080, height: 1920 }], rest: { videoId, frame: 7 } });
   const bank = { schemaVersion: 1, sourceSet, archive: record('bin', 'application/octet-stream', Buffer.from('bank')),
     receipt: record('json', 'application/json', Buffer.from('{}')) };
@@ -702,7 +705,8 @@ test('two dealers are two lanes: each attempt uses only its own bank, sessions, 
       assert.equal(input.sourceSet, byDealer(input.dealerId).bank.sourceSet);
       return { profileRevision: h, compositing: null, async assertFresh() {}, async *source() {} };
     } } };
-  for (const invalid of [[], [options.lanes[0], options.lanes[0]], Array(9).fill(options.lanes[0]), [{ ...options.lanes[0], sessions: {} }]])
+  // No lane at all is valid since the bank registry (release 1: every bank in the project document); see the last test.
+  for (const invalid of [[options.lanes[0], options.lanes[0]], Array(9).fill(options.lanes[0]), [{ ...options.lanes[0], sessions: {} }]])
     assert.throws(() => createMovingSpeechRuntime({ ...options, lanes: invalid }), /moving_speech_configuration/);
   runtime = createMovingSpeechRuntime(options);
   t.after(async () => { await runtime.close(); await new Promise(resolve => server.close(resolve)); });
@@ -1121,4 +1125,189 @@ test('room: with the real room reader, a retired dealer or an archived bank clip
     assert.equal(f.failures.length, 1, change);
     if (change === 'retired') assert.equal(f.failures[0].code, 'moving_speech_context_changed');
   }
+});
+
+test('bank registry: addLane takes a dealer into service without a restart, replaces its bank for new questions only, removeLane turns it off', async t => {
+  const original = Buffer.from('synthetic-original'), admissions = [];
+  const bankFor = (dealerId, label) => {
+    const sourceSet = createMovingSpeechSourceSet({ dealerId, clips: [{ videoId, sha256: digest(original), bytes: original.length,
+      fps: 24, frameCount: 24, width: 1080, height: 1920 }], rest: { videoId, frame: 7 } });
+    const own = (extension, type, bytes) => ({ ...record(extension, type, bytes), pathname: record(extension, type, bytes).pathname.replace('/dragan/', `/${dealerId}/`) });
+    return { schemaVersion: 1, sourceSet, archive: own('bin', 'application/octet-stream', Buffer.from('bank ' + label)),
+      receipt: own('json', 'application/json', Buffer.from('{}')) };
+  };
+  const checks = [], gates = new Map();
+  const laneFor = (bank, name) => ({ bank, sessions: { admit: async () => { admissions.push(name); throw Error('fixture_stop_after_admission'); } },
+    admissionCheck: async () => { checks.push(name); await gates.get(name)?.promise; return { dealerId: bank.sourceSet.dealerId }; } });
+  const ask = requestId => runtime.prepare({ owner: 'owner-one', playerId: 'player-one', requestId, dealerId: 'paow', text: 'Hej.',
+    context: { dealerId: 'paow' }, beforeCostly: async () => {} });
+  const { EventEmitter } = await import('node:events');
+  const runtime = createMovingSpeechRuntime({ server: new EventEmitter(), origin, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4),
+    lanes: [laneFor(bankFor('dragan', 'env'), 'dragan')],
+    resolveOwner: async () => 'owner-one', readRegistry: async () => ({ videos: [] }), readEvidence: async () => { throw Error('fixture_no_evidence'); },
+    readRest: async () => new Response(null, { status: 404 }), onPreparationFailure: () => {},
+    dealerRuntime: { async prepareMoving() { throw Error('fixture_no_voice'); } } });
+  t.after(() => runtime.close());
+  assert.equal(runtime.supports('paow'), false); assert.equal(runtime.withholds('paow'), false);
+  runtime.addLane(laneFor(bankFor('paow', 'one'), 'paow-one'));
+  assert.equal(runtime.supports('paow'), true); assert.equal(runtime.supports('dragan'), true);
+  // An attempt under way keeps its lane when the bank is replaced; the next question uses the new lane.
+  let release; gates.set('paow-one', { promise: new Promise(resolve => { release = resolve; }) });
+  const running = ask('request-running');
+  await until(() => checks.includes('paow-one'));
+  runtime.addLane(laneFor(bankFor('paow', 'two'), 'paow-two'));
+  assert.equal(runtime.supports('paow'), true);
+  release(); await assert.rejects(running);
+  await assert.rejects(ask('request-next'));
+  assert.deepEqual(checks, ['paow-one', 'paow-two']);
+  for (const invalid of [{}, { bank: bankFor('paow', 'x'), sessions: {} }, { bank: { schemaVersion: 2 }, sessions: { admit: async () => {} } }])
+    assert.throws(() => runtime.addLane(invalid), /moving_speech_configuration|moving_bank_artifacts_invalid/);
+  assert.equal(runtime.supports('paow'), true, 'a refused lane leaves the current one in place');
+  await runtime.removeLane('paow');
+  assert.equal(runtime.supports('paow'), false); assert.equal(runtime.withholds('paow'), false, 'a removed dealer is unsupported, not withheld');
+  assert.deepEqual(await runtime.removeLane('paow'), []);
+  // At most 32 dealers while running.
+  for (let i = 1; i < 32; i++) runtime.addLane(laneFor(bankFor('d' + i, 'n'), 'd' + i));
+  assert.throws(() => runtime.addLane(laneFor(bankFor('extra', 'n'), 'extra')), /moving_speech_configuration/);
+  runtime.addLane(laneFor(bankFor('d1', 'again'), 'd1-again'));
+  assert.equal(admissions.length, 0);
+});
+
+test('bank registry: with every bank in the project document the runtime starts without a lane and denies a capability no bank issued', async t => {
+  const { EventEmitter } = await import('node:events');
+  const runtime = createMovingSpeechRuntime({ server: new EventEmitter(), origin, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4), lanes: [],
+    resolveOwner: async () => 'owner-one', readRegistry: async () => ({ videos: [] }), readEvidence: async () => { throw Error('fixture_no_evidence'); },
+    readRest: async () => new Response(null, { status: 404 }), onPreparationFailure: () => {},
+    dealerRuntime: { async prepareMoving() { throw Error('fixture_no_voice'); } } });
+  t.after(() => runtime.close());
+  assert.equal(runtime.supports('paow'), false);
+  for (const url of [`/api/moving-speech/${'a'.repeat(32)}/rest`, '/api/moving-speech/bank/archive']) {
+    const statuses = [];
+    assert.equal(await runtime.handleHttp({ url, method: 'GET', headers: {} }, { writeHead: status => statuses.push(status), end: () => {} }), true);
+    assert.deepEqual(statuses, [403]);
+  }
+});
+
+// PR E (tal under given, 9 Nov 2026): the shared table's opening line in the runtime (forRoomOpening), the port the
+// opening line (shared-room-opening-line.mjs) uses: plan over the predicted opening, reservation bound to its take key,
+// the cue's silence before the voice, a relay bound to that plan.
+const waitFor = async (check, ms = 4000) => { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) assert.fail('opening fixture did not settle'); await pause(5); } };
+function openingRound(roomId = 'room-a', roundKey = 'window-a') {
+  const rooms = createRoomDealReservations(); rooms.committed(roomId, roundKey);
+  let claim = null;
+  const reservation = { bind: takeKey => (claim = rooms.claim(roomId, roundKey, takeKey)),
+    assertCurrent: () => { if (!claim) throw Object.assign(Error('moving_deal_changed'), { code: 'moving_deal_changed' }); claim.assertCurrent(); } };
+  return { rooms, reservation, get claim() { return claim; } };
+}
+const openingInput = (round, overrides = {}) => ({ roomId: 'room-a', roundKey: 'window-a', requestId: 'opening-1', dealerId: 'dragan', context: room4,
+  operatorId: 'operator-a', text: 'Lycka till, Jakob!', receipt: { version: 7, payload: JSON.stringify(predictOpeningEvents([3])) },
+  cueFor: plan => openingSpeechCue(plan), reservation: round.reservation, ...overrides });
+const warmInput = input => { const { text: _t, receipt: _r, cueFor: _c, reservation: _v, ...rest } = input; return rest; };
+
+test('opening line: the plan over the predicted deal is bound to its take key, the cue\'s silence precedes the voice, and every socket gets its own ticket at the start', async t => {
+  const f = await setup(t, { deal: true }), round = openingRound(), port = f.runtime.forRoomOpening();
+  const { descriptor, takeKey, cue } = await port.prepare(openingInput(round));
+  const expected = prepareMovingDealPlan({ receipt: openingInput(round).receipt, version: 7, frozenContext: f.evidence().frozenContext, sourceSet: f.sourceSet,
+    publicVideo: id => ({ id, src: '/api/presentation/registered-video/fixture/' + id }) });
+  assert.equal(takeKey, preparedOpeningTakeKey(expected), 'the reservation is bound to the planned opening\'s takes');
+  assert.deepEqual({ ...cue }, { after: 0, frame: 9, silenceMs: 375, audioLeadMs: 220 });
+  assert.equal(descriptor.presentationVersion, 7); assert.equal(descriptor.ticket, null, 'no asker: the descriptor itself is no ticket');
+  assert.equal(descriptor.exactText, 'Lycka till, Jakob!');
+  assert.equal(f.admitted.requestId, 'opening-1'); assert.equal(f.admitted.ownerHash, digest('room-opening:room-a'));
+  assert.throws(() => round.rooms.claim('room-a', 'window-a', takeKey), /not_available/, 'one line per round');
+  // Rendered during the betting window: nobody listens yet, and the GPU keeps going to the end (the finished producer
+  // releases its journal lease); the buffer waits for the start.
+  await waitFor(() => f.state.producerDone); await pause(600);
+  assert.equal(f.state.chunks, 4); assert.deepEqual(f.failures, []);
+  // The committed start deals exactly these takes: each socket gets its ticket.
+  assert.equal(round.rooms.planned('room-a', 'window-a', takeKey), true); round.claim.finish();
+  const ticket = port.issue(descriptor, { owner: 'owner-one', playerId: 'player-one' });
+  const client = f.connect(ticket); assert.equal((await client.opened).status, 101);
+  await waitFor(() => client.messages.length >= 3);
+  const [ready, pcm, bytes] = client.messages;
+  assert.equal(ready.sequence.version, 7); assert.deepEqual(ready.sequence.steps.map(s => s.video.filmedTake.takeKey), ['4:i', 'dealer:base', '4:base', 'hole:base']);
+  assert.ok(ready.plan.timeline.every((row, k) => k >= ready.sequence.frames.length || row.take === ready.sequence.frames[k].take && row.frame === ready.sequence.frames[k].frame),
+    'speech frame k is plan frame k');
+  assert.equal(pcm.byteLength, 375 * 48 + f.pcm.length); assert.equal(bytes.length, pcm.byteLength);
+  assert.ok(bytes.subarray(0, 375 * 48).every(b => b === 0), '375 ms of silence before the voice');
+  assert.deepEqual(bytes.subarray(375 * 48), f.pcm);
+  client.send({ t: 'credit', id: ready.plan.start.id, frames: 48 }); await client.played();
+  assert.equal((await client.close).code, 1000);
+});
+
+test('opening line: once the plan no longer holds, late packets are dropped and no ticket is issued', async t => {
+  for (const change of ['round', 'takes', 'release']) {
+    let hold; const first = new Promise(resolve => { hold = resolve; });
+    const round = openingRound();
+    const f = await setup(t, { deal: true, afterChunk: async state => { if (state.chunks === 1) { hold(); await pause(20); } } });
+    const port = f.runtime.forRoomOpening();
+    const { descriptor, takeKey } = await port.prepare(openingInput(round));
+    await first;
+    if (change === 'round') round.rooms.committed('room-a', 'window-b');
+    else if (change === 'takes') round.rooms.planned('room-a', 'window-a', 'b'.repeat(64));
+    else round.claim.release();
+    await waitFor(() => f.state.cancelled === 1);
+    assert.equal(f.state.chunks, 1, change + ': no packet after the plan changed');
+    assert.equal(f.failures[0].code, 'moving_deal_changed', change);
+    assert.equal(port.issue(descriptor, { owner: 'owner-one', playerId: 'player-one' }), null, change);
+    assert.match(takeKey, /^[a-f0-9]{64}$/);
+  }
+});
+
+test('opening line: a bank without the deal takes falls back before any paid work; a prewarmed job is stopped', async t => {
+  const f = await setup(t, { deal: true, bankDealClips: false }), round = openingRound(), port = f.runtime.forRoomOpening();
+  await assert.rejects(port.prepare(openingInput(round)), error => error.code === 'moving_deal_source_mismatch');
+  assert.equal(f.trace.includes('admit'), false, 'no admission, no reservation of the budget');
+  assert.equal(f.trace.includes('tts'), false); assert.equal(round.claim, null, 'the round stays open');
+  // Prewarmed while the text was asked for: the job is admitted, then stopped when the plan fails; no voice, no dispatch.
+  const g = await setup(t, { deal: true, bankDealClips: false }), round2 = openingRound(), port2 = g.runtime.forRoomOpening();
+  assert.equal(await port2.prewarm(warmInput(openingInput(round2))), true);
+  await assert.rejects(port2.prepare(openingInput(round2)), error => error.code === 'moving_deal_source_mismatch');
+  assert.equal(g.trace.filter(x => x === 'admit').length, 1, 'the prewarm was adopted, never a second admission');
+  assert.equal(g.state.cancelled, 1); assert.equal(g.trace.includes('tts'), false); assert.equal(g.state.dispatched, 0);
+});
+
+test('opening line: a dealer without a lane gets no job; prewarm adoption, discard and a second render keep their own keys', async t => {
+  const f = await setup(t, { deal: true, uniqueSessions: true }), port = f.runtime.forRoomOpening();
+  const astrid = { ...room4, dealerId: 'astrid' }, round = openingRound();
+  assert.equal(await port.prewarm(warmInput(openingInput(round, { dealerId: 'astrid', context: astrid }))), false);
+  await assert.rejects(port.prepare(openingInput(round, { dealerId: 'astrid', context: astrid })), /moving_speech_dealer_unavailable/);
+  assert.equal(f.trace.includes('admit'), false, 'no paid job for a dealer without moving speech');
+  // A dropped line before its render: discard stops the prewarm.
+  assert.equal(await port.prewarm(warmInput(openingInput(round))), true);
+  assert.equal(await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor: null }), true);
+  await waitFor(() => f.state.cancelled === 1);
+  // Prewarm adopted by the render; the seats change and the second render is a new attempt under its own journal key.
+  assert.equal(await port.prewarm(warmInput(openingInput(round, { requestId: 'opening-2' }))), true);
+  const one = await port.prepare(openingInput(round, { requestId: 'opening-2' }));
+  assert.equal(f.trace.filter(x => x === 'admit').length, 2); assert.equal(f.admitted.requestId, 'opening-2');
+  round.claim.release();
+  await port.discard({ roomId: 'room-a', requestId: 'opening-2', descriptor: one.descriptor });
+  const two = await port.prepare(openingInput(round, { requestId: 'opening-2', receipt: { version: 7, payload: JSON.stringify(predictOpeningEvents([3, 5])) } }));
+  assert.notEqual(two.takeKey, one.takeKey); assert.notEqual(two.descriptor.id, one.descriptor.id);
+  assert.match(f.admitted.requestId, /^opening-2:r2:[a-f0-9]{24}$/);
+  assert.equal(port.issue(one.descriptor, { owner: 'owner-one', playerId: 'player-one' }), null, 'the discarded render is gone');
+  assert.ok(port.issue(two.descriptor, { owner: 'owner-one', playerId: 'player-one' }));
+});
+
+test("opening line: the line's signal stops a submitted prewarm; the dealer's warm hold grows only once the line plays", async t => {
+  const holds = [];
+  // The fixture's own solo round starts hold too ('solo'); only spoken lines count here.
+  t.after(movingSpeechWarmPolicy.register('dragan', { hold: async ({ reason }) => { if (reason === 'speech') holds.push(reason); }, holdMs: 1 }));
+  const g = await setup(t, { deal: true }), warmPort = g.runtime.forRoomOpening(), controller = new AbortController();
+  assert.equal(await warmPort.prewarm({ ...warmInput(openingInput(openingRound())), signal: controller.signal }), true);
+  controller.abort();
+  await waitFor(() => g.state.cancelled === 1);
+  assert.equal(g.state.dispatched, 0); assert.equal(g.trace.includes('tts'), false);
+  // Rendered during the window: no hold yet (nobody hears it), and none from the stopped prewarm.
+  const f = await setup(t, { deal: true }), round = openingRound(), port = f.runtime.forRoomOpening();
+  const { descriptor, takeKey } = await port.prepare(openingInput(round));
+  await waitFor(() => f.state.producerDone); await pause(20);
+  assert.deepEqual(holds, []);
+  round.rooms.planned('room-a', 'window-a', takeKey); round.claim.finish();
+  assert.ok(port.issue(descriptor, { owner: 'owner-one', playerId: 'player-one' }));
+  assert.ok(port.issue(descriptor, { owner: 'owner-two', playerId: 'player-two' }));
+  await pause(5);
+  assert.deepEqual(holds, ['speech'], 'the first ticket holds the dealer warm, once');
+  await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor });
 });

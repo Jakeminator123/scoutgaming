@@ -220,8 +220,10 @@ function validateChoice(value, request, status) {
 
 // The caller must pass a status obtained from the authoritative server-side
 // game object. Browser-supplied state is not an acceptable argument here.
+// escalate: false asks for one model pass (the shared table, 9 Nov 2026); onRouting receives the Director
+// package's closed routing entries (stage, attempt, requestedModel, elapsedMs), never text or ids.
 export async function openClawChat(requestValue, authoritativeStatus, {
-  settingsProvider = null, completeImpl = null, fetchImpl = fetch, model = 'gateway-default',
+  settingsProvider = null, completeImpl = null, fetchImpl = fetch, model = 'gateway-default', escalate, onRouting,
 } = {}) {
   const status = projectOpenClawGameStatus(authoritativeStatus);
   const request = normalizeRequest(requestValue);
@@ -233,9 +235,10 @@ export async function openClawChat(requestValue, authoritativeStatus, {
   // Keep the ordinary game server module portable for isolated fixtures that
   // never enable product chat; load the OpenClaw transport only on a chat call.
   const { decideProductSpeech, normalizeProductSpeechEnvelope, relayProductSpeech } = await import('../../../packages/director/product-speech.mjs');
-  const envelope = normalizeProductSpeechEnvelope({ request, status, ...(model==='gateway-default'?{}:{model}) });
+  const envelope = normalizeProductSpeechEnvelope({ request, status, ...(model==='gateway-default'?{}:{model}), ...(escalate === false ? { escalate: false } : {}) });
+  const operation = typeof onRouting === 'function' ? { onRouting } : {};
   const choice = settings.speechUrl || settings.speechToken
-    ? await relayProductSpeech(envelope, settings, fetchImpl)
-    : await decideProductSpeech(envelope, settings, fetchImpl, completeImpl ?? undefined);
+    ? await relayProductSpeech(envelope, settings, fetchImpl, operation)
+    : await decideProductSpeech(envelope, settings, fetchImpl, completeImpl ?? undefined, operation);
   return validateChoice(choice, request, status);
 }

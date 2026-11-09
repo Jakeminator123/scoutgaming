@@ -342,6 +342,19 @@ test('a detail behind the dealer gates active and archived compositions on v57 b
   assert.equal(front.writes.length,1);
 });
 
+test('a dealer talbank (dealers[].movingSpeech) gates active and archived dealers on v58 before SQL',async()=>{
+  const movingSpeech={schemaVersion:1,record:{provider:'vercel-blob',pathname:`croupier/media/dealers/maud-v1/runtime/moving-bank/${'1'.repeat(8)}-1111-4111-8111-${'1'.repeat(12)}/${'a'.repeat(64)}.json`,contentType:'application/json',size:900,sha256:'a'.repeat(64)},
+    bankHash:'b'.repeat(64),sourceSetSha256:'c'.repeat(64),enabled:true,jobId:null,builtAtMs:1};
+  const dealer={id:'maud-v1',label:'Maud',movingSpeech};
+  const descriptors=[['project',{dealers:[dealer]}],['project',{dealerTrash:[{dealer}]}],['dealer-archive',{dealer}]];
+  for(const [kind,value] of descriptors)for(const version of [57,58]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'58');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===57)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===58?1:0,kind);
+  }
+});
+
 test('a table row with spread gates the project on v53 before SQL',async()=>{
   const composition={...defaultCompositionSettings(),blackjackTables:[{desktop:{autoScale:{adjust:{spread:1.7}}}}]};
   for(const version of [52,53]){

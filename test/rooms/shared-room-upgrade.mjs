@@ -71,6 +71,14 @@ test('exact reaction-frame opt-in is admitted without changing authentication', 
   await h.adapter.handleUpgrade(incoming({url:'/shared-room/room-a?chat-reactions=1'}),socket,Buffer.alloc(0));
   assert.equal(h.calls.prepare.length,1);assert.equal(h.calls.attached.length,1);
   assert.equal(new URL(h.calls.prepare[0].url).search,'?chat-reactions=1');
+  // PR E: the opening-line opt-in rides on the reaction opt-in, in this one order only.
+  const opening=new Raw();
+  await h.adapter.handleUpgrade(incoming({url:'/shared-room/room-a?chat-reactions=1&opening-speech=1'}),opening,Buffer.alloc(0));
+  assert.equal(h.calls.prepare.length,2);assert.equal(new URL(h.calls.prepare[1].url).search,'?chat-reactions=1&opening-speech=1');
+  for(const url of ['/shared-room/room-a?opening-speech=1','/shared-room/room-a?opening-speech=1&chat-reactions=1','/shared-room/room-a?chat-reactions=1&opening-speech=0']){
+    const socket=new Raw();await h.adapter.handleUpgrade(incoming({url}),socket,Buffer.alloc(0));assert.match(socket.writes[0],/^HTTP\/1.1 403/,url);
+  }
+  assert.equal(h.calls.prepare.length,2);
 });
 
 test('ws owns the protocol; authorization finishes before 101 and bounded head survives without trusting forwarded headers',async t=>{

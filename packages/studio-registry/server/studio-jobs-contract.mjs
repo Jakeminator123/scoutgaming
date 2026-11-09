@@ -195,7 +195,34 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return Object.fromEntries(Object.keys(payload).sort().map(key => [key, Array.isArray(payload[key]) ? [...payload[key]] : payload[key]]));
     },
   }),
+  // Talbanken: dealerns förberedelse för rörligt tal (läppsynk) ur vilan och givklippen, byggd i molnet. Köas bara av
+  // Admins väg (POST /admin-app/api/jobs/talbank/<dealer>, apps/admin/lib/talbank-route.mjs), som väljer klippen ur dealerns
+  // publicerade medier. Render-workern bygger CPU-poolen, låter endpointen göra op "prep" (RunPod, betalt) och lämnar
+  // banken till Admin (POST /admin-app/api/jobs/<id>/talbank), som kontrollerar den och sparar dealers[].movingSpeech.
+  // Ett försök, aldrig automatisk omstart; ett misslyckat eller avbrutet jobb lämnar dealern oförändrad.
+  talbank: Object.freeze({
+    label: 'Talbank',
+    direct: false,
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 3600,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['dealerId', 'clips', 'rest', 'endpointId'])) invalid('Talbanken tar dealerId, clips, rest och endpointId.');
+      if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
+      if (!Array.isArray(payload.clips) || !payload.clips.length || payload.clips.length > STUDIO_TALBANK_MAX_CLIPS
+        || new Set(payload.clips).size !== payload.clips.length || payload.clips.some(id => !TALBANK_VIDEO.test(id ?? ''))) invalid(`clips ska vara 1–${STUDIO_TALBANK_MAX_CLIPS} olika video-id.`);
+      if (!exactKeys(payload.rest, ['videoId', 'frame']) || !payload.clips.includes(payload.rest.videoId) || !integer(payload.rest.frame, 0, 599)) invalid('rest ska vara {videoId, frame} i ett av klippen.');
+      if (!(payload.endpointId === null || (typeof payload.endpointId === 'string' && STUDIO_TALBANK_ENDPOINT.test(payload.endpointId)))) invalid('endpointId ska vara en endpoint eller null.');
+      return { dealerId: payload.dealerId, clips: [...payload.clips].sort(), rest: { videoId: payload.rest.videoId, frame: payload.rest.frame }, endpointId: payload.endpointId };
+    },
+  }),
 });
+
+/** Talbankens gränser: högst 128 klipp (motorns källmängd, createMovingSpeechSourceSet) och endpointens id-form. */
+export const STUDIO_TALBANK_MAX_CLIPS = 128;
+export const STUDIO_TALBANK_ENDPOINT = /^[a-z0-9]{8,40}$/;
+const TALBANK_DEALER = /^[a-z][a-z0-9-]{0,39}$/, TALBANK_VIDEO = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 /** Talkedjans språk (Dealer Factory speech_series.line_texts: sv och en). */
 export const STUDIO_TAL_SPRAK = Object.freeze(['sv', 'en']);

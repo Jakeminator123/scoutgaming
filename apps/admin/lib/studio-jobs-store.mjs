@@ -86,6 +86,35 @@ export function createStudioJobStore({ repository, scope, newId = randomUUID } =
         return views;
       });
     },
+    /**
+     * Köar ett jobb när inget annat jobb av samma typ för samma dealer (payload.dealerId) är köat eller körs (talbanken,
+     * talbank-route.mjs). Låset gör kontrollen och skrivningen till ett steg mot två samtidiga klick; annars 409 studio_job_busy.
+     */
+    async enqueueExclusive(request, { actor, dealerId }) {
+      if (typeof actor !== 'string' || !actor) throw new StudioStorageError('studio_request_rejected', 403);
+      if (typeof dealerId !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(dealerId) || request?.payload?.dealerId !== dealerId) throw new StudioStorageError('studio_invalid_request', 400);
+      const id = newId();
+      requireId(id);
+      return run(async client => {
+        await query(client, `/* studio-jobs:dealer-lock */ SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':studio-jobs-dealer:' || $3 || ':' || $4))`, [request.kind, dealerId]);
+        const busy = await query(client, `/* studio-jobs:dealer-busy */ SELECT 1 FROM croupier_studio.studio_jobs j
+          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind=$3 AND j.payload->>'dealerId'=$4 AND j.status IN ('queued','running') LIMIT 1`, [request.kind, dealerId]);
+        if (busy.rows.length) throw new StudioStorageError('studio_job_busy', 409);
+        const inserted = await query(client, `/* studio-jobs:enqueue-dealer */ INSERT INTO croupier_studio.studio_jobs
+          (environment_id,workspace_id,id,kind,payload,status,attempts,max_attempts,lease_seconds,created_by)
+          VALUES ($1,$2,$3::uuid,$4,$5::jsonb,'queued',0,$6,$7,$8) RETURNING id::text AS id`,
+        [id, request.kind, canonicalStudioJson(request.payload), request.maxAttempts, request.leaseSeconds, actor]);
+        if (inserted.rows[0]?.id !== id) throw new StudioStorageError('studio_conflict', 409);
+        return studioJobView(await read(client, id));
+      });
+    },
+    /** De senaste jobben av en typ för en dealer (payload.dealerId), nyast först. */
+    async listForDealer(kind, dealerId, limit = 5) {
+      if (typeof dealerId !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(dealerId)) throw new StudioStorageError('studio_invalid_request', 400);
+      return run(async client => (await query(client, `/* studio-jobs:list-dealer */ SELECT ${COLUMNS} ${FROM}
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind=$3 AND j.payload->>'dealerId'=$4
+        ORDER BY j.created_at DESC, j.id DESC LIMIT $5`, [kind, dealerId, Math.min(20, Math.max(1, limit))])).rows.map(studioJobView));
+    },
     /** Alla jobb av en typ som hör till en kedja (payload.kedja), i kedjans ordning. */
     async listChain(kind, kedja) {
       requireId(kedja);

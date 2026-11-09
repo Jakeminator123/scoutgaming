@@ -223,6 +223,25 @@ test('Studio queues a snabb chain in one transaction as the app role, lists it, 
   assert.deepEqual((await queue.chainJobs('snabb', kedja)).map(row => [row.steg, row.status]).sort(), [['dealer', 'succeeded'], ['import', 'succeeded'], ['klippkarta', 'succeeded'], ['plan', 'succeeded'], ['portratt', 'succeeded']]);
 });
 
+test('Studio queues one talbank job per dealer at a time and lists the dealer jobs, newest first', async () => {
+  const env = await database(), scope = { environment: 'qa_jobs_talbank', workspaceId: 'integration' };
+  const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
+  const request = dealerId => validateStudioJobRequest({ kind: 'talbank', payload: { dealerId, clips: ['00000000-0000-4000-8000-000000000001'],
+    rest: { videoId: '00000000-0000-4000-8000-000000000001', frame: 0 }, endpointId: null } });
+  const first = await store.enqueueExclusive(request('anna'), { actor: 'admin-qa', dealerId: 'anna' });
+  assert.deepEqual([first.kind, first.status, first.maxAttempts], ['talbank', 'queued', 1]);
+  await assert.rejects(store.enqueueExclusive(request('anna'), { actor: 'admin-qa', dealerId: 'anna' }), error => error.code === 'studio_job_busy' && error.statusCode === 409);
+  await assert.rejects(store.enqueueExclusive(request('anna'), { actor: 'admin-qa', dealerId: 'vera' }), error => error.code === 'studio_invalid_request');
+  const other = await store.enqueueExclusive(request('vera'), { actor: 'admin-qa', dealerId: 'vera' });
+  assert.deepEqual((await store.listForDealer('talbank', 'anna')).map(row => row.id), [first.id]);
+  assert.deepEqual((await store.listForDealer('talbank', 'vera')).map(row => row.id), [other.id]);
+  const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-talbank-worker' });
+  const job = await queue.claim(['talbank']);
+  assert.equal(await queue.finish(job, { status: 'failed', code: 'talbank_prep_misslyckades' }), 'failed');
+  const again = await store.enqueueExclusive(request(job.payload.dealerId), { actor: 'admin-qa', dealerId: job.payload.dealerId });
+  assert.deepEqual((await store.listForDealer('talbank', job.payload.dealerId)).map(row => row.id), [again.id, job.id]);
+});
+
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });

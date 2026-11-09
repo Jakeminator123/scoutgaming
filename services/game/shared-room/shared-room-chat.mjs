@@ -19,6 +19,7 @@ const statuses = Object.freeze({ shared_room_invalid_request: 400, shared_room_m
   shared_room_chat_cancelled: 503, shared_room_chat_memory_changed: 409 });
 const fail = code => { throw Object.assign(new Error(code), { code, statusCode: statuses[code] ?? 503 }); };
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 24);
+const routeStages = new Set(['start', 'complete', 'escalate', 'error', 'relay', 'relay-legacy']);
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store',
   'CDN-Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
@@ -174,8 +175,9 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     // other ticket). From then on it is the table's, not the asker's.
     let limit, owner, ports, delivered = false, shared = false, reactionPromise, releaseReaction, memoryTurn = null, memorySettled = false, settleMemory = () => {};
     const speech = { controller: new AbortController() }, newest = () => owner !== undefined && speaking.get(owner) === speech;
-    // Chat latency (6 Nov 2026): one closed log line per delivered answer splits its time by step; durations only,
-    // never text, ids or provider detail. Steps that did not run are absent.
+    // Chat latency (6 Nov 2026): one closed log line per delivered answer (9 Nov 2026: and per admitted question that
+    // failed) splits its time by step; durations and closed labels only, never text, ids or provider detail. Steps
+    // that did not run are absent.
     // Parallel speech (7 Nov 2026): prewarmMs is the GPU job's admission and submit while the model answers;
     // workerReadyMs, ttsFirstByteMs and firstFrameMs count from the question's arrival; warmHit: the answer used the prewarm;
     // ttsStartedBeforeReady: voice was paid for before the worker had attested (a warm worker only).
@@ -192,6 +194,16 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       else if (stage === 'speech_end_ms') speechSettled();
     };
     const timed = async (step, work) => { const at = performance.now(); try { return await work(); } finally { timing[step] = Math.round(performance.now() - at); } };
+    // Model route (9 Nov 2026): routeStage is the last closed stage (complete, escalate, error; relay through the
+    // Director, relay-legacy when an older Director refused the one-pass flag and may have escalated); escalated
+    // is known for complete and relay; requestedModel is the model id asked for ('gateway-default' via the relay).
+    const routed = entry => {
+      if (!routeStages.has(entry?.stage)) return;
+      timing.routeStage = entry.stage;
+      if (entry.stage === 'escalate') timing.escalated = true;
+      else if (entry.stage === 'complete' || entry.stage === 'relay') timing.escalated ??= false;
+      if (typeof entry.requestedModel === 'string' && /^[a-z0-9][a-z0-9.-]{0,47}$/.test(entry.requestedModel)) timing.requestedModel = entry.requestedModel;
+    };
     // The answer waits for its reaction only while a matched player phrase can still choose the clip.
     const reactionHold = new Promise(resolve => { releaseReaction = resolve; });
     try {
@@ -231,7 +243,6 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       owner = context.binding.sessionId; ports = speechPorts?.() ?? null;
       speaking.get(owner)?.controller.abort(); cancelSpeech(ports, owner); speaking.set(owner, speech);
       const status = sharedRoomChatStatus(context);
-      const selected = input.acceptsSpeechStream ? await timed('speechSelectMs', () => selectSpeech(ports, context, status.sessionRevision, {request,service})) : {};
       const seat = Number.isSafeInteger(snapshot.me.seats?.[0]) ? snapshot.me.seats[0] + 1 : null;
       service.emitChat(roomId, { lineId: questionLineId, requestId: input.requestId, actorId, seat, text: input.message, at });
       stream.frame({ type: 'progress', stage: 'text', elapsedMs: 0 });
@@ -241,26 +252,41 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       const memoryScope = { playerId: actorId, dealerId: context.dealerId, operatorId: context.binding.operatorId };
       const memoryRequestId = 'room-' + thread;
       let history = [], conversation = null;
-      await timed('memoryMs', async () => {
-        if (playerName) status.displayName = (await Promise.resolve().then(() => playerName(context.binding)).catch(() => null)) ?? 'spelaren';
-        if (!memory) return;
-        memoryTurn = await Promise.resolve().then(() => memory.begin(memoryScope, { requestId: memoryRequestId, message: input.message })).catch(memoryProblem);
+      // Faster text (9 Nov 2026): after the locked read, speech selection and the memory steps run side by side, and
+      // the display name, the turn reservation and the fact read run side by side within memory. The GPU prewarm
+      // starts as soon as the speech path is known (completeChatWithSpeech below), while memory may still be
+      // reading; only the model call waits for memory. None of these steps takes the room lock.
+      const memoryReady = timed('memoryMs', async () => {
+        const named = playerName ? Promise.resolve().then(() => playerName(context.binding)).catch(() => null) : null;
+        const begun = memory ? Promise.resolve().then(() => memory.begin(memoryScope, { requestId: memoryRequestId, message: input.message })).catch(memoryProblem) : null;
+        // Fact memory for a dealer with a persona in the status (registered, saved in Admin or automatic). Read beside
+        // the reservation, used only with it: no turn, no facts and no second problem code.
+        const facts = memory && status.persona ? Promise.resolve().then(() => memory.conversation(memoryScope)).then(value => ({ value }), error => ({ error })) : null;
+        const [name, turn, read] = await Promise.all([named, begun, facts]);
+        if (playerName) status.displayName = name ?? 'spelaren';
+        memoryTurn = turn ?? null;
         if (memoryTurn) history = memoryTurn.history;
-        // Fact memory for a dealer with a persona in the status (registered, saved in Admin or automatic).
-        if (memoryTurn && status.persona) conversation = await Promise.resolve().then(() => memory.conversation(memoryScope)).catch(memoryProblem);
+        if (memoryTurn && read) conversation = read.error ? memoryProblem(read.error) : read.value;
         if (conversation) status.conversationMemory = conversation.context;
       });
+      // Never an unhandled rejection when the question fails before the model awaits memory.
+      memoryReady.catch(() => {});
       // Once per question: commit after publication (or silence), otherwise fail/cancel the reservation.
-      // Never awaited by the answer. Fact extraction follows a committed turn for a dealer with a persona.
+      // Never awaited by the answer. A reservation still being made when the question fails is settled once it exists.
+      // Fact extraction follows a committed turn for a dealer with a persona.
       settleMemory = result => {
-        if (!memoryTurn || memorySettled) return;
+        if (memorySettled) return;
         memorySettled = true;
         // Read now: the finally below aborts the controller of every undelivered question.
-        const turn = memoryTurn, cancelled = signal.aborted;
-        void Promise.resolve().then(() => result ? turn.commit(result) : cancelled ? turn.cancel() : turn.fail())
-          .then(() => { if (result && status.persona) return memory.remember(memoryScope, memoryRequestId, input.message); })
-          .catch(memoryProblem);
+        const cancelled = signal.aborted;
+        void memoryReady.catch(() => {}).then(() => {
+          const turn = memoryTurn;
+          if (!turn) return;
+          return Promise.resolve().then(() => result ? turn.commit(result) : cancelled ? turn.cancel() : turn.fail())
+            .then(() => { if (result && status.persona) return memory.remember(memoryScope, memoryRequestId, input.message); });
+        }).catch(memoryProblem);
       };
+      const selected = input.acceptsSpeechStream ? await timed('speechSelectMs', () => selectSpeech(ports, context, status.sessionRevision, {request,service})) : {};
       // The answer and its speech are for this round and this member only (review fix: the room lock
       // is global, pg_advisory_xact_lock in studio-registry). 'start' reuses the locked read above;
       // only the publication check after the answer locks again. Speech preparation and every
@@ -284,15 +310,24 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       let published = null, speechStarted = null;
       let decision;
       try {
-        decision = await completeChatWithSpeech({ request: { requestId: input.requestId, message: input.message, history: history.map(turn => ({ ...turn })) },
+        // history is filled by memory, which the model call (decide below) awaits; the prewarm needs only the request id.
+        decision = await completeChatWithSpeech({ request: { requestId: input.requestId, message: input.message, history: [] },
           status, owner, playerId: actorId, signal: AbortSignal.any([signal, speech.controller.signal]), readOwner: async () => latest.binding.sessionId, readStatus,
           streamService: selected.service ?? null, onTiming: speechTiming,
           onProgress: stage => {
             if (stage === 'video-queue') { speechStarted = performance.now(); stream.frame({ type: 'progress', stage, elapsedMs: Math.max(0, now() - at) }); }
             else if (stage === 'ready' && speechStarted !== null) timing.speechMs = Math.round(performance.now() - speechStarted);
           },
-          decide: (value, state) => timed('modelMs', () => decide(value, state, { settingsProvider: settings,
-            fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) })),
+          // One model pass per table line (9 Nov 2026): escalate false keeps the Director's speech-pass model and
+          // never escalates to its deep model. The model id is the Director's choice (OPENCLAW_SPEECH_ROUTING, Admin ›
+          // Modeller), as before; routing entries become closed fields of the timing line.
+          decide: async (value, state) => {
+            await memoryReady;
+            if (signal.aborted) fail('shared_room_chat_cancelled');
+            return timed('modelMs', () => decide({ ...value, history: history.map(turn => ({ ...turn })) }, state, { settingsProvider: settings,
+              escalate: false, onRouting: routed,
+              fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) }));
+          },
           onDecision: text => {
             published = text;
             // The question is answered: this member may ask again (cooldown permitting) while the answer is spoken.
@@ -390,6 +425,9 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       // started speech. Only a new question from this member (or the speech's own bounds) ends shared speech.
       if (owner && !delivered && !shared && newest()) cancelSpeech(ports, owner);
       const [status, code] = rejection(error, signal.aborted);
+      // An admitted question that fails (product_speech_timeout, a stale round, a cancelled tab) still writes its
+      // timing line with the steps it reached, modelMs included, and the public code: slow answers stay visible.
+      if (onTiming && limit && !delivered) { try { onTiming({ ...timing, totalMs: Math.round(performance.now() - started), error: code }); } catch {} }
       if (res.destroyed) return;
       if (res.headersSent) { stream.frame({ type: 'error', error: code }); res.end(); return; }
       res.writeHead(status, headers); res.end(JSON.stringify({ error: code }));

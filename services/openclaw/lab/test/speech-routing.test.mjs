@@ -277,3 +277,60 @@ test('product relay still returns only the final choice and has the separate spe
   });
   assert.deepEqual(result, choice(input));
 });
+
+test('escalate false: adaptive routing answers in one JSON-mode pass of the speech model, even for an explicit pin', async () => {
+  for (const model of [undefined, 'gpt-6-luna', 'gpt-5.6-terra']) {
+    const input = envelope({ ...(model ? { model } : {}), escalate: false });
+    const f = fixture({ reply: () => response(choice(input)) });
+    assert.deepEqual(await f.service.handle(input), choice(input));
+    assert.equal(f.calls.length, 1);
+    const [call] = f.calls;
+    assert.equal(call.headers['x-openclaw-model'], `lab-provider/${model ?? 'gpt-6-luna'}`);
+    assert.deepEqual(call.body.response_format, { type: 'json_object' }, 'JSON mode stays');
+    assert.equal(call.body.max_completion_tokens, SPEECH_PASS_TOKENS);
+    assert.equal(call.body.messages[0].content.includes('escalation control object'), false, 'no escalation instruction');
+    assert.equal(call.body.user, 'croupier-product-speech:adaptive-1:attempt-0');
+    // A model that escalates anyway gets no second model: its control object is not a final choice.
+    const stubborn = fixture({ reply: () => response(escalation(input)) });
+    await assert.rejects(stubborn.service.handle(input), { code: 'invalid_openclaw_speech_choice' });
+    assert.equal(stubborn.calls.length, 1);
+  }
+  assert.equal(speechRoutingConfiguration(settings(), 'astrid', undefined, { escalate: false }).escalate, false);
+  assert.equal(speechRoutingConfiguration(settings(), 'astrid').escalate, true);
+  assert.equal(speechRoutingConfiguration(settings({ speechRouting: 'fixed' }), 'astrid').escalate, false);
+});
+
+test('escalate is optional and only ever false in the envelope', async () => {
+  for (const escalate of [true, 'false', null, 0]) {
+    const f = fixture({ reply: () => assert.fail('unexpected model call') });
+    await assert.rejects(f.service.handle(envelope({ escalate })), { code: 'invalid_product_speech_envelope' });
+  }
+});
+
+test('relay: the one-pass flag reaches the Director; an older Director that refuses it gets the request once more without it', async () => {
+  const relay = settings({ speechUrl: 'https://director.example.test', speechToken: 'private-fixture' });
+  const input = envelope({ escalate: false });
+  const sent = [], routes = [];
+  assert.deepEqual(await relayProductSpeech(input, relay, async (_url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify(choice(input))); },
+    { onRouting: entry => routes.push(entry) }), choice(input));
+  assert.deepEqual(sent, [input]);
+  assert.deepEqual(routes.map(({ stage, attempt, requestedModel }) => ({ stage, attempt, requestedModel })), [{ stage: 'relay', attempt: 1, requestedModel: 'gateway-default' }]);
+  // An older Director: its strict envelope refuses the unknown key before any model call or ledger entry.
+  sent.length = 0; routes.length = 0;
+  const older = async (_url, init) => {
+    const body = JSON.parse(init.body); sent.push(body);
+    return Object.hasOwn(body, 'escalate') ? new Response(JSON.stringify({ error: 'invalid_product_speech_envelope' }), { status: 400 })
+      : new Response(JSON.stringify(choice(input)));
+  };
+  assert.deepEqual(await relayProductSpeech(input, relay, older, { onRouting: entry => routes.push(entry) }), choice(input));
+  assert.equal(sent.length, 2); assert.equal(Object.hasOwn(sent[1], 'escalate'), false);
+  assert.deepEqual(sent[1], envelope());
+  assert.equal(routes.at(-1).stage, 'relay-legacy');
+  // Any other refusal is final, and a request without the flag is never sent twice.
+  for (const [value, error] of [[input, 'stale_round'], [envelope(), 'invalid_product_speech_envelope']]) {
+    let calls = 0;
+    await assert.rejects(relayProductSpeech(value, relay, async () => { calls++; return new Response(JSON.stringify({ error }), { status: 400 }); }),
+      { code: 'product_speech_http_400' });
+    assert.equal(calls, 1);
+  }
+});

@@ -104,6 +104,15 @@ export function speechMemoryPool(clock = () => Date.parse('2026-10-03T12:00:00Z'
             if (saved.job_id && [...state.sessions.values()].some(r => r !== saved && r.environment_id === env && r.endpoint_id === saved.endpoint_id && r.job_id === saved.job_id)) duplicate();
             return rows(saved);
           }
+          // Warm worker (9 Nov 2026): a kept-warm chunk is a session row born terminal and released.
+          if (tag === 'insert_warm_session') {
+            if (state.sessions.has(key(env, id))) duplicate();
+            const saved = { environment_id: env, session_id: id, endpoint_id: p[2], worker_id: p[3], holder_id: 'moving-warm', lease_resource: 'stream-session', lease_fence: '1',
+              state: 'terminal', created_at_ms: number(p[4]), job_id: null, cancel_requested_at_ms: null, terminal_status: 'COMPLETED', terminal_reason: 'provider', released_at_ms: number(p[4]) };
+            state.sessions.set(key(env, id), saved); return rows(saved);
+          }
+          if (tag === 'warm_day_sum') return rows({ used: number([...state.reservations.values()].filter(r => r.environment_id === env && r.day === id
+            && state.sessions.get(key(env, r.session_id))?.holder_id === 'moving-warm').reduce((sum, r) => sum + Number(r.reserved_micro_usd), 0)) });
           if (tag === 'day_sum') return rows({ used: number([...state.reservations.values(),...state.fileReservations.values()].filter(r => r.environment_id === env && r.day === id).reduce((sum, r) => sum + Number(r.reserved_micro_usd), 0)) });
           if (tag === 'insert_reservation') {
             if (state.reservations.has(key(env, id, p[2]))) duplicate();

@@ -1,3 +1,4 @@
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const SPEECH_POSE_STAGES = Object.freeze([
   'chat-received',
   'response-ready',
@@ -9,11 +10,17 @@ export const SPEECH_POSE_STAGES = Object.freeze([
   'speech-completed',
 ]);
 
+// Deal-bound speech (solo: a queued answer over the opening deal; shared table, PR E: the round's opening line) is the
+// one exception to standard idle. It holds only while the deal that reserved it owns the dealer, in these poses; a
+// reveal, a settlement, a gesture or any other action takes the dealer from it and cancels the line.
+export const DEAL_SPEECH_POSES = Object.freeze(['deal-preparing', 'deal-speech']);
+export const dealBoundSpeechAllowed = (state, jobId) => object(state) && DEAL_SPEECH_POSES.includes(state.dealerPose)
+  && state.actionOwner === `deal-chat-${jobId}` && state.visible === true && state.muted === false;
+
 export class SpeechPoseGateError extends Error {
   constructor(code) { super(code); this.name = 'SpeechPoseGateError'; this.code = code; }
 }
 
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const id = (value, max = 128) => typeof value === 'string' && value.length > 0 && value.length <= max && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value);
 const fail = code => { throw new SpeechPoseGateError(code); };
 const revision = value => {
@@ -222,6 +229,10 @@ export function createSpeechPoseGate({
       else if (!state.visible && !(holdWhileHidden && ['waiting-response', 'held'].includes(record.status))) cancelRecord(record, 'hidden');
       else if (state.muted) cancelRecord(record, 'muted');
       else if (record.promoted && record.status !== 'speaking' && !poseReady(record)) cancelRecord(record, 'pose-lost-before-start');
+      // The shared table's opening line never outlives its deal: reveal, settlement or a gesture cancel it, also
+      // mid-line. (Solo deal speech keeps its own per-frame check, chat-decision-player.mjs checkStreamPose.)
+      else if (record.roomDeal === true && record.status === 'speaking'
+        && !dealBoundSpeechAllowed(state, record.jobId)) cancelRecord(record, 'deal-pose-lost');
     }
     evaluate();
     return Object.freeze({ ...state, idlePresented: state.idlePresented && { ...state.idlePresented } });
@@ -247,11 +258,13 @@ export function createSpeechPoseGate({
 
   return Object.freeze({
     receive, responseReady, updateRendererState, presentStandardIdle, cancel, cancelAll,
-    reserveDeal(jobId,version){
+    // room: the shared table's opening line. Its version is the room's committed plan version, not the chat round
+    // revision (an opaque digest there); identity, owner-free speech and the deal pose are checked as for solo.
+    reserveDeal(jobId,version,{room=false}={}){
       const record=records.get(jobId);
-      if(!record||record.status!=='waiting-response'||!Number.isSafeInteger(version)||String(version)!==record.roundRevision
+      if(!record||record.status!=='waiting-response'||!Number.isSafeInteger(version)||(room?version<1:String(version)!==record.roundRevision)
         ||!sameIdentity(record,state)||state.speechOwner!=='none')fail('invalid_deal_speech_reservation');
-      record.dealVersion=version;
+      record.dealVersion=version;if(room)record.roomDeal=true;
       return updateRendererState({dealerPose:'deal-preparing',actionOwner:`deal-chat-${jobId}`,idlePresented:null},'deal-chat-reserved');
     },
     interrupt: () => cancelAll('explicit-interrupt'),

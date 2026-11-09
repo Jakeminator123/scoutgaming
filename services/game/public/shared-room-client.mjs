@@ -1,5 +1,6 @@
 import { reconnectPresentation } from '../../../packages/presentation/contracts/shared-room-replay.mjs';
 import { CHAT_REACTION_QUERY, validChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
+import { OPENING_SPEECH_QUERY, readOpeningSpeech } from './shared-room-opening-speech.mjs';
 import { MAX_RECORDED_SPEECH_SECONDS } from '../../../packages/presentation/contracts/recorded-speech.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
@@ -119,7 +120,7 @@ const eventTarget = value => value && typeof value.addEventListener === 'functio
  */
 export function createSharedRoomClient({
   roomId, browserOrigin, WebSocket = globalThis.WebSocket,
-  restoreSnapshot, present, onChat = () => {}, onReaction = null, onError = () => {}, now = Date.now,
+  restoreSnapshot, present, onChat = () => {}, onReaction = null, onOpeningSpeech = null, onError = () => {}, now = Date.now,
   maxMessageBytes = 256 * 1024, maxPendingStates = 4,
   maxReconnectAttempts = 20, reconnectDelayMs = 250, maxReconnectDelayMs = 5000, reconnectBudgetMs = 60000,
   connectTimeoutMs = 5000, callbackTimeoutMs = 10000,
@@ -132,6 +133,7 @@ export function createSharedRoomClient({
     || (globalThis.location && globalThis.location.origin !== browserOrigin)
     || ![WebSocket, restoreSnapshot, present, onChat, onError, now].every(port => typeof port === 'function')
     || onReaction !== null && typeof onReaction !== 'function'
+    || onOpeningSpeech !== null && (typeof onOpeningSpeech !== 'function' || !onReaction)
     || !Number.isSafeInteger(maxMessageBytes) || maxMessageBytes < 256 || maxMessageBytes > 1024 * 1024
     || !Number.isSafeInteger(maxPendingStates) || maxPendingStates < 1 || maxPendingStates > 32
     || !Number.isSafeInteger(maxReconnectAttempts) || maxReconnectAttempts < 0 || maxReconnectAttempts > 60
@@ -144,7 +146,7 @@ export function createSharedRoomClient({
     throw new TypeError('shared_room_invalid_options');
   }
   const socketURL = `${origin.protocol === 'https:' ? 'wss:' : 'ws:'}//${origin.host}/shared-room/${roomId}`;
-  let reactionFrames = Boolean(onReaction);
+  let reactionFrames = Boolean(onReaction), openingFrames = Boolean(onOpeningSpeech);
   let state = 'idle', connection, retryTimer, pumping = false, queue = [], playing = null;
   let retries = 0, outageAt, outage, reauthorizing = false, configRetried = false, snapshotVersion = -1, snapshotPresentationVer = -1, appliedVer = 0, actorId;
   const timers = new Set();
@@ -202,7 +204,8 @@ export function createSharedRoomClient({
     // A previous proxy/engine may reject the optional frame flag before101.
     // Retry its original URL within the same budget and authentication gates.
     // Explicit authorization refusals and already opened sockets never downgrade.
-    if (code === 1006 && !candidate.opened) reactionFrames = false;
+    // An older server refuses the query: try once without opening frames, then without reactions.
+    if (code === 1006 && !candidate.opened) { if (openingFrames) openingFrames = false; else reactionFrames = false; }
     if ([1002, 1003, 1007, 1009].includes(code)) { finish('shared_room_invalid_state'); return; }
     if (code === 1008 && partnerRefusals.has(reason)) { finish(reason); return; }
     if (code === 1008 && reason === ROOM_CONFIG_MISSING) {
@@ -290,6 +293,12 @@ export function createSharedRoomClient({
         try { onReaction(frame.reaction); } catch {}
         return;
       }
+      if (object(frame) && frame.type === 'shared-room-opening-speech') {
+        if (!onOpeningSpeech) invalid();
+        const value = readOpeningSpeech(frame, roomId);
+        try { onOpeningSpeech(value); } catch {}
+        return;
+      }
       if (object(frame) && frame.type === 'shared-room-chat') {
         const line = readChat(frame, roomId);
         try { onChat(line); } catch {}
@@ -318,7 +327,7 @@ export function createSharedRoomClient({
     let socket;
     try {
       // The optional flag negotiates only a server-to-client frame, never access.
-      socket = new WebSocket(socketURL + (reactionFrames ? CHAT_REACTION_QUERY : ''));
+      socket = new WebSocket(socketURL + (reactionFrames ? openingFrames ? OPENING_SPEECH_QUERY : CHAT_REACTION_QUERY : ''));
       if (!socket || !['addEventListener', 'removeEventListener', 'close'].every(key => typeof socket[key] === 'function')) {
         throw new TypeError('Invalid WebSocket');
       }

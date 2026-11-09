@@ -566,6 +566,16 @@ const studioLobbyMedia = studioPolicyRuntime && !sharedRoomQa ? await (async () 
     repository:studioPolicyRuntime.repository, deriver:createLobbyMediaDeriver({privateMediaFile:withVerifiedPrivateMediaFile}),
     origin:studioOrigin });
 })() : null;
+// Prova talet: Admin runs one answer through the moving-speech chain (moving-speech-trial.mjs). Same session as above.
+const movingSpeechTrial = studioPolicyRuntime && !sharedRoomQa ? await (async () => {
+  const { createMovingSpeechTrial, createSpeechTrialRooms } = await import('./speech/moving/moving-speech-trial.mjs');
+  const { createFrozenDealerContextReader } = await import('../../packages/presentation/server/frozen-dealer-presentation.mjs');
+  return createMovingSpeechTrial({ authorize:createStudioNativeAuth({boDb,scope:studioPolicyRuntime.scope}), scope:studioPolicyRuntime.scope,
+    origin:studioOrigin, movingSpeech:()=>movingSpeechService, resolveRoom:createSpeechTrialRooms({ scope:studioPolicyRuntime.scope,
+      readCurrentContext:createFrozenDealerContextReader({pool:storage.pool,scope:studioPolicyRuntime.scope}), authorizeDealer:authorizeChatDealer }) });
+})() : null;
+// A trial's stream belongs to the administrator's session; every other stream to the player's.
+const movingSpeechOwner = (req, playerId) => movingSpeechTrial?.owns(playerId) ? movingSpeechTrial.resolveOwner(req, playerId) : chatSessionOwner(req, playerId);
 const server = createServer(async (req, res) => {
   try {
   if (movingSpeechService && await movingSpeechService.handleHttp(req,res)) return;
@@ -576,9 +586,9 @@ const server = createServer(async (req, res) => {
     res.writeHead(health.ready ? 200 : 503, { 'Content-Type':'application/json', 'Cache-Control':'private, no-store' });
     res.end(JSON.stringify({...health,speech:{...speechStartupStatus}})); return;
   }
-  if (pathname==='/api/studio-clip-fit'||pathname==='/api/studio-lobby-media') {
-    const route=pathname==='/api/studio-clip-fit'?studioClipFit:studioLobbyMedia;
-    if(!route){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({error:pathname==='/api/studio-clip-fit'?'studio_clip_fit_unavailable':'studio_lobby_media_unavailable'}));return;}
+  if (pathname==='/api/studio-clip-fit'||pathname==='/api/studio-lobby-media'||pathname==='/api/moving-speech-trial') {
+    const route=pathname==='/api/studio-clip-fit'?studioClipFit:pathname==='/api/studio-lobby-media'?studioLobbyMedia:movingSpeechTrial;
+    if(!route){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({error:pathname==='/api/studio-clip-fit'?'studio_clip_fit_unavailable':pathname==='/api/studio-lobby-media'?'studio_lobby_media_unavailable':'speech_trial_unavailable'}));return;}
     // A closed Admin tab ends the decoders and frees the one-at-a-time lock instead of working for nobody.
     const gone=new AbortController();res.on('close',()=>{if(!res.writableFinished)gone.abort();});
     const request=new Request(studioOrigin+req.url,{method:req.method,headers:req.headers,signal:gone.signal,
@@ -1067,7 +1077,33 @@ if (sharedRoomsEnabled) {
     import('./storage/shared-command-auth.mjs'), import('./shared-room/shared-room-command.mjs'), import('./shared-room/shared-room-chat.mjs'),
   ]);
   const commandAuth = createSharedCommandAuth({db,boDb,scope:studioPolicyRuntime.scope,playerAccounts});
+  // PR E (tal under given): the table's opening line, said over the opening deal (shared-room-opening-line.mjs). Only
+  // with rörligt tal on; per round only for a dealer with an enabled voice profile and a verified bank (lane), else the
+  // start plays goodluck as before. The moving runtime starts after this service, so the speech port reads it per call.
+  let openingLine=null;
+  if(!speechStartupDisabled&&process.env.CROUPIER_MOVING_SPEECH_ENABLED==='1'){
+    const {createSharedRoomOpeningLine,openClawOpeningLine}=await import('./shared-room/shared-room-opening-line.mjs');
+    let roomOpening=null;
+    const opening=()=>movingSpeechService?(roomOpening??=movingSpeechService.forRoomOpening({evidence:movingRoomEvidence})):null;
+    const speaks=async dealerId=>movingSpeechService?.supports(dealerId)===true&&await dealerSpeechRuntime?.requested?.(dealerId)===true;
+    // One model pass (escalate false, as the table's chat): the dealer's persona from the status, a short line with the names.
+    const askLine=openClawOpeningLine({decide:(request,status,options)=>openClawChat(request,status,{...options,escalate:false})});
+    openingLine=createSharedRoomOpeningLine({
+      speech:Object.freeze({
+        // input.signal is the line's own: dropping the line while speaks() is read, or after, stops the submitted job.
+        prewarm:async input=>await speaks(input.dealerId)&&!input.signal?.aborted?opening().prewarm(input):false,
+        prepare:async input=>{if(!await speaks(input.dealerId))throw Object.assign(Error('moving_speech_dealer_unavailable'),{code:'moving_speech_dealer_unavailable'});return opening().prepare(input);},
+        issue:(descriptor,recipient)=>opening()?.issue(descriptor,recipient)??null,
+        discard:input=>opening()?.discard(input)??Promise.resolve(false),
+      }),
+      // No line (and no model call) for a dealer that cannot say it.
+      requestLine:async input=>await speaks(input.dealerId)?askLine(input):null,
+      displayName:(_request,context)=>readChatDisplayName(db,{playerId:context.binding.actorId,sessionId:context.binding.sessionId}),
+      onTrace:({event,reason,renders})=>console.info(JSON.stringify({event,...(reason?{reason}:{}),...(renders?{renders}:{})})),
+    });
+  }
   sharedRoomService = createSharedRoomService({
+    openingLine,
     pool:storage.gamePool, walletMode:'demo', auth, commandAuth,
     repository:studioPolicyRuntime.repository, scope:studioPolicyRuntime.scope,
     privateMedia:sharedRoomQa?.privateMedia??((record,request)=>(import('./storage/blob-media.mjs')).then(({getPrivateMedia})=>getPrivateMedia(record,request,{repositoryRoot:mediaRepository,signal:request.signal,
@@ -1157,6 +1193,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
     const movingRunPodControl=createMovingRunPodControlPlane({apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,
       api:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API || 'v2'});
     const startup=await startMovingSpeech({env:process.env,
+      readProject:()=>repository.readDocument('project'),readProjectRevision,
       onRecovery:status=>console.warn(JSON.stringify({event:'moving_speech_recovery',...status})),
       // A dealer's moving speech turns on only after its archive verified once the server listens.
       // bank_verification_error is an unexpected filesystem/programming error: all moving speech is off until restart.
@@ -1178,7 +1215,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       ticketSecret:process.env.CROUPIER_MOVING_SPEECH_TICKET_SECRET,bankOptions,
       lanes:lanes.map(({bank,driftRuntime,ready})=>({bank,ready,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
-      resolveOwner:chatSessionOwner,readRegistry:studioMediaRuntime.videoRegistry,
+      resolveOwner:movingSpeechOwner,readRegistry:studioMediaRuntime.videoRegistry,
       readEvidence:async (context,mediaId,bank,{signal}={})=>{
         signal?.throwIfAborted();
         const [frozenContext,project,rows]=await Promise.all([

@@ -204,6 +204,21 @@ test('bank and profile refusals name the dealer: wrong dealer, profile without a
   refuse({[banks]:JSON.stringify({dragan:privateManifest})},/DRIFT_PROFILES \(profile without a bank for paow\)/);
   refuse({[profiles]:JSON.stringify([driftProfile])},/BANK_RECORDS \(bank without a drift profile for paow\)/);
   refuse({[profiles]:JSON.stringify([driftProfile,{...paowProfile,dealerId:'astrid'}])},/DRIFT_PROFILES \(profile without a bank for astrid\)/);
+  // Transition (PR C2): a profile that names no bank hash of its own is the endpoint slot of a bank in the
+  // project document and needs no env bank; the env bank map and its prefix rule are unchanged.
+  for(const bankHash of ['document','pending']) {
+    const slot=validateCloudConfig({...env,[banks]:JSON.stringify({dragan:privateManifest}),[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash}])});
+    assert.deepEqual(JSON.parse(slot.movingSpeech.bankRecords),{dragan:privateManifest});
+    assert.deepEqual(JSON.parse(slot.movingSpeech.driftProfiles).map(profile=>profile.bankHash),[driftProfile.bankHash,bankHash]);
+  }
+  // An env bank whose profile is a document slot would fail its hash check at start and turn every speech off:
+  // refused before the deploy, naming the dealer.
+  refuse({[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash:'document'}])},
+    /DRIFT_PROFILES \(env bank for paow needs its 64-hex bankHash; remove it from CROUPIER_MOVING_SPEECH_BANK_RECORDS/);
+  // Release 1: every bank in the project document, no env bank at all.
+  const documentOnly=validateCloudConfig({...env,[banks]:'{}',[profiles]:JSON.stringify([{...driftProfile,bankHash:'document'},{...paowProfile,bankHash:'document'}])});
+  assert.deepEqual(JSON.parse(documentOnly.movingSpeech.bankRecords),{});
+  refuse({[banks]:'{}',[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash:'document'}])},/^Invalid or missing CROUPIER_MOVING_SPEECH_BANK_RECORDS\.$/);
   // One endpoint, profile ID and dealer per profile: a shared endpoint would let one dealer's Off drain the other.
   for(const shared of [{...paowProfile,endpointId:driftProfile.endpointId},{...paowProfile,id:driftProfile.id},{...paowProfile,dealerId:'dragan'}])
     refuse({[profiles]:JSON.stringify([driftProfile,shared])},/CROUPIER_STUDIO_MOVING_DRIFT_API\/PROFILES/);
@@ -363,6 +378,20 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
   assert.equal(childSpecifications(valid,env).web.env.CROUPIER_MOVING_SPEECH_RUNPOD_API,'v2');
   const fallback={...env,CROUPIER_MOVING_SPEECH_RUNPOD_API:'v1'};
   assert.equal(childSpecifications(resolveCloudConfig(fallback),fallback).web.env.CROUPIER_MOVING_SPEECH_RUNPOD_API,'v1');
+  // Warm worker (9 Nov 2026): unset values keep the engine defaults; set values reach the child unchanged.
+  assert.equal(childSpecifications(valid,env).web.env.CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD,undefined);
+  const warm={...env,CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'0.89',CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0',
+    CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'600000',CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS:'1800000'};
+  const warmChild=childSpecifications(resolveCloudConfig(warm),warm).web.env;
+  assert.deepEqual([warmChild.CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR,warmChild.CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD,
+    warmChild.CROUPIER_MOVING_SPEECH_WARM_HOLD_MS,warmChild.CROUPIER_MOVING_SPEECH_WARM_IDLE_MAX_MS],['0.89','0','600000','1800000']);
+  // A malformed warm value turns only warm off in the engine (which then cools a warm endpoint);
+  // moving speech stays on, so its lane can still set workersMin 0.
+  for(const invalid of [{CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'ten'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'5'}]) {
+    const input={...env,...invalid},config=resolveCloudConfig(input),child=childSpecifications(config,input).web.env;
+    assert.equal(config.speechUnavailable,undefined);assert.equal(child.CROUPIER_MOVING_SPEECH_ENABLED,'1');
+    for(const [key,value] of Object.entries(invalid)) assert.equal(child[key],value);
+  }
 });
 
 test('speech rejection never hides mandatory game, database or ingress configuration',()=>{

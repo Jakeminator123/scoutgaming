@@ -1,6 +1,6 @@
 import {verifyMovingWorkerRelease,movingWorkerVersionMatches} from './moving-speech-transport.mjs';
 import {movingReleaseCorroboration} from './moving-speech-capacity.mjs';
-import {MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS} from './moving-speech-runpod.mjs';
+import {MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,MOVING_WORKERS_MIN} from './moving-speech-runpod.mjs';
 import {driftError,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
 const WORKERS=['idle','running','initializing','ready','throttled','unhealthy'];
@@ -26,7 +26,7 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       requireEvidence(fresh(startedAt,finishedAt));
       const release=verifyMovingWorkerRelease(receipt,finishedAt),limits=receipt.capacity;
       requireEvidence(release.endpointId===endpointId&&fresh(release.observedAtMs,finishedAt)
-        &&limits?.workersMin===0&&limits.workersMax===1&&receipt.workers.workersMax===1
+        &&MOVING_WORKERS_MIN.includes(limits?.workersMin)&&limits.workersMax===1&&receipt.workers.workersMax===1
         &&Number.isInteger(limits.idleTimeout)&&limits.idleTimeout>=0&&limits.idleTimeout<=60);
       // v1 full template, or v2 version-bound endpoint configuration plus listed workers.
       const corroboration=movingReleaseCorroboration(receipt,finishedAt);
@@ -82,7 +82,8 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
           startingPods>0||pod.starting===true?'initializing':'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false};
       });
       return {observedAtMs,workers:observedWorkers,busyJobs:jobs.inProgress+unlistedRunning,queuedJobs:jobs.inQueue,
-        workersMin:0,workersMax:1};
+        // The endpoint's own workersMin: 1 while the executor keeps a worker warm.
+        workersMin:limits.workersMin,workersMax:1};
   };
   return Object.freeze({async observe({priority='scheduled'}={}) {
     try {

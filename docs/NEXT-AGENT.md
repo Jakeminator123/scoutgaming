@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 9 november 2026 (natt); avsnitten "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 9 november 2026 (morgon); avsnitten "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -8,6 +8,35 @@ Kör först `node tools/clean-worktrees.mjs` (läsande): varje arbetskopia med o
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
+
+## Läget 9 november (morgon): rörligt tal steg 2
+
+- `main` står på `2e5e2f8e4`. Mergat i morse, allt på Jakobs uppdrag "orkestrera allt" (briefen `<återställningsmappen>/2026-11-09/UPPDRAG-rorligt-tal-2.md`):
+  **#1240** ett modellpass för dealertexten vid delade bordet (`escalate:false` till Director, GPU-förvärmning före minnesstegen, parallella
+  steg, `routeStage`/`escalated` i `shared_room_chat_timing`; bakom reläet gäller ett pass först när Director deployats om, tills dess
+  loggas `relay-legacy`), **#1243** kortet Prova talet på dealerns sida (`POST /api/moving-speech-trial`, produktionskedjan mot viloklippet,
+  mätrad, inspelning som webm, högst 10 per inloggning), **#1241** talbanker ur projektdokumentet (`dealers[].movingSpeech`, motorn läser
+  var 30 s och lägger banan utan omstart; driftprofil med `"bankHash":"document"`; env `CROUPIER_MOVING_SPEECH_BANK_RECORDS` är övergångsväg),
+  **#1244** varm worker (`workersMin` 0|1 på RunPod, automatisk värmning i Sparläge när en spelare sitter eller en runda startar, 15 min
+  hålltid, högst 60 min utan replik, tak `CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD` förval 10, loggar `moving_speech_warm` och
+  `moving_speech_start` med `textToFirstFrameMs`), **#1247** Bygg talbank från Admin (jobbtyp `talbank` i jobbmotorn med RunPods `op:prep`,
+  kortet Talbank, motorkapabilitet v58; motorn måste köra v58 före första talbanken).
+- Drift 9 november: worker-release `ff4c8151…` publicerad (`ghcr.io/jakeminator123/moving-gpu-worker@sha256:268daf1a…`); produktionens
+  RunPod-endpoints flyttade till Jakobs eget konto (vera-v1 `1pt07624s5iqfg`, maud `bo8xu23swg5cmr`), Render `croupier-v3` och Vercel
+  pekar dit; jobbmotorn har `STUDIO_WORKER_RUNPOD_API_KEY` och `STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID`. Kevins endpoints
+  `e6v2vc74f416cj`/`swffj4peuk4i5p` är orörda som återgång: sätt max 0 eller radera dem när talet verifierats på de nya. Motorn deployas
+  till `2e5e2f8e4`; läs `moving_speech_bank ready` och `moving_speech_warm` efter varje motordeploy.
+- Budget: Veras 11 och Mauds 7 provförsök 7–8 november reserverade 1,20 USD var utan återbetalning (verklig GPU-tid 15–81 s, 0,05–0,11 USD
+  per försök); 80 USD är dygnstaket, inte förbrukning. **#1242** (öppen) avräknar reservationer till verklig kostnad och reserverar 0,25 USD
+  när workern är varm; den kräver UPDATE för approllen på `gpu_reservations` och `moving_speech_bindings`: Jakob kör
+  `ops/neon-studio/roles/01-grants.sql` som migratorn i produktionen och preview, sedan mergas #1242 och
+  `node tools/moving-budget-settle.mjs --apply --environment production` sänker de gamla reservationerna (torrkörningen visar 21,60 → 1,41 USD).
+- **#1245** tal under given på delade bordet är mergat och i drift (main `314f3b5fe`): repliken begärs vid rundans första insats, bara när
+  någon i rummet lyssnar, renderas mot givklippen med Emils tider och faller tillbaka till `goodluck`; en betald replik per runda, rumsläget
+  `forRoomOpening` i `moving-speech-runtime.mjs`, `createSharedRoomOpeningLine` i `server.mjs`. För att höras kräver den banker med
+  givklipp: bygg Mauds och Veras talbanker med knappen i Admin (motorn kör v58). Director-deploy för #1240. Visuell acceptans av läppsynken
+  är inte gjord (`skript/spela-in-2.mjs` i `<återställningsmappen>/2026-11-08/rorligt-tal/`). Läget Varm i Admins API är inte öppnat;
+  automatisk värmning i Sparläge gäller. Granskningarnas följdfynd (varm worker, bankregistret, budgeten, talbanken) står i briefen.
 
 ## Läget 9 november (natt)
 
@@ -208,7 +237,7 @@ Ledaren samlar underagenternas grenar i samlings-PR:er (Jakobs beslut 7 november
 
 ## Öppna PR:er
 
-Inga öppna PR:er 8 november 05:30Z. Läs färsk status före merge.
+9 november 06:25Z: **#1242** (talbudgeten, väntar på att Jakob kör rättighetsfilen). Läs färsk status före merge.
 
 ## Astrid (Jakobs beslut 2026-11-05)
 

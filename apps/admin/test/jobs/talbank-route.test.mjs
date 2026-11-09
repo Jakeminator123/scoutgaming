@@ -1,0 +1,153 @@
+// Talbankens vägar (apps/admin/lib/talbank-route.mjs genom studio-jobs-api.mjs): Admin-sessionen ser läget och köar jobbet med
+// klipp som servern väljer; bara jobbtjänsten med servernyckeln får klippens sökvägar och lämnar banken, som kontrolleras mot
+// lagret innan dealers[].movingSpeech sparas i en sparning. Inget nät och ingen databas.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
+import { talbankPlan } from '../../lib/dealers/talbank-sources.mjs';
+import { talbankState } from '../../lib/talbank-route.mjs';
+import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { createMovingSpeechSourceSet } from '../../../../services/game/speech/moving/moving-speech-bank.mjs';
+
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
+const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/api/auth', allowedOrigins: ['https://public.example.invalid', origin], publicHosts: ['public.example.invalid', 'studio.example.invalid'] };
+const TOKEN = 't'.repeat(48), JOB = '6f1c2b3a-4d5e-4f60-8a71-000000000801', DEALER = 'linnea';
+const VILA = '00000000-0000-4000-8000-000000000001', GIV1 = '00000000-0000-4000-8000-000000000002', GIV2 = '00000000-0000-4000-8000-000000000003';
+const bytesOf = id => Buffer.from(`clip-${id}`);
+
+function media(id, eventId, kind) {
+  const bytes = bytesOf(id);
+  return { id, sha256: sha(bytes), size: bytes.length, contentType: 'video/mp4', pathname: `croupier/media/dealers/${DEALER}/review/uploads/${id}/${sha(bytes)}.mp4`,
+    classification: { dealerId: DEALER, eventId, kind, role: 'standard', situation: '', label: eventId, notes: '', playback: 'once',
+      compositing: { mode: 'green-screen', threshold: .23, softness: .15, despill: 0 } } };
+}
+const records = [media(VILA, 'idle.ready', 'idle'), media(GIV1, 'deal.player.left', 'action'), media(GIV2, 'deal.dealer', 'action')];
+const inventoryOf = rows => ({ videos: rows.map(row => ({ id: row.id, dealer: DEALER, sha256: row.sha256, bytes: row.size, contentType: 'video/mp4', storage: 'private-blob',
+  available: true, integrity: 'verified', classification: structuredClone(row.classification) })), families: [] });
+
+function projectWithIdle() {
+  const project = addDealer(createSeedProject(), DEALER, 'Linnea');
+  const line = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready');
+  line.variants.find(row => row.id === line.baselineVariantId).videoGenerationId = VILA;
+  return validateProject(project);
+}
+
+// Banken i lagret som workern lämnar den: manifest, kvitto och arkiv under dealerns moving-bank/.
+function bankIn(objects, payloadClips = [VILA, GIV1, GIV2]) {
+  const clips = records.filter(row => payloadClips.includes(row.id)).map(row => ({ videoId: row.id, sha256: row.sha256, bytes: row.size, fps: 24, frameCount: 48, width: 1080, height: 1920 }));
+  const sourceSet = createMovingSpeechSourceSet({ dealerId: DEALER, clips, rest: { videoId: VILA, frame: 0 } });
+  const folder = `croupier/media/dealers/${DEALER}/runtime/moving-bank/11111111-1111-4111-8111-111111111111/`;
+  const archive = Buffer.from('prepared-bank-tar');
+  const receipt = Buffer.from(JSON.stringify({ status: 'prepared', dealerId: DEALER, workerAvatar: DEALER, sourceSetSha256: sourceSet.sourceSetSha256, avatarSha256: sha(archive), visualApproval: false, poolFrames: 120 }));
+  const file = (bytes, ext, contentType) => ({ provider: 'vercel-blob', pathname: `${folder}${sha(bytes)}.${ext}`, contentType, size: bytes.length, sha256: sha(bytes) });
+  const manifest = Buffer.from(JSON.stringify({ schemaVersion: 1, sourceSet, archive: file(archive, 'bin', 'application/octet-stream'), receipt: file(receipt, 'json', 'application/json') }));
+  for (const bytes of [archive, receipt, manifest]) objects.set(`${folder}${sha(bytes)}.${bytes === archive ? 'bin' : 'json'}`, bytes);
+  return { record: file(manifest, 'json', 'application/json'), bankHash: sha(archive), sourceSetSha256: sourceSet.sourceSetSha256 };
+}
+
+function fixture({ rows = records, job = {} } = {}) {
+  let project = projectWithIdle();
+  const objects = new Map(), saves = [], queued = [];
+  const jobRow = { id: JOB, kind: 'talbank', status: 'running', cancelRequestedAt: null, createdBy: 'Personal', createdAt: '2026-11-09T05:00:00.000Z', finishedAt: null,
+    payload: { dealerId: DEALER, clips: [VILA, GIV1, GIV2].sort(), rest: { videoId: VILA, frame: 0 }, endpointId: null }, ...job };
+  const store = {
+    async ready() { return true; },
+    async get(id) { return id === JOB ? structuredClone(jobRow) : null; },
+    async listForDealer() { return queued.length ? [{ ...queued.at(-1), status: 'queued' }] : []; },
+    async enqueueExclusive(request, { actor, dealerId }) { queued.push({ id: '6f1c2b3a-4d5e-4f60-8a71-000000000802', kind: request.kind, payload: request.payload, actor, dealerId, status: 'queued' }); return { ...queued.at(-1), createdAt: 'now' }; },
+  };
+  const runtime = {
+    loadProject: async () => structuredClone(project),
+    inventory: async () => inventoryOf(rows),
+    mediaRecords: async ids => rows.filter(row => ids.includes(row.id)).map(row => ({ id: row.id, record: row })),
+    async saveProject(next, { expectedRevision, actor }) { assert.equal(expectedRevision, project.revision); saves.push({ next, actor }); project = validateProject({ ...next, revision: `${next.revision}-x` }); return project; },
+    readers: () => ({ read: async pathname => objects.get(pathname) ?? Buffer.alloc(0), digest: async pathname => ({ size: objects.get(pathname)?.length ?? 0, sha256: sha(objects.get(pathname) ?? Buffer.alloc(0)) }) }),
+  };
+  const authorize = async () => ({ user: 'Personal', role: 'admin', scope });
+  const api = createStudioJobsApi({ authorize, config, store, blob: { get: async () => null }, env: { STUDIO_WORKER_ADMIN_TOKEN: TOKEN }, talbank: runtime });
+  const call = async (path, { method = 'GET', body, headers = {} } = {}) => {
+    const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/${path}`, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  const worker = { authorization: `Bearer ${TOKEN}` }, session = { origin, 'sec-fetch-site': 'same-origin' };
+  return { call, worker, session, objects, saves, queued, project: () => project, jobRow };
+}
+
+test('the clip choice is the dealer\'s published rest first and every deal take; without either nothing is queued', () => {
+  const plan = talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(records), dealerId: DEALER });
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.clips.map(clip => [clip.videoId, clip.role]), [[VILA, 'vila'], [GIV2, 'giv'], [GIV1, 'giv']]);
+  assert.deepEqual(plan.rest, { videoId: VILA, frame: 0 });
+  assert.deepEqual(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(records.slice(0, 1)), dealerId: DEALER }).problem, 'giv');
+  assert.deepEqual(talbankPlan({ project: addDealer(createSeedProject(), DEALER, 'Linnea'), inventory: inventoryOf(records), dealerId: DEALER }).problem, 'vila');
+  // Inspelat tal och andra dealers klipp är aldrig källor.
+  const speech = structuredClone(records); speech[1].classification.recordedSpeech = { schemaVersion: 1 };
+  assert.equal(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(speech), dealerId: DEALER }).clips.length, 2);
+  assert.deepEqual([talbankState({ jobs: [{ status: 'running' }] }), talbankState({ movingSpeech: {} }), talbankState({ jobs: [{ status: 'failed' }] }), talbankState()],
+    ['byggs', 'klar', 'misslyckades', 'saknas']);
+});
+
+test('the session sees the state and queues the job; the server chooses the clips and the endpoint', async () => {
+  const f = fixture();
+  const status = await f.call(`talbank/${DEALER}`);
+  assert.equal(status.status, 200);
+  assert.deepEqual([status.body.state, status.body.plan], ['saknas', { ok: true, clips: 3, deals: 2 }]);
+  const queued = await f.call(`talbank/${DEALER}`, { method: 'POST', body: { clips: ['ignored'] }, headers: f.session });
+  assert.equal(queued.status, 201, JSON.stringify(queued.body));
+  assert.deepEqual(f.queued[0].payload, { clips: [VILA, GIV1, GIV2].sort(), dealerId: DEALER, endpointId: null, rest: { frame: 0, videoId: VILA } });
+  assert.deepEqual([f.queued[0].actor, f.queued[0].dealerId], ['Personal', DEALER]);
+  assert.equal((await f.call(`talbank/${DEALER}`)).body.state, 'byggs');
+  // Cross-site and unknown dealers are refused; a dealer without deal clips gets the reason in words.
+  assert.equal((await f.call(`talbank/${DEALER}`, { method: 'POST', body: {}, headers: { origin: 'https://evil.invalid', 'sec-fetch-site': 'cross-site' } })).status, 403);
+  assert.equal((await f.call('talbank/nobody', { method: 'POST', body: {}, headers: f.session })).status, 404);
+  const bare = fixture({ rows: records.slice(0, 1) });
+  const refused = await bare.call(`talbank/${DEALER}`, { method: 'POST', body: {}, headers: bare.session });
+  assert.deepEqual([refused.status, refused.body.error, refused.body.message], [422, 'studio_talbank_refused', 'Dealern saknar publicerade givklipp. Lägg till givklippen först.']);
+});
+
+test('only the job service gets the clip paths, and only for a running talbank job', async () => {
+  const f = fixture();
+  for (const headers of [{}, { authorization: `Bearer ${'x'.repeat(48)}` }, f.session]) assert.equal((await f.call(`${JOB}/talbank`, { headers })).status, 401);
+  const answer = await f.call(`${JOB}/talbank`, { headers: f.worker });
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body.sources.map(row => [row.videoId, row.pathname]), [VILA, GIV1, GIV2].sort().map(id => [id, records.find(row => row.id === id).pathname]));
+  const cancelled = fixture({ job: { cancelRequestedAt: '2026-11-09T05:01:00.000Z' } });
+  assert.equal((await cancelled.call(`${JOB}/talbank`, { headers: cancelled.worker })).status, 409);
+  const archived = structuredClone(records); archived[2].classification.archived = true;
+  assert.equal((await fixture({ rows: archived }).call(`${JOB}/talbank`, { headers: f.worker })).status, 409);
+});
+
+test('the finished bank is checked against the store before one save writes dealers[].movingSpeech; the same bank twice saves once', async () => {
+  const f = fixture();
+  const result = bankIn(f.objects);
+  const bound = await f.call(`${JOB}/talbank`, { method: 'POST', body: result, headers: f.worker });
+  assert.equal(bound.status, 200, JSON.stringify(bound.body));
+  assert.deepEqual([bound.body.done, bound.body.clips, bound.body.frames], [true, 3, 120]);
+  assert.equal(f.saves.length, 1); assert.equal(f.saves[0].actor, 'Personal');
+  const saved = f.project().dealers.find(row => row.id === DEALER).movingSpeech;
+  assert.deepEqual({ ...saved, builtAtMs: 0 }, { schemaVersion: 1, record: result.record, bankHash: result.bankHash, sourceSetSha256: result.sourceSetSha256, enabled: true, jobId: JOB, builtAtMs: 0 });
+  assert.equal((await f.call(`${JOB}/talbank`, { method: 'POST', body: result, headers: f.worker })).status, 200);
+  assert.equal(f.saves.length, 1, 'a repeated call writes nothing');
+  assert.equal((await f.call(`talbank/${DEALER}`)).body.state, 'klar');
+});
+
+test('a forged or changed bank, or one from other clips, is refused and the dealer stays unchanged', async () => {
+  for (const change of [
+    (f, result) => ({ ...result, bankHash: 'e'.repeat(64) }),
+    (f, result) => { f.objects.set(result.record.pathname, Buffer.from('{}')); return result; },
+    (f, result) => ({ ...result, record: { ...result.record, pathname: result.record.pathname.replace(`/${DEALER}/`, '/astrid/') } }),
+    (f, result) => { for (const key of f.objects.keys()) if (key.endsWith('.bin')) f.objects.set(key, Buffer.from('other bytes')); return result; },
+    f => bankIn(f.objects, [VILA, GIV1]),
+  ]) {
+    const f = fixture();
+    const body = change(f, bankIn(f.objects));
+    const answer = await f.call(`${JOB}/talbank`, { method: 'POST', body, headers: f.worker });
+    assert.equal(answer.status, 422, JSON.stringify(answer.body));
+    assert.match(answer.body.error, /^talbank_bank_/);
+    assert.equal(f.saves.length, 0);
+    assert.equal(Object.hasOwn(f.project().dealers.find(row => row.id === DEALER), 'movingSpeech'), false);
+  }
+});
