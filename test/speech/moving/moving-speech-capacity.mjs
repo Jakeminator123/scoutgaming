@@ -27,7 +27,7 @@ test('work, unhealthy/unknown capacity, foreign release, stale observations and 
     p=>p.release.capacity.activePods[0].id='',
     p=>p.release.capacity.activePods=[],
     p=>p.release.capacity.templateId='another-template',
-    p=>p.release.capacity.workersMin=1, p=>p.release.capacity.workersMax=2,
+    p=>p.release.capacity.workersMin=2, p=>p.release.capacity.workersMin=-1, p=>p.release.capacity.workersMax=2,
     p=>p.release.capacity.idleTimeout=61,
     p=>p.release.templateCorroboration.observedAtMs=now-15001,
   ];

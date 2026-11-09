@@ -8,6 +8,7 @@ import { validateGameConnection } from '../../packages/storage/server/postgres-s
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
 import { validatePrivateMedia } from '../../packages/studio-registry/server/private-media-contract.mjs';
 import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingSpeechWarmSettings } from '../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
 
 export const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const WEB_PORT = 4173;
@@ -204,8 +205,13 @@ export function validateCloudConfig(env) {
     for (const dealerId of Object.keys(bankRecords)) {
       if (!drift.profiles.some(profile => profile.dealerId === dealerId)) speechFail(`${banksName} (bank without a drift profile for ${dealerId})`);
     }
+    // Warm worker (9 Nov 2026): optional price, daily warm cap and hold; unset uses the defaults.
+    if (movingSpeechWarmSettings(env).reason === 'configuration_invalid') speechFail(prefix + 'WARM_*');
+    const warm = Object.fromEntries([['CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR', env.CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR],
+      ['CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD', env.CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD],
+      ['CROUPIER_MOVING_SPEECH_WARM_HOLD_MS', env.CROUPIER_MOVING_SPEECH_WARM_HOLD_MS]].filter(([, value]) => value));
     movingSpeech = Object.freeze({ bankRecords: JSON.stringify(bankRecords), runpodKey, runpodApi, image, releaseSha256,
-      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles) });
+      ticketSecret: movingTicket, workerOrigin, driftProfiles: JSON.stringify(drift.profiles), warm: Object.freeze(warm) });
   }
   const frontendOrigin = env.CROUPIER_VERCEL_FRONTEND_ORIGIN
     ? httpsOrigin(env.CROUPIER_VERCEL_FRONTEND_ORIGIN, 'CROUPIER_VERCEL_FRONTEND_ORIGIN') : '';
@@ -314,6 +320,7 @@ export function childSpecifications(config, env = process.env) {
           CROUPIER_MOVING_SPEECH_RELEASE_SHA256: config.movingSpeech.releaseSha256,
           CROUPIER_MOVING_SPEECH_TICKET_SECRET: config.movingSpeech.ticketSecret,
           CROUPIER_MOVING_SPEECH_WORKER_ORIGIN: config.movingSpeech.workerOrigin,
+          ...config.movingSpeech.warm,
         } : {}),
         CROUPIER_PRESENTATION_DIRECTOR_URL: config.director.url,
         CROUPIER_PRESENTATION_DIRECTOR_TOKEN: config.director.token,

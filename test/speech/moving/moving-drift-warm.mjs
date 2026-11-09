@@ -1,0 +1,322 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
+import {createMovingDriftExecutor} from '../../../services/game/speech/moving/moving-drift-executor.mjs';
+import {createMovingDriftWarm} from '../../../services/game/speech/moving/moving-drift-warm.mjs';
+import {createMovingSpeechWarmPolicy} from '../../../services/game/speech/moving/moving-speech-warm-policy.mjs';
+import {createMovingRunPodControlPlane,createMovingSpeechRunPod} from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
+import {verifyMovingCapacity} from '../../../services/game/speech/moving/moving-speech-capacity.mjs';
+import {createSpeechJournal} from '../../../services/game/speech/postgres-speech-journal.mjs';
+import {movingSpeechWarmSettings,movingSpeechWarmQuote,MOVING_WARM_CHUNK_MS} from '../../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
+import {movingCapacityFixture} from '../../fixtures/moving-capacity.mjs';
+import {speechMemoryPool} from '../../fixtures/speech-memory-pool.mjs';
+
+// Warm worker (PR B, 9 Nov 2026). Fake provider, journal and clocks only: no RunPod, no database.
+const epoch=Date.parse('2026-11-09T10:00:00Z');
+const profile={id:'base',label:'Bas',dealerId:'dragan',endpointId:'endpointbase',releaseDigest:'a'.repeat(64),bankHash:'b'.repeat(64)};
+const settings=movingSpeechWarmSettings({});
+const rejects=code=>error=>error.code===code;
+const silent=()=>{};
+
+function fixture({journalError=null,warmSettings=settings}={}) {
+  let time=epoch,row=null,queue=Promise.resolve(),min=0,timerCallback=null,timerDelay=null,claimError=null;
+  const writes=[],reservations=[],events=[];
+  const store={transact(fn){const task=queue.then(()=>{if(claimError)throw claimError;
+    const result=fn(structuredClone(row),time);row=structuredClone(result.state);return structuredClone(result.value);});
+    queue=task.catch(()=>{});return task;}};
+  const capabilities={connected:true,requireExecutor:true,warm:true,independentDeadline:true,warmBudget:movingSpeechWarmQuote(warmSettings)};
+  const controller=createMovingDriftController({store,profiles:[profile],capabilities});
+  const provider={async setWorkersMin({workersMin}){writes.push(workersMin);min=workersMin;}};
+  const journal={async reserveMovingWarmTime(input){if(journalError)throw journalError;reservations.push(input);return {existing:false};}};
+  const warm=createMovingDriftWarm({provider,journal,dealerId:'dragan',endpointId:profile.endpointId,settings:warmSettings,
+    currentBudgetMicroUsd:80000000,now:()=>time,log:event=>events.push(event),
+    timer:(callback,ms)=>{timerCallback=callback;timerDelay=ms;return ()=>{if(timerCallback===callback){timerCallback=null;timerDelay=null;}};}});
+  const workers=()=>min===1?[{id:'pod-warm',profileId:'base',state:'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false}]:[];
+  const observer={async observe(){return {observedAtMs:time,workers:workers(),busyJobs:0,queuedJobs:0,workersMin:min,workersMax:1};}};
+  const executor=createMovingDriftExecutor({controller,profile,observer,warm,holderId:'server-a',now:()=>time,
+    sessions:{reconcile:async()=>({recovered:[],unresolved:[]})},cancelActive:async()=>{},readOpenSessions:async()=>[]});
+  return {controller,executor,warm,writes,reservations,events,row:()=>row,advance:ms=>{time+=ms;},now:()=>time,
+    setMin:value=>{min=value;},min:()=>min,fireTimer:()=>timerCallback?.(),timerDelay:()=>timerDelay,
+    failClaims:error=>{claimError=error;}};
+}
+const saving=status=>({expectedRevision:status.revision,commandId:'save-'+status.revision,mode:'saving',profileId:'base'});
+const off=status=>({expectedRevision:status.revision,commandId:'off-'+status.revision,mode:'off'});
+const warmCommand=(status,durationSeconds=1800)=>({expectedRevision:status.revision,commandId:'warm-'+status.revision,mode:'warm',profileId:'base',durationSeconds});
+async function savingFixture(options) {
+  const f=fixture(options);await f.executor.tick();
+  await f.controller.command(saving(await f.controller.status()));await f.executor.tick();
+  return f;
+}
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('warm settings: defaults, a zero cap turns warm off, malformed values never enable it',()=>{
+  assert.deepEqual({...settings},{enabled:true,reason:null,rateMicroUsdPerHour:1100000,dailyBudgetMicroUsd:10000000,
+    holdMs:900000,shutdownTailMs:60000,chunkMs:MOVING_WARM_CHUNK_MS});
+  assert.equal(movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0'}).enabled,false);
+  assert.equal(movingSpeechWarmQuote(movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0'})),undefined);
+  for(const env of [{CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'abc'},{CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'0'},
+    {CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'81'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'1000'},{CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'90000.5'}]) {
+    assert.deepEqual({...movingSpeechWarmSettings(env)},{enabled:false,reason:'configuration_invalid'},JSON.stringify(env));
+  }
+  const custom=movingSpeechWarmSettings({CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'0.89',CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'600000'});
+  assert.equal(custom.rateMicroUsdPerHour,890000);assert.equal(custom.holdMs,600000);
+});
+
+test('the quoted warm grant prices time plus tail under the daily warm cap; 24 h is refused up front',async()=>{
+  const f=fixture();await f.executor.tick();
+  let status=await f.controller.status();
+  assert.deepEqual(status.capabilities.allowedModes,['off','saving','warm']);
+  await assert.rejects(f.controller.command(warmCommand(status,86400)),rejects('drift_warm_budget_unavailable'));
+  status=await f.controller.command(warmCommand(status,7200));
+  // (7200 s + 60 s tail) at 1.10 USD/h.
+  assert.equal(status.cost.estimatedMicroUsd,2218334);assert.equal(status.cost.source,'configured-warm-rate');
+  assert.equal(status.cost.shutdownTailMs,60000);
+});
+
+test('Saving: a hold warms the endpoint, journals its chunk and reports coverage; the deadline cools it',async()=>{
+  const f=await savingFixture();
+  const before=await f.controller.status();
+  const held=await f.controller.holdWarm({holdMs:settings.holdMs});
+  assert.deepEqual(held,{held:true,started:true,untilMs:epoch+settings.holdMs});
+  const after=await f.controller.status();
+  assert.equal(after.revision,before.revision,'a hold is not a command');assert.equal(after.operationId,before.operationId);
+  let status=await f.executor.tick();
+  assert.deepEqual(f.writes,[1]);
+  // Chunks [10:00, 10:15) and [10:15, 10:30) cover the hold plus its shutdown tail.
+  assert.deepEqual(f.reservations.map(r=>r.chunkStartMs),[epoch,epoch+MOVING_WARM_CHUNK_MS]);
+  assert.equal(f.reservations[0].reserveMicroUsd,275000);assert.equal(f.reservations[0].warmBudgetMicroUsd,10000000);
+  assert.equal(status.observed.status,'loading');assert.equal(status.admission.allowed,true,'a kept-warm worker admits in Saving');
+  assert.equal(f.events.at(-1).mode,'warm');assert.equal(f.events.at(-1).reason,'auto');assert.equal(f.events.at(-1).estimatedMicroUsd,293334);
+  assert.equal(f.timerDelay(),settings.holdMs+250);
+  // A second tick neither writes nor books again.
+  await f.executor.tick();assert.deepEqual(f.writes,[1]);assert.equal(f.reservations.length,2);
+  f.advance(settings.holdMs);
+  status=await f.executor.tick();
+  assert.deepEqual(f.writes,[1,0]);assert.equal(f.events.at(-1).mode,'cold');assert.equal(f.events.at(-1).reason,'idle');
+  assert.equal(status.admission.allowed,true);
+});
+
+test('a newer hold extends the deadline; Off ends it, never warms and cools a warm worker',async()=>{
+  const f=await savingFixture();
+  await f.controller.holdWarm({holdMs:settings.holdMs});await f.executor.tick();
+  f.advance(600000);
+  const extended=await f.controller.holdWarm({holdMs:settings.holdMs});
+  assert.equal(extended.started,false);assert.equal(extended.untilMs,epoch+600000+settings.holdMs);
+  await f.executor.tick();assert.deepEqual(f.writes,[1]);
+  const stopped=await f.controller.command(off(await f.controller.status()));
+  assert.equal(stopped.desired.mode,'off');
+  assert.deepEqual(await f.controller.holdWarm({holdMs:settings.holdMs}),{held:false,started:false,reasonCode:'drift_auto_warm_not_saving'});
+  await f.executor.tick();
+  assert.deepEqual(f.writes,[1,0]);assert.equal(f.events.at(-1).reason,'drain');
+  assert.equal(f.row()?.autoWarm,undefined);
+});
+
+test('the independent deadline timer re-runs the executor, and writes 0 directly when that run fails',async()=>{
+  const f=await savingFixture();
+  await f.controller.holdWarm({holdMs:settings.holdMs});await f.executor.tick();
+  f.advance(settings.holdMs+250);
+  f.fireTimer();await settle();await settle();
+  assert.deepEqual(f.writes,[1,0]);
+  const g=await savingFixture();
+  await g.controller.holdWarm({holdMs:settings.holdMs});await g.executor.tick();
+  g.advance(settings.holdMs+250);g.failClaims(Object.assign(Error('db down'),{code:'drift_store_unavailable'}));
+  g.fireTimer();for(let i=0;i<6;i++) await settle();
+  assert.deepEqual(g.writes,[1,0]);assert.equal(g.events.at(-1).reason,'fail_safe_tick_failed');
+});
+
+test('restart reconciliation: workersMin 1 without a live warm wish is set to 0; a failed first tick does the same',async()=>{
+  const f=fixture();f.setMin(1);
+  await f.executor.tick();
+  assert.deepEqual(f.writes,[0]);assert.equal(f.events.at(-1).reason,'off');
+  const g=fixture();g.setMin(1);g.failClaims(Object.assign(Error('db down'),{code:'drift_store_unavailable'}));
+  await assert.rejects(g.executor.tick(),rejects('drift_store_unavailable'));
+  assert.deepEqual(g.writes,[0],'unknown minimum after restart: never left warm');
+  await assert.rejects(g.executor.tick());assert.deepEqual(g.writes,[0],'fail-safe writes at most once a minute');
+  // Another process's lease is not a failure of ours.
+  const h=fixture();h.setMin(1);h.failClaims(Object.assign(Error('busy'),{code:'drift_executor_busy'}));
+  await assert.rejects(h.executor.tick());assert.deepEqual(h.writes,[]);
+});
+
+test('budget refusal keeps the worker cold and is logged once; refused chunks are asked again after a minute',async()=>{
+  const error=Object.assign(Error('generated_speech_warm_budget_exhausted'),{code:'generated_speech_warm_budget_exhausted'});
+  const f=await savingFixture({journalError:error});
+  await f.controller.holdWarm({holdMs:settings.holdMs});
+  await f.executor.tick();await f.executor.tick();
+  assert.deepEqual(f.writes,[]);
+  const refused=f.events.filter(event=>event.mode==='refused');
+  assert.equal(refused.length,1);assert.equal(refused[0].code,'generated_speech_warm_budget_exhausted');
+});
+
+test('Admin Warm: full coverage admits a control-plane worker; missing coverage refuses with drift_warm_coverage_missing',async()=>{
+  const f=fixture();await f.executor.tick();
+  let status=await f.controller.command(warmCommand(await f.controller.status()));
+  status=await f.executor.tick();
+  assert.deepEqual(f.writes,[1]);assert.equal(f.events.at(-1).reason,'admin');
+  status=await f.executor.tick();
+  assert.equal(status.observed.reasonCode,null);assert.equal(status.admission.allowed,true);
+  const admission=await f.controller.authorizeAdmission({revision:status.revision,profileId:'base'});
+  await f.controller.guardAdmission({phase:'reserve',sessionId:'session-1',endpointId:profile.endpointId,admission});
+  // Past endsAtMs the controller itself returns to Off and the executor cools the worker.
+  f.advance(1800000);status=await f.executor.tick();
+  assert.equal(status.desired.mode,'off');assert.deepEqual(f.writes,[1,0]);
+  // Without journal coverage Warm is refused at the controller.
+  const error=Object.assign(Error('generated_speech_daily_budget_exhausted'),{code:'generated_speech_daily_budget_exhausted'});
+  const g=fixture({journalError:error});await g.executor.tick();
+  await g.controller.command(warmCommand(await g.controller.status()));
+  status=await g.executor.tick();
+  assert.deepEqual(g.writes,[]);assert.equal(status.observed.reasonCode,'drift_warm_coverage_missing');
+  assert.equal(status.admission.allowed,false);
+});
+
+test('without the warm capability, Warm stays unavailable and admission refuses it as before',async()=>{
+  let row=null;const time=epoch;
+  const store={async transact(work){const result=work(structuredClone(row),time);row=structuredClone(result.state);return structuredClone(result.value);}};
+  const controller=createMovingDriftController({store,profiles:[profile],capabilities:{connected:true}});
+  await controller.command({expectedRevision:0,commandId:'s',mode:'saving',profileId:'base'});
+  assert.deepEqual(await controller.holdWarm({holdMs:900000}),{held:false,started:false,reasonCode:'drift_warm_unavailable'});
+  await assert.rejects(controller.holdWarm({holdMs:10}),rejects('drift_invalid_configuration'));
+});
+
+test('close() cools a warm worker; a cold one is left alone',async()=>{
+  const f=await savingFixture();
+  await f.controller.holdWarm({holdMs:settings.holdMs});await f.executor.tick();
+  await f.executor.close();
+  assert.deepEqual(f.writes,[1,0]);assert.equal(f.events.at(-1).reason,'shutdown');
+  const g=await savingFixture();await g.executor.close();assert.deepEqual(g.writes,[]);
+});
+
+test('policy: room presence resolves its dealer once, activity is throttled, unsupported dealers are never held',async()=>{
+  let time=epoch;const holds=[];
+  const policy=createMovingSpeechWarmPolicy({now:()=>time});
+  let resolved=0;const resolve=async()=>{resolved++;return 'dragan';};
+  policy.presence('room-1',resolve);await settle();
+  assert.equal(resolved,0,'no registered lane: nothing is read');
+  const unregister=policy.register('dragan',{holdMs:900000,hold:async({reason})=>{holds.push(reason);return {held:true};}});
+  policy.presence('room-1',resolve);await settle();await settle();
+  assert.equal(resolved,1);assert.deepEqual(holds,['room']);
+  time+=10000;policy.presence('room-1',resolve);await settle();
+  assert.equal(resolved,1);assert.deepEqual(holds,['room'],'within a minute: no new hold');
+  time+=60000;policy.presence('room-1',resolve);await settle();
+  assert.deepEqual(holds,['room','room']);
+  time+=60000;assert.equal(policy.activity('dragan','speech'),true);await settle();
+  assert.equal(policy.activity('paow','speech'),false);
+  const release=policy.gate(dealerId=>dealerId!=='dragan');
+  time+=60000;assert.equal(policy.activity('dragan','solo'),false,'a dealer whose bank is not ready is not warmed');
+  release();time+=60000;assert.equal(policy.activity('dragan','solo'),true);
+  await settle();assert.deepEqual(holds,['room','room','speech','solo']);
+  // A failing hold or resolver never throws into the caller.
+  policy.register('paow',{holdMs:900000,hold:async()=>{throw Error('db down');}});
+  assert.equal(policy.activity('paow','speech'),true);
+  policy.presence('room-2',async()=>{throw Error('db down');});await settle();
+  unregister();time+=60000;assert.equal(policy.activity('dragan','speech'),false);
+});
+
+test('RunPod v2 write: reads its own limits, PATCHes only workers.min with max 1 and drops the cached receipt',async()=>{
+  const image='ghcr.io/jakeminator123/moving-gpu-worker@sha256:'+'a'.repeat(64);
+  let endpoint={id:'owned123',image,workers:{min:0,max:1,idleTimeout:5},timeout:180000,gpu:{count:1}};
+  const calls=[];
+  const fetchImpl=async(url,options)=>{
+    calls.push({url,method:options.method,body:options.body?JSON.parse(options.body):undefined});
+    if(options.method==='PATCH'){endpoint={...endpoint,workers:{...endpoint.workers,...JSON.parse(options.body).workers}};return new Response(null,{status:200});}
+    if(url.endsWith('/workers'))return Response.json({endpointVersion:4,workers:[]});
+    if(url.includes('api.runpod.ai'))return Response.json({workers:{running:0,initializing:0,throttled:0}});
+    return Response.json(endpoint);
+  };
+  const control=createMovingRunPodControlPlane({apiKey:'test-credential',fetchImpl,now:()=>100000,budgetPerMinute:4,observationBudgetPerMinute:0});
+  const client=createMovingSpeechRunPod({endpointId:'owned123',apiKey:'test-credential',expectedImage:image,fetchImpl,controlPlane:control});
+  assert.equal((await client.release()).capacity.workersMin,0);
+  await client.setWorkersMin({workersMin:1});
+  assert.deepEqual(calls.slice(-2).map(call=>[call.method,call.url,call.body]),[
+    ['GET','https://api.runpod.io/v2/serverless/owned123',undefined],
+    ['PATCH','https://api.runpod.io/v2/serverless/owned123',{workers:{min:1,max:1,idleTimeout:5}}]]);
+  // Our own read ceiling (4 a minute) is spent; the write still went out, and the next read is refused.
+  await assert.rejects(client.release(),error=>error.rateBudget===true);
+  for(const bad of [2,-1,'1',null]) await assert.rejects(client.setWorkersMin({workersMin:bad}),/moving_runpod_configuration/);
+  endpoint={...endpoint,workers:{min:1,max:3,idleTimeout:5}};
+  await assert.rejects(control.setWorkersMin({endpointId:'owned123',workersMin:0}),/moving_runpod_limits_changed/);
+});
+
+test('RunPod v2 write drops the cached configuration, so the next observation reads workersMin 1',async()=>{
+  const image='ghcr.io/jakeminator123/moving-gpu-worker@sha256:'+'a'.repeat(64);
+  let endpoint={id:'owned123',image,workers:{min:0,max:1,idleTimeout:5},timeout:180000,gpu:{count:1}},time=100000;
+  const fetchImpl=async(url,options)=>{
+    if(options.method==='PATCH'){endpoint={...endpoint,workers:{...endpoint.workers,...JSON.parse(options.body).workers}};return new Response(null,{status:200});}
+    if(url.endsWith('/workers'))return Response.json({endpointVersion:4,workers:[]});
+    if(url.includes('api.runpod.ai'))return Response.json({workers:{running:0,initializing:0,throttled:0}});
+    return Response.json(endpoint);
+  };
+  const control=createMovingRunPodControlPlane({apiKey:'test-credential',fetchImpl,now:()=>time});
+  const client=createMovingSpeechRunPod({endpointId:'owned123',apiKey:'test-credential',expectedImage:image,fetchImpl,now:()=>time,controlPlane:control});
+  assert.equal((await client.release()).capacity.workersMin,0);
+  await client.setWorkersMin({workersMin:1});
+  assert.equal((await client.release()).capacity.workersMin,1,'not a reused receipt or configuration');
+});
+
+test('RunPod v1 write PATCHes workersMin alone; a provider 429 block refuses it without a request',async()=>{
+  const calls=[];let status=200;
+  const fetchImpl=async(url,options)=>{calls.push({url,method:options.method,body:options.body});
+    return status===429?new Response('limit exceeded for the minute window',{status:429,headers:{'retry-after':'30'}}):new Response(null,{status});};
+  const control=createMovingRunPodControlPlane({apiKey:'test-credential',api:'v1',fetchImpl,now:()=>100000,random:()=>0,log:silent});
+  await control.setWorkersMin({endpointId:'owned123',workersMin:1});
+  assert.deepEqual(calls,[{url:'https://rest.runpod.io/v1/endpoints/owned123',method:'PATCH',body:'{"workersMin":1}'}]);
+  status=429;await assert.rejects(control.setWorkersMin({endpointId:'owned123',workersMin:0}),error=>error.rateLimited===true);
+  await assert.rejects(control.setWorkersMin({endpointId:'owned123',workersMin:0}),error=>error.rateLimited===true);
+  assert.equal(calls.length,2,'blocked: no second request');
+});
+
+test('a kept-warm endpoint (workersMin 1) still proves one running worker for admission',()=>{
+  const now=Date.now();
+  for(const api of ['v1','v2']) {
+    const proof=movingCapacityFixture({warm:true,now,api});proof.release.capacity.workersMin=1;
+    assert.equal(verifyMovingCapacity(proof,{endpointId:'endpointfixture',now}).mode,'warm');
+  }
+});
+
+test('journal: warm chunks are idempotent, count in the shared daily cap and stop at the warm cap',async()=>{
+  let time=epoch;
+  const pool=speechMemoryPool(()=>time),journal=await createSpeechJournal({pool,environmentId:'isolated-qa',now:()=>time});
+  await journal.initializeBudgetPolicy({dailyBudgetMicroUsd:1000000,confirmation:'verified-new-empty-cost-journal'});
+  const input={endpointId:'endpointbase',chunkStartMs:epoch,chunkMs:MOVING_WARM_CHUNK_MS,reserveMicroUsd:275000,
+    currentBudgetMicroUsd:1000000,warmBudgetMicroUsd:600000};
+  const first=await journal.reserveMovingWarmTime(input);
+  assert.equal(first.existing,false);assert.equal(first.day,'2026-11-09');assert.match(first.sessionId,/^[a-f0-9]{32}$/);
+  assert.deepEqual(await journal.reserveMovingWarmTime(input),{sessionId:first.sessionId,existing:true});
+  const saved=pool.state.sessions.get(['isolated-qa',first.sessionId].join('\0'));
+  assert.equal(saved.state,'terminal');assert.notEqual(saved.released_at_ms,null);
+  assert.deepEqual(await journal.listRecoverableSessions(),[],'a warm row is never an open session');
+  await journal.reserveMovingWarmTime({...input,chunkStartMs:epoch+MOVING_WARM_CHUNK_MS});
+  await assert.rejects(journal.reserveMovingWarmTime({...input,chunkStartMs:epoch+2*MOVING_WARM_CHUNK_MS}),
+    rejects('generated_speech_warm_budget_exhausted'));
+  await assert.rejects(journal.reserveMovingWarmTime({...input,chunkStartMs:epoch+2*MOVING_WARM_CHUNK_MS,warmBudgetMicroUsd:1000000,reserveMicroUsd:500000}),
+    rejects('generated_speech_daily_budget_exhausted'));
+  await assert.rejects(journal.reserveMovingWarmTime({...input,chunkStartMs:epoch-MOVING_WARM_CHUNK_MS}),rejects('generated_speech_warm_window_invalid'));
+  await assert.rejects(journal.reserveMovingWarmTime({...input,chunkStartMs:epoch+1}),rejects('invalid_generated_speech_journal_input'));
+});
+
+test('runtime factory: warm needs the provider write, the journal reservation and an enabled cap; start registers the hold',async()=>{
+  const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  const make=async({provider={},journal={},env={}}={})=>{
+    let row=null;const registered=[];
+    const runtime=await createMovingDriftRuntime({pool:{},scope:{environment:'isolated-drift',workspaceId:'qa'},configuration:{profiles:[profile]},
+      dealerId:'dragan',endpointId:profile.endpointId,releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,env,
+      provider:{release(){},workerState(){},...provider},sessionOptions:{currentDailyBudgetMicroUsd:80000000},
+      journalFactory:async()=>({listMovingSessions:async()=>[],...journal}),sessionFactory:()=>({reconcile:async()=>({recovered:[],unresolved:[]})}),
+      observerFactory:()=>({observe:async()=>({observedAtMs:epoch,workers:[],busyJobs:0,queuedJobs:0,workersMin:0,workersMax:1})}),
+      storeFactory:()=>({transact:work=>Promise.resolve().then(()=>{const next=work(structuredClone(row),epoch);row=structuredClone(next.state);return next.value;})}),
+      warmPolicy:{register:(dealerId,lane)=>{registered.push([dealerId,lane.holdMs]);return ()=>registered.push('unregistered');}}});
+    return {runtime,registered};
+  };
+  const writable={provider:{setWorkersMin:async()=>{}},journal:{reserveMovingWarmTime:async()=>({existing:false})}};
+  const on=await make(writable);
+  assert.deepEqual((await on.runtime.tick()).capabilities.allowedModes,['off','saving','warm']);
+  assert.equal(typeof on.runtime.hold,'function');
+  on.runtime.start(async()=>{});assert.deepEqual(on.registered,[['dragan',900000]]);
+  await on.runtime.close();assert.deepEqual(on.registered.at(-1),'unregistered');
+  for(const options of [{},{provider:writable.provider},{journal:writable.journal},
+    {...writable,env:{CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0'}}]) {
+    const off=await make(options);
+    assert.deepEqual((await off.runtime.tick()).capabilities.allowedModes,['off','saving']);
+    assert.equal(off.runtime.hold,undefined);off.runtime.start(async()=>{});assert.deepEqual(off.registered,[]);
+    await off.runtime.close();
+  }
+});

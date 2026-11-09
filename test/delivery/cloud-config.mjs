@@ -312,6 +312,8 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
     {CROUPIER_MOVING_SPEECH_BANK_RECORDS:JSON.stringify({paow:privateManifest})},
     {CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'},
     {CROUPIER_MOVING_SPEECH_RUNPOD_API:'v3'},
+    {CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'ten'},
+    {CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'5'},
     {CROUPIER_SPEECH_STREAM_WORKER_SECRET:''},
     {CARTESIA_API_KEY:'fixture cartesia'},
     {OPENCLAW_PRODUCT_SPEECH_URL:''},
@@ -339,6 +341,13 @@ test('optional speech rejection stays coherent across supervisor, ingress and ch
   assert.equal(childSpecifications(valid,env).web.env.CROUPIER_MOVING_SPEECH_RUNPOD_API,'v2');
   const fallback={...env,CROUPIER_MOVING_SPEECH_RUNPOD_API:'v1'};
   assert.equal(childSpecifications(resolveCloudConfig(fallback),fallback).web.env.CROUPIER_MOVING_SPEECH_RUNPOD_API,'v1');
+  // Warm worker (9 Nov 2026): unset values keep the engine defaults; set values reach the child unchanged.
+  assert.equal(childSpecifications(valid,env).web.env.CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD,undefined);
+  const warm={...env,CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR:'0.89',CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD:'0',
+    CROUPIER_MOVING_SPEECH_WARM_HOLD_MS:'600000'};
+  const warmChild=childSpecifications(resolveCloudConfig(warm),warm).web.env;
+  assert.deepEqual([warmChild.CROUPIER_MOVING_SPEECH_WARM_RATE_USD_PER_HOUR,warmChild.CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD,
+    warmChild.CROUPIER_MOVING_SPEECH_WARM_HOLD_MS],['0.89','0','600000']);
 });
 
 test('speech rejection never hides mandatory game, database or ingress configuration',()=>{

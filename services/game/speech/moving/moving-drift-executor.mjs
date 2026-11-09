@@ -5,6 +5,9 @@ import {createSpeechJournal} from '../postgres-speech-journal.mjs';
 import {createMovingSpeechSession} from './moving-speech-session.mjs';
 import {createMovingDriftObserver} from './moving-drift-observer.mjs';
 import {driftReadDurationClass} from '../../moving-drift-diagnostics.mjs';
+import {createMovingDriftWarm} from './moving-drift-warm.mjs';
+import {movingSpeechWarmPolicy} from './moving-speech-warm-policy.mjs';
+import {movingSpeechWarmSettings,movingSpeechWarmQuote} from '../../../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
 import {validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {driftError,movingDriftDealerProfile,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
@@ -29,17 +32,20 @@ export function movingDriftObservationIntervalMs() {
 }
 
 /**
- * One existing min0/max1 endpoint, read-only control plane. Off closes admission
- * through the shared row before cancelling owned sessions. Provider cancel ACKs
- * never prove shutdown: both durable sessions and a fresh provider read must drain.
- * No endpoint creation, PATCH, warm keepalive, refund or automatic paid retry.
+ * One existing max1 endpoint. Off closes admission through the shared row
+ * before cancelling owned sessions. Provider cancel ACKs never prove shutdown:
+ * both durable sessions and a fresh provider read must drain. No endpoint
+ * creation, refund or automatic paid retry. The one provider write is the
+ * optional warm worker (moving-drift-warm.mjs): workersMin 0|1 with its own
+ * journalled budget and independent deadline; without `warm` it never writes.
  */
 export function createMovingDriftExecutor({controller,profile,observer,sessions,cancelActive,readOpenSessions,
-  holderId,intervalMs=10000,onError=()=>{},now=Date.now,onReadback=()=>{}}={}) {
+  holderId,intervalMs=10000,onError=()=>{},now=Date.now,onReadback=()=>{},warm=null}={}) {
   if(['claimExecution','observe','status'].some(key=>typeof controller?.[key]!=='function')
     ||typeof observer?.observe!=='function'||typeof sessions?.reconcile!=='function'
     ||typeof cancelActive!=='function'||typeof readOpenSessions!=='function'
     ||typeof profile?.id!=='string'||typeof holderId!=='string'||typeof now!=='function'||typeof onReadback!=='function'
+    ||warm!==null&&['apply','observed','afterFailure','bind','close'].some(key=>typeof warm[key]!=='function')
     ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>MOVING_DRIFT_MAX_INTERVAL_MS) throw driftError('drift_invalid_configuration',422);
   let pending=null,timer=null,stopped=false,failedPhase=null;
   const readClock=()=>{try {return now();} catch {return NaN;}};
@@ -62,8 +68,9 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
     pending=(async()=>{
       execution=await controller.claimExecution({holderId,profileId:profile.id,leaseMs:60000});
       phase='configuration';
-      if(!['off','saving'].includes(execution.desired.mode)
-        ||execution.desired.mode==='saving'&&execution.desired.profileId!==profile.id) throw driftError('drift_profile_unavailable');
+      // Warm is executable only with the warm worker; otherwise it stays refused as before.
+      if(!['off','saving',...(warm?['warm']:[])].includes(execution.desired.mode)
+        ||execution.desired.mode!=='off'&&execution.desired.profileId!==profile.id) throw driftError('drift_profile_unavailable');
       if(execution.desired.mode==='off'||execution.drainRequired) {
         phase='cancel';
         await cancelActive();
@@ -73,7 +80,17 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
         await sessions.reconcile();
       }
       phase='provider_observation';
-      const snapshot=await observer.observe({priority});
+      let snapshot=await observer.observe({priority}),coverage={};
+      if(warm) {
+        phase='warm';
+        const plan=await warm.apply(execution,snapshot.workersMin);
+        if(plan.changed) {
+          // The write's answer proves nothing: observe the endpoint again.
+          phase='provider_observation';
+          snapshot=await observer.observe({priority});warm.observed(snapshot.workersMin);
+        }
+        if(plan.providerDeadlineMs!==undefined) coverage={providerDeadlineMs:plan.providerDeadlineMs,budgetCoveredUntilMs:plan.budgetCoveredUntilMs};
+      }
       phase='session_read';
       const open=await readOpenSessions();
       if(!Array.isArray(open)||open.length>10000) throw driftError('drift_invalid_observation',422);
@@ -81,7 +98,7 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
       phase='controller_observe';
       const status=await controller.observe({revision:execution.revision,operationId:execution.operationId,execution,
         observedProfileIds:[profile.id],observedAtMs:snapshot.observedAtMs,workers:snapshot.workers,
-        busyJobs,queuedJobs:snapshot.queuedJobs,
+        busyJobs,queuedJobs:snapshot.queuedJobs,...coverage,
         applied:{revision:execution.revision,operationId:execution.operationId,mode:execution.desired.mode,
           profileId:execution.desired.profileId,workersMin:snapshot.workersMin,workersMax:snapshot.workersMax}});
       report(readbackEvent(phase,'success',startedAt));
@@ -92,11 +109,15 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
       // ages out instead of being invalidated (that would revoke admissions).
       const refused=phase==='provider_observation'&&error?.code==='drift_busy';
       if(execution&&!refused) try {await controller.invalidateExecution(execution);} catch {}
+      // A failed tick without a live warm deadline never leaves the worker warm.
+      if(warm) try {await warm.afterFailure(error);} catch {}
       report(event);
       throw error;
     }).finally(()=>{pending=null;});
     return pending;
   };
+  // Independent deadline: the warm timer re-runs this executor at its deadline.
+  warm?.bind(()=>tick({priority:'demand'}));
   let quickRetries=0;
   const loop=async()=>{
     let quick=false;
@@ -117,7 +138,7 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
   return Object.freeze({
     tick,
     start(){if(timer||stopped||pending) return;timer=setTimeout(loop,0);timer.unref?.();},
-    async close(){stopped=true;clearTimeout(timer);timer=null;await pending?.catch(()=>{});},
+    async close(){stopped=true;clearTimeout(timer);timer=null;await pending?.catch(()=>{});await warm?.close();},
   });
 }
 
@@ -130,16 +151,18 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
 export async function createMovingDriftRuntime({pool,scope,configuration,dealerId,endpointId,releaseDigest,bankHash,
   provider,sessionOptions={},holderId=randomUUID(),journalFactory=createSpeechJournal,
   sessionFactory=createMovingSpeechSession,storeFactory=createPostgresMovingDriftStore,
-  observerFactory=createMovingDriftObserver,now=Date.now}={}) {
+  observerFactory=createMovingDriftObserver,now=Date.now,env=process.env,warmPolicy=movingSpeechWarmPolicy,
+  warmFactory=createMovingDriftWarm}={}) {
   scope=validateStudioScope(scope);
   const profile=movingDriftDealerProfile(configuration,dealerId);
   if(!profile||profile.endpointId!==endpointId||profile.releaseDigest!==releaseDigest||profile.bankHash!==bankHash) {
     throw driftError('drift_invalid_configuration',422);
   }
-  const profiles=[profile],caps={connected:true,requireExecutor:true};
+  const profiles=[profile],warmSettings=movingSpeechWarmSettings(env);
+  // The warm capability is added below once the journal exists; make() reads caps when called.
+  let caps={connected:true,requireExecutor:true};
   const foreignEndpoints=new Set(configuration.profiles.filter(other=>other!==profile).map(other=>other.endpointId));
   const make=store=>createMovingDriftController({store,profiles,capabilities:caps});
-  const controller=make(storeFactory({pool,environmentId:scope.environment,dealerId}));
   // A failed or slow scheduled observation can leave admission without fresh
   // evidence. In saving/warm one on-demand observation per profile and 15 s
   // window may refresh it; concurrent admissions share that read, and later
@@ -176,11 +199,19 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
     onRejection:diagnostic=>console.warn(JSON.stringify({event:'moving_drift_guard_rejected',...diagnostic})),
     guard:({client,...input})=>make(storeFactory({environmentId:scope.environment,dealerId,
       transaction:work=>work(client)})).guardAdmission(input)}});
+  // Warm worker (9 Nov 2026): only with the provider write, the journal's warm
+  // reservation and an enabled daily warm cap; otherwise Warm stays unavailable.
+  const warm=warmSettings.enabled&&typeof provider?.setWorkersMin==='function'&&typeof journal?.reserveMovingWarmTime==='function'
+    &&Number.isSafeInteger(sessionOptions.currentDailyBudgetMicroUsd)
+    ?warmFactory({provider,journal,dealerId,endpointId,settings:warmSettings,
+      currentBudgetMicroUsd:sessionOptions.currentDailyBudgetMicroUsd,now}):null;
+  if(warm) caps={...caps,warm:true,independentDeadline:true,warmBudget:movingSpeechWarmQuote(warmSettings)};
+  const controller=make(storeFactory({pool,environmentId:scope.environment,dealerId}));
   const sessions=sessionFactory({...sessionOptions,journal,scope,endpointId,provider,foreignEndpointIds:[...foreignEndpoints],
     release:provider.release,workerState:provider.workerState,driftControl:{pin}});
   let cancelActive=async()=>{};
   const intervalMs=movingDriftObservationIntervalMs();
-  const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,
+  const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,warm,
     observer:observerFactory({profile,provider}),cancelActive:()=>cancelActive(),
     readOpenSessions:async()=>{
       const open=await journal.listMovingSessions({scope});
@@ -189,7 +220,22 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
     onReadback:({phase,result,durationClass})=>console.warn(JSON.stringify({event:'moving_drift_readback_timing',phase,result,durationClass})),
     onError:error=>console.warn(JSON.stringify({event:'moving_drift_readback_failed',
       code:/^drift_[a-z_]+$/.test(error?.code??'')?error.code:'drift_observation_unverified'}))});
+  // A seated table or a spoken line holds this dealer warm (moving-speech-warm-policy.mjs). A newly started
+  // hold runs the executor at once instead of waiting for the next round.
+  const hold=async({reason}={})=>{
+    const result=await controller.holdWarm({holdMs:warmSettings.holdMs});
+    if(result.started) {
+      try {console.info(JSON.stringify({event:'moving_speech_warm_hold',dealerId,reason,untilMs:result.untilMs}));} catch {}
+      void executor.tick({priority:'demand'}).catch(()=>{});
+    }
+    return result;
+  };
+  let unregister=()=>{};
   return Object.freeze({controller,sessions,assertAvailable:()=>pin({endpointId}),
-    start(cancel){if(typeof cancel!=='function') throw driftError('drift_invalid_configuration',422);cancelActive=cancel;executor.start();},
-    tick:executor.tick,close:executor.close});
+    start(cancel){
+      if(typeof cancel!=='function') throw driftError('drift_invalid_configuration',422);cancelActive=cancel;
+      if(warm) unregister=warmPolicy.register(dealerId,{hold,holdMs:warmSettings.holdMs});
+      executor.start();
+    },
+    tick:executor.tick,close:async()=>{unregister();await executor.close();},...(warm?{hold}:{})});
 }

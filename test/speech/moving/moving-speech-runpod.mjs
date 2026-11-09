@@ -7,12 +7,12 @@ const endpoint={id:'owned123',workersMin:0,workersMax:1,idleTimeout:5,executionT
 // REST v1 fallback (CROUPIER_MOVING_SPEECH_RUNPOD_API=v1); no shared receipt, so each release() reads anew.
 const create=(fetchImpl)=>createMovingSpeechRunPod({endpointId:'owned123',apiKey:'test-credential',expectedImage:image,fetchImpl,receiptMaxAgeMs:0,
   controlPlane:controlPlaneFor({apiKey:'test-credential',api:'v1',fetchImpl,budgetPerMinute:180,observationBudgetPerMinute:0})});
-test('fresh endpoint gates pin owned digest, zero minimum, maximum one and actual worker version',async()=>{
+test('fresh endpoint gates pin owned digest, minimum 0|1, maximum one and actual worker version',async()=>{
   let data=structuredClone(endpoint);
   const client=create(async(url,opts)=>{assert.ok(url.endsWith('includeWorkers=true') || url==='https://rest.runpod.io/v1/templates/template123');assert.equal(opts.redirect,'error');return Response.json(url.includes('/templates/')?endpoint.template:data);});
   assert.equal((await client.release()).workers.endpointVersion,0);
   data.workers=[{imageName:image,slsVersion:0}];assert.equal((await client.release()).workers.workers[0].isStale,false);
-  for(const change of [{workersMin:1},{workersMax:2},{idleTimeout:undefined},{idleTimeout:null},{idleTimeout:-1},{idleTimeout:61},{executionTimeoutMs:600000},{template:{imageName:'other'}},{workers:[{image:image,slsVersion:1}]}]){
+  for(const change of [{workersMin:2},{workersMin:null},{workersMax:2},{idleTimeout:undefined},{idleTimeout:null},{idleTimeout:-1},{idleTimeout:61},{executionTimeoutMs:600000},{template:{imageName:'other'}},{workers:[{image:image,slsVersion:1}]}]){
     data={...structuredClone(endpoint),...change};await assert.rejects(client.release());
   }
 });
@@ -349,7 +349,7 @@ test('v2 reads the serverless endpoint and its workers on api.runpod.io/v2 and k
   assert.deepEqual(receipt.configCorroboration,{source:'endpoint-config',endpointId:'owned123',endpointVersion:4,observedAtMs:100000});
   assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0,startedCounters:{running:0,initializing:0,throttled:0}});
   assert.equal(receipt.templateCorroboration,undefined);assert.equal(receipt.capacity.templateId,undefined);
-  const limits=[{workers:{min:1,max:1,idleTimeout:5}},{workers:{min:0,max:2,idleTimeout:5}},{workers:{min:0,max:1}},
+  const limits=[{workers:{min:2,max:1,idleTimeout:5}},{workers:{min:0,max:2,idleTimeout:5}},{workers:{min:0,max:1}},
     {workers:{min:0,max:1,idleTimeout:null}},{workers:{min:0,max:1,idleTimeout:-1}},{workers:{min:0,max:1,idleTimeout:61}},
     {workers:null},{timeout:600000},{timeout:undefined},{timeout:500},{gpu:{count:2}},{gpu:null},{type:'LOAD_BALANCER'},{id:'other123'}];
   for(const change of limits){
