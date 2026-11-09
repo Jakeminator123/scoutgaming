@@ -1,6 +1,6 @@
 // DOM placement and lifecycle for the single-player client.
 // The server owns the round. This controller only reads it to place its controls.
-import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import { layoutGameOverlay, BLACKJACK_COMPACT_QUERY, isStandingPhone } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { placeActions, placeDealControl } from './action-placement.mjs';
 
 export function createGameInterface({ document, viewport = globalThis, layerComposition,
@@ -21,12 +21,12 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
     if (closed) return;
     const { innerWidth, innerHeight } = viewport;
     const { filmedProfile, localCards } = state;
-    // Resize/compositor callbacks can arrive before MediaQueryList's change event.
-    // Read the same current format before choosing the visible server boxes.
-    const compactSeats = compactQuery.matches;
     const banner=$('#banner');
     Object.assign(banner.style,{top:'',bottom:''});
     const scene=$('#scene').getBoundingClientRect(),plane=layerComposition?.referencePlane();
+    // Spread touch targets only on a standing phone, not on the HUD's 860 px query (a landscape phone
+    // is already the compositor's desktop scene).
+    const compactSeats = isStandingPhone(scene.width, scene.height);
     if(plane){
       const table=$('#table2d').getBoundingClientRect(),boxes=playedBoxes();
       const hud=$('#hud-bottom').getBoundingClientRect();
@@ -176,6 +176,8 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
     removeGeometryListener = layerComposition?.onGeometryChange(layoutSeats);
     compactQuery.addEventListener('change', formatChanged);
     viewport.addEventListener('resize', resize);
+    viewport.addEventListener?.('orientationchange', resize);
+    viewport.visualViewport?.addEventListener('resize', resize);
     viewport.addEventListener('pagehide', close, { once: true });
     tableImage?.addEventListener('load', layoutSeats);
     interfaceObserver = new viewport.ResizeObserver(scheduleInterfaceLayout);
@@ -197,10 +199,12 @@ export function createGameInterface({ document, viewport = globalThis, layerComp
     removeGeometryListener?.();
     compactQuery.removeEventListener('change', formatChanged);
     viewport.removeEventListener('resize', resize);
+    viewport.removeEventListener?.('orientationchange', resize);
+    viewport.visualViewport?.removeEventListener('resize', resize);
     viewport.removeEventListener('pagehide', close);
     tableImage?.removeEventListener('load', layoutSeats);
   }
 
   return { start, close, playedBoxes, layoutSeats, layoutDealControl,
-    showActions, scheduleInterfaceLayout, get compactSeats() { return compactQuery.matches; } };
+    showActions, scheduleInterfaceLayout, get compactSeats() { return isStandingPhone(viewport.innerWidth, viewport.innerHeight); } };
 }

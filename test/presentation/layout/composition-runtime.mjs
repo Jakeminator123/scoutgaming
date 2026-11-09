@@ -27,7 +27,7 @@ import {createGameEntrySelector} from '../../../packages/presentation/server/gam
 import {decorateGameEntryHtml} from '../../../services/game/public/game-entry-contract.mjs';
 import { validateGameLanes } from '../../../packages/presentation/contracts/game-lanes.mjs';
 import {gameLaneFromDocument} from '../../../packages/presentation/contracts/game-selection.mjs';
-import {layoutGameOverlay,BLACKJACK_COMPACT_QUERY} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import {layoutGameOverlay,BLACKJACK_COMPACT_QUERY,isStandingPhone} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 const key={mode:'green-screen',threshold:.23,softness:.15,despill:0};
 test('independent anchors survive project save and frozen publication; later drafts cannot move published cards',()=>{
   const settings=defaultCompositionSettings(),board=defaultBlackjackTableGeometry(asset('table',2).id);settings.blackjackTables=[board];
@@ -202,19 +202,19 @@ test('saved scenes and board anchors follow phone rotation in both directions wh
       for(const [width,height]of [[390,844],[844,390],[390,844],[412,915],[915,412],[412,915],[900,1200],[860,1200],[861,1200],[860,390],[861,390]]){
         host.clientWidth=width;host.clientHeight=height;c.renderFrame({videoWidth:1080,videoHeight:1920});
         // Bordsstandarden: both scenes carry all seven boxes, so a portrait window always gets the portrait scene.
-        const compact=width<=860,expected=width<height?'mobile':'desktop',where=`${mode} ${width}x${height}`;
+        const hudCompact=width<=860,overlayCompact=isStandingPhone(width,height),expected=width<height?'mobile':'desktop',where=`${mode} ${width}x${height}`;
         assert.equal(renders.at(-1).layout,expected,where);
-        assert.deepEqual(c.gameUi(),settings[compact?'mobile':'desktop'].gameUi,`${where}: compact controls`);
+        assert.deepEqual(c.gameUi(),settings[hudCompact?'mobile':'desktop'].gameUi,`${where}: compact controls`);
         if(mode!=='board'){
           const plane=c.referencePlane();assert.equal(plane.tableGeometry,undefined);
-          const boxes=[0,1,2,3,4,5,6],result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact});
+          const boxes=[0,1,2,3,4,5,6],result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact:overlayCompact});
           assert.deepEqual(result.seats.map(row=>row.box),boxes);
           continue;
         }
         const plane=c.referencePlane();assert.equal(plane.tableLayout,expected,where);
         const geometry=settings.blackjackTables[0][expected],cardFrame=plane.cardsRect??plane.rect,betFrame=plane.betsRect??plane.rect;
         {
-          const boxes=[0,1,2,3,4,5,6],result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact});
+          const boxes=[0,1,2,3,4,5,6],result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-12},{compact:overlayCompact});
           assert.deepEqual(result.seats.map(row=>row.box),boxes);
           assert.equal(Object.keys(result.positions).length,boxes.length+1);
           boxes.forEach((box,index)=>{
@@ -222,8 +222,8 @@ test('saved scenes and board anchors follow phone rotation in both directions wh
             const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${where} box ${box}: ${a} != ${b}`);
             close(result.x+card.cx*result.scale,cardFrame.x+anchor.card.x*cardFrame.width);
             close(result.y+card.cy*result.scale,cardFrame.y+anchor.card.y*cardFrame.height);
-            // A phone spreads its seven touch targets round the middle box; the bet's row stays.
-            if(!compact||box===3)close(bet.x,betFrame.x+anchor.bet.x*betFrame.width);
+            // A standing phone spreads its seven touch targets round the middle box; landscape keeps every saved bet.
+            if(!overlayCompact||box===3)close(bet.x,betFrame.x+anchor.bet.x*betFrame.width);
             close(bet.y,betFrame.y+anchor.bet.y*betFrame.height);
           });
         }

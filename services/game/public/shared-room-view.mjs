@@ -465,7 +465,12 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   }
 
   const resized=()=>{syncMenu();view?.requestAnimationFrame?.(onScreen);};
-  if(typeof view?.addEventListener==='function'){view.addEventListener('resize',resized);cleanups.push(()=>view.removeEventListener('resize',resized));}
+  if(typeof view?.addEventListener==='function'){
+    view.addEventListener('resize',resized);cleanups.push(()=>view.removeEventListener('resize',resized));
+    view.addEventListener('orientationchange',resized);cleanups.push(()=>view.removeEventListener('orientationchange',resized));
+    view.visualViewport?.addEventListener('resize',resized);
+    if(view.visualViewport)cleanups.push(()=>view.visualViewport.removeEventListener('resize',resized));
+  }
   // An opened disclosure in the bottom controls (Utseende) makes them taller; the seats measure again.
   // toggle does not bubble, so the listener captures it.
   const toggled=()=>view?.requestAnimationFrame?.(onScreen);

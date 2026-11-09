@@ -74,7 +74,11 @@ export const SEAT_SPOT_WIDTH = Object.freeze({ min: 44, max: 76, gap: 8 });
 export function seatSpotWidth(projected) {
   const xs = (projected?.seats ?? []).map(seat => seat.x).filter(Number.isFinite).sort((a, b) => a - b);
   const closest = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
-  return Number.isFinite(closest) ? clamp(closest - SEAT_SPOT_WIDTH.gap, SEAT_SPOT_WIDTH.min, SEAT_SPOT_WIDTH.max) : SEAT_SPOT_WIDTH.max;
+  if (!Number.isFinite(closest)) return SEAT_SPOT_WIDTH.max;
+  // Never wider than the pitch: a computer's crowded 16:9 row can draw its boxes closer than 44 px, and overlapping
+  // 44 px boxes steal clicks, so two markers at most touch. A phone spreads first (layoutGameOverlay: a standing
+  // phone to the width's share, at least MIN_TOUCH_PX; a lying phone to TOUCH_ROW_PITCH_PX), so there closest ≥ 44.
+  return clamp(closest - SEAT_SPOT_WIDTH.gap, Math.min(SEAT_SPOT_WIDTH.min, closest), SEAT_SPOT_WIDTH.max);
 }
 
 // A stake on the felt is a stack of the rack's chips, the largest at the bottom. Only the top layers show: the stack

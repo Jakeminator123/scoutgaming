@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGameInterface} from '../../../services/game/public/game-interface.mjs';
-import {projectGamePlane,projectTableGamePlane,layoutGameOverlay,tableCardView,BLACKJACK_COMPACT_QUERY,MIN_TOUCH_PX} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
+import {projectGamePlane,projectTableGamePlane,layoutGameOverlay,tableCardView,BLACKJACK_COMPACT_QUERY,BLACKJACK_COMPACT_MAX_WIDTH,isStandingPhone,isLyingPhone,MIN_TOUCH_PX,TOUCH_ROW_PITCH_PX} from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
 const ALL=[0,1,2,3,4,5,6];
 import {stageGeometry,tableRect} from '../../../packages/presentation/compositor/geometry.js';
 import {sceneForComposition,defaultCompositionSettings,defaultBlackjackTableGeometry,defaultBlackjackAutoScale} from '../../../packages/presentation/contracts/composition-settings.mjs';
@@ -69,6 +69,67 @@ test('compact reflow reserves split-hand space and nonoverlapping touch targets 
   const three=layoutGameOverlay({x:-195,y:-100,scale:390/1080},[0,1,2],{left:12,right:378,top:80,bottom:800},{compact:true});
   assert.ok(three.seats[1].x-three.seats[0].x>=98-.001);
 });
+test('isStandingPhone is portrait and phone-width, never a landscape iPhone',()=>{
+  assert.equal(BLACKJACK_COMPACT_QUERY,`(max-width: ${BLACKJACK_COMPACT_MAX_WIDTH}px)`);
+  assert.equal(isStandingPhone(390,844),true);
+  assert.equal(isStandingPhone(375,667),true);
+  assert.equal(isStandingPhone(430,932),true);
+  assert.equal(isStandingPhone(844,390),false);
+  assert.equal(isStandingPhone(812,375),false);
+  assert.equal(isStandingPhone(667,375),false);
+  assert.equal(isStandingPhone(900,1200),false);
+  assert.equal(isStandingPhone(1920,1080),false);
+});
+test('isLyingPhone is landscape and phone-width: a landscape iPhone, never a standing one or a computer',()=>{
+  assert.equal(TOUCH_ROW_PITCH_PX,MIN_TOUCH_PX+6);
+  for(const [w,h] of [[667,375],[812,375],[844,390],[852,393],[860,400]])assert.equal(isLyingPhone(w,h),true,`${w}x${h}`);
+  for(const [w,h] of [[375,667],[390,844],[932,430],[1280,720],[1920,1080]])assert.equal(isLyingPhone(w,h),false,`${w}x${h}`);
+  for(const [w,h] of [[375,667],[667,375],[1440,900],[844,390]])assert.equal(isStandingPhone(w,h)&&isLyingPhone(w,h),false,`${w}x${h} is one or the other`);
+});
+test('landscape phone overlay stays on the desktop table rect and does not spread over the width',()=>{
+  const width=844,height=390,board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
+  const plane={tableGeometry:board,tableLayout:'desktop',rect:{x:80,y:160,width:684,height:200}};
+  const compact=isStandingPhone(width,height),touchRow=isLyingPhone(width,height);
+  assert.equal(compact,false);assert.equal(touchRow,true);
+  const result=layoutGameOverlay(plane,ALL,{left:12,right:width-12,top:80,bottom:height-12},{compact,touchRow});
+  result.seats.forEach((seat,i)=>{
+    const slot=board.desktop.seats[seat.box];
+    // A wide table already seats them further apart than the pitch: nothing moves.
+    close(seat.x,plane.rect.x+slot.bet.x*plane.rect.width);
+    close(seat.y,plane.rect.y+slot.bet.y*plane.rect.height);
+    assert.ok(seat.x>=plane.rect.x-1&&seat.x<=plane.rect.x+plane.rect.width+1,`box ${seat.box} x on the table`);
+    assert.ok(seat.y>=plane.rect.y-1&&seat.y<=plane.rect.y+plane.rect.height+1,`box ${seat.box} y on the table`);
+    if(i)assert.ok(Math.abs(seat.x-result.seats[i-1].x)<98,'landscape seats keep table spacing, not a 44 px phone row');
+  });
+});
+// Review of #1255 (finding 2): a short landscape iPhone shows the 16:9 table small, with the seven desktop boxes 12–25 px
+// apart. The boxes then move apart to TOUCH_ROW_PITCH_PX around their places (a 44 px finger each), still centred on the
+// table; the cards keep their landings. A standing phone's own spread (compact) is untouched.
+test('a lying phone moves a crowded desktop row apart to the touch pitch, centred on the table, on both plane kinds',()=>{
+  const width=667,height=218,board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
+  const narrow={tableGeometry:board,tableLayout:'desktop',rect:{x:266,y:12,width:135,height:200}};
+  const still=layoutGameOverlay(narrow,ALL,{left:12,right:width-12,top:80,bottom:height-8},{compact:false});
+  const touch=layoutGameOverlay(narrow,ALL,{left:12,right:width-12,top:80,bottom:height-8},{compact:false,touchRow:true});
+  assert.ok(still.seats.slice(1).every((seat,i)=>seat.x-still.seats[i].x<30),'a computer keeps the crowded row as the table has it');
+  touch.seats.slice(1).forEach((seat,i)=>assert.ok(seat.x-touch.seats[i].x>=TOUCH_ROW_PITCH_PX-1e-6,`box ${seat.box} is a finger from its neighbour`));
+  const mean=seats=>seats.reduce((sum,seat)=>sum+seat.x,0)/seats.length;
+  close(mean(touch.seats),mean(still.seats));
+  touch.seats.forEach((seat,i)=>{close(seat.y,still.seats[i].y);assert.equal(seat.box,still.seats[i].box);});
+  assert.deepEqual(touch.positions,still.positions,'the cards keep their landings');
+  assert.ok(touch.seats[0].x-TOUCH_ROW_PITCH_PX/2>=12-1e-6&&touch.seats.at(-1).x+TOUCH_ROW_PITCH_PX/2<=width-12+1e-6,'the row stays inside the scene');
+  assert.equal(touch.geometryWarning,still.geometryWarning,'the pitch changes no verdict on the board');
+  // Standing: the width's share; touchRow makes no difference there.
+  const standing=(touchRow)=>layoutGameOverlay({tableGeometry:board,tableLayout:'mobile',rect:{x:0,y:100,width:375,height:500}},ALL,{left:12,right:363,top:80,bottom:560},{compact:true,touchRow});
+  assert.deepEqual(standing(true).seats,standing(false).seats);
+  // The calibrated plane without table geometry (a dealer without a board) takes the same pitch.
+  const plane={x:width/2-540*.08,y:-60,scale:.08};
+  const stillCal=layoutGameOverlay(plane,ALL,{left:12,right:width-12,top:80,bottom:height-8});
+  const touchCal=layoutGameOverlay(plane,ALL,{left:12,right:width-12,top:80,bottom:height-8},{touchRow:true});
+  assert.ok(stillCal.seats.slice(1).some((seat,i)=>seat.x-stillCal.seats[i].x<TOUCH_ROW_PITCH_PX),'the calibrated row is crowded at this scale');
+  touchCal.seats.slice(1).forEach((seat,i)=>assert.ok(seat.x-touchCal.seats[i].x>=TOUCH_ROW_PITCH_PX-1e-6));
+  close(mean(touchCal.seats),mean(stillCal.seats));
+  assert.deepEqual(touchCal.offsets,stillCal.offsets,'the cards keep their columns');
+});
 test('short landscape and temporarily collapsed HUD bounds never create negative scale',()=>{
   const p={x:0,y:0,scale:2};
   for(const bottom of [240,80,0]){
@@ -83,7 +144,7 @@ for(const [width,height,boxes]of [[390,844,ALL],[1920,1080,ALL]]){
     const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
     const image={width:1672,height:941},scene=sceneForComposition(s,layout),g=stageGeometry(scene),viewport={width,height};
     const rect=tableRect(scene,image,g),plane=projectTableGamePlane(g.dims,rect,viewport,board);
-    const compact=width<=860,result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-100},{compact});
+    const compact=isStandingPhone(width,height),result=layoutGameOverlay(plane,boxes,{left:12,right:width-12,top:80,bottom:height-100},{compact});
     assert.equal(result.adjusted,true);assert.equal(result.geometryWarning,'');
     assert.deepEqual(result.seats.map(row=>row.box),boxes);
     boxes.forEach((box,i)=>{
@@ -138,11 +199,13 @@ test('actual seat layout handles compositor resize before the query change event
   state.round=null;controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);
   width=900;height=1200;query.matches=false;
   controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);assert.equal(controls.compactSeats,false);
+  width=844;height=390;query.matches=true;
+  controls.layoutSeats();assert.deepEqual(projection.boxes,ALL);assert.equal(controls.compactSeats,false,'landscape phone is not overlay-compact');
 });
 
 for(const width of [320,390,768,1440])test('linked bets clear the resting cards and totals in either view at '+width,()=>{
   const board=defaultBlackjackTableGeometry('00000000-0000-4000-8000-000000000002');
-  const compact=width<=860,layout=compact?'mobile':'desktop',boxes=ALL;
+  const compact=isStandingPhone(width,width*16/9),layout=compact?'mobile':'desktop',boxes=ALL;
   board[layout].betMode='under-cards';
   board[layout].seats.forEach(seat=>{seat.bet={x:0,y:0};});
   const plane={rect:{x:0,y:160,width,height:width*.56},tableGeometry:board,tableLayout:layout};

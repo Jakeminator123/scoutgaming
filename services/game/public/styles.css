@@ -157,6 +157,10 @@ html[data-presentation-startup]:not([data-presentation-startup="ready"]) #scene 
 
 /* ---------- the whole table: screen-space art (matched to ER1/ER2) ---------- */
 #table2d { position: absolute; left: 0; right: 0; top: 45vh; bottom: 0; z-index: 20; }
+/* Shared table: overlay host is the scene itself (referencePlane), not the leftover native plate.
+   Solo keeps the native #table2d plate (top: 45vh) for app.mjs bet-targets. */
+html[data-shared-room="1"] #table2d { inset: 0; pointer-events: none; }
+html[data-shared-room="1"] #seats { pointer-events: none; }
 #tableimg {
   position: absolute; left: 50%; bottom: -6vh; transform: translateX(-50%);
   width: 116vw; height: 64vh; pointer-events: none;
@@ -210,15 +214,20 @@ html[data-presentation-standard="three-layer"] .seat-inner { transform:scale(var
    wide as the row leaves (--seat-spot-w, shared-room-layout.mjs seatSpotWidth); the ellipse inside it lies flat on the
    table, and a free box shows nothing else than that and its number. All stake controls use one labelled dock, so
    owning neighbouring seats never creates extra rows on the felt. A dark hairline follows the ivory edge, so the marker
-   reads on a dark felt (Orbit) and on a light one (Vera · Nordisk) alike. */
-.seat-shared { --seat-spot: var(--seat-spot-w, 64px); --seat-chip-w: max(42px, calc(var(--seat-spot) * .78)); }
-.seat-shared .seat-shared-inner { left: 0; top: -22px; width: max-content; height: auto;
-  translate: -50% var(--seat-clearance, 0px); pointer-events: none; }
+   reads on a dark felt (Orbit) and on a light one (Vera · Nordisk) alike.
+   The root is a real 44 px box centred on the layout point (Safari misses overflowing children of a 0×0 origin), and
+   that box is the button's own: the root takes no press the button did not take before, so a finger on the bare felt
+   beside it still pans the scene (background-pan.mjs PAN_CONTROLS). Pan (--scene-pan-x/y) is on the seat itself so
+   #seats can stay pointer-transparent for the felt. */
+.seat.seat-shared { --seat-spot: var(--seat-spot-w, 64px); --seat-chip-w: max(42px, calc(var(--seat-spot) * .78));
+  width: var(--seat-spot); min-width: var(--seat-spot); height: 44px; pointer-events: auto;
+  transform: translate(-50%, calc(-50% + var(--seat-clearance, 0px))) translate3d(var(--scene-pan-x, 0px), var(--scene-pan-y, 0px), 0); }
+.seat-shared .seat-shared-inner { left: 0; top: 0; width: 100%; height: 100%; translate: none; pointer-events: auto; }
 html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner { transform: none; }
 .seat-shared .seat-shared-join, .seat-shared-bet, .seat-shared-leave { pointer-events: auto; }
 .seat-shared .seat-shared-join { position: relative; inset: auto; box-sizing: border-box; display: grid; place-items: center;
-  width: var(--seat-spot); min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none;
-  color: #f2f1ed; font: 600 13px/1 'Space Grotesk', sans-serif; white-space: nowrap; }
+  width: 100%; min-width: 0; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none;
+  color: #f2f1ed; font: 600 13px/1 'Space Grotesk', sans-serif; white-space: nowrap; touch-action: manipulation; }
 .seat-shared .seat-shared-join::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: calc(var(--seat-spot) * .62); translate: 0 -50%;
   box-sizing: border-box; border-radius: 50%; border: 1.5px solid rgba(242,241,237,.72); background: rgba(10,16,18,.1);
   box-shadow: 0 0 0 1px rgba(10,11,13,.22), inset 0 0 0 1px rgba(10,11,13,.14); pointer-events: none; }
@@ -844,8 +853,7 @@ body.debug #engine-hud { display: block; }
 }
 
 
-/* compact seat mode: narrow viewports play the three centre boxes so each one
-   still has room for chips and two cards (layoutSeats spreads them). */
+/* A seat the current format does not play (solo layoutSeats). Shared tables show all seven (Bordsstandarden). */
 .seat.seat-off { display: none !important; }
 
 /* --- portrait phones: fit the table so the played boxes fill the width --- */
@@ -1072,8 +1080,10 @@ html[data-table-color] #felt-brand { color: var(--table-felt); }
 .presentation-dealer-front:has(~ .presentation-composed-film) {visibility:hidden !important;}
 /* Panorering (runtime/background-pan.mjs): the background can be dragged; the arrow keys work on the focused film. */
 #scene[data-background-pan="on"] {cursor:grab;}
-/* A drag is one camera over the whole scene (compositor/geometry.js sceneShift): the seats and cards above the film go with it. */
-#scene[data-background-pan="on"] :is(#seats,#local-card-overlay) {transform:translate3d(var(--scene-pan-x,0px),var(--scene-pan-y,0px),0);}
+/* A drag is one camera over the whole scene (compositor/geometry.js sceneShift): the seats and cards above the film go with it.
+   The shared table's seats take --scene-pan-x/y on the marker itself (see .seat-shared, a real box for iOS taps); the
+   single player's 0×0 seats still move as the #seats layer. */
+#scene[data-background-pan="on"] #local-card-overlay, html:not([data-shared-room="1"]) #scene[data-background-pan="on"] #seats {transform:translate3d(var(--scene-pan-x,0px),var(--scene-pan-y,0px),0);}
 #scene[data-background-panning="true"] {cursor:grabbing;}
 #scene[data-background-pan="on"] :is(#hud-top,#hud-bottom) {cursor:auto;}
 .presentation-composed-film:focus-visible {outline:2px solid #d6ff3a;outline-offset:-4px;}
@@ -1169,6 +1179,11 @@ html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-b
 }
 @media (max-height: 560px) and (orientation: landscape) {
   html[data-shared-room="1"] #hud-bottom { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); grid-template-areas: "dock dock dock" "status status status" "wallet chips right"; }
+  /* Short landscape: dock the sheet below the scene so the 16:9 table is not covered (desktop dock is min-width 861px). */
+  html[data-shared-room="1"] #scene { height: max(120px, calc(100svh - var(--shared-dock-h, 0px)));
+    height: max(120px, calc(100dvh - var(--shared-dock-h, 0px))); width: 100%; }
+  html[data-shared-room="1"] #hud-bottom, html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    translate: none; width: auto; max-width: none; min-height: var(--shared-dock-h, 0px); box-sizing: border-box; }
 }
 /* The shared table has no dealer choice: its rail goes, the lobby link sits with the seat controls and the
    bottom controls reach the screen edge. */
@@ -1355,8 +1370,9 @@ html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #chip-row, html[data-
 /* The chip row and the table buttons take clicks on their own buttons only; a gap between two buttons lets the
    click through to the table below. */
 html[data-shared-room="1"] #chip-row, html[data-shared-room="1"] #bottom-right { pointer-events: none; }
+html[data-shared-room="1"] #chips, html[data-shared-room="1"] #chips .chip { pointer-events: auto; }
 
-html[data-shared-room="1"] #chips .chip { --chip-size: 46px; font-size: 12px; }
+html[data-shared-room="1"] #chips .chip { --chip-size: 46px; font-size: 12px; touch-action: manipulation; }
 html[data-shared-room="1"] #chips .chip.sel { transform: translateY(-4px); box-shadow: 0 2px 0 var(--chip-d, #333), 0 0 0 2px #101618, 0 0 0 4px #d6ff3a, 0 7px 12px rgba(0,0,0,.5); }
 html[data-shared-room="1"] #chips .chip:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 5px; }
 html[data-shared-room="1"] #chips .chip:disabled { opacity: .5; cursor: default; }
@@ -1509,6 +1525,7 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-contr
 }
 /* A phone: the tray is a sheet across the screen's bottom edge. */
 @media (max-width: 860px) {
+  html[data-shared-room="1"] #hud-bottom { pointer-events: auto; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { border-width: 1px 0 0; border-radius: 18px 18px 0 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { justify-content: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #banner { text-align: center; }
@@ -1519,12 +1536,13 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-contr
    the felt. The background disclosure takes the free place beside the dock. */
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 860px) {
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { grid-template-columns: auto auto minmax(0,1fr) auto; gap: 4px 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
-    grid-template-areas: "dock bg status status" "wallet chips chips right"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "bg status status status" "wallet chips chips right"; }
+    grid-template-areas: "dock bg status status" "chips chips chips chips" "wallet wallet right right"; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "bg status status status" "chips chips chips chips" "wallet wallet right right"; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: bg; justify-self: start; align-self: center; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips .chip { --chip-size: 40px; font-size: 11px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 4px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { gap: 4px; flex-wrap: nowrap; overflow: visible; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips .chip { --chip-size: 44px; font-size: 11px; }
+  /* One line: Ångra, the six chips and Dubbla/Upprepa fit a 667 px row, so the sheet stays three rows and the scene above keeps its height. */
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 4px; justify-content: center; flex: 0 1 auto; }
+  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { gap: 4px; flex-wrap: nowrap; overflow: visible; justify-self: stretch; justify-content: center; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #bottom-right { gap: 4px; flex-wrap: nowrap; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) :is(#bottom-right button, #undo-btn, #double-btn, #max-btn) { min-height: 40px; height: 40px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
   html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { min-height: 40px; justify-content: flex-end; }
@@ -1541,8 +1559,9 @@ html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-contr
    the width limits it (a window taller than 16:9 plus the field) the field stays below the scene as before. The scene
    never reaches over the boxes: shared-room-view.mjs fitConsole caps it (--shared-scene-cap) so the seat row, its chips
    and the cards end at least 16 px above the field, down to the field's own top, where the scene ends above it again.
-   A phone keeps its sheet over the scene's lower edge, as before: its portrait scene has room there, and a scene cut
-   short by the sheet would turn wide and lose the seven boxes' width (the presentation reserves the sheet's height). */
+   A standing phone keeps its sheet over the scene's lower edge: its portrait scene has room there, and a scene cut
+   short by the sheet would turn wide and lose the seven boxes' width (the presentation reserves the sheet's height).
+   A landscape phone is the desktop scene (G2); its field docks below the scene like the computer, so the boxes stay on the table. */
 @media (min-width: 861px) {
   html[data-shared-room="1"] #scene { height: max(calc(100vh - var(--shared-dock-h, 0px)), min(100vh, 56.25vw, var(--shared-scene-cap, 100vh)));
     height: max(calc(100dvh - var(--shared-dock-h, 0px)), min(100dvh, 56.25vw, var(--shared-scene-cap, 100dvh))); }

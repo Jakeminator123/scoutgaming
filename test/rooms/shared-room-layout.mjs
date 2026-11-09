@@ -8,7 +8,7 @@ import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-g
 import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 import { LEAVING_TEXT, PAYOUT_LAYERS, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, boxOutcomes, chipStack, fallbackSeatLayout, outcomeShown, payoutStack, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
-import { projectTableGamePlane } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
+import { projectTableGamePlane, TOUCH_ROW_PITCH_PX } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
 import { cardViewDepth } from '../../packages/presentation/contracts/card-view.mjs';
 import { mountSharedRoomPresentation } from '../../services/game/public/shared-room-presentation.mjs';
@@ -120,7 +120,7 @@ test('desktop seats stand on the filmed landings of an automatic table, on Admin
 // G7 (Jakob 6 Nov 2026): one marker per box, on the overlay layout's seat point, as wide as the row leaves.
 test('seat markers: the betting spot stands on the bet point and takes the width the row leaves, on desktop and phone', async () => {
   // Manual geometry: the card box at y .3 and the bet box at y .45 of the 450 px table rectangle that starts at y 450.
-  for (const size of [undefined, { width: 390, height: 844 }]) {
+  for (const size of [undefined, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
     const manual = await mountBank(plane({}), size), shown = manual.seats.filter(node => !node.hidden);
     assert.equal(shown.length, 7);
     for (const node of shown) {
@@ -130,6 +130,28 @@ test('seat markers: the betting spot stands on the bet point and takes the width
     }
     manual.port.close();
   }
+  // A table drawn across the lying phone's scene: its boxes are 78 px apart, so they stand where the computer has them.
+  const roomy = { referencePlane: () => ({ tableGeometry: tableGeometry(undefined), rect: { x: 0, y: 60, width: 844, height: 260 } }),
+    onGeometryChange: () => () => {}, setBackground() {}, setTable() {}, close() {} };
+  const desktop = await mountBank(roomy, { width: 1440, height: 900 });
+  const landscape = await mountBank(roomy, { width: 844, height: 390 });
+  for (const [box, node] of landscape.seats.entries())
+    assert.equal(node.style.left, desktop.seats[box].style.left, `landscape phone box ${box + 1} stays on the table, not a spread phone row`);
+  desktop.port.close(); landscape.port.close();
+  // Review of #1255 (finding 2): a small 16:9 table on a lying phone draws its boxes 12–25 px apart. The markers then
+  // stand TOUCH_ROW_PITCH_PX apart around the same middle, each a 44 px finger wide; a computer keeps the drawn boxes.
+  const crowded = { referencePlane: () => ({ tableGeometry: tableGeometry(undefined), rect: { x: 322, y: 60, width: 200, height: 150 } }),
+    onGeometryChange: () => () => {}, setBackground() {}, setTable() {}, close() {} };
+  const lying = await mountBank(crowded, { width: 844, height: 390 }), computer = await mountBank(crowded, { width: 1440, height: 900 });
+  const lefts = seats => seats.map(node => Number.parseFloat(node.style.left));
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const phoneLefts = lefts(lying.seats), deskLefts = lefts(computer.seats);
+  for (const [box, left] of deskLefts.entries()) assert.ok(Math.abs(left - (322 + (.22 + .093 * box) * 200)) < 1e-6, `computer box ${box + 1} on its drawn box`);
+  phoneLefts.slice(1).forEach((left, i) => assert.ok(left - phoneLefts[i] >= TOUCH_ROW_PITCH_PX - 1e-6, `lying phone boxes ${i + 1}/${i + 2} a finger apart`));
+  assert.ok(Math.abs(mean(phoneLefts) - mean(deskLefts)) < 1e-6, 'the touch row keeps the table\'s middle');
+  for (const node of lying.seats) assert.equal(Number.parseFloat(node.style.getPropertyValue('--seat-spot-w')), SEAT_SPOT_WIDTH.min, 'each marker is a 44 px finger wide');
+  for (const node of computer.seats) assert.ok(Number.parseFloat(node.style.getPropertyValue('--seat-spot-w')) < 20, 'the computer\'s markers stay inside the drawn gaps');
+  lying.port.close(); computer.port.close();
   // Automatic landing: the spot stands in its landing's column, below it.
   const automatic = await mountBank(plane({ autoScale: { landing: true, cardSize: true, chips: true } }));
   for (const [box, node] of automatic.seats.entries()) {
@@ -140,10 +162,12 @@ test('seat markers: the betting spot stands on the bet point and takes the width
   automatic.port.close();
 });
 
-test('a marker takes the width the row leaves: two never touch, a crowded row keeps the touch target, a lone box lies flat', () => {
+test('a marker takes the width the row leaves: two never touch, a crowded row shrinks instead of overlapping, a lone box lies flat', () => {
   const row = gap => ({ seats: [0, 1, 2].map(i => ({ x: 100 + i * gap })) });
   assert.equal(seatSpotWidth(row(60)), 60 - SEAT_SPOT_WIDTH.gap);
-  assert.equal(seatSpotWidth(row(20)), SEAT_SPOT_WIDTH.min);
+  assert.equal(seatSpotWidth(row(20)), 20, 'closer than 44 px: the marker stays inside the pitch so clicks hit the intended box');
+  assert.equal(seatSpotWidth(row(44)), SEAT_SPOT_WIDTH.min, 'the 320 px phone\'s 44 px pitch keeps a full finger: two markers touch, none overlaps');
+  assert.equal(seatSpotWidth(row(52)), SEAT_SPOT_WIDTH.min);
   assert.equal(seatSpotWidth(row(300)), SEAT_SPOT_WIDTH.max);
   assert.equal(seatSpotWidth({ seats: [{ x: 10 }] }), SEAT_SPOT_WIDTH.max);
 });
