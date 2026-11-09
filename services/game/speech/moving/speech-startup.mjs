@@ -1,6 +1,8 @@
 import {StudioError} from '../../../../packages/shared/studio-error.mjs';
 import {exactPlatformOrigin} from '../../../../packages/navigation/server/platform-routing.mjs';
-import {movingDriftConfiguration, movingDriftDealerProfile, MOVING_DRIFT_DEALER_ID} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {movingDriftConfiguration, movingDriftConfigurationWithBank, movingDriftDealerProfile, MOVING_DRIFT_DEALER_ID} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {movingBankRecord} from '../../../../packages/presentation/server/moving-speech-bank-record.mjs';
+import {createMovingSpeechRegistry, MOVING_SPEECH_REGISTRY_INTERVAL_MS} from './moving-speech-registry.mjs';
 
 // One budget for the cheap part of the optional bank set (manifest + receipt,
 // each at most 128 KiB), leaving 25 s of the existing 30 s child readiness
@@ -9,9 +11,15 @@ export const BANK_PREFLIGHT_MS = 5000;
 // The archive (12-14 MB) is downloaded and hashed after readiness, per dealer.
 // Its dealer stays unsupported until then; a hung read only keeps that dealer off.
 export const BANK_ARCHIVE_VERIFY_MS = 120000;
+// The same total as moving-speech-runtime.mjs MOVING_SPEECH_MAX_LANES (not imported: that module loads ws).
+const MAX_LANES = 32;
+const SHA = /^[a-f0-9]{64}$/;
 const realTimer = (callback, ms) => { const timer=setTimeout(callback,ms); timer.unref?.(); return () => clearTimeout(timer); };
+// transient: null for a real rejection (manifest, hash, prefix, profile, sources), or the reason a
+// passing failure (deadline, abort, storage or network read) is logged with; the bank registry retries
+// a transient failure and keeps a real rejection off until the document field changes.
 class SpeechUnavailable extends Error {
-  constructor(reason='configuration_or_bank_invalid') { super(reason); this.reason=reason; }
+  constructor(reason='configuration_or_bank_invalid', transient=null) { super(reason); this.reason=reason; this.transient=transient; }
 }
 // Settles with the work, or rejects with the signal's reason once it aborts. A
 // result that arrives after the abort is dropped (and its rejection handled).
@@ -27,7 +35,7 @@ function untilAborted(promise, signal) {
  * wins and is what the caller sees; work that ignores its signal cannot hold the caller. */
 async function withDeadline(work, ms, timer, extraSignal, reason) {
   const controller=new AbortController();
-  const stop=timer(()=>controller.abort(new SpeechUnavailable(reason)),ms);
+  const stop=timer(()=>controller.abort(new SpeechUnavailable(reason,reason)),ms);
   const signal=extraSignal ? AbortSignal.any([controller.signal,extraSignal]) : controller.signal;
   try { return await untilAborted(Promise.resolve().then(()=>work(signal)),signal); }
   finally { stop(); }
@@ -36,15 +44,34 @@ const unavailable = () => { throw new SpeechUnavailable(); };
 const bankCodes = new Set(['moving_bank_artifacts_invalid','moving_bank_invalid_sources',
   'moving_bank_invalid_source','moving_bank_invalid_rest','moving_bank_sources_changed']);
 
+// A read that may succeed next time: aborted or timed out, or the private store answered 5xx/408
+// (unreachable, interrupted). 404 (missing) and 409 (hash or metadata changed) are the bank's own fault.
+const passingRead = error => ['AbortError','TimeoutError'].includes(error?.name)
+  || error instanceof StudioError && (error.statusCode===408 || error.statusCode>=500);
+
 // No provider, journal or listener exists during this stage. Only artifact/data
 // errors are optional; programming, filesystem and database failures propagate.
+// The reason stays configuration_or_bank_invalid for both kinds (the start and its log lines are unchanged).
 async function artifact(work) {
   try { return await work(); }
   catch (error) {
-    if (error instanceof StudioError || error instanceof SyntaxError
-      || ['AbortError','TimeoutError'].includes(error?.name) || bankCodes.has(error?.message)) unavailable();
+    if (passingRead(error)) throw new SpeechUnavailable(undefined,'bank_read_failed');
+    if (error instanceof StudioError || error instanceof SyntaxError || bankCodes.has(error?.message)) unavailable();
     throw error;
   }
+}
+
+// One bank: its manifest (dealer, archive and receipt in the dealer's own folder), its drift profile
+// (bank hash and this release) and its receipt bytes. Shared by the start and the bank registry.
+async function preflightBank({dealerId, record, configuration, env, loadBank, verifyFile}, signal) {
+  const bank=await artifact(()=>loadBank(record,{signal}));
+  signal.throwIfAborted();
+  const profile=movingDriftDealerProfile(configuration,dealerId);
+  if (bank.sourceSet.dealerId!==dealerId || !profile || profile.bankHash!==bank.archive.sha256
+    || profile.releaseDigest!==env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256) unavailable();
+  await artifact(()=>verifyFile(bank.receipt,{signal}));
+  signal.throwIfAborted();
+  return {dealerId,bank,profile};
 }
 
 // Every bank in parallel; results keep record order. An expected bank rejection
@@ -55,14 +82,7 @@ async function preflightBanks({records, configuration, env, loadBank, verifyFile
   const fatal=new AbortController(), shared=AbortSignal.any([signal,fatal.signal]), fatalErrors=[];
   const outcomes=await Promise.allSettled(Object.entries(records).map(([dealerId,record],index)=>untilAborted((async ()=>{
     try {
-      const bank=await artifact(()=>loadBank(record,{signal:shared}));
-      shared.throwIfAborted();
-      const profile=movingDriftDealerProfile(configuration,dealerId);
-      if (bank.sourceSet.dealerId!==dealerId || !profile || profile.bankHash!==bank.archive.sha256
-        || profile.releaseDigest!==env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256) unavailable();
-      await artifact(()=>verifyFile(bank.receipt,{signal:shared}));
-      shared.throwIfAborted();
-      return {dealerId,bank,profile};
+      return await preflightBank({dealerId,record,configuration,env,loadBank,verifyFile},shared);
     } catch (error) {
       // Kept here: this bank's own race already rejects with the sibling abort below.
       if (!(error instanceof SpeechUnavailable)) { fatalErrors[index]=error; fatal.abort(new SpeechUnavailable('bank_preflight_sibling_failed')); }
@@ -117,49 +137,108 @@ function verifyArchives({banks, verifyFile, timer, timeoutMs, onBank}) {
  * archive is verified in the background once the caller runs startVerification()
  * after the game listens, and gates only its own dealer (lane.ready). Lane factories may check SQL readiness: those errors must
  * remain fatal. Acquired resources are registered before reconciliation, and
- * closed on every subsequent failure. */
+ * closed on every subsequent failure.
+ * Bank registry (PR C2, optional): with readProject({signal}) -> {revision, value} | null (and optionally
+ * readProjectRevision({signal})), startVerification() also starts reading the project document's
+ * dealers[].movingSpeech every registryIntervalMs; see moving-speech-registry.mjs. A drift profile without an
+ * env bank (no 64-hex bankHash) is that dealer's endpoint slot for a document bank. Without readProject
+ * only the env banks get lanes, as before. */
 export async function startMovingSpeech({env, loadBank, verifyFile, createLane, createService, onRecovery = () => {},
-  onBank = () => {}, bankTimeoutMs = BANK_PREFLIGHT_MS, archiveTimeoutMs = BANK_ARCHIVE_VERIFY_MS, timer = realTimer}) {
+  onBank = () => {}, bankTimeoutMs = BANK_PREFLIGHT_MS, archiveTimeoutMs = BANK_ARCHIVE_VERIFY_MS, timer = realTimer,
+  readProject, readProjectRevision, registryIntervalMs = MOVING_SPEECH_REGISTRY_INTERVAL_MS}) {
   // Public game identity is mandatory, not an optional speech failure.
   exactPlatformOrigin(env.PUBLIC_URL, 'PUBLIC_URL');
   if (!Number.isSafeInteger(bankTimeoutMs) || bankTimeoutMs<1 || bankTimeoutMs>BANK_PREFLIGHT_MS) throw new RangeError('invalid_bank_preflight_budget');
   if (!Number.isSafeInteger(archiveTimeoutMs) || archiveTimeoutMs<1) throw new RangeError('invalid_bank_archive_budget');
+  if (readProject!==undefined && typeof readProject!=='function' || readProjectRevision!==undefined && typeof readProjectRevision!=='function'
+    || readProjectRevision!==undefined && readProject===undefined) throw new TypeError('invalid_moving_speech_registry');
   let configuration, records, workerOrigin;
   try {
     try {
       workerOrigin=exactPlatformOrigin(env.CROUPIER_MOVING_SPEECH_WORKER_ORIGIN, 'CROUPIER_MOVING_SPEECH_WORKER_ORIGIN');
       configuration=movingDriftConfiguration(env);
       records=JSON.parse(env.CROUPIER_MOVING_SPEECH_BANK_RECORDS ?? 'null');
+      // Release 1 of the transition (docs/media/TALKEDJA-RUNPOD.md): no env bank at all ({}) when the registry
+      // reads the document and at least one profile is a document bank's endpoint slot (no 64-hex bankHash).
+      const documentOnly=readProject!==undefined && Boolean(configuration?.profiles.some(profile=>!SHA.test(profile.bankHash??'')));
       if (!configuration || !records || typeof records!=='object' || Array.isArray(records)
-        || Object.keys(records).length<1 || Object.keys(records).length>8
+        || Object.keys(records).length<(documentOnly?0:1) || Object.keys(records).length>8
         || Object.keys(records).some(id=>!MOVING_DRIFT_DEALER_ID.test(id))) unavailable();
-      if (configuration.profiles.length!==Object.keys(records).length) unavailable();
+      // The same prefix rule as a document bank: the manifest lies in its own dealer's moving-bank folder.
+      records=Object.fromEntries(Object.entries(records).map(([dealerId,record])=>[dealerId,movingBankRecord(dealerId,record)]));
+      // Every env bank has its profile (preflight). A profile without an env bank is a document bank's endpoint
+      // slot and names no bank hash of its own (ops/cloud/config.mjs allows the same); without the registry it
+      // simply has no lane. A profile that names a hash still needs its env bank, as before.
+      if (configuration.profiles.some(profile=>!Object.hasOwn(records,profile.dealerId)&&SHA.test(profile.bankHash??''))) unavailable();
     } catch { unavailable(); }
     // Only bank validation runs in this race. Its late completion cannot create
     // a lane, reconcile a job, or install a listener after the deadline wins.
     const verified=await withDeadline(signal=>preflightBanks({records,configuration,env,loadBank,verifyFile},signal),
       bankTimeoutMs,timer,undefined,'bank_preflight_timeout');
-    const lanes=[];
-    let service, archives=null, closed=false;
+    const lanes=[], documentLanes=new Map(), laned=new Set(verified.map(({dealerId})=>dealerId));
+    const closing=new AbortController();
+    let service, archives=null, closed=false, registry=null;
+    // With the registry, an env bank also waits for the first document read and is off while it conflicts.
+    const envAllowed=dealerId=>readProject===undefined || registry?.envAllowed(dealerId)===true;
     // No archive byte is read inside the readiness window: the server calls this
     // once it listens. Only a started service can report a dealer 'ready'.
     const startVerification=()=>{
       archives??=closed ? {ready:()=>false,close:()=>archives.settled,
         settled:Promise.resolve(verified.map(({dealerId})=>({dealerId,state:'unavailable',reason:'closed'})))}
         : verifyArchives({banks:verified,verifyFile,timer,timeoutMs:archiveTimeoutMs,onBank});
+      if (!closed) registry?.start();
       return archives.settled;
     };
     const close=async()=>{
       closed=true;
-      const results=await Promise.allSettled([()=>archives?.close(), ()=>service?.close(), ...lanes.map(lane=>()=>lane.driftRuntime.close())]
-        .map(work=>Promise.resolve().then(work)));
+      closing.abort(new SpeechUnavailable('closed'));
+      const stopped=await Promise.allSettled([Promise.resolve().then(()=>registry?.close())]);
+      const results=[...stopped,...await Promise.allSettled([()=>archives?.close(), ()=>service?.close(),
+        ...[...lanes,...documentLanes.values()].map(lane=>()=>lane.driftRuntime.close())]
+        .map(work=>Promise.resolve().then(work)))];
       const failures=results.filter(result=>result.status==='rejected');
       if (failures.length) throw new AggregateError(failures.map(result=>result.reason), 'speech_startup_cleanup_failed');
+    };
+    // A document bank: the same checks as the start (5 s for manifest, profile and receipt), then its archive;
+    // only then a lane, so the dealer is ready as soon as it is added. A changed bank replaces the dealer's
+    // earlier lane: new questions use the new bank, attempts already under way finish on the old one.
+    const activate=async(dealerId,entry)=>{
+      if (closed) throw new SpeechUnavailable('closed');
+      if (!documentLanes.has(dealerId) && lanes.length+documentLanes.size>=MAX_LANES) throw new SpeechUnavailable('moving_speech_lane_limit');
+      const effective=movingDriftConfigurationWithBank(configuration,dealerId,entry.bankHash);
+      if (!effective) unavailable();
+      const {bank,profile}=await withDeadline(signal=>preflightBank({dealerId,record:entry.record,configuration:effective,env,loadBank,verifyFile},signal),
+        bankTimeoutMs,timer,closing.signal,'bank_preflight_timeout');
+      if (bank.sourceSet.sourceSetSha256!==entry.sourceSetSha256) unavailable();
+      await withDeadline(signal=>artifact(()=>verifyFile(bank.archive,{signal})),archiveTimeoutMs,timer,closing.signal,'bank_verification_timeout');
+      if (closed) throw new SpeechUnavailable('closed');
+      const driftRuntime=await createLane({dealerId,bank,profile,configuration:effective,workerOrigin});
+      try {
+        // Recovery only for a dealer this process never ran: a live lane's own sessions own its journal rows.
+        if (!laned.has(dealerId)) {
+          const recovery=await driftRuntime.sessions.reconcile({deferExpiredRelease:true});
+          if (recovery.unresolved.length) onRecovery({dealerId,unresolved:recovery.unresolved.length});
+        }
+        if (closed) throw new SpeechUnavailable('closed');
+        service.addLane({bank,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable});
+      } catch (error) { await driftRuntime.close(); throw error; }
+      laned.add(dealerId);
+      const previous=documentLanes.get(dealerId);
+      documentLanes.set(dealerId,{dealerId,bank,profile,driftRuntime});
+      // One drift loop per dealer: the old lane's loop stops before the new one starts.
+      if (previous) await previous.driftRuntime.close();
+      driftRuntime.start(()=>service.cancelDealer(dealerId));
+    };
+    const deactivate=async dealerId=>{
+      const lane=documentLanes.get(dealerId);
+      if (!lane) return;
+      documentLanes.delete(dealerId);
+      try { await service.removeLane(dealerId); } finally { await lane.driftRuntime.close(); }
     };
     try {
       for (const lane of verified) {
         const driftRuntime=await createLane({...lane,configuration,workerOrigin});
-        lanes.push({...lane,driftRuntime,ready:()=>archives?.ready(lane.dealerId)===true});
+        lanes.push({...lane,driftRuntime,ready:()=>archives?.ready(lane.dealerId)===true&&envAllowed(lane.dealerId)});
       }
       // Readiness of all journals precedes recovery and executor/provider work.
       for (const {dealerId,driftRuntime} of lanes) {
@@ -168,8 +247,18 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
         if (recovery.unresolved.length) onRecovery({dealerId,unresolved:recovery.unresolved.length});
       }
       service=await createService(lanes);
+      if (readProject!==undefined) {
+        if (typeof service?.addLane!=='function' || typeof service.removeLane!=='function') throw new TypeError('moving_speech_registry_requires_lanes');
+        const bounded=read=>withDeadline(signal=>read({signal}),bankTimeoutMs,timer,closing.signal,'registry_read_timeout');
+        registry=createMovingSpeechRegistry({envBanks:new Map(verified.map(({dealerId,bank})=>[dealerId,bank.archive.sha256])),
+          hasProfile:dealerId=>Boolean(movingDriftDealerProfile(configuration,dealerId)),
+          readProject:()=>bounded(readProject),readRevision:readProjectRevision&&(()=>bounded(readProjectRevision)),
+          activate,deactivate,cancelDealer:dealerId=>service.cancelDealer(dealerId),
+          isRejection:error=>error instanceof SpeechUnavailable,
+          transientReason:error=>error instanceof SpeechUnavailable ? error.transient : null,report:onBank,timer,intervalMs:registryIntervalMs});
+      }
       for (const {dealerId,driftRuntime} of lanes) driftRuntime.start(()=>service.cancelDealer(dealerId));
-      return {service,lanes,close,status:'ready',startVerification};
+      return {service,lanes,close,status:'ready',startVerification,registryStatus:()=>registry?.status()??null};
     } catch (error) {
       try { await close(); } catch (cleanup) { throw new AggregateError([error,cleanup], 'speech_startup_failed'); }
       throw error;

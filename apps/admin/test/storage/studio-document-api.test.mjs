@@ -276,6 +276,28 @@ test('a project save refuses a new motion reference for a dealer without a movin
   assert.equal(result.status, 422, 'a changed motion reference needs the bank'); assert.equal(result.body.code, 'studio_speech_bank_missing');
 });
 
+// Review of #1241: Admin shows a dealer as served from the saved project's document bank; the save must count the
+// same banks, so the bank list is asked with the saved project (not env profiles alone).
+test('a project save asks for the served banks with the saved project, and only when the draft requests motion speech', async () => {
+  const reference = { kind: 'motion-video', videoId: 'astrid-idle', sha256: 'a'.repeat(64), offsetMs: 0 };
+  const voice = { provider: 'elevenlabs', voiceId: 'voice-a', modelId: 'eleven_v3' };
+  const seen = [];
+  // Like movingSpeechServedDealerIds: without a project only env profiles count (none here); the saved project carries Astrid's bank.
+  const { api, initial } = await fixture({ movingSpeechDealers: project => { seen.push(project); return project === undefined ? [] : ['astrid']; } });
+  const put = async (project, expectedRevision) => {
+    const response = await api.handle(request(undefined, { method: 'PUT', body: { project, expectedRevision } }));
+    return { status: response.status, body: await response.json() };
+  };
+  const unrelated = structuredClone(initial.value); unrelated.events[0].label = 'Bara en etikett';
+  let result = await put(unrelated, initial.revision);
+  assert.equal(result.status, 200); assert.deepEqual(seen, [], 'no motion request: no bank list and no extra read');
+  const saved = result.body.project;
+  const draft = { ...structuredClone(saved), dealers: saved.dealers.map(row => row.id === 'astrid' ? { ...row, speechProfile: { schemaVersion: 2, state: 'enabled', voice, reference } } : row) };
+  result = await put(draft, saved.revision);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(seen.length, 1); assert.equal(seen[0].revision, saved.revision, 'the saved project, not the draft');
+});
+
 test('a save that gives a dealer its base loop schedules its lobbymedia after the response; other saves do not', async () => {
   const scheduled = [];
   const lobbyMediaAuto = { candidates: lobbyMediaAutoCandidates, changes: lobbyMediaBaseChanges, classified: lobbyMediaClassifiedDealer,

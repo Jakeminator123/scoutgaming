@@ -61,3 +61,12 @@ export function movingDriftDealerProfile(configuration,dealerId) {
   const matches=configuration?.profiles?.filter(profile=>profile.dealerId===dealerId)??[];
   return matches.length===1?matches[0]:null;
 }
+
+/** A dealer whose bank comes from the project document (PR C2): its env profile
+ * keeps the endpoint and release, the bank hash is the document's. A new
+ * configuration, or null without exactly one profile or with an invalid hash. */
+export function movingDriftConfigurationWithBank(configuration,dealerId,bankHash) {
+  const profile=movingDriftDealerProfile(configuration,dealerId);
+  if(!profile||typeof bankHash!=='string'||!/^[a-f0-9]{64}$/.test(bankHash)) return null;
+  return Object.freeze({profiles:configuration.profiles.map(other=>other===profile?{...other,bankHash}:{...other})});
+}

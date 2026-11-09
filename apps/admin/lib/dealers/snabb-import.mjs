@@ -713,7 +713,7 @@ export function createSnabbImport({ runtime, jobBlob, now = () => Date.now(), en
             if (!mayStart()) return result(false, phase, 'Pågår: kopplingarna sparas i nästa anrop. Anropa igen.');
             // Samma kontroller som projektets PUT (studio-document-api.mjs).
             await validateProjectBindings(next);
-            const banks = typeof runtime.movingSpeechDealers === 'function' ? runtime.movingSpeechDealers() : [];
+            const banks = typeof runtime.movingSpeechDealers === 'function' ? runtime.movingSpeechDealers(project) : [];
             if (!movingSpeechBanksAllowed(next, null, banks) && !movingSpeechBanksAllowed(next, project, banks)) fail('studio_speech_bank_missing', 422);
             await mutationTransaction(async () => { await authorized(); return store.save(next, project.revision); }, { presentationMutation: { kind: 'project', value: next } });
             counts.projekt = 1; changed();
