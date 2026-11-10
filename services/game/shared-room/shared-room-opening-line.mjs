@@ -49,13 +49,42 @@ export function openingLinePrompt({ names = [], language = 'sv' } = {}) {
       + `${who ? ' med deras namn' : ''}, högst åtta ord, med din egen röst. Exempel: "Lycka till, ${list[0] ?? 'allihop'}!"`;
 }
 
-/** requestLine on the existing OpenClaw path (openclaw-chat.mjs openClawChat): one generatedText, else no line. */
+/** The first sentence of a longer answer, when that alone is a sayable line; else null. */
+export function openingLineFirstSentence(value) {
+  if (typeof value !== 'string') return null;
+  const first = /^[^.!?…]*[.!?…]+/.exec(value.trim())?.[0] ?? null;
+  return first && first.trim() !== value.trim() ? openingLineText(first) : null;
+}
+
+/** The line the dealer says when the model gave none she can say: the prompt's own example. One player is named. */
+export function openingLineFallback({ names = [], language = 'sv' } = {}) {
+  const list = [...new Set(names.filter(name => typeof name === 'string' && name.trim()).map(name => name.trim()))];
+  const en = language === 'en', generic = en ? 'Good luck, everyone!' : 'Lycka till, allihop!';
+  if (list.length !== 1) return generic;
+  return openingLineText(en ? `Good luck, ${list[0]}!` : `Lycka till, ${list[0]}!`, { maxWords: 4, maxChars: 40 }) ?? generic;
+}
+
+/** requestLine on the existing OpenClaw path (openclaw-chat.mjs openClawChat): one generatedText. 10 Nov 2026: a model
+ * answer that cannot be said (too long, another kind, an error) no longer drops the line. Production showed every round's
+ * line dropped with opening_line_text_unavailable, and the drop cancelled the prewarmed GPU job at the provider, which
+ * restarted the worker: the next chat answer was a cold start (about 50 s). The line is then the answer's first sentence
+ * when that is short enough, else the prompt's own example (openingLineFallback). Answers {text, fallback} with fallback
+ * null | 'sentence' | 'kind' | 'long' | 'error' for the trace; an aborted request still throws. */
 export function openClawOpeningLine({ decide, settingsProvider = null, fetchImpl = fetch } = {}) {
   if (typeof decide !== 'function') throw new TypeError('OpenClaw decide required');
   return async ({ requestId, names, language, status, signal }) => {
-    const choice = await decide({ requestId, message: openingLinePrompt({ names, language }), history: [] }, status,
-      { settingsProvider, fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) });
-    return choice?.kind === 'generatedText' ? openingLineText(choice.exactText) : null;
+    let choice = null, failed = false;
+    try {
+      choice = await decide({ requestId, message: openingLinePrompt({ names, language }), history: [] }, status,
+        { settingsProvider, fetchImpl: (target, options = {}) => fetchImpl(target, { ...options, signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal }) });
+    } catch (error) { if (signal?.aborted) throw error; failed = true; }
+    if (choice?.kind === 'generatedText') {
+      const text = openingLineText(choice.exactText);
+      if (text) return { text, fallback: null };
+      const sentence = openingLineFirstSentence(choice.exactText);
+      if (sentence) return { text: sentence, fallback: 'sentence' };
+    }
+    return { text: openingLineFallback({ names, language }), fallback: failed ? 'error' : choice?.kind === 'generatedText' ? 'long' : 'kind' };
   };
 }
 
@@ -140,16 +169,20 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
     // Prewarm and text in parallel: the cold start overlaps the model. The line's signal stops a submitted job.
     const warm = Promise.resolve().then(() => speech.prewarm({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
       dealerId: entry.dealerId, context: entry.context, operatorId: entry.operatorId, signal: entry.controller.signal })).catch(() => false);
-    let text = null;
+    // requestLine answers a text, or {text, fallback} when the line is the answer's first sentence or the example (traced).
+    let text = null, fallback = null;
     try {
-      text = openingLineText(await requestLine({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
-        dealerId: entry.dealerId, names: entry.names, language: entry.language, status: entry.status, signal }));
+      const answer = await requestLine({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
+        dealerId: entry.dealerId, names: entry.names, language: entry.language, status: entry.status, signal });
+      const structured = answer !== null && typeof answer === 'object';
+      text = openingLineText(structured ? answer.text : answer);
+      if (text && structured && typeof answer.fallback === 'string' && /^[a-z]{1,16}$/.test(answer.fallback)) fallback = answer.fallback;
     } catch { text = null; }
     await warm;
     if (entry.state !== 'asking') return;
     if (!text) { drop(entry, 'opening_line_text_unavailable'); return; }
     entry.text = text; entry.state = 'texted';
-    trace('opening_line_text', entry);
+    trace('opening_line_text', entry, fallback ? { reason: 'opening_line_text_fallback_' + fallback } : {});
     await render(entry);
   }
   function cancelRoom(roomId) {

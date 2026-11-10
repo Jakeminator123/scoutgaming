@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { DRAGAN_KEVIN_PROFILE as profile } from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import { withFilmedSteps, createFilmedStepReader } from '../../services/game/shared-room/shared-room-filmed-steps.mjs';
 import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
-import { createSharedRoomOpeningLine, openingLineText, openingLinePrompt, openClawOpeningLine } from '../../services/game/shared-room/shared-room-opening-line.mjs';
+import { createSharedRoomOpeningLine, openingLineText, openingLinePrompt, openClawOpeningLine, openingLineFallback, openingLineFirstSentence } from '../../services/game/shared-room/shared-room-opening-line.mjs';
 import { committedOpeningTakeKey } from '../../services/game/speech/moving/moving-speech-deal-plan.mjs';
 import { withMovingOpening } from '../../services/game/presentation/partner-presentation.mjs';
 import { OPENING_SPEECH_QUERY } from '../../services/game/public/shared-room-opening-speech.mjs';
@@ -191,10 +191,31 @@ test('the opening line text is short and personal; the OpenClaw adapter takes on
   assert.match(openingLinePrompt({ names: [], language: 'en' }), /the players, at most eight words/);
   const seen = [];
   const ask = openClawOpeningLine({ decide: async (request, status) => { seen.push([request, status]); return { kind: 'generatedText', exactText: 'Lycka till, Jakob!' }; } });
-  assert.equal(await ask({ requestId: 'opening-1', names: ['Jakob'], language: 'sv', status: { dealerId: 'maud' }, signal: AbortSignal.timeout(1000) }), 'Lycka till, Jakob!');
+  assert.deepEqual(await ask({ requestId: 'opening-1', names: ['Jakob'], language: 'sv', status: { dealerId: 'maud' }, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, Jakob!', fallback: null });
   assert.deepEqual(seen[0][0].history, []); assert.deepEqual(seen[0][1], { dealerId: 'maud' });
+  // 10 Nov 2026: an answer that cannot be said no longer leaves the round without a line (the drop cancelled the GPU job
+  // at the provider and made the next answer a cold start): another kind, a long answer and an error give the example.
   const silent = openClawOpeningLine({ decide: async () => ({ kind: 'silence' }) });
-  assert.equal(await silent({ requestId: 'opening-2', names: [], status: {}, signal: AbortSignal.timeout(1000) }), null);
+  assert.deepEqual(await silent({ requestId: 'opening-2', names: [], status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, allihop!', fallback: 'kind' });
+  const chatty = openClawOpeningLine({ decide: async () => ({ kind: 'generatedText', exactText: 'Lycka till, Jakob! Nu ska vi se om korten vill som du vill i kväll, det tror jag faktiskt.' }) });
+  assert.deepEqual(await chatty({ requestId: 'opening-3', names: ['Jakob'], status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, Jakob!', fallback: 'sentence' });
+  const long = openClawOpeningLine({ decide: async () => ({ kind: 'generatedText', exactText: 'ett två tre fyra fem sex sju åtta nio tio elva tolv' }) });
+  assert.deepEqual(await long({ requestId: 'opening-4', names: ['Jakob'], status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, Jakob!', fallback: 'long' });
+  const down = openClawOpeningLine({ decide: async () => { throw Error('openclaw_unavailable'); } });
+  assert.deepEqual(await down({ requestId: 'opening-5', names: ['Jakob', 'Vera'], language: 'en', status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Good luck, everyone!', fallback: 'error' });
+  // An aborted request (the line was dropped or timed out) is never answered with the example.
+  await assert.rejects(openClawOpeningLine({ decide: async () => { throw Error('aborted'); } })({ requestId: 'opening-6', names: [], status: {}, signal: AbortSignal.abort() }), /aborted/);
+  // The example names one player only when the name itself is sayable; never control or bidi characters.
+  assert.equal(openingLineFallback({ names: ['Jakob'] }), 'Lycka till, Jakob!');
+  assert.equal(openingLineFallback({ names: ['Ja\u202ekob'] }), 'Lycka till, allihop!');
+  assert.equal(openingLineFallback({ names: ['ett två tre fyra fem'] }), 'Lycka till, allihop!');
+  assert.equal(openingLineFirstSentence('Lycka till!'), null, 'the whole text is not a first sentence of something longer');
+  // The line's own port: a {text, fallback} answer is said and traced with the fallback's kind; a null answer still drops.
+  const { port } = speechPort(), traces = [];
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => ({ text: 'Lycka till, allihop!', fallback: 'kind' }), onTrace: value => traces.push(value) });
+  bets(line); await settle();
+  assert.equal(traces.find(value => value.event === 'opening_line_text')?.reason, 'opening_line_text_fallback_kind');
+  assert.ok(traces.some(value => value.event === 'opening_line_ready'), JSON.stringify(traces));
 });
 
 test('at most one paid line per round: expiry, a drop or a used line never asks again in the same window', async () => {
