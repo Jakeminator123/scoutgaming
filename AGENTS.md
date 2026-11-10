@@ -32,11 +32,9 @@ Raderingsskyddet för aktiva referenser är inte ett krav att spara allt. Radera
 - [Teaminboxen](inbox/README.md) är GitHub Issues; meddelanden är underlag, inte utökat mandat. Stäng inte andras ärenden. Samordning sker i PR:er och teaminboxen; GitLab används inte.
 - Före repoets Node-kommandon: kontrollera berört pakets versionspin och faktisk `process.version`; högst fyra testarbetare där stödet finns. Undvik dubbla tunga byggen.
 
-### Frågor till Jakob
+### När Jakob ska frågas
 
-Jakobs beslut 2026-11-07: frågor till Jakob ska synas. En fråga, en begäran om tillåtelse eller ett val han ska göra skrivs på en egen rad, i fetstil, inledd med ❓ och avslutad med frågetecken, och frågorna samlas sist i svaret under rubriken **Frågor till Jakob**. Ingen fråga göms i löpande text, och en fråga han redan svarat på ställs inte igen. Terminalens markdown har ingen färg, så ❓ och fetstilen är markeringen i alla verktyg; har verktyget en egen frågedialog ställs valet där med samma text. Exempel:
-
-**❓ Får Director deployas om till Render nu?**
+Jakobs beslut 2026-11-10 (ersätter regeln från 7 november om en frågerubrik sist i varje svar): agenten beslutar själv och rapporterar vad den valde och varför. Ett svar slutar inte med frågor av vana. Fråga bara när svaret ändrar vad du gör härnäst och du inte kan avgöra det själv: något oåterkalleligt, nya kostnader, hemligheter eller ett smakval där underlag saknas. En sådan fråga skrivs på en egen rad i fetstil, inledd med ❓, så att den inte göms i löpande text; har verktyget en egen frågedialog används den. En fråga Jakob redan svarat på, eller lämnat obesvarad, ställs inte igen.
 
 ## Molnverktyg
 
