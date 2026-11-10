@@ -1,6 +1,6 @@
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { verifyMovingWorkerRelease, movingWorkerVersionMatches } from './moving-speech-transport.mjs';
-import { MOVING_RUNPOD_CONFIG_MAX_AGE_MS, MOVING_WORKERS_MIN } from './moving-speech-runpod.mjs';
+import { MOVING_RUNPOD_CONFIG_MAX_AGE_MS, MOVING_WORKERS_MIN, movingThrottledIsCached } from './moving-speech-runpod.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const OWN_IMAGE = /^ghcr\.io\/jakeminator123\/moving-gpu-worker@sha256:[a-f0-9]{64}$/;
@@ -71,13 +71,21 @@ export function verifyMovingCapacity(proof, {endpointId, now=Date.now()}={}) {
   const coldCachedInitialization=workers?.initializing === 1 && workers.running === 0 && runningPods.length === 0
     && (corroboration?.source === 'v2' ? startingPods.length === 1 || startingPods.length === 0 && corroboration.cacheSlots >= 1
       : verified.activeWorkers === 0 && corroboration?.cacheSlots === 1 && listedSlots === 1);
+  // Throttled slots without waiting work or a kept-warm worker are dormant cached
+  // slots (10 Nov 2026), explained by listed scaled-down slots; any other
+  // throttled count is a scale-up waiting for a GPU and refuses admission.
+  const throttledExplained=workers?.throttled === 0 || counter(workers?.throttled)
+    && movingThrottledIsCached({workersMin:limits?.workersMin, inQueue:jobs?.inQueue, inProgress:jobs?.inProgress})
+    // One listed slot explains a cached initializing or throttled count, not both.
+    && workers.throttled + (startingPods.length === 0 ? workers.initializing : 0)
+      <= release.workers.workers.filter(worker=>worker.state === 'scaled-down').length;
   // workersMin 1 is the drift executor's kept-warm worker (9 Nov 2026); it is a running worker like any other.
   if (verified.endpointId !== endpointId || !limits || !MOVING_WORKERS_MIN.includes(limits.workersMin) || limits.workersMax !== 1
     || !corroboration || !Number.isInteger(limits.idleTimeout)
     || limits.idleTimeout < 0 || limits.idleTimeout*1000 > MOVING_SPEECH_LIMITS.providerIdleMs
     || !workers || !jobs || WORKERS.some(key=>!counter(workers[key])) || JOBS.some(key=>!counter(jobs[key]))
     || jobs.inProgress !== 0 || jobs.inQueue !== 0 || workers.unhealthy !== 0
-    || (workers.initializing !== 0 && !coldCachedInitialization) || workers.throttled !== 0 || workers.running > 1
+    || (workers.initializing !== 0 && !coldCachedInitialization) || !throttledExplained || workers.running > 1
     || verified.activeWorkers !== runningPods.length + startingPods.length || startingPods.length > workers.initializing
     || release.workers.workers.some(worker=>worker.state === undefined || worker.state === 'unknown')
     || !Array.isArray(limits.activePods) || runningPods.length !== workers.running) fail();

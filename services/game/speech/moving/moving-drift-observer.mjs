@@ -1,6 +1,6 @@
 import {verifyMovingWorkerRelease,movingWorkerVersionMatches} from './moving-speech-transport.mjs';
 import {movingReleaseCorroboration} from './moving-speech-capacity.mjs';
-import {MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,MOVING_WORKERS_MIN} from './moving-speech-runpod.mjs';
+import {MOVING_RUNPOD_OBSERVER_RECEIPT_MAX_AGE_MS,MOVING_WORKERS_MIN,movingThrottledIsCached} from './moving-speech-runpod.mjs';
 import {driftError,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
 const WORKERS=['idle','running','initializing','ready','throttled','unhealthy'];
@@ -44,7 +44,13 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       const pods=limits.activePods,occupied=receipt.workers.workers.filter(occupies);
       requireEvidence(Array.isArray(pods)&&pods.length===release.activeWorkers&&pods.length===occupied.length
         &&pods.length<=1&&new Set(pods.map(pod=>pod?.id)).size===pods.length);
-      const occupiedHealth=workers.running+workers.unhealthy+workers.throttled;
+      // Throttled slots without waiting work or a kept-warm worker are dormant
+      // cached slots (10 November 2026: Vera health throttled=1 without jobs for
+      // days, slot THROTTLED in v2, pod EXITED in v1). They must be listed as
+      // scaled-down slots (checked below); otherwise throttled stays a starting worker.
+      const cachedThrottled=movingThrottledIsCached({workersMin:limits.workersMin,inQueue:jobs.inQueue,inProgress:jobs.inProgress});
+      const throttled=cachedThrottled?0:workers.throttled;
+      const occupiedHealth=workers.running+workers.unhealthy+throttled;
       // Live pods the health counters do not yet count as running. Observed on
       // 19 October 2026 with real provider reads: a job dispatched to a cached
       // idle slot shows the pod RUNNING with jobs.inProgress=1 for about twelve
@@ -60,7 +66,7 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       // semantics instead of refusing every admission in that window. Two
       // unlisted workers, an unhealthy/throttled count or a job in progress
       // without a pod remain contradictions.
-      const unlistedRunning=pods.length===0&&workers.running===1&&workers.unhealthy===0&&workers.throttled===0
+      const unlistedRunning=pods.length===0&&workers.running===1&&workers.unhealthy===0&&throttled===0
         &&jobs.inProgress===0?1:0;
       requireEvidence((startingPods>=0||unlistedRunning===1)
         &&startingPods<=workers.initializing+workers.idle&&(jobs.inProgress===0||pods.length>0));
@@ -74,11 +80,13 @@ export function createMovingDriftObserver({profile,provider,now=Date.now}={}) {
       const initializingPods=Math.max(0,Math.min(startingPods,workers.initializing));
       const cachedInitializing=workers.initializing-initializingPods;
       requireEvidence(cachedInitializing<=currentCache);
+      // One listed scaled-down slot explains one cached initializing or throttled count, not both.
+      requireEvidence(!cachedThrottled||workers.throttled+cachedInitializing<=receipt.workers.workers.filter(worker=>worker.state==='scaled-down').length);
       const observedWorkers=pods.map((pod,index)=>{
         const entry=occupied[index],state=pod?.state??'unknown',entryState=entry.state??'unknown';
         requireEvidence(pod&&id(pod.id)&&(entry.id===undefined||entry.id===pod.id)&&state===entryState&&occupies(pod)
           &&pod.image===release.image&&pod.isStale===false&&movingWorkerVersionMatches(pod.version,release.endpointVersion,pod.isStale));
-        return {id:pod.id,profileId,state:state==='unknown'||workers.unhealthy>0||workers.throttled>0?'unknown':
+        return {id:pod.id,profileId,state:state==='unknown'||workers.unhealthy>0||throttled>0?'unknown':
           startingPods>0||pod.starting===true?'initializing':'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false};
       });
       return {observedAtMs,workers:observedWorkers,busyJobs:jobs.inProgress+unlistedRunning,queuedJobs:jobs.inQueue,
