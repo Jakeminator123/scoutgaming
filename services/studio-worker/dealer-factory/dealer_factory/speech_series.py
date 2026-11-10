@@ -38,11 +38,11 @@ from .utils import load_json, save_json, sha256_file
 JOURNAL_NAME = "series_journal.jsonl"
 PREP_STEP = "runpod-prep"
 BANK_DIR = Path("generated") / "speech-bank"
-# Worker-imagen i produktionen (release ff4c8151…, publicerad 9 nov; docs/NEXT-AGENT.md). Jobben binds till repots
+# Worker-imagen i produktionen (release 747dad83…, utrullad 10 nov; docs/NEXT-AGENT.md). Jobben binds till repots
 # release (services/moving-gpu-worker/release.json) och bake.py nekar en annan (release_mismatch), så LocalDocker.check
 # läser imagens release före första betalda anropet. Prep-imagen förberedde Veras bank 6 nov.
 DEFAULT_WORKER_IMAGE = ("ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
-                        "268daf1aa037917e26298a6e0900e2c821a0dcd9a105bed2845ee357ed435dd5")
+                        "e9bf463565cd53b39cf3d6a2bd9445cd6f47cadb2d3ab5ea019084bddb804cfd")
 DEFAULT_PREP_IMAGE = ("ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
                       "da4b1dde2e336ecb2a8b1260ce7ae0612c63ed07decd0fbafa1ba67c70ef7ccc")
 DEFAULT_WSL_DISTRO = "Ubuntu"

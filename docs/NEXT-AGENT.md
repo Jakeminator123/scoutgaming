@@ -34,18 +34,22 @@ Hur kedjan fungerar, vad som ofta går fel och hur man följer upp står i
   kontrollen före POST läser alltid kvittot färskt), #1271 (bokföring av GPU-images, [IMAGES](operations/IMAGES.md)),
   #1272 (öppningsreplikens steg i motorloggen, loggtaken per timme), #1273 (`tools/tal-logg.mjs`), #1274 (ett talat
   chattsvar visar ingen text mitt i bilden; texten står i chatten), #1276 (öppningsreplikens reservtext), #1278 (paus för
-  bord vars material inte kan bära repliken; kontrollera att den är mergad och utrullad).
-- **Öppen: #1270, den nya workerreleasen** (`747dad83…`): ett varmt jobb utan omkontroller (väntat 6–7 s → cirka 1,5 s),
-  motorn hålls vid liv när ett svar avbryts (ingen kallstart efter avbrott), `op: "bake"` kan hämta banken själv.
-  Granskad och rättad, grön på egen head. Tåget föll 16:57Z på att `snapshot.ubuntu.com` svarade 503 i workerbygget
-  (`ADD --checksum`, digest mismatch): yttre fel, kör om när tjänsten svarar. **Utrullningen står steg för steg i
-  PR-texten** (merge → publicera → bokför → Taldrift Av → RunPod → Render i en sparning → Vercel → Sparläge → följd-PR).
-  Bygg ingen talbank mellan mergen och utrullningen.
+  bord vars material inte kan bära repliken; kontrollera att den är mergad och utrullad), #1281 (städningen gallrar
+  `worktree-cache/` efter sju dagar).
+- **#1270, den nya workerreleasen (`747dad83…`), är mergad, imagen publicerad och utrullad 10 november 18:24Z:** ett varmt jobb
+  utan omkontroller (väntat 6–7 s → cirka 1,5 s), motorn hålls vid liv när ett svar avbryts (ingen kallstart efter avbrott),
+  `op: "bake"` kan hämta banken själv. Image `ghcr.io/jakeminator123/moving-gpu-worker@sha256:e9bf4635…` (GHCR-version
+  1537979105, tagg `sha-648365ca…`, publicerad 18:13Z), release `747dad8352dbbba3…`; förra imagen `@sha256:268daf1a…` med
+  release `ff4c8151…` är återgångsvägen. RunPod-mallarna `g6fxpfjog4` (maud) och `u9s97qja8c` (vera-v1), Render `croupier-v3`
+  och Vercel pekar på den nya, motorn deployad på `648365ca`, Taldrift i Sparläge, motorloggen visar `moving_speech_bank ready`
+  för maud och vera-v1. Mätningen på den nya imagen står i överlämningen
+  `scoutgaming-recovery/2026-11-10/HANDOFF-ledare.md`.
 
 ### Kvar, i ordning
 
-1. **#1270:** merga när workerbygget går igenom, publicera imagen (upp till 90 min), rulla ut enligt PR-textens lista och
-   mät om. Väntat: 8–10 s varmt, och ingen kallstart efter avbrott.
+1. **Mät den nya workern**: ett varmt jobb ska vara redo på cirka 1,5 s (workerns diagnostik `modelCache hit`,
+   `bankVerify memo`), och ett avbrutet svar ska inte ge kallstart (`engineAfterJob kept`). Återgång till 268daf1a står i
+   #1270:s text.
 2. **Tal under given (inte bevisat, kräver material eller klipplogik):** välj väg tillsammans med Emil (klipplogik).
    Antingen kopplas posvarianterna till dealerns rader i Admin och bordet planerar öppningen utan skoövergångar, så att
    bordets plan och talets plan väljer samma tagningar (`committedOpeningTakeKey` måste bli lika), eller så lär sig

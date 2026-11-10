@@ -148,10 +148,9 @@ class WorkerImage(unittest.TestCase):
 
     def test_the_production_image_is_the_default(self):
         self.assertEqual(ss.DEFAULT_WORKER_IMAGE, "ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
-                                                  "268daf1aa037917e26298a6e0900e2c821a0dcd9a105bed2845ee357ed435dd5")
-        # The repo's worker release (10 Nov 2026: memo, warm reuse, abort keeps the engine, bake bankDownload).
-        # Until its image is published and DEFAULT_WORKER_IMAGE moves to it, LocalDocker.check stops a local bake
-        # against the old image (release ff4c8151) before any paid call, as designed.
+                                                  "e9bf463565cd53b39cf3d6a2bd9445cd6f47cadb2d3ab5ea019084bddb804cfd")
+        # The repo's worker release (10 Nov 2026: memo, warm reuse, abort keeps the engine, bake bankDownload),
+        # published and rolled out as DEFAULT_WORKER_IMAGE the same day.
         self.assertEqual(rb.default_release_sha256(), "747dad8352dbbba306738955dd0624c2735ada884f12434a201b76d8013121dd")
 
     def test_the_same_release_passes_and_is_named(self):
@@ -166,7 +165,7 @@ class WorkerImage(unittest.TestCase):
         def tts(*args):
             tts_calls.append(args)
             raise AssertionError("no paid call may be made")
-        for release, code, pattern in (("0452" + "0" * 60, 0, "release 0452"), (None, 24, "docker pull ghcr.io/jakeminator123/moving-gpu-worker@sha256:268daf1a")):
+        for release, code, pattern in (("0452" + "0" * 60, 0, "release 0452"), (None, 24, "docker pull ghcr.io/jakeminator123/moving-gpu-worker@sha256:e9bf4635")):
             docker, _ = self.docker(release=release, code=code)
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
