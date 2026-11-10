@@ -140,7 +140,7 @@ export function appendLog(file, line, max = LOG_LINES) {
 // One log line from clean-worktrees' JSON plan: what went, how many worktrees stayed, what failed.
 export function summarize(plan) {
   const gone = items => (items ?? []).filter(item => /^(?:borttagen|avregistrerad)/.test(item.result ?? '')).map(item => item.display ?? item.name);
-  const parts = [['worktrees', gone(plan.worktrees)], ['restmappar', gone(plan.rests)], ['brancher', gone(plan.branches)]]
+  const parts = [['worktrees', gone(plan.worktrees)], ['restmappar', gone(plan.rests)], ['brancher', gone(plan.branches)], ['sparade .cache', gone(plan.rescues)]]
     .filter(([, names]) => names.length).map(([label, names]) => `${label} ${names.join(', ')}`);
   const kept = (plan.worktrees ?? []).filter(w => w.action === 'keep' && !w.main).length;
   return `${parts.length ? `borttaget: ${parts.join('; ')}` : 'inget att ta bort'}; ${kept} worktrees behålls`
