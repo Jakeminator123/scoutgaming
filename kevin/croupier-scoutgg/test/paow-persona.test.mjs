@@ -55,7 +55,8 @@ test('her life: unique ids, every entry has text and keys in English and Swedish
   // one Swedish key each (her tables are Swedish and English)
   const SV = { stockholm: 'var kommer du', blog: 'blogg', finest: 'utmärkelse', fjortis: 'fjortis', 'isla-bonita': 'sångerska', 'first-tv': 'fångarna på fortet',
     'paradise-win': 'dokusåpa', 'paradise-game': 'allians', coach: 'coacha', cats: 'katt', molly: 'spindel', 'thai-food': 'hungrig', mallorca: 'spanien',
-    tattoos: 'tatuering', slang: 'svenska ord', 'why-paow': 'varför paow', calmer: 'nuförtiden', 'why-blackjack': 'varför blackjack', 'now-ai': 'är du en bot', private: 'pojkvän' };
+    tattoos: 'tatuering', slang: 'svenska ord', 'why-paow': 'varför paow', calmer: 'nuförtiden', 'why-blackjack': 'varför blackjack', 'now-ai': 'är du en bot', private: 'pojkvän',
+    fashion: 'kläder', spotlight: 'ångrar', 'spring-hunt': 'jägare', birthday: 'hur gammal' };
   assert.deepEqual(Object.keys(SV).sort(), [...ids].sort());
   for (const e of LORE.entries) {
     assert.ok(e.text.length > 40 && e.keys.length >= 4, e.id);
@@ -70,7 +71,9 @@ test('her keys find the topic in both languages and stay quiet on everyday table
   const want = { 'var kommer du ifrån?': 'stockholm', 'where are you from': 'stockholm', 'har du katt': 'cats', 'do you have cats': 'cats',
     'vann du paradise hotel?': 'paradise-win', 'what does paow mean': 'why-paow', 'är du en bot': 'now-ai', 'are you real?': 'now-ai',
     'älskar thaimat': 'thai-food', 'har du tatueringar': 'tattoos', 'spindlar är läskiga': 'molly', 'kan du sjunga': 'isla-bonita',
-    'teach me swedish': 'slang', 'what does paow even mean?': 'why-paow', 'vad betyder paow ens': 'why-paow', 'are you single': 'private', 'är du singel': 'private', 'hur blev du känd': 'blog', 'åker till mallorca': 'mallorca' };
+    'teach me swedish': 'slang', 'what does paow even mean?': 'why-paow', 'vad betyder paow ens': 'why-paow', 'are you single': 'private', 'är du singel': 'private', 'hur blev du känd': 'blog', 'åker till mallorca': 'mallorca',
+    'hur gammal är du?': 'birthday', 'vilket stjärntecken är du': 'birthday', 'when is your birthday': 'birthday', 'var du jägare i spring?': 'spring-hunt',
+    'ångrar du paradise?': 'spotlight', 'snygga kläder': 'fashion' };
   for (const [t, id] of Object.entries(want)) assert.ok(hits(t).includes(id), `${t} -> ${id} (${hits(t)})`);
   for (const t of ['hej paow', 'hur mår du', 'jag kände mig lugn', 'vad har hänt', 'den killen vann', 'grattis peter', 'eric vann rundan',
     'molly är här', 'dealern har 17', 'riktigt bra', 'nice catch', 'sunday vibes', 'det är på riktigt', 'winner winner', 'jag vann!', 'single deck?'])

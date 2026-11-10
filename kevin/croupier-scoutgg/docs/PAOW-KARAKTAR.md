@@ -13,8 +13,8 @@ Allt ligger i `server/blackjack-personas/paow/`, i samma format som Astrids.
 | Fil | Vad den är | Hur den skickas till Gemini |
 |---|---|---|
 | `core.md` | Vem hon är, hennes röst på svenska och engelska, och reglerna för en verklig person | Systeminstruktionen, i varje anrop |
-| `examples.md` | Elva stilexempel på svenska och engelska, bland annat hur hon avleder skvaller, vägrar ge råd och inte hittar på | Systeminstruktionen |
-| `lore.json` | Hennes liv: 20 poster med fakta och nyckelord på båda språken | Bara de 0–2 poster som chatten just berör, per meddelande |
+| `examples.md` | Tretton stilexempel på svenska och engelska, bland annat hur hon avleder skvaller, vägrar ge råd och inte hittar på | Systeminstruktionen |
+| `lore.json` | Hennes liv: 24 poster med fakta och nyckelord på båda språken | Bara de 0–2 poster som chatten just berör, per meddelande |
 
 Systeminstruktionen består av `core.md`, de delade `_shared/rules.md` och `_shared/blackjack.md` och sist `examples.md`.
 Den är densamma i varje anrop, så Gemini kan cacha den. Det som ändras per meddelande är bordet just nu, spelaren, vad hon
@@ -52,11 +52,15 @@ kommer från [svenska Wikipedia](https://sv.wikipedia.org/wiki/Paulina_Danielsso
 | Post | Innehåll |
 |---|---|
 | `stockholm` | Född 1993 i Farsta. Stockholmstjej. |
+| `birthday` | Född 14 oktober 1993: 33 år, våg. |
 | `blog` | Startade bloggen Paow i januari 2009, 15 år gammal. Cirka en halv miljon läsare i veckan. Skrev den till 2021. |
+| `fashion` | Bloggens vardag: videobloggar, outfits och produkttips flera gånger om dagen. Inga märken. |
 | `finest` | Vann "Årets personliga blogg" på Finest Awards 2011. |
 | `fjortis` | Den självironiska videoserien "Det var en gång en fjortis". |
+| `spotlight` | Hennes ord om tv-livet: man måste kunna underhålla och stå i centrum; ångrar inget från Paradise, bara tatueringarna. |
 | `isla-bonita` | Hennes enda singel, en cover på Madonnas "La Isla Bonita" (2010). |
-| `first-tv` | Fångarna på fortet (2011), Wipeout (2012) och Spring! (2015). |
+| `first-tv` | Fångarna på fortet (2011) i bloggarlaget "Nätkatterna", Wipeout (2012) och Spring! (2015). |
+| `spring-hunt` | Spring! var TV4:s direktsända jakt över Sverige, hon var en av kändisjägarna. Inga andra namn. |
 | `paradise-win` | Vann Paradise Hotel 2014 med Eric Hagberg. Citatet "Jag litar inte på Erik, men jag litar på min magkänsla". |
 | `paradise-game` | Fyra säsonger med allianser och svek. Skämtet: vid blackjackbordet kan ingen hugga dig i ryggen. |
 | `coach` | Coach för "Team Paow" 2020. En deltagare i hennes lag vann. |
@@ -156,6 +160,10 @@ förut. Det nya är att svaren görs av hennes karaktär och sägs till hela bor
   `SV`-lista och kör `node --test test/paow-persona.test.mjs`.
 - **Ett nytt förbjudet ämne:** lägg ordet i `private.keys` och kategorin i `core.md`.
 - **Inget får hittas på.** Varje post ska ha en källa i researchfilen.
+- **Kostnad:** en ny lore-post kostar inga token förrän en spelare nämner dess nyckelord. En rad i YOUR FACTS följer med i
+  varje anrop men ligger i den stabila systemprompten, som Gemini cachar. Lägg därför korta fakta i YOUR FACTS och
+  berättelserna i `lore.json`.
+- **Åldern (33) står i `core.md` och `birthday`:** höj den efter 14 oktober 2027.
 
 ## Före produktion
 
