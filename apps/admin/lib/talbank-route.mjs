@@ -11,7 +11,7 @@
 //
 // dealers[].movingSpeech är serverägt (moving-speech-registration.mjs): detta är enda skrivvägen. Ett misslyckat eller avbrutet
 // jobb når aldrig hit med en bank, så dealern lämnas som den var.
-import { STUDIO_JOB_KINDS, validateStudioJobRequest, isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { STUDIO_DEALER_TAL_KINDS, STUDIO_JOB_KINDS, validateStudioJobRequest, isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { movingSpeechRegistration, withDealerMovingSpeech } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
 import { movingDriftConfiguration, movingDriftDealerProfile } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
@@ -140,7 +140,8 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
     const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
     if (!plan.ok) return answer({ error: 'studio_talbank_refused', message: plan.text }, 422);
     const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, talbankEndpoint(env, dealerId)) });
-    const job = await jobs.enqueueExclusive(request, { actor, dealerId });
+    // Upptaget också medan dealerns repliker byggs (de bakas på banken som finns när de startar).
+    const job = await jobs.enqueueExclusive(request, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] });
     return answer({ dealerId, state: 'byggs', job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null } }, 201);
   }
 

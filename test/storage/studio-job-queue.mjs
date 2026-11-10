@@ -245,6 +245,49 @@ test('Studio queues one talbank job per dealer at a time and lists the dealer jo
   assert.deepEqual((await store.listForDealer('talbank', job.payload.dealerId)).map(row => row.id), [again.id, job.id]);
 });
 
+test('Studio queues a dealer\'s talbank and lines together, one speech build per dealer; the lines wait for the talbank and are cancelled when it fails', async () => {
+  const env = await database(), scope = { environment: 'qa_jobs_tal', workspaceId: 'integration' };
+  const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
+  const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-tal-worker' });
+  const busyKinds = ['talbank', 'repliker'];
+  const talbank = dealerId => validateStudioJobRequest({ kind: 'talbank', payload: { dealerId, clips: ['00000000-0000-4000-8000-000000000001'],
+    rest: { videoId: '00000000-0000-4000-8000-000000000001', frame: 0 }, endpointId: null } });
+  const lines = (dealerId, efter = null) => validateStudioJobRequest({ kind: 'repliker', payload: { dealerId, sprak: 'sv', endpointId: null, efter } });
+  const pair = (dealerId, n) => { const bank = `00000000-0000-4000-8000-0000000000${n}1`, take = `00000000-0000-4000-8000-0000000000${n}2`;
+    return [{ id: bank, request: talbank(dealerId) }, { id: take, request: lines(dealerId, bank) }]; };
+  const both = await store.enqueueDealerJobs(pair('anna', 1), { actor: 'admin-qa', dealerId: 'anna', busyKinds });
+  assert.deepEqual(both.map(job => [job.kind, job.status, job.maxAttempts, job.createdBy]), [['talbank', 'queued', 1, 'admin-qa'], ['repliker', 'queued', 1, 'admin-qa']]);
+  assert.equal(both[1].payload.efter, both[0].id);
+  // One speech build per dealer: neither kind can be queued again, by either route, and nothing of a refused pair is written.
+  const busy = error => error.code === 'studio_job_busy' && error.statusCode === 409;
+  await assert.rejects(store.enqueueDealerJobs(pair('anna', 2), { actor: 'admin-qa', dealerId: 'anna', busyKinds }), busy);
+  await assert.rejects(store.enqueueDealerJobs([{ id: '00000000-0000-4000-8000-000000000032', request: lines('anna') }], { actor: 'admin-qa', dealerId: 'anna', busyKinds }), busy);
+  await assert.rejects(store.enqueueExclusive(talbank('anna'), { actor: 'admin-qa', dealerId: 'anna', busyKinds }), busy);
+  assert.equal(await store.get('00000000-0000-4000-8000-000000000021'), null);
+  // Another dealer is free; a job for another dealer in the same call, or a kind outside busyKinds, is refused.
+  await assert.rejects(store.enqueueDealerJobs([{ id: '00000000-0000-4000-8000-000000000041', request: lines('vera') }], { actor: 'admin-qa', dealerId: 'anna', busyKinds }), error => error.code === 'studio_invalid_request');
+  await assert.rejects(store.enqueueDealerJobs([{ id: '00000000-0000-4000-8000-000000000042', request: lines('vera') }], { actor: 'admin-qa', dealerId: 'vera', busyKinds: ['talbank'] }), error => error.code === 'studio_invalid_request');
+  const vera = await store.enqueueDealerJobs([{ id: '00000000-0000-4000-8000-000000000043', request: lines('vera') }], { actor: 'admin-qa', dealerId: 'vera', busyKinds });
+  // The queue's own order: the talbank first, the waiting lines never before it has succeeded; lines without efter run at once.
+  const first = await queue.claim(['talbank', 'repliker']);
+  assert.equal(first.id, both[0].id);
+  const free = await queue.claim(['talbank', 'repliker']);
+  assert.equal(free.id, vera[0].id, 'the lines that wait for a running talbank are not claimed');
+  assert.equal(await queue.claim(['talbank', 'repliker']), null);
+  assert.equal(await queue.finish(free, { status: 'succeeded' }), 'succeeded');
+  assert.equal(await queue.finish(first, { status: 'failed', code: 'talbank_prep_misslyckades' }), 'failed');
+  assert.deepEqual((await queue.maintain()).cancelled, [both[1].id], 'a failed talbank cancels the lines at no cost');
+  assert.match((await store.get(both[1].id)).lastError, /^studio_job_chain_stopped/);
+  // A new pair: once the talbank has succeeded the lines are claimed.
+  const again = await store.enqueueDealerJobs(pair('anna', 5), { actor: 'admin-qa', dealerId: 'anna', busyKinds });
+  const bank = await queue.claim(['talbank', 'repliker']);
+  assert.equal(bank.id, again[0].id);
+  assert.equal(await queue.finish(bank, { status: 'succeeded' }), 'succeeded');
+  const take = await queue.claim(['talbank', 'repliker']);
+  assert.deepEqual([take.id, take.kind, take.payload.efter], [again[1].id, 'repliker', again[0].id]);
+  assert.equal(await queue.finish(take, { status: 'succeeded' }), 'succeeded');
+});
+
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });
