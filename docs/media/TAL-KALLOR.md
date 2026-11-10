@@ -36,3 +36,5 @@ Ur verktygets kontroller 10 november 2026:
 - Rösten i arga-clownens talprofil finns inte hos ElevenLabs.
 
 Kör `node tools/tal-status.mjs` för läget just nu.
+
+Saldo och konton: `node tools/saldo.mjs` (vilket RunPod- och ElevenLabs-konto varje nyckel tillhör, saldo, kvot och förbrukning; [ENV-FILES](../operations/ENV-FILES.md#prova-nycklarna-med-env-ping)).
