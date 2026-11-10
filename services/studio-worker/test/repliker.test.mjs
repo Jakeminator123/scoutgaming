@@ -407,20 +407,43 @@ test('the line texts have one source: Swedish equals Dealer Factory\'s SWEDISH_L
   assert.equal(recordedLines('de'), null);
 });
 
-// --- ffmpeg-stegen på riktiga filer --------------------------------------------------------------------------------------------
+// --- Tystnadsklippningen (ren, utan ffmpeg) --------------------------------------------------------------------------------------
+// Produktionen 10 november 2026: jobbtjänstens ffmpeg 5.1 gav tomt ljud ur silenceremove+areverse för sex av Mauds tio
+// repliker, efter att ElevenLabs fått betalt. Klippningen räknas därför på samplen i processen.
+test('silence is cut from both ends of the PCM in the process, 20 ms kept, and speech that starts at once is never emptied', async () => {
+  const { trimPcm, TRIM_KEEP_SAMPLES } = await import('../kinds/repliker.mjs');
+  const tone = Buffer.alloc(48000);
+  for (let i = 0; i < 24000; i += 1) tone.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 440 * i / 24000)), i * 2);
+  assert.equal(TRIM_KEEP_SAMPLES, 480);
+  // 0,5 s tystnad, 1 s ton, 0,5 s tystnad (24 kHz mono s16le): tonen och 20 ms i var ände blir kvar.
+  const padded = trimPcm({ pcm: Buffer.concat([Buffer.alloc(24000), tone, Buffer.alloc(24000)]) });
+  assert.equal(padded.length % 2, 0);
+  assert.ok(padded.length >= 49900 && padded.length <= 49920, `the tone and 20 ms at each end: ${padded.length} bytes`);
+  // Svagt brus under −60 dB (högst 32 av 32768) räknas som tystnad.
+  const hiss = Buffer.alloc(24000); for (let i = 0; i < 12000; i += 1) hiss.writeInt16LE(i % 2 ? 30 : -30, i * 2);
+  assert.equal(trimPcm({ pcm: Buffer.concat([hiss, tone, hiss]) }).length, padded.length);
+  // Tal som börjar på första samplet och slutar på det sista (så såg ElevenLabs-ljudet ut som ffmpeg 5.1 tömde): orört.
+  const loud = Buffer.alloc(20000); for (let i = 0; i < 10000; i += 1) loud.writeInt16LE(i % 2 ? 9000 : -9000, i * 2);
+  assert.deepEqual(trimPcm({ pcm: loud }), loud);
+  // 18 ms svag svans efter talet: allt behålls (under 20 ms).
+  const tail = Buffer.concat([loud, Buffer.alloc(432 * 2)]);
+  assert.equal(trimPcm({ pcm: tail }).length, tail.length);
+  // Helt tyst ljud ger en tom buffert (jobbet säger då att ljudet var tyst), och en udda sista byte räknas inte.
+  assert.equal(trimPcm({ pcm: Buffer.alloc(48000) }).length, 0);
+  assert.equal(trimPcm({ pcm: hiss }).length, 0);
+  assert.equal(trimPcm({ pcm: Buffer.concat([loud, Buffer.from([7])]) }).length, loud.length);
+  // Resultatet är en egen kopia, inte en vy i indatan.
+  const copy = trimPcm({ pcm: loud }); copy[0] ^= 0xff; assert.notEqual(copy[0], loud[0]);
+});
+
+// --- ffmpeg-steget på riktiga filer ----------------------------------------------------------------------------------------------
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0 && spawnSync('ffprobe', ['-version']).status === 0;
-test('the ffmpeg steps on real files: silence is cut from both ends of the PCM, and the rewritten take passes Admin speech timing', { skip: ffmpeg ? false : 'ffmpeg saknas' }, async () => {
-  const { trimPcm, normalizeTake } = await import('../kinds/repliker.mjs');
+test('the ffmpeg step on real files: the rewritten take passes Admin speech timing', { skip: ffmpeg ? false : 'ffmpeg saknas' }, async () => {
+  const { normalizeTake } = await import('../kinds/repliker.mjs');
   const { ffprobeVideo } = await import('../kinds/talbank.mjs');
   const { inspectMp4Timing } = await import('../../../apps/admin/lib/mp4-media-timing.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'repliker-ffmpeg-'));
   try {
-    // 0,5 s tystnad, 1 s ton, 0,5 s tystnad (24 kHz mono s16le): kvar blir omkring en sekund, jämnt antal byte.
-    const silence = Buffer.alloc(24000), tone = Buffer.alloc(48000);
-    for (let i = 0; i < 24000; i += 1) tone.writeInt16LE(Math.round(12000 * Math.sin(2 * Math.PI * 440 * i / 24000)), i * 2);
-    const pcm = await trimPcm({ pcm: Buffer.concat([silence, tone, silence]), dir, signal: new AbortController().signal });
-    assert.equal(pcm.length % 2, 0);
-    assert.ok(pcm.length >= 46000 && pcm.length <= 50000, `trimmed to the tone: ${pcm.length} bytes`);
     // Ett klipp som endpointen skriver det (H.264 spår 1, AAC 48 kHz spår 2, 49 rutor) och samma klipp omskrivet.
     const source = join(dir, 'endpoint.mp4');
     const made = spawnSync('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc=size=1080x1920:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=24000',
