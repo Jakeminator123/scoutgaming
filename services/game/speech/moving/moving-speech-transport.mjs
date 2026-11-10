@@ -1,4 +1,5 @@
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
+import { createStreamCheckPacer } from './moving-speech-stream-checks.mjs';
 import { createMovingWorkerChannel } from '../moving-transport.mjs';
 import { verifyMovingSpeechBinding as verifyBinding, MOVING_ATTESTATION_KEYS as ATTESTATION_KEYS } from './moving-speech-binding.mjs';
 
@@ -77,9 +78,9 @@ function json(item) {
  * must deliver only to the authenticated owner and honor the supplied signal.
  */
 export async function createMovingSpeechTransport({ input, origin, release, authorize, onChunk, finalize,
-  signal, idleMs, lifetimeMs, startupMs, attestationBinding } = {}) {
+  signal, idleMs, lifetimeMs, startupMs, attestationBinding, streamCheckIntervalMs } = {}) {
   return movingConnection({ input, origin, release, authorize, onChunk, finalize,
-    signal, idleMs, lifetimeMs, startupMs, attestationBinding });
+    signal, idleMs, lifetimeMs, startupMs, attestationBinding, streamCheckIntervalMs });
 }
 
 /** Two phases: authenticate the callback before generating any paid voice.
@@ -94,10 +95,12 @@ export async function createMovingSpeechConnection(options = {}) {
 }
 
 async function movingConnection({ input, origin, release, authorize, onChunk, finalize,
-  signal, idleMs, lifetimeMs, startupMs, attestationBinding, chunkAcknowledgements = false } = {}) {
+  signal, idleMs, lifetimeMs, startupMs, attestationBinding, chunkAcknowledgements = false,
+  streamCheckIntervalMs = MOVING_SPEECH_LIMITS.streamCheckIntervalMs } = {}) {
   if ((input !== undefined && (!input?.plan || typeof input.messages !== 'function' || typeof onChunk !== 'function'))
     || (!input && !attestationBinding) || typeof authorize !== 'function' || typeof finalize !== 'function'
-    || (signal !== undefined && !(signal instanceof AbortSignal))) fail('invalid_moving_speech_transport');
+    || (signal !== undefined && !(signal instanceof AbortSignal))
+    || !Number.isSafeInteger(streamCheckIntervalMs) || streamCheckIntervalMs < 0 || streamCheckIntervalMs > 60000) fail('invalid_moving_speech_transport');
   let plan = input?.plan ?? { binding: attestationBinding, audioLeadMs: 220 };
   function validateInput(next) {
     if (!next?.plan || typeof next.messages !== 'function' || typeof next.cancel !== 'function') fail('invalid_moving_speech_transport');
@@ -219,17 +222,30 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     // budgeted session manager. It must never point to Emil's staging server.
     callbackUrl: channel.callbackUrl, handleUpgrade: channel.handleUpgrade,
     release: pin, cancel, closed, ready,
-    async dispatch(next, { onChunk: consume } = {}) {
+    // onCheck(phase, ms), optional: each finished transfer/output check's duration, for the caller's timing line.
+    async dispatch(next, { onChunk: consume, onCheck } = {}) {
       if (used || finished) fail('moving_speech_transport_consumed');
       used = true;
+      let checks = null;
       try {
         await ready();
         validateInput(next);
-        if (typeof consume !== 'function') fail('invalid_moving_speech_transport');
+        if (typeof consume !== 'function' || (onCheck !== undefined && typeof onCheck !== 'function')) fail('invalid_moving_speech_transport');
         input = next; plan = next.plan; onChunk = consume;
+        // 10 Nov 2026: the transfer and output checks no longer set the pace (one awaited check per PCM message and
+        // per chunk gave 15-18 s before the first frames and 2-4 s per 12 frames). The first of each phase is still
+        // awaited; later ones run in the background, at most one at a time. One that fails while the stream runs
+        // ends it at once (avbryt to the worker) and is the error dispatch throws; one that fails because the
+        // stream is already ending is only a consequence.
+        checks = createStreamCheckPacer({ intervalMs: streamCheckIntervalMs, onCheck,
+          onFailure: () => {
+            if (cancelling || finished) return false;
+            void cancel().catch(() => {});
+            return true;
+          } });
         for (const message of input.messages({ signal: channel.signal })) {
           if (signal?.aborted || finished) fail('moving_speech_cancelled');
-          await check('transfer');
+          await checks.tick('transfer', check);
           started = true;
           await channel.send(message);
         }
@@ -242,6 +258,8 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
           if (meta.t === 'done') {
             if (!chunks) fail('moving_worker_empty_result');
             if (binding && nextFrame !== plan.timeline.length) fail('moving_worker_incomplete_result');
+            // A running background check finishes, and one that failed stops the stream, before completion.
+            await checks.settle();
             await check('complete');
             await finish('complete');
             return Object.freeze({ chunks, frames: nextFrame - plan.start.fran_ruta, planSha256: plan.planSha256 });
@@ -259,7 +277,7 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
           }
           const binary = await channel.next();
           if (!binary.binary || !binary.data.length) fail('moving_worker_expected_binary');
-          await check('output');
+          await checks.tick('output', check);
           // Pass only protocol fields; provider diagnostic strings/extra fields
           // cannot escape into the browser relay or application logs.
           const paired = { t: 'lapp', id: plan.start.id, del: meta.del, fran: meta.fran,
@@ -276,7 +294,7 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
       } catch (error) {
         next?.cancel?.();
         await cancel();
-        throw error;
+        throw checks?.failure ?? error;
       }
     },
     run() { return api.dispatch(input, { onChunk }); },
