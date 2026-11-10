@@ -7,7 +7,7 @@ Sidan säger var varje del av dealerns tal bestäms, vilka kopior som finns och 
 | Sak | Källan | Kopior i dag | Ändras så här | Kräver |
 |---|---|---|---|---|
 | Dealerns röst | `dealers[].speechProfile.voice` i projektet (Admin, Röst och persona) | Varje inspelad replik har en anteckning om vilken röst den gjordes med. Talkörarens förval `ELEVENLABS_VOICE_ID` gäller bara en dealer utan sparad röst | Spara i Admin | Rörligt tal följer direkt. Inspelade repliker måste göras om |
-| Inspelade repliker | Mediaposterna i Neon och filerna i Blob, kopplade i talfacken (projektets rader) | Inga | Talköraren på en dator med GPU (i dag bara så) | Tecken hos ElevenLabs. Ingen build |
+| Inspelade repliker | Mediaposterna i Neon och filerna i Blob, kopplade i talfacken (projektets rader) | Inga | Bygg tal i Admin (Röst och persona). Jobbet körs av Render-workern med rösten i talprofilen. Talköraren på en dator med GPU finns kvar | Tecken hos ElevenLabs och betald GPU-tid. Ingen build. Nya repliker når borden när dealern publiceras |
 | Talbanken (läppsynk) | `dealers[].movingSpeech` i projektet, arkivet i Blob | Inga | Bygg talbank i Admin. Jobbet körs av Render-workern på RunPod | Betald GPU-tid. Ingen build och ingen deploy |
 | Vilken endpoint en dealer har | `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render `croupier-v3` | Samma JSON i Vercel, där Admin läser den | Skrivs för hand på båda ställena | En motordeploy och en ny deploy i Vercel |
 | Workerns release och image | `services/moving-gpu-worker/release.json` och `docs/operations/images.json` | Renders `CROUPIER_MOVING_SPEECH_IMAGE` och `CROUPIER_MOVING_SPEECH_RELEASE_SHA256`, profilernas `releaseDigest` (Render och Vercel), imagen på dealerns RunPod-endpoint och låset i Dealer Factory | Workflowen `moving-gpu-publish.yml` bygger imagen. Den startas för hand från `main`. Sedan förs den nya digesten in i varje kopia | En build bara när `services/moving-gpu-worker/` ändras |
@@ -33,7 +33,6 @@ Ur verktygets kontroller 10 november 2026:
 - Driftprofilerna står på två ställen, Render och Vercel, och skrivs för hand på båda.
 - Workerns digest står på flera ställen: images.json, Render, profilerna, RunPod och Dealer Factory. Varje utrullning ändrar alla.
 - En talbank för en dealer utan driftprofil byggs på workerns förval, som är Mauds endpoint. Medan en sådan talbank byggs kan Maud inte tala.
-- Repliker kan bara göras på en dator med GPU och Docker.
 - Rösten i arga-clownens talprofil finns inte hos ElevenLabs.
 
 Kör `node tools/tal-status.mjs` för läget just nu.
