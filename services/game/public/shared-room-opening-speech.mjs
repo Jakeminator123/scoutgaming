@@ -33,10 +33,20 @@ export function openingSpeechStep(presentation) {
   return null;
 }
 
+/** The sequence's deal steps. A shoe transition step (transition 'before'/'after': the reach for the shoe before a take,
+ * the way back after one) has its own frames but deals no card. */
+const dealSteps = sequence => Array.isArray(sequence?.steps) ? sequence.steps.filter(step => !Object.hasOwn(step ?? {}, 'transition')) : [];
+
+/** How many cards of the sequence have landed once frame k shows: every deal step that ended at or before k. */
+export function openingCardsLanded(sequence, k) {
+  return dealSteps(sequence).filter(step => step.end <= k).length;
+}
+
 /** The sequence the line is rendered over must deal exactly the covered steps, in order, on the same tracks. */
 export function openingSequenceMatches(sequence, events, covered) {
-  if (!Array.isArray(sequence?.steps) || sequence.steps.length !== covered.length) return false;
-  return sequence.steps.every((step, i) => {
+  const steps = dealSteps(sequence);
+  if (!Array.isArray(sequence?.steps) || steps.length !== covered.length) return false;
+  return steps.every((step, i) => {
     const event = events[covered[i]];
     return step?.event?.to === event?.to && (step.event.box ?? null) === (event.to === 'box' ? event.box : null)
       && (step.event.faceDown === true) === (event.faceDown === true);

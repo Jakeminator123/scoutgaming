@@ -195,7 +195,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return Object.fromEntries(Object.keys(payload).sort().map(key => [key, Array.isArray(payload[key]) ? [...payload[key]] : payload[key]]));
     },
   }),
-  // Talbanken: dealerns förberedelse för rörligt tal (läppsynk) ur vilan och givklippen, byggd i molnet. Köas bara av
+  // Talbanken: dealerns förberedelse för rörligt tal (läppsynk) ur vilan, skoövergångarna och givklippen, byggd i molnet. Köas bara av
   // Admins väg (POST /admin-app/api/jobs/talbank/<dealer>, apps/admin/lib/talbank-route.mjs), som väljer klippen ur dealerns
   // publicerade medier. Render-workern bygger CPU-poolen, låter endpointen göra op "prep" (RunPod, betalt) och lämnar
   // banken till Admin (POST /admin-app/api/jobs/<id>/talbank), som kontrollerar den och sparar dealers[].movingSpeech.

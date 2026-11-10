@@ -13,7 +13,9 @@ import { createRoomSpeechEvidence } from '../../../services/game/speech/moving/m
 import {DRAGAN_KEVIN_PROFILE} from '../../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import {dealerPersonaProfileView} from '../../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
-import {createRoomDealReservations,openingSpeechCue,predictOpeningEvents,prepareMovingDealPlan,preparedOpeningTakeKey} from '../../../services/game/speech/moving/moving-speech-deal-plan.mjs';
+import {committedOpeningTakeKey,createRoomDealReservations,movingDealTransitions,openingSpeechCue,predictOpeningEvents,prepareMovingDealPlan,preparedOpeningTakeKey} from '../../../services/game/speech/moving/moving-speech-deal-plan.mjs';
+import {filmedDealSelection} from '../../../services/game/presentation/filmed-deal-selection.mjs';
+import {createSharedRoomOpeningLine} from '../../../services/game/shared-room/shared-room-opening-line.mjs';
 import {movingSpeechWarmPolicy} from '../../../services/game/speech/moving/moving-speech-warm-policy.mjs';
 import { safeChildDiagnosticLine } from '../../../ops/cloud/child-diagnostics.mjs';
 
@@ -38,13 +40,22 @@ async function setup(t, options = {}) {
   const preloadEvents = [];
   const dealClips=options.deal?DRAGAN_KEVIN_PROFILE.takes.map((take,i)=>({videoId:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,
     sha256:take.sha256,bytes:100+i,fps:24,frameCount:take.frames,width:1080,height:1920})):[];
+  // shoe: the dealer's saved shoe transitions (the slot standards of transition.shoe), published as the table reads them.
+  // bankShoeClips false: the bank was built before it held them (talbank-sources.mjs before 10 Nov 2026).
+  const shoeClips=options.shoe?['to-shoe','from-shoe'].map((situation,i)=>({situation,videoId:`00000000-0000-4000-9000-${String(i+1).padStart(12,'0')}`,
+    sha256:String(i+1).repeat(64),bytes:900+i,fps:24,frameCount:24+i,width:1080,height:1920})):[];
+  const bankClip=({situation:_situation,...clip})=>clip;
   // bankDealClips false: the bank lacks the deal takes the publication has (an opening line falls back to goodluck).
-  const sourceSet = createMovingSpeechSourceSet({ dealerId: 'dragan', clips: [...(options.bankDealClips === false ? [] : dealClips),{ videoId, sha256: digest(original), bytes: original.length,
+  const sourceSet = createMovingSpeechSourceSet({ dealerId: 'dragan', clips: [...(options.bankDealClips === false ? [] : dealClips),
+    ...(options.bankShoeClips === false ? [] : shoeClips.map(bankClip)),{ videoId, sha256: digest(original), bytes: original.length,
     fps: 24, frameCount: 24, width: 1080, height: 1920 }], rest: { videoId, frame: 7 } });
   const bank = { schemaVersion: 1, sourceSet, archive: record('bin', 'application/octet-stream', Buffer.from('bank')),
     receipt: record('json', 'application/json', Buffer.from('{}')) };
   const registry = { videos: [...dealClips.map(c=>({id:c.videoId,dealer:'dragan',sha256:c.sha256,bytes:c.bytes,size:c.bytes,available:true,
-    storage:'private-blob',contentType:'video/mp4',classification:{dealerId:'dragan',kind:'action'}})),{ id: videoId, dealer: 'dragan', sha256: digest(original), bytes: original.length,
+    storage:'private-blob',contentType:'video/mp4',classification:{dealerId:'dragan',kind:'action'}})),
+    ...shoeClips.map(c=>({id:c.videoId,dealer:'dragan',sha256:c.sha256,bytes:c.bytes,size:c.bytes,available:true,storage:'private-blob',contentType:'video/mp4',
+      classification:{dealerId:'dragan',eventId:'transition.shoe',situation:c.situation,kind:'action',role:'standard',label:c.situation,notes:''}})),
+    { id: videoId, dealer: 'dragan', sha256: digest(original), bytes: original.length,
     available: true, storage: 'private-blob', contentType: 'video/mp4', classification: idleClassification('dragan') }] };
   const state = { projectRevision: 1, profileChanged: false, now: Date.now(), cancelled: 0, dispatched: 0, reads: 0, chunks: 0 };
   state.receipt={version:7,payload:JSON.stringify([{type:'deal',to:'box',box:3,shoeDraw:1},{type:'deal',to:'dealer',faceDown:false,shoeDraw:2},
@@ -52,7 +63,10 @@ async function setup(t, options = {}) {
   const evidence = () => ({ projectRevision: state.projectRevision, mediaReferences: [{ id: videoId, sha256: digest(original) }],
     frozenContext: { schemaVersion: 3, context: { dealerId: 'dragan' }, dealer: { id: 'dragan' },
       project:{...idleProject('dragan',videoId,state.idleDurationMs),lines:[...idleProject('dragan',videoId).lines,
-        {dealerId:'dragan',variants:(options.dealLines===false?[]:dealClips).map(c=>({videoGenerationId:c.videoId}))}]},inventory:registry,
+        {dealerId:'dragan',variants:(options.dealLines===false?[]:dealClips).map(c=>({videoGenerationId:c.videoId}))},
+        ...(shoeClips.length?[{dealerId:'dragan',eventId:'transition.shoe',baselineVariantId:'dragan.transition.shoe.baseline',
+          variants:[{id:'dragan.transition.shoe.baseline',videoGenerationId:null},
+            ...shoeClips.map(c=>({id:`dragan.transition.shoe.slot.${c.situation}`,videoGenerationId:c.videoId}))]}]:[])]},inventory:registry,
       records: [...registry.videos.filter(v=>v.id!==videoId),{ id: videoId,
       sha256: digest(original), size: original.length, contentType: 'video/mp4', classification: idleClassification('dragan') }] } });
   let runtime, admitted;
@@ -1643,6 +1657,76 @@ test('opening line: the free check names the plan\'s own code when the material 
   const unread = await setup(t, { deal: true, onEvidence: () => { throw Object.assign(Error('moving_speech_publication_changed'), { code: 'moving_speech_publication_changed' }); } });
   await assert.rejects(unread.runtime.forRoomOpening().plannable(openingInput(openingRound())), error => error.code === 'moving_speech_publication_changed');
   assert.deepEqual(unread.trace, []);
+});
+
+// 10 Nov 2026 (tal under given): the table plans its opening with the dealer's shoe transitions (the reach for the shoe,
+// then the base takes and the hole card). The free check and the render share one planning (openingDealPlan), so both
+// plan with those transitions; else the check would drop every line with moving_deal_exact_video_missing before the
+// render could try.
+// The table's committed start for the fixture's publication: every deal event with the take the shared room films
+// (filmedDealSelection with shoeTransitions, as shared-room-presentation-selection.mjs).
+function committedStart(f, events) {
+  const { project, inventory } = f.evidence().frozenContext;
+  return events.map(event => {
+    if (event.type !== 'deal') return event;
+    const chosen = filmedDealSelection({ project, inventory, dealerId: 'dragan', sourceEvent: event, published: events, shoeTransitions: true, profile: DRAGAN_KEVIN_PROFILE });
+    assert.ok(chosen?.video, 'the table films every opening card');
+    return { ...event, filmedTake: { ...chosen.filmedTake, id: chosen.video.id, sha256: chosen.video.sha256 }, filmedTransitions: chosen.transitions };
+  });
+}
+const TO_SHOE = '00000000-0000-4000-9000-000000000001';
+test('opening line with shoe transitions: the free check and the render plan the table\'s own opening, the reach for the shoe first', async t => {
+  const f = await setup(t, { deal: true, shoe: true }), round = openingRound(), port = f.runtime.forRoomOpening(), input = openingInput(round);
+  const committed = committedStart(f, JSON.parse(input.receipt.payload)), deals = committed.filter(event => event.type === 'deal');
+  assert.deepEqual(deals.map(event => event.filmedTake.takeKey), ['4:base', 'dealer:base', '4:base', 'hole:base'], 'the table deals the base takes');
+  assert.equal(deals[0].filmedTransitions.before.id, TO_SHOE, 'after the reach for the shoe');
+  const planned = await port.plannable(input);
+  assert.deepEqual(f.trace, [], 'the check is still free');
+  assert.equal(planned.takeKey, committedOpeningTakeKey(committed), 'the check plans the takes the table commits');
+  const rendered = await port.prepare(input);
+  assert.equal(rendered.takeKey, planned.takeKey); assert.deepEqual({ ...rendered.cue }, { ...planned.cue });
+  assert.equal(round.rooms.planned('room-a', 'window-a', committedOpeningTakeKey(committed)), true, 'the committed start finds the line planned for its takes');
+  // The rendered sequence: the to-shoe clip whole (24 frames, no card), then the four takes; the voice 600 ms into the reach.
+  const frozenContext = f.evidence().frozenContext;
+  const expected = prepareMovingDealPlan({ receipt: input.receipt, version: 7, frozenContext, sourceSet: f.sourceSet,
+    publicVideo: id => ({ id, src: '/api/presentation/registered-video/fixture/' + id }), transitions: movingDealTransitions(frozenContext, 'dragan') });
+  assert.equal(rendered.takeKey, preparedOpeningTakeKey(expected));
+  assert.deepEqual(expected.steps.map(step => [step.transition ?? step.video.filmedTake.takeKey, step.end - step.first]),
+    [['before', 24], ...['4:base', 'dealer:base', '4:base', 'hole:base'].map(key => [key, DRAGAN_KEVIN_PROFILE.takes.find(take => take.key === key).frames])]);
+  assert.deepEqual({ ...rendered.cue }, { after: 0, frame: 9, silenceMs: 375, audioLeadMs: 220 });
+  await waitFor(() => f.state.producerDone); round.claim.finish();
+  const client = f.connect(port.issue(rendered.descriptor, { owner: 'owner-one', playerId: 'player-one' })); assert.equal((await client.opened).status, 101);
+  await waitFor(() => client.messages.length >= 1);
+  const [ready] = client.messages;
+  assert.deepEqual(ready.sequence.steps.map(step => step.transition ?? step.video.filmedTake.takeKey), ['before', '4:base', 'dealer:base', '4:base', 'hole:base']);
+  assert.equal(Object.hasOwn(ready.sequence.steps[0], 'event'), false, 'the transition step carries no card');
+  assert.ok(ready.sequence.frames.slice(0, 24).every((row, k) => row.take === 'clip-' + TO_SHOE && row.frame === k));
+  assert.ok(ready.plan.timeline.every((row, k) => k >= ready.sequence.frames.length || row.take === ready.sequence.frames[k].take && row.frame === ready.sequence.frames[k].frame),
+    'speech frame k is plan frame k, the transition included');
+  client.socket.terminate();
+  await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor: rendered.descriptor });
+});
+
+test('opening line with shoe transitions: a bank built before it held them is refused by the free check, structurally and before any prewarm', async t => {
+  const f = await setup(t, { deal: true, shoe: true, bankShoeClips: false }), port = f.runtime.forRoomOpening();
+  await assert.rejects(port.plannable(openingInput(openingRound())), error => error.code === 'moving_deal_source_mismatch');
+  // The render gives the same code, so the pause is the same whichever of the two finds it.
+  await assert.rejects(port.prepare(openingInput(openingRound())), error => error.code === 'moving_deal_source_mismatch');
+  assert.equal(f.trace.includes('admit'), false); assert.equal(f.trace.includes('tts'), false);
+  // At the table (shared-room-opening-line.mjs over this very port): the line is dropped with that code and the room
+  // paused, and neither the prewarm nor the model was asked.
+  const g = await setup(t, { deal: true, shoe: true, bankShoeClips: false }), real = g.runtime.forRoomOpening(), calls = [], traces = [];
+  const line = createSharedRoomOpeningLine({ pauseMs: 60000, onTrace: value => traces.push([value.event, value.reason ?? null]),
+    requestLine: async () => { calls.push('text'); return 'Lycka till!'; },
+    speech: { plannable: input => real.plannable(input), prewarm: async input => { calls.push('prewarm'); return real.prewarm(input); },
+      prepare: async input => { calls.push('prepare'); return real.prepare(input); }, issue: real.issue, discard: real.discard } });
+  t.after(() => line.close());
+  const bet = roundKey => line.observeBets({ roomId: 'room-a', roundKey, version: 7, dealerId: 'dragan', context: room4, operatorId: 'operator-a', boxes: [3], names: ['Jakob'] });
+  assert.equal(bet('window-a'), 'asking');
+  await waitFor(() => traces.some(([event]) => event === 'opening_line_dropped'));
+  assert.deepEqual(traces, [['opening_line_requested', null], ['opening_line_dropped', 'moving_deal_source_mismatch']]);
+  assert.deepEqual(calls, [], 'no prewarm, no text, no render'); assert.deepEqual(g.trace, []);
+  assert.equal(bet('window-b'), null, 'the room is paused');
 });
 
 // Review of the 10 Nov merge: the engine's wiring (server.mjs) runs only with rörligt tal on, so no other test loads it.

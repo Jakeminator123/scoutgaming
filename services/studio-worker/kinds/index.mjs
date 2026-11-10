@@ -5,7 +5,7 @@
 //   echo        gratis rökprov för kedjan
 //   snabblage   snabbläget, ett steg per jobb (adapter runt pipelines/snabblage, källan i dess SOURCE.md)
 //   snabb       snabbjobbet (/studio/snabb): en dealer ur foto och/eller beskrivning, en kedja med ett steg per jobb
-//   talbank     dealerns talbank (rörligt tal) ur vilan och givklippen: CPU-poolen här, op "prep" på endpointen, bindningen i Admin
+//   talbank     dealerns talbank (rörligt tal) ur vilan, skoövergångarna och givklippen: CPU-poolen här, op "prep" på endpointen, bindningen i Admin
 //   repliker    dealerns inspelade repliker med dealerns egen röst: ElevenLabs-ljudet här, op "bake" på endpointen, registreringen i Admin
 // Senare typer enligt motorkärnans plan (docs/plans/MOTORKARNA.md, steg 12): klippmätning och lobbymedia.
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';

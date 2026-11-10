@@ -85,6 +85,17 @@
       "registers": ["docs/media/TAL-KALLOR.md", "docs/operations/images.json", "tools/render-services.json", "tools/environments.json"]
     },
     {
+      "id": "saldo",
+      "label": "Saldo och konton: vilket konto varje nyckel tillhör, saldo och förbrukning",
+      "category": "miljö",
+      "tool": "tools/saldo.mjs",
+      "args": ["--json"],
+      "format": "json-warnings",
+      "expects": { "schemaVersion": 1, "lists": ["warnings", "accounts", "unreadable"] },
+      "local": true,
+      "registers": ["docs/operations/ENV-FILES.md", "docs/environment-variables.json", "tools/environments.json"]
+    },
+    {
       "id": "ui-rules",
       "label": "Designregler per vy",
       "category": "ui",

@@ -42,11 +42,19 @@ function oldTake(line, voice, n) {
   return { ...record, mediaTiming: timingOf(record) };
 }
 
-function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false } = {}) {
+// The dealer's saved shoe transitions (the slot standards of transition.shoe); TO sorts before the idle clip, FROM after all.
+const TO = '00000000-0000-4000-8000-000000000000', FROM = '00000000-0000-4000-8000-0000000000f0';
+const shoeClip = (id, situation) => { const row = clip(id, 'transition.shoe', 'action'); row.classification.situation = situation; return row; };
+
+function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false, shoe = false } = {}) {
   let project = addDealer(createSeedProject(), DEALER, 'Linnea');
   const idle = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready');
   idle.variants.find(row => row.id === idle.baselineVariantId).videoGenerationId = VILA;
-  const media = new Map([clip(VILA, 'idle.ready', 'idle'), clip(GIV, 'deal.dealer', 'action'), ...old].map(row => [row.id, row]));
+  const media = new Map([clip(VILA, 'idle.ready', 'idle'), clip(GIV, 'deal.dealer', 'action'), ...(shoe ? [shoeClip(TO, 'to-shoe'), shoeClip(FROM, 'from-shoe')] : []), ...old].map(row => [row.id, row]));
+  if (shoe) {
+    const line = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'transition.shoe');
+    for (const [situation, id] of [['to-shoe', TO], ['from-shoe', FROM]]) line.variants.push({ ...structuredClone(line.variants[0]), id: `${DEALER}.transition.shoe.slot.${situation}`, videoGenerationId: id });
+  }
   for (const row of old) project = bindSpeechSlotStandard(project, { dealerId: DEALER, eventId: row.classification.eventId, situation: row.classification.situation, videoId: row.id });
   const dealerPatch = { ...(voice ? { speechProfile: { schemaVersion: 2, state: 'preparation', voice, reference: null } } : {}), ...(bank ? { movingSpeech: bank } : {}) };
   project.dealers = project.dealers.map(row => (row.id === DEALER ? { ...row, ...dealerPatch } : row));
@@ -122,6 +130,18 @@ test('allt queues the talbank and then the lines, which wait for it; repliker qu
   const on = fixture({ bank: bankOf(), voice: { ...VOICE, language: 'en' } }), alone = await on.post('repliker');
   assert.deepEqual([alone.status, alone.body.jobs.map(job => job.kind)], [202, ['repliker']]);
   assert.deepEqual(on.queued[0].entries[0].request.payload, { dealerId: DEALER, sprak: 'en', endpointId: null, efter: null });
+});
+
+// 10 Nov 2026: the bank also holds the dealer's saved shoe transitions (the opening line is said over the table's own
+// opening, which begins with the reach for the shoe). The rest clip the lines are baked on stays the dealer's idle, named
+// by id: never the first clip of the job's sorted list.
+test('allt with saved shoe transitions queues them in the talbank, and the rest clip is still the idle', async () => {
+  const f = fixture({ shoe: true }), all = await f.post('allt');
+  assert.equal(all.status, 202, JSON.stringify(all.body));
+  const { payload } = f.queued[0].entries[0].request;
+  assert.deepEqual(payload.clips, [TO, VILA, GIV, FROM], 'sorted by id: a transition comes first');
+  assert.deepEqual(payload.rest, { videoId: VILA, frame: 0 });
+  assert.equal(f.queued[0].entries[1].request.payload.efter, f.queued[0].entries[0].id, 'the lines still wait for this bank');
 });
 
 test('nothing is queued without the dealer\'s own voice, while the dealer\'s speech is being built, or from another site', async () => {

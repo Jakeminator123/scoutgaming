@@ -174,6 +174,20 @@ test('a network-ambiguous start followed by disabled speech stays locked until a
   assert.equal(c.busy,true);assert.match(c.banner,/Reload to resume/);assert.doesNotMatch(c.banner,/Ingen insats drogs/);
   assert.equal(c.tableVersion,11);assert.equal(c.balance,1000);assert.equal(c.movingSpeechAvailable,false);
 });
+test('the solo table plans without transitions and its cursor refuses a sequence with a shoe transition step',()=>{
+  const sequence=prepareMovingDealPlan(fixture());
+  assert.ok(sequence.steps.every(step=>!Object.hasOwn(step,'transition')&&step.event));
+  assert.throws(()=>prepareMovingDealPlan({...fixture(),transitions:null}),/moving_deal_context/);
+  // A to-shoe clip the source set lacks is refused before any step (the opening's own case is moving-speech-opening-deal.mjs).
+  const missing={id:'00000000-0000-4000-8000-000000000999',sha256:'1'.repeat(64)};
+  assert.throws(()=>prepareMovingDealPlan({...fixture(),transitions:{toShoe:missing,fromShoe:null}}),/moving_deal_/);
+  const withTransition={...sequence,steps:[{first:0,end:0,video:sequence.steps[0].video,transition:'before'},...sequence.steps]};
+  const owned={version:7,lastFrame:-1,stepIndex:-1,completed:false,sequence:withTransition};
+  const context={activeDealSpeech:owned,tableVersion:7,movingDealCard,round:{dealer:[],live:()=>[]},localCards:null,$:()=>null,boxContainer:()=>null,
+    dealCardTo(){assert.fail('no card from a transition step');},updateBadge(){}};
+  const {movingDealFrame:frame}=createMovingDealPlayback({...context,state:context});
+  assert.throws(()=>frame(owned,withTransition,0),/moving_deal_transition_unsupported/);
+});
 test('stale command, missing published exact source, audio-bearing action and unbound take fail closed',()=>{
   for(const mutate of [i=>i.version++,i=>i.frozenContext.records.splice(0),
     i=>i.frozenContext.records.forEach(v=>v.classification.recordedSpeech={status:'pending'}),

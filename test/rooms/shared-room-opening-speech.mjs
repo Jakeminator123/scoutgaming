@@ -91,3 +91,22 @@ test('a line that fails mid-deal leaves the remaining cards to the media path', 
   assert.deepEqual(h.shown.slice(0, 1), [1], 'the first card came with the line');
   assert.deepEqual(h.presented.map(event => event.shoeDraw), [2, 3, 4]);
 });
+
+// 10 Nov 2026: the table's opening begins with the reach for the shoe, so the line's sequence does too: a transition
+// step of its own frames that lands no card. The cards still land as their takes end; the media path plays nothing.
+test('a sequence that starts with the shoe transition lands each covered card when its take ends, never during the transition', async () => {
+  const withShoe = { version: 2, steps: [{ first: 0, end: 24, video: {}, transition: 'before' },
+    ...sequence.steps.map(row => ({ ...row, first: row.first + 24, end: row.end + 24 }))] };
+  assert.equal(openingSequenceMatches(withShoe, events, openingSpeechStep(plan).covered), true);
+  const landed = [];
+  const h = harness({ playSpeech: async (_value, options) => {
+    options.onSequenceReady(withShoe); await options.beforeStart(); options.onStart(text);
+    for (let k = 0; k < 64; k++) { options.onSequenceFrame(withShoe, k); if ([23, 33, 34, 63].includes(k)) { await turn(); landed.push([k, h.shown.length]); } }
+    options.onSequenceEnd();
+  } });
+  h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  await h.ports.present(plan, { signal: h.signal });
+  assert.deepEqual(landed, [[23, 0], [33, 0], [34, 1], [63, 3]]);
+  assert.deepEqual(h.presented, [], 'neither goodluck, the shoe transition nor the covered takes went to the media path');
+  assert.deepEqual(h.shown, [1, 2, 3, 4]);
+});

@@ -6,7 +6,7 @@ import { createMovingBankDownloads } from './moving-speech-bank-artifacts.mjs';
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { createStreamCheckPacer } from './moving-speech-stream-checks.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from './moving-speech-timing.mjs';
-import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint,preparedOpeningTakeKey} from './moving-speech-deal-plan.mjs';
+import {createMovingDealReservations,movingDealTransitions,prepareMovingDealPlan,presentationFingerprint,preparedOpeningTakeKey} from './moving-speech-deal-plan.mjs';
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
@@ -646,12 +646,17 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // A (10 Nov 2026): the planning itself, for one bank and one publication's evidence, without any reservation or
   // record: the deal over the receipt, its take key and the cue. The one place the opening is planned: planOpening
   // (the render) and the opening port's free check before any paid work (forRoomOpening plannable) both call it, so
-  // a change to how the opening is planned (for example the dealer's shoe transitions) is made here only.
+  // a change to how the opening is planned is made here only.
+  // Planned with the dealer's shoe transitions from the frozen context, as the table plans its opening
+  // (shared-room-presentation-selection.mjs, filmedDealSelection shoeTransitions): the reach for the shoe and the base
+  // takes, so the line's take key is the table's. The bank must hold those clips (talbank-sources.mjs); a bank built
+  // before it did fails the free check with moving_deal_source_mismatch, before any paid work.
   function openingDealPlan({bank,evidence,receipt,cueFor}) {
     const frozenContext=evidence?.frozenContext;
     const video=evidence?.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(frozenContext,id):null);
     if(typeof video!=='function'||typeof cueFor!=='function')fail('moving_deal_unavailable');
-    const deal=prepareMovingDealPlan({receipt,version:receipt?.version,frozenContext,sourceSet:bank.sourceSet,publicVideo:video});
+    const deal=prepareMovingDealPlan({receipt,version:receipt?.version,frozenContext,sourceSet:bank.sourceSet,publicVideo:video,
+      transitions:movingDealTransitions(frozenContext,bank.sourceSet.dealerId)});
     const takeKey=preparedOpeningTakeKey(deal),cue=cueFor(deal);
     if(!/^[a-f0-9]{64}$/.test(takeKey??'')||!Number.isSafeInteger(cue?.frame)||cue.frame<0||cue.frame>=deal.frames.length
       ||!Number.isSafeInteger(cue.silenceMs)||cue.silenceMs<0)fail('moving_deal_unavailable');
@@ -883,8 +888,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context)
     &&JSON.stringify(record.opening??null)===JSON.stringify(input.opening??null);
   // B (10 Nov 2026): the preload's orderly end. Only once its worker has called (state ready): the session's
-  // finalize then waits for the worker to end its own job on the closed channel (selfCancelGraceMs) before any
-  // provider cancel, so the container and the loaded model stay. Never while a question waits for it or holds it.
+  // finalize then waits for the worker to end its own job (selfCancelGraceMs) before any provider cancel, so the
+  // container and the loaded model stay. The worker is told: the transport sends a bound worker an avbryt without an
+  // id and closes with a close frame (11 Nov 2026; the first production preload ended in a provider cancel because
+  // the connection was only destroyed). Never while a question waits for it or holds it.
   function settlePreload(entry) {
     const record=entry.record;
     if(entry.state!=='ready'||entry.taken||entry.ending||entry.waiting>0||record.cancelled)return;

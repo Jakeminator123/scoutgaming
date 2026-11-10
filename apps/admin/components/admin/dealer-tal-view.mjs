@@ -22,7 +22,7 @@ export const TAL_NEEDS_MOVING = 'Kräver rörligt tal. Välj det övre alternati
 export const TAL_NEEDS_VOICE = 'Spara dealerns röst först.';
 export const TAL_VOICE_CHANGING = 'Spara eller ångra ändringen av rösten först.';
 export const TAL_START_FAILED = 'Det gick inte att starta. Försök igen.';
-export const TALBANK_INCLUDES = 'Vilan och givklippen';
+export const TALBANK_INCLUDES = 'Vilan, givklippen och rörelserna till och från skon';
 export const talCostText = choice => `Kostar ungefär ${TAL_COST_KR[choice] ?? TAL_COST_KR.allt} kr.`;
 
 const date = ms => new Date(ms).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' });

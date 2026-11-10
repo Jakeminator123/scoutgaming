@@ -247,9 +247,15 @@ test('finalize reports whether the worker answered on the channel and whether av
     }
     const ws = await f.ready(ownedHello(binding)); await f.transport.ready();
     if (phase === 'after-ready') {
+      // 11 Nov 2026 (the preload's orderly end): the bound worker waits for start, so it is told with an avbryt that
+      // names no utterance, and the connection ends with a close frame (1000), never a destroyed connection alone.
+      const closed = once(ws, 'close');
       await f.transport.cancel();
-      assert.equal(f.incoming.some(m => m.t === 'avbryt'), false, 'no transfer yet, so no avbryt; the closed channel ends the worker');
-      assert.deepEqual(end(f), { reason: 'cancelled', workerConnected: true, cancelSent: false }, phase);
+      const [code] = await closed;
+      assert.deepEqual(f.incoming.filter(m => m.t === 'avbryt'), [{ t: 'avbryt' }], 'one avbryt without an id before any start');
+      assert.equal(f.incoming.some(m => m.t === 'start'), false);
+      assert.equal(code, 1000, 'an orderly close the worker reads at once');
+      assert.deepEqual(end(f), { reason: 'cancelled', workerConnected: true, cancelSent: true }, phase);
       continue;
     }
     const run = f.transport.dispatch(input, { onChunk: async () => {} });
