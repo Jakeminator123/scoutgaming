@@ -40,7 +40,7 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 | Väntan 50–70 s | Kallstart: modellen laddas i 30–50 s | `tal-logg`: kall | Se nästa rad |
 | Kallstart mitt i en session | Ett jobb avbröts hos RunPod (`cancel: provider`), vilket startar om workern. Vanligast: en öppningsreplik som släpptes, ett svar som klipptes av en giv, en spelare som lämnade | `moving_speech_session_end … cancel: provider` följt av ett kallt svar | Releasen i #1270 är utrullad 10 november och behåller modellen när workern hinner sluta själv |
 | Bara text, inget tal | Banan tog inte emot: den laddar eller startar om efter ett avbrott, är upptagen av ett annat svar, står på Av, eller motorn deployades nyss | `moving_speech_preparation_failed … cause` | Vänta tills antagningen är öppen och fråga igen |
-| Talet klipps mitt i | En giv startade under svaret, sidan återanslöt, fliken doldes, eller spelaren ställde en ny fråga | `moving_speech_stream_interrupted … moving_speech_no_listeners` | Se "Kända svagheter" |
+| Talet klipps mitt i | Sidan återanslöt, fliken doldes eller bordet stängdes. En giv eller en ny fråga klipper inte längre ett svar (10 nov 2026) | `moving_speech_stream_interrupted … moving_speech_no_listeners` | Se "Kända svagheter" |
 | Ljudet hackar eller pausar | Munrutorna kom för glest (ett stycke räcker 0,5 s) | `moving_speech_stream_timing … maxGapMs` över 1000 | Takten rättades i #1262; följ `maxGapMs` |
 | Hon talar inte under given | Öppningsrepliken släpptes: materialet kan inte bära den (`moving_deal_exact_video_missing`), texten gick inte att säga (rättat i #1276) eller den hann inte på 20 s | `opening_line_dropped … reason` | Se "Öppningsrepliken" ovan och NEXT-AGENT |
 | Inget tal efter en ändring på RunPod | Endpointen ändrades medan en varm worker körde (`drift_observation_unverified`) | Admin › Taldrift | Sätt `workers.min` 0 och vänta ut workern |
@@ -48,8 +48,8 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 
 ## Kända svagheter
 
-- **En giv klipper ett pågående svar.** När en plan (giv, kort, avräkning) startar stoppar webbläsaren svaret (`shared-room-presentation.mjs`, `speaking?.stop('presentation')`). Servern ser då inga lyssnare och avbryter jobbet.
-- **Ett svar som blir klart under en giv väntar utan gräns** medan dess biljett går ut efter 15 s. Svaret blir då bara text.
+- **En giv klipper inte längre ett svar (10 nov 2026).** Startar en plan medan dealern talar, talar hon klart. Planens kort läggs på sin tid på bordsklockan utan film, och planens inspelade repliker hoppas över. Slutar svaret mitt i planen spelas nästa steg med film (`shared-room-presentation.mjs`, `speechLive()` per steg). Den tysta slutdelen av ett svar (kroppens varv går klart) lämnar plats direkt när en giv eller nästa svar väntar.
+- **Svar väntar på sin tur, högst 30 s.** Webbläsaren löser in biljetten direkt och buffrar svaret. Talet börjar först när ingen plan spelas eller väntar, tidigare svar är klara och insatsfönstret inte stänger inom svarets talade del plus 1,5 s; annars väntar det till efter given. Efter 30 s blir svaret text (`speech_wait_timeout`). Klientens transportgräns är 45 s från anslutningen, så ett svar som buffrat länge och sedan väntar länge kan sluta som `speech_playback_failed`.
 - **En dold flik** kan ge fel på ett svar som hördes klart (`moving_speech_sequence_incomplete`).
 - **Loggen säger inte varför antagningen nekade** (`drift_not_admitting` har ingen underorsak i raden).
 - **Webbläsaren rapporterar inte** vad den faktiskt spelade. Pauser i uppspelningen (`stalls`) syns bara i ett prov.
