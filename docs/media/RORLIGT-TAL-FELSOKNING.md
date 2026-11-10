@@ -57,6 +57,7 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 ## Följa upp
 
 - **`node tools/tal-logg.mjs --minutes 60`** ger en rad per fråga och replik: väntan, kall eller varm, var tiden gick och varför något avbröts.
+- **`node tools/tal-status.mjs`** visar om röst, repliker, talbank, driftprofiler och image hänger ihop, med OK eller AVVIKER per sak ([Tal: en källa per sak](TAL-KALLOR.md)).
 - **Motorns rader** i Render-loggen för `croupier-v3`: `shared_room_chat_timing`, `moving_speech_start` (med tid per fas i förvärmningen), `moving_speech_stream_timing`, `moving_speech_session_end`, `moving_speech_preparation_failed`, `moving_speech_stream_interrupted`, `opening_line_*` och `moving_speech_warm`. Raderna bär aldrig text, spelare eller rum. Taken räknas per timme.
 - **Workerns diagnostik** finns hos RunPod i cirka 30 minuter efter ett jobb, och bara när jobbet inte avbröts via API.
 - **Prov vid bordet** görs i en Chrome med fönster. En fönsterlös ritar inga munrutor. En plats utan insats släpps efter cirka 90 s.
