@@ -92,9 +92,9 @@ test('allowlisted finite game diagnostics are forwarded verbatim and tagged as g
   assert.equal(Object.keys(forwarded).length, Object.keys(guard).length + 1);
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_drift_readback_timing', phase: 'provider_observation', result: 'success', durationClass: 'overdue' }))),
     { event: 'moving_drift_readback_timing', source: 'game', phase: 'provider_observation', result: 'success', durationClass: 'overdue' });
-  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'moving_worker_closed', phase: 'worker-ready',
-    streamId: 'a'.repeat(32), requestId: '38657101-da59-4796-96e2-2dbf7e014c4b' }))),
-    { event: 'moving_speech_preparation_failed', source: 'game', code: 'moving_worker_closed', phase: 'worker-ready', streamId: 'a'.repeat(32), requestId: '38657101-da59-4796-96e2-2dbf7e014c4b' });
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'moving_worker_closed', cause: 'moving_worker_closed',
+    phase: 'worker-ready', streamId: 'a'.repeat(32), requestId: '38657101-da59-4796-96e2-2dbf7e014c4b' }))),
+    { event: 'moving_speech_preparation_failed', source: 'game', code: 'moving_worker_closed', phase: 'worker-ready', streamId: 'a'.repeat(32), requestId: '38657101-da59-4796-96e2-2dbf7e014c4b', cause: 'moving_worker_closed' });
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_drift_readback_failed', code: 'drift_observation_unverified' }))),
     { event: 'moving_drift_readback_failed', source: 'game', code: 'drift_observation_unverified' });
 });
@@ -104,9 +104,18 @@ test('stream interruption cause and stream timing forward only safe codes, count
   const base = { event: 'moving_speech_stream_interrupted', code: 'moving_speech_unavailable', phase: 'chunk-current', streamId: 'a'.repeat(32), requestId: null };
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...base, cause: 'generated_speech_moving_session_inactive' }))),
     { ...base, source: 'game', cause: 'generated_speech_moving_session_inactive' });
+  // 10 Nov 2026: any identifier of our own shape passes, the room chat's codes included.
+  for (const cause of ['stale_round_revision', 'shared_room_chat_member_changed', 'drift_not_admitting'])
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...base, cause }))), { ...base, source: 'game', cause }, cause);
   // A missing or unsafe cause is null; the receipt itself still reaches the log.
-  for (const cause of [undefined, null, 'Bearer secret', 'https://evil.invalid', 'moving_' + 'x'.repeat(81), 'provider_secret', { code: 'moving_x' }])
+  for (const cause of [undefined, null, 'Bearer secret', 'https://evil.invalid', 'moving_' + 'x'.repeat(75), 'Provider_secret', 'ab', '_x_y', 'provider-secret',
+    'stale_round_revision\n', { code: 'moving_x' }])
     assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...base, cause }))), { ...base, source: 'game', cause: null }, String(cause));
+  // The preparation receipt carries the same cause (moving-speech-runtime.mjs movingSpeechPreparationFailureReceipt).
+  const preparation = { event: 'moving_speech_preparation_failed', code: 'moving_speech_unavailable', phase: 'worker-ready', streamId: 'a'.repeat(32), requestId: null };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...preparation, cause: 'stale_round_revision', prewarm: true, text: 'private' }))),
+    { ...preparation, source: 'game', cause: 'stale_round_revision' });
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...preparation, cause: 'Bearer secret' }))), { ...preparation, source: 'game', cause: null });
   const timing = { event: 'moving_speech_stream_timing', streamId: 'b'.repeat(32), dealerId: 'maud', room: true, outcome: 'complete', chunks: 10, frames: 120,
     firstChunkMs: 2400, totalMs: 7100, maxGapMs: 610, meanGapMs: 520, transferChecks: 1, transferMaxMs: 900, outputChecks: 4, outputMaxMs: 1300,
     currentChecks: 3, currentMaxMs: null };
@@ -114,6 +123,23 @@ test('stream interruption cause and stream timing forward only safe codes, count
   for (const change of [{ outcome: 'paused' }, { chunks: -1 }, { frames: 1.5 }, { totalMs: '7100' }, { maxGapMs: -5 }, { meanGapMs: 86400001 }, { streamId: 'private' },
     { dealerId: 'Maud' }, { room: 'yes' }, { currentChecks: undefined }])
     assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...timing, ...change })), null, JSON.stringify(change));
+});
+
+// Review of #1262: one timing line per spoken answer must never spend the cap the recovery and cleanup lines need.
+test('the stream timing line has its own cap of 300 per process inside the shared one', () => {
+  const emitted = [];
+  const forward = createChildDiagnosticForwarder({ emit: line => emitted.push(JSON.parse(line).event) });
+  const timing = JSON.stringify({ event: 'moving_speech_stream_timing', streamId: 'b'.repeat(32), dealerId: 'maud', room: true, outcome: 'complete', chunks: 1, frames: 12,
+    firstChunkMs: 1, totalMs: 2, maxGapMs: null, meanGapMs: null, transferChecks: 0, transferMaxMs: null, outputChecks: 0, outputMaxMs: null, currentChecks: 1, currentMaxMs: 1 });
+  for (let i = 0; i < 2500; i++) forward(timing);
+  forward(JSON.stringify({ event: 'moving_speech_recovery', dealerId: 'maud', unresolved: 1 }));
+  forward(JSON.stringify({ event: 'moving_speech_cleanup_requires_recovery' }));
+  assert.equal(emitted.filter(event => event === 'moving_speech_stream_timing').length, 300);
+  assert.deepEqual(emitted.slice(300), ['moving_speech_recovery', 'moving_speech_cleanup_requires_recovery']);
+  // The shared cap still bounds every event together, the capped one included.
+  const few = [], capped = createChildDiagnosticForwarder({ emit: line => few.push(JSON.parse(line).event), limit: 2 });
+  for (const line of [timing, JSON.stringify({ event: 'moving_speech_cleanup_requires_recovery' }), timing, JSON.stringify({ event: 'moving_speech_cleanup_requires_recovery' })]) capped(line);
+  assert.deepEqual(few, ['moving_speech_stream_timing', 'moving_speech_cleanup_requires_recovery']);
 });
 
 test('unknown events, extra or unsafe fields, text, oversized and non-JSON lines are dropped', () => {
@@ -128,7 +154,7 @@ test('unknown events, extra or unsafe fields, text, oversized and non-JSON lines
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...guard, observationAge: 'ancient' })), null);
   // A room chat's prefixed request id never hides the failure code: the id is dropped, the line kept.
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'generated_speech_session_busy', phase: 'admission', streamId: null, requestId: 'chat-913902fb-c9cd-4bd1-8759-c0e2ab5653f3' }))),
-    { event: 'moving_speech_preparation_failed', source: 'game', code: 'generated_speech_session_busy', phase: 'admission', streamId: null, requestId: null });
+    { event: 'moving_speech_preparation_failed', source: 'game', code: 'generated_speech_session_busy', phase: 'admission', streamId: null, requestId: null, cause: null });
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'Bearer secret', phase: 'x', streamId: null, requestId: null })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preparation_failed', code: 'moving_worker_closed', phase: 'submit', streamId: 'not-hex', requestId: null })), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_drift_readback_timing', phase: 'provider_observation', result: 'success', durationClass: 'slow', extra: 'ignored' })).includes('extra'), false);
