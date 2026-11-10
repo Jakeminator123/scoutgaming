@@ -27,6 +27,7 @@ Planer beskriver kvarvarande uppdrag, inte frysta mappar eller UI-layouter.
 | Organisationsarbete och verifiering | [KORPLAN-v2](plans/organisation/KORPLAN-v2.md) | Vid ny tilldelning, beslut eller verifiering |
 | Vem som samordnar vad: Jakob, Emil och Kevin | [ARBETSFÖRDELNING](plans/ARBETSFÖRDELNING.md) | När Jakob ändrar fördelningen |
 | Ny Admin i tre steg: nivå 2 som förlaga, nivå 1 byggd på den, det gamla raderas; de sex orden | [ADMIN-NY](plans/ADMIN-NY.md) | Aktivt uppdrag: per levererat steg; raderas när steg 3 är klart |
+| Enklare modell för bolag och spelbord (bolaget får dealers, bakgrunder, bord och nivåer) och spelets överlägg till TypeScript och React | [BOLAG-SCEN-UI](plans/BOLAG-SCEN-UI.md) | Aktivt uppdrag: per levererad våg; raderas när sista vågen är mergad |
 | Föreslagna och uppskjutna uppdrag | [Framtida planer](plans/framtida/README.md) | När ett uppdrag väljs, omprövas eller avslutas |
 | UI/UX för alla ytor: kvarvarande fynd, målbild för det ogjorda och PR-ordning | [UI-UX](plans/UI-UX.md) | Per levererad UI/UX-PR; raderas när PR 2–8 är mergade och reglerna står i guiden |
 | F11: överlapp, återanslutning och releasevillkor | [F11-DRIFTKVITTO](plans/organisation/F11-DRIFTKVITTO.md) | Vid nytt relevant prov; behåll medan releasebeslutet använder bevisen |
