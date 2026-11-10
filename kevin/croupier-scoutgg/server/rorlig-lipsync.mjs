@@ -279,7 +279,7 @@ export class RorligLipsync {
     return dur ? { ...l, dur } : null;
   }
 
-  /** A recorded line of the dealer's own by its take id (greet_guest, table_trust_1, remark_hit17_1 …: outside the shared
+  /** A recorded line of the dealer's own by its take id (greet_guest, table_trust_1, banter_1 …: outside the shared
    *  /media/repliker set dealerLine reads), in the table's language or English. → {id, lang, url, dur} or null. */
   extraLine(dealer, id, language) {
     if (!/^[a-z0-9_]{3,40}$/.test(id ?? '')) return null;

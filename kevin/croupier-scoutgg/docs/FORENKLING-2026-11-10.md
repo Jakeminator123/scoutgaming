@@ -33,6 +33,17 @@ Det som togs ur spelet (och finns i arkivet):
 - `LANGUAGE-HANDOFF.md` (klassiska Astrids es/fr/zh från 28 sep).
 - Testerna `korean.test.mjs` och `portuguese.test.mjs`, och de delar av andra tester som gällde de dealers som tagits bort.
 
+## Inga kommentarer på spelarens drag (10 nov, senare samma dag)
+
+Dealern kommenterade ibland en spelares hit eller stand, till exempel "Standing on eleven? You can't bust with one more
+card" och "Hitting on seventeen? Bold". Emil ville inte ha dem, så de är borta. Det gäller funktionen `remarkForAction`,
+anropet från spelknapparna i `shared-table.js`, `remark_*` i serverns `REMARK_TALK`, klippen `remark_hit17_1`, `_2`,
+`remark_hit20_1` och `remark_stand11_1` för Paow (sv, en) och Astrid (en) i alla formatmappar, och deras texter i
+`texter.json`.
+
+Repliker för bust, blackjack, tjugoett och vinst ligger kvar, liksom vinstsviten (`banter_1`), hälsningen och
+bordssnacket. Klippen och texterna finns i taggen och i `croupier-consult/blackjack-arkiv/2026-11-10_kommentarer-efter-drag/`.
+
 ## Det som finns kvar med flit
 
 - **Klassiska Astrids katalog är motorns grund.** `manifest.json`, `media/deal/`, `media/idle/`, `media/repliker/` (engelska)

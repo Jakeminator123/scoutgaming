@@ -92,7 +92,7 @@ test('Astrid 2.0 plays like Paow: her own takes, rest-to-rest idles and recorded
   assert.deepEqual(a.idles.filter(i => i.fas).map(i => [i.id, i.fas, Math.round(i.dur * 24)]), [['vantahuvudb', 'decide', 25], ['vantadjupandetag', 'decide', 25], ['vantahuvud', 'decide', 25]]);
   for (const f of ['av1', 'hevc', 'h264']) for (const k of ['vantahuvudb', 'vantadjupandetag', 'vantahuvud'])
     assert.ok(existsSync(new URL(`../public/media/dealers/astrid2/idle-v2-${f}/${k}.mp4`, import.meta.url)), `${f} ${k}`);
-  for (const line of ['greeting_1', 'goodluck_1', 'win_1', 'greet_guest', 'greet_emil', 'remark_hit17_1', 'banter_1', 'table_cash_1'])
+  for (const line of ['greeting_1', 'goodluck_1', 'win_1', 'greet_guest', 'greet_emil', 'banter_1', 'table_cash_1'])
     assert.ok(existsSync(new URL(`../public${a.linesDir}en/${line}.mp4`, import.meta.url)), line);
   for (const f of [a.keyed.still, a.face, '/studio/assets/astrid2.jpg', '/studio/assets/cut-astrid2.png', '/studio/assets/felt-mask-astrid2-v2.png'])
     assert.ok(existsSync(new URL(`../public${f.split('?')[0]}`, import.meta.url)), f);

@@ -66,8 +66,8 @@ test('Paow and Astrid 2.0 are greeted by the server only: the recorded greet_gue
 test('the dealer\'s chatter ("Take your time…") goes on the talk track over his idles when his worker is warm, else the recorded clip', () => {
   const remark = server.slice(server.indexOf('const REMARK_TALK'), server.indexOf('async function talkReply'));
   const REMARK = new RegExp(remark.match(/const REMARK_TALK = \/(.+)\/, lastRemark/)[1]);
-  for (const id of ['chatter1_2', 'chatter2_1', 'placebets_2', 'table_trust_1', 'table_cash_1', 'banter_1', 'remark_hit17_1', 'remark_hit20_1', 'remark_stand11_1', 'greet_guest']) assert.ok(REMARK.test(id), id);
-  for (const id of ['../x', 'goodluck_1', 'result', 'chatter3_1', 'greet_']) assert.ok(!REMARK.test(id), `${id} refused`);
+  for (const id of ['chatter1_2', 'chatter2_1', 'placebets_2', 'table_trust_1', 'table_cash_1', 'banter_1', 'greet_guest']) assert.ok(REMARK.test(id), id);
+  for (const id of ['../x', 'goodluck_1', 'result', 'chatter3_1', 'greet_', 'remark_hit17_1', 'remark_hit20_1', 'remark_stand11_1']) assert.ok(!REMARK.test(id), `${id} refused`);
   assert.doesNotMatch(remark, /roundResult|tableFact/, 'a player\'s private lines never go on the talk track');
   assert.match(remark, /if \(!\(rorlig && rorligOn\(\) && rorlig\.ready\(dealer\)\)\) return false;/, 'cold worker: the viewer plays the clip');
   assert.match(remark, /rorlig\.line\(dealer, clip\.url, language\) \?\? rorlig\.extraLine\(dealer, id, language\)/);

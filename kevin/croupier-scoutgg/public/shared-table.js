@@ -3,7 +3,7 @@ import {presentationState,themeChips,chipLabel} from './game-presentation.js';
 import { boxResults,createWinTracker,currentReceipt,mainResults,mainWin,showWinToast,visibleSideResults } from './win-feedback.js';
 import { createGameCards } from './game-cards.js';
 import { cardsIn,total } from './game-events.js';
-import { remarkForAction,createWinStreak,tableTalkFor } from './dealer-remarks.js';
+import { createWinStreak,tableTalkFor } from './dealer-remarks.js';
 import { firstFaceTime } from './card-face-projection.js';
 import { DEAL_CONTACT } from './card-table-layout.js';
 import { dealer,dealerRoom,readyVariant,variantOffset } from './dealers.js';
@@ -386,7 +386,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   // One listener for the rack, so a rebuilt rack (other table limits) keeps working.
   document.querySelector('.chip-picker').addEventListener('click',e=>{const btn=e.target.closest('[data-chip]');if(!btn)return;chip=Number(btn.dataset.chip);chipPicked=true;unlock();audio?.play('click');for(const other of document.querySelectorAll('.chip-picker [data-chip]'))other.setAttribute('aria-pressed',String(other===btn));});
   for(const [id,op] of [['dealNow','ready'],['clearBets','clear'],['undoBet','undo'],['doubleBets','doubleBets'],['repeatBet','repeat'],['allSeats','allSeats'],['nextRound','next'],['refillDemo','refill']])$('#'+id).addEventListener('click',async()=>{unlock();if(await request(op,{chip})){audio?.play('chip');if(op==='refill'){notice=`Added ${whole(state?.limits?.refill??1000)} in demo funds`;render();}}});
-  for(const btn of document.querySelectorAll('[data-action]'))btn.addEventListener('click',()=>{unlock();const r=state?.round,hand=r?.hands?.[r.active];request('act',{action:btn.dataset.action}).then(ok=>{if(ok)remark(remarkForAction(btn.dataset.action,hand?.cards));});});
+  for(const btn of document.querySelectorAll('[data-action]'))btn.addEventListener('click',()=>{unlock();request('act',{action:btn.dataset.action});});   // Emil 10 Nov: no remark on the player's hit or stand any more
   for(const btn of document.querySelectorAll('[data-insurance]'))btn.addEventListener('click',()=>{unlock();request('insurance',{take:btn.dataset.insurance==='yes'});});
   $('#leaveTable').addEventListener('click',()=>request('leave'));
   $('#pauseDemo').addEventListener('click',async()=>{if(confirm('Start a 24-hour demo break on this browser profile? New bets and refills will be blocked on every table. This break cannot be cancelled. Existing hands can stand or time out.'))await request('pause');});

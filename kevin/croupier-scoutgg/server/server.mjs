@@ -310,10 +310,9 @@ const styckMax = room => Math.max(0, ...[...clients].filter(c => c.session === r
 // wait chain on the moving clips instead: his recorded line on the talk track, the worker fetching its voice. Only when
 // his worker is warm; else the viewer plays the clip as before. The table hears them all: chatter ("Take your time…"),
 // the new round ("Ny runda, nya kort…", placebets), table talk, the win-streak banter, the recorded greeting of a dealer
-// the server does not greet (Astrid 2.0), and the remarks on a hit or a stand (remark_*: every player's cards are face up
-// at the shared table, the decision is seen by all). A player's private lines (his hand facts, his own round result) never
+// the server does not greet (Astrid 2.0). (The remarks on a hit or a stand are gone, Emil 10 Nov.) A player's private lines (his hand facts, his own round result) never
 // come here. The same line within 8 s at one table is said once (several viewers ask for it).
-const REMARK_TALK = /^((chatter[12]|placebets)_[1-3]|table_(trust|cash)_1|banter_1|remark_(hit17_[12]|hit20_1|stand11_1)|greet_[a-z]{2,16})$/, lastRemark = new Map();
+const REMARK_TALK = /^((chatter[12]|placebets)_[1-3]|table_(trust|cash)_1|banter_1|greet_[a-z]{2,16})$/, lastRemark = new Map();
 // A dealer the moving lip sync serves, at a table now, with no worker ready: his lines fall back to the still (alerts)
 function stillCheck(dealer) {
   if (!(rorlig && rorligOn() && rorlig.dealers.includes(dealer))) return;
