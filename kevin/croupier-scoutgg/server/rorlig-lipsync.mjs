@@ -258,7 +258,9 @@ export class RorligLipsync {
     this.langCache ??= new Map();
     if (!this.langCache.has(dealer)) {
       let l = [];
-      try { l = readdirSync(path.join(this.publicDir, 'media', 'dealers', dealer, 'repliker')).filter(d => /^[a-z]{2}$/.test(d)); } catch {}
+      // only folders with takes in them (a release built over the previous one keeps empty folders of deleted languages)
+      const dir = path.join(this.publicDir, 'media', 'dealers', dealer, 'repliker');
+      try { l = readdirSync(dir).filter(d => /^[a-z]{2}$/.test(d) && readdirSync(path.join(dir, d)).some(f => f.endsWith('.mp4'))); } catch {}
       this.langCache.set(dealer, l.length ? l : ['sv', 'en']);
     }
     return this.langCache.get(dealer);

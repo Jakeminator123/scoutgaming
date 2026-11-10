@@ -108,7 +108,9 @@ const VARIED = ['bust', 'blackjack', 'twentyone', 'win', 'dealerbust'];
 for (const [id, t] of Object.entries(READY_TAKES)) {
   if (!t) continue;
   const dir = path.join(PUBLIC, 'media', 'dealers', id, 'repliker');
-  let langs = []; try { langs = readdirSync(dir).filter(l => /^[a-z]{2}$/.test(l)).sort(); } catch {}
+  // a language is a folder with his takes in it: a release built over the previous one keeps the folders of deleted takes,
+  // empty (Kevin's deploy 10 Nov: the Portuguese and Korean folders), and an empty one would make every line count as missing
+  let langs = []; try { langs = readdirSync(dir).filter(l => /^[a-z]{2}$/.test(l) && readdirSync(path.join(dir, l)).some(f => f.endsWith('.mp4'))).sort(); } catch {}
   const has = x => langs.length > 0 && langs.every(l => existsSync(path.join(dir, l, `${x}.mp4`)));
   // what he actually says in each line, per language (repliker/<lang>/texter.json): the table's caption, never Astrid's text
   t.texts = {}; for (const l of langs) { try { t.texts[l] = JSON.parse(readFileSync(path.join(dir, l, 'texter.json'), 'utf8')); } catch {} }
