@@ -153,3 +153,25 @@ test('a round that moves during the model discards the prewarmed job and starts 
   await assert.rejects(completeChatWithSpeech(f.data), /stale-round/); await pauseTicks();
   assert.equal(calls.prepare.length, 0); assert.ok(calls.discard.length >= 1);
 });
+
+// Latency (10 Nov 2026): after the text, the freshness check before prepare no longer waits for the prewarm's submit.
+test('latency: after the text the freshness check runs beside the rest of the prewarm; prepare starts once both are done', async () => {
+  const { f, calls } = warmFixture(), stages = []; let finishWarm; const warmDone = new Promise(resolve => { finishWarm = resolve; });
+  f.data.streamService.prewarm = async input => { calls.prewarm.push(input); await warmDone; return true; };
+  f.data.readStatus = stage => { stages.push(stage); };
+  const reply = completeChatWithSpeech(f.data);
+  for (let i = 0; i < 50 && stages.length < 3; i++) await new Promise(setImmediate);
+  assert.deepEqual(stages, ['start', 'answer', 'speech'], 'the check ran while the prewarm was still submitting');
+  assert.equal(calls.prepare.length, 0, 'prepare waits for the prewarm');
+  finishWarm(); const result = await reply;
+  assert.equal(calls.prepare.length, 1); assert.equal(result.speechStream.kind, 'moving-speech-stream');
+});
+test('latency: that check failing while the prewarm still runs stops the answer and discards the prewarm', async () => {
+  const { f, calls } = warmFixture(); let finishWarm; const warmDone = new Promise(resolve => { finishWarm = resolve; });
+  f.data.streamService.prewarm = async input => { calls.prewarm.push(input); await warmDone; return true; };
+  let answered = false;
+  f.data.readStatus = stage => { if (stage === 'answer') answered = true; else if (stage === 'speech' && answered) throw Error('stale-round'); };
+  await assert.rejects(completeChatWithSpeech(f.data), /stale-round/);
+  assert.equal(calls.prepare.length, 0); assert.ok(calls.discard.length >= 1, 'discarded at once, while it was still submitting');
+  finishWarm(); await pauseTicks(); assert.ok(calls.discard.length >= 2, 'and again once it settled');
+});

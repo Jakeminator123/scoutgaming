@@ -36,11 +36,16 @@ export function createDealerSpeechRuntime({readProject, referenceService, readVi
   const enabled = env.CROUPIER_DEALER_SPEECH_PROFILES === '1';
   const keys = {cartesia:env.CARTESIA_API_KEY,elevenlabs:env.ELEVENLABS_API_KEY};
   const verifiedVoices = new Map();
+  const voiceKey = (voice,apiKey) => createHash('sha256').update(JSON.stringify([voice.provider,voice.voiceId,voice.modelId,apiKey])).digest('hex');
+  // A voice verified within the TTL: verifyCurrentVoice makes no provider request.
+  const voiceVerified = (voice,apiKey) => {
+    const at = clock(), last = verifiedVoices.get(voiceKey(voice,apiKey));
+    return last !== undefined && at >= last && at-last < Math.min(60000,Math.max(0,voiceVerificationTtlMs));
+  };
   async function verifyCurrentVoice(voice,apiKey,signal) {
     signal?.throwIfAborted();
-    const key = createHash('sha256').update(JSON.stringify([voice.provider,voice.voiceId,voice.modelId,apiKey])).digest('hex');
-    const at = clock(), last = verifiedVoices.get(key);
-    if (last !== undefined && at >= last && at-last < Math.min(60000,Math.max(0,voiceVerificationTtlMs))) return;
+    const key = voiceKey(voice,apiKey);
+    if (voiceVerified(voice,apiKey)) return;
     await verifyVoice(voice,apiKey,fetchImpl,signal); signal?.throwIfAborted();
     verifiedVoices.set(key,clock()); while (verifiedVoices.size > 32) verifiedVoices.delete(verifiedVoices.keys().next().value);
   }
@@ -59,9 +64,14 @@ export function createDealerSpeechRuntime({readProject, referenceService, readVi
     if (profile?.state !== 'enabled') fail('generated_speech_profile_not_enabled');
     if (profile.reference.kind !== referenceKind) fail('generated_speech_reference_kind');
     const revision = dealerSpeechProfileRevision(profile);
+    // Latency (10 Nov 2026): the caller's check and the project read run side by side (a moving answer runs this on
+    // every freshness check); both must pass, the caller's failure first, as before.
     const assertFresh = async () => {
-      signal?.throwIfAborted(); await beforeCostly();
-      const current = await profileFor(dealerId);
+      signal?.throwIfAborted();
+      const [asked, read] = await Promise.allSettled([Promise.resolve().then(() => beforeCostly()), profileFor(dealerId)]);
+      if (asked.status === 'rejected') throw asked.reason;
+      if (read.status === 'rejected') throw read.reason;
+      const current = read.value;
       if (!current || current.state !== 'enabled' || dealerSpeechProfileRevision(current) !== revision) fail('generated_speech_profile_changed');
       signal?.throwIfAborted();
     };
@@ -70,8 +80,12 @@ export function createDealerSpeechRuntime({readProject, referenceService, readVi
   async function prepareVoice(profile,assertFresh,signal) {
     const apiKey = keys[profile.voice.provider];
     if (typeof apiKey !== 'string' || !apiKey.length || /[\s\u0000-\u001f]/.test(apiKey)) fail('generated_speech_voice_not_configured');
-    await assertFresh();
-    await verifyCurrentVoice(profile.voice,apiKey,signal);
+    // A check before and after the provider's voice verification. Verified within the TTL there is no request, and
+    // one check stands for both (10 Nov 2026: a moving answer's admission spent 0.8-1.3 s on the second).
+    if (!voiceVerified(profile.voice,apiKey)) {
+      await assertFresh();
+      await verifyCurrentVoice(profile.voice,apiKey,signal);
+    }
     await assertFresh();
     const createSource = profile.voice.provider === 'cartesia' ? createCartesiaSource : createElevenLabsSource;
     return createSource({...profile.voice,apiKey},{fetchImpl});
@@ -116,9 +130,12 @@ export function createDealerSpeechRuntime({readProject, referenceService, readVi
         return {compositing,identity:JSON.stringify([video.revision,video.classification,video.compositing ?? null])};
       };
       const original = await readSource();
+      // The profile and its source clip side by side (10 Nov 2026, latency); the profile's failure first, as before.
       const assertFresh = async () => {
-        await assertProfileFresh();
-        if ((await readSource()).identity !== original.identity) fail('generated_speech_reference_changed');
+        const [profileCheck, source] = await Promise.allSettled([assertProfileFresh(), readSource()]);
+        if (profileCheck.status === 'rejected') throw profileCheck.reason;
+        if (source.status === 'rejected') throw source.reason;
+        if (source.value.identity !== original.identity) fail('generated_speech_reference_changed');
       };
       const source = await prepareVoice(profile,assertFresh,signal);
       return Object.freeze({source,assertFresh,profileRevision:revision,compositing:Object.freeze(original.compositing)});

@@ -16,8 +16,9 @@ function fixture(options = {}) {
   const sourceSet = createMovingSpeechSourceSet({dealerId:'dragan',
     clips:[{videoId,sha256,bytes:100,fps:24,frameCount:48,width:1080,height:1920}],rest:{videoId,frame:0}});
   const runtime = createDealerSpeechRuntime({
-    readProject:async()=>({dealers:[{id:'dragan',speechProfile:state.profile}]}),
-    readVideoRegistry:options.withoutRegistry ? undefined : async()=>({videos:state.videos}),
+    // projectReads/registryReads and state.hold(name) (10 Nov 2026, latency): how often, and whether side by side.
+    readProject:async()=>{state.projectReads=(state.projectReads??0)+1;await state.hold?.('project');return {dealers:[{id:'dragan',speechProfile:state.profile}]};},
+    readVideoRegistry:options.withoutRegistry ? undefined : async()=>{state.registryReads=(state.registryReads??0)+1;await state.hold?.('registry');return {videos:state.videos};},
     env:{CROUPIER_DEALER_SPEECH_PROFILES:'1',ELEVENLABS_API_KEY:'fixture-only',...options.env},
     referenceService:{async prepare(){state.references++;assert.fail('moving preparation must never extract a still image');}},
     fetchImpl:async(url,input)=>{
@@ -155,4 +156,27 @@ test('owner rejection and cancellation silence prepared moving speech before pro
   owner=false;await assert.rejects(prepared.assertFresh(),/owner_changed/);await assert.rejects(speak(prepared));
   owner=true;controller.abort();await assert.rejects(prepared.assertFresh(),{name:'AbortError'});await assert.rejects(speak(prepared));
   assert.equal(f.state.tts.length,0);assert.equal(f.state.references,0);
+});
+
+// Latency (10 Nov 2026): each moving freshness check read the 325 000-character project document and the video registry
+// one after the other, and the admission ran one more check around a voice verification that made no request.
+test('latency: a voice verified within the TTL makes no request, and its preparation runs one freshness check instead of two',async()=>{
+  const f=fixture();
+  await f.runtime.prepareMoving(f.input());
+  assert.deepEqual([f.state.projectReads,f.state.registryReads,f.state.probes.length],[3,3,1],'a check before and after the provider verification');
+  await f.runtime.prepareMoving(f.input());
+  assert.deepEqual([f.state.projectReads,f.state.registryReads,f.state.probes.length],[5,5,1],'verified within the TTL: no request and one check');
+});
+test('latency: one freshness check reads the caller, the profile and its source side by side; the profile failure comes first',async()=>{
+  const f=fixture(),asked=[];const prepared=await f.runtime.prepareMoving({...f.input(),beforeCostly:async()=>{asked.push('caller');await f.state.hold?.('caller');}});
+  const started=[];let open;const gate=new Promise(resolve=>{open=resolve;});
+  f.state.hold=name=>{started.push(name);return gate;};asked.length=0;
+  const check=prepared.assertFresh();
+  for(let i=0;i<20&&started.length<3;i++)await new Promise(setImmediate);
+  assert.deepEqual(started.sort(),['caller','project','registry']);
+  open();await check;f.state.hold=null;
+  f.state.profile={...profile(),voice:{...profile().voice,voiceId:'another-voice'}};f.state.videos[0].revision='studio-media-2';
+  await assert.rejects(prepared.assertFresh(),{code:'generated_speech_profile_changed'});
+  f.state.profile=profile();
+  await assert.rejects(prepared.assertFresh(),{code:'generated_speech_reference_changed'});
 });

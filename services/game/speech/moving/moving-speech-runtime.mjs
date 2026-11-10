@@ -260,20 +260,31 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // 10 Nov 2026: a room answer whose descriptor is out (pumping) is the table's for every check, so the session's
   // transport checks (admit beforeCostly) and the voice's assertFresh (admitRecord) skip the asker as well. Before,
   // voice.assertFresh ran the asker's check inside asker:false, and a seat released or a new round cut the table off.
+  // Latency (10 Nov 2026): the checks below are independent reads (the asker, the journal, the voice profile and its
+  // source, the deal, the publication). They used to run one after another, 0.8-1.3 s per check in production, and
+  // an answer passes about ten of them before its first frame. They now run side by side; every one must pass, and the
+  // first failure in this order is the check's error, as before. A failed check may let the reads after it finish.
   async function current(record,{checkSession=true,submissionPhase=false,asker=true}={}) {
-    record.signal.throwIfAborted(); if(asker&&!tableOwned(record)) await record.beforeCostly();
-    if(checkSession&&!record.produced) await record.session?.assertCurrent?.({submissionPhase});
-    await record.voice.assertFresh();
-    if(record.deal&&record.openingPlan){
-      // PR E: the room's opening line holds while the table still deals the plan it was rendered for.
-      record.openingPlan.reservation.assertCurrent();
-    }else if(record.deal){
-      record.reservation.assertCurrent();
-      const receipt=await readPresentation(record.playerId);
-      if(!receipt||presentationFingerprint(receipt)!==record.deal.fingerprint)fail('moving_deal_changed');
-    }
-    const {bank} = record.lane;
-    const evidence = await evidenceFor(record,bank);
+    record.signal.throwIfAborted();
+    const {bank} = record.lane, step = work => Promise.resolve().then(work);
+    const results = await Promise.allSettled([
+      step(()=>asker&&!tableOwned(record)?record.beforeCostly():undefined),
+      step(()=>checkSession&&!record.produced?record.session?.assertCurrent?.({submissionPhase}):undefined),
+      step(()=>record.voice.assertFresh()),
+      step(async()=>{
+        if(record.deal&&record.openingPlan){
+          // PR E: the room's opening line holds while the table still deals the plan it was rendered for.
+          record.openingPlan.reservation.assertCurrent();
+        }else if(record.deal){
+          record.reservation.assertCurrent();
+          const receipt=await readPresentation(record.playerId);
+          if(!receipt||presentationFingerprint(receipt)!==record.deal.fingerprint)fail('moving_deal_changed');
+        }
+      }),
+      step(()=>evidenceFor(record,bank)),
+    ]);
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+    const evidence = results[4].value;
     if (evidence.projectRevision !== record.evidence.projectRevision
       || JSON.stringify(evidence.mediaReferences) !== JSON.stringify(record.evidence.mediaReferences)) fail('moving_speech_context_changed');
     if(record.idle&&prepareMovingIdleSource({frozenContext:evidence.frozenContext,sourceSet:bank.sourceSet,
@@ -332,16 +343,20 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   const dealHeld=record=>{if(record.deal)(record.openingPlan?.reservation??record.reservation).assertCurrent();};
   // Dispatch with the per-chunk freshness above (fresh() in onChunk) and one timing line when the stream ends.
   // signal: the transport's own (its third onChunk argument). A transport that ended while this chunk waited for the
-  // browser's credit or its check sends no more chunks (review of #1262).
+  // browser's credit or its check sends no more chunks (review of #1262). checkedAt (10 Nov 2026, latency): when the
+  // transport's last passed check started. That check is the session's guard: beforeCostly (current without the
+  // session read, asker skipped for a pumping room answer as here) plus the journal's assertMovingSession, so it holds
+  // everything current(record,freshness) reads. Within streamCheckIntervalMs it stands in for the first chunk's
+  // current (0.8 s in production); dealHeld still runs on every chunk and later checks run in the background.
   async function streamed(record,report,freshness,onChunk) {
     const timing=createStreamTiming(record,onStreamTiming),checks=chunkChecks(record,timing,report);
     let complete=false;
     try {
-      await record.session.dispatch(record.input,{onCheck:timing.check,onChunk:async (meta,bytes,{signal}={})=>{
+      await record.session.dispatch(record.input,{onCheck:timing.check,onChunk:async (meta,bytes,{signal,checkedAt}={})=>{
         timing.chunk(meta.rutor.length);
         await onChunk(meta,bytes,async()=>{
           signal?.throwIfAborted();
-          await checks.tick('current',()=>current(record,freshness),{last:lastChunk(record,meta)});
+          await checks.tick('current',()=>current(record,freshness),{last:lastChunk(record,meta),passedAt:checkedAt});
           signal?.throwIfAborted();
         });
       }});
@@ -537,9 +552,14 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   const evidenceFor=(record,bank)=>typeof record.readPublication==='function'
     ?record.readPublication(bank.sourceSet.rest.videoId,bank,{signal:record.signal})
     :readEvidence(record.context,bank.sourceSet.rest.videoId,bank,{signal:record.signal});
-  // A new question's attempt waits (bounded) until this dealer's cancelled attempts have released the lane.
+  // A new question's attempt waits (bounded) until this dealer's cancelled attempts have released the lane. 10 Nov
+  // 2026: also an answer still playing whose producer is being released (its session's finalize reads the provider's
+  // terminal status, up to cleanupMs): until then the session refuses every admission as busy, and a prewarm made
+  // then was silently lost, so the question admitted only after its text. A released producer that has finished
+  // resolves at once.
   async function drained(record) {
-    const draining=active().filter(other=>other!==record&&other.dealerId===record.dealerId&&other.cancelled).map(other=>other.cancelled);
+    const draining=active().filter(other=>other!==record&&other.dealerId===record.dealerId&&(other.cancelled||other.released))
+      .map(other=>other.cancelled??other.released);
     if(!draining.length)return;
     let timer,abort;
     await new Promise(resolve=>{
@@ -582,12 +602,23 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.driftAdmission=await record.lane.admissionCheck?.();
     signal.throwIfAborted();
     at('profile-voice');
+    // Latency (10 Nov 2026): the voice, the publication and the registry's rest clip are independent reads (about 3 s
+    // as a series in production, so a prewarm reached the journal only after the text). They run side by side; the
+    // first failure in this order is reported with its own phase, as before. The deal or idle source follows the
+    // publication, and nothing is reserved (deal window, journal, budget) before all three passed.
     // beforeCostly stays dynamic: an adopted prewarm checks the prepare's freshness from then on. The voice's
     // assertFresh calls it on every current(); once the answer is the table's (pumping) it only checks the abort.
-    record.voice=await dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
-      context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>tableOwned(record)?record.signal.throwIfAborted():record.beforeCostly(...args)});
-    at('publication');
-    record.evidence=await evidenceFor(record,bank);
+    const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
+    const prepared=await Promise.allSettled([
+      Promise.resolve().then(()=>dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
+        context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>tableOwned(record)?record.signal.throwIfAborted():record.beforeCostly(...args)})),
+      Promise.resolve().then(()=>evidenceFor(record,bank)),
+      Promise.resolve().then(async()=>{assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);}),
+    ]);
+    for(const [index,step] of ['profile-voice','publication','source'].entries())
+      if(prepared[index].status==='rejected'){at(step);throw prepared[index].reason;}
+    record.voice=prepared[0].value;record.evidence=prepared[1].value;
+    signal.throwIfAborted();
     if(record.openingPlan){at('deal-plan');planOpening(record);}
     else if(record.opening){/* A prewarmed opening line: its plan follows with the text (finishRecord). */}
     else if(record.presentationVersion!==undefined){
@@ -603,9 +634,6 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
     }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
       publicVideo:record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined)});
-    at('source');
-    const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
-    assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);
     at('admission');record.admitting=true;
     record.session=await sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.journalRequestId??record.requestId,
       fingerprint:digest(JSON.stringify([record.dealerId,record.context,record.voice.profileRevision,bank.archive.sha256,record.deal?.fingerprint??record.idle?.fingerprint??null])),
@@ -663,9 +691,13 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.workerStateAtText=record.session.warm===true?'warm':record.workerReady===true?'ready':'cold';
     mark(record,'tts_started_before_ready',early&&!record.workerReady?1:0);
     let speaking=early?voice():null;
+    // 10 Nov 2026 (latency): a voice already running (warm) ran current() before its paid request (beforeCostly), so it
+    // gets no separate check after ready (0.8 s); a cold voice starts only after one, as before. The check after the
+    // plan stays: the last one before the descriptor and the ready/PCM messages reach a browser. The transport's first
+    // transfer check still precedes the worker's first PCM message.
     try {
       at('worker-ready'); await record.session.ready();
-      at('current'); await current(record);
+      if(!speaking){at('current'); await current(record);}
     } catch(error) {if(record.voiceFailure){at('voice');throw record.voiceFailure;}throw error;}
     at('voice');
     let voiced=await (speaking??=voice());

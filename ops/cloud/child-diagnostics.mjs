@@ -3,8 +3,9 @@
 // forwarded field is an enum, a safe application code, a bounded identifier or a bounded count
 // or duration (one moving stream timing line per spoken answer, at most 300 per process); text, URLs,
 // tickets, player identifiers, provider responses and arbitrary objects never reach the
-// parent log. Not forwarded on purpose: chat speech timing traces, saved-reply successes
-// and per-advice idle records (volume would exhaust the per-process cap).
+// parent log. Not forwarded on purpose: the solo chat's per-stage speech timing traces, saved-reply
+// successes and per-advice idle records (volume would exhaust the per-process cap). The shared table's
+// one timing line per question is forwarded (10 Nov 2026) with its own cap.
 import { sanitizeDriftGuardDiagnostic } from '../../services/game/moving-drift-diagnostics.mjs';
 
 const CODE = /^[a-z][a-z0-9_]{0,63}$/, PHASE = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -49,6 +50,45 @@ const streamTiming = value => pick(value, { streamId: nullableId(HEX32), dealerI
   room: candidate => typeof candidate === 'boolean', outcome: oneOf(new Set(['complete', 'interrupted'])),
   chunks: count, frames: count, firstChunkMs: millis, totalMs: millis, maxGapMs: millis, meanGapMs: millis,
   transferChecks: count, transferMaxMs: millis, outputChecks: count, outputMaxMs: millis, currentChecks: count, currentMaxMs: millis });
+const duration = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 86400000;
+const flag = candidate => typeof candidate === 'boolean';
+// Listed optional fields only, each copied when it passes; an absent or unsafe one is left out and the line is kept.
+const optional = (value, fields) => {
+  const output = {};
+  for (const [key, accept] of Object.entries(fields)) {
+    const candidate = own(value, key);
+    if (candidate !== undefined && accept(candidate)) output[key] = candidate;
+  }
+  return output;
+};
+// The table's chat timing line (shared-room-chat.mjs, one per admitted question, 10 Nov 2026): step durations in ms,
+// booleans and closed labels. Never text, ids or the asker. requestedModel only from the Director's closed list
+// (packages/director/product-speech.mjs PRODUCT_SPEECH_MODELS plus the relay's gateway-default); error only as one of
+// the route's public codes (shared-room-chat.mjs rejection).
+const CHAT_TIMING_MS = ['memberMs', 'contextMs', 'memoryMs', 'speechSelectMs', 'modelMs', 'answerCheckMs', 'reactionWaitMs',
+  'speechMs', 'prewarmMs', 'workerReadyMs', 'ttsFirstByteMs', 'firstFrameMs'];
+const CHAT_TIMING_FLAGS = ['warmHit', 'reserveWarm', 'ttsStartedBeforeReady', 'escalated'];
+export const CHAT_TIMING_MODELS = Object.freeze(['gateway-default', 'gpt-5.4-mini', 'gpt-6-luna', 'gpt-5.6-terra']);
+const CHAT_ERRORS = new Set(['shared_room_invalid_request', 'shared_room_method_not_allowed', 'shared_room_invalid_origin',
+  'shared_room_json_required', 'shared_room_body_too_large', 'shared_room_chat_not_member', 'stale_round_revision',
+  'shared_room_chat_member_changed', 'shared_room_chat_busy', 'shared_room_chat_too_soon', 'shared_room_chat_dealer_unavailable',
+  'openclaw_not_configured', 'product_speech_relay_not_configured', 'shared_room_chat_cancelled', 'shared_room_chat_memory_changed',
+  'shared_room_authentication_required', 'shared_room_forbidden', 'shared_room_chat_unavailable']);
+const PROVIDER_ERROR = /^(?:openclaw|product_speech|stale_openclaw|invalid_openclaw|disallowed_openclaw)_[a-z0-9_]{1,48}$/;
+const chatTiming = value => {
+  if (!duration(own(value, 'totalMs'))) return null;
+  return { totalMs: own(value, 'totalMs'), ...optional(value, {
+    ...Object.fromEntries(CHAT_TIMING_MS.map(key => [key, duration])), ...Object.fromEntries(CHAT_TIMING_FLAGS.map(key => [key, flag])),
+    speech: oneOf(new Set(['stream', 'text-only', 'none'])), reaction: oneOf(new Set(['with-answer', 'after-answer', 'none', 'not-requested'])),
+    routeStage: oneOf(new Set(['start', 'complete', 'escalate', 'error', 'relay', 'relay-legacy'])), requestedModel: oneOf(new Set(CHAT_TIMING_MODELS)),
+    error: candidate => CHAT_ERRORS.has(candidate) || typeof candidate === 'string' && PROVIDER_ERROR.test(candidate) }) };
+};
+// Warm worker lines (moving-drift-warm.mjs, moving-drift-executor.mjs, moving-speech-runtime.mjs): dealer, closed modes
+// and reasons, a deadline (epoch ms), an estimate in micro-USD; never the endpoint id.
+const WARM_REASONS = new Set(['admin', 'auto', 'drain', 'deadline', 'off', 'idle', 'budget', 'shutdown', 'shutdown_failed',
+  'fail_safe_deadline', 'fail_safe_tick_failed', 'fail_safe_failed', 'warm_disabled', 'warm_disabled_failed', 'configuration_invalid']);
+const epoch = candidate => candidate === null || Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 8640000000000000;
+const microUsd = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000000;
 
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   shared_room_socket_identity: value => pick(value, {
@@ -65,6 +105,15 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   moving_speech_preparation_failed: streamReceipt,
   moving_speech_stream_interrupted: streamReceipt,
   moving_speech_stream_timing: streamTiming,
+  shared_room_chat_timing: chatTiming,
+  // One line per spoken answer at its first mouth frame (moving-speech-runtime.mjs firstFrame).
+  moving_speech_start: value => pick(value, { dealerId: matches(DEALER), room: flag, workerState: oneOf(new Set(['warm', 'ready', 'cold'])),
+    warmHit: flag, textToFirstFrameMs: millis }),
+  moving_speech_warm: value => {
+    const output = pick(value, { dealerId: matches(DEALER), mode: oneOf(new Set(['warm', 'cold', 'refused', 'unknown', 'off'])), reason: oneOf(WARM_REASONS) });
+    return output && { ...output, ...optional(value, { untilMs: epoch, estimatedMicroUsd: microUsd, code }) };
+  },
+  moving_speech_warm_hold: value => pick(value, { dealerId: matches(DEALER), reason: oneOf(new Set(['speech', 'solo', 'room'])), untilMs: epoch }),
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
     unresolved: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000 }),
   moving_speech_cleanup_requires_recovery: () => ({}),
@@ -121,8 +170,10 @@ function safeChildDiagnostic(line) {
 export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?? null;
 
 // Own caps inside the shared one (review of #1262): the timing line comes once per spoken answer, so a busy process
-// could otherwise spend the whole cap on it and crowd out the recovery and cleanup lines that follow.
-export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300 });
+// could otherwise spend the whole cap on it and crowd out the recovery and cleanup lines that follow. The same holds
+// for the table's chat timing line and the per-answer start line (10 Nov 2026), and the warm worker's lines.
+export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300,
+  shared_room_chat_timing: 300, moving_speech_start: 300, moving_speech_warm: 300, moving_speech_warm_hold: 300 });
 
 // Bounded per process lifetime so a looping child cannot flood the platform log.
 export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000, eventLimits = CHILD_DIAGNOSTIC_EVENT_LIMITS } = {}) {

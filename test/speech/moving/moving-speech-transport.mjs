@@ -480,7 +480,8 @@ test('mispaired, stale-revision, wrong-frame, duplicate and oversized chunks fai
 });
 
 test('revocation before output and disconnect release only this admitted attempt', async t => {
-  const f = await setup(t, { authorize: async ({ phase }) => phase === 'output' ? null
+  // Interval 0: every first check is awaited (with the default a transfer check that just passed stands in, below).
+  const f = await setup(t, { streamCheckIntervalMs: 0, authorize: async ({ phase }) => phase === 'output' ? null
     : { userId: 'u', sessionId: 'session-1', endpointId: 'fixtureendpoint', jobId: 'accepted', release: receipt() } });
   const ws = await f.ready(), run = f.transport.run(); const rejected = assert.rejects(run, /not_authorized/);
   await f.ended(ws); ws.send(JSON.stringify(metadata(f.input))); ws.send(Buffer.from([12]));
@@ -655,4 +656,47 @@ test('legacy channel retains its three-minute lifetime and cannot request the ow
   const channel=createMovingWorkerChannel(options);t.after(()=>channel.close());
   t.mock.timers.tick(179999);assert.equal(channel.signal.aborted,false);
   t.mock.timers.tick(1);assert.equal(channel.signal.aborted,true);
+});
+
+// Latency (10 Nov 2026): the first output check ran the same authorize as the transfer check just before it (1.0 s and
+// 1.3 s in production) before the first frames could leave.
+const legacyOwner = () => ({ userId: 'user-1', sessionId: 'session-1', endpointId: 'fixtureendpoint', jobId: 'accepted-fixture-job', release: receipt() });
+test('latency: a transfer check that just passed stands in for the first output; a slower worker gets its own; onChunk gets checkedAt', async t => {
+  for (const [label, delayMs, outputsBefore] of [['quick worker', 0, 0], ['slow worker', 400, 1]]) {
+    const phases = [], seen = [];
+    const f = await setup(t, { streamCheckIntervalMs: 300, authorize: async ({ phase }) => { phases.push(phase); return legacyOwner(); },
+      onChunk: async (meta, bytes, context) => { seen.push({ outputs: phases.filter(p => p === 'output').length, transfers: phases.filter(p => p === 'transfer').length, checkedAt: context.checkedAt }); } });
+    const ws = await f.ready(), run = f.transport.run();
+    await f.ended(ws); if (delayMs) await pause(delayMs);
+    const sent = performance.now();
+    for (const part of [JSON.stringify(metadata(f.input)), Buffer.from([12])]) ws.send(part);
+    await within(() => seen.length === 1);
+    assert.equal(seen[0].outputs, outputsBefore, label); assert.ok(seen[0].transfers >= 1, label);
+    // checkedAt: when the last passed check started, never in the future, never older than the window that let it stand.
+    assert.ok(Number.isFinite(seen[0].checkedAt) && seen[0].checkedAt <= performance.now(), label);
+    if (!delayMs) assert.ok(sent - seen[0].checkedAt < 300, label);
+    for (const [fran, n] of [[12, 12], [24, 6]]) { ws.send(JSON.stringify(metadata(f.input, fran, n))); ws.send(Buffer.from([12])); }
+    ws.send(done(f.input)); await run;
+  }
+});
+
+test('latency: the awaited first transfer check failing sends no PCM and no chunk; a revocation after a standing first output is found by the next check', async t => {
+  const refused = await setup(t, { authorize: async ({ phase }) => phase === 'transfer' ? null : legacyOwner() });
+  const ws = await refused.ready(), run = refused.transport.run(); const rejected = assert.rejects(run, /not_authorized/);
+  await rejected; await pause(10);
+  assert.equal(refused.incoming.some(Buffer.isBuffer), false, 'no PCM'); assert.equal(refused.chunks.length, 0);
+  assert.equal(refused.incoming.some(m => m.t === 'end'), false); assert.equal(refused.finished.length, 1);
+  ws.terminate();
+  // The first output stood on the transfer; a revocation after chunk 1 stops the stream at the next (background) check.
+  let revoked = false;
+  const f = await setup(t, { input: inputFor('dragan', 'dragge', 1, 120, 204000), streamCheckIntervalMs: 20,
+    authorize: async ({ phase }) => revoked && phase === 'output' ? null : legacyOwner(),
+    onChunk: async meta => { f.chunks.push(meta.del); if (meta.del === 0) revoked = true; } });
+  const worker = await f.ready(), stream = f.transport.run(); const stopped = assert.rejects(stream, /not_authorized/);
+  await f.ended(worker);
+  for (let del = 0; del < 6; del++) { for (const part of lapp(f.input, del)) worker.send(part); await pause(30); }
+  await stopped;
+  assert.equal(f.chunks[0], 0); assert.ok(f.chunks.length <= 3, String(f.chunks));
+  assert.ok(f.incoming.some(m => m.t === 'avbryt' || m.t === 'end'));
+  assert.equal(f.finished.length, 1);
 });
