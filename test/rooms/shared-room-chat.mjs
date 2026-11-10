@@ -42,6 +42,8 @@ const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', pa
 async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding, speak = null } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
+  // who: the asker's binding, or a function giving it per read (a replaced session, another company, a revoked one).
+  const asker = () => typeof who === 'function' ? who() : who;
   // chatMember is the unlocked admission read; chatContext stands for the locked read (room lock,
   // the player's FOR UPDATE row and the audit advisory lock), counted in contexts.
   const service = {
@@ -50,14 +52,15 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
       members.push(roomId);
       // others: cookie -> binding of another member at the table (PR 4 listeners).
       const other = others[request.headers.get('cookie')];
-      if (other) return { binding: other, snapshot: read('member', members.length) };
+      if (other) return { binding: other, snapshot: read('member', members.length, other) };
       if (request.headers.get('cookie') !== cookie) throw Object.assign(Error('private'), { statusCode: 401 });
-      return { binding: who, snapshot: read('member', members.length) };
+      const own = asker();
+      return { binding: own, snapshot: read('member', members.length, own) };
     },
     async chatContext(request, { roomId }) {
       contexts.push(roomId);
       if (request.headers.get('cookie') !== cookie) throw Object.assign(Error('private'), { statusCode: 401 });
-      return { binding: who, dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
+      return { binding: asker(), dealerId: 'paow', presentationContext: roomContext, snapshot: read('locked', contexts.length), ...contextOverride(contexts.length) };
     },
     emitChat: (roomId, entry) => emitted.push({ roomId, ...entry }),
     emitReaction: (roomId, reaction) => reactions.push({ roomId, reaction }),
@@ -377,27 +380,40 @@ test('review fix: a spoken answer takes two locked reads, however many chunks it
   assert.deepEqual((await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1).decision.speechStream, ports.descriptor);
   for (let chunk = 0; chunk < 10; chunk++) await stream.beforeCostly();
   assert.equal(h.contexts.length, 2, `locked reads for a whole spoken answer: ${h.contexts.length}`);
-  assert.ok(h.members.length >= 15, 'every speech check still rereads membership and round, without a lock');
+  assert.ok(h.members.length >= 15, 'every speech check still rereads the binding and session, without a lock');
 });
 
-test('review fix: a round that moves on the read after prepare cancels the prepared speech once and keeps the text', async t => {
+// 10 Nov 2026: after the text the speech is the table's. A new round no longer cancels it; a replaced session does.
+test('review fix: on the read after prepare a new round keeps the speech, a replaced session cancels it once and keeps the text', async t => {
   let prepared = false, before;
   const ports = speechPorts({ prepare: () => { prepared = true; before = ports.calls.cancelled.length; return ports.descriptor; } });
-  const h = await fixture(t, { speech: ports.speech, read: () => snapshot(prepared ? { roundId: 'shared-room-a-round-5' } : {}) });
+  const moved = await fixture(t, { speech: ports.speech, read: () => snapshot(prepared ? { roundId: 'shared-room-a-round-5' } : {}) });
+  const kept = (await frames(await moved.post(ask({ acceptsSpeechStream: true })))).at(-1);
+  assert.deepEqual(kept.decision.speechStream, ports.descriptor); assert.equal(kept.speech, undefined);
+  assert.equal(ports.calls.cancelled.length - before, 0, 'a new round does not cancel the table\'s speech');
+  prepared = false;
+  const replaced = { ...binding, sessionId: 'player-' + 'e'.repeat(64) };
+  const h = await fixture(t, { speech: ports.speech, who: () => prepared ? replaced : binding });
   const result = (await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1);
   assert.equal(result.speech, 'text-only'); assert.equal(result.decision.speechStream, undefined);
   assert.equal(result.decision.exactText, 'Du har sexton, jag skulle stanna.');
   assert.equal(ports.calls.cancelled.length - before, 1, 'the prepared speech is cancelled at once');
 });
 
-test('review fix: a member who leaves the table mid-stream fails the next speech check', async t => {
-  let stream, left = false;
+test('review fix: after the text a released seat or a new round passes the asker\'s speech check; another session, company or a revoked login fails it', async t => {
+  let stream, state = 'seated';
   const ports = speechPorts({ prepare: input => { stream = input; return ports.descriptor; } });
-  const h = await fixture(t, { speech: ports.speech, read: () => snapshot(left ? { me: { id: 'player-a', seats: [], active: false } } : {}) });
+  const h = await fixture(t, { speech: ports.speech,
+    read: () => snapshot(state === 'left' ? { me: { id: 'player-a', seats: [], active: false } } : state === 'next' ? { roundId: null, windowId: 'window-b' } : {}),
+    who: () => { if (state === 'revoked') throw Object.assign(Error('private'), { statusCode: 401 });
+      return state === 'session' ? { ...binding, sessionId: 'player-' + 'e'.repeat(64) } : state === 'company' ? { ...binding, operatorId: 'operator-b' } : binding; } });
   assert.ok((await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1).decision.speechStream);
   await stream.beforeCostly();
-  left = true;
-  await assert.rejects(stream.beforeCostly(), /stale_round_revision/);
+  state = 'left'; await stream.beforeCostly();
+  state = 'next'; await stream.beforeCostly();
+  state = 'company'; await assert.rejects(stream.beforeCostly(), /shared_room_chat_member_changed/);
+  state = 'revoked'; await assert.rejects(stream.beforeCostly(), error => error.statusCode === 401 && error.message === 'private');
+  state = 'session'; await assert.rejects(stream.beforeCostly(), /shared_room_chat_member_changed/);
 });
 
 test('review fix: a client that disconnects during prepare cancels the speech it started', async t => {
@@ -591,7 +607,7 @@ test('a spoken answer reaches every room socket with its own ticket; three liste
   const cookies = { [binding.sessionId]: cookie, ...Object.fromEntries(Object.entries(others).map(([value, member]) => [member.sessionId, value])) };
   const before = h.members.length;
   for (const recipient of ports.calls.issued) await recipient.check({ headers: { cookie: cookies[recipient.owner] } });
-  await assert.rejects(ports.calls.issued[1].check({ headers: { cookie: 'croupier_session=carol' } }), /stale_round_revision/);
+  await assert.rejects(ports.calls.issued[1].check({ headers: { cookie: 'croupier_session=carol' } }), /shared_room_chat_member_changed/);
   assert.equal(h.members.length - before, 4);
   assert.equal(h.contexts.length, 2, `locked reads for an answer heard by three listeners: ${h.contexts.length}`);
 });
@@ -628,19 +644,95 @@ test('PR 4 panel: every member plays the dealer answer once per line; a muted me
   panel.close();
 });
 
-// Rättelser efter oberoende granskning (PR 4b): a listener's ticket needs a seat at the table now and this round.
-test('a listener who left the table or is in a new round cannot redeem the spoken answer', async t => {
-  const other = { ...binding, actorId: 'player-b', sessionId: 'player-' + 'b'.repeat(64) };
+// Rättelser efter oberoende granskning (PR 4b): a listener's ticket needs a seat at the table now (an active member with
+// the same session, company and room). 10 Nov 2026: the round is no longer compared, the speech is the table's.
+test('a listener who left the table or changed session cannot redeem the spoken answer; a new round or window does not stop them', async t => {
   let state = 'seated';
+  const other = () => ({ ...binding, actorId: 'player-b', sessionId: 'player-' + (state === 'session' ? 'c' : 'b').repeat(64),
+    ...(state === 'company' ? { operatorId: 'operator-b' } : {}) });
   const read = () => state === 'left' ? snapshot({ me: { id: 'player-b', seats: [], active: false } })
-    : state === 'next' ? snapshot({ roundId: 'shared-room-a-round-5' }) : snapshot();
-  const ports = speechPorts(), h = await fixture(t, { speech: ports.speech, read, others: { 'croupier_session=bob': other } });
+    : state === 'next' ? snapshot({ roundId: 'shared-room-a-round-5' }) : state === 'window' ? snapshot({ roundId: null, windowId: 'window-b', phase: 'bets' }) : snapshot();
+  const bobBinding = other();
+  const ports = speechPorts(), h = await fixture(t, { speech: ports.speech, read, others: { get 'croupier_session=bob'() { return other(); } } });
   await frames(await h.post(ask({ acceptsSpeechStream: true })));
-  const bob = ports.calls.issued.find(recipient => recipient.owner === other.sessionId), req = { headers: { cookie: 'croupier_session=bob' } };
+  const bob = ports.calls.issued.find(recipient => recipient.owner === bobBinding.sessionId), req = { headers: { cookie: 'croupier_session=bob' } };
   await bob.check(req);
-  state = 'left'; await assert.rejects(bob.check(req), /stale_round_revision/, 'left the table with the socket still open');
-  state = 'next'; await assert.rejects(bob.check(req), /stale_round_revision/, 'a new round');
+  state = 'left'; await assert.rejects(bob.check(req), /shared_room_chat_not_member/, 'left the table with the socket still open');
+  state = 'session'; await assert.rejects(bob.check(req), /shared_room_chat_member_changed/, 'another session');
+  state = 'company'; await assert.rejects(bob.check(req), /shared_room_chat_member_changed/, 'another company');
+  state = 'next'; await bob.check(req);
+  state = 'window'; await bob.check(req);
   state = 'seated'; await bob.check(req);
+});
+
+// 10 Nov 2026 (production): an answer takes 10-60 s from question to speech; a betting window or a round is shorter.
+// The question and its text stay bound to the question's round; from the text on, the speech is the table's.
+const bobAt = { ...binding, actorId: 'player-b', sessionId: 'player-' + 'b'.repeat(64) };
+test('the round moves once the text reached the room: speech preparation goes on and every listener redeems in the new round', async t => {
+  // Asked in the betting window (no round id yet); the window becomes a round while the GPU prepares.
+  let round = 'window', checks = 0, before;
+  const read = () => snapshot(round === 'window' ? { roundId: null, phase: 'bets' } : { roundId: 'shared-room-a-round-5' });
+  const ports = speechPorts({ prepare: async input => {
+    // The question's own admission cancelled this member's earlier answer; count from here.
+    round = 'round'; before = ports.calls.cancelled.length;
+    // guard, worker-ready, current, voice, plan: every paid step of the runtime runs the asker's check.
+    for (let step = 0; step < 5; step++) { await input.beforeCostly(); checks++; }
+    return ports.descriptor;
+  } });
+  const h = await fixture(t, { speech: ports.speech, read, others: { 'croupier_session=bob': bobAt } });
+  const result = (await frames(await h.post(ask({ roundRevision: 'window:window-a', acceptsSpeechStream: true })))).at(-1);
+  assert.equal(checks, 5); assert.deepEqual(result.decision.speechStream, ports.descriptor); assert.equal(result.speech, undefined);
+  assert.equal(ports.calls.cancelled.length, before, 'nothing cancels the table\'s speech');
+  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a', null], 'question and answer reached the room');
+  assert.equal(h.spoken.length, 2, 'the asker\'s socket and Bob\'s got a ticket');
+  for (const [recipient, value] of [[ports.calls.issued[0], cookie], [ports.calls.issued[1], 'croupier_session=bob']])
+    await recipient.check({ headers: { cookie: value } });
+  round = 'next'; await ports.calls.prepare[0].beforeCostly();
+});
+
+test('the asker\'s seat released after the text: the asker\'s checks pass and another listener still redeems', async t => {
+  let released = false, stream;
+  // The asker's own reads see the released seat (me.active false, as after ~90 s without a bet); Bob is still seated.
+  const read = (_kind, _n, who) => snapshot(released && who?.actorId === 'player-a' ? { me: { id: 'player-a', seats: [], active: false } } : {});
+  const ports = speechPorts({ prepare: async input => { stream = input; released = true; await input.beforeCostly(); return ports.descriptor; } });
+  const h = await fixture(t, { speech: ports.speech, read, others: { 'croupier_session=bob': bobAt } });
+  const result = (await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1);
+  assert.deepEqual(result.decision.speechStream, ports.descriptor); assert.equal(result.speech, undefined);
+  await stream.beforeCostly();
+  const bob = ports.calls.issued.find(recipient => recipient.owner === bobAt.sessionId);
+  await bob.check({ headers: { cookie: 'croupier_session=bob' } });
+  // The asker's own socket ticket follows the asker's rule: the released seat does not silence the answer the asker paid for.
+  const own = ports.calls.issued.find(recipient => recipient.owner === binding.sessionId);
+  await own.check({ headers: { cookie } });
+});
+
+test('a round that moves before the text: the prewarm\'s speech check and the question fail stale_round_revision, nothing is spoken', async t => {
+  let release, moved = false, prewarmCheck;
+  const gate = new Promise(resolve => { release = resolve; });
+  const ports = speechPorts({ prewarm: true });
+  const h = await fixture(t, { speech: ports.speech, read: () => snapshot(moved ? { roundId: 'shared-room-a-round-5' } : {}),
+    decide: async request => { await gate; return { kind: 'generatedText', requestId: request.requestId, exactText: 'Visst.' }; } });
+  const pending = h.post(ask({ acceptsSpeechStream: true })).then(frames);
+  for (let wait = 0; wait < 50 && !ports.calls.prewarm.length; wait++) await pause(10);
+  moved = true;
+  prewarmCheck = await ports.calls.prewarm[0].beforeCostly().then(() => 'passed', error => error.message);
+  release();
+  const body = await pending;
+  assert.equal(prewarmCheck, 'stale_round_revision', 'before the text the prewarm is bound to the question\'s round');
+  assert.deepEqual(body.at(-1), { type: 'error', error: 'stale_round_revision' });
+  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a'], 'no dealer line for a stale answer');
+  assert.equal(ports.calls.prepare.length, 0); assert.equal(h.spoken.length, 0);
+  assert.equal(ports.calls.discarded.length > 0, true, 'the prewarmed job is discarded');
+});
+
+test('a speech preparation failure with an internal code reaches the browser only as a public reason, never as its cause', async t => {
+  const ports = speechPorts({ prepare: () => { throw Object.assign(Error('private spoken text'), { code: 'shared_room_chat_member_changed' }); } });
+  const h = await fixture(t, { speech: ports.speech });
+  const text = await (await h.post(ask({ acceptsSpeechStream: true }))).text();
+  const result = JSON.parse(text.trim().split('\n').at(-1));
+  assert.equal(result.speech, 'text-only'); assert.equal(result.reason, 'moving_speech_unavailable');
+  assert.equal(result.decision.exactText, 'Du har sexton, jag skulle stanna.');
+  for (const hidden of ['cause', 'member_changed', 'private']) assert.equal(text.includes(hidden), false, hidden);
 });
 
 // Chat memory at the company's table (6 Nov 2026): the solo table's Postgres history and fact memory,
