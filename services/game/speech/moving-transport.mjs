@@ -4,6 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 const MAX_MESSAGE = 2 * 1024 * 1024;
 const MAX_PENDING_BYTES = 4 * 1024 * 1024;
+// How long the worker gets to answer our close frame before the connection is destroyed.
+const CLOSE_GRACE_MS = 2000;
 const equal = (a, b) => {
   const left = Buffer.from(a), right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
@@ -44,7 +46,20 @@ export function createMovingWorkerChannel({ origin, avatar, verifiedAvatar, idle
     for (const item of queue.splice(0)) item.data.fill(0);
     queuedBytes = 0;
     if (waiter) { waiter.reject(failure); waiter = null; }
-    ws?.terminate(); wss.close();
+    hangUp(); wss.close();
+  }
+  // 11 Nov 2026: the end is said in the protocol. terminate() alone destroyed the TCP connection, and in production
+  // the worker behind the proxies never ended its own job on it in time (moving_speech_session_end: three of three
+  // with graceMs 4001 and a provider cancel, among them the first preload, whose loaded model was lost with it). A
+  // close frame is data that is delivered in order, so the worker's read ends at once; a worker that does not answer
+  // it is destroyed after CLOSE_GRACE_MS, as before. Nothing it sends meanwhile is read (failure is set).
+  function hangUp() {
+    const socket = ws;
+    if (!socket) return;
+    if (socket.readyState !== WebSocket.OPEN) { socket.terminate(); return; }
+    const kill = setTimeout(() => socket.terminate(), CLOSE_GRACE_MS); kill.unref?.();
+    socket.once('close', () => clearTimeout(kill));
+    try { socket.close(1000); } catch { clearTimeout(kill); socket.terminate(); }
   }
   function accept(socket) {
     ws = socket;

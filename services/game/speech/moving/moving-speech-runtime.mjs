@@ -888,8 +888,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context)
     &&JSON.stringify(record.opening??null)===JSON.stringify(input.opening??null);
   // B (10 Nov 2026): the preload's orderly end. Only once its worker has called (state ready): the session's
-  // finalize then waits for the worker to end its own job on the closed channel (selfCancelGraceMs) before any
-  // provider cancel, so the container and the loaded model stay. Never while a question waits for it or holds it.
+  // finalize then waits for the worker to end its own job (selfCancelGraceMs) before any provider cancel, so the
+  // container and the loaded model stay. The worker is told: the transport sends a bound worker an avbryt without an
+  // id and closes with a close frame (11 Nov 2026; the first production preload ended in a provider cancel because
+  // the connection was only destroyed). Never while a question waits for it or holds it.
   function settlePreload(entry) {
     const record=entry.record;
     if(entry.state!=='ready'||entry.taken||entry.ending||entry.waiting>0||record.cancelled)return;

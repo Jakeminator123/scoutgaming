@@ -135,9 +135,10 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     throw error;
   }
   // connected: the worker's callback answered (its hello), so it sits in its session reading this channel; from then
-  // on avbryt (sent once the transfer has started, cancelSent) or the closed channel ends its job without a provider
-  // cancel. Both go to finalize so the owner can let the worker stop first (moving-speech-session.mjs).
-  let owned = null, used = false, finished = false, started = false, connected = false, cancelSent = false, cancelling = false, finalization, jobId, readiness;
+  // on avbryt (cancelSent) or the closed channel ends its job without a provider cancel. Both go to finalize so the
+  // owner can let the worker stop first (moving-speech-session.mjs). bound: our bind went out, so the worker waits
+  // for start (session.py START_WAIT_SECONDS) and reads the next message as one.
+  let owned = null, used = false, finished = false, started = false, connected = false, bound = false, cancelSent = false, cancelling = false, finalization, jobId, readiness;
   let resolveClosed, rejectClosed;
   const closed = new Promise((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject; });
   closed.catch(() => {});
@@ -177,8 +178,14 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     if (cancelling) return closed;
     cancelling = true;
     input?.cancel();
-    try { if (started) { await channel.send(JSON.stringify({ t: 'avbryt', id: plan.start.id })); cancelSent = true; } }
-    catch { /* A broken connection is also cancelled by the owning journal. */ }
+    // started: avbryt names the utterance. bound but not started (a preload that ends in order, an answer cancelled
+    // before its first PCM message): there is no utterance to name, and without a message the worker learned of the
+    // end only from the connection. An avbryt without an id is no start, so the worker ends its session on it and
+    // keeps its engine (session.py: a session that ends without an engine fault), without waiting for the connection.
+    try {
+      if (started) { await channel.send(JSON.stringify({ t: 'avbryt', id: plan.start.id })); cancelSent = true; }
+      else if (bound) { await channel.send(JSON.stringify({ t: 'avbryt' })); cancelSent = true; }
+    } catch { /* A broken connection is also cancelled by the owning journal. */ }
     return finish('cancelled');
   }
   signal?.addEventListener('abort', abort, { once: true });
@@ -216,6 +223,7 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
         if (binding) {
           const attestation = verifyAttestation(hello.attestation, binding, jobId);
           await channel.send(JSON.stringify({ t: 'bind', attestation }));
+          bound = true;
         }
         return Object.freeze({ jobId, binding, release: pin });
       } catch (error) { await cancel(); throw error; }
