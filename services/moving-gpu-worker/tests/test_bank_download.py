@@ -2,6 +2,7 @@ import asyncio
 import copy
 import hashlib
 from pathlib import Path
+import re
 import shutil
 import ssl
 import subprocess
@@ -36,6 +37,39 @@ class DownloadContracts(unittest.TestCase):
         for altered in bad:
             with self.assertRaises(ValueError):
                 validate_job(altered, H, "https://engine.example", "job-1")
+
+    def test_download_budget_follows_the_job_not_the_old_60_seconds(self):
+        # 342 MB failed at 58 s from a distant worker; a session job's own ttlSeconds (<= 180) bounds it too.
+        self.assertEqual(download.DOWNLOAD_SECONDS, 180)
+        self.assertEqual(download.IO_SECONDS, 15)
+
+    def test_bake_bank_is_only_a_signed_read_of_the_dealer_s_own_blob_bank(self):
+        folder = "https://store1.private.blob.vercel-storage.com/croupier/media/dealers/dragan/runtime/moving-bank/"
+        def descriptor(archive_url=folder + "u-1/" + H + ".bin?vercel-blob-signature=s&vercel-blob-delegation=d"):
+            return {"schemaVersion": 1,
+                    "archive": {"url": archive_url, "sha256": H, "bytes": 594432000},
+                    "receipt": {"url": folder + "u-1/" + H + ".json?vercel-blob-signature=s", "sha256": H, "bytes": 1045}}
+        self.assertIs(download.validate_blob_bank_download(d := descriptor(), binding()), d)
+        for url, code in [
+                (folder.replace("store1.private", "store1.public") + "a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                ("https://engine.example/croupier/media/dealers/dragan/runtime/moving-bank/a?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder.replace(".com/", ".com:8443/") + "a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder.replace("https:", "http:") + "a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder + "a.bin", "invalid_bank_origin"),
+                (folder + "a.bin?vercel-blob-signature=s#f", "invalid_bank_origin"),
+                (folder.replace("/dragan/", "/vera-v1/") + "a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder.replace("/runtime/moving-bank/", "/runtime/") + "a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder + "../../other/a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder + "%2e%2e/a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder.replace("https://", "https://user@") + "a.bin?vercel-blob-signature=s", "invalid_bank_origin"),
+                (folder + "a.bin?vercel-blob-signature=s\r\nX: 1", "invalid_bank_download")]:
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, code):
+                download.validate_blob_bank_download(descriptor(url), binding())
+        for field, value in (("sha256", "b" * 64), ("bytes", 0), ("bytes", 1024 ** 3 + 1)):
+            changed = descriptor()
+            changed["receipt" if field == "sha256" else "archive"][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid_bank_download"):
+                download.validate_blob_bank_download(changed, binding())
 
     def test_cached_corruption_is_preserved_and_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -104,6 +138,8 @@ class BankTLS(unittest.IsolatedAsyncioTestCase):
         try:
             request = await reader.readuntil(b"\r\n\r\n")
             path = request.split(b" ")[1].split(b"?")[0].decode()
+            # Blob paths (bake) end in the same two names as the engine's capabilities.
+            path = "/" + path.rsplit("/", 1)[-1]
             self.calls.append(path)
             data = self.archive if path == "/archive" else self.receipt
             status = "200 OK"
@@ -271,6 +307,34 @@ class BankTLS(unittest.IsolatedAsyncioTestCase):
                     self.resume.set()
                     await asyncio.gather(*list(self.tasks), return_exceptions=True)
                     self.resume.clear()
+
+    async def test_bake_blob_fetch_uses_the_same_verified_cache_and_its_own_deadline(self):
+        folder = "/croupier/media/dealers/dragan/runtime/moving-bank/u-1/"
+        blob = copy.deepcopy(self.descriptor)
+        for name in ("archive", "receipt"):
+            blob[name]["url"] = ("https://127.0.0.1:" + str(self.port) + folder + name
+                                 + "?vercel-blob-signature=private&vercel-blob-delegation=private")
+        with patch.object(download, "BLOB_HOST", re.compile(r"127\.0\.0\.1")), \
+                patch.object(download, "BLOB_PORTS", (self.port,)):
+            with diag.collect() as cold:
+                self.assertEqual(await download.fetch_blob_bank_download(blob, self.binding, seconds=30,
+                                                                         cache_root=self.cache, tls=self.client_tls), self.cache)
+            self.assertEqual(self.calls, ["/receipt", "/archive"])
+            self.assertEqual((self.cache / (self.binding["avatarSha256"] + ".tar")).read_bytes(), self.archive)
+            # A session on the same container finds the same hash-addressed, re-verified files.
+            self.assertEqual(await self.fetch(), self.cache)
+            self.assertEqual(self.calls, ["/receipt", "/archive"])
+            self.mode = "stall"
+            self.cache = Path(self.directory.name) / "stall"
+            self.body_started.clear()
+            task = asyncio.create_task(download.fetch_blob_bank_download(blob, self.binding, seconds=.5,
+                                                                         cache_root=self.cache, tls=self.client_tls))
+            await asyncio.wait_for(self.body_started.wait(), 2)
+            with self.assertRaises(TimeoutError):
+                await task
+            self.assertFalse(list(self.cache.glob("*.part")))
+        self.assertEqual(cold.snapshot()["bankArchiveCache"], "miss")
+        self.assertNotIn("private", str(cold.snapshot()))
 
     async def test_unverified_tls_context_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "invalid_bank_tls"):

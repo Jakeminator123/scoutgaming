@@ -7,26 +7,31 @@ import re
 import ssl
 import stat
 import tempfile
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 import diagnostics as diag
 
 MAX_ARCHIVE_BYTES = 1024 ** 3
 MAX_RECEIPT_BYTES = 128 * 1024
-DOWNLOAD_SECONDS = 60
+# 10 Nov 2026: 60 s failed a 342 MB bank at 58 s on a distant worker. A session job's own
+# ttlSeconds (at most 180) bounds the whole job around this as well; bake passes its own ttl.
+DOWNLOAD_SECONDS = 180
 IO_SECONDS = 15
+# A bake job's bank (no callback): one presigned GET each from the dealer's private Blob store,
+# under the same moving-bank folder the engine's manifest check allows.
+BLOB_HOST = re.compile(r"[a-z0-9]{1,64}\.private\.blob\.vercel-storage\.com")
+BLOB_PORTS = (None, 443)
 CACHE_ROOT = Path(tempfile.gettempdir()) / "croupier-moving-banks"
 FRAMING_HEADERS = {"content-length", "transfer-encoding", "content-encoding"}
 MAX_CHUNK_LINE_BYTES = 8192
 MAX_TRAILER_BYTES = 32768
 
 
-def validate_bank_download(descriptor, callback_url, binding):
+def _items(descriptor, binding):
+    """Exact shape, sizes and the binding's own hashes; the origin rule is the caller's."""
     if (not isinstance(descriptor, dict) or set(descriptor) != {"schemaVersion", "archive", "receipt"}
             or type(descriptor["schemaVersion"]) is not int or descriptor["schemaVersion"] != 1):
         raise ValueError("invalid_bank_download")
-    callback = urlsplit(callback_url)
-    callback_port = 443 if callback.port is None else callback.port
     for kind, key, limit in (("archive", "avatarSha256", MAX_ARCHIVE_BYTES),
                               ("receipt", "bankReceiptSha256", MAX_RECEIPT_BYTES)):
         item = descriptor[kind]
@@ -37,12 +42,31 @@ def validate_bank_download(descriptor, callback_url, binding):
                 or not isinstance(item["url"], str) or not 1 <= len(item["url"]) <= 4096
                 or any(ord(c) < 33 or ord(c) > 126 for c in item["url"])):
             raise ValueError("invalid_bank_download")
-        url = urlsplit(item["url"])
+        yield item, urlsplit(item["url"])
+
+
+def validate_bank_download(descriptor, callback_url, binding):
+    callback = urlsplit(callback_url)
+    callback_port = 443 if callback.port is None else callback.port
+    for _, url in _items(descriptor, binding):
         port = 443 if url.port is None else url.port
         if (callback.scheme != "wss" or not callback.hostname or callback.username or callback.password
                 or url.scheme != "https" or url.hostname != callback.hostname
                 or not 1 <= port <= 65535 or port != callback_port
                 or url.username or url.password or url.fragment or not url.path.startswith("/")):
+            raise ValueError("invalid_bank_origin")
+    return descriptor
+
+
+def validate_blob_bank_download(descriptor, binding):
+    """bake: a presigned GET of the dealer's own bank archive and receipt in private Blob."""
+    folder = "/croupier/media/dealers/" + binding["dealerId"] + "/runtime/moving-bank/"
+    for _, url in _items(descriptor, binding):
+        if (url.scheme != "https" or not url.hostname or not BLOB_HOST.fullmatch(url.hostname)
+                or url.port not in BLOB_PORTS or url.username or url.password or url.fragment
+                or not url.path.startswith(folder) or not re.fullmatch(r"[A-Za-z0-9._/-]+", url.path)
+                or ".." in url.path.split("/") or "//" in url.path
+                or "vercel-blob-signature" not in parse_qs(url.query)):
             raise ValueError("invalid_bank_origin")
     return descriptor
 
@@ -199,12 +223,22 @@ async def _download(item, target, tls):
 async def fetch_bank_download(descriptor, callback_url, binding, *, cache_root=CACHE_ROOT, tls=None):
     """Return a hash-addressed ephemeral store; every cache hit is reverified."""
     validate_bank_download(descriptor, callback_url, binding)
+    return await _fetch(descriptor, cache_root, tls, DOWNLOAD_SECONDS)
+
+
+async def fetch_blob_bank_download(descriptor, binding, *, seconds=DOWNLOAD_SECONDS, cache_root=CACHE_ROOT, tls=None):
+    """The same verified, hash-addressed fetch for a bake job's presigned Blob reads."""
+    validate_blob_bank_download(descriptor, binding)
+    return await _fetch(descriptor, cache_root, tls, seconds)
+
+
+async def _fetch(descriptor, cache_root, tls, seconds):
     root = Path(cache_root)
     _cache_directory(root)
     tls = tls or ssl.create_default_context()
     if not tls.check_hostname or tls.verify_mode != ssl.CERT_REQUIRED:
         raise ValueError("invalid_bank_tls")
-    async with asyncio.timeout(DOWNLOAD_SECONDS):
+    async with asyncio.timeout(seconds):
         for kind, suffix in (("receipt", ".json"), ("archive", ".tar")):
             item = descriptor[kind]
             target = root / (item["sha256"] + suffix)

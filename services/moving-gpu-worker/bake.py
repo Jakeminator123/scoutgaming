@@ -13,8 +13,11 @@ stream. Only its last two steps are swapped inside the bake process: the 256 px
 patch resize (compose_full keeps the full-size mouth region) and the per-chunk
 H.264 patch encoding (the planes are written onto the bank frame instead).
 
-No TTS, network, provider key, upload or registry write happens here. The bank
-comes from MOVING_BANK_STORE (default /banks), never from a URL in the job.
+No TTS, provider key, upload or registry write happens here. The bank comes from
+MOVING_BANK_STORE (default /banks), or, for a job without a mounted bank (a cloud
+bake), from the job's optional bankDownload: one presigned private-Blob GET each for
+exactly the bound archive and receipt in the dealer's own moving-bank folder, fetched
+into the same hash-addressed cache as a session's bank and verified the same way.
 """
 import asyncio
 import base64
@@ -31,6 +34,7 @@ import sys
 import tempfile
 import wave
 import diagnostics as diag
+from bank_download import fetch_blob_bank_download, validate_blob_bank_download
 from contracts import IDENTITY, OPAQUE, MAX_FRAMES, MAX_PCM_BYTES, canonical, fail, identifier, sha, verify_bank, verify_release
 from engine import RENDER_ENVIRONMENT
 from fetch_models import verify as verify_models
@@ -54,6 +58,9 @@ FAILURE_CODES = frozenset({
     "invalid_audio", "audio_bytes_changed", "invalid_frame_plan", "frame_plan_length_mismatch",
     "bake_edges_not_rest", "bake_render_failed", "bake_output_invalid", "bake_output_too_large",
     "model_missing_or_changed", "model_hash_mismatch", "bank_rest_mismatch", "bank_takes_mismatch",
+    # bankDownload (the same codes as a session's bank fetch)
+    "invalid_bank_download", "invalid_bank_origin", "invalid_bank_cache", "invalid_bank_tls",
+    "bank_cache_conflict", "bank_http_rejected", "bank_length_mismatch",
 })
 
 
@@ -64,7 +71,8 @@ def requested(job_input):
 # ------------------------------------------------------------------ contract ---
 def validate_job(job_input, release_sha, job_id):
     """Exact bake job → (attestation, pcm, rows, total). No bank or GPU is touched."""
-    if not isinstance(job_input, dict) or set(job_input) != JOB_KEYS or job_input.get("op") != OP:
+    if (not isinstance(job_input, dict) or set(job_input) not in (JOB_KEYS, JOB_KEYS | {"bankDownload"})
+            or job_input.get("op") != OP):
         fail("invalid_bake_job")
     if type(job_input["schemaVersion"]) is not int or job_input["schemaVersion"] != 1:
         fail("invalid_bake_job")
@@ -87,6 +95,9 @@ def validate_job(job_input, release_sha, job_id):
         fail("invalid_provider_job")
     if type(job_input["ttlSeconds"]) is not int or not 1 <= job_input["ttlSeconds"] <= MAX_TTL_SECONDS:
         fail("invalid_job_lifetime")
+    if "bankDownload" in job_input:
+        # Shape, sizes, the binding's own archive and receipt hashes, and the dealer's Blob folder.
+        validate_blob_bank_download(job_input["bankDownload"], binding)
     pcm = decode_audio(job_input["audio"])
     rows = job_input["karta"]
     total = plan_total(rows)
@@ -335,13 +346,19 @@ async def render_in_child(bank_root, avatar, rows, pcm, out_dir):
         connection.close()
 
 
-async def run(job, bank_store, *, render=render_in_child, models="/workspace/MuseTalk/models"):
+async def run(job, bank_store, *, render=render_in_child, models="/workspace/MuseTalk/models",
+              fetch=fetch_blob_bank_download):
     with diag.phase("releaseVerifyMs"):
         release_sha = verify_release(ROOT)
     diag.record(releaseSha256=release_sha)
     attestation, pcm, rows, total = validate_job(job["input"], release_sha, job["id"])
     binding = job["input"]["binding"]
     async with asyncio.timeout(job["input"]["ttlSeconds"]):
+        if "bankDownload" in job["input"]:
+            # Bounded by this job's own ttl; the fetched bytes still go through verify_bank below.
+            bank_store = await fetch(job["input"]["bankDownload"], binding, seconds=job["input"]["ttlSeconds"])
+        else:
+            diag.record(bankArchiveCache="not_requested", bankReceiptCache="not_requested")
         with tempfile.TemporaryDirectory(prefix="moving-bake-") as temporary:
             destination = Path(temporary) / "avatars"
             store = Path(bank_store)

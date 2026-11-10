@@ -6,17 +6,21 @@ a stubbed model: no weights, CUDA or lip-sync quality is involved or proven.
 """
 import asyncio
 import base64
+import contextlib
 import copy
 import hashlib
 import importlib.util
 import json
 import math
+import multiprocessing
 from pathlib import Path
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from types import ModuleType, SimpleNamespace
 import unittest
@@ -51,6 +55,16 @@ def bake_job(pcm=b"\0\0", rows=None, **binding):
     total = pcm_frames(len(pcm))
     return {"schemaVersion": 1, "op": "bake", "ttlSeconds": 600, "binding": bake_binding(**binding),
             "karta": rows if rows is not None else [["vila", 0, total]], "audio": audio_of(pcm)}
+
+
+def blob_bank(avatar=H, receipt=H, dealer="dragan"):
+    folder = ("https://store1.private.blob.vercel-storage.com/croupier/media/dealers/" + dealer
+              + "/runtime/moving-bank/11111111-2222-3333-4444-555555555555/")
+    return {"schemaVersion": 1,
+            "archive": {"url": folder + avatar + ".bin?vercel-blob-delegation=d&vercel-blob-signature=s",
+                        "sha256": avatar, "bytes": 594432000},
+            "receipt": {"url": folder + receipt + ".json?vercel-blob-delegation=d&vercel-blob-signature=s",
+                        "sha256": receipt, "bytes": 1045}}
 
 
 def probe_json(total, width=1080, height=1920):
@@ -109,6 +123,21 @@ class Contract(unittest.TestCase):
                     bake.validate_job(job, H, "runpod-job-1")
         with self.assertRaisesRegex(ValueError, "invalid_provider_job"):
             bake.validate_job(valid, H, "bad id")
+
+    def test_optional_bank_download_is_a_signed_read_of_exactly_the_bound_bank(self):
+        pcm = tone(6000)
+        valid = {**bake_job(pcm), "bankDownload": blob_bank()}
+        self.assertEqual(bake.validate_job(valid, H, "runpod-job-1")[0]["avatarSha256"], H)
+        for change, code in (
+                (lambda d: d["archive"].update(sha256="b" * 64), "invalid_bank_download"),
+                (lambda d: d["receipt"].update(url=d["receipt"]["url"].replace("/dragan/", "/vera-v1/")), "invalid_bank_origin"),
+                (lambda d: d["archive"].update(url="https://engine.example/api/moving-speech/bank/" + H + "/archive"), "invalid_bank_origin"),
+                (lambda d: d.update(extra=1), "invalid_bank_download")):
+            job = copy.deepcopy(valid)
+            change(job["bankDownload"])
+            with self.subTest(code=code), self.assertRaisesRegex(ValueError, "^" + code + "$"):
+                bake.validate_job(job, H, "runpod-job-1")
+        self.assertTrue({"invalid_bank_download", "invalid_bank_origin", "bank_http_rejected"} <= bake.FAILURE_CODES)
 
     def test_audio_track_is_the_renderer_timeline_cut_to_the_last_frame(self):
         for size, frames in [(2, 18), (25998, 30), (26000, 31), (64000, 50), (57600, 46)]:
@@ -201,6 +230,29 @@ class BankAndResult(unittest.IsolatedAsyncioTestCase):
                                  "videoTrackId": 1, "audioTrackId": 2, "audioSampleRate": 48000,
                                  "sha256": hashlib.sha256(b"synthetic-mp4").hexdigest(), "bytes": 13})
         json.dumps(result)
+
+    async def test_a_cloud_bake_fetches_its_bank_and_verifies_it_like_a_mounted_one(self):
+        rows = [[TAKE, 0, 2], ["vila", 0, 15], [TAKE, 0, 1]]
+        job = self.job(rows)
+        job["input"]["bankDownload"] = blob_bank(self.binding["avatarSha256"], self.binding["bankReceiptSha256"])
+        fetched = []
+        async def fetch(descriptor, binding, *, seconds):
+            fetched.append((descriptor, binding["avatarSha256"], seconds))
+            return self.store
+        async def render(bank_root, avatar, plan_rows, pcm, out_dir):
+            self.assertTrue((Path(bank_root) / "dragan" / "takes.json").is_file())
+            (Path(out_dir) / "take.mp4").write_bytes(b"synthetic-mp4")
+            return probe_json(18), {"rutor_per_s": 41.5, "ms": 430}
+        with patch.object(bake, "verify_release", return_value=H), patch.object(bake, "verify_models", return_value=1):
+            result = await bake.run(job, "/no-mounted-bank", render=render, fetch=fetch)
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(fetched, [(job["input"]["bankDownload"], self.binding["avatarSha256"], 600)])
+            # The fetched bytes still pass the full bank verification: a changed archive never renders.
+            (self.store / (self.binding["avatarSha256"] + ".tar")).write_bytes(b"changed")
+            async def never(*args):
+                raise AssertionError("render must not start")
+            with self.assertRaisesRegex(ValueError, "bank_bytes_changed"):
+                await bake.run(job, "/no-mounted-bank", render=never, fetch=fetch)
 
     async def test_plan_errors_stop_before_any_render(self):
         async def render(*args):
@@ -425,6 +477,60 @@ class Composition(unittest.TestCase):
         self.assertLess(rms(0.0, 0.18), 200)
         self.assertGreater(rms(0.26, 0.44), 4000)
         self.assertLess(rms(0.52, 0.95), 200)
+
+    def test_vendor_utterance_aborts_at_its_next_chunk_and_the_same_motor_renders_the_next_one(self):
+        """The streaming child (engine.serve_engine) around the real vendor Motor.utterance: an abort stops
+        the render at its next chunk, the GPU thread and pool are drained, and the same Motor renders again."""
+        np = self.np
+        A = self.avatar()
+        frames_of = lambda pcm16, rate: (np.zeros(1), np.zeros((pcm_frames(len(pcm16)), 1)))
+        fast = self.motor.R.generate
+        def slow(latents, chunks):
+            for face in fast(latents, chunks):
+                time.sleep(.01)
+                yield face
+        parent, child = multiprocessing.Pipe()
+        stop = threading.Event()
+        pcm = tone(48000)                      # 66 frames: six chunks
+        rows = [["clip-idle", 0, 12]] * 5 + [["clip-idle", 0, 6]]
+        with ThreadPoolExecutor(4) as pool, patch.object(self.motor, "audio_chunks", side_effect=frames_of), \
+                patch.object(self.motor, "encode", lambda raws: b"h264" * len(raws)), \
+                patch.object(self.motor.R, "generate", slow):
+            renderer = self.renderer(A, pool)
+            def child_loop():
+                with contextlib.suppress(EOFError, OSError):
+                    engine.serve_engine(child, renderer, "vera", SimpleNamespace(cuda=SimpleNamespace(is_initialized=lambda: False)),
+                                        {"rutor_per_s": 45, "forsta_bit_ms": 20}, stop, alive=lambda: None)
+            server = threading.Thread(target=child_loop, daemon=True)
+            server.start()
+            try:
+                self.assertEqual(parent.recv()[1], "ready")
+                parent.send((0, "render", ({"karta": rows, "fran_ruta": 0}, pcm)))
+                generation, meta, _ = parent.recv()
+                self.assertEqual((generation, meta["t"], meta["fran"]), (0, "lapp", 0))
+                stop.set()
+                seen = 1
+                while (message := parent.recv())[1]["t"] == "lapp":
+                    seen += 1
+                self.assertEqual(message[1]["t"], "aborted")
+                self.assertLess(seen, 6, "the rest of the utterance is not rendered")
+                self.assertFalse([t for t in threading.enumerate() if t.name.endswith("(gpu)") and t.is_alive()])
+                parent.send((0, "release", None))
+                self.assertEqual(parent.recv(), (0, "idle", None))
+                stop.clear()                   # ProcessEngine.begin clears it before every render
+                parent.send((1, "prepare", None))
+                generation, kind, measurement = parent.recv()
+                self.assertEqual((generation, kind), (1, "ready"))
+                self.assertGreater(measurement["rutor_per_s"], 0)
+                parent.send((1, "render", ({"karta": rows, "fran_ruta": 0}, pcm)))
+                starts = []
+                while (message := parent.recv())[1]["t"] == "lapp":
+                    starts.append(message[1]["fran"])
+                self.assertEqual(starts, [0, 12, 24, 36, 48, 60])
+                self.assertEqual((message[0], message[1]["t"], message[1]["rutor"]), (1, "done", 66))
+            finally:
+                parent.close()
+                server.join(5)
 
     def test_renderer_failure_or_short_output_never_returns_a_take(self):
         np = self.np
