@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTalbankKind, packPool, talbankEstimateSeconds, verifyPrepResult } from '../kinds/talbank.mjs';
+import { createTalbankKind, packPool, talbankEstimateSeconds, TALBANK_TTL_SECONDS, verifyPrepResult } from '../kinds/talbank.mjs';
 import { createWorkerKinds } from '../kinds/index.mjs';
 import { readWorkerConfig } from '../lib/config.mjs';
 import { validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
@@ -71,7 +71,7 @@ function fixture({ prep = 'complete', admin = [] } = {}) {
     assert.equal(init.headers.authorization, 'Bearer rp_fixture');
     if (url.endsWith('/run')) {
       runInput = JSON.parse(init.body);
-      assert.deepEqual(runInput.policy, { executionTimeout: (900 + 120) * 1000, ttl: (900 + 3600) * 1000 });
+      assert.deepEqual(runInput.policy, { executionTimeout: (1500 + 120) * 1000, ttl: (1500 + 3600) * 1000 });
       // Endpointen laddar upp arkiv och kvitto med sina kapabiliteter (här direkt i det falska lagret).
       const { binding, upload } = runInput.input;
       const archive = Buffer.from('prepared-bank-tar');
@@ -119,12 +119,12 @@ test('the contract takes dealerId, 1–128 distinct clips, a rest in them and an
 test('a talbank job builds the pool, runs op "prep" on the endpoint, stores the bank and hands it to Admin', async () => {
   const f = fixture();
   const result = await f.run();
-  assert.match(result.summary, /3 klipp \(vilan och givklippen\)/);
+  assert.match(result.summary, /3 klipp \(vilan, skoövergångarna och givklippen\)/);
   assert.deepEqual(f.journal.steps, ['underlag', 'klipp', 'pool', 'lager', 'prep', 'bank', 'admin']);
   // RunPod: endpointen ur förvalet, op "prep" bunden till releasen, dealern och poolens kvitto; PLAN före och BETALT efter.
   const run = f.runInput();
   assert.ok(f.calls.some(([method, url]) => method === 'POST' && url === `https://api.runpod.ai/v2/${ENDPOINT}/run`));
-  assert.deepEqual([run.input.op, run.input.ttlSeconds, run.input.binding.releaseSha256, run.input.binding.dealerId], ['prep', 900, 'f'.repeat(64), DEALER]);
+  assert.deepEqual([run.input.op, run.input.ttlSeconds, run.input.binding.releaseSha256, run.input.binding.dealerId], ['prep', 1500, 'f'.repeat(64), DEALER]);
   const money = f.journal.entries.filter(([type]) => type !== 'NOTE').map(([type, entry]) => [type, entry.step, entry.model]);
   assert.deepEqual(money, [['PLAN', 'prep', 'runpod-prep'], ['BETALT', 'prep', 'runpod-prep']]);
   assert.equal(f.journal.entries.find(([type]) => type === 'BETALT')[1].credits, Math.round(72 * 0.0004 * 1000) / 1000);
@@ -218,5 +218,8 @@ test('the worker registers talbank and keeps the RunPod key and default endpoint
   assert.deepEqual(readWorkerConfig({ ...base, STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT }).kindEnv,
     { STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT });
   assert.throws(() => readWorkerConfig({ ...base, STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'Not An Id' }), error => error.code === 'studio_worker_prep_endpoint_invalid');
-  assert.ok(talbankEstimateSeconds(120) <= 1020);
+  assert.ok(talbankEstimateSeconds(120) <= 1620);
+  // The bank job lives at most 1500 s on the endpoint (prep.py and moving-bank-blob stage allow 1800): a bank with the shoe
+  // transitions, the hole card and the flip is larger (Vera's 1917 frames took about 840 s before them).
+  assert.equal(TALBANK_TTL_SECONDS, 1500); assert.equal(talbankEstimateSeconds(1_000_000), 1620);
 });

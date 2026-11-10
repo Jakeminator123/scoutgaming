@@ -9,6 +9,7 @@ import { talbankPlan } from '../../lib/dealers/talbank-sources.mjs';
 import { talbankState } from '../../lib/talbank-route.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { createMovingSpeechSourceSet } from '../../../../services/game/speech/moving/moving-speech-bank.mjs';
+import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
@@ -88,6 +89,51 @@ test('the clip choice is the dealer\'s published rest first and every deal take;
   assert.equal(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(speech), dealerId: DEALER }).clips.length, 2);
   assert.deepEqual([talbankState({ jobs: [{ status: 'running' }] }), talbankState({ movingSpeech: {} }), talbankState({ jobs: [{ status: 'failed' }] }), talbankState()],
     ['byggs', 'klar', 'misslyckades', 'saknas']);
+});
+
+// 10 Nov 2026: the shared table's opening line is said over the table's own deal, which begins with the reach for the
+// shoe and ends with the hole card. The bank holds the dealer's saved shoe transitions (as the table chooses them) and
+// the hole and flip takes too.
+const TO = '00000000-0000-4000-8000-000000000010', FROM = '00000000-0000-4000-8000-000000000011', FLIP = '00000000-0000-4000-8000-000000000012';
+const OTHER = '00000000-0000-4000-8000-000000000013';
+function shoeMedia(id, situation) {
+  const row = media(id, 'transition.shoe', 'action'); row.classification.situation = situation; return row;
+}
+function projectWithShoe(project = projectWithIdle(), slots = { 'to-shoe': TO, 'from-shoe': FROM }) {
+  const line = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'transition.shoe');
+  for (const [situation, id] of Object.entries(slots)) line.variants.push({ ...structuredClone(line.variants[0]), id: `${DEALER}.transition.shoe.slot.${situation}`, videoGenerationId: id });
+  return project;
+}
+
+test('the bank also holds the saved shoe transitions and the flip, in a fixed order, each a usable source', () => {
+  const rows = [...records, shoeMedia(TO, 'to-shoe'), shoeMedia(FROM, 'from-shoe'), media(FLIP, 'reveal.dealer', 'action'), shoeMedia(OTHER, 'to-shoe')];
+  const plan = talbankPlan({ project: projectWithShoe(), inventory: inventoryOf(rows), dealerId: DEALER });
+  assert.deepEqual(plan.clips.map(clip => [clip.videoId, clip.role, clip.target]),
+    [[VILA, 'vila', null], [TO, 'overgang', 'to-shoe'], [FROM, 'overgang', 'from-shoe'], [GIV2, 'giv', 'dealer'], [FLIP, 'giv', 'flip'], [GIV1, 'giv', 'left']]);
+  // Only the slot's saved standard: an unbound upload for the same slot is never a source.
+  assert.ok(!plan.clips.some(clip => clip.videoId === OTHER));
+  // A transition that is recorded speech (or archived) is left out; the rest of the bank stands.
+  const speech = structuredClone(rows); speech.find(row => row.id === FROM).classification.recordedSpeech = { schemaVersion: 1 };
+  assert.deepEqual(talbankPlan({ project: projectWithShoe(), inventory: inventoryOf(speech), dealerId: DEALER }).clips.map(clip => clip.videoId), [VILA, TO, GIV2, FLIP, GIV1]);
+  // A dealer without saved transitions keeps the bank as before.
+  assert.deepEqual(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(rows), dealerId: DEALER }).clips.map(clip => clip.role), ['vila', 'giv', 'giv', 'giv']);
+  // Transitions alone are no deal clips.
+  assert.equal(talbankPlan({ project: projectWithShoe(), inventory: inventoryOf([records[0], shoeMedia(TO, 'to-shoe'), shoeMedia(FROM, 'from-shoe')]), dealerId: DEALER }).problem, 'giv');
+});
+
+test('with a filmed profile the bank holds every take of the boxes, the dealer, the hole card and the flip', () => {
+  const base = registeredFilmedProfileById(INHERITED_FILM_BANK_ID), synthetic = key => sha(`synthetic ${DEALER} ${key}`);
+  const project = projectWithShoe();
+  project.dealers.find(row => row.id === DEALER).filmedProfile = { schemaVersion: 1, id: `studio-${DEALER}-${sha('copy').slice(0, 8)}`, kind: 'copy', base: base.id,
+    takes: Object.fromEntries(base.takes.map(take => [take.key, { sha256: synthetic(take.key) }])) };
+  const takeRows = base.takes.map((take, i) => ({ ...media(`00000000-0000-4000-8000-${String(100 + i).padStart(12, '0')}`, 'deal.dealer', 'action'), sha256: synthetic(take.key) }));
+  const plan = talbankPlan({ project, inventory: inventoryOf([records[0], shoeMedia(TO, 'to-shoe'), shoeMedia(FROM, 'from-shoe'), ...takeRows]), dealerId: DEALER });
+  assert.equal(plan.ok, true);
+  const targets = plan.clips.filter(clip => clip.role === 'giv').map(clip => clip.target);
+  assert.deepEqual([...new Set(targets)].sort(), [...new Set(base.takes.map(take => take.target))].sort());
+  assert.ok(targets.includes('hole') && targets.includes('flip'));
+  assert.equal(plan.clips.length, 3 + base.takes.length);
+  assert.deepEqual(plan.clips.slice(0, 3).map(clip => clip.role), ['vila', 'overgang', 'overgang']);
 });
 
 test('the session sees the state and queues the job; the server chooses the clips and the endpoint', async () => {

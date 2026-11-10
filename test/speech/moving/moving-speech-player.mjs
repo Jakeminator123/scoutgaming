@@ -65,21 +65,27 @@ function fakeTimeouts() {
     },
   };
 }
-function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount=0, idleCount=0, changeSequence, beforeDecode = async () => {}, wrapLayer = layer => layer } = {}) {
+function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount=0, idleCount=0, transitionCount=0, changeSequence, beforeDecode = async () => {}, wrapLayer = layer => layer } = {}) {
   const speech = descriptor(), m = messages(speech, samples), sent = [], receipts = [], observations = [], decoded = [], rafs = new Map();
   if(bodyCount||idleCount){
     const videoId='98765432-1234-1234-1234-123456789abc',take='clip-'+videoId;
-    const sourceCount=idleCount||bodyCount,sequenceCount=idleCount?Math.ceil(m.plan.timeline.length/idleCount)*idleCount:bodyCount;
-    const sequence={...(idleCount?{kind:'idle'}:{version:7}),frames:Array.from({length:sequenceCount},(_,frame)=>({take,frame:frame%sourceCount,sourceSha256:h})),
-      sources:[{videoId,take,sha256:h,fps:24,frameCount:sourceCount,width:320,height:240,bytes:100,url:'/api/presentation/registered-video/fixture/source'}],
-      steps:[{first:0,end:sequenceCount,video:{id:videoId,sha256:h,...(idleCount?{}:{filmedTake:{profileId:'fixture',takeKey:'4:iv'}})},
+    // transitionCount: the shared table's opening begins with the reach for the shoe, a clip of its own before the take.
+    const shoeId='98765432-1234-1234-1234-123456789abd',shoeTake='clip-'+shoeId,g='b'.repeat(64);
+    const sourceCount=idleCount||bodyCount,sequenceCount=idleCount?Math.ceil(m.plan.timeline.length/idleCount)*idleCount:transitionCount+bodyCount;
+    const rows=k=>k<transitionCount?{take:shoeTake,frame:k,sourceSha256:g}:{take,frame:(k-transitionCount)%sourceCount,sourceSha256:h};
+    const sequence={...(idleCount?{kind:'idle'}:{version:7}),frames:Array.from({length:sequenceCount},(_,k)=>rows(k)),
+      sources:[{videoId,take,sha256:h,fps:24,frameCount:sourceCount,width:320,height:240,bytes:100,url:'/api/presentation/registered-video/fixture/source'},
+        ...(transitionCount?[{videoId:shoeId,take:shoeTake,sha256:g,fps:24,frameCount:transitionCount,width:320,height:240,bytes:90,url:'/api/presentation/registered-video/fixture/shoe'}]:[])],
+      steps:[...(transitionCount?[{first:0,end:transitionCount,video:{id:shoeId,sha256:g},transition:'before'}]:[]),
+        {first:transitionCount,end:sequenceCount,video:{id:videoId,sha256:h,...(idleCount?{}:{filmedTake:{profileId:'fixture',takeKey:'4:iv'}})},
         ...(idleCount?{}:{event:{type:'deal',to:'box',box:3,shoeDraw:1}})}]};
     if(idleCount)speech.sequenceKind='idle';else speech.presentationVersion=7;
     changeSequence?.(sequence);
     speech.sequenceSha256=hash(JSON.stringify(sequence));m.ready.sequence=sequence;
     m.plan=prepareMovingSpeechPlan({binding:m.plan.binding,clips:[{dealerId:'dragan',take,sha256:h,fps:24,frameCount:sourceCount,kind:'video'},
+      ...(transitionCount?[{dealerId:'dragan',take:shoeTake,sha256:g,fps:24,frameCount:transitionCount,kind:'video'}]:[]),
       {dealerId:'dragan',take:'vila',sha256:h,fps:24,frameCount:1,kind:'still'}],
-      frames:m.plan.timeline.map((_,k)=>k<sequenceCount?{take,frame:k%sourceCount}:{take:'vila',frame:0})});
+      frames:m.plan.timeline.map((_,k)=>k<sequenceCount?(({take:t,frame})=>({take:t,frame}))(rows(k)):{take:'vila',frame:0})});
     m.ready.plan=JSON.parse(JSON.stringify(m.plan));
     m.chunk=(from=0,n=12)=>({t:'lapp',id:m.plan.start.id,del:from/12,fran:from,rutor:m.plan.timeline.slice(from,from+n).map(r=>({tagning:r.take,ruta:r.frame,rect:[10,20,40,60]}))});
   }
@@ -522,6 +528,36 @@ test('committed body uses PCM clock from frame0, preserves220ms lead, and finish
     assert.ok(ends.length);assert.equal(closed,true);assert.equal(f.audio.plays,1);
     assert.equal(f.sent.at(-1).t,'played');assert.ok(f.sent.filter(x=>x.t==='credit').every(x=>x.frames<=24));
     assert.ok(f.observations.filter(Boolean).slice(bodyCount).every(f=>f.take==='vila'&&f.frame===0));
+  }
+});
+
+test('the shared opening\'s sequence plays its shoe transition step (no event, no take) before the take, on one clock',async()=>{
+  const seen=[],ready=[],ends=[];
+  const f=fixture({samples:30000,bodyCount:40,transitionCount:24,overrides:{onSequenceReady:s=>ready.push(s.steps.map(step=>step.transition??step.event.type)),
+    onSequenceFrame:(s,k)=>seen.push([k,s.frames[k].take.slice(-1),s.frames[k].frame]),onSequenceEnd:s=>ends.push(s.version)},
+    dependencies:{createSourceFrames:()=>({async prefetch(){},get:()=>({videoWidth:320,videoHeight:240}),close(){}})}});
+  await f.ready();await f.pcm();await f.start();
+  assert.deepEqual(ready,[['before','deal']]);
+  const length=Math.max(64,f.m.plan.timeline.length);
+  for(let k=1;k<length;k++){await f.tick((k+.001)/24);if(f.ended)throw f.result;}
+  f.audio.onended();await f.promise;
+  const frames=[...new Map(seen.map(row=>[row[0],row])).values()];
+  assert.equal(frames.length,64);
+  assert.deepEqual(frames[0],[0,'d',0]);assert.deepEqual(frames[23],[23,'d',23]);assert.deepEqual(frames[24],[24,'c',0]);assert.deepEqual(frames[63],[63,'c',39]);
+  assert.ok(ends.length);
+});
+
+test('a transition step must be exactly its clip without an event or a take; a sequence of transitions alone is refused',async()=>{
+  for(const change of [
+    s=>{s.steps[0].transition='middle';},
+    s=>{s.steps[0].event={type:'deal',to:'box',box:3,shoeDraw:1};},
+    s=>{s.steps[0].video.filmedTake={profileId:'fixture',takeKey:'4:iv'};},
+    s=>{s.steps[0].end=20;s.steps[1].first=20;},
+    s=>{s.steps.splice(1,1);s.frames.splice(24);s.sources.splice(0,1);},
+  ]){
+    const f=fixture({samples:30000,bodyCount:40,transitionCount:24,changeSequence:change});
+    await until(()=>f.socket,'socket');f.send(f.m.ready);
+    await assert.rejects(f.promise,/invalid_moving_speech_(steps|sequence)|moving_speech_body_plan_mismatch/);
   }
 });
 

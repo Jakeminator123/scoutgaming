@@ -6,7 +6,7 @@ import { createMovingBankDownloads } from './moving-speech-bank-artifacts.mjs';
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { createStreamCheckPacer } from './moving-speech-stream-checks.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from './moving-speech-timing.mjs';
-import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint,preparedOpeningTakeKey} from './moving-speech-deal-plan.mjs';
+import {createMovingDealReservations,movingDealTransitions,prepareMovingDealPlan,presentationFingerprint,preparedOpeningTakeKey} from './moving-speech-deal-plan.mjs';
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
 import {SPEECH_PREPARATION_FAILURE_CODES} from '../../../../packages/presentation/contracts/chat-response.mjs';
 import { createMovingSpeechRoomRelay } from './moving-speech-room-relay.mjs';
@@ -599,11 +599,15 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // and this bank's source set), bound to its take key in the room's reservation before any voice. cue (Emil's timing,
   // openingSpeechCue) says where the mouth map starts; its silenceMs goes before the voice, so speech frame k is plan
   // frame k. A bank without the takes fails here (moving_deal_source_mismatch) and the table plays goodluck.
+  // 10 Nov 2026: planned with the dealer's shoe transitions from the frozen context, as the table plans its opening
+  // (shared-room-presentation-selection.mjs, filmedDealSelection shoeTransitions): the reach for the shoe and the base
+  // takes, so the line's take key is the table's. The bank must hold those clips (talbank-sources.mjs).
   function planOpening(record) {
     const {bank}=record.lane,{receipt,cueFor,reservation}=record.openingPlan,frozenContext=record.evidence.frozenContext;
     const video=record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(frozenContext,id):null);
     if(typeof video!=='function'||typeof cueFor!=='function'||typeof reservation?.bind!=='function'||typeof reservation.assertCurrent!=='function')fail('moving_deal_unavailable');
-    const deal=prepareMovingDealPlan({receipt,version:receipt?.version,frozenContext,sourceSet:bank.sourceSet,publicVideo:video});
+    const deal=prepareMovingDealPlan({receipt,version:receipt?.version,frozenContext,sourceSet:bank.sourceSet,publicVideo:video,
+      transitions:movingDealTransitions(frozenContext,bank.sourceSet.dealerId)});
     const takeKey=preparedOpeningTakeKey(deal),cue=cueFor(deal);
     if(!/^[a-f0-9]{64}$/.test(takeKey??'')||!Number.isSafeInteger(cue?.frame)||cue.frame<0||cue.frame>=deal.frames.length
       ||!Number.isSafeInteger(cue.silenceMs)||cue.silenceMs<0)fail('moving_deal_unavailable');

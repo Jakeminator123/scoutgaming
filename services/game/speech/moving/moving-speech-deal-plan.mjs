@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {planFilmedDealSequence, orderFilmedPresentationEvents} from '../../../../packages/presentation/runtime/filmed-deal-sequence.mjs';
 import {registeredFilmedProfile} from '../../public/dealer-filmed-profiles.mjs';
+import {transitionClipsForDealer} from '../../../../packages/presentation/runtime/shoe-transitions.mjs';
 
 const fail = code => { throw Object.assign(Error(code), {statusCode:409}); };
 export const presentationFingerprint = receipt => createHash('sha256').update(JSON.stringify([receipt.version,receipt.payload])).digest('hex');
@@ -47,42 +48,78 @@ export function createMovingDealReservations({now=Date.now}={}) {
   };
 }
 
+// The dealer's shoe transitions as the shared table chooses them (filmed-deal-selection.mjs shoeTransitions): the saved
+// standards of the slots to and from the shoe among the clips the dealer's own lines reference.
+export function movingDealInventory(frozenContext,dealerId) {
+  const refs=new Set(frozenContext.project.lines.filter(l=>l.dealerId===dealerId).flatMap(l=>l.variants.map(v=>v.videoGenerationId)));
+  return {videos:frozenContext.inventory.videos.filter(v=>refs.has(v.id))};
+}
+export function movingDealTransitions(frozenContext,dealerId) {
+  if(!frozenContext?.project||!Array.isArray(frozenContext.inventory?.videos))fail('moving_deal_context');
+  return transitionClipsForDealer(frozenContext.project,movingDealInventory(frozenContext,dealerId),dealerId);
+}
+
 // The frozen context's own landings (frozen-dealer-presentation.mjs resolve), else the code register.
-export function prepareMovingDealPlan({receipt,version,frozenContext,sourceSet,publicVideo,
+// transitions ({toShoe, fromShoe}, registry rows): the shared table plans its opening with the shoe transitions, so the
+// first card begins with the reach for the shoe (to-shoe, its own clip) and every take is a base take. Such a clip is a
+// sequence step of its own, {first, end, video, transition: 'before'|'after'} without an event, right before or after
+// its take; it lands no card. Without transitions (the solo table) the plan uses the pose variants as before.
+export function prepareMovingDealPlan({receipt,version,frozenContext,sourceSet,publicVideo,transitions={},
   profile=frozenContext?.filmedProfile&&frozenContext.dealer?.id===sourceSet?.dealerId?frozenContext.filmedProfile:registeredFilmedProfile(sourceSet?.dealerId)}={}) {
   if(!Number.isSafeInteger(version)||version<1||receipt?.version!==version||frozenContext?.schemaVersion!==3
-    ||!frozenContext.project||typeof publicVideo!=='function')fail('moving_deal_context');
+    ||!frozenContext.project||typeof publicVideo!=='function'||!transitions||typeof transitions!=='object')fail('moving_deal_context');
   let events;try{events=JSON.parse(receipt.payload);}catch{fail('moving_deal_instructions');}
   if(!Array.isArray(events)||!events.some(e=>e.type==='deal'&&e.to==='dealer'&&e.faceDown===true)
     ||events.some(e=>e.type==='reveal'))fail('moving_deal_opening_required');
-  const refs=new Set(frozenContext.project.lines.filter(l=>l.dealerId===sourceSet.dealerId).flatMap(l=>l.variants.map(v=>v.videoGenerationId)));
-  const inventory={videos:frozenContext.inventory.videos.filter(v=>refs.has(v.id))};
+  const inventory=movingDealInventory(frozenContext,sourceSet.dealerId);
   const ordered=orderFilmedPresentationEvents(events);
-  const selected=planFilmedDealSequence({profile,events:ordered,inventory,dealerId:sourceSet.dealerId});
+  const selected=planFilmedDealSequence({profile,events:ordered,inventory,dealerId:sourceSet.dealerId,
+    transitions:{toShoe:transitions.toShoe??null,fromShoe:transitions.fromShoe??null}});
   if(!selected.complete||!selected.steps.length)fail('moving_deal_'+(selected.reason??'empty'));
   const frames=[],steps=[],sources=new Map();
-  for(const step of selected.steps){
-    const take=profile.takes.find(t=>t.key===step.takeKey&&t.sha256===step.sha256);
-    const source=sourceSet.clips.find(c=>c.videoId===step.videoId&&c.sha256===step.sha256);
-    const published=frozenContext.records.find(r=>r.id===step.videoId);
-    const video=publicVideo(step.videoId);
-    if(!source||source.frameCount!==take.frames||source.fps!==24||published?.sha256!==source.sha256
-      ||published.size!==source.bytes||published.classification?.recordedSpeech||!video?.src)fail('moving_deal_source_mismatch');
+  // One clip of the plan: in the bank's source set, 24 fps, the published row with the same bytes, never recorded speech.
+  const clip=(videoId,sha256,frameCount)=>{
+    const source=sourceSet.clips.find(c=>c.videoId===videoId&&(sha256===undefined||c.sha256===sha256));
+    const published=frozenContext.records.find(r=>r.id===videoId);
+    if(!source||(frameCount!==undefined&&source.frameCount!==frameCount)||source.fps!==24||published?.sha256!==source.sha256
+      ||published.size!==source.bytes||published.classification?.recordedSpeech)fail('moving_deal_source_mismatch');
+    const video=publicVideo(videoId);
+    if(!video?.src)fail('moving_deal_source_mismatch');
     const first=frames.length;
-    for(let frame=0;frame<take.frames;frame++)frames.push({videoId:source.videoId,frame});
+    for(let frame=0;frame<source.frameCount;frame++)frames.push({videoId:source.videoId,frame});
     sources.set(source.videoId,{...source,url:video.src});
+    return {first,end:frames.length,video};
+  };
+  const transition=(videoId,expected,role)=>{
+    if(!expected||expected.id!==videoId)fail('moving_deal_source_mismatch');
+    const part=clip(videoId,expected.sha256);
+    steps.push({...part,transition:role});
+  };
+  for(const step of selected.steps){
+    if(step.beforeVideoId)transition(step.beforeVideoId,transitions.toShoe,'before');
+    const take=profile.takes.find(t=>t.key===step.takeKey&&t.sha256===step.sha256);
+    if(!take)fail('moving_deal_source_mismatch');
+    const part=clip(step.videoId,step.sha256,take.frames);
     const event=ordered[step.eventIndex];
-    steps.push({first,end:frames.length,video:{...video,filmedTake:{profileId:profile.id,takeKey:take.key}},
+    steps.push({first:part.first,end:part.end,video:{...part.video,filmedTake:{profileId:profile.id,takeKey:take.key}},
       event:{type:event.type,to:event.to,box:event.box??null,faceDown:event.faceDown===true,shoeDraw:event.shoeDraw}});
+    if(step.afterVideoId)transition(step.afterVideoId,transitions.fromShoe,'after');
   }
   if(frames.length>1000)fail('moving_deal_too_long');
+  // The player prepares its compositor once (moving-speech-player.mjs sequenceGeometryChanged): a step video with another
+  // key, framing or klippassning would be refused in the browser after the render was paid for.
+  const geometry=video=>JSON.stringify([video.compositing??null,video.framing??null,video.sourceFit??null]);
+  if(steps.some(step=>geometry(step.video)!==geometry(steps[0].video)))fail('moving_deal_geometry_changed');
   return {version,fingerprint:presentationFingerprint(receipt),frames,steps,sources:[...sources.values()]};
 }
+// The plan's deal steps (a transition step lands no card).
+export const movingDealSteps=plan=>Array.isArray(plan?.steps)?plan.steps.filter(step=>step?.transition===undefined):[];
 
 // PR E (tal under given, 9 Nov 2026): the shared table's opening line is said over the opening deal, on Emil's timing
 // (kevin-staging croupier-scoutgg/server/rorlig-lipsync.mjs scheduleTalks/alignCall, read only):
-// - before the first card the voice starts 600 ms into the reach for the shoe; after a card, once it has landed
-//   (62 % into that card's take);
+// - before the first card the voice starts 600 ms into the reach for the shoe (the plan's first step: the to-shoe clip
+//   when the table plans with shoe transitions, else the first take); after a card, once it has landed (62 % into that
+//   card's take; after counts deal steps, never a transition);
 // - the mouth map starts 220 ms before the voice (the worker's lead, moving-speech-frame-layer.mjs LEAD_MS), on a whole
 //   frame of the take, so the voice starts 220 ms before the picture it belongs to.
 // cue.frame is the plan frame where the map starts; cue.silenceMs is the silence the room speech puts before the voice,
@@ -90,9 +127,10 @@ export function prepareMovingDealPlan({receipt,version,frozenContext,sourceSet,p
 export const OPENING_SPEECH_TIMING=Object.freeze({fps:24,reachMs:600,landedShare:0.62,audioLeadMs:220});
 export function openingSpeechCue(plan,{after=0}={}) {
   const {fps,reachMs,landedShare,audioLeadMs}=OPENING_SPEECH_TIMING;
-  if(!Array.isArray(plan?.steps)||!plan.steps.length||!Array.isArray(plan.frames)||!Number.isSafeInteger(after)
-    ||after<0||after>=plan.steps.length)fail('moving_deal_cue');
-  const step=after?plan.steps[after-1]:plan.steps[0];
+  const deals=movingDealSteps(plan);
+  if(!Array.isArray(plan?.steps)||!plan.steps.length||!deals.length||!Array.isArray(plan.frames)||!Number.isSafeInteger(after)
+    ||after<0||after>=deals.length)fail('moving_deal_cue');
+  const step=after?deals[after-1]:plan.steps[0];
   // The voice frame (fractional) within the plan, then the map's whole frame 220 ms earlier.
   const voice=after?step.first+landedShare*(step.end-step.first):step.first+reachMs*fps/1000;
   const frame=Math.max(0,Math.round(voice-audioLeadMs*fps/1000));
@@ -121,7 +159,8 @@ export function openingTakeKey(steps) {
   return createHash('sha256').update(JSON.stringify(steps.map(step=>[step.to,step.box??null,step.faceDown===true,
     step.takeKey,step.videoId]))).digest('hex');
 }
-export const preparedOpeningTakeKey=plan=>openingTakeKey(plan?.steps?.map(step=>({to:step.event.to,box:step.event.box,
+// Only the deal steps count: the table's committed events carry no transition (the takes already differ without one).
+export const preparedOpeningTakeKey=plan=>openingTakeKey(movingDealSteps(plan).map(step=>({to:step.event.to,box:step.event.box,
   faceDown:step.event.faceDown,takeKey:step.video.filmedTake.takeKey,videoId:plan.frames[step.first]?.videoId})));
 export const committedOpeningTakeKey=events=>{
   const deals=Array.isArray(events)?events.filter(event=>event?.type==='deal'):[];

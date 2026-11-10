@@ -1,7 +1,7 @@
 'use client';
 
 // Kortet Talbank på dealerns sida Röst och persona: läget (Saknas, Byggs…, Klar <datum>, N klipp), vad som ingår och
-// knappen Bygg talbank. Servern väljer klippen (vilan och givklippen) och köar jobbet; medan det byggs läses läget om.
+// knappen Bygg talbank. Servern väljer klippen (vilan, skoövergångarna och givklippen) och köar jobbet; medan det byggs läses läget om.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Btn, Card, Note } from '../portal/ui';
 import { TALBANK_COST, talbankErrorText, talbankHref, talbankView } from './dealer-talbank-view.mjs';

@@ -24,7 +24,9 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 - Repliken renderas mot de givklipp bordet kommer att spela, så att munnen följer given.
 - Insatsfönstret är **20 s**. Är repliken klar när given startar sägs den under given. Annars spelas den inspelade lyckönskningen som förut. Given väntar aldrig.
 - Går modellens svar inte att säga (för långt, fel sorts svar eller fel) säger hon svarets första mening eller "Lycka till, <namn>!" (#1276).
-- Dealern behöver en filmad givprofil, en talbank som innehåller givklippen och givtagningar som är kopplade till projektets rader i de posvarianter öppningen behöver. **Maud och Vera saknar det sista** (10 november): repliken släpps med `moving_deal_exact_video_missing` och den inspelade lyckönskningen spelas. Ett sådant bord pausas en timme (#1278), så att felet inte ger en kallstart per runda.
+- Repliken planeras som bordet planerar sin giv: rörelsen mot skon (dealerns sparade skoövergång), grundtagningarna och hålkortet. Tidigare planerade talet med posvarianterna, som inte är kopplade till projektets rader för Maud och Vera, och repliken släpptes varje gång med `moving_deal_exact_video_missing`.
+- Dealern behöver en filmad givprofil och en **talbank byggd efter 10 november** (Bygg om talbanken i Admin): den innehåller då också skoövergångarna, hålkortet och vändningen. En äldre bank saknar dem och repliken släpps med `moving_deal_source_mismatch`; den inspelade lyckönskningen spelas som förut. Ett sådant bord pausas en timme (#1278), så att felet inte ger en kallstart per runda.
+- Bankbygget får 1500 s på endpointen (förut 900); den större banken tar längre tid.
 
 ## Det som är rätt inställt i dag
 

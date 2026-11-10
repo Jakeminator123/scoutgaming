@@ -10,7 +10,7 @@ import { createSharedRoomReactionPlayer } from './shared-room-chat-reaction.mjs'
 import { createSceneTransitionDirector } from './shared-room-scene-transitions.mjs';
 import { applyTableLook } from './table-look-client.mjs';
 import { mountConsoleSettings, sharedTableMusic } from './table-music-choices.mjs';
-import { createOpeningSpeechStore, openingSpeechStep, openingSequenceMatches } from './shared-room-opening-speech.mjs';
+import { createOpeningSpeechStore, openingCardsLanded, openingSpeechStep, openingSequenceMatches } from './shared-room-opening-speech.mjs';
 
 const colorOwner=Symbol('shared-room-color');
 function roomColor(document,color){
@@ -125,8 +125,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       renderFrame: (video, presented, mediaTime) => (mediaTime === undefined ? composition?.renderFrame(video, presented) : composition?.renderFrame(video, presented, mediaTime)) ?? false,
       setMovingSpeechLayer: layer => composition?.setMovingSpeechLayer(layer),
       onSequenceReady: sequence => { current(); if (sequence.version !== presentation.ver || !openingSequenceMatches(sequence, presentation.events, step.covered)) throw new Error('shared_room_opening_sequence'); },
-      // A frame of a later take means every earlier take has landed its card.
-      onSequenceFrame: (sequence, k) => { const at = sequence.steps.findIndex(row => k >= row.first && k < row.end); if (at > placed) place(at); },
+      // A frame after a take means that take has landed its card (a shoe transition step lands none).
+      onSequenceFrame: (sequence, k) => { const landed = openingCardsLanded(sequence, k); if (landed > placed) place(landed); },
       onSequenceEnd: () => place(step.covered.length),
       onStart: text => { started = true; media.state({ action: true, speech: true }); caption?.show(text); wake(); } }))
       .catch(() => { failed = true; })

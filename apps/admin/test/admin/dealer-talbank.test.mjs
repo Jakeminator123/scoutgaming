@@ -8,7 +8,7 @@ test('the card says the state in words, what is included and the rough cost, and
   assert.equal(talbankHref('anna-v1'), '/admin-app/api/jobs/talbank/anna-v1');
   assert.match(TALBANK_COST, /under 1 kr/);
   const missing = talbankView({ state: 'saknas', bank: null, plan: { ok: true, clips: 9, deals: 8 } });
-  assert.deepEqual([missing.label, missing.planned, missing.canBuild, missing.buttonText], ['Saknas', 'Vilan och givklippen: 9 klipp.', true, 'Bygg talbank']);
+  assert.deepEqual([missing.label, missing.planned, missing.canBuild, missing.buttonText], ['Saknas', 'Vilan, givklippen och rörelserna till och från skon: 9 klipp.', true, 'Bygg talbank']);
   const building = talbankView({ state: 'byggs', plan: { ok: true, clips: 9 } });
   assert.deepEqual([building.label, building.canBuild, building.building], ['Byggs…', false, true]);
   const done = talbankView({ state: 'klar', bank: { builtAtMs: Date.UTC(2026, 10, 9, 12), enabled: true, clips: 9 }, plan: { ok: true, clips: 9 } });

@@ -5,9 +5,9 @@ import { DRAGAN_KEVIN_PROFILE as profile } from '../../packages/presentation/con
 import { withFilmedSteps, createFilmedStepReader } from '../../services/game/shared-room/shared-room-filmed-steps.mjs';
 import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
 import { createSharedRoomOpeningLine, openingLineText, openingLinePrompt, openClawOpeningLine, openingLineFallback, openingLineFirstSentence } from '../../services/game/shared-room/shared-room-opening-line.mjs';
-import { committedOpeningTakeKey } from '../../services/game/speech/moving/moving-speech-deal-plan.mjs';
+import { committedOpeningTakeKey, movingDealTransitions, predictOpeningEvents, prepareMovingDealPlan, preparedOpeningTakeKey } from '../../services/game/speech/moving/moving-speech-deal-plan.mjs';
 import { withMovingOpening } from '../../services/game/presentation/partner-presentation.mjs';
-import { OPENING_SPEECH_QUERY } from '../../services/game/public/shared-room-opening-speech.mjs';
+import { OPENING_SPEECH_QUERY, openingCardsLanded, openingSequenceMatches, openingSpeechStep } from '../../services/game/public/shared-room-opening-speech.mjs';
 
 // PR E (tal under given): "Hon ska röra på munnen när hon pratar, medan hon delar ut." (Jakob 8 Nov 2026)
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -317,4 +317,62 @@ test('a line the dealer\'s material cannot carry pauses the room: no model call 
   const other = createSharedRoomOpeningLine({ speech: busy.port, requestLine: async () => { again++; return 'Lycka till!'; }, now: () => at, pauseMs: 60000 });
   bets(other); await settle(); bets(other, [0], { roundKey: 'window-2' }); await settle();
   assert.equal(again, 2);
+});
+
+// 10 Nov 2026: in production every line was dropped (moving_deal_exact_video_missing). The table plans its opening with
+// the shoe transitions (withFilmedSteps over the room's native material); the line must be planned over exactly those
+// takes, from the predicted opening, the frozen context and the bank.
+function frozenFor(materialValue) {
+  const takeVideos = profile.takes.map((take, index) => ({ id: id(index + 1), sha256: take.sha256, frames: take.frames,
+    classification: { dealerId: 'dragan', kind: 'action', eventId: 'deal.dealer' } }));
+  const shoeVideos = [[toShoe, 'to-shoe'], [fromShoe, 'from-shoe']].map(([clip, situation]) => ({ id: clip.id, sha256: clip.sha256, frames: 24,
+    classification: { dealerId: 'dragan', eventId: 'transition.shoe', situation, kind: 'action', role: 'standard', label: situation, notes: '' } }));
+  const videos = [...takeVideos, ...shoeVideos].map((row, i) => ({ ...row, dealer: 'dragan', available: true, bytes: 500 + i }));
+  const project = { lines: [{ dealerId: 'dragan', eventId: 'deal.dealer', baselineVariantId: 'film0', variants: takeVideos.map((row, i) => ({ id: 'film' + i, videoGenerationId: row.id })) },
+    { dealerId: 'dragan', eventId: 'transition.shoe', baselineVariantId: 'dragan.transition.shoe.baseline',
+      variants: [{ id: 'dragan.transition.shoe.baseline', videoGenerationId: null },
+        ...shoeVideos.map(row => ({ id: `dragan.transition.shoe.slot.${row.classification.situation}`, videoGenerationId: row.id }))] }] };
+  const frozenContext = { schemaVersion: 3, project, inventory: { videos },
+    records: videos.map(row => ({ id: row.id, sha256: row.sha256, size: row.bytes, contentType: 'video/mp4', classification: row.classification })) };
+  assert.ok(materialValue.media.every(row => videos.some(video => video.id === row.id && video.sha256 === row.sha256)));
+  return { frozenContext, sourceSet: { dealerId: 'dragan', clips: videos.map(row => ({ videoId: row.id, sha256: row.sha256, bytes: row.bytes, fps: 24,
+    frameCount: row.frames, width: 1080, height: 1920 })) }, publicVideo: videoId => ({ id: videoId, src: '/api/presentation/room-video/fixture/' + videoId }) };
+}
+
+test('the rendered line and the committed start share one take key when the table deals with the shoe transitions', () => {
+  // The table deals the boxed seats right to left (predictOpeningEvents); the bets name them in any order.
+  for (const boxes of [[0], [0, 3], [1, 6, 4]]) {
+    const committed = withFilmedSteps(plan(opening([...boxes].sort((a, b) => b - a))), material).events;
+    const deals = committed.filter(event => event.type === 'deal');
+    assert.ok(deals.every(event => event.filmedTake), 'the table films every opening card');
+    assert.equal(deals[0].filmedTransitions.before.id, toShoe.id, 'the table reaches for the shoe before the first card');
+    const f = frozenFor(material), predicted = predictOpeningEvents([...boxes]);
+    const planned = prepareMovingDealPlan({ receipt: { version: 4, payload: JSON.stringify(predicted) }, version: 4, profile, ...f,
+      transitions: movingDealTransitions(f.frozenContext, 'dragan') });
+    assert.equal(preparedOpeningTakeKey(planned), committedOpeningTakeKey(committed), `seats ${boxes}`);
+    assert.equal(planned.steps[0].transition, 'before');
+    // The client: the sequence deals exactly the start's covered cards; the transition step lands none.
+    const step = openingSpeechStep({ kind: 'plan', events: withMovingOpening(committed, { speechId: 'a'.repeat(32), planKey: 'b'.repeat(64), text: 'Hej', cue }) });
+    assert.equal(openingSequenceMatches(planned, committed, step.covered), true);
+    assert.equal(openingCardsLanded(planned, planned.steps[0].end - 1), 0);
+    assert.equal(openingCardsLanded(planned, planned.steps[1].end - 1), 0, 'the first card lands when its take ends');
+    assert.equal(openingCardsLanded(planned, planned.steps[1].end), 1);
+    assert.equal(openingCardsLanded(planned, planned.frames.length), step.covered.length);
+    // Without the transitions (the solo planner) the line would be rendered over other takes and dropped.
+    if (boxes.length === 1) assert.notEqual(preparedOpeningTakeKey(prepareMovingDealPlan({ receipt: { version: 4, payload: JSON.stringify(predicted) }, version: 4,
+      profile, ...f })), committedOpeningTakeKey(committed));
+  }
+});
+
+test('the client matches only deal steps against the covered cards', () => {
+  const committed = withFilmedSteps(plan(opening([0])), material).events;
+  const covered = [1, 2, 3, 4];
+  const take = (to, box, faceDown, first) => ({ first, end: first + 10, video: {}, event: { type: 'deal', to, box, faceDown, shoeDraw: first + 1 } });
+  const steps = [take('box', 0, false, 24), take('dealer', null, false, 34), take('box', 0, false, 44), take('dealer', null, true, 54)];
+  const transition = { first: 0, end: 24, video: {}, transition: 'before' };
+  assert.equal(openingSequenceMatches({ steps: [transition, ...steps] }, committed, covered), true);
+  assert.equal(openingSequenceMatches({ steps }, committed, covered), true);
+  assert.equal(openingSequenceMatches({ steps: [transition, ...steps.slice(0, 3)] }, committed, covered), false);
+  assert.equal(openingSequenceMatches({ steps: [transition, steps[1], steps[0], ...steps.slice(2)] }, committed, covered), false);
+  assert.deepEqual([0, 23, 24, 33, 34, 44, 64].map(k => openingCardsLanded({ steps: [transition, ...steps] }, k)), [0, 0, 0, 0, 1, 2, 4]);
 });

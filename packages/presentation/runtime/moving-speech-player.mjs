@@ -116,13 +116,18 @@ async function readReady(message, speech) {
       if(idle){
         if(!keys(step,['first','end','video'])||step.video.filmedTake||step.end!==Math.ceil(plan.timeline.length/s.frameCount)*s.frameCount)
           fail('invalid_moving_speech_steps');
+      }else if(Object.hasOwn(step,'transition')){
+        // A shoe transition of the shared table's opening (the reach for the shoe before a take, the way back after
+        // one): exactly its clip's frames, no event and no take; it lands no card.
+        if(!keys(step,['first','end','video','transition'])||!['before','after'].includes(step.transition)
+          ||step.end!==end+s.frameCount||step.video.filmedTake!==undefined)fail('invalid_moving_speech_steps');
       }else if(step.end!==end+s.frameCount||!step.video.filmedTake||step.event?.type!=='deal'
         ||!integer(step.event.shoeDraw)||step.event.shoeDraw<1)fail('invalid_moving_speech_steps');
       for(let k=step.first;k<step.end;k++){const f=sequence.frames[k];if(!f||f.take!==s.take
         ||f.frame!==(idle?k%s.frameCount:k-step.first)||f.sourceSha256!==s.sha256)fail('invalid_moving_speech_steps');}
       end=step.end;
     }
-    if(end!==sequence.frames.length)fail('invalid_moving_speech_steps');
+    if(end!==sequence.frames.length||!sequence.steps.some(step=>!Object.hasOwn(step,'transition')))fail('invalid_moving_speech_steps');
     for(let k=0;k<plan.timeline.length;k++){
       const expected=sequence.frames[k]??{take:'vila',frame:0,sourceSha256:rest.sha256},actual=plan.timeline[k];
       if(actual.take!==expected.take||actual.frame!==expected.frame||actual.sourceSha256!==expected.sourceSha256)fail('moving_speech_body_plan_mismatch');

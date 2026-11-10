@@ -3,7 +3,7 @@
 // endpointen (apps/admin/lib/talbank-route.mjs); sidan skickar bara dealern.
 
 export const talbankHref = dealerId => `/admin-app/api/jobs/talbank/${encodeURIComponent(dealerId)}`;
-export const TALBANK_INCLUDES = 'Vilan och givklippen';
+export const TALBANK_INCLUDES = 'Vilan, givklippen och rörelserna till och från skon';
 export const TALBANK_COST = 'Ungefär 1–3 minuters beräkning, under 1 kr.';
 
 const STATES = Object.freeze({ saknas: ['Saknas', ''], byggs: ['Byggs…', 'info'], klar: ['Klar', 'ok'], misslyckades: ['Blev inte klar', 'danger'] });
