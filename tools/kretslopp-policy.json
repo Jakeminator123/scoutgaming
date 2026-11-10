@@ -63,6 +63,17 @@
       "registers": ["tools/environments.json", "docs/environment-variables.json"]
     },
     {
+      "id": "env-ping",
+      "label": "Nycklar i .env: giltiga och rätt identitet",
+      "category": "miljö",
+      "tool": "tools/env-ping.mjs",
+      "args": ["--json"],
+      "format": "json-warnings",
+      "expects": { "schemaVersion": 1, "lists": ["warnings", "files", "results"] },
+      "local": true,
+      "registers": ["docs/environment-variables.json", "tools/environments.json", "docs/operations/ENV-FILES.md"]
+    },
+    {
       "id": "ui-rules",
       "label": "Designregler per vy",
       "category": "ui",

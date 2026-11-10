@@ -32,7 +32,9 @@ test('the committed policy is valid, names existing tools and registers, and kee
   // The UI rules (#927) report in the json-warnings form with their own schemaVersion.
   assert.deepEqual(policy.checks.find(check => check.id === 'ui-rules').expects, { schemaVersion: 1, lists: ['warnings'] });
   // Cloud keys are never repository secrets of this public repository: the key-dependent check runs locally only.
-  assert.deepEqual(policy.checks.filter(check => check.local).map(check => check.id), ['environments']);
+  assert.deepEqual(policy.checks.filter(check => check.local).map(check => check.id), ['environments', 'env-ping']);
+  // The key ping reads the operator's own .env files and makes one read request per key.
+  assert.deepEqual(policy.checks.find(check => check.id === 'env-ping').expects, { schemaVersion: 1, lists: ['warnings', 'files', 'results'] });
   for (const check of policy.checks) assert.match(check.category, /^(?:dokument|miljö|prov|ui)$/, `${check.id}: category`);
   const workflow = readFileSync(new URL('../../.github/workflows/kretslopp.yml', import.meta.url), 'utf8');
   assert.deepEqual([...new Set(workflow.match(/\$\{\{\s*(?:secrets|github)\.[A-Za-z_]+\s*\}\}/g))].filter(use => use.includes('secrets.') || use.includes('token')), ['${{ github.token }}'], 'the workflow reads no secret beyond the automatic token');
