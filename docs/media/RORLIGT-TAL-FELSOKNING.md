@@ -10,7 +10,7 @@ En fråga i chatten går genom sju led. Tiderna gäller en varm worker.
 2. **Motorn kontrollerar** att spelaren sitter vid bordet och läser bordets läge och spelarens minne (cirka 2 s).
 3. **Texten** hämtas från OpenClaw via Director (2–4 s). Den visas i chatten så fort den finns.
 4. **Förvärmningen** startar samtidigt som steg 2. Motorn kontrollerar röst, publicering, driftläge och budget och postar ett jobb till dealerns egen GPU-bana på RunPod (5–7 s sedan #1269, förut 8–10 s).
-5. **Workern**, en container med läppsynksmodellen, tar jobbet, kontrollerar modell och talbank och ringer upp motorn (cirka 6–7 s varm, 30–55 s kall).
+5. **Workern**, en container med läppsynksmodellen, tar jobbet, kontrollerar modell och talbank och ringer upp motorn (cirka 6–7 s varm, 30–55 s kall; den nya releasen i #1270, utrullad 10 november, ska ta det varma till cirka 1,5 s, ännu inte mätt).
 6. **Rösten** hämtas från ElevenLabs när texten finns (0,3 s för hela svaret).
 7. **Munrutorna** ritas av workern i stycken om 12 rutor (0,5 s film) och går via motorn till alla webbläsare vid bordet. Webbläsaren startar ljudet när 24 rutor har kommit och lägger munnen ovanpå dealerns kroppsklipp.
 
@@ -38,7 +38,7 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 | Symptom | Orsak | Så syns det | Åtgärd |
 |---|---|---|---|
 | Väntan 50–70 s | Kallstart: modellen laddas i 30–50 s | `tal-logg`: kall | Se nästa rad |
-| Kallstart mitt i en session | Ett jobb avbröts hos RunPod (`cancel: provider`), vilket startar om workern. Vanligast: en öppningsreplik som släpptes, ett svar som klipptes av en giv, en spelare som lämnade | `moving_speech_session_end … cancel: provider` följt av ett kallt svar | Workerreleasen i #1270 behåller modellen vid avbrott (kräver utrullad image) |
+| Kallstart mitt i en session | Ett jobb avbröts hos RunPod (`cancel: provider`), vilket startar om workern. Vanligast: en öppningsreplik som släpptes, ett svar som klipptes av en giv, en spelare som lämnade | `moving_speech_session_end … cancel: provider` följt av ett kallt svar | Releasen i #1270 är utrullad 10 november och behåller modellen när workern hinner sluta själv |
 | Bara text, inget tal | Banan tog inte emot: den laddar eller startar om efter ett avbrott, är upptagen av ett annat svar, står på Av, eller motorn deployades nyss | `moving_speech_preparation_failed … cause` | Vänta tills antagningen är öppen och fråga igen |
 | Talet klipps mitt i | En giv startade under svaret, sidan återanslöt, fliken doldes, eller spelaren ställde en ny fråga | `moving_speech_stream_interrupted … moving_speech_no_listeners` | Se "Kända svagheter" |
 | Ljudet hackar eller pausar | Munrutorna kom för glest (ett stycke räcker 0,5 s) | `moving_speech_stream_timing … maxGapMs` över 1000 | Takten rättades i #1262; följ `maxGapMs` |

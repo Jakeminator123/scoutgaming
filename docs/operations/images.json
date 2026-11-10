@@ -3,8 +3,27 @@
   "package": "ghcr.io/jakeminator123/moving-gpu-worker",
   "note": "Bokföringen av GPU-workerns versioner i GHCR (docs/operations/IMAGES.md). En post per version. role skrivs för hand; usedBy, status, storlek och tabellen i IMAGES.md skrivs av node tools/image-inventory.mjs --live --write. usedBy: en sökväg (utan blanksteg) är en fil som låser digesten i koden, 'RunPod <konto>: …' en endpoint, mall eller podd som verktyget läser, annan text en användare som bokförts för hand och som verktyget behåller. sizeBytes är lagren och konfigurationen nedpackade i registret; uniqueBytes räknar lager som versionerna delar en gång.",
   "measuredAt": "2026-11-10",
-  "uniqueBytes": 48680577122,
+  "uniqueBytes": 56860771729,
   "versions": [
+    {
+      "versionId": 1537979105,
+      "digest": "sha256:e9bf463565cd53b39cf3d6a2bd9445cd6f47cadb2d3ab5ea019084bddb804cfd",
+      "created": "2026-11-10T18:13:45Z",
+      "tags": [
+        "sha-648365cad8025a909fcfb3beaeaecea96dd85083"
+      ],
+      "commit": "648365cad8025a909fcfb3beaeaecea96dd85083",
+      "sizeBytes": 8210824887,
+      "role": "Produktionens image sedan 10 november 2026 (release 747dad83…): varmt jobb utan omkontroller, motorn hålls vid liv vid avbrott, bake kan hämta banken.",
+      "usedBy": [
+        "services/studio-worker/dealer-factory/dealer_factory/speech_series.py",
+        "RunPod Jakob: endpoint 1pt07624s5iqfg (scoutgaming-moving-vera-v1)",
+        "RunPod Jakob: endpoint bo8xu23swg5cmr (scoutgaming-moving-maud)",
+        "RunPod Jakob: mall g6fxpfjog4 (scoutgaming-moving-maud)",
+        "RunPod Jakob: mall u9s97qja8c (scoutgaming-moving-vera-v1)"
+      ],
+      "status": "i bruk"
+    },
     {
       "versionId": 1526644668,
       "digest": "sha256:268daf1aa037917e26298a6e0900e2c821a0dcd9a105bed2845ee357ed435dd5",
@@ -14,13 +33,8 @@
       ],
       "commit": "e4ea896a197d3b6c006d18d1d7b224419094e51e",
       "sizeBytes": 8210794134,
-      "role": "Produktionens workerimage (release ff4c8151…): rörligt tal för Maud och Vera i spelet och förval för bakade talklipp.",
+      "role": "Förra produktionsimagen (release ff4c8151…, 9 till 10 november 2026) och återgångsvägen om den nya releasen måste backas.",
       "usedBy": [
-        "services/studio-worker/dealer-factory/dealer_factory/speech_series.py",
-        "RunPod Jakob: endpoint 1pt07624s5iqfg (scoutgaming-moving-vera-v1)",
-        "RunPod Jakob: endpoint bo8xu23swg5cmr (scoutgaming-moving-maud)",
-        "RunPod Jakob: mall g6fxpfjog4 (scoutgaming-moving-maud)",
-        "RunPod Jakob: mall u9s97qja8c (scoutgaming-moving-vera-v1)",
         "RunPod Kevin: mall o0cw9jqfzx (scoutgaming-moving-maud)",
         "RunPod Kevin: mall pqack7vusq (scoutgaming-moving-vera-v1)"
       ],
