@@ -61,7 +61,7 @@ GPU-förvärmningen startar så snart talvägen finns; bara modellanropet vänta
 Motorn loggar `shared_room_chat_timing` per svar: tid per steg, aldrig text. Med rörligt
 tal har raden också `prewarmMs` (GPU-jobbets antagning och start medan modellen svarar),
 `workerReadyMs`, `ttsFirstByteMs` och `firstFrameMs` (räknat från frågan) och `warmHit`
-(svaret använde förvärmningen) och `ttsStartedBeforeReady` (rösten betalades innan workern attesterats, bara med varm worker); raden skrivs när första rutan finns.
+(svaret använde förvärmningen), `reserveWarm` (antagningen såg en igång worker) och `ttsStartedBeforeReady` (rösten betalades innan workern attesterats, bara med varm worker); raden skrivs när första rutan finns. Sedan 10 november 2026 når raden Render-loggen genom startarens tillåtelselista (`ops/cloud/child-diagnostics.mjs`, högst 300 rader per process): bara heltal i ms, booleska värden och slutna etiketter, `requestedModel` bara ur Directorns modellista och `error` bara som en av vägens publika koder.
 Raden har också `routeStage` (`complete`, `escalate`, `error`, `relay`, `relay-legacy`), `escalated`
 och `requestedModel` (`gateway-default` via Directorn, som loggar sin modell i `product_speech_route`). En antagen
 fråga som misslyckas skriver också raden, med de steg den hann, `modelMs` och den publika koden i `error`

@@ -180,13 +180,16 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     // that did not run are absent.
     // Parallel speech (7 Nov 2026): prewarmMs is the GPU job's admission and submit while the model answers;
     // workerReadyMs, ttsFirstByteMs and firstFrameMs count from the question's arrival; warmHit: the answer used the prewarm;
-    // ttsStartedBeforeReady: voice was paid for before the worker had attested (a warm worker only).
+    // ttsStartedBeforeReady: voice was paid for before the worker had attested (a warm worker only). reserveWarm (10 Nov
+    // 2026): the admission saw a running worker and reserved the warm amount. The line reaches the platform log
+    // (ops/cloud/child-diagnostics.mjs, its own cap of 300 per process).
     const started = performance.now(), timing = {};
     let speechSettled; const speechDone = new Promise(resolve => { speechSettled = resolve; });
     const since = () => Math.round(performance.now() - started);
     const speechTiming = (stage, ms) => {
       if (stage === 'prewarm_ms' && Number.isSafeInteger(ms) && ms >= 0) timing.prewarmMs = ms;
       else if (stage === 'warm_hit') timing.warmHit = ms === 1;
+      else if (stage === 'reserve_warm') timing.reserveWarm = ms === 1;
       else if (stage === 'tts_started_before_ready') timing.ttsStartedBeforeReady = ms === 1;
       else if (stage === 'worker_ready_ms') timing.workerReadyMs ??= since();
       else if (stage === 'tts_first_byte_ms') timing.ttsFirstByteMs ??= since();

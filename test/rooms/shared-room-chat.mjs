@@ -8,6 +8,7 @@ import {createDealerPersonaContext} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
 import {CHAT_REACTION_ACCEPT} from '../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 import {platformBackendHeaders} from '../../packages/navigation/server/platform-routing.mjs';
+import { safeChildDiagnosticLine } from '../../ops/cloud/child-diagnostics.mjs';
 
 test('published persona reaches text chat without speech; changed profile, package, config or company blocks its late answer',async t=>{
   const profile=dealerPersonaProfileView({id:'paow'}).profile;
@@ -1041,4 +1042,28 @@ test('a question cancelled while its reservation is still being made settles tha
   await reached; controller.abort(); await response; await pause(20);
   release(); await pause(20);
   assert.deepEqual(settled, ['cancel']);
+});
+
+// 10 Nov 2026: the line the route writes reaches the platform log whole (ops/cloud/child-diagnostics.mjs), so a warm
+// answer's time can be split by step; before, the launcher's allowlist dropped it.
+test('the table chat timing line the route writes passes the platform log allowlist intact', async t => {
+  const timings = [];
+  const ports = speechPorts({ prepare: input => {
+    input.onTiming('prewarm_ms', 120); input.onTiming('warm_hit', 1); input.onTiming('reserve_warm', 1); input.onTiming('tts_started_before_ready', 1);
+    input.onTiming('tts_first_byte_ms', 5); input.onTiming('worker_ready_ms', 9);
+    setTimeout(() => input.onTiming('first_frame_ms', 40), 40); return ports.descriptor;
+  } });
+  const h = await fixture(t, { speech: ports.speech, onTiming: entry => timings.push(entry) });
+  await frames(await h.post(ask({ acceptsSpeechStream: true })));
+  for (let i = 0; i < 100 && !timings.length; i++) await pause(5);
+  const [line] = timings;
+  assert.equal(line.reserveWarm, true); assert.equal(line.ttsStartedBeforeReady, true);
+  const forwarded = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'shared_room_chat_timing', ...line })));
+  assert.deepEqual(forwarded, { event: 'shared_room_chat_timing', source: 'game', ...line });
+  // A failed question's line too, with its public code.
+  const failed = [], g = await fixture(t, { onTiming: entry => failed.push(entry), decide: async () => { throw Object.assign(Error('x'), { code: 'product_speech_timeout', statusCode: 504 }); } });
+  await (await g.post(ask())).text();
+  assert.equal(failed[0].error, 'product_speech_timeout');
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'shared_room_chat_timing', ...failed[0] }))),
+    { event: 'shared_room_chat_timing', source: 'game', ...failed[0] });
 });

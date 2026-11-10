@@ -239,10 +239,13 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
         if (typeof consume !== 'function' || (onCheck !== undefined && typeof onCheck !== 'function')) fail('invalid_moving_speech_transport');
         input = next; plan = next.plan; onChunk = consume;
         // 10 Nov 2026: the transfer and output checks no longer set the pace (one awaited check per PCM message and
-        // per chunk gave 15-18 s before the first frames and 2-4 s per 12 frames). The first of each phase is still
-        // awaited; later ones run in the background, at most one at a time. One that fails while the stream runs
-        // ends it at once (avbryt to the worker) and is the error dispatch throws; one that fails because the
-        // stream is already ending is only a consequence.
+        // per chunk gave 15-18 s before the first frames and 2-4 s per 12 frames). The first transfer check is still
+        // awaited before the first PCM message; the first output check only when no check passed within
+        // streamCheckIntervalMs (both run the same authorize), so a worker that answers quickly is not held for a
+        // second identical check (1.0 s in production). Later ones run in the background, at most one at a time.
+        // One that fails while the stream runs ends it at once (avbryt to the worker) and is the error dispatch
+        // throws; one that fails because the stream is already ending is only a consequence. onChunk gets checkedAt:
+        // when the last passed check started, so the consumer's own first check can stand on it.
         checks = createStreamCheckPacer({ intervalMs: streamCheckIntervalMs, onCheck,
           onFailure: () => {
             if (cancelling || finished) return false;
@@ -290,7 +293,8 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
             rutor: meta.rutor.map(tag => tag === null ? null : { tagning: tag.tagning, ruta: tag.ruta, rect: [...tag.rect] }) };
           await channel.bounded(Promise.resolve().then(() => {
             if (channel.signal.aborted || cancelling) fail('moving_speech_cancelled');
-            return onChunk(paired, binary.data, { signal: channel.signal, binding: plan.binding, planSha256: plan.planSha256 });
+            return onChunk(paired, binary.data, { signal: channel.signal, binding: plan.binding, planSha256: plan.planSha256,
+              checkedAt: checks.passedAt });
           }), 'moving_speech_consumer_timeout');
           parts.add(meta.del); nextFrame += meta.rutor.length; chunks++;
           // Owned worker waits here. Browser credit therefore bounds the

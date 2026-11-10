@@ -5,17 +5,24 @@
 // there and returns true, or returns false when the stream is already ending (the failure is then only a
 // consequence). An accepted failure is the stream's failure: tick and settle throw it. onCheck(phase, ms) receives
 // each finished check's duration.
+// Latency (10 Nov 2026): a phase's first check is not awaited when a check of the same content passed within intervalMs:
+// this pacer's own last passed check (the transport's transfer stands in for its first output), or passedAt from the
+// caller (the transport's check stands in for the runtime's first current). It counts from when that check started,
+// so its reads are at most intervalMs old; the next check of the phase then runs in the background as usual. With
+// intervalMs 0 every first check is awaited, as before.
 export function createStreamCheckPacer({ intervalMs, timeoutMs, onFailure = () => true, onCheck } = {}) {
   if (!Number.isSafeInteger(intervalMs) || intervalMs < 0 || intervalMs > 60000
     || (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600000))
     || typeof onFailure !== 'function' || (onCheck !== undefined && typeof onCheck !== 'function')) throw Error('invalid_moving_speech_stream_checks');
   const awaited = new Set();
-  let running = null, endedAt = -Infinity, failure = null;
+  let running = null, endedAt = -Infinity, passedAt = -Infinity, failure = null;
   async function measured(phase, run) {
     const startedAt = performance.now();
-    try { await run(phase); }
+    let passed = false;
+    try { await run(phase); passed = true; }
     finally {
       endedAt = performance.now();
+      if (passed) passedAt = Math.max(passedAt, startedAt);
       try { onCheck?.(phase, Math.max(0, Math.round(endedAt - startedAt))); } catch { /* Timing never changes a check. */ }
     }
   }
@@ -35,9 +42,15 @@ export function createStreamCheckPacer({ intervalMs, timeoutMs, onFailure = () =
   }
   return Object.freeze({
     // last: the stream's final chunk. It waits for a running check and starts none, so no check outlives the stream.
-    async tick(phase, run, { last = false } = {}) {
+    // passedAt: performance.now() at the start of a caller's check of the same content that passed (see above).
+    async tick(phase, run, { last = false, passedAt: shared } = {}) {
       if (failure) throw failure;
-      if (!awaited.has(phase)) { await settle(); awaited.add(phase); await measured(phase, run); return; }
+      if (!awaited.has(phase)) {
+        await settle(); awaited.add(phase);
+        const recent = Math.max(passedAt, Number.isFinite(shared) ? shared : -Infinity);
+        if (performance.now() - recent < intervalMs) { endedAt = Math.max(endedAt, recent); return; }
+        await measured(phase, run); return;
+      }
       if (last) return settle();
       if (running || performance.now() - endedAt < intervalMs) return;
       running = (async () => {
@@ -51,5 +64,7 @@ export function createStreamCheckPacer({ intervalMs, timeoutMs, onFailure = () =
     },
     settle,
     get failure() { return failure; },
+    // performance.now() at the start of the last check that passed, or -Infinity.
+    get passedAt() { return passedAt; },
   });
 }

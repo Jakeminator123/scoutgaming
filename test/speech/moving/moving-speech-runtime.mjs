@@ -98,10 +98,12 @@ async function setup(t, options = {}) {
           state.dispatched++; trace.push('dispatch');
           for (let from = 0; from < input.plan.timeline.length; from += 12) {
             const n = Math.min(12, input.plan.timeline.length - from);
-            // transportSignal: the real transport's own signal (moving-speech-transport.mjs onChunk's third argument).
+            // transportSignal: the real transport's own signal (moving-speech-transport.mjs onChunk's third argument);
+            // checkedAt(state): when the transport's last passed check started (its third argument too).
             await onChunk({ t: 'lapp', id: input.plan.start.id, del: from / 12, fran: from,
               rutor: input.plan.timeline.slice(from,from+n).map(row => ({ tagning: row.take, ruta: row.frame, rect: [1, 2, 30, 40] })) }, Buffer.from([n, 0, 1, 9]),
-              options.transportSignal ? { signal: options.transportSignal } : undefined);
+              options.transportSignal || options.checkedAt ? { ...(options.transportSignal ? { signal: options.transportSignal } : {}),
+                ...(options.checkedAt ? { checkedAt: options.checkedAt(state) } : {}) } : undefined);
             state.chunks++;
             await options.afterChunk?.(state,args.signal);
             // A worker's own pace between chunks (the real one renders >= 30 frames/s).
@@ -1223,6 +1225,69 @@ test('drift Off: the prewarm starts no admission and leaves no receipt; the ques
   assert.equal(f.trace.includes('admit'), false); assert.deepEqual(f.preparationFailures, []);
   await assert.rejects(service.prepare({ ...q, text: f.input.text }), /drift_not_admitting/);
   assert.equal(f.preparationFailures.length, 1); assert.equal(f.preparationFailures[0].prewarm, undefined);
+});
+
+// Latency (10 Nov 2026): 24.6 s from a warm table question to its voice in production; the prewarm reached the journal
+// only after the text and three checks in a row held the first chunk.
+test('latency: a question right after the previous answer finished rendering prewarms once that producer is released, instead of failing busy', async t => {
+  let releasing = null, release;
+  const f = await setup(t, { busy: true, uniqueSessions: true,
+    onCancel: state => { if (state.producerDone && !releasing) { releasing = new Promise(resolve => { release = resolve; }); return releasing; } } });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true });
+  await service.prepare({ ...f.input, context: undefined });
+  await until(() => releasing !== null);
+  assert.equal(f.state.active, 1, 'the finished producer\'s session is still being finalized');
+  const warmed = service.prewarm({ ...question(f), owner: 'other-owner', playerId: 'player-two', requestId: 'request-2' });
+  await settle(() => false, 30);
+  assert.equal(f.trace.filter(x => x === 'admit').length, 1, 'no admission beside the session being released');
+  release();
+  assert.equal(await warmed, true, 'the prewarm waited for the release instead of failing busy (and the question then admitting after its text)');
+  assert.equal(f.trace.filter(x => x === 'admit').length, 2); assert.deepEqual(f.preparationFailures, []);
+});
+
+test('latency: one freshness check reads asker, journal, voice and publication side by side; the first failure in that order is its error', async t => {
+  let slow = false;
+  const f = await setup(t, { beforeCostly: () => slow && pause(80), assertSessionCurrent: () => slow && pause(80), onEvidence: () => slow && pause(80) });
+  await f.prepare(); slow = true;
+  const at = performance.now(); await f.admitted.beforeCostly(); const elapsed = performance.now() - at;
+  // The transport's check (admit's beforeCostly): the asker (80 ms), the voice (its own asker check, 80 ms) and the
+  // publication (80 ms) were 240 ms or more in a row.
+  assert.ok(elapsed < 200, `one check took ${Math.round(elapsed)} ms`);
+  f.state.profileChanged = true; f.state.projectRevision++;
+  await assert.rejects(f.admitted.beforeCostly(), /generated_speech_profile_changed/, 'the voice before the publication, as in the series');
+});
+
+test('latency: a warm answer gets no separate check after ready (its voice checked when it started); a cold one checks before its voice, as before', async t => {
+  for (const [warm, expected] of [[true, 1], [false, 3]]) {
+    let release; const ready = new Promise(resolve => { release = resolve; });
+    const f = await setup(t, { warm, onReady: () => ready });
+    const prepared = f.prepare();
+    await settle(() => f.trace.includes('ready'));
+    if (warm) assert.ok(await settle(() => f.trace.includes('tts')), 'a warm voice starts before ready');
+    await settle(() => false, 30); assert.equal(f.trace.includes('tts'), warm, 'a cold voice waits for ready');
+    const before = f.state.reads; release(); await prepared;
+    // warm: the check after the plan; cold: after ready, before the paid voice, and after the plan.
+    assert.equal(f.state.reads - before, expected, warm ? 'warm' : 'cold');
+  }
+});
+
+test('latency: the first chunk to the table stands on the transport check that just passed; an older one, or none, is awaited', async t => {
+  for (const [label, checkedAt, expected] of [['fresh', () => performance.now(), 0], ['older than the window', () => performance.now() - 5000, 1], ['none', null, 1]]) {
+    const f = await setup(t, { ...(checkedAt ? { checkedAt } : {}),
+      onEvidence: state => { if (state.dispatched && !state.chunks) state.beforeFirst = (state.beforeFirst ?? 0) + 1; } });
+    await roomPrepare(f); await until(() => f.state.chunks >= 1);
+    assert.equal(f.state.beforeFirst ?? 0, expected, label);
+    assert.deepEqual(f.failures, [], label);
+  }
+});
+
+test('latency: after a first chunk that stood on the transport check, a publication change is found by the next background check and ends the answer', async t => {
+  const f = await setup(t, { checkedAt: () => performance.now(), streamCheckIntervalMs: 20, chunkDelayMs: 40, pcm: Buffer.alloc(204000, 1),
+    afterChunk: async state => { if (state.chunks === 1) state.projectRevision = 2; } });
+  await roomPrepare(f);
+  await within(() => f.state.cancelled === 1);
+  assert.ok(f.state.chunks >= 1 && f.state.chunks <= 3, String(f.state.chunks)); assert.equal(f.admitted.signal.aborted, true);
+  assert.deepEqual(f.failures.map(({ code, phase }) => ({ code, phase })), [{ code: 'moving_speech_context_changed', phase: 'chunk-current' }]);
 });
 
 test('a lane whose bank archive is not verified yet is unsupported and never reaches admission', async t => {

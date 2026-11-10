@@ -45,7 +45,9 @@ export async function completeChatWithSpeech({ request, status, owner, playerId,
     if (decision.kind === 'generatedText') onDecision(decision.exactText);
     if (streamService && decision.kind === 'generatedText') {
       onProgress('video-queue');
-      await warming; await fresh();
+      // The freshness check runs beside the rest of the prewarm (10 Nov 2026, latency); prepare starts once both are
+      // done. The prewarm never rejects; a failed check discards it below, as before.
+      await Promise.all([warming, fresh()]);
       // From here prepare owns the prewarmed job: it adopts or cancels it.
       handedOver = true;
       const speechStream = await streamService.prepare({ requestId: request.requestId, text: decision.exactText, dealerId: status.dealerId, owner, playerId, signal, beforeCostly: () => fresh(), onTiming });

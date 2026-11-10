@@ -289,3 +289,58 @@ test('moving speech session end forwards only the stream id, fixed outcomes and 
     { status: 'IN_PROGRESS' }, { outcome: 'Bearer secret' }, { ms: null }, { ms: 1.5 }, { cancel: undefined }])
     assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...line, ...change })), null, JSON.stringify(change));
 });
+
+// 10 Nov 2026: the table's chat timing line, the per-answer start line and the warm worker's lines reach the log, so a
+// warm answer's 24.6 s can be split by step (prewarm, worker ready, first PCM byte, first frame).
+const chatLine = { event: 'shared_room_chat_timing', memberMs: 41, contextMs: 230, memoryMs: 180, speechSelectMs: 310, modelMs: 5100,
+  answerCheckMs: 260, speechMs: 9800, prewarmMs: 4200, warmHit: true, reserveWarm: true, ttsStartedBeforeReady: true, workerReadyMs: 8100,
+  ttsFirstByteMs: 6900, firstFrameMs: 11800, routeStage: 'complete', escalated: false, requestedModel: 'gpt-6-luna',
+  totalMs: 15600, speech: 'stream', reaction: 'none' };
+test('the table chat timing line forwards ms, booleans and closed labels only, with its own cap', async () => {
+  const forwarded = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, text: 'Hej Maud', requestId: 'chat-1', playerId: 'player-a',
+    lineId: 'a-' + 'f'.repeat(24), url: 'https://private.invalid/?ticket=secret' })));
+  const { event: _event, ...fields } = chatLine;
+  assert.deepEqual(forwarded, { event: 'shared_room_chat_timing', source: 'game', ...fields });
+  // A failed question: the steps it reached and its public code.
+  for (const error of ['product_speech_timeout', 'stale_round_revision', 'shared_room_chat_cancelled', 'openclaw_gateway_unavailable'])
+    assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'shared_room_chat_timing', modelMs: 20000, totalMs: 20400, error }))).error, error);
+  // An unsafe or unknown field is left out, never copied; the line itself is kept.
+  for (const change of [{ requestedModel: 'some-private-model' }, { requestedModel: 'gpt-6-luna\nx' }, { error: 'Bearer secret' }, { error: 'private_detail' },
+    { modelMs: -1 }, { modelMs: 1.5 }, { modelMs: '5100' }, { warmHit: 1 }, { speech: 'audio' }, { reaction: 'https://x.invalid' },
+    { routeStage: 'deep' }, { escalated: 'no' }, { workerReadyMs: 86400001 }]) {
+    const [key] = Object.keys(change), line = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, ...change })));
+    assert.equal(Object.hasOwn(line, key), false, JSON.stringify(change)); assert.equal(line.totalMs, chatLine.totalMs);
+  }
+  for (const totalMs of [undefined, null, -1, 1.5, 'x']) assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, totalMs })), null, String(totalMs));
+  // The closed model list is the Director's own (plus the relay's gateway-default).
+  const { PRODUCT_SPEECH_MODELS } = await import('../../../packages/director/product-speech.mjs');
+  const { CHAT_TIMING_MODELS } = await import('../child-diagnostics.mjs');
+  assert.deepEqual([...CHAT_TIMING_MODELS].sort(), ['gateway-default', ...PRODUCT_SPEECH_MODELS].sort());
+  const emitted = [], forward = createChildDiagnosticForwarder({ emit: line => emitted.push(JSON.parse(line).event) });
+  for (let i = 0; i < 400; i++) forward(JSON.stringify(chatLine));
+  forward(JSON.stringify({ event: 'moving_speech_cleanup_requires_recovery' }));
+  assert.equal(emitted.filter(event => event === 'shared_room_chat_timing').length, 300);
+  assert.deepEqual(emitted.slice(300), ['moving_speech_cleanup_requires_recovery']);
+});
+
+test('the moving start line and the warm worker lines forward the dealer, closed modes and reasons, and numbers only', () => {
+  const start = { event: 'moving_speech_start', dealerId: 'maud', room: true, workerState: 'ready', warmHit: true, textToFirstFrameMs: 5400 };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...start, streamId: 'a'.repeat(32), text: 'Hej' }))), { ...start, source: 'game' });
+  assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...start, textToFirstFrameMs: null }))).textToFirstFrameMs, null);
+  for (const change of [{ dealerId: 'Maud' }, { workerState: 'hot' }, { room: 'yes' }, { warmHit: undefined }, { textToFirstFrameMs: -1 }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...start, ...change })), null, JSON.stringify(change));
+  const warm = { event: 'moving_speech_warm', dealerId: 'maud', mode: 'warm', reason: 'auto', untilMs: 1762790400000, estimatedMicroUsd: 275000 };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...warm, endpointId: 'private-endpoint' }))), { ...warm, source: 'game' });
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_warm', dealerId: 'maud', mode: 'refused', reason: 'budget',
+    code: 'warm_budget_unavailable', untilMs: 1762790400000 }))), { event: 'moving_speech_warm', source: 'game', dealerId: 'maud', mode: 'refused',
+    reason: 'budget', untilMs: 1762790400000, code: 'warm_budget_unavailable' });
+  for (const reason of ['fail_safe_tick_failed', 'shutdown_failed', 'warm_disabled', 'configuration_invalid'])
+    assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_warm', dealerId: 'maud', mode: 'cold', reason }))).reason, reason);
+  for (const change of [{ mode: 'hot' }, { reason: 'https://x.invalid' }, { dealerId: undefined }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...warm, ...change })), null, JSON.stringify(change));
+  assert.deepEqual(Object.keys(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...warm, code: 'Bearer secret', estimatedMicroUsd: -5 })))).sort(),
+    ['dealerId', 'event', 'mode', 'reason', 'source', 'untilMs']);
+  const hold = { event: 'moving_speech_warm_hold', dealerId: 'maud', reason: 'speech', untilMs: 1762790400000 };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...hold, playerId: 'private' }))), { ...hold, source: 'game' });
+  assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...hold, reason: 'player-a' })), null);
+});
