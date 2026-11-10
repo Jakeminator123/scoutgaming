@@ -788,6 +788,24 @@
       "managed": [],
       "blocked": []
     },
+    "local-tal-status": {
+      "sources": [
+        "tools/tal-status.mjs"
+      ],
+      "note": "Read-only status of the dealer's speech (docs/media/TAL-KALLOR.md): reads Render (single env vars of croupier-v3 and the Studio worker), Vercel (the production drift profiles), RunPod (Jakob's account: endpoints and balance), ElevenLabs (voice lookups) and Neon (SELECT in a READ ONLY transaction as the app role). Keys are read from the process environment and the gitignored .env.local of this checkout or, in a worktree, of the main checkout; with --env-file only from that file. VERCEL_TOKEN is used when VERCEL_TOKEN_SCOUTGAMING is absent. Values are used for the requests only and never printed. Local only, never in CI.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "RENDER_API_KEY",
+        "VERCEL_TOKEN_SCOUTGAMING",
+        "VERCEL_TOKEN",
+        "RUNPOD_API_KEY_JAKOB_PRIVAT",
+        "ELEVENLABS_API_KEY",
+        "SCOUTGAMING_MAIN_APP_URL"
+      ],
+      "managed": [],
+      "blocked": []
+    },
     "local-blob-mirror": {
       "sources": [
         "tools/blob-mirror.mjs"
