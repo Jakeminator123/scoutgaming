@@ -137,11 +137,8 @@ test('Röst och persona has one voice form, saves through the voices route and s
     assert.deepEqual(dialogs, ['confirm'], 'an open persona stops a link to another page');
     assert.equal(new URL(page.url()).pathname, '/admin/dealers/jakob/rost');
     await page.getByRole('button', { name: 'Avbryt' }).click();
-    for (const name of ['Taldrift', 'Svarsbibliotek', 'Dialogtest']) {
-      const row = page.locator('.row').filter({ hasText: name });
-      assert.equal(await row.getByRole('link').count() + await row.getByRole('button').count(), 0, `${name} has no function`);
-      assert.equal(await row.getByText('Pausat', { exact: true }).count(), 1);
-    }
+    // 10 Nov 2026: the three rows that only said Pausat (Taldrift, Svarsbibliotek, Dialogtest) are gone; Talbank and Prova talet are the tools.
+    assert.equal(await page.getByText('Pausat', { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-field="provider"]').inputValue(), 'elevenlabs', 'ElevenLabs is the preset');
     await page.locator('[data-field="voice-id"]').fill('kort');
     await page.getByText('Röst-id för ElevenLabs är 20 bokstäver och siffror.').waitFor();
