@@ -142,10 +142,10 @@ test('a body sequence hands its step videos\' klippassning to the compositor onc
 
 test('moving timings distinguish verified PCM, the first second of frames, audio start and the full reply without claiming audible or visual acceptance', async () => {
   let clock = 100, checks = 0;
-  const status = { dataset: {} }, diagnostic = createChatPlaybackDiagnostic(() => status, () => clock);
+  const status = { dataset: {} }, diagnostic = createChatPlaybackDiagnostic(() => status, () => clock), startArgs = [];
   diagnostic.begin(requestId);
   const f = fixture({ dependencies: { now: () => clock }, overrides: {
-    beforeStart: async () => { if (++checks === 2) clock = 240; },
+    beforeStart: async (...args) => { startArgs.push(args); if (++checks === 2) clock = 240; },
     onReceipt: receipt => { f.receipts.push(receipt); diagnostic.stream(requestId, receipt); },
   } });
   await f.ready(); clock = 110; f.socket.onopen();
@@ -155,6 +155,12 @@ test('moving timings distinguish verified PCM, the first second of frames, audio
   assert.deepEqual(f.receipts[0].timings, { socket_open_ms: 10, first_media_ms: 40, socket_to_media_ms: 30,
     first_playing_ms: 140, frames_buffered_at_start: 31, stalls: 0, stalled_ms: 0 }, 'audio starts before the worker reports done');
   assert.equal(f.receipts[0].reviewStatus, 'pending');
+  // The check before connecting has no length; the last check before audio.play() carries the answer's length and its
+  // spoken part.
+  assert.deepEqual(startArgs[0], []);
+  assert.equal(startArgs[1].length, 1); assert.deepEqual(Object.keys(startArgs[1][0]), ['durationMs', 'voicedMs']);
+  assert.ok(Number.isFinite(startArgs[1][0].durationMs) && startArgs[1][0].durationMs > 0, 'the answer length in ms');
+  assert.equal(startArgs[1][0].voicedMs, startArgs[1][0].durationMs, 'a rest reply is all voice');
   clock = 300; await f.chunk(36); f.done(); await delay(20); await f.tick(f.at(6));
   clock = 1000; f.audio.onended(); await f.promise;
   const end = f.receipts.at(-1), saved = JSON.parse(status.dataset.playbackReceipt);
@@ -544,6 +550,50 @@ test('idle body repeats complete original cycles on the PCM clock and acknowledg
     assert.ok(f.observations.filter(Boolean).every(row=>row.take.startsWith('clip-')));
     assert.deepEqual(f.sent.filter(row=>row.t==='played'),[{t:'played',id:f.m.plan.start.id}]);
     assert.equal(f.receipts.at(-1).state,'end');assert.equal(f.layer,null);
+  }
+});
+
+test('an idle body reports the end of its voice once, and its silent tail ends on request as a normal end; a deal body or a rest reply never does', async () => {
+  // 18000 samples: 750 ms of voice after the 220 ms lead, 36 plan frames padded to one 39-frame idle cycle (1625 ms).
+  const starts = [], voiceEnds = [];
+  const f = fixture({ samples: 18000, idleCount: 39, overrides: { beforeStart: async options => { starts.push(options); },
+    onVoiceEnd: endTail => voiceEnds.push({ endTail, at: f.audio.currentTime }) } });
+  await f.ready(); await f.pcm(); await f.chunk(0); await f.chunk(12); await f.chunk(24);
+  await until(() => f.audio.plays === 1, 'idle start'); await until(() => f.layer.hasFrame(35), 'every mouth frame decoded');
+  assert.deepEqual(starts[1], { durationMs: 1625, voicedMs: 970 });
+  for (let k = 1; k < 30; k++) await f.tick((k + .001) / 24);
+  assert.equal(voiceEnds.length, 0, 'the voice and 250 ms after it');
+  await f.tick((30 + .001) / 24); await f.tick((31 + .001) / 24);
+  assert.equal(voiceEnds.length, 1, 'once'); assert.ok(voiceEnds[0].at * 1000 >= 970 + 250);
+  // The worker is not done yet: the tail ends now, and its `done` ends the session.
+  const shown = f.observations.length;
+  assert.equal(voiceEnds[0].endTail(), true);
+  assert.equal(f.audio.paused, true); assert.deepEqual(f.observations.slice(shown), [undefined], 'the rest canvas, as at the end of the audio');
+  await f.tick((32 + .001) / 24); assert.equal(f.observations.length, shown + 1, 'no frame after the tail ended');
+  assert.equal(f.ended, false); assert.equal(f.sent.some(row => row.t === 'played'), false);
+  f.done(); await f.promise;
+  assert.deepEqual(f.sent.filter(row => row.t === 'played'), [{ t: 'played', id: f.m.plan.start.id }]);
+  assert.equal(f.sent.some(row => row.t === 'abort'), false);
+  assert.equal(f.receipts.at(-1).state, 'end'); assert.equal(f.receipts.at(-1).failureCode, undefined);
+  assert.equal(voiceEnds[0].endTail(), false, 'the session has ended'); assert.equal(f.audio.plays, 1);
+  // Ended at once from onVoiceEnd (the room when a deal or the next answer waits): nothing is drawn after the rest canvas.
+  let endedNow;
+  const now = fixture({ samples: 18000, idleCount: 39, overrides: { onVoiceEnd: endTail => { endedNow = endTail(); } } });
+  await now.ready(); await now.pcm(); await now.start();
+  for (let k = 1; k <= 30; k++) await now.tick((k + .001) / 24);
+  await now.promise; assert.equal(endedNow, true);
+  assert.equal(now.observations.filter(Boolean).length, 30, 'frames 0-29; frame 30 is not drawn');
+  assert.deepEqual(now.observations.slice(-2), [undefined, undefined], 'the rest canvas at the end of the tail and of the session');
+  assert.deepEqual(now.sent.filter(row => row.t === 'played'), [{ t: 'played', id: now.m.plan.start.id }]);
+  // A deal body and a rest reply have no silent tail to give away.
+  for (const sequence of [{}, { bodyCount: 60 }]) {
+    let called = 0;
+    const g = fixture({ samples: 18000, ...sequence, overrides: { onVoiceEnd: () => called++ } });
+    await g.ready(); await g.pcm(); await g.start();
+    const frames = sequence.bodyCount ?? g.m.plan.timeline.length;
+    for (let k = sequence.bodyCount ? 1 : 6; k < frames; k++) { await g.tick(g.at(k)); if (g.ended) throw g.result; }
+    g.audio.onended(); await g.promise;
+    assert.equal(called, 0); assert.equal(g.receipts.at(-1).state, 'end');
   }
 });
 
