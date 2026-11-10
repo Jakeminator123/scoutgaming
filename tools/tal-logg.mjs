@@ -71,7 +71,7 @@ export async function fetchLogs({ fetchImpl = fetch, key, workspace, resource, f
 const EVENTS = new Set(['shared_room_chat_timing', 'moving_speech_start', 'moving_speech_stream_timing', 'moving_speech_stream_interrupted',
   'moving_speech_preparation_failed', 'moving_speech_session_end', 'moving_speech_warm', 'moving_speech_warm_hold', 'moving_speech_preload',
   'opening_line_requested', 'opening_line_text', 'opening_line_ready', 'opening_line_used', 'opening_line_dropped', 'opening_line_unheard']);
-const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode)$/;
+const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|roundChanged|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode)$/;
 
 export function parseEntries(entries) {
   const events = [];
@@ -93,7 +93,9 @@ export function parseEntries(entries) {
 const REASONS = {
   drift_not_admitting: 'banan tog inte emot (laddade eller var avstängd)',
   moving_speech_no_listeners: 'ingen lyssnade längre (webbläsaren stängde talet)',
-  stale_round_revision: 'rundan hann bytas',
+  // Från 10 november stoppar ett rundbyte inte längre en fråga vid delat bord; där betyder koden att frågaren lämnat
+  // bordet eller att bordets dealer eller inställning bytts före textsvaret. Vid solobordet är det fortfarande rundan.
+  stale_round_revision: 'frågan blev inaktuell (solo: rundan bytte; delat bord: platsen släpptes eller bordet bytte inställning)',
   opening_line_late: 'repliken hann inte bli klar före given',
   moving_speech_busy: 'banan var upptagen av ett annat svar',
   shared_room_chat_busy: 'banan var upptagen av ett annat svar',
@@ -193,6 +195,7 @@ export function buildReport(events, { dealer = null } = {}) {
       const fail = take(failures, f => f.t >= qStart - 1000 && f.t <= chat.t + 2000, chat.t)[0];
       if (fail) { used.add(fail); row.anmarkningar.push(reasonText(fail.ev.cause ?? fail.ev.code)); row.extra.failure = fail.ev; }
     }
+    if (chat.ev.roundChanged === true) row.anmarkningar.push('rundan bytte före textsvaret; svaret gick ut ändå');
     if (chat.ev.error) row.anmarkningar.push(`fel: ${chat.ev.error}`);
     row.provider = providerCancels.some(c => qStart >= c - 5000 && qStart - c < 10 * 60_000 && !rowsBetween(rows, c, qStart));
     rows.push(row);

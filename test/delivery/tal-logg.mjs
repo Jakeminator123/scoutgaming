@@ -87,7 +87,11 @@ test('dealerfiltret och utskriften', () => {
   assert.match(text, /taket på 60 sidor nåddes/);
   assert.match(text, /Sammanfattning/);
   assert.equal(reasonText('okand_kod'), 'okand_kod');
-  assert.equal(reasonText('stale_round_revision'), 'rundan hann bytas (stale_round_revision)');
+  assert.match(reasonText('stale_round_revision'), /^frågan blev inaktuell .*\(stale_round_revision\)$/);
+  // 10 november: ett svar som gick ut fast rundan bytte före texten syns som en anmärkning.
+  const moved = buildReport(parseEntries([at(700, chat(9000, { speech: 'none', roundChanged: true }))])).rows[0];
+  assert.equal(moved.extra.chat.roundChanged, true);
+  assert.ok(moved.anmarkningar.some(n => n.includes('rundan bytte före textsvaret')));
 });
 
 test('hämtningen paginerar, väntar på 429 och slår i taket', async () => {
