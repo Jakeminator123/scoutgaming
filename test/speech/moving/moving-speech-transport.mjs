@@ -232,6 +232,41 @@ test('owned stream: a background check that fails after chunk 3 or during the PC
   }
 });
 
+// 10 Nov 2026: finalize tells the session whether the worker already reads this channel (its hello arrived) and
+// whether avbryt was sent, so the session lets the worker end its own job before any provider cancel.
+test('finalize reports whether the worker answered on the channel and whether avbryt was sent', async t => {
+  const end = f => (({ reason, workerConnected, cancelSent }) => ({ reason, workerConnected, cancelSent }))(f.finished[0]);
+  for (const phase of ['before-hello', 'after-ready', 'streaming', 'complete']) {
+    const input = inputFor('dragan', 'dragan', 1, 42), binding = ownedBinding(input);
+    const f = await setup(t, { input, release: ownedReceipt(), attestationBinding: binding, deferred: true });
+    if (phase === 'before-hello') {
+      // Bank download or model start: no callback yet, nothing can make the worker stop by itself.
+      await f.transport.cancel();
+      assert.deepEqual(end(f), { reason: 'cancelled', workerConnected: false, cancelSent: false }, phase);
+      continue;
+    }
+    const ws = await f.ready(ownedHello(binding)); await f.transport.ready();
+    if (phase === 'after-ready') {
+      await f.transport.cancel();
+      assert.equal(f.incoming.some(m => m.t === 'avbryt'), false, 'no transfer yet, so no avbryt; the closed channel ends the worker');
+      assert.deepEqual(end(f), { reason: 'cancelled', workerConnected: true, cancelSent: false }, phase);
+      continue;
+    }
+    const run = f.transport.dispatch(input, { onChunk: async () => {} });
+    await f.ended(ws);
+    if (phase === 'streaming') {
+      const rejected = assert.rejects(run, /cancelled|closed/);
+      await f.transport.cancel(); await rejected;
+      await within(() => f.incoming.some(m => m.t === 'avbryt' && m.id === input.plan.start.id));
+      assert.deepEqual(end(f), { reason: 'cancelled', workerConnected: true, cancelSent: true }, phase);
+      continue;
+    }
+    for (let from = 0; from < 42; from += 12) { ws.send(JSON.stringify(metadata(input, from, Math.min(12, 42 - from)))); ws.send(Buffer.from([1])); }
+    ws.send(done(input)); await run;
+    assert.deepEqual(end(f), { reason: 'complete', workerConnected: true, cancelSent: false }, phase);
+  }
+});
+
 test('release gate rejects wrong image, rolling versions, stale workers and stale/missing receipts', () => {
   assert.equal(verifyMovingWorkerRelease(receipt()).image, image);
   for (const change of [r => r.endpoint.image = 'other', r => r.workers.workers[0].image = 'other',

@@ -134,7 +134,10 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     await finalize({ owner: null, binding: plan.binding, release: pin, jobId: undefined, reason: 'prepare_failed' });
     throw error;
   }
-  let owned = null, used = false, finished = false, started = false, cancelling = false, finalization, jobId, readiness;
+  // connected: the worker's callback answered (its hello), so it sits in its session reading this channel; from then
+  // on avbryt (sent once the transfer has started, cancelSent) or the closed channel ends its job without a provider
+  // cancel. Both go to finalize so the owner can let the worker stop first (moving-speech-session.mjs).
+  let owned = null, used = false, finished = false, started = false, connected = false, cancelSent = false, cancelling = false, finalization, jobId, readiness;
   let resolveClosed, rejectClosed;
   const closed = new Promise((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject; });
   closed.catch(() => {});
@@ -162,7 +165,8 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     channel.close();
     // Cleanup errors are returned to the caller, not silently turned into a
     // successful/cancelled job. No remote credential or diagnostic is exposed.
-    finalization = Promise.resolve().then(() => finalize({ owner: owned, binding: plan.binding, release: pin, jobId, reason }));
+    finalization = Promise.resolve().then(() => finalize({ owner: owned, binding: plan.binding, release: pin, jobId, reason,
+      workerConnected: connected, cancelSent }));
     finalization.then(resolveClosed, rejectClosed);
     return finalization;
   };
@@ -173,7 +177,7 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     if (cancelling) return closed;
     cancelling = true;
     input?.cancel();
-    try { if (started) await channel.send(JSON.stringify({ t: 'avbryt', id: plan.start.id })); }
+    try { if (started) { await channel.send(JSON.stringify({ t: 'avbryt', id: plan.start.id })); cancelSent = true; } }
     catch { /* A broken connection is also cancelled by the owning journal. */ }
     return finish('cancelled');
   }
@@ -200,7 +204,9 @@ async function movingConnection({ input, origin, release, authorize, onChunk, fi
     readiness = (async () => {
       if (finished) fail('moving_speech_transport_consumed');
       try {
-        const hello = json(await channel.next());
+        const message = await channel.next();
+        connected = true;
+        const hello = json(message);
         if (hello.t !== 'pong' || hello.avatar !== plan.binding.workerAvatar
           || !Number.isFinite(hello.rutor_per_s) || hello.rutor_per_s < 30
           || hello.ljud_fore_s !== plan.audioLeadMs / 1000 || hello.del_rutor !== 12

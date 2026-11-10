@@ -243,7 +243,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
           binding, endpointId, driftAdmission, lease: await currentLease(), ...(acceptedJob ? { jobId: acceptedJob } : {}) });
         return saved;
       }
-      async function finalize({ reason }) {
+      async function finalize({ reason, workerConnected = false, cancelSent = false } = {}) {
         if (finalized) return finalized;
         finalized = (async () => {
           clearTimeout(timer); life.abort();
@@ -271,35 +271,69 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             }
             return { released: false, reason: session ? 'submission_unresolved' : 'not_reserved' };
           }
-          const lease = await currentLease();
-          if (reason !== 'complete') {
-            await journal.requestCancel({ sessionId: binding.sessionId, lease, jobId: acceptedJob });
+          const began = Date.now(), lease = await currentLease();
+          const readStatus = until => bounded(s => provider.status({ jobId: acceptedJob, signal: s }), undefined,
+            Math.max(1, until - Date.now()), 'generated_speech_moving_status_unknown');
+          async function releaseTerminal(observed) {
+            const { status } = observed;
+            await journal.recordProviderStatus({ sessionId: binding.sessionId, lease, jobId: acceptedJob, status });
+            // One callback, now permanently closed, plus terminal provider
+            // status proves this job cannot deliver more frames or PCM.
+            await journal.confirmWorkerDrained({ sessionId: binding.sessionId, lease,
+              proof: { workerId: session.workerId, workers: 0, busy: 0, available: 0 } });
+            await journal.completeRequest({ key: session.key, lease });
+            await ownership.release();
+            // RunPod's executionTime plus delayTime (ms) when the provider adapter
+            // forwards them; otherwise the journal's own bounded span is the estimate.
+            await settle(binding.sessionId, observed);
+            return { released: true, status };
+          }
+          async function observe(until) {
+            while (Date.now() < until) {
+              let observed;
+              try { observed = await readStatus(until); }
+              catch { return { released: false, reason: 'provider_status_unknown' }; }
+              if (terminal.has(observed?.status)) return releaseTerminal(observed);
+              if (!['IN_QUEUE', 'IN_PROGRESS'].includes(observed?.status)) return { released: false, reason: 'provider_status_unknown' };
+              await pause(Math.min(pollMs, Math.max(1, until - Date.now())));
+            }
+            return { released: false, reason: 'provider_not_terminal' };
+          }
+          if (reason === 'complete') return observe(Date.now() + cleanupMs);
+          await journal.requestCancel({ sessionId: binding.sessionId, lease, jobId: acceptedJob });
+          // 10 Nov 2026: a provider cancel restarts the worker's container, so the next answer downloaded the bank
+          // again and reloaded the model (40-60 s). A worker that already reads our channel ends its own job on
+          // avbryt or on the closed channel, so it first gets selfCancelGraceMs (at most half of cleanupMs) to
+          // reach a terminal status. Only that status proves the end, never the worker's own reply. The grace is
+          // counted off the observation below, so cleanup never takes longer than before. A worker that has not
+          // answered yet (bank download, model start) cannot stop by itself: it is cancelled at once, as before.
+          let selfEnded = null, graceMs = null;
+          if (workerConnected === true) {
+            const graceStart = Date.now(), graceUntil = graceStart
+              + Math.min(MOVING_SPEECH_LIMITS.selfCancelGraceMs, Math.floor(cleanupMs / 2));
+            while (Date.now() < graceUntil) {
+              let observed;
+              try { observed = await readStatus(graceUntil); } catch { break; }
+              if (terminal.has(observed?.status)) { selfEnded = observed; break; }
+              if (!['IN_QUEUE', 'IN_PROGRESS'].includes(observed?.status)) break;
+              await pause(Math.min(pollMs, Math.max(1, graceUntil - Date.now())));
+            }
+            graceMs = Date.now() - graceStart;
+          }
+          // One engine-log line per interrupted answer with a job: cancel 'worker' means no provider cancel was sent.
+          const end = result => {
+            try { log({ event: 'moving_speech_session_end', streamId: binding.sessionId,
+              reason: ['cancelled', 'disconnected'].includes(reason) ? reason : 'other', avbryt: cancelSent === true,
+              cancel: selfEnded ? 'worker' : 'provider', graceMs, status: result.status ?? null,
+              outcome: result.released ? 'released' : result.reason, ms: Date.now() - began }); } catch {}
+            return result;
+          };
+          try {
+            if (selfEnded) return end(await releaseTerminal(selfEnded));
             try { await bounded(s => provider.cancel({ jobId: acceptedJob, signal: s }), undefined, cleanupMs, 'generated_speech_moving_cancel_unknown'); }
             catch { /* Status, not cancel acknowledgement, proves terminal. */ }
-          }
-          const until = Date.now() + cleanupMs;
-          while (Date.now() < until) {
-            let status, observed;
-            try { observed = await bounded(s => provider.status({ jobId: acceptedJob, signal: s }), undefined,
-              Math.max(1, until - Date.now()), 'generated_speech_moving_status_unknown'); status = observed?.status; }
-            catch { return { released: false, reason: 'provider_status_unknown' }; }
-            if (terminal.has(status)) {
-              await journal.recordProviderStatus({ sessionId: binding.sessionId, lease, jobId: acceptedJob, status });
-              // One callback, now permanently closed, plus terminal provider
-              // status proves this job cannot deliver more frames or PCM.
-              await journal.confirmWorkerDrained({ sessionId: binding.sessionId, lease,
-                proof: { workerId: session.workerId, workers: 0, busy: 0, available: 0 } });
-              await journal.completeRequest({ key: session.key, lease });
-              await ownership.release();
-              // RunPod's executionTime plus delayTime (ms) when the provider adapter
-              // forwards them; otherwise the journal's own bounded span is the estimate.
-              await settle(binding.sessionId, observed);
-              return { released: true, status };
-            }
-            if (!['IN_QUEUE', 'IN_PROGRESS'].includes(status)) return { released: false, reason: 'provider_status_unknown' };
-            await pause(Math.min(pollMs, Math.max(1, until - Date.now())));
-          }
-          return { released: false, reason: 'provider_not_terminal' };
+            return end(await observe(Date.now() + cleanupMs - (graceMs ?? 0)));
+          } catch (error) { end({ released: false, reason: 'journal_error' }); throw error; }
         })().finally(() => { if (active === operation) active = null; });
         return finalized;
       }

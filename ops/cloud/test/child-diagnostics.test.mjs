@@ -251,3 +251,15 @@ test('shared-table, still-speech, reply-library and settle failures reach the lo
   assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({event:'studio_game_command_settle_failed',action:'apikeys/rotate',
     hook:'apikeys:cancel-all',statusCode:302}))).hook, 'apikeys:cancel-all');
 });
+
+// 10 Nov 2026: whether an interrupted moving answer's worker ended its own job or the provider cancel ran.
+test('moving speech session end forwards only the stream id, fixed outcomes and durations', () => {
+  const line = { event: 'moving_speech_session_end', streamId: 'c'.repeat(32), reason: 'cancelled', avbryt: true, cancel: 'worker',
+    graceMs: 812, status: 'COMPLETED', outcome: 'released', ms: 950 };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...line, jobId: 'private-job', url: 'https://private.invalid' }))), { ...line, source: 'game' });
+  const before = { ...line, avbryt: false, cancel: 'provider', graceMs: null, status: null, outcome: 'provider_not_terminal' };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(before))), { ...before, source: 'game' });
+  for (const change of [{ streamId: null }, { streamId: 'private' }, { reason: 'complete' }, { avbryt: 'yes' }, { cancel: 'api' }, { graceMs: -1 },
+    { status: 'IN_PROGRESS' }, { outcome: 'Bearer secret' }, { ms: null }, { ms: 1.5 }, { cancel: undefined }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...line, ...change })), null, JSON.stringify(change));
+});

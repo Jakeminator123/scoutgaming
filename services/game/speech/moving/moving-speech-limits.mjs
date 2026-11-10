@@ -10,6 +10,10 @@ export const MOVING_SPEECH_LIMITS = Object.freeze({
   // While mouth frames stream, a freshness check runs at most once per this interval after the previous one ended,
   // in the background (moving-speech-stream-checks.mjs); only each phase's first check is awaited.
   streamCheckIntervalMs: 2000,
+  // 10 Nov 2026: an interrupted answer whose worker already reads our channel first waits this long for the worker
+  // to end its own job (avbryt, or the closed channel). A provider cancel restarts the worker's container, so the
+  // next answer downloaded the bank again and reloaded the model (40-60 s). Counted off the session's cleanupMs.
+  selfCancelGraceMs: 4000,
 });
 // Durable chat deduplication must outlive moving preparation plus its caller.
 // This only retains pending locks longer; it grants no extra execution or spend.

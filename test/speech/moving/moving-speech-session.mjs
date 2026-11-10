@@ -5,6 +5,7 @@ import { GPU_RESERVATION_WINDOW_MS } from '../../../services/game/speech/postgre
 import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { movingTrialBudget } from '../../../services/game/speech/moving/moving-speech-budget.mjs';
+import { safeChildDiagnosticLine } from '../../../ops/cloud/child-diagnostics.mjs';
 const DRAGAN_BUDGET = movingTrialBudget('dragan');
 
 const sha = digit => digit.repeat(64);
@@ -58,7 +59,8 @@ function fixture(overrides={}) {
     ...overrides.configuration, connectionFactory:async options=>{
       callbacks.options=options;await options.authorize({phase:'prepare',signal:options.signal});
       let finish;const closed=new Promise(resolve=>{finish=resolve;});let finalization;
-      const finalize=reason=>finalization??=(async()=>{const result=await options.finalize({reason});finish(result);return result;})();
+      // transportEnd: what the real transport reports with its end (workerConnected, cancelSent).
+      const finalize=reason=>finalization??=(async()=>{const result=await options.finalize({reason,...overrides.transportEnd});finish(result);return result;})();
       return{callbackUrl:'wss://fixture.example/private',handleUpgrade:()=>true,closed,
         async ready(){events.push('worker-ready');await overrides.onReady?.(options);if(overrides.readyFailure){await finalize('cancelled');throw Error('moving_worker_attestation_mismatch');}
           await options.authorize({phase:'send',signal:options.signal});return{jobId:state.jobId};},
@@ -745,4 +747,91 @@ test('a failed settlement keeps the reservation and the release; invalid warm or
   assert.deepEqual(logs.filter(event=>event.event.startsWith('moving_speech_budget')),[{event:'moving_speech_budget_settle_failed',code:'generated_speech_journal_unavailable'}]);
   for(const configuration of [{warmReserveMicroUsd:250001},{warmReserveMicroUsd:0},{costPolicy:{gpuRateMicroUsdPerSecond:0,minChargeMicroUsd:50000}},{costPolicy:null}])
     assert.throws(()=>fixture({configuration}),/configuration/,JSON.stringify(configuration));
+});
+
+// 10 Nov 2026: a provider cancel restarted the worker's container (lastStart changed 13 s after the cancel), so the next
+// answer downloaded the bank again and reloaded the model. A worker that reads our channel first gets the grace to end
+// its own job; terminal provider status, never the worker's reply, still proves the end.
+const sessionEnd=logs=>logs.filter(event=>event.event==='moving_speech_session_end');
+async function interrupted(overrides){
+  const logs=[];let f;
+  f=fixture({...overrides,providerStatus:()=>overrides.status(f),configuration:{log:event=>logs.push(event),...overrides.configuration}});
+  const attempt=await f.admit();await attempt.submit();await attempt.ready();
+  const began=performance.now();await attempt.cancel();
+  return {f,attempt,logs,closed:await attempt.closed,elapsed:performance.now()-began};
+}
+
+test('(a) an interrupted answer whose worker ends its own job within the grace is released without any provider cancel',async()=>{
+  let reads=0;
+  const {f,attempt,logs,closed}=await interrupted({transportEnd:{workerConnected:true,cancelSent:true},configuration:{cleanupMs:4000,pollMs:5},
+    // The worker answers avbryt with done/aborted and returns {status:'cancelled'}: RunPod reports COMPLETED.
+    status:f=>({status:f.events.includes('cancel-intent')&&++reads>=3?'COMPLETED':'IN_PROGRESS'})});
+  assert.deepEqual(closed,{released:true,status:'COMPLETED'});
+  assert.equal(f.events.includes('provider-cancel'),false,'no provider cancel, so no container restart');
+  for(const [before,after] of [['cancel-intent','terminal'],['terminal','drained'],['drained','request-complete']])
+    assert.ok(f.events.indexOf(before)<f.events.indexOf(after),`${before} before ${after}`);
+  assert.equal(f.state.terminal,'COMPLETED');assert.equal(f.state.released,true);assert.equal(f.state.request,'completed');
+  assert.equal(f.state.cost,250000,'the reservation is unchanged');
+  const [line]=sessionEnd(logs);
+  assert.deepEqual({...line,graceMs:typeof line.graceMs,ms:typeof line.ms},{event:'moving_speech_session_end',streamId:attempt.sessionId,
+    reason:'cancelled',avbryt:true,cancel:'worker',graceMs:'number',status:'COMPLETED',outcome:'released',ms:'number'});
+  assert.ok(line.graceMs<2000,'the worker ended well inside the grace');
+  // The exact line passes the production log allowlist.
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(line))),{...line,source:'game'});
+});
+
+test('(b) a job still running after the grace, or an unknown status read in it, is cancelled once and then observed as before',async()=>{
+  for(const failing of [false,true]){
+    const {f,logs,closed}=await interrupted({transportEnd:{workerConnected:true,cancelSent:true},configuration:{cleanupMs:200,pollMs:5},
+      status:f=>{
+        if(f.events.includes('provider-cancel'))return{status:'CANCELLED'};
+        if(failing&&f.events.includes('cancel-intent'))throw Error('private provider diagnostic');
+        return{status:'IN_PROGRESS'};
+      }});
+    assert.deepEqual(closed,{released:true,status:'CANCELLED'},String(failing));
+    assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
+    assert.ok(f.events.indexOf('cancel-intent')<f.events.indexOf('provider-cancel'),'the cancel intent is journalled first');
+    const graceReads=f.events.slice(f.events.indexOf('cancel-intent'),f.events.indexOf('provider-cancel')).filter(event=>event==='provider-status').length;
+    assert.ok(failing?graceReads===1:graceReads>=2,`grace reads ${graceReads}`);
+    assert.equal(f.state.terminal,'CANCELLED');assert.equal(f.state.released,true);assert.equal(f.state.cost,250000);
+    const [line]=sessionEnd(logs);
+    assert.equal(line.cancel,'provider');assert.equal(line.status,'CANCELLED');assert.equal(line.outcome,'released');
+    assert.ok(failing?line.graceMs<100:line.graceMs>=90,`graceMs ${line.graceMs}`);
+    assert.notEqual(safeChildDiagnosticLine(JSON.stringify(line)),null);
+  }
+});
+
+test('(c) an answer cancelled before its worker answered on the channel is cancelled at once, with no grace',async()=>{
+  for(const transportEnd of [undefined,{workerConnected:false,cancelSent:false}]){
+    const {f,logs,closed}=await interrupted({transportEnd,configuration:{cleanupMs:4000,pollMs:5},
+      status:f=>({status:f.events.includes('provider-cancel')?'CANCELLED':'IN_PROGRESS'})});
+    assert.deepEqual(closed,{released:true,status:'CANCELLED'});
+    assert.equal(f.events[f.events.indexOf('cancel-intent')+1],'provider-cancel','no status read between the intent and the cancel');
+    assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
+    assert.deepEqual(sessionEnd(logs).map(({cancel,graceMs,avbryt,outcome})=>({cancel,graceMs,avbryt,outcome})),
+      [{cancel:'provider',graceMs:null,avbryt:false,outcome:'released'}]);
+  }
+});
+
+test('(d) a complete answer never requests a cancel and writes no session end line, connected worker or not',async()=>{
+  const logs=[],f=fixture({transportEnd:{workerConnected:true,cancelSent:false},configuration:{log:event=>logs.push(event)}});
+  const attempt=await f.admit();
+  await attempt.dispatch({cancel(){}},{onChunk:async()=>{}});
+  assert.deepEqual(await attempt.closed,{released:true,status:'COMPLETED'});
+  for(const event of ['cancel-intent','provider-cancel'])assert.equal(f.events.includes(event),false,event);
+  assert.equal(f.state.request,'completed');assert.deepEqual(sessionEnd(logs),[]);
+});
+
+test('(e) the grace is counted off cleanupMs: a job that never turns terminal still ends within the old bound',async()=>{
+  const {f,logs,closed,elapsed}=await interrupted({transportEnd:{workerConnected:true,cancelSent:true},configuration:{cleanupMs:1000,pollMs:5},
+    status:()=>({status:'IN_PROGRESS'})});
+  assert.deepEqual(closed,{released:false,reason:'provider_not_terminal'});
+  assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
+  assert.equal(f.state.released,false,'ownership and reservation stay for recovery');assert.equal(f.state.cost,250000);
+  // Grace (at most half of cleanupMs) plus the remaining observation is cleanupMs; without the deduction it would be 1500 ms.
+  assert.ok(elapsed>=900&&elapsed<1350,`elapsed ${Math.round(elapsed)} ms`);
+  const [line]=sessionEnd(logs);
+  assert.ok(line.graceMs>=490&&line.graceMs<700,`graceMs ${line.graceMs}`);
+  assert.deepEqual([line.cancel,line.status,line.outcome],['provider',null,'provider_not_terminal']);
+  assert.notEqual(safeChildDiagnosticLine(JSON.stringify(line)),null);
 });
