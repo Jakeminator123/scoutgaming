@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 10 november 2026 (eftermiddag); avsnitten "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 10 november 2026 (kväll); avsnitten "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -11,6 +11,66 @@ av med `SCOUTGAMING_AUTO_CLEAN=0`, [lokala mappar](../START-HERE.md#lokala-mappa
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
+
+## Läget 10 november (kväll): talet följs upp, öppningsrepliken rättad
+
+Hur kedjan fungerar, vad som ofta går fel och hur man följer upp står i
+[Rörligt tal: så fungerar det och felsökning](media/RORLIGT-TAL-FELSOKNING.md). Läs den först.
+
+- **Mätt i produktionen (Maud, delat bord, varm worker):** 13–15 s från fråga till ljud efter #1269 (18–19 s före, 22–25 s
+  på morgonen). Kall worker 50–70 s. Förvärmningen tar 5–7 s (förut 8–10 s), workern 6–7 s av egna omkontroller.
+  `node tools/tal-logg.mjs --minutes 60` visar en rad per fråga.
+- **Den största orsaken till "ibland tar det lång tid" är hittad:** varje rundas öppningsreplik släpptes efter cirka 4 s
+  (`opening_line_text_unavailable`: modellens svar gick inte att säga), och släppet avbröt det förvärmda GPU-jobbet hos
+  RunPod (`cancel: provider`). Det startar om workern, så nästa chattsvar blev kallt (53 s), och frågor under omstarten
+  blev bara text (`drift_not_admitting`). #1276 ger repliken en reservtext i stället för att släppa den.
+- **Hon talar ändå inte under given, och det beror på materialet:** efter #1276 finns texten efter 4 s, men repliken
+  släpps med `moving_deal_exact_video_missing`. Öppningsgiven behöver filmprofilens posvarianter (`5:i`, `dealer:v` …).
+  Maud och Vera har alla 35 tagningar i registret, men bara de 10 grundtagningarna är kopplade till projektets rader, och
+  givplanen räknar bara med kopplade klipp (`moving-speech-deal-plan.mjs`, `refs`; bordets egen filmade giv gör likadant
+  och klarar sig med skoövergångar). #1278 pausar ett sådant bord en timme, så att felet inte kostar en kallstart per runda.
+- **Mergat 10 november eftermiddag och kväll:** #1267 (talköraren tar rösten ur dealerns talprofil), #1269 (kortare
+  förvärmning: cache per revision av projektdokumentet, RunPod-läsningar sida vid sida, tid per fas i `moving_speech_start`;
+  kontrollen före POST läser alltid kvittot färskt), #1271 (bokföring av GPU-images, [IMAGES](operations/IMAGES.md)),
+  #1272 (öppningsreplikens steg i motorloggen, loggtaken per timme), #1273 (`tools/tal-logg.mjs`), #1274 (ett talat
+  chattsvar visar ingen text mitt i bilden; texten står i chatten), #1276 (öppningsreplikens reservtext), #1278 (paus för
+  bord vars material inte kan bära repliken; kontrollera att den är mergad och utrullad).
+- **Öppen: #1270, den nya workerreleasen** (`747dad83…`): ett varmt jobb utan omkontroller (väntat 6–7 s → cirka 1,5 s),
+  motorn hålls vid liv när ett svar avbryts (ingen kallstart efter avbrott), `op: "bake"` kan hämta banken själv.
+  Granskad och rättad, grön på egen head. Tåget föll 16:57Z på att `snapshot.ubuntu.com` svarade 503 i workerbygget
+  (`ADD --checksum`, digest mismatch): yttre fel, kör om när tjänsten svarar. **Utrullningen står steg för steg i
+  PR-texten** (merge → publicera → bokför → Taldrift Av → RunPod → Render i en sparning → Vercel → Sparläge → följd-PR).
+  Bygg ingen talbank mellan mergen och utrullningen.
+
+### Kvar, i ordning
+
+1. **#1270:** merga när workerbygget går igenom, publicera imagen (upp till 90 min), rulla ut enligt PR-textens lista och
+   mät om. Väntat: 8–10 s varmt, och ingen kallstart efter avbrott.
+2. **Tal under given (inte bevisat, kräver material eller klipplogik):** välj väg tillsammans med Emil (klipplogik).
+   Antingen kopplas posvarianterna till dealerns rader i Admin och bordet planerar öppningen utan skoövergångar, så att
+   bordets plan och talets plan väljer samma tagningar (`committedOpeningTakeKey` måste bli lika), eller så lär sig
+   talets givplan skoövergångarna (kräver att övergångsklippen finns i talbanken). Läs `filmed-deal-sequence.mjs`
+   (`enter`/`leave`/`variant`), `filmed-deal-selection.mjs` och `moving-speech-deal-plan.mjs`. Bevisa sedan med
+   `opening_line_ready … sinceMs` under 20 000 och `opening_line_used`. Provet:
+   `scoutgaming-recovery/2026-11-10/skript/table-probe-plan.mjs` (insats inom 90 s efter att platsen tagits; rör inte
+   provets fönster). Kontrollskript för tagningarna: `skript/takes.mjs maud vera-v1`.
+3. **En giv klipper ett pågående svar** och ett svar som blir klart under en giv väntar tills biljetten gått ut
+   (`shared-room-presentation.mjs`, se "Kända svagheter" i felsökningssidan). Kräver ett beslut: låt given vänta några
+   sekunder på svaret, eller låt ljudet gå klart utan mun.
+4. **Avbrott före uppringning:** ett jobb som avbryts innan workern ringt upp avbryts hos RunPod (omstart). Efter #1270
+   lönar det sig att vänta in uppringningen och låta workern sluta själv (`moving-speech-session.mjs` `finalize`).
+5. **Loggen:** underorsaken till `drift_not_admitting` saknas i raden; webbläsaren rapporterar inte pauser (`stalls`);
+   `tal-logg` parar inte `opening_line_requested` (utan dealer) med rundans övriga steg och kallar ett släpp för "hann inte".
+6. **Inspelade repliker i molnet:** knappen i Admin (Röst och persona) → jobb på Render-workern → RunPod `op: "bake"`
+   med bankhämtning (#1270 beskriver jobbets indata fält för fält). Mauds tio repliker görs om med hennes röst den vägen.
+7. **GPU-images:** tre oanvända versioner (24 GB) raderas med `node tools/image-inventory.mjs --delete 1404603488
+   1404343638 1401501221 --apply` när Jakob kört `gh auth refresh -h github.com -s delete:packages`.
+8. **Satsningsrutorna ligger för tätt på det breda bordet i liggande format.** Rutorna följer kortens filmade landningar;
+   utspridningen är fältet `desktop.autoScale.adjust.spread` på scenens bordsrad i Admin (saknas i dag, alltså 1;
+   cirka 2,3 ger 60–70 % av bordsbredden, men korten glider då ut ur bordets tryck). Stående format sprider redan.
+   Bilder: `scoutgaming-recovery/2026-11-10/satsningsrutor/`. Jakobs beslut.
+9. Följder från granskningarna: cachenyckeln i `studio-revision-cache.mjs` täcker inte `operator_packages` och
+   nyckelfrågorna saknar egen tidsgräns (#1269); `--delete --apply` i `image-inventory.mjs` är bara provat mot attrapp (#1271).
 
 ## Läget 10 november (eftermiddag): talet spelas klart
 
