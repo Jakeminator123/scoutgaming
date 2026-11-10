@@ -122,7 +122,7 @@ export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?
 
 // Own caps inside the shared one (review of #1262): the timing line comes once per spoken answer, so a busy process
 // could otherwise spend the whole cap on it and crowd out the recovery and cleanup lines that follow.
-export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300 });
+export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300 });
 
 // Bounded per process lifetime so a looping child cannot flood the platform log.
 export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000, eventLimits = CHILD_DIAGNOSTIC_EVENT_LIMITS } = {}) {
