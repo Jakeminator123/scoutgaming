@@ -13,6 +13,7 @@ import { PRESENTATION_CONTRACT, createTableCoordinator } from '../../../services
 import { mediaSituationForEvent } from '../../../packages/presentation/runtime/media-family-resolver.mjs';
 import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotVariantId } from '../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS, NATIVE_ROOM_PRESENTATION_CONTRACT } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
+import { BUDGET_LINE_ID } from '../../../packages/presentation/contracts/budget-line.mjs';
 import { clipNamingGuide, CLIP_POSE_VARIANTS, clipPoseVariant } from '../../../packages/presentation/contracts/clip-naming.mjs';
 import { filmedDealTarget, validateFilmedDealProfile } from '../../../packages/presentation/contracts/filmed-profile.mjs';
 import { INHERITED_FILM_BANK_ID, STANDARD_FILM_BANK_ID, registeredFilmedProfile, registeredFilmedProfileById } from '../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
@@ -175,8 +176,10 @@ test('(a) every signal the engine emits resolves to a contract slot, and every c
     entrySelection: { choices: { dealers: [] } }, DEALERS: {}, DEALER: {}, VOICE_LINES: [], LINES: {}, state: {}, tableReady: Promise.resolve() });
   for (const search of ['', '?rehearsal=0', '?rehearsal=true']) assert.equal(rehearsal(search), null, `${client.rehearsal.rule} (${search})`);
   assert.ok(rehearsal(`?${client.rehearsal.query}`), client.rehearsal.rule);
-  same(Object.keys(SPEECH_LINES), speech.allLines, 'the rehearsal panel offers every speech line');
-  const rehearsalOnly = speech.allLines.filter(line => !speech.emittedLines.includes(line));
+  // The line for a spent speech budget plays outside every plan and never in the rehearsal (budget-line.mjs).
+  same(speech.outsidePlans, [BUDGET_LINE_ID]);
+  same(Object.keys(SPEECH_LINES), speech.allLines.filter(line => !speech.outsidePlans.includes(line)), 'the rehearsal panel offers every speech line');
+  const rehearsalOnly = speech.allLines.filter(line => !speech.emittedLines.includes(line) && !speech.outsidePlans.includes(line));
   same(rehearsalOnly, ['peek', 'chatter1', 'chatter2', 'farewell'], 'only the rehearsal panel plays these lines');
   // Every rehearsal line, chatter1/chatter2 with their digit included, reaches select as {type, line}.
   for (const line of rehearsalOnly) assert.deepEqual(presentationInput({ type: 'speak', line }, []), { type: 'speak', line }, `${line} passes select`);
@@ -275,6 +278,24 @@ test('(a) an outbox row translates to the contract presentation keys with famili
 });
 
 // A committed round as shared-room-service.mjs wires it: the coordinator writes the outbox (memory store),
+// Smet slut (Jakob 11 Nov 2026): the line for a spent speech budget is the room's own standard take in its frozen package,
+// read like a plan's lines; a dealer without it has none, and nothing new happens at that table.
+test('the room names its standard take of the line for a spent budget only when the dealer has one', async () => {
+  const clipFor = async fixture => {
+    const pack = fixture.input.package;
+    const config = { operatorId: pack.operatorId, packageRevision: pack.revision, language: 'sv', material: resolveNativeRoomGameMaterial(fixture.input, { version: 2 }),
+      presentationHash: createHash('sha256').update(canonicalStudioJson(readPackagePresentation(pack))).digest('hex') };
+    const reader = createFilmedStepReader({ readConfig: async (roomId, configVersion) => ({ ...config, roomId, configVersion }), readPackage: async () => pack });
+    return { clips: nativeRoomSpeechClips({ package: pack, config }), take: await reader.lineClip('party', 'config-a', BUDGET_LINE_ID), fixture };
+  };
+  const full = await clipFor(nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'standard', allSpeechSlots: true }));
+  const record = full.fixture.records.find(row => row.classification.situation === BUDGET_LINE_ID);
+  assert.deepEqual(full.take, { id: record.id, sha256: record.sha256 }); assert.deepEqual(full.clips[BUDGET_LINE_ID], full.take);
+  const core = await clipFor(nativeRoomMaterialFixture({ dealerId: 'jakob-2', copyOf: 'standard' }));
+  assert.equal(core.take, null); assert.equal(Object.hasOwn(core.clips, BUDGET_LINE_ID), false);
+  same(Object.keys(core.clips), NATIVE_ROOM_SPEECH_SLOTS, 'a plan still finds exactly its own lines');
+});
+
 // presentationForRow translates a row, createFilmedStepReader adds a native room's clip choices and the
 // channel sends the client its frame. Every key is read back from what the code produced.
 test('(a) a committed round reaches a client through the outbox, the filmed step reader and the channel with the contract keys', async t => {

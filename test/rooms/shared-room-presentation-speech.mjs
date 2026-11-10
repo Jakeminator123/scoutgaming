@@ -20,8 +20,9 @@ const speechStream = (extra = {}) => ({ schemaVersion: 1, kind: 'moving-speech-s
   exactText: 'Lycka till vid bordet.', url: '/moving-speech-stream', ticket: 'e30.' + 'x'.repeat(43), expiresAt: Date.now() + 15000, ...extra });
 
 function harness({ muted = () => false, playSpeech, dealerId = 'paow', clock = () => 1000, filmedProfile = null } = {}) {
-  const states = [], layers = [], captions = [], played = [], film = [], shown = [], prepared = [], observed = [], errors = [];
+  const states = [], layers = [], captions = [], played = [], film = [], shown = [], prepared = [], observed = [], errors = [], lines = [];
   const media = { state: patch => states.push(patch), present: event => { const step = deferred(); step.event = event; film.push(step); return step.promise; },
+    playRecordedLine: async (line, ref) => { lines.push({ line, ref }); return true; },
     prepareSequence: events => prepared.push(events), observeEvents: events => { observed.push(events); }, close() {} };
   const cards = { restore() {}, sync() {}, clear() {}, show: draw => shown.push(draw), reveal: () => shown.push('reveal'), close() {} };
   const composition = { prepareClip: (...args) => layers.push(['prepare', ...args]), renderFrame: (...args) => { layers.push(['frame', ...args]); return true; },
@@ -32,7 +33,7 @@ function harness({ muted = () => false, playSpeech, dealerId = 'paow', clock = (
     playSpeech: async (descriptor, options) => { played.push({ descriptor, options }); return playSpeech?.(descriptor, options); } });
   const signal = new AbortController().signal;
   ports.restoreSnapshot(snapshot(1), { signal, receivedAt: 1000 });
-  return { ports, states, layers, captions, played, film, shown, prepared, observed, errors, host, signal };
+  return { ports, states, layers, captions, played, film, shown, prepared, observed, errors, host, signal, lines };
 }
 const plan = (ver, events = [{ type: 'deal', shoeDraw: 1 }]) => ({ roomId, ver, kind: 'plan', talkId: 'talk', startAt: 1000, endAt: 100000, events });
 const aborted = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
@@ -398,4 +399,36 @@ test('a new table configuration makes the playing answer stale', async () => {
   h.ports.restoreSnapshot(snapshot(1, { configVersion: 'cfg-2' }), { signal: h.signal, receivedAt: 1000 });
   assert.throws(check, /shared_room_speech_stale/);
   h.ports.close(); await speaking;
+});
+
+// Smet slut (Jakob 11 Nov 2026): the server's recorded line for a spent speech budget plays only in a pause. It never
+// waits for, cuts or holds anything: not over an answer that speaks or waits, not over a presentation, not muted, not for
+// another config and not when the betting window closes within it; then it is left out without text.
+test('the recorded line for a spent budget plays only in a pause, never over an answer, a presentation or a closing window', async () => {
+  const line = { line: 'nofunds', configVersion: 'cfg-1', speechTake: { id: '20000000-0000-4000-8000-000000000003', sha256: '3'.repeat(64) } };
+  const idle = harness();
+  assert.equal(await idle.ports.recordedLine(line), true);
+  assert.deepEqual(idle.lines, [{ line: 'nofunds', ref: line.speechTake }]); assert.deepEqual(idle.captions, []);
+  assert.equal(await idle.ports.recordedLine({ ...line, configVersion: 'cfg-2' }), false, 'another config');
+  idle.ports.restoreSnapshot(snapshot(1, { deadline: 4000 }), { signal: idle.signal, receivedAt: 1000 });
+  assert.equal(await idle.ports.recordedLine(line), false, 'the betting window closes within the line');
+  idle.ports.restoreSnapshot(snapshot(1, { deadline: 100000 }), { signal: idle.signal, receivedAt: 1000 });
+  assert.equal(await idle.ports.recordedLine(line), true); assert.equal(idle.lines.length, 2); idle.ports.close();
+  const muted = harness({ muted: () => true });
+  assert.equal(await muted.ports.recordedLine(line), false); assert.deepEqual(muted.lines, []); muted.ports.close();
+  // An answer that speaks keeps the dealer, and one that waits for its turn keeps its place.
+  const end = deferred(), answering = harness({ playSpeech: speaking(end.promise) });
+  const answer = answering.ports.speak(speechStream()); await settle();
+  assert.ok(answering.states.some(patch => patch.speech === true));
+  assert.equal(await answering.ports.recordedLine(line), false, 'an answer speaks');
+  end.resolve(); assert.deepEqual(await answer, { speech: 'played' });
+  assert.equal(await answering.ports.recordedLine(line), true, 'after the answer'); answering.ports.close();
+  // A presentation that plays (or is committed and not yet presented) keeps the dealer.
+  const dealing = harness();
+  dealing.ports.restoreSnapshot(snapshot(2), { signal: dealing.signal, receivedAt: 1000 });
+  assert.equal(await dealing.ports.recordedLine(line), false, 'a committed presentation waits');
+  const deal = dealing.ports.present(plan(2), { signal: dealing.signal }); await settle();
+  assert.equal(await dealing.ports.recordedLine(line), false, 'a presentation plays');
+  dealing.film[0].resolve(true); await deal;
+  assert.equal(await dealing.ports.recordedLine(line), true); assert.equal(dealing.lines.length, 1); dealing.ports.close();
 });
