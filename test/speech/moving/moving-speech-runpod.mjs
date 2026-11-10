@@ -564,10 +564,11 @@ test('send requires a receipt that lists the started worker; a cold shared recei
   await client.release({requireWorkers:true});assert.equal(f.calls.length,3,'a warm receipt is shared');
 });
 
-// Latency (10 Nov 2026, moving-speech-session.mjs MOVING_SUBMIT_RECEIPT_MAX_AGE_MS): the check before POST after a
-// warm admission reuses a shared receipt only within 3 s and only while it lists a running (not starting) worker.
-test('submit after a warm admission: a shared receipt is reused only within 3 s and only with a running worker',async()=>{
-  const {MOVING_SUBMIT_RECEIPT_MAX_AGE_MS:maxAgeMs}=await import('../../../services/game/speech/moving/moving-speech-session.mjs');
+// The control plane's own bound: a caller that accepts a young shared receipt (maxAgeMs with requireWorkers) gets it
+// only within that age and only while it lists a running (not starting) worker. The submit check does not use it
+// (it reads anew, maxAgeMs 0); the transport's send check uses requireWorkers.
+test('a young shared receipt with requireWorkers: reused only within its age and only with a running worker',async()=>{
+  const maxAgeMs=3000;
   const f=v2Fixture(),client=f.client(),submit={maxAgeMs,requireWorkers:true};
   f.state.owned123.list.workers=[v2Worker()];
   const admitted=await client.release();assert.equal(f.calls.length,2);

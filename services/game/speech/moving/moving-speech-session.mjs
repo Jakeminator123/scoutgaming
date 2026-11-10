@@ -13,12 +13,6 @@ const jobPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const fail = (code, statusCode = 409) => { throw Object.assign(Error(code), { code, statusCode }); };
 // Lost-reply recovery health read; at process start it runs after listen.
 export const EXPIRED_HEALTH_MS = 5000;
-/** Submit's capacity check (10 Nov 2026, latency): after a warm admission (its proof showed one running worker) the
- * release receipt may be a shared one this young that still lists a running, non-starting worker; otherwise it is
- * read fresh, as before. The health read beside it is always fresh, and the proof must pass verifyMovingCapacity
- * (both reads within its 15 s) and match the admission's image and endpoint version. The transport's send check
- * already reuses a receipt up to 10 s old (requireWorkers); this bound is stricter. */
-export const MOVING_SUBMIT_RECEIPT_MAX_AGE_MS = 3000;
 const positive = (n, max) => Number.isSafeInteger(n) && n > 0 && n <= max;
 function bounded(work, signal, ms, code) {
   const deadline = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(ms)]);
@@ -439,13 +433,12 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
-                    // A fresh health read beside the receipt (10 Nov 2026, latency: side by side, as at admission). The
-                    // receipt is read fresh too, never the admission's, unless the admission was warm and a shared one
-                    // at most MOVING_SUBMIT_RECEIPT_MAX_AGE_MS old still lists a running worker (requireWorkers).
+                    // A fresh health read beside a fresh receipt (10 Nov 2026, latency: side by side, as at admission).
+                    // The receipt is always read anew here (maxAgeMs 0), never the admission's and never a shared one
+                    // (review of 7 Nov, 46b568385, kept by the review of #1269): an endpoint version or image that
+                    // changed after the admission stops the POST. Reading it beside health costs no extra time.
                     const capacityAt = performance.now();
-                    const releaseOptions = admittedCapacity.mode === 'warm'
-                      ? {maxAgeMs:MOVING_SUBMIT_RECEIPT_MAX_AGE_MS,requireWorkers:true} : {maxAgeMs:0};
-                    const [receipt, health] = await Promise.all([release({signal:s,...releaseOptions}), readHealth(s)]);
+                    const [receipt, health] = await Promise.all([release({signal:s,maxAgeMs:0}), readHealth(s)]);
                     const fresh=capacityOf(receipt, health);
                     timings.submitCapacityMs = since(capacityAt);
                     if (!fresh.verified || fresh.verified.image !== admittedCapacity.image

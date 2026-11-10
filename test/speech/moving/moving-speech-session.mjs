@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
-import { createMovingSpeechSession, EXPIRED_HEALTH_MS, MOVING_SUBMIT_RECEIPT_MAX_AGE_MS } from '../../../services/game/speech/moving/moving-speech-session.mjs';
+import { createMovingSpeechSession, EXPIRED_HEALTH_MS } from '../../../services/game/speech/moving/moving-speech-session.mjs';
 import { GPU_RESERVATION_WINDOW_MS } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
@@ -458,10 +458,9 @@ test('journal lease precedes capacity reads and a completed job permits the next
   }
   assert.equal(f.events.filter(x=>x==='provider-submit').length,2);
   assert.equal(f.state.cost,500000);assert.ok(observations>=4);
-  // Admission may share a receipt; after a warm admission the check before POST takes a shared receipt only while it
-  // is at most 3 s old and lists the running worker (else the control plane reads anew); send needs the started worker.
-  assert.deepEqual(reads.slice(0,3),[{},{maxAgeMs:MOVING_SUBMIT_RECEIPT_MAX_AGE_MS,requireWorkers:true},{requireWorkers:true}]);
-  assert.equal(MOVING_SUBMIT_RECEIPT_MAX_AGE_MS,3000);
+  // Admission may share a receipt; the check before POST always reads the receipt anew (maxAgeMs 0), also after a
+  // warm admission (review of #1269); send needs the started worker.
+  assert.deepEqual(reads.slice(0,3),[{},{maxAgeMs:0},{requireWorkers:true}]);
 });
 
 // Latency (10 Nov 2026): the receipt and the health are read side by side, at admission and before POST; a cold
