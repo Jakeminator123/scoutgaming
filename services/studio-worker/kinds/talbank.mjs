@@ -1,4 +1,4 @@
-// Jobbtypen talbank: dealerns förberedelse för rörligt tal (läppsynk) ur vilan och givklippen, byggd utan GPU hos oss.
+// Jobbtypen talbank: dealerns förberedelse för rörligt tal (läppsynk) ur vilan, skoövergångarna och givklippen, byggd utan GPU hos oss.
 // Admin köar jobbet (POST /admin-app/api/jobs/talbank/<dealer>, apps/admin/lib/talbank-route.mjs) med klippen den valt ur
 // dealerns publicerade medier. Stegen, i workerns egen process:
 //
@@ -36,8 +36,10 @@ const ROOT = resolve(HERE, '../../..');
 export const TALBANK_REPO_FILES = Object.freeze(['tools/build-moving-speech-bank.py', 'services/moving-gpu-worker/release.json']);
 /** Ungefärligt pris per GPU-sekund på endpointen (USD), för PLAN och BETALT; RunPods faktura är facit. */
 export const TALBANK_RUNPOD_USD_PER_SECOND = 0.0004;
-/** Bankjobbets egen livslängd på endpointen (op "prep" ttlSeconds); RunPod-policyn får ttl + 120 s körtid. */
-export const TALBANK_TTL_SECONDS = 900;
+/** Bankjobbets egen livslängd på endpointen (op "prep" ttlSeconds); RunPod-policyn får ttl + 120 s körtid. 1500 s sedan
+ * banken också bär skoövergångarna, hålkortet och vändningen (Veras 1917 rutor tog omkring 840 s); endpointens prep.py och
+ * moving-bank-blob.mjs stage tillåter högst 1800. */
+export const TALBANK_TTL_SECONDS = 1500;
 export const RUNPOD_API = 'https://api.runpod.ai/v2';
 const FRAME_BYTES = 1080 * 1920 * 3 / 2;
 const ADMIN_CALL_MS = 150_000, ADMIN_RETRIES = 5, POLL_MS = 5_000;
@@ -266,7 +268,7 @@ export function createTalbankKind({ blobEnv = null, client = null, fetchImpl = f
       const bound = await journal.step('admin', 'Till dealern i Admin', () => callAdmin({ method: 'POST',
         body: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: sourceSet.sourceSetSha256 } }));
       if (bound?.done !== true) throw failure('talbank_admin_misslyckades', 'Admin svarade utan done');
-      return { summary: `Talbanken för ${p.dealerId} är klar: ${sourceSet.clips.length} klipp (vilan och givklippen), ${bank.frames} rutor. Ungefärlig kostnad ${usd} USD.` };
+      return { summary: `Talbanken för ${p.dealerId} är klar: ${sourceSet.clips.length} klipp (vilan, skoövergångarna och givklippen), ${bank.frames} rutor. Ungefärlig kostnad ${usd} USD.` };
     } catch (error) {
       // Utan manifest: mellanfilerna i lagret går (bara moving-bank-input/ och moving-bank-prep/). Dealern är oförändrad.
       if (staged && !finished) await helper.cleanup({ ...blobInput, dealerId: p.dealerId, pathnames: Object.values(staged) }, { blob }).catch(() => {});

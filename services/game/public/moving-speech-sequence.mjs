@@ -22,6 +22,9 @@ function finishMovingDealStep(owned){
 }
 function movingDealFrame(owned,sequence,k){
   if(owned!==state.activeDealSpeech||owned.version!==state.tableVersion||sequence.version!==state.tableVersion||k<owned.lastFrame||k-owned.lastFrame>2)throw Error('stale_moving_deal_frame');
+  // The solo table plans its deal without shoe transitions: every step is a take with its card. A transition step
+  // (the shared table's opening line only) is refused here rather than read as a card.
+  if(sequence.steps.some(step=>Object.hasOwn(step,'transition')||!step.event))throw Error('moving_deal_transition_unsupported');
   const index=sequence.steps.findIndex(step=>k>=step.first&&k<step.end);
   if(index!==owned.stepIndex){
     if(index!==owned.stepIndex+1)throw Error('moving_deal_step_skipped');

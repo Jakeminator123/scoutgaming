@@ -357,6 +357,16 @@ test('the talbas port follows the worker frame contract: exact frame count, rest
     assert.ok(plan.every(([, at], k) => at === plan[total - 1 - k][1]), 'the same way back');
     assert.ok(plan.slice(1).every(([, at], k) => Math.abs(at - plan[k][1]) <= 1), 'no jump');
   }
+  // 10 Nov 2026: the bank also holds the shoe transitions, the hole card and the flip (talbank-sources.mjs). The rest clip is
+  // the one the bank names (rest.videoId), wherever it sorts: here a to-shoe clip of 24 frames comes first, and a line of 60
+  // frames reaches 29 frames ahead, further than that clip is long.
+  const TO = '00000000-0000-4000-8000-000000000001', FROM = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const wide = createMovingSpeechSourceSet({ dealerId: DEALER, rest: { videoId: VILA, frame: 3 },
+    clips: [[FROM, 30], [GIV, 39], [VILA, 96], [TO, 24]].map(([videoId, frameCount]) => ({ videoId, sha256: sha(Buffer.from(videoId)), bytes: 4096, fps: 24, frameCount, width: 1080, height: 1920 })) });
+  assert.deepEqual(wide.clips.map(row => row.videoId), [TO, VILA, GIV, FROM], 'the source set sorts by id: a transition comes first');
+  const wideLine = expandRows(wide, talbasRows(wide, 60));
+  assert.deepEqual([wideLine.length, wideLine[0], wideLine.at(-1)], [60, [`clip-${VILA}`, 3], [`clip-${VILA}`, 3]]);
+  assert.ok(wideLine.every(([take, at]) => take === `clip-${VILA}` && at >= 3 && at <= 32), 'only the rest clip, never a transition');
   assert.throws(() => talbasRows(sourcesOf(0, 96), 601), error => error.code === 'talbas_too_long');
   assert.throws(() => talbasRows({ clips: [], rest: { videoId: VILA, frame: 0 } }, 10), error => error.code === 'talbas_rest_clip_missing');
 });

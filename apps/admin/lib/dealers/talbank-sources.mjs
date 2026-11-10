@@ -1,20 +1,25 @@
 // Talbankens klipp för en dealer, valda av servern ur dealerns publicerade medier (ingen klient väljer dem):
 //
 //   vilan       dealerns standardvila (ownDealerIdle: grundloopen i facket idle.ready); vilorutan är dess första ruta
-//   givklippen  dealerns egna givtagningar till ruta 1–7 och till dealern: filmprofilens tagningar (dealers[].filmedProfile,
-//               bundna med sha256), annars dealerns registrerade givklipp (deal.player.* och deal.dealer)
+//   skon        dealerns sparade skoövergångar (till skon VILA → REDO, från skon REDO → VILA), samma val som bordet gör
+//               (transitionClipsForDealer): öppningsrepliken sägs över bordets givning, som börjar med rörelsen mot skon
+//   givklippen  dealerns egna givtagningar till ruta 1–7, till dealern, hålkortet och vändningen: filmprofilens tagningar
+//               (dealers[].filmedProfile, bundna med sha256), annars dealerns registrerade givklipp (deal.player.*,
+//               deal.dealer och reveal.dealer)
 //
 // Varje klipp ska klara motorns källkontroll (assertMovingSpeechSource: dealerns egen, tillgänglig mp4 i privat Blob, vila
-// eller handling, inte inspelat tal). Högst 128 klipp, vilan först. Bildformatet (1080×1920, 24 bilder/s, högst 600 rutor)
-// mäter workern på filerna. Ren modul: projektet och mediekatalogen kommer från anroparen.
+// eller handling, inte inspelat tal). Högst 128 klipp i ordningen vilan, skon, givklippen. Bildformatet (1080×1920,
+// 24 bilder/s, högst 600 rutor) mäter workern på filerna. Ren modul: projektet och mediekatalogen kommer från anroparen.
+// Rollen (vila, overgang, giv) är bara Admins egen; jobbet bär bara klippens id.
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import { expandStudioFilmedProfile } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
+import { transitionClipsForDealer } from '../../../../packages/presentation/runtime/shoe-transitions.mjs';
 import { assertMovingSpeechSource } from '../../../../services/game/speech/moving/moving-speech-bank.mjs';
 import { STUDIO_TALBANK_MAX_CLIPS } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
-/** Givtagningarnas mål: ruta 1–7 och dealern (inte hålkortet eller vändningen). */
-const DEAL_TARGET = /^(?:[1-7]|dealer)$/;
-const DEAL_EVENT = /^deal\.(?:player\.[a-z0-9.]+|dealer)$/;
+/** Givtagningarnas mål: ruta 1–7, dealern, hålkortet och vändningen. */
+const DEAL_TARGET = /^(?:[1-7]|dealer|hole|flip)$/;
+const DEAL_EVENT = /^(?:deal\.(?:player\.[a-z0-9.]+|dealer)|reveal\.dealer)$/;
 
 /** Texterna som Admin visar när banken inte kan byggas (korta, utan tekniska ord). */
 export const TALBANK_PROBLEMS = Object.freeze({
@@ -28,7 +33,7 @@ function usable(video, dealerId) {
 }
 
 /**
- * {ok: true, dealerId, rest: {videoId, frame}, clips: [{videoId, role: 'vila'|'giv', target}]} eller
+ * {ok: true, dealerId, rest: {videoId, frame}, clips: [{videoId, role: 'vila'|'overgang'|'giv', target}]} eller
  * {ok: false, problem: <kod i TALBANK_PROBLEMS>, text}.
  */
 export function talbankPlan({ project, inventory, dealerId } = {}) {
@@ -54,16 +59,21 @@ export function talbankPlan({ project, inventory, dealerId } = {}) {
     for (const video of own) {
       const event = video.classification?.eventId ?? '';
       if (video.classification?.kind === 'action' && DEAL_EVENT.test(event)) {
-        deals.push({ videoId: video.id, role: 'giv', target: event === 'deal.dealer' ? 'dealer' : event.slice('deal.player.'.length) });
+        deals.push({ videoId: video.id, role: 'giv',
+          target: event === 'deal.dealer' ? 'dealer' : event === 'reveal.dealer' ? 'flip' : event.slice('deal.player.'.length) });
       }
     }
   }
+  // Skoövergångarna som bordet väljer dem (dealerns sparade standard i facken till och från skon), före givklippen.
+  const shoe = transitionClipsForDealer(project, inventory, dealerId);
+  const transitions = [['to-shoe', shoe.toShoe], ['from-shoe', shoe.fromShoe]]
+    .filter(([, video]) => video && usable(video, dealerId)).map(([target, video]) => ({ videoId: video.id, role: 'overgang', target }));
   const seen = new Set([rest.id]), clips = [{ videoId: rest.id, role: 'vila', target: null }];
-  for (const clip of deals.sort((a, b) => a.target.localeCompare(b.target) || a.videoId.localeCompare(b.videoId))) {
+  for (const clip of [...transitions, ...deals.sort((a, b) => a.target.localeCompare(b.target) || a.videoId.localeCompare(b.videoId))]) {
     if (seen.has(clip.videoId) || clips.length >= STUDIO_TALBANK_MAX_CLIPS) continue;
     seen.add(clip.videoId); clips.push(clip);
   }
-  if (clips.length < 2) return refuse('giv');
+  if (!clips.some(clip => clip.role === 'giv')) return refuse('giv');
   return Object.freeze({ ok: true, dealerId, rest: Object.freeze({ videoId: rest.id, frame: 0 }), clips: Object.freeze(clips) });
 }
 

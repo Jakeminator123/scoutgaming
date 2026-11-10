@@ -128,7 +128,7 @@ test('each job in order, in plain words, until every job has ended', () => {
 test('the moving speech\'s own state adds building, the last failure and what it is built from', () => {
   assert.deepEqual(talbankNotes(null), { building: false, jobId: null, failed: '', problem: '', includes: '' });
   const building = talbankNotes({ state: 'byggs', job: { id: JOB_A, status: 'running' }, plan: { ok: true, clips: 9, deals: 8 } });
-  assert.deepEqual([building.building, building.jobId, building.includes], [true, JOB_A, 'Vilan och givklippen: 9 klipp.']);
+  assert.deepEqual([building.building, building.jobId, building.includes], [true, JOB_A, 'Vilan, givklippen och rörelserna till och från skon: 9 klipp.']);
   assert.match(talbankNotes({ state: 'misslyckades', plan: { ok: true, clips: 9 } }).failed, /blev inte klart/);
   assert.equal(talbankNotes({ state: 'saknas', plan: { ok: false, text: 'Dealern saknar en publicerad vila. Lägg till vilan först.' } }).problem, 'Dealern saknar en publicerad vila. Lägg till vilan först.');
 });

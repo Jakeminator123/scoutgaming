@@ -142,6 +142,23 @@ test('B-frame clips in a row: frames come out in presentation order, each clip o
   cache.close(); assert(f.decoders.every(d => d.state === 'closed')); assert(f.copies.every(f => f.closes === 1));
 });
 
+test('the opening line\'s sequence for one seat: the shoe transition first, then the seat\'s take twice with the dealer\'s between', async () => {
+  // moving-speech-deal-plan.mjs with shoe transitions: to-shoe (24 frames, a step without a card), the seat, the up card,
+  // the seat again (the same clip a second time) and the hole card, 39 frames each: 180 frames, all with B-frames.
+  const f = fixture({clips: [{id: 'shoe', count: 24, bFrames: true}, ...['seat', 'up', 'hole'].map(id => ({id, count: 39, bFrames: true}))], hold: 2});
+  const [shoe, seat, up, hole] = f.sequence.sources, order = [shoe, seat, up, seat, hole];
+  f.sequence.frames = order.flatMap(source => f.rows(source));
+  assert.equal(f.sequence.frames.length, 180);
+  const cache = createMovingSourceFrames(f.sequence, f.deps);
+  await cache.prefetch(0); assert.equal(cache.buffered, 24, 'the transition clip alone fills the first window');
+  const peak = await play(cache, 180);
+  assert.ok(peak <= 24 + 8, `at most limit + margin decoded copies, saw ${peak}`);
+  assert.deepEqual(f.drawn, order.flatMap(source => range(source.frameCount)), 'every frame of every step, in presentation order');
+  assert.equal(f.decoders.length, 5, 'one decoder per step; the seat\'s take starts over at its key sample the second time');
+  assert.deepEqual(f.decoders.map(d => d.fed), order.map(source => bFrameOrder(source.frameCount)), 'each sample once per step, in decode order');
+  cache.close(); assert(f.decoders.every(d => d.state === 'closed')); assert(f.copies.every(f => f.closes === 1));
+});
+
 test('a step back inside a clip and a return to an earlier clip restart at the key sample', async () => {
   const f = fixture({clips: [{id: 'one', count: 80}, {id: 'two', count: 40, reordered: false}]}), [one, two] = f.sequence.sources;
   f.sequence.frames = [...f.rows(one, range(30)), ...f.rows(one, range(30, 10)), ...f.rows(two, range(20)), ...f.rows(one, range(10, 5))];
