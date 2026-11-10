@@ -68,6 +68,13 @@ const optional = (value, fields) => {
 const CHAT_TIMING_MS = ['memberMs', 'contextMs', 'memoryMs', 'speechSelectMs', 'modelMs', 'answerCheckMs', 'reactionWaitMs',
   'speechMs', 'prewarmMs', 'workerReadyMs', 'ttsFirstByteMs', 'firstFrameMs'];
 const CHAT_TIMING_FLAGS = ['warmHit', 'reserveWarm', 'ttsStartedBeforeReady', 'escalated'];
+// poolWaitingMax (10 Nov 2026): the most queries waiting for a connection of the engine's pool during the answer.
+const CHAT_TIMING_COUNTS = ['poolWaitingMax'];
+// The admission phases of moving_speech_start, as moving-speech-runtime.mjs MOVING_SPEECH_START_PHASES (not imported:
+// that module loads ws; a test keeps the two lists equal).
+export const MOVING_SPEECH_START_PHASES = Object.freeze(['drainMs', 'guardMs', 'voiceMs', 'publicationMs', 'sourceMs',
+  'admitMs', 'submitMs', 'admissionMs', 'admitCheckMs', 'leaseMs', 'capacityMs', 'reserveMs', 'submitGuardMs',
+  'submitMarkMs', 'submitCapacityMs', 'submitCheckMs', 'runpodPostMs', 'attachMs']);
 export const CHAT_TIMING_MODELS = Object.freeze(['gateway-default', 'gpt-5.4-mini', 'gpt-6-luna', 'gpt-5.6-terra']);
 const CHAT_ERRORS = new Set(['shared_room_invalid_request', 'shared_room_method_not_allowed', 'shared_room_invalid_origin',
   'shared_room_json_required', 'shared_room_body_too_large', 'shared_room_chat_not_member', 'stale_round_revision',
@@ -79,6 +86,7 @@ const chatTiming = value => {
   if (!duration(own(value, 'totalMs'))) return null;
   return { totalMs: own(value, 'totalMs'), ...optional(value, {
     ...Object.fromEntries(CHAT_TIMING_MS.map(key => [key, duration])), ...Object.fromEntries(CHAT_TIMING_FLAGS.map(key => [key, flag])),
+    ...Object.fromEntries(CHAT_TIMING_COUNTS.map(key => [key, count])),
     speech: oneOf(new Set(['stream', 'text-only', 'none'])), reaction: oneOf(new Set(['with-answer', 'after-answer', 'none', 'not-requested'])),
     routeStage: oneOf(new Set(['start', 'complete', 'escalate', 'error', 'relay', 'relay-legacy'])), requestedModel: oneOf(new Set(CHAT_TIMING_MODELS)),
     error: candidate => CHAT_ERRORS.has(candidate) || typeof candidate === 'string' && PROVIDER_ERROR.test(candidate) }) };
@@ -106,9 +114,13 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   moving_speech_stream_interrupted: streamReceipt,
   moving_speech_stream_timing: streamTiming,
   shared_room_chat_timing: chatTiming,
-  // One line per spoken answer at its first mouth frame (moving-speech-runtime.mjs firstFrame).
-  moving_speech_start: value => pick(value, { dealerId: matches(DEALER), room: flag, workerState: oneOf(new Set(['warm', 'ready', 'cold'])),
-    warmHit: flag, textToFirstFrameMs: millis }),
+  // One line per spoken answer at its first mouth frame (moving-speech-runtime.mjs firstFrame). 10 Nov 2026: plus its
+  // admission's phases in ms (MOVING_SPEECH_START_PHASES), each an integer 0-86,400,000 or left out.
+  moving_speech_start: value => {
+    const output = pick(value, { dealerId: matches(DEALER), room: flag, workerState: oneOf(new Set(['warm', 'ready', 'cold'])),
+      warmHit: flag, textToFirstFrameMs: millis });
+    return output && { ...output, ...optional(value, Object.fromEntries(MOVING_SPEECH_START_PHASES.map(key => [key, duration]))) };
+  },
   moving_speech_warm: value => {
     const output = pick(value, { dealerId: matches(DEALER), mode: oneOf(new Set(['warm', 'cold', 'refused', 'unknown', 'off'])), reason: oneOf(WARM_REASONS) });
     return output && { ...output, ...optional(value, { untilMs: epoch, estimatedMicroUsd: microUsd, code }) };

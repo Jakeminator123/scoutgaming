@@ -40,7 +40,7 @@ const snapshot = (over = {}) => ({ contract: 'blackjack-table/1', roomId: 'room-
 const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), operatorId: 'operator-a', roomId: 'room-a', packageRevision: 2, expiresAt: Date.now() + 60000 };
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
-async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding, speak = null } = {}) {
+async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding, speak = null, poolPressure = null } = {}) {
   const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
   let engineOrigin, clock = 1000;
   // who: the asker's binding, or a function giving it per read (a replaced session, another company, a revoked one).
@@ -81,7 +81,7 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   engineOrigin = `http://127.0.0.1:${server.address().port}`;
   chat = createSharedRoomChat({ service, origin, engineOrigin, settingsProvider: () => settings, now: now ?? (() => clock), speech, react, ...(reactionWaitMs === undefined ? {} : { reactionWaitMs }),
-    ...(onTiming ? { onTiming } : {}), memory, playerName, onMemoryProblem,
+    ...(onTiming ? { onTiming } : {}), ...(poolPressure ? { poolPressure } : {}), memory, playerName, onMemoryProblem,
     decide: decide ?? (async (request, status) => { decided.push({ request, status });
       return { kind: 'generatedText', requestId: request.requestId, exactText: 'Du har sexton, jag skulle stanna.' }; }) });
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
@@ -919,6 +919,29 @@ test('parallel speech: the timing line carries prewarm, worker-ready, first PCM 
   for (const key of ['workerReadyMs', 'ttsFirstByteMs', 'firstFrameMs', 'totalMs']) assert.ok(Number.isInteger(line[key]) && line[key] >= 0, key);
   assert.ok(line.firstFrameMs >= line.ttsFirstByteMs);
   assert.deepEqual(Object.keys(line).filter(key => !/Ms$/.test(key)).sort(), ['reaction', 'speech', 'warmHit'], 'durations and closed labels only');
+});
+
+// F (10 Nov 2026): the most queries waiting for a pool connection during the answer, one window per question.
+test('the timing line names the most queries waiting for the pool; the window closes once, also without a line', async t => {
+  const opened = [], pressure = { open: () => { const entry = { closes: 0 }; opened.push(entry); return () => { entry.closes++; return 3; }; } };
+  const timings = [];
+  const text = await fixture(t, { poolPressure: pressure, onTiming: entry => timings.push(entry) });
+  await frames(await text.post(ask()));
+  assert.equal(timings[0].poolWaitingMax, 3); assert.deepEqual(opened.map(entry => entry.closes), [1]);
+  // A moving answer's line comes at its first frame; the window stays open until then and closes with it.
+  const ports = speechPorts({ prepare: input => { setTimeout(() => input.onTiming('first_frame_ms', 30), 30); return ports.descriptor; } });
+  const moving = await fixture(t, { speech: ports.speech, poolPressure: pressure, onTiming: entry => timings.push(entry) });
+  await frames(await moving.post(ask({ acceptsSpeechStream: true })));
+  assert.equal(opened[1].closes, 0, 'open until the line');
+  for (let i = 0; i < 100 && timings.length < 2; i++) await pause(5);
+  assert.equal(timings[1].poolWaitingMax, 3); assert.equal(opened[1].closes, 1);
+  // A question refused before admission writes no line, and its window still closes.
+  const refused = await fixture(t, { poolPressure: pressure, onTiming: entry => timings.push(entry) });
+  await refused.post(ask({ roundRevision: 'stale' }));
+  assert.equal(timings.length, 2); assert.equal(opened[2].closes, 1);
+  // Without a sampler the field is absent.
+  const plain = [], none = await fixture(t, { onTiming: entry => plain.push(entry) });
+  await frames(await none.post(ask())); assert.equal(Object.hasOwn(plain[0], 'poolWaitingMax'), false);
 });
 
 test('parallel speech: a question that cannot get speech (no acceptsSpeechStream) never prewarms a GPU job', async t => {

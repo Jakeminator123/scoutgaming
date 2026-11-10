@@ -288,8 +288,10 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
   }
 
   /** Serverless health (api.runpod.ai, its own per-endpoint quota): the started
-   * counters that decide which listed v2 slots are started workers. */
-  async function startedCounters(endpointId, workersMin, signal) {
+   * counters that decide which listed v2 slots are started workers. The read
+   * runs beside the workers list (10 Nov 2026, latency); only its reading of
+   * throttled slots needs the endpoint's workersMin, applied by startedCounters. */
+  async function readStartedHealth(endpointId, signal) {
     const timeout = AbortSignal.timeout(15000);
     const response = await fetchImpl(`https://api.runpod.ai/v2/${endpointId}/health`, {method:'GET',redirect:'error',
       headers:{authorization:`Bearer ${apiKey}`},signal:signal ? AbortSignal.any([signal, timeout]) : timeout});
@@ -298,8 +300,11 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     try {value = JSON.parse(await boundedText(response, 65536));} catch {fail('moving_runpod_worker_state_unknown');}
     const running = value?.workers?.running, initializing = value?.workers?.initializing, throttled = value?.workers?.throttled;
     if (![running, initializing, throttled].every(count => Number.isSafeInteger(count) && count >= 0)) fail('moving_runpod_worker_state_unknown');
+    return {running, initializing, throttled, inQueue:value?.jobs?.inQueue, inProgress:value?.jobs?.inProgress};
+  }
+  function startedCounters({running, initializing, throttled, inQueue, inProgress}, workersMin) {
     // Missing job counters keep throttled slots started (see movingThrottledIsCached).
-    const cached = movingThrottledIsCached({workersMin, inQueue:value?.jobs?.inQueue, inProgress:value?.jobs?.inProgress});
+    const cached = movingThrottledIsCached({workersMin, inQueue, inProgress});
     return {running, initializing, throttled, startedThrottled:cached ? 0 : throttled};
   }
 
@@ -357,6 +362,10 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
    * anew every time, because nothing else binds it to the workers list. */
   async function readV2(entry, {endpointId, expectedImage, signal, priority}) {
     const base = `https://api.runpod.io/v2/serverless/${endpointId}`;
+    // The serverless health read starts with the workers list; its failure counts only after the list and the
+    // configuration passed, as when it was read after them.
+    const healthRead = readStartedHealth(endpointId, signal);
+    healthRead.catch(() => {});
     const list = await get(`${base}/workers`, {signal, priority, resource:'workers'});
     const listedAtMs = now();
     if (!isRecord(list) || !Array.isArray(list.workers) || list.workers.length > 100 || list.endpointVersion !== null
@@ -384,7 +393,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     }
     // Health decides how many INITIALIZING and THROTTLED slots are started; current-release ones first.
     // Without waiting work or a kept-warm worker no THROTTLED slot is started.
-    const health = await startedCounters(endpointId, config.workersMin, signal);
+    const health = startedCounters(await healthRead, config.workersMin);
     const listedRunning = list.workers.filter(worker => worker.status === 'RUNNING').length;
     const current = worker => worker.image === expectedImage && worker.isStale === false
       && movingWorkerVersionMatches(worker.version ?? null, endpointVersion, worker.isStale);
