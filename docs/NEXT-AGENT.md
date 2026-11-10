@@ -24,39 +24,59 @@ och kör `node tools/tal-status.mjs` först: det läser allt och skriver OK elle
   slutat; den tysta slutdelen lämnar plats; bokföring av tre raderade workerimages i GHCR, 24,2 GB), #1284
   (`tools/tal-status.mjs` och TAL-KALLOR), #1285 (kortet Tal med knappen Bygg tal, jobbtypen `repliker` på Render-workern:
   ElevenLabs med talprofilens röst, RunPod `op: "bake"` mot dealerns talbank, standard i talfacken bara när alla
-  standarder på språket har dealerns röst). `ELEVENLABS_API_KEY` är satt på `scoutgaming-studio-worker`.
+  standarder på språket har dealerns röst), #1286 (kroppsrutorna avkodas löpande), #1287 (replikernas tystnad klipps i
+  processen: jobbtjänstens ffmpeg 5.1.9 gav noll byte ur `silenceremove`+`areverse` för riktigt tal), #1288 (motorn: en
+  fråga tappas inte vid rundbyte, öppningsrepliken prövas gratis före förvärmningen, modellen förladdas när en
+  varmperiod beviljats). `ELEVENLABS_API_KEY` är satt på `scoutgaming-studio-worker`. Motorn `croupier-v3` kör
+  `35a41183d` sedan 22:24Z.
 - **Varför svar klipptes "i slutet":** viloklippen har en enda nyckelruta (Vera 168 rutor, Maud 120). Spelaren avkodade
   kroppsrutorna i fönster om 24 och började om från ruta 0 för varje fönster, så ett svar över cirka 4,5 s hann inte och
   föll med `moving_source_frame_unavailable` (prov vid Veras bord 20:07Z, `prov/probe-obrutet-1.log` i återställningsmappen).
-  Rättningen (avkodaren fortsätter där den slutade, en sen kroppsruta pausar i stället för att avbryta) ligger i samma PR
-  som det här avsnittet; mätt i Chrome: längsta påfyllning 216 ms → 5 ms för Veras vila, noll saknade rutor under last.
-- **Första riktiga körningen av Bygg tal:** "Bara repliker" för Maud startades 20:49Z genom Admins väg (jobb `2e44396b`).
-  Nya repliker når borden först när dealern publiceras; Jakob ska lyssna på dem före publicering.
+  Efter #1286: ett svar på 6,2 s tal (166 rutor) spelades klart vid Veras bord 21:11Z (`prov/vera-langt-svar-2107.mp4`).
+- **Bygg tal i produktionen:** Mauds och Veras tio repliker är gjorda om med dealerns röst genom Admins väg (jobben
+  `701f7a31` och `c5ef6459`, cirka 10 min och 0,2 USD GPU var). `tal-status` visar 0 avvikelser för båda. Replikerna är
+  standard i projektet men når borden först när dealern publiceras; Jakob ska lyssna först (klipp i
+  `bygg-tal/` i återställningsmappen).
+- **Varför allt var kallt på kvällen:** varmhållningens dygnstak (`CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD`, förval
+  10 USD, nollställs 00:00Z) var nått: motorloggen `moving_speech_warm … refused … generated_speech_warm_budget_exhausted`.
+  Varje svar tog då 50–120 s. Bokat är inte verklig kostnad: 14,75 USD bokat 10 november mot cirka 4,3 USD på RunPod.
+- **Prov mot nya motorn 22:31Z** (`prov/probe-motor-2.log`): en fråga 0,4 s efter rundans första insats fick tal och
+  spelades klart (förut bara text, eftersom öppningsrepliken tog banan). Ett prov som startar inom ett par minuter efter
+  en motordeploy kan få `drift_not_admitting` mitt i ett svar (`prov/probe-motor-1.log`): vänta fem minuter.
 - **Parkerat, mergas inte utan Jakobs ord:** `jakob/claude-tal-under-given-1110` (talets givplan väljer bordets klipp:
   skoövergång, grundtagningar och hålkort; talbanken får hålkort, vändning och skoövergångar; `TALBANK_TTL_SECONDS` 1500).
   Jakob arbetar med skoövergångar i labbrepot `Jakeminator123/dealer`. Efter merge krävs ombyggda talbanker och sedan
-  motordeploy, i den ordningen.
+  motordeploy, i den ordningen. Grenen krockar sedan #1288 med `planOpening`: dess `transitions` ska in i den gemensamma
+  `openingDealPlan` (`moving-speech-runtime.mjs`), som både prövningen och renderingen använder.
 - **Labben** `Jakeminator123/dealer` och `Jakeminator123/scout-dealerlab` är fristående och matar inte produktionen. Säg
   alltid uttryckligen "scoutgaming, produktionen" när en rapport nämner skoövergångar eller andra klippord.
 
 ### Kvar, i ordning (ersätter listan i avsnittet nedan där de överlappar)
 
-1. **Bevis i produktionen** att ett långt svar spelas klart och att ett svar inte klipps av en giv:
-   `skript/table-probe-plan.mjs` vid Veras bord (`PROBE_TABLE=room-71875bfc-…`, inte Jakobs). Lägg insatsen före frågan
-   (en plats utan insats släpps efter cirka 90 s, och första frågan efter vila tog 130 s 20:07Z). Steget `ready` trycker Redo.
-2. **Förvärmning:** ladda modellen när första spelaren sätter sig. Ingen op i nuvarande image laddar modellen utan ett
-   jobb; vägen utan ny image är ett förvärmningsjobb som får sluta själv (`engineAfterJob kept`), se punkt 4 i listan i
-   avsnittet nedan (avbrott före uppringning).
-3. **Replikerna:** lyssna på Mauds nya, publicera, och kör sedan Vera. `tal-status` ska då visa 0 avvikelser för båda.
-   Följder från granskningen av #1285: en filmad standard med okänd röst håller nya tagningar; bakningen stänger den
-   varma talmotorn på dealerns endpoint under bygget; klipp som Admin nekar blir kvar i Blob.
-4. **En källa på riktigt:** dealerns endpoint står i `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render och för hand i
+1. **Väntar på Jakob (frågade 10 november 21:25–22:10Z, obesvarade):** höja varmhållningens dygnstak från 10 till 20 USD;
+   höja dealerns kumulativa talbudget `<dealer>-test-20261017` (tak 13,20 USD; Maud 8,62 kvar, Vera 11,07 kvar 22:05Z;
+   när den är slut nekas allt tal för dealern, `generated_speech_total_budget_exhausted`; läs med `skript/dealer-budget.mjs`);
+   publicera Maud och Vera efter att han lyssnat på de nya replikerna; mergas den parkerade grenen om läppsynk under given.
+2. **Bevis för förladdningen:** efter 00:00Z (varmhållningen beviljas igen) ska motorloggen vid första spelaren visa
+   `moving_speech_warm` → `moving_speech_preload started` → `ready`, och en fråga 90 s efter att spelaren satt sig ska ge
+   ljud på 8–10 s. Larm: `preload failed … provider_cancel`, `moving_speech_budget_settle_failed`. Varje förladdning
+   avräknas (cirka 0,11 USD) mot den kumulativa talbudgeten i punkt 1.
+3. **Bevis som saknas i produktionen:** en giv som startar mitt i ett svar, och ett svar som skjuts upp till efter given
+   (bara enhetsprov). `skript/table-probe-plan.mjs` vid Veras bord (`PROBE_TABLE=room-71875bfc-…`, inte Jakobs): lägg
+   insatsen före frågan (en plats utan insats släpps efter cirka 90 s), steget `bet` faller när en runda pågår, och
+   steget `ready` hittar ingen Redo-knapp.
+4. **En GPU-session åt gången i hela miljön** (journalens lås): en förladdning eller ett svar för en dealer gör att en
+   fråga vid en annan dealers bord under tiden blir bara text. Kräver ett lås per dealer i `postgres-speech-journal.mjs`.
+5. **Följder från granskningarna:** #1285: en filmad standard med okänd röst håller nya tagningar; bakningen stänger den
+   varma talmotorn på dealerns endpoint under bygget; klipp som Admin nekar blir kvar i Blob. #1288: den kostnadsfria
+   prövningen tar 1–1,5 s av öppningsreplikens 20 s; en deploy mitt i ett avslut kan lämna en session öppen.
+6. **En källa på riktigt:** dealerns endpoint står i `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render och för hand i
    Vercel, och workerns digest på flera ställen (TAL-KALLOR). Flytta endpointen till dealerns rad i projektet och gör
    imagebytet till ett kommando i repot (`skript/utrullning-*.mjs` i återställningsmappen är förlagan).
-5. **Småsaker ur `tal-status`:** arga-clownens röst finns inte hos ElevenLabs; talbanksbyggen för en dealer utan
+7. **Småsaker ur `tal-status`:** arga-clownens röst finns inte hos ElevenLabs; talbanksbyggen för en dealer utan
    driftprofil går genom Mauds endpoint; tre röstvariabler på Vercel (`ELEVENLABS_PAOW/DRAGAN/JAKOB_VOICE_ID`) läses inte
    av någon kod; raden `production` i `moving_drift_control` är en rest från före driftläge per dealer.
-6. Ett bordsavbrott (till exempel en motordeploy) stoppar fortfarande ett pågående svar, eftersom servern binder
+8. Ett bordsavbrott (till exempel en motordeploy) stoppar fortfarande ett pågående svar, eftersom servern binder
    lyssnaren till rumssocketen (`moving-speech-room-relay.mjs`, `recipient.signal`).
 
 ## Läget 10 november (kväll): talet följs upp, öppningsrepliken rättad
