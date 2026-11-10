@@ -323,6 +323,22 @@ test('the table chat timing line forwards ms, booleans and closed labels only, w
   assert.deepEqual(emitted.slice(300), ['moving_speech_cleanup_requires_recovery']);
 });
 
+// 10 Nov 2026 (prewarm): the start line names its admission's phases in ms; the table's line the pool's queue.
+test('the start line forwards each admission phase as an integer 0-86,400,000 and leaves anything else out', async () => {
+  const { MOVING_SPEECH_START_PHASES } = await import('../child-diagnostics.mjs');
+  const start = { event: 'moving_speech_start', dealerId: 'maud', room: true, workerState: 'warm', warmHit: true, textToFirstFrameMs: 5400 };
+  const phases = Object.fromEntries(MOVING_SPEECH_START_PHASES.map((key, index) => [key, index * 100]));
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...start, ...phases, extraMs: 5 }))), { ...start, source: 'game', ...phases });
+  for (const value of [-1, 1.5, '120', null, 86400001, true]) {
+    const line = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...start, guardMs: value, voiceMs: 300 })));
+    assert.equal(Object.hasOwn(line, 'guardMs'), false, JSON.stringify(value)); assert.equal(line.voiceMs, 300); assert.equal(line.dealerId, 'maud');
+  }
+  assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...start, admissionMs: 86400000 }))).admissionMs, 86400000);
+  const table = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, poolWaitingMax: 4 })));
+  assert.equal(table.poolWaitingMax, 4);
+  for (const poolWaitingMax of [-1, 2.5, '3', null]) assert.equal(Object.hasOwn(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, poolWaitingMax }))), 'poolWaitingMax'), false);
+});
+
 test('the moving start line and the warm worker lines forward the dealer, closed modes and reasons, and numbers only', () => {
   const start = { event: 'moving_speech_start', dealerId: 'maud', room: true, workerState: 'ready', warmHit: true, textToFirstFrameMs: 5400 };
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...start, streamId: 'a'.repeat(32), text: 'Hej' }))), { ...start, source: 'game' });

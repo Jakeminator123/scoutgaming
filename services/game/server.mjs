@@ -37,6 +37,7 @@ import { createChatResponseStream } from './chat/chat-response-stream.mjs';
 import { createGeneratedSpeechStreamService, generatedSpeechStreamConfiguration, stillSpeechProvidersPresent } from './speech/generated/generated-speech-stream.mjs';
 import { createDealerSpeechRuntime } from './speech/dealer-speech-runtime.mjs';
 import { createDealerSpeechReferenceService } from './speech/dealer-speech-reference.mjs';
+import { createStudioRevisionCaches } from './storage/studio-revision-cache.mjs';
 import { CHAT_STAGES } from '../../packages/presentation/contracts/chat-response.mjs';
 import {createRegisteredChatContext,createPublishedChatResolver,cancelPlayerChats} from './chat/registered-chat-context.mjs';
 import { createNativeObservationPublisher } from './presentation/native-observation-publisher.mjs';
@@ -102,6 +103,8 @@ let sharedRoomChat = null;
 const storage = sharedRoomQa?.storage ?? createPostgresStore({ connectionString: process.env.CROUPIER_GAME_DATABASE_URL,
   zonesConnectionString: process.env.CROUPIER_ZONES_DATABASE_URL });
 await storage.db.assertInstalled();
+// The table's chat timing line names the most queries waiting for one of the pool's connections (10 Nov 2026).
+const storagePoolPressure = (await import('./storage/pool-pressure.mjs')).createPoolPressure(storage.pool);
 const { decorateGameEntryHtml } = await import('./public/game-entry-contract.mjs');
 const { gameEntryRedirect, playerLoginDestination, publicGamePath } = await import('../../packages/navigation/game-entry.mjs');
 const { launchGameStart } = await import('./http/game-start.mjs');
@@ -116,9 +119,15 @@ const studioMediaRuntime = sharedRoomQa?.studioMediaRuntime ?? (studioPolicyRunt
 const speechReplyLibrary = studioPolicyRuntime
   ? (await import('../../packages/presentation/server/speech-reply-library.mjs')).createSpeechReplyLibrary({mediaStore:await import('./storage/blob-media.mjs'),env:process.env,...studioPolicyRuntime.scope,
     repository:(await import('../../packages/presentation/server/speech-reply-repository.mjs')).createSpeechReplyRepository({sql:storage.pool,scope:studioPolicyRuntime.scope})}) : null;
+// Rörligt tal (10 Nov 2026, latency): the speech checks' project and video registry, rebuilt only when a row version
+// changed (storage/studio-revision-cache.mjs); the versions are read on every check, so freshness is unchanged.
+const studioRevisionCaches = studioPolicyRuntime ? createStudioRevisionCaches({
+  query: (text, values) => storage.pool.query(text, values), scope: studioPolicyRuntime.scope }) : null;
+const speechProject = studioRevisionCaches?.project(() => studioPolicyRuntime.policy.projectStore().load());
+const speechVideoRegistry = studioRevisionCaches && studioMediaRuntime ? studioRevisionCaches.registry(() => studioMediaRuntime.videoRegistry()) : null;
 const dealerSpeechRuntime = studioPolicyRuntime ? createDealerSpeechRuntime({
-  readProject: () => studioPolicyRuntime.policy.projectStore().load(),
-  readVideoRegistry:studioMediaRuntime.videoRegistry,
+  readProject: speechProject,
+  readVideoRegistry:speechVideoRegistry ?? studioMediaRuntime.videoRegistry,
   referenceService: createDealerSpeechReferenceService({readVideoRegistry:studioMediaRuntime.videoRegistry,readVideoResponse:studioMediaRuntime.videoResponse}),
 }) : null;
 // Operator packages share the Studio pool and scope; a read failure keeps today's entry.
@@ -1127,7 +1136,7 @@ if (sharedRoomsEnabled) {
   sharedRoomChat = createSharedRoomChat({service:sharedRoomService,origin:roomOrigins.origin,engineOrigin:roomOrigins.engineOrigin,
     react:createSharedRoomChatReactions({service:sharedRoomService,adviseIdle:sharedIdleAdvice,
       log:entry=>console.info(JSON.stringify({event:'shared_room_chat_reaction',...entry}))}),
-    onTiming:entry=>console.info(JSON.stringify({event:'shared_room_chat_timing',...entry})),
+    onTiming:entry=>console.info(JSON.stringify({event:'shared_room_chat_timing',...entry})),poolPressure:storagePoolPressure,
     // Chat memory at the company's table (6 Nov 2026): the solo table's Postgres history and fact memory,
     // scoped {playerId, dealerId, operatorId}. The name is only a chosen display name (Profil, partner launch).
     memory:{
@@ -1215,13 +1224,16 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       ticketSecret:process.env.CROUPIER_MOVING_SPEECH_TICKET_SECRET,bankOptions,
       lanes:lanes.map(({bank,driftRuntime,ready})=>({bank,ready,sessions:driftRuntime.sessions,admissionCheck:driftRuntime.assertAvailable})),
       releaseSha256:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,dealerRuntime:dealerSpeechRuntime,
-      resolveOwner:movingSpeechOwner,readRegistry:studioMediaRuntime.videoRegistry,
+      // The registry per revision (studio-revision-cache.mjs), shared with the voice's source check.
+      resolveOwner:movingSpeechOwner,readRegistry:speechVideoRegistry ?? studioMediaRuntime.videoRegistry,
+      // 10 Nov 2026: only the project's revision is used here, so only the revision is read (as the room's evidence
+      // does), not the whole document; the voice's check still validates the document itself (profileFor).
       readEvidence:async (context,mediaId,bank,{signal}={})=>{
         signal?.throwIfAborted();
-        const [frozenContext,project,rows]=await Promise.all([
-          frozenDealerContext.resolve(context),repository.readDocument('project'),readBankMedia(bank,{signal})]);
+        const [frozenContext,projectRevision,rows]=await Promise.all([
+          frozenDealerContext.resolve(context),readProjectRevision({signal}),readBankMedia(bank,{signal})]);
         signal?.throwIfAborted();
-        return movingPublicationEvidence({frozenContext,projectRevision:project?.revision??null},rows,mediaId,bank);
+        return movingPublicationEvidence({frozenContext,projectRevision},rows,mediaId,bank);
       },
       readRest:({record},request)=>getPrivateMedia({provider:'vercel-blob',pathname:record.pathname,sha256:record.sha256,
         size:record.size,contentType:record.contentType},request),
