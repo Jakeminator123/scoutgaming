@@ -73,6 +73,7 @@
        {"label": "Byggkontext", "path": "ops/cloud/CONTAINER-CONTEXT.md"},
        {"label": "Miljövariabler (namn, aldrig värden)", "path": "docs/operations/ENVIRONMENT-VARIABLES.md"},
        {"label": "Maskinläsbart variabelregister", "path": "docs/environment-variables.json"},
+       {"label": "Var ligger .env och vem läser vad", "path": "docs/operations/ENV-FILES.md"},
        {"label": "Databasroller", "path": "docs/operations/DATABASE-ROLES.md"},
        {"label": "Backup och återställning", "path": "docs/operations/ENVIRONMENT-RESTORATION.md"},
        {"label": "Neon och Blob", "path": "docs/storage/BLOB-NEON.md"},
