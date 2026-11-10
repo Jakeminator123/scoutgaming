@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { createRegisteredMovingSpeech, assertMovingSpeechSource } from './moving-speech-bank.mjs';
 import { createMovingBankDownloads } from './moving-speech-bank-artifacts.mjs';
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
+import { createStreamCheckPacer } from './moving-speech-stream-checks.mjs';
 import { MOVING_SPEECH_MAX_PCM_BYTES, movingSpeechPcmFrameCount } from './moving-speech-timing.mjs';
 import {createMovingDealReservations,prepareMovingDealPlan,presentationFingerprint,preparedOpeningTakeKey} from './moving-speech-deal-plan.mjs';
 import {prepareMovingIdleSource,prepareMovingIdlePlan} from './moving-speech-idle-plan.mjs';
@@ -26,6 +27,7 @@ const STREAM_FAILURE_CODES = new Set([
   'invalid_moving_speech_transport', 'moving_speech_client_backpressure', 'moving_speech_client_closed',
   'moving_speech_invalid_credit', 'moving_speech_credit_timeout', 'moving_speech_consumer_timeout',
   'moving_speech_playback_timeout', 'moving_speech_context_changed', 'moving_deal_changed', 'moving_speech_no_listeners',
+  'moving_speech_check_timeout',
   // Rumstalets bevis (moving-speech-evidence.mjs): bordets publicering bytt, dealern pensionerad eller bankklippet arkiverat.
   'moving_speech_publication_changed',
   'generated_speech_profile_changed', 'generated_speech_reference_changed', 'generated_speech_moving_reference_unavailable',
@@ -46,23 +48,31 @@ const STREAM_PHASES = new Set(['current', 'ready', 'audio', 'dispatch', 'credit'
 const PREPARATION_FAILURE_CODES = new Set([...SPEECH_PREPARATION_FAILURE_CODES,...STREAM_FAILURE_CODES,'moving_idle_source_mismatch']);
 const PREPARATION_PHASES = new Set(['guard','profile-voice','publication','deal-plan','source','admission','submit','worker-ready','current','voice','plan']);
 
-function safeFailureCode(error, codes) {
-  let code = 'moving_speech_unavailable';
+// The original code behind a stream receipt's allowlisted (often generic) code, when it has our own shape.
+const FAILURE_CAUSE = /^(moving_|generated_speech_|drift_)[a-z0-9_]{1,80}$/;
+// Each error property is read once: a getter cannot give the code and the cause different values.
+function failureCodes(error, codes) {
+  let code = 'moving_speech_unavailable', cause = null;
   try {
     const candidate = error?.code;
+    if (typeof candidate === 'string' && FAILURE_CAUSE.test(candidate)) cause = candidate;
     if (codes.has(candidate)) code = candidate;
     else {
       const message = error?.message;
+      if (cause === null && typeof message === 'string' && FAILURE_CAUSE.test(message)) cause = message;
       if (codes.has(message)) code = message;
       else if (error?.name === 'AbortError') code = 'moving_speech_cancelled';
     }
   } catch {}
-  return code;
+  return {code, cause};
 }
+const safeFailureCode = (error, codes) => failureCodes(error, codes).code;
 
-/** Server-only receipt. Never copy exception details or arbitrary correlation fields. */
+/** Server-only receipt. Never copy exception details or arbitrary correlation fields. cause (10 Nov 2026): the
+ * original code when it matches FAILURE_CAUSE, else null; it goes to the engine log only, never to a browser. */
 export function movingSpeechFailureReceipt({error, phase, streamId, requestId}) {
-  return {event:'moving_speech_stream_interrupted', code:safeFailureCode(error,STREAM_FAILURE_CODES),
+  const {code, cause} = failureCodes(error, STREAM_FAILURE_CODES);
+  return {event:'moving_speech_stream_interrupted', code, cause,
     phase:STREAM_PHASES.has(phase) ? phase : 'unknown',
     streamId:typeof streamId === 'string' && streamId.length === 32 && /^[a-f0-9]{32}$/.test(streamId) ? streamId : null,
     requestId:typeof requestId === 'string' && ID.test(requestId) && requestId.trim() === requestId ? requestId : null};
@@ -73,10 +83,51 @@ export function movingSpeechPreparationFailureReceipt({error, phase, streamId, r
     streamId:typeof streamId === 'string' && streamId.length === 32 && /^[a-f0-9]{32}$/.test(streamId) ? streamId : null,
     requestId:typeof requestId === 'string' && ID.test(requestId) && requestId.trim() === requestId ? requestId : null};
 }
+// One line per answer when its GPU stream ends, complete or interrupted (10 Nov 2026): chunks and frames received,
+// ms from dispatch to the first chunk and in total, the longest and mean gap between received chunks, and per check
+// phase (transport transfer/output, runtime current) how many checks finished and the longest. Counts and ms only;
+// never text, tickets, keys or addresses. A sink failure never changes the answer.
+const TIMED_CHECKS = ['transfer', 'output', 'current'];
+function createStreamTiming(record, sink) {
+  const startedAt = performance.now(), checks = new Map(TIMED_CHECKS.map(phase => [phase, {count:0, maxMs:0}]));
+  const ms = value => Math.max(0, Math.round(value));
+  let chunks = 0, frames = 0, firstChunkMs = null, lastAt = null, maxGap = 0, gaps = 0, ended = false;
+  return Object.freeze({
+    chunk(count) {
+      const at = performance.now();
+      if (lastAt === null) firstChunkMs = ms(at - startedAt);
+      else {maxGap = Math.max(maxGap, at - lastAt); gaps += at - lastAt;}
+      lastAt = at; chunks++; frames += Number.isSafeInteger(count) && count > 0 ? count : 0;
+    },
+    check(phase, durationMs) {
+      const entry = checks.get(phase);
+      if (!entry || !Number.isFinite(durationMs)) return;
+      entry.count++; entry.maxMs = Math.max(entry.maxMs, ms(durationMs));
+    },
+    end(outcome) {
+      if (ended) return;
+      ended = true;
+      try {
+        const phases = Object.fromEntries(TIMED_CHECKS.flatMap(phase => {
+          const {count, maxMs} = checks.get(phase);
+          return [[phase + 'Checks', count], [phase + 'MaxMs', count ? maxMs : null]];
+        }));
+        const receipt = {event:'moving_speech_stream_timing',
+          streamId:typeof record.id === 'string' && /^[a-f0-9]{32}$/.test(record.id) ? record.id : null,
+          dealerId:typeof record.dealerId === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(record.dealerId) ? record.dealerId : null,
+          room:record.room === true, outcome, chunks, frames, firstChunkMs, totalMs:ms(performance.now() - startedAt),
+          maxGapMs:chunks > 1 ? ms(maxGap) : null, meanGapMs:chunks > 1 ? ms(gaps / (chunks - 1)) : null, ...phases};
+        Promise.resolve(sink(receipt)).catch(() => {});
+      } catch {}
+    },
+  });
+}
 const same = (a,b) => typeof a === 'string' && typeof b === 'string'
   && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const publicPlan = plan => JSON.parse(JSON.stringify(plan));
 const TRANSPORT_MS = 45000;
+// A background chunk check gets as long as the transport gives one chunk's consumer (session idleMs).
+const CHUNK_CHECK_MS = 15000;
 // A prewarmed job (admitted and submitted while the model answers) waits at most this long for its text.
 // The Director's text budget is 20 s; the worker's start wait after bind is 60 s (session.py START_WAIT_SECONDS).
 const PREWARM_ADOPT_MS = 45000;
@@ -108,12 +159,16 @@ const RELAY_PLAYBACK_MS = 47000;
 export function createMovingSpeechRuntime({server, origin, workerOrigin = origin, ticketSecret, lanes, releaseSha256,
   dealerRuntime, resolveOwner, readEvidence, readRegistry, readRest, bankRead,
   bankOptions, readPresentation, publicVideo, now = Date.now, connectionMs = 15000,
+  streamCheckIntervalMs = MOVING_SPEECH_LIMITS.streamCheckIntervalMs,
   onStreamFailure = receipt => console.warn(JSON.stringify(receipt)),
+  onStreamTiming = receipt => console.info(JSON.stringify(receipt)),
   onPreparationFailure = receipt => console.warn(JSON.stringify(receipt)),
   onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'}))} = {}) {
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
     || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || lanes.length > 8
     || lanes.some(lane => !validLane(lane))
+    || !Number.isSafeInteger(streamCheckIntervalMs) || streamCheckIntervalMs < 0 || streamCheckIntervalMs > 60000
+    || typeof onStreamTiming !== 'function'
     || typeof dealerRuntime?.prepareMoving !== 'function' || [resolveOwner,readEvidence,readRegistry,readRest].some(fn=>typeof fn !== 'function')) fail('moving_speech_configuration');
   // Each bank is validated by its downloads; its source set names the dealer.
   // ready(): false until the lane's bank archive is verified (speech-startup); that dealer is unsupported until then.
@@ -251,19 +306,51 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     if(record.broadcast.listened()){record.heard=true;return true;}
     return !strict&&Boolean(record.opening)&&!record.heard;
   };
-  // Room answer: the worker streams into the relay at once, never waiting for a listener's credit. Every chunk
-  // passes the dealer's freshness (session, voice, publication) once, however many listeners read it; the asker
-  // leaving the table or a new round does not end it for the others. Nobody listening and no ticket left to
-  // redeem stops the GPU at the next chunk.
-  async function pump(record) {
-    const broadcast=record.broadcast;let phase='dispatch';
+  // Per-chunk freshness (10 Nov 2026): the first chunk waits for current(); later chunks run it in the background,
+  // at most one at a time and the next no sooner than streamCheckIntervalMs after the previous one, so the checks
+  // no longer set the stream's pace (2-4 s per 12 frames). A failed check is reported at once (phase chunk-current,
+  // its own code) and ends the answer: the record's abort cancels the worker (avbryt) and the stream's own catch
+  // tells the browser. The final chunk waits for a running check, so none outlives the producer's journal lease.
+  // An abort is never this check's own finding: the answer or its session is already ending for another reason.
+  // A check still running after CHUNK_CHECK_MS fails as moving_speech_check_timeout.
+  const chunkChecks=(record,timing,report)=>createStreamCheckPacer({intervalMs:streamCheckIntervalMs,timeoutMs:CHUNK_CHECK_MS,
+    onCheck:timing.check,onFailure:error=>{
+      if(record.signal.aborted||error?.name==='AbortError')return false;
+      report(error,'chunk-current');record.controller.abort();return true;
+    }});
+  const lastChunk=(record,meta)=>meta.fran+meta.rutor.length>=record.input.plan.timeline.length;
+  // The deal or opening plan an answer was rendered for, in memory and synchronous: still checked on every chunk.
+  const dealHeld=record=>{if(record.deal)(record.openingPlan?.reservation??record.reservation).assertCurrent();};
+  // Dispatch with the per-chunk freshness above (fresh() in onChunk) and one timing line when the stream ends.
+  async function streamed(record,report,freshness,onChunk) {
+    const timing=createStreamTiming(record,onStreamTiming),checks=chunkChecks(record,timing,report);
+    let complete=false;
     try {
-      await record.session.dispatch(record.input,{onChunk:async (meta,bytes)=>{
-        phase='chunk-current'; if(!heard(record))fail('moving_speech_no_listeners'); await current(record,{asker:false});
+      await record.session.dispatch(record.input,{onCheck:timing.check,onChunk:async (meta,bytes)=>{
+        timing.chunk(meta.rutor.length);
+        await onChunk(meta,bytes,()=>checks.tick('current',()=>current(record,freshness),{last:lastChunk(record,meta)}));
+      }});
+      await checks.settle(); complete=true;
+    } finally {timing.end(complete?'complete':'interrupted');}
+  }
+  // Room answer: the worker streams into the relay at once, never waiting for a listener's credit. Every chunk
+  // passes the dealer's freshness (session, voice, publication) through the checks above, however many listeners
+  // read it; the asker leaving the table or a new round does not end it for the others. Nobody listening and no
+  // ticket left to redeem stops the GPU at the next chunk.
+  async function pump(record) {
+    const broadcast=record.broadcast;let phase='dispatch',reported=false;
+    const report=(error,failurePhase=phase)=>{
+      if(reported)return;
+      reported=true;
+      try {Promise.resolve(onStreamFailure(movingSpeechFailureReceipt({error,phase:failurePhase,streamId:record.id,requestId:record.requestId}))).catch(()=>{});} catch {}
+    };
+    try {
+      await streamed(record,report,{asker:false},async (meta,bytes,fresh)=>{
+        phase='chunk-current'; if(!heard(record))fail('moving_speech_no_listeners'); dealHeld(record); await fresh();
         phase='chunk-send'; if(!broadcast.push([[JSON.stringify(meta),false],[bytes,true]],meta.rutor.length))fail('moving_speech_cancelled');
         firstFrame(record);
         phase='dispatch';
-      }});
+      });
       // The completed producer has released its journal lease. Playback keeps
       // voice/publication freshness and cancellation, never that spent lease.
       record.produced=true; await releaseProducer(record);
@@ -284,9 +371,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         await current(record,{asker:false});
       }
       record.delivered=true;
-    } catch(error) {
-      try {Promise.resolve(onStreamFailure(movingSpeechFailureReceipt({error,phase,streamId:record.id,requestId:record.requestId}))).catch(()=>{});} catch {}
-    } finally {await cancel(record);}
+    } catch(error) {report(error);} finally {await cancel(record);}
   }
   async function stream(record,ws) {
     record.ws = ws; clearTimeout(record.timer);
@@ -337,14 +422,15 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       await send(ws,JSON.stringify({t:'pcm',id:record.id,byteLength:record.pcm.length}));
       await send(ws,record.pcm,true);
       phase = 'dispatch';
-      await record.session.dispatch(record.input,{onChunk:async (meta,bytes)=>{
+      // A background check runs while the next chunk waits for the browser's credit.
+      await streamed(record,report,{},async (meta,bytes,fresh)=>{
         phase = 'credit'; await waitCredit(meta.rutor.length);
-        phase = 'chunk-current'; await current(record);
+        phase = 'chunk-current'; dealHeld(record); await fresh();
         phase = 'chunk-send';
         await send(ws,JSON.stringify(meta)); await send(ws,bytes,true);
         firstFrame(record);
         phase = 'dispatch';
-      }});
+      });
       if(record.idle)record.produced=true;
       phase = 'done';
       await send(ws,JSON.stringify({t:'done',id:record.input.plan.start.id,frames:record.input.plan.timeline.length}));

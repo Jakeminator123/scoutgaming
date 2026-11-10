@@ -1,6 +1,7 @@
 // Production children keep their stdout discarded except for this allowlist of
 // finite moving-speech/drift, shared-table, speech-startup and settle diagnostics. Every
-// forwarded field is an enum, a safe application code or a bounded identifier; text, URLs,
+// forwarded field is an enum, a safe application code, a bounded identifier or a bounded count
+// or duration (one moving stream timing line per spoken answer); text, URLs,
 // tickets, player identifiers, provider responses and arbitrary objects never reach the
 // parent log. Not forwarded on purpose: chat speech timing traces, saved-reply successes
 // and per-advice idle records (volume would exhaust the per-process cap).
@@ -33,6 +34,20 @@ const REPLY_LIBRARY_FAILURES = new Map([['skipped', 'reply_library_capture_limit
 // Room chat ids are prefixed (`chat-<uuid>`); the receipt is kept and the id dropped rather than losing the line.
 const receipt = value => pick({ ...value, requestId: matches(UUID)(own(value, 'requestId')) ? own(value, 'requestId') : null },
   { code, phase, streamId: nullableId(HEX32), requestId: nullableId(UUID) });
+// A stream receipt also names the original code behind its allowlisted one (moving-speech-runtime.mjs); a missing
+// or unsafe cause becomes null, the line is kept.
+const CAUSE = /^(moving_|generated_speech_|drift_)[a-z0-9_]{1,80}$/;
+const streamReceipt = value => {
+  const output = receipt(value), cause = own(value, 'cause');
+  return output && { ...output, cause: typeof cause === 'string' && CAUSE.test(cause) ? cause : null };
+};
+// One line per moving answer's GPU stream (moving-speech-runtime.mjs createStreamTiming): counts and milliseconds.
+const count = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 1000000;
+const millis = candidate => candidate === null || Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 86400000;
+const streamTiming = value => pick(value, { streamId: nullableId(HEX32), dealerId: nullableId(DEALER),
+  room: candidate => typeof candidate === 'boolean', outcome: oneOf(new Set(['complete', 'interrupted'])),
+  chunks: count, frames: count, firstChunkMs: millis, totalMs: millis, maxGapMs: millis, meanGapMs: millis,
+  transferChecks: count, transferMaxMs: millis, outputChecks: count, outputMaxMs: millis, currentChecks: count, currentMaxMs: millis });
 
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   shared_room_socket_identity: value => pick(value, {
@@ -47,7 +62,8 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
     durationClass: oneOf(new Set(['fast', 'slow', 'overdue', 'invalid'])) }),
   moving_drift_readback_failed: value => pick(value, { code }),
   moving_speech_preparation_failed: receipt,
-  moving_speech_stream_interrupted: receipt,
+  moving_speech_stream_interrupted: streamReceipt,
+  moving_speech_stream_timing: streamTiming,
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
     unresolved: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000 }),
   moving_speech_cleanup_requires_recovery: () => ({}),

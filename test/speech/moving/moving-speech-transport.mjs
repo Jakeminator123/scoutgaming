@@ -43,7 +43,7 @@ async function setup(t, options = {}) {
   const transport = await (options.deferred ? createMovingSpeechConnection : createMovingSpeechTransport)({ input: options.deferred ? undefined : input, origin: 'https://own-game.example', release: options.release || receipt(),
     attestationBinding: options.attestationBinding,
     chunkAcknowledgements: options.chunkAcknowledgements,
-    startupMs: options.startupMs,
+    startupMs: options.startupMs, streamCheckIntervalMs: options.streamCheckIntervalMs,
     authorize: options.authorize || (async () => owner), onChunk: options.onChunk || (async (meta, bytes) => chunks.push({ meta, bytes })),
     finalize: options.finalize || (async outcome => finished.push(outcome)), signal: options.signal,
     idleMs: options.idleMs || 1000, lifetimeMs: options.lifetimeMs || 5000 });
@@ -158,6 +158,78 @@ test('owned chunk ACK follows awaited browser credit; the producer can send only
   for(let from=12;from<42;from+=12){ws.send(JSON.stringify(metadata(input,from,Math.min(12,42-from))));ws.send(Buffer.from([1]));await ack(from/12);}
   ws.send(done(input));assert.equal((await run).frames,42);
   assert.deepEqual(f.incoming.filter(m=>m.t==='ack').map(m=>m.del),[0,1,2,3]);
+});
+
+// 10 Nov 2026: the transfer and output checks no longer set the pace (one awaited check per PCM message and per
+// 12 frames gave 15-18 s before the first frames and 3-6 frames/s in production).
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const freshOwner = () => ({ userId: 'user-1', sessionId: 'session-1', endpointId: 'fixtureendpoint', jobId: 'accepted-fixture-job', release: ownedReceipt() });
+async function within(check, ms = 3000) {
+  const end = Date.now() + ms;
+  while (!check()) { if (Date.now() > end) assert.fail('stream fixture did not settle'); await pause(2); }
+}
+const longInput = () => inputFor('dragan', 'dragan', 1, 120, 204000);
+const lapp = (input, del) => [JSON.stringify(metadata(input, del * 12, 12)), Buffer.from([1])];
+
+test('owned stream: a 300 ms check no longer paces transfer or chunks; every chunk reaches onChunk in order and is acknowledged', async t => {
+  const input = longInput(), binding = ownedBinding(input), timed = [], seen = [];
+  const f = await setup(t, { input, release: ownedReceipt(), attestationBinding: binding, deferred: true, chunkAcknowledgements: true,
+    streamCheckIntervalMs: 0, authorize: async ({ phase }) => {
+      if (phase === 'transfer' || phase === 'output') await pause(300);
+      return freshOwner();
+    } });
+  const ws = await f.ready({ ...ownedHello(binding), chunk_ack: true }); await f.transport.ready();
+  const dispatched = performance.now();
+  const run = f.transport.dispatch(input, { onChunk: async meta => { seen.push([meta.del, meta.fran]); },
+    onCheck: (phase, ms) => timed.push([phase, ms]) });
+  await f.ended(ws);
+  // start, 7 PCM messages and end: one awaited check, not nine.
+  assert.ok(performance.now() - dispatched < 1500, 'PCM transfer');
+  const started = performance.now();
+  for (let del = 0; del < 10; del++) {
+    for (const part of lapp(input, del)) ws.send(part);
+    await within(() => f.incoming.some(m => m.t === 'ack' && m.del === del));
+  }
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1500, `10 chunks were acknowledged in ${Math.round(elapsed)} ms (awaited checks: >= 3000 ms)`);
+  ws.send(done(input));
+  assert.equal((await run).frames, 120);
+  assert.deepEqual(seen, Array.from({ length: 10 }, (_, del) => [del, del * 12]));
+  assert.deepEqual(f.incoming.filter(m => m.t === 'ack').map(m => m.del), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  for (const phase of ['transfer', 'output']) {
+    const runs = timed.filter(([name]) => name === phase);
+    assert.ok(runs.length >= 2 && runs.every(([, ms]) => ms >= 250), phase + ': ' + JSON.stringify(runs));
+  }
+  assert.equal(f.finished.length, 1); assert.equal(f.finished[0].reason, 'complete');
+});
+
+test('owned stream: a background check that fails after chunk 3 or during the PCM transfer sends avbryt and dispatch throws its code', async t => {
+  for (const failing of ['output', 'transfer']) {
+    const input = longInput(), binding = ownedBinding(input), seen = [];
+    let revoked = false, transfers = 0;
+    const f = await setup(t, { input, release: ownedReceipt(), attestationBinding: binding, deferred: true, chunkAcknowledgements: true,
+      streamCheckIntervalMs: 0, authorize: async ({ phase }) => {
+        if (phase === 'transfer' && failing === 'transfer' && ++transfers > 1) revoked = true;
+        if (revoked && phase === failing) throw Object.assign(Error('moving_speech_context_changed'), { code: 'moving_speech_context_changed' });
+        return freshOwner();
+      } });
+    const ws = await f.ready({ ...ownedHello(binding), chunk_ack: true }); await f.transport.ready();
+    const run = f.transport.dispatch(input, { onChunk: async meta => { seen.push(meta.del); if (meta.del === 2) revoked = true; } });
+    const rejected = assert.rejects(run, error => error.message === 'moving_speech_context_changed', 'the failed check, not the follow-up close');
+    if (failing === 'output') {
+      await f.ended(ws);
+      for (let del = 0; del < 4; del++) {
+        for (const part of lapp(input, del)) ws.send(part);
+        if (del < 3) await within(() => f.incoming.some(m => m.t === 'ack' && m.del === del));
+      }
+    }
+    await within(() => f.incoming.some(m => m.t === 'avbryt' && m.id === input.plan.start.id));
+    await rejected;
+    if (failing === 'output') { assert.deepEqual(seen.slice(0, 3), [0, 1, 2]); assert.ok(seen.length <= 4, String(seen)); }
+    else { assert.deepEqual(seen, []); assert.equal(f.incoming.some(m => m.t === 'end'), false, 'the PCM transfer stopped'); }
+    assert.equal(f.finished.length, 1, failing); assert.equal(f.finished[0].reason, 'cancelled', failing);
+    assert.throws(() => input.playbackPcm(), /cancelled/);
+  }
 });
 
 test('release gate rejects wrong image, rolling versions, stale workers and stale/missing receipts', () => {

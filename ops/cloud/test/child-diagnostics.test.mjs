@@ -99,6 +99,23 @@ test('allowlisted finite game diagnostics are forwarded verbatim and tagged as g
     { event: 'moving_drift_readback_failed', source: 'game', code: 'drift_observation_unverified' });
 });
 
+// 10 Nov 2026: the stream receipt's original cause and one timing line per moving answer reach the log.
+test('stream interruption cause and stream timing forward only safe codes, counts and durations', () => {
+  const base = { event: 'moving_speech_stream_interrupted', code: 'moving_speech_unavailable', phase: 'chunk-current', streamId: 'a'.repeat(32), requestId: null };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...base, cause: 'generated_speech_moving_session_inactive' }))),
+    { ...base, source: 'game', cause: 'generated_speech_moving_session_inactive' });
+  // A missing or unsafe cause is null; the receipt itself still reaches the log.
+  for (const cause of [undefined, null, 'Bearer secret', 'https://evil.invalid', 'moving_' + 'x'.repeat(81), 'provider_secret', { code: 'moving_x' }])
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...base, cause }))), { ...base, source: 'game', cause: null }, String(cause));
+  const timing = { event: 'moving_speech_stream_timing', streamId: 'b'.repeat(32), dealerId: 'maud', room: true, outcome: 'complete', chunks: 10, frames: 120,
+    firstChunkMs: 2400, totalMs: 7100, maxGapMs: 610, meanGapMs: 520, transferChecks: 1, transferMaxMs: 900, outputChecks: 4, outputMaxMs: 1300,
+    currentChecks: 3, currentMaxMs: null };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...timing, text: 'private spoken text', url: 'https://private.invalid' }))), { ...timing, source: 'game' });
+  for (const change of [{ outcome: 'paused' }, { chunks: -1 }, { frames: 1.5 }, { totalMs: '7100' }, { maxGapMs: -5 }, { meanGapMs: 86400001 }, { streamId: 'private' },
+    { dealerId: 'Maud' }, { room: 'yes' }, { currentChecks: undefined }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...timing, ...change })), null, JSON.stringify(change));
+});
+
 test('unknown events, extra or unsafe fields, text, oversized and non-JSON lines are dropped', () => {
   assert.equal(safeChildDiagnosticLine('croupier demo on http://127.0.0.1:4173'), null);
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'chat_speech_timing', trace: 'abcd', stage: 'text', ms: 5 })), null);

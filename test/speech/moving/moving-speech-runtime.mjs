@@ -32,7 +32,7 @@ const idleProject=(dealerId,id,durationMs=1000)=>({dealers:[{id:dealerId}],
     variants:[{id:dealerId+'.idle.ready.standard',triggerIds:[],videoGenerationId:id}]}]});
 
 async function setup(t, options = {}) {
-  const original = Buffer.from('synthetic-original'), pcm = options.pcm ?? Buffer.alloc(36000, 1), trace = [], sockets = [], failures = [], preparationFailures = [];
+  const original = Buffer.from('synthetic-original'), pcm = options.pcm ?? Buffer.alloc(36000, 1), trace = [], sockets = [], failures = [], preparationFailures = [], timings = [];
   const dealClips=options.deal?DRAGAN_KEVIN_PROFILE.takes.map((take,i)=>({videoId:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,
     sha256:take.sha256,bytes:100+i,fps:24,frameCount:take.frames,width:1080,height:1920})):[];
   // bankDealClips false: the bank lacks the deal takes the publication has (an opening line falls back to goodluck).
@@ -58,8 +58,10 @@ async function setup(t, options = {}) {
   const base = `http://127.0.0.1:${server.address().port}`, address = base.replace('http:', 'ws:') + '/moving-speech-stream';
   runtime = createMovingSpeechRuntime(oneLane({ server, origin, bank, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4), now: () => state.now,
     connectionMs: options.connectionMs ?? 15000, admissionCheck:options.admissionCheck,
+    streamCheckIntervalMs: options.streamCheckIntervalMs,
     onCleanupError:()=>trace.push('cleanup-recovery'),
     onStreamFailure:receipt=>{failures.push(receipt);return options.onStreamFailure?.(receipt);},
+    onStreamTiming:receipt=>{timings.push(receipt);},
     onPreparationFailure:receipt=>{preparationFailures.push(receipt);return options.onPreparationFailure?.(receipt);},
     resolveOwner: async req => req.headers.cookie === 'owner=one' ? 'owner-one' : 'other-owner',
     readEvidence: async (context,_mediaId,_bank,evidenceOptions) => { state.reads++; (state.contexts??=[]).push(context); (state.evidenceSignals??=[]).push(evidenceOptions?.signal); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
@@ -99,6 +101,8 @@ async function setup(t, options = {}) {
               rutor: input.plan.timeline.slice(from,from+n).map(row => ({ tagning: row.take, ruta: row.frame, rect: [1, 2, 30, 40] })) }, Buffer.from([n, 0, 1, 9]));
             state.chunks++;
             await options.afterChunk?.(state,args.signal);
+            // A worker's own pace between chunks (the real one renders >= 30 frames/s).
+            if (options.chunkDelayMs) await pause(options.chunkDelayMs);
           }
           state.producerDone=true;
         },
@@ -125,7 +129,7 @@ async function setup(t, options = {}) {
     return { socket, messages, opened, close, send: value => socket.send(JSON.stringify(value)),
       async played(){await until(()=>messages.some(m=>m.t==='done'));socket.send(JSON.stringify({t:'played',id:messages[0].plan.start.id}));} };
   };
-  return { runtime, state, evidence, input, trace, failures, preparationFailures, original, pcm, registry, base, address, sourceSet, connect,
+  return { runtime, state, evidence, input, trace, failures, preparationFailures, timings, original, pcm, registry, base, address, sourceSet, connect,
     prepare: overrides => runtime.prepare({ ...input, ...overrides }), get admitted() { return admitted; } };
 }
 
@@ -289,11 +293,16 @@ test('missing or changed frozen idle authority fails before admission or before 
   const policy=await setup(t,{onTts:state=>{state.idleDurationMs=2000;}});
   await assert.rejects(policy.prepare(),/moving_speech_context_changed/);
   assert.equal(policy.state.dispatched,0);assert.equal(policy.state.cancelled,1);
-  const source=await setup(t,{onEvidence:(state,snapshot)=>{if(state.chunks>0)snapshot.frozenContext.records[0].sha256='b'.repeat(64);}});
+  // A changed source after chunk 1: chunk 2's background check finds it; chunk 2 is already out, nothing after it.
+  const source=await setup(t,{streamCheckIntervalMs:0,onEvidence:(state,snapshot)=>{if(state.chunks>0)snapshot.frozenContext.records[0].sha256='b'.repeat(64);}});
   const d=await source.prepare(),client=source.connect(d);await client.opened;
   await until(()=>client.messages.length===3);client.send({t:'credit',id:client.messages[0].plan.start.id,frames:36});
   await client.close;
-  assert.equal(source.state.chunks,1);assert.equal(client.messages.some(m=>m.t==='done'),false);
+  assert.equal(source.state.chunks,2);assert.equal(client.messages.some(m=>m.t==='done'),false);
+  assert.deepEqual(client.messages.at(-1),{t:'error',code:'moving_speech_unavailable'});
+  // The idle source check's own code is not a stream code: the receipt stays generic and names it as cause.
+  assert.deepEqual(source.failures,[{event:'moving_speech_stream_interrupted',code:'moving_speech_unavailable',cause:'moving_idle_source_mismatch',
+    phase:'chunk-current',streamId:d.id,requestId:source.input.requestId}]);
 });
 
 test('maximum PCM prepares 600 frames; the next sample stops TTS consumption before render dispatch', async t => {
@@ -320,37 +329,50 @@ test('maximum PCM prepares 600 frames; the next sample stops TTS consumption bef
 test('server interruption receipts allow only known reasons and valid correlation fields', () => {
   const secret = 'https://user:secret@fixture.example/?token=secret&ticket=secret\nspoken private text';
   const base = {phase:'dispatch',streamId:sessionId,requestId:'request-1'};
-  const expected = code => ({event:'moving_speech_stream_interrupted',code,...base});
+  // cause (10 Nov 2026): the original code behind the allowlisted one when it has our own shape, else null.
+  const expected = (code, cause = code) => ({event:'moving_speech_stream_interrupted',code,cause,...base});
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Object.assign(Error(secret),
     {code:'moving_worker_read_timeout',stack:secret,cause:{token:secret},ticket:secret})}),expected('moving_worker_read_timeout'));
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Error('moving_worker_incomplete_result')}),expected('moving_worker_incomplete_result'));
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:Object.assign(Error(secret),{code:'moving_speech_publication_changed'})}),expected('moving_speech_publication_changed'));
-  assert.deepEqual(movingSpeechFailureReceipt({...base,error:new DOMException(secret,'AbortError')}),expected('moving_speech_cancelled'));
+  assert.deepEqual(movingSpeechFailureReceipt({...base,error:new DOMException(secret,'AbortError')}),expected('moving_speech_cancelled',null));
   let reads = 0;
   assert.deepEqual(movingSpeechFailureReceipt({...base,error:{get code(){return reads++ ? secret : 'moving_worker_read_timeout';}}}),expected('moving_worker_read_timeout'));
+  // A code outside the allowlist stays generic in code; cause names it when it is ours (journal, drift, transport).
+  for (const error of [Object.assign(Error(secret),{code:'generated_speech_moving_session_inactive'}),Error('drift_not_admitting'),
+    Error('moving_speech_authorization_timeout'),Object.assign(Error('moving_idle_source_mismatch'),{code:'ECONNRESET'})]) {
+    const original = error.code?.startsWith('generated_') ? error.code : error.message;
+    assert.deepEqual(movingSpeechFailureReceipt({...base,error}),expected('moving_speech_unavailable',original));
+  }
   for (const error of [Error(secret),{code:'moving_worker_read_timeout '+secret,message:secret},secret,null,
-    {get code(){throw Error(secret);}}]) {
-    assert.deepEqual(movingSpeechFailureReceipt({...base,error}),expected('moving_speech_unavailable'));
+    {get code(){throw Error(secret);}},Error('moving_'+'x'.repeat(81)),Error('Moving_worker_read_timeout'),Error('speech_moving_x'),
+    {code:'moving_x\n',message:'drift_'}]) {
+    assert.deepEqual(movingSpeechFailureReceipt({...base,error}),expected('moving_speech_unavailable',null));
   }
   for (const invalid of [secret,'x'.repeat(129),sessionId+'\n',{},undefined]) {
     assert.deepEqual(movingSpeechFailureReceipt({error:Error(secret),phase:invalid,streamId:invalid,requestId:invalid}),
-      {event:'moving_speech_stream_interrupted',code:'moving_speech_unavailable',phase:'unknown',streamId:null,requestId:null});
+      {event:'moving_speech_stream_interrupted',code:'moving_speech_unavailable',cause:null,phase:'unknown',streamId:null,requestId:null});
   }
 });
 
 test('partial stream failure logs the server cause once and preserves generic client error and cleanup', async t => {
-  for (const known of [true,false]) {
-    const f = await setup(t,{afterChunk:()=>{throw known ? Error('moving_worker_incomplete_result')
+  for (const kind of ['known','ours','foreign']) {
+    const f = await setup(t,{afterChunk:()=>{throw kind === 'known' ? Error('moving_worker_incomplete_result')
+      : kind === 'ours' ? Object.assign(Error('private spoken text'),{code:'generated_speech_moving_session_inactive',url:'https://private.example'})
       : Object.assign(Error('private spoken text'),{code:'provider-secret',token:'secret',url:'https://private.example'});}});
     const d = await f.prepare(), client = f.connect(d); await client.opened;
     await until(()=>client.messages.length===3);
     client.send({t:'credit',id:client.messages[0].plan.start.id,frames:12}); await client.close;
     assert.equal(f.state.chunks,1); assert.equal(f.state.cancelled,1);
-    assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:known?'moving_worker_incomplete_result':'moving_speech_unavailable',
+    assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:kind==='known'?'moving_worker_incomplete_result':'moving_speech_unavailable',
+      cause:{known:'moving_worker_incomplete_result',ours:'generated_speech_moving_session_inactive',foreign:null}[kind],
       phase:'dispatch',streamId:d.id,requestId:f.input.requestId}]);
     assert.equal(client.messages.filter(m=>m.t==='lapp').length,1);
     assert.equal(client.messages.some(m=>m.t==='done'),false);
+    // The browser gets the generic code only: the cause stays in the engine log.
     assert.deepEqual(client.messages.at(-1),{t:'error',code:'moving_speech_unavailable'});
+    const seen=JSON.stringify(client.messages.filter(m=>!Buffer.isBuffer(m)));
+    assert.equal(seen.includes('cause'),false);assert.equal(seen.includes('session_inactive'),false);assert.equal(seen.includes('incomplete_result'),false);
   }
 });
 
@@ -359,7 +381,7 @@ test('invalid credit keeps its first reason through cancellation and failed clea
   await until(()=>client.messages.length===3);
   client.send({t:'credit',id:client.messages[0].plan.start.id,frames:49}); await client.close;
   await until(()=>f.trace.includes('cleanup-recovery'));
-  assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:'moving_speech_invalid_credit',
+  assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:'moving_speech_invalid_credit',cause:'moving_speech_invalid_credit',
     phase:'client-message',streamId:d.id,requestId:f.input.requestId}]);
   assert.equal(f.state.cancelled,1); assert.equal(f.state.chunks,0);
 });
@@ -372,7 +394,7 @@ test('dispatch retains its original failure when transport cleanup closes the br
   await until(()=>client.messages.length===3);
   client.send({t:'credit',id:client.messages[0].plan.start.id,frames:12}); await client.close;
   await until(()=>f.failures.length===1);
-  assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:'moving_worker_read_timeout',
+  assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:'moving_worker_read_timeout',cause:'moving_worker_read_timeout',
     phase:'dispatch',streamId:d.id,requestId:f.input.requestId}]);
   assert.equal(f.state.cancelled,1); assert.equal(f.state.chunks,1);
 });
@@ -522,7 +544,8 @@ test('profile/publication change while waiting for credit prevents the next patc
     const f = await setup(t), d = await f.prepare(), client = f.connect(d); await client.opened; await until(() => client.messages.length === 3);
     change(f.state); client.send({ t: 'credit', id: client.messages[0].plan.start.id, frames: 12 }); await client.close;
     assert.equal(f.state.chunks, 0); assert.equal(f.state.cancelled, 1); assert.equal(client.messages.some(m => m.t === 'done'), false);
-    assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code:f.state.profileChanged?'generated_speech_profile_changed':'moving_speech_context_changed',
+    const code=f.state.profileChanged?'generated_speech_profile_changed':'moving_speech_context_changed';
+    assert.deepEqual(f.failures,[{event:'moving_speech_stream_interrupted',code,cause:code,
       phase:'chunk-current',streamId:d.id,requestId:f.input.requestId}]);
   }
 });
@@ -789,11 +812,60 @@ test('room: nobody listening and no ticket left stops the GPU at the next chunk'
 });
 
 test('room: a publication change after chunk 1 stops the answer for every listener', async t => {
-  const f = await setup(t, { afterChunk: async state => { if (state.chunks === 1) state.projectRevision = 2; } });
+  // Chunk 2 starts the background check that finds the change; chunk 2 is already out, nothing after it.
+  const f = await setup(t, { streamCheckIntervalMs: 0, afterChunk: async state => { if (state.chunks === 1) state.projectRevision = 2; } });
   const d = await roomPrepare(f);
   await until(() => f.state.cancelled === 1);
-  assert.equal(f.state.chunks, 1); assert.equal(f.failures[0].code, 'moving_speech_context_changed');
+  assert.equal(f.state.chunks, 2); assert.equal(f.failures[0].code, 'moving_speech_context_changed');
+  assert.equal(f.failures[0].phase, 'chunk-current'); assert.equal(f.admitted.signal.aborted, true);
   assert.equal((await f.connect(d).opened).status, 403, 'the failed buffer is gone');
+});
+
+// 10 Nov 2026: the per-chunk freshness check no longer sets the pace (2-4 s per 12 frames in production).
+const within = async (check, ms = 5000) => { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) assert.fail('stream fixture did not settle'); await pause(5); } };
+test('room: a slow current() no longer paces the chunks; the relay gets every chunk in order and one timing line', async t => {
+  const f = await setup(t, { streamCheckIntervalMs: 0, pcm: Buffer.alloc(204000, 1),
+    onEvidence: async state => { if (state.dispatched) await pause(300); } });
+  const d = await roomPrepare(f), started = performance.now();
+  await within(() => f.state.chunks === 10);
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 1500, `10 chunks took ${Math.round(elapsed)} ms with a 300 ms check (awaited: >= 3000 ms)`);
+  await within(() => f.timings.length === 1);
+  const [timing] = f.timings;
+  assert.deepEqual({ ...timing, firstChunkMs: 0, totalMs: 0, maxGapMs: 0, meanGapMs: 0, currentMaxMs: 0 }, { event: 'moving_speech_stream_timing',
+    streamId: d.id, dealerId: 'dragan', room: true, outcome: 'complete', chunks: 10, frames: 120, firstChunkMs: 0, totalMs: 0, maxGapMs: 0, meanGapMs: 0,
+    transferChecks: 0, transferMaxMs: null, outputChecks: 0, outputMaxMs: null, currentChecks: timing.currentChecks, currentMaxMs: 0 });
+  // The first chunk waited for its check; one more ran in the background and the final chunk waited for it.
+  assert.ok(timing.currentChecks >= 2 && timing.currentChecks <= 3, String(timing.currentChecks));
+  assert.ok(timing.firstChunkMs >= 0 && timing.currentMaxMs >= 280 && timing.totalMs >= timing.firstChunkMs);
+  assert.ok(timing.maxGapMs >= timing.meanGapMs && timing.meanGapMs >= 0);
+  const client = f.connect(d); assert.equal((await client.opened).status, 101);
+  await until(() => client.messages.length === 3); client.send({ t: 'credit', id: client.messages[0].plan.start.id, frames: 48 });
+  client.socket.on('message', (data, binary) => { if (!binary) { const m = JSON.parse(data.toString()); if (m.t === 'lapp') client.send({ t: 'credit', id: m.id, frames: m.rutor.length }); } });
+  await within(() => client.messages.some(m => m.t === 'done'));
+  const chunks = client.messages.filter(m => m.t === 'lapp');
+  assert.deepEqual(chunks.map(m => m.del), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(chunks.map(m => m.fran), [0, 12, 24, 36, 48, 60, 72, 84, 96, 108]);
+  assert.deepEqual(f.failures, []);
+});
+
+test('room: a background current() that fails after chunk 3 ends the answer at once with its own code', async t => {
+  for (const [change, code] of [['publication', 'moving_speech_context_changed'], ['voice', 'generated_speech_profile_changed'],
+    ['session', 'generated_speech_moving_session_inactive']]) {
+    const f = await setup(t, { streamCheckIntervalMs: 0, chunkDelayMs: 30, pcm: Buffer.alloc(204000, 1),
+      assertSessionCurrent: state => { if (state.revoked) throw Object.assign(Error('private journal detail'), { code: 'generated_speech_moving_session_inactive' }); },
+      // After chunk 3's own check has ended, so chunk 4's check is the first to see it.
+      afterChunk: async state => { if (state.chunks !== 3) return; await pause(10);
+        if (change === 'publication') state.projectRevision = 2; else if (change === 'voice') state.profileChanged = true; else state.revoked = true; } });
+    await roomPrepare(f);
+    await within(() => f.state.cancelled === 1);
+    // Chunk 4's check finds it; no chunk after that one, and the session got the abort.
+    assert.equal(f.state.chunks, 4, change); assert.equal(f.admitted.signal.aborted, true, change);
+    assert.deepEqual(f.failures.map(({ code, cause, phase }) => ({ code, cause, phase })),
+      [{ code: change === 'session' ? 'moving_speech_unavailable' : code, cause: code, phase: 'chunk-current' }], change);
+    await within(() => f.timings.length === 1);
+    assert.equal(f.timings[0].outcome, 'interrupted'); assert.equal(f.timings[0].chunks, 5, 'chunk 5 was received, never sent');
+  }
 });
 
 test('room: cancelDealer, cancelOwner, cancelPlayer and close end a finished answer\'s connected listeners', async t => {
@@ -1111,7 +1183,7 @@ test('a room answer reads only its own evidence reader from forContext, with the
 test('room: with the real room reader, a retired dealer or an archived bank clip after chunk 1 stops the answer', async t => {
   for (const change of ['retired', 'archived']) {
     let archived = false;
-    const f = await setup(t, { afterChunk: async state => { if (state.chunks === 1) { if (change === 'retired') state.projectRevision = 2; else archived = true; } } });
+    const f = await setup(t, { streamCheckIntervalMs: 0, afterChunk: async state => { if (state.chunks === 1) { if (change === 'retired') state.projectRevision = 2; else archived = true; } } });
     const rest = f.evidence().frozenContext.records.find(row => row.id === videoId);
     const evidence = createRoomSpeechEvidence({
       capture: async () => ({ configVersion: 'room-config-a', projectRevision: f.state.projectRevision, frozenContext: f.evidence().frozenContext }),
@@ -1120,9 +1192,10 @@ test('room: with the real room reader, a retired dealer or an archived bank clip
         classification: { ...rest.classification, ...(archived ? { archived: true } : {}) } } }] });
     await f.runtime.forContext(room4, undefined, 's-room', { room: true, evidence }).prepare({ ...f.input, context: undefined });
     await until(() => f.state.cancelled === 1);
-    assert.equal(f.state.chunks, 1, change);
+    // Chunk 2's background check finds the change: chunk 2 is already out, nothing after it.
+    assert.equal(f.state.chunks, 2, change);
     // The receipt names a changed publication; an unknown room-path error is reported generically.
-    assert.equal(f.failures.length, 1, change);
+    assert.equal(f.failures.length, 1, change); assert.equal(f.failures[0].phase, 'chunk-current', change);
     if (change === 'retired') assert.equal(f.failures[0].code, 'moving_speech_context_changed');
   }
 });
