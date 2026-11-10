@@ -8,7 +8,7 @@ const en = {
   // topplistan och plånboken
   last: "LAST", balance: "Balance", totalBet: "Total bet", limits: (min, max, tot) => `${min} – ${max} · max ${tot}`,
   sound: "Sound on/off", settings: "Settings", stats: "Statistics (last 100)", rules: "Rules & payouts", fullscreen: "Fullscreen",
-  close: "Close (Esc)", undo: "Undo (Ctrl+Z)", double: "Double", clear: "Clear", chip: (v) => `Chip ${v}`, chipNoFunds: (v) => `Chip ${v}: not enough balance`,
+  close: "Close (Esc)", undo: "Undo (Ctrl+Z)", double: "Double", clear: "Clear", repeatBet: "Repeat last bet (Enter)", chip: (v) => `Chip ${v}`, chipNoFunds: (v) => `Chip ${v}: not enough balance`,
   // knappen och listen
   won: "WON", you: "You",
   play: "PLAY", repeat: "REPEAT", noMoreBets: "NO MORE BETS", noMoreShort: "NO MORE BETS", yourBets: "YOUR BETS",

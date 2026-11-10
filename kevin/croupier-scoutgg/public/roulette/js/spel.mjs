@@ -1,9 +1,9 @@
 // Spelet: en hel runda med Astrid. Lager bakifrån: rum (scenens bakgrund) → 3D-hjulet → nycklad dealer → UI (HTML).
 // Rundans tidslinje är kastklippets: t = 0 när klippet startar, rotorn får sin impuls vid wheelImpulseMs och 3D-kulan tar över
 // vid ballReleaseMs. Kulans och rotorns rörelse kommer från roulette-fysik.mjs (planeras i en Web Worker innan SPELA).
-// Kameran som en TV-sändning: S1 (dealern) tills kulan gått ca 1,5 varv → övertoning till S3 (hela hjulet) → åkning i 3D ned
-// till en närbild som följer kulan genom fallet, studsarna och vilan → övertoning till S1 med pjäsen och vinsten.
-// Övertoningarna görs i WebGL med en kopia av förra bilden. Mellan rundorna spelar idle-klippen (js/vila.mjs).
+// Kameran som en TV-sändning: S1 (dealern) tills kulan gått ca 1,5 varv → rakt klipp till S3 (hela hjulet) → åkning i 3D ned
+// till en närbild som följer kulan genom fallet, studsarna och vilan → rakt klipp till S1 med pjäsen och vinsten.
+// (?ton=ms ger en övertoning i WebGL med en kopia av förra bilden i stället.) Mellan rundorna spelar idle-klippen (js/vila.mjs).
 // Det delade bordet (Emil 2 nov, js/bordet.mjs + server/roulette-rounds.mjs): rundan går på serverns klocka var 35:e sekund
 // om någon vid bordet satsat. Ingen SPELA-knapp: kastet börjar vid rundans kastAt (idle-klippen väljs så att ett slutar där),
 // rotorn får impulsen ~3 s före stängningen och nedräkningen visar de sista 15 s. Kulan planeras mot en neutral ficka ur
@@ -282,7 +282,9 @@ tonScen.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THRE
   vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
   fragmentShader: "uniform sampler2D uT; uniform float uA, uZ; varying vec2 vUv; void main(){ vec3 c = texture2D(uT, (vUv - 0.5) / uZ + 0.5).rgb; gl_FragColor = vec4(c * uA, uA); }",
 })), { frustumCulled: false }));
-const TON_MS = 650;
+// Betatest 10 nov: övertoningen (650 ms) lämnade Astrid halvgenomskinlig över hjulet och såg redigerad ut, inte live.
+// En livesändning klipper rakt mellan kamerorna, så standard är 0 (rakt klipp); ?ton=650 ger den gamla övertoningen.
+const TON_MS = Math.max(0, Number(Q.get("ton")) || 0);
 let ton = null;                                                        // { t0, fran }
 
 // ---------- UI ----------
@@ -799,9 +801,9 @@ function ruta(nu) {
   }
   const t = R && R.t0 !== null ? R.t : -1;
   const b = satt(t);
-  if (b.id !== forraBild.id) {                                         // klipp: förra bilden kopieras och tonas ut över den nya
-    rita(forraBild); renderer.copyFramebufferToTexture(snap);
-    ton = { t0: nu }; ui.vy(b.id === "S1" ? "S1" : "hjul");
+  if (b.id !== forraBild.id) {                                         // klipp: rakt klipp (med ?ton=ms tonas förra bilden ut över den nya)
+    if (TON_MS > 0) { rita(forraBild); renderer.copyFramebufferToTexture(snap); ton = { t0: nu }; }
+    ui.vy(b.id === "S1" ? "S1" : "hjul");
   }
   rita(b);
   if (ton) {

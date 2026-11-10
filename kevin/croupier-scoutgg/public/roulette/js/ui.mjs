@@ -33,6 +33,7 @@ const KVAL = "roulette.kvalitet";
 const lasKval = () => { try { return localStorage.getItem(KVAL) ?? "hog"; } catch { return "hog"; } };
 const ANGRA = '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>';
 const RENSA = '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>';
+const UPPREPA = '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>';
 const PJAS_SVG = `<svg viewBox="0 0 64 100"><defs>
   <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset=".4" stop-color="#ecc97e"/><stop offset=".75" stop-color="#a87b33"/><stop offset="1" stop-color="#f3d896"/></linearGradient>
   <linearGradient id="ph" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5e3f12"/><stop offset=".28" stop-color="#f8e4ac"/><stop offset=".52" stop-color="#cf9f4c"/><stop offset=".8" stop-color="#8d6526"/><stop offset="1" stop-color="#4a3010"/></linearGradient>
@@ -56,8 +57,9 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const egenskaper = (n) => { const [f, ...r] = T.props(n).split(" · "); return `<b>${f}</b>${r.length ? " · " + r.join(" · ") : ""}`; };
 
 // bordVal: gränser (min, maxPerBet, maxTotal), valörer, saldo vid påfyllning, bordets och dealerns namn (js/bord.mjs)
-// delad: det delade bordet (Emil 2 nov). Ingen SPELA-knapp: knappen visar läget och nedräkningen (nedrakning) och blir
-// UPPREPA när man inte har lagt något; insatserna går till vidInsatser vid varje ändring; spel.mjs låser bordet (las) när
+// delad: det delade bordet (Emil 2 nov). Ingen SPELA-knapp: läget syns i nedräkningen (nedrakning) och UPPREPA är en rund
+// ikonknapp bredvid ×2 och papperskorgen (betatest 10 nov: den stora knappen gick inte att trycka på och texten fick inte
+// plats, och nedräkningen säger redan "PLACE YOUR BETS"); insatserna går till vidInsatser vid varje ändring; spel.mjs låser bordet (las) när
 // servern stänger satsningen och sopar det (nyRunda) när nästa kast börjar.
 export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {} }) {
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
@@ -79,8 +81,9 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
           ${VALORER.map(([v]) => `<button class="valor" data-valor="${v}" title="${T.chip(v)}">${marker(v)}</button>`).join("")}
           <button class="knapp" data-gor="dubbla" title="${T.double}"><i>×2</i></button>
           <button class="knapp" data-gor="rensa" title="${T.clear}"><i>${svg(RENSA)}</i></button>
+          ${delad ? `<button class="knapp" data-gor="spela" title="${T.repeatBet}"><i>${svg(UPPREPA)}</i></button>` : ""}
         </div>
-        <button class="spela${delad ? " delad" : ""}" data-gor="spela">${delad ? "" : T.play}</button>
+        ${delad ? "" : `<button class="spela" data-gor="spela">${T.play}</button>`}
       </div></div>
       <div class="utbetalning"></div>
       ${delad ? `<div class="abs glas nedrakning dold" aria-live="polite"><div class="nd-ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="nd-spar" cx="30" cy="30" r="26"/><circle class="nd-kvar" cx="30" cy="30" r="26" pathLength="100"/></svg><b class="nd-s"></b></div>
@@ -174,9 +177,9 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     $('[data-gor="angra"]').classList.toggle("av", !S.angra.length || S.fas !== "satsa");
     $('[data-gor="rensa"]').classList.toggle("av", !S.insatser.size || S.fas !== "satsa");
     $('[data-gor="dubbla"]').classList.toggle("av", !S.insatser.size || S.fas !== "satsa");
-    const sp = $(".spela");
-    if (delad) ritaSpela();
+    if (delad) $('[data-gor="spela"]').classList.toggle("av", !kanUpprepa());
     else {
+      const sp = $(".spela");
       sp.classList.toggle("av", !satsa); sp.classList.remove("tom");
       if (S.fas === "klar") sp.textContent = S.senaste ? T.repeat : T.play;
       else if (satsa) { sp.textContent = T.play; if (!S.insatser.size) sp.classList.add("tom"); }
@@ -194,20 +197,9 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     $(".besked").classList.toggle("tomt", slut);
     if (slut) visaBesked(T.outOfFunds, true); else if (beskedVarSlut) dolj();
   }
-  // det delade bordets knapp: läget, nedräkningen (sekunder kvar och en stapel som krymper) eller UPPREPA
-  let nedr = null, spelaHtml = "";
+  // det delade bordet: UPPREPA-ikonen går att trycka på när man inte har lagt något och har en förra insats
+  let nedr = null;
   const kanUpprepa = () => !!S.senaste && (S.fas === "klar" || (S.fas === "satsa" && !S.insatser.size));
-  // knappen: UPPREPA när det går, annars läget (nedräkningen har en egen mätare ovanför markerraden)
-  function ritaSpela() {
-    const sp = $(".spela"), satsa = S.fas === "satsa" || S.fas === "klar";
-    let t, k;
-    if (!satsa) { t = S.fas === "landat" || S.fas === "vinst" ? `${S.resultat} · ${T.colorWord(S.resultat)}` : T.noMoreShort; k = "av"; }
-    else if (kanUpprepa()) { t = T.repeat; k = "upprepa"; }
-    else { t = T.placeBets; k = "status"; }
-    const html = `<span class="sp-t">${t}</span>`;
-    if (html !== spelaHtml) { sp.innerHTML = html; spelaHtml = html; }
-    sp.className = `spela delad ${k}`;
-  }
   // nedräkningens mätare: sekunderna i en ring som töms, texten och en stapel; orange de sista 5 s, röd de sista 3.
   // Vid stängningen står "NO MORE BETS" kvar en stund innan den tonar bort.
   let ndSek = null, ndStangd = null, ndSedd = -1e9;
