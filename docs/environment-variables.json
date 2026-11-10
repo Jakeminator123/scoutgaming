@@ -775,6 +775,19 @@
       "managed": [],
       "blocked": []
     },
+    "local-tal-logg": {
+      "sources": [
+        "tools/tal-logg.mjs"
+      ],
+      "note": "Read-only follow-up of the moving speech: reads the JSON event lines of the croupier-v3 log through Render's log API and prints a table plus a summary. RENDER_API_KEY is read from the process environment or from the gitignored .env.local of this checkout or, in a worktree, of the main checkout; it is used for the log requests only and never printed. Local only, never in CI.",
+      "required": [],
+      "firstBoot": [],
+      "conditional": [
+        "RENDER_API_KEY"
+      ],
+      "managed": [],
+      "blocked": []
+    },
     "local-blob-mirror": {
       "sources": [
         "tools/blob-mirror.mjs"
