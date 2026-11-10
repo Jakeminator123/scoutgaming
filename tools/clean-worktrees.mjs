@@ -33,12 +33,17 @@
 // Local branches are deleted with `git branch -d` only when merged into origin/main and either
 // removed together with their worktree or known on origin under their own name (remote branch or
 // [gone] own upstream).
+// `--auto` is the unattended run that .githooks/pre-commit starts through tools/auto-clean.mjs, from the
+// committing worktree (kept: "verktyget körs härifrån"). Nobody's word is behind it, so it takes neither
+// --finished nor --merged-pr, and the 60-minute rule also counts the newest mtime among the worktree's
+// tracked files and the folders that hold them (`git ls-files`), not only the top level and git metadata.
+// Everything else, the unlinking of links included, is the same code as a manual --apply.
 //
 // Report mode (no --apply) writes nothing: it runs `git worktree list`, `rev-parse`,
 // `for-each-ref`, `merge-base --is-ancestor`, `rev-list --count` and, per worktree,
-// `git --no-optional-locks status --porcelain` (no index refresh, no index.lock); reads gitdir
-// files, handoffs and .cache/ through the file system; and runs read-only `gh pr list`. It does
-// not fetch, so remote state is as fresh as the last fetch. --apply first runs
+// `git --no-optional-locks status --porcelain` (no index refresh, no index.lock) and, with --auto,
+// `git ls-files`; reads gitdir files, handoffs and .cache/ through the file system; and runs read-only
+// `gh pr list`. It does not fetch, so remote state is as fresh as the last fetch. --apply first runs
 // `git fetch --prune origin`.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync,
@@ -61,19 +66,20 @@ const GITDIR_ACTIVITY = Object.freeze(['HEAD', 'index', 'ORIG_HEAD', join('logs'
 const IN_PROGRESS = Object.freeze([['BISECT_LOG', 'bisect'], ['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'],
   ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']]);
 const LOCKED = /permission denied|access is denied|resource busy|used by another process/i;
-const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--json] [--recovery-dir <path>] [--finished <name>]... [--merged-pr <nr> --merged-branch <branch>]';
+const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--auto] [--json] [--recovery-dir <path>] [--finished <name>]... [--merged-pr <nr> --merged-branch <branch>]';
 
 export function parseCommand(argv) {
   const { values } = parseArgs({ args: argv, strict: true, allowPositionals: false, options: {
-    apply: { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
-    'recovery-dir': { type: 'string' }, finished: { type: 'string', multiple: true },
+    apply: { type: 'boolean', default: false }, auto: { type: 'boolean', default: false }, json: { type: 'boolean', default: false },
+    help: { type: 'boolean', default: false }, 'recovery-dir': { type: 'string' }, finished: { type: 'string', multiple: true },
     'merged-pr': { type: 'string' }, 'merged-branch': { type: 'string' },
   } });
   const finished = values.finished ?? [];
   if (finished.some(name => !/^[\w.-]+$/.test(name) || name.startsWith('.'))) throw new Error('--finished takes a folder name under .worktrees/');
   const number = values['merged-pr'], branch = values['merged-branch'];
   if ((number === undefined) !== (branch === undefined) || (number !== undefined && !/^[1-9]\d*$/.test(number))) throw new Error('--merged-pr <nr> and --merged-branch <branch> go together');
-  return { apply: values.apply, json: values.json, help: values.help, recoveryDir: values['recovery-dir'] ?? null, finished,
+  if (values.auto && (finished.length || number !== undefined)) throw new Error('--auto takes neither --finished nor --merged-pr');
+  return { apply: values.apply, auto: values.auto, json: values.json, help: values.help, recoveryDir: values['recovery-dir'] ?? null, finished,
     afterMerge: number === undefined ? null : { number, branch } };
 }
 
@@ -352,6 +358,16 @@ function topLevelNewestMs(root) {
   return newest;
 }
 
+// --auto: newest mtime among the tracked files and the folders that hold them, not following links.
+function trackedNewestMs(root, paths) {
+  let newest = null;
+  const look = path => { try { const mtime = lstatSync(join(root, path)).mtimeMs; newest = newest === null ? mtime : Math.max(newest, mtime); } catch {} };
+  const folders = new Set();
+  for (const path of paths) { look(path); folders.add(dirname(path)); }
+  for (const folder of folders) look(folder);
+  return newest;
+}
+
 function move(source, target) {
   mkdirSync(dirname(target), { recursive: true });
   try { renameSync(source, target); }
@@ -375,6 +391,7 @@ export const realFs = {
   scanRest,
   removeEmptyTree,
   topLevelNewestMs,
+  trackedNewestMs,
   findLinks,
   unlink: path => unlinkSync(path),
   move,
@@ -413,7 +430,7 @@ function handoffsFor(path, root, handoffs) {
     || (record.worktree && comparable(resolve(record.worktree)) === comparable(path))));
 }
 
-export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished = [], afterMerge = null }) {
+export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, auto = false, finished = [], afterMerge = null }) {
   const listed = git(['worktree', 'list', '--porcelain'], { cwd });
   if (!ok(listed)) throw new Error(`git worktree list misslyckades: ${firstLine(listed)}`);
   const entries = parseWorktrees(listed.stdout);
@@ -508,7 +525,11 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
       // Last activity, not creation: git metadata the worktree writes, top-level entries and .cache/.
       const times = [fs.mtimeMs(join(path, '.git')), fs.topLevelNewestMs(path), info.cache?.newestMs ?? null,
         ...(info.gitdir ? GITDIR_ACTIVITY.map(name => fs.mtimeMs(join(info.gitdir, name))) : [])].filter(time => typeof time === 'number');
-      info.ageMs = times.length ? Math.max(0, now() - Math.max(...times)) : null;
+      // --auto also looks deep in the tree; an unreadable file list makes the activity unreadable, which keeps.
+      const tracked = auto ? git(['ls-files', '-z'], { cwd: path }) : null;
+      const deep = tracked && ok(tracked) ? fs.trackedNewestMs(path, tracked.stdout.split('\0').filter(Boolean)) : null;
+      if (typeof deep === 'number') times.push(deep);
+      info.ageMs = times.length && !(tracked && !ok(tracked)) ? Math.max(0, now() - Math.max(...times)) : null;
       info.handoff = handoffsFor(path, info.root, handoffs);
       if (info.branch) {
         info.gone = byName.get(info.branch)?.gone ?? false;
@@ -542,7 +563,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
   const mainEntry = entries[0];
   const mainCheckout = mainEntry.branch === mainBranch ? null : { branch: mainEntry.branch, head: mainEntry.head };
 
-  return { mainRoot, apply, fetched, fetchAgeMs: fetchMtime === null ? null : Math.max(0, now() - fetchMtime),
+  return { mainRoot, apply, auto, fetched, fetchAgeMs: fetchMtime === null ? null : Math.max(0, now() - fetchMtime),
     originMain, mainCheckout, worktrees, branches, rests };
 }
 
@@ -680,7 +701,7 @@ const cacheCell = cache => (!cache ? '-' : `${cache.files}${cache.truncated ? '+
 
 export function formatReport(plan) {
   const out = [];
-  if (plan.apply) out.push('Städning (--apply): git fetch --prune origin kördes före besluten.');
+  if (plan.apply) out.push(`Städning (--apply${plan.auto ? ' --auto' : ''}): git fetch --prune origin kördes före besluten.`);
   else {
     out.push('Rapportläge: inget skrivs (ingen fetch, git status med --no-optional-locks). Kör med --apply för att hämta och städa.');
     out.push(plan.fetchAgeMs === null ? 'Fjärrinfo: ingen fetch registrerad; remote- och mergestatus kan vara gammal.'
@@ -726,7 +747,7 @@ export function main({ argv = process.argv.slice(2), git = runner('git'), gh = r
   if (command.help) { log(USAGE); return 0; }
   policy ??= JSON.parse(readFileSync(new URL('./repository-policy.json', import.meta.url), 'utf8'));
   let plan;
-  try { plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply, finished: command.finished, afterMerge: command.afterMerge }); }
+  try { plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply, auto: command.auto, finished: command.finished, afterMerge: command.afterMerge }); }
   catch (failure) { error(`clean-worktrees: ${failure.message}`); return command.apply && !failure.usage ? 1 : 2; }
   if (command.afterMerge) plan = limitToMergedWork(plan);
   // Default: the sibling folder START-HERE names (<parent-of-repo>/scoutgaming-recovery, per machine), never inside the repo.

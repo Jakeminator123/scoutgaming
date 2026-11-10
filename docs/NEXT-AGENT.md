@@ -4,7 +4,10 @@ Aktuellt restarbete, uppdaterat 10 november 2026 (natt); avsnitten "Läget 9 nov
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
-Kör först `node tools/clean-worktrees.mjs` (läsande): varje arbetskopia med ocommittade ändringar,
+Avslutade worktrees, tomma restmappar och mergade lokala brancher städas av sig själva: pre-commit startar
+`clean-worktrees --apply --auto` i bakgrunden högst var sjätte timme per dator (logg `.git/scoutgaming/auto-clean.log`,
+av med `SCOUTGAMING_AUTO_CLEAN=0`, [lokala mappar](../START-HERE.md#lokala-mappar)).
+`node tools/clean-worktrees.mjs` (läsande) visar det som blir kvar: varje arbetskopia med ocommittade ändringar,
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
@@ -182,7 +185,8 @@ En daterad uppgift här är inte aktuell molnacceptans.
   läsande miljökontrollen (Vercel-, Blob- och ledger-delarna hoppas över utan lokala nycklar;
   `.env.local` har Vercel-token under namnet `VERCEL_TOKEN_SCOUTGAMING`). Atlas har vyerna
   Kretslopp och Miljöer ([Atlas-guiden](../tools/system-map/README.md#kretslopp)).
-  `node tools/clean-worktrees.mjs` rapporterar; `--apply` städar bara bevisat avslutat.
+  `node tools/clean-worktrees.mjs` rapporterar; `--apply` städar bara bevisat avslutat, och pre-commit kör
+  `--apply --auto` av sig själv högst var sjätte timme.
 
 ## Mergat 5–6 november
 

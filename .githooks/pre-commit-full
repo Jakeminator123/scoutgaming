@@ -73,7 +73,7 @@ run_node_tests contracts retention-archive test/delivery/retention-archive.mjs
 run_node_tests contracts render-deploy test/delivery/render-deploy.mjs
 run_node_tests contracts blob-mirror test/delivery/blob-mirror.mjs
 run_node_tests contracts env-ping test/delivery/env-ping.mjs
-run_node_tests contracts clean-worktrees test/delivery/clean-worktrees.mjs
+run_node_tests contracts clean-worktrees test/delivery/clean-worktrees.mjs test/delivery/auto-clean.mjs
 # Hookarnas liggare, sökvägsvakter och huvudcheckouten (tools/precommit-checks.mjs, tools/main-checkout.mjs) och beroenden i worktrees.
 run_node_tests contracts precommit-ledger test/delivery/precommit-ledger.mjs test/delivery/worktree-deps.mjs
 run_node_tests contracts partner-access-policy test/access/partner-access-policy.mjs test/operators/operator-store.mjs test/operators/admin-publication-chain.mjs

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { decideWorktree, formatAge, localDate, main, parseHandoff, parseWorktrees, realFs, summarizePrs } from '../../tools/clean-worktrees.mjs';
@@ -43,6 +43,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
     if (cmd === 'worktree' && sub === 'remove') return removeFails[resolve(args[2])] ? result('', 128, removeFails[resolve(args[2])]) : result();
     if (cmd === 'branch') return result();
     if (cmd === 'merge' && sub === '--ff-only') return result();
+    if (cmd === 'ls-files') { const w = byPath.get(resolve(cwd)); return w.lsFails ? result('', 128, 'fatal') : result('apps/x/deep.txt\0'); }
     assert.fail(`unexpected git ${args.join(' ')}`);
   };
   const gh = args => {
@@ -79,6 +80,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
       return w?.cacheFiles ? { files: w.cacheFiles, bytes: w.cacheFiles * 10, newestMs: NOW - (w.cacheHours ?? w.ageHours ?? 30) * HOUR, truncated: false } : null;
     },
     topLevelNewestMs: () => null,
+    trackedNewestMs: root => { const w = byPath.get(resolve(root)); return typeof w?.deepHours === 'number' ? NOW - w.deepHours * HOUR : null; },
     fileSize: path => { for (const w of worktrees) for (const [name, size] of Object.entries(w.sizes ?? {})) if (resolve(w.path, name) === resolve(path)) return size; return null; },
     listDir: path => (resolve(path) === resolve(MAIN, '.worktrees', '.handoffs') ? Object.keys(handoffs) : resolve(path) === resolve(MAIN, '.worktrees') ? [...worktrees.filter(w => resolve(w.path, '..') === resolve(MAIN, '.worktrees')).map(w => basename(w.path)), ...rests.map(r => basename(r.path))] : []),
     scanRest: path => rests.find(r => resolve(r.path) === resolve(path))?.scan ?? null,
@@ -485,6 +487,30 @@ test('unknown arguments print usage and exit 2 without touching git', () => {
   assert.deepEqual(fixture.calls, []);
 });
 
+test('--auto has nobody\'s word: --finished and --merged-pr are refused with usage', () => {
+  for (const argv of [['--apply', '--auto', '--finished', 'x'], ['--apply', '--auto', '--merged-pr', '7', '--merged-branch', 'jakob/x']]) {
+    const fixture = world({ worktrees: [merged('x')] });
+    assert.equal(fixture.run(argv), 2);
+    assert.deepEqual(fixture.calls, []);
+  }
+});
+
+test('--auto counts tracked files deep in the tree: 45 minutes ago keeps, a manual --apply does not look there', () => {
+  const deep = merged('deep-1110', { ageHours: 30, deepHours: 0.75 });
+  const quiet = merged('quiet-1110', { ageHours: 30, deepHours: 3 });
+  const unreadable = merged('unread-1110', { ageHours: 30, lsFails: true });
+  const auto = world({ worktrees: [deep, quiet, unreadable] });
+  assert.equal(auto.run(['--apply', '--auto', '--json']), 0);
+  assert.deepEqual(removed(auto), [resolve(quiet.path)]);
+  assert.match(row(auto, deep.path).reason, /^aktivitet för 45 min sedan \(under 60 min\)/);
+  assert.equal(row(auto, unreadable.path).reason, 'senaste aktivitet oläsbar');
+  assert.equal(auto.report().auto, true);
+  const manual = world({ worktrees: [deep, quiet, unreadable] });
+  assert.equal(manual.run(['--apply', '--json']), 0);
+  assert.deepEqual(removed(manual).sort(), [deep, quiet, unreadable].map(w => resolve(w.path)).sort());
+  assert.ok(!manual.gitCalls().some(c => c.args[0] === 'ls-files'), 'a manual run behaves as before');
+});
+
 // ---- End to end: real git, real file system, a bare origin; only gh is faked ------------------
 
 function realGit(root) {
@@ -645,4 +671,54 @@ test('end to end: active and paused worktrees survive --apply, .cache is moved, 
   const heads = must(['for-each-ref', 'refs/heads', '--format=%(refname:short)'], repo).split(/\r?\n/);
   assert.ok(!heads.includes('jakob/claude-done-cache') && !heads.includes('jakob/claude-gone'), JSON.stringify(plan.branches.map(b => [b.name, b.action, b.reason, b.result])));
   assert.ok(heads.includes('jakob/claude-active') && heads.includes('jakob/claude-paused') && heads.includes('jakob/claude-never'));
+});
+
+test('end to end --auto: the worktree it runs from and one with deep activity stay, finished work goes through the same unlinking', t => {
+  const root = mkdtempSync(join(tmpdir(), 'clean-worktrees-auto-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { git, must } = realGit(root);
+  const origin = join(root, 'origin.git'), repo = join(root, 'repo');
+  const wt = name => join(repo, '.worktrees', name);
+  must(['init', '-q', '--bare', '-b', 'main', origin], root);
+  must(['clone', '-q', origin, repo], root);
+  writeFileSync(join(repo, '.gitignore'), '.worktrees/\nnode_modules\n');
+  must(['add', '.gitignore'], repo);
+  must(['commit', '-q', '-m', 'start'], repo);
+  must(['push', '-q', 'origin', 'HEAD:main'], repo);
+  for (const name of ['self', 'done', 'deep']) {
+    must(['worktree', 'add', '-q', '-b', `jakob/claude-${name}`, wt(name), 'origin/main'], repo);
+    mkdirSync(join(wt(name), 'apps', 'x'), { recursive: true });
+    writeFileSync(join(wt(name), 'apps', 'x', `${name}.txt`), name);
+    must(['add', '.'], wt(name));
+    must(['commit', '-q', '-m', name], wt(name));
+    must(['push', '-q', '-u', 'origin', `jakob/claude-${name}`], wt(name));
+    must(['fetch', '-q', 'origin'], repo);
+    must(['merge', '-q', '--no-ff', '--no-edit', `origin/jakob/claude-${name}`], repo);
+    must(['push', '-q', 'origin', 'main'], repo);
+  }
+  const shared = join(root, 'shared-deps');
+  mkdirSync(shared);
+  writeFileSync(join(shared, 'sentinel.txt'), 'delad');
+  symlinkSync(shared, join(wt('done'), 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  // Two hours on: the top level and the git metadata are quiet, but a tracked file deep in `deep` was saved 45 minutes ago.
+  const later = Date.now() + 2 * 3600_000;
+  utimesSync(join(wt('deep'), 'apps', 'x', 'deep.txt'), new Date(later - 45 * 60_000), new Date(later - 45 * 60_000));
+  const gh = () => ({ status: 0, stderr: '', error: null, stdout: JSON.stringify([{ number: 3, state: 'MERGED', headRefOid: null, isCrossRepository: false }]) });
+  const run = (argv, cwd) => {
+    const logs = [];
+    const code = main({ argv, git, gh, fs: realFs, cwd, temp: join(root, 'no-temp'), now: () => later, policy: POLICY, log: line => logs.push(line), error: line => logs.push(line) });
+    assert.equal(code, 0, logs.join('\n'));
+    return JSON.parse(logs.at(-1));
+  };
+  const plan = run(['--apply', '--auto', '--json', '--recovery-dir', join(root, 'recovery')], wt('self'));
+  const reason = name => plan.worktrees.find(w => w.path === resolve(wt(name)))?.reason;
+  assert.ok(!existsSync(wt('done')), JSON.stringify(plan.worktrees.map(w => [w.display, w.action, w.reason, w.result])));
+  assert.equal(readFileSync(join(shared, 'sentinel.txt'), 'utf8'), 'delad', 'the junction was unlinked, not followed');
+  assert.ok(existsSync(wt('self')));
+  assert.equal(reason('self'), 'verktyget körs härifrån');
+  assert.ok(existsSync(wt('deep')));
+  assert.match(reason('deep'), /^aktivitet för 45 min sedan/);
+  // The manual --apply is unchanged: it does not look below the top level.
+  run(['--apply', '--json', '--recovery-dir', join(root, 'recovery')], repo);
+  assert.ok(!existsSync(wt('deep')));
 });

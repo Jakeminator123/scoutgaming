@@ -142,6 +142,8 @@ Agenter använder bara dessa platser för eget material. Allt annat ignorerat i 
 
 Verktygens egna worktreemappar, som `.claude/worktrees`, `~/.codex/worktrees` och `~/.cursor/worktrees`, används inte för uppdrag som ska levereras eller lämnas över. Skapar ett verktyg en sådan internt städar samma verktyg den.
 
+**Städningen går av sig själv.** `.githooks/pre-commit` kör `tools/auto-clean.mjs`, som högst var sjätte timme per dator startar huvudcheckoutens `node tools/clean-worktrees.mjs --apply --auto` i bakgrunden från den worktree där commiten görs, i alla verktyg. Commiten väntar inte på den och fälls aldrig av den; hooken skriver en rad när städningen startar. Den tar bort det `--apply` nedan tar bort (avslutade worktrees, tomma restmappar under `.worktrees/`, mergade lokala brancher) och behåller allt annat, med två skärpningar: worktreen den körs från behålls alltid, och 60-minutersregeln räknar också spårade filer djupt i trädet. Den väntar medan huvudcheckouten inte står på `main` och rör inga fjärrbrancher. Loggen, en rad per körning och de senaste 200, ligger i `<git-common-dir>/scoutgaming/auto-clean.log` (i huvudcheckouten `.git/scoutgaming/auto-clean.log`) bredvid tidsstämpeln `auto-clean.json`. Stäng av med `SCOUTGAMING_AUTO_CLEAN=0` i miljön. Din egen worktree direkt efter merge tar du fortfarande bort själv enligt stegen nedan.
+
 Ta bort en egen arbetskopia så här:
 
 1. Kör `git fetch --prune origin` och `git pull --ff-only` i huvudcheckouten. Kontrollera sedan att arbetskopians `git status` är ren och att dess HEAD finns i `origin/main`, eller på fjärrbranchen enligt `git ls-remote origin refs/heads/<branch>`; en lokal trackingref bevisar inte att commiten finns på GitHub.
