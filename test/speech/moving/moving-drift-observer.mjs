@@ -9,8 +9,8 @@ import {verifyMovingCapacity} from '../../../services/game/speech/moving/moving-
 const stamp=100000;
 const profile={id:'base',endpointId:'endpointfixture',releaseDigest:'d'.repeat(64),bankHash:'e'.repeat(64)};
 const rejects=error=>error.code==='drift_observation_unverified';
-function fixture({warm=false}={}) {
-  const proof=movingCapacityFixture({warm,now:stamp}),calls=[],reads=[],fresh={release:null};
+function fixture({warm=false,api='v1'}={}) {
+  const proof=movingCapacityFixture({warm,now:stamp,api}),calls=[],reads=[],fresh={release:null};
   // The provider's answer under test, with the requested maxAgeMs recorded. A
   // fresh read (maxAgeMs 0) returns `fresh.release` when a case sets one, else
   // the same answer (a provider whose fresh read still contradicts).
@@ -263,4 +263,71 @@ test('initialization cannot hide missing, stale or foreign cached evidence or un
     f.proof.health.workers.initializing=1;change(f);
     await assert.rejects(f.observer.observe(),rejects);
   }
+});
+
+// Live reads 10 November 2026 01:30–01:50Z: Vera `1pt07624s5iqfg` (workersMax 1,
+// workersMin 0, FlashBoot) reported health throttled=1 without jobs for days; v2
+// lists the slot THROTTLED (a scaled-down row), v1 the same slot as an EXITED
+// pod. The observer marked every worker unknown (drift_worker_unknown) or could
+// not explain the count (drift_observation_unverified), so admission stayed shut.
+const dormantThrottled=f=>{
+  Object.assign(f.proof.health.workers,{idle:0,running:0,initializing:0,ready:0,throttled:1,unhealthy:0});
+  Object.assign(f.proof.health.jobs,{completed:3,inProgress:0,inQueue:0});
+  f.proof.release.workers.workers=[{id:'throttled-slot',state:'scaled-down',image:f.proof.release.expectedImage,version:3,isStale:false}];
+  if(f.proof.release.workersCorroboration)f.proof.release.workersCorroboration.count=1;
+};
+async function savingStatus(snapshot) {
+  let row=null;
+  const store={async transact(work){const result=work(structuredClone(row),stamp);row=structuredClone(result.state);return structuredClone(result.value);}};
+  const controller=createMovingDriftController({store,profiles:[{...profile,label:'Bas'}],capabilities:{connected:true,requireExecutor:true}});
+  let execution=await controller.claimExecution({holderId:'throttled-test',profileId:profile.id});
+  const observe=()=>controller.observe({...snapshot,revision:execution.revision,operationId:execution.operationId,
+    observedProfileIds:[profile.id],execution,applied:{revision:execution.revision,operationId:execution.operationId,
+      mode:execution.desired.mode,profileId:execution.desired.profileId,workersMin:0,workersMax:1}});
+  const off=await observe();
+  await controller.command({mode:'saving',profileId:profile.id,commandId:'throttled-saving',expectedRevision:off.revision});
+  execution=await controller.claimExecution({holderId:'throttled-test',profileId:profile.id});
+  return observe();
+}
+
+test('a dormant THROTTLED slot without jobs is a cached slot: the observation succeeds and Saving admits (v1 EXITED pod and v2 slot)',async()=>{
+  for(const api of ['v1','v2']){
+    const f=fixture({api});dormantThrottled(f);
+    const verified=verifyMovingCapacity(f.proof,{endpointId:profile.endpointId,now:stamp});
+    assert.equal(verified.mode,'cold',api);assert.equal(verified.workerId,null);
+    const observation=await f.observer.observe();
+    assert.deepEqual(observation.workers,[],api);assert.equal(observation.busyJobs,0);assert.equal(observation.queuedJobs,0);
+    const status=await savingStatus(observation);
+    assert.equal(status.observed.status,'off',api);assert.equal(status.observed.reasonCode,null);
+    assert.equal(status.admission.allowed,true,api);
+  }
+  // The count must be explained by a listed scaled-down slot; otherwise it stays unverified.
+  const unlisted=fixture();dormantThrottled(unlisted);unlisted.proof.release.workers.workers=[];
+  await assert.rejects(unlisted.observer.observe(),rejects);
+  assert.throws(()=>verifyMovingCapacity(unlisted.proof,{endpointId:profile.endpointId,now:stamp}),/capacity_unverified/);
+  const two=fixture();dormantThrottled(two);two.proof.health.workers.throttled=2;
+  await assert.rejects(two.observer.observe(),rejects);
+  // Unhealthy capacity beside it stays uncertain.
+  const unhealthy=fixture();dormantThrottled(unhealthy);unhealthy.proof.health.workers.unhealthy=1;
+  await assert.rejects(unhealthy.observer.observe(),rejects);
+  assert.throws(()=>verifyMovingCapacity(unhealthy.proof,{endpointId:profile.endpointId,now:stamp}),/capacity_unverified/);
+});
+
+test('a THROTTLED slot while a job waits or a kept-warm worker is configured stays a starting worker and blocks admission',async()=>{
+  // The receipt promotes the slot (`active`, `starting`) exactly as in the 8 November rule.
+  const promoted=f=>{
+    dormantThrottled(f);const slot={id:'throttled-slot',state:'active',starting:true,image:f.proof.release.expectedImage,version:3,isStale:false};
+    f.proof.release.workers.workers=[slot];f.proof.release.capacity.activePods=[{...slot}];
+  };
+  for(const change of [f=>{f.proof.health.jobs.inQueue=1;},f=>{f.proof.release.capacity.workersMin=1;}]){
+    const f=fixture();promoted(f);change(f);
+    const observation=await f.observer.observe();
+    assert.deepEqual(observation.workers.map(worker=>[worker.id,worker.state]),[['throttled-slot','unknown']]);
+    const status=await savingStatus(observation);
+    assert.equal(status.observed.reasonCode,'drift_worker_unknown');assert.equal(status.admission.allowed,false);
+    assert.throws(()=>verifyMovingCapacity(f.proof,{endpointId:profile.endpointId,now:stamp}),/capacity_unverified/);
+  }
+  // Queued work beside a slot the receipt left cached leaves the throttled count unexplained.
+  const queued=fixture();dormantThrottled(queued);queued.proof.health.jobs.inQueue=1;
+  await assert.rejects(queued.observer.observe(),rejects);
 });

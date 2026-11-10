@@ -347,7 +347,7 @@ test('v2 reads the serverless endpoint and its workers on api.runpod.io/v2 and k
   assert.equal(receipt.endpoint.image,image);assert.equal(receipt.workers.endpointVersion,4);
   assert.deepEqual({...receipt.capacity,activePods:undefined},{workersMin:0,workersMax:1,idleTimeout:5,executionTimeoutMs:180000,gpuCount:1,activePods:undefined});
   assert.deepEqual(receipt.configCorroboration,{source:'endpoint-config',endpointId:'owned123',endpointVersion:4,observedAtMs:100000});
-  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0,startedCounters:{running:0,initializing:0,throttled:0}});
+  assert.deepEqual(receipt.workersCorroboration,{source:'endpoint-workers',endpointId:'owned123',observedAtMs:100000,count:0,startedCounters:{running:0,initializing:0,throttled:0,startedThrottled:0}});
   assert.equal(receipt.templateCorroboration,undefined);assert.equal(receipt.capacity.templateId,undefined);
   const limits=[{workers:{min:2,max:1,idleTimeout:5}},{workers:{min:0,max:2,idleTimeout:5}},{workers:{min:0,max:1}},
     {workers:{min:0,max:1,idleTimeout:null}},{workers:{min:0,max:1,idleTimeout:-1}},{workers:{min:0,max:1,idleTimeout:61}},
@@ -429,21 +429,86 @@ test('the live 8 November shape: a listed THROTTLED slot with health idle=1, thr
   assert.deepEqual((await g.client().release()).capacity.activePods.map(pod=>[pod.id,pod.state]),[['worker456','unknown']]);
 });
 
-test('review fix (#1193): a listed THROTTLED slot that health counts throttled is a starting worker, never free capacity',async()=>{
-  const f=v2Fixture();f.state.owned123.list.workers=[v2Worker({id:'throttled1',status:'THROTTLED'}),v2Worker({id:'idle1',status:'IDLE'})];
-  f.health=()=>({workers:{idle:1,running:0,initializing:0,ready:1,throttled:1,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
-  const client=f.client(),receipt=await client.release();
-  assert.deepEqual(receipt.capacity.activePods,[{image,version:4,isStale:false,state:'active',starting:true,id:'throttled1'}]);
-  assert.deepEqual(receipt.workers.counts,{active:1,scaledDown:1,terminated:0,total:2});
-  assert.deepEqual(receipt.workersCorroboration.startedCounters,{running:0,initializing:0,throttled:1});
-  // A second session is never reserved beside the scale-up that waits for its GPU.
-  await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
-  // A stale THROTTLED slot counted by health is a paid worker of a release we do not own.
-  const g=v2Fixture();g.state.owned123.list.workers=[v2Worker({status:'THROTTLED',version:3})];
-  g.health=f.health;await assert.rejects(g.client().release(),/moving_worker_release_mismatch/);
+test('review fix (#1193): a listed THROTTLED slot that health counts throttled while a job waits is a starting worker, never free capacity',async()=>{
+  for(const jobs of [{inQueue:1,inProgress:0},{inQueue:0,inProgress:1}]){
+    const f=v2Fixture();f.state.owned123.list.workers=[v2Worker({id:'throttled1',status:'THROTTLED'}),v2Worker({id:'idle1',status:'IDLE'})];
+    f.health=()=>({workers:{idle:1,running:0,initializing:0,ready:1,throttled:1,unhealthy:0},jobs:{completed:0,failed:0,retried:0,...jobs}});
+    const client=f.client(),receipt=await client.release();
+    assert.deepEqual(receipt.capacity.activePods,[{image,version:4,isStale:false,state:'active',starting:true,id:'throttled1'}]);
+    assert.deepEqual(receipt.workers.counts,{active:1,scaledDown:1,terminated:0,total:2});
+    assert.deepEqual(receipt.workersCorroboration.startedCounters,{running:0,initializing:0,throttled:1,startedThrottled:1});
+    // A second session is never reserved beside the scale-up that waits for its GPU.
+    await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
+    // A stale THROTTLED slot counted by health is a paid worker of a release we do not own.
+    const g=v2Fixture();g.state.owned123.list.workers=[v2Worker({status:'THROTTLED',version:3})];
+    g.health=f.health;await assert.rejects(g.client().release(),/moving_worker_release_mismatch/);
+  }
+  // A kept-warm worker (workersMin 1) waiting for its GPU is a scale-up too, with or without a job.
+  const warm=v2Fixture();warm.state.owned123.endpoint.workers.min=1;warm.state.owned123.list.workers=[v2Worker({id:'throttled1',status:'THROTTLED'})];
+  warm.health=()=>({workers:{idle:0,running:0,initializing:0,ready:0,throttled:1,unhealthy:0},jobs:{completed:3,failed:0,inProgress:0,inQueue:0,retried:0}});
+  assert.deepEqual((await warm.client().release()).capacity.activePods.map(pod=>[pod.id,pod.starting]),[['throttled1',true]]);
+  // Health without job counters never proves that no work waits.
+  const blind=v2Fixture();blind.state.owned123.list.workers=[v2Worker({id:'throttled1',status:'THROTTLED'})];
+  blind.health=()=>({workers:{idle:0,running:0,initializing:0,ready:0,throttled:1,unhealthy:0}});
+  assert.deepEqual((await blind.client().release()).capacity.activePods.map(pod=>pod.id),['throttled1']);
   // Health without a throttled counter is not capacity evidence.
   const h=v2Fixture();h.health=()=>({workers:{idle:0,running:0,initializing:0,ready:0,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
   await assert.rejects(h.client().release(),/moving_runpod_worker_state_unknown/);
+});
+
+// Live reads 10 November 2026 01:30–01:50Z: Vera `1pt07624s5iqfg` (workersMax 1,
+// workersMin 0, idleTimeout 60, FlashBoot) reported health throttled=1 and no
+// jobs (completed 3) for days, the v2 list one THROTTLED slot and the v1 pods
+// list the same slot as EXITED: a dormant cached slot whose host GPU is taken,
+// not a scale-up. Promoted, it refused every admission (drift_worker_unknown).
+const dormantHealth=()=>({workers:{idle:0,running:0,initializing:0,ready:0,throttled:1,unhealthy:0},
+  jobs:{completed:3,failed:0,inProgress:0,inQueue:0,retried:0}});
+test('the live 10 November shape (v2): a THROTTLED slot health counts throttled without jobs is a cached slot and admits one cold session',async()=>{
+  const f=v2Fixture();f.state.owned123.endpoint.workers.idleTimeout=60;
+  f.state.owned123.list={endpointVersion:4,workers:[v2Worker({id:'throttledslot1',status:'THROTTLED'})]};f.health=dormantHealth;
+  const client=f.client(),receipt=await client.release();
+  assert.deepEqual(receipt.capacity.activePods,[]);assert.deepEqual(receipt.workers.counts,{active:0,scaledDown:1,terminated:0,total:1});
+  assert.deepEqual(receipt.workersCorroboration.startedCounters,{running:0,initializing:0,throttled:1,startedThrottled:0});
+  const proof=await proofOf(client,f.time());
+  assert.deepEqual(proof.health,dormantHealth());
+  const verified=verifyMovingCapacity(proof,{endpointId:'owned123',now:f.time()});
+  assert.equal(verified.mode,'cold');assert.equal(verified.workerId,null);
+  const observation=await createMovingDriftObserver({profile:{id:'vera',endpointId:'owned123'},provider:client,now:f.time}).observe();
+  assert.deepEqual(observation.workers,[]);assert.equal(observation.busyJobs,0);assert.equal(observation.queuedJobs,0);
+  // The first job turns the same slot back into a starting worker: no second session beside it.
+  f.health=()=>({...dormantHealth(),jobs:{...dormantHealth().jobs,inQueue:1}});f.advance(10001);
+  const queued=await client.release();
+  assert.deepEqual(queued.capacity.activePods.map(pod=>[pod.id,pod.state,pod.starting]),[['throttledslot1','active',true]]);
+  await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
+  // Two throttled counts for one listed slot stay unexplained.
+  f.health=()=>({...dormantHealth(),workers:{...dormantHealth().workers,throttled:2}});f.advance(10001);
+  await assert.rejects((async()=>verifyMovingCapacity(await proofOf(client,f.time()),{endpointId:'owned123',now:f.time()}))(),/capacity_unverified/);
+});
+
+test('the live 10 November shape (v1): an EXITED pod beside health throttled=1 without jobs admits one cold session',async()=>{
+  const calls=[],data={...endpoint,idleTimeout:60,version:1};delete data.workers;
+  let current=dormantHealth();
+  const client=create(async(url,opts)=>{
+    calls.push(url);assert.equal(opts.method,'GET');assert.equal(opts.body,undefined);
+    if(url.includes('/endpoints/'))return Response.json(data);
+    if(url.includes('/templates/'))return Response.json(endpoint.template);
+    if(url.includes('/pods?'))return Response.json([{id:'throttledslot1',endpointId:'owned123',templateId:'template123',
+      imageName:image,slsVersion:1,desiredStatus:'EXITED'}]);
+    assert.equal(url,'https://api.runpod.ai/v2/owned123/health');return Response.json(current);
+  });
+  const proofNow=async()=>{const release=await client.release(),state=await client.workerState();
+    return {schemaVersion:1,release,health:state.raw,observedAtMs:Date.now()};};
+  const proof=await proofNow();
+  assert.deepEqual(proof.release.capacity.activePods,[]);
+  const verified=verifyMovingCapacity(proof,{endpointId:'owned123'});assert.equal(verified.mode,'cold');assert.equal(verified.workerId,null);
+  assert.equal(calls.length,4,'one set of GET observations, no job submission or retry');
+  // While a job waits the throttled count is a scale-up; capacity stays closed.
+  current={...dormantHealth(),jobs:{...dormantHealth().jobs,inQueue:1}};
+  assert.throws(()=>verifyMovingCapacity({...proof,health:current},{endpointId:'owned123'}),/capacity_unverified/);
+  // A kept-warm worker configured (workersMin 1) waiting for its GPU is a scale-up as well.
+  data.workersMin=1;current=dormantHealth();
+  const warmProof=await proofNow();
+  assert.throws(()=>verifyMovingCapacity(warmProof,{endpointId:'owned123'}),/capacity_unverified/);
 });
 
 test('null versions ("unknown" in the v2 schema) are decided by isStale and image, never guessed',async()=>{

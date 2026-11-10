@@ -77,6 +77,23 @@ test('initialization needs exactly one current stopped slot and cannot hide acti
 
 
 const idleSlot=(proof,changes={})=>({id:'cached-slot',state:'scaled-down',image:proof.release.expectedImage,version:3,isStale:false,...changes});
+test('a dormant throttled slot without work admits exactly one cold session (live 10 November 2026, Vera)',()=>{
+  // Health throttled=1 and no jobs for days; v2 listed the slot THROTTLED, v1 the pod EXITED (both scaled-down rows).
+  const dormant=api=>{
+    const proof=movingCapacityFixture({warm:false,now,api});Object.assign(proof.health.workers,{throttled:1});proof.health.jobs.completed=3;
+    proof.release.workers.workers=[idleSlot(proof)];if(proof.release.workersCorroboration)proof.release.workersCorroboration.count=1;
+    return proof;
+  };
+  for(const api of ['v1','v2']){
+    const result=verifyMovingCapacity(dormant(api),options);
+    assert.equal(result.mode,'cold',api);assert.equal(result.workerId,null);
+    for(const change of [p=>p.health.jobs.inQueue=1,p=>p.health.jobs.inProgress=1,p=>p.release.capacity.workersMin=1,
+      p=>p.health.workers.throttled=2,p=>p.health.workers.initializing=1,p=>p.health.workers.unhealthy=1,
+      p=>{p.release.workers.workers=[];if(p.release.workersCorroboration)p.release.workersCorroboration.count=0;}]){
+      const proof=dormant(api);change(proof);assert.throws(()=>verifyMovingCapacity(proof,options),/capacity_unverified/,api);
+    }
+  }
+});
 test('v2 receipt: version-bound endpoint configuration and listed workers admit warm and cold capacity',()=>{
   for(const warm of [false,true]) {
     const result=verifyMovingCapacity(movingCapacityFixture({warm,now,api:'v2'}),options);

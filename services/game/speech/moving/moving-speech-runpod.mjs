@@ -75,15 +75,31 @@ export function classifyMovingWorkerRecord(record) {
  * a ceiling. THROTTLED (read live 8 November 2026 00:25Z: a listed THROTTLED
  * slot while health said idle=1, throttled=0) is a slot waiting for a GPU, not
  * a started one; as 'unknown' it occupied and the drift controller refused
- * every admission (drift_worker_unknown). As many THROTTLED slots as health
- * counts throttled are promoted like INITIALIZING ones (`active`, `starting`):
- * a scale-up waiting for a GPU is not free capacity, or a second session could
- * be reserved and two billed workers overlap once the GPU frees (#1193 review).
- * UNHEALTHY and anything unrecognised stay uncertain and occupy. */
+ * every admission (drift_worker_unknown). While work waits (a job queued or
+ * in progress) or a kept-warm worker is configured (workersMin 1), as many
+ * THROTTLED slots as health counts throttled are promoted like INITIALIZING
+ * ones (`active`, `starting`): a scale-up waiting for a GPU is not free
+ * capacity, or a second session could be reserved and two billed workers
+ * overlap once the GPU frees (#1193 review). Without such work a counted
+ * THROTTLED slot is a dormant cached slot whose host GPU is taken by someone
+ * else, not a scale-up (read live 10 November 2026 01:35Z: Vera
+ * `1pt07624s5iqfg`, workersMin 0, health throttled=1 without jobs for days,
+ * the slot THROTTLED in v2 and an EXITED pod in v1; promoted, it refused every
+ * admission with drift_worker_unknown or drift_observation_unverified). It
+ * stays scaled-down; the first job turns it back into a starting worker. See
+ * movingThrottledIsCached. UNHEALTHY and anything unrecognised stay uncertain
+ * and occupy. */
 export const MOVING_V2_WORKER_STATES = Object.freeze({RUNNING:'active',INITIALIZING:'scaled-down',IDLE:'scaled-down',THROTTLED:'scaled-down'});
 export function classifyMovingV2Worker(record) {
   const status = record?.status;
   return typeof status === 'string' && Object.hasOwn(MOVING_V2_WORKER_STATES, status) ? MOVING_V2_WORKER_STATES[status] : 'unknown';
+}
+/** Health `throttled` counts cached slots, not a starting worker, only when no
+ * job is queued or in progress and no kept-warm worker is configured
+ * (10 November 2026). Unknown counters are never read as "no work". Shared by
+ * the v2 receipt, the drift observer and admission capacity. */
+export function movingThrottledIsCached({workersMin, inQueue, inProgress} = {}) {
+  return workersMin === 0 && inQueue === 0 && inProgress === 0;
 }
 const occupiesGpu = state => state === 'active' || state === 'unknown';
 // v1: the provider pre-provisions at most this many cached slots beyond the
@@ -273,7 +289,7 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
 
   /** Serverless health (api.runpod.ai, its own per-endpoint quota): the started
    * counters that decide which listed v2 slots are started workers. */
-  async function startedCounters(endpointId, signal) {
+  async function startedCounters(endpointId, workersMin, signal) {
     const timeout = AbortSignal.timeout(15000);
     const response = await fetchImpl(`https://api.runpod.ai/v2/${endpointId}/health`, {method:'GET',redirect:'error',
       headers:{authorization:`Bearer ${apiKey}`},signal:signal ? AbortSignal.any([signal, timeout]) : timeout});
@@ -282,7 +298,9 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
     try {value = JSON.parse(await boundedText(response, 65536));} catch {fail('moving_runpod_worker_state_unknown');}
     const running = value?.workers?.running, initializing = value?.workers?.initializing, throttled = value?.workers?.throttled;
     if (![running, initializing, throttled].every(count => Number.isSafeInteger(count) && count >= 0)) fail('moving_runpod_worker_state_unknown');
-    return {running, initializing, throttled};
+    // Missing job counters keep throttled slots started (see movingThrottledIsCached).
+    const cached = movingThrottledIsCached({workersMin, inQueue:value?.jobs?.inQueue, inProgress:value?.jobs?.inProgress});
+    return {running, initializing, throttled, startedThrottled:cached ? 0 : throttled};
   }
 
   async function readV1({endpointId, expectedImage, signal, priority}) {
@@ -365,14 +383,15 @@ export function createMovingRunPodControlPlane({apiKey, api = 'v2', fetchImpl = 
       ids.add(worker.id);
     }
     // Health decides how many INITIALIZING and THROTTLED slots are started; current-release ones first.
-    const health = await startedCounters(endpointId, signal);
+    // Without waiting work or a kept-warm worker no THROTTLED slot is started.
+    const health = await startedCounters(endpointId, config.workersMin, signal);
     const listedRunning = list.workers.filter(worker => worker.status === 'RUNNING').length;
     const current = worker => worker.image === expectedImage && worker.isStale === false
       && movingWorkerVersionMatches(worker.version ?? null, endpointVersion, worker.isStale);
     const promote = (status, count) => list.workers.filter(worker => worker.status === status)
       .sort((a, b) => Number(current(b)) - Number(current(a))).slice(0, Math.max(0, count)).map(worker => worker.id);
     const startingIds = new Set([...promote('INITIALIZING', health.initializing + health.running - listedRunning),
-      ...promote('THROTTLED', health.throttled)]);
+      ...promote('THROTTLED', health.startedThrottled)]);
     const summary = summarizeMovingWorkerRecords(list.workers, {expectedImage, endpointVersion, workersMax:config.workersMax,
       scaledDownAllowance:Infinity,
       read:record => ({state:startingIds.has(record.id) ? 'active' : classifyMovingV2Worker(record), starting:startingIds.has(record.id),
