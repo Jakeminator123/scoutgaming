@@ -29,6 +29,13 @@ const entries = [
   at(400, { event: 'opening_line_requested', dealerId: 'maud' }), at(402, { event: 'opening_line_text', dealerId: 'maud', sinceMs: 2000 }),
   at(406, { event: 'opening_line_ready', dealerId: 'maud', sinceMs: 6000 }), at(410, { event: 'opening_line_used', dealerId: 'maud', sinceMs: 10000 }),
   at(500, { event: 'opening_line_requested', dealerId: 'maud' }), at(521, { event: 'opening_line_dropped', dealerId: 'maud', reason: 'opening_line_late', sinceMs: 21000 }),
+  // 6. förladdningar: klar, övertagen av en fråga, misslyckad och överhoppad
+  at(700, { event: 'moving_speech_preload', dealerId: 'maud', mode: 'started', ms: 0, reason: 'auto' }), at(783, { event: 'moving_speech_preload', dealerId: 'maud', mode: 'ready', ms: 83000 }),
+  at(800, { event: 'moving_speech_preload', dealerId: 'vera-v1', mode: 'started', ms: 0, reason: 'auto' }), at(860, { event: 'moving_speech_preload', dealerId: 'vera-v1', mode: 'ready', ms: 60000 }),
+  at(861, { event: 'moving_speech_preload', dealerId: 'vera-v1', mode: 'adopted', ms: 60400 }),
+  at(900, { event: 'moving_speech_preload', dealerId: 'maud', mode: 'started', ms: 0, reason: 'auto' }),
+  at(905, { event: 'moving_speech_preload', dealerId: 'maud', mode: 'failed', ms: 5000, reason: 'guard', code: 'drift_not_admitting' }),
+  at(950, { event: 'moving_speech_preload', dealerId: 'maud', mode: 'skipped', ms: 0, reason: 'loaded' }),
   { timestamp: new Date(T0 + 600e3).toISOString(), message: 'inte json alls' },
   at(601, { event: 'annan_handelse' }),
 ];
@@ -54,6 +61,12 @@ test('kopplar ihop frågor, tal, avbrott, bara-text och öppningsrepliker', () =
   const open = rows.filter(r => r.typ === 'öppningsreplik');
   assert.deepEqual(open.map(r => r.utfall), ['öppningsreplik sagd under given', 'öppningsreplik hann inte']);
   assert.ok(open[1].anmarkningar[0].includes('hann inte bli klar före given'));
+  const preloads = rows.filter(r => r.typ === 'förladdning');
+  assert.deepEqual(preloads.map(r => [r.dealerId, r.utfall, r.vantanS]), [['maud', 'modellen laddad', 83], ['vera-v1', 'modellen laddad, jobbet övertaget av en fråga', 60.4],
+    ['maud', 'förladdning misslyckades', 5], ['maud', 'förladdning hoppades över', null]]);
+  assert.ok(preloads[2].anmarkningar[0].includes('guard') && preloads[2].anmarkningar[0].includes('drift_not_admitting'));
+  assert.ok(preloads[3].anmarkningar[0].includes('redan laddad'));
+  assert.deepEqual(summary.forladdningar, { klara: 2, overtagna: 1, misslyckade: 1, overhoppade: 1 });
   assert.equal(summary.fragor, 4);
   assert.equal(summary.medTal, 2);
   assert.equal(summary.bataraText, 1);
@@ -74,7 +87,11 @@ test('dealerfiltret och utskriften', () => {
   assert.match(text, /taket på 60 sidor nåddes/);
   assert.match(text, /Sammanfattning/);
   assert.equal(reasonText('okand_kod'), 'okand_kod');
-  assert.equal(reasonText('stale_round_revision'), 'rundan hann bytas (stale_round_revision)');
+  assert.match(reasonText('stale_round_revision'), /^frågan blev inaktuell .*\(stale_round_revision\)$/);
+  // 10 november: ett svar som gick ut fast rundan bytte före texten syns som en anmärkning.
+  const moved = buildReport(parseEntries([at(700, chat(9000, { speech: 'none', roundChanged: true }))])).rows[0];
+  assert.equal(moved.extra.chat.roundChanged, true);
+  assert.ok(moved.anmarkningar.some(n => n.includes('rundan bytte före textsvaret')));
 });
 
 test('hämtningen paginerar, väntar på 429 och slår i taket', async () => {

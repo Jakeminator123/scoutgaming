@@ -355,3 +355,25 @@ test('settlement tool CLI: --apply without --environment and a malformed local p
  const badPrice=run(['--apply','--environment','production'],{CROUPIER_MOVING_SPEECH_MIN_CHARGE_USD:'abc'});
  assert.equal(badPrice.status,2);assert.match(badPrice.stderr,/Ogiltigt pris i den lokala miljön/);
 });
+
+// Preload (10 Nov 2026, moving-speech-runtime.mjs preload): a job without text that loads the model when a warm period
+// begins. It reserves and is settled exactly as a question's prewarm; these are the amounts behind the documentation.
+test('a preload is reserved as any attempt and settled to what its job ran: about 0.11 USD cold, 0.05 USD when the model was already loaded',()=>{
+  const policy=movingSpeechCostPolicy({}),reserve=DRAGAN_BUDGET;
+  assert.equal(reserve.reserveMicroUsd,1200000,'admitted before the kept-warm worker runs: the cold reservation');
+  assert.equal(reserve.warmReserveMicroUsd,250000,'admitted beside a running worker: the warm one');
+  // Cold: the worker starts and loads the model (about 85 s measured for vera-v1), then ends its own job.
+  const cold=movingSessionCostEstimate({hasJob:true,executionMs:85000,delayMs:0},policy);
+  assert.deepEqual({...cold},{estimateMicroUsd:114600,basis:'execution_time',billableMs:85000});
+  assert.equal(movingSettledMicroUsd(reserve.reserveMicroUsd,cold.estimateMicroUsd),114600,'the cold reservation is lowered to the estimate');
+  // The model was already loaded (a worker still up after a deploy): a job of a few seconds.
+  const loaded=movingSessionCostEstimate({hasJob:true,executionMs:5000,delayMs:0},policy);
+  assert.equal(movingSettledMicroUsd(reserve.warmReserveMicroUsd,loaded.estimateMicroUsd),53800);
+  // Without the provider's execution time the journal's own span bounds it, and no estimate exceeds the cold reservation.
+  const bound=movingSessionCostEstimate({hasJob:true,createdAtMs:0,releasedAtMs:120000},policy);
+  assert.deepEqual({...bound},{estimateMicroUsd:141200,basis:'journal_bound',billableMs:120000});
+  const longest=movingSessionCostEstimate({hasJob:true},policy);
+  assert.equal(movingSettledMicroUsd(reserve.warmReserveMicroUsd,longest.estimateMicroUsd)<=reserve.reserveMicroUsd,true);
+  // A preload whose admission was refused after the reservation but before the POST costs the minimum charge only.
+  assert.equal(movingSessionCostEstimate({hasJob:false,notSubmitted:true},policy).estimateMicroUsd,50000);
+});

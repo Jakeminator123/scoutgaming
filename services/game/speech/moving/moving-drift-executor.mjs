@@ -41,17 +41,35 @@ export function movingDriftObservationIntervalMs() {
  * workersMin 1 (left by an earlier process or set by hand) is never evidence:
  * `coolStray` (workersMin 0, when the provider can write) runs at most once a
  * minute and the tick fails until a fresh read shows 0.
+ * Preload hooks (10 November 2026, moving-speech-runtime.mjs preload), both
+ * optional, synchronous and never awaited; a throwing hook changes nothing:
+ * - onObserved(snapshot): every provider observation of a tick, before the
+ *   warm worker acts on it (an endpoint without any worker has no model loaded).
+ * - onWarmStarted({reason}): once per warm period, at the end of the first
+ *   whole tick in which the warm worker keeps workersMin 1 (the endpoint
+ *   observed again after the write and the observation recorded), so the
+ *   admission that follows meets a settled endpoint. A period lasts until the
+ *   warm worker wants 0 or writes 1 anew; a tick that fails reports nothing and
+ *   the next whole one does. A refused hold (budget), Off and a drain never
+ *   keep workersMin 1 and so never report. A hook that answers null could not
+ *   take the report yet (after a deploy the dealer's bank is still being
+ *   verified): the period stays unreported and the next whole tick asks again.
  */
 export function createMovingDriftExecutor({controller,profile,observer,sessions,cancelActive,readOpenSessions,
-  holderId,intervalMs=10000,onError=()=>{},now=Date.now,onReadback=()=>{},warm=null,coolStray=null}={}) {
+  holderId,intervalMs=10000,onError=()=>{},now=Date.now,onReadback=()=>{},warm=null,coolStray=null,
+  onObserved=null,onWarmStarted=null}={}) {
   if(['claimExecution','observe','status'].some(key=>typeof controller?.[key]!=='function')
     ||typeof observer?.observe!=='function'||typeof sessions?.reconcile!=='function'
     ||typeof cancelActive!=='function'||typeof readOpenSessions!=='function'
     ||typeof profile?.id!=='string'||typeof holderId!=='string'||typeof now!=='function'||typeof onReadback!=='function'
     ||warm!==null&&['apply','observed','afterFailure','bind','close'].some(key=>typeof warm[key]!=='function')
     ||coolStray!==null&&(warm!==null||typeof coolStray!=='function')
+    ||onObserved!==null&&typeof onObserved!=='function'||onWarmStarted!==null&&typeof onWarmStarted!=='function'
     ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>MOVING_DRIFT_MAX_INTERVAL_MS) throw driftError('drift_invalid_configuration',422);
   let pending=null,timer=null,stopped=false,failedPhase=null,strayCooledAt=-Infinity;
+  // warmPeriod: the running warm period has been reported to onWarmStarted.
+  let warmPeriod=false;
+  const hook=(fn,value)=>{if(fn)try {return fn(value);} catch {}};
   const readClock=()=>{try {return now();} catch {return NaN;}};
   const readbackEvent=(phase,result,startedAt)=>{
     const finishedAt=readClock(),elapsed=typeof startedAt==='number'&&typeof finishedAt==='number'?finishedAt-startedAt:NaN;
@@ -84,10 +102,13 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
         await sessions.reconcile();
       }
       phase='provider_observation';
-      let snapshot=await observer.observe({priority}),coverage={};
+      let snapshot=await observer.observe({priority}),coverage={},warmStarted=null;
+      hook(onObserved,snapshot);
       if(warm) {
         phase='warm';
         const plan=await warm.apply(execution,snapshot.workersMin);
+        if(plan.workersMin!==1||plan.changed) warmPeriod=false;
+        if(plan.workersMin===1&&!warmPeriod) warmStarted=typeof plan.reason==='string'?plan.reason:'auto';
         if(plan.changed) {
           // The write's answer proves nothing: observe the endpoint again.
           phase='provider_observation';
@@ -118,6 +139,7 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
         applied:{revision:execution.revision,operationId:execution.operationId,mode:execution.desired.mode,
           profileId:execution.desired.profileId,workersMin:snapshot.workersMin,workersMax:snapshot.workersMax}});
       report(readbackEvent(phase,'success',startedAt));
+      if(warmStarted!==null) warmPeriod=hook(onWarmStarted,{reason:warmStarted})!==null;
       return status;
     })().catch(async error=>{
       const event=readbackEvent(phase,'failure',startedAt);failedPhase=phase;
@@ -240,7 +262,12 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
     release:provider.release,workerState:provider.workerState,driftControl:{pin}});
   let cancelActive=async()=>{};
   const intervalMs=movingDriftObservationIntervalMs();
-  const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,warm,coolStray,
+  // Preload (10 Nov 2026): the speech runtime is told through the warm policy when a warm period has begun and when
+  // the endpoint is seen without any worker. Only with the warm worker; a policy without these hooks ignores them.
+  const preloadHooks=warm?{
+    onObserved:snapshot=>{if(Array.isArray(snapshot?.workers)&&snapshot.workers.length===0)warmPolicy.workerDown?.(dealerId);},
+    onWarmStarted:({reason})=>warmPolicy.warmed?.(dealerId,{reason})}:{};
+  const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,warm,coolStray,...preloadHooks,
     observer:observerFactory({profile,provider}),cancelActive:()=>cancelActive(),
     readOpenSessions:async()=>{
       const open=await journal.listMovingSessions({scope});
