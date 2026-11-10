@@ -302,7 +302,9 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
           if (reason === 'complete') return observe(Date.now() + cleanupMs);
           await journal.requestCancel({ sessionId: binding.sessionId, lease, jobId: acceptedJob });
           // 10 Nov 2026: a provider cancel restarts the worker's container, so the next answer downloaded the bank
-          // again and reloaded the model (40-60 s). A worker that already reads our channel ends its own job on
+          // again (342 MB for Maud) before it reloaded the model. A worker that ends its own job keeps the container
+          // and the bank on disk; it still closes its engine on an interrupted answer (session.py stop()), so the
+          // model reload (~30 s) remains until the worker keeps the engine. A worker that already reads our channel ends its own job on
           // avbryt or on the closed channel, so it first gets selfCancelGraceMs (at most half of cleanupMs) to
           // reach a terminal status. Only that status proves the end, never the worker's own reply. The grace is
           // counted off the observation below, so cleanup never takes longer than before. A worker that has not

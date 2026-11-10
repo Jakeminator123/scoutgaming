@@ -12,7 +12,8 @@ export const MOVING_SPEECH_LIMITS = Object.freeze({
   streamCheckIntervalMs: 2000,
   // 10 Nov 2026: an interrupted answer whose worker already reads our channel first waits this long for the worker
   // to end its own job (avbryt, or the closed channel). A provider cancel restarts the worker's container, so the
-  // next answer downloaded the bank again and reloaded the model (40-60 s). Counted off the session's cleanupMs.
+  // next answer downloaded the bank again; the model reload remains either way until the worker keeps its engine
+  // on an interrupted answer. Counted off the session's cleanupMs.
   selfCancelGraceMs: 4000,
 });
 // Durable chat deduplication must outlive moving preparation plus its caller.
