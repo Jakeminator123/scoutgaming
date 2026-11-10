@@ -51,8 +51,14 @@ test('speech pauses the idle film, draws through the room composition and resume
   assert.equal(options.dealerId, 'paow'); assert.equal(options.requestId, 'req-1'); assert.equal(options.exactText, 'Lycka till vid bordet.');
   assert.equal(options.mount, h.host); assert.ok(options.signal instanceof AbortSignal);
   assert.deepEqual(h.layers, [['prepare', undefined, 'framing'], ['frame', 'video', 3], ['layer', 'lapp'], ['prepare', undefined, 'framing', { sourceFit: { lead: 1 } }], ['frame', 'video', 4, 20 / 24]]);
-  assert.deepEqual(h.captions, ['Lycka till vid bordet.']);
+  assert.deepEqual(h.captions, [], 'a spoken answer shows no text in the middle; the chat holds it');
   h.ports.close();
+});
+
+test('an answer that starts speaking and then fails shows its text in the middle once', async () => {
+  const h = harness({ playSpeech: async (descriptor, options) => { options.onStart(descriptor.exactText); throw new Error('boom'); } });
+  assert.deepEqual(await h.ports.speak(speechStream()), { speech: 'text-only', reason: 'speech_playback_failed' });
+  assert.deepEqual(h.captions, ['Lycka till vid bordet.']); h.ports.close();
 });
 
 test('speech waits for a playing plan, and a new presentation stops it without restarting idle under the plan', async () => {
