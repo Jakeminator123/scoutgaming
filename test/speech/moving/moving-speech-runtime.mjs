@@ -14,6 +14,7 @@ import {dealerPersonaProfileView} from '../../../packages/presentation/contracts
 import {dealerPersonaRevision} from '../../../packages/director/engine.mjs';
 import {createRoomDealReservations,openingSpeechCue,predictOpeningEvents,prepareMovingDealPlan,preparedOpeningTakeKey} from '../../../services/game/speech/moving/moving-speech-deal-plan.mjs';
 import {movingSpeechWarmPolicy} from '../../../services/game/speech/moving/moving-speech-warm-policy.mjs';
+import { safeChildDiagnosticLine } from '../../../ops/cloud/child-diagnostics.mjs';
 
 const { WebSocket } = createRequire(new URL('../../../services/game/package.json', import.meta.url))('ws');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex'), h = 'a'.repeat(64), sessionId = '1'.repeat(32);
@@ -33,6 +34,7 @@ const idleProject=(dealerId,id,durationMs=1000)=>({dealers:[{id:dealerId}],
 
 async function setup(t, options = {}) {
   const original = Buffer.from('synthetic-original'), pcm = options.pcm ?? Buffer.alloc(36000, 1), trace = [], sockets = [], failures = [], preparationFailures = [], timings = [];
+  const preloadEvents = [];
   const dealClips=options.deal?DRAGAN_KEVIN_PROFILE.takes.map((take,i)=>({videoId:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`,
     sha256:take.sha256,bytes:100+i,fps:24,frameCount:take.frames,width:1080,height:1920})):[];
   // bankDealClips false: the bank lacks the deal takes the publication has (an opening line falls back to goodluck).
@@ -49,7 +51,7 @@ async function setup(t, options = {}) {
   const evidence = () => ({ projectRevision: state.projectRevision, mediaReferences: [{ id: videoId, sha256: digest(original) }],
     frozenContext: { schemaVersion: 3, context: { dealerId: 'dragan' }, dealer: { id: 'dragan' },
       project:{...idleProject('dragan',videoId,state.idleDurationMs),lines:[...idleProject('dragan',videoId).lines,
-        {dealerId:'dragan',variants:dealClips.map(c=>({videoGenerationId:c.videoId}))}]},inventory:registry,
+        {dealerId:'dragan',variants:(options.dealLines===false?[]:dealClips).map(c=>({videoGenerationId:c.videoId}))}]},inventory:registry,
       records: [...registry.videos.filter(v=>v.id!==videoId),{ id: videoId,
       sha256: digest(original), size: original.length, contentType: 'video/mp4', classification: idleClassification('dragan') }] } });
   let runtime, admitted;
@@ -63,6 +65,10 @@ async function setup(t, options = {}) {
     onStreamFailure:receipt=>{failures.push(receipt);return options.onStreamFailure?.(receipt);},
     onStreamTiming:receipt=>{timings.push(receipt);},
     onPreparationFailure:receipt=>{preparationFailures.push(receipt);return options.onPreparationFailure?.(receipt);},
+    onPreload:event=>{preloadEvents.push(event);},
+    // A preload's evidence (server.mjs readBankEvidence): the bank's rows and the project revision, no table's publication.
+    ...(options.bankEvidence===false?{}:{readBankEvidence:async(_bank,evidenceOptions)=>{state.bankReads=(state.bankReads??0)+1;evidenceOptions?.signal?.throwIfAborted();
+      const {projectRevision,mediaReferences}=evidence();return {projectRevision,mediaReferences};}}),
     resolveOwner: async req => req.headers.cookie === 'owner=one' ? 'owner-one' : 'other-owner',
     readEvidence: async (context,_mediaId,_bank,evidenceOptions) => { state.reads++; (state.contexts??=[]).push(context); (state.evidenceSignals??=[]).push(evidenceOptions?.signal); const snapshot=evidence(); await options.onEvidence?.(state,snapshot); return snapshot; }, readRegistry: async () => registry,
     readPresentation:async()=>{state.presentationReads=(state.presentationReads??0)+1;const snapshot=state.receipt;await options.onPresentation?.(state);return snapshot;},publicVideo:(_context,id)=>({id,sha256:registry.videos.find(v=>v.id===id).sha256,src:'/api/presentation/registered-video/fixture/'+id}),
@@ -97,8 +103,9 @@ async function setup(t, options = {}) {
         async submit() { trace.push('submit'); await options.onSubmit?.(state); state.submitting=true;
           try {await args.beforeCostly();} finally {state.submitting=false;} },
         async ready() { trace.push('ready'); await options.onReady?.(state); }, handleUpgrade() { return false; },
+        // cancelResult: what the real session's finalize answers ({released, status, cancel: 'worker' | 'provider'}).
         async cancel() { trace.push('cancel'); state.cancelled++; if(options.cancelFails)throw Error('journal_unavailable');
-          await options.onCancel?.(state); if (!finalized) state.active--; },
+          await options.onCancel?.(state); if (!finalized) state.active--; return options.cancelResult?.(state); },
         async dispatch(input, { onChunk }) {
           state.dispatched++; trace.push('dispatch');
           for (let from = 0; from < input.plan.timeline.length; from += 12) {
@@ -142,7 +149,7 @@ async function setup(t, options = {}) {
     return { socket, messages, opened, close, send: value => socket.send(JSON.stringify(value)),
       async played(){await until(()=>messages.some(m=>m.t==='done'));socket.send(JSON.stringify({t:'played',id:messages[0].plan.start.id}));} };
   };
-  return { runtime, state, evidence, input, trace, failures, preparationFailures, timings, original, pcm, registry, base, address, sourceSet, connect,
+  return { runtime, state, evidence, input, trace, failures, preparationFailures, preloadEvents, timings, original, pcm, registry, base, address, sourceSet, connect,
     prepare: overrides => runtime.prepare({ ...input, ...overrides }), get admitted() { return admitted; } };
 }
 
@@ -1596,4 +1603,262 @@ test('latency: the guard runs beside the reads; the first check of the voice is 
   assert.ok(admittedAt - at < 200, `admission after ${Math.round(admittedAt - at)} ms`);
   assert.ok(voiceStarted >= guardDone, 'the voice began only after the drift admission passed');
   assert.equal(askedAtAdmit, 1, 'the asker check of the guard stood in for the first one of the voice');
+});
+
+// A (10 Nov 2026): the opening port's free check. Production showed the round's first bet prewarming a GPU job for a
+// line the dealer's material could not carry; the render found out, the job was cancelled at the provider and a
+// question asked at the same moment got text only. The check runs the render's own planning and starts nothing.
+test('opening line: the free check plans the opening exactly as the render does, and admits, reserves and journals nothing', async t => {
+  const f = await setup(t, { deal: true }), round = openingRound(), port = f.runtime.forRoomOpening();
+  const planned = await port.plannable(openingInput(round));
+  assert.deepEqual(f.trace, [], 'no asker check, no voice, no admission, no submit');
+  assert.equal(round.claim, null, 'the round is not reserved'); assert.equal(f.state.reads, 1, 'one publication read');
+  assert.equal(Object.isFrozen(planned), true); assert.deepEqual(Object.keys(planned), ['takeKey', 'cue']);
+  // The render that follows plans the same take key and cue: one planning function, not two.
+  const rendered = await port.prepare(openingInput(round));
+  assert.equal(planned.takeKey, rendered.takeKey); assert.deepEqual({ ...planned.cue }, { ...rendered.cue });
+  await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor: rendered.descriptor });
+  // An aborted line and a context of another dealer are refused before any read.
+  const reads = f.state.reads;
+  await assert.rejects(port.plannable({ ...openingInput(round), signal: AbortSignal.abort() }));
+  await assert.rejects(port.plannable(openingInput(round, { context: { ...room4, dealerId: 'maud' } })), /moving_speech_input/);
+  await assert.rejects(port.plannable(openingInput(round, { dealerId: 'astrid', context: { ...room4, dealerId: 'astrid' } })), /moving_speech_dealer_unavailable/);
+  assert.equal(f.state.reads, reads);
+});
+
+test('opening line: the free check names the plan\'s own code when the material cannot carry the line; a failed read is not such a code', async t => {
+  // The bank lacks the deal takes the publication has.
+  const bankless = await setup(t, { deal: true, bankDealClips: false });
+  await assert.rejects(bankless.runtime.forRoomOpening().plannable(openingInput(openingRound())), error => error.code === 'moving_deal_source_mismatch');
+  // The publication has no deal takes linked to the project's rows (Maud and Vera, 10 Nov 2026).
+  const unlinked = await setup(t, { deal: true, dealLines: false });
+  await assert.rejects(unlinked.runtime.forRoomOpening().plannable(openingInput(openingRound())), error => error.code === 'moving_deal_exact_video_missing');
+  // The same code as the render gives, which the room pauses on.
+  await assert.rejects(unlinked.runtime.forRoomOpening().prepare(openingInput(openingRound())), error => error.code === 'moving_deal_exact_video_missing');
+  for (const f of [bankless, unlinked]) { assert.equal(f.trace.includes('admit'), false); assert.equal(f.trace.includes('tts'), false); }
+  // A receipt that is no opening is the plan's code as well; a publication that cannot be read is the read's own error.
+  await assert.rejects(unlinked.runtime.forRoomOpening().plannable(openingInput(openingRound(), { receipt: { version: 7, payload: '[]' } })),
+    error => error.code === 'moving_deal_opening_required');
+  const unread = await setup(t, { deal: true, onEvidence: () => { throw Object.assign(Error('moving_speech_publication_changed'), { code: 'moving_speech_publication_changed' }); } });
+  await assert.rejects(unread.runtime.forRoomOpening().plannable(openingInput(openingRound())), error => error.code === 'moving_speech_publication_changed');
+  assert.deepEqual(unread.trace, []);
+});
+
+// B (10 Nov 2026): the model is loaded when the warm hold begins. Production: the first answer after a rest took
+// 122.7 s and 83.8 s from a cold worker and 51.6 s from a worker that was already kept warm, because the lip-sync
+// model is loaded by the dealer's first job; warm answers in a row take 8-9 s.
+const selfEnded = () => ({ released: true, status: 'FAILED', cancel: 'worker' });
+const modes = f => f.preloadEvents.map(event => event.mode);
+const count = (f, step) => f.trace.filter(x => x === step).length;
+
+test('preload: one job on the prewarm path, without text and without voice; it ends only after the worker has called, in order, once per period', async t => {
+  const holds = [];
+  t.after(movingSpeechWarmPolicy.register('dragan', { hold: async ({ reason }) => { holds.push(reason); }, holdMs: 1 }));
+  let release; const ready = new Promise(resolve => { release = resolve; });
+  const f = await setup(t, { onReady: () => ready, cancelResult: selfEnded });
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => f.trace.includes('ready')));
+  assert.deepEqual(f.trace.filter(x => ['admit', 'submit', 'ready', 'tts', 'dispatch', 'cancel'].includes(x)), ['admit', 'submit', 'ready']);
+  assert.equal(f.admitted.ownerHash, digest('preload:dragan')); assert.match(f.admitted.requestId, /^preload-[a-f0-9]{24}$/);
+  assert.deepEqual(f.admitted.mediaReferences, f.evidence().mediaReferences); assert.equal(f.admitted.projectRevision, 1);
+  assert.equal(f.state.reads, 0, 'no table: only the bank\'s own evidence is read'); assert.ok(f.state.bankReads >= 1);
+  // The worker has not called yet (a cold start and the model, 50-120 s): nothing cancels the job, and a second
+  // request in the same period starts no second one.
+  await pause(40);
+  assert.equal(f.state.cancelled, 0);
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), false);
+  assert.equal(count(f, 'admit'), 1);
+  release();
+  assert.ok(await settle(() => f.state.cancelled === 1), 'the orderly end follows the worker\'s call');
+  await settle(() => false, 20);
+  assert.equal(f.state.cancelled, 1); assert.equal(f.state.dispatched, 0); assert.equal(f.trace.includes('tts'), false);
+  assert.equal(f.admitted.signal.aborted, true, 'the session is ended through its own cancel (finalize settles the reservation)');
+  assert.deepEqual(f.preloadEvents.map(({ event, dealerId, mode, reason }) => [event, dealerId, mode, reason ?? null]), [
+    ['moving_speech_preload', 'dragan', 'started', 'auto'], ['moving_speech_preload', 'dragan', 'skipped', 'running'], ['moving_speech_preload', 'dragan', 'ready', null]]);
+  // The lines carry the dealer, a mode, ms and our own identifiers only, and pass the production log allowlist as they are.
+  for (const event of f.preloadEvents) {
+    assert.ok(Number.isSafeInteger(event.ms) && event.ms >= 0);
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(event))), { ...event, source: 'game' });
+  }
+  assert.deepEqual(holds, [], 'a preload is no spoken line: it neither starts nor extends a warm hold');
+  assert.deepEqual(f.preparationFailures, []); assert.deepEqual(f.failures, []);
+  // The model now counts as loaded: the next period asks and is told so, without a job.
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), false);
+  assert.equal(f.preloadEvents.at(-1).reason, 'loaded'); assert.equal(count(f, 'admit'), 1);
+  // Until the endpoint is seen without any worker (the drift executor, through the warm policy): then the next
+  // granted period preloads again.
+  movingSpeechWarmPolicy.workerDown('dragan');
+  assert.equal(movingSpeechWarmPolicy.warmed('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => f.state.cancelled === 2));
+  assert.equal(count(f, 'admit'), 2);
+});
+
+test('preload: an end that needed a provider cancel, or was not released, is reported; the model does not count as loaded and nothing retries by itself', async t => {
+  for (const [result, code] of [[{ released: true, status: 'CANCELLED', cancel: 'provider' }, 'provider_cancel'],
+    [{ released: false, reason: 'provider_not_terminal', cancel: 'provider' }, 'provider_cancel'],
+    [{ released: false, reason: 'provider_status_unknown', cancel: 'worker' }, 'provider_status_unknown'], [undefined, 'release_unverified']]) {
+    const f = await setup(t, { cancelResult: () => result });
+    assert.equal(f.runtime.preload('dragan'), true);
+    assert.ok(await settle(() => modes(f).includes('failed')), code);
+    assert.deepEqual(modes(f), ['started', 'ready', 'failed']);
+    assert.deepEqual([f.preloadEvents[2].reason, f.preloadEvents[2].code], ['end', code]);
+    assert.notEqual(safeChildDiagnosticLine(JSON.stringify(f.preloadEvents[2])), null);
+    await pause(20);
+    assert.equal(count(f, 'admit'), 1, 'a failed preload is not tried again in its period');
+    // The next period (the executor asks again) is not told the model is loaded.
+    assert.equal(f.runtime.preload('dragan'), true, code);
+    assert.ok(await settle(() => f.state.cancelled === 2));
+  }
+});
+
+test('preload: a question whose text arrives meanwhile is never refused as busy and never cancels it; it waits for the worker\'s call and takes the job over, with one reservation', async t => {
+  let release; const ready = new Promise(resolve => { release = resolve; }), timings = [];
+  // busy: the real session's one-attempt-per-dealer rule, so an admission beside the preload would be refused.
+  const f = await setup(t, { busy: true, uniqueSessions: true, onReady: () => ready, cancelResult: selfEnded });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = { ...question(f), onTiming: (stage, ms) => timings.push([stage, ms]) };
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => f.trace.includes('ready')));
+  // The question arrives: its own prewarm starts no second job, and a chat that ends without speech leaves the preload alone.
+  assert.equal(await service.prewarm(q), false);
+  assert.equal(await service.discardPrewarm({ dealerId: 'dragan', owner: q.owner, requestId: q.requestId }), false);
+  let outcome = null;
+  const prepared = service.prepare({ ...q, text: 'Ett svar.' });
+  prepared.then(() => { outcome = 'spoken'; }, error => { outcome = error; });
+  await pause(40);
+  assert.equal(outcome, null, 'the question waits: neither refused nor answered yet');
+  assert.equal(f.state.cancelled, 0, 'the preload is not cancelled'); assert.equal(count(f, 'admit'), 1);
+  assert.equal(f.trace.includes('tts'), false, 'no voice is paid for before the worker has called');
+  release();
+  const descriptor = await prepared;
+  assert.equal(descriptor.exactText, 'Ett svar.'); assert.equal(descriptor.requestId, q.requestId);
+  assert.equal(count(f, 'admit'), 1, 'one admission and so one reservation: the preload\'s own');
+  assert.equal(count(f, 'submit'), 1); assert.equal(f.admitted.ownerHash, digest('preload:dragan'));
+  assert.equal(f.state.cancelled, 0, 'taken over, not ended'); assert.equal(f.state.active, 1);
+  assert.deepEqual(modes(f), ['started', 'ready', 'adopted']);
+  assert.deepEqual(f.preparationFailures, []);
+  await until(() => f.state.chunks === 3);
+  assert.deepEqual(timings.find(([stage]) => stage === 'warm_hit'), ['warm_hit', 1]);
+  assert.ok(timings.some(([stage]) => stage === 'first_frame_ms'));
+  // It is the question's answer now: nothing of it answers to the preload's owner any more, and the asker's ticket
+  // plays it as any room answer.
+  await f.runtime.cancelOwner('preload:dragan');
+  const client = f.connect(descriptor); assert.equal((await client.opened).status, 101);
+  await until(() => client.messages.length === 3);
+  client.send({ t: 'credit', id: client.messages[0].plan.start.id, frames: 36 });
+  await client.played(); assert.equal((await client.close).code, 1000);
+  assert.equal(f.state.cancelled, 1, 'the GPU session was released once, by the answer itself');
+  assert.ok(await settle(() => f.state.active === 0));
+  // The model was loaded by this job: the next period preloads nothing.
+  // (Once the answer's record has ended; until then a request is skipped as busy.)
+  await waitFor(() => f.runtime.preload('dragan', { reason: 'auto' }) === false && f.preloadEvents.at(-1).reason === 'loaded');
+  assert.ok(f.preloadEvents.slice(3).every(event => event.mode === 'skipped'));
+  assert.equal(count(f, 'admit'), 1);
+});
+
+test('preload: a waiting question that goes away, or whose publication is not the preload\'s, leaves the job alone; it ends in order and the question admits itself', async t => {
+  let release; const ready = new Promise(resolve => { release = resolve; });
+  const f = await setup(t, { busy: true, uniqueSessions: true, onReady: () => ready, cancelResult: selfEnded });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f), abort = new AbortController();
+  assert.equal(f.runtime.preload('dragan'), true);
+  assert.ok(await settle(() => f.trace.includes('ready')));
+  // The asker leaves while waiting (their request ends): the question ends, the preload goes on.
+  const left = service.prepare({ ...q, text: 'Hej.', signal: abort.signal });
+  await pause(10); abort.abort();
+  await assert.rejects(left);
+  assert.equal(f.state.cancelled, 0); assert.equal(count(f, 'admit'), 1);
+  // A second question waits too. The project changes before the worker calls: the preload's reservation was made
+  // for other evidence, so it is not this question's job. The preload ends in order, then the question admits.
+  const second = service.prepare({ ...q, requestId: 'request-2', text: 'Hej igen.' });
+  await pause(10);
+  f.state.projectRevision = 2;
+  release();
+  const descriptor = await second;
+  assert.equal(descriptor.exactText, 'Hej igen.');
+  assert.equal(count(f, 'admit'), 2, 'its own admission'); assert.equal(f.admitted.requestId, 'request-2'); assert.equal(f.admitted.ownerHash, digest(q.owner));
+  assert.equal(f.state.cancelled, 1, 'the preload ended by itself, after the worker\'s call');
+  assert.equal(f.state.active, 1, 'and only then was the question admitted (the session refuses a second attempt as busy)');
+  assert.deepEqual(modes(f), ['started', 'ready']);
+});
+
+test('preload: skipped when a question is already on its way, without the bank evidence port and for a dealer without a lane; a refused or failed one is one line and no retry', async t => {
+  const f = await setup(t), service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f);
+  assert.equal(await service.prewarm(q), true);
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), false);
+  assert.equal(f.runtime.preload('astrid', { reason: 'auto' }), false); assert.equal(f.runtime.preload(null), false);
+  assert.deepEqual(f.preloadEvents.map(event => [event.dealerId, event.mode, event.reason]),
+    [['dragan', 'skipped', 'busy'], ['astrid', 'skipped', 'unsupported'], [null, 'skipped', 'unsupported']]);
+  assert.equal(count(f, 'admit'), 1, 'the question\'s own job loads the model');
+  const bare = await setup(t, { bankEvidence: false });
+  assert.equal(bare.runtime.preload('dragan'), false);
+  assert.equal(bare.preloadEvents[0].reason, 'unconfigured'); assert.equal(bare.trace.includes('admit'), false);
+  // Drift Off (or a lane that does not admit): nothing is reserved, the refusal is one line, and nothing is tried again.
+  const off = await setup(t, { admissionCheck: async () => { throw Object.assign(Error('drift_not_admitting'), { code: 'drift_not_admitting' }); } });
+  assert.equal(off.runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => off.preloadEvents.length === 2));
+  assert.deepEqual(off.preloadEvents.map(event => [event.mode, event.reason, event.code ?? null]), [['started', 'auto', null], ['failed', 'guard', 'drift_not_admitting']]);
+  assert.notEqual(safeChildDiagnosticLine(JSON.stringify(off.preloadEvents[1])), null);
+  await pause(30);
+  assert.equal(off.preloadEvents.length, 2); assert.equal(off.trace.includes('admit'), false); assert.equal(off.state.cancelled, 0);
+  assert.deepEqual(off.preparationFailures, [], 'no answer failed: the preload has its own line');
+  // The worker never calls (its start timed out): the reserved job is released through the session's cancel, once.
+  const cold = await setup(t, { onReady: () => { throw Object.assign(Error('moving_worker_startup_timeout'), { code: 'moving_worker_startup_timeout' }); } });
+  assert.equal(cold.runtime.preload('dragan'), true);
+  assert.ok(await settle(() => cold.state.cancelled === 1));
+  await settle(() => false, 20);
+  assert.deepEqual(cold.preloadEvents.map(event => [event.mode, event.reason ?? null, event.code ?? null]),
+    [['started', null, null], ['failed', 'worker_ready', 'moving_worker_startup_timeout']]);
+  assert.equal(cold.state.cancelled, 1); assert.equal(count(cold, 'admit'), 1);
+  // A question afterwards is not held up by the failed preload.
+  const descriptor = await cold.runtime.forContext(room4, undefined, 's-room', { room: true }).prepare({ ...question(cold), text: 'Hej.' }).catch(error => error);
+  assert.equal(descriptor?.code ?? descriptor?.message, 'moving_worker_startup_timeout', 'it made its own attempt (and met the same worker)');
+  assert.equal(count(cold, 'admit'), 2);
+});
+
+test('preload: before the worker has called only the dealer\'s own stop ends it (drift Off, shutdown), never a player; a waiting question then admits as any other', async t => {
+  const f = await setup(t, { busy: true, uniqueSessions: true, onReady: state => state.sessions === 1 ? new Promise(() => {}) : undefined, cancelResult: selfEnded });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f);
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => f.trace.includes('ready')));
+  await f.runtime.cancelOwner(q.owner); await f.runtime.cancelPlayer(q.playerId); await f.runtime.cancelOwner('preload:maud');
+  assert.equal(f.state.cancelled, 0, 'no player\'s cancellation names the preload');
+  const waiting = service.prepare({ ...q, text: 'Hej.' });
+  await pause(10);
+  // The executor's Off (cancelDealer through cancelActive) drains the dealer: the preload goes, as every attempt does.
+  await f.runtime.cancelDealer('dragan');
+  assert.equal(f.state.cancelled, 1);
+  assert.ok(await settle(() => modes(f).includes('failed')));
+  assert.deepEqual(f.preloadEvents.map(event => [event.mode, event.reason ?? null, event.code ?? null]),
+    [['started', 'auto', null], ['failed', 'worker_ready', 'moving_speech_cancelled']]);
+  // The question that waited for it is not left hanging: it admits by itself (here the lane admits again).
+  const descriptor = await waiting;
+  assert.equal(descriptor.exactText, 'Hej.'); assert.equal(count(f, 'admit'), 2); assert.equal(f.admitted.ownerHash, digest(q.owner));
+});
+
+test('preload: a dealer whose bank is still being verified (after a deploy) is asked again, logged once, and preloads when the bank is ready', async t => {
+  let ready = false, admissions = 0; const events = [];
+  const original = Buffer.from('synthetic-original');
+  const sourceSet = createMovingSpeechSourceSet({ dealerId: 'dragan', clips: [{ videoId, sha256: digest(original), bytes: original.length,
+    fps: 24, frameCount: 24, width: 1080, height: 1920 }], rest: { videoId, frame: 7 } });
+  const bank = { schemaVersion: 1, sourceSet, archive: record('bin', 'application/octet-stream', Buffer.from('bank')),
+    receipt: record('json', 'application/json', Buffer.from('{}')) };
+  const { EventEmitter } = await import('node:events');
+  const runtime = createMovingSpeechRuntime({ server: new EventEmitter(), origin, releaseSha256: h, ticketSecret: 'fixture-only'.repeat(4),
+    lanes: [{ bank, sessions: { admit: async () => { admissions++; throw Error('fixture_no_admission'); } }, ready: () => ready }],
+    resolveOwner: async () => 'owner-one', readRegistry: async () => ({ videos: [] }), readEvidence: async () => { throw Error('fixture_no_evidence'); },
+    readBankEvidence: async () => { throw Error('fixture_no_evidence'); }, onPreload: event => { events.push(event); },
+    readRest: async () => new Response(null, { status: 404 }), onPreparationFailure: () => {},
+    dealerRuntime: { async prepareMoving() { throw Error('fixture_no_voice'); } } });
+  t.after(() => runtime.close());
+  // The executor's ticks while the archive is verified: null each time (ask again), one line in the log.
+  for (let tick = 0; tick < 3; tick++) assert.equal(runtime.preload('dragan', { reason: 'auto' }), null);
+  assert.equal(movingSpeechWarmPolicy.warmed('dragan', { reason: 'auto' }), null, 'the null reaches the executor through the policy');
+  assert.deepEqual(events.map(event => [event.mode, event.reason]), [['skipped', 'bank_not_ready']]);
+  assert.notEqual(safeChildDiagnosticLine(JSON.stringify(events[0])), null);
+  // A dealer without any lane is decided at once.
+  assert.equal(runtime.preload('paow', { reason: 'auto' }), false); assert.equal(events.at(-1).reason, 'unsupported');
+  ready = true;
+  assert.equal(runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => events.at(-1).mode === 'failed'));
+  assert.deepEqual(events.slice(2).map(event => event.mode), ['started', 'failed']);
+  assert.equal(admissions, 0, 'the fixture\'s voice is unavailable: nothing was reserved');
 });

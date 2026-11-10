@@ -327,12 +327,15 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             graceMs = Date.now() - graceStart;
           }
           // One engine-log line per interrupted answer with a job: cancel 'worker' means no provider cancel was sent.
+          // The result names it too (cancel): the runtime's preload (moving-speech-runtime.mjs) counts the model as
+          // loaded only after a job that ended without a provider cancel, which restarts the container.
           const end = result => {
+            const cancel = selfEnded ? 'worker' : 'provider';
             try { log({ event: 'moving_speech_session_end', streamId: binding.sessionId,
               reason: ['cancelled', 'disconnected'].includes(reason) ? reason : 'other', avbryt: cancelSent === true,
-              cancel: selfEnded ? 'worker' : 'provider', graceMs, status: result.status ?? null,
+              cancel, graceMs, status: result.status ?? null,
               outcome: result.released ? 'released' : result.reason, ms: Date.now() - began }); } catch {}
-            return result;
+            return { ...result, cancel };
           };
           try {
             if (selfEnded) return end(await releaseTerminal(selfEnded));

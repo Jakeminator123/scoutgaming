@@ -2,23 +2,37 @@ import { assertMovingSpeechSource } from './moving-speech-bank.mjs';
 
 const changed = cause => Object.assign(Error('moving_speech_publication_changed'), { code: 'moving_speech_publication_changed', ...(cause ? { cause } : {}) });
 
-/** The bank's own sources in the media registry against one frozen publication: the clip the answer
- * starts from must be published with the same bytes. Solo and shared-room answers use the same check.
- * mediaRows are {id, revision, record} rows for exactly the bank's clips. */
-export function movingPublicationEvidence({ frozenContext, projectRevision, publicVideo = null }, mediaRows, mediaId, bank) {
-  const records = bank.sourceSet.clips.map(clip => {
+// The bank's clips as the media registry has them now: each one present once, this dealer's, with the bank's bytes.
+function bankRecords(mediaRows, bank) {
+  return bank.sourceSet.clips.map(clip => {
     const matches = mediaRows.filter(row => row.id === clip.videoId), saved = matches[0];
     if (matches.length !== 1 || !saved?.record) throw Error('moving_speech_bank_source_missing');
     const record = { ...saved.record, revision: saved.revision };
     assertMovingSpeechSource({ ...record, dealer: record.classification?.dealerId, available: true, storage: 'private-blob', bytes: record.size }, bank.sourceSet.dealerId, clip);
     return record;
   });
+}
+const mediaReferences = records => records.map(row => ({ id: row.id, pathname: row.pathname, revision: row.revision, sha256: row.sha256 }));
+
+/** A preload's evidence (10 Nov 2026, moving-speech-runtime.mjs preload): the bank's own sources in the media
+ * registry and the project's revision, without any table's publication. A preload says nothing and shows nothing; the
+ * question that takes it over reads its own publication (movingPublicationEvidence) and must find the same revision
+ * and the same references. mediaRows as below. */
+export function movingBankEvidence({ projectRevision }, mediaRows, bank) {
+  if (projectRevision == null) throw changed();
+  return { projectRevision, mediaReferences: mediaReferences(bankRecords(mediaRows, bank)) };
+}
+
+/** The bank's own sources in the media registry against one frozen publication: the clip the answer
+ * starts from must be published with the same bytes. Solo and shared-room answers use the same check.
+ * mediaRows are {id, revision, record} rows for exactly the bank's clips. */
+export function movingPublicationEvidence({ frozenContext, projectRevision, publicVideo = null }, mediaRows, mediaId, bank) {
+  const records = bankRecords(mediaRows, bank);
   const record = records.find(row => row.id === mediaId);
   const published = frozenContext?.records?.find(row => row.id === mediaId);
   if (!record || projectRevision == null || frozenContext.schemaVersion !== 3 || !published || published.sha256 !== record.sha256
     || published.pathname !== record.pathname || published.size !== record.size) throw changed();
-  return { frozenContext, ...(publicVideo ? { publicVideo } : {}), projectRevision, record,
-    mediaReferences: records.map(row => ({ id: row.id, pathname: row.pathname, revision: row.revision, sha256: row.sha256 })) };
+  return { frozenContext, ...(publicVideo ? { publicVideo } : {}), projectRevision, record, mediaReferences: mediaReferences(records) };
 }
 
 /** Rörligt tal vid delat bord (8 Nov 2026): one answer's own evidence reader, handed to the moving runtime

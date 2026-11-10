@@ -133,6 +133,14 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
     return output && { ...output, ...optional(value, { untilMs: epoch, estimatedMicroUsd: microUsd, code }) };
   },
   moving_speech_warm_hold: value => pick(value, { dealerId: matches(DEALER), reason: oneOf(new Set(['speech', 'solo', 'room'])), untilMs: epoch }),
+  // The model's preload when a warm period begins (moving-speech-runtime.mjs preload, 10 Nov 2026), one line per step:
+  // started, ready (the worker called: the model is loaded), adopted (a question took the job over), skipped and
+  // failed. ms counts from the preload's start; reason and code are our own identifiers (the warm period's reason, why
+  // it was skipped, the failed phase and its code). Never an id, a room, a player or a text.
+  moving_speech_preload: value => {
+    const output = pick(value, { dealerId: matches(DEALER), mode: oneOf(new Set(['started', 'ready', 'adopted', 'skipped', 'failed'])) });
+    return output && { ...output, ...optional(value, { ms: duration, reason: code, code }) };
+  },
   opening_line_requested: openingLine, opening_line_text: openingLine, opening_line_ready: openingLine,
   opening_line_used: openingLine, opening_line_dropped: openingLine, opening_line_unheard: openingLine,
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
@@ -195,6 +203,7 @@ export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?
 // for the table's chat timing line and the per-answer start line (10 Nov 2026), and the warm worker's lines.
 export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300,
   shared_room_chat_timing: 300, moving_speech_start: 300, moving_speech_warm: 300, moving_speech_warm_hold: 300,
+  moving_speech_preload: 300,
   opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_used: 200,
   opening_line_dropped: 200, opening_line_unheard: 200 });
 /** The caps count per hour (10 Nov 2026): the lines are the follow-up of every spoken answer, so a process that has

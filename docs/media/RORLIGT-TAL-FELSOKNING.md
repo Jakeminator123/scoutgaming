@@ -18,13 +18,22 @@ Från fråga till ljud tar det 13–15 s med varm worker och 50–70 s med kall.
 
 Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas samtidigt för samma dealer; den som kommer tvåa får svaret som bara text.
 
+### Förladdningen: modellen laddas när bordet börjar användas
+
+- En worker som hålls varm har startat sin container, men läppsynksmodellen laddas först av dealerns första jobb (31–52 s). Därför tog första svaret efter vila 50–120 s, även när workern redan var varm (uppmätt 10 november: 122,7 s och 83,8 s kallt, 51,6 s varmt).
+- När en varmhållning har beviljats (första spelaren sätter sig, en runda startar eller Admin väljer Varm) startar motorn därför **ett jobb utan text och utan röst** för dealern. Workern ringer upp först när modellen är laddad. Då avslutar motorn jobbet ordnat, workern slutar själv och modellen ligger kvar.
+- Kommer en fråga under tiden nekas den inte som upptagen och avbryter inte jobbet. Den väntar på uppringningen och tar sedan över jobbet, så svaret kommer så fort modellen är laddad. Försvinner frågan fortsätter förladdningen som om inget hänt.
+- Högst en förladdning per dealer och varmhållningsperiod. Den hoppas över när ett tidigare jobb redan har laddat modellen, eller när en fråga redan är på väg (frågans eget jobb laddar modellen). En förladdning som misslyckas görs inte om förrän nästa period.
+- Koden är från 10 november 2026 och **inte mätt i produktionen ännu**. Väntat: en fråga som ställs sedan förladdningen blivit klar (cirka 90 s efter att första spelaren satt sig, när workern var kall) får ett varmt svar, som i dag tar 8–9 s.
+
 ### Öppningsrepliken: tal medan hon delar ut
 
-- Vid rundans **första insats** begär motorn en kort lyckönskning (högst 10 ord) och förvärmer banan.
+- Vid rundans **första insats** prövar motorn först, utan kostnad, om dealerns publicerade material kan bära en replik över den giv bordet kommer att dela. Bara då begär den en kort lyckönskning (högst 10 ord) och förvärmer banan.
 - Repliken renderas mot de givklipp bordet kommer att spela, så att munnen följer given.
 - Insatsfönstret är **20 s**. Är repliken klar när given startar sägs den under given. Annars spelas den inspelade lyckönskningen som förut. Given väntar aldrig.
 - Går modellens svar inte att säga (för långt, fel sorts svar eller fel) säger hon svarets första mening eller "Lycka till, <namn>!" (#1276).
-- Dealern behöver en filmad givprofil, en talbank som innehåller givklippen och givtagningar som är kopplade till projektets rader i de posvarianter öppningen behöver. **Maud och Vera saknar det sista** (10 november): repliken släpps med `moving_deal_exact_video_missing` och den inspelade lyckönskningen spelas. Ett sådant bord pausas en timme (#1278), så att felet inte ger en kallstart per runda.
+- Dealern behöver en filmad givprofil, en talbank som innehåller givklippen och givtagningar som är kopplade till projektets rader i de posvarianter öppningen behöver. **Maud och Vera saknar det sista** (10 november): repliken släpps med `moving_deal_exact_video_missing` och den inspelade lyckönskningen spelas. Ett sådant bord pausas en timme (#1278).
+- Felet upptäcks sedan 10 november av den kostnadsfria prövningen, **före** förvärmningen: inget GPU-jobb startas, inget avbryts hos RunPod och banan är ledig för en chattfråga i samma ögonblick. Förut betalade rundans första insats varje timme med ett avbrutet jobb, och en fråga som ställdes samtidigt blev bara text. Går publiceringen inte att läsa just då (nät, tidsgräns på 4 s) avgör prövningen ingenting och rundan fortsätter som förut, utan paus.
 
 ## Det som är rätt inställt i dag
 
@@ -37,13 +46,14 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 
 | Symptom | Orsak | Så syns det | Åtgärd |
 |---|---|---|---|
-| Väntan 50–70 s | Kallstart: modellen laddas i 30–50 s | `tal-logg`: kall | Se nästa rad |
-| Kallstart mitt i en session | Ett jobb avbröts hos RunPod (`cancel: provider`), vilket startar om workern. Vanligast: en öppningsreplik som släpptes, ett svar som klipptes av en giv, en spelare som lämnade | `moving_speech_session_end … cancel: provider` följt av ett kallt svar | Releasen i #1270 är utrullad 10 november och behåller modellen när workern hinner sluta själv |
-| Bara text, inget tal | Banan tog inte emot: den laddar eller startar om efter ett avbrott, är upptagen av ett annat svar, står på Av, eller motorn deployades nyss | `moving_speech_preparation_failed … cause` | Vänta tills antagningen är öppen och fråga igen |
+| Väntan 50–120 s på första svaret efter vila | Modellen laddas av dealerns första jobb (31–52 s), även när workern hålls varm; kall worker dessutom 30–55 s containerstart | `tal-logg`: kall, eller varm med lång "worker redo" | Förladdningen (se ovan) laddar modellen när varmhållningen börjar. Följ `moving_speech_preload`: `started` → `ready`. Saknas raden: varmhållningen nekades (`moving_speech_warm … refused`), driftläget är Av eller förladdningen hoppades över (`skipped` med orsak) |
+| Förladdningen misslyckas | Banan tog inte emot (`failed`, `reason` är steget och `code` orsaken), eller avslutet behövde ett avbrott hos RunPod (`reason: end`, `code: provider_cancel`), och då laddas modellen om vid nästa jobb | `moving_speech_preload … failed` | Ingen åtgärd behövs för talet: nästa fråga laddar modellen själv. Återkommer `provider_cancel`: se "Kända svagheter" |
+| Kallstart mitt i en session | Ett jobb avbröts hos RunPod (`cancel: provider`), vilket startar om workern. Vanligast: ett svar som klipptes av en giv eller en spelare som lämnade. En öppningsreplik som materialet inte kan bära startar inget jobb längre (10 nov 2026) | `moving_speech_session_end … cancel: provider` följt av ett kallt svar | Releasen i #1270 är utrullad 10 november och behåller modellen när workern hinner sluta själv |
+| Bara text, inget tal | Banan tog inte emot: den startar om efter ett avbrott, är upptagen av ett annat svar, står på Av, eller motorn deployades nyss. En pågående förladdning nekar inte: frågan väntar och tar över jobbet | `moving_speech_preparation_failed … cause` | Vänta tills antagningen är öppen och fråga igen |
 | Talet klipps mitt i | Sidan återanslöt, fliken doldes eller bordet stängdes. En giv eller en ny fråga klipper inte längre ett svar (10 nov 2026) | `moving_speech_stream_interrupted … moving_speech_no_listeners` | Se "Kända svagheter" |
 | Svaret tystnar efter 4–5 s utan giv | Kroppen ritas ur viloklippet, som har en enda nyckelruta. Varje påfyllning avkodade klippet från början och hann till slut inte före uppspelningen | `moving_source_frame_unavailable` i webbläsaren, `stalls` 0 | Rättat 10 nov 2026: avkodaren fortsätter där den slutade. En sen kroppsruta pausar svaret och avbryter det inte |
 | Ljudet hackar eller pausar | Munrutorna kom för glest (ett stycke räcker 0,5 s) | `moving_speech_stream_timing … maxGapMs` över 1000 | Takten rättades i #1262; följ `maxGapMs` |
-| Hon talar inte under given | Öppningsrepliken släpptes: materialet kan inte bära den (`moving_deal_exact_video_missing`), texten gick inte att säga (rättat i #1276) eller den hann inte på 20 s | `opening_line_dropped … reason` | Se "Öppningsrepliken" ovan och NEXT-AGENT |
+| Hon talar inte under given | Öppningsrepliken släpptes: materialet kan inte bära den (`moving_deal_exact_video_missing`, upptäcks före förvärmningen), texten gick inte att säga (rättat i #1276) eller den hann inte på 20 s | `opening_line_dropped … reason` | Se "Öppningsrepliken" ovan och NEXT-AGENT |
 | Inget tal efter en ändring på RunPod | Endpointen ändrades medan en varm worker körde (`drift_observation_unverified`) | Admin › Taldrift | Sätt `workers.min` 0 och vänta ut workern |
 | Fel röst på inspelade repliker | Replikerna gjordes före #1267 med fabrikens förvalda röst | Admin › dealerns Klipp › talfacken | Gör om replikerna |
 
@@ -53,13 +63,15 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 - **Svar väntar på sin tur, högst 30 s.** Webbläsaren löser in biljetten direkt och buffrar svaret. Talet börjar först när ingen plan spelas eller väntar, tidigare svar är klara och insatsfönstret inte stänger inom svarets talade del plus 1,5 s; annars väntar det till efter given. Efter 30 s blir svaret text (`speech_wait_timeout`). Klientens transportgräns är 45 s från anslutningen, så ett svar som buffrat länge och sedan väntar länge kan sluta som `speech_playback_failed`.
 - **En dold flik** kan ge fel på ett svar som hördes klart (`moving_speech_sequence_incomplete`).
 - **Loggen säger inte varför antagningen nekade** (`drift_not_admitting` har ingen underorsak i raden).
+- **Förladdningens avslut har 4 s på sig.** När workern har ringt upp stänger motorn kanalen och väntar högst 4 s på att workern avslutar sitt eget jobb. Hinner den inte avbryts jobbet hos RunPod, workern startar om och modellen laddas om vid nästa jobb (`moving_speech_preload … failed`, `code: provider_cancel`). Inte mätt i produktionen.
+- **Förladdningen görs en gång per varmhållningsperiod.** Startar workern om mitt i perioden (ett avbrott hos RunPod) eller misslyckas förladdningen, laddar nästa fråga modellen själv och får vänta. Detsamma gäller när en fråga redan var på väg när perioden började och den frågan avbröts.
 - **Webbläsaren rapporterar inte** vad den faktiskt spelade. Pauser i uppspelningen (`stalls`) syns bara i ett prov.
 
 ## Följa upp
 
-- **`node tools/tal-logg.mjs --minutes 60`** ger en rad per fråga och replik: väntan, kall eller varm, var tiden gick och varför något avbröts.
+- **`node tools/tal-logg.mjs --minutes 60`** ger en rad per fråga, replik och förladdning: väntan, kall eller varm, var tiden gick och varför något avbröts.
 - **`node tools/tal-status.mjs`** visar om röst, repliker, talbank, driftprofiler och image hänger ihop, med OK eller AVVIKER per sak ([Tal: en källa per sak](TAL-KALLOR.md)).
-- **Motorns rader** i Render-loggen för `croupier-v3`: `shared_room_chat_timing`, `moving_speech_start` (med tid per fas i förvärmningen), `moving_speech_stream_timing`, `moving_speech_session_end`, `moving_speech_preparation_failed`, `moving_speech_stream_interrupted`, `opening_line_*` och `moving_speech_warm`. Raderna bär aldrig text, spelare eller rum. Taken räknas per timme.
+- **Motorns rader** i Render-loggen för `croupier-v3`: `shared_room_chat_timing`, `moving_speech_start` (med tid per fas i förvärmningen), `moving_speech_stream_timing`, `moving_speech_session_end`, `moving_speech_preparation_failed`, `moving_speech_stream_interrupted`, `opening_line_*`, `moving_speech_warm` och `moving_speech_preload` (`mode` started, ready, adopted, skipped eller failed, med `ms` sedan starten och `reason`/`code`). Raderna bär aldrig text, spelare eller rum. Taken räknas per timme.
 - **Workerns diagnostik** finns hos RunPod i cirka 30 minuter efter ett jobb, och bara när jobbet inte avbröts via API.
 - **Prov vid bordet** görs i en Chrome med fönster. En fönsterlös ritar inga munrutor. En plats utan insats släpps efter cirka 90 s.
 

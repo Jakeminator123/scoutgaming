@@ -152,3 +152,21 @@ test('the answer signal reaches the evidence queries: none is sent after an abor
   const slow=createSignalledQuery(async()=>{late.abort(reason);return {rows:[]};});
   await assert.rejects(slow('SELECT 3',[],{signal:late.signal}),error=>error===reason);
 });
+
+// Preload (10 Nov 2026): a job without a table reserves with the bank's own evidence; the question that takes the job
+// over reads its room's publication and must find the same project revision and the same references.
+test('a preload\'s bank evidence is the room evidence without the publication: same revision, same references, same refusals',async()=>{
+  const {movingBankEvidence}=await import('../../../services/game/speech/moving/moving-speech-evidence.mjs');
+  const f=roomFixture(),sourceSet=noraSources(),rows=()=>[{id,revision:'media-1',record:clone(f.record)}];
+  const room=await createRoomSpeechEvidence({capture:async()=>({configVersion:f.captured.config.configVersion,projectRevision:'project-1',...await roomSpeechPresentation(f.captured,f.context)}),
+    unchanged:async()=>true,readMedia:async()=>rows(),readProjectRevision:async()=>'project-1'})(id,{sourceSet});
+  const preload=movingBankEvidence({projectRevision:'project-1'},rows(),{sourceSet});
+  assert.deepEqual(Object.keys(preload).sort(),['mediaReferences','projectRevision'],'no frozen context: a preload shows nothing');
+  assert.equal(preload.projectRevision,room.projectRevision);assert.deepEqual(preload.mediaReferences,room.mediaReferences);
+  // A rewritten row gives other references (the question is then not the preload's); a missing, archived or foreign clip is refused.
+  assert.notDeepEqual(movingBankEvidence({projectRevision:'project-1'},[{id,revision:'media-2',record:clone(f.record)}],{sourceSet}).mediaReferences,room.mediaReferences);
+  assert.throws(()=>movingBankEvidence({projectRevision:'project-1'},[],{sourceSet}),/moving_speech_bank_source_missing/);
+  assert.throws(()=>movingBankEvidence({projectRevision:'project-1'},
+    [{id,revision:'media-3',record:{...clone(f.record),classification:{...f.record.classification,archived:true}}}],{sourceSet}));
+  assert.throws(()=>movingBankEvidence({projectRevision:null},rows(),{sourceSet}),{code:'moving_speech_publication_changed'});
+});

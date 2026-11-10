@@ -69,9 +69,9 @@ export async function fetchLogs({ fetchImpl = fetch, key, workspace, resource, f
 
 // ---- Tolkning ----------------------------------------------------------------------------------
 const EVENTS = new Set(['shared_room_chat_timing', 'moving_speech_start', 'moving_speech_stream_timing', 'moving_speech_stream_interrupted',
-  'moving_speech_preparation_failed', 'moving_speech_session_end', 'moving_speech_warm', 'moving_speech_warm_hold',
+  'moving_speech_preparation_failed', 'moving_speech_session_end', 'moving_speech_warm', 'moving_speech_warm_hold', 'moving_speech_preload',
   'opening_line_requested', 'opening_line_text', 'opening_line_ready', 'opening_line_used', 'opening_line_dropped', 'opening_line_unheard']);
-const KEEP = /Ms$|^(event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode)$/;
+const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode)$/;
 
 export function parseEntries(entries) {
   const events = [];
@@ -100,6 +100,15 @@ const REASONS = {
 };
 export const reasonText = code => (code ? (REASONS[code] ? `${REASONS[code]} (${code})` : String(code)) : null);
 const PROVIDER = 'jobbet avbröts hos RunPod: nästa svar blir kallt (cancel:provider)';
+// Förladdningen (moving_speech_preload): varför den hoppades över.
+const PRELOAD_SKIPS = {
+  loaded: 'modellen var redan laddad av ett tidigare jobb',
+  busy: 'en fråga eller replik var redan på väg (dess eget jobb laddar modellen)',
+  running: 'en förladdning pågick redan',
+  unsupported: 'dealern har ingen talbank i motorn',
+  bank_not_ready: 'dealerns talbank verifieras fortfarande (efter en motordeploy); motorn frågar igen',
+  unconfigured: 'motorn saknar läsningen av bankens underlag',
+};
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const sec = ms => (ms === null ? null : Math.round(ms / 100) / 10);
@@ -223,6 +232,35 @@ export function buildReport(events, { dealer = null } = {}) {
     rows.push({ typ: 'avbrott', t: e.t, utfall: 'GPU-jobb avbrutet', dealerId: null, vantanS: null, temp: null, tider: null, anmarkningar: [PROVIDER], extra: { end: e.ev } });
   }
 
+  // Förladdningen av modellen när varmhållningen börjar: started -> ready -> (adopted | failed), eller started -> failed.
+  // Ett försök per dealer i taget; skipped är en egen rad. ready är inte sista steget: en fråga kan ta över jobbet.
+  const loading = new Map();
+  const finishPreload = group => {
+    const last = group.steps.at(-1), ready = group.steps.find(s => s.ev.mode === 'ready'), mode = last.ev.mode;
+    const row = { typ: 'förladdning', t: group.t, utfall: 'förladdning utan slut i fönstret', dealerId: group.dealerId, vantanS: sec(num((ready ?? last).ev.ms)), temp: null, tider: null,
+      anmarkningar: [], extra: { steps: group.steps.map(s => ({ t: new Date(s.t).toISOString(), ...s.ev })) }, preload: mode };
+    if (mode === 'ready') row.utfall = 'modellen laddad';
+    else if (mode === 'adopted') { row.utfall = 'modellen laddad, jobbet övertaget av en fråga'; row.vantanS = sec(num(last.ev.ms)); }
+    else if (mode === 'failed') {
+      row.utfall = ready ? 'modellen laddad, avslutet misslyckades' : 'förladdning misslyckades';
+      row.anmarkningar.push([last.ev.reason, reasonText(last.ev.code)].filter(Boolean).join(': ') || 'ingen orsak angiven');
+    }
+    rows.push(row);
+  };
+  for (const e of by('moving_speech_preload')) {
+    const key = e.ev.dealerId ?? '', dealerId = e.ev.dealerId ?? null;
+    if (e.ev.mode === 'skipped') {
+      rows.push({ typ: 'förladdning', t: e.t, utfall: 'förladdning hoppades över', dealerId, vantanS: null, temp: null, tider: null,
+        anmarkningar: [PRELOAD_SKIPS[e.ev.reason] ? `${PRELOAD_SKIPS[e.ev.reason]} (${e.ev.reason})` : e.ev.reason ?? 'ingen orsak angiven'], extra: { preload: e.ev }, preload: 'skipped' });
+      continue;
+    }
+    if (e.ev.mode === 'started' && loading.has(key)) { finishPreload(loading.get(key)); loading.delete(key); }
+    if (!loading.has(key)) loading.set(key, { t: e.t - (e.ev.mode === 'started' ? 0 : num(e.ev.ms) ?? 0), dealerId, steps: [] });
+    loading.get(key).steps.push(e);
+    if (['adopted', 'failed'].includes(e.ev.mode)) { finishPreload(loading.get(key)); loading.delete(key); }
+  }
+  for (const group of loading.values()) finishPreload(group);
+
   // Öppningsreplikens steg hör ihop per dealer: requested -> ... -> used/dropped/unheard.
   const open = new Map();
   const finish = (group, endEvent) => {
@@ -283,6 +321,8 @@ function summarize(rows, streams, dealer) {
     oppningSagda: rows.filter(r => r.opening?.sagd).length,
     oppningOhorda: rows.filter(r => r.opening?.ohord).length,
     oppningSlappta: dropped,
+    forladdningar: { klara: rows.filter(r => r.preload === 'ready' || r.preload === 'adopted').length, overtagna: rows.filter(r => r.preload === 'adopted').length,
+      misslyckade: rows.filter(r => r.preload === 'failed').length, overhoppade: rows.filter(r => r.preload === 'skipped').length },
     stromMedGlapp: gaps.filter(g => g > GAP_MS).length,
     stromAntal: gaps.length,
     storstaGlappMs: gaps.length ? Math.max(...gaps) : null,
@@ -317,6 +357,7 @@ export function renderText(report, { fetched, windowMs, dealer } = {}) {
     `- Väntan, kalla svar: ${w(s.kall)}`,
     `- Kallstarter: ${s.kallstarter}, varav ${s.kallstarterEfterRunpodAvbrott} direkt efter ett RunPod-avbrott (${s.runpodAvbrott} avbrott hos RunPod i fönstret)`,
     `- Öppningsrepliker: sagda ${s.oppningSagda}, hördes inte ${s.oppningOhorda}, släppta: ${dropped}`,
+    `- Förladdningar av modellen: klara ${s.forladdningar.klara} (varav ${s.forladdningar.overtagna} övertagna av en fråga), misslyckade ${s.forladdningar.misslyckade}, överhoppade ${s.forladdningar.overhoppade}`,
     `- Talströmmar: ${s.stromAntal}, största glapp ${s.storstaGlappMs === null ? '-' : `${s.storstaGlappMs} ms`}, med glapp över ${GAP_MS} ms: ${s.stromMedGlapp}`);
   return lines.join('\n');
 }

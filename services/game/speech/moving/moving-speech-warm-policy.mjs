@@ -16,6 +16,14 @@
  * Admin's own timed period. This module only forwards activity, at most once a
  * minute per dealer; the drift executor journals the cost and writes the
  * provider. Hooks never throw and never delay the table.
+ *
+ * Preload (10 November 2026): workersMin 1 starts the container but not the
+ * lip-sync model, which the dealer's first job loads (31-52 s in production).
+ * When a dealer's drift executor has had a warm period granted and observed
+ * (warmed) it tells the speech runtime, which starts one preload job for that
+ * dealer (moving-speech-runtime.mjs preload); an observation without any
+ * worker (workerDown) tells it that nothing is loaded any more. Both are only
+ * forwarded here, to the one runtime that registered (preloader).
  */
 import {MOVING_WARM_IDLE_MAX_DEFAULT_MS} from '../../../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
 
@@ -28,7 +36,7 @@ const DEALER = /^[a-z][a-z0-9-]{0,39}$/;
 export function createMovingSpeechWarmPolicy({now = Date.now} = {}) {
   // engaged: per dealer, the last spoken line or solo round (or the first room presence).
   const lanes = new Map(), rooms = new Map(), sent = new Map(), engaged = new Map();
-  let supports = null;
+  let supports = null, preload = null;
   function activity(dealerId, reason) {
     const lane = typeof dealerId === 'string' ? lanes.get(dealerId) : undefined;
     // A dealer whose bank is not verified yet (or was rejected) is not warmed.
@@ -77,6 +85,25 @@ export function createMovingSpeechWarmPolicy({now = Date.now} = {}) {
       if (typeof predicate !== 'function') return () => {};
       supports = predicate;
       return () => { if (supports === predicate) supports = null; };
+    },
+    /** The speech runtime's preload: {start(dealerId, {reason}) -> true | false | null, down(dealerId)}. Returns its release. */
+    preloader(handler) {
+      if (typeof handler?.start !== 'function' || typeof handler.down !== 'function') return () => {};
+      preload = handler;
+      return () => { if (preload === handler) preload = null; };
+    },
+    /** A dealer's warm period has begun (granted, written and observed): reason 'auto' (a hold) or 'admin'.
+     * true: a preload was started; false: none is needed or possible in this period; null: nobody could take the
+     * report yet (no speech runtime registered, or the dealer's bank is not verified), so the executor asks again. */
+    warmed(dealerId, {reason} = {}) {
+      if (typeof dealerId !== 'string' || !DEALER.test(dealerId)) return false;
+      if (!preload) return null;
+      try { const started = preload.start(dealerId, {reason}); return started === null ? null : started === true; } catch { return false; }
+    },
+    /** The dealer's endpoint was observed without any worker: whatever a job had loaded is gone. */
+    workerDown(dealerId) {
+      if (!preload || typeof dealerId !== 'string') return;
+      try { preload.down(dealerId); } catch { /* A hook never fails the drift executor. */ }
     },
   });
 }
