@@ -54,7 +54,8 @@
        {"label": "OpenClaw i repot", "path": "services/openclaw/README.md"},
        {"label": "Director och Gateway", "path": "services/openclaw/lab/README.md"},
        {"label": "Talkedjan", "path": "docs/plans/TALKEDJA.md"},
-       {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"}
+       {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"},
+       {"label": "Rörligt tal: så fungerar det och felsökning", "path": "docs/media/RORLIGT-TAL-FELSOKNING.md"}
      ]},
     {"id": "presentation", "label": "Presentation", "summary": "packages/presentation väljer klipp, vila och scen; samma kod används av Admin och spelmotorn. Mediebytes ligger i Blob.",
      "links": [
