@@ -294,7 +294,7 @@ test('moving speech session end forwards only the stream id, fixed outcomes and 
 // warm answer's 24.6 s can be split by step (prewarm, worker ready, first PCM byte, first frame).
 const chatLine = { event: 'shared_room_chat_timing', memberMs: 41, contextMs: 230, memoryMs: 180, speechSelectMs: 310, modelMs: 5100,
   answerCheckMs: 260, speechMs: 9800, prewarmMs: 4200, warmHit: true, reserveWarm: true, ttsStartedBeforeReady: true, workerReadyMs: 8100,
-  ttsFirstByteMs: 6900, firstFrameMs: 11800, routeStage: 'complete', escalated: false, requestedModel: 'gpt-6-luna',
+  ttsFirstByteMs: 6900, firstFrameMs: 11800, routeStage: 'complete', escalated: false, requestedModel: 'gpt-6-luna', roundChanged: true,
   totalMs: 15600, speech: 'stream', reaction: 'none' };
 test('the table chat timing line forwards ms, booleans and closed labels only, with its own cap', async () => {
   const forwarded = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, text: 'Hej Maud', requestId: 'chat-1', playerId: 'player-a',
@@ -307,7 +307,7 @@ test('the table chat timing line forwards ms, booleans and closed labels only, w
   // An unsafe or unknown field is left out, never copied; the line itself is kept.
   for (const change of [{ requestedModel: 'some-private-model' }, { requestedModel: 'gpt-6-luna\nx' }, { error: 'Bearer secret' }, { error: 'private_detail' },
     { modelMs: -1 }, { modelMs: 1.5 }, { modelMs: '5100' }, { warmHit: 1 }, { speech: 'audio' }, { reaction: 'https://x.invalid' },
-    { routeStage: 'deep' }, { escalated: 'no' }, { workerReadyMs: 86400001 }]) {
+    { routeStage: 'deep' }, { escalated: 'no' }, { roundChanged: 'shared-room-a-round-5' }, { workerReadyMs: 86400001 }]) {
     const [key] = Object.keys(change), line = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, ...change })));
     assert.equal(Object.hasOwn(line, key), false, JSON.stringify(change)); assert.equal(line.totalMs, chatLine.totalMs);
   }

@@ -67,7 +67,8 @@ const optional = (value, fields) => {
 // the route's public codes (shared-room-chat.mjs rejection).
 const CHAT_TIMING_MS = ['memberMs', 'contextMs', 'memoryMs', 'speechSelectMs', 'modelMs', 'answerCheckMs', 'reactionWaitMs',
   'speechMs', 'prewarmMs', 'workerReadyMs', 'ttsFirstByteMs', 'firstFrameMs'];
-const CHAT_TIMING_FLAGS = ['warmHit', 'reserveWarm', 'ttsStartedBeforeReady', 'escalated'];
+// roundChanged (10 Nov 2026): the answer went out although the round or betting window moved before its text.
+const CHAT_TIMING_FLAGS = ['warmHit', 'reserveWarm', 'ttsStartedBeforeReady', 'escalated', 'roundChanged'];
 // poolWaitingMax (10 Nov 2026): the most queries waiting for a connection of the engine's pool during the answer.
 const CHAT_TIMING_COUNTS = ['poolWaitingMax'];
 // The admission phases of moving_speech_start, as moving-speech-runtime.mjs MOVING_SPEECH_START_PHASES (not imported:

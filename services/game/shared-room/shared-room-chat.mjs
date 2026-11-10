@@ -55,14 +55,17 @@ function parse(buffer) {
   let value;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer)); } catch { fail('shared_room_invalid_request'); }
   const keys = ['requestId', 'message', 'roundRevision', 'acceptsSpeechStream'];
+  // roundRevision (the client's round when it asked) stays accepted for clients already out, but is never compared
+  // (10 Nov 2026): a question is no longer refused or dropped because the round or betting window moved. Missing or
+  // old, the question is answered the same way.
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))
     || typeof value.requestId !== 'string' || !requestIdPattern.test(value.requestId) || typeof value.message !== 'string'
-    || typeof value.roundRevision !== 'string' || !value.roundRevision || value.roundRevision.length > 200
+    || (value.roundRevision !== undefined && (typeof value.roundRevision !== 'string' || !value.roundRevision || value.roundRevision.length > 200))
     || (value.acceptsSpeechStream !== undefined && typeof value.acceptsSpeechStream !== 'boolean')) fail('shared_room_invalid_request');
   const message = value.message.trim().replace(/\r\n?/g, '\n');
   // Control, bidi override/isolate and zero-width characters never reach the room (review fix).
   if (!message || message.length > 1000 || unsafeChatText.test(message)) fail('shared_room_invalid_request');
-  return { requestId: value.requestId, message, roundRevision: value.roundRevision, acceptsSpeechStream: value.acceptsSpeechStream === true };
+  return { requestId: value.requestId, message, acceptsSpeechStream: value.acceptsSpeechStream === true };
 }
 
 // Public reason for a text-only answer: only application-owned codes, never provider detail.
@@ -182,8 +185,9 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     // Parallel speech (7 Nov 2026): prewarmMs is the GPU job's admission and submit while the model answers;
     // workerReadyMs, ttsFirstByteMs and firstFrameMs count from the question's arrival; warmHit: the answer used the prewarm;
     // ttsStartedBeforeReady: voice was paid for before the worker had attested (a warm worker only). reserveWarm (10 Nov
-    // 2026): the admission saw a running worker and reserved the warm amount. The line reaches the platform log
-    // (ops/cloud/child-diagnostics.mjs, its own cap of 300 per process).
+    // 2026): the admission saw a running worker and reserved the warm amount. roundChanged (10 Nov 2026): the round or
+    // betting window at the check before the text was not the question's, and the answer went out anyway. The line
+    // reaches the platform log (ops/cloud/child-diagnostics.mjs, its own cap of 300 per process).
     const started = performance.now(), timing = {};
     // poolWaitingMax (10 Nov 2026): the most queries waiting for a connection of the engine's pool from the question to
     // the line (storage/pool-pressure.mjs); absent without a pool sampler. The window closes once, at the latest when
@@ -229,12 +233,11 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       input.acceptsReactions = req.headers.accept === CHAT_REACTION_ACCEPT;
       // The access port reads only the session cookie, as for the room socket.
       const request = Object.freeze({ headers: new Headers(typeof h.cookie === 'string' ? { cookie: h.cookie } : {}), signal });
-      // Review fix: authorization, membership, round, keys and the rate limit come first and take no
+      // Review fix: authorization, membership, keys and the rate limit come first and take no
       // SQL lock; only an admitted question reaches the locked read (room, player row, audit lock).
       const member = await timed('memberMs', () => service.chatMember(request, { roomId, signal }));
       const actorId = member.binding.actorId;
       if (member.snapshot.me?.active !== true) fail('shared_room_chat_not_member');
-      if (input.roundRevision !== sharedRoomChatRound(member.snapshot)) fail('stale_round_revision');
       settings ??= (await import('../chat/director-settings.mjs')).readSettings;
       const missing = openClawChatReadiness(settings());
       if (missing) fail(missing);
@@ -246,7 +249,6 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       const context = await timed('contextMs', () => service.chatContext(request, { roomId, signal }));
       const { snapshot } = context;
       if (context.binding.actorId !== actorId || snapshot.me?.active !== true) fail('shared_room_chat_not_member');
-      if (input.roundRevision !== sharedRoomChatRound(snapshot)) fail('stale_round_revision');
       if (typeof context.dealerId !== 'string' || !context.dealerId) fail('shared_room_chat_dealer_unavailable');
       // Line ids are the server's, never the client's requestId (not unique in a room): q-/a- of one
       // random thread id. The WS frame and the asker's NDJSON carry the same ids for deduplication.
@@ -299,11 +301,15 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         }).catch(memoryProblem);
       };
       const selected = input.acceptsSpeechStream ? await timed('speechSelectMs', () => selectSpeech(ports, context, status.sessionRevision, {request,service})) : {};
-      // The question and its text answer are for this round and this member only (review fix: the room lock is
+      // The question and its text answer are for this member and this table only (review fix: the room lock is
       // global, pg_advisory_xact_lock in studio-registry). 'start' reuses the locked read above; only the publication
       // check after the answer locks again. Until the text reaches the room (onDecision), every read (the prewarm's
-      // speech checks included) also needs the asker active at the table in the question's round: a round or window
-      // that moved before the text fails the question with stale_round_revision, as before.
+      // speech checks included) needs the asker active at the table with the same binding, and the check before the
+      // text also the question's dealer, config, presentation context and persona; anything else fails the question
+      // with stale_round_revision (the code clients already out know: "Skicka frågan igen").
+      // 10 Nov 2026 (late): the round is no longer one of them. A question asked a few seconds before a deal lost its
+      // answer (the model takes 2-5 s, a betting window 20 s); a round or betting window that moved before the text now
+      // keeps the answer, which the model gave from the state the question was asked in (timing line: roundChanged).
       // 10 Nov 2026: from onDecision on, the speech is the table's. A new round or betting window, or the asker no
       // longer active (seat released), no longer stops its preparation or stream: an answer takes 10-60 s and a round
       // or a seatless seat (about 90 s) is often shorter. Speech checks ('speech', chatMember without SQL locks) then
@@ -325,9 +331,10 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         if (!member || after.snapshot.me?.active !== true
           || (stage === 'answer' && (after.dealerId !== context.dealerId || after.snapshot.configVersion !== snapshot.configVersion
             || JSON.stringify(after.presentationContext) !== JSON.stringify(context.presentationContext)
-            || (after.persona?dealerPersonaReceipt(after.persona):null)!==profileReceipt)) || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
+            || (after.persona?dealerPersonaReceipt(after.persona):null)!==profileReceipt))) fail('stale_round_revision');
         // Forget or a corrected fact during the question wins: the answer is not published.
         if (stage === 'answer' && conversation && !(await memory.current(memoryScope, conversation).catch(() => false))) fail('shared_room_chat_memory_changed');
+        if (stage === 'answer' && sharedRoomChatRound(after.snapshot) !== sharedRoomChatRound(snapshot)) timing.roundChanged = true;
         return after;
       };
       let speechStarted = null;
