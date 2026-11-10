@@ -42,6 +42,14 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 - Bankbygget får 1500 s på endpointen (förut 900); den större banken tar längre tid.
 - Planen är provad i kod, **inte vid ett bord i produktionen**: en hel öppningsreplik över skoövergång, grundtagningar och hålkort har ännu inte spelats i en webbläsare.
 
+### Smet slut: repliken när budgeten är slut
+
+- När ett svars tal nekas för att budgeten för tal är slut (`generated_speech_total_budget_exhausted`, dealerns kumulativa provbudget, eller `generated_speech_daily_budget_exhausted`, dygnstaket) säger dealern en inspelad replik: "Sorry, smeten till RunPod är slut. Jag svarar i text så länge." (engelska: "Sorry, we're out of dough for RunPod. I'll answer in text for now."). Svaret står i text som förut.
+- Högst en gång per bord och fem minuter, hur många frågor som än ställs. Spärren ligger i motorns minne och börjar om vid en omstart.
+- Andra fel spelar den aldrig. Varken RunPods saldo eller ElevenLabs kvot har en egen kod: motorn ser båda bara som ett misslyckat anrop (`TTS stream failed`, `moving_runpod_unavailable`), så de ger bara text. Därför finns en replik, inte en per leverantör.
+- Repliken är talfacket `nofunds` och byggs med **Bygg tal** (kortet Tal) tillsammans med de tio, med dealerns röst. Den hörs först när dealern publicerats efter bygget. Saknas den händer ingenting nytt: bara text.
+- Den spelas bara i en paus och aldrig över ett svar eller en giv ([runtimeguiden](PRESENTATION-RUNTIME.md#tal-på-delat-bord)).
+
 ## Det som är rätt inställt i dag
 
 - **Konto och image:** produktionen kör på Jakobs RunPod-konto med en endpoint per dealer (`bo8xu23swg5cmr` maud, `1pt07624s5iqfg` vera-v1), RTX 4090/A40/A6000 i europeiska datacenter, min 0 och max 1. Alla dealers delar en image ([IMAGES](../operations/IMAGES.md)). Det som är per dealer är talbanken i Blob.

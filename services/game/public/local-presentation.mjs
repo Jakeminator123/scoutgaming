@@ -269,6 +269,8 @@ export async function createLocalPresentation({ player, host, dealerId, version,
   // Dealerbyte (Jakob 7 Nov 2026): a dealer who takes over the table starts away and comes in with its entry clip
   // (playSceneTransition('enter')); an entry that plays nothing brings it to idle as before.
   let departed = arriving === true, scene = null;
+  // Smet slut: the recorded line outside a plan that holds the stage (playRecordedLine); a state() that sets action takes it.
+  let lineClaim = null;
   // The idle's seam (klippgranskning UPPSPELNING.md 2026-11-06, punkt 1 and 3; K app.js:152-163, 237-239). Measured on a
   // 39-frame idle: a new element after 'ended' left 83 ms median (117 ms max) between frames, 100 ms at six times
   // slower CPU; an element made ready beforehand 33 ms. When an idle film shows its first frame, the next idle film
@@ -844,7 +846,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       if(patch.action && patch.command && patch.command!=='collect') {
         pendingRule=null;settlementContinuation=null;++behaviourRequest;
       } else if(patch.action && !action && patch.command!=='collect' && pendingRule?.sourceType!=='settle') pendingRule=null;
-      action=patch.action;idleDuringAction=false;scene=null;
+      action=patch.action;idleDuringAction=false;scene=null;lineClaim=null;
     }
     if (Object.hasOwn(patch, 'speech')) speech = patch.speech;
     if (Object.hasOwn(patch, 'ready')) ready = patch.ready;
@@ -1062,6 +1064,28 @@ export async function createLocalPresentation({ player, host, dealerId, version,
         // A hidden tab cut the clip (state()) and no step claimed the stage since: the stage is released, so the
         // idle returns with the tab instead of waiting behind a scene that no longer plays.
         else if (scene === owner && !closed) { scene = null; action = false; departed = false; }
+      }
+    },
+    // Smet slut (Jakob 11 Nov 2026): one recorded line outside every plan (shared-room-presentation.mjs recordedLine). The
+    // server named the room's own approved take of the line (ref {id, sha256}); it plays only from this dealer's verified
+    // media of the bound configuration in the room's language, never chosen here. Like a plan's line it waits for the idle
+    // to land on VILA and plays with sound. A step, an answer, a hidden tab or a disconnect takes the dealer from it at once
+    // (present() and state() stop the film); the stage it held is released either way. Resolves true when it played whole.
+    async playRecordedLine(line, ref) {
+      if (closed || packageChanged || departed || action || speech || document.hidden || muted() || typeof line !== 'string'
+        || typeof ref?.id !== 'string' || typeof ref.sha256 !== 'string') return false;
+      const video = config.inventory.videos.find(row => row.id === ref.id && row.sha256 === ref.sha256 && speechFits(row, line, speechLanguage));
+      if (!video) return false;
+      const claim = {}; lineClaim = claim;
+      presentationKind = 'speech'; action = true; pauseSpeechWarm(); dropIdleNext();
+      if (!document.hidden) startLanding();
+      const token = ++serial; stop({ keepLanding: true }); onBusy();
+      try {
+        await film(video, { kind: 'speech', details: { line, reason: 'recorded_line', projectRevision: config.projectRevision || config.revision, configurationSource } });
+        return token === serial && !closed;
+      } catch { return false; } finally {
+        // Not taken by a state() that set action: the stage is released, and the idle returns unless something else plays.
+        if (lineClaim === claim) { lineClaim = null; if (!closed) { action = false; if (token === serial) { idle?.resetPose?.(); state({}); } } }
       }
     },
     // The owner's muted() changed (the table's sound button). The line that plays follows it at once: only its

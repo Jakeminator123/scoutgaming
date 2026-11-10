@@ -8,6 +8,7 @@ import { silentGestureForVideo, speechSlotClipAdmitted, speechSlotEventId, speec
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../contracts/native-room-game-budget.mjs';
 import { isNativeRoomMaterial } from '../contracts/native-room-filmed-planning.mjs';
 import { validateRoomGameMaterial } from '../contracts/room-game-config.mjs';
+import { BUDGET_LINE_ID } from '../contracts/budget-line.mjs';
 
 const hash = value => createHash('sha256').update(canonicalStudioJson(value)).digest('hex');
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -33,10 +34,10 @@ function admittedLine(record, { dealerId, language, listed }) {
 }
 
 // Each line's slot standard that this config can play: the clip POST select chooses in the 'off' mode.
-function standardClips({ presentation, material: { dealerId, language }, listed }) {
+function standardClips({ presentation, material: { dealerId, language }, listed }, lines = NATIVE_ROOM_SPEECH_SLOTS) {
   const project = frozenPlaybackProject(presentation.playback, { registeredDealers: presentation.registeredDealers, projectRevision: presentation.projectRevision });
   const rows = [];
-  for (const lineId of NATIVE_ROOM_SPEECH_SLOTS) {
+  for (const lineId of lines) {
     let variant;
     try { variant = speechSlotStandard(project, dealerId, speechSlotEventId(lineId), lineId); } catch { continue; }
     const record = variant && presentation.playback.media.find(row => row.id === variant.videoGenerationId && row.classification?.dealerId === dealerId);
@@ -55,12 +56,14 @@ function standardClips({ presentation, material: { dealerId, language }, listed 
  * dealer, line and language. Pure: the room's immutable config ({ operatorId, packageRevision, presentationHash,
  * language, material }) and the package it is bound to. Returns { [lineId]: { id, sha256 } } for each line that
  * has such a clip listed in the config's material, or null when the package is not that config's own or the
- * material is not native. Never a card, an order or a fallback search. */
+ * material is not native. Never a card, an order or a fallback search. The line for a spent speech budget
+ * (budget-line.mjs) is answered the same way when the dealer has it; no plan speaks it. */
 export function nativeRoomSpeechClips({ package: pack, config } = {}) {
   try {
     const frozen = frozenSpeech(pack, config);
     if (!frozen) return null;
-    return Object.fromEntries(standardClips(frozen).map(({ lineId, record }) => [lineId, { id: record.id, sha256: record.sha256 }]));
+    return Object.fromEntries(standardClips(frozen, [...NATIVE_ROOM_SPEECH_SLOTS, BUDGET_LINE_ID])
+      .map(({ lineId, record }) => [lineId, { id: record.id, sha256: record.sha256 }]));
   } catch { return null; }
 }
 

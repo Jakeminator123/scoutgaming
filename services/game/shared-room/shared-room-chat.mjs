@@ -6,6 +6,7 @@ import { completeChatWithSpeech } from '../speech/generated/generated-speech-cha
 import { chatFailureCode } from '../../../packages/presentation/contracts/chat-response.mjs';
 import { unsafeChatText } from './shared-room-channel.mjs';
 import { CHAT_REACTION_ACCEPT, currentChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
+import { BUDGET_LINE_ID, BUDGET_LINE_PAUSE_MS, BUDGET_LINE_REASONS } from '../../../packages/presentation/contracts/budget-line.mjs';
 
 // Shared-room chat: POST /api/shared-room/<roomId>/chat -> OpenClaw text (PR 1) and, for the asker
 // only, a speech ticket in result.decision.speechStream (PR 2); speech failure keeps the text.
@@ -137,7 +138,7 @@ function rejection(error, aborted) {
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
   fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, speech: speechPorts = null, react = null, reactionWaitMs = 4000,
-  onTiming = null, memory = null, playerName = null, onMemoryProblem = null, timingWaitMs = 330000, poolPressure = null } = {}) {
+  onTiming = null, memory = null, playerName = null, onMemoryProblem = null, timingWaitMs = 330000, poolPressure = null, budgetLinePauseMs = BUDGET_LINE_PAUSE_MS } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
     || !Number.isSafeInteger(reactionWaitMs) || reactionWaitMs < 0 || reactionWaitMs > 30000
@@ -146,7 +147,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     || (speechPorts !== null && typeof speechPorts !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')
     || (memory !== null && ['begin', 'conversation', 'current', 'remember'].some(key => typeof memory[key] !== 'function'))
     || (playerName !== null && typeof playerName !== 'function') || (onMemoryProblem !== null && typeof onMemoryProblem !== 'function')
-    || (poolPressure !== null && typeof poolPressure?.open !== 'function')) {
+    || (poolPressure !== null && typeof poolPressure?.open !== 'function') || !Number.isSafeInteger(budgetLinePauseMs) || budgetLinePauseMs < 0) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
   const origins = new Set([origin, engineOrigin]), limits = new Map(), open = new Set();
@@ -164,6 +165,16 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
   };
   let settings = settingsProvider;
   const remember = (map, key, value) => { map.delete(key); map.set(key, value); if (map.size > 4096) map.delete(map.keys().next().value); };
+  // Smet slut (Jakob 11 Nov 2026): an answer whose speech the budget refused (BUDGET_LINE_REASONS, the server's own codes)
+  // has the room play the dealer's recorded line for it, at most once per table and budgetLinePauseMs however many
+  // questions are asked. The room's frozen package names the clip; without one nothing is sent (shared-room-service.mjs).
+  const budgetLines = new Map();
+  const budgetLine = (roomId, configVersion) => {
+    const at = now(), last = budgetLines.get(roomId);
+    if (typeof service.emitRecordedLine !== 'function' || (last !== undefined && at - last < budgetLinePauseMs)) return;
+    remember(budgetLines, roomId, at);
+    void Promise.resolve().then(() => service.emitRecordedLine(roomId, { line: BUDGET_LINE_ID, configVersion })).catch(() => {});
+  };
   // speech() is read per request: server.mjs creates the speech services after the room service.
   const cancelSpeech = (ports, owner) => {
     for (const port of [ports?.speechStream, ports?.movingSpeech]) {
@@ -377,6 +388,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         if (published === null || signal.aborted) throw error;
         if (newest()) cancelSpeech(ports, owner);
         selected.reason = speechReason(error);
+        if (BUDGET_LINE_REASONS.includes(selected.reason)) budgetLine(roomId, snapshot.configVersion);
         decision = { kind: 'generatedText', exactText: published };
       }
       if (signal.aborted) fail('shared_room_chat_cancelled');

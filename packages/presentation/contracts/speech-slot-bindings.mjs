@@ -1,13 +1,15 @@
 import { isDealerId } from './dealer-identity.mjs';
 import { SPEECH_LINES } from './speech-lines.mjs';
 import { normalizeRecordedSpeech, recordedSpeechForVideo } from './recorded-speech.mjs';
+import { BUDGET_LINE_ID } from './budget-line.mjs';
 
 // A slot standard is an explicit project variant, never an inventory search.
 // The three dedicated events keep their existing standard IDs and limits.
 const dedicated = new Set(['goodluck', 'insurance', 'double']);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value);
 const fail = () => { throw Object.assign(Error('invalid_speech_slot_binding'), { code: 'invalid_speech_slot_binding' }); };
-export const SPEECH_SLOT_IDS = Object.freeze(Object.keys(SPEECH_LINES));
+// The catalogue's lines and the shared table's line for a spent speech budget (budget-line.mjs).
+export const SPEECH_SLOT_IDS = Object.freeze([...Object.keys(SPEECH_LINES), BUDGET_LINE_ID]);
 export const OTHER_SPEECH_SLOT_IDS = Object.freeze(SPEECH_SLOT_IDS.filter(id => !dedicated.has(id)));
 export function speechSlotEventId(situation) {
   if (!SPEECH_SLOT_IDS.includes(situation)) fail();
