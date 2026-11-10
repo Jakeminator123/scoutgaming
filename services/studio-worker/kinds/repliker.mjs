@@ -70,14 +70,27 @@ function ffmpegRun(args, { ffmpeg = 'ffmpeg', signal, run = execFile } = {}) {
   });
 }
 
-/** ElevenLabs-ljudet utan inledande och avslutande tystnad (under −60 dB), som Dealer Factorys trim_and_convert. */
-export async function trimPcm({ pcm, dir, signal, ffmpeg = 'ffmpeg', run = execFile }) {
-  const src = join(dir, 'tts.pcm'), dst = join(dir, 'speech.pcm');
-  await writeFile(src, pcm);
-  const edge = 'silenceremove=start_periods=1:start_threshold=-60dB:start_silence=0.02', raw = ['-f', 's16le', '-ar', String(PCM_RATE), '-ac', '1'];
-  await ffmpegRun([...raw, '-i', src, '-af', `${edge},areverse,${edge},areverse`, '-ac', '1', '-ar', String(PCM_RATE), '-f', 's16le', '-c:a', 'pcm_s16le', dst], { ffmpeg, signal, run });
-  return readFile(dst);
+/** Tystnadens gräns (−60 dB av full skala, s16le) och det som behålls i var ände (20 ms), som Dealer Factorys trim_and_convert. */
+export const TRIM_THRESHOLD = 32768 * 10 ** (-60 / 20), TRIM_KEEP_SAMPLES = Math.round(PCM_RATE * 0.02);
+
+/**
+ * ElevenLabs-ljudet (s16le mono) utan inledande och avslutande tystnad: allt före det första och efter det sista samplet
+ * över −60 dB går bort, utom 20 ms i var ände. Räknas på samplen här i processen, utan ffmpeg: jobbtjänstens ffmpeg 5.1 gav
+ * tomt ljud ur filtret silenceremove+areverse för sex av Mauds tio repliker (produktionen 10 november 2026; lokalt med
+ * ffmpeg 9 gick samma ljud igenom), efter att ElevenLabs redan fått betalt. Ett ljud utan något sampel över gränsen ger en
+ * tom buffert.
+ */
+export function trimPcm({ pcm }) {
+  const samples = Math.floor(pcm.length / 2);
+  let first = 0; while (first < samples && Math.abs(pcm.readInt16LE(first * 2)) <= TRIM_THRESHOLD) first += 1;
+  if (first === samples) return Buffer.alloc(0);
+  let last = samples - 1; while (last > first && Math.abs(pcm.readInt16LE(last * 2)) <= TRIM_THRESHOLD) last -= 1;
+  const start = Math.max(0, first - TRIM_KEEP_SAMPLES), end = Math.min(samples, last + 1 + TRIM_KEEP_SAMPLES);
+  return Buffer.from(pcm.subarray(start * 2, end * 2));
 }
+
+/** Ljudets högsta nivå (0–32768), för felmeddelandet när det är tyst. */
+const pcmPeak = pcm => { let peak = 0; for (let i = 0, n = Math.floor(pcm.length / 2); i < n; i += 1) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i * 2))); return peak; };
 
 /**
  * Endpointens MP4 med samma spår (stream copy) men filmklockan 48 000, som Dealer Factorys normalize_container: annars nekar
@@ -238,7 +251,7 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
           let pcm;
           try { pcm = await trim({ pcm: raw.length % 2 ? raw.subarray(0, raw.length - 1) : raw, dir, signal }); }
           catch (error) { if (signal.aborted) throw error; throw lineFailure('repliker_ljud_olasbart', 'ljudet gick inte att göra om till PCM'); }
-          if (!pcm.length || pcm.length % 2) throw lineFailure('repliker_ljud_tomt', 'ljudet blev tomt när tystnaden togs bort');
+          if (!pcm.length || pcm.length % 2) throw lineFailure('repliker_ljud_tomt', `ljudet från ElevenLabs var tyst (${raw.length} byte, högsta nivå ${pcmPeak(raw)} av 32768)`);
           if (pcm.length > MAX_PCM_BYTES) throw lineFailure('repliker_for_lang', `talet är ${Math.round(pcm.length / 2 / PCM_RATE)} s, högst 25 s`);
           const total = pcmFrames(pcm.length);
           let rows;
