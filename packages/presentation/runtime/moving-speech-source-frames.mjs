@@ -124,12 +124,23 @@ export function readMovingSourceSamples(bytes, descriptor) {
   }
 }
 
+// Decoded frames kept beyond `limit`. A decoder releases a frame only after later samples (B-frame reorder, or a
+// decoder running a few frames behind its input), so the feed may run this far past the window the player needs
+// and the frames that come out early are kept. At most limit + AHEAD decoded copies exist at once.
+const AHEAD = 8;
+// No output for this long, with every fed sample taken by the decoder, means it holds frames back for more input.
+const QUIET_MS = 40;
+// Held frames that no further sample can release are flushed after this much quiet. A flush costs a restart at the
+// key sample, so it is the last resort inside a clip; at the end of a clip or run it is done at once.
+const FLUSH_QUIET_MS = 480;
+
 export function createMovingSourceFrames(sequence, { signal, document = globalThis.document, fetchImpl = fetch,
   makeFrame, Decoder = globalThis.VideoDecoder, Chunk = globalThis.EncodedVideoChunk, limit = 24 } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 24) fail('moving_source_buffer_limit');
   const lifetime = new AbortController(); signal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
   const frames = new Map(), sources = new Map(), canvas = document.createElement('canvas'), copy = document.createElement('canvas');
-  let floor = 0, closed = false, job = null, error = null, totalBytes = 0, prepared = false;
+  // stream: the one live decoder, on the clip being played. hold: frames a decoder was seen to keep back.
+  let floor = 0, closed = false, job = null, error = null, totalBytes = 0, prepared = false, stream = null, hold = 0;
   const check = () => { signal.throwIfAborted(); if (closed) fail('moving_source_closed'); if (error) throw error; };
   // Copy pixels off the decoder surface immediately. Holding VideoFrame(video)
   // or clone() can exhaust Chrome's 1080p surface pool before 24 frames exist.
@@ -151,43 +162,108 @@ export function createMovingSourceFrames(sequence, { signal, document = globalTh
     finally { reader.releaseLock(); }
     const bytes = new Uint8Array(size); let offset = 0; for (const part of parts) { bytes.set(part, offset); offset += part.length; }
     if (size !== descriptor.bytes || await digest(bytes) !== descriptor.sha256) fail('moving_source_hash'); check();
-    const owned = { descriptor, ...readMovingSourceSamples(bytes, descriptor) }; sources.set(take, owned); return owned;
+    const owned = { descriptor, ...readMovingSourceSamples(bytes, descriptor) };
+    owned.index = new Map(owned.samples.map((sample, i) => [sample.frame, i])); // Source frame to decode order.
+    sources.set(take, owned); return owned;
   }
-  async function decodeWindow(take, wanted) {
-    const { descriptor, samples, config } = await source(take); check();
+  function closeStream() {
+    const s = stream; stream = null; if (!s) return;
+    s.closed = true; s.pending.clear();
+    try { if (s.decoder && s.decoder.state !== 'closed') s.decoder.close(); } catch { /* Its own error closed it. */ }
+  }
+  // One decoder per clip, kept between windows: every sample is decoded once per pass through the clip. `next` is
+  // the decode-order position to feed; `pending` the fed samples whose frames have not come out; `flushed` that the
+  // next sample must be a key sample (a new or flushed decoder); `run` maps a source frame to the place it is kept.
+  function openStream(take, owned) {
+    closeStream();
     if (typeof Decoder !== 'function' || typeof Chunk !== 'function') fail('moving_source_decoder_unavailable');
-    const first = samples.findIndex(s => wanted.has(s.frame));
-    if (first < 0 || [...wanted.keys()].some(k => !samples.some(s => s.frame === k))) fail('moving_source_frame_index');
-    let start = first; while (start && !samples[start].key) start--;
-    const end = Math.max(...samples.map((s, i) => wanted.has(s.frame) ? i : -1));
-    const expected = new Map(samples.slice(start, end + 1).map(s => [s.timestamp, s.frame])), seen = new Set();
-    let decoder, terminal = false, batchError, rejectPromise;
-    const failure = new Promise((_, reject) => { rejectPromise = reject; });
-    const rejectFailure = cause => { batchError ||= cause; rejectPromise(cause); };
-    void failure.catch(() => {});
-    const abort = () => rejectFailure(Error('moving_source_aborted'));
-    const timer = setTimeout(() => rejectFailure(Error('moving_source_timeout')), 5000);
-    signal.addEventListener('abort', abort, { once: true });
-    try {
-      decoder = new Decoder({ output(frame) {
-        try {
-          if (terminal || batchError) return;
-          const index = expected.get(frame.timestamp);
-          if (index === undefined || seen.has(index) || frame.displayWidth !== descriptor.width || frame.displayHeight !== descriptor.height) fail('moving_source_decoded_frame');
-          seen.add(index);
-          for (const k of wanted.get(index) || []) if (k >= floor && !closed) frames.set(k, snapshot(frame));
-        } catch (cause) { rejectFailure(cause); } finally { frame.close(); }
-      }, error: rejectFailure });
-      decoder.configure(config); check();
-      for (let i = start; i <= end; i++) decoder.decode(new Chunk({ type: samples[i].key ? 'key' : 'delta', timestamp: samples[i].timestamp, data: samples[i].data }));
-      // Flush only at a batch boundary; the next batch restarts at its exact
-      // preceding key sample. Twelve-frame refills amortize that dependency work.
-      await Promise.race([decoder.flush(), failure]); if (batchError) throw batchError; check();
-      if ([...wanted.keys()].some(k => !seen.has(k))) fail('moving_source_frame_missing');
-    } finally {
-      terminal = true; clearTimeout(timer); signal.removeEventListener('abort', abort);
-      if (decoder && decoder.state !== 'closed') decoder.close();
+    const s = stream = { take, samples: owned.samples, next: 0, flushed: true, pending: new Map(), run: new Map(), error: null, wake: null, closed: false };
+    s.decoder = new Decoder({ output(frame) {
+      try {
+        if (s.closed || s.error) return;
+        const index = s.pending.get(frame.timestamp);
+        if (index === undefined || frame.displayWidth !== owned.descriptor.width || frame.displayHeight !== owned.descriptor.height) fail('moving_source_decoded_frame');
+        s.pending.delete(frame.timestamp);
+        const k = s.run.get(index);
+        if (k !== undefined && k >= floor && !frames.has(k)) frames.set(k, snapshot(frame));
+      } catch (cause) { s.error ||= cause; } finally { frame.close(); s.wake?.(); }
+    }, error(cause) { s.error ||= cause; s.wake?.(); } });
+    s.decoder.configure(owned.config);
+    return s;
+  }
+  function feed(s) {
+    const sample = s.samples[s.next++];
+    s.pending.set(sample.timestamp, sample.frame);
+    try { s.decoder.decode(new Chunk({ type: sample.key ? 'key' : 'delta', timestamp: sample.timestamp, data: sample.data })); }
+    catch (cause) { throw s.error || cause; }
+  }
+  // Decodes the first frames the window [floor, floor + limit) lacks. false: the window is complete.
+  async function advance() {
+    check();
+    const total = sequence.frames.length, windowEnd = Math.min(total, floor + limit), keepEnd = Math.min(total, floor + limit + AHEAD);
+    let from = floor; while (from < windowEnd && frames.has(from)) from++;
+    if (from >= windowEnd) return false;
+    const take = sequence.frames[from].take, owned = sources.get(take); if (!owned) fail('moving_source_missing');
+    // The run: this clip played on from `from` in presentation order, as far as decoded frames may be kept. A new
+    // cycle of an idle clip, a step back or another clip ends it; that restarts at a key sample in a later round.
+    const run = new Map(); let after = from;
+    for (let last = -1; after < keepEnd && sequence.frames[after].take === take && sequence.frames[after].frame > last; after++) {
+      last = sequence.frames[after].frame;
+      if (!owned.index.has(last)) { if (after < windowEnd) fail('moving_source_frame_index'); break; }
+      run.set(last, after);
     }
+    if (!run.size) fail('moving_source_frame_index');
+    const ends = after < keepEnd || after === total; // The sequence leaves the run here: no later sample serves it.
+    if (stream?.error) throw stream.error;
+    const s = stream?.take === take ? stream : openStream(take, owned);
+    s.run = run;
+    const at = frame => owned.index.get(frame), held = frame => s.pending.has(owned.samples[at(frame)].timestamp);
+    let failed, rejectFailure;
+    const failure = new Promise((_, reject) => { rejectFailure = reject; }); void failure.catch(() => {});
+    const stop = cause => { failed ||= cause; rejectFailure(cause); };
+    const abort = () => stop(Error('moving_source_aborted'));
+    const timer = setTimeout(() => stop(Error('moving_source_timeout')), 5000);
+    signal.addEventListener('abort', abort, { once: true });
+    // Everything fed comes out; the next sample fed must be a key sample.
+    const flush = async expected => {
+      try { await Promise.race([s.decoder.flush(), failure]); } catch (cause) { throw s.error || failed || cause; }
+      check(); if (s.error) throw s.error;
+      s.flushed = true; s.pending.clear();
+      if (expected.some(frame => run.get(frame) >= floor && !frames.has(run.get(frame)))) fail('moving_source_frame_missing');
+    };
+    try {
+      let quiet = 0, pushed = false;
+      for (;;) {
+        check(); if (s.error) throw s.error;
+        const missing = []; for (const [frame, k] of run) if (k >= floor && k < windowEnd && !frames.has(k)) missing.push(frame);
+        if (!missing.length) { if (pushed) hold = Math.min(AHEAD, Math.max(hold, s.pending.size)); return true; }
+        if (s.flushed) {
+          let start = Math.min(...missing.map(at)); while (start && !s.samples[start].key) start--;
+          s.next = start; s.flushed = false;
+        } else if (missing.some(frame => !held(frame) && at(frame) < s.next)) {
+          // A frame this run needs was decoded earlier and not kept: decode it again from its key sample.
+          await flush(missing.filter(held)); continue;
+        }
+        // Continue where the decoder stopped: only the samples it has not been given.
+        const upto = Math.max(...missing.map(at)); while (s.next <= upto) feed(s);
+        // The next sample may be fed ahead while its frame belongs to this run: its output has a place to be kept.
+        const useful = () => s.next < s.samples.length && run.get(s.samples[s.next].frame) >= floor;
+        // The clip or the run is over: no later sample releases what the decoder still holds.
+        if (!useful() && (s.next >= s.samples.length || ends)) { await flush(missing); continue; }
+        // A decoder known to hold frames back gets that many samples ahead at once.
+        while (s.pending.size <= hold && useful()) feed(s);
+        const woke = await Promise.race([new Promise(resolve => {
+          const quietTimer = setTimeout(() => resolve(false), QUIET_MS);
+          s.wake = () => { clearTimeout(quietTimer); resolve(true); };
+        }), failure]);
+        s.wake = null;
+        if (woke) { quiet = 0; continue; }
+        if (s.decoder.decodeQueueSize > 0) continue; // Still working through its input: the 5 s limit covers it.
+        quiet += QUIET_MS;
+        if (useful()) { for (let n = missing.length; n > 0 && useful(); n--) feed(s); pushed = true; }
+        else if (quiet >= FLUSH_QUIET_MS) await flush(missing);
+      }
+    } finally { clearTimeout(timer); signal.removeEventListener('abort', abort); s.wake = null; }
   }
   async function fill() {
     if (!prepared) {
@@ -206,24 +282,22 @@ export function createMovingSourceFrames(sequence, { signal, document = globalTh
       for (const take of takes) { check(); await source(take); }
       check(); prepared = true;
     }
-    const end = Math.min(sequence.frames.length, floor + limit), groups = new Map();
-    for (let k = floor; k < end; k++) if (!frames.has(k)) {
-      const row = sequence.frames[k];
-      if (!groups.has(row.take)) groups.set(row.take, new Map());
-      const group = groups.get(row.take); if (!group.has(row.frame)) group.set(row.frame, []); group.get(row.frame).push(k);
-    }
-    for (const [take, wanted] of groups) await decodeWindow(take, wanted);
+    try { while (await advance()); }
+    catch (cause) { closeStream(); throw cause; }
   }
+  const lacking = () => { for (let k = floor, end = Math.min(sequence.frames.length, floor + limit); k < end; k++) if (!frames.has(k)) return true; return false; };
   function prefetch(from) {
     if (!Number.isSafeInteger(from) || from < 0 || from > sequence.frames.length) fail('moving_source_frame_index');
     check(); floor = Math.max(floor, from);
     for (const [k, frame] of frames) if (k < floor) { frame.close(); frames.delete(k); }
-    if (!job && frames.size <= Math.floor(limit / 2)) job = fill().catch(cause => { error = cause; }).finally(() => { job = null; });
+    // Refill as soon as one frame of the window is missing: the decoder is alive, so a refill costs only its new
+    // samples and the window stays `limit` frames ahead of the frame shown.
+    if (!job && lacking()) job = fill().catch(cause => { error = cause; }).finally(() => { job = null; });
     return (job || Promise.resolve()).then(check);
   }
   return { prefetch, get(k) { check(); const frame = frames.get(k); if (!frame) fail('moving_source_frame_unavailable');
     canvas.width = canvas.videoWidth = frame.displayWidth; canvas.height = canvas.videoHeight = frame.displayHeight;
     canvas.getContext('2d').drawImage(frame, 0, 0); return canvas; }, has: k => frames.has(k), get buffered() { return frames.size; },
-    close() { closed = true; lifetime.abort(); for (const frame of frames.values()) frame.close(); frames.clear(); sources.clear(); canvas.width = canvas.height = copy.width = copy.height = 0; },
+    close() { closed = true; lifetime.abort(); closeStream(); for (const frame of frames.values()) frame.close(); frames.clear(); sources.clear(); canvas.width = canvas.height = copy.width = copy.height = 0; },
   };
 }

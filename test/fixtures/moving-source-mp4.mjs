@@ -4,9 +4,21 @@ const u32 = value => { const b = Buffer.alloc(4); b.writeUInt32BE(value); return
 export const box = (name, ...data) => { const b = Buffer.concat(data); return Buffer.concat([u32(b.length + 8), Buffer.from(name), b]); };
 const table = (name, rows) => box(name, u32(0), u32(rows.length), ...rows.flat().map(u32));
 
-export function movingSourceMp4({count = 80, reordered = true, width = 320, height = 240} = {}) {
-  const order = Array.from({length: count}, (_, i) => i);
-  if (reordered && count >= 5) order.splice(0, 5, 0, 4, 2, 1, 3);
+// Decode order of a clip with B-frames throughout, as the deal clips have (I, then P before the B-frames it closes:
+// 0, 4,2,1,3, 8,6,5,7, ...).
+export function bFrameOrder(count) {
+  const order = [0];
+  for (let a = 1; a < count; a += 4) {
+    const b = Math.min(a + 3, count - 1), group = [b];
+    if (b - a >= 2) group.push(a + 1); if (b > a) group.push(a); if (b - a === 3) group.push(a + 2);
+    order.push(...group);
+  }
+  return order;
+}
+
+export function movingSourceMp4({count = 80, reordered = true, bFrames = false, width = 320, height = 240} = {}) {
+  const order = bFrames ? bFrameOrder(count) : Array.from({length: count}, (_, i) => i);
+  if (!bFrames && reordered && count >= 5) order.splice(0, 5, 0, 4, 2, 1, 3);
   const tkhd = Buffer.alloc(84); [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].forEach((v, i) => tkhd.writeUInt32BE(v, 40 + i * 4));
   tkhd.writeUInt32BE(width * 65536, 76); tkhd.writeUInt32BE(height * 65536, 80);
   const mdhd = Buffer.alloc(20); mdhd.writeUInt32BE(12288, 12);
