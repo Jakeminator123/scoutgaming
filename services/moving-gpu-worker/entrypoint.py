@@ -26,38 +26,49 @@ ROOT = Path(__file__).resolve().parent
 
 async def run(job, bank_store, allowed_origin, cache=None):
     temporary = engine = None
+    prepared = serving = False
     try:
+        # The code identity is checked on every job; a changed release also changes the cache key.
         with diag.phase("releaseVerifyMs"):
             release_sha = verify_release(ROOT)
         diag.record(releaseSha256=release_sha)
         attestation = validate_job(job["input"], release_sha, allowed_origin, job["id"])
         binding = job["input"]["binding"]
         async with asyncio.timeout(job["input"]["ttlSeconds"]):
+            mapping = None
             if cache is not None:
                 await cache.check(binding)
+                # A live engine for exactly this release, dealer, profile, bank archive, receipt and
+                # source set was spawned after this process verified that bank and the models, and it
+                # holds them in memory. Hashing the disk copies again proves nothing about what renders.
+                mapping = cache.verified_bank(binding)
             else:
                 diag.record(modelCache="not_requested")
-            if "bankDownload" in job["input"]:
-                bank_store = await fetch_bank_download(job["input"]["bankDownload"],
-                                                       job["input"]["callbackUrl"], binding)
+            if mapping is not None:
+                diag.record(bankVerify="memo", modelsVerify="memo")
+                destination = None
             else:
-                diag.record(bankArchiveCache="not_requested", bankReceiptCache="not_requested")
-            # Fresh hash/extraction checks still run on every job, including hits.
-            # A cache miss transfers ownership; a hit discards only this scratch copy.
-            temporary = tempfile.TemporaryDirectory(prefix="moving-worker-")
-            destination = Path(temporary.name) / "avatars"
-            bank_store = Path(bank_store)
-            # Hash validation and extraction intentionally remain one operation.
-            with diag.phase("bankExtractVerifyMs"):
-                mapping = verify_bank(
-                    bank_store / (binding["avatarSha256"] + ".tar"),
-                    bank_store / (binding["bankReceiptSha256"] + ".json"),
-                    destination, binding)
-            with diag.phase("modelsVerifyMs"):
-                verify_models("/workspace/MuseTalk/models")
+                if "bankDownload" in job["input"]:
+                    bank_store = await fetch_bank_download(job["input"]["bankDownload"],
+                                                           job["input"]["callbackUrl"], binding)
+                else:
+                    diag.record(bankArchiveCache="not_requested", bankReceiptCache="not_requested")
+                # A new engine verifies everything first; the cache keeps this directory with it.
+                temporary = tempfile.TemporaryDirectory(prefix="moving-worker-")
+                destination = Path(temporary.name) / "avatars"
+                bank_store = Path(bank_store)
+                # Hash validation and extraction intentionally remain one operation.
+                with diag.phase("bankExtractVerifyMs"):
+                    mapping = verify_bank(
+                        bank_store / (binding["avatarSha256"] + ".tar"),
+                        bank_store / (binding["bankReceiptSha256"] + ".json"),
+                        destination, binding)
+                with diag.phase("modelsVerifyMs"):
+                    verify_models("/workspace/MuseTalk/models")
+                diag.record(bankVerify="verified", modelsVerify="verified")
             if cache is not None:
                 engine = await cache.acquire(binding, temporary,
-                    lambda: ProcessEngine(destination, binding["workerAvatar"]))
+                    lambda: ProcessEngine(destination, binding["workerAvatar"]), verified=mapping)
                 if engine.retained_temporary:
                     temporary = None
             else:
@@ -65,6 +76,7 @@ async def run(job, bank_store, allowed_origin, cache=None):
                     engine = ProcessEngine(destination, binding["workerAvatar"])
             with diag.phase("enginePrepareMs"):
                 await engine.prepare()
+            prepared = True
             import websockets
             # allowlisted TLS origin; proxy discovery is disabled. Never log
             # callbackUrl: its token is a one-use transport capability.
@@ -73,25 +85,53 @@ async def run(job, bank_store, allowed_origin, cache=None):
                     socket = await connection.enter_async_context(websockets.connect(
                         job["input"]["callbackUrl"], proxy=None, open_timeout=15, close_timeout=2,
                         max_size=65536, max_queue=4, write_limit=65536, compression=None))
-                outcome = await serve(socket, engine, attestation, mapping,
-                                      keep_alive_on_complete=cache is not None)
+                serving = True
+                outcome = await serve(socket, engine, attestation, mapping, retain_engine=cache is not None)
             # Callback closure and session task cleanup must succeed before idle.
             if cache is not None and outcome == "complete":
                 if temporary is not None:
                     temporary.cleanup()
                     temporary = None
                 await engine.finish()
+                diag.record(engineAfterJob="kept")
             return outcome
-    except BaseException:
+    except BaseException as error:
         if cache is not None:
-            await cache.close()
+            await _settle(cache, engine, error, prepared and not serving)
         raise
     finally:
         if cache is None and engine is not None:
             with diag.phase("engineStopMs"):
                 await engine.close()
+            diag.record(engineAfterJob="stopped")
         if temporary is not None:
             temporary.cleanup()
+
+
+async def _settle(cache, lease, error, before_session):
+    """After a failed job: keep an engine that is drained and idle, stop everything else.
+
+    serve() has already ended its own use of the engine (returned it idle, or stopped it). A
+    prepared engine whose callback never opened has nothing to stop and goes back as well.
+    A cancelled job, an engine or verification fault and an identity change stop the process."""
+    if lease is not None and getattr(lease, "returned", False):
+        return
+    if (before_session and lease is not None and not isinstance(error, asyncio.CancelledError)
+            and cache.active is lease):
+        try:
+            with diag.phase("engineAbortMs"):
+                await lease.abort()
+            diag.record(engineAfterJob="kept")
+            return
+        except asyncio.CancelledError:
+            await cache.close()
+            raise
+        except BaseException:
+            pass
+    had_engine = cache.engine is not None
+    await cache.close()
+    if had_engine:
+        diag.record(engineAfterJob="stopped")
 
 
 def handler(job):

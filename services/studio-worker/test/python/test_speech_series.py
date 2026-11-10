@@ -149,7 +149,10 @@ class WorkerImage(unittest.TestCase):
     def test_the_production_image_is_the_default(self):
         self.assertEqual(ss.DEFAULT_WORKER_IMAGE, "ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
                                                   "268daf1aa037917e26298a6e0900e2c821a0dcd9a105bed2845ee357ed435dd5")
-        self.assertEqual(rb.default_release_sha256(), "ff4c815129d8d1a72063da05a66a48bb31a6d159001aac6af97fc34e148e7da9")
+        # The repo's worker release (10 Nov 2026: memo, warm reuse, abort keeps the engine, bake bankDownload).
+        # Until its image is published and DEFAULT_WORKER_IMAGE moves to it, LocalDocker.check stops a local bake
+        # against the old image (release ff4c8151) before any paid call, as designed.
+        self.assertEqual(rb.default_release_sha256(), "6eb887daa02671e8b48dc55d9182f667c659ac9e1796823475fc924e169a88c3")
 
     def test_the_same_release_passes_and_is_named(self):
         docker, calls = self.docker()

@@ -22,10 +22,15 @@ PHASES = (
     "engineSpawnMs", "enginePrepareMs", "pythonImportsMs", "modelAvatarWarmupMs", "warmupCheckMs",
     "callbackConnectMs", "bindWaitMs", "startWaitMs", "pcmReceiveMs",
     "renderWallMs", "chunkSendMs", "chunkAckWaitMs", "engineStopMs", "bankUploadMs",
+    # 10 Nov 2026: a retained engine's liveness probe (instead of a fresh three-second measurement)
+    # and the stop of an aborted render that keeps the engine loaded.
+    "engineProbeMs", "engineAbortMs",
 )
 NUMBERS = {
     **{name: 3_600_000 for name in PHASES},
     "jobTotalMs": 3_600_000, "warmupFps": 10_000, "warmupFirstChunkMs": 3_600_000,
+    # Age of a reused throughput measurement, and a measurement that ran between jobs (not on this job's path).
+    "warmupAgeMs": 3_600_000, "idleWarmupMs": 3_600_000,
     "renderFps": 10_000, "renderMs": 3_600_000, "renderFirstChunkMs": 3_600_000,
     "receivedFirstChunkMs": 3_600_000, "audioFeaturesMs": 3_600_000,
     "composeWaitMs": 3_600_000, "encodeMs": 3_600_000,
@@ -43,8 +48,16 @@ ENUMS = {"bankReceiptCache": {"hit", "miss", "not_requested"},
          "modelCache": {"hit", "miss", "not_requested"},
          "bankArchiveCache": {"hit", "miss", "not_requested"},
          "outcome": {"complete", "cancelled", "failed"}, "firstFailedPhase": set(PHASES),
-         "gpuName": GPU_NAMES | {"other"}}
+         "gpuName": GPU_NAMES | {"other"},
+         # verified = hashed in this job; memo = the live engine was spawned after this process verified
+         # exactly this release, bank and models, and renders only what it loaded then.
+         "modelsVerify": {"verified", "memo"}, "bankVerify": {"verified", "memo"},
+         # measured = a fresh synthetic render; reused = a recent passing one plus a liveness probe now.
+         "warmupCheck": {"measured", "reused"},
+         # kept = the engine stays loaded for the next job; stopped = its process was ended.
+         "engineAfterJob": {"kept", "stopped"}}
 CHILD_FIELDS = frozenset({"pythonImportsMs", "modelAvatarWarmupMs", "warmupCheckMs", "warmupFps", "warmupFirstChunkMs",
+    "engineProbeMs", "warmupCheck", "warmupAgeMs",
     "renderFps", "renderMs", "renderFirstChunkMs", "audioFeaturesMs", "composeWaitMs", "encodeMs",
     "renderFrames", "enginePeakRssBytes", "gpuName", "gpuTotalBytes", "gpuPeakAllocatedBytes",
     "gpuPeakReservedBytes", "gpuCapabilityMajor", "gpuCapabilityMinor", "firstFailedPhase"})
@@ -141,9 +154,15 @@ def phase(name):
         add(name, elapsed(started))
 
 
-def merge_engine(value):
+def merge_engine(value, idle=False):
+    """idle: the measurement ran between jobs, so it is reported as idleWarmupMs, not as this job's warmup."""
     if type(value) is dict:
-        record(**{key: value[key] for key in CHILD_FIELDS if key in value})
+        fields = {key: value[key] for key in CHILD_FIELDS if key in value}
+        if idle:
+            fields.pop("warmupCheck", None)
+            if "warmupCheckMs" in fields:
+                fields["idleWarmupMs"] = fields.pop("warmupCheckMs")
+        record(**fields)
 
 
 def render_measurement(value):

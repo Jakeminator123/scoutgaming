@@ -22,38 +22,92 @@ def control(value):
 
 
 async def serve(socket, engine, attestation, mapping, idle_seconds=15,
-                start_seconds=START_WAIT_SECONDS, keep_alive_on_complete=False):
-    """Engine is owned by this attempt and is killed before abort acknowledgement."""
+                start_seconds=START_WAIT_SECONDS, retain_engine=False):
+    """No frame or done leaves after an abort until the render is stopped.
+
+    Without retain_engine the engine belongs to this attempt and is killed. With it (a
+    cached lease), a session that ends without an engine fault (avbryt, the callback closes
+    or times out, the game breaks the protocol) aborts the render and keeps model and bank
+    loaded for the next job; the PCM, plan, chunks and attestation of this session go with
+    it. An engine fault, a failed abort and a cancelled job (provider cancel or the job's
+    deadline) still stop the process."""
     async def send(message):
         await asyncio.wait_for(socket.send(json.dumps(message, separators=(",", ":"))), idle_seconds)
 
     async def receive(timeout=idle_seconds):
         return await asyncio.wait_for(socket.recv(), timeout)
 
-    stopped = False
+    ended = False
+    engine_fault = False
+
+    def engine_failed(code):
+        nonlocal engine_fault
+        engine_fault = True
+        fail(code)
+
+    def wall():
+        nonlocal render_started
+        if render_started is not None:
+            diag.record(renderWallMs=diag.elapsed(render_started))
+            render_started = None
+
     async def stop():
-        nonlocal stopped, render_started
-        if not stopped:
-            stopped = True
-            if render_started is not None:
-                diag.record(renderWallMs=diag.elapsed(render_started))
-                render_started = None
+        nonlocal ended
+        if not ended:
+            ended = True
+            wall()
             with diag.phase("engineStopMs"):
                 await engine.close()
+            diag.record(engineAfterJob="stopped")
+
+    async def release():
+        """This session no longer uses the engine; a healthy retained engine stays loaded."""
+        nonlocal ended, engine_fault
+        if ended:
+            return
+        # The engine has one reader: a pending output read is settled before the abort drains.
+        if output is not None and not output.done():
+            output.cancel()
+            await asyncio.gather(output, return_exceptions=True)
+        if output is not None and output.done() and not output.cancelled() and output.exception() is not None:
+            engine_fault = True
+        if not retain_engine or engine_fault:
+            await stop()
+            return
+        wall()
+        try:
+            with diag.phase("engineAbortMs"):
+                await engine.abort()
+        except asyncio.CancelledError:
+            await stop()
+            raise
+        except BaseException:
+            # Not drained in time or not in a known state: never reused.
+            await stop()
+            return
+        ended = True
+        diag.record(engineAfterJob="kept")
 
     pcm = bytearray()
     output = incoming = final_send = None
     render_started = None
     first_chunk = True
     completed = False
+    cancelled = False
     try:
-        measurement = await engine.prepare()
+        try:
+            measurement = await engine.prepare()
+        except asyncio.CancelledError:
+            raise
+        except BaseException:
+            engine_fault = True
+            raise
         diag.record(warmupFps=measurement.get("rutor_per_s") if isinstance(measurement, dict) else None,
                     warmupFirstChunkMs=measurement.get("forsta_bit_ms") if isinstance(measurement, dict) else None)
         if (not isinstance(measurement, dict)
                 or type(measurement.get("rutor_per_s")) not in (int, float)
                 or not 30 <= measurement["rutor_per_s"] <= 10000):
-            fail("worker_below_realtime_limit")
+            engine_failed("worker_below_realtime_limit")
         await send({"t": "pong", "avatar": attestation["workerAvatar"], "motor": "rorlig-9",
                     "ljud_fore_s": 0.22, "pad_after_s": 0.53, "fps": 24, "del_rutor": 12, "chunk_ack": True, "samma_ljud": False, "spar": 1,
                     "rutor_per_s": measurement["rutor_per_s"],
@@ -75,7 +129,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                 continue
             message = control(item)
             if message == {"t": "avbryt", "id": start["id"]}:
-                await stop()
+                await release()
                 await send({"t": "done", "id": start["id"], "aborted": True})
                 return "cancelled"
             if message != {"t": "end", "id": start["id"]}:
@@ -85,7 +139,13 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
         if generated != frames:
             fail("frame_plan_length_mismatch")
         render_started = diag.clock()
-        await engine.begin(start, bytes(pcm))
+        try:
+            await engine.begin(start, bytes(pcm))
+        except asyncio.CancelledError:
+            raise
+        except BaseException:
+            engine_fault = True
+            raise
         pcm[:] = b"\0" * len(pcm)
         next_frame = start["fran_ruta"]
         next_chunk = 0
@@ -95,21 +155,27 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
             done, _ = await asyncio.wait((output, incoming), return_when=asyncio.FIRST_COMPLETED,
                                          timeout=idle_seconds)
             if not done:
-                fail("worker_output_timeout")
+                engine_failed("worker_output_timeout")
             # A simultaneous cancel always wins over a newly produced chunk.
             if incoming in done:
                 message = control(incoming.result())
                 if message != {"t": "avbryt", "id": start["id"]}:
                     fail("unexpected_input_during_render")
-                await stop()
+                await release()
                 await send({"t": "done", "id": start["id"], "aborted": True})
                 return "cancelled"
-            meta, data = output.result()
+            try:
+                meta, data = output.result()
+            except BaseException:
+                engine_fault = True
+                raise
+            if not isinstance(meta, dict):
+                engine_failed("invalid_worker_output")
             if meta.get("t") == "done":
                 if data is not None or next_frame != frames:
-                    fail("incomplete_worker_output")
+                    engine_failed("incomplete_worker_output")
                 diag.render_measurement(meta)
-                if not keep_alive_on_complete:
+                if not retain_engine:
                     await stop()
                 # The final send may yield while recv already accepts a cancel
                 # or peer close. Neither may be discarded as successful reuse.
@@ -120,7 +186,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                     message = control(incoming.result())  # Also propagates recv failure.
                     if message != {"t": "avbryt", "id": start["id"]}:
                         fail("unexpected_input_during_render")
-                    await stop()
+                    await release()
                     await send({"t": "done", "id": start["id"], "aborted": True})
                     return "cancelled"
                 await asyncio.wait((final_send, incoming), return_when=asyncio.FIRST_COMPLETED)
@@ -143,11 +209,11 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                     or meta["till"] - next_frame > 12
                     or not isinstance(meta.get("rutor"), list)
                     or len(meta["rutor"]) != meta["till"] - next_frame):
-                fail("invalid_worker_output")
+                engine_failed("invalid_worker_output")
             for index, row in enumerate(meta["rutor"], next_frame):
                 if row is not None and (not isinstance(row, dict)
                         or (row.get("tagning"), row.get("ruta")) != plan[index][:2]):
-                    fail("worker_frame_identity_mismatch")
+                    engine_failed("worker_frame_identity_mismatch")
             next_frame = meta["till"]
             if first_chunk:
                 first_chunk = False
@@ -163,7 +229,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
             with diag.phase("chunkAckWaitMs"):
                 message = control(await asyncio.wait_for(incoming, idle_seconds))
             if message == {"t": "avbryt", "id": start["id"]}:
-                await stop()
+                await release()
                 await send({"t": "done", "id": start["id"], "aborted": True})
                 return "cancelled"
             if (message != {"t": "ack", "id": start["id"], "del": next_chunk}
@@ -171,14 +237,21 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                 fail("invalid_chunk_ack")
             next_chunk += 1
             incoming = asyncio.create_task(socket.recv())
+    except asyncio.CancelledError:
+        # The provider cancelled the job or its deadline passed: no time to drain, stop the process.
+        cancelled = True
+        raise
     finally:
-        if render_started is not None:
-            diag.record(renderWallMs=diag.elapsed(render_started))
-            render_started = None
+        wall()
         pcm[:] = b"\0" * len(pcm)
-        if not (completed and keep_alive_on_complete):
-            await stop()
-        for task in (incoming, output, final_send):
-            if task is not None:
-                task.cancel()
-        await asyncio.gather(*(t for t in (incoming, output, final_send) if t is not None), return_exceptions=True)
+        try:
+            if not (completed and retain_engine):
+                if cancelled:
+                    await stop()
+                else:
+                    await release()
+        finally:
+            for task in (incoming, output, final_send):
+                if task is not None:
+                    task.cancel()
+            await asyncio.gather(*(t for t in (incoming, output, final_send) if t is not None), return_exceptions=True)

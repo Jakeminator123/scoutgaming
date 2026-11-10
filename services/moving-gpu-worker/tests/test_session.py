@@ -71,7 +71,8 @@ class FinalGateSocket(Socket):
         message=json.loads(value) if isinstance(value,str) else None
         if message and message.get("t")=="done":
             if message.get("aborted"):
-                self.closed_before_abort=self.engine.closed
+                # The render has stopped before the abort is acknowledged: killed, or aborted and kept.
+                self.closed_before_abort=self.engine.closed or self.engine.aborted
             else:
                 self.final_started.set()
                 try:
@@ -91,6 +92,8 @@ class Engine:
         self.started=False
         self.stall=stall
         self.position=0
+        self.aborted=False
+        self.abort_error=None
     async def prepare(self):
         return {"rutor_per_s":self.speed,"forsta_bit_ms":496}
     async def begin(self,start,pcm):
@@ -108,6 +111,13 @@ class Engine:
                 "rutor":[{"tagning":TAKE,"ruta":i,"rect":[0,0,20,20]} for i in range(first,self.position)]},b"h264"
     async def close(self):
         self.closed=True
+    async def abort(self):
+        if self.abort_error is not None:
+            raise self.abort_error
+        self.aborted=True
+
+    def kept(self):
+        return self.aborted and not self.closed
 
 def messages(start=None):
     return [{"t":"bind","attestation":ATTESTATION},start or START,
@@ -117,7 +127,7 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
     async def test_cancel_of_job_during_final_send_stops_engine_and_both_socket_tasks(self):
         engine=Engine()
         socket=FinalGateSocket(engine)
-        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True))
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
         await asyncio.wait_for(socket.final_started.wait(),1)
         task.cancel()
         with self.assertRaises(asyncio.CancelledError): await task
@@ -143,24 +153,24 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
                     raise
         engine=Engine()
         socket=WonReceive()
-        self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True),"cancelled")
-        self.assertTrue(engine.closed)
+        self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True),"cancelled")
+        self.assertTrue(engine.kept())
         self.assertTrue(socket.sent[-1]["aborted"])
         self.assertEqual(len(socket.messages._getters),0)
 
-    async def test_final_send_timeout_cannot_leave_a_reusable_engine(self):
+    async def test_final_send_timeout_is_no_completion_and_keeps_only_an_aborted_engine(self):
         engine=Engine()
         socket=FinalGateSocket(engine)
         with self.assertRaises(TimeoutError):
-            await serve(socket,engine,ATTESTATION,MAPPING,idle_seconds=.02,keep_alive_on_complete=True)
-        self.assertTrue(engine.closed)
+            await serve(socket,engine,ATTESTATION,MAPPING,idle_seconds=.02,retain_engine=True)
+        self.assertTrue(engine.kept())
         self.assertTrue(socket.final_finished.is_set())
         self.assertEqual(len(socket.messages._getters),0)
 
     async def test_cancel_during_blocked_final_send_wins_without_releasing_send(self):
         engine=Engine()
         socket=FinalGateSocket(engine)
-        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True))
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
         try:
             await asyncio.wait_for(socket.final_started.wait(),1)
             socket.messages.put_nowait(json.dumps({"t":"avbryt","id":START["id"]}))
@@ -168,7 +178,7 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await asyncio.wait_for(task,1),"cancelled")
             self.assertFalse(socket.final_released.is_set())
             self.assertTrue(socket.final_finished.is_set())
-            self.assertTrue(engine.closed)
+            self.assertTrue(engine.kept())
             self.assertTrue(socket.closed_before_abort)
             self.assertEqual([item for item in socket.sent if isinstance(item,dict) and item.get("t")=="done"],
                              [{"t":"done","id":START["id"],"aborted":True}])
@@ -180,14 +190,14 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
     async def test_peer_close_during_blocked_final_send_is_not_successful_reuse(self):
         engine=Engine()
         socket=FinalGateSocket(engine)
-        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True))
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
         try:
             await asyncio.wait_for(socket.final_started.wait(),1)
             socket.messages.put_nowait(ConnectionError("peer closed during done"))
             with self.assertRaisesRegex(ConnectionError,"peer closed during done"):
                 await asyncio.wait_for(task,1)
             self.assertTrue(socket.final_finished.is_set())
-            self.assertTrue(engine.closed)
+            self.assertTrue(engine.kept())
             self.assertFalse(any(isinstance(item,dict) and item.get("t")=="done" for item in socket.sent))
             self.assertEqual(len(socket.messages._getters),0)
         finally:
@@ -202,23 +212,25 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
                 engine=Engine()
                 socket=FinalGateSocket(engine,immediate_input=value)
                 if isinstance(expected,str):
-                    self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True),expected)
+                    self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True),expected)
                     self.assertTrue(socket.closed_before_abort)
                 else:
                     with self.assertRaises(expected):
-                        await serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True)
-                self.assertTrue(engine.closed)
+                        await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True)
+                # Neither the game's abort nor its protocol error is an engine fault.
+                self.assertTrue(engine.kept())
                 self.assertTrue(socket.final_finished.is_set())
                 self.assertEqual(len(socket.messages._getters),0)
 
     async def test_reusable_completion_does_not_close_but_cleans_pending_socket_read(self):
         socket,engine=Socket(messages()),Engine()
-        self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True),"complete")
+        self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True),"complete")
         self.assertFalse(engine.closed)
+        self.assertFalse(engine.aborted)
         self.assertEqual(socket.sent[-1]["t"],"done")
         self.assertEqual(len(socket.messages._getters),0)
 
-    async def test_reusable_final_send_failure_hard_stops_model(self):
+    async def test_reusable_final_send_failure_is_no_completion_and_aborts(self):
         class FailedDone(Socket):
             async def send(self,value):
                 if isinstance(value,str) and json.loads(value).get("t")=="done":
@@ -226,30 +238,84 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
                 await super().send(value)
         socket,engine=FailedDone(messages()),Engine()
         with self.assertRaises(OSError):
-            await serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True)
-        self.assertTrue(engine.closed)
+            await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True)
+        self.assertTrue(engine.kept())
         self.assertEqual(len(socket.messages._getters),0)
 
-    async def test_reusable_missing_ack_and_low_current_readiness_hard_stop(self):
+    async def test_reusable_missing_ack_aborts_but_low_current_readiness_hard_stops(self):
         socket,engine=Socket(messages(),auto_ack=False),Engine()
         with self.assertRaises(TimeoutError):
-            await serve(socket,engine,ATTESTATION,MAPPING,idle_seconds=.02,keep_alive_on_complete=True)
-        self.assertTrue(engine.closed)
+            await serve(socket,engine,ATTESTATION,MAPPING,idle_seconds=.02,retain_engine=True)
+        self.assertTrue(engine.kept())
         engine=Engine(speed=29)
         with self.assertRaisesRegex(ValueError,"worker_below_realtime_limit"):
-            await serve(Socket(messages()),engine,ATTESTATION,MAPPING,keep_alive_on_complete=True)
+            await serve(Socket(messages()),engine,ATTESTATION,MAPPING,retain_engine=True)
         self.assertTrue(engine.closed)
+        self.assertFalse(engine.aborted)
         self.assertFalse(engine.started)
 
-    async def test_reusable_cancel_kills_before_abort_ack(self):
+    async def test_reusable_abort_stops_render_before_abort_ack_and_keeps_the_engine(self):
         socket,engine=Socket(messages()),Engine(stall=True)
-        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,keep_alive_on_complete=True))
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
+        while not engine.started:
+            await asyncio.sleep(0)
+        await socket.messages.put(json.dumps({"t":"avbryt","id":START["id"]}))
+        self.assertEqual(await asyncio.wait_for(task,1),"cancelled")
+        self.assertTrue(engine.kept())
+        self.assertTrue(socket.sent[-1]["aborted"])
+        self.assertEqual(len(socket.messages._getters),0)
+
+    async def test_failed_abort_falls_back_to_stopping_the_process(self):
+        socket,engine=Socket(messages()),Engine(stall=True)
+        engine.abort_error=ValueError("engine_state_mismatch")
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
         while not engine.started:
             await asyncio.sleep(0)
         await socket.messages.put(json.dumps({"t":"avbryt","id":START["id"]}))
         self.assertEqual(await asyncio.wait_for(task,1),"cancelled")
         self.assertTrue(engine.closed)
-        self.assertTrue(socket.sent[-1]["aborted"])
+        self.assertEqual(socket.sent[-1],{"t":"done","id":START["id"],"aborted":True})
+
+    async def test_retained_engine_faults_and_job_cancellation_still_stop_the_process(self):
+        class WrongRest(Engine):
+            async def next(self):
+                meta, data = await super().next()
+                if meta["t"] == "lapp":
+                    meta["rutor"][0]["ruta"] = 99
+                return meta, data
+        class Broken(Engine):
+            async def next(self):
+                raise ValueError("engine_generation_mismatch")
+        for engine,code in ((WrongRest(),"worker_frame_identity_mismatch"),(Engine(stall=True),"worker_output_timeout"),
+                            (Broken(),"engine_generation_mismatch")):
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(ValueError,code):
+                    await serve(Socket(messages()),engine,ATTESTATION,MAPPING,idle_seconds=.05,retain_engine=True)
+                self.assertTrue(engine.closed)
+                self.assertFalse(engine.aborted)
+        socket,engine=Socket(messages()),Engine(stall=True)
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
+        while not engine.started:
+            await asyncio.sleep(0)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError): await task
+        self.assertTrue(engine.closed)
+        self.assertFalse(engine.aborted)
+
+    async def test_retained_engine_is_kept_after_the_game_leaves_before_or_during_render(self):
+        class Closed(Socket):
+            async def recv(self):
+                if self.messages.empty():
+                    raise ConnectionError("closed")
+                return await super().recv()
+        for pending,stall in ((messages()[:2],False),(messages(),True)):
+            with self.subTest(rendering=stall):
+                socket,engine=Closed(pending),Engine(stall=stall)
+                with self.assertRaises(ConnectionError):
+                    await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True)
+                self.assertEqual(engine.started,stall)
+                self.assertTrue(engine.kept())
+                self.assertFalse(any(isinstance(m,dict) and m.get("t")=="done" for m in socket.sent))
 
     async def test_diagnostics_count_actual_delivery_and_ack_without_protocol_extensions(self):
         socket,engine=Socket(messages()),Engine()
