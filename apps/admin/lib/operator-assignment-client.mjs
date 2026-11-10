@@ -15,14 +15,23 @@ export const ASSIGNMENT_LABELS = Object.freeze({
 const label = id => ASSIGNMENT_LABELS[id] ?? id;
 export { label as assignmentLabel };
 
-/** Utkastet ur katalogens tilldelning (design-preview-catalog.mjs → adminAssignmentView). */
+/**
+ * Utkastet ur katalogens tilldelning (design-preview-catalog.mjs → adminAssignmentView). Admins listor
+ * (dealers, bakgrunder, bord; `view.lists`) följer med oförändrade, så att en sparning här inte tar bort dem.
+ */
 export function assignmentDraft(view) {
+  const lists = view?.lists && typeof view.lists === 'object' ? Object.fromEntries(Object.entries(view.lists)
+    .filter(([, ids]) => Array.isArray(ids)).map(([list, ids]) => [list, [...ids]])) : {};
   return {
     allow: Object.fromEntries(ASSIGNMENT_ALLOW_KEYS.map(key => [key, view?.allow?.[key] === true])),
     limitPresets: [...(view?.limitPresets ?? [])],
     languages: [...(view?.languages ?? [])],
+    ...(Object.keys(lists).length ? { lists } : {}),
   };
 }
+// Det tilldelningen skickas som: allow, insatsprofiler, språk och listorna som de står.
+const assignmentBody = draft => ({ allow: { ...draft.allow }, limitPresets: [...draft.limitPresets], languages: [...draft.languages],
+  ...Object.fromEntries(Object.entries(draft.lists ?? {}).map(([list, ids]) => [list, [...ids]])) });
 
 // Ett lager som miljön inte ger bolaget kan inte låsas upp här (servern nekar också).
 export const allowLocked = (view, key) => ASSIGNMENT_LAYER_KEYS.includes(key) && view?.adjustable?.[key] !== true;
@@ -36,7 +45,8 @@ export function toggleListItem(draft, list, id, on, order = []) {
 }
 
 const canonical = draft => JSON.stringify({ allow: ASSIGNMENT_ALLOW_KEYS.map(key => draft.allow[key] === true),
-  limitPresets: [...draft.limitPresets].sort(), languages: [...draft.languages].sort() });
+  limitPresets: [...draft.limitPresets].sort(), languages: [...draft.languages].sort(),
+  lists: Object.keys(draft.lists ?? {}).sort().map(list => [list, draft.lists[list]]) });
 export const assignmentDirty = (view, draft) => canonical(assignmentDraft(view)) !== canonical(draft);
 
 // Det som stoppar publiceringen innan något skickas.
@@ -48,9 +58,17 @@ export function assignmentProblem(view, draft) {
   return '';
 }
 
-export function assignmentPublishError(status) {
+const LIST_LABELS = Object.freeze({ dealers: 'Dealerlistan', backgrounds: 'Bakgrundslistan', tables: 'Bordslistan' });
+const LIST_REASONS = Object.freeze({ unknown: 'finns inte i biblioteket', role: 'har fel roll', duplicate: 'står två gånger', 'too-many': 'har fler än 32',
+  'not-list': 'är ingen lista', 'not-image': 'är ingen bild' });
+export function assignmentPublishError(status, payload = null) {
   if (status === 403) return 'Du saknar rätt att ändra bolagets tilldelning. Inget publicerades.';
   if (status === 409) return 'Bolagets publicerade version har ändrats sedan du läste den. Inget publicerades; läs in bolaget igen.';
+  // Ett nekat listval (partner-assignment.mjs assignmentInvalidBody) namnger listan, id:t och skälet.
+  if (status === 422 && payload?.code === 'assignment_invalid' && payload.reason === 'too-large')
+    return 'Tilldelningen godtogs inte: listorna ryms inte i bolagets publicering. Inget publicerades.';
+  if (status === 422 && payload?.code === 'assignment_invalid' && LIST_LABELS[payload.field] && LIST_REASONS[payload.reason])
+    return `Tilldelningen godtogs inte: ${LIST_LABELS[payload.field]}${payload.id ? ` (${payload.id})` : ''} ${LIST_REASONS[payload.reason]}. Inget publicerades.`;
   if (status === 422) return 'Tilldelningen godtogs inte: ett val går utöver miljön eller saknar alternativ. Inget publicerades.';
   if (status === 404) return 'Bolaget eller dess publicerade version finns inte längre. Inget publicerades.';
   return 'Publiceringen gick inte igenom. Inget publicerades.';
@@ -63,10 +81,9 @@ export async function publishAssignment({ endpoint, operatorId, revision, draft,
   try {
     const response = await fetchImpl(endpoint, { method: 'POST', credentials: 'same-origin',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ action: 'publish-assignment', operatorId, expectedPackageRevision: revision,
-        assignment: { allow: { ...draft.allow }, limitPresets: [...draft.limitPresets], languages: [...draft.languages] } }) });
+      body: JSON.stringify({ action: 'publish-assignment', operatorId, expectedPackageRevision: revision, assignment: assignmentBody(draft) }) });
     const payload = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, error: assignmentPublishError(response.status), needsRefresh: response.status === 409 };
+    if (!response.ok) return { ok: false, error: assignmentPublishError(response.status, payload), needsRefresh: response.status === 409 };
     // Kvittot ska gälla det här bolaget och nästa revision.
     if (payload?.ok !== true || payload.operatorId !== operatorId || payload.packageRevision !== revision + 1 || !payload.assignment)
       return { ok: false, error: 'Publiceringen kunde inte bekräftas. Läs in bolaget igen.', needsRefresh: true };
@@ -91,9 +108,9 @@ export async function publishCompanyAssignment({ endpoint, operatorId, revision,
       const response=await fetchImpl(endpoint,{method:'POST',credentials:'same-origin',
         headers:{'content-type':'application/json',accept:'application/json'},
         body:JSON.stringify({action:'publish-company-assignment',operatorId,expectedPackageRevision:revision,lanes,
-          assignment:{allow:{...draft.allow},limitPresets:[...draft.limitPresets],languages:[...draft.languages]}})});
+          assignment:assignmentBody(draft)})});
       const payload=await response.json().catch(()=>null);
-      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code?packagePublishError(response.status,payload):assignmentPublishError(response.status),response.status===409||response.status>=500);
+      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),response.status===409||response.status>=500);
       const next=verifiedPackageRevision(payload,{operatorId,lanes,revision}),view=payload?.assignment;
       if(next===null||!view||ASSIGNMENT_ALLOW_KEYS.some(key=>typeof view.allow?.[key]!=='boolean')
         ||!Array.isArray(view.limitPresets)||!Array.isArray(view.languages)||canonical(view)!==canonical(draft))return failed(PACKAGE_RECEIPT_MISMATCH,true);

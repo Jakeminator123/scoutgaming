@@ -92,3 +92,20 @@ test('one Publicera publishes both edits atomically and keeps single-edit contra
   assert.match(offline.error,/kunde inte bekräftas/);
   assert.doesNotMatch(offline.error,/Inget publicerades/);
 });
+
+// Admins listor (partner-assignment.mjs): dagens sida ändrar dem inte, men en sparning får aldrig ta bort dem.
+test('the page sends Admin\'s lists back unchanged and names a refused list item', async () => {
+  const lists = { dealers: ['paow'], backgrounds: ['55555555-5555-4555-8555-555555555555'] };
+  const listed = { ...view, lists };
+  const draft = toggleAllow(assignmentDraft(listed), 'pause', true);
+  assert.equal(assignmentDirty(listed, assignmentDraft(listed)), false);
+  const bodies = [];
+  const fetchImpl = async (url, init) => { bodies.push(JSON.parse(init.body)); return Response.json({ ok: true, operatorId: 'north', packageRevision: 5, assignment: { ...listed, allow: draft.allow } }); };
+  assert.equal((await publishAssignment({ endpoint: '/x', operatorId: 'north', revision: 4, draft, fetchImpl })).ok, true);
+  assert.deepEqual(bodies[0].assignment, { allow: draft.allow, limitPresets: ['casual'], languages: ['sv', 'en'], ...lists });
+  // Utan listor skickas exakt dagens tre fält.
+  assert.deepEqual(Object.keys(assignmentDraft(view)).sort(), ['allow', 'languages', 'limitPresets']);
+  const refused = await publishAssignment({ endpoint: '/x', operatorId: 'north', revision: 4, draft,
+    fetchImpl: async () => Response.json({ error: 'assignment_invalid', code: 'assignment_invalid', field: 'backgrounds', id: 'gone', reason: 'unknown' }, { status: 422 }) });
+  assert.equal(refused.error, 'Tilldelningen godtogs inte: Bakgrundslistan (gone) finns inte i biblioteket. Inget publicerades.');
+});

@@ -2008,7 +2008,7 @@
           "evidence": [
             {
               "path": "apps/admin/lib/operator-package-api.mjs",
-              "match": "const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation)} : current?.branding ?? {};"
+              "match": "const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation,"
             },
             {
               "path": "packages/operators/server/operator-store.mjs",
