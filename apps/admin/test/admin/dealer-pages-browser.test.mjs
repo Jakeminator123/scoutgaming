@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { addDealer, createSeedProject, defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
+import { SPEECH_SLOT_IDS, bindSpeechSlotStandard, speechSlotEventId } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { DEALER_VOICE_POOL } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import { studioHistoryBootstrap } from '../../lib/studio-history.mjs';
 
 // Dealerns sidor i Admin i en riktig webbläsare: Klipp och Röst och persona monteras i portalens skal med Next-sidornas
@@ -56,7 +58,7 @@ const fixtureStyles = () => stylesheet ??= (async () => {
   return [next, flow, tool, await readFile(join(studio, 'components/admin/tool-surface.css'), 'utf8'), fonts].join('\n');
 })();
 
-async function withPage(path, run, { writes = {}, viewport = { width: 1440, height: 900 } } = {}) {
+async function withPage(path, run, { writes = {}, reads = {}, saved = project, videos = [], viewport = { width: 1440, height: 900 } } = {}) {
   const [script, styles] = await Promise.all([fixtureBundle(), fixtureStyles()]);
   const { chromium } = await import(pathToFileURL(browserModule).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
@@ -72,8 +74,9 @@ async function withPage(path, run, { writes = {}, viewport = { width: 1440, heig
       if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: script });
       if (url.pathname === '/fixture.css') return route.fulfill({ contentType: 'text/css', body: styles });
       if (url.pathname === '/admin/_data/catalog') return route.fulfill({ json: catalog });
-      if (url.pathname === '/admin-app/api/project') return route.fulfill({ json: { project } });
-      if (url.pathname === '/admin-app/api/videos') return route.fulfill({ json: { videos: [], uploadMode: 'isolated' } });
+      if (url.pathname === '/admin-app/api/project') return route.fulfill({ json: { project: saved } });
+      if (url.pathname === '/admin-app/api/videos') return route.fulfill({ json: { videos, uploadMode: 'isolated' } });
+      if (reads[url.pathname]) return route.fulfill(reads[url.pathname]());
       return route.fulfill({ status: 503, json: { error: 'isolated_fixture' } });
     });
     const page = await context.newPage();
@@ -137,7 +140,7 @@ test('Röst och persona has one voice form, saves through the voices route and s
     assert.deepEqual(dialogs, ['confirm'], 'an open persona stops a link to another page');
     assert.equal(new URL(page.url()).pathname, '/admin/dealers/jakob/rost');
     await page.getByRole('button', { name: 'Avbryt' }).click();
-    // 10 Nov 2026: the three rows that only said Pausat (Taldrift, Svarsbibliotek, Dialogtest) are gone; Talbank and Prova talet are the tools.
+    // 10 Nov 2026: the three rows that only said Pausat (Taldrift, Svarsbibliotek, Dialogtest) are gone; Tal and Prova talet are the tools.
     assert.equal(await page.getByText('Pausat', { exact: true }).count(), 0);
     assert.equal(await page.locator('[data-field="provider"]').inputValue(), 'elevenlabs', 'ElevenLabs is the preset');
     await page.locator('[data-field="voice-id"]').fill('kort');
@@ -151,4 +154,50 @@ test('Röst och persona has one voice form, saves through the voices route and s
     assert.equal(sent.at(-1).body.expectedRevision, project.revision);
     assert.deepEqual(sent.at(-1).body.voice, { provider: 'elevenlabs', voiceId: 'AbCdEfGhIjKlMnOpQrSt', modelId: 'eleven_multilingual_v2', language: 'sv' });
   }, { writes: { '/admin-app/api/dealers/voice': () => ({ json: { project: saved } }) } });
+});
+
+// The card Tal: a dealer with a saved voice, moving speech and ten takes made with another voice.
+function talFixture() {
+  let saved = fixtureProject();
+  const lines = SPEECH_SLOT_IDS.slice(0, 10), id = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+  lines.forEach((situation, index) => { saved = bindSpeechSlotStandard(saved, { dealerId: 'jakob', eventId: speechSlotEventId(situation), situation, videoId: id(index) }); });
+  const dealer = saved.dealers.find(row => row.id === 'jakob');
+  dealer.speechProfile = { schemaVersion: 2, state: 'preparation', voice: { provider: 'elevenlabs', voiceId: DEALER_VOICE_POOL[0].voiceId, modelId: 'eleven_multilingual_v2' }, reference: null };
+  dealer.movingSpeech = { schemaVersion: 1, record: { provider: 'vercel-blob', pathname: `croupier/media/dealers/jakob/runtime/moving-bank/11111111-1111-4111-8111-111111111111/${'a'.repeat(64)}.json`,
+    sha256: 'a'.repeat(64), size: 2048, contentType: 'application/json' }, bankHash: 'b'.repeat(64), sourceSetSha256: 'c'.repeat(64), enabled: true, jobId: null, builtAtMs: Date.UTC(2026, 10, 9, 12) };
+  const videos = lines.map((situation, index) => ({ id: id(index), available: true, sha256: 'd'.repeat(63) + index, classification: { dealerId: 'jakob', kind: 'speech', eventId: speechSlotEventId(situation), situation,
+    notes: 'Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker) · röst elevenlabs ZyXwVuTsRqPoNmLkJiHg eleven_v3: "Välkommen."', recordedSpeech: { schemaVersion: 2, review: { status: 'approved' } } } }));
+  return { saved, videos };
+}
+
+test('Tal shows the voice, the moving speech and the takes, and Bygg tal asks what to build before it starts', { skip }, () => {
+  const { saved, videos } = talFixture(), jobs = { talbank: '11111111-1111-4111-8111-111111111111', repliker: '22222222-2222-4222-8222-222222222222' };
+  return withPage('/admin/dealers/jakob/rost', async (page, { sent }) => {
+    const card = page.locator('[data-card="tal"]');
+    await card.getByRole('heading', { name: 'Tal', exact: true }).waitFor();
+    assert.equal(await card.locator('[data-field="tal-voice"]').textContent(), DEALER_VOICE_POOL[0].label);
+    assert.match(await card.locator('[data-field="tal-moving"]').textContent(), /^Talbank byggd 9 nov\.? 2026$/);
+    assert.equal(await card.locator('[data-field="tal-takes"]').textContent(), '10 repliker har en annan röst än dealerns');
+    await card.getByRole('button', { name: 'Bygg tal' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Vad ska byggas?' });
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole('radio', { name: /Rörligt tal och repliker/ }).isChecked(), true, 'the upper choice is preselected');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('value')), 'allt', 'focus starts on the preselected choice');
+    await dialog.getByText('Kostar ungefär 8 kr.').waitFor();
+    await dialog.getByRole('radio', { name: /Bara repliker/ }).check();
+    await dialog.getByText('Kostar ungefär 2 kr.').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.deepEqual(sent, [], 'nothing starts without Bygg');
+    await card.getByRole('button', { name: 'Bygg tal' }).click();
+    await dialog.getByRole('button', { name: 'Bygg', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.deepEqual(sent.map(row => [row.path, row.body]), [['/admin-app/api/jobs/tal/jakob', { omfang: 'allt' }]]);
+    await card.getByText('Bygger rörligt tal …').waitFor();
+    await card.getByText('Väntar …').waitFor();
+    assert.equal(await card.getByRole('button', { name: 'Bygg tal' }).isDisabled(), true, 'one build at a time');
+  }, { saved, videos,
+    writes: { '/admin-app/api/jobs/tal/jakob': () => ({ status: 202, json: { jobs: [{ id: jobs.talbank, kind: 'talbank' }, { id: jobs.repliker, kind: 'repliker' }] } }) },
+    reads: { [`/admin-app/api/jobs/${jobs.talbank}`]: () => ({ json: { job: { id: jobs.talbank, kind: 'talbank', status: 'running' } } }),
+      [`/admin-app/api/jobs/${jobs.repliker}`]: () => ({ json: { job: { id: jobs.repliker, kind: 'repliker', status: 'queued' } } }) } });
 });
