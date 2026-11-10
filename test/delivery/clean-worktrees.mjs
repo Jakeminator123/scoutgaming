@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
-import { decideWorktree, formatAge, localDate, main, parseHandoff, parseWorktrees, realFs, summarizePrs } from '../../tools/clean-worktrees.mjs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { decideWorktree, formatAge, localDate, main, parseHandoff, parseWorktrees, realFs, regenerable, summarizePrs } from '../../tools/clean-worktrees.mjs';
 
 const MAIN = resolve('/repo'), TEMP = resolve('/system-temp'), OUTSIDE = resolve('/elsewhere/worktrees/x'), RECOVERY = resolve('/recovery');
-const HOUR = 3600_000, NOW = Date.parse('2026-11-04T12:00:00Z');
+const HOUR = 3600_000, NOW = Date.parse('2026-11-04T12:00:00Z'), MB = 1024 * 1024;
 const POLICY = { repository: 'owner/repo', branch: 'main', environmentBranches: ['preview', 'dev'], protectedBranches: ['kevin*'], featureBranches: ['jakob/*'] };
 // Every git command the report mode may run; anything else counts as a write.
-const READ_ONLY = new Set(['worktree list', 'rev-parse', 'for-each-ref', 'merge-base', 'rev-list', '--no-optional-locks status']);
+const READ_ONLY = new Set(['worktree list', 'rev-parse', 'for-each-ref', 'merge-base', 'rev-list', '--no-optional-locks status', 'ls-files']);
+// `git -c key=value <command>`: the command without its configuration prefix.
+const plain = args => (args[0] === '-c' ? args.slice(2) : args);
 const sha = n => String(n).padStart(40, '0');
 const agent = (name, extra = {}) => ({ path: join(MAIN, '.worktrees', name), branch: `jakob/claude-${name}`, head: sha(name),
   dirty: 0, ageHours: 30, remote: true, merged: false, unpushed: 0, pr: { state: 'OPEN', number: 900 }, ...extra });
@@ -18,8 +20,9 @@ const handoffFile = name => resolve(MAIN, '.worktrees', '.handoffs', name);
 const gitdirFor = w => resolve(MAIN, '.git', 'worktrees', basename(w.path));
 
 // One fake repository: git, gh and the file system answer from the scenario and record every call.
-function world({ worktrees = [], branches = [], removeFails = {}, leftovers = [], links = {}, handoffs = {}, ghFails = false, moveFails = false, rests = [] } = {}) {
-  const calls = [], unlinked = [], moved = [], appended = [], logs = [], removedRests = [];
+function world({ worktrees = [], branches = [], removeFails = {}, removeThrows = {}, leftovers = [], links = {}, handoffs = {}, ghFails = false, moveFails = false, rests = [],
+  fetches = [] } = {}) {
+  const calls = [], unlinked = [], moved = [], appended = [], logs = [], removedRests = [], sleeps = [];
   const all = [{ path: MAIN, branch: 'main', head: sha(1) }, ...worktrees];
   const byPath = new Map(all.map(w => [resolve(w.path), w]));
   const byGitdir = new Map(worktrees.map(w => [gitdirFor(w), w]));
@@ -27,12 +30,16 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
   const result = (stdout = '', status = 0, stderr = '') => ({ status, stdout, stderr, error: null });
   const git = (args, { cwd } = {}) => {
     calls.push({ tool: 'git', args, cwd });
-    const [cmd, sub] = args;
+    const [cmd, sub, target] = plain(args);
     if (cmd === 'worktree' && sub === 'list') return result(all.map(w => [`worktree ${w.path.split('\\').join('/')}`, `HEAD ${w.head}`,
       w.branch ? `branch refs/heads/${w.branch}` : 'detached', ...(w.locked ? ['locked'] : []), ...(w.prunable ? ['prunable gitdir file points to non-existent location'] : [])].join('\n')).join('\n\n') + '\n');
-    if (cmd === 'fetch') return result();
+    if (cmd === 'fetch') return fetches.length ? fetches.shift() : result();
     if (cmd === 'rev-parse') return result(`${sha(1)}\n`);
-    if (cmd === '--no-optional-locks' && sub === 'status') { const w = byPath.get(resolve(cwd)); return result(w.status ?? Array.from({ length: w.dirty }, (_, i) => ` M file${i}\0`).join('')); }
+    if (cmd === '--no-optional-locks' && sub === 'status') {
+      const w = byPath.get(resolve(cwd));
+      if (w.statusFails) return result('', 128, 'fatal: index file corrupt');
+      return result((w.status ?? Array.from({ length: w.dirty }, (_, i) => ` M file${i}\0`).join('')) + (w.ignored ?? []).map(entry => `!! ${entry}\0`).join(''));
+    }
     if (cmd === 'merge-base') return result('', byHead.get(args[2])?.merged ? 0 : 1);
     if (cmd === 'rev-list') return result(`${byHead.get(args[2])?.unpushed ?? 0}\n`);
     if (cmd === 'for-each-ref' && sub === 'refs/remotes/origin') return result(['refs/remotes/origin/main',
@@ -40,7 +47,10 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
       ...branches.filter(b => b.remote).map(b => `refs/remotes/origin/${b.name}`)].join('\n'));
     if (cmd === 'for-each-ref' && sub === 'refs/heads') return result(branches.map(b => `${b.name}\t${b.sha ?? sha(`b-${b.name}`)}\t${b.upstream ?? ''}\t${b.gone ? '[gone]' : ''}`).join('\n'));
     if (cmd === 'for-each-ref') return result(branches.filter(b => b.merged).map(b => b.name).join('\n'));
-    if (cmd === 'worktree' && sub === 'remove') return removeFails[resolve(args[2])] ? result('', 128, removeFails[resolve(args[2])]) : result();
+    if (cmd === 'worktree' && sub === 'remove') {
+      if (removeThrows[resolve(target)]) throw new Error('killed');
+      return removeFails[resolve(target)] ? result('', 128, removeFails[resolve(target)]) : result();
+    }
     if (cmd === 'branch') return result();
     if (cmd === 'merge' && sub === '--ff-only') return result();
     if (cmd === 'ls-files') { const w = byPath.get(resolve(cwd)); return w.lsFails ? result('', 128, 'fatal') : result('apps/x/deep.txt\0'); }
@@ -77,10 +87,22 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
     },
     scanTree: path => {
       const w = byPath.get(resolve(path, '..'));
-      return w?.cacheFiles ? { files: w.cacheFiles, bytes: w.cacheFiles * 10, newestMs: NOW - (w.cacheHours ?? w.ageHours ?? 30) * HOUR, truncated: false } : null;
+      return w?.cacheFiles ? { files: w.cacheFiles, entries: w.cacheEntries ?? w.cacheFiles, bytes: w.cacheBytes ?? w.cacheFiles * 10,
+        newestMs: NOW - (w.cacheHours ?? w.ageHours ?? 30) * HOUR, truncated: w.cacheTruncated ?? false } : null;
+    },
+    countIgnored: (root, entries) => {
+      const counts = byPath.get(resolve(root))?.ignoredCounts ?? {};
+      const listed = entries.map(path => ({ path, files: counts[path] ?? 1, truncated: false }));
+      return { files: listed.reduce((sum, entry) => sum + entry.files, 0), truncated: false, entries: listed };
     },
     topLevelNewestMs: () => null,
-    trackedNewestMs: root => { const w = byPath.get(resolve(root)); return typeof w?.deepHours === 'number' ? NOW - w.deepHours * HOUR : null; },
+    // Called for the tracked files and, in --auto, for the ignored entries.
+    trackedNewestMs: (root, paths) => {
+      const w = byPath.get(resolve(root));
+      const ignored = (w?.ignored ?? []).map(entry => entry.replace(/\/+$/, ''));
+      const hours = paths.length && paths.every(path => ignored.includes(path)) ? w.ignoredHours : w?.deepHours;
+      return typeof hours === 'number' ? NOW - hours * HOUR : null;
+    },
     fileSize: path => { for (const w of worktrees) for (const [name, size] of Object.entries(w.sizes ?? {})) if (resolve(w.path, name) === resolve(path)) return size; return null; },
     listDir: path => (resolve(path) === resolve(MAIN, '.worktrees', '.handoffs') ? Object.keys(handoffs) : resolve(path) === resolve(MAIN, '.worktrees') ? [...worktrees.filter(w => resolve(w.path, '..') === resolve(MAIN, '.worktrees')).map(w => basename(w.path)), ...rests.map(r => basename(r.path))] : []),
     scanRest: path => rests.find(r => resolve(r.path) === resolve(path))?.scan ?? null,
@@ -93,15 +115,16 @@ function world({ worktrees = [], branches = [], removeFails = {}, leftovers = []
     },
     appendText: (path, text) => { appended.push([resolve(path), text]); },
   };
-  const run = (argv = [], extra = {}) => main({ argv, git, gh, fs, now: () => NOW, cwd: MAIN, temp: TEMP, policy: POLICY,
+  const run = (argv = [], extra = {}) => main({ argv, git, gh, fs, now: () => NOW, cwd: MAIN, temp: TEMP, policy: POLICY, sleep: ms => sleeps.push(ms),
     log: line => logs.push(line), error: line => logs.push(line), ...extra });
   const gitCalls = () => calls.filter(c => c.tool === 'git');
   const writes = () => gitCalls().filter(c => !READ_ONLY.has(c.args[0]) && !READ_ONLY.has(`${c.args[0]} ${c.args[1]}`));
   const report = () => JSON.parse(logs.at(-1));
-  return { calls, unlinked, moved, appended, logs, removedRests, run, gitCalls, writes, report };
+  return { calls, unlinked, moved, appended, logs, removedRests, sleeps, run, gitCalls, writes, report };
 }
 const row = (fixture, path) => fixture.report().worktrees.find(w => w.path === resolve(path));
-const removed = fixture => fixture.writes().filter(c => c.args[0] === 'worktree' && c.args[1] === 'remove').map(c => resolve(c.args[2]));
+const removals = fixture => fixture.writes().filter(c => plain(c.args)[0] === 'worktree' && plain(c.args)[1] === 'remove');
+const removed = fixture => removals(fixture).map(c => resolve(plain(c.args)[2]));
 const deletedBranches = fixture => fixture.writes().filter(c => c.args[0] === 'branch').map(c => c.args.at(-1));
 const merged = (name, extra = {}) => agent(name, { remote: false, merged: true, pr: { state: 'MERGED', number: 901 }, ...extra });
 const json = record => JSON.stringify({ version: 1, task: 'x', owner: 'agent-b', ...record });
@@ -422,7 +445,9 @@ test('report mode runs only read-only git commands: no fetch, lock-taking status
   assert.equal(fixture.run([]), 0);
   assert.deepEqual(fixture.writes(), []);
   assert.ok(fixture.gitCalls().length > 0);
-  for (const call of fixture.gitCalls().filter(c => c.args.includes('status'))) assert.deepEqual(call.args, ['--no-optional-locks', 'status', '--porcelain', '-z']);
+  for (const call of fixture.gitCalls().filter(c => c.args.includes('status'))) {
+    assert.deepEqual(call.args, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored=matching']);
+  }
   assert.deepEqual([fixture.unlinked, fixture.moved, fixture.appended], [[], [], []]);
   const text = fixture.logs.join('\n');
   assert.match(text, /Rapportläge: inget skrivs/);
@@ -509,6 +534,138 @@ test('--auto counts tracked files deep in the tree: 45 minutes ago keeps, a manu
   assert.equal(manual.run(['--apply', '--json']), 0);
   assert.deepEqual(removed(manual).sort(), [deep, quiet, unreadable].map(w => resolve(w.path)).sort());
   assert.ok(!manual.gitCalls().some(c => c.args[0] === 'ls-files'), 'a manual run behaves as before');
+});
+
+test('the regenerable list is short: dependencies, build output and caches; test results, data, secrets and logs are not', () => {
+  for (const entry of ['node_modules/', 'node_modules', 'apps/admin/node_modules/', 'apps/web/.next/', 'coverage/', 'apps/x/coverage/', 'tsconfig.tsbuildinfo',
+    'tools/__pycache__/', 'tools/x.pyc', '.venv/', 'apps/web/tools/dist/', 'apps/web/next-env.d.ts']) assert.equal(regenerable(entry), true, entry);
+  for (const entry of ['apps/x/test-results/', 'playwright-report/', 'apps/admin/data/', '.env.local', 'services/x/.env', 'run.log', '.claude/', '.vercel/',
+    'apps/x/.cache/', 'dist/', 'apps/x/dist/', 'apps/web/public/index.html', 'tools/ext.pyd', 'apps/admin/preview-build/']) assert.equal(regenerable(entry), false, entry);
+});
+
+// Review 10 Nov 2026, case 1: `git worktree remove` deleted a screenshot deep in test-results/, Studio data and .env.local.
+test('--auto keeps a worktree with ignored material; only regenerable output goes with it; a manual --apply removes and warns with the count', () => {
+  const material = merged('material', { ignored: ['.env.local', 'apps/admin/data/', 'apps/x/test-results/', 'node_modules/'],
+    ignoredCounts: { 'apps/admin/data/': 2, 'apps/x/test-results/': 3 } });
+  const rebuilt = merged('rebuilt', { cacheFiles: 1, ignored: ['.cache/', 'apps/admin/node_modules/', 'apps/web/.next/', 'coverage/', 'tsconfig.tsbuildinfo',
+    'tools/__pycache__/', '.venv/', 'apps/web/tools/dist/', 'apps/web/next-env.d.ts'] });
+  const dev = merged('dev-server', { ignored: ['apps/web/.next/'], ignoredHours: 10 / 60 });
+  const worktrees = [material, rebuilt, dev];
+  const auto = world({ worktrees });
+  assert.equal(auto.run(['--apply', '--auto', '--json', '--recovery-dir', RECOVERY]), 0);
+  assert.deepEqual(removed(auto), [resolve(rebuilt.path)]);
+  assert.equal(row(auto, material.path).reason, 'ignorerat material som git worktree remove raderar utan att fråga: .env.local, apps/admin/data/, apps/x/test-results/; '
+    + 'flytta det som behövs till återställningsmappen, eller kör --apply för hand');
+  assert.equal(row(auto, material.path).dirty, 0, 'ignored entries are not uncommitted changes');
+  assert.match(row(auto, dev.path).reason, /^aktivitet för 10 min sedan/, 'a fresh ignored entry counts as activity in --auto');
+  assert.equal(decideWorktree({ ...row(auto, rebuilt.path), ignored: null, material: null, action: undefined }, { policy: POLICY, auto: true }).reason,
+    'ignorerade filer kunde inte listas', 'an unreadable list keeps');
+  assert.deepEqual(auto.moved.map(([source]) => source), [resolve(rebuilt.path, '.cache')], '.cache/ follows its own move rule');
+  assert.equal(row(auto, rebuilt.path).result, 'borttagen; 8 ignorerade filer raderade med den', 'the moved .cache/ is not counted');
+  // The manual run removes as before, but says what it deletes.
+  const manual = world({ worktrees });
+  assert.equal(manual.run(['--apply', '--recovery-dir', RECOVERY]), 0);
+  assert.deepEqual(removed(manual).sort(), worktrees.map(w => resolve(w.path)).sort());
+  const text = manual.logs.join('\n');
+  assert.match(text, /^VARNING: \.worktrees\/material: git worktree remove raderar 7 ignorerade filer utan att fråga, bland dem \.env\.local \(1\), apps\/admin\/data\/ \(2\), apps\/x\/test-results\/ \(3\); flytta det som behövs till återställningsmappen före --apply\.$/m);
+  assert.match(text, /^\.worktrees\/rebuilt: 8 ignorerade filer som kan återskapas raderas med worktreen: apps\/admin\/node_modules\/ \(1\), /m);
+  const json = world({ worktrees: [material] });
+  assert.equal(json.run(['--apply', '--json']), 0);
+  assert.equal(row(json, material.path).result, 'borttagen; 7 ignorerade filer raderade med den');
+});
+
+// Review case 3: a PR closed without merge is no proof in an unattended run.
+test('--auto keeps a worktree whose PR was closed without merge unless HEAD is in origin/main and the own branch is gone; a manual --apply removes it', () => {
+  const closed = agent('closed', { pr: { state: 'CLOSED', number: 920 } });
+  const closedGone = agent('closed-gone', { pr: { state: 'CLOSED', number: 921 }, remote: false, merged: true });
+  const branches = [{ name: closedGone.branch, upstream: `origin/${closedGone.branch}`, gone: true, merged: true }];
+  const auto = world({ worktrees: [closed, closedGone], branches });
+  assert.equal(auto.run(['--apply', '--auto', '--json']), 0);
+  assert.deepEqual(removed(auto), [resolve(closedGone.path)]);
+  assert.equal(row(auto, closed.path).reason, 'PR #920 stängd utan merge: --auto tar bara bort mergat arbete; kör --apply för hand om det är klart');
+  assert.equal(row(auto, closedGone.path).reason, 'PR #921 stängd, fjärrbranch borta ([gone]) och HEAD nådd från origin/main');
+  const manual = world({ worktrees: [closed, closedGone], branches });
+  assert.equal(manual.run(['--apply', '--json']), 0);
+  assert.deepEqual(removed(manual).sort(), [closed.path, closedGone.path].map(path => resolve(path)).sort());
+  assert.equal(row(manual, closed.path).reason, 'PR #920 stängd');
+});
+
+// Review case 4: every unattended removal moved its .cache/, so the recovery folder grew without bound.
+test('--auto keeps a worktree whose .cache/ exceeds 200 MB or 5 000 entries; a manual --apply still moves it', () => {
+  const big = merged('big-cache', { cacheFiles: 10, cacheBytes: 300 * MB });
+  const many = merged('many-cache', { cacheFiles: 5500, cacheEntries: 6001 });
+  const huge = merged('huge-cache', { cacheFiles: 20_000, cacheEntries: 20_000, cacheTruncated: true });
+  const fine = merged('fine-cache', { cacheFiles: 100, cacheEntries: 120, cacheBytes: 10 * MB });
+  const worktrees = [big, many, huge, fine];
+  const auto = world({ worktrees });
+  assert.equal(auto.run(['--apply', '--auto', '--json', '--recovery-dir', RECOVERY]), 0);
+  assert.deepEqual(removed(auto), [resolve(fine.path)]);
+  assert.deepEqual(auto.moved.map(([source]) => source), [resolve(fine.path, '.cache')]);
+  assert.match(row(auto, big.path).reason, /^\.cache\/ för stor för återställningsmappen \(10 poster, 300 MB; gräns 5000 poster och 200 MB\): flytta eller radera den för hand$/);
+  assert.match(row(auto, many.path).reason, /^\.cache\/ för stor .*\(6001 poster/);
+  assert.match(row(auto, huge.path).reason, /^\.cache\/ för stor .*\(20000\+ poster/);
+  const manual = world({ worktrees });
+  assert.equal(manual.run(['--apply', '--json', '--recovery-dir', RECOVERY]), 0);
+  assert.equal(manual.moved.length, 4);
+  assert.equal(removed(manual).length, 4);
+});
+
+// Review case 6: an interrupted run (timeout, reboot) left no trace of what it had already removed.
+test('--log writes a line per removal as it happens; a run that dies midway leaves the lines of what it did', () => {
+  const first = merged('first'), second = merged('second');
+  const branches = [first, second].map(w => ({ name: w.branch, upstream: `origin/${w.branch}`, gone: true, merged: true }));
+  const LOG = resolve('/state/auto-clean.log');
+  const lines = fixture => fixture.appended.filter(([path]) => path === LOG).map(([, text]) => text.replace(/^\S+ /, ''));
+  const fixture = world({ worktrees: [first, second], branches });
+  assert.equal(fixture.run(['--apply', '--auto', '--json', '--log', LOG]), 0);
+  assert.deepEqual(lines(fixture), ['clean-worktrees: börjar ta bort 2 worktrees, 2 brancher\n',
+    'clean-worktrees: worktree .worktrees/first: borttagen (PR #901 mergad)\n', 'clean-worktrees: worktree .worktrees/second: borttagen (PR #901 mergad)\n',
+    `clean-worktrees: branch ${first.branch}: borttagen\n`, `clean-worktrees: branch ${second.branch}: borttagen\n`]);
+  assert.match(fixture.appended.find(([path]) => path === LOG)[1], /^2026-11-04T12:00:00\.000Z clean-worktrees: /);
+  const dying = world({ worktrees: [first, second], branches, removeThrows: { [resolve(second.path)]: true } });
+  assert.throws(() => dying.run(['--apply', '--auto', '--json', '--log', LOG]), /killed/);
+  assert.deepEqual(lines(dying), ['clean-worktrees: börjar ta bort 2 worktrees, 2 brancher\n', 'clean-worktrees: worktree .worktrees/first: borttagen (PR #901 mergad)\n']);
+  // Without --log nothing is appended but the README of a moved .cache/.
+  const quiet = world({ worktrees: [first] });
+  assert.equal(quiet.run(['--apply', '--auto', '--json']), 0);
+  assert.deepEqual(quiet.appended, []);
+});
+
+// Review case 7: the background fetch can collide with the merge train's fetches.
+test('--auto tries a fetch that hit a held ref lock once more after a pause; a second failure removes nothing', () => {
+  const done = merged('done-fetch');
+  const branches = [{ name: done.branch, upstream: `origin/${done.branch}`, gone: true, merged: true }];
+  const held = () => ({ status: 1, stdout: '', error: null, stderr: "From github.com:owner/repo\nerror: cannot lock ref 'refs/remotes/origin/main': is at 1 but expected 2\n" });
+  const fetches = fixture => fixture.gitCalls().filter(c => c.args[0] === 'fetch').length;
+  const retried = world({ worktrees: [done], branches, fetches: [held()] });
+  assert.equal(retried.run(['--apply', '--auto', '--json']), 0);
+  assert.equal(fetches(retried), 2);
+  assert.deepEqual(retried.sleeps, [5000]);
+  assert.deepEqual(removed(retried), [resolve(done.path)]);
+  const failing = world({ worktrees: [done], branches, fetches: [held(), held()] });
+  assert.equal(failing.run(['--apply', '--auto', '--json']), 1);
+  assert.equal(fetches(failing), 2);
+  assert.deepEqual([removed(failing), deletedBranches(failing)], [[], []]);
+  assert.equal(failing.logs.at(-1), "clean-worktrees: git fetch --prune origin misslyckades (inget togs bort): error: cannot lock ref 'refs/remotes/origin/main': is at 1 but expected 2");
+  const offline = world({ worktrees: [done], branches, fetches: [{ status: 128, stdout: '', stderr: 'fatal: unable to access the remote\n', error: null }] });
+  assert.equal(offline.run(['--apply', '--auto', '--json']), 1);
+  assert.deepEqual([fetches(offline), offline.sleeps, removed(offline)], [1, [], []], 'only a lock is worth waiting for');
+  const manual = world({ worktrees: [done], branches, fetches: [held()] });
+  assert.equal(manual.run(['--apply', '--json']), 1);
+  assert.deepEqual([fetches(manual), manual.sleeps], [1, []], 'a manual run reports at once');
+});
+
+// Review case 8: the background run stood in the committing worktree, which Windows then cannot remove or rename.
+test('--protect keeps the worktree the cleanup was started for while the tool runs from the main checkout', () => {
+  const own = merged('own'), other = merged('other'), nested = merged('nested');
+  const fixture = world({ worktrees: [own, other, nested] });
+  assert.equal(fixture.run(['--apply', '--auto', '--json', '--protect', own.path, '--protect', join(nested.path, 'apps', 'x')]), 0);
+  assert.deepEqual(removed(fixture), [resolve(other.path)]);
+  assert.equal(row(fixture, own.path).reason, 'skyddad (--protect): worktreen där städningen startades');
+  assert.equal(row(fixture, nested.path).reason, 'skyddad (--protect): worktreen där städningen startades');
+  assert.deepEqual(removals(fixture).map(c => resolve(c.cwd)), [MAIN]);
+  assert.deepEqual(removals(fixture)[0].args.slice(0, 2), ['-c', 'status.showUntrackedFiles=all'], 'git worktree remove sees untracked files too');
+  assert.equal(world().run(['--apply', '--protect']), 2, '--protect takes a path');
 });
 
 // ---- End to end: real git, real file system, a bare origin; only gh is faked ------------------
@@ -721,4 +878,118 @@ test('end to end --auto: the worktree it runs from and one with deep activity st
   // The manual --apply is unchanged: it does not look below the top level.
   run(['--apply', '--json', '--recovery-dir', join(root, 'recovery')], repo);
   assert.ok(!existsSync(wt('deep')));
+});
+
+// One clone with a bare origin and merged (or closed) agent worktrees, for the review's cases in real Git.
+function reviewRepository(t, names, { closed = [] } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'clean-worktrees-review-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { git, must } = realGit(root);
+  const origin = join(root, 'origin.git'), repo = join(root, 'repo');
+  const wt = name => join(repo, '.worktrees', name);
+  must(['init', '-q', '--bare', '-b', 'main', origin], root);
+  must(['clone', '-q', origin, repo], root);
+  // As the repository's own .gitignore, for the entries these cases use.
+  writeFileSync(join(repo, '.gitignore'), '.worktrees/\n.cache/\nnode_modules\n.env*\ntest-results/\n/apps/admin/data/\n.next/\ncoverage/\n*.tsbuildinfo\n__pycache__/\n');
+  must(['add', '.gitignore'], repo);
+  must(['commit', '-q', '-m', 'start'], repo);
+  must(['push', '-q', 'origin', 'HEAD:main'], repo);
+  const heads = {};
+  for (const name of names) {
+    must(['worktree', 'add', '-q', '-b', `jakob/claude-${name}`, wt(name), 'origin/main'], repo);
+    mkdirSync(join(wt(name), 'apps', 'x'), { recursive: true });
+    writeFileSync(join(wt(name), 'apps', 'x', `${name}.txt`), name);
+    must(['add', '.'], wt(name));
+    must(['commit', '-q', '-m', name], wt(name));
+    must(['push', '-q', '-u', 'origin', `jakob/claude-${name}`], wt(name));
+    heads[name] = must(['rev-parse', 'HEAD'], wt(name));
+    if (closed.includes(name)) continue;
+    must(['fetch', '-q', 'origin'], repo);
+    must(['merge', '-q', '--no-ff', '--no-edit', `origin/jakob/claude-${name}`], repo);
+    must(['push', '-q', 'origin', 'main'], repo);
+  }
+  // A PR closed without merge; GitHub deleted its branch.
+  for (const name of closed) must(['push', '-q', 'origin', '--delete', `jakob/claude-${name}`], repo);
+  const gh = args => {
+    const name = args[args.indexOf('--head') + 1].replace('jakob/claude-', '');
+    return { status: 0, stderr: '', error: null, stdout: JSON.stringify([{ number: 40, state: closed.includes(name) ? 'CLOSED' : 'MERGED', headRefOid: heads[name], isCrossRepository: false }]) };
+  };
+  // Everything was written seconds ago; two hours later the 60-minute rule no longer applies.
+  const later = Date.now() + 2 * HOUR;
+  const run = (argv, { cwd = repo, wrap = command => command } = {}) => {
+    const logs = [];
+    const code = main({ argv, git: wrap(git), gh, fs: realFs, cwd, temp: join(root, 'no-temp'), now: () => later, policy: POLICY, log: line => logs.push(line), error: line => logs.push(line) });
+    return { code, logs, plan: argv.includes('--json') ? JSON.parse(logs.at(-1)) : null };
+  };
+  return { root, repo, wt, must, git, later, run };
+}
+
+test('end to end --auto, the review cases: ignored work, a hidden untracked file and a closed PR keep their worktrees; a manual --apply warns', t => {
+  const { root, repo, wt, must, later, run } = reviewRepository(t, ['self', 'material', 'rebuilt', 'untracked', 'closed'], { closed: ['closed'] });
+  const recovery = join(root, 'recovery'), log = join(root, 'state', 'auto-clean.log');
+  // Case 1: a screenshot written five minutes ago deep in test-results/ (its folders two hours old), Studio data, a local env file.
+  const shot = join(wt('material'), 'apps', 'x', 'test-results', 'run-1', 'skärmbild.png');
+  mkdirSync(dirname(shot), { recursive: true });
+  writeFileSync(shot, 'png');
+  mkdirSync(join(wt('material'), 'apps', 'admin', 'data'), { recursive: true });
+  writeFileSync(join(wt('material'), 'apps', 'admin', 'data', 'receipt.json'), '{}');
+  writeFileSync(join(wt('material'), '.env.local'), 'KEY=1');
+  const fresh = new Date(later - 5 * 60_000), old = new Date(later - 2 * HOUR);
+  utimesSync(shot, fresh, fresh);
+  for (const path of [join('apps', 'x', 'test-results', 'run-1'), join('apps', 'x', 'test-results'), join('apps', 'admin', 'data'), join('apps', 'admin'), join('apps', 'x'), 'apps', '.env.local']) {
+    utimesSync(join(wt('material'), path), old, old);
+  }
+  // Only what tracked files and commands recreate, plus a .cache/ that is moved.
+  for (const path of [join('node_modules', 'pkg', 'index.js'), join('apps', 'web', '.next', 'cache', 'x'), join('coverage', 'index.html'), 'tsconfig.tsbuildinfo',
+    join('tools', '__pycache__', 'a.pyc'), join('.cache', 'kvitto.txt')]) {
+    mkdirSync(dirname(join(wt('rebuilt'), path)), { recursive: true });
+    writeFileSync(join(wt('rebuilt'), path), 'x');
+  }
+  // Case 2: an untracked note hidden by a setting.
+  writeFileSync(join(wt('untracked'), 'notes.md'), 'osparad plan');
+  must(['config', 'status.showUntrackedFiles', 'no'], repo);
+  const auto = run(['--apply', '--auto', '--json', '--protect', wt('self'), '--recovery-dir', recovery, '--log', log]);
+  assert.equal(auto.code, 0, auto.logs.join('\n'));
+  const reason = (plan, name) => plan.worktrees.find(w => w.path === resolve(wt(name)))?.reason;
+  const all = JSON.stringify(auto.plan.worktrees.map(w => [w.display, w.action, w.reason, w.result]));
+  assert.equal(reason(auto.plan, 'self'), 'skyddad (--protect): worktreen där städningen startades');
+  assert.match(reason(auto.plan, 'material'), /^ignorerat material som git worktree remove raderar utan att fråga: \.env\.local, apps\/admin\/data\/, apps\/x\/test-results\/; /, all);
+  assert.ok(existsSync(shot) && existsSync(join(wt('material'), 'apps', 'admin', 'data', 'receipt.json')) && existsSync(join(wt('material'), '.env.local')));
+  assert.ok(!existsSync(wt('rebuilt')), all);
+  assert.match(auto.plan.worktrees.find(w => w.path === resolve(wt('rebuilt'))).result, /^borttagen; 5 ignorerade filer raderade med den$/);
+  assert.equal(readFileSync(join(recovery, localDate(later), 'worktree-cache', 'rebuilt', 'kvitto.txt'), 'utf8'), 'x');
+  assert.equal(reason(auto.plan, 'untracked'), 'ocommittade ändringar: 1 fil');
+  assert.ok(existsSync(join(wt('untracked'), 'notes.md')));
+  assert.equal(reason(auto.plan, 'closed'), 'PR #40 stängd utan merge: --auto tar bara bort mergat arbete; kör --apply för hand om det är klart');
+  assert.ok(existsSync(wt('closed')));
+  assert.equal(must(['branch', '--list', 'jakob/claude-closed'], repo).replace(/^[*+ ]+/, ''), 'jakob/claude-closed');
+  const journal = readFileSync(log, 'utf8').trimEnd().split('\n').map(line => line.replace(/^\S+ /, ''));
+  assert.deepEqual(journal.slice(0, 2), ['clean-worktrees: börjar ta bort 1 worktrees, 1 brancher',
+    `clean-worktrees: worktree .worktrees/rebuilt: borttagen; 5 ignorerade filer raderade med den; .cache/ flyttad till ${join(recovery, localDate(later), 'worktree-cache', 'rebuilt')} (PR #40 mergad)`]);
+  // The manual run removes as before, warns with the count, and still sees the hidden untracked file.
+  const manual = run(['--apply', '--protect', wt('self'), '--recovery-dir', recovery]);
+  assert.equal(manual.code, 0, manual.logs.join('\n'));
+  const text = manual.logs.join('\n');
+  assert.match(text, /^VARNING: \.worktrees\/material: git worktree remove raderar 3 ignorerade filer utan att fråga, bland dem \.env\.local \(1\), apps\/admin\/data\/ \(1\), apps\/x\/test-results\/ \(1\); /m, text);
+  assert.ok(!existsSync(wt('material')));
+  assert.ok(!existsSync(wt('closed')), 'a manual run takes a closed PR as before');
+  assert.ok(existsSync(join(wt('untracked'), 'notes.md')));
+  assert.ok(existsSync(wt('self')));
+});
+
+// Case 2, the second half: a file written between the check and the removal, under status.showUntrackedFiles=no.
+test('end to end: git worktree remove refuses an untracked file that appeared after the check, whatever status.showUntrackedFiles says', t => {
+  const { repo, wt, must, run } = reviewRepository(t, ['late']);
+  must(['config', 'status.showUntrackedFiles', 'no'], repo);
+  const late = join(wt('late'), 'apps', 'x', 'skrevs-nyss.md');
+  const racing = git => (args, options) => {
+    const [cmd, sub] = plain(args);
+    if (cmd === 'worktree' && sub === 'remove' && !existsSync(late)) writeFileSync(late, 'nytt arbete');
+    return git(args, options);
+  };
+  const result = run(['--apply', '--auto', '--json', '--recovery-dir', join(repo, '..', 'recovery')], { wrap: racing });
+  assert.equal(result.code, 1, result.logs.join('\n'));
+  assert.equal(readFileSync(late, 'utf8'), 'nytt arbete');
+  assert.match(result.plan.worktrees.find(w => w.path === resolve(wt('late'))).result, /^misslyckades: .*(?:modified or untracked|untracked)/);
+  assert.equal(must(['branch', '--list', 'jakob/claude-late'], repo).replace(/^[*+ ]+/, ''), 'jakob/claude-late', 'its branch stays with it');
 });
