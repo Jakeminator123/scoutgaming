@@ -142,10 +142,10 @@ test('a body sequence hands its step videos\' klippassning to the compositor onc
 
 test('moving timings distinguish verified PCM, the first second of frames, audio start and the full reply without claiming audible or visual acceptance', async () => {
   let clock = 100, checks = 0;
-  const status = { dataset: {} }, diagnostic = createChatPlaybackDiagnostic(() => status, () => clock);
+  const status = { dataset: {} }, diagnostic = createChatPlaybackDiagnostic(() => status, () => clock), startArgs = [];
   diagnostic.begin(requestId);
   const f = fixture({ dependencies: { now: () => clock }, overrides: {
-    beforeStart: async () => { if (++checks === 2) clock = 240; },
+    beforeStart: async (...args) => { startArgs.push(args); if (++checks === 2) clock = 240; },
     onReceipt: receipt => { f.receipts.push(receipt); diagnostic.stream(requestId, receipt); },
   } });
   await f.ready(); clock = 110; f.socket.onopen();
@@ -155,6 +155,10 @@ test('moving timings distinguish verified PCM, the first second of frames, audio
   assert.deepEqual(f.receipts[0].timings, { socket_open_ms: 10, first_media_ms: 40, socket_to_media_ms: 30,
     first_playing_ms: 140, frames_buffered_at_start: 31, stalls: 0, stalled_ms: 0 }, 'audio starts before the worker reports done');
   assert.equal(f.receipts[0].reviewStatus, 'pending');
+  // The check before connecting has no length; the last check before audio.play() carries the answer's length.
+  assert.deepEqual(startArgs[0], []);
+  assert.equal(startArgs[1].length, 1); assert.deepEqual(Object.keys(startArgs[1][0]), ['durationMs']);
+  assert.ok(Number.isFinite(startArgs[1][0].durationMs) && startArgs[1][0].durationMs > 0, 'the answer length in ms');
   clock = 300; await f.chunk(36); f.done(); await delay(20); await f.tick(f.at(6));
   clock = 1000; f.audio.onended(); await f.promise;
   const end = f.receipts.at(-1), saved = JSON.parse(status.dataset.playbackReceipt);

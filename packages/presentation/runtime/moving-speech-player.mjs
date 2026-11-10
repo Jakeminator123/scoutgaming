@@ -367,7 +367,8 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       return;
     }
     starting = true;
-    check(); await abortable(beforeStart(), controller.signal); check();
+    // The answer's length goes with this last check, so a caller can hold its start until the line fits.
+    check(); await abortable(beforeStart({ durationMs: playbackDurationMs }), controller.signal); check();
     if(ready.sequence&&renderFrame(bodyFrames.get(0))!==true)fail('moving_speech_render_failed');
     await abortable(audio.play(), controller.signal); check();
     if (audio.paused) fail('moving_speech_audio_paused');
