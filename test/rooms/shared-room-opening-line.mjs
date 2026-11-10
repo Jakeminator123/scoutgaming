@@ -295,3 +295,26 @@ test('a start no socket hears: the buffered line is discarded at once; the chann
   listener.close();
   assert.equal(channel.hearsOpening('room-a'), false);
 });
+
+// 10 Nov 2026: Maud's table dropped every round's line with moving_deal_exact_video_missing, and each drop cancelled a
+// prewarmed GPU job at the provider, so the chat answer after every round was a cold start.
+test('a line the dealer\'s material cannot carry pauses the room: no model call and no prewarm in the next rounds', async () => {
+  let at = 1000, asked = 0;
+  const { calls, port } = speechPort({ fail: 'moving_deal_exact_video_missing' }), traces = [];
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => { asked++; return 'Lycka till!'; }, now: () => at, pauseMs: 60000, onTrace: value => traces.push(value) });
+  bets(line); await settle();
+  assert.equal(traces.at(-1).reason, 'moving_deal_exact_video_missing');
+  const prewarms = calls.prewarm.length;
+  assert.equal(asked, 1); assert.equal(prewarms, 1);
+  // The next rounds within the pause: nothing is asked for and nothing is warmed.
+  for (const roundKey of ['window-2', 'window-3']) { at += 20000; assert.equal(bets(line, [0], { roundKey }), null); await settle(); }
+  assert.equal(asked, 1); assert.equal(calls.prewarm.length, prewarms);
+  // After the pause a new publication gets its chance.
+  at += 60000; assert.equal(bets(line, [0], { roundKey: 'window-4' }), 'asking'); await settle();
+  assert.equal(asked, 2);
+  // A transient drop (the plan changed, the lane was busy, the line was late) never pauses the room.
+  const busy = speechPort({ fail: 'moving_speech_busy' }); let again = 0;
+  const other = createSharedRoomOpeningLine({ speech: busy.port, requestLine: async () => { again++; return 'Lycka till!'; }, now: () => at, pauseMs: 60000 });
+  bets(other); await settle(); bets(other, [0], { roundKey: 'window-2' }); await settle();
+  assert.equal(again, 2);
+});
