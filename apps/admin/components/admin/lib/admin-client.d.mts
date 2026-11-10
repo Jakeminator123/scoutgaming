@@ -20,7 +20,7 @@ export type Catalog = { source:'registered'; readAt:string; administration:{ rev
     appearanceDraft?:boolean;
     /** Miljöerna i bolagets publicerade tilldelning (Nytt spelbord låser bara en miljö som inget annat bolag har). */
     packageLanes?:string[]}[]; rooms:Room[]; dealers:{id:string;name:string;archived:boolean}[]; compositions:{id:string;name:string;dealerIds:string[];defaultDealerId:string;illustration?:string}[] };
-  /** Dealers with a drift profile and bank hash in this environment (studio-native-runtime withMovingSpeechDealers). */
+  /** Dealers whose moving bank the engine serves: env bank hash, or a "document" profile with an enabled document bank (studio-native-runtime withMovingSpeechDealers). */
   movingSpeech?:{dealerIds:string[]} };
 export type ClipSlot = { id:string; eventId:string; situation:string; title:string; description:string; sourceType:StudioEvent['sourceType']; family:MediaFamily|null; game?:'roulette'; intakeOnly?:boolean; planned?:boolean; localOnly?:boolean };
 export function clipSlots(project:StudioProject,inventory:VideoInventory,dealerId:string,game?:'blackjack'|'roulette'):ClipSlot[];

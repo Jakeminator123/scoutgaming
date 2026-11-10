@@ -107,7 +107,10 @@ export function createStudioWorker({ queue, blob, kinds, definitions = STUDIO_JO
         // Under nedstängning väntar omköningen inte på ett långsamt lager: journalen får finishBudgetMs.
         const finished = journal.finish(word, { summary: outcome.summary, error: outcome.code });
         await (stopping ? bounded(finished, finishBudgetMs) : finished).catch(error => log('journal_failed', { jobId: job.id, code: code(error) ?? 'studio_worker_journal' }));
-        const final = await queue.finish(job, outcome);
+        // Stegen skrivs med avslutet: livstecknet kom senast före sista steget (talbankens "Till dealern i Admin").
+        let steps = null;
+        try { steps = journal.progress(); } catch { /* utan steg skrivs avslutet ändå */ }
+        const final = await queue.finish(job, outcome, steps);
         if (final === null) { status.counts.lost += 1; log('job_lost', { jobId: job.id, kind: job.kind }); }
         else {
           status.counts[final === 'queued' ? 'requeued' : final] += 1;

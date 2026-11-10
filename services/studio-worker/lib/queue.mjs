@@ -183,20 +183,23 @@ export function createStudioJobQueue({ pool = null, client: owned = null, scope,
     /**
      * Avslutar försöket. succeeded och cancelled är slutliga; failed med retry köar jobbet igen när försök
      * finns kvar (available_at enligt retryDelaySeconds), annars blir det failed. Svarar med ny status,
-     * eller null när jobbet inte längre var vårt.
+     * eller null när jobbet inte längre var vårt. progress: journalens slutliga steg (journal.progress() efter
+     * journal.finish), i samma UPDATE; annars stod det sista steget kvar som running från senaste livstecknet.
      */
-    async finish(current, { status, code, detail, retry = false }) {
+    async finish(current, { status, code, detail, retry = false }, progress = null) {
       if (!['succeeded', 'failed', 'cancelled'].includes(status)) throw new TypeError('studio_worker_status_invalid');
       const error = status === 'succeeded' ? null : studioJobErrorText(code, detail);
+      const steps = progress === undefined || progress === null ? null : JSON.stringify(validateStudioJobProgress(progress));
       const requeue = status === 'failed' && retry === true;
       const { rows } = await query(`/* studio-worker:finish */ UPDATE croupier_studio.studio_jobs j SET
           status = CASE WHEN $7::boolean AND j.attempts < j.max_attempts THEN 'queued' ELSE $6::text END,
           finished_at = CASE WHEN $7::boolean AND j.attempts < j.max_attempts THEN NULL ELSE now() END,
           available_at = CASE WHEN $7::boolean AND j.attempts < j.max_attempts
             THEN now() + make_interval(secs => LEAST(900, 30 * power(2, GREATEST(0, j.attempts - 1)))::integer) ELSE j.available_at END,
-          last_error = CASE WHEN $6::text = 'succeeded' THEN NULL ELSE COALESCE($8::text, j.last_error) END, heartbeat_at = now()
+          last_error = CASE WHEN $6::text = 'succeeded' THEN NULL ELSE COALESCE($8::text, j.last_error) END, heartbeat_at = now(),
+          progress = COALESCE($9::jsonb, j.progress)
         WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.worker_id=$3 AND j.id=$4::uuid AND j.attempts=$5 AND j.status='running'
-        RETURNING j.status`, [...fence(current), status, requeue, error]);
+        RETURNING j.status`, [...fence(current), status, requeue, error, steps]);
       return rows[0]?.status ?? null;
     },
   });

@@ -53,8 +53,8 @@ function fakeQueue(jobs, { cancelAfter = Infinity, loseAfter = Infinity, ready =
       return { lost: calls.heartbeats >= loseAfter, cancelRequested: calls.heartbeats >= cancelAfter };
     },
     async setJournalUrl(current, url) { calls.journals.push([current.id, url]); return true; },
-    async finish(current, outcome) {
-      calls.finished.push({ id: current.id, ...outcome });
+    async finish(current, outcome, progress) {
+      calls.finished.push({ id: current.id, ...outcome }); calls.finalProgress = progress;
       return outcome.status === 'failed' && outcome.retry && current.attempt < current.maxAttempts ? 'queued' : outcome.status;
     },
   } };
@@ -90,6 +90,18 @@ test('an echo job runs in its own work directory and leaves journal, PAKET.md an
   assert.equal(worker.status().state, 'stopped');
   assert.ok(events.some(([event, fields]) => event === 'job_finished' && fields.status === 'succeeded'));
   assert.ok(!JSON.stringify(events).includes('hej världen'), 'the payload is never logged');
+});
+
+test('the finish carries the final steps: a last step that ends between heartbeats is done, not running', async () => {
+  const { sdk } = fakeSdk(), { calls, queue } = fakeQueue([job(30, { payload: { message: 'sist', steps: 2, delayMs: 0 } })]);
+  const root = await mkdtemp(join(tmpdir(), 'studio-worker-test-'));
+  const blob = createStudioJobBlob({ env: { BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fixture_secret' }, client: async () => sdk });
+  // No heartbeat during the job (as talbank's short "Till dealern i Admin" after the last beat).
+  const worker = createStudioWorker({ queue, blob, kinds: WORKER_KINDS, root, ...fast, heartbeatMs: 60_000 });
+  await runUntilFinished(worker, calls);
+  assert.equal(calls.heartbeats, 0);
+  assert.equal(calls.finished[0].status, 'succeeded');
+  assert.deepEqual(calls.finalProgress.steps.map(step => [step.id, step.status]), [['steg-1', 'done'], ['steg-2', 'done'], ['artefakt', 'done']]);
 });
 
 test('a cancel request seen at the heartbeat stops the job as cancelled; a lost job is left to its new owner', async () => {

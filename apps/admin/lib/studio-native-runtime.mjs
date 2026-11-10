@@ -252,7 +252,8 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
     for (const [key, handler] of [...createStandardAppearanceApi({repository,scope:config.scope}).handlers,...createResourceLifecycleApi({ repository, scope: config.scope }).handlers, ...createPermanentDeletionApi({ repository, scope: config.scope }).handlers]) {
       if (handlers.has(key)) unavailable(); handlers.set(key, handler);
     }
-    const drift = createMovingDriftAdminApi({pool,boDb:store.boDb,scope:config.scope,env});
+    // Document-bank slots ("bankHash":"document") resolve their hash from the saved project per request.
+    const drift = createMovingDriftAdminApi({pool,boDb:store.boDb,scope:config.scope,env,readProject:() => repository.readDocument('project')});
     for (const [key,handler] of drift.handlers) { if(handlers.has(key)) unavailable(); handlers.set(key,handler); }
     for (const [key,gate] of drift.gates) { if(gates.has(key)) unavailable(); gates.set(key,gate); }
     const api = createStudioAdminApi({ authorize, handlers, gates, preparations, allowedOrigins: config.allowedOrigins,
