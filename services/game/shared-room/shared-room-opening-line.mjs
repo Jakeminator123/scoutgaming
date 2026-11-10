@@ -50,7 +50,9 @@ const HEX64 = /^[a-f0-9]{64}$/, HEX32 = /^[a-f0-9]{32}$/;
 // taken, so a question asked 0.4 s after the round's first bet got text only). start() now asks speech.plannable
 // first, so such a line is dropped with the same code and the same pause before any job exists.
 export const OPENING_LINE_PAUSE_MS = 3600000;
-const STRUCTURAL = /^moving_deal_(?:exact_video_missing|source_mismatch|pose_variant_missing|pose_chain_invalid|inventory_missing|instructions_invalid|instructions|context|opening_required|empty|too_long|cue)$/;
+// geometry_changed: the shoe transition and the takes differ in key, framing or source fit (prepareMovingDealPlan); the
+// same clips are chosen next round.
+const STRUCTURAL = /^moving_deal_(?:exact_video_missing|source_mismatch|geometry_changed|pose_variant_missing|pose_chain_invalid|inventory_missing|instructions_invalid|instructions|context|opening_required|empty|too_long|cue)$/;
 
 /** The line as it may be said: trimmed, one short sentence, never control or bidi characters. */
 export function openingLineText(value, { maxWords = WORDS, maxChars = CHARS } = {}) {

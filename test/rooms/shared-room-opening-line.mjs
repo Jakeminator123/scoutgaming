@@ -451,3 +451,19 @@ test('the free check passes: the round is exactly as without the port, and the c
   // A port whose plannable is not a function is refused at construction.
   assert.throws(() => createSharedRoomOpeningLine({ speech: { ...port, plannable: true }, requestLine: async () => null }), /Invalid opening line ports/);
 });
+
+// 10 Nov 2026 (shoe transitions): a bank built before it held the shoe transitions (source_mismatch) and a shoe
+// transition whose key, framing or source fit differs from the takes' (geometry_changed) are the dealer's material too:
+// the next round would plan the same clips, so the free check drops the line and pauses the room before anything paid.
+test('the free check treats an old bank and a transition of another geometry as structural: no prewarm, no model call, the room paused', async () => {
+  for (const code of ['moving_deal_source_mismatch', 'moving_deal_geometry_changed']) {
+    let asked = 0;
+    const { calls, port } = speechPort(), traces = [];
+    const line = createSharedRoomOpeningLine({ speech: { ...port, plannable: async () => { throw coded(code); } },
+      requestLine: async () => { asked++; return 'Lycka till!'; }, pauseMs: 60000, onTrace: value => traces.push([value.event, value.reason ?? null]) });
+    assert.equal(bets(line), 'asking'); await settle();
+    assert.deepEqual(traces, [['opening_line_requested', null], ['opening_line_dropped', code]]);
+    assert.deepEqual([calls.prewarm.length, calls.prepare.length, asked], [0, 0, 0], code);
+    assert.equal(bets(line, [0], { roundKey: 'window-2' }), null, code + ': the room is paused');
+  }
+});
