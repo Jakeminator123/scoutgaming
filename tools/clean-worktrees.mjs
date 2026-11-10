@@ -26,7 +26,12 @@
 // Folders directly under .worktrees/ that no worktree registration owns are listed; one that holds no
 // files (only empty folders and links) is removed with --apply, unlinking links without following them.
 // Before removal a .cache/ with files is moved to <recovery>/<YYYY-MM-DD>/worktree-cache/<name>/
-// with a README line; if the move fails the worktree is kept. Links leaving the worktree (shared
+// with a README line; if the move fails the worktree is kept. A .cache/ whose top-level entries are all tool output
+// (REGENERABLE_CACHE: Atlas and check-all reports) is not moved: it goes with the worktree. A moved .cache/ is kept
+// RESCUE_MAX_AGE_DAYS days: --apply (not --merged-pr) removes <recovery>/<YYYY-MM-DD>/worktree-cache/<name>/ once the
+// date folder is that old, with its README line, the README when only this tool's header is left and the date folder
+// when it is empty. Nothing else in the recovery folder is ever removed; date folders that old with other content
+// are listed. Links leaving the worktree (shared
 // node_modules junctions) are unlinked without being followed, also when they
 // dangle. A registration whose folder is missing is removed per path with `git worktree remove <path>`;
 // `git worktree prune` is never run.
@@ -61,7 +66,7 @@
 // --apply first runs `git fetch --prune origin`.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync,
-  rmSync, statSync, unlinkSync } from 'node:fs';
+  rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +79,10 @@ export const RECENT_ACTIVITY_MS = 60 * 60_000;
 export const CACHE_MAX_BYTES = 200 * 1024 * 1024;
 export const CACHE_MAX_ENTRIES = 5000;
 export const FETCH_RETRY_MS = 5000;
+// Top-level names in a worktree's .cache/ that tools write again (tools/system-map, tools/check-all.mjs): never moved.
+export const REGENERABLE_CACHE = Object.freeze(['system-map', 'check-all']);
+// A moved .cache/ stays this many days in the recovery folder, counted from its date folder's name.
+export const RESCUE_MAX_AGE_DAYS = 7;
 // Another git process holds a ref or packed-refs lock (the merge train fetches too).
 const LOCK_CONTENTION = /cannot lock ref|unable to create '[^']*\.lock'|another git process seems to be running/i;
 // Ignored entries --auto may delete with a worktree, because tracked files or commands recreate them. Anything else
@@ -489,6 +498,9 @@ export const realFs = {
   countIgnored,
   scanRest,
   removeEmptyTree,
+  // Links are removed as links, never followed.
+  removeTree: path => rmSync(path, { recursive: true, force: true, maxRetries: 2 }),
+  writeText: (path, text) => writeFileSync(path, text, 'utf8'),
   topLevelNewestMs,
   trackedNewestMs,
   findLinks,
@@ -640,6 +652,10 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, auto = fal
         info.material = ignoredMaterial(info.ignored);
       }
       info.cache = fs.scanTree(join(path, '.cache'));
+      if (info.cache) {
+        const names = fs.listDir(join(path, '.cache'));
+        info.cache.regenerable = names.length > 0 && names.every(name => REGENERABLE_CACHE.includes(name));
+      }
       // Last activity, not creation: git metadata the worktree writes, top-level entries and .cache/.
       const times = [fs.mtimeMs(join(path, '.git')), fs.topLevelNewestMs(path), info.cache?.newestMs ?? null,
         ...(info.gitdir ? GITDIR_ACTIVITY.map(name => fs.mtimeMs(join(info.gitdir, name))) : [])].filter(time => typeof time === 'number');
@@ -707,8 +723,58 @@ export function countIgnoredForRemoval(plan, fs) {
 
 // ---- Apply ----------------------------------------------------------------------------------
 
-const README_HEADER = date => `# Återställning ${date}\n\nÄgare: Jakob. Syfte: ignorerat innehåll (.cache/) från worktrees som tools/clean-worktrees.mjs tog bort. `
-  + 'Gallring: när Jakob har bedömt innehållet.\n\n';
+const README_PURPOSE = 'Ägare: Jakob. Syfte: ignorerat innehåll (.cache/) från worktrees som tools/clean-worktrees.mjs tog bort.';
+const README_HEADER = date => `# Återställning ${date}\n\n${README_PURPOSE} `
+  + `Gallring: tools/clean-worktrees.mjs --apply raderar worktree-cache/ ${RESCUE_MAX_AGE_DAYS} dagar efter datumet.\n\n`;
+
+// A .cache/ with files that tools do not write again is moved before the worktree goes.
+const needsRescue = worktree => Boolean((worktree.cache?.files > 0 || worktree.cache?.truncated) && !worktree.cache.regenerable);
+
+// The recovery folder's date folders that are RESCUE_MAX_AGE_DAYS old: each moved .cache/ in them (`rescues`, removed
+// by --apply) and the folders that hold anything else (`stale`, only listed: their own README says when they go).
+export function agedRecovery(recoveryDir, { fs, now = Date.now }) {
+  const today = Date.parse(`${localDate(now())}T00:00:00Z`);
+  const rescues = [], stale = [];
+  for (const day of [...fs.listDir(recoveryDir)].sort()) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    const days = Math.round((today - Date.parse(`${day}T00:00:00Z`)) / 86_400_000);
+    if (!(days >= RESCUE_MAX_AGE_DAYS)) continue;
+    for (const name of fs.listDir(join(recoveryDir, day, 'worktree-cache'))) {
+      rescues.push({ day, name, path: join(recoveryDir, day, 'worktree-cache', name), display: `${day}/worktree-cache/${name}`, action: 'remove',
+        reason: `flyttad .cache/ äldre än ${RESCUE_MAX_AGE_DAYS} dagar (${days} d)` });
+    }
+    const other = fs.listDir(join(recoveryDir, day)).filter(name => name !== 'worktree-cache' && name !== 'README.md');
+    if (other.length) stale.push({ day, days, entries: other });
+  }
+  return { rescues, stale };
+}
+
+// Removes the aged moved caches, then what only described them: their README lines, a README with nothing but this
+// tool's header, an empty worktree-cache/ and an empty date folder.
+function expireRescues(rescues, { fs, recoveryDir, note, failures }) {
+  for (const rescue of rescues) {
+    try { fs.removeTree(rescue.path); rescue.result = 'borttagen'; }
+    catch (error) { rescue.result = `misslyckades: ${error.code ?? error.message}`; failures.push(rescue.display); }
+    note(`sparad .cache ${rescue.display}: ${rescue.result}`);
+  }
+  for (const day of new Set(rescues.filter(rescue => rescue.result === 'borttagen').map(rescue => rescue.day))) {
+    const folder = join(recoveryDir, day), caches = join(folder, 'worktree-cache'), readme = join(folder, 'README.md');
+    try {
+      const gone = rescues.filter(rescue => rescue.day === day && rescue.result === 'borttagen').map(rescue => `- \`worktree-cache/${rescue.name}/\`:`);
+      const left = fs.listDir(caches).length;
+      const text = fs.readText(readme);
+      if (typeof text === 'string') {
+        const lines = text.split('\n');
+        const kept = lines.filter(line => !gone.some(start => line.startsWith(start)));
+        const onlyHeader = kept.every(line => !line.trim() || line.startsWith('# Återställning ') || line.startsWith(README_PURPOSE));
+        if (onlyHeader && !left) fs.unlink(readme);
+        else if (kept.length !== lines.length) fs.writeText(readme, kept.join('\n'));
+      }
+      if (!left && fs.exists(caches)) fs.removeEmptyTree(caches);
+      if (!fs.listDir(folder).length) fs.removeEmptyTree(folder);
+    } catch (error) { failures.push(`${day}/README.md`); note(`återställningsmappen ${day}: kunde inte städas (${error.code ?? error.message})`); }
+  }
+}
 
 // Moves a non-empty .cache/ out of the worktree before removal; returns the target or throws.
 function rescueCache(worktree, { fs, recoveryDir, date, stamp }) {
@@ -742,7 +808,7 @@ export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now, logFile 
   const removed = new Set();
   const date = localDate(now()), stamp = new Date(now()).toISOString();
   const planned = [[plan.worktrees, 'remove', 'worktrees'], [plan.rests ?? [], 'remove', 'restmappar'], [plan.worktrees, 'prune', 'registreringar utan mapp'],
-    [plan.branches, 'delete', 'brancher']].map(([list, action, label]) => [list.filter(item => item.action === action).length, label]).filter(([count]) => count);
+    [plan.branches, 'delete', 'brancher'], [plan.rescues ?? [], 'remove', 'sparade .cache']].map(([list, action, label]) => [list.filter(item => item.action === action).length, label]).filter(([count]) => count);
   if (planned.length) note(`börjar ta bort ${planned.map(([count, label]) => `${count} ${label}`).join(', ')}`);
 
   const removeWorktree = worktree => {
@@ -764,7 +830,7 @@ export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now, logFile 
       failures.push(worktree.display);
       return;
     }
-    if (worktree.cache?.files > 0 || worktree.cache?.truncated) {
+    if (needsRescue(worktree)) {
       try { worktree.rescued = rescueCache(worktree, { fs, recoveryDir, date, stamp }); }
       catch (error) {
         worktree.result = `behålls: .cache/ kunde inte flyttas till ${recoveryDir} (${error.code ?? error.message})`;
@@ -829,6 +895,7 @@ export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now, logFile 
     }
     note(`branch ${branch.name}: ${branch.result}`);
   }
+  expireRescues((plan.rescues ?? []).filter(rescue => rescue.action === 'remove'), { fs, recoveryDir, note, failures });
   return { failures };
 }
 
@@ -893,13 +960,22 @@ export function formatReport(plan) {
     out.push('', 'Mappar under .worktrees/ utan registrering');
     out.push(table(['Åtgärd', 'Mapp', 'Orsak'], plan.rests.map(r => [label(r), r.display, r.reason])));
   }
+  if (plan.rescues?.length) {
+    out.push('', `Sparade .cache/ i återställningsmappen (raderas efter ${RESCUE_MAX_AGE_DAYS} dagar)`);
+    out.push(table(['Åtgärd', 'Mapp', 'Orsak'], plan.rescues.map(r => [label(r), r.display, r.reason])));
+  }
+  if (plan.staleRecovery?.length) {
+    out.push('', 'Äldre material i återställningsmappen (raderas inte av verktyget; gallra enligt mappens README): '
+      + plan.staleRecovery.map(item => `${item.day} (${item.days} d: ${listSome(item.entries)})`).join('; '));
+  }
   out.push('', 'Lokala brancher');
   out.push(table(['Åtgärd', 'Branch', 'Upstream', 'Orsak'], plan.branches.map(b => [
     label(b), b.name, b.upstream ? `${b.upstream}${b.gone ? ' [gone]' : ''}` : '-', b.reason])));
   const count = (list, action) => list.filter(item => item.action === action).length;
-  const moving = plan.worktrees.filter(w => w.action === 'remove' && (w.cache?.files > 0 || w.cache?.truncated)).length;
+  const moving = plan.worktrees.filter(w => w.action === 'remove' && needsRescue(w)).length;
   out.push('', `Sammanfattning: ${count(plan.worktrees, 'remove')} worktrees att ta bort (${moving} med .cache/ att flytta), `
     + `${count(plan.worktrees, 'prune')} registreringar utan mapp, ${count(plan.branches, 'delete')} brancher att radera, `
+    + `${count(plan.rescues ?? [], 'remove')} sparade .cache/ att gallra, `
     + `${plan.worktrees.filter(w => w.action === 'keep' && !w.main).length} worktrees behålls, ${count(plan.worktrees, 'list')} listas bara.`);
   if (plan.failures) out.push(plan.failures.length ? `Misslyckades: ${plan.failures.join(', ')}` : 'Inga misslyckanden.');
   return out.join('\n');
@@ -928,6 +1004,10 @@ export function main({ argv = process.argv.slice(2), git = runner('git'), gh = r
   // Default: the sibling folder START-HERE names (<parent-of-repo>/scoutgaming-recovery, per machine), never inside the repo.
   plan.recoveryDir = resolve(cwd, command.recoveryDir ?? join(plan.mainRoot, '..', 'scoutgaming-recovery'));
   if (isSameOrInside(plan.recoveryDir, plan.mainRoot)) { error(`clean-worktrees: --recovery-dir måste ligga utanför repot: ${plan.recoveryDir}`); return 2; }
+  // After a merge only the PR's own work is touched, so the recovery folder waits for a full run.
+  const aged = command.afterMerge ? { rescues: [], stale: [] } : agedRecovery(plan.recoveryDir, { fs, now });
+  plan.rescues = aged.rescues;
+  plan.staleRecovery = aged.stale;
   if (command.apply) {
     // A failed fast-forward is reported by `git branch -d` below; the worktree still goes.
     if (command.afterMerge && !plan.mainCheckout && plan.branches.some(branch => branch.action === 'delete')) {

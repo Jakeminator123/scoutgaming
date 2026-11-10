@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
-import { decideWorktree, formatAge, localDate, main, parseHandoff, parseWorktrees, realFs, regenerable, summarizePrs } from '../../tools/clean-worktrees.mjs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
+import { agedRecovery, decideWorktree, formatAge, localDate, main, parseHandoff, parseWorktrees, realFs, regenerable, RESCUE_MAX_AGE_DAYS, summarizePrs } from '../../tools/clean-worktrees.mjs';
 
 const MAIN = resolve('/repo'), TEMP = resolve('/system-temp'), OUTSIDE = resolve('/elsewhere/worktrees/x'), RECOVERY = resolve('/recovery');
 const HOUR = 3600_000, NOW = Date.parse('2026-11-04T12:00:00Z'), MB = 1024 * 1024;
@@ -21,7 +21,7 @@ const gitdirFor = w => resolve(MAIN, '.git', 'worktrees', basename(w.path));
 
 // One fake repository: git, gh and the file system answer from the scenario and record every call.
 function world({ worktrees = [], branches = [], removeFails = {}, removeThrows = {}, leftovers = [], links = {}, handoffs = {}, ghFails = false, moveFails = false, rests = [],
-  fetches = [] } = {}) {
+  fetches = [], real = null } = {}) {
   const calls = [], unlinked = [], moved = [], appended = [], logs = [], removedRests = [], sleeps = [];
   const all = [{ path: MAIN, branch: 'main', head: sha(1) }, ...worktrees];
   const byPath = new Map(all.map(w => [resolve(w.path), w]));
@@ -67,7 +67,11 @@ function world({ worktrees = [], branches = [], removeFails = {}, removeThrows =
   const handoffFiles = new Map(Object.entries(handoffs).map(([name, text]) => [handoffFile(name), text]));
   const existing = new Set(leftovers.map(path => resolve(path)));
   for (const w of worktrees) if (w.inProgress) existing.add(join(gitdirFor(w), w.inProgress));
+  // Paths under `real` (a recovery folder on disk) are answered by the real file system.
+  const onDisk = path => Boolean(real) && (resolve(path) === resolve(real) || resolve(path).startsWith(resolve(real) + sep));
   const fs = {
+    removeTree: path => { assert.ok(onDisk(path), `removeTree outside the recovery folder: ${path}`); realFs.removeTree(path); },
+    writeText: (path, content) => { assert.ok(onDisk(path), `writeText outside the recovery folder: ${path}`); realFs.writeText(path, content); },
     mtimeMs: path => {
       const full = resolve(path);
       if (full.endsWith('FETCH_HEAD')) return NOW - HOUR;
@@ -77,9 +81,10 @@ function world({ worktrees = [], branches = [], removeFails = {}, removeThrows =
       if (git && basename(full) === 'index' && git.ageHours !== null) return NOW - git.ageHours * HOUR;
       return null;
     },
-    exists: path => existing.has(resolve(path)),
+    exists: path => (onDisk(path) ? realFs.exists(path) : existing.has(resolve(path))),
     isFile: path => handoffFiles.has(resolve(path)),
     readText: path => {
+      if (onDisk(path)) return realFs.readText(path);
       const full = resolve(path);
       if (handoffFiles.has(full)) return handoffFiles.get(full);
       const w = basename(full) === '.git' && byPath.get(resolve(full, '..'));
@@ -104,16 +109,17 @@ function world({ worktrees = [], branches = [], removeFails = {}, removeThrows =
       return typeof hours === 'number' ? NOW - hours * HOUR : null;
     },
     fileSize: path => { for (const w of worktrees) for (const [name, size] of Object.entries(w.sizes ?? {})) if (resolve(w.path, name) === resolve(path)) return size; return null; },
-    listDir: path => (resolve(path) === resolve(MAIN, '.worktrees', '.handoffs') ? Object.keys(handoffs) : resolve(path) === resolve(MAIN, '.worktrees') ? [...worktrees.filter(w => resolve(w.path, '..') === resolve(MAIN, '.worktrees')).map(w => basename(w.path)), ...rests.map(r => basename(r.path))] : []),
+    listDir: path => (onDisk(path) ? realFs.listDir(path) : basename(path) === '.cache' && byPath.get(resolve(path, '..'))?.cacheNames ? byPath.get(resolve(path, '..')).cacheNames
+      : resolve(path) === resolve(MAIN, '.worktrees', '.handoffs') ? Object.keys(handoffs) : resolve(path) === resolve(MAIN, '.worktrees') ? [...worktrees.filter(w => resolve(w.path, '..') === resolve(MAIN, '.worktrees')).map(w => basename(w.path)), ...rests.map(r => basename(r.path))] : []),
     scanRest: path => rests.find(r => resolve(r.path) === resolve(path))?.scan ?? null,
-    removeEmptyTree: path => { removedRests.push(resolve(path)); },
+    removeEmptyTree: path => { if (onDisk(path)) realFs.removeEmptyTree(path); else removedRests.push(resolve(path)); },
     findLinks: path => links[resolve(path)] ?? [],
-    unlink: path => { unlinked.push(resolve(path)); },
+    unlink: path => { if (onDisk(path)) realFs.unlink(path); else unlinked.push(resolve(path)); },
     move: (source, target) => {
       if (moveFails) throw Object.assign(new Error('denied'), { code: 'EACCES' });
       moved.push([resolve(source), resolve(target)]);
     },
-    appendText: (path, text) => { appended.push([resolve(path), text]); },
+    appendText: (path, content) => { appended.push([resolve(path), content]); },
   };
   const run = (argv = [], extra = {}) => main({ argv, git, gh, fs, now: () => NOW, cwd: MAIN, temp: TEMP, policy: POLICY, sleep: ms => sleeps.push(ms),
     log: line => logs.push(line), error: line => logs.push(line), ...extra });
@@ -190,6 +196,62 @@ test('a non-empty .cache is moved to the recovery folder with a README line befo
   assert.deepEqual(removed(fixture), [resolve(done.path)]);
   assert.equal(row(fixture, done.path).rescued, target);
   assert.equal(row(fixture, done.path).cache.files, 3);
+});
+
+test('a .cache with only tool output goes with the worktree; one with anything else is still moved', () => {
+  const atlas = merged('atlas', { cacheFiles: 2, cacheNames: ['system-map', 'check-all'] });
+  const logs = merged('logs', { cacheFiles: 3, cacheNames: ['system-map', 'prov.log'] });
+  const fixture = world({ worktrees: [atlas, logs] });
+  assert.equal(fixture.run(['--apply', '--json', '--recovery-dir', RECOVERY]), 0);
+  assert.deepEqual(fixture.moved, [[resolve(logs.path, '.cache'), join(RECOVERY, localDate(NOW), 'worktree-cache', 'logs')]]);
+  assert.equal(fixture.appended.length, 1, 'one README line, for the moved one');
+  assert.deepEqual(removed(fixture).sort(), [resolve(atlas.path), resolve(logs.path)].sort());
+  assert.equal(row(fixture, atlas.path).rescued, undefined);
+  assert.equal(row(fixture, atlas.path).cache.regenerable, true);
+});
+
+test('moved caches leave the recovery folder after seven days; other material there is only listed', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'clean-worktrees-recovery-')));
+  const put = (path, content = 'x') => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content); };
+  const header = day => `# Återställning ${day}\n\nÄgare: Jakob. Syfte: ignorerat innehåll (.cache/) från worktrees som tools/clean-worktrees.mjs tog bort. Gallring: när Jakob har bedömt innehållet.\n\n`;
+  const line = name => `- \`worktree-cache/${name}/\`: .cache/ (1 fil) från /repo/.worktrees/${name}, flyttad före borttagning: PR #1 mergad.\n`;
+  try {
+    assert.equal(RESCUE_MAX_AGE_DAYS, 7);
+    // NOW is 2026-11-04: 20 October is old, 28 October is exactly seven days, 29 October is six.
+    put('2026-10-20/worktree-cache/a/system-map/report.json'); put('2026-10-20/worktree-cache/a-2/log.txt');
+    put('2026-10-20/README.md', header('2026-10-20') + line('a') + line('a-2'));
+    put('2026-10-28/worktree-cache/b/log.txt'); put('2026-10-28/HANDOFF.md', 'läge');
+    put('2026-10-28/README.md', header('2026-10-28') + line('b') + '- `original/`: betalda original, gallras när Jakob valt.\n');
+    put('2026-10-29/worktree-cache/c/log.txt'); put('2026-10-29/README.md', header('2026-10-29') + line('c'));
+    put('anteckningar/worktree-cache/d/log.txt');
+    const names = result => result.rescues.map(rescue => rescue.display);
+    assert.deepEqual(names(agedRecovery(root, { fs: realFs, now: () => NOW })), ['2026-10-20/worktree-cache/a', '2026-10-20/worktree-cache/a-2', '2026-10-28/worktree-cache/b']);
+
+    // Report mode and the run after a merge remove nothing.
+    const report = world({ real: root });
+    assert.equal(report.run(['--recovery-dir', root]), 0);
+    assert.match(report.logs.at(-1), /TAS BORT\s+2026-10-20\/worktree-cache\/a\s+flyttad \.cache\/ äldre än 7 dagar \(15 d\)/);
+    assert.match(report.logs.at(-1), /Äldre material i återställningsmappen .*2026-10-28 \(7 d: HANDOFF\.md\)/);
+    assert.match(report.logs.at(-1), /3 sparade \.cache\/ att gallra/);
+    const afterMerge = world({ real: root });
+    assert.equal(afterMerge.run(['--apply', '--json', '--recovery-dir', root, '--merged-pr', '5', '--merged-branch', 'jakob/claude-x']), 0);
+    assert.deepEqual(afterMerge.report().rescues, []);
+    assert.ok(existsSync(join(root, '2026-10-20', 'worktree-cache', 'a')));
+
+    const fixture = world({ real: root });
+    assert.equal(fixture.run(['--apply', '--json', '--recovery-dir', root, '--log', resolve('/logs/run.log')]), 0);
+    assert.deepEqual(fixture.report().rescues.map(rescue => rescue.result), ['borttagen', 'borttagen', 'borttagen']);
+    assert.deepEqual(fixture.report().staleRecovery, [{ day: '2026-10-28', days: 7, entries: ['HANDOFF.md'] }]);
+    assert.ok(!existsSync(join(root, '2026-10-20')), 'only the tool wrote there: the whole date folder goes');
+    assert.ok(!existsSync(join(root, '2026-10-28', 'worktree-cache')));
+    assert.equal(readFileSync(join(root, '2026-10-28', 'HANDOFF.md'), 'utf8'), 'läge');
+    const readme = readFileSync(join(root, '2026-10-28', 'README.md'), 'utf8');
+    assert.ok(!readme.includes('worktree-cache/b/') && readme.includes('- `original/`: betalda original'), 'someone else\'s line stays, the cache line goes');
+    assert.ok(existsSync(join(root, '2026-10-29', 'worktree-cache', 'c', 'log.txt')), 'six days old stays');
+    assert.ok(existsSync(join(root, '2026-10-29', 'README.md')));
+    assert.ok(existsSync(join(root, 'anteckningar', 'worktree-cache', 'd', 'log.txt')), 'not a date folder');
+    assert.match(fixture.appended.map(([, content]) => content).join(''), /börjar ta bort 3 sparade \.cache[^]*sparad \.cache 2026-10-20\/worktree-cache\/a: borttagen/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('a failed .cache move keeps the worktree and exits 1', () => {
