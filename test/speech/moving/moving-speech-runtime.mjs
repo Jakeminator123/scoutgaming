@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -1642,6 +1643,23 @@ test('opening line: the free check names the plan\'s own code when the material 
   const unread = await setup(t, { deal: true, onEvidence: () => { throw Object.assign(Error('moving_speech_publication_changed'), { code: 'moving_speech_publication_changed' }); } });
   await assert.rejects(unread.runtime.forRoomOpening().plannable(openingInput(openingRound())), error => error.code === 'moving_speech_publication_changed');
   assert.deepEqual(unread.trace, []);
+});
+
+// Review of the 10 Nov merge: the engine's wiring (server.mjs) runs only with rörligt tal on, so no other test loads it.
+// A misspelt name there shows only in production: a preload whose evidence read always fails (moving_speech_preload
+// failed, reason publication), or an opening line whose free check always throws and so never decides anything.
+test('engine wiring: every name server.mjs takes from the moving modules exists, and its opening port calls only the runtime\'s own methods', async t => {
+  const source = await readFile(new URL('../../../services/game/server.mjs', import.meta.url), 'utf8');
+  const imports = [...source.matchAll(/const\s*\{([^}]+)\}\s*=\s*await import\('\.\/(speech\/moving\/[a-z-]+\.mjs)'\)/g)];
+  assert.ok(imports.some(([, names]) => /\bmovingBankEvidence\b/.test(names)), 'the preload\'s evidence import is found');
+  for (const [, names, path] of imports) {
+    const module = await import(new URL('../../../services/game/' + path, import.meta.url));
+    for (const name of names.split(',').map(value => value.trim()).filter(Boolean)) assert.equal(typeof module[name], 'function', `${path} exports ${name}`);
+  }
+  const port = (await setup(t, { deal: true })).runtime.forRoomOpening();
+  const called = new Set([...source.matchAll(/\bopening\(\)\??\.(\w+)\(/g)].map(([, name]) => name));
+  assert.ok(called.has('plannable') && called.has('prepare'), 'the opening port is found');
+  for (const name of called) assert.equal(typeof port[name], 'function', `forRoomOpening().${name}`);
 });
 
 // B (10 Nov 2026): the model is loaded when the warm hold begins. Production: the first answer after a rest took
