@@ -33,6 +33,9 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+// The note, the take number and the standards fold are shared with the cloud job (kinds/repliker.mjs) and Admin's intake.
+import { foldTakeStandards, nextTakeId, notesVoice, takeNotes } from '../../../packages/presentation/contracts/recorded-take-voice.mjs';
+export { nextTakeId, notesVoice, takeNotes };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '../../..');
@@ -131,18 +134,6 @@ export function journalVoices(dir) {
   let rows = [];
   try { rows = readJson(path.join(dir, 'bake_journal.json')); } catch { rows = []; }
   return new Map((Array.isArray(rows) ? rows : []).filter(r => typeof r?.sha256 === 'string' && typeof r.voice?.voiceId === 'string').map(r => [r.sha256, r.voice]));
-}
-
-/** Postens anteckning: talets text och, när den är känd, rösten (leverantör, röst-id och modell) som ursprungsuppgift. */
-export function takeNotes(exactText, voice = null) {
-  const rost = voice?.voiceId ? ` · röst ${voice.provider ?? 'elevenlabs'} ${voice.voiceId}${voice.modelId ? ` ${voice.modelId}` : ''}` : '';
-  return `Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker)${rost}: "${exactText}"`.slice(0, 400);
-}
-
-/** Rösten i en anteckning som takeNotes skrev ({provider, voiceId, modelId?}); en äldre anteckning utan röst ger null. */
-export function notesVoice(notes) {
-  const m = /^Bakat tal \(ElevenLabs \+ MuseTalk, moving-gpu-worker\) · röst ([a-z0-9-]+) ([A-Za-z0-9_-]+)(?: ([A-Za-z0-9_.-]+))?: "/.exec(typeof notes === 'string' ? notes : '');
-  return m ? { provider: m[1], voiceId: m[2], ...(m[3] ? { modelId: m[3] } : {}) } : null;
 }
 
 const uuidFrom = seed => { const h = sha256(seed); return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
@@ -254,13 +245,6 @@ export function createAdminClient({ origin = PRODUCTION_ORIGIN, apply = false, s
     } });
 }
 
-/** Nästa lediga takeId för repliken och språket när det deklarerade redan används: take-1 → take-<högsta + 1>. */
-export function nextTakeId(takeId, used) {
-  if (!used.includes(takeId)) return takeId;
-  const n = Math.max(0, ...used.map(id => Number(/(\d+)$/.exec(id)?.[1] ?? 0))) + 1;
-  return `${takeId.replace(/[-_]?\d+$/, '') || 'take'}-${n}`;
-}
-
 /**
  * Talfackens standard för godkända tagningar enligt talkedjans regel (speech-slot-bindings.mjs recordedTakeTakesSpeechSlot),
  * alla i en enda projektsparning: varje sparning byter projektets revision, och en ny revision avbryter pågående rörligt
@@ -281,18 +265,7 @@ export async function bindTakeStandards({ client, contracts: C, dealerId, videoI
       if (!take) stop('tal_standard_olasbar', `tagningen ${videoId} syns inte i registret`);
       return take.classification;
     };
-    const fold = (held = new Set()) => {
-      let next = project;
-      const outcome = new Map();
-      for (const videoId of videoIds) {
-        const { eventId, situation } = slot(videoId);
-        if (C.speechSlotStandard(next, dealerId, eventId, situation)?.videoGenerationId === videoId) outcome.set(videoId, 'redan');
-        else if (!C.recordedTakeTakesSpeechSlot(next, videos, { dealerId, videoId })) outcome.set(videoId, 'behölls');
-        else if (held.has(videoId)) outcome.set(videoId, 'hålls');
-        else { next = C.bindSpeechSlotStandard(next, { dealerId, eventId, situation, videoId }); outcome.set(videoId, 'satt'); }
-      }
-      return { next, outcome };
-    };
+    const fold = (held = new Set()) => foldTakeStandards({ contracts: C, project, videos, dealerId, videoIds, slotOf: slot, held });
     let { next, outcome } = fold();
     const held = new Set(hold({ project, next, videos, outcome }) ?? []);
     if (held.size) ({ next, outcome } = fold(held));

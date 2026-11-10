@@ -187,6 +187,30 @@ async function presignStage({ blob, token, storeId, now, ttlSeconds, inputPath, 
     staged: { input: inputPath, archive: upload.archive.pathname, receipt: upload.receipt.pathname } };
 }
 
+/**
+ * Kortlivade läsadresser för en färdig banks arkiv och kvitto: bakjobbets bankDownload (services/moving-gpu-worker/bake.py,
+ * jobbtypen repliker). En presignerad GET per fil, bara för exakt de två filerna i dealerns egen moving-bank-mapp; endpointen
+ * får adresserna, aldrig lagrets token, och kontrollerar bytes mot sha256 och storlek.
+ */
+export async function presignBankDownload(input, { blob = loadBlob(), now = Date.now } = {}) {
+  const { token } = readToken(input);
+  const { dealerId, archive, receipt } = input;
+  const ttlSeconds = Number(input.ttlSeconds);
+  const folder = IDENTITY.test(dealerId ?? '') ? `${paths.runtime(dealerId)}moving-bank/` : null;
+  const file = (record, limit) => typeof record?.pathname === 'string' && record.pathname.startsWith(folder) && !record.pathname.includes('..')
+    && SHA.test(record.sha256 ?? '') && Number.isSafeInteger(record.size) && record.size >= 1 && record.size <= limit;
+  if (!folder || !file(archive, MAX_ARCHIVE_BYTES) || !file(receipt, MAX_RECEIPT_BYTES)
+    || !Number.isSafeInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 1800) fail('bank_download_input_invalid');
+  // Queue time and a cold start come before the job's own lifetime, as for the pool (presignStage).
+  const validUntil = now() + (ttlSeconds + 3600) * 1000;
+  const item = async record => {
+    const read = await blob.issueSignedToken({ token, pathname: record.pathname, operations: ['get'], validUntil });
+    const { presignedUrl } = await blob.presignUrl(read, { operation: 'get', pathname: record.pathname, access: 'private' });
+    return { url: presignedUrl, sha256: record.sha256, bytes: record.size };
+  };
+  return { schemaVersion: 1, archive: await item(archive), receipt: await item(receipt) };
+}
+
 async function engineValidators() {
   const url = (rel) => pathToFileURL(join(ROOT, rel)).href;
   const { validateMovingBankArtifacts } = await import(url('services/game/speech/moving/moving-speech-bank-artifacts.mjs'));

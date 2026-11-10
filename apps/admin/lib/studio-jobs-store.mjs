@@ -37,6 +37,38 @@ export function createStudioJobStore({ repository, scope, newId = randomUUID } =
   const read = async (client, id) => (await query(client, `/* studio-jobs:read */ SELECT ${COLUMNS} ${FROM}
     WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.id=$3::uuid`, [id])).rows[0] ?? null;
 
+  /**
+   * Köar ett eller flera jobb för en dealer i en transaktion (talet: talbanken och sedan replikerna, tal-route.mjs): alla
+   * eller inget, och bara när inget jobb av typerna i busyKinds för samma dealer (payload.dealerId) är köat eller körs.
+   * Varje typ låses i fast ordning, så två samtidiga köningar med olika typer aldrig väntar på varandra; annars 409
+   * studio_job_busy. entries är [{id, request}] med färdiga id (ett senare jobbs efter pekar på ett tidigare).
+   */
+  async function enqueueDealerJobs(entries, { actor, dealerId, busyKinds }) {
+    if (typeof actor !== 'string' || !actor) throw new StudioStorageError('studio_request_rejected', 403);
+    if (!Array.isArray(entries) || !entries.length || entries.length > 4 || !Array.isArray(busyKinds) || !busyKinds.length || busyKinds.length > 8
+      || busyKinds.some(kind => typeof kind !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(kind))
+      || typeof dealerId !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(dealerId)
+      || entries.some(entry => entry?.request?.payload?.dealerId !== dealerId || !busyKinds.includes(entry.request.kind))) throw new StudioStorageError('studio_invalid_request', 400);
+    for (const entry of entries) requireId(entry.id);
+    const kinds = [...new Set(busyKinds)].sort();
+    return run(async client => {
+      for (const kind of kinds) await query(client, `/* studio-jobs:dealer-lock */ SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':studio-jobs-dealer:' || $3 || ':' || $4))`, [kind, dealerId]);
+      const busy = await query(client, `/* studio-jobs:dealer-busy */ SELECT 1 FROM croupier_studio.studio_jobs j
+        WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind = ANY($3::text[]) AND j.payload->>'dealerId'=$4 AND j.status IN ('queued','running') LIMIT 1`, [kinds, dealerId]);
+      if (busy.rows.length) throw new StudioStorageError('studio_job_busy', 409);
+      const views = [];
+      for (const { id, request } of entries) {
+        const inserted = await query(client, `/* studio-jobs:enqueue-dealer */ INSERT INTO croupier_studio.studio_jobs
+          (environment_id,workspace_id,id,kind,payload,status,attempts,max_attempts,lease_seconds,created_by)
+          VALUES ($1,$2,$3::uuid,$4,$5::jsonb,'queued',0,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id::text AS id`,
+        [id, request.kind, canonicalStudioJson(request.payload), request.maxAttempts, request.leaseSeconds, actor]);
+        if (inserted.rows[0]?.id !== id) throw new StudioStorageError('studio_conflict', 409);
+        views.push(studioJobView(await read(client, id)));
+      }
+      return views;
+    });
+  }
+
   return Object.freeze({
     /** Sant när 025 finns i databasen; annars svarar jobbvägarna 503 studio_migration_required. */
     async ready() {
@@ -89,25 +121,13 @@ export function createStudioJobStore({ repository, scope, newId = randomUUID } =
     /**
      * Köar ett jobb när inget annat jobb av samma typ för samma dealer (payload.dealerId) är köat eller körs (talbanken,
      * talbank-route.mjs). Låset gör kontrollen och skrivningen till ett steg mot två samtidiga klick; annars 409 studio_job_busy.
+     * busyKinds: typerna som räknas som upptaget (förval jobbets egen typ; talet ger talbank och repliker).
      */
-    async enqueueExclusive(request, { actor, dealerId }) {
-      if (typeof actor !== 'string' || !actor) throw new StudioStorageError('studio_request_rejected', 403);
-      if (typeof dealerId !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(dealerId) || request?.payload?.dealerId !== dealerId) throw new StudioStorageError('studio_invalid_request', 400);
+    async enqueueExclusive(request, { actor, dealerId, busyKinds = [request?.kind] }) {
       const id = newId();
-      requireId(id);
-      return run(async client => {
-        await query(client, `/* studio-jobs:dealer-lock */ SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2 || ':studio-jobs-dealer:' || $3 || ':' || $4))`, [request.kind, dealerId]);
-        const busy = await query(client, `/* studio-jobs:dealer-busy */ SELECT 1 FROM croupier_studio.studio_jobs j
-          WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind=$3 AND j.payload->>'dealerId'=$4 AND j.status IN ('queued','running') LIMIT 1`, [request.kind, dealerId]);
-        if (busy.rows.length) throw new StudioStorageError('studio_job_busy', 409);
-        const inserted = await query(client, `/* studio-jobs:enqueue-dealer */ INSERT INTO croupier_studio.studio_jobs
-          (environment_id,workspace_id,id,kind,payload,status,attempts,max_attempts,lease_seconds,created_by)
-          VALUES ($1,$2,$3::uuid,$4,$5::jsonb,'queued',0,$6,$7,$8) RETURNING id::text AS id`,
-        [id, request.kind, canonicalStudioJson(request.payload), request.maxAttempts, request.leaseSeconds, actor]);
-        if (inserted.rows[0]?.id !== id) throw new StudioStorageError('studio_conflict', 409);
-        return studioJobView(await read(client, id));
-      });
+      return (await enqueueDealerJobs([{ id, request }], { actor, dealerId, busyKinds }))[0];
     },
+    enqueueDealerJobs,
     /** De senaste jobben av en typ för en dealer (payload.dealerId), nyast först. */
     async listForDealer(kind, dealerId, limit = 5) {
       if (typeof dealerId !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(dealerId)) throw new StudioStorageError('studio_invalid_request', 400);

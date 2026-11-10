@@ -13,7 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { normalizeDealerSpeechProfile } from '../../../packages/presentation/contracts/dealer-speech-profile.mjs';
-import { TalError, bindTakeStandards, checkTake, journalVoices, notesVoice, sha256, takesInDir, uploadTake } from './tal-upload.mjs';
+import { mixedVoiceStandards, sameVoice as sammaRost } from '../../../packages/presentation/contracts/recorded-take-voice.mjs';
+import { TalError, bindTakeStandards, checkTake, journalVoices, sha256, takesInDir, uploadTake } from './tal-upload.mjs';
 
 const fail = (code, message) => { throw Object.assign(new TalError(code, message), { detail: message }); };
 export const TALKROPP_REL = /(?:^|\/)[a-z0-9-]+_vila_talkropp_01\.mp4$/;
@@ -52,11 +53,6 @@ export function talRostRad(val, voice = val.voice) {
   return `Röst: ${voice.provider ?? 'elevenlabs'} ${voice.voiceId}${voice.modelId ? ` · ${voice.modelId}` : ''}${voice.language ? ` · språk ${voice.language}` : ''} · ${TAL_ROST_KALLOR[val.kalla].text}`;
 }
 
-/** Samma röst och modell (en tagning ur bakjournalen mot jobbets röst); okänt räknas inte som avvikande. */
-const sammaRost = (a, b) => !a || !b || (a.voiceId === b.voiceId && (!a.modelId || !b.modelId || a.modelId === b.modelId));
-/** Bevisat samma röst: en okänd röst räknas som en annan (standarderna, blandadeRoster). */
-const kandSammaRost = (a, b) => Boolean(a?.voiceId && b?.voiceId) && sammaRost(a, b);
-
 /**
  * Talfackens standarder på ett språk blandar aldrig röster (granskningen av #1267): körningens nya kopplingar på ett språk
  * hålls ('hålls', bindTakeStandards hold) om någon standard på språket efter kopplingarna fortfarande är en tagning med en
@@ -65,29 +61,7 @@ const kandSammaRost = (a, b) => Boolean(a?.voiceId && b?.voiceId) && sammaRost(a
  * post, i bakjournalen (journalRoster: sha256 → röst). Tysta gester, underkända och borttagna klipp räknas inte. Svarar
  * {held: [videoId], saknas: {språk: [{replik, rost}]}}.
  */
-export function blandadeRoster({ contracts: C, dealerId, next, videos, outcome, rost, journalRoster = new Map() }) {
-  const byId = new Map(videos.map(video => [video.id, video]));
-  const nya = new Map();
-  for (const [videoId, result] of outcome) {
-    const language = byId.get(videoId)?.classification?.recordedSpeech?.language;
-    if (result === 'satt' && language) nya.set(language, [...(nya.get(language) ?? []), videoId]);
-  }
-  const held = [], saknas = {};
-  for (const [language, ids] of nya) {
-    const andra = [];
-    for (const situation of C.SPEECH_SLOT_IDS) {
-      let standard = null;
-      try { standard = C.speechSlotStandard(next, dealerId, C.speechSlotEventId(situation), situation); } catch { standard = null; }
-      const video = standard ? byId.get(standard.videoGenerationId) : null, speech = video?.classification?.recordedSpeech;
-      if (!speech || video.deletion || video.archived === true || video.classification.archived === true || video.classification.silentGesture === true
-        || speech.language !== language || speech.review?.status === 'rejected') continue;
-      const voice = notesVoice(video.classification.notes) ?? journalRoster.get(video.sha256) ?? null;
-      if (!kandSammaRost(voice, rost)) andra.push({ replik: situation, rost: voice?.voiceId ?? null });
-    }
-    if (andra.length) { held.push(...ids); saknas[language] = andra; }
-  }
-  return { held, saknas };
-}
+export const blandadeRoster = input => mixedVoiceStandards(input);
 
 /**
  * Rösten för köns jobb i talkörarens torrkörning (gratis: en inloggning och en läsning av projektet i Admin), samma val

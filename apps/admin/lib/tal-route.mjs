@@ -1,0 +1,163 @@
+// Dealerns tal i Admin, byggt som Jobb: talbanken (rörlig läppsynk, jobbtypen talbank) och de inspelade replikerna
+// (talfackens talklipp, jobbtypen repliker, services/studio-worker/kinds/repliker.mjs) från en knapp.
+//
+//   POST /admin-app/api/jobs/tal/<dealer>      Admin-sessionen, JSON {"omfang": "allt" | "repliker"}.
+//                                              allt: talbanken (samma plan som Bygg talbank) och sedan replikerna, som väntar
+//                                              på talbanken (payload.efter, köns egen ordning). repliker: bara replikerna, och
+//                                              då ska dealern ha en talbank som är på.
+//                                              202 {"jobs": [{"id", "kind": "talbank" | "repliker"}]}
+//                                              409 eller 422 {"error": "studio_tal_<kod>", "text": "<en svensk mening>"}
+//   GET  /admin-app/api/jobs/<id>/repliker     bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): underlaget för ett körande
+//                                              replikjobb: dealerns röst ur talprofilen, språket, replikerna och talbankens post
+//   POST /admin-app/api/jobs/<id>/repliker     bara jobbtjänsten: listan med färdiga klipp (repliker-contract.mjs); Admin
+//                                              registrerar, mäter, godkänner och kopplar dem (dealers/repliker-intake.mjs)
+//
+// Rösten är bara talprofilens (dealers[].speechProfile.voice): ingen röst tas emot, och saknas den nekas köningen och
+// underlaget med en mening innan något betalt görs. Högst ett tal-jobb (talbank eller repliker) per dealer är köat eller körs.
+import { randomUUID } from 'node:crypto';
+import { STUDIO_DEALER_TAL_KINDS, STUDIO_JOB_KINDS, isStudioJobId, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
+import { validateReplikerDelivery } from '../../../packages/studio-registry/server/repliker-contract.mjs';
+import { movingSpeechDocumentBank } from '../../../packages/presentation/server/moving-speech-bank-record.mjs';
+import { RECORDED_LINE_IDS, RECORDED_LINE_TEXTS } from '../../../packages/presentation/contracts/recorded-line-texts.mjs';
+import { dealerRecordedVoice, standardsWithOtherVoice } from '../../../packages/presentation/contracts/recorded-take-voice.mjs';
+import { sameWorkerToken } from './snabb-import-route.mjs';
+import { logStudioServerFailure } from './studio-error-log.mjs';
+import { measureMediaTiming } from './studio-media-api.mjs';
+import { talbankEndpoint, talbankRuntime } from './talbank-route.mjs';
+import { talbankPayload, talbankPlan } from './dealers/talbank-sources.mjs';
+import { createReplikerIntake } from './dealers/repliker-intake.mjs';
+
+export const REPLIKER_KIND = 'repliker', TALBANK_KIND = 'talbank';
+export const TAL_SCOPES = Object.freeze(['allt', 'repliker']);
+const DEALER = /^[a-z][a-z0-9-]{0,39}$/;
+const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+const answer = (value, status = 200) => Response.json(value, { status, headers });
+const refusal = (error, status, detail = null) => answer({ error, ...(detail ? { detail } : {}) }, status);
+
+/** Varför talet inte kan byggas, som en mening knappen kan visa (inga tekniska ord). Rösten: RECORDED_VOICE_PROBLEMS. */
+export const TAL_PROBLEMS = Object.freeze({
+  omfang: 'Välj om allt eller bara replikerna ska byggas.',
+  talbank_saknas: 'Dealern har ingen talbank. Bygg allt i stället.',
+  talbank_av: 'Dealerns talbank är avstängd. Slå på den eller bygg allt.',
+  upptagen: 'Dealerns tal byggs redan. Vänta tills det är klart.',
+});
+const deny = (status, code, text = TAL_PROBLEMS[code]) => answer({ error: `studio_tal_${code}`, text }, status);
+
+/** Dealerns sparade talbank (dealers[].movingSpeech) när den validerar, annars null. */
+function savedBank(dealer) {
+  try { return dealer?.movingSpeech ? movingSpeechDocumentBank(dealer.id, dealer.movingSpeech) : null; } catch { return null; }
+}
+
+/**
+ * jobs är jobbkön (studio-jobs-store.mjs). runtime (talRuntime) ger projektet, mediekatalogen, sparningen och Admins egna
+ * registrering och mätning; proven ersätter dem.
+ */
+export function createTalRoutes({ jobs, runtime, env = process.env, newId = randomUUID } = {}) {
+  let intake = null;
+
+  async function queue(dealerId, body, actor) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'omfang' || !TAL_SCOPES.includes(body.omfang)) return deny(422, 'omfang');
+    const project = await runtime.loadProject();
+    const dealer = (project?.dealers ?? []).find(row => row.id === dealerId);
+    // Rösten först: utan dealerns egen röst köas ingenting, inte heller talbanken.
+    const voice = dealerRecordedVoice(dealer ?? null);
+    if (!voice.ok) return deny(422, voice.problem, voice.text);
+    const endpointId = talbankEndpoint(env, dealerId), entries = [];
+    let efter = null;
+    if (body.omfang === 'allt') {
+      const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
+      if (!plan.ok) return deny(422, 'underlag', plan.text);
+      efter = newId();
+      entries.push({ id: efter, request: validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, endpointId) }) });
+    } else {
+      const bank = savedBank(dealer);
+      if (!bank) return deny(422, 'talbank_saknas');
+      if (!bank.enabled) return deny(422, 'talbank_av');
+    }
+    entries.push({ id: newId(), request: validateStudioJobRequest({ kind: REPLIKER_KIND, payload: { dealerId, sprak: voice.language, endpointId, efter } }) });
+    let queued;
+    try { queued = await jobs.enqueueDealerJobs(entries, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] }); }
+    catch (error) { if (error?.code === 'studio_job_busy') return deny(409, 'upptagen'); throw error; }
+    return answer({ jobs: queued.map(job => ({ id: job.id, kind: job.kind })) }, 202);
+  }
+
+  // Underlaget för workern, läst ur projektet nu: rösten och banken kan ha ändrats sedan jobbet köades.
+  async function underlag(job) {
+    const { dealerId, sprak, efter } = job.payload;
+    const nekad = text => refusal('studio_repliker_nekad', 409, text);
+    const project = await runtime.loadProject();
+    const dealer = (project?.dealers ?? []).find(row => row.id === dealerId);
+    const voice = dealerRecordedVoice(dealer ?? null);
+    if (!voice.ok) return nekad(voice.text);
+    if (voice.language !== sprak) return nekad('Dealerns språk ändrades efter att replikerna köades. Bygg replikerna igen.');
+    const bank = savedBank(dealer);
+    if (!bank) return nekad(TAL_PROBLEMS.talbank_saknas);
+    // Köat efter en talbank: replikerna bakas bara på just den bankens kropp.
+    if (efter && bank.jobId !== efter) return nekad('Talbanken som byggdes före replikerna är inte längre dealerns talbank. Bygg allt igen.');
+    // De tio replikerna, och dessutom varje annat talfack vars standard redan är en inspelad tagning på språket med en annan
+    // röst: annars kunde språkets standarder aldrig få en och samma röst (mixedVoiceStandards), och de nya stod aldrig som standard.
+    const videos = ((await runtime.inventory())?.videos ?? []).filter(row => row && !row.deletion && !row.classification?.archived);
+    const extra = standardsWithOtherVoice({ dealerId, project, videos, language: sprak, rost: voice.voice }).map(row => row.replik)
+      .filter(id => !RECORDED_LINE_IDS.includes(id) && typeof RECORDED_LINE_TEXTS[sprak]?.[id] === 'string');
+    return answer({ dealerId, namn: dealer.label ?? dealerId, sprak, rost: voice.voice, repliker: [...RECORDED_LINE_IDS, ...extra],
+      bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } });
+  }
+
+  async function deliver(request, job) {
+    let delivery;
+    try { delivery = validateReplikerDelivery(await request.json()); } catch { return refusal('studio_repliker_invalid', 422, 'Leveransen ska vara {rost, tagningar}.'); }
+    // Före varje skrivning: jobbet körs fortfarande och ingen har bett om avbrytning.
+    const stillAuthorized = async () => { const current = await jobs.get(job.id); return current?.status === 'running' && !current.cancelRequestedAt; };
+    try {
+      intake ??= createReplikerIntake({ runtime });
+      return answer(await intake.run({ job, delivery, request, signal: request.signal, stillAuthorized }));
+    } catch (error) {
+      const code = typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_repliker_failed';
+      const retry = [409, 423].includes(error?.statusCode) || /(?:_busy|_timeout|_unavailable)$/.test(code);
+      const status = retry ? 503 : [400, 403, 404, 408, 422].includes(error?.statusCode) ? error.statusCode : 503;
+      if (status === 503 && !retry) { try { logStudioServerFailure(error, { method: 'POST', route: '/admin-app/api/jobs/repliker' }); } catch { /* svaret går ändå */ } }
+      return answer({ error: retry ? 'studio_repliker_retry' : code }, status);
+    }
+  }
+
+  return Object.freeze({
+    /** Jobbtjänstens vägar (ingen session): GET och POST /admin-app/api/jobs/<id>/repliker. */
+    async worker(request, id) {
+      const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';
+      if (expected.length < 32) return refusal('studio_repliker_unconfigured', 503, 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.');
+      const header = request.headers.get('authorization') ?? '';
+      if (!sameWorkerToken(header.startsWith('Bearer ') ? header.slice(7).trim() : '', expected)) return refusal('studio_request_rejected', 401);
+      if (!isStudioJobId(id)) return refusal('studio_job_not_found', 404);
+      if (!await jobs.ready()) return refusal('studio_migration_required', 503);
+      const job = await jobs.get(id);
+      if (!job || job.kind !== REPLIKER_KIND || !STUDIO_JOB_KINDS[REPLIKER_KIND] || !DEALER.test(job.payload?.dealerId ?? '')) return refusal('studio_job_not_found', 404);
+      if (job.status !== 'running' || job.cancelRequestedAt) return refusal('studio_repliker_not_running', 409, 'Replikjobbet körs inte (avslutat eller avbrutet).');
+      if (request.method === 'GET') return underlag(job);
+      if (request.method === 'POST') return deliver(request, job);
+      return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
+    },
+    /** Admin-sessionens väg: POST /admin-app/api/jobs/tal/<dealer> med {omfang}. */
+    async session({ parts, body, actor }) {
+      const dealerId = parts[0];
+      if (parts.length !== 1 || !DEALER.test(dealerId ?? '')) throw new StudioStorageError('studio_job_not_found', 404);
+      return queue(dealerId, body, actor);
+    },
+  });
+}
+
+/** Runtime-delen ur Admins native runtime: talbankens (projektet, katalogen, sparningen) och Admins registrering och mätning. */
+export function talRuntime(native, options = {}) {
+  const base = talbankRuntime(native, options), { repository, uploads, mutationTransaction, inspectMediaTiming } = native;
+  return Object.freeze({
+    loadProject: base.loadProject, inventory: base.inventory, saveProject: base.saveProject,
+    getMedia: id => repository.getMedia(id),
+    // Uppladdningens egen kontrollerade registrering (bytes ur privat Blob, sedan posten under mutationslåset).
+    registerStored: (record, context) => {
+      if (typeof uploads?.registerStored !== 'function') throw new StudioStorageError('studio_media_upload_not_ready', 503);
+      return uploads.registerStored(record, { ...context, mutationTransaction });
+    },
+    // Admins Mät speltid, där servern godkänner en bakad tagning i samma transaktion.
+    measure: input => measureMediaTiming({ repository, inspectMediaTiming, mutationTransaction, ...input }),
+  });
+}

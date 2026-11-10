@@ -52,7 +52,55 @@ export function createStudioUploadService({repository,scope,ticketKey,env = proc
     record.classification = writeMetadata(record.classification);
     return record;
   }
+  // The verified registration behind commit: the exact private bytes (hash, type and size), the file header, then the
+  // record under the mutation lock. A record already registered with the same bytes and path is a duplicate, never a second row.
+  async function register(record,{actor,request,stillAuthorized,mutationTransaction}) {
+    const storage = validatePrivateMedia({provider:'vercel-blob',
+      pathname:record.pathname,sha256:record.sha256,size:record.size,contentType:record.contentType});
+    assertStudioMediaStorageType(record.contentType);
+    await assertNativeMediaReadiness(repository,record.classification);
+    await requireSavedVideoDealer(repository,record.classification.dealerId);
+    // getPrivateMedia hashes every newly fetched complete object, validates
+    // exact private URL/type/size and serves this prefix from the same bytes.
+    const alpha=record.classification.compositing?.mode==='alpha';
+    const response = await privateMedia(storage,new Request(request.url,alpha?{}:{headers:{Range:'bytes=0-31'}}),mediaOptions);
+    if (!response.ok) {await response.body?.cancel();fail('studio_upload_bytes_unavailable',503);}
+    const header = Buffer.from(await response.arrayBuffer());
+    const validHeader = mediaHeaderMatches(record.contentType,header);
+    if (!validHeader) fail('studio_invalid_media_format',415);
+    if(alpha){if(header.length!==record.size)fail('studio_invalid_media_format',415);await assertMediaAlpha(header,record.contentType);}
+    return mutationTransaction(async () => {
+      if (typeof stillAuthorized !== 'function' || await stillAuthorized() !== true) fail('studio_request_rejected',403);
+      await requireSavedVideoDealer(repository,record.classification.dealerId);
+      await assertNativeMediaReadiness(repository,record.classification);
+      const existing = await repository.getMedia(record.id);
+      if (existing) {
+        if(existing.deletion)fail('studio_media_deletion_pending',409);
+        if (['sha256','size','contentType','pathname'].some(field => existing[field] !== record[field])) fail('studio_conflict',409);
+        return {id:record.id,duplicate:true};
+      }
+      const result = await repository.registerMedia(record,{actor});
+      // On DB/commit ambiguity preserve immutable bytes for explicit retry.
+      // Never delete a potentially referenced object merely because a response failed.
+      return {id:record.id,duplicate:result.duplicate};
+    }, {presentationMutation:{metadata:record.classification}});
+  }
   return Object.freeze({
+    /**
+     * Server-side registration of bytes that a trusted server job has already stored (the repliker intake,
+     * dealers/repliker-intake.mjs): the same checks and the same write as commit, without a browser ticket. The caller
+     * builds the record; its path must be exactly the dealer's upload path for that id and hash.
+     */
+    async registerStored(input,{actor,request,stillAuthorized,mutationTransaction} = {}) {
+      configured(); actor = validateActor(actor);
+      if (!(request instanceof Request)) fail('studio_invalid_request',400);
+      if (typeof mutationTransaction !== 'function') fail('studio_mutation_transaction_required');
+      const record = validateStudioMedia(input);
+      record.classification = writeMetadata(record.classification);
+      if (record.classification.archived || !Object.hasOwn(MEDIA_FILE_TYPES,record.contentType) || record.size < 16 || record.size > MAX_VIDEO_BYTES
+        || record.pathname !== mediaBlobPath(`dealers/${record.classification.dealerId}/review/uploads`,record.id,record.sha256,MEDIA_FILE_TYPES[record.contentType])) fail('studio_invalid_media',422);
+      return register(record,{actor,request,stillAuthorized,mutationTransaction});
+    },
     async prepare(body,{actor} = {}) {
       configured(); actor = validateActor(actor);
       if (!exact(body,['operation','sha256','size','contentType','classification']) || body.operation !== 'prepare') fail('studio_invalid_request',400);
@@ -78,35 +126,7 @@ export function createStudioUploadService({repository,scope,ticketKey,env = proc
       configured(); actor = validateActor(actor);
       if (!exact(body,['operation','ticket']) || body.operation !== 'commit' || !(request instanceof Request)) fail('studio_invalid_request',400);
       if (typeof mutationTransaction !== 'function') fail('studio_mutation_transaction_required');
-      const record = grant(body.ticket,actor), storage = validatePrivateMedia({provider:'vercel-blob',
-        pathname:record.pathname,sha256:record.sha256,size:record.size,contentType:record.contentType});
-      assertStudioMediaStorageType(record.contentType);
-      await assertNativeMediaReadiness(repository,record.classification);
-      await requireSavedVideoDealer(repository,record.classification.dealerId);
-      // getPrivateMedia hashes every newly fetched complete object, validates
-      // exact private URL/type/size and serves this prefix from the same bytes.
-      const alpha=record.classification.compositing?.mode==='alpha';
-      const response = await privateMedia(storage,new Request(request.url,alpha?{}:{headers:{Range:'bytes=0-31'}}),mediaOptions);
-      if (!response.ok) {await response.body?.cancel();fail('studio_upload_bytes_unavailable',503);}
-      const header = Buffer.from(await response.arrayBuffer());
-      const validHeader = mediaHeaderMatches(record.contentType,header);
-      if (!validHeader) fail('studio_invalid_media_format',415);
-      if(alpha){if(header.length!==record.size)fail('studio_invalid_media_format',415);await assertMediaAlpha(header,record.contentType);}
-      return mutationTransaction(async () => {
-        if (typeof stillAuthorized !== 'function' || await stillAuthorized() !== true) fail('studio_request_rejected',403);
-        await requireSavedVideoDealer(repository,record.classification.dealerId);
-        await assertNativeMediaReadiness(repository,record.classification);
-        const existing = await repository.getMedia(record.id);
-        if (existing) {
-          if(existing.deletion)fail('studio_media_deletion_pending',409);
-          if (['sha256','size','contentType','pathname'].some(field => existing[field] !== record[field])) fail('studio_conflict',409);
-          return {id:record.id,duplicate:true};
-        }
-        const result = await repository.registerMedia(record,{actor});
-        // On DB/commit ambiguity preserve immutable bytes for explicit retry.
-        // Never delete a potentially referenced object merely because a response failed.
-        return {id:record.id,duplicate:result.duplicate};
-      }, {presentationMutation:{metadata:record.classification}});
+      return register(grant(body.ticket,actor),{actor,request,stillAuthorized,mutationTransaction});
     },
   });
 }
