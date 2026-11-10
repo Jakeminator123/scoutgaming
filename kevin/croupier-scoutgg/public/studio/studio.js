@@ -158,8 +158,8 @@ let sayT;$('#tableName').value=st.name;$('#customFelt').value=st.custom;syncSoun
 // Dealers the back office hides for this account (Kevin 12 Oct: chosen when an aggregator is invited). Their cards go,
 // and a hidden dealer that was selected moves to the first one still shown.
 function access(me){const hide=Array.isArray(me.hiddenDealers)?me.hiddenDealers:[];
-$$('.opt[data-k="dealer"]').forEach(o=>{o.hidden=RETIRED.includes(o.dataset.val)||hide.includes(o.dataset.val)});
-if(hide.includes(st.dealer)||RETIRED.includes(st.dealer)){const first=$$('.opt[data-k="dealer"]').find(o=>!o.hidden);if(first)st.dealer=first.dataset.val}render()}
+$$('.opt[data-k="dealer"]').forEach(o=>{o.hidden=Object.hasOwn(RETIRED,o.dataset.val)||hide.includes(o.dataset.val)});
+if(hide.includes(st.dealer)||Object.hasOwn(RETIRED,st.dealer)){const first=$$('.opt[data-k="dealer"]').find(o=>!o.hidden);if(first)st.dealer=first.dataset.val}render()}
 const was=st.screen;st.email='';go('login');
 // After choosing a password the backoffice can send ?email=… so the sign-in is not typed twice (Kevin 12 Oct).
 {const pre=new URLSearchParams(location.search).get('email');if(pre&&/^[^@\s]+@[^@\s]+$/.test(pre)){$('#email').value=pre;$('#pw').focus()}}

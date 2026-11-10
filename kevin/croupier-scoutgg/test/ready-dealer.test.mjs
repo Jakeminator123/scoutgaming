@@ -172,4 +172,9 @@ test('only Paow and Astrid 2.0 are dealers: no picker, studio table or saved cho
   const { readFileSync } = await import('node:fs');
   for (const f of ['../public/desk-mode.js', '../public/stage-pending.js', '../public/dealers.js', '../public/studio/studio.js'])
     assert.match(readFileSync(new URL(f, import.meta.url), 'utf8'), /marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2'|marten:'paow',dragge:'paow',astrid:'astrid2',adebayor:'astrid2'/, f);
+  // Emil 10 Nov: RETIRED is a map now (old dealer -> new); access() after sign-in once called RETIRED.includes and every
+  // sign-in ended in "Sign-in is unavailable". Look it up as a map everywhere.
+  const studio = readFileSync(new URL('../public/studio/studio.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(studio, /RETIRED\.(includes|indexOf|some|filter)\(/, 'RETIRED is a map, not a list');
+  assert.match(studio, /o\.hidden=Object\.hasOwn\(RETIRED,o\.dataset\.val\)/);
 });
