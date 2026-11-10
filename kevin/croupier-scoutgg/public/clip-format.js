@@ -15,17 +15,24 @@ const PROBES = [
 ];
 const KEY = 'clipFormat';
 let format = 'h264';
+// Emil 10 Nov: HEVC only on Apple devices (Safari, iPhone, iPad, a Mac). On a Windows laptop with AMD graphics, Chrome's
+// HEVC decoding in hardware reset the GPU driver every few seconds (DXGI_ERROR_DEVICE_RESET after AMD's video processor
+// failed), six times in a minute, and Chrome then turned WebGL off: the dealer vanished. Elsewhere AV1 where the device
+// decodes it in hardware, else H.264, which every device plays.
+const apple = (() => { try { const n = globalThis.navigator; return /iPhone|iPad|iPod|Mac/.test(n?.platform ?? '') || /iPhone|iPad|iPod|Macintosh/.test(n?.userAgent ?? ''); } catch { return false; } })();
+const allowed = name => name !== 'hevc' || apple;
 
 async function probe() {
   try {
     const asked = new URLSearchParams(location.search).get('format');
     if (['av1', 'hevc', 'h264', 'orig'].includes(asked)) return asked;
     const kept = sessionStorage.getItem(KEY);
-    if (kept) return kept;
+    if (kept && allowed(kept)) return kept;   // a tab that picked HEVC before 10 Nov off Apple probes again
   } catch {}
   const mc = globalThis.navigator?.mediaCapabilities;
   if (!mc?.decodingInfo) return 'h264';
   for (const [name, contentType] of PROBES) {
+    if (!allowed(name)) continue;
     try {
       const r = await mc.decodingInfo({ type: 'file', video: { contentType, width: 1080, height: 1920, bitrate: 2_000_000, framerate: 60 } });
       if (r.supported && r.powerEfficient) return name;

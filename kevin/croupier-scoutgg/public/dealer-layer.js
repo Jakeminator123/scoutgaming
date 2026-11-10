@@ -144,62 +144,89 @@ function roomGrade(img) {
 }
 
 export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null }) {
+  if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf });
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer'; canvas.width = 1080; canvas.height = 1920;
   canvas.setAttribute('aria-hidden', 'true');
   stage.querySelector('#gameCards').after(canvas);
   stage.classList.add('keyed-dealer');
+  // Emil 10 Nov ("users must be able to play the game"): a browser can lose its WebGL at any moment (a GPU driver reset,
+  // waking from sleep, too many tabs drawing). The dealer then vanished for good while the cards went on being dealt.
+  // Now the layer sets itself up again when the context comes back, and where WebGL is missing, or does not come back
+  // within 3 s, he is drawn on a plain 2D canvas instead (createDealerLayer2D): never an empty seat.
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true });
-  if (!gl) return null;
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(prog); gl.useProgram(prog);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  const uCard = gl.getUniformLocation(prog, 'card'), uCardOn = gl.getUniformLocation(prog, 'cardOn');
-  const uQuad = ['qa', 'qb', 'qc', 'qd'].map(n => gl.getUniformLocation(prog, n)), uQuadOn = gl.getUniformLocation(prog, 'quadOn');
-  gl.uniform1f(gl.getUniformLocation(prog, 'S0'), scale);
-  gl.uniform1f(gl.getUniformLocation(prog, 'finished'), finished ? 1 : 0);
-  const uSkin = gl.getUniformLocation(prog, 'skin');
-  gl.uniform2f(uSkin, .07, .45);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
-  const uLift = gl.getUniformLocation(prog, 'lift'), uGain = gl.getUniformLocation(prog, 'gain');
-  gl.uniform3f(uLift, 0, 0, 0); gl.uniform3f(uGain, 1, 1, 1);
-  // The mouth patch lives on texture unit 1; the clip stays on unit 0.
-  gl.uniform1i(gl.getUniformLocation(prog, 'tex'), 0);
-  gl.uniform1i(gl.getUniformLocation(prog, 'lipTex'), 1);
-  const uLipRect = gl.getUniformLocation(prog, 'lipRect'), uLipOn = gl.getUniformLocation(prog, 'lipOn');
-  gl.uniform1f(uLipOn, 0);
-  const uLipSoft = gl.getUniformLocation(prog, 'lipSoft');
-  let lipSoft = 0;
-  gl.uniform1f(uLipSoft, 0);
-  const lipTexture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lipTexture);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  gl.activeTexture(gl.TEXTURE0);
-  let lipKey = '';
+  if (!gl) { canvas.remove(); return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf }); }
+  let uCard, uCardOn, uQuad, uQuadOn, uSkin, uLift, uGain, uLipRect, uLipOn, uLipSoft;
+  let lipSoft = 0, lipKey = '', lastStamp = '', lastSource = '', lost = false, gone = false;
+  let skinNow = [.07, .45], gradeNow = null;   // kept here, so a restored context gets them back
+  function setupGL() {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    uCard = gl.getUniformLocation(prog, 'card'); uCardOn = gl.getUniformLocation(prog, 'cardOn');
+    uQuad = ['qa', 'qb', 'qc', 'qd'].map(n => gl.getUniformLocation(prog, n)); uQuadOn = gl.getUniformLocation(prog, 'quadOn');
+    gl.uniform1f(gl.getUniformLocation(prog, 'S0'), scale);
+    gl.uniform1f(gl.getUniformLocation(prog, 'finished'), finished ? 1 : 0);
+    uSkin = gl.getUniformLocation(prog, 'skin');
+    gl.uniform2fv(uSkin, skinNow);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    uLift = gl.getUniformLocation(prog, 'lift'); uGain = gl.getUniformLocation(prog, 'gain');
+    gl.uniform3fv(uLift, gradeNow?.lift ?? [0, 0, 0]); gl.uniform3fv(uGain, gradeNow?.gain ?? [1, 1, 1]);
+    // The mouth patch lives on texture unit 1; the clip stays on unit 0.
+    gl.uniform1i(gl.getUniformLocation(prog, 'tex'), 0);
+    gl.uniform1i(gl.getUniformLocation(prog, 'lipTex'), 1);
+    uLipRect = gl.getUniformLocation(prog, 'lipRect'); uLipOn = gl.getUniformLocation(prog, 'lipOn');
+    gl.uniform1f(uLipOn, 0);
+    uLipSoft = gl.getUniformLocation(prog, 'lipSoft');
+    lipSoft = 0; gl.uniform1f(uLipSoft, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.activeTexture(gl.TEXTURE0);
+    lipKey = ''; lastStamp = ''; lastSource = '';   // everything is uploaded again on the next frame
+  }
+  setupGL();
+  let backTimer = 0;
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();   // without this the browser never gives the context back
+    lost = true;
+    clearTimeout(backTimer);
+    backTimer = setTimeout(() => {
+      if (!lost || gone) return;
+      gone = true;   // the WebGL loop stops; the 2D layer takes his place
+      createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas });
+    }, 3000);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (gone) return;
+    clearTimeout(backTimer);
+    setupGL();
+    lost = false;
+  });
   // The room is the still under the cards; it changes when the player picks another room.
   const room = stage.querySelector('.still');
   const regrade = () => {
     if (finished || !room?.complete || !room.naturalWidth) return;   // finished plates are graded already: no lift on their blacks
-    const g = roomGrade(room); gl.uniform3fv(uLift, g.lift); gl.uniform3fv(uGain, g.gain); lastStamp = ''; lastSource = '';
+    gradeNow = roomGrade(room); if (!lost) { gl.uniform3fv(uLift, gradeNow.lift); gl.uniform3fv(uGain, gradeNow.gain); } lastStamp = ''; lastSource = '';
   };
   room?.addEventListener('load', regrade);
   const img = new Image();
   // The stage waits dark (index.html, .pending) until the room and this dealer can both be drawn: then show it, two frames later.
   const reveal = () => { if (room?.complete && room.naturalWidth && img.complete && img.naturalWidth) requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('pending'))); };
   room?.addEventListener('load', reveal);
-  img.onload = () => { gl.uniform2fv(uSkin, pickSkin(img)); lastStamp = ''; lastSource = ''; reveal(); };
+  img.onload = () => { skinNow = pickSkin(img); if (!lost) gl.uniform2fv(uSkin, skinNow); lastStamp = ''; lastSource = ''; reveal(); };
   img.src = still;
   const videos = [...stage.querySelectorAll('video')];
-  let lastStamp = '', lastSource = '', useFrames = typeof VideoFrame === 'function';
+  let useFrames = typeof VideoFrame === 'function';
   const lipDebug = /[?&]lipdebug=1/.test(location.search) ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;
   function draw() {
+    if (gone) return;   // the 2D layer drew him from here on
+    if (lost || gl.isContextLost()) { requestAnimationFrame(draw); return; }   // waiting for the context to come back
     // Emil 7 Nov ("it cuts to the start pose and back"): a clip on screen with no frame to give (a seek, a switch still
     // decoding: readyState 1 for 40-200 ms) keeps the last picture drawn, as the roulette's video texture does. Before, the
     // layer drew her still (the start pose) for those frames and then the clip again. Only with no clip on at all (a cut to
@@ -268,5 +295,67 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   }
   requestAnimationFrame(draw);
   regrade();
+  return canvas;
+}
+
+// The dealer without WebGL (Emil 10 Nov): a browser whose GPU is off or crashed too often (Chrome then turns WebGL off for
+// the session) still shows him. The same key as the shader's solid() on the CPU, at half size (the canvas is stretched to
+// the stage like the WebGL one), and his landed prop card keyed out on its seat so the game's card shows. No mouth patch,
+// no card in motion, no room grade: the ready dealers' plates (KLARA, finished) need neither grade nor despill.
+// ?dealer2d=1 forces it (QA).
+export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, keyHalf = [38, 48], replace = null }) {
+  const W = 540, H = 960, K = W / 1080;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'dealer-layer dealer-layer-2d'; canvas.width = W; canvas.height = H;
+  canvas.setAttribute('aria-hidden', 'true');
+  if (replace?.isConnected) replace.replaceWith(canvas); else stage.querySelector('#gameCards').after(canvas);
+  stage.classList.add('keyed-dealer');
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  const room = stage.querySelector('.still');
+  const img = new Image();
+  const reveal = () => { if (room?.complete && room.naturalWidth && img.complete && img.naturalWidth) requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.remove('pending'))); };
+  room?.addEventListener('load', reveal);
+  img.onload = () => { last = ''; reveal(); };
+  img.src = still;
+  const videos = [...stage.querySelectorAll('video')];
+  let last = '';
+  // the shader's solid(): 1 - smoothstep(.015, .24, g - max(r, b)), clipped; as a table over that difference (-255..255)
+  const ALPHA = new Uint8ClampedArray(511);
+  for (let d = -255; d <= 255; d++) {
+    const x = d / 255, t = Math.min(1, Math.max(0, (x - .015) / .225)), s = t * t * (3 - 2 * t);
+    ALPHA[d + 255] = Math.round(Math.min(1, Math.max(0, (1 - s - .04) / .92)) * 255);
+  }
+  function draw() {
+    const v = videos.find(x => x.classList.contains('on') && x.readyState >= 2);
+    const src = v ?? (img.complete && img.naturalWidth ? img : null);
+    const stamp = v ? `${v.currentSrc}@${v.currentTime}` : src ? 'still' : '';
+    if (src && stamp !== last) {
+      last = stamp;
+      g.clearRect(0, 0, W, H);
+      g.drawImage(src, 0, 0, W, H);
+      const frame = g.getImageData(0, 0, W, H), p = frame.data;
+      for (let i = 0; i < p.length; i += 4) {
+        const r = p[i], gg = p[i + 1], b = p[i + 2];
+        p[i + 3] = ALPHA[gg - (r > b ? r : b) + 255];
+      }
+      // his white prop at rest on its seat: neutral, bright pixels inside the landing spot go (as the shader's paper test)
+      const m = v ? /\/([a-z0-9]+)(?:-([iuv]+))?\.mp4/.exec(v.dataset.source || v.currentSrc || '') : null;
+      const take = m?.[1], seat = take === 'posdealer' ? 'dealer' : take?.replace('pos', ''), track = seat && (m?.[2]?.includes('v') ? `${seat}v` : seat);
+      const lead = m?.[2]?.includes('i') && !REST_TAKES.includes(track) ? inFrames : 0;
+      const at = seat && cardAt(seat);
+      if (at && Math.floor(v.currentTime * 24 + 1e-5) - lead >= (land[track] ?? Infinity)) {
+        const x0 = Math.max(0, Math.floor((at[0] - keyHalf[0]) * K)), x1 = Math.min(W, Math.ceil((at[0] + keyHalf[0]) * K));
+        const y0 = Math.max(0, Math.floor((at[1] - keyHalf[1]) * K)), y1 = Math.min(H, Math.ceil((at[1] + keyHalf[1]) * K));
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          const i = (y * W + x) * 4, lo = Math.min(p[i], p[i + 1], p[i + 2]), hi = Math.max(p[i], p[i + 1], p[i + 2]);
+          if (lo > 165 && hi - lo < 25) p[i + 3] = 0;
+        }
+      }
+      g.putImageData(frame, 0, 0);
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
   return canvas;
 }
