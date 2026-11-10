@@ -5,7 +5,7 @@
 // med Admins HTTP-API (tal-upload.mjs). Guide: services/studio-worker/README.md, avsnittet Tal.
 //
 //   node services/studio-worker/tools/tal-korare.mjs                         torrkörning: GPU-kontroll och väntande tal-jobb
-//   node services/studio-worker/tools/tal-korare.mjs --apply --pay-elevenlabs [--vanta] [--rost <id>] [--session-cache]
+//   node services/studio-worker/tools/tal-korare.mjs --apply --pay-elevenlabs [--vanta] [--rost <förval>] [--session-cache]
 //                                                                             hämtar och kör jobben (ElevenLabs är betalt)
 //   node services/studio-worker/tools/tal-korare.mjs --koa <kedja> [--sprak sv,en] [--rost <id>] [--apply] [--session-cache]
 //                                                                             köar talet för en klar snabbkedja via Admin
@@ -14,8 +14,9 @@
 // talseriens journal visar vad som redan skickats). Nycklar läses ur processens miljö eller repots .env.local (i en
 // worktree huvudcheckoutens), aldrig ur argument, och skrivs aldrig ut: workerns databasadress
 // (STUDIO_WORKER_DATABASE_URL, annars SCOUTGAMING_MAIN_WORKER_URL), BLOB_READ_WRITE_TOKEN (jobbens filer), Admin-
-// inloggningen (JAKOB_ADMIN_LOGIN_UN/_PW) och ELEVENLABS_API_KEY (bara till den betalda talserien). Röst: jobbets rost,
-// annars --rost, annars ELEVENLABS_VOICE_ID.
+// inloggningen (JAKOB_ADMIN_LOGIN_UN/_PW) och ELEVENLABS_API_KEY (bara till den betalda talserien). Röst (tal-jobb.mjs
+// talRost): jobbets rost, annars dealerns sparade talprofil i Admin (samma röst som det rörliga talet), och bara när dealern
+// saknar sparad röst --rost, annars ELEVENLABS_VOICE_ID. --rost gäller alla jobb i kön, så den är ett förval, inget val.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { hostname } from 'node:os';
@@ -100,7 +101,8 @@ async function main() {
       FROM croupier_studio.studio_jobs j WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind='tal' AND j.status IN ('queued','running')
       ORDER BY j.created_at, j.id LIMIT 50`, [scope.environment, scope.workspaceId]);
     console.log(`Tal-jobb i kön (${scope.environment}/${scope.workspaceId}): ${rows.length}`);
-    for (const row of rows) console.log(`  ${row.id} ${row.status}${row.redo ? '' : ' (väntar på kedjans import)'} · ${row.payload.namn} · ${row.payload.sprak.join(', ')} · röst ${row.payload.rost ?? values.rost ?? (env.ELEVENLABS_VOICE_ID ? 'ELEVENLABS_VOICE_ID' : 'saknas')}`);
+    const forval = values.rost ? `--rost ${values.rost}` : env.ELEVENLABS_VOICE_ID ? 'ELEVENLABS_VOICE_ID' : 'inget';
+    for (const row of rows) console.log(`  ${row.id} ${row.status}${row.redo ? '' : ' (väntar på kedjans import)'} · ${row.payload.namn} · ${row.payload.sprak.join(', ')} · röst ${row.payload.rost ? `${row.payload.rost} (jobbets)` : `dealerns talprofil i Admin, läses när jobbet körs (utan sparad röst: förval ${forval})`}`);
     if (!apply) {
       console.log('Torrkörning: inget hämtat, inget betalt. Med --apply --pay-elevenlabs hämtas jobben: bank (gratis), ElevenLabs (≈ 434 tecken per dealer på svenska för de tio replikerna), bakning lokalt (gratis) och uppladdning: tagningarna godkänns automatiskt och blir standard i talfacken.');
       return;

@@ -311,13 +311,28 @@ class RunPodEndpoint:
 
 
 # ---------------------------------------------------------------------------- plan
-def take_done(out: Path, file_name: str, text: str, admin_id: str, language: str) -> bool:
+def take_voice(out: Path, file_name: str, sha256: str) -> dict[str, Any] | None:
+    """Rösten som gjorde tagningen: bakjournalens senaste rad för exakt de här bytesen (write_take skriver den)."""
+    path = out / "bake_journal.json"
+    entries = load_json(path) if path.is_file() else []
+    row = next((e for e in reversed(entries) if e.get("file") == file_name and e.get("sha256") == sha256), None)
+    return row.get("voice") if row else None
+
+
+def take_done(out: Path, file_name: str, text: str, admin_id: str, language: str,
+              voice: dict[str, Any] | None = None) -> bool:
+    """Tagningen finns med exakt text, dealer och språk och, när voice anges, med samma röst (same_sound): en tagning
+    med en annan röst, eller vars röst inte står i bakjournalen, görs om (Mauds repliker 7 nov hade en annan röst)."""
+    from .voice import same_sound
     decl_path, mp4 = out / "speech_declarations.json", out / file_name
     if not decl_path.is_file() or not mp4.is_file():
         return False
     decl = load_json(decl_path).get(file_name)
-    return bool(decl) and decl.get("exactText") == text and decl.get("dealerId") == admin_id \
-        and decl.get("language") == language and decl.get("videoSha256") == sha256_file(mp4)
+    sha = sha256_file(mp4)
+    if not (bool(decl) and decl.get("exactText") == text and decl.get("dealerId") == admin_id
+            and decl.get("language") == language and decl.get("videoSha256") == sha):
+        return False
+    return voice is None or same_sound(take_voice(out, file_name, sha), voice)
 
 
 def audio_ready(journal: Journal, line: str, language: str, voice: dict[str, Any], text: str, mp3: Path) -> bool:
@@ -335,7 +350,7 @@ def plan_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, li
     for line in lines:
         text = texts[line]
         mp3 = out / "_work" / line / f"tts-{language}.mp3"
-        if take_done(out, speech_file_name(name, line, language), text, admin_id, language):
+        if take_done(out, speech_file_name(name, line, language), text, admin_id, language, voice):
             state = "klar"
         elif unresolved(journal.last("tts", line, language)):
             state = "osäkert ljudanrop"

@@ -1,7 +1,7 @@
 // Talkedjans jobb (typen tal, studio-jobs-contract.mjs) som talköraren (tal-korare.mjs) kör på en dator med NVIDIA-GPU.
 // Ett jobb är en klar snabbkedjas dealer: grundloopen och tal-kroppen ur kedjans leverans → Dealer Factorys bank
 // (cli.py speech-bank, lokal Docker-GPU, gratis) → talserien per språk (cli.py speech-series --talbas talkropp:
-// ElevenLabs-ljud, betalt, och MuseTalk-bakning lokalt) → tagningarna till Admin (tal-upload.mjs: alternativ, Mät speltid,
+// ElevenLabs-ljud med dealerns röst ur Admin (talRost), betalt, och MuseTalk-bakning lokalt) → tagningarna till Admin (tal-upload.mjs: alternativ, Mät speltid,
 // där servern godkänner tagningen automatiskt, och standard i talfacket enligt talkedjans regel) → kvitto i jobbets journal.
 //
 // Fabrikens arbetsmapp ligger utanför jobbets tillfälliga mapp (arbetsmapp/dealer_outputs/<dealer>/), så att talseriens
@@ -11,10 +11,46 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { studioJobBlobKey } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { normalizeDealerSpeechProfile } from '../../../packages/presentation/contracts/dealer-speech-profile.mjs';
 import { TalError, checkTake, sha256, takesInDir, uploadTake } from './tal-upload.mjs';
 
 const fail = (code, message) => { throw Object.assign(new TalError(code, message), { detail: message }); };
 export const TALKROPP_REL = /(?:^|\/)[a-z0-9-]+_vila_talkropp_01\.mp4$/;
+
+/** Rösternas källor i loggen och kvittot; voiceSource är samma källa i cli.py:s resultatrad (dealer_factory/voice.py). */
+export const TAL_ROST_KALLOR = Object.freeze({
+  jobbet: { text: 'ur jobbet (rost)', voiceSource: 'flag' },
+  talprofilen: { text: 'ur dealerns talprofil i Admin', voiceSource: 'profile' },
+  forvalet: { text: 'talkörarens förval (--rost eller ELEVENLABS_VOICE_ID): dealern har ingen sparad röst', voiceSource: 'default' },
+});
+
+/**
+ * Rösten för ett tal-jobb (Jakob 2026-11-10: Mauds repliker gjordes med en annan röst än den hon har i Admin):
+ * jobbets uttryckliga rost, annars dealerns sparade talprofil (dealers[].speechProfile.voice, samma röst som det rörliga
+ * talet), annars talkörarens förval, bara när dealern saknar sparad röst. En profil hos en annan leverantör än
+ * ElevenLabs eller en ogiltig profil stoppar jobbet innan något betalt görs. Svarar {kalla, voice, args, env}: args går
+ * till cli.py speech-series, env bär förvalet som ELEVENLABS_VOICE_ID (så att fabriken själv säger att det är förvalet).
+ */
+export function talRost({ rost = null, dealer = null, forval = null } = {}) {
+  if (rost) return { kalla: 'jobbet', voice: { provider: 'elevenlabs', voiceId: rost }, args: ['--voice-id', rost], env: {} };
+  let saved = null;
+  if (dealer?.speechProfile) {
+    try { saved = normalizeDealerSpeechProfile(dealer.speechProfile).voice; }
+    catch { fail('tal_talprofil_ogiltig', `Talprofilen för ${dealer.id} går inte att läsa. Spara dealerns röst i Admin igen; inget betalt är gjort.`); }
+  }
+  if (saved && saved.provider !== 'elevenlabs') fail('tal_rost_leverantor', `${dealer.id} har sin röst hos ${saved.provider}; talserien gör bara ElevenLabs-ljud. Spara en ElevenLabs-röst i Admin eller köa talet med rost. Inget betalt är gjort.`);
+  if (saved) return { kalla: 'talprofilen', voice: saved, args: ['--voice-profile', JSON.stringify(saved)], env: {} };
+  if (forval) return { kalla: 'forvalet', voice: { provider: 'elevenlabs', voiceId: forval }, args: [], env: { ELEVENLABS_VOICE_ID: forval } };
+  return fail('tal_rost_saknas', `Ingen röst för ${dealer?.id ?? 'dealern'}: spara dealerns röst i Admin, köa talet med rost eller ge talköraren --rost/ELEVENLABS_VOICE_ID.`);
+}
+
+/** Loggens och journalens rad om rösten. */
+export function talRostRad(val, voice = val.voice) {
+  return `Röst: ${voice.provider ?? 'elevenlabs'} ${voice.voiceId}${voice.modelId ? ` · ${voice.modelId}` : ''}${voice.language ? ` · språk ${voice.language}` : ''} · ${TAL_ROST_KALLOR[val.kalla].text}`;
+}
+
+/** Samma röst och modell (en tagning ur bakjournalen mot jobbets röst); okänt räknas inte som avvikande. */
+const sammaRost = (a, b) => !a || !b || (a.voiceId === b.voiceId && (!a.modelId || !b.modelId || a.modelId === b.modelId));
 
 /** Python-processen (Dealer Factorys cli.py). Rader går till onLine; ett avbrott dödar processen. */
 export function runPython({ python, cwd, args, env = {}, signal, onLine = () => {} }) {
@@ -83,14 +119,13 @@ export async function leveransKallor({ jobBlob, chainJobs, payload }) {
 /**
  * Jobbtypen tal. deps: jobBlob (studio-job-blob.mjs), chainJobs (queue.chainJobs), client (tal-upload.mjs
  * createAdminClient med apply), contracts (loadUploadContracts), python och dealerFactory (cli.py), workRoot
- * (arbetsmapp utanför jobbets tillfälliga mapp), rost (förvald ElevenLabs-röst), elevenlabsKey, wslDistro, log.
+ * (arbetsmapp utanför jobbets tillfälliga mapp), rost (talkörarens förval: bara när varken jobbet eller dealerns
+ * talprofil har en röst, talRost), elevenlabsKey, wslDistro, log.
  */
 export function createTalKind({ jobBlob, chainJobs, client, contracts, python, dealerFactory, workRoot, rost: rostForval = null, elevenlabsKey = '',
   wslDistro = 'Ubuntu', run = runPython, check = checkTake, upload = uploadTake, log = () => {} }) {
   return async function runTal({ job, journal, signal }) {
     const p = job.payload, dealerId = p.namn;
-    const rost = p.rost ?? rostForval;
-    if (!rost) fail('tal_rost_saknas', 'Ingen ElevenLabs-röst: ange rost i jobbet eller --rost/ELEVENLABS_VOICE_ID hos talköraren.');
     if (!elevenlabsKey) fail('tal_nyckel_saknas', 'ELEVENLABS_API_KEY saknas hos talköraren.');
     const outRoot = path.join(workRoot, 'dealer_outputs'), dealerDir = path.join(outRoot, dealerId), kallDir = path.join(workRoot, 'kalla', dealerId);
     const cli = async (args, { env = {}, label }) => {
@@ -114,15 +149,20 @@ export function createTalKind({ jobBlob, chainJobs, client, contracts, python, d
       return src;
     });
 
-    // 2. Klippens video-id i Admin (importen registrerade dem; tal-kroppen som manuell vilovariant).
-    const ids = await journal.step('admin', 'Klippens id i Admin', async () => {
+    // 2. Klippens video-id i Admin (importen registrerade dem; tal-kroppen som manuell vilovariant) och rösten:
+    // jobbets rost, annars dealerns sparade talprofil, annars talkörarens förval (talRost). Raden om rösten står i loggen
+    // och journalen innan något körs.
+    const { rostVal, ...ids } = await journal.step('admin', 'Klippens id och dealerns röst i Admin', async () => {
       await client.signIn();
       const videos = await client.videos();
       const find = row => videos.find(v => v.sha256 === row.sha256 && v.classification?.dealerId === dealerId && v.classification?.eventId === 'idle.ready');
       const grundloop = find(kallor.grundloop), talkropp = find(kallor.talkropp);
       if (!grundloop) fail('tal_grundloop_inte_i_admin', `Grundloopen ${kallor.grundloop.sha256.slice(0, 12)} finns inte hos ${dealerId} i Admin.`);
       if (!talkropp) fail('tal_talkropp_inte_i_admin', `Tal-kroppen ${kallor.talkropp.sha256.slice(0, 12)} finns inte hos ${dealerId} i Admin (importen lade inte in den).`);
-      return { grundloop: grundloop.id, talkropp: talkropp.id };
+      const val = talRost({ rost: p.rost ?? null, dealer: p.rost ? null : await client.dealer(dealerId), forval: rostForval });
+      log(talRostRad(val));
+      await journal.note(talRostRad(val));
+      return { grundloop: grundloop.id, talkropp: talkropp.id, rostVal: val };
     });
 
     // 3. Banken (en gång per dealer och källset; lokal Docker-GPU, gratis).
@@ -136,19 +176,27 @@ export function createTalKind({ jobBlob, chainJobs, client, contracts, python, d
     // 4. Talserien per språk: först planen (gratis), PLAN i journalen, sedan det betalda svepet.
     const serie = {};
     const seriesJournal = path.join(dealerDir, 'generated', 'speech-runpod', 'series_journal.jsonl');
+    // Rösten som fabriken faktiskt använder (cli.py:s resultatrad voice/voiceSource); null tills planen lästs.
+    let rost = null;
     for (const sprak of p.sprak) {
       serie[sprak] = await journal.step(`tal-${sprak}`, `Repliker på ${sprak === 'sv' ? 'svenska' : 'engelska'}`, async () => {
-        const args = ['speech-series', '--out', outRoot, '--name', dealerId, '--admin-id', dealerId, '--language', sprak, '--voice-id', rost, '--talbas', 'talkropp',
+        const args = ['speech-series', '--out', outRoot, '--name', dealerId, '--admin-id', dealerId, '--language', sprak, ...rostVal.args, '--talbas', 'talkropp',
           '--wsl-distro', wslDistro, ...(p.repliker ? ['--lines', ...p.repliker] : [])];
-        const plan = await cli(args, { label: `plan ${sprak}` });
+        const plan = await cli(args, { env: rostVal.env, label: `plan ${sprak}` });
         const planned = lastJson(plan.stdout);
         if (plan.code === 3) fail('tal_ingen_gpu', 'Ingen GPU att baka på. Inget betalt är gjort.');
         if (!planned || ![0, 1].includes(plan.code)) fail('tal_plan_fel', `speech-series (plan) slutade med ${plan.code}: ${(plan.stderr || plan.stdout).trim().split(/\r?\n/).slice(-3).join(' | ').slice(0, 400)}`);
+        // Fabriken ska ha valt samma röst ur samma källa som jobbet; annars betalas ingenting.
+        if (planned.voice?.voiceId !== rostVal.voice.voiceId || planned.voiceSource !== TAL_ROST_KALLOR[rostVal.kalla].voiceSource
+          || (rostVal.voice.modelId && planned.voice.modelId !== rostVal.voice.modelId)) {
+          fail('tal_rost_avviker', `Fabriken valde rösten ${planned.voice?.voiceId ?? 'okänd'} (${planned.voiceSource ?? 'okänd källa'}), jobbet ${rostVal.voice.voiceId} ${TAL_ROST_KALLOR[rostVal.kalla].text}. Inget betalt är gjort.`);
+        }
+        rost = { ...planned.voice, kalla: rostVal.kalla };
         if (planned.status === 'klar') return { status: 'klar', characters: 0, results: {} };
         const chars = planned.elevenlabsCharacters ?? 0, since = new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00');
         await journal.plan({ step: `tal-${sprak}`, model: 'elevenlabs', job: `tal-${sprak}`,
-          note: `${chars} ElevenLabs-tecken (röst ${rost}) för ${planned.lines - planned.done} repliker; bakning ${planned.bakes} jobb lokalt (gratis)${planned.blocked?.length ? `; osäkra, skickas inte om: ${planned.blocked.join(', ')}` : ''}` });
-        const paid = await cli([...args, '--pay-elevenlabs'], { env: { ELEVENLABS_API_KEY: elevenlabsKey }, label: sprak });
+          note: `${chars} ElevenLabs-tecken (röst ${rost.voiceId} ${rost.modelId}, ${rostVal.kalla === 'talprofilen' ? 'dealerns talprofil' : rostVal.kalla === 'jobbet' ? 'jobbets rost' : 'förvalet'}) för ${planned.lines - planned.done} repliker; bakning ${planned.bakes} jobb lokalt (gratis)${planned.blocked?.length ? `; osäkra, skickas inte om: ${planned.blocked.join(', ')}` : ''}` });
+        const paid = await cli([...args, '--pay-elevenlabs'], { env: { ...rostVal.env, ELEVENLABS_API_KEY: elevenlabsKey }, label: sprak });
         const result = lastJson(paid.stdout);
         const spent = spentCharacters(seriesJournal, { language: sprak, since });
         await journal.paid({ step: `tal-${sprak}`, model: 'elevenlabs', job: `tal-${sprak}`,
@@ -166,10 +214,18 @@ export function createTalKind({ jobBlob, chainJobs, client, contracts, python, d
       for (const entry of takesInDir(speechDir)) {
         const d = entry.declaration;
         if (d?.dealerId !== dealerId || !p.sprak.includes(d.language) || (p.repliker && !p.repliker.includes(d.lineId))) continue;
+        // En äldre tagning med en annan röst (en replik som inte gjordes om i den här körningen) laddas aldrig upp.
+        if (!sammaRost(entry.voice, rost ?? rostVal.voice)) {
+          rows.push({ fil: path.basename(entry.file), replik: d.lineId, sprak: d.language, status: 'annan-rost', rost: entry.voice?.voiceId ?? null });
+          log(`  ${path.basename(entry.file)}: gjord med rösten ${entry.voice?.voiceId}, inte ${(rost ?? rostVal.voice).voiceId}; laddas inte upp`);
+          continue;
+        }
         try {
-          const take = await check({ contracts, file: entry.file, declaration: d, dealerId });
+          // Rösten ur bakjournalen följer med till postens anteckning (tal-upload.mjs uploadTake).
+          const take = await check({ contracts, file: entry.file, declaration: d, dealerId, voice: entry.voice ?? null });
           const r = await upload({ client, contracts, take, log });
-          rows.push({ fil: path.basename(entry.file), replik: d.lineId, sprak: d.language, sha256: take.sha256, rutor: take.local.frames, ...r });
+          rows.push({ fil: path.basename(entry.file), replik: d.lineId, sprak: d.language, sha256: take.sha256, rutor: take.local.frames,
+            rost: entry.voice?.voiceId ?? null, ...r });
         } catch (error) {
           rows.push({ fil: path.basename(entry.file), replik: d?.lineId ?? null, sprak: d?.language ?? null, status: 'fel', fel: `${error.code ?? ''} ${error.message}`.trim().slice(0, 300) });
         }
@@ -177,21 +233,24 @@ export function createTalKind({ jobBlob, chainJobs, client, contracts, python, d
       return rows;
     });
 
-    // 6. Kvittot: resultatet, deklarationerna och bakjournalen som jobbets artefakter.
-    const resultat = { schema: 'tal-resultat/1', dealerId, kedja: p.kedja, rost, talbas: 'talkropp', kallor: { grundloop: { videoId: ids.grundloop, sha256: kallor.grundloop.sha256 },
-      talkropp: { videoId: ids.talkropp, sha256: kallor.talkropp.sha256 } }, serie, tagningar: uppladdat };
+    // 6. Kvittot: resultatet (rösten {provider, voiceId, modelId, language?, settings, kalla}), deklarationerna och
+    // bakjournalen som jobbets artefakter.
+    const resultat = { schema: 'tal-resultat/1', dealerId, kedja: p.kedja, rost: rost ?? { ...rostVal.voice, kalla: rostVal.kalla }, talbas: 'talkropp',
+      kallor: { grundloop: { videoId: ids.grundloop, sha256: kallor.grundloop.sha256 }, talkropp: { videoId: ids.talkropp, sha256: kallor.talkropp.sha256 } }, serie, tagningar: uppladdat };
     await journal.artifact('tal-resultat.json', `${JSON.stringify(resultat, null, 2)}\n`, { contentType: 'application/json' });
     for (const name of ['speech_declarations.json', 'bake_journal.json']) {
       const file = path.join(speechDir, name);
       if (fs.existsSync(file)) await journal.artifact(name, fs.readFileSync(file), { contentType: 'application/json' });
     }
-    const klara = uppladdat.filter(row => row.status !== 'fel').length, fel = uppladdat.filter(row => row.status === 'fel');
+    const klara = uppladdat.filter(row => !['fel', 'annan-rost'].includes(row.status)).length, fel = uppladdat.filter(row => row.status === 'fel');
     const ofullstandiga = Object.entries(serie).filter(([, s]) => s.status !== 'klar').map(([sprak, s]) => `${sprak}: ${Object.entries(s.results ?? {}).filter(([, v]) => !String(v).endsWith('.mp4')).map(([line, v]) => `${line} ${String(v).slice(0, 80)}`).join('; ') || s.status}`);
     const godkanda = uppladdat.filter(row => row.review === 'approved'), standard = uppladdat.filter(row => ['satt', 'redan'].includes(row.standard)).length;
     const vantar = klara - godkanda.length, ejKopplade = uppladdat.filter(row => row.standard === 'fel').length;
+    const andraRoster = uppladdat.filter(row => row.status === 'annan-rost').length;
     const summary = `${klara} tagningar för ${dealerId} ligger i Admin: ${godkanda.length} godkända automatiskt, ${standard} standard i talfacken.`
       + (vantar ? ` ${vantar} väntar på granskning (Admin utan talkedjans automatik).` : '')
-      + (ejKopplade ? ` ${ejKopplade} kunde inte kopplas; Sätt som standard i Admin.` : '') + ' Spelborden får dem när spelbordet publiceras.';
+      + (ejKopplade ? ` ${ejKopplade} kunde inte kopplas; Sätt som standard i Admin.` : '')
+      + (andraRoster ? ` ${andraRoster} äldre tagningar med en annan röst laddades inte upp.` : '') + ' Spelborden får dem när spelbordet publiceras.';
     if (fel.length || ofullstandiga.length) {
       await journal.note(summary);
       fail('tal_delvis', [fel.length ? `uppladdning: ${fel.map(row => `${row.fil} ${row.fel}`).join('; ')}` : null, ofullstandiga.length ? `talserien: ${ofullstandiga.join(' · ')}` : null].filter(Boolean).join('. ').slice(0, 900));

@@ -103,12 +103,31 @@ export async function loadUploadContracts(root = ROOT) {
     DEFAULT_DEALER_COMPOSITING, bindSpeechSlotStandard, recordedTakeTakesSpeechSlot, speechSlotStandard, inspectLocal, blobClient: () => studioRequire('@vercel/blob/client') };
 }
 
-/** Tagningarna i en speech-runpod-mapp: varje post i speech_declarations.json vars fil finns. */
+/**
+ * Rösten som gjorde tagningen: bakjournalens (bake_journal.json) senaste rad för filen med deklarationens sha256,
+ * {provider, voiceId, modelId, language?, settings}, annars null.
+ */
+export function takeVoice(dir, name, videoSha256) {
+  const file = path.join(dir, 'bake_journal.json');
+  let rows = [];
+  try { rows = fs.existsSync(file) ? readJson(file) : []; } catch { rows = []; }
+  const row = Array.isArray(rows) ? rows.findLast(r => r?.file === name && r?.sha256 === videoSha256) : null;
+  const v = row?.voice;
+  return v && typeof v.voiceId === 'string' ? v : null;
+}
+
+/** Tagningarna i en speech-runpod-mapp: varje post i speech_declarations.json vars fil finns, med tagningens röst. */
 export function takesInDir(dir) {
   const declFile = path.join(dir, 'speech_declarations.json');
   if (!fs.existsSync(declFile)) return [];
   return Object.entries(readJson(declFile)).filter(([name]) => fs.existsSync(path.join(dir, name)))
-    .map(([name, declaration]) => ({ file: path.join(dir, name), declaration }));
+    .map(([name, declaration]) => ({ file: path.join(dir, name), declaration, voice: takeVoice(dir, name, declaration?.videoSha256) }));
+}
+
+/** Postens anteckning: talets text och, när den är känd, rösten (leverantör, röst-id och modell) som ursprungsuppgift. */
+export function takeNotes(exactText, voice = null) {
+  const rost = voice?.voiceId ? ` · röst ${voice.provider ?? 'elevenlabs'} ${voice.voiceId}${voice.modelId ? ` ${voice.modelId}` : ''}` : '';
+  return `Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker)${rost}: "${exactText}"`.slice(0, 400);
 }
 
 const uuidFrom = seed => { const h = sha256(seed); return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
@@ -117,7 +136,7 @@ const uuidFrom = seed => { const h = sha256(seed); return `${h.slice(0, 8)}-${h.
  * Lokala kontroller av en tagning (gratis, inget nät): MP4-huvudet, deklarationens sha256 och pending-status,
  * recorded-speech-kontraktet, mått, rutor, ljud och att Admins Mät speltid skulle godta spåren.
  */
-export async function checkTake({ contracts: C, file, declaration, dealerId = declaration?.dealerId }) {
+export async function checkTake({ contracts: C, file, declaration, dealerId = declaration?.dealerId, voice = null }) {
   const bytes = fs.readFileSync(file), fileSha = sha256(bytes);
   if (!declaration) stop('tal_deklaration_saknas', `${path.basename(file)} har ingen deklaration`);
   if (dealerId !== declaration.dealerId) stop('tal_fel_dealer', `deklarationen gäller ${declaration.dealerId}, inte ${dealerId}`);
@@ -147,7 +166,7 @@ export async function checkTake({ contracts: C, file, declaration, dealerId = de
       { mediaId: simId, sha256: fileSha, size: bytes.length, recordedSpeechIdentitySha256: identityHash, recordedSpeech: { ...speech } });
   } catch (e) { problems.push(`Mät speltid skulle neka klippet: spåren stämmer inte med deklarationen (${e.message.slice(0, 120)})`); }
   if (problems.length) stop('tal_lokala_kontroller', problems.join('; '));
-  return { file, bytes, sha256: fileSha, declaration, speech, dealerId, lineId, eventId, local, identityHash };
+  return { file, bytes, sha256: fileSha, declaration, speech, dealerId, lineId, eventId, local, identityHash, voice };
 }
 
 /** Admin-klienten: samma origin-, cookie- och sessionsregler som Admin i webbläsaren. Skriver bara med apply. */
@@ -282,7 +301,7 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
   const sibling = slot.find(x => x.classification?.compositing) ?? mine.find(x => x.classification?.eventId === 'idle.ready' && x.classification?.compositing) ?? null;
   const classification = C.validateVideoMetadata({
     label: `${dealer.name ?? 'Dealer'} · ${lineId} ${speech.language} · ${speech.takeId} · ${short(fileSha)}`.slice(0, 120),
-    notes: `Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker): "${speech.exactText}"`.slice(0, 400),
+    notes: takeNotes(speech.exactText, take.voice),
     dealerId, kind: 'speech', eventId, situation: lineId, role: 'alternative', playback: 'once',
     compositing: structuredClone(sibling?.classification.compositing ?? C.DEFAULT_DEALER_COMPOSITING), recordedSpeech: declaration,
   }, { forWrite: true });
@@ -354,7 +373,8 @@ async function main() {
     const clip = path.resolve(values.clip), declFile = path.resolve(values.decl ?? path.join(path.dirname(clip), 'speech_declarations.json'));
     if (!fs.existsSync(clip)) stop('tal_klipp_saknas', `klippet saknas: ${clip}`);
     if (!fs.existsSync(declFile)) stop('tal_deklaration_saknas', `deklarationen saknas: ${declFile}`);
-    entries = [{ file: clip, declaration: readJson(declFile)[path.basename(clip)] }];
+    const declaration = readJson(declFile)[path.basename(clip)];
+    entries = [{ file: clip, declaration, voice: takeVoice(path.dirname(clip), path.basename(clip), declaration?.videoSha256) }];
   }
   if (!entries.length) stop('tal_inga_tagningar', 'inga tagningar med deklaration i mappen');
   // Bara https och inga uppgifter i adressen: inloggningen och bo_jwt får aldrig gå okrypterat (som tools/lobby-media-auto.mjs).
@@ -367,7 +387,7 @@ async function main() {
   for (const entry of entries) {
     const dealerId = values.dealer ?? entry.declaration?.dealerId;
     try {
-      const take = await checkTake({ contracts, file: entry.file, declaration: entry.declaration, dealerId });
+      const take = await checkTake({ contracts, file: entry.file, declaration: entry.declaration, dealerId, voice: entry.voice ?? null });
       const receipt = receiptWriter({ dir: path.resolve(values.kvitton ?? path.join(TAL_HOME, 'kvitton')), mode, dealerId, lineId: take.lineId });
       receipt('local', { file: take.file, sha256: take.sha256, size: take.bytes.length, local: take.local, eventId: take.eventId, language: take.speech.language, takeId: take.speech.takeId, exactText: take.speech.exactText });
       console.log(`${path.basename(take.file)} · ${take.speech.language} · ${take.lineId} · ${take.local.frames} rutor · sha ${short(take.sha256)}`);

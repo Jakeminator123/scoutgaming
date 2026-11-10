@@ -1,8 +1,10 @@
 // Talkedjans jobb (typen tal, tools/tal-jobb.mjs) utan GPU, nät eller nycklar: Dealer Factorys cli.py, Admin och Blob är
 // stand-ins. Proven låser ordningen och spärrarna: källorna ur kedjans leverans prövas mot sha256 före allt annat, en dealer
 // utan tal-kropp stoppas innan något körs, PLAN står i journalen före det betalda svepet, ElevenLabs-nyckeln går bara
-// till det betalda svepet och talbasen är talkropp. Uppladdningen (tal-upload.mjs) mot ett Admin i minnet: servern
-// godkänner vid Mät speltid och tagningen blir talfackets standard enligt talkedjans regel.
+// till det betalda svepet och talbasen är talkropp. Rösten: jobbets rost, annars dealerns sparade talprofil, och förvalet
+// bara utan sparad röst; fabrikens val prövas före det betalda svepet. Uppladdningen (tal-upload.mjs) mot ett Admin i
+// minnet: servern godkänner vid Mät speltid, tagningen blir talfackets standard enligt talkedjans regel och rösten står i
+// postens anteckning.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -11,14 +13,28 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { STUDIO_JOB_KINDS, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
-import { createTalKind, lastJson, spentCharacters } from '../tools/tal-jobb.mjs';
+import { createTalKind, lastJson, spentCharacters, talRost } from '../tools/tal-jobb.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const KEDJA = '6f1c2b3a-4d5e-4f60-8a71-000000000501', KK = '6f1c2b3a-4d5e-4f60-8a71-000000000502', IMPORT = '6f1c2b3a-4d5e-4f60-8a71-000000000503';
 const JOBB = '6f1c2b3a-4d5e-4f60-8a71-000000000504';
 const IDLE_ID = '11111111-2222-4333-8444-555555555555', BODY_ID = '99999999-2222-4333-8444-555555555555';
 
-function fixture({ talkropp = true, uncertain = [] } = {}) {
+const MAUD_VOICE = { provider: 'elevenlabs', voiceId: 'OuqzbdxpeelDZlzGEh8w', modelId: 'eleven_multilingual_v2', language: 'sv' };
+const OLD_VOICE = 'aSLKtNoVBZlxQEMsnGL2';
+const profile = voice => ({ schemaVersion: 2, state: 'enabled', voice, reference: { kind: 'motion-video', videoId: IDLE_ID, sha256: 'd'.repeat(64), offsetMs: 0 } });
+
+// Fabrikens röstval (dealer_factory/voice.py) i stand-in: --voice-id, annars --voice-profile, annars ELEVENLABS_VOICE_ID.
+function factoryVoice(args, env = {}) {
+  const at = flag => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
+  const settings = { stability: 0.6, similarity_boost: 0.8, style: 0, use_speaker_boost: true };
+  if (at('--voice-id')) return { voice: { provider: 'elevenlabs', voiceId: at('--voice-id'), modelId: 'eleven_multilingual_v2', settings }, voiceSource: 'flag' };
+  if (at('--voice-profile')) return { voice: { settings, ...JSON.parse(at('--voice-profile')) }, voiceSource: 'profile' };
+  if (env.ELEVENLABS_VOICE_ID) return { voice: { provider: 'elevenlabs', voiceId: env.ELEVENLABS_VOICE_ID, modelId: 'eleven_multilingual_v2', settings }, voiceSource: 'default' };
+  return {};
+}
+
+function fixture({ talkropp = true, uncertain = [], rost = 'AbCdEf0123456789', dealer = { id: 'bo', label: 'Bo' }, forval = null, factory = factoryVoice, oldTake = false } = {}) {
   const grund = Buffer.from('grundloop-bytes'), kropp = Buffer.from('talkropp-bytes');
   const files = new Map();
   const put = (job, name, body) => files.set(`croupier/jobs/${job}/artifacts/${name}`, Buffer.from(body));
@@ -34,21 +50,22 @@ function fixture({ talkropp = true, uncertain = [] } = {}) {
     async step(id, label, work) { this.steps.push(id); order.push(`step:${id}`); return work(); },
     async plan(row) { this.entries.push({ type: 'PLAN', ...row }); order.push(`PLAN:${row.step}`); },
     async paid(row) { this.entries.push({ type: 'BETALT', ...row }); order.push(`BETALT:${row.step}`); },
-    async note() {},
+    async note(text) { this.entries.push({ type: 'NOTERING', note: text }); order.push('NOTERING'); },
     async artifact(name, bytes) { this.artifacts.set(name, Buffer.from(bytes)); },
   };
   const client = { apply: true, async signIn() { order.push('signIn'); return { username: 'jakob', role: 'superadmin' }; },
+    async dealer(id) { order.push(`dealer:${id}`); return dealer; },
     async videos() { return [{ id: IDLE_ID, sha256: sha(grund), classification: { dealerId: 'bo', eventId: 'idle.ready' } },
       { id: BODY_ID, sha256: sha(kropp), classification: { dealerId: 'bo', eventId: 'idle.ready' } }]; } };
   let workRoot;
   const run = async ({ args, env }) => {
     runs.push({ args, env }); order.push(`run:${args[1]}${args.includes('--pay-elevenlabs') ? ':paid' : ''}`);
     if (args[1] === 'speech-bank') return { code: 0, stdout: 'Banken klar', stderr: '' };
-    const sprak = args[args.indexOf('--language') + 1];
-    if (!args.includes('--pay-elevenlabs')) return { code: 0, stdout: `plan\n${JSON.stringify({ lines: 2, done: 0, blocked: [], elevenlabsCharacters: 54, bakes: 2, baker: 'local-docker', status: 'plan', reason: 'x' })}\n`, stderr: '' };
+    const sprak = args[args.indexOf('--language') + 1], chosen = factory(args, env);
+    if (!args.includes('--pay-elevenlabs')) return { code: 0, stdout: `plan\n${JSON.stringify({ lines: 2, done: 0, blocked: [], elevenlabsCharacters: 54, bakes: 2, baker: 'local-docker', status: 'plan', reason: 'x', ...chosen })}\n`, stderr: '' };
     const out = join(workRoot, 'dealer_outputs', 'bo', 'generated', 'speech-runpod');
     fs.mkdirSync(out, { recursive: true });
-    const decl = {};
+    const decl = {}, bakes = [];
     const at = new Date(Date.now() + 1000).toISOString().replace(/\.\d{3}Z$/, '+00:00');
     for (const [line, chars] of [['placebets', 24], ['win', 30]]) {
       const status = uncertain.includes(line) ? 'uncertain' : 'ok';
@@ -56,20 +73,29 @@ function fixture({ talkropp = true, uncertain = [] } = {}) {
       if (status !== 'ok') continue;
       const name = `bo_${line}-${sprak}-1.mp4`;
       fs.writeFileSync(join(out, name), `take ${line}`);
-      decl[name] = { dealerId: 'bo', lineId: line, language: sprak, source: { status: 'pending' }, review: { status: 'pending' } };
+      decl[name] = { dealerId: 'bo', lineId: line, language: sprak, videoSha256: sha(`take ${line}`), source: { status: 'pending' }, review: { status: 'pending' } };
+      bakes.push({ file: name, sha256: sha(`take ${line}`), voice: chosen.voice });
+    }
+    // En äldre körnings tagning med en annan röst (en replik som den här körningen inte gjorde om).
+    if (oldTake) {
+      const name = `bo_push-${sprak}-1.mp4`;
+      fs.writeFileSync(join(out, name), 'old take push');
+      decl[name] = { dealerId: 'bo', lineId: 'push', language: sprak, videoSha256: sha('old take push'), source: { status: 'pending' }, review: { status: 'pending' } };
+      bakes.unshift({ file: name, sha256: sha('old take push'), voice: { provider: 'elevenlabs', voiceId: OLD_VOICE, modelId: 'eleven_multilingual_v2' } });
     }
     fs.writeFileSync(join(out, 'speech_declarations.json'), JSON.stringify(decl));
+    fs.writeFileSync(join(out, 'bake_journal.json'), JSON.stringify(bakes));
     const results = Object.fromEntries([['placebets'], ['win']].map(([line]) => [line, uncertain.includes(line) ? 'osäkert: ElevenLabs svarade inte' : `bo_${line}-${sprak}-1.mp4`]));
     return { code: uncertain.length ? 1 : 0, stdout: `${JSON.stringify({ status: uncertain.length ? 'delvis' : 'klar', results })}\n`, stderr: '' };
   };
   const make = async () => {
     workRoot = await mkdtemp(join(tmpdir(), 'tal-korare-'));
     return createTalKind({ jobBlob, chainJobs: async (kind, kedja) => { assert.deepEqual([kind, kedja], ['snabb', KEDJA]); return [{ id: KK, steg: 'klippkarta', status: 'succeeded' }, { id: IMPORT, steg: 'import', status: 'succeeded' }]; },
-      client, contracts: {}, python: 'python', dealerFactory: 'df', workRoot, rost: null, elevenlabsKey: 'el-secret', run,
-      check: async ({ file, declaration }) => ({ file, sha256: sha(fs.readFileSync(file)), local: { frames: 42 }, declaration }),
+      client, contracts: {}, python: 'python', dealerFactory: 'df', workRoot, rost: forval, elevenlabsKey: 'el-secret', run,
+      check: async ({ file, declaration, voice }) => ({ file, sha256: sha(fs.readFileSync(file)), local: { frames: 42 }, declaration, voice }),
       upload: async ({ take }) => { uploads.push(take); order.push('upload'); return { id: `id-${take.declaration.lineId}`, status: 'uppladdad', frames: 42, source: 'verified-embedded-av', review: 'approved', standard: 'satt' }; } });
   };
-  const job = { id: JOBB, kind: 'tal', payload: validateStudioJobRequest({ kind: 'tal', payload: { kedja: KEDJA, efter: IMPORT, namn: 'bo', sprak: ['sv'], rost: 'AbCdEf0123456789' } }).payload };
+  const job = { id: JOBB, kind: 'tal', payload: validateStudioJobRequest({ kind: 'tal', payload: { kedja: KEDJA, efter: IMPORT, namn: 'bo', sprak: ['sv'], ...(rost ? { rost } : {}) } }).payload };
   return { make, job, journal, order, runs, uploads, cleanup: () => (workRoot ? rm(workRoot, { recursive: true, force: true }) : null) };
 }
 
@@ -101,7 +127,82 @@ test('a tal job bakes on the speaking body and uploads its takes; PLAN comes bef
   assert.ok(f.uploads.every(take => take.declaration.review.status === 'pending'));
   const kvitto = JSON.parse(f.journal.artifacts.get('tal-resultat.json'));
   assert.deepEqual([kvitto.talbas, kvitto.kallor.talkropp.videoId, kvitto.tagningar.map(row => [row.review, row.standard])], ['talkropp', BODY_ID, [['approved', 'satt'], ['approved', 'satt']]]);
+  assert.deepEqual([kvitto.rost.voiceId, kvitto.rost.kalla], ['AbCdEf0123456789', 'jobbet']);
+  assert.equal(f.order.includes('dealer:bo'), false, 'an explicit job voice needs no profile');
   assert.match(result.summary, /^2 tagningar för bo ligger i Admin: 2 godkända automatiskt, 2 standard i talfacken\. Spelborden får dem när spelbordet publiceras\.$/);
+});
+
+test('the voice: the job\'s explicit rost, else the dealer\'s saved profile, else the runner\'s default only without a saved voice', () => {
+  const maud = { id: 'maud', speechProfile: profile(MAUD_VOICE) };
+  const explicit = talRost({ rost: OLD_VOICE, dealer: maud, forval: 'Forval00000000000000' });
+  assert.deepEqual([explicit.kalla, explicit.args, explicit.env], ['jobbet', ['--voice-id', OLD_VOICE], {}]);
+  const saved = talRost({ dealer: maud, forval: 'Forval00000000000000' });
+  assert.deepEqual([saved.kalla, saved.voice, saved.env], ['talprofilen', MAUD_VOICE, {}]);
+  assert.deepEqual([saved.args[0], JSON.parse(saved.args[1])], ['--voice-profile', MAUD_VOICE]);
+  for (const dealer of [{ id: 'bo' }, { id: 'bo', speechProfile: { schemaVersion: 2, state: 'preparation', voice: null, reference: null } }, null]) {
+    const fallback = talRost({ dealer, forval: 'Forval00000000000000' });
+    assert.deepEqual([fallback.kalla, fallback.args, fallback.env], ['forvalet', [], { ELEVENLABS_VOICE_ID: 'Forval00000000000000' }]);
+  }
+  assert.throws(() => talRost({ dealer: { id: 'bo' } }), error => error.code === 'tal_rost_saknas');
+  // En röst hos en annan leverantör blir aldrig förvalet (det vore en annan röst än det rörliga talet).
+  const cartesia = { id: 'astrid-6', speechProfile: profile({ provider: 'cartesia', voiceId: 'dc30854e-e398-4579-9dc8-16f6cb2c19b9', modelId: 'sonic-3.5' }) };
+  assert.throws(() => talRost({ dealer: cartesia, forval: 'Forval00000000000000' }), error => error.code === 'tal_rost_leverantor');
+  assert.equal(talRost({ rost: OLD_VOICE, dealer: cartesia }).kalla, 'jobbet');
+  assert.throws(() => talRost({ dealer: { id: 'bo', speechProfile: { voice: 'trasig' } }, forval: 'Forval00000000000000' }), error => error.code === 'tal_talprofil_ogiltig');
+});
+
+test('a job without rost bakes with the dealer\'s saved voice, says so in the log and the journal, and records it on the takes', async t => {
+  const f = fixture({ rost: null, dealer: { id: 'bo', speechProfile: profile(MAUD_VOICE) }, forval: 'Forval00000000000000' });
+  t.after(f.cleanup);
+  const runTal = await f.make();
+  await runTal({ job: f.job, journal: f.journal, signal: new AbortController().signal });
+  const [plan, paid] = f.runs.filter(r => r.args[1] === 'speech-series');
+  for (const r of [plan, paid]) {
+    assert.equal(r.args.includes('--voice-id'), false);
+    assert.deepEqual(JSON.parse(r.args[r.args.indexOf('--voice-profile') + 1]), MAUD_VOICE);
+    assert.equal(r.env.ELEVENLABS_VOICE_ID, undefined, 'the default is never handed to the factory when the dealer has a voice');
+  }
+  assert.ok(f.order.indexOf('dealer:bo') < f.order.indexOf('run:speech-bank'), 'the voice is known before anything runs');
+  const note = f.journal.entries.find(e => e.type === 'NOTERING');
+  assert.equal(note.note, 'Röst: elevenlabs OuqzbdxpeelDZlzGEh8w · eleven_multilingual_v2 · språk sv · ur dealerns talprofil i Admin');
+  assert.match(f.journal.entries.find(e => e.type === 'PLAN').note, /röst OuqzbdxpeelDZlzGEh8w eleven_multilingual_v2, dealerns talprofil/);
+  const kvitto = JSON.parse(f.journal.artifacts.get('tal-resultat.json'));
+  assert.deepEqual([kvitto.rost.voiceId, kvitto.rost.modelId, kvitto.rost.language, kvitto.rost.kalla], ['OuqzbdxpeelDZlzGEh8w', 'eleven_multilingual_v2', 'sv', 'talprofilen']);
+  assert.ok(kvitto.tagningar.every(row => row.rost === 'OuqzbdxpeelDZlzGEh8w'));
+  assert.ok(f.uploads.every(take => take.voice?.voiceId === 'OuqzbdxpeelDZlzGEh8w'), 'the bake journal\'s voice reaches the upload');
+});
+
+test('without a saved voice the runner\'s default is used, named as the default', async t => {
+  const f = fixture({ rost: null, dealer: { id: 'bo' }, forval: 'Forval00000000000000' });
+  t.after(f.cleanup);
+  const runTal = await f.make();
+  await runTal({ job: f.job, journal: f.journal, signal: new AbortController().signal });
+  const paid = f.runs.find(r => r.args.includes('--pay-elevenlabs'));
+  assert.deepEqual([paid.args.includes('--voice-id'), paid.args.includes('--voice-profile'), paid.env.ELEVENLABS_VOICE_ID], [false, false, 'Forval00000000000000']);
+  assert.match(f.journal.entries.find(e => e.type === 'NOTERING').note, /^Röst: elevenlabs Forval00000000000000 · talkörarens förval .*ingen sparad röst$/);
+});
+
+test('a dealer without any voice, or a factory that picks another voice, stops before anything is paid', async t => {
+  const none = fixture({ rost: null, dealer: { id: 'bo' } });
+  t.after(none.cleanup);
+  await assert.rejects((await none.make())({ job: none.job, journal: none.journal, signal: new AbortController().signal }), error => error.code === 'tal_rost_saknas');
+  assert.deepEqual([none.runs.length, none.journal.entries.length], [0, 0]);
+  const lying = fixture({ rost: null, dealer: { id: 'bo', speechProfile: profile(MAUD_VOICE) },
+    factory: () => ({ voice: { provider: 'elevenlabs', voiceId: OLD_VOICE, modelId: 'eleven_multilingual_v2' }, voiceSource: 'default' }) });
+  t.after(lying.cleanup);
+  await assert.rejects((await lying.make())({ job: lying.job, journal: lying.journal, signal: new AbortController().signal }), error => error.code === 'tal_rost_avviker');
+  assert.equal(lying.runs.some(r => r.args.includes('--pay-elevenlabs')), false);
+  assert.equal(lying.journal.entries.some(e => e.type === 'PLAN' || e.type === 'BETALT'), false);
+});
+
+test('an older take with another voice in the working folder is never uploaded', async t => {
+  const f = fixture({ rost: null, dealer: { id: 'bo', speechProfile: profile(MAUD_VOICE) }, oldTake: true });
+  t.after(f.cleanup);
+  const result = await (await f.make())({ job: f.job, journal: f.journal, signal: new AbortController().signal });
+  assert.deepEqual(f.uploads.map(take => take.declaration.lineId).sort(), ['placebets', 'win']);
+  const kvitto = JSON.parse(f.journal.artifacts.get('tal-resultat.json'));
+  assert.deepEqual(kvitto.tagningar.find(row => row.replik === 'push'), { fil: 'bo_push-sv-1.mp4', replik: 'push', sprak: 'sv', status: 'annan-rost', rost: OLD_VOICE });
+  assert.match(result.summary, /^2 tagningar för bo .* 1 äldre tagningar med en annan röst laddades inte upp\./);
 });
 
 // Admin i minnet: registret, projektet och servern som godkänner vid Mät speltid (approve: false = Admin före deployen).
@@ -144,12 +245,30 @@ async function adminInMemory({ approve = true, videos = [], standard = null } = 
     } };
   return { contracts, client, state, project: () => project };
 }
-function bakedTake(sha, takeId = 'take-1') {
+function bakedTake(sha, takeId = 'take-1', voice = undefined) {
   const declaration = { schemaVersion: 2, sourceKind: 'embedded-mp4-av', dealerId: 'bo', lineId: 'greeting', takeId, language: 'sv', exactText: 'Välkommen till bordet.',
     videoSha256: sha, fps: 24, frameCount: 72, videoTrackId: 1, audioTrackId: 2, entryPose: 'VILA', exitPose: 'VILA', source: { status: 'pending' }, review: { status: 'pending' } };
   return { file: `bo_greeting-sv-${sha.slice(0, 4)}.mp4`, bytes: Buffer.alloc(4096), sha256: sha, declaration, speech: structuredClone(declaration), dealerId: 'bo', lineId: 'greeting',
-    eventId: 'speak.other', local: { frames: 72 } };
+    eventId: 'speak.other', local: { frames: 72 }, ...(voice ? { voice } : {}) };
 }
+
+test('the voice is the origin note on the new take\'s media record, read from the bake journal', async () => {
+  const { takeNotes, takeVoice, takesInDir, uploadTake } = await import('../tools/tal-upload.mjs');
+  const admin = await adminInMemory();
+  const result = await uploadTake({ client: admin.client, contracts: admin.contracts, take: bakedTake('9'.repeat(64), 'take-1', MAUD_VOICE) });
+  const record = admin.state.videos.find(row => row.id === result.id);
+  assert.equal(record.classification.notes, 'Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker) · röst elevenlabs OuqzbdxpeelDZlzGEh8w eleven_multilingual_v2: "Välkommen till bordet."');
+  assert.equal(takeNotes('Hej.'), 'Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker): "Hej."', 'without a known voice the note is as before');
+  const dir = await mkdtemp(join(tmpdir(), 'tal-rost-'));
+  try {
+    fs.writeFileSync(join(dir, 'bo_win-sv-1.mp4'), 'x');
+    fs.writeFileSync(join(dir, 'speech_declarations.json'), JSON.stringify({ 'bo_win-sv-1.mp4': { videoSha256: 'b'.repeat(64) } }));
+    fs.writeFileSync(join(dir, 'bake_journal.json'), JSON.stringify([{ file: 'bo_win-sv-1.mp4', sha256: 'a'.repeat(64), voice: { voiceId: OLD_VOICE } },
+      { file: 'bo_win-sv-1.mp4', sha256: 'b'.repeat(64), voice: MAUD_VOICE }]));
+    assert.deepEqual(takesInDir(dir).map(entry => entry.voice), [MAUD_VOICE], 'the voice of exactly these bytes');
+    assert.equal(takeVoice(dir, 'bo_win-sv-1.mp4', 'c'.repeat(64)), null);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
 
 test('a new take is approved by the server and takes the silent gesture slot; a newer run gets the next take number and replaces the older take', async () => {
   const { speechSlotStandard } = await import('../../../packages/presentation/contracts/speech-slot-bindings.mjs');
