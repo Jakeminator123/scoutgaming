@@ -489,6 +489,8 @@ export const realFs = {
   mtimeMs: path => { try { return statSync(path).mtimeMs; } catch { return null; } },
   exists: path => existsSync(path),
   isFile: path => { try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink(); } catch { return false; } },
+  // A real folder: a link or junction to a folder is not one.
+  isFolder: path => { try { const stat = lstatSync(path); return stat.isDirectory() && !stat.isSymbolicLink(); } catch { return false; } },
   readText: (path, maxBytes = HANDOFF_MAX_BYTES) => {
     try { if (lstatSync(path).size > maxBytes) return null; return readFileSync(path, 'utf8'); } catch { return null; }
   },
@@ -732,14 +734,15 @@ const needsRescue = worktree => Boolean((worktree.cache?.files > 0 || worktree.c
 
 // The recovery folder's date folders that are RESCUE_MAX_AGE_DAYS old: each moved .cache/ in them (`rescues`, removed
 // by --apply) and the folders that hold anything else (`stale`, only listed: their own README says when they go).
+// A date folder or a worktree-cache/ that is a link is skipped, so nothing is ever removed through a link.
 export function agedRecovery(recoveryDir, { fs, now = Date.now }) {
   const today = Date.parse(`${localDate(now())}T00:00:00Z`);
   const rescues = [], stale = [];
   for (const day of [...fs.listDir(recoveryDir)].sort()) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
     const days = Math.round((today - Date.parse(`${day}T00:00:00Z`)) / 86_400_000);
-    if (!(days >= RESCUE_MAX_AGE_DAYS)) continue;
-    for (const name of fs.listDir(join(recoveryDir, day, 'worktree-cache'))) {
+    if (!(days >= RESCUE_MAX_AGE_DAYS) || !fs.isFolder(join(recoveryDir, day))) continue;
+    for (const name of fs.isFolder(join(recoveryDir, day, 'worktree-cache')) ? fs.listDir(join(recoveryDir, day, 'worktree-cache')) : []) {
       rescues.push({ day, name, path: join(recoveryDir, day, 'worktree-cache', name), display: `${day}/worktree-cache/${name}`, action: 'remove',
         reason: `flyttad .cache/ äldre än ${RESCUE_MAX_AGE_DAYS} dagar (${days} d)` });
     }

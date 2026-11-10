@@ -83,6 +83,7 @@ function world({ worktrees = [], branches = [], removeFails = {}, removeThrows =
     },
     exists: path => (onDisk(path) ? realFs.exists(path) : existing.has(resolve(path))),
     isFile: path => handoffFiles.has(resolve(path)),
+    isFolder: path => onDisk(path) && realFs.isFolder(path),
     readText: path => {
       if (onDisk(path)) return realFs.readText(path);
       const full = resolve(path);
@@ -224,6 +225,9 @@ test('moved caches leave the recovery folder after seven days; other material th
     put('2026-10-28/README.md', header('2026-10-28') + line('b') + '- `original/`: betalda original, gallras när Jakob valt.\n');
     put('2026-10-29/worktree-cache/c/log.txt'); put('2026-10-29/README.md', header('2026-10-29') + line('c'));
     put('anteckningar/worktree-cache/d/log.txt');
+    // A worktree-cache/ that is a link is never read or emptied.
+    put('elsewhere/kept/log.txt'); mkdirSync(join(root, '2026-10-21'));
+    symlinkSync(join(root, 'elsewhere'), join(root, '2026-10-21', 'worktree-cache'), process.platform === 'win32' ? 'junction' : 'dir');
     const names = result => result.rescues.map(rescue => rescue.display);
     assert.deepEqual(names(agedRecovery(root, { fs: realFs, now: () => NOW })), ['2026-10-20/worktree-cache/a', '2026-10-20/worktree-cache/a-2', '2026-10-28/worktree-cache/b']);
 
@@ -250,6 +254,7 @@ test('moved caches leave the recovery folder after seven days; other material th
     assert.ok(existsSync(join(root, '2026-10-29', 'worktree-cache', 'c', 'log.txt')), 'six days old stays');
     assert.ok(existsSync(join(root, '2026-10-29', 'README.md')));
     assert.ok(existsSync(join(root, 'anteckningar', 'worktree-cache', 'd', 'log.txt')), 'not a date folder');
+    assert.ok(existsSync(join(root, 'elsewhere', 'kept', 'log.txt')) && existsSync(join(root, '2026-10-21', 'worktree-cache')), 'a linked worktree-cache/ is left alone');
     assert.match(fixture.appended.map(([, content]) => content).join(''), /börjar ta bort 3 sparade \.cache[^]*sparad \.cache 2026-10-20\/worktree-cache\/a: borttagen/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
