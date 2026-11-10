@@ -19,7 +19,7 @@ PLAY. `server/roulette-rounds.mjs` runs one round every 35 seconds on a wall-clo
 | When | What |
 |---|---|
 | `kastAt` (every 35 s) | Astrid starts the throw clip; the wheel gets its push ~2 s in |
-| `kastAt − 1.5 s` | The round spins only if someone has bets on the table; otherwise nothing happens and later bets go to the next round |
+| (every round) | The round always spins, with or without bets on the table, as at a real casino (Emil 10 Nov). Until then a round without bets was skipped and a bet after a decision point 1.5 s before the throw moved the throw to just after the close |
 | `kastAt + 5 s` | No more bets, ~3 s after the wheel started, as a live dealer does it. The number is drawn here, never before |
 | ~`kastAt + 22.5 s` | Result and payout done; betting is open ~17.5 s until the next close. A countdown of its own above the chips (seconds in a ring, a bar, orange for the last 5 s, red for the last 3, then NO MORE BETS) shows the last 15 seconds; the main button is REPEAT when you have nothing on the table |
 
@@ -27,7 +27,7 @@ The idle clips rotate: a clip played recently weighs little and one not played f
 all of them come round while the calm ones still lead (about 43 % calm, 29 % chair turns, 29 % gestures between rounds;
 `verktyg/idle-variation.mjs` in the prototype simulates an hour).
 
-The page (`public/roulette/js/bordet.mjs`) asks for the state every second and right after each decision and close, and keeps
+The page (`public/roulette/js/bordet.mjs`) asks for the state every second and right after each close, and keeps
 its own estimate of the server's clock. The idle clips are chosen so that one ends at `kastAt`, or the one playing then is a
 calm one that can be cut (`js/vila.mjs`). Because the number is only drawn at the close, the page plans the ball from the
 round's seed towards a neutral pocket and, once the number is known, turns the rotor a whole number of pockets while the ball
@@ -61,13 +61,13 @@ voice and a talk on the asker's screen (`startAt` = now + 1.8 s); the worker's m
 show while she talks (`public/roulette/js/kedja.mjs`, laid the same way on both sides: the clip on screen, idle clips, the
 round's throw if it comes during the reply, calm clips after it). The page plays that chain, fetches the pieces from
 `/api/roulette/lip/<id>` (`js/lappar.mjs` = the blackjack's `lip-layer.js` with this address) and blends the patch into
-the dealer shader before the key (`js/dealer.mjs`). A round decision the chain did not expect remaps the talk from the throw.
+the dealer shader before the key (`js/dealer.mjs`). A chain laid again (a talk laid on it) remaps the talk from there.
 `POST /api/roulette/lip/warm` (page open, chat focus) keeps a worker; it leaves 8 min after the last activity.
 `GET /api/roulette/lip/status` shows it. Tests: `test/roulette-lipsync.test.mjs`.
 
 **She talks on her own (Emil 2 Nov).** No recorded lines: `server/roulette-prat.mjs` decides, `roulette-chat.mjs prat()`
 makes the line with her persona and guards, `roulette-lipsync.mjs tal()` says it to the whole table (voice, lip sync, the
-text in the chat when she starts). After every round that spun she congratulates the winners by name (or says the number
+text in the chat when she starts). After every round someone bet on (a spin nobody bet on is only called by the number) she congratulates the winners by name (or says the number
 with warmth) and comments on what stands out (a colour or odd/even run, a number again, zero), never what comes next, ~21 s
 after the throw. With players at the table and no chat: small talk or a polite question to a player by name every 45-80 s,
 never during the spin. One talk track per table (replies and lines never overlap). Only while a worker is warm. The
@@ -125,10 +125,9 @@ other page keeps the global policy.
 
 **Tempo, No more bets and more (Emil 3 Nov).**
 - **Rounds** (`server/roulette-rounds.mjs`): betting opens when a round is done and lasts 20 s (`BETTING`). The countdown shows the whole 20 s.
-  - The throw is at `stangerAt` − 5 s (`LEAD`), as on a real table. The decision is 1.5 s before it (`BESLUT`).
-  - Nobody bet by then: no throw, and when the countdown runs out the next 20 s open at once. Bets placed in between wait for that window.
+  - The throw is at `stangerAt` − 5 s (`LEAD`), as on a real table. Every round spins, bets or not (Emil 10 Nov); a bet in the last seconds counts in the same round.
   - The number is drawn at the close. Betting opens again 23 s after the throw (`SNURR`).
-- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close of a round that spins, in the calm clip `idle_vantar_f90_s31001` that the throw glides into.
+- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close, in the calm clip `idle_vantar_f90_s31001` that the throw glides into.
   - It is made in advance by `mockups/26_…/gor-utrop.mjs`: Cartesia Freja and the roulette lip sync, with 1.38 s of silence so the voice falls on the close. There are three variants, each also in the lighter levels.
   - The voice starts on the clip's clock, and each frame gets the patch made for it. The camera stays on her until she has said it.
   - Her replies and lines keep clear of it (`roulette-lipsync.mjs undvik`).

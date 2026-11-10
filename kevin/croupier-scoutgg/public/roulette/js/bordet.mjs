@@ -1,5 +1,5 @@
 // Det delade bordet (Emil 2 nov): rundorna går på serverns klocka, var 35:e sekund om någon satsat (server/roulette-rounds.mjs).
-// Sidan frågar efter läget (GET /api/roulette/round) varje sekund och tätare kring rundans beslut och stängning, räknar ut
+// Sidan frågar efter läget (GET /api/roulette/round) varje sekund och tätare kring rundans stängning, räknar ut
 // skillnaden mot serverns klocka (det svar som gick snabbast av de senaste) och skickar spelarens insatser (POST
 // /api/roulette/bets, hela listan varje gång) strax efter varje ändring.
 //   nu()            serverns klocka nu (ms)
@@ -28,12 +28,12 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
     vidLage(s);
     return s;
   }
-  // nästa fråga: varje sekund, men strax efter beslutet och stängningen (där svaret ändras) och aldrig mer än var 200:e ms
+  // nästa fråga: varje sekund, men strax efter stängningen (där svaret ändras) och aldrig mer än var 200:e ms
   function nasta() {
     if (stoppad) return;
     let vanta = 1000;
     const t = nu();
-    for (const r of lage?.rundor ?? []) for (const g of [r.beslutAt, r.stangerAt]) if (g + 60 > t && g + 60 - t < vanta) vanta = g + 60 - t;
+    for (const r of lage?.rundor ?? []) for (const g of [r.stangerAt]) if (g + 60 > t && g + 60 - t < vanta) vanta = g + 60 - t;
     // ett svar i den delade chatten är på väg (Emil 5 nov): var 300:e ms, så att alla sidor hinner få munnen till det
     if (lage?.chatt?.snart) vanta = Math.min(vanta, 300);
     if (fel) vanta = Math.min(8000, 1000 * 2 ** Math.min(fel, 3));

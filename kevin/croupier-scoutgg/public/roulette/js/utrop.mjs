@@ -3,10 +3,9 @@
 // från ruta 0, så att den finns även när ingen GPU är varm. Spelet lägger klippet så att rösten börjar vid stängningen
 // (spel.mjs), rösten startar på klippets egen klocka (ljudFore in i klippet) och lappen ritas för den kroppsruta som syns:
 // munnen kan aldrig hamna ur synk med rösten, och utan klippet på skärmen hörs ingen röst.
-// En sen insats (Emil 5 nov): har ingen satsat i tid för kastet kastar hon först strax efter stängningen, och då säger hon det
-// MEDAN hon kastar: en variant per kastklipp (sen: tagning -> id, mockups/26_…/gor-utrop-sen.mjs), med rösten på kastklippets
-// klocka och orden klara strax före kulan lämnar handen. Annars hördes det ~6 s efter stängningen.
-//   cfg (katalogens dealer.utrop): { mapp, klipp, nomorebets: [id, …], sen: { kasttagning: id } }
+// Varje runda snurrar (Emil 10 nov), så det sägs alltid i det lugna klippet efter kastet (de sena varianterna i kastklippet
+// behövs inte längre).
+//   cfg (katalogens dealer.utrop): { mapp, klipp, nomorebets: [id, …] }
 //   filer: <id>.json, <id>[.q1|.q2].bin, <id>.m4a
 import { decode, lipsSupported } from "./lappar.mjs";
 
@@ -42,14 +41,12 @@ export function skapaUtrop({ cfg, niva = () => 0, volym = () => 1 }) {
 
   return {
     klipp: cfg.klipp,
-    /** Rundan nr stänger snart: varianten (ur rundans seed) laddas och avkodas. sen: kastklippets tagning när kastet kommer
-     *  efter stängningen (en sen insats), då varianten i kastet. → { id, ljudFore (s), dur (s) } när klar */
-    forbered(nr, seed, sen = null) {
-      const senId = sen ? cfg.sen?.[sen] ?? null : null;
-      const id = senId ?? cfg.nomorebets[seed % cfg.nomorebets.length];
+    /** Rundan nr stänger snart: varianten (ur rundans seed) laddas och avkodas. → { id, ljudFore (s), dur (s) } när klar */
+    forbered(nr, seed) {
+      const id = cfg.nomorebets[seed % cfg.nomorebets.length];
       if (aktiv?.nr === nr && aktiv.id === id) return aktiv;
       slapp();
-      aktiv = { id, nr, rutor: new Map(), spelad: false, klar: false, kast: Boolean(senId), take: senId ? sen : take, fil: senId ? `${sen}.mp4` : cfg.klipp };
+      aktiv = { id, nr, rutor: new Map(), spelad: false, klar: false, take, fil: cfg.klipp };
       const a = aktiv;
       ladda(a).catch((e) => { console.warn("No more bets laddas inte:", e.message); if (aktiv === a) aktiv = null; });
       return a;
@@ -57,11 +54,9 @@ export function skapaUtrop({ cfg, niva = () => 0, volym = () => 1 }) {
     get aktiv() { return aktiv; },
     /** Lappen för det som visas (klippets tagning och ruta), eller null. */
     at(tagning, ruta) { return aktiv?.klar && tagning === aktiv.take ? aktiv.rutor.get(ruta) ?? null : null; },
-    /** Varianten sägs i kastklippet (en sen insats), inte i det lugna klippet efter kastet. */
-    get iKastet() { return Boolean(aktiv?.kast); },
     /**
      * Varje bildruta: klippet som visas och dess tid. Rösten startar när klippet når ljudFore (sent högst 0,25 s: då från
-     * samma ställe i rösten), en gång. ok: rundan stänger med insatser (annars ingen röst). → true när rösten startade nu
+     * samma ställe i rösten), en gång. ok: rundans utropsklipp syns (annars ingen röst). → true när rösten startade nu
      */
     styr(fil, tid, ok) {
       const a = aktiv;

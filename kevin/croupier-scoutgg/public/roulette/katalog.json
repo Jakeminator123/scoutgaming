@@ -39,8 +39,7 @@
    "utrop": {
     "mapp": "/media/dealers/astrid2/roulette/utrop/",
     "klipp": "idle_vantar_f90_s31001_gron.mp4",
-    "nomorebets": ["nomorebets-1"],
-    "sen": { "kast_v13_s13104_gron": "sen-kast_v13_s13104", "kast_v13_s13108_gron": "sen-kast_v13_s13108", "kast_v7_s7204_gron": "sen-kast_v7_s7204" }
+    "nomorebets": ["nomorebets-1"]
    },
    "nummer": { "mapp": "/media/dealers/astrid2/roulette/nummer/", "sprak": ["en"] }
   }

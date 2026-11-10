@@ -8,8 +8,8 @@
 // small talk and the round's line. Its voice (Cartesia, as the blackjack's Astrid), then a talk every page at the table
 // plays at the same moment: the worker's map covers the table's own chain of clips while she talks (roulette-kropp.mjs:
 // every page shows those clips, the throw where the round says, "No more bets"'s clip after it). The pages show the text
-// when the voice starts and draw the mouth patches. When a round is decided otherwise than the chain assumed, the table's
-// chain changes from there and the worker gets a new version of the map from that frame (omkarta, as the blackjack remaps an
+// when the voice starts and draw the mouth patches. When the table's chain is laid again (roulette-kropp.mjs), it
+// changes from there and the worker gets a new version of the map from that frame (omkarta, as the blackjack remaps an
 // answer when the cards change). No worker, no voice, or anything slow: the line is text only.
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
@@ -127,9 +127,7 @@ export const FRI = { utropFran: 3000, utropTill: 7100, foreUtrop: 150, efterUtro
 export function fonster(rundor, t, landning = () => null, utrop = () => null) {
   const ut = [];
   for (const U of rundor) {
-    if (!U || U.kastAt == null || U.spelas === false) continue;
-    // a throw that will happen, or still can (before the decision); a late one once it is known (the round says sen)
-    if (!(U.spelas === true || t < U.beslutAt || U.sen)) continue;
+    if (!U || U.kastAt == null) continue;                              // every round spins (Emil 10 Nov)
     const u = utrop(U);
     ut.push(u ? [U.kastAt + u[0] - FRI.foreUtrop, U.kastAt + u[1] + FRI.efterUtrop] : [U.kastAt + FRI.utropFran, U.kastAt + FRI.utropTill]);
     const L = landning(U);
@@ -429,28 +427,16 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     } catch { return null; }
   })();
   const glid = (U) => (kastJson[U?.kast]?.kontrakt?.durationMs ?? 3750) - 350;
-  // a late throw (Emil 5 Nov: a bet in the last seconds): she says it while she throws, in the throw clip itself (one variant
-  // per throw clip, utrop.sen: take -> id, mockups/26_…/gor-utrop-sen.mjs); its span is from the throw's start, no glide
-  const utropSen = (() => {
-    const m = new Map();
-    for (const [take, id] of Object.entries(utropCfg?.sen ?? {})) {
-      try { const sp = talSpann(JSON.parse(readFileSync(path.join(publicDir, utropCfg.mapp, `${id}.json`), "utf8"))); if (sp) m.set(take, sp); } catch {}
-    }
-    return m;
-  })();
-  const senSpann = (U) => (U?.sen ? utropSen.get(String(kastFil[U.kast] ?? "").replace(/\.mp4$/, "")) ?? null : null);
-  const utropVid = (U) => senSpann(U) ?? (utropTal ? [glid(U) + utropTal[0], glid(U) + utropTal[1]] : null);
+  const utropVid = (U) => (utropTal ? [glid(U) + utropTal[0], glid(U) + utropTal[1]] : null);
   const landning = createLandning({ fysik: path.join(publicDir, "roulette", "3d", "roulette-fysik.mjs"), kast: kastJson, log });
   const talks = new Map();      // id -> { talk, kedja, karta info, round: {key, nr, antog} }
 
   // "No more bets" (Emil 3 Nov, js/utrop.mjs): she throws 5 s before the close and says it at the close, in the calm clip
   // the throw glides into (made in advance). While she says it no reply and no line of hers is said (the spans: FRI,
-  // fonster above), and a round that will not spin leaves the time free.
-  // Emil 3 Nov: "No more bets goes before chat replies" (a reply made before anyone bet ran over it): every throw that can
-  // still happen is kept free, the one 5 s before the close while bets can still come in time for it, and the late one just
-  // after the close (roulette-rounds.mjs SEN_KAST) while nobody has bet in time
-  // rundor(key): the table's rounds, the one spinning and the one open for bets (routes); a late throw (a bet in the last
-  // seconds) is rare: its time is not kept free in advance (a line it would fall on is text on the pages)
+  // fonster above).
+  // Emil 3 Nov: "No more bets goes before chat replies" (a reply made before anyone bet ran over it): every throw is kept
+  // free (Emil 10 Nov: every round spins, bets or not)
+  // rundor(key): the table's rounds, the one spinning and the one open for bets (routes)
   let rundor = () => [];
   // Emil 3 Nov evening: the spans of every round (FRI): until then only the round open for bets counted, so from the
   // close on (the next round is open then) the spinning round's "No more bets" and landing were not kept free at all
@@ -593,9 +579,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     ledig,
 
     /** A round seen on a poll: its landing planned from the first poll on (the spans kept free, FRI). */
-    beslut(key, U) { if (U.spelas !== false) landning(U); },
+    beslut(key, U) { landning(U); },
     /**
-     * The table's chain changed from `andrad` on (a round was decided otherwise than assumed: a bet taken back, a late bet,
+     * The table's chain changed from `andrad` on (laid again,
      * roulette-kropp.mjs): a talk over it gets a new map from that frame (as the blackjack remaps an answer when the cards
      * change); the pages follow the table's chain, so they show the new clips.
      */
@@ -652,6 +638,6 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const w = rorlig.wav(id);
       return w ? { data: w, type: "audio/wav" } : null;
     },
-    _rorlig: rorlig, _vakt: vakt, _talks: talks, _rutaVid: rutaVid, _utropVid: utropVid, _senSpann: senSpann, _kropp: kropp,   // (prov)
+    _rorlig: rorlig, _vakt: vakt, _talks: talks, _rutaVid: rutaVid, _utropVid: utropVid, _kropp: kropp,   // (prov)
   };
 }

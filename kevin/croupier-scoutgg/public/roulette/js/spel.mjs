@@ -217,6 +217,9 @@ const bollVid = (P, t, ut) => {
 const KAM = { S1: { ...H.KAM.S1 }, S3: { ...H.KAM.S3 } };
 const P205 = (() => { const [x, z] = polar(konst.R_FICKA, UPPHAMT); return new THREE.Vector3(x, konst.Y_F + konst.BR, z); })();
 const NARA = { fov: 30, cx: 960, cy: 640, dist: 1.05, elev: 46 };     // närbilden ser kulan över hjulet (siffrorna läses därifrån)
+// helbilden av hjulet (S3) till vänster om mitten (Emil 10 nov): chatten (höger, x 1388–1888) och det nedfällda bordet (nere
+// till höger) skymde hjulets högra del; ?s3cx=px provar ett annat läge (960 = mitten som förut)
+const S3_CX = Number(Q.get("s3cx")) || 740;
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const easeIO = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -256,7 +259,7 @@ const folj = { mal: new THREE.Vector3(), th: 0 };
 function bild(t, R) {
   const T = R?.T;
   if (!T || t < T.tS3) return { id: "S1", k: KAM.S1 };
-  const s3 = (tt) => { const u = Math.min(1, (tt - T.tS3) / Math.max(1, T.tFolj - T.tS3)); return { ...KAM.S3, az: lerp(-9, 3, u), dist: lerp(3.3, 3.1, u), elev: lerp(53, 51, u), cy: 455 }; };   // hela hjulet i bild, långsamt närmare
+  const s3 = (tt) => { const u = Math.min(1, (tt - T.tS3) / Math.max(1, T.tFolj - T.tS3)); return { ...KAM.S3, az: lerp(-9, 3, u), dist: lerp(3.3, 3.1, u), elev: lerp(53, 51, u), cx: S3_CX, cy: 455 }; };   // hela hjulet i bild, långsamt närmare
   if (t < T.tFolj) return { id: "S3", k: s3(t) };                    // S3 med långsam åkning: lite runt och lite närmare
   if (t < T.tTillbaka) {                                               // åkning från S3 ned till närbilden, som sedan följer kulan
     foljKula(R.plan, t, folj);
@@ -402,16 +405,14 @@ async function medTal(j, visa) {
   // "No more bets" går före (Emil 3 nov): en replik vars röst skulle höras medan hon säger det blir text
   const uR = utropU ? bordet.runda(utropU.nr) ?? utropU : null;
   // (Emil 3 nov kväll: bara där utropets mun rör sig, som servern; en replik får höras i tystnaden före och direkt efter)
-  // (en sen insats: utropet ligger i själva kastklippet, från kastAt utan glidning)
-  const uKast = Boolean(uR && utrop?.aktiv?.nr === uR.nr && utrop.iKastet);
-  const uSp = uR ? talSpann(utrop?.aktiv?.nr === uR.nr ? utrop.aktiv.meta : null) : null, uGlid = uR && !uKast ? (KS[uR.kast]?.k.durationMs ?? 3750) - 350 : 0;
-  const [uFran, uTill] = uSp ? [uGlid + uSp[0] - 150, uGlid + uSp[1] + 50] : uKast ? [0, 2600] : [3000, 7200];
-  if (uR && uR.spelas !== false && t.startAt < uR.kastAt + uTill && t.endAt > uR.kastAt + uFran) h = { ok: false, orsak: "no-more-bets", redo: h.redo, behov: h.behov };
+  const uSp = uR ? talSpann(utrop?.aktiv?.nr === uR.nr ? utrop.aktiv.meta : null) : null, uGlid = uR ? (KS[uR.kast]?.k.durationMs ?? 3750) - 350 : 0;
+  const [uFran, uTill] = uSp ? [uGlid + uSp[0] - 150, uGlid + uSp[1] + 50] : [3000, 7200];
+  if (uR && t.startAt < uR.kastAt + uTill && t.endAt > uR.kastAt + uFran) h = { ok: false, orsak: "no-more-bets", redo: h.redo, behov: h.behov };
   const rap = { kind: t.kind, dur: +(t.dur ?? 0).toFixed(2), styck: lips.styck(), niva: lips.niva(), bw: lips.bw(), startKbps: START_KBPS, ...h, rost: h.ok, sen: 0, rutor: 0, mun: 0, lant: 0, kroppSen: 0, tyst: 0, ingaBitar: 0, falKlipp: 0 };
   rap.nivaer = lips.nivaer(t.id);
   if (!h.ok) {                                                         // munnen hinner inte: bara texten (Emil)
     lips.drop(t.id); tal.delete(t.id); if (talNu === t) talNu = null; foljId = null; foljTal();
-    // hennes egen replik som skulle falla på "No more bets" (ett sent kast): ingenting, den kommer inte som text; ett svar i
+    // hennes egen replik som skulle falla på "No more bets": ingenting, den kommer inte som text; ett svar i
     // chatten visas som text. (Ett svar läggs inte om för en enda sida längre: det sägs till hela bordet, Emil 5 nov.)
     if (t.bord && t.kind !== "answer" && h.orsak === "no-more-bets") { rapportera(rap); return; }
     console.warn(`läppsynken hinner inte (${h.orsak}, ${h.redo}/${h.behov} rutor, takt ${h.takt}): repliken visas som text`);
@@ -456,7 +457,7 @@ function lappNu() {
       if (!fil) continue;
       take = tagning(fil); ruta = Math.floor(k.video.currentTime * 24 + 0.01);
     }
-    const u = medUtrop && utropOk && k === (utrop.iKastet ? kast : vila.cur) ? utrop.at(take, ruta) : null;   // "No more bets": lappen för rutan
+    const u = medUtrop && utropOk && k === vila.cur ? utrop.at(take, ruta) : null;   // "No more bets": lappen för rutan
     if (u) { dealer.lapp(sida, u); return; }
     const l = medLips ? lips.at(take, ruta, rest) : null;
     if (l) { dealer.lapp(sida, l); rakna(l); return; }
@@ -504,11 +505,11 @@ if (!DELAD) forbered(K.START_HISTORIK[0]);
 
 // ---------- det delade bordet ----------
 // Rundan som spelas härnäst är serverns aktuella (den första vars satsning inte stängt). Den planeras när förra numret är
-// känt (~25 s före kastet), mot en neutral ficka ur seed. Idle-klippen siktar på kastAt; vid kastAt börjar kastet om rundan
-// spelas (servern beslutar 1,5 s före), annars hoppas den över. Vid stängningen låses bordet; numret kommer med nästa svar.
+// känt (~25 s före kastet), mot en neutral ficka ur seed. Idle-klippen siktar på kastAt och vid kastAt börjar kastet: varje
+// runda snurrar, med eller utan insatser (Emil 10 nov, som på ett riktigt kasino; förut hoppades en runda utan insatser över
+// och en sen insats flyttade kastet till strax efter stängningen). Vid stängningen låses bordet; numret kommer med nästa svar.
 let sistSpelad = -1;
 const lokalt = (t) => bordet.lokalt(t);
-const senTagning = (U) => tagning(kastCfgs[U.kast]?.klipp ?? kastCfgs[0].klipp);   // rundans kastklipp (utropet i kastet)
 function planeraDelad(r) {
   if (nasta?.runda === r.nr) return;
   const neutral = WHEEL[r.seed % 37];
@@ -530,32 +531,22 @@ function styr(nu) {
   if (bordet.lage?.chatt && bordet.lage.chatt !== sistChatt) { sistChatt = bordet.lage.chatt; chatt?.bord(sistChatt); }   // den delade chatten
   if (utropU) {
     // rösten på utropsklippets klocka, bara när det är just det klippet som kastet gled över i (utropOk)
-    if (utrop.iKastet) {
-      // en sen insats (Emil 5 nov): hon säger det medan hon kastar, på kastklippets klocka, när det är rundans kast som syns
-      utropOk = Boolean(R && R.runda === utropU.nr && R.t0 !== null && kast && (dealer.a === kast || dealer.b === kast));
-      utrop.styr(kastCfg?.klipp, utropOk ? kast.video.currentTime : null, utropOk);
-    } else {
-      utropOk = Boolean(R && R.runda === utropU.nr && R.t0 !== null && vila.fil === utrop.klipp && vila.startTid !== null &&
-        Math.abs(vila.startTid - (R.t0 + KONTRAKT.durationMs - 350)) < 900);
-      utrop.styr(vila.fil, vila.cur?.video?.currentTime ?? null, utropOk);
-    }
+    utropOk = Boolean(R && R.runda === utropU.nr && R.t0 !== null && vila.fil === utrop.klipp && vila.startTid !== null &&
+      Math.abs(vila.startTid - (R.t0 + KONTRAKT.durationMs - 350)) < 900);
+    utrop.styr(vila.fil, vila.cur?.video?.currentTime ?? null, utropOk);
     if (bordet.nu() > utropU.kastAt + 9000) { utrop.slapp(); utropU = null; utropOk = false; }
   }
   const sn = bordet.nu(), U = bordet.aktuell;
   if (!U) return;
   const egen = U.nr === R?.runda;
-  // nedräkningen (Emil 3 nov): hela insatstiden, 20 s från att satsningen öppnar, alltid synlig. Har ingen satsat när den når
-  // noll börjar den om på 20 direkt (servern öppnar en ny runda), utan "No more bets" emellan
-  const kvar = U.stangerAt - sn, harSatsat = U.spelare > 0 || (ui.S.fas === "satsa" && ui.S.insatser.size > 0);
+  // nedräkningen (Emil 3 nov): hela insatstiden, 20 s från att satsningen öppnar, alltid synlig
+  const kvar = U.stangerAt - sn;
   const oppen = sn >= (U.oppnarAt ?? U.stangerAt - NEDRAKNING_MS) - 300;
-  const visas = kvar > 0 ? kvar : !harSatsat && U.spelas !== true ? kvar + NEDRAKNING_MS : 0;
+  const visas = kvar > 0 ? kvar : 0;
   // (en låst runda räknar aldrig ner igen: klockans uppskattning kan backa några ms när ett nytt svar kommer)
   ui.nedrakning(visas > 0 && oppen && (egen ? !R.stangd : U.nr > sistSpelad) ? Math.min(visas, NEDRAKNING_MS) : null);
-  // "No more bets" (Emil 3 nov): när någon vid bordet satsat laddas rundans variant (lappar och röst) i god tid före kastet
-  if (utrop && !R && U.nr > sistSpelad && harSatsat && kvar > 0 && kvar < 14000 && utropU?.nr !== U.nr) { utropU = U; utrop.forbered(U.nr, U.seed); }
-  // ingen hade satsat i tid för kastet men någon har satsat nu (efter beslutet): kastet kommer strax efter stängningen och
-  // hon säger det i kastet (Emil 5 nov), så den varianten laddas redan nu (~6 s före kastet)
-  if (utrop && !R && U.nr > sistSpelad && U.spelas === null && U.spelare > 0 && (bordet.lage?.nu ?? 0) >= U.beslutAt && kvar > 0 && !utrop.iKastet) { utropU = U; utrop.forbered(U.nr, U.seed, senTagning(U)); }
+  // "No more bets" (Emil 3 nov): rundans variant (lappar och röst) laddas i god tid före kastet; hon säger det varje runda
+  if (utrop && !R && U.nr > sistSpelad && kvar > 0 && kvar < 14000 && utropU?.nr !== U.nr) { utropU = U; utrop.forbered(U.nr, U.seed); }
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
     if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); }      // stängt: insatserna låses (servern bekräftar strax)
@@ -564,21 +555,10 @@ function styr(nu) {
     return;
   }
   if (R || U.nr <= sistSpelad) return;
-  // en sen insats (Emil 3 nov): ingen hade satsat i tid för kastet och någon satsade de sista sekunderna; servern har då
-  // redan nästa runda som aktuell, och den här kastas strax efter stängningen
-  const senR = bordet.lage?.rundor?.find((r) => r.sen && r.spelas === true && r.nr > sistSpelad && r.nr < U.nr);
-  if (senR) {
-    if (nasta?.runda !== senR.nr) planeraDelad(senR);
-    if (utrop) { utrop.forbered(senR.nr, senR.seed, senTagning(senR)); utropU = senR; }   // (kastAt flyttad; i kastet)
-    vila.kastVid(lokalt(senR.kastAt));
-    if (sn >= senR.kastAt && nasta?.klar && nasta.runda === senR.nr) startaDelad(senR, sn, nu);
-    return;
-  }
   if (U.forra !== null) planeraDelad(U);
   vila.kastVid(lokalt(U.kastAt));
   if (sn < U.kastAt) return;
-  if (U.spelas === false) { sistSpelad = U.nr; vila.kastVid(null); console.log("runda", U.nr, "utan insatser: inget kast"); return; }
-  if (U.spelas === null || !nasta?.klar || nasta.runda !== U.nr) return;   // beslutet eller planen är inte här än
+  if (!nasta?.klar || nasta.runda !== U.nr) return;                  // planen är inte här än
   startaDelad(U, sn, nu);
 }
 function startaDelad(U, sn, nu) {
@@ -589,9 +569,8 @@ function startaDelad(U, sn, nu) {
   valjKast(U.kast);
   const plan = nasta.klar;
   // "No more bets": Astrid i bild tills hon sagt det (utropsklippet börjar där kastklippet glider över, rösten slutar dur in)
-  if (utrop) { utrop.forbered(U.nr, U.seed, U.sen ? senTagning(U) : null); utropU = U; }   // (en sen insats: i kastet)
-  // (i kastet är det sagt innan kastklippet slutar: bilden behöver inte stanna hos henne längre för utropets skull)
-  const ua = utrop?.aktiv?.nr === U.nr && !utrop.iKastet ? utrop.aktiv.meta ?? { ljudFore: 0.22, dur: 3.1 } : null;
+  if (utrop) { utrop.forbered(U.nr, U.seed); utropU = U; }
+  const ua = utrop?.aktiv?.nr === U.nr ? utrop.aktiv.meta ?? { ljudFore: 0.22, dur: 3.1 } : null;
   const minS3 = ua ? k.durationMs - 350 + ((ua.ljudFore ?? 0.22) + ua.dur) * 1000 + 250 : 0;
   R = { mal: null, runda: U.nr, delad: true, neutral: nasta.neutral, stangerAt: U.stangerAt, plan, T: tider(plan, minS3), gjort: new Set(), t0: null, t: 0,
     studsar: studsar(plan), korn: kornPlan(plan), ljudT: -1, vrid: null };
@@ -701,7 +680,7 @@ function handelser(t) {
   en("vilaIgen", KONTRAKT.durationMs - 350, () => {                  // klippets sista rutor glider mot vilan: tona över 350 ms
     // "No more bets" (Emil 3 nov): kastklippet glider över i utropets lugna klipp från ruta 0, där rösten ligger så att den
     // hörs vid stängningen (5 s efter kastet) och lappen gjord för varje ruta ritas (js/utrop.mjs); det går före en replik
-    if (R.delad && utrop?.aktiv?.nr === R.runda && utrop.aktiv.klar && !utrop.iKastet && !R.sen) vila.nastaBlir(utrop.klipp);
+    if (R.delad && utrop?.aktiv?.nr === R.runda && utrop.aktiv.klar && !R.sen) vila.nastaBlir(utrop.klipp);
     const k = vila.borja(klocka());
     const tona = () => { dealer.tonaTill(vila.kalla); R.dealerTon = { t0: R.t, ms: Math.max(80, KONTRAKT.durationMs - R.t) }; };
     k?.then ? k.then(tona) : tona();

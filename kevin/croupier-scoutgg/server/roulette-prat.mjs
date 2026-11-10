@@ -1,6 +1,7 @@
 // The dealer talks on her own (Emil 2 Nov): no recorded lines, every line made by the model (roulette-chat.mjs prat) and
 // said with her voice and lip sync (roulette-lipsync.mjs tal), to everyone at the table:
-//   - after every round that spun: she congratulates the winners by name (or says the number with warmth when nobody won),
+//   - after every round someone at the table bet on (every round spins since Emil 10 Nov; a spin nobody bet on is only
+//     called by the number, js/spel.mjs ropa): she congratulates the winners by name (or says the number with warmth when nobody won),
 //     and comments on the action when something stands out (many of one colour in a row, a number again, zero), as
 //     something that happened, never as a sign of what comes next (the chat's guards apply). Said when the picture is back
 //     on her (~21 s after the throw clip starts).
@@ -108,6 +109,7 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       if (forra && !B.gjorda.has(forra.nr)) {
         B.gjorda.add(forra.nr);
         if (B.gjorda.size > 20) B.gjorda.delete(B.gjorda.values().next().value);
+        if (!forra.spelare) return;                                    // nobody bet on it: nothing to say about it
         if (t > forra.kastAt + SPELAD_TILL - 3_000) return;           // too late to say it in time (a worker came up after it)
         // only players who came out ahead this round are congratulated (Emil 3 Nov): a hit that paid back less than the
         // player bet in all is no win
@@ -118,11 +120,11 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
         B.nasta = Math.max(B.nasta, forra.kastAt + SPELAD_TILL + 20_000);
         return;
       }
-      // small talk: players here, nobody chatting, not during a spin, she is free
-      const harSpelare = aktiva.length > 0;
-      const iSnurr = s.rundor.some((r) => r.spelas && t > r.kastAt - LUGN_FORE && t < r.kastAt + SPELAD_TILL + 6_000);
+      // small talk: players here, nobody chatting, she is free, and it starts (7 s from now, below) outside every spin
+      // (Emil 10 Nov: every round spins, so the time between the winners and the next throw is the only room for it)
+      const harSpelare = aktiva.length > 0, start = t + 7_000;
+      const iSnurr = s.rundor.some((r) => start > r.kastAt - LUGN_FORE && start < r.kastAt + SPELAD_TILL + 6_000);
       if (!harSpelare || iSnurr || t < B.nasta || t - B.chatt < 25_000 || lip.ledig(key) > t) return;
-      if (cur && cur.kastAt - t < LUGN_FORE + 4_000 && cur.spelare > 0) return;   // a throw is coming: not now
       B.nasta = t + 45_000 + random() * 35_000;
       const namn = [...new Set(aktiva.filter((v) => v.namn).map((v) => v.namn))];
       // a question to one of them: her memory of that guest goes with it (roulette-chat.mjs prat), so she never asks again
@@ -133,7 +135,7 @@ export function createRoulettePrat({ chat, lip, log = console.log, random = Math
       const skamt = !vald && random() < 0.35 ? (random() < 0.7 ? 'roulette' : 'annat') : null;
       // 7 s ahead (Emil 3 Nov: the mouth came late in her lines): nobody waits for small talk, and every page gets time to
       // let a gesture end and settle in a calm clip, which it cuts over to the line's clips when she starts
-      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null, skamt }, { ...opt, round: cur, startAt: t + 7_000 });
+      sag(key, "smaprat", { spelare: namn, sista: s.historik.slice(0, 6), fraga: vald?.[1].namn ?? null, fragaGast: vald?.[0] ?? null, skamt }, { ...opt, round: cur, startAt: start });
     },
   };
 }

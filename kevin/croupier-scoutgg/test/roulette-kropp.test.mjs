@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kroppFranKatalog, kastPlan, LAS, GLID, LUGN_EFTER } from '../server/roulette-kropp.mjs';
-import { createRouletteRounds, SEN_KAST } from '../server/roulette-rounds.mjs';
-import { handling, langd, LUGN } from '../public/roulette/js/kedja.mjs';
+import { kroppFranKatalog, LAS, GLID, LUGN_EFTER } from '../server/roulette-kropp.mjs';
+import { createRouletteRounds } from '../server/roulette-rounds.mjs';
+import { handling, LUGN } from '../public/roulette/js/kedja.mjs';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8'));
@@ -36,19 +36,17 @@ test('the chain is gapless, never the same clip twice in a row, and the same on 
   for (const e of c) { const g = a.find((x) => x.startAt === e.startAt); if (g && e.startAt < T0 + 20_000) assert.deepEqual(e, g, 'nothing changes without news'); }
 });
 
-test('no gesture spans a moment she may throw: the throw before the close and the late one just after it', () => {
+test('every round spins (Emil 10 Nov): nobody bet, still the throw at kastAt, with a calm clip (or nothing) cut at it', () => {
   const b = bordet(), U = b.lage().rundor.at(-1);
-  const k = b.poll().kedja;
-  for (const t of [U.kastAt, U.stangerAt + SEN_KAST]) {
-    const e = vid(k, t);
-    assert.ok(e && (lugn(e.fil) || e.endAt <= t), `${t - T0}: ${e?.fil}`);
-  }
-  assert.ok(!k.some((e) => e.kast), 'nobody bet: no throw in the chain');
+  const k = b.poll().kedja, e = vid(k, U.kastAt);
+  assert.ok(e && e.kast && e.startAt === U.kastAt, `the throw at kastAt: ${e?.fil}`);
+  const i = k.indexOf(e);
+  assert.ok(i > 0 && lugn(k[i - 1].fil) && k[i - 1].endAt === U.kastAt, 'a calm clip cut at the throw');
+  assert.ok(!k.some((x) => 'sen' in x), 'no late throws any more');
 });
 
-test('bets before the decision: the throw at kastAt, then No more bets\'s clip, then only calm clips until the winners', () => {
+test('the throw at kastAt, then No more bets\'s clip, then only calm clips until the winners', () => {
   const b = bordet(), U = b.lage().rundor.at(-1);
-  b.rounds.satsa('demo', 'g1', { namn: 'Ann', insatser: bet }, opt);
   b.c.t = U.kastAt - 5000;
   const k = b.poll().kedja, i = k.findIndex((e) => e.kast);
   assert.ok(i > 0, 'a throw');
@@ -61,62 +59,43 @@ test('bets before the decision: the throw at kastAt, then No more bets\'s clip, 
   assert.ok(gaplos(k));
 });
 
-test('a late bet: the throw just after the close, No more bets said in it (no calm clip of it after)', () => {
+test('bets placed, taken back or placed in the last second never change the chain (nothing waits on a decision)', () => {
   const b = bordet(), U = b.lage().rundor.at(-1);
-  b.c.t = U.beslutAt + 500;
-  b.poll();
-  b.rounds.satsa('demo', 'g1', { namn: 'Ann', insatser: bet }, opt);       // after the decision point: late
-  let k = b.poll().kedja;
-  const i = k.findIndex((e) => e.kast);
-  assert.equal(k[i].startAt, U.stangerAt + SEN_KAST, 'assumed at once, at the late moment');
-  assert.ok(k[i].sen); assert.notEqual(k[i + 1].fil, UTROP);
-  b.c.t = U.stangerAt + 50;                                                // closed: decided
-  k = b.poll().kedja;
-  assert.equal(k.find((e) => e.kast).startAt, U.stangerAt + SEN_KAST);
-});
-
-test('a bet taken back before the decision: the throw leaves the chain, the change is reported, what was fixed stays', () => {
-  const b = bordet(), U = b.lage().rundor.at(-1);
-  b.rounds.satsa('demo', 'g1', { namn: 'Ann', insatser: bet }, opt);
   b.c.t = U.kastAt - 6000;
   const fore = b.poll().kedja;
-  assert.ok(fore.some((e) => e.kast));
+  b.rounds.satsa('demo', 'g1', { namn: 'Ann', insatser: bet }, opt);
   b.c.t = U.kastAt - 3000;
   b.rounds.satsa('demo', 'g1', { namn: 'Ann', insatser: [] }, opt);
-  b.c.t = U.beslutAt + 60;
+  b.c.t = U.stangerAt - 500;
+  b.rounds.satsa('demo', 'g2', { namn: 'Bo', insatser: bet }, opt);
   const r = b.poll();
-  assert.ok(!r.kedja.some((e) => e.kast && e.startAt === U.kastAt), 'no throw at kastAt');
-  assert.ok(r.andrad !== null && r.andrad <= U.kastAt + 1, `changed at ${r.andrad - U.kastAt}`);
-  for (const e of fore) if (e.endAt < U.kastAt) assert.deepEqual(r.kedja.find((x) => x.startAt === e.startAt), e, 'before the throw: unchanged');
-  // the calm clip that was cut for the throw plays to its end instead
-  const skuren = fore.find((e) => e.endAt === U.kastAt && !e.kast), nu = r.kedja.find((x) => x.startAt === skuren.startAt);
-  assert.equal(nu.fil, skuren.fil); assert.equal(nu.endAt, skuren.startAt + langd(skuren.fil));
+  assert.equal(r.andrad, null);
+  for (const e of fore) if (e.endAt > b.c.t && e.startAt < U.stangerAt + 5000) assert.deepEqual(r.kedja.find((x) => x.startAt === e.startAt), e, `unchanged: ${e.fil}`);
 });
 
 test('what lies within LAS never changes, over many rounds with bets coming and going (every page can trust its next clip)', () => {
   const b = bordet();
-  let forra = b.poll().kedja, fast = T0 + LAS, forraOsaker = [];
+  let forra = b.poll().kedja, fast = T0 + LAS;
   const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   for (let n = 0; n < 900; n++) {                                          // 900 polls 200 ms apart: 3 min, several rounds
     b.c.t += 200;
     if (rnd() < 0.03) b.rounds.satsa('demo', `g${n % 3}`, { namn: 'X', insatser: rnd() < 0.7 ? bet : [] }, opt);
-    const U = b.lage().rundor.at(-1), plan = kastPlan(b.lage().rundor, b.c.t);
+    const U = b.lage().rundor.at(-1);
     const ny = b.poll().kedja;
     assert.ok(gaplos(ny), `gapless at ${n}`);
-    // fixed: started before the last poll's LAS, and before any moment not decided then
+    // fixed: started before the last poll's LAS (throws included: every round spins, nothing is undecided)
     for (const e of forra) {
       if (e.startAt >= fast || e.endAt <= b.c.t) continue;
       const m = ny.find((x) => x.startAt === e.startAt);
-      if (e.kast || plan.osaker.some((o) => o >= e.startAt && o <= e.endAt + 1) || forraOsaker.some((o) => o >= e.startAt && o <= e.endAt + 1)) continue;   // a throw still undecided may cut or free it
       assert.deepEqual(m && { fil: m.fil, startAt: m.startAt }, { fil: e.fil, startAt: e.startAt }, `poll ${n}: ${e.fil}@${e.startAt - T0} changed (round ${U.nr})`);
     }
-    // a throw that happens is in the chain at its moment, with a calm clip (or nothing) before it
-    for (const r of b.lage().rundor) if (r.spelas === true && r.kastAt > b.c.t && r.kastAt < b.c.t + 20_000) {
+    // every round's throw is in the chain at its moment, with a calm clip (or nothing) before it
+    for (const r of b.lage().rundor) if (r.kastAt > b.c.t && r.kastAt < b.c.t + 20_000) {
       const i = ny.findIndex((e) => e.kast && e.startAt === r.kastAt);
       assert.ok(i > 0, `throw of round ${r.nr} in the chain`);
       assert.ok(lugn(ny[i - 1].fil) || ny[i - 1].endAt === r.kastAt);
     }
-    forra = ny; fast = b.c.t + LAS; forraOsaker = plan.osaker;
+    forra = ny; fast = b.c.t + LAS;
   }
 });
 

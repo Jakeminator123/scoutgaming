@@ -23,7 +23,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test('after a round that spun she says one line, timed for when the picture is back on her', async () => {
   const { c, said, p } = rig();
-  const r1 = { nr: 1, kastAt: c.t - 6000, spelas: true, mal: 17, vinnare: [{ namn: 'Emil', belopp: 360, netto: 350 }, { namn: 'Rickard', belopp: 500, netto: -500 }], antalVinnare: 2 };
+  const r1 = { nr: 1, kastAt: c.t - 6000, spelas: true, spelare: 2, mal: 17, vinnare: [{ namn: 'Emil', belopp: 360, netto: 350 }, { namn: 'Rickard', belopp: 500, netto: -500 }], antalVinnare: 2 };
   const s = { rundor: [r1, { nr: 2, kastAt: r1.kastAt + 35000, spelas: null, spelare: 0 }], historik: [17, 4, 17] };
   p.aktiv('demo', 'g1', 'Emil'); p.tick('demo', s); await tick(); p.tick('demo', s); await tick();
   assert.equal(said.length, 1);
@@ -53,6 +53,21 @@ test('small talk only with players at the table, nobody chatting, never during a
   const n = said.length;
   for (let i = 0; i < 20; i++) { c.t += 30000; p.sedd('demo', 'g1'); p.tick('demo', tyst); await tick(); }
   assert.equal(said.length, n, 'quiet after 5 min without activity');
+});
+
+test('every round spins (Emil 10 Nov): a spin nobody bet on gets no line, and small talk fits between the winners and the next throw', async () => {
+  const { c, said, p } = rig();
+  p.aktiv('demo', 'g1', 'Ann'); p.tick('demo', { rundor: [], historik: [4] }); await tick();   // the table opens (30 s before any small talk)
+  c.t += 40_000;
+  const K = c.t - 20_000;                                   // the round nobody bet on was thrown 20 s ago, its number is known
+  const tom = { nr: 1, kastAt: K, spelas: true, spelare: 0, mal: 9, vinnare: [], antalVinnare: 0 };
+  const nasta = { nr: 2, kastAt: K + 39_000, spelas: true, spelare: 0 };
+  const s = { rundor: [tom, nasta], historik: [9, 4] };
+  p.sedd('demo', 'g1'); p.tick('demo', s); await tick();
+  assert.equal(said.length, 0, 'no line about a spin nobody bet on, and t + 7 s is still in the spin');
+  c.t = K + 22_000; p.sedd('demo', 'g1'); p.tick('demo', s); await tick();   // starts at K + 29 s: after the winners, before the next throw
+  assert.equal(said.length, 1); assert.equal(said[0].kind, 'smaprat'); assert.equal(said[0].startAt, K + 29_000);
+  assert.ok(said[0].startAt < nasta.kastAt - 6000);
 });
 
 test('now and then a joke instead of a question or a musing (Emil 3 Nov)', async () => {

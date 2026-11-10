@@ -89,14 +89,14 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
       const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
       const g = guestOf(req, res), s = rounds.lage(key, g, opt);
-      if (lip) for (const r of s.rundor) lip.beslut(key, r);              // a reply's chain assumed the other decision: remapped
+      if (lip) for (const r of s.rundor) lip.beslut(key, r);              // the landing planned from the first poll (spans kept free)
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
       // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the
       // lead the slowest active player needs (roulette-lipsync.mjs forsprang)
       const styck = Math.max(0, Math.min(3000, Number(new URL(req.url, "http://x").searchParams.get("styck")) || 0));
       if (prat) { prat.sedd(key, g, styck); prat.tick(key, s, { lang: tables.get(key)?.lang ?? "en" }); }
-      // the table's chain of clips (every page shows the same Astrid, Emil 5 Nov); a round decided otherwise than the chain
-      // assumed changes it from there, and her talk over it gets a new map
+      // the table's chain of clips (every page shows the same Astrid, Emil 5 Nov); a chain laid again
+      // changes from there, and her talk over it gets a new map
       const kr = kropp ? kropp.kedja(key, s.rundor) : null;
       if (lip && kr?.andrad != null) lip.omkarta(key, kr.andrad);
       // her lines to the whole table (said with voice and lip sync from startAt; the page shows the text then), and the
