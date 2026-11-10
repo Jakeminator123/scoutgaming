@@ -29,6 +29,14 @@ import { unsafeChatText } from './shared-room-channel.mjs';
 // In the engine the speech port is the moving runtime's forRoomOpening (moving-speech-runtime.mjs), wired in server.mjs.
 const WORDS = 10, CHARS = 80, TEXT_MS = 20000, LINE_MS = 120000, MAX_RENDERS = 2, FINISHED = 256;
 const HEX64 = /^[a-f0-9]{64}$/, HEX32 = /^[a-f0-9]{32}$/;
+// A line that failed because the dealer's published material cannot carry it (the opening's exact takes are not
+// published or not in the bank, the plan cannot be chained). The next round would fail the same way, and every
+// failed line prewarms a GPU job and then cancels it at the provider, which restarts the worker: production
+// 10 Nov 2026 showed moving_deal_exact_video_missing on every round of Maud's table and the chat answer after each
+// round as a cold start (66 s). Such a room asks for no line for PAUSE_MS; a new publication is picked up after it.
+// Transient codes (a changed plan, a busy lane, a late line) never pause.
+export const OPENING_LINE_PAUSE_MS = 3600000;
+const STRUCTURAL = /^moving_deal_(?:exact_video_missing|source_mismatch|pose_variant_missing|pose_chain_invalid|inventory_missing|instructions_invalid|instructions|context|opening_required|empty|too_long|cue)$/;
 
 /** The line as it may be said: trimmed, one short sentence, never control or bidi characters. */
 export function openingLineText(value, { maxWords = WORDS, maxChars = CHARS } = {}) {
@@ -90,7 +98,7 @@ export function openClawOpeningLine({ decide, settingsProvider = null, fetchImpl
 
 // displayName(request, context), optional: the bettor's chosen display name for the line (never a login name).
 export function createSharedRoomOpeningLine({ speech = null, requestLine = null, onOpening = () => {}, displayName = null, now = Date.now,
-  reservations = createRoomDealReservations({ now }), textTimeoutMs = TEXT_MS, lineMs = LINE_MS, onTrace = () => {} } = {}) {
+  reservations = createRoomDealReservations({ now }), textTimeoutMs = TEXT_MS, lineMs = LINE_MS, pauseMs = OPENING_LINE_PAUSE_MS, onTrace = () => {} } = {}) {
   if (speech !== null && ['prewarm', 'prepare', 'issue', 'discard'].some(name => typeof speech[name] !== 'function')
     || requestLine !== null && typeof requestLine !== 'function' || typeof onOpening !== 'function') throw new TypeError('Invalid opening line ports');
   const enabled = Boolean(speech && requestLine);
@@ -98,6 +106,8 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
   // finished: `${roomId}\0${roundKey}` of every round whose line was used, dropped or expired (at most FINISHED, oldest
   // out): at most one paid line per round, however long its window stays open.
   const rooms = new Map(), decided = new Map(), finished = new Set();
+  // roomId -> epoch ms until which the room asks for no line (STRUCTURAL above); at most 256 rooms, oldest out.
+  const paused = new Map();
   const roundOf = (roomId, roundKey) => `${roomId}\0${roundKey}`;
   const finish = entry => {
     const key = roundOf(entry.roomId, entry.roundKey);
@@ -115,6 +125,10 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
   function drop(entry, reason, { final = true } = {}) {
     if (entry.state === 'dropped' || entry.state === 'used') return;
     entry.state = 'dropped'; entry.reason = reason;
+    if (STRUCTURAL.test(reason) && pauseMs > 0) {
+      paused.delete(entry.roomId); paused.set(entry.roomId, now() + pauseMs);
+      if (paused.size > 256) paused.delete(paused.keys().next().value);
+    }
     if (final) finish(entry);
     clearTimeout(entry.timer); entry.controller.abort(); entry.reservation?.release();
     void discard(entry, entry.descriptor);
@@ -219,6 +233,9 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       // One line per round: a round whose line was used, dropped or expired never asks again.
       const listen = typeof listening === 'function' ? listening : null;
       if (!seats.length || finished.has(roundOf(roomId, roundKey)) || !heard(listen)) return null;
+      // Paused: no model call, no prewarm and so no cancelled job for a line this room cannot say.
+      const until = paused.get(roomId);
+      if (until !== undefined) { if (until > now()) return null; paused.delete(roomId); }
       reservations.committed(roomId, roundKey);
       entry = { roomId, roundKey, listening: listen, version: Number.isSafeInteger(version) && version > 0 ? version : 1, dealerId, context, operatorId, boxes: seats, names, language,
         status, describe: typeof dealerId === 'string' && dealerId ? null : describe, requestId: 'opening-' + randomBytes(12).toString('hex'), state: 'asking', renders: 0, controller: new AbortController(), requestedAt: now(),
@@ -256,6 +273,6 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       return remember(line);
     },
     cancelRoom,
-    close() { for (const roomId of [...rooms.keys()]) cancelRoom(roomId); decided.clear(); finished.clear(); },
+    close() { for (const roomId of [...rooms.keys()]) cancelRoom(roomId); decided.clear(); finished.clear(); paused.clear(); },
   });
 }
