@@ -146,6 +146,27 @@ test('the focused hook runs the environment guard for changed source files, not 
   assert.equal(runs(checkPlan('documentation', { changes: [change('docs/guide.md')] })), 0);
 });
 
+test('the focused hook checks the GHCR image ledger for its own files and for files that lock a worker image or are named in it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'image-ledger-plan-'));
+  try {
+    await mkdir(join(root, 'tools'), { recursive: true });
+    await mkdir(join(root, 'docs/operations'), { recursive: true });
+    await mkdir(join(root, 'services/prep'), { recursive: true });
+    await writeFile(join(root, 'tools/image-inventory.mjs'), '');
+    await writeFile(join(root, 'docs/operations/images.json'), JSON.stringify({ versions: [{ usedBy: ['services/prep/old.py'] }] }));
+    await writeFile(join(root, 'services/prep/Dockerfile'), `FROM ghcr.io/jakeminator123/moving-gpu-worker@sha256:${'e'.repeat(64)}\n`);
+    await writeFile(join(root, 'services/prep/other.py'), 'print(1)\n');
+    const guard = [process.execPath, 'tools/image-inventory.mjs', '--check'].join(' ');
+    const runs = (mode, path, status = 'M') => checkPlan(mode, { changes: [change(path, status)], root }).filter(args => args.join(' ') === guard).length;
+    for (const path of ['tools/image-inventory.mjs', 'docs/operations/images.json', 'services/prep/Dockerfile']) assert.equal(runs('focused', path), 1, path);
+    assert.equal(runs('focused', 'services/prep/old.py', 'D'), 1, 'a deleted file the ledger names');
+    assert.equal(runs('documentation', 'docs/operations/IMAGES.md'), 1);
+    assert.equal(runs('focused', 'services/prep/other.py'), 0);
+    assert.equal(runs('documentation', 'docs/guide.md'), 0);
+    assert.equal(describeCheck([process.execPath, 'tools/image-inventory.mjs', '--check']).name, 'GPU-images i GHCR (docs/operations/images.json)');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('the focused hook checks Admin\'s import graph for Admin source, modules it can reach and the check itself, not for prose or tests', () => {
   const guard = [process.execPath, 'tools/check-admin-imports.mjs'].join(' ');
   const runs = plan => plan.filter(args => args.join(' ') === guard).length;
