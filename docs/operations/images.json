@@ -3,7 +3,7 @@
   "package": "ghcr.io/jakeminator123/moving-gpu-worker",
   "note": "Bokföringen av GPU-workerns versioner i GHCR (docs/operations/IMAGES.md). En post per version. role skrivs för hand; usedBy, status, storlek och tabellen i IMAGES.md skrivs av node tools/image-inventory.mjs --live --write. usedBy: en sökväg (utan blanksteg) är en fil som låser digesten i koden, 'RunPod <konto>: …' en endpoint, mall eller podd som verktyget läser, annan text en användare som bokförts för hand och som verktyget behåller. sizeBytes är lagren och konfigurationen nedpackade i registret; uniqueBytes räknar lager som versionerna delar en gång.",
   "measuredAt": "2026-11-10",
-  "uniqueBytes": 56860771729,
+  "uniqueBytes": 32643609679,
   "versions": [
     {
       "versionId": 1537979105,
@@ -104,7 +104,8 @@
       "sizeBytes": 8103039329,
       "role": "Äldre workerimage från 18 oktober (mellanversion), ersatt samma dag.",
       "usedBy": [],
-      "status": "oanvänd"
+      "status": "raderad",
+      "deletedAt": "2026-11-10"
     },
     {
       "versionId": 1404343638,
@@ -117,7 +118,8 @@
       "sizeBytes": 8102986674,
       "role": "Äldre workerimage från 18 oktober (mellanversion), ersatt samma dag.",
       "usedBy": [],
-      "status": "oanvänd"
+      "status": "raderad",
+      "deletedAt": "2026-11-10"
     },
     {
       "versionId": 1401501221,
@@ -130,7 +132,8 @@
       "sizeBytes": 8103026887,
       "role": "Första publicerade workerimagen (17 oktober).",
       "usedBy": [],
-      "status": "oanvänd"
+      "status": "raderad",
+      "deletedAt": "2026-11-10"
     }
   ]
 }
