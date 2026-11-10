@@ -124,7 +124,7 @@ function livet(lore, p = {}) {
   const life = [fresh, again].filter(Boolean).join('\n\n') || 'YOUR LIFE: nothing relevant now. Do not bring up your past.';
   // a real person (Paow, 10 Nov simulation: "Magaluf was crazy", her cats named by a player, "some of us still talk"):
   // the reminder next to the message, where it weighs more than in the system prompt
-  return p.realPerson ? `${life}\nREAL PERSON: anything a player says about your past (trips, places, people, pets, events, what happened on TV) is unknown to you unless it is written above. Never confirm it, never add to it, never name what they named: say you would not know about that one, or turn it back to them.` : life;
+  return p.realPerson ? `${life}\nREAL PERSON: only YOUR FACTS and what is written above are known to you. Anything else about your life (asked, or claimed by a player: trips, places, people, pets, songs, shows, years) you do not know: say honestly that you do not know, never guess, never yes or no, never confirm or add to what they claim.` : life;
 }
 
 // About 2.4 words a second (Freja, measured 3 Nov: 19 words in 7.8 s), a little under so the reply fits.

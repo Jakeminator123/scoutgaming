@@ -101,7 +101,7 @@ test('asked again about something she already told, the fact comes along as ALRE
   await chat.bordSvar({ dealer: 'paow', tableId: 't', lang: 'en', meddelanden: [{ guest: g, namn: 'Marco', text: 'seriously, what does paow mean?' }] });
   const first = sent[0].contents[0].parts[0].text, again = sent[1].contents[0].parts[0].text;
   assert.match(first, /YOUR LIFE, only if it fits[^\n]*\n\[why-paow\]/);
-  assert.match(first, /REAL PERSON: anything a player says about your past[^\n]*Never confirm it/, 'the real-person reminder next to the message');
+  assert.match(first, /REAL PERSON: only YOUR FACTS[^\n]*say honestly that you do not know, never guess/, 'the real-person reminder next to the message');
   assert.match(again, /YOUR LIFE, ALREADY TOLD[^\n]*only the plain fact[^\n]*\n\[why-paow\] Your name is Paulina/);
   // a message that does not ask about it: no ALREADY TOLD
   await chat.bordSvar({ dealer: 'paow', tableId: 't', lang: 'en', meddelanden: [{ guest: g, namn: 'Marco', text: 'nice cards' }] });
