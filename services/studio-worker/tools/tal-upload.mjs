@@ -17,7 +17,8 @@
 // godkänner då tagningen automatiskt (talkedjans automatik, Jakob 7 nov 2026; granskaren "Talkedjan",
 // packages/presentation/contracts/recorded-speech.mjs), och verktyget gör den till talfackets standard enligt regeln i
 // speech-slot-bindings.mjs (recordedTakeTakesSpeechSlot: tomt fack, tyst gest eller en äldre körnings tagning på samma
-// språk) med en projektsparning (PUT /admin-app/api/project, samma som Sätt som standard). Spelborden får tagningen när
+// språk) med en projektsparning för alla tagningar (PUT /admin-app/api/project, samma som Sätt som standard; varje sparning
+// avbryter pågående rörligt tal, så aldrig en per tagning). Spelborden får tagningen när
 // spelbordet publiceras. Deklarationen ska ha source och review "pending"; något annat stoppas. Samma bytes som redan
 // finns hos dealern laddas aldrig upp igen; en ny körnings tagning med ett takeId som redan finns för repliken och språket
 // får nästa lediga nummer (take-2, take-3 …).
@@ -82,7 +83,7 @@ export async function loadUploadContracts(root = ROOT) {
   const { normalizeMediaTiming, mediaTimingSpeechIdentity } = await import(repo('packages/presentation/contracts/media-timing.mjs'));
   const { mediaHeaderMatches } = await import(repo('packages/shared/media-file-types.mjs'));
   const { DEFAULT_DEALER_COMPOSITING } = await import(repo('packages/presentation/contracts/dealer-compositing.mjs'));
-  const { bindSpeechSlotStandard, recordedTakeTakesSpeechSlot, speechSlotStandard } = await import(repo('packages/presentation/contracts/speech-slot-bindings.mjs'));
+  const { SPEECH_SLOT_IDS, bindSpeechSlotStandard, recordedTakeTakesSpeechSlot, speechSlotEventId, speechSlotStandard } = await import(repo('packages/presentation/contracts/speech-slot-bindings.mjs'));
   const { LAYER_INSPECTION_LIMITS } = await import(repo('apps/admin/lib/layer-media-inspection.mjs'));
   const studioRequire = createRequire(path.join(root, 'apps/admin/package.json'));
   const worker = path.join(root, 'apps/admin/lib/layer-media-inspection-worker.mjs');
@@ -100,15 +101,48 @@ export async function loadUploadContracts(root = ROOT) {
     });
   }
   return { validateVideoMetadata, situationsForEvent, normalizeRecordedSpeech, normalizeMediaTiming, mediaTimingSpeechIdentity, mediaHeaderMatches,
-    DEFAULT_DEALER_COMPOSITING, bindSpeechSlotStandard, recordedTakeTakesSpeechSlot, speechSlotStandard, inspectLocal, blobClient: () => studioRequire('@vercel/blob/client') };
+    DEFAULT_DEALER_COMPOSITING, SPEECH_SLOT_IDS, bindSpeechSlotStandard, recordedTakeTakesSpeechSlot, speechSlotEventId, speechSlotStandard, inspectLocal,
+    blobClient: () => studioRequire('@vercel/blob/client') };
 }
 
-/** Tagningarna i en speech-runpod-mapp: varje post i speech_declarations.json vars fil finns. */
+/**
+ * Rösten som gjorde tagningen: bakjournalens (bake_journal.json) senaste rad för filen med deklarationens sha256,
+ * {provider, voiceId, modelId, language?, settings}, annars null.
+ */
+export function takeVoice(dir, name, videoSha256) {
+  const file = path.join(dir, 'bake_journal.json');
+  let rows = [];
+  try { rows = fs.existsSync(file) ? readJson(file) : []; } catch { rows = []; }
+  const row = Array.isArray(rows) ? rows.findLast(r => r?.file === name && r?.sha256 === videoSha256) : null;
+  const v = row?.voice;
+  return v && typeof v.voiceId === 'string' ? v : null;
+}
+
+/** Tagningarna i en speech-runpod-mapp: varje post i speech_declarations.json vars fil finns, med tagningens röst. */
 export function takesInDir(dir) {
   const declFile = path.join(dir, 'speech_declarations.json');
   if (!fs.existsSync(declFile)) return [];
   return Object.entries(readJson(declFile)).filter(([name]) => fs.existsSync(path.join(dir, name)))
-    .map(([name, declaration]) => ({ file: path.join(dir, name), declaration }));
+    .map(([name, declaration]) => ({ file: path.join(dir, name), declaration, voice: takeVoice(dir, name, declaration?.videoSha256) }));
+}
+
+/** Rösterna i bakjournalen per tagningens sha256 (senaste raden vinner), också för tagningar vars fil har skrivits över. */
+export function journalVoices(dir) {
+  let rows = [];
+  try { rows = readJson(path.join(dir, 'bake_journal.json')); } catch { rows = []; }
+  return new Map((Array.isArray(rows) ? rows : []).filter(r => typeof r?.sha256 === 'string' && typeof r.voice?.voiceId === 'string').map(r => [r.sha256, r.voice]));
+}
+
+/** Postens anteckning: talets text och, när den är känd, rösten (leverantör, röst-id och modell) som ursprungsuppgift. */
+export function takeNotes(exactText, voice = null) {
+  const rost = voice?.voiceId ? ` · röst ${voice.provider ?? 'elevenlabs'} ${voice.voiceId}${voice.modelId ? ` ${voice.modelId}` : ''}` : '';
+  return `Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker)${rost}: "${exactText}"`.slice(0, 400);
+}
+
+/** Rösten i en anteckning som takeNotes skrev ({provider, voiceId, modelId?}); en äldre anteckning utan röst ger null. */
+export function notesVoice(notes) {
+  const m = /^Bakat tal \(ElevenLabs \+ MuseTalk, moving-gpu-worker\) · röst ([a-z0-9-]+) ([A-Za-z0-9_-]+)(?: ([A-Za-z0-9_.-]+))?: "/.exec(typeof notes === 'string' ? notes : '');
+  return m ? { provider: m[1], voiceId: m[2], ...(m[3] ? { modelId: m[3] } : {}) } : null;
 }
 
 const uuidFrom = seed => { const h = sha256(seed); return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
@@ -117,7 +151,7 @@ const uuidFrom = seed => { const h = sha256(seed); return `${h.slice(0, 8)}-${h.
  * Lokala kontroller av en tagning (gratis, inget nät): MP4-huvudet, deklarationens sha256 och pending-status,
  * recorded-speech-kontraktet, mått, rutor, ljud och att Admins Mät speltid skulle godta spåren.
  */
-export async function checkTake({ contracts: C, file, declaration, dealerId = declaration?.dealerId }) {
+export async function checkTake({ contracts: C, file, declaration, dealerId = declaration?.dealerId, voice = null }) {
   const bytes = fs.readFileSync(file), fileSha = sha256(bytes);
   if (!declaration) stop('tal_deklaration_saknas', `${path.basename(file)} har ingen deklaration`);
   if (dealerId !== declaration.dealerId) stop('tal_fel_dealer', `deklarationen gäller ${declaration.dealerId}, inte ${dealerId}`);
@@ -147,7 +181,7 @@ export async function checkTake({ contracts: C, file, declaration, dealerId = de
       { mediaId: simId, sha256: fileSha, size: bytes.length, recordedSpeechIdentitySha256: identityHash, recordedSpeech: { ...speech } });
   } catch (e) { problems.push(`Mät speltid skulle neka klippet: spåren stämmer inte med deklarationen (${e.message.slice(0, 120)})`); }
   if (problems.length) stop('tal_lokala_kontroller', problems.join('; '));
-  return { file, bytes, sha256: fileSha, declaration, speech, dealerId, lineId, eventId, local, identityHash };
+  return { file, bytes, sha256: fileSha, declaration, speech, dealerId, lineId, eventId, local, identityHash, voice };
 }
 
 /** Admin-klienten: samma origin-, cookie- och sessionsregler som Admin i webbläsaren. Skriver bara med apply. */
@@ -228,37 +262,65 @@ export function nextTakeId(takeId, used) {
 }
 
 /**
- * Talfackets standard för en godkänd tagning enligt talkedjans regel (speech-slot-bindings.mjs recordedTakeTakesSpeechSlot).
- * Läser projektet och registret, sparar projektet med samma koppling som Sätt som standard (PUT /admin-app/api/project,
- * expectedRevision) och försöker igen om någon annan sparade samtidigt. Svarar 'satt', 'redan' eller 'behölls'.
+ * Talfackens standard för godkända tagningar enligt talkedjans regel (speech-slot-bindings.mjs recordedTakeTakesSpeechSlot),
+ * alla i en enda projektsparning: varje sparning byter projektets revision, och en ny revision avbryter pågående rörligt
+ * tal för alla dealers (moving_speech_context_changed; granskningen av #1267). Läser projektet och registret, viker in
+ * tagningarna i ordning (regeln prövas på projektet med de tidigare kopplingarna), sparar en gång med samma koppling som
+ * Sätt som standard (PUT /admin-app/api/project, expectedRevision) och gör om alltihop om någon annan sparade samtidigt.
+ * hold({ project, next, videos, outcome }) får hålla tillbaka kopplingar (tal-jobbet: ett språk vars standarder annars
+ * skulle blanda röster); de svarar 'hålls'. Svarar Map videoId → 'satt' | 'redan' | 'behölls' | 'hålls'. Utan någon ny
+ * koppling sparas inget.
  */
-export async function bindTakeStandard({ client, contracts: C, dealerId, videoId, log = () => {}, receipt = () => {} }) {
+export async function bindTakeStandards({ client, contracts: C, dealerId, videoIds, hold = () => [], log = () => {}, receipt = () => {} }) {
   for (let attempt = 1; ; attempt += 1) {
     const project = (await client.get('/admin-app/api/project'))?.project;
-    const videos = await client.videos(), take = videos.find(x => x.id === videoId);
-    if (!project?.revision || !take) stop('tal_standard_olasbar', 'projektet eller tagningen kunde inte läsas för standarden');
-    const { eventId, situation } = take.classification;
-    if (C.speechSlotStandard(project, dealerId, eventId, situation)?.videoGenerationId === videoId) return 'redan';
-    if (!C.recordedTakeTakesSpeechSlot(project, videos, { dealerId, videoId })) {
-      log(`  standarden i talfacket ${situation} står kvar (en nyare tagning, ett annat språk eller ett klipp valt för hand)`);
-      return 'behölls';
+    const videos = await client.videos();
+    if (!project?.revision) stop('tal_standard_olasbar', 'projektet kunde inte läsas för standarden');
+    const slot = videoId => {
+      const take = videos.find(x => x.id === videoId);
+      if (!take) stop('tal_standard_olasbar', `tagningen ${videoId} syns inte i registret`);
+      return take.classification;
+    };
+    const fold = (held = new Set()) => {
+      let next = project;
+      const outcome = new Map();
+      for (const videoId of videoIds) {
+        const { eventId, situation } = slot(videoId);
+        if (C.speechSlotStandard(next, dealerId, eventId, situation)?.videoGenerationId === videoId) outcome.set(videoId, 'redan');
+        else if (!C.recordedTakeTakesSpeechSlot(next, videos, { dealerId, videoId })) outcome.set(videoId, 'behölls');
+        else if (held.has(videoId)) outcome.set(videoId, 'hålls');
+        else { next = C.bindSpeechSlotStandard(next, { dealerId, eventId, situation, videoId }); outcome.set(videoId, 'satt'); }
+      }
+      return { next, outcome };
+    };
+    let { next, outcome } = fold();
+    const held = new Set(hold({ project, next, videos, outcome }) ?? []);
+    if (held.size) ({ next, outcome } = fold(held));
+    for (const [videoId, result] of outcome) {
+      if (result === 'behölls') log(`  standarden i talfacket ${slot(videoId).situation} står kvar (en nyare tagning, ett annat språk eller ett klipp valt för hand)`);
     }
-    const next = C.bindSpeechSlotStandard(project, { dealerId, eventId, situation, videoId });
-    try {
-      await client.put('/admin-app/api/project', { project: next, expectedRevision: project.revision });
-      receipt('standard', { id: videoId, situation, projectRevision: project.revision });
-      log(`  → standard i talfacket ${situation}`);
-      return 'satt';
-    } catch (e) { if (e.status === 409 && attempt < 3) continue; throw e; }
+    const bound = [...outcome].filter(([, result]) => result === 'satt').map(([videoId]) => videoId);
+    if (!bound.length) return outcome;
+    try { await client.put('/admin-app/api/project', { project: next, expectedRevision: project.revision }); }
+    catch (e) { if (e.status === 409 && attempt < 3) continue; throw e; }
+    for (const videoId of bound) receipt('standard', { id: videoId, situation: slot(videoId).situation, projectRevision: project.revision, together: bound.length });
+    log(`  → standard i talfacken ${bound.map(videoId => slot(videoId).situation).join(', ')} (en projektsparning)`);
+    return outcome;
   }
+}
+
+/** En tagnings standard (bindTakeStandards med en tagning). Svarar 'satt', 'redan' eller 'behölls'. */
+export async function bindTakeStandard({ client, contracts, dealerId, videoId, log = () => {}, receipt = () => {} }) {
+  return (await bindTakeStandards({ client, contracts, dealerId, videoIds: [videoId], log, receipt })).get(videoId);
 }
 
 /**
  * En tagning till dealern: uppladdning (bara om samma bytes inte redan finns hos dealern), Mät speltid (servern godkänner
- * en ny bakad tagning automatiskt) och talfackets standard (bindTakeStandard). Svarar
+ * en ny bakad tagning automatiskt) och, med bind, talfackets standard (bindTakeStandard). Flera tagningar laddas upp med
+ * bind false och kopplas sedan i en sparning (bindTakeStandards). Svarar
  * {id, status: 'uppladdad'|'fanns'|'torr', frames, source, review, standard: 'satt'|'redan'|'behölls'|'fel'|null}.
  */
-export async function uploadTake({ client, contracts: C, take, log = () => {}, receipt = () => {} }) {
+export async function uploadTake({ client, contracts: C, take, bind = true, log = () => {}, receipt = () => {} }) {
   const { dealerId, lineId, eventId, sha256: fileSha, bytes, local } = take;
   let { speech, declaration } = take;
   const act = text => log(`  ${client.apply ? '→' : '→ skulle'} ${text}`);
@@ -282,7 +344,7 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
   const sibling = slot.find(x => x.classification?.compositing) ?? mine.find(x => x.classification?.eventId === 'idle.ready' && x.classification?.compositing) ?? null;
   const classification = C.validateVideoMetadata({
     label: `${dealer.name ?? 'Dealer'} · ${lineId} ${speech.language} · ${speech.takeId} · ${short(fileSha)}`.slice(0, 120),
-    notes: `Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker): "${speech.exactText}"`.slice(0, 400),
+    notes: takeNotes(speech.exactText, take.voice),
     dealerId, kind: 'speech', eventId, situation: lineId, role: 'alternative', playback: 'once',
     compositing: structuredClone(sibling?.classification.compositing ?? C.DEFAULT_DEALER_COMPOSITING), recordedSpeech: declaration,
   }, { forWrite: true });
@@ -323,7 +385,7 @@ export async function uploadTake({ client, contracts: C, take, log = () => {}, r
   // Bara en godkänd tagning kan bli standard (publiceringen nekar en väntande). Före Admins deploy av automatiken väntar den.
   // En nekad projektsparning lämnar tagningen godkänd i Admin: standard 'fel', och den sätts för hand (Sätt som standard).
   let standard = null;
-  if (client.apply && record && review === 'approved') {
+  if (bind && client.apply && record && review === 'approved') {
     try { standard = await bindTakeStandard({ client, contracts: C, dealerId, videoId: record.id, log, receipt }); }
     catch (e) { standard = 'fel'; log(`  standarden kunde inte sättas: ${e.code ?? e.status ?? ''} ${e.message}`); receipt('standard', { id: record.id, error: String(e.code ?? e.message).slice(0, 200) }); }
   }
@@ -354,7 +416,8 @@ async function main() {
     const clip = path.resolve(values.clip), declFile = path.resolve(values.decl ?? path.join(path.dirname(clip), 'speech_declarations.json'));
     if (!fs.existsSync(clip)) stop('tal_klipp_saknas', `klippet saknas: ${clip}`);
     if (!fs.existsSync(declFile)) stop('tal_deklaration_saknas', `deklarationen saknas: ${declFile}`);
-    entries = [{ file: clip, declaration: readJson(declFile)[path.basename(clip)] }];
+    const declaration = readJson(declFile)[path.basename(clip)];
+    entries = [{ file: clip, declaration, voice: takeVoice(path.dirname(clip), path.basename(clip), declaration?.videoSha256) }];
   }
   if (!entries.length) stop('tal_inga_tagningar', 'inga tagningar med deklaration i mappen');
   // Bara https och inga uppgifter i adressen: inloggningen och bo_jwt får aldrig gå okrypterat (som tools/lobby-media-auto.mjs).
@@ -364,18 +427,32 @@ async function main() {
   const me = await client.signIn();
   console.log(`Admin ${origin}: ${me.username} (${me.role})${me.cached ? ' · sparad session' : ''} · ${mode}`);
   let failed = 0;
+  // Godkända tagningar per dealer; standarden kopplas efter uppladdningen, för alla i en projektsparning (bindTakeStandards).
+  const approved = new Map();
   for (const entry of entries) {
     const dealerId = values.dealer ?? entry.declaration?.dealerId;
     try {
-      const take = await checkTake({ contracts, file: entry.file, declaration: entry.declaration, dealerId });
+      const take = await checkTake({ contracts, file: entry.file, declaration: entry.declaration, dealerId, voice: entry.voice ?? null });
       const receipt = receiptWriter({ dir: path.resolve(values.kvitton ?? path.join(TAL_HOME, 'kvitton')), mode, dealerId, lineId: take.lineId });
       receipt('local', { file: take.file, sha256: take.sha256, size: take.bytes.length, local: take.local, eventId: take.eventId, language: take.speech.language, takeId: take.speech.takeId, exactText: take.speech.exactText });
       console.log(`${path.basename(take.file)} · ${take.speech.language} · ${take.lineId} · ${take.local.frames} rutor · sha ${short(take.sha256)}`);
-      const result = await uploadTake({ client, contracts, take, log: line => console.log(line), receipt });
-      console.log(`  ${result.status}${result.id ? ` ${result.id}` : ''}; speltid ${result.frames ?? '–'} rutor; källa ${result.source ?? '–'}; granskning ${result.review}; standard ${result.standard ?? '–'}. Kvitto: ${receipt.file}`);
+      const result = await uploadTake({ client, contracts, take, bind: false, log: line => console.log(line), receipt });
+      console.log(`  ${result.status}${result.id ? ` ${result.id}` : ''}; speltid ${result.frames ?? '–'} rutor; källa ${result.source ?? '–'}; granskning ${result.review}. Kvitto: ${receipt.file}`);
+      if (client.apply && result.id && result.review === 'approved') approved.set(dealerId, [...(approved.get(dealerId) ?? []), { id: result.id, receipt }]);
     } catch (error) {
       failed += 1;
       console.error(`${path.basename(entry.file)}: FEL ${error.code ?? ''} ${error.message}`);
+    }
+  }
+  for (const [dealerId, takes] of approved) {
+    const receipts = new Map(takes.map(take => [take.id, take.receipt]));
+    try {
+      const outcome = await bindTakeStandards({ client, contracts, dealerId, videoIds: takes.map(take => take.id), log: line => console.log(line),
+        receipt: (step, row) => receipts.get(row.id)?.(step, row) });
+      console.log(`Standard för ${dealerId}: ${[...outcome].map(([id, result]) => `${id.slice(0, 8)} ${result}`).join(', ')}`);
+    } catch (error) {
+      failed += 1;
+      console.error(`Standarden för ${dealerId} kunde inte sättas: ${error.code ?? error.status ?? ''} ${error.message}. Sätt som standard i Admin.`);
     }
   }
   console.log(`\n${values.apply ? 'KLART' : 'TORRKÖRNING KLAR (inget skrivet)'}: ${entries.length - failed} av ${entries.length}. Tagningarna godkänns automatiskt och blir standard`

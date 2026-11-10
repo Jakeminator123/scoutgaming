@@ -38,9 +38,11 @@ from .utils import load_json, save_json, sha256_file
 JOURNAL_NAME = "series_journal.jsonl"
 PREP_STEP = "runpod-prep"
 BANK_DIR = Path("generated") / "speech-bank"
-# Worker- och prep-imagen som bakade och förberedde Veras placebets 6 nov (release 0452…, se TAL-bakade-klipp.md).
+# Worker-imagen i produktionen (release ff4c8151…, publicerad 9 nov; docs/NEXT-AGENT.md). Jobben binds till repots
+# release (services/moving-gpu-worker/release.json) och bake.py nekar en annan (release_mismatch), så LocalDocker.check
+# läser imagens release före första betalda anropet. Prep-imagen förberedde Veras bank 6 nov.
 DEFAULT_WORKER_IMAGE = ("ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
-                        "92b7562c35abaf1031d89f787ac5a167568476920a2cc181af0b4cd54ccf4247")
+                        "268daf1aa037917e26298a6e0900e2c821a0dcd9a105bed2845ee357ed435dd5")
 DEFAULT_PREP_IMAGE = ("ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
                       "da4b1dde2e336ecb2a8b1260ce7ae0612c63ed07decd0fbafa1ba67c70ef7ccc")
 DEFAULT_WSL_DISTRO = "Ubuntu"
@@ -48,7 +50,8 @@ SPEECH_LINES_MJS = Path("packages") / "presentation" / "contracts" / "speech-lin
 
 # Skalskriptet som kör Docker. Körs som fil (wsl -d <distro> -- bash <fil> …), aldrig som bash -c med variabler.
 DOCKER_SCRIPT = r"""#!/usr/bin/env bash
-# Dealer Factory: lokal GPU i Docker. Läge: check | bake <image> <tar> <receipt> <job> <result> | prep <image> <pool> <sha> <out>
+# Dealer Factory: lokal GPU i Docker. Läge: check | release <image> | bake <image> <tar> <receipt> <job> <result>
+# | prep <image> <pool> <sha> <out>
 set -uo pipefail
 mode="$1"; shift
 command -v docker >/dev/null 2>&1 || { echo "NO_DOCKER"; exit 21; }
@@ -60,6 +63,12 @@ if [ "$mode" = check ]; then
   exit 0
 fi
 img="$1"; docker image inspect "$img" >/dev/null 2>&1 || { echo "NO_IMAGE"; exit 24; }
+if [ "$mode" = release ]; then
+  # Samma läsning som bake.py gör (contracts.verify_release), utan GPU och utan nät.
+  docker run --rm --network none -w /opt/moving-worker --entrypoint /workspace/mt-venv/bin/python "$img" \
+    -c 'from contracts import verify_release; print("RELEASE", verify_release("."))' || { echo "RELEASE_UNREADABLE"; exit 26; }
+  exit 0
+fi
 if [ "$mode" = bake ]; then
   tar="$2"; receipt="$3"; job="$4"; result="$5"
   store="$HOME/.cache/dealer-factory/banks"; mkdir -p "$store"
@@ -94,6 +103,10 @@ DOCKER_CODES = {
 
 class NoGpu(RuntimeError):
     """Ingen GPU att baka på: inget betalt steg får göras."""
+
+
+class WorkerImageError(RuntimeError):
+    """Worker-imagen saknas lokalt eller har en annan release än jobben binds till: inget betalt steg får göras."""
 
 
 # ---------------------------------------------------------------------------- texter
@@ -209,14 +222,37 @@ class LocalDocker:
     def path(self, p: Path) -> str:
         return to_wsl(p) if self.windows else str(Path(p).resolve())
 
-    def check(self, image: str | None = None) -> str:
+    def check(self, image: str | None = None, release_sha256: str | None = None) -> str:
+        """Docker, NVIDIA-GPU och imagen lokalt. Med release_sha256 läses också imagens release (contracts.verify_release
+        i imagen, som bake.py gör) och jämförs med den som jobben binds till: annars skulle bakningen neka varje jobb
+        (release_mismatch) först efter att ElevenLabs fått betalt för repliken."""
+        image = image or self.image
+        r = self._docker("check", image, timeout=120)
+        gpu = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "GPU"
+        if release_sha256 is None:
+            return gpu
+        r = self._docker("release", image, timeout=600)
+        found = re.findall(r"^RELEASE ([0-9a-f]{64})$", r.stdout, re.M)
+        if not found:
+            raise WorkerImageError(f"Worker-imagens release gick inte att läsa ({image}): {r.stdout.strip()[-200:]}")
+        if found[-1] != release_sha256:
+            raise WorkerImageError(f"Worker-imagen {image} har release {found[-1][:12]}…, men jobben binds till {release_sha256[:12]}… "
+                                   "(services/moving-gpu-worker/release.json) och bakningen skulle neka dem (release_mismatch). "
+                                   "Ange --worker-image med en image som har den releasen (produktionens står i DEFAULT_WORKER_IMAGE, "
+                                   "dealer_factory/speech_series.py) eller --release-sha256. Inget betalt anrop är gjort.")
+        return f"{gpu} · release {release_sha256[:12]}… stämmer"
+
+    def _docker(self, mode: str, image: str, *, timeout: int) -> subprocess.CompletedProcess:
         try:
-            r = self._call("check", image or self.image, timeout=120)
+            r = self._call(mode, image, timeout=timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise NoGpu(f"Docker/WSL kunde inte startas: {exc}") from exc
+        if r.returncode == 24:
+            raise WorkerImageError(f"Imagen {image} finns inte lokalt: hämta imagen med docker pull {image} först "
+                                   "(kräver inloggning mot ghcr.io). Inget betalt anrop är gjort.")
         if r.returncode != 0:
             raise NoGpu(DOCKER_CODES.get(r.returncode, f"Docker-kontrollen misslyckades ({r.returncode}): {r.stdout[-200:]}"))
-        return r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "GPU"
+        return r
 
     def bake(self, job: dict[str, Any], bank_dir: Path, bank: dict[str, Any], line_work: Path) -> tuple[str, Any, dict]:
         job_id = f"local-{secrets.token_hex(8)}"
@@ -251,7 +287,8 @@ class RunPodEndpoint:
         self.base = f"{rb.RUNPOD_API}/{endpoint_id}"
         self.headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
-    def check(self) -> str:
+    def check(self, release_sha256: str | None = None) -> str:
+        """Endpointens image läses inte härifrån; dess worker nekar själv en annan release (release_mismatch)."""
         if not self.key:
             raise NoGpu("RUNPOD_API_KEY saknas i .env, så endpointen kan inte användas.")
         return f"RunPod-endpoint {self.endpoint}"
@@ -311,13 +348,28 @@ class RunPodEndpoint:
 
 
 # ---------------------------------------------------------------------------- plan
-def take_done(out: Path, file_name: str, text: str, admin_id: str, language: str) -> bool:
+def take_voice(out: Path, file_name: str, sha256: str) -> dict[str, Any] | None:
+    """Rösten som gjorde tagningen: bakjournalens senaste rad för exakt de här bytesen (write_take skriver den)."""
+    path = out / "bake_journal.json"
+    entries = load_json(path) if path.is_file() else []
+    row = next((e for e in reversed(entries) if e.get("file") == file_name and e.get("sha256") == sha256), None)
+    return row.get("voice") if row else None
+
+
+def take_done(out: Path, file_name: str, text: str, admin_id: str, language: str,
+              voice: dict[str, Any] | None = None) -> bool:
+    """Tagningen finns med exakt text, dealer och språk och, när voice anges, med samma röst (same_sound): en tagning
+    med en annan röst, eller vars röst inte står i bakjournalen, görs om (Mauds repliker 7 nov hade en annan röst)."""
+    from .voice import same_sound
     decl_path, mp4 = out / "speech_declarations.json", out / file_name
     if not decl_path.is_file() or not mp4.is_file():
         return False
     decl = load_json(decl_path).get(file_name)
-    return bool(decl) and decl.get("exactText") == text and decl.get("dealerId") == admin_id \
-        and decl.get("language") == language and decl.get("videoSha256") == sha256_file(mp4)
+    sha = sha256_file(mp4)
+    if not (bool(decl) and decl.get("exactText") == text and decl.get("dealerId") == admin_id
+            and decl.get("language") == language and decl.get("videoSha256") == sha):
+        return False
+    return voice is None or same_sound(take_voice(out, file_name, sha), voice)
 
 
 def audio_ready(journal: Journal, line: str, language: str, voice: dict[str, Any], text: str, mp3: Path) -> bool:
@@ -335,7 +387,7 @@ def plan_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, li
     for line in lines:
         text = texts[line]
         mp3 = out / "_work" / line / f"tts-{language}.mp3"
-        if take_done(out, speech_file_name(name, line, language), text, admin_id, language):
+        if take_done(out, speech_file_name(name, line, language), text, admin_id, language, voice):
             state = "klar"
         elif unresolved(journal.last("tts", line, language)):
             state = "osäkert ljudanrop"
@@ -381,8 +433,8 @@ def run_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, lin
         + (f"; osäkra (skickas inte om): {', '.join(summary['blocked'])}" if blocked else ""))
     if not todo or len(blocked) == len(todo):
         return {**summary, "status": "klar" if not todo else "blockerad"}
-    # Ingen GPU: stanna innan något betalt görs.
-    log(f"Bakning: {baker.check()}")
+    # Ingen GPU, ingen image eller en image med en annan release: stanna innan något betalt görs.
+    log(f"Bakning: {baker.check(release_sha256=release_sha256)}")
     if need_audio and not pay_elevenlabs:
         return {**summary, "status": "plan", "reason": f"--pay-elevenlabs krävs för {chars} ElevenLabs-tecken"}
     if baker.kind == "runpod" and not pay_runpod:
@@ -394,6 +446,7 @@ def run_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, lin
         raise ValueError(f"Banken gäller {bank['receipt']['dealerId']}, inte {admin_id}")
     if talbas == "talkropp":
         rb.talkropp_clip(bank["sources"])  # före första betalda anropet: banken ska ha tal-kroppen
+    copy = backup_before_voice_change(out, journal, name, language, [r for r in todo if r not in blocked], voice, log)
     results: dict[str, Any] = {}
     for row in todo:
         line, text = row["line"], row["text"]
@@ -461,7 +514,41 @@ def run_series(*, dealer_dir: Path, name: str, admin_id: str, language: str, lin
             results[line] = f"fel: {exc}"
             log(f"{line}: FEL {exc}")
     failed = [k for k, v in results.items() if not str(v).endswith(".mp4")]
-    return {**summary, "status": "klar" if not failed else "delvis", "results": results}
+    return {**summary, "status": "klar" if not failed else "delvis", "results": results,
+            **({"copy": str(copy)} if copy else {})}
+
+
+# Mellanfiler som görs om ur ljudet och banken; de följer inte med i kopian före ett röstbyte.
+COPY_SKIPS = ("*.pcm", "worker-take.mp4", "take-normalized.mp4", "local-job.json", "local-result.json", "*.part",
+              "*.tmp.mp4", "dealer-factory-docker.sh")
+
+
+def backup_before_voice_change(out: Path, journal: Journal, name: str, language: str, rows: list[dict[str, Any]],
+                               voice: dict[str, Any], log: Callable[[str], None] = print) -> Path | None:
+    """En daterad kopia av speech-runpod (speech-runpod-kopia-<tid>) före en körning som skriver över en tagning
+    (MP4) eller ett ljud (tts-<språk>.mp3) som gjordes med en annan eller okänd röst: tagningarna har samma filnamn per
+    replik och språk, så den gamla rösten finns annars bara kvar i Admin. Svarar kopians mapp, annars None."""
+    from .speech import speech_file_name
+    from .voice import same_sound
+    changed = []
+    for row in rows:
+        mp4 = out / speech_file_name(name, row["line"], language)
+        made = [take_voice(out, mp4.name, sha256_file(mp4))] if mp4.is_file() else []
+        if row["state"] == "behöver ljud" and row["mp3"].is_file():  # ljudet görs om och skrivs över
+            made.append((journal.last("tts", row["line"], language) or {}).get("voice"))
+        other = [v for v in made if not same_sound(v, voice)]
+        if other:
+            changed.append(f"{row['line']} ({(other[0] or {}).get('voiceId') or 'okänd röst'})")
+    if not changed:
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    target, n = out.with_name(f"{out.name}-kopia-{stamp}"), 2
+    while target.exists():
+        target, n = out.with_name(f"{out.name}-kopia-{stamp}-{n}"), n + 1
+    shutil.copytree(out, target, ignore=shutil.ignore_patterns(*COPY_SKIPS))
+    log(f"Rösten byts till {voice['voiceId']} för {', '.join(changed)}: kopia av {out.name} i {target} "
+        "innan tagningarna och ljuden skrivs över.")
+    return target
 
 
 # ---------------------------------------------------------------------------- bank (en gång per dealer)
@@ -563,6 +650,6 @@ def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-__all__ = ["Journal", "LocalDocker", "NoGpu", "RunPodEndpoint", "UncertainCall", "line_texts", "make_sources",
-           "plan_series", "prepare_bank", "run_series", "tts_once", "bank_dir_for", "DEFAULT_WORKER_IMAGE",
-           "DEFAULT_PREP_IMAGE", "TALKROPP_SUFFIX"]
+__all__ = ["Journal", "LocalDocker", "NoGpu", "RunPodEndpoint", "UncertainCall", "WorkerImageError", "line_texts",
+           "make_sources", "plan_series", "prepare_bank", "run_series", "tts_once", "bank_dir_for",
+           "backup_before_voice_change", "DEFAULT_WORKER_IMAGE", "DEFAULT_PREP_IMAGE", "TALKROPP_SUFFIX"]

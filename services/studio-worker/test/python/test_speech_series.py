@@ -12,6 +12,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO / "services" / "moving-gpu-worker"))
@@ -37,7 +38,7 @@ class StubBaker:
     def __init__(self, gpu=True):
         self.gpu, self.calls = gpu, 0
 
-    def check(self):
+    def check(self, release_sha256=None):
         if not self.gpu:
             raise ss.NoGpu("Ingen NVIDIA-GPU syns.")
         return "GPU"
@@ -119,6 +120,59 @@ class PaidSteps(unittest.TestCase):
         self.assertEqual(result["blocked"], [])
         self.assertTrue(all(v.startswith("fel") for v in result["results"].values()))
         self.assertEqual(self.run_series(tts=refused, pay_elevenlabs=True)["blocked"], [])
+
+
+class WorkerImage(unittest.TestCase):
+    """The local bake binds every job to the repo's release (release.json); bake.py refuses another one
+    (release_mismatch), so the image's release is read before the first paid call (granskningen av #1267)."""
+    RELEASE = "f" * 64
+
+    def docker(self, release=None, code=0):
+        calls = []
+
+        def run(cmd, **kwargs):
+            mode = cmd[cmd.index(next(a for a in cmd if a.endswith("dealer-factory-docker.sh"))) + 1]
+            calls.append(mode)
+            if code:
+                return subprocess.CompletedProcess(cmd, code, stdout="NO_IMAGE\n" if code == 24 else "", stderr="")
+            out = "NVIDIA GeForce RTX 3060, 12288 MiB\n" if mode == "check" else f"RELEASE {release or self.RELEASE}\n"
+            return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        docker = ss.LocalDocker(Path(self.temporary.name) / "_work", run=run)
+        docker.windows = False
+        patcher = unittest.mock.patch.object(ss.shutil, "which", return_value="/usr/bin/bash")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return docker, calls
+
+    def test_the_production_image_is_the_default(self):
+        self.assertEqual(ss.DEFAULT_WORKER_IMAGE, "ghcr.io/jakeminator123/moving-gpu-worker@sha256:"
+                                                  "268daf1aa037917e26298a6e0900e2c821a0dcd9a105bed2845ee357ed435dd5")
+        self.assertEqual(rb.default_release_sha256(), "ff4c815129d8d1a72063da05a66a48bb31a6d159001aac6af97fc34e148e7da9")
+
+    def test_the_same_release_passes_and_is_named(self):
+        docker, calls = self.docker()
+        self.assertIn("stämmer", docker.check(release_sha256=self.RELEASE))
+        self.assertEqual(calls, ["check", "release"])
+        self.assertEqual(docker.check(), "NVIDIA GeForce RTX 3060, 12288 MiB", "without a release only the GPU is checked")
+
+    def test_another_release_or_a_missing_image_stops_before_the_first_paid_call(self):
+        tts_calls = []
+
+        def tts(*args):
+            tts_calls.append(args)
+            raise AssertionError("no paid call may be made")
+        for release, code, pattern in (("0452" + "0" * 60, 0, "release 0452"), (None, 24, "docker pull ghcr.io/jakeminator123/moving-gpu-worker@sha256:268daf1a")):
+            docker, _ = self.docker(release=release, code=code)
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with self.assertRaisesRegex(ss.WorkerImageError, pattern):
+                    ss.run_series(dealer_dir=root / "out" / "vera", name="vera", admin_id="vera-v1", language="sv",
+                                  lines=["placebets"], bank_dir=make_prepared_bank(root / "bank"), release_sha256=self.RELEASE,
+                                  voice=VOICE, elevenlabs_key="test-key", baker=docker, tts=tts, pay_elevenlabs=True,
+                                  pay_runpod=False, log=lambda _: None)
+        self.assertEqual(tts_calls, [])
 
 
 class Http:

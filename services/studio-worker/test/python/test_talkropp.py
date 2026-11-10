@@ -193,7 +193,7 @@ class PaidStepsWithoutBody(unittest.TestCase):
             class Baker:
                 kind = "local-docker"
 
-                def check(self):
+                def check(self, release_sha256=None):
                     return "GPU"
 
             def tts(*args):

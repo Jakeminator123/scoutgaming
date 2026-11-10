@@ -4,8 +4,9 @@
 // egen kö, journal och livstecken (lib/queue.mjs, lib/runner.mjs) med workerns databasroll, och laddar upp tagningarna
 // med Admins HTTP-API (tal-upload.mjs). Guide: services/studio-worker/README.md, avsnittet Tal.
 //
-//   node services/studio-worker/tools/tal-korare.mjs                         torrkörning: GPU-kontroll och väntande tal-jobb
-//   node services/studio-worker/tools/tal-korare.mjs --apply --pay-elevenlabs [--vanta] [--rost <id>] [--session-cache]
+//   node services/studio-worker/tools/tal-korare.mjs                         torrkörning: GPU och worker-imagens release, väntande
+//                                                                             tal-jobb och deras röst (dealerns talprofil ur Admin)
+//   node services/studio-worker/tools/tal-korare.mjs --apply --pay-elevenlabs [--vanta] [--rost <förval>] [--session-cache]
 //                                                                             hämtar och kör jobben (ElevenLabs är betalt)
 //   node services/studio-worker/tools/tal-korare.mjs --koa <kedja> [--sprak sv,en] [--rost <id>] [--apply] [--session-cache]
 //                                                                             köar talet för en klar snabbkedja via Admin
@@ -14,8 +15,9 @@
 // talseriens journal visar vad som redan skickats). Nycklar läses ur processens miljö eller repots .env.local (i en
 // worktree huvudcheckoutens), aldrig ur argument, och skrivs aldrig ut: workerns databasadress
 // (STUDIO_WORKER_DATABASE_URL, annars SCOUTGAMING_MAIN_WORKER_URL), BLOB_READ_WRITE_TOKEN (jobbens filer), Admin-
-// inloggningen (JAKOB_ADMIN_LOGIN_UN/_PW) och ELEVENLABS_API_KEY (bara till den betalda talserien). Röst: jobbets rost,
-// annars --rost, annars ELEVENLABS_VOICE_ID.
+// inloggningen (JAKOB_ADMIN_LOGIN_UN/_PW) och ELEVENLABS_API_KEY (bara till den betalda talserien). Röst (tal-jobb.mjs
+// talRost): jobbets rost, annars dealerns sparade talprofil i Admin (samma röst som det rörliga talet), och bara när dealern
+// saknar sparad röst --rost, annars ELEVENLABS_VOICE_ID. --rost gäller alla jobb i kön, så den är ett förval, inget val.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { hostname } from 'node:os';
@@ -27,26 +29,29 @@ import { createStudioJobBlob } from '../../../packages/studio-registry/server/st
 import { WORKER_ROLES, workerId } from '../lib/config.mjs';
 import { createStudioJobQueue } from '../lib/queue.mjs';
 import { createStudioWorker } from '../lib/runner.mjs';
-import { createTalKind } from './tal-jobb.mjs';
+import { createTalKind, torrkorningensRoster } from './tal-jobb.mjs';
 import { PRODUCTION_ORIGIN, ROOT, TAL_HOME, TalError, createAdminClient, httpsOrigin, loadUploadContracts, readEnvLocal } from './tal-upload.mjs';
 
 const stop = (code, message) => { throw new TalError(code, message); };
 
 const DEALER_FACTORY = path.join(ROOT, 'services', 'studio-worker', 'dealer-factory');
-const GPU_CHECK = 'import sys\nfrom pathlib import Path\nfrom dealer_factory import speech_series as ss\n'
-  + 'try:\n    print(ss.LocalDocker(Path(sys.argv[1]), distro=sys.argv[2]).check())\nexcept ss.NoGpu as exc:\n    print(f"NO_GPU {exc}")\n    sys.exit(3)\n';
+// GPU-kontrollen läser också worker-imagens release mot repots release.json (LocalDocker.check), utan GPU-körning.
+const GPU_CHECK = 'import sys\nfrom pathlib import Path\nfrom dealer_factory import speech_series as ss\nfrom dealer_factory.runpod_bake import default_release_sha256\n'
+  + 'try:\n    print(ss.LocalDocker(Path(sys.argv[1]), distro=sys.argv[2]).check(release_sha256=default_release_sha256()))\n'
+  + 'except ss.NoGpu as exc:\n    print(f"NO_GPU {exc}")\n    sys.exit(3)\n'
+  + 'except ss.WorkerImageError as exc:\n    print(f"IMAGE {exc}")\n    sys.exit(4)\n';
 
 export function pythonFor(dealerFactory = DEALER_FACTORY) {
   const venv = path.join(dealerFactory, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   return fs.existsSync(venv) ? venv : 'python';
 }
 
-/** GPU-kontrollen (gratis): Docker i WSL, NVIDIA-GPU och worker-imagen lokalt. */
+/** GPU-kontrollen (gratis): Docker i WSL, NVIDIA-GPU och worker-imagen lokalt med samma release som repots release.json. */
 export function gpuCheck({ python, dealerFactory = DEALER_FACTORY, workRoot, wslDistro }) {
   fs.mkdirSync(workRoot, { recursive: true });
   const r = spawnSync(python, ['-c', GPU_CHECK, workRoot, wslDistro], { cwd: dealerFactory, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' }, windowsHide: true });
   const text = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).at(-1) ?? '';
-  return r.status === 0 ? { ok: true, text } : { ok: false, text: text || String(r.error?.message ?? `python ${r.status}`) };
+  return r.status === 0 ? { ok: true, text } : { ok: false, image: r.status === 4, text: text || String(r.error?.message ?? `python ${r.status}`) };
 }
 
 /** Workerns databasadress ur miljön: Neon, sslmode och workerns roll prövas innan något görs. */
@@ -85,7 +90,7 @@ async function main() {
   const workRoot = path.resolve(values.arbetsmapp ?? TAL_HOME);
   const wslDistro = values['wsl-distro'] ?? 'Ubuntu';
   const gpu = gpuCheck({ python, workRoot: path.join(workRoot, 'gpu-kontroll'), wslDistro });
-  console.log(`GPU: ${gpu.ok ? gpu.text : `saknas (${gpu.text})`} · Python ${python} · arbetsmapp ${workRoot}`);
+  console.log(`GPU: ${gpu.ok ? gpu.text : gpu.image ? `worker-imagen duger inte (${gpu.text})` : `saknas (${gpu.text})`} · Python ${python} · arbetsmapp ${workRoot}`);
 
   const { default: pg } = await import('pg');
   const pool = new pg.Pool({ connectionString: databaseUrl(env), max: 3, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, query_timeout: 20_000 });
@@ -100,13 +105,20 @@ async function main() {
       FROM croupier_studio.studio_jobs j WHERE j.environment_id=$1 AND j.workspace_id=$2 AND j.kind='tal' AND j.status IN ('queued','running')
       ORDER BY j.created_at, j.id LIMIT 50`, [scope.environment, scope.workspaceId]);
     console.log(`Tal-jobb i kön (${scope.environment}/${scope.workspaceId}): ${rows.length}`);
-    for (const row of rows) console.log(`  ${row.id} ${row.status}${row.redo ? '' : ' (väntar på kedjans import)'} · ${row.payload.namn} · ${row.payload.sprak.join(', ')} · röst ${row.payload.rost ?? values.rost ?? (env.ELEVENLABS_VOICE_ID ? 'ELEVENLABS_VOICE_ID' : 'saknas')}`);
+    // Rösten redan här: dealerns talprofil läses ur Admin (en inloggning och en läsning, gratis; samma val som jobbet).
+    const roster = !apply && rows.length
+      ? await torrkorningensRoster({ rows, client: createAdminClient({ origin, apply: false, sessionCache: Boolean(values['session-cache']), env }), forval: values.rost ?? env.ELEVENLABS_VOICE_ID ?? null })
+      : new Map();
+    for (const row of rows) {
+      console.log(`  ${row.id} ${row.status}${row.redo ? '' : ' (väntar på kedjans import)'} · ${row.payload.namn} · ${row.payload.sprak.join(', ')}`
+        + (roster.has(row.id) ? `\n    ${roster.get(row.id)}` : ` · röst ${row.payload.rost ? `${row.payload.rost} (jobbets)` : 'ur dealerns talprofil i Admin (läses när jobbet körs)'}`));
+    }
     if (!apply) {
       console.log('Torrkörning: inget hämtat, inget betalt. Med --apply --pay-elevenlabs hämtas jobben: bank (gratis), ElevenLabs (≈ 434 tecken per dealer på svenska för de tio replikerna), bakning lokalt (gratis) och uppladdning: tagningarna godkänns automatiskt och blir standard i talfacken.');
       return;
     }
     if (!values['pay-elevenlabs']) stop('tal_betalt', 'Talserien betalar ElevenLabs: kör med --pay-elevenlabs.');
-    if (!gpu.ok) stop('tal_ingen_gpu', `Ingen GPU: ${gpu.text}. Inget hämtat.`);
+    if (!gpu.ok) stop(gpu.image ? 'tal_worker_image' : 'tal_ingen_gpu', `${gpu.image ? 'Worker-imagen duger inte' : 'Ingen GPU'}: ${gpu.text}. Inget hämtat.`);
     const elevenlabsKey = (env.ELEVENLABS_API_KEY ?? '').trim();
     if (!elevenlabsKey) stop('tal_nyckel_saknas', 'ELEVENLABS_API_KEY saknas (miljön eller .env.local). Inget hämtat.');
     const blobToken = (env.BLOB_READ_WRITE_TOKEN ?? '').trim();

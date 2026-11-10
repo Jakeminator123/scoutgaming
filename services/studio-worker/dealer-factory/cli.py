@@ -11,8 +11,11 @@
                           --voice-id ID [--endpoint ID | --job-out job.json] [--talbas pingpong|vila] --yes
   python cli.py speech-bank   --name vera --admin-id vera-v1 --idle vila.mp4 --idle-video-id <uuid> [--rest-frame 0] \n                          [--talkropp talkropp.mp4 --talkropp-video-id <uuid>] \
                           [--endpoint ID --pay-runpod [--blob-env-file .env.local]]   (RunPod i stället för lokal GPU)
-  python cli.py speech-series --name vera --admin-id vera-v1 --language sv --voice-id ID \
+  python cli.py speech-series --name vera --admin-id vera-v1 --language sv [--voice-id ID | --voice-profile JSON] \
                           [--talbas pingpong|vila|talkropp] [--endpoint ID] [--pay-elevenlabs] [--pay-runpod] \n                          [--clear-uncertain LINE ...]
+
+Rösten i speech, speech-runpod och speech-series (dealer_factory/voice.py): --voice-id vinner, annars dealerns sparade
+talprofil (--voice-profile, Admins dealers[].speechProfile.voice; tal-jobbet ger den), annars ELEVENLABS_VOICE_ID.
 """
 from __future__ import annotations
 
@@ -51,6 +54,30 @@ def _ask(question: str) -> bool:
     return input(question + " [j/N] ").strip().lower() in ("j", "y", "ja", "yes")
 
 
+def _voice_args(p: argparse.ArgumentParser, model: bool = True) -> None:
+    """Rösten (dealer_factory/voice.py): --voice-id vinner, sedan dealerns talprofil, sist ELEVENLABS_VOICE_ID."""
+    p.add_argument("--voice-id", default=None, help="Uttryckligt ElevenLabs röst-id; vinner över talprofilen och förvalet")
+    p.add_argument("--voice-profile", default=None,
+                   help="Dealerns sparade talprofil (Admin, dealers[].speechProfile.voice) som JSON eller JSON-fil; "
+                        "används när --voice-id saknas. Utan båda: fabrikens förval ELEVENLABS_VOICE_ID i .env")
+    if model:
+        p.add_argument("--model-id", default=None, help="ElevenLabs-modell (standard: profilens, annars eleven_multilingual_v2)")
+        p.add_argument("--voice-settings", default=None,
+                       help="Röstinställningar som JSON (standard: profilens, annars talprovets 0.6/0.8/0/boost)")
+
+
+def _resolve_voice(args: argparse.Namespace, default_voice_id: str):
+    """(röst, källa) enligt voice.resolve_voice; skriver raden om vilken röst som används och varifrån."""
+    import json
+    from dealer_factory.voice import describe, read_profile, resolve_voice
+    settings = json.loads(args.voice_settings) if getattr(args, "voice_settings", None) else None
+    voice, source = resolve_voice(voice_id=args.voice_id, model_id=getattr(args, "model_id", None), settings=settings,
+                                  profile=read_profile(args.voice_profile), default_voice_id=default_voice_id)
+    if voice:
+        print(describe(voice, source))
+    return voice, source
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Dealer Factory – textbeskrivning till dealerklippbank")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -66,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--name", required=True, help="Befintlig dealer (mappnamn)")
     sp.add_argument("--lines", nargs="*", default=None, help="Bara dessa repliker (standard: de 10 som krävs för delat bord)")
     sp.add_argument("--all-lines", action="store_true", help="Alla 17 repliker i stället för de 10 som krävs")
-    sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
+    _voice_args(sp, model=False)
     sp.add_argument("--runway-voice", default=None, help="Runway-röst om ElevenLabs saknas (t.ex. Vincent)")
     sp.add_argument("--admin-id", default=None, help="Dealerns id i Admin (t.ex. jakob-2) – skrivs i speech_declarations.json")
     sp.add_argument("--regenerate", action="store_true", help="Gör om valda repliker även om de är klara")
@@ -80,9 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--bank-dir", default=None, help="Den GPU-förberedda bankens mapp (bank-receipt.json + <avatar>.tar)")
     sp.add_argument("--endpoint", default=None, help="RunPod Serverless-endpoint med workerns image (RUNPOD_API_KEY i .env)")
     sp.add_argument("--release-sha256", default=None, help="Workerimagens releaseSha256 (standard: repots release.json)")
-    sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
-    sp.add_argument("--model-id", default="eleven_multilingual_v2", help="ElevenLabs-modell")
-    sp.add_argument("--voice-settings", default=None, help="ElevenLabs röstinställningar som JSON (standard: talprovets 0.6/0.8/0/boost)")
+    _voice_args(sp)
     sp.add_argument("--talbas", choices=("pingpong", "vila"), default="pingpong", help="Talbas ur viloklippet (pingpong) eller stilla VILA-ruta")
     sp.add_argument("--job-out", default=None, help="Skriv jobbet hit i stället för att anropa RunPod (körs i workerns image)")
     sp.add_argument("--result-in", default=None, help="Slutför med ett sparat svar (efter --job-out)")
@@ -94,13 +119,11 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--language", default="sv", choices=("sv", "en"))
     sp.add_argument("--lines", nargs="*", default=None, help="Bara dessa repliker (standard: de 10 i talfacken)")
     sp.add_argument("--bank-dir", default=None, help="GPU-förberedd bank (standard: <dealer>/generated/speech-bank/<admin-id>)")
-    sp.add_argument("--voice-id", default=None, help="ElevenLabs röst-id (annars ELEVENLABS_VOICE_ID i .env)")
-    sp.add_argument("--model-id", default="eleven_multilingual_v2")
-    sp.add_argument("--voice-settings", default=None, help="Röstinställningar som JSON (standard: talprovets 0.6/0.8/0/boost)")
+    _voice_args(sp)
     sp.add_argument("--talbas", choices=("pingpong", "vila", "talkropp"), default="pingpong",
                     help="pingpong över viloklippet, stilla VILA-ruta, eller tal-kroppen (banken från speech-bank --talkropp)")
     sp.add_argument("--endpoint", default=None, help="RunPod-endpoint (annars lokal Docker-GPU)")
-    sp.add_argument("--worker-image", default=None, help="Worker-imagen för lokal Docker (standard: 6 novembers digest)")
+    sp.add_argument("--worker-image", default=None, help="Worker-imagen för lokal Docker (standard: produktionens digest; dess release ska vara --release-sha256)")
     sp.add_argument("--wsl-distro", default="Ubuntu", help="WSL-distribution på Windows")
     sp.add_argument("--release-sha256", default=None, help="Workerns releaseSha256 (standard: repots release.json)")
     sp.add_argument("--pay-elevenlabs", action="store_true", help="Tillåt ElevenLabs-anrop (betalt, tecken)")
@@ -231,8 +254,14 @@ def _speech(args: argparse.Namespace, key: str) -> int:
     if unknown:
         print(f"Okända repliker: {', '.join(unknown)}. Välj bland: {', '.join(SWEDISH_LINES)}", file=sys.stderr)
         return 2
+    from dealer_factory.voice import VoiceError
     el_key, el_voice = elevenlabs_settings_from_env()
-    job = SpeechJob(dealer_dir, args.name, RunwayDevClient(key), elevenlabs_key=el_key, voice_id=args.voice_id or el_voice,
+    try:
+        el, _ = _resolve_voice(args, el_voice)  # Runway-vägen har sin egen modell (speech.py); bara röst-id:t härifrån
+    except VoiceError as exc:
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 2
+    job = SpeechJob(dealer_dir, args.name, RunwayDevClient(key), elevenlabs_key=el_key, voice_id=el["voiceId"] if el else "",
                     runway_voice=args.runway_voice or RUNWAY_TTS_VOICE, openai_key=os.environ.get("OPENAI_API_KEY", ""))
     job.check_inputs()
     todo = job.lines_todo(lines, args.regenerate)
@@ -251,8 +280,9 @@ def _speech(args: argparse.Namespace, key: str) -> int:
 
 def _speech_runpod(args: argparse.Namespace) -> int:
     import json
-    from dealer_factory.runpod_bake import PROVEN_VOICE_SETTINGS, bake_line, default_release_sha256, runpod_submit
+    from dealer_factory.runpod_bake import bake_line, default_release_sha256, runpod_submit
     from dealer_factory.speech import SWEDISH_LINES, elevenlabs_settings_from_env
+    from dealer_factory.voice import VoiceError
     dealer_dir = Path(args.out) / args.name
     if not dealer_dir.is_dir():
         print(f"Dealern {args.name} finns inte i {args.out}.", file=sys.stderr)
@@ -262,15 +292,19 @@ def _speech_runpod(args: argparse.Namespace) -> int:
         return 2
     release = args.release_sha256 or default_release_sha256()
     el_key, el_voice = elevenlabs_settings_from_env()
-    voice_id = args.voice_id or el_voice
-    settings = json.loads(args.voice_settings) if args.voice_settings else dict(PROVEN_VOICE_SETTINGS)
+    try:
+        voice, _ = _resolve_voice(args, el_voice)
+    except VoiceError as exc:
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 2
+    voice_id, model_id, settings = (voice["voiceId"], voice["modelId"], voice["settings"]) if voice else ("", "", {})
     submit = None
     if not args.result_in:
         if not args.bank_dir or not release:
             print("Ange --bank-dir och, utan repots release.json, --release-sha256.", file=sys.stderr)
             return 2
         if not el_key or not voice_id:
-            print("ELEVENLABS_API_KEY i .env och --voice-id (eller ELEVENLABS_VOICE_ID) krävs.", file=sys.stderr)
+            print("ELEVENLABS_API_KEY i .env och en röst (--voice-id, --voice-profile eller ELEVENLABS_VOICE_ID) krävs.", file=sys.stderr)
             return 2
         if args.endpoint and not args.job_out:
             runpod_key = os.environ.get("RUNPOD_API_KEY", "").strip()
@@ -279,13 +313,13 @@ def _speech_runpod(args: argparse.Namespace) -> int:
                 return 2
             submit = runpod_submit(args.endpoint, runpod_key)
         text = SWEDISH_LINES[args.line]
-        print(f"Dealer: {args.name} ({args.admin_id})  replik: {args.line} \"{text}\"  röst: {voice_id} {args.model_id} {settings}")
+        print(f"Dealer: {args.name} ({args.admin_id})  replik: {args.line} \"{text}\"  röst: {voice_id} {model_id} {settings}")
         print(f"Betalt: ElevenLabs {len(text)} tecken" + (f", RunPod-jobb på {args.endpoint} (uppskattat 1–3 GPU-minuter med kallstart)" if submit else ""))
         if not args.yes and not _ask("Fortsätt?"):
             return 1
     result = bake_line(dealer_dir=dealer_dir, name=args.name, line=args.line,
                        bank_dir=Path(args.bank_dir) if args.bank_dir else None, release_sha256=release or "",
-                       admin_id=args.admin_id, elevenlabs_key=el_key, voice_id=voice_id or "", model_id=args.model_id,
+                       admin_id=args.admin_id, elevenlabs_key=el_key, voice_id=voice_id, model_id=model_id,
                        voice_settings=settings, openai_key=os.environ.get("OPENAI_API_KEY", ""), talbas=args.talbas,
                        submit=submit, job_out=Path(args.job_out) if args.job_out else None,
                        result_in=Path(args.result_in) if args.result_in else None)
@@ -296,17 +330,21 @@ def _speech_runpod(args: argparse.Namespace) -> int:
 def _speech_series(args: argparse.Namespace) -> int:
     import json
     from dealer_factory import speech_series as ss
-    from dealer_factory.runpod_bake import OUTPUT_DIR, PROVEN_VOICE_SETTINGS, default_release_sha256
+    from dealer_factory.runpod_bake import OUTPUT_DIR, default_release_sha256
     from dealer_factory.speech import REQUIRED_SPEECH_LINES, elevenlabs_settings_from_env
+    from dealer_factory.voice import VoiceError
+    el_key, el_voice = elevenlabs_settings_from_env()
+    try:
+        voice, voice_source = _resolve_voice(args, el_voice)
+    except VoiceError as exc:
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 2
+    if not voice:
+        print("Ingen röst: dealern saknar sparad talprofil (--voice-profile), och varken --voice-id eller "
+              "ELEVENLABS_VOICE_ID i .env är angiven.", file=sys.stderr)
+        return 2
     dealer_dir = Path(args.out) / args.name
     dealer_dir.mkdir(parents=True, exist_ok=True)
-    el_key, el_voice = elevenlabs_settings_from_env()
-    voice_id = args.voice_id or el_voice
-    if not voice_id:
-        print("Ange --voice-id (ElevenLabs röst-id) eller ELEVENLABS_VOICE_ID i .env.", file=sys.stderr)
-        return 2
-    voice = {"provider": "elevenlabs", "voiceId": voice_id, "modelId": args.model_id,
-             "settings": json.loads(args.voice_settings) if args.voice_settings else dict(PROVEN_VOICE_SETTINGS)}
     release = args.release_sha256 or default_release_sha256()
     if not release:
         print("Workerns release saknas: ange --release-sha256.", file=sys.stderr)
@@ -324,7 +362,9 @@ def _speech_series(args: argparse.Namespace) -> int:
         baker = ss.LocalDocker(dealer_dir / OUTPUT_DIR / "_work", image=args.worker_image or ss.DEFAULT_WORKER_IMAGE,
                                distro=args.wsl_distro)
     lines = list(dict.fromkeys(args.lines or REQUIRED_SPEECH_LINES))
-    print(f"Talserie: {args.name} ({args.admin_id}) · {args.language} · röst {voice_id} {args.model_id} · bank {bank_dir}")
+    print(f"Talserie: {args.name} ({args.admin_id}) · {args.language} · röst {voice['voiceId']} {voice['modelId']} · bank {bank_dir}")
+    if voice.get("language") and voice["language"] != args.language:
+        print(f"OBS: talprofilens språk är {voice['language']}; serien läser {args.language} med samma röst.")
     try:
         result = ss.run_series(dealer_dir=dealer_dir, name=args.name, admin_id=args.admin_id, language=args.language,
                                lines=lines, bank_dir=bank_dir, release_sha256=release, voice=voice, elevenlabs_key=el_key,
@@ -334,6 +374,11 @@ def _speech_series(args: argparse.Namespace) -> int:
         print(f"STOPP: ingen GPU att baka på. {exc} Ange --endpoint <RunPod-endpoint> eller kör på en maskin med "
               f"NVIDIA-GPU och Docker. Inget betalt anrop är gjort.", file=sys.stderr)
         return 3
+    except ss.WorkerImageError as exc:  # imagen saknas eller har en annan release (LocalDocker.check)
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 4
+    # Rösten och dess källa i resultatraden: tal-jobbet (tal-jobb.mjs) kontrollerar den före det betalda svepet.
+    result = {**result, "voice": voice, "voiceSource": voice_source}
     print(json.dumps(result, ensure_ascii=False))
     if result["status"] == "plan":
         print(f"Bara plan: {result['reason']}.")
@@ -372,6 +417,9 @@ def _speech_bank(args: argparse.Namespace) -> int:
     except ss.NoGpu as exc:
         print(f"STOPP: ingen GPU för bankförberedelsen. {exc}", file=sys.stderr)
         return 3
+    except ss.WorkerImageError as exc:
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 4
     except PlanOnly as exc:
         print(f"Bara plan: {exc}. CPU-poolen är byggd; inget betalt anrop och ingen Blob-skrivning är gjord.")
         return 0
