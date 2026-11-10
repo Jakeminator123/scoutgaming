@@ -183,9 +183,9 @@ test('Tal shows the voice, the moving speech and the takes, and Bygg tal asks wh
     await dialog.waitFor();
     assert.equal(await dialog.getByRole('radio', { name: /Rörligt tal och repliker/ }).isChecked(), true, 'the upper choice is preselected');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('value')), 'allt', 'focus starts on the preselected choice');
-    await dialog.getByText('Kostar ungefär 8 kr.').waitFor();
+    await dialog.getByText('Kostar ungefär 10 kr.').waitFor();
     await dialog.getByRole('radio', { name: /Bara repliker/ }).check();
-    await dialog.getByText('Kostar ungefär 2 kr.').waitFor();
+    await dialog.getByText('Kostar ungefär 4 kr.').waitFor();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.deepEqual(sent, [], 'nothing starts without Bygg');

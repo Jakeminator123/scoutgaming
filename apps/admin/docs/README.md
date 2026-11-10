@@ -246,8 +246,8 @@ sparning och ett svar som inte kom fram stoppar resten: läs in igen innan du f�
   leverantörens röster och sparar den direkt. **Spara rösten** sparar formuläret. API-nycklar stannar på servern.
 - **Tal** visar dealerns sparade röst, när rörligt tal (talbanken) byggdes och hur många av replikerna i talfacken
   som har dealerns röst; en replik vars röst inte går att läsa räknas som en annan röst. **Bygg tal** (kräver en
-  sparad röst) frågar **Vad ska byggas?**: **Rörligt tal och repliker** (förval, omkring 25 minuter, ungefär 8 kr)
-  eller **Bara repliker** (omkring 5 minuter, ungefär 2 kr, kräver rörligt tal); båda görs med dealerns sparade röst.
+  sparad röst) frågar **Vad ska byggas?**: **Rörligt tal och repliker** (förval, omkring 35 minuter, ungefär 10 kr)
+  eller **Bara repliker** (omkring 10 minuter, ungefär 4 kr, kräver rörligt tal); båda görs med dealerns sparade röst.
   Medan det byggs visar kortet varje del för sig och läser om raderna när allt är klart.
 - **Inspelat tal** leder till **Klipp**, steget **Tal**. Talkedjans tagningar är **Klar** direkt och blir standard
   i sitt talfack. Tryck på en replik, spela tagningen med ljud och **Underkänn** den om den inte ska spelas, eller

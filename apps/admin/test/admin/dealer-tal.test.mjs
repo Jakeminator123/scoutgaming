@@ -74,13 +74,13 @@ test('only standard, playable recorded takes of the dealer count', () => {
 });
 
 test('the dialog: two choices, the lower one needs moving speech, and the rough cost of each', () => {
-  assert.deepEqual(TAL_COST_KR, { allt: 8, repliker: 2 });
-  assert.equal(talCostText('allt'), 'Kostar ungefär 8 kr.');
-  assert.equal(talCostText('repliker'), 'Kostar ungefär 2 kr.');
+  assert.deepEqual(TAL_COST_KR, { allt: 10, repliker: 4 });
+  assert.equal(talCostText('allt'), 'Kostar ungefär 10 kr.');
+  assert.equal(talCostText('repliker'), 'Kostar ungefär 4 kr.');
   const built = talChoices(talStatus(fixture()));
   assert.deepEqual(built.map(row => [row.id, row.label, row.disabled]), [['allt', 'Rörligt tal och repliker', false], ['repliker', 'Bara repliker', false]]);
-  assert.equal(built[0].help, 'Bygger läppsynken och gör om de tio replikerna med dealerns röst. Tar omkring 25 minuter.');
-  assert.equal(built[1].help, 'Gör om de tio replikerna med dealerns röst. Tar omkring 5 minuter.');
+  assert.equal(built[0].help, 'Bygger läppsynken och gör om replikerna med dealerns röst. Tar omkring 35 minuter.');
+  assert.equal(built[1].help, 'Gör om replikerna med dealerns röst. Tar omkring 10 minuter.');
   const missing = talChoices(talStatus(fixture({ moving: false })));
   assert.deepEqual([missing[0].disabled, missing[1].disabled, missing[1].reason], [false, true, 'Kräver rörligt tal. Välj det övre alternativet.']);
 });

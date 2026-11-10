@@ -13,10 +13,10 @@ export const talbankHref = dealerId => `/admin-app/api/jobs/talbank/${encodeURIC
 export const jobHref = id => `/admin-app/api/jobs/${encodeURIComponent(id)}`;
 
 /** Rough cost of each choice in kronor, shown under the choices. */
-export const TAL_COST_KR = Object.freeze({ allt: 8, repliker: 2 });
+export const TAL_COST_KR = Object.freeze({ allt: 10, repliker: 4 });
 export const TAL_CHOICES = Object.freeze([
-  Object.freeze({ id: 'allt', label: 'Rörligt tal och repliker', help: 'Bygger läppsynken och gör om de tio replikerna med dealerns röst. Tar omkring 25 minuter.' }),
-  Object.freeze({ id: 'repliker', label: 'Bara repliker', help: 'Gör om de tio replikerna med dealerns röst. Tar omkring 5 minuter.' }),
+  Object.freeze({ id: 'allt', label: 'Rörligt tal och repliker', help: 'Bygger läppsynken och gör om replikerna med dealerns röst. Tar omkring 35 minuter.' }),
+  Object.freeze({ id: 'repliker', label: 'Bara repliker', help: 'Gör om replikerna med dealerns röst. Tar omkring 10 minuter.' }),
 ]);
 export const TAL_NEEDS_MOVING = 'Kräver rörligt tal. Välj det övre alternativet.';
 export const TAL_NEEDS_VOICE = 'Spara dealerns röst först.';
