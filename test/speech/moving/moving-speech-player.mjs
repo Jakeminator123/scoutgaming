@@ -100,7 +100,7 @@ function fixture({ samples = 30000, overrides = {}, dependencies = {}, bodyCount
       assert.equal(url, '/moving-speech-stream'); assert.deepEqual(protocols, ['moving-v1', `ticket.${speech.ticket}`]);
       socket = { readyState: 1, send: text => sent.push(JSON.parse(text)), close() { this.readyState = 3; } }; return socket;
     }, loadRest: async rest => { assert.equal(rest.sourceFrame, 7); return doc.createElement('canvas'); },
-    createSourceFrames:()=>({async prefetch(){},get:()=>doc.createElement('canvas'),close(){}}),
+    createSourceFrames:()=>({async prefetch(){},has:()=>true,get:()=>doc.createElement('canvas'),close(){}}),
     makeLayer: args => createMovingSpeechFrameLayer({ ...args, decode: async bytes => { await beforeDecode(decoded.length); const frames = Array.from({ length: bytes[0] }, () => {
       const frame = { displayWidth: 256, displayHeight: 512, closed: 0, close() { this.closed++; } }; decoded.push(frame); return frame;
     }); peakDecoded = Math.max(peakDecoded, decoded.filter(frame => !frame.closed).length); return frames;
@@ -514,7 +514,7 @@ test('committed body uses PCM clock from frame0, preserves220ms lead, and finish
   for(const [samples,bodyCount]of [[18000,60],[42000,24]]){
     let blob,closed=false;const seen=[],ends=[];
     const f=fixture({samples,bodyCount,overrides:{onSequenceFrame:(s,k)=>seen.push([k,s.frames[k].frame]),onSequenceEnd:s=>ends.push(s.version)},
-      dependencies:{createURL:value=>{blob=value;return 'blob:pcm';},createSourceFrames:()=>({async prefetch(){},
+      dependencies:{createURL:value=>{blob=value;return 'blob:pcm';},createSourceFrames:()=>({async prefetch(){},has:()=>true,
         get:()=>({videoWidth:320,videoHeight:240}),close(){closed=true;}})}});
     await f.ready();await f.pcm();await f.start();
     assert.equal(f.observations.find(Boolean).speechFrame,0);assert.equal(f.observations.find(Boolean).audioTimeSeconds,-.22);
@@ -551,6 +551,54 @@ test('idle body repeats complete original cycles on the PCM clock and acknowledg
     assert.deepEqual(f.sent.filter(row=>row.t==='played'),[{t:'played',id:f.m.plan.start.id}]);
     assert.equal(f.receipts.at(-1).state,'end');assert.equal(f.layer,null);
   }
+});
+
+test('a body frame decoded late pauses the reply on the shown frame and resumes it; a failed body decode still ends it with its code', async () => {
+  // A body cache whose decoded frames the test controls: the frames below `ready` exist.
+  const body = () => { const state = { ready: 78, prefetched: [], failure: null };
+    return { state, dependencies: { createSourceFrames: () => ({ async prefetch(k) { state.prefetched.push(k); if (state.failure) throw state.failure; },
+      has: k => k < state.ready, get(k) { if (k >= state.ready) throw Error('moving_source_frame_unavailable'); return { videoWidth: 320, videoHeight: 240 }; },
+      close() {} }) } }; };
+  // 57 plan frames on a 39-frame idle clip: a 78-frame body. Every mouth frame has arrived; the body decoder is behind.
+  const late = body(), f = fixture({ samples: 39010, idleCount: 39, dependencies: late.dependencies });
+  await f.ready(); await f.pcm(); await f.start();
+  late.state.ready = 30;
+  for (let k = 1; k < 30; k++) await f.tick(f.at(k));
+  await f.tick(f.at(30));
+  assert.equal(f.audio.paused, true, 'body frame 30 is not decoded: the audio pauses'); assert.equal(f.ended, false);
+  assert.ok(Math.abs(f.audio.currentTime - 29.99 / 24) < 1e-9, 'the audio clock is back inside the frame on screen');
+  assert.equal(f.observations.at(-1).speechFrame, 29);
+  const shown = f.observations.length; late.state.prefetched.length = 0;
+  await f.tick(f.audio.currentTime);
+  assert.deepEqual(late.state.prefetched, [29], 'the refill goes on from the frame on screen');
+  late.state.ready = 35; await f.tick(f.audio.currentTime); await delay(20);
+  assert.equal(f.audio.plays, 1, 'five frames are not the half second a resume needs');
+  assert.equal(f.observations.length, shown, 'nothing is repainted while paused');
+  late.state.ready = 78; await f.tick(f.audio.currentTime);
+  await until(() => f.audio.plays === 2, 'resume when the body frames are decoded');
+  assert.equal(f.audio.paused, false); assert.equal(f.observations.at(-1).speechFrame, 29, 'resumes on the frame it paused on');
+  for (let k = 30; k < 78; k++) { await f.tick(f.at(k)); assert.equal(f.ended, false); assert.equal(f.observations.at(-1).speechFrame, k); }
+  f.audio.onended(); await f.promise;
+  const end = f.receipts.at(-1);
+  assert.equal(end.state, 'end'); assert.equal(end.failureCode, undefined); assert.equal(f.audio.plays, 2);
+  assert.equal(end.timings.stalls, 1); assert.ok(Number.isSafeInteger(end.timings.stalled_ms));
+  assert.deepEqual(f.sent.filter(row => row.t === 'played'), [{ t: 'played', id: f.m.plan.start.id }]);
+  // A real decode failure (a broken source, the decoder's time limit) ends the paused reply with its own code.
+  const broken = body(), g = fixture({ samples: 39010, idleCount: 39, dependencies: broken.dependencies });
+  await g.ready(); await g.pcm(); await g.start();
+  broken.state.ready = 30;
+  for (let k = 1; k <= 30; k++) await g.tick(g.at(k));
+  assert.equal(g.audio.paused, true); assert.equal(g.ended, false);
+  broken.state.failure = Error('moving_source_timeout'); await g.tick(g.audio.currentTime);
+  await assert.rejects(g.promise, /moving_source_timeout/);
+  assert.equal(g.receipts.at(-1).state, 'interrupted'); assert.equal(g.receipts.at(-1).timings.stalls, 1);
+  assert.equal(g.audio.muted, true); assert.equal(g.audio.plays, 1); assert.equal(g.sent.at(-1).t, 'abort');
+  // Audio that ran more than two frames past the frame on screen is not paused back: heard speech is never replayed.
+  const skipped = body(), s = fixture({ samples: 39010, idleCount: 39, dependencies: skipped.dependencies });
+  await s.ready(); await s.pcm(); await s.start();
+  skipped.state.ready = 30; await s.tick(s.at(10)); await s.tick(s.at(33));
+  await assert.rejects(s.promise, /moving_source_frame_unavailable/);
+  assert.equal(s.receipts.at(-1).timings.stalls, 0); assert.equal(s.audio.plays, 1);
 });
 
 test('an idle body reports the end of its voice once, and its silent tail ends on request as a normal end; a deal body or a rest reply never does', async () => {
@@ -720,7 +768,7 @@ test('manual pause without native ended state still interrupts playback',async()
 
 test('native ended state retains incomplete-body, missing final source and ownership checks',async()=>{
   for(const reason of ['incomplete','missing-final-source','stale']){
-    const dependencies=reason==='missing-final-source'?{createSourceFrames:()=>({async prefetch(){},get(k){
+    const dependencies=reason==='missing-final-source'?{createSourceFrames:()=>({async prefetch(){},has:()=>true,get(k){
       if(k===65)throw Error('moving_source_frame_unavailable');return {videoWidth:320,videoHeight:240};},close(){}})}:{};
     const f=fixture({samples:32322,bodyCount:66,dependencies});await f.ready();await f.pcm();await f.start();
     if(reason!=='incomplete')for(let k=1;k<=64;k++)await f.tick((k+.001)/24);
@@ -735,7 +783,7 @@ test('native ended state retains incomplete-body, missing final source and owner
 test('changed body plan or missing exact source frame stops before unbound audio/body is shown',async()=>{
   const changed=fixture({bodyCount:48});changed.m.ready.sequence.frames[0].frame=1;
   await until(()=>changed.socket,'socket');changed.send(changed.m.ready);await assert.rejects(changed.promise,/sequence/);assert.equal(changed.audio.plays,0);
-  const f=fixture({bodyCount:48,dependencies:{createSourceFrames:()=>({async prefetch(){},get(){throw Error('moving_source_frame_unavailable');},close(){}})}});
+  const f=fixture({bodyCount:48,dependencies:{createSourceFrames:()=>({async prefetch(){},has:()=>true,get(){throw Error('moving_source_frame_unavailable');},close(){}})}});
   await f.ready();await f.pcm();await f.chunk(0);await f.chunk(12);await assert.rejects(f.promise,/moving_source_frame_unavailable/);
   assert.equal(f.audio.plays,0);
   assert.equal(f.audio.muted,true);assert.equal(f.audio.paused,true);assert.equal(f.sent.at(-1).t,'abort');

@@ -17,6 +17,9 @@ const START_BUFFER_FRAMES = 24;
 // A pause is for the next frame that is not decoded yet. Audio further past the frame on screen ran without its
 // picture (a starved repaint or hidden tab, or beyond the decode window): pausing there would replay heard speech.
 const MAX_STALL_LEAD_FRAMES = 2;
+// A body sequence resumes with half a second of its own frames decoded as well (or all that remain), so a body
+// decoder below playback speed pauses in pieces, not once per frame.
+const BODY_RESUME_FRAMES = 12;
 const TRANSPORT_TIMEOUT_MS = 45000, PLAYBACK_GRACE_MS = 5000;
 const fail = code => { throw Error(code); };
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -298,11 +301,16 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
   const buffered = from => { const need = Math.max(0, Math.min(START_BUFFER_FRAMES, ready.plan.timeline.length - from));
     return bufferedFrom(from, need) === need; };
   const resumeFrom = () => firstFrame ? released + 1 : firstAudible();
+  // The body frames of a sequence are decoded in the page from the step videos; beyond the sequence the rest canvas is drawn.
+  const bodyReady = k => !ready.sequence?.frames[k] || bodyFrames.has(k);
+  const bodyBuffered = from => { const end = Math.min(from + BODY_RESUME_FRAMES, ready.sequence?.frames.length ?? 0);
+    for (let k = from; k < end; k++) if (!bodyFrames.has(k)) return false; return true; };
+  const resumable = () => { const from = resumeFrom(); return buffered(from) && bodyBuffered(from); };
   // Each decoded chunk can complete the start buffer or end a stall.
   const decodedChunk = () => {
     if (terminal) return;
     if (!started) void maybeStart().catch(stop);
-    else if (stalled && !resuming && buffered(resumeFrom())) void resume().catch(stop);
+    else if (stalled && !resuming && resumable()) void resume().catch(stop);
   };
   // `decoding` is cleared in the same turn the loop sees no work, so a chunk staged later starts a new run.
   // After `done` an idle decoder settles the start: a first second that cannot complete fails at once.
@@ -319,9 +327,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       }
     } finally { decoding = null; if (workerDone && !started && !terminal) void maybeStart().catch(stop); }
   })();
-  // The next exact frame is not decoded: the worker is behind the audio. Pause and put the audio clock back
-  // inside the frame on screen (at most MAX_STALL_LEAD_FRAMES the audio ran past it), so the paused picture
-  // is the frame of the paused audio time.
+  // The next exact frame is not decoded: the worker (mouth) or the page's body decoder is behind the audio. Pause
+  // and put the audio clock back inside the frame on screen (at most MAX_STALL_LEAD_FRAMES the audio ran past
+  // it), so the paused picture is the frame of the paused audio time.
   const stall = () => {
     audio.pause(); stalled = true; stalls++; timings.stalls = stalls; stallStartedAt = now();
     audio.currentTime = Math.max(0, (released + .99) / 24 - lead());
@@ -350,7 +358,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       check();
       if (stalled) {
         void decodeAhead().catch(stop);
-        if (!resuming && buffered(resumeFrom())) void resume().catch(stop); else frameHandle = raf(tick);
+        // The body window keeps filling from the frame on screen; a failed decode stops the session with its own code.
+        if (ready.sequence?.frames[released]) void bodyFrames.prefetch(released).catch(stop);
+        if (!resuming && resumable()) void resume().catch(stop); else frameHandle = raf(tick);
         return;
       }
       // Native ended/paused state can precede the queued DOM ended event.
@@ -364,6 +374,11 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       if (k < released) fail('moving_speech_frame_unavailable');
       if (k < ready.plan.timeline.length && !layer.hasFrame(k)) {
         if (!firstFrame || k - released > MAX_STALL_LEAD_FRAMES) fail('moving_speech_frame_unavailable');
+        stall(); return;
+      }
+      // A body frame that is not decoded yet pauses like a missing mouth frame; it does not end the reply.
+      if (!bodyReady(k)) {
+        if (!firstFrame || k - released > MAX_STALL_LEAD_FRAMES) fail('moving_source_frame_unavailable');
         stall(); return;
       }
       layer.releaseBefore(Math.min(k,ready.plan.timeline.length)); released = k;
