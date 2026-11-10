@@ -79,7 +79,10 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
   const heard = listening => { try { return listening === null || listening() === true; } catch { return false; } };
   const discard = (entry, descriptor) => Promise.resolve()
     .then(() => speech.discard({ roomId: entry.roomId, requestId: entry.requestId, descriptor: descriptor ?? null })).catch(() => {});
-  const trace = (event, entry, extra = {}) => { try { onTrace({ event, roomId: entry.roomId, roundKey: entry.roundKey, ...extra }); } catch {} };
+  // dealerId and sinceMs (ms since the line was requested at the round's first bet) make the race against the betting
+  // window readable in the engine log (ops/cloud/child-diagnostics.mjs openingLine).
+  const trace = (event, entry, extra = {}) => { try { onTrace({ event, roomId: entry.roomId, roundKey: entry.roundKey, dealerId: entry.dealerId ?? null,
+    sinceMs: Math.max(0, now() - entry.requestedAt), ...extra }); } catch {} };
   function drop(entry, reason, { final = true } = {}) {
     if (entry.state === 'dropped' || entry.state === 'used') return;
     entry.state = 'dropped'; entry.reason = reason;
@@ -185,7 +188,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       if (!seats.length || finished.has(roundOf(roomId, roundKey)) || !heard(listen)) return null;
       reservations.committed(roomId, roundKey);
       entry = { roomId, roundKey, listening: listen, version: Number.isSafeInteger(version) && version > 0 ? version : 1, dealerId, context, operatorId, boxes: seats, names, language,
-        status, describe: typeof dealerId === 'string' && dealerId ? null : describe, requestId: 'opening-' + randomBytes(12).toString('hex'), state: 'asking', renders: 0, controller: new AbortController(),
+        status, describe: typeof dealerId === 'string' && dealerId ? null : describe, requestId: 'opening-' + randomBytes(12).toString('hex'), state: 'asking', renders: 0, controller: new AbortController(), requestedAt: now(),
         text: null, descriptor: null, takeKey: null, cue: null, reservation: null };
       // Never longer than a round: an unused line is dropped and its GPU stopped.
       entry.timer = setTimeout(() => { if (rooms.get(roomId) === entry) { drop(entry, 'opening_line_expired'); rooms.delete(roomId); } }, lineMs);

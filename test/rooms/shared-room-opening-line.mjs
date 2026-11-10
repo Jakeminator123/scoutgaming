@@ -98,6 +98,8 @@ test('no text, a refused text, a bank without the opening takes or a dealer chan
     if (setup.dealer) bets(line, [0], { dealerId: setup.dealer });
     assert.equal((await reader(line)('room-a', plan(opening()))).events[0].moving, undefined);
     assert.ok(traces.some(value => value.event === 'opening_line_dropped'), JSON.stringify(traces));
+    // The engine log's fields (child-diagnostics openingLine): the dealer and the time since the request, never the room's text.
+    assert.ok(traces.every(value => Number.isSafeInteger(value.sinceMs) && value.sinceMs >= 0 && typeof value.dealerId === 'string'), JSON.stringify(traces));
   }
   // Without the runtime's room-deal speech (or without a text port) nothing is asked for at all.
   const off = createSharedRoomOpeningLine();
