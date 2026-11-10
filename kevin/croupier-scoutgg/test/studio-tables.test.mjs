@@ -74,13 +74,22 @@ test('a table can open in the mobile view on a computer (Kevin 20 Oct); the desk
   assert.equal(new URL(tables.gameUrl(mobile), 'http://x').searchParams.get('layout'), 'mobile');
 });
 
-test('a table keeps its deal tempo (Emil 28 Oct): Slow 1x, Normal 1.5x, Fast 2x, Turbo 2.5x; none or an odd one is 1x', () => {
+test('a table keeps its deal tempo, Normal 1.5x or Fast 2x (Emil 10 Nov: only these two); none or an odd one is Normal', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
   const tables = createStudioTables(file);
-  const old = tables.create(table), turbo = tables.create({ ...table, name: 'Turbo', tempo: '2.5' }), odd = tables.create({ ...table, name: 'Odd', tempo: 3 });
-  assert.equal(old.tempo, 1); assert.equal(turbo.tempo, 2.5); assert.equal(odd.tempo, 1);
-  assert.equal(createStudioTables(file).tempoFor('turbo'), 2.5);
-  assert.equal(tables.tempoFor('no-such-table'), 1);
+  const none = tables.create(table), fast = tables.create({ ...table, name: 'Fast', tempo: '2' }), odd = tables.create({ ...table, name: 'Odd', tempo: 'x' });
+  assert.equal(none.tempo, 1.5); assert.equal(fast.tempo, 2); assert.equal(odd.tempo, 1.5);
+  assert.equal(createStudioTables(file).tempoFor('fast'), 2);
+  assert.equal(tables.tempoFor('no-such-table'), 1.5, 'a room that is no studio table deals at Normal too');
+});
+
+test('tables saved with Slow 1x or Turbo 2.5x (before 10 Nov) open at the nearest tempo: Slow at Normal, Turbo at Fast', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
+  writeFileSync(file, JSON.stringify({ slow: { ...table, slug: 'slow', tempo: 1 }, turbo: { ...table, slug: 'turbo', tempo: 2.5 }, old: { ...table, slug: 'old' } }));
+  const tables = createStudioTables(file);
+  assert.equal(tables.tempoFor('slow'), 1.5); assert.equal(tables.tempoFor('turbo'), 2); assert.equal(tables.tempoFor('old'), 1.5);
+  assert.equal(tables.create({ ...table, name: 'Turbo', tempo: 2.5 }).tempo, 2);
+  assert.equal(tables.create({ ...table, name: 'Slow', tempo: 1 }).tempo, 1.5);
 });
 
 test('Mårten is not in prod (Kevin 16 Oct): no new table gets him, and his saved tables open with Paow', () => {
@@ -91,4 +100,20 @@ test('Mårten is not in prod (Kevin 16 Oct): no new table gets him, and his save
   assert.throws(() => tables.create({ ...table, dealer: 'marten' }), /Invalid dealer/);
   assert.equal(tables.get('prive-blackjack-19').dealer, 'paow');
   assert.equal(tables.gameUrl(tables.get('prive-blackjack-19')), '/?dealer=paow&room=azure&lang=sv&session=prive-blackjack-19&table=prive-blackjack-19');
+});
+
+// Emil 10 Nov: Astrid in English, Paow in Swedish and English; Dragan's tables open with Paow, the classic Astrid's and
+// Adebayor's with Astrid 2.0, and a language the dealer no longer speaks becomes English
+test('a table speaks only the languages of its dealer, and saved tables of a dealer or language no longer in the game move over', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 'tables.json');
+  writeFileSync(file, JSON.stringify({
+    d: { ...table, slug: 'd', dealer: 'dragge', lang: 'ko' }, c: { ...table, slug: 'c', dealer: 'astrid', lang: 'es' },
+    a: { ...table, slug: 'a', dealer: 'astrid2', lang: 'pt' }, p: { ...table, slug: 'p', dealer: 'paow', lang: 'sv' } }));
+  const tables = createStudioTables(file);
+  assert.deepEqual(['d', 'c', 'a', 'p'].map(k => [tables.get(k).dealer, tables.get(k).lang]), [['paow', 'en'], ['astrid2', 'en'], ['astrid2', 'en'], ['paow', 'sv']]);
+  assert.throws(() => tables.create({ ...table, dealer: 'astrid2', lang: 'sv' }), /Invalid lang/);
+  for (const lang of ['pt', 'ko', 'es', 'fr', 'zh']) assert.throws(() => tables.create({ ...table, lang }), /Invalid lang/, lang);
+  for (const dealer of ['dragge', 'astrid', 'adebayor', 'marten']) assert.throws(() => tables.create({ ...table, dealer }), /Invalid dealer/, dealer);
+  assert.equal(tables.create({ ...table, dealer: 'astrid2', lang: 'en' }).dealer, 'astrid2');
+  assert.equal(tables.create({ ...table, dealer: 'paow', lang: 'en' }).lang, 'en');
 });

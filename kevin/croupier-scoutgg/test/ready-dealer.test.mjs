@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 
-// The page picks the dealer from ?dealer=; choose Dragge before dealers.js loads.
-globalThis.location = { search: '?dealer=dragge' };
+// The page picks the dealer from ?dealer=; choose Paow before dealers.js loads.
+globalThis.location = { search: '?dealer=paow' };
 const { dealer, readyVariant, variantOffset, dealerClipUrl, dealerClipVariants, DEALERS } = await import('../public/dealers.js');
 
 const step = (kind, startAt, endAt, clip = { url: '/media/deal/pos4.mp4' }) => ({ kind, startAt, endAt, clip });
 
 test('a ready dealer deals every card as the whole move, so no slot leaves him frozen at the shoe', () => {
-  assert.equal(dealer.id, 'dragge');
+  assert.equal(dealer.id, 'paow');
   const a = step('deal', 0, 3000), b = step('deal', 3080, 6000), c = step('deal', 6080, 9000);
   const plan = { steps: [a, b, c, { kind: 'turn', startAt: 9080, endAt: 9080 }] };
   assert.deepEqual([a, b, c].map(s => readyVariant(plan, s)), ['iu', 'iu', 'iu']);
@@ -21,14 +21,14 @@ test('a ready dealer deals every card as the whole move, so no slot leaves him f
 });
 
 test('variant URLs, offsets and files exist for every ready dealer', () => {
-  assert.equal(dealerClipUrl('/media/deal/pos4.mp4', 'iu').split('?')[0], '/media/dealers/dragge/v2/pos4-iu.mp4');
+  assert.equal(dealerClipUrl('/media/deal/pos4.mp4', 'iu').split('?')[0], '/media/dealers/paow/v2/pos4-iu.mp4');
   assert.equal(variantOffset('iu'), dealer.ready.in / 24);
   assert.equal(variantOffset('u'), 0);
   // His turn of the hole card is filmed from rest: flip-iu.mp4 is the take itself, so its frames count from 0.
   assert.equal(variantOffset('iu', 'flip'), 0);
   assert.equal(variantOffset('iu', '4'), dealer.ready.in / 24);
   assert.equal(dealerClipVariants(dealerClipUrl('/media/deal/hole.mp4')).length, 4);
-  for (const d of [DEALERS.dragge, DEALERS.paow, DEALERS.astrid2]) {
+  for (const d of [DEALERS.paow, DEALERS.astrid2]) {
     for (const take of ['pos1', 'pos2', 'pos3', 'pos4', 'pos5', 'pos6', 'pos7', 'posdealer', 'hole', 'flip'])
       for (const v of ['', '-i', '-u', '-iu'])
         assert.ok(existsSync(new URL(`../public${d.clips}${take}${v}.mp4`, import.meta.url)), `${d.id} ${take}${v}`);
@@ -44,7 +44,7 @@ test('every run variant ends inside the slot the shared table gives its take', a
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL('../public/media/manifest.json', import.meta.url), 'utf8'));
   const slot = Object.fromEntries(manifest.deal.map(d => [d.id.replace('deal_pos', '').replace('deal_', ''), d.dur * 24]));
-  for (const d of [DEALERS.dragge, DEALERS.paow, DEALERS.astrid2]) {
+  for (const d of [DEALERS.paow, DEALERS.astrid2]) {
     const meta = JSON.parse(readFileSync(new URL(`../public${d.clips}meta.json`, import.meta.url), 'utf8'));
     for (const [take, variants] of Object.entries(meta.frames))
       for (const [v, frames] of Object.entries(variants))
@@ -79,7 +79,7 @@ test('Astrid 2.0 plays like Paow: her own takes, rest-to-rest idles and recorded
   const a = DEALERS.astrid2;
   assert.equal(a.name, 'Astrid');
   assert.equal(a.label, 'Astrid');   // Emil 14 Oct: shown as Astrid
-  assert.deepEqual(a.lines, ['en', 'pt', 'ko']);
+  assert.deepEqual(a.lines, ['en']);   // Emil 10 Nov: Astrid speaks English only
   for (const idle of a.idles) assert.ok(existsSync(new URL(`../public${idle.url.split('?')[0]}`, import.meta.url)), idle.id);
   // Emil 6 Nov: all nine of her idles between rounds (Kevin had left six out on 23 Oct), all calm, the head ones rarer
   const plain = a.idles.filter(i => !i.fas);
@@ -100,15 +100,6 @@ test('Astrid 2.0 plays like Paow: her own takes, rest-to-rest idles and recorded
 
 // the takes without a phase (the H3 v2 ones of 23 Oct have fas bets/decide and their own test)
 const plainIdles = id => DEALERS[id].idles.filter(i => !i.fas);
-test('Dragan idles on his H3 takes in his own take folder, without the ones Kevin rejected (23 Oct): rest to rest, so a line he says at rest can run over a chain of them', () => {
-  const d = { ...DEALERS.dragge, idles: plainIdles('dragge') };
-  assert.deepEqual(d.idles.slice(0, 4).map(i => i.id), ['andas', 'djupandetag', 'blickhoger', 'fingrar'], 'no glance to the left (Kevin 20 Oct), no andasb, blickhogerb, huvud or huvudb (23 Oct)');
-  assert.deepEqual(d.idles.slice(4).map(i => i.id), ['vikt6103', 'vridhoger7105', 'vridvanster6101', 'vridvanster6103'], 'the new takes he kept (vridvanster6103 back, his later pick)');
-  for (const idle of d.idles.slice(4)) assert.equal(idle.vikt, 6, `${idle.id}: plain weight, no head rule for Dragan (Kevin 23 Oct)`);
-  for (const idle of d.idles) { assert.ok(idle.url.startsWith('/media/dealers/dragge/v2/'), idle.id); assert.equal(idle.dur, 1.625, 'Emil\'s length, 39 frames'); assert.ok(existsSync(new URL(`../public${idle.url.split('?')[0]}`, import.meta.url)), idle.id); }
-  assert.ok(d.idles[0].vikt >= 10);
-});
-
 test('Paow idles on her seven H3 takes in v2/ (the two glances to the right derailed and are left out), weighted like the others', () => {
   const d = { ...DEALERS.paow, idles: plainIdles('paow') };
   assert.deepEqual(d.idles.slice(0, 7).map(i => i.id), ['andas', 'andasb', 'djupandetag', 'blickvanster', 'huvud', 'huvudb', 'fingrar']);
@@ -121,8 +112,6 @@ test('Paow idles on her seven H3 takes in v2/ (the two glances to the right dera
 
 test('the calm takes are marked for the wait while the player decides (Kevin 21 Oct): breathing, shoulders, back, weight, fingers; not turns, glances, nods or leaning', () => {
   const calmOf = d => plainIdles(d).filter(i => i.calm).map(i => i.id), livelyOf = d => plainIdles(d).filter(i => !i.calm).map(i => i.id);
-  assert.deepEqual(calmOf('dragge'), ['andas', 'djupandetag', 'fingrar', 'vikt6103']);
-  assert.deepEqual(livelyOf('dragge'), ['blickhoger', 'vridhoger7105', 'vridvanster6101', 'vridvanster6103']);
   assert.deepEqual(calmOf('paow'), ['andas', 'andasb', 'djupandetag', 'fingrar', 'rakrygg6101', 'vikt6103', 'vikt6105']);
   assert.deepEqual(livelyOf('paow'), ['blickvanster', 'huvud', 'huvudb', 'vridhoger6101', 'vridvanster6101', 'vridvanster6105']);
   // Emil 6 Nov: all nine of Astrid's play between rounds (calm); she waits for a decision on her 1 s pieces (fas decide)
@@ -130,12 +119,12 @@ test('the calm takes are marked for the wait while the player decides (Kevin 21 
 });
 
 // Kevin 23 Oct (clip studio on staging): 27 rejected idles are out of every rotation; their files stay on disk.
-// Emil 6 Nov: Astrid's six are back in her rotation (her test above); the other 23 stay out
-test('the 23 idles Kevin rejected never play, and their files are kept', () => {
+// Emil 6 Nov: Astrid's six are back in her rotation (her test above); Paow's ten stay out (Dragan's 13 went with him to the
+// tag arkiv/blackjack-alla-dealers-2026-11-10, Emil 10 Nov)
+test('the 10 idles Kevin rejected for Paow never play, and their files are kept', () => {
   const rejected = {
-    dragge: ['v2/andasb', 'v2/axlar6101', 'v2/axlar6103', 'v2/blickhogerb', 'v2/blicksvep6101', 'v2/huvud', 'v2/huvudb', 'v2/nick6101', 'v2/rakrygg6101', 'v2/rakrygg6103', 'v2/vikt6101', 'v2/vikt7105', 'v2/vridhoger6101'],
     paow: ['v2/axlar6101', 'v2/axlar6103', 'v2/axlar6104', 'v2/axlar6105', 'v2/lutfram6103', 'v2/nick6101', 'v2/nick6103', 'v2/nick6105', 'v2/rakrygg6105', 'v2/vikt6101'] };
-  assert.equal(Object.values(rejected).flat().length, 23);
+  assert.equal(Object.values(rejected).flat().length, 10);
   for (const [dealer, takes] of Object.entries(rejected)) {
     const played = new Set(DEALERS[dealer].idles.map(i => i.url.split('?')[0]));
     for (const take of takes) {
@@ -171,21 +160,16 @@ test('head takes are a fifth of the weight, never two in a row and at least four
   assert.equal(DEALERS.paow.idles.find(i => i.id === 'andas').vikt, 20, 'calm weights unchanged');
 });
 
-// Kevin 23 Oct, for Dragan instead of the head rule: blickhoger at most once in an idle period, his other idles plain
-test('Dragan: blickhoger is said at most once in a chain and never twice in a row; his other idles are plain ones', async () => {
-  const { layChain } = await import('../public/idle-chain.js');
-  const idles = DEALERS.dragge.idles, takes = idles.map(i => ({ take: i.id, frames: 39, vikt: i.vikt, calm: i.calm, head: i.head, once: i.once }));
-  assert.ok(idles.find(i => i.id === 'blickhoger').once); assert.ok(!idles.some(i => i.head), 'no head rule for Dragan');
-  let seen = 0;
-  for (let s = 0; s < 200; s++) {
-    const chain = layChain(takes, 0, 60000, `d${s}`);
-    const n = chain.filter(c => c.take === 'blickhoger').length;
-    assert.ok(n <= 1, `chain ${s}: blickhoger ${n} times`); seen += n;
-  }
-  assert.ok(seen > 20, 'it does come, once in a period');
-});
-
-test('Mårten is not in prod (Kevin 16 Oct): no picker, studio table or saved choice can play him', () => {
-  assert.equal(DEALERS.marten, undefined);
-  assert.deepEqual(Object.keys(DEALERS), ['astrid', 'dragge', 'paow', 'astrid2']);
+// Emil 10 Nov: the game has two dealers; Mårten (out of prod since Kevin 16 Oct), Dragan, Adebayor and the classic Astrid
+// are in the tag arkiv/blackjack-alla-dealers-2026-11-10, and a link or saved choice of one of them opens Paow or Astrid
+test('only Paow and Astrid 2.0 are dealers: no picker, studio table or saved choice can play another', async () => {
+  assert.deepEqual(Object.keys(DEALERS), ['paow', 'astrid2']);
+  for (const gone of ['marten', 'dragge', 'adebayor', 'astrid']) assert.equal(DEALERS[gone], undefined, gone);
+  const { STUDIO_CHOICES, RETIRED_DEALERS, DEALER_LANGS } = await import('../server/studio-tables.mjs');
+  assert.deepEqual(STUDIO_CHOICES.dealer, ['astrid2', 'paow']);
+  assert.deepEqual(DEALER_LANGS, { astrid2: ['en'], paow: ['sv', 'en'] });
+  assert.deepEqual(RETIRED_DEALERS, { marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2' });
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['../public/desk-mode.js', '../public/stage-pending.js', '../public/dealers.js', '../public/studio/studio.js'])
+    assert.match(readFileSync(new URL(f, import.meta.url), 'utf8'), /marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2'|marten:'paow',dragge:'paow',astrid:'astrid2',adebayor:'astrid2'/, f);
 });

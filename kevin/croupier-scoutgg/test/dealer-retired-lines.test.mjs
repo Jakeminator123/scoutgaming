@@ -18,7 +18,7 @@ test('the active dealerbust line is no longer dealerbust_1, in every language ba
   assert.ok(RETIRED_LINES.has('dealerbust_1'));
   assert.equal(activeLine(source.repliker,'dealerbust').id,'dealerbust_2');
   assert.ok(!manifest.repliker.some(c=>c.id==='dealerbust_1'));
-  for(const bank of Object.values(manifest.repliker_sprak))assert.ok(!bank.some(c=>c.id==='dealerbust_1'));
+  for(const bank of Object.values(manifest.repliker_sprak??{}))assert.ok(!bank.some(c=>c.id==='dealerbust_1'));
   for(const language of availableLanguages(manifest)){
     const clip=speechForEvent(manifest,'dealerbust',language);
     assert.equal(clip.event,'dealerbust');assert.ok(!RETIRED_LINES.has(clip.id),`${language}: ${clip.id}`);
@@ -29,11 +29,11 @@ test('the active dealerbust line is no longer dealerbust_1, in every language ba
 });
 
 test('the clips stay: Astrid\'s banks and every ready dealer\'s own takes still have dealerbust_1', () => {
-  for(const bank of [source.repliker,...Object.values(source.repliker_sprak)]){
+  for(const bank of [source.repliker,...Object.values(source.repliker_sprak??{})]){
     const clip=bank.find(c=>c.id==='dealerbust_1');
     assert.ok(clip&&existsSync(new URL(`..${clip.url}`,media)),clip?.url);
   }
-  for(const dealer of ['dragge','paow','astrid2','marten'])
+  for(const dealer of ['paow','astrid2'])
     for(const language of readdirSync(new URL(`dealers/${dealer}/repliker/`,media)))
       assert.ok(existsSync(new URL(`dealers/${dealer}/repliker/${language}/dealerbust_1.mp4`,media)),`${dealer}/${language}`);
 });
@@ -93,5 +93,5 @@ test('on the talk track the dealer says dealerbust_2 or _3, never dealerbust_1, 
   assert.deepEqual([...new Set(ids)].sort(),['dealerbust_2','dealerbust_3']);
   const server=readFileSync(new URL('../server/server.mjs',import.meta.url),'utf8');
   assert.match(server,/const VARIED = \['bust', 'blackjack', 'twentyone', 'win', 'dealerbust'\];/);
-  for(const d of ['dragge','paow','astrid2'])for(const n of [2,3])assert.ok(existsSync(new URL(`dealers/${d}/repliker/en/dealerbust_${n}.mp4`,media)),`${d} dealerbust_${n}`);
+  for(const d of ['paow','astrid2'])for(const n of [2,3])assert.ok(existsSync(new URL(`dealers/${d}/repliker/en/dealerbust_${n}.mp4`,media)),`${d} dealerbust_${n}`);
 });

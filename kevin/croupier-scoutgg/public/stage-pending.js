@@ -5,16 +5,17 @@
   // The still has no src in the HTML: a browser may paint while this file loads, and it must not paint Astrid then.
   // Same choice as dealers.js pick() and savedRoom(): ?dealer / ?room first, then the viewer's saved one. Keep V and the
   // lists in step with dealers.js.
-  var V = '?v=20261021a', KEYED = ['dragge', 'paow', 'astrid2'], ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
+  var V = '?v=20261021a', KEYED = ['paow', 'astrid2'], ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
   var st = document.getElementById('stage'), im = st && st.querySelector('.still');
   if (!st || !im) return;
-  var d = 'astrid', room = 'darkhall';
+  var d = 'astrid2', room = 'darkhall';
+  var RETIRED = { marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2' };   // dealers.js RETIRED (Emil 10 Nov)
   try {
     var q = new URLSearchParams(location.search), asked = q.get('dealer'), saved = localStorage.getItem('dealer');
-    d = asked === 'astrid' || KEYED.indexOf(asked) >= 0 ? asked : KEYED.indexOf(saved) >= 0 ? saved : 'astrid';
+    asked = RETIRED[asked] || asked; saved = RETIRED[saved] || saved;
+    d = KEYED.indexOf(asked) >= 0 ? asked : KEYED.indexOf(saved) >= 0 ? saved : 'astrid2';
     var r = q.get('room'); if (ROOMS.indexOf(r) < 0) r = localStorage.getItem('room'); if (ROOMS.indexOf(r) >= 0) room = r;
   } catch (e) {}
-  if (d === 'astrid') { im.src = '/media/startbild.png'; im.alt = 'Astrid at the blackjack table'; return; }
   st.classList.add('pending');
   setTimeout(function () { st.classList.remove('pending'); }, 4000);
   // Start the room and the dealer's VILA plate now, not when the game's modules have run (about 0.7 s later).

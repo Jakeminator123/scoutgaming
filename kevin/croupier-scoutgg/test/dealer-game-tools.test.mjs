@@ -23,6 +23,6 @@ test('game tool scopes lookup to the supplied table guest and returns only appro
   assert.equal(fact.text,'Box 4: 10, 6 (16).');
   assert.equal(isApprovedGameFact(fact),true);
   assert.equal(isApprovedGameFact({text:fact.text,lang:'en'}),false);
-  assert.equal(tools.makeReply('dealer-upcard',state,'fr').text,'La croupière montre un A.');
+  assert.equal(tools.makeReply('dealer-upcard',state,'sv').text,'The dealer is showing A.','a Swedish table reads the English fact');
   assert.throws(()=>tools.makeReply('betting-advice',state,'en'),/Unsupported/);
 });

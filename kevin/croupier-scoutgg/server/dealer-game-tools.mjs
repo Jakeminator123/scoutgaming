@@ -20,39 +20,34 @@ export function gameStateIntent(text) {
 
 const PHASES={
   en:{betting:'bets are open',dealing:'cards are being dealt',insurance:'insurance is available',decisions:'a player is deciding',settled:'the round is complete',idle:'the table is waiting'},
-  es:{betting:'las apuestas están abiertas',dealing:'se están repartiendo las cartas',insurance:'el seguro está disponible',decisions:'un jugador está decidiendo',settled:'la ronda ha terminado',idle:'la mesa está esperando'},
-  fr:{betting:'les mises sont ouvertes',dealing:'les cartes sont distribuées',insurance:'l’assurance est disponible',decisions:'un joueur prend sa décision',settled:'la manche est terminée',idle:'la table attend'},
-  zh:{betting:'现在可以下注',dealing:'正在发牌',insurance:'现在可以购买保险',decisions:'一位玩家正在决定',settled:'本轮已经结束',idle:'牌桌正在等待'},
 };
 
 function sentence(intent,state,language) {
-  // the reviewed fact sentences exist in en, es, fr and zh; any other table language reads the English one
+  // the reviewed fact sentences are in English (Emil 10 Nov: the Spanish, French and Chinese ones are in the tag
+  // arkiv/blackjack-alla-dealers-2026-11-10); a Swedish table reads them in English too, as before
   const lang=Object.hasOwn(PHASES,dealerLanguage(language))?dealerLanguage(language):'en',hands=state?.hands??[],dealer=state?.dealerCards??[];
   if(intent==='own-hand') {
     if(!state?.playerName||!state.boxes?.length) {
-      return ({en:'Join the table and choose a box first, then I can check your hand.',es:'Primero únete a la mesa y elige una caja; después puedo consultar tu mano.',fr:'Rejoignez la table et choisissez une case pour que je puisse vérifier votre main.',zh:'请先加入牌桌并选择一个位置，然后我就能查看你的手牌。'})[lang];
+      return ({en:'Join the table and choose a box first, then I can check your hand.'})[lang];
     }
-    if(state.phase==='dealing')return ({en:'The cards are still being dealt. I can check your hand in a moment.',es:'Todavía se están repartiendo las cartas. En un momento puedo consultar tu mano.',fr:'Les cartes sont encore distribuées. Je pourrai vérifier votre main dans un instant.',zh:'还在发牌，稍后我就能查看你的手牌。'})[lang];
-    if(!hands.length)return ({en:'You do not have any cards in play right now.',es:'No tienes cartas en juego ahora mismo.',fr:'Vous n’avez pas de cartes en jeu pour le moment.',zh:'你现在没有正在进行的手牌。'})[lang];
+    if(state.phase==='dealing')return ({en:'The cards are still being dealt. I can check your hand in a moment.'})[lang];
+    if(!hands.length)return ({en:'You do not have any cards in play right now.'})[lang];
     const entries=hands.map(hand=>`Box ${hand.box}: ${hand.cards.join(', ')} (${hand.total})`);
     return ({
       en:`${entries.join('. ')}.`,
-      es:`${entries.map((v)=>v.replace('Box ','Caja ')).join('. ')}.`,
-      fr:`${entries.map((v)=>v.replace('Box ','Case ')).join('. ')}.`,
-      zh:`${hands.map(hand=>`${hand.box}号位置：${hand.cards.join('、')}，${hand.total}点`).join('。')}。`,
     })[lang];
   }
   if(intent==='dealer-upcard') {
-    if(!dealer.length)return ({en:'The dealer has not shown a card yet.',es:'La crupier todavía no ha mostrado una carta.',fr:'La croupière n’a pas encore montré de carte.',zh:'庄家还没有亮出牌。'})[lang];
+    if(!dealer.length)return ({en:'The dealer has not shown a card yet.'})[lang];
     const rank=dealer[0];
-    return ({en:`The dealer is showing ${rank}.`,es:`La crupier muestra ${rank}.`,fr:`La croupière montre un ${rank}.`,zh:`庄家明牌是${rank}。`})[lang];
+    return ({en:`The dealer is showing ${rank}.`})[lang];
   }
   if(intent==='turn') {
-    if(!state?.activeBox)return ({en:'No player is taking a turn right now.',es:'Ningún jugador tiene el turno ahora mismo.',fr:'Aucun joueur ne joue en ce moment.',zh:'现在没有玩家正在行动。'})[lang];
-    return ({en:`Box ${state.activeBox} is up.`,es:`Le toca a la caja ${state.activeBox}.`,fr:`C’est au tour de la case ${state.activeBox}.`,zh:`现在轮到${state.activeBox}号位置。`})[lang];
+    if(!state?.activeBox)return ({en:'No player is taking a turn right now.'})[lang];
+    return ({en:`Box ${state.activeBox} is up.`})[lang];
   }
   const phase=PHASES[lang][state?.phase]??PHASES[lang].idle;
-  return ({en:`The table status: ${phase}.`,es:`Estado de la mesa: ${phase}.`,fr:`État de la table : ${phase}.`,zh:`牌桌状态：${phase}。`})[lang];
+  return ({en:`The table status: ${phase}.`})[lang];
 }
 
 export function createDealerGameTools(shared) {

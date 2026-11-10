@@ -19,7 +19,7 @@ test('the original named greeting is localized and spoken without sending the na
     const result=await astrid.enqueue({kind:'greeting',name:'Kevin',lang:'en'});
     assert.equal(result.text,'Hi Kevin, welcome, how are you today?');
     assert.equal(calls[0].text,result.text);assert.equal(calls[0].lang,'en');
-    assert.equal(personalizedGreeting('Ana María','es'),'Hola, Ana María, bienvenido. ¿Cómo estás hoy?');
+    assert.equal(personalizedGreeting('Ana María','sv'),'Hej Ana María, välkommen, hur mår du idag?');
     // Kevin 23 Oct: an automatic guest name is never said
     assert.equal(personalizedGreeting('Guest 871','sv'),'Hej, välkommen, hur mår du idag?');
     assert.equal(personalizedGreeting('Guest 871','en'),'Hi there, welcome, how are you today?');

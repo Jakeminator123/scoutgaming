@@ -2,22 +2,23 @@
 // their felt masks leave that shoe and the dealer himself out (croupier-dealer-dragge/studio_rooms_v2.py). Astrid too (Emil: her old
 // room had the shoe over "PAYS 3 TO 2" and her cut-out kept a patch of her own shoe): cut-astrid-v3 drops that patch,
 // felt-mask-astrid-v2 = the keyed dealers' v2 table minus her cut-out.
-const DEALERS={astrid:{name:'Astrid',cut:'assets/cut-astrid-v3.png',mask:'assets/felt-mask-astrid-v2.png',room:'-v2'},dragge:{name:'Dragan',cut:'assets/cut-dragge.png',mask:'assets/felt-mask-dragge-v2.png',room:'-v2'},paow:{name:'Paow',cut:'assets/cut-paow.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'},astrid2:{name:'Astrid',cut:'assets/cut-astrid2.png',mask:'assets/felt-mask-astrid2-v2.png',room:'-v2'},adebayor:{name:'Adebayor',cut:'assets/cut-adebayor.png',mask:'assets/felt-mask-dragge-v2.png',room:'-v2'}};
-// Kevin 28 Oct: a dealer that exists only on this machine (LOCAL_DEALERS, /local-dealers.js) shows in the picker here
-for(const d of globalThis.LOCAL_DEALERS??[])document.querySelector(`.dealer-opt[data-val="${d}"][data-local]`)?.removeAttribute('hidden');
+// Emil 10 Nov: the game's two dealers (server/studio-tables.mjs DEALER_LANGS); the others are in the git tag
+// arkiv/blackjack-alla-dealers-2026-11-10.
+const DEALERS={paow:{name:'Paow',cut:'assets/cut-paow.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'},astrid2:{name:'Astrid',cut:'assets/cut-astrid2.png',mask:'assets/felt-mask-astrid2-v2.png',room:'-v2'}};
 const ROOMS={darkhall:'Dark Hall',mahogany:'Mahogany Privé',golden:'Golden Salon',azure:'Azure Venue'};
 const FELTS={prive:{name:'Privé',c:null},emerald:{name:'Emerald Club',c:'#125c43'},midnight:{name:'Midnight',c:'#213e70'},burgundy:{name:'Burgundy',c:'#70253c'},custom:{name:'Custom',c:null}};
-const LANGS={en:{name:'English',tts:'en-GB',line:'Welcome to the table. Place your bets.'},es:{name:'Español',tts:'es-ES',line:'Bienvenidos a la mesa. Hagan sus apuestas.'},fr:{name:'Français',tts:'fr-FR',line:'Bienvenue à la table. Faites vos jeux.'},sv:{name:'Svenska',tts:'sv-SE',line:'Välkommen till bordet. Placera era insatser.'},zh:{name:'中文',tts:'zh-CN',line:'欢迎来到牌桌，请下注。'},pt:{name:'Português',tts:'pt-BR',line:'Bem-vindos à mesa. Façam suas apostas.'},ko:{name:'한국어',tts:'ko-KR',line:'테이블에 오신 걸 환영합니다. 베팅해 주세요.'}};
+const LANGS={en:{name:'English',tts:'en-GB',line:'Welcome to the table. Place your bets.'},sv:{name:'Svenska',tts:'sv-SE',line:'Välkommen till bordet. Placera era insatser.'}};
 const LIMITS={casual:{name:'Casual',range:'$1 – $500',bal:'$500.00',chips:[1,5,10,25,50,100]},prive:{name:'Privé',range:'$5 – $2,000',bal:'$1,000.00',chips:[5,10,25,50,100,500]},high:{name:'High Roller',range:'$100 – $25,000',bal:'$50,000.00',chips:[100,500,1000,5000,10000,25000]}};
 const CHIP={1:['#e8e2d4','#a9a294','#5a554c','#1c1a16'],5:['#1b7866','#0e4138'],10:['#b88441','#5d3c1c'],25:['#c55b42','#713227'],50:['#a85c9e','#572c56'],100:['#424a51','#181c20'],500:['#7852b3','#402957'],1000:['#d6b46a','#7d6230','#fff5da','#201c13'],5000:['#2f6496','#163252'],10000:['#9a3443','#4d1621'],25000:['#26282c','#0b0c0e','#dbc18a','#dbc18a']};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const KEY='scout-bj-demo';
-const TEMPOS={'1':'Slow','1.5':'Normal','2':'Fast','2.5':'Turbo'};
+// Emil 10 Nov: two tempos, Normal 1.5x and Fast 2x (server/studio-tables.mjs TEMPOS); the clips stay the 1x originals
+const TEMPOS={'1.5':'Normal','2':'Fast'};
 let st=Object.assign({screen:'login',email:'',dealer:'astrid2',room:'darkhall',felt:'prive',custom:'#7a5a2a',lang:'en',limit:'prive',name:'Privé Blackjack',open:'dealer',sound:true,logo:'',logoName:'',logoPos:'both',layout:'desk',tempo:'1.5'},JSON.parse(localStorage.getItem(KEY)||'{}'));
-// Emil 14 Oct: the first Astrid is retired from the builder; Astrid 2.0 is shown as "Astrid" (a saved choice of her moves over)
-const RETIRED=['astrid'];if(RETIRED.includes(st.dealer))st.dealer='astrid2';
-// Kevin 16 Oct: Mårten is not in prod; a studio saved with him opens with Paow, as his tables do (studio-tables.mjs).
-if(st.dealer==='marten')st.dealer='paow';
+// a saved choice of a dealer no longer in the game moves to the closest one, as his tables do (studio-tables.mjs
+// RETIRED_DEALERS); a saved Slow or Turbo to the nearest tempo
+const RETIRED={marten:'paow',dragge:'paow',astrid:'astrid2',adebayor:'astrid2'};if(RETIRED[st.dealer])st.dealer=RETIRED[st.dealer];
+if(!DEALERS[st.dealer])st.dealer='astrid2';if(!TEMPOS[st.tempo])st.tempo=Number(st.tempo)>1.75?'2':'1.5';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const fmt=v=>v>=1000?(v/1000)+'K':String(v);
 function chipEl(v){const e=document.createElement('span');e.className='chip';const c=CHIP[v];e.style.setProperty('--c',c[0]);e.style.setProperty('--s',c[1]);if(c[2])e.style.setProperty('--r',c[2]);if(c[3])e.style.setProperty('--t',c[3]);e.textContent=fmt(v);return e}
@@ -30,7 +31,7 @@ const draw=img=>{['#feltC','#feltS'].forEach(s=>{const x=$(s).getContext('2d');x
 if(maskCache[src]?.complete)draw(maskCache[src]);else{const i=maskCache[src]=new Image();i.onload=()=>draw(i);i.src=src}}
 function feltColor(){return st.felt==='custom'?st.custom:FELTS[st.felt].c}
 function render(){
-// Emil 11 Oct: only the languages this dealer has recorded are offered (Dragan and Paow: Swedish, English, Portuguese and Korean).
+// Emil 11 Oct / 10 Nov: only the languages this dealer speaks are offered (Paow: Swedish and English; Astrid: English).
 const langs=VOICES[st.dealer]?.length?VOICES[st.dealer]:['en'];if(!langs.includes(st.lang))st.lang=langs.includes('en')?'en':langs[0];
 $$('.lang-opt').forEach(o=>{o.hidden=!langs.includes(o.dataset.val)});
 const d=DEALERS[st.dealer],L=LIMITS[st.limit],fc=feltColor();
@@ -50,21 +51,18 @@ const lg=st.logo,fl=$('#feltLogo'),hl=$('#hdrLogo');showLogo(lg,fl,hl);fl.hidden
 $('#drop').classList.toggle('has',!!lg);if(lg){$('#logoThumb').src=lg;$('#logoName').textContent=st.logoName}
 const posName={both:'Felt + header',felt:'Felt',header:'Header'}[st.logoPos];$('[data-v="brand"]').textContent=lg?posName:'No logo';$('#rsLogo').textContent=lg?st.logoName+' · '+posName:'None';
 const layName=st.layout==='mobile'?'Mobile view':'Desktop table';$('[data-v="layout"]').textContent=layName;$('#rsLayout').textContent=layName;
-// Emil 28 Oct: the table's tempo (deal clips at 1x, 1.5x, 2x, 2.5x). Only Astrid 2.0 has it for now; any other dealer deals at 1x.
-const tempoOn=st.dealer==='astrid2',tempoName=tempoOn?TEMPOS[st.tempo]??'Normal':'Slow';$('[data-step="tempo"]').style.display=tempoOn?'':'none';$('[data-v="tempo"]').textContent=tempoName;$('#rsTempo').textContent=tempoName;
+// Emil 28 Oct / 10 Nov: the table's tempo, Normal 1.5x or Fast 2x, for both dealers.
+const tempoName=TEMPOS[st.tempo]??'Normal';$('[data-v="tempo"]').textContent=tempoName;$('#rsTempo').textContent=tempoName;
 $('#pnSpec').textContent=d.name+' · '+ROOMS[st.room]+' · '+L.name;$('#readyName').textContent=st.name||'Blackjack';
 $('#shareUrl').textContent=st.slug?location.host+'/t/'+st.slug:location.host+'/t/'+((st.name||'blackjack').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'table');
 const em=st.email||'demo@scoutgaming.com';$('#userEmail').textContent=$('#userEmail2').textContent=em;$('#avatar').textContent=$('#avatar2').textContent=em[0];
 save()}
 function go(screen){st.screen=screen;$$('.screen').forEach(s=>s.classList.toggle('on',s.id===screen));
 const stage=$('#stage');if(screen==='ready')$('#readyHome').append(stage);else if(screen==='play'){$('#playHome').append(stage);$('#playBg').style.backgroundImage='url(assets/rooms/'+st.room+DEALERS[st.dealer].room+'-720.png)'}else $('#previewHome').prepend(stage);render()}
-// The languages each dealer has recorded. Any other language plays the English greeting, as the table does.
-// Emil 15 Oct: every dealer speaks Brazilian Portuguese too; Emil 19 Oct:
-// Dragan, Paow and Astrid 2.0 Korean as well.
-const VOICES={astrid:['en','es','fr','zh'],dragge:['sv','en','pt','ko'],paow:['sv','en','pt','ko'],astrid2:['en','pt','ko'],adebayor:['en','fr']};
+// The languages each dealer speaks (Emil 10 Nov: Paow Swedish and English, Astrid English). Any other plays English.
+const VOICES={paow:['sv','en'],astrid2:['en']};
 const voiceLang=(dealer,lang)=>(VOICES[dealer]??['en']).includes(lang)?lang:'en';
 function greetingClip(dealer,lang){lang=voiceLang(dealer,lang);
-if(dealer==='astrid')return lang==='en'?'/media/repliker/greeting_1.mp4':`/media/repliker-${lang}/greeting_1_${lang}.mp4`;
 return `/media/dealers/${dealer}/repliker/${lang}/greeting_1.mp4`}
 let voice;
 // Emil 11 Oct: "Hear" lets the dealer say the greeting on film, lip-synced, in the preview (not only its sound). Green-screen
@@ -92,7 +90,7 @@ return{play,stop}})();
 function speak(line,tts,force,done){if(voiceLang(st.dealer,st.lang)!==st.lang)line=LANGS.en.line;const sp=$('#speaking');sp.textContent='“'+line+'”';sp.classList.add('on');clearTimeout(sayT);const end=()=>{sp.classList.remove('on');done&&done()};
 const clip=greetingClip(st.dealer,st.lang);voice?.pause();talk?.stop();
 if(!VOICES[st.dealer]?.length){sayT=setTimeout(end,4200);return}
-if((force||st.sound)&&clip&&talk){talk.play(clip,st.dealer!=='astrid',DEALERS[st.dealer].cut,()=>setTimeout(end,300)).then(ok=>{if(!ok){voice=new Audio(clip);voice.onended=()=>setTimeout(end,300);voice.play().catch(()=>{})}});sayT=setTimeout(()=>{talk.stop();end()},12000);return}
+if((force||st.sound)&&clip&&talk){talk.play(clip,true,DEALERS[st.dealer].cut,()=>setTimeout(end,300)).then(ok=>{if(!ok){voice=new Audio(clip);voice.onended=()=>setTimeout(end,300);voice.play().catch(()=>{})}});sayT=setTimeout(()=>{talk.stop();end()},12000);return}
 if((force||st.sound)&&clip){voice=new Audio(clip);voice.onended=()=>setTimeout(end,300);voice.play().catch(()=>{});sayT=setTimeout(end,8000);return}
 if((force||st.sound)&&'speechSynthesis' in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(line);u.lang=tts;u.rate=.95;u.onend=()=>setTimeout(end,400);speechSynthesis.speak(u)}sayT=setTimeout(end,4200)}
 function syncSound(){const b=$('#soundBtn');b.setAttribute('aria-pressed',String(st.sound));b.setAttribute('aria-label',st.sound?'Turn sound off':'Turn sound on')}

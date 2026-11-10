@@ -76,12 +76,15 @@ test('the lip-sync map follows the tempo: 24 map frames a second of audio sample
   assert.deepEqual(kartaFor([one],1000,26,{}).map(x=>x.slice(1)),[[0,26]]);
 });
 
-test("Astrid 2.0's clips are fetched in the visit's format folder; other dealers and other files are untouched", () => {
+test("Astrid 2.0's and Paow's clips are fetched in the visit's format folder; other files are untouched", () => {
   assert.equal(formatUrl('/media/dealers/astrid2/v2/pos3-iu.mp4?v=1','av1'),'/media/dealers/astrid2/v2-av1/pos3-iu.mp4?v=1');
   assert.equal(formatUrl('/media/dealers/astrid2/idle-v2/andas.mp4','hevc'),'/media/dealers/astrid2/idle-v2-hevc/andas.mp4');
   assert.equal(formatUrl('/media/dealers/astrid2/repliker/en/win_1.mp4','h264'),'/media/dealers/astrid2/repliker-h264/en/win_1.mp4');
   assert.equal(formatUrl('https://media.scoutgg.dev/media/dealers/astrid2/v2/pos1.mp4','av1'),'https://media.scoutgg.dev/media/dealers/astrid2/v2-av1/pos1.mp4');
-  assert.equal(formatUrl('/media/dealers/paow/v2/pos3.mp4','av1'),'/media/dealers/paow/v2/pos3.mp4');
+  // Emil 10 Nov: Paow deals at the table's tempo too, from the same three formats
+  assert.equal(formatUrl('/media/dealers/paow/v2/pos3.mp4','av1'),'/media/dealers/paow/v2-av1/pos3.mp4');
+  assert.equal(formatUrl('/media/dealers/paow/repliker/sv/win_1.mp4','hevc'),'/media/dealers/paow/repliker-hevc/sv/win_1.mp4');
+  assert.equal(formatUrl('/media/deal/pos3.mp4','av1'),'/media/deal/pos3.mp4');
   assert.equal(formatUrl('/media/dealers/astrid2/v2/vila.png','av1').includes('v2-av1'),true,'a still in the folder is in every format folder too');
   assert.equal(formatUrl('/media/dealers/astrid2/v2/pos3.mp4','orig'),'/media/dealers/astrid2/v2/pos3.mp4');
 });

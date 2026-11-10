@@ -26,7 +26,7 @@ import { dealerTalk } from './dealer-chat.mjs';
 import { createDealerMemory } from './dealer-memory.mjs';
 import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
 import { createSharedTable, sessionName } from "./shared-table.mjs";
-import { createStudioTables, LOGO_MAX } from "./studio-tables.mjs";
+import { createStudioTables, LOGO_MAX, DEALER_LANGS } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
 import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
@@ -47,7 +47,6 @@ import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsyn
 import { createAlerts } from './alerts.mjs';
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
 const alerts = createAlerts();
-import './local-dealers.mjs';   // sets globalThis.LOCAL_DEALERS before dealers.js adds the local-only dealers
 import { DEALERS } from '../public/dealers.js';   // the dealers' idle lists (which takes a chain at rest is laid from)
 
 loadEnv();
@@ -84,9 +83,9 @@ const chatLimit=createRateLimit();
 const apiLimit=createRateLimit({limit:20});
 const demoGate=createDemoGate(), demoLimit=createRateLimit({limit:10});   // Play demo password: see demo-gate.mjs
 const localQA=process.env.RUNPOD_API_KEY==='local-qa-disabled';
-// Kevin 28 Oct: dealers that exist only on this machine (LOCAL_DEALERS=adebayor in the local .env, never prod or staging):
-// the page learns them from /local-dealers.js and dealers.js adds them; their takes are built by verktyg/adebayor-live.mjs
-const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).filter(Boolean);
+// Emil 10 Nov: the game's dealers, Paow and Astrid 2.0 (studio-tables.mjs DEALER_LANGS); the others are in the git tag
+// arkiv/blackjack-alla-dealers-2026-11-10 (docs/FORENKLING-2026-11-10.md).
+const GAME_DEALERS=Object.keys(DEALER_LANGS);
 // Take lengths of the ready dealers (built by croupier-dealer-dragge/build_ready_dealer.py); a studio table with one of them deals on his own timing.
 // His moving idles (Kevin 20 Oct): the dealer's H3 idles in dealers.js (takes from VILA to VILA, like the deals: Dragan's
 // in his take folder v2/, Astrid 2.0's in idle-v2/) are takes the lip-sync worker can map, so a line or answer said at
@@ -94,9 +93,9 @@ const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).
 // are read from each file; a dealer with Kling loops (dur 5.04, not rest-to-rest takes) or missing files rests on the
 // still as before. The worker image must carry these takes under the same names.
 const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2)/([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
-// Emil 28 Oct: the dealers whose deal takes may run at a studio table's tempo (studio-tables.mjs TEMPOS); Astrid 2.0 first.
-const TEMPO_DEALERS=['astrid2'];
-const READY_TAKES=Object.fromEntries(['dragge','paow','astrid2',...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
+// Emil 28 Oct / 10 Nov: the dealers whose deal takes run at a table's tempo (studio-tables.mjs TEMPOS): both of them.
+const TEMPO_DEALERS=GAME_DEALERS;
+const READY_TAKES=Object.fromEntries(GAME_DEALERS.map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
 // Lip sync on the moving clips (rorlig-lipsync.mjs, Emil 12 Oct): a ready dealer speaks his lines while he deals. On only
 // on staging (its host), or where RORLIG_ENDPOINT_ID / RORLIG=1 says so: production keeps today's speech steps.
 let publicOrigin = process.env.RORLIG_PUBLIC_URL ?? "";
@@ -139,13 +138,13 @@ const makeRorlig = apiKey => new RorligLipsync({
   endpointId: process.env.RORLIG_ENDPOINT_ID ?? "mq7eiwanda72fg",
   // Emil 7 Nov (kevin-staging): Astrid on the roulette's serverless endpoint (4090/5090, the GPUs the game will run on),
   // workers shared with the roulette (its template carries both her avatars): one session per table in play, three per
-  // worker. Kevin's pod still dials for her; it is kept connected and not used (noPods). Paow and Dragan as before.
+  // worker. Kevin's pod still dials for her; it is kept connected and not used (noPods). Paow as before.
   endpoints: { astrid2: process.env.RORLIG_ASTRID_ENDPOINT_ID ?? "h3f2ss0wdbu7wp" },
   noPods: (process.env.RORLIG_NO_PODS ?? "astrid2").split(",").map(s => s.trim()).filter(Boolean),
   apiKey,
   publicBase: () => publicOrigin,
   publicDir: PUBLIC,
-  dealers: (process.env.RORLIG_DEALERS ?? "paow,dragge,astrid2").split(",").map(s => s.trim()).filter(Boolean),
+  dealers: (process.env.RORLIG_DEALERS ?? GAME_DEALERS.join(",")).split(",").map(s => s.trim()).filter(Boolean),
   log: s => console.log(s),
   // each piece goes out with its bytes right behind it on the room socket: no request of its own, which at the start of a
   // round queued behind the clip downloads and came too late for the first frames
@@ -168,7 +167,7 @@ setInterval(() => {
   if (d) forvarm = createForvarm({ rorlig, lager: lappLager, dealer: d, ready: READY_TAKES[d], langs: Object.keys(READY_TAKES[d].texts ?? {}).length ? Object.keys(READY_TAKES[d].texts) : ["en"],
     quiet: x => Date.now() - (lastLive.get(x) ?? 0) > 20_000 });
 }, 30_000).unref?.();
-const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(studioTables.get(room)?.dealer)?studioTables.tempoFor(room):1,
+const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
@@ -184,7 +183,7 @@ const dealerGameTools=createDealerGameTools(shared);
 const table = createTableService(tableDb, {shared});
 const tableTick = setInterval(()=>shared.tick(),250);
 // Emil's dedicated pod: one engine per dealer, each dials /lipsync-worker?avatar=<id>. Astrid always uses it when the
-// token is set; Dragge and Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "dragge,paow"), else their RunPod endpoints.
+// token is set; Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "paow"), else her RunPod endpoint.
 const pod = process.env.LIPSYNC_POD_TOKEN ? new PodLipsyncPool({
   token: process.env.LIPSYNC_POD_TOKEN,
   name: process.env.LIPSYNC_POD_NAME ?? "mässpodden",
@@ -400,10 +399,8 @@ async function speakAnswer(room, dealer, text, language, { textOk = true } = {})
 }
 
 // "Grattis Anders och Emil!": the names of the players up on the round, said once the last card has landed
-const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'], es: ['¡Enhorabuena,', 'y'], pt: ['Parabéns,', 'e'] };
+const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'] };
 function cheerText(names, language) {
-  // Korean puts the names first, each with 님: "Anna님, Emil님, 축하해요!" (19 Oct)
-  if (language === 'ko') return `${names.map(n => `${n}님`).join(', ')}, 축하해요!`;
   const [hi, and] = CHEER[language] ?? CHEER.en;
   return `${hi} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}` : names[0]}!`;
 }
@@ -428,7 +425,7 @@ async function roundResultReply(ws, roundId, dealer) {
   if (!text) return;
   ws.resultFor = roundId;
   const id = `x${Date.now().toString(36)}`;
-  const alt = ['dragge', 'paow', 'astrid2', ...LOCAL_DEALERS].includes(dealer) ? dealer : null;   // + local dealers (Adebayor): his own voice, not Astrid's pipeline
+  const alt = GAME_DEALERS.includes(dealer) ? dealer : null;   // her own voice, not the classic Astrid's pipeline
   let voiced = null;
   if (localQA) voiced = null;
   else if (alt) voiced = hasVoice(alt) && draggeVoiceReady(alt) ? await Promise.race([draggeSay(text, language, ANSWERS, { dealer: alt }).catch(() => null), new Promise(r => setTimeout(() => r(null), VOICE_WAIT_MS))]) : null;
@@ -854,8 +851,6 @@ async function handleHttp(req, res) {
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.DESKTOP_LAYOUT=${desk};`); return; }
   // Kevin 24 Oct: "Runpod is down can you add we currently doing maintance work notification in prod": a banner on the
   // table and the lobby while MAINTENANCE_NOTICE=1 in the env, text from MAINTENANCE_TEXT (maintenance-notice.js)
-  if (p === "/local-dealers.js") { let v = 0, land = null, idles = null; try { const f = path.join(PUBLIC, "media", "dealers", "adebayor", "v2", "meta.json"); v = Math.round(statSync(f).mtimeMs); const m = JSON.parse(readFileSync(f, "utf8")); land = m.land ?? null; idles = Object.keys(m.picks ?? {}).filter(t => !/^(pos|hole|flip)/.test(t)); } catch {}
-    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};`); return; }
   if (p === "/notice.js") { const text = process.env.MAINTENANCE_NOTICE === "1" ? (process.env.MAINTENANCE_TEXT?.trim() || MAINTENANCE_DEFAULT).slice(0, 300) : ""; res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.MAINTENANCE_NOTICE=${JSON.stringify(text)};`); return; }
   if(p.startsWith('/answers/')){
     // Worker/session metadata is private; only generated MP4s can be served.
@@ -974,9 +969,9 @@ room.on("connection", (ws) => {
         bjChatt.say(ws,text).then(r=>{if(r.status==='ok')remember({who:ws.name,text},ws.session);}).catch(()=>{});
         return;
       }
-      // Dragge, Paow and Astrid 2.0 (a viewer's alternative dealers) answer with their own brain, memory and
-      // voice; Astrid keeps her reviewed pipeline below.
-      const alt=['dragge','paow','astrid2',...LOCAL_DEALERS].includes(j.dealer)?j.dealer:null;
+      // Paow and Astrid 2.0 answer with their own brain, memory and voice (the classic Astrid's reviewed pipeline below
+      // is only reached by a room without one of them).
+      const alt=GAME_DEALERS.includes(j.dealer)?j.dealer:null;
       if(text&&alt&&!['privacy','support'].includes(localResponse(text))){
         // Never leave them "thinking": any failure still answers with a reviewed line.
         talkReply(ws,text,alt).catch(()=>{send(ws,{t:'answer',id:`r${Date.now().toString(36)}`,to:ws.name,dealer:alt,text:localizeResponse(RESPONSES.social,shared.language(ws.session))});send(ws,{t:'thinking',on:false,queued:0});});

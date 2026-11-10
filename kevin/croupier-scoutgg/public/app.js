@@ -147,7 +147,7 @@ function settleIdleBy(startAt) {
   if (need > v.playbackRate) v.playbackRate = Math.min(2.5, need);
 }
 const idleItem = c => ({ url: c.url, sound: false, kind: "idle", from: c.from ?? 'vila', to: c.to ?? 'vila' });
-// a chain clip is one of the dealer's own idles (dealers.js: Dragan's in v2/, Astrid 2.0's in idle-v2/), by its take name
+// a chain clip is one of the dealer's own idles (dealers.js: Paow's in v2/, Astrid 2.0's in idle-v2/), by its take name
 const chainItem = c => ({ url: dealer.idles?.find(i => i.id === c.take)?.url ?? dealerClipUrl(`/media/deal/${c.take}.mp4`), sound: false, kind: "idle", chain: c.talk, id: `idle_${c.take}`, startAt: c.startAt, dur: c.frames / 24, timelineTime: c.timelineTime, untilStart: c.untilStart });
 // The idle to play after the one on screen, prepared in the hidden video while this one plays (e2e 20 Oct: setting src
 // after 'ended' took 40–200 ms per switch, a stop in VILA of up to 5 frames, twice as often with 1.6 s takes). The next
@@ -522,7 +522,7 @@ function setThinking(on, queued) {
 let ws, tries = 0;
 // While Dragge is chosen, keep his lip-sync GPU awake (it sleeps after 5 quiet minutes); the server
 // sends at most one tiny warm-up job per 4 minutes.
-const MOVING = ["dragge", "paow", "astrid2", ...(globalThis.LOCAL_DEALERS ?? [])];   // the dealers with a moving lip sync to keep warm
+const MOVING = ["paow", "astrid2"];   // the dealers with a moving lip sync to keep warm
 // Emil 6 Nov (the roulette's cost rule, a dealer with the shared chat): the GPU only for active players. An open page no
 // longer keeps her worker warm; a move at the table does (the server), and so does the chat box: its focus wakes her before
 // the first question (at most once a minute). Sitting down wakes her too (her welcome, the server's join).

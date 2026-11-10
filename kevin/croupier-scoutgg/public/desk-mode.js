@@ -11,7 +11,8 @@
 // ?layout=desk|mobile forces it (a test). A classic script in the stage, before the first paint, like stage-pending.js,
 // so the page never flashes the other layout. desk.css draws it from the custom properties set here.
 (function () {
-  var html = document.documentElement, KEYED = ['dragge', 'paow', 'astrid2'];
+  var html = document.documentElement, KEYED = ['paow', 'astrid2'];   // Emil 10 Nov: the game's two dealers (dealers.js)
+  var RETIRED = { marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2' };
   // the rooms widened for the desktop table (dealers.js ROOMS .wide); a room without one shows its own plate in the frame
   // over a blurred copy of it. Emil 28 Oct: all four (metodik bredda-rum-gemini.py: Dark Hall's wide table, each room's wall)
   var WIDE = { darkhall: '/media/dealers/rooms-wide/darkhall.jpg?v=20261028b', azure: '/media/dealers/rooms-wide/azure.jpg?v=20261028b',
@@ -25,8 +26,8 @@
   var forced = null, keyed = false;
   try {
     var q = new URLSearchParams(location.search), asked = q.get('dealer'), saved = localStorage.getItem('dealer');
-    var allowed = q.has('table') ? KEYED : KEYED.filter(function (k) { return k !== 'marten'; });
-    var d = asked === 'astrid' || allowed.indexOf(asked) >= 0 ? asked : allowed.indexOf(saved) >= 0 ? saved : 'astrid';
+    asked = RETIRED[asked] || asked; saved = RETIRED[saved] || saved;
+    var d = KEYED.indexOf(asked) >= 0 ? asked : KEYED.indexOf(saved) >= 0 ? saved : 'astrid2';
     // a Table Studio table keeps the dealer it was built with: the page learns it later (app.js setKeyed)
     keyed = KEYED.indexOf(d) >= 0 || q.has('table');
     forced = { desk: true, mobile: false }[q.get('layout')];

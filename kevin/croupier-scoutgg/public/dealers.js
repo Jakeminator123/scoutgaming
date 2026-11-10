@@ -1,13 +1,14 @@
-import { DRAGGE_FACE_TRACKS } from './dealer-card-tracks-dragge.js';
 import { isHead } from './idle-chain.js';
 import { PAOW_FACE_TRACKS } from './dealer-card-tracks-paow.js';
 import { ASTRID2_FACE_TRACKS } from './dealer-card-tracks-astrid2.js';
 
-// Dealer picker. Astrid is the filmed default (Emil's clips); Dragge and Paow are the
-// alternatives, keyed into Astrid's room. The choice is per viewer and never changes
-// the round, the shoe or what other players see.
+// Dealer picker. Emil 10 Nov: the game has two dealers, Astrid (astrid2, the default) and Paow, keyed into the rooms.
+// The classic Astrid (her filmed clips in media/deal/, media/idle/, media/repliker/) is no longer a dealer: her deal
+// takes and lines stay only as the engine's catalogue (manifest.json), mapped to the chosen dealer's own takes. Dragan,
+// Mårten and Adebayor are in the git tag arkiv/blackjack-alla-dealers-2026-11-10. The choice is per viewer and never
+// changes the round, the shoe or what other players see.
 //
-// Dragge and Paow are READY-pose dealers (H3's KLARA plates, 2026-10-07): they rest in VILA,
+// Paow and Astrid 2.0 are READY-pose dealers (H3's KLARA plates, 2026-10-07): they rest in VILA,
 // lift a hand onto the card in the shoe (REDO) and deal from there, one short take per card.
 // The shared table schedules one take per step, so each take exists in four variants and the
 // client picks by where the step sits in a run of deals (readyVariant below):
@@ -20,7 +21,6 @@ const V = '?v=20261023a';   // bumped 23 Oct: Kevin's rejected idles left the ro
 // review/2026-10-10-card-tracking); until then the game's card follows the track, from there it rests on its seat.
 // 'in' = frames the in-transition adds in front of a -i variant.
 // 'card' = the size (px) their prop card rests at: the game draws its cards at that size for them.
-const DRAGGE_READY = { in: 27, land: { 1: 29, 2: 27, 3: 27, 4: 24, 5: 26, 6: 27, 7: 33, dealer: 35, hole: 27, flip: 23, '1v': 36, '2v': 37, '3v': 37, '4v': 37, '5v': 35, '6v': 37, '7v': 37, dealerv: 37 }, card: [78, 106] };
 // Idle loops between clips, so a ready dealer never stands frozen on his still: Kling 3.0 on his VILA
 // image, each starting and ending on VILA (croupier-dealer-dragge/idle_v2.py). Weighted like Astrid's.
 const idlesFor = id => [['breath', 40, 'andas lugnt, blinkar'], ['glance', 12, 'blicken ned mot bordet'], ['smile', 4, 'litet leende och nick']]
@@ -28,10 +28,6 @@ const idlesFor = id => [['breath', 40, 'andas lugnt, blinkar'], ['glance', 12, '
 const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106] };
 // Astrid 2.0 (Emil 13 Oct): Astrid on Paow's green plate, H3 takes with the one-hand technique for 5-7 and the dealer
 // (KLARA_ASTRID, metodik/videoklipp/skript/greenscreen/bygg-spelklipp.py). land = build-tracks.py's printout.
-// Kevin 28 Oct: Adebayor (QTech's ambassador), built live from Klippstudion on this machine (verktyg/adebayor-live.mjs) and
-// listed only where the server names him in LOCAL_DEALERS (/local-dealers.js), never prod or staging. His takes go from
-// rest to rest with the card left on the box; the landing frames are Dragan's (same plate) until Spel-QA measures his.
-const ADEBAYOR_READY = { in: 0, land: { 1: 29, 2: 27, 3: 27, 4: 24, 5: 26, 6: 27, 7: 33, dealer: 35, hole: 27, flip: 23, ...(globalThis.LOCAL_DEALERS_LAND ?? {}) }, card: [78, 106] };   // the live build's landing frames (/local-dealers.js) win
 const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106] };
 // Her idles are H3 takes from rest to rest (3 s, kor-idle.sh): breathing plus at most one small thing each.
 // Dragan gets the same nine (Kevin 20 Oct, e2e's H3 takes), in his take folder v2/: there they are takes the lip-sync
@@ -59,8 +55,6 @@ const extraIdles = (id, list) => list.map(([k, beskrivning]) => ({ id: k, url: `
 // (vridvanster6103 kept after all, his later pick).
 // Paow: axlar6101, axlar6103, axlar6104, axlar6105, lutfram6103, nick6101, nick6103, nick6105, rakrygg6105, vikt6101.
 // Astrid: andas, andasb, blickhoger, blickhogerb, blickvanster, djupandetag.
-const DRAGGE_NEW_IDLES = [['vikt6103', 'viktförskjutning på stolen'], ['vridhoger7105', 'vrider huvudet åt höger'],
-  ['vridvanster6101', 'vrider huvudet åt vänster'], ['vridvanster6103', 'vrider huvudet åt vänster']];
 const PAOW_NEW_IDLES = [['rakrygg6101', 'rätar på ryggen'], ['vikt6103', 'viktförskjutning på stolen'], ['vikt6105', 'viktförskjutning på stolen'],
   ['vridhoger6101', 'vrider huvudet åt höger'], ['vridvanster6101', 'vrider huvudet åt vänster'], ['vridvanster6105', 'vrider huvudet åt vänster']];
 const h3IdlesFor = (id, dir = 'idle-v2', dur = 3.04, only = null) => H3_IDLES.filter(([k]) => !only || only.includes(k)).map(([k, vikt, beskrivning]) => ({ id: k, url: `/media/dealers/${id}/${dir}/${k}.mp4${V}`, vikt, beskrivning, dur, calm: calmIdle(k) }));
@@ -74,9 +68,6 @@ const headMovesRarely = idles => {
   const k = rest * HEAD_SHARE / (1 - HEAD_SHARE) / head;
   return idles.map(i => !isHead(i.id) ? i : { ...i, head: true, vikt: Math.round(i.vikt * k * 1000) / 1000 });
 };
-// Kevin 23 Oct, for Dragan instead of the head rule: of the glances to the right only blickhoger stays, said at most once
-// in an idle period (a chain under speech), never again in it; his other idles are plain ones with their usual weights.
-const oncePerPeriod = (idles, ids) => idles.map(i => ids.includes(i.id) ? { ...i, once: true } : i);
 // Kevin 23 Oct: the H3 v2 idles e2e made from Emil's rest image after the Evolution references, colour-matched to the game
 // (/root/qa/h3-idle-ingest). Hands clasped: into the pose from VILA (knappin), takes that stay in it (knappandas,
 // knappaxlar), back to VILA (knapput); from/to name the pose a take starts and ends in, so a run of them always starts and
@@ -90,7 +81,6 @@ const evolutionIdles = (id, takes) => takes.map(k => {
   const base = k.replace(/\d+$/, ''), [from, to] = POSES[base] ?? ['vila', 'vila'];
   return { id: k, url: `/media/dealers/${id}/v2/${k}.mp4${V}`, vikt: POSE_WEIGHT[base], dur: 1.625, calm: true, fas: base.startsWith('knapp') ? 'bets' : 'decide', from, to };
 });
-const DRAGGE_EVOLUTION_IDLES = ['knappin5101', 'knappin5102', 'knappandas5102', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattaxlar5101', 'lutfram5101'];
 const PAOW_EVOLUTION_IDLES = ['knappin5101', 'knappin5102', 'knappandas5101', 'knappandas5102', 'knappaxlar5101', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattandas5101', 'plattandas5102', 'plattaxlar5101'];
 // Emil 6 Nov: while the player decides she plays 1 s wait pieces instead of standing on her still, so a hit starts within
 // a second at any tempo: an idle's frames 0-12 and back (metodik vantbitar.sh), VILA to VILA. Emil kept three of eight;
@@ -107,16 +97,14 @@ const ASTRID2_IDLES = headMovesRarely(h3IdlesFor('astrid2', 'idle-v2', 3.04).map
 // the two met at the table at once. Astrid 2.0 too (e2e 23 Oct: she greeted twice within 0.3 s), and Mårten (Kevin 23 Oct:
 // the server plays his own recorded greeting at once, he has no moving lip sync).
 export const DEALERS = {
-  astrid: { id: 'astrid', name: 'Astrid', label: 'Astrid (classic)', still: '/media/startbild.png', face: '/media/dealers/faces/astrid.jpg' + V },
-  dragge: { id: 'dragge', name: 'Dragan',   // shown as Dragan (Emil 14 Oct: more official); the id stays dragge
-    still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/dragge.jpg' + V,
-    keyed: { still: '/media/dealers/dragge/v2/vila.png' + V }, layerScale: 1, ready: DRAGGE_READY,
-    clips: '/media/dealers/dragge/v2/', land: DRAGGE_READY.land, lines: ['sv', 'en', 'pt', 'ko'], linesDir: '/media/dealers/dragge/repliker/', linesV: '?v=20261014i', idles: oncePerPeriod([...h3IdlesFor('dragge', 'v2', 1.625, ['andas', 'djupandetag', 'blickhoger', 'fingrar']), ...extraIdles('dragge', DRAGGE_NEW_IDLES)], ['blickhoger']).concat(evolutionIdles('dragge', DRAGGE_EVOLUTION_IDLES)), handMatte: false, faceTracks: DRAGGE_FACE_TRACKS, serverGreets: true },   // Kevin 20 Oct: no glance to the left; huvud/huvudb re-rendered with the milder smile
   // Paow speaks with her cloned voice (ElevenLabs WZVEBKUreb9jAKojf0QF), lip-synced on her own endpoint.
   // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
   paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/paow.jpg' + V,
     keyed: { still: '/media/dealers/paow/v2/vila.png' + V }, layerScale: 1, ready: PAOW_READY,
-    clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en', 'pt', 'ko'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261014i', idles: headMovesRarely([...h3IdlesFor('paow', 'v2', 1.625, ['andas', 'andasb', 'djupandetag', 'blickvanster', 'huvud', 'huvudb', 'fingrar']), ...extraIdles('paow', PAOW_NEW_IDLES)]).concat(evolutionIdles('paow', PAOW_EVOLUTION_IDLES)), handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true },
+    clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261014i', idles: headMovesRarely([...h3IdlesFor('paow', 'v2', 1.625, ['andas', 'andasb', 'djupandetag', 'blickvanster', 'huvud', 'huvudb', 'fingrar']), ...extraIdles('paow', PAOW_NEW_IDLES)]).concat(evolutionIdles('paow', PAOW_EVOLUTION_IDLES)), handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
+    // Emil 10 Nov: Paow deals at the table's tempo too (Normal 1.5x, Fast 2x), like Astrid: her hit takes loaded before the
+    // table opens, and her mouth places (lapprutor.json from her avatar paow, metodik lapprutor.py) for the lip sync
+    preloadHits: true, lipPlaces: '/media/dealers/paow/lapprutor.json' + V },
   // sharedChat (Emil 6 Nov): the roulette's shared chat and her own talk at the table (server/blackjack-bordchatt.mjs,
   // blackjack-prat.mjs), the GPU only for active players (app.js); calmTalk: under her talk only takes that keep her head still
   // Astrid 2.0: Astrid as a keyed ready dealer, playing like Paow and Dragge. Her voice is the one her recorded lines have
@@ -124,35 +112,22 @@ export const DEALERS = {
   // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
   astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
     keyed: { still: '/media/dealers/astrid2/v2/vila.png' + V }, layerScale: 1, ready: ASTRID2_READY,
-    clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en', 'pt', 'ko'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V },
+    clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V },
 };
 
-// his second idle set (RunpodMaster 29 Oct, rest to rest, locked first and last frame): calm breathing and shoulders, a look down and up, a blink, a nod, a glance at the shoe
-// Kevin 29 Oct ('where is my idle clips'): at rest only the calm takes play, and 'andas' at weight 20 was almost all he did;
-// his nine takes get even weights so every one shows (nerupp counts as calm: a quiet look down and up; nick is a nod, not calm)
-// Kevin 29 Oct: not many head movements at rest, more hands: the hand and breathing takes carry the weight, the head takes
-// (huvud, the glances, nick, nerupp) are rare and never calm
-const ADEBAYOR_WEIGHTS = { fingrar: 12, andas: 10, lugnandetag: 8, djupandetag: 6, blickvanster: 1, blickhoger: 1, huvud: 1, nerupp: 1, nick: 1,
-  handtrumma: 10, handflytt: 8, handgnid: 8 };   // the hand takes Spel-QA approved (pass 11)
-const adebayorWeights = idles => idles.map(i => ({ ...i, vikt: ADEBAYOR_WEIGHTS[i.id] ?? i.vikt }));
-const ADEBAYOR_NEW_IDLES = [['lugnandetag', 'andas lugnt'], ['nerupp', 'ser ner och upp igen'], ['nick', 'nickar lätt'],
-  ['handtrumma', 'fingrarna trummar lätt'], ['handflytt', 'händerna flyttas lite'], ['handgnid', 'tummen gnider pekfingret']];   // handknapp, handlyft, handstryk out (Spel-QA 29 Oct)
-// only the takes the live build has made (/local-dealers.js from v2/meta.json); a listed clip that does not exist would stall the preload
-const adebayorBuilt = idles => (globalThis.LOCAL_DEALERS_IDLES ? idles.filter(i => globalThis.LOCAL_DEALERS_IDLES.includes(i.id)) : idles);   // axlar, blinkhuvud, blickskon out (Spel-QA 29 Oct: the smile grows to a grin, teeth show, a big turn down)
-if (globalThis.LOCAL_DEALERS?.includes('adebayor')) DEALERS.adebayor = { id: 'adebayor', name: 'Adebayor', label: 'Adebayor (lokal)', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/adebayor.jpg' + V,
-  keyed: { still: '/media/dealers/adebayor/v2/vila.png?v=' + (globalThis.LOCAL_DEALERS_V ?? 0) }, layerScale: 1, ready: ADEBAYOR_READY,
-  clips: '/media/dealers/adebayor/v2/', land: ADEBAYOR_READY.land, /* no recorded lines: Astrid's are skipped (unusedLine); his voice is TTS over the moving lip sync */ idles: headMovesRarely(adebayorWeights(adebayorBuilt([...h3IdlesFor('adebayor', 'v2', 1.625, ['andas', 'blickhoger', 'blickvanster', 'djupandetag', 'fingrar', 'huvud']), ...extraIdles('adebayor', ADEBAYOR_NEW_IDLES)]))), handMatte: false, serverGreets: true };   // the server greets his players by name over his idle chain, like Paow and Dragan
 
 function pick() {
   try {
     const q = new URLSearchParams(globalThis.location?.search ?? '');
     const ok = id => !!DEALERS[id];
-    const asked = q.get('dealer');
+    const asked = RETIRED[q.get('dealer')] ?? q.get('dealer');
     if (asked && ok(asked)) { globalThis.localStorage?.setItem('dealer', asked); return asked; }
-    const saved = globalThis.localStorage?.getItem('dealer');
-    return ok(saved) ? saved : 'astrid';
-  } catch { return 'astrid'; }
+    const saved = RETIRED[globalThis.localStorage?.getItem('dealer')] ?? globalThis.localStorage?.getItem('dealer');
+    return ok(saved) ? saved : 'astrid2';
+  } catch { return 'astrid2'; }
 }
+// a link or a saved choice of a dealer no longer in the game (server/studio-tables.mjs RETIRED_DEALERS)
+const RETIRED = { marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2' };
 
 export const dealer = DEALERS[pick()];
 export const isAlternative = dealer.id !== 'astrid';

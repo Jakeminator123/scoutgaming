@@ -1,4 +1,4 @@
-// Emil 28 Oct: Astrid 2.0's clips also come in three smaller formats beside the crf 16 originals (v2/, idle-v2/,
+// Emil 28 Oct: Astrid 2.0's clips (and Paow's, 10 Nov) also come in three smaller formats beside the crf 16 originals (v2/, idle-v2/,
 // repliker/ stay as they are: the server reads them, and they are the source the formats are made from):
 //   <dir>-av1/   AV1  crf 38   ~7 % of the original
 //   <dir>-hevc/  HEVC crf 26   ~11 %
@@ -8,7 +8,7 @@
 // software AV1 decoder at Turbo's 60 frames a second would heat a phone), and every clip URL is rewritten only where it is
 // fetched or played: the rest of the game keeps the original URLs. Made with metodik publicera-format.sh,
 // MEDIAOPTIMERING.md. ?format=av1|hevc|h264|orig picks one by hand (QA).
-const DIRS = /^((?:https?:\/\/[^/]+)?\/media\/dealers\/(?:astrid2)\/)(v2|idle-v2|repliker)\//;
+const DIRS = /^((?:https?:\/\/[^/]+)?\/media\/dealers\/(?:astrid2|paow)\/)(v2|idle-v2|repliker)\//;
 const PROBES = [
   ['av1', 'video/mp4; codecs="av01.0.08M.08"'],
   ['hevc', 'video/mp4; codecs="hvc1.1.6.L120.90"'],

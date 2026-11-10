@@ -6,11 +6,10 @@ import { bettingIdles, phasePool, pickWeighted, PHASE_SHARE } from '../public/id
 
 // Kevin 23 Oct: e2e's H3 v2 idles after the Evolution references, the ones he picked, colour-matched into v2/.
 const PICKED = {
-  dragge: ['knappin5101', 'knappin5102', 'knappandas5102', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattaxlar5101', 'lutfram5101'],
   paow: ['knappin5101', 'knappin5102', 'knappandas5101', 'knappandas5102', 'knappaxlar5101', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattandas5101', 'plattandas5102', 'plattaxlar5101'],
 };
 
-test('Dragan and Paow have the H3 v2 takes Kevin picked, in v2/, with their phase and pose', () => {
+test('Paow has the H3 v2 takes Kevin picked, in v2/, with their phase and pose', () => {
   for (const [id, takes] of Object.entries(PICKED)) {
     const own = DEALERS[id].idles.filter(i => i.fas);
     assert.deepEqual(own.map(i => i.id), takes, id);
@@ -28,7 +27,7 @@ test('Dragan and Paow have the H3 v2 takes Kevin picked, in v2/, with their phas
 });
 
 test('while the table bets a clasped run starts on VILA with knappin and ends on VILA with knapput, and the clasped hands dominate', () => {
-  for (const id of ['dragge', 'paow']) {
+  for (const id of ['paow']) {
     const idles = DEALERS[id].idles;
     const atVila = bettingIdles(idles, 'vila').map(i => i.id), clasped = bettingIdles(idles, 'knappt').map(i => i.id);
     assert.ok(atVila.some(t => t.startsWith('knappin')) && atVila.every(t => !/^knapp(andas|axlar|ut)|^platt|^lutfram/.test(t)), `${id} at VILA: ${atVila}`);
@@ -51,7 +50,7 @@ test('while the table bets a clasped run starts on VILA with knappin and ends on
 });
 
 test('in the wait for the player the flat hands and the lean dominate (phasePool decide); the clasped takes stay out', () => {
-  for (const id of ['dragge', 'paow']) {
+  for (const id of ['paow']) {
     const calm = DEALERS[id].idles.filter(i => i.calm && !i.fas), decide = DEALERS[id].idles.filter(i => i.fas === 'decide');
     const pool = phasePool([...calm, ...decide], 'decide'), w = p => p.reduce((n, i) => n + i.vikt, 0);
     assert.ok(!pool.some(i => i.fas === 'bets'));

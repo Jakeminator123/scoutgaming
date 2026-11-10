@@ -94,20 +94,8 @@ test('split lanes retain the landing and stay separate from neighboring seats, i
   }
 });
 
-test('every source starts face artwork at its first white frame, before hand-clear',()=>{
-  for(const [seat,track] of Object.entries(CARD_FACE_TRACKS)){
-    assert.equal(firstFaceTime(seat),track.firstFrame/DEAL_FPS);
-    assert.equal(faceAtTime(seat,(track.firstFrame-1)/24),null);
-    assert.equal(faceAtTime(seat,Number((track.firstFrame/24).toFixed(6))),track.frames[0]);
-    assert.ok(firstFaceTime(seat)<DEAL_CONTACT[seat].clear);
-    assert.ok(DEAL_CONTACT[seat].contact<firstFaceTime(seat));
-    for(const f of track.frames){
-      assert.equal(f.q.length,4);assert.ok(f.p.length>=3);assert.ok(f.body.length>=3);
-      assert.equal(f.paper.length,3);assert.ok(f.paper.every(v=>Number.isInteger(v)&&v>=0&&v<=255));
-      for(const point of [...f.q,...f.p])for(const coord of point)assert.ok(Number.isFinite(coord)&&Math.abs(coord)<250);
-    }
-  }
-});
+// Emil 10 Nov: the classic Astrid's own face tracks (card-face-tracks.js) are no longer played; the ready dealers' tracks
+// start at their first white frame too (ready-dealer.test.mjs, 'every card he deals or turns follows its planar track').
 
 test('the corner-pin mesh hits all four measured corners and its triangles meet without seams',()=>{
   const w=63,h=85,local=[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]];
