@@ -98,6 +98,13 @@ const WARM_REASONS = new Set(['admin', 'auto', 'drain', 'deadline', 'off', 'idle
 const epoch = candidate => candidate === null || Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 8640000000000000;
 const microUsd = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000000;
 
+// The opening line said over the deal (shared-room-opening-line.mjs, PR E), one line per step of a round's line:
+// requested (the round's first bet), text, ready, used (the start carries it), dropped (reason: our own code, for
+// example opening_line_late or a speech port code) and unheard. sinceMs counts from the request, so the race against
+// the betting window (20 s) is readable. Never the room, the round, the text or a player.
+const openingLine = value => optional(value, { dealerId: matches(DEALER), sinceMs: duration, renders: count, ver: count,
+  reason: candidate => typeof candidate === 'string' && CAUSE.test(candidate) });
+
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   shared_room_socket_identity: value => pick(value, {
     processId: candidate => typeof candidate === 'string' && SOCKET_UUID.test(candidate),
@@ -126,6 +133,8 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
     return output && { ...output, ...optional(value, { untilMs: epoch, estimatedMicroUsd: microUsd, code }) };
   },
   moving_speech_warm_hold: value => pick(value, { dealerId: matches(DEALER), reason: oneOf(new Set(['speech', 'solo', 'room'])), untilMs: epoch }),
+  opening_line_requested: openingLine, opening_line_text: openingLine, opening_line_ready: openingLine,
+  opening_line_used: openingLine, opening_line_dropped: openingLine, opening_line_unheard: openingLine,
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
     unresolved: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000 }),
   moving_speech_cleanup_requires_recovery: () => ({}),
@@ -185,13 +194,21 @@ export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?
 // could otherwise spend the whole cap on it and crowd out the recovery and cleanup lines that follow. The same holds
 // for the table's chat timing line and the per-answer start line (10 Nov 2026), and the warm worker's lines.
 export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300,
-  shared_room_chat_timing: 300, moving_speech_start: 300, moving_speech_warm: 300, moving_speech_warm_hold: 300 });
+  shared_room_chat_timing: 300, moving_speech_start: 300, moving_speech_warm: 300, moving_speech_warm_hold: 300,
+  opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_used: 200,
+  opening_line_dropped: 200, opening_line_unheard: 200 });
+/** The caps count per hour (10 Nov 2026): the lines are the follow-up of every spoken answer, so a process that has
+ * run for days must still log them. A looping child is still bounded: at most `limit` lines an hour. */
+export const CHILD_DIAGNOSTIC_WINDOW_MS = 3600000;
 
-// Bounded per process lifetime so a looping child cannot flood the platform log.
-export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000, eventLimits = CHILD_DIAGNOSTIC_EVENT_LIMITS } = {}) {
-  let forwarded = 0;
+// Bounded per hour so a looping child cannot flood the platform log.
+export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000, eventLimits = CHILD_DIAGNOSTIC_EVENT_LIMITS,
+  windowMs = CHILD_DIAGNOSTIC_WINDOW_MS, now = Date.now } = {}) {
+  let forwarded = 0, windowStart = now();
   const perEvent = new Map();
   return line => {
+    const at = now();
+    if (at - windowStart >= windowMs || at < windowStart) { windowStart = at; forwarded = 0; perEvent.clear(); }
     if (forwarded >= limit) return;
     const safe = safeChildDiagnostic(line);
     if (!safe) return;
