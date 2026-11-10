@@ -18,7 +18,7 @@ export interface NativeStudioRuntime {
   replyRepository: any;
   readDesignCatalog(): Promise<unknown>;
   publicMediaResponse: PublicMediaResponse;
-  /** Dealers with a moving bank here (movingDriftDealerIds); the project save refuses a new motion reference for others. */
+  /** Dealers whose moving bank the engine serves (movingSpeechServedDealerIds: env banks and enabled document banks); the project save refuses a new motion reference for others. */
   movingSpeechDealers(): string[];
   mutationTransaction<T>(work: () => Promise<T>): Promise<T>;
   validateProjectBindings?: (project: any) => Promise<void>;

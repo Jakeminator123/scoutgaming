@@ -286,3 +286,55 @@ test('Admin catalog lists only dealers whose drift profile names a bank hash; id
   for(const off of [{},{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_API:'0'},{CROUPIER_STUDIO_MOVING_DRIFT_API:'1',CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'not json'}])
     assert.deepEqual((await read(off)).movingSpeech.dealerIds,[]);
 });
+
+test('a "document" profile is a document bank slot: hash from the saved project per request, the engine catalogue, others unaffected',async()=>{
+  const {createHash,randomUUID}=await import('node:crypto');
+  const {movingDriftConfigurationWithBank,movingDriftDealerProfile}=await import('../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs');
+  const sha=value=>createHash('sha256').update(value).digest('hex');
+  const bankOf=(dealerId,bankHash,enabled=true)=>{const manifest=sha('manifest '+bankHash);
+    return {schemaVersion:1,record:{provider:'vercel-blob',pathname:`croupier/media/dealers/${dealerId}/runtime/moving-bank/${randomUUID()}/${manifest}.json`,sha256:manifest,size:2048,contentType:'application/json'},
+      bankHash,sourceSetSha256:sha('sources '+dealerId),enabled,jobId:null,builtAtMs:1_731_000_000_000};};
+  const maud={id:'maud',label:'Maud',dealerId:'maud',endpointId:'private-endpoint-3',releaseDigest:'a'.repeat(64),bankHash:'document'};
+  const vera={id:'vera',label:'Vera',dealerId:'vera',endpointId:'private-endpoint-4',releaseDigest:'a'.repeat(64),bankHash:'document'};
+  const env={...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify([profiles[0],maud,vera])};
+  let project={dealers:[{id:'maud',movingSpeech:bankOf('maud',sha('bank 1'))},{id:'vera'}]},reads=0;
+  const built=[],states=new Map();
+  const storeFactory=({dealerId})=>({transact(work){const next=work(structuredClone(states.get(dealerId)??null),1792404000000);states.set(dealerId,structuredClone(next.state));return next.value;}});
+  const controllerFactory=options=>{built.push(options.profiles);return createMovingDriftController(options);};
+  const f=fixture({service:{env,storeFactory,controllerFactory,readProject:async()=>{reads++;return {revision:'r',value:project};}}});
+  assert.equal(f.service.configured,true);
+  // Only the env bank is built at start; the document slot waits for a request.
+  assert.deepEqual(built.map(list=>list.map(p=>p.dealerId)),[['dragan']]);assert.equal(reads,0);
+  const get=dealerId=>f.api.handle(new Request(origin+path+'?dealerId='+dealerId));
+  let response=await get('maud');
+  assert.equal(response.status,200);assert.deepEqual((await response.json()).profiles,[{id:'maud',label:'Maud'}]);
+  // The controller's catalogue is the engine's: the env profile with the document's hash.
+  const engine=movingDriftDealerProfile(movingDriftConfigurationWithBank({profiles:[profiles[0],maud,vera]},'maud',sha('bank 1')),'maud');
+  assert.deepEqual(built[1],[engine]);
+  await get('maud');assert.equal(built.length,2,'the same bank reuses its controller');assert.equal(reads,2);
+  const written=await f.api.handle(request(stop({dealerId:'maud'})));
+  assert.equal(written.status,200);assert.equal(states.get('maud').revision,1);
+  // Admin rebuilds the bank: the next request uses the new hash.
+  project={dealers:[{id:'maud',movingSpeech:bankOf('maud',sha('bank 2'))},{id:'vera'}]};
+  assert.equal((await get('maud')).status,200);assert.equal(built.at(-1)[0].bankHash,sha('bank 2'));
+  // No document bank (Vera) or a disabled one: only that dealer is absent; Dragan still answers.
+  for(const value of [project,{dealers:[{id:'maud',movingSpeech:bankOf('maud',sha('bank 2'),false)}]}]) {
+    project=value;
+    const dealerId=value.dealers.some(row=>row.id==='vera')?'vera':'maud';
+    response=await get(dealerId);
+    assert.equal(response.status,422);assert.equal((await response.json()).code,'drift_unknown_dealer');
+  }
+  assert.equal((await get('dragan')).status,200);
+  // An unreadable project is a bounded 503 for the slot only.
+  const down=fixture({service:{env,storeFactory,readProject:async()=>{throw Error('private down');}}});
+  response=await down.api.handle(new Request(origin+path+'?dealerId=maud'));
+  assert.equal(response.status,503);assert.equal((await response.json()).code,'drift_store_unavailable');
+  assert.equal((await down.api.handle(new Request(origin+path+'?dealerId=dragan'))).status,200);
+  // Several dealers still require a name; one slot alone is addressed without it.
+  assert.equal((await f.api.handle(request())).status,400);
+  const alone=fixture({service:{env:{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify([maud])},storeFactory,
+    readProject:async()=>({value:{dealers:[{id:'maud',movingSpeech:bankOf('maud',sha('bank 1'))}]}})}});
+  assert.equal(alone.service.configured,true);assert.equal((await alone.api.handle(request())).status,200);
+  // Without a project reader a slot is not offered (as before: no controller for a non-hex hash).
+  assert.equal(fixture({service:{env:{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify([maud])}}}).service.configured,false);
+});

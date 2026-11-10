@@ -62,9 +62,20 @@ Från PR C2 (9 november 2026) kan dealerns bank stå i projektdokumentet, `deale
   - En dealer kvar i env: posten i `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och profilen med bankens 64-hex `bankHash`, som förut. Står samma bank som fält i dokumentet med samma hash är det ingen konflikt.
   - En dealer bara i dokumentet: profilen med `"bankHash":"document"` och **ingen** post i `CROUPIER_MOVING_SPEECH_BANK_RECORDS`. En env-post vars profil saknar 64-hex-hash nekas av `ops/cloud/config.mjs` före start (`env bank for <id> needs its 64-hex bankHash`), eftersom starten annars underkänner banken och stänger både rörligt tal och stillbildstalet.
   - Alla dealers i dokumentet: `CROUPIER_MOVING_SPEECH_BANK_RECORDS={}` och bara `"document"`-profiler. Spelmotorn startar då utan env-bank och dokumentet bär bankerna; `{}` nekas så länge någon profil anger en 64-hex-hash.
+- **Admin och `"document"`:** Admins drift-API (`apps/admin/lib/moving-drift-admin.mjs`) löser en `"document"`-profils hash ur dokumentet vid varje anrop med `movingDriftConfigurationWithBank`, samma katalog som motorn. Saknas banken eller är den avstängd svarar bara den dealern `drift_unknown_dealer`; övriga dealers styrs som förut.
 - **Prefixet** `croupier/media/dealers/<samma id>/runtime/moving-bank/` kontrolleras av samma funktion för env och dokument (`packages/presentation/server/moving-speech-bank-record.mjs`).
 - **Admin** visar bankens hash, datum, klippantal och om motorn tjänar den (`movingSpeechBanks` i `apps/admin/lib/studio-native-runtime.mjs`, läsning i `apps/admin/lib/moving-speech-banks.mjs`).
 - **Övergång i två releaser:** den här releasen läser både env och dokument. `node --env-file=<render-env> tools/moving-bank-migrate.mjs` visar torrt (förval) hur Vera (`vera-v1`) och Maud (`maud`) får sin env-post som fält; `--apply --url <Admins skrivväg>` med `STUDIO_WORKER_ADMIN_TOKEN` skriver dem och lämnar kvitto. Ett fält med samma hash som env är ingen konflikt. Först i en senare release tas `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och bankhasharna i profilerna bort.
+
+### Första dokumentbanken för en env-dealer
+
+När en dealer som står i `CROUPIER_MOVING_SPEECH_BANK_RECORDS` får sin första dokumentbank (Bygg talbank i Admin) har banken en annan hash än env-posten, och motorn håller dealern tyst (`moving_speech_bank_conflict`). Operatören gör då, i ordning:
+
+1. Render `croupier-v3`: ta bort dealerns post ur `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och sätt dealerns profil i `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` till `"bankHash":"document"`; deploya. Står ingen dealer kvar i env blir kartan `{}`.
+2. Vercel, projekt `scoutgaming`, produktion: samma profiländring i `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` (Admin läser profilerna där); deploya om. Annars ser Admin env-hashen ≠ dokumentets och visar "Dealern har inget rörligt tal än". Kräver Admin med `"document"`-stöd i drift-API:t (ovan); en äldre Admin stänger drift-API:t för alla dealers.
+3. Dealerns driftläge i Admin (Taldrift) ska vara **Sparläge**; Av nekar all admission.
+
+Maud flyttades så på Render 10 november 2026 01:35Z; hennes Vercel-profil väntar på Admin med `"document"`-stöd. Vera står kvar i env tills hennes bank byggts i Admin eller flyttats med `tools/moving-bank-migrate.mjs`.
 
 ## Kontrollplanet och anropsbudgeten
 

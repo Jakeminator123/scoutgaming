@@ -142,7 +142,10 @@ test('Studio enqueues and cancels as the app role; the worker claims, heartbeats
   assert.ok(cancelled.cancelRequestedAt); assert.equal(cancelled.status, 'running');
   assert.equal((await store.requestCancel(job.id, { actor: 'admin-qa' })).cancelRequestedAt, cancelled.cancelRequestedAt, 'a second request is the same request');
   assert.deepEqual(await queue.heartbeat(job), { lost: false, cancelRequested: true });
-  assert.equal(await queue.finish(job, { status: 'cancelled', code: 'studio_job_cancelled' }), 'cancelled');
+  // The final steps are written with the finish itself, not left at the last heartbeat's running step.
+  assert.equal(await queue.finish(job, { status: 'cancelled', code: 'studio_job_cancelled' },
+    { steps: [{ id: 'steg-1', label: 'Steg 1 av 2', status: 'done' }, { id: 'steg-2', label: 'Steg 2 av 2', status: 'failed' }] }), 'cancelled');
+  assert.deepEqual((await store.get(job.id)).progress.steps.map(step => step.status), ['done', 'failed']);
   await assert.rejects(store.requestCancel(job.id, { actor: 'admin-qa' }), error => error.code === 'studio_job_finished' && error.statusCode === 409);
   assert.equal(await store.get('00000000-0000-4000-8000-000000000000'), null);
   assert.deepEqual((await store.list()).map(row => [row.id, row.status]), [[job.id, 'cancelled']]);

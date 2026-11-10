@@ -54,3 +54,29 @@ test('served dealer ids: the save check and the catalog count document banks; wi
   const down=await withMovingSpeechDealers(async()=>({source:'registered'}),env,async()=>{throw Error('down');})();
   assert.deepEqual(down.movingSpeech.dealerIds,['dragan']);
 });
+
+test('a "document" profile with an enabled document bank is served everywhere Admin asks; env hash conflicts stay off',async()=>{
+  const {movingSpeechBanksAllowed}=await import('../../../../packages/presentation/contracts/dealer-speech-profile.mjs');
+  const maud=field('maud');
+  const motion=id=>({id,speechProfile:{state:'enabled',reference:{kind:'motion-video',videoId:'v-'+id,sha256:hash('ref '+id),offsetMs:0}}});
+  const draft={dealers:[motion('maud')]};
+  const cases=[
+    // Maud moved 10 Nov 2026: env post removed, profile "document" on Render and Vercel.
+    [profile('maud','document'),maud,true],
+    [profile('maud','document'),{...maud,enabled:false},false],
+    // A 64-hex env hash that differs from the document is still the engine's conflict.
+    [profile('maud',hash('env maud')),maud,false],
+    [profile('maud',maud.bankHash),maud,true],
+  ];
+  for (const [envProfile,bank,served] of cases) {
+    const env=envWith([envProfile]),saved={dealers:[{id:'maud',movingSpeech:bank}]};
+    const ids=movingSpeechServedDealerIds(env,saved);
+    assert.deepEqual(ids,served?['maud']:[],envProfile.bankHash);
+    // Talbank card / Prova talet (catalog ids), and the project save's AI speech check.
+    const banks=await createMovingSpeechBankReader({env,readProject:async()=>({value:saved}),readManifest:async()=>null})();
+    assert.equal(banks.maud.enabled,served);
+    const catalog=await withMovingSpeechDealers(async()=>({}),env,async()=>({value:saved}))();
+    assert.deepEqual(catalog.movingSpeech.dealerIds,ids);
+    assert.equal(movingSpeechBanksAllowed(draft,null,ids),served);
+  }
+});
