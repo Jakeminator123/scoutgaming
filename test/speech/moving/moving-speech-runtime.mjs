@@ -70,6 +70,8 @@ async function setup(t, options = {}) {
     bankRead: options.bankRead ?? (async () => assert.fail('runtime fixture must never download bank bytes')),
     dealerRuntime: { async prepareMoving(input) {
       assert.equal(input.dealerId,'dragan'); assert.deepEqual(input.sourceSet,sourceSet);
+      // As dealer-speech-runtime.mjs (prepareProfile): the caller's check before anything of the voice.
+      await input.beforeCostly();
       await options.onPrepare?.(input,state);
       trace.push('voice-prepared'); return { profileRevision: h, compositing: null,
         // As dealer-speech-runtime.mjs: the voice's freshness runs the beforeCostly it was prepared with first.
@@ -88,12 +90,15 @@ async function setup(t, options = {}) {
       state.active = (state.active ?? 0) + 1;
       const id = options.uniqueSessions ? (state.sessions = (state.sessions ?? 0) + 1).toString(16).padStart(32, '0') : sessionId;
       const binding = { ...args.binding, schemaVersion: 1, sessionId: id, attemptId: 'attempt-1', nonce: '2'.repeat(64) };
+      // finalized: onFinalize (as the real transport) ended the session inside dispatch; its later cancel frees nothing.
+      let finalized = false;
       return { sessionId: id, binding, warm: options.warm === true, async assertCurrent(admissionOptions){await options.assertSessionCurrent?.(state,admissionOptions);},
+        ...(options.sessionTimings ? { timings: options.sessionTimings } : {}),
         async submit() { trace.push('submit'); await options.onSubmit?.(state); state.submitting=true;
           try {await args.beforeCostly();} finally {state.submitting=false;} },
         async ready() { trace.push('ready'); await options.onReady?.(state); }, handleUpgrade() { return false; },
         async cancel() { trace.push('cancel'); state.cancelled++; if(options.cancelFails)throw Error('journal_unavailable');
-          await options.onCancel?.(state); state.active--; },
+          await options.onCancel?.(state); if (!finalized) state.active--; },
         async dispatch(input, { onChunk }) {
           state.dispatched++; trace.push('dispatch');
           for (let from = 0; from < input.plan.timeline.length; from += 12) {
@@ -110,6 +115,9 @@ async function setup(t, options = {}) {
             if (options.chunkDelayMs) await pause(options.chunkDelayMs);
           }
           state.producerDone=true;
+          // onFinalize: as the real transport (finish('complete') after the worker's done), the session's finalize runs
+          // inside dispatch, and the session answers every admission busy until it has ended.
+          if (options.onFinalize) { await options.onFinalize(state); finalized = true; state.active--; }
         },
       };
     } },
@@ -1229,20 +1237,33 @@ test('drift Off: the prewarm starts no admission and leaves no receipt; the ques
 
 // Latency (10 Nov 2026): 24.6 s from a warm table question to its voice in production; the prewarm reached the journal
 // only after the text and three checks in a row held the first chunk.
-test('latency: a question right after the previous answer finished rendering prewarms once that producer is released, instead of failing busy', async t => {
-  let releasing = null, release;
+// Review of #1268: the session's finalize runs inside dispatch (moving-speech-transport.mjs finish('complete')), so the
+// answer is neither cancelled nor released while admission answers busy. The fake does the same (onFinalize).
+test('latency: a question while the previous answer\'s session finalizes inside dispatch prewarms once it has ended, instead of being refused busy', async t => {
+  let finalizing = null, release;
   const f = await setup(t, { busy: true, uniqueSessions: true,
-    onCancel: state => { if (state.producerDone && !releasing) { releasing = new Promise(resolve => { release = resolve; }); return releasing; } } });
+    onFinalize: () => { finalizing ??= new Promise(resolve => { release = resolve; }); return finalizing; } });
   const service = f.runtime.forContext(room4, undefined, 's-room', { room: true });
   await service.prepare({ ...f.input, context: undefined });
-  await until(() => releasing !== null);
-  assert.equal(f.state.active, 1, 'the finished producer\'s session is still being finalized');
+  await until(() => finalizing !== null);
+  assert.equal(f.state.active, 1, 'the finished answer\'s session is still finalizing, inside dispatch');
+  assert.equal(f.state.cancelled, 0, 'neither cancelled nor released yet');
   const warmed = service.prewarm({ ...question(f), owner: 'other-owner', playerId: 'player-two', requestId: 'request-2' });
   await settle(() => false, 30);
-  assert.equal(f.trace.filter(x => x === 'admit').length, 1, 'no admission beside the session being released');
+  assert.equal(f.trace.filter(x => x === 'admit').length, 1, 'no admission beside the finalizing session');
   release();
-  assert.equal(await warmed, true, 'the prewarm waited for the release instead of failing busy (and the question then admitting after its text)');
+  assert.equal(await warmed, true, 'the prewarm waited for the finalize instead of being refused (and the question then admitting after its text)');
   assert.equal(f.trace.filter(x => x === 'admit').length, 2); assert.deepEqual(f.preparationFailures, []);
+});
+
+test('review of #1268: a prewarm whose question is already cancelled does not wait for another answer\'s finalize', async t => {
+  const f = await setup(t, { busy: true, uniqueSessions: true, onFinalize: () => new Promise(() => {}) });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true });
+  await service.prepare({ ...f.input, context: undefined });
+  await until(() => f.state.producerDone === true);
+  const cancelled = service.prewarm({ ...question(f), owner: 'other-owner', playerId: 'player-two', requestId: 'request-2', signal: AbortSignal.abort() });
+  assert.equal(await Promise.race([cancelled, pause(1000).then(() => 'waited')]), false, 'resolved at once, not after the drain bound');
+  assert.equal(f.trace.filter(x => x === 'admit').length, 1);
 });
 
 test('latency: one freshness check reads asker, journal, voice and publication side by side; the first failure in that order is its error', async t => {
@@ -1535,4 +1556,44 @@ test("opening line: the line's signal stops a submitted prewarm; the dealer's wa
   await pause(5);
   assert.deepEqual(holds, ['speech'], 'the first ticket holds the dealer warm, once');
   await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor });
+});
+
+// A (10 Nov 2026): the start line names the admission's phases, so the prewarm's 7.9 s can be split after deploy.
+test('the start line names the admission phases in ms, the session\'s beside the runtime\'s; unsafe values are left out', async t => {
+  const { MOVING_SPEECH_START_PHASES } = await import('../../../services/game/speech/moving/moving-speech-runtime.mjs');
+  const { MOVING_SPEECH_START_PHASES: forwarded, safeChildDiagnosticLine } = await import('../../../ops/cloud/child-diagnostics.mjs');
+  assert.deepEqual(forwarded, MOVING_SPEECH_START_PHASES, 'the platform log forwards exactly these fields');
+  const lines = [];
+  t.mock.method(console, 'info', line => { try { const value = JSON.parse(line); if (value.event === 'moving_speech_start') lines.push(value); } catch {} });
+  const f = await setup(t, { sessionTimings: () => ({ capacityMs: 12, runpodPostMs: 34, reserveMs: -1, leaseMs: 1.5, bogusMs: 9 }) });
+  const service = f.runtime.forContext(room4, undefined, 's-room', { room: true }), q = question(f);
+  assert.equal(await service.prewarm(q), true);
+  await service.prepare({ ...q, text: f.input.text });
+  await until(() => lines.length === 1);
+  const [line] = lines;
+  for (const key of ['drainMs', 'guardMs', 'voiceMs', 'publicationMs', 'sourceMs', 'admitMs', 'submitMs', 'admissionMs'])
+    assert.ok(Number.isSafeInteger(line[key]) && line[key] >= 0, key);
+  assert.equal(line.capacityMs, 12); assert.equal(line.runpodPostMs, 34); assert.equal(line.warmHit, true);
+  for (const key of ['reserveMs', 'leaseMs', 'bogusMs']) assert.equal(Object.hasOwn(line, key), false, key);
+  assert.ok(line.admissionMs >= line.submitMs && line.admissionMs >= line.admitMs);
+  const kept = JSON.parse(safeChildDiagnosticLine(JSON.stringify(line)));
+  for (const key of MOVING_SPEECH_START_PHASES) assert.equal(kept[key], line[key], key);
+});
+
+// D (10 Nov 2026): the asker's check and the drift admission run beside the publication and registry reads; the voice
+// waits for them (its first check is the guard itself), so Off still stops it before any voice step.
+test('latency: the guard runs beside the reads; the first check of the voice is the guard, later ones wait for it', async t => {
+  let asked = 0, askedAtAdmit = null, admittedAt = null, voiceStarted = null, guardDone = null;
+  const f = await setup(t, {
+    beforeCostly: async () => { asked++; await pause(60); },
+    admissionCheck: async () => { await pause(60); guardDone = performance.now(); },
+    onEvidence: () => pause(100),
+    onPrepare: () => { voiceStarted = performance.now(); },
+    onAdmit: () => { admittedAt ??= performance.now(); askedAtAdmit ??= asked; },
+  });
+  const at = performance.now(); await f.prepare();
+  // In a row the guard (60 + 60 ms) and then the publication (100 ms) were 220 ms or more before the admission.
+  assert.ok(admittedAt - at < 200, `admission after ${Math.round(admittedAt - at)} ms`);
+  assert.ok(voiceStarted >= guardDone, 'the voice began only after the drift admission passed');
+  assert.equal(askedAtAdmit, 1, 'the asker check of the guard stood in for the first one of the voice');
 });

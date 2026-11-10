@@ -15,6 +15,15 @@ import { movingSpeechWarmPolicy, noteMovingSpeechActivity } from './moving-speec
 const {WebSocketServer,WebSocket}=createRequire(new URL('../../package.json',import.meta.url))('ws');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
+/** The admission's phase fields on the moving_speech_start line (10 Nov 2026), in ms; ops/cloud/child-diagnostics.mjs
+ * forwards exactly these. Runtime (admitRecord): drainMs (waiting for this dealer's ending attempts), guardMs (asker
+ * check and drift admission), voiceMs (profile, voice and its source clip), publicationMs, sourceMs (registry),
+ * admitMs and submitMs (the session's two calls), admissionMs (all of admitRecord). Session (moving-speech-session.mjs):
+ * admitCheckMs, leaseMs, capacityMs (receipt and health), reserveMs (journal reservation), submitGuardMs, submitMarkMs
+ * (lease and the two submission marks), submitCapacityMs, submitCheckMs (last check and SQL guard), runpodPostMs, attachMs. */
+export const MOVING_SPEECH_START_PHASES = Object.freeze(['drainMs', 'guardMs', 'voiceMs', 'publicationMs', 'sourceMs',
+  'admitMs', 'submitMs', 'admissionMs', 'admitCheckMs', 'leaseMs', 'capacityMs', 'reserveMs', 'submitGuardMs',
+  'submitMarkMs', 'submitCapacityMs', 'submitCheckMs', 'runpodPostMs', 'attachMs']);
 // Lanes added while running (bank registry) up to this many dealers; the env start keeps its own limit of 8.
 export const MOVING_SPEECH_MAX_LANES = 32;
 const validLane = lane => typeof lane?.sessions?.admit === 'function'
@@ -209,13 +218,20 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // Warm worker (9 Nov 2026): one line per spoken answer, from the finished text to its first mouth frame.
   // workerState: warm = admission saw a running worker (kept warm or still idle), ready = this answer's own worker had
   // attested before the text, cold = it waited for a cold start. Durations, dealer and kind only; never text or ids.
+  // 10 Nov 2026: plus the admission's phases (MOVING_SPEECH_START_PHASES, ms each; a phase that did not run is absent):
+  // the runtime's own (drain, guard, voice, publication, source, admit, submit, admission in total) and the session's
+  // (admitCheck, lease, capacity, reserve, submitGuard, submitMark, submitCapacity, submitCheck, runpodPost, attach).
   const firstFrame = record => {
     if (record.firstFrame) return;
     record.firstFrame = true; mark(record, 'first_frame_ms', since(record));
     try {
+      let sessionPhases = {};
+      try { sessionPhases = record.session?.timings?.() ?? {}; } catch {}
+      const phases = {...sessionPhases, ...record.phases};
       console.info(JSON.stringify({event:'moving_speech_start', dealerId:record.dealerId, room:record.room === true,
         workerState:record.workerStateAtText ?? 'cold', warmHit:record.adopted === true,
-        textToFirstFrameMs:Number.isFinite(record.textAt) ? Math.max(0, Math.round(performance.now() - record.textAt)) : null}));
+        textToFirstFrameMs:Number.isFinite(record.textAt) ? Math.max(0, Math.round(performance.now() - record.textAt)) : null,
+        ...Object.fromEntries(MOVING_SPEECH_START_PHASES.filter(key => Number.isSafeInteger(phases[key]) && phases[key] >= 0).map(key => [key, phases[key]]))}));
     } catch {}
   };
   // PR 4: a room answer is one GPU session with one buffer that every listener at the table reads (room relay).
@@ -348,18 +364,25 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // session read, asker skipped for a pumping room answer as here) plus the journal's assertMovingSession, so it holds
   // everything current(record,freshness) reads. Within streamCheckIntervalMs it stands in for the first chunk's
   // current (0.8 s in production); dealHeld still runs on every chunk and later checks run in the background.
+  // finishing (review of #1268): once the last chunk has gone out, the transport waits for the worker's done and runs
+  // the session's finalize inside dispatch (the provider's terminal status, up to cleanupMs). The session answers every
+  // admission busy until then, while the record is neither cancelled nor released. record.finishing settles when
+  // dispatch has returned: a new question's prewarm is not refused beside such an answer but waits for it (drained).
   async function streamed(record,report,freshness,onChunk) {
     const timing=createStreamTiming(record,onStreamTiming),checks=chunkChecks(record,timing,report);
-    let complete=false;
+    let complete=false,dispatched;
+    const ended=new Promise(resolve=>{dispatched=resolve;});
     try {
       await record.session.dispatch(record.input,{onCheck:timing.check,onChunk:async (meta,bytes,{signal,checkedAt}={})=>{
         timing.chunk(meta.rutor.length);
+        const last=lastChunk(record,meta);
         await onChunk(meta,bytes,async()=>{
           signal?.throwIfAborted();
-          await checks.tick('current',()=>current(record,freshness),{last:lastChunk(record,meta),passedAt:checkedAt});
+          await checks.tick('current',()=>current(record,freshness),{last,passedAt:checkedAt});
           signal?.throwIfAborted();
         });
-      }});
+        if(last)record.finishing??=ended;
+      }}).finally(dispatched);
       await checks.settle(); complete=true;
     } finally {timing.end(complete?'complete':'interrupted');}
   }
@@ -557,14 +580,17 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // terminal status, up to cleanupMs): until then the session refuses every admission as busy, and a prewarm made
   // then was silently lost, so the question admitted only after its text. A released producer that has finished
   // resolves at once.
+  // Review of #1268: an answer whose last chunk went out (finishing, see streamed) counts too; its session's finalize
+  // runs inside dispatch, so until it ends the session refuses the next admission as busy.
   async function drained(record) {
-    const draining=active().filter(other=>other!==record&&other.dealerId===record.dealerId&&(other.cancelled||other.released))
-      .map(other=>other.cancelled??other.released);
+    const draining=active().filter(other=>other!==record&&other.dealerId===record.dealerId&&(other.cancelled||other.released||other.finishing))
+      .map(other=>other.cancelled??other.released??other.finishing);
     if(!draining.length)return;
     let timer,abort;
     await new Promise(resolve=>{
       timer=setTimeout(resolve,DRAIN_WAIT_MS);timer.unref?.();abort=resolve;
       record.signal.addEventListener('abort',abort,{once:true});
+      if(record.signal.aborted)resolve();
       Promise.allSettled(draining).then(resolve);
     }).finally(()=>{clearTimeout(timer);record.signal.removeEventListener('abort',abort);});
     record.signal.throwIfAborted();
@@ -592,32 +618,50 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // awaited only by finish. The admission fingerprint carries no text; the exact text is bound into the plan
   // (binding.textSha256, hence the start message id) and the descriptor when finish runs.
   async function admitRecord(record,at) {
-    const {bank,sessions}=record.lane,signal=record.signal;
+    const {bank,sessions}=record.lane,signal=record.signal,admitStarted=performance.now();
+    // Per-phase durations for the start line (moving_speech_start, 10 Nov 2026): ms only, never ids or values.
+    const phases=record.phases={};
+    const timed=async(name,work)=>{const started=performance.now();try{return await work();}finally{phases[name]=Math.max(0,Math.round(performance.now()-started));}};
     at('guard');
     // A question (or its prewarm) holds this dealer warm (moving-speech-warm-policy.mjs). An opening line (PR E) does
     // so only when it is played (forRoomOpening issue), never while it is merely rendered for the start.
     if(!record.opening)noteMovingSpeechActivity(record.dealerId,'speech');
-    await drained(record);
-    await record.beforeCostly(); signal.throwIfAborted();
-    record.driftAdmission=await record.lane.admissionCheck?.();
-    signal.throwIfAborted();
-    at('profile-voice');
+    await timed('drainMs',()=>drained(record));
     // Latency (10 Nov 2026): the voice, the publication and the registry's rest clip are independent reads (about 3 s
     // as a series in production, so a prewarm reached the journal only after the text). They run side by side; the
     // first failure in this order is reported with its own phase, as before. The deal or idle source follows the
     // publication, and nothing is reserved (deal window, journal, budget) before all three passed.
+    // 10 Nov 2026 (prewarm): the asker's check and the drift admission (guard) run beside them too, and a guard
+    // failure is still the first one reported (phase guard). Publication and registry are reads. The voice stays gated:
+    // its first check (the dealer runtime's check before the profile) is the guard itself, the same asker check run
+    // at the same moment, and every later one waits for the guard before its own, so no step of the voice (its
+    // provider's voice check included) runs before the drift admission passed; Off still stops it before the voice.
     // beforeCostly stays dynamic: an adopted prewarm checks the prepare's freshness from then on. The voice's
     // assertFresh calls it on every current(); once the answer is the table's (pumping) it only checks the abort.
     const expected=bank.sourceSet.clips.find(c=>c.videoId===bank.sourceSet.rest.videoId);
+    const guard=timed('guardMs',async()=>{
+      await record.beforeCostly(); signal.throwIfAborted();
+      const admission=await record.lane.admissionCheck?.();
+      signal.throwIfAborted(); return admission;
+    });
+    guard.catch(()=>{});
+    let guardStandsIn=true;
+    const voiceCheck=async(...args)=>{
+      if(guardStandsIn){guardStandsIn=false;await guard;return;}
+      await guard;
+      return tableOwned(record)?record.signal.throwIfAborted():record.beforeCostly(...args);
+    };
     const prepared=await Promise.allSettled([
-      Promise.resolve().then(()=>dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
-        context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>tableOwned(record)?record.signal.throwIfAborted():record.beforeCostly(...args)})),
-      Promise.resolve().then(()=>evidenceFor(record,bank)),
-      Promise.resolve().then(async()=>{assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);}),
+      guard,
+      timed('voiceMs',()=>dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
+        context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:voiceCheck})),
+      timed('publicationMs',()=>evidenceFor(record,bank)),
+      timed('sourceMs',async()=>{assertMovingSpeechSource((await readRegistry()).videos.find(v=>v.id===expected.videoId),record.dealerId,expected);}),
     ]);
-    for(const [index,step] of ['profile-voice','publication','source'].entries())
+    for(const [index,step] of ['guard','profile-voice','publication','source'].entries())
       if(prepared[index].status==='rejected'){at(step);throw prepared[index].reason;}
-    record.voice=prepared[0].value;record.evidence=prepared[1].value;
+    record.driftAdmission=prepared[0].value;record.voice=prepared[1].value;record.evidence=prepared[2].value;
+    at('profile-voice');
     signal.throwIfAborted();
     if(record.openingPlan){at('deal-plan');planOpening(record);}
     else if(record.opening){/* A prewarmed opening line: its plan follows with the text (finishRecord). */}
@@ -635,7 +679,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
       publicVideo:record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined)});
     at('admission');record.admitting=true;
-    record.session=await sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.journalRequestId??record.requestId,
+    record.session=await timed('admitMs',()=>sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.journalRequestId??record.requestId,
       fingerprint:digest(JSON.stringify([record.dealerId,record.context,record.voice.profileRevision,bank.archive.sha256,record.deal?.fingerprint??record.idle?.fingerprint??null])),
       binding:{releaseSha256,dealerId:record.dealerId,workerAvatar:bank.sourceSet.workerAvatar,profileRevision:record.voice.profileRevision,
         sourceSetSha256:bank.sourceSet.sourceSetSha256,avatarSha256:bank.archive.sha256,bankReceiptSha256:bank.receipt.sha256},
@@ -647,11 +691,12 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       // answer's transport checks skip the asker (current, tableOwned).
       beforeCostly:()=>current(record,{checkSession:false}),signal,
       bankDownload:async({sessionSignal,ttlMs})=>{record.download=record.lane.downloads.issue({
-        signal:AbortSignal.any([signal,sessionSignal]),ttlMs,authorize:()=>current(record,{submissionPhase:true})});return record.download.descriptor;}});
+        signal:AbortSignal.any([signal,sessionSignal]),ttlMs,authorize:()=>current(record,{submissionPhase:true})});return record.download.descriptor;}}));
     record.id=record.session.sessionId;record.binding=record.session.binding; records.set(record.id,record);
     // The admission's reservation (PR F): amount and whether a warm worker let it reserve less.
     mark(record,'reserve_micro_usd',record.session.reserveMicroUsd??0);mark(record,'reserve_warm',record.session.reserveReason==='warm'?1:0);
-    at('submit'); await record.session.submit();
+    at('submit'); await timed('submitMs',()=>record.session.submit());
+    phases.admissionMs=Math.max(0,Math.round(performance.now()-admitStarted));
     // Cold start and attestation overlap the model and the voice. ready() is memoized: finish awaits the same promise.
     record.readying=Promise.resolve().then(()=>record.session.ready()).then(value=>{record.workerReady=true;mark(record,'worker_ready_ms',since(record));return value;});
     record.readying.catch(()=>{});
@@ -864,7 +909,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       if(existing){warm.delete(input.dealerId);void discard(existing.record);}
       // 5/6: no GPU job beside an answer that still holds this dealer's worker (or is being admitted); the
       // session's busy rule would refuse it anyway, and the question then makes its one attempt with the text.
-      if(active().some(other=>other.dealerId===input.dealerId&&!other.cancelled&&(!other.session||!other.released)))return Promise.resolve(false);
+      // An answer whose last chunk went out (finishing) no longer holds it: the prewarm waits for its finalize (drained).
+      if(active().some(other=>other.dealerId===input.dealerId&&!other.cancelled&&!other.finishing&&(!other.session||!other.released)))return Promise.resolve(false);
       const record=createRecord(input),entry={record};let phase='guard';record.prewarm=true;
       warm.set(input.dealerId,entry);
       // Unused for too long, or its question was cancelled (request ended, owner superseded): stop the job.

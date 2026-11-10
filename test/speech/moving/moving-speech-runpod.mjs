@@ -564,6 +564,44 @@ test('send requires a receipt that lists the started worker; a cold shared recei
   await client.release({requireWorkers:true});assert.equal(f.calls.length,3,'a warm receipt is shared');
 });
 
+// The control plane's own bound: a caller that accepts a young shared receipt (maxAgeMs with requireWorkers) gets it
+// only within that age and only while it lists a running (not starting) worker. The submit check does not use it
+// (it reads anew, maxAgeMs 0); the transport's send check uses requireWorkers.
+test('a young shared receipt with requireWorkers: reused only within its age and only with a running worker',async()=>{
+  const maxAgeMs=3000;
+  const f=v2Fixture(),client=f.client(),submit={maxAgeMs,requireWorkers:true};
+  f.state.owned123.list.workers=[v2Worker()];
+  const admitted=await client.release();assert.equal(f.calls.length,2);
+  f.advance(maxAgeMs);assert.deepEqual(await client.release(submit),admitted,'3 s old with the running worker: reused');
+  assert.equal(f.calls.length,2);
+  f.advance(1);const fresh=await client.release(submit);assert.equal(f.calls.length,3,'older than 3 s: read anew');
+  assert.ok(fresh.observedAtMs>admitted.observedAtMs);
+  // A worker that health counts as still starting is never the running worker a reuse needs.
+  const g=v2Fixture(),starting=g.client();
+  g.state.owned123.list.workers=[v2Worker({status:'INITIALIZING'})];
+  g.health=()=>({workers:{idle:0,running:0,initializing:1,ready:0,throttled:0,unhealthy:0},jobs:{completed:0,failed:0,inProgress:0,inQueue:0,retried:0}});
+  const cold=await starting.release();assert.equal(cold.capacity.activePods[0].starting,true);
+  await starting.release(submit);assert.equal(g.calls.length,3,'a starting worker: read anew');
+});
+
+test('v2: the serverless health read runs beside the workers list; the list and configuration fail first',async()=>{
+  const f=v2Fixture(),client=f.client();let healthStarted=false,listDone=false,overlapped=false;
+  f.respond=async url=>{if(url.endsWith('/workers')){await new Promise(resolve=>setTimeout(resolve,20));overlapped=healthStarted;listDone=true;}return null;};
+  const health=f.healthCalls;
+  const read=client.release();
+  await new Promise(resolve=>setTimeout(resolve,5));healthStarted=health.length===1;
+  await read;assert.equal(listDone,true);assert.equal(overlapped,true,'health was asked before the list answered');
+  assert.equal(health.length,1,'one serverless health read per receipt, as before');
+  // A failing list (and a failing configuration) is the receipt's error even when health also fails.
+  const g=v2Fixture();g.health=()=>{throw Error('health down');};
+  g.respond=async url=>url.endsWith('/workers')?new Response('{}',{status:503}):null;
+  await assert.rejects(g.client().release(),/moving_runpod_unavailable/);
+  const h=v2Fixture();h.health=()=>({workers:{running:'x'}});h.state.owned123.endpoint.image='foreign-image';
+  await assert.rejects(h.client().release(),/moving_worker_release_mismatch/,'configuration before health');
+  const k=v2Fixture();k.health=()=>({workers:{running:'x'}});
+  await assert.rejects(k.client().release(),/moving_runpod_worker_state_unknown/,'and health still decides when the rest passed');
+});
+
 test('429 waits for Retry-After without a retry loop and logs only a sanitized quota event',async()=>{
   const f=v2Fixture(),client=f.client();
   f.respond=()=>new Response(JSON.stringify({title:'Too Many Requests',status:429,detail:'rate limit exceeded for the minute window'}),

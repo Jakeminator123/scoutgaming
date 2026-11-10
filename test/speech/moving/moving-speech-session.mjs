@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout as pause } from 'node:timers/promises';
 import { createMovingSpeechSession, EXPIRED_HEALTH_MS } from '../../../services/game/speech/moving/moving-speech-session.mjs';
 import { GPU_RESERVATION_WINDOW_MS } from '../../../services/game/speech/postgres-speech-journal.mjs';
 import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
@@ -457,8 +458,34 @@ test('journal lease precedes capacity reads and a completed job permits the next
   }
   assert.equal(f.events.filter(x=>x==='provider-submit').length,2);
   assert.equal(f.state.cost,500000);assert.ok(observations>=4);
-  // Admission may share a receipt; the check before POST reads anew; send needs the started worker.
+  // Admission may share a receipt; the check before POST always reads the receipt anew (maxAgeMs 0), also after a
+  // warm admission (review of #1269); send needs the started worker.
   assert.deepEqual(reads.slice(0,3),[{},{maxAgeMs:0},{requireWorkers:true}]);
+});
+
+// Latency (10 Nov 2026): the receipt and the health are read side by side, at admission and before POST; a cold
+// admission's check before POST still reads the receipt anew (maxAgeMs 0), and every proof is still verified.
+test('latency: capacity reads run side by side after the lease; a cold admission still reads the receipt anew before POST',async()=>{
+  let open=0,overlap=false;
+  const read=async(name,value)=>{assert.ok(warm.events.includes('lease'),name+' after the journal fence');
+    open++;if(open>1)overlap=true;await pause(20);open--;return value;};
+  const warm=fixture({configuration:{release:async({signal,...options}={})=>read('release',movingCapacityFixture().release),
+    workerState:async()=>read('health',summarizeMovingWorkerHealth(movingCapacityFixture().health))}});
+  const attempt=await warm.admit();
+  assert.equal(overlap,true,'the receipt and the health overlap');
+  const timings=attempt.timings();
+  for(const key of ['admitCheckMs','leaseMs','capacityMs','reserveMs'])assert.ok(Number.isSafeInteger(timings[key])&&timings[key]>=0,key);
+  assert.ok(timings.capacityMs<38,`capacity took ${timings.capacityMs} ms: two 20 ms reads side by side`);
+  await attempt.submit();
+  for(const key of ['submitGuardMs','submitMarkMs','submitCapacityMs','submitCheckMs','runpodPostMs','attachMs'])assert.ok(Number.isSafeInteger(attempt.timings()[key]),key);
+  // Cold: a proof without a running worker; the check before POST asks for a fresh receipt.
+  const reads=[];
+  const cold=fixture({configuration:{release:async({signal,...options}={})=>{reads.push(options);return movingCapacityFixture({warm:false}).release;},
+    workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture({warm:false}).health)}});
+  const coldAttempt=await cold.admit();
+  assert.equal(coldAttempt.warm,false);
+  await coldAttempt.submit();
+  assert.deepEqual(reads.slice(0,2),[{},{maxAgeMs:0}]);
 });
 
 test('changed capacity immediately before POST keeps the reservation pinned and never submits',async()=>{

@@ -58,8 +58,13 @@ export function createDealerSpeechRuntime({readProject, referenceService, readVi
     catch { fail('generated_speech_profile_invalid'); }
   }
   async function prepareProfile({dealerId,beforeCostly,signal},referenceKind) {
-    await beforeCostly(); signal?.throwIfAborted();
-    const profile = await profileFor(dealerId);
+    // Latency (10 Nov 2026): the caller's check and the profile read side by side (neither is paid); the caller's
+    // failure first, then the abort, then the profile's, as when they ran in a row.
+    const [asked, read] = await Promise.allSettled([Promise.resolve().then(() => beforeCostly()), profileFor(dealerId)]);
+    if (asked.status === 'rejected') throw asked.reason;
+    signal?.throwIfAborted();
+    if (read.status === 'rejected') throw read.reason;
+    const profile = read.value;
     if (!enabled) fail('generated_speech_profiles_not_configured');
     if (profile?.state !== 'enabled') fail('generated_speech_profile_not_enabled');
     if (profile.reference.kind !== referenceKind) fail('generated_speech_reference_kind');
