@@ -134,7 +134,7 @@ function rejection(error, aborted) {
 
 export function createSharedRoomChat({ service, origin, engineOrigin = origin, settingsProvider = null, decide = openClawChat,
   fetchImpl = fetch, now = Date.now, cooldownMs = 10000, maxBodyBytes = 8192, speech: speechPorts = null, react = null, reactionWaitMs = 4000,
-  onTiming = null, memory = null, playerName = null, onMemoryProblem = null, timingWaitMs = 330000 } = {}) {
+  onTiming = null, memory = null, playerName = null, onMemoryProblem = null, timingWaitMs = 330000, poolPressure = null } = {}) {
   const exact = value => { try { return new URL(value).origin === value; } catch { return false; } };
   if (!exact(origin) || !exact(engineOrigin) || typeof service?.chatMember !== 'function' || typeof service?.chatContext !== 'function' || typeof service?.emitChat !== 'function'
     || !Number.isSafeInteger(reactionWaitMs) || reactionWaitMs < 0 || reactionWaitMs > 30000
@@ -142,7 +142,8 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     || typeof decide !== 'function' || (settingsProvider !== null && typeof settingsProvider !== 'function')
     || (speechPorts !== null && typeof speechPorts !== 'function') || (react !== null && typeof react !== 'function') || (onTiming !== null && typeof onTiming !== 'function')
     || (memory !== null && ['begin', 'conversation', 'current', 'remember'].some(key => typeof memory[key] !== 'function'))
-    || (playerName !== null && typeof playerName !== 'function') || (onMemoryProblem !== null && typeof onMemoryProblem !== 'function')) {
+    || (playerName !== null && typeof playerName !== 'function') || (onMemoryProblem !== null && typeof onMemoryProblem !== 'function')
+    || (poolPressure !== null && typeof poolPressure?.open !== 'function')) {
     throw new TypeError('Explicit shared room chat service and origins required');
   }
   const origins = new Set([origin, engineOrigin]), limits = new Map(), open = new Set();
@@ -184,6 +185,14 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
     // 2026): the admission saw a running worker and reserved the warm amount. The line reaches the platform log
     // (ops/cloud/child-diagnostics.mjs, its own cap of 300 per process).
     const started = performance.now(), timing = {};
+    // poolWaitingMax (10 Nov 2026): the most queries waiting for a connection of the engine's pool from the question to
+    // the line (storage/pool-pressure.mjs); absent without a pool sampler. The window closes once, at the latest when
+    // the handler ends without a line still to come.
+    let closePool = onTiming && poolPressure ? poolPressure.open() : null, poolWaitingMax = null, lineDeferred = false;
+    const poolField = () => {
+      if (closePool) { try { poolWaitingMax = closePool(); } catch {} closePool = null; }
+      return Number.isSafeInteger(poolWaitingMax) && poolWaitingMax >= 0 ? { poolWaitingMax } : {};
+    };
     let speechSettled; const speechDone = new Promise(resolve => { speechSettled = resolve; });
     const since = () => Math.round(performance.now() - started);
     const speechTiming = (stage, ms) => {
@@ -430,9 +439,10 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         const summary = { totalMs: Math.round(performance.now() - started),
           speech: speechStream ? 'stream' : text && input.acceptsSpeechStream ? 'text-only' : 'none',
           reaction: reaction ? 'with-answer' : lateReaction ? 'after-answer' : reactionPromise ? 'none' : 'not-requested' };
-        const log = () => { try { onTiming({ ...timing, ...summary }); } catch {} };
+        const log = () => { try { onTiming({ ...timing, ...summary, ...poolField() }); } catch {} };
         // A moving answer's line waits for its first frame (or the end of its speech), bounded by a cold start.
         if (speechStream?.kind === 'moving-speech-stream') {
+          lineDeferred = true;
           let timer; void Promise.race([speechDone, new Promise(resolve => { timer = setTimeout(resolve, timingWaitMs); timer.unref?.(); })])
             .then(() => { clearTimeout(timer); log(); });
         } else log();
@@ -447,11 +457,12 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       const [status, code] = rejection(error, signal.aborted);
       // An admitted question that fails (product_speech_timeout, a stale round, a cancelled tab) still writes its
       // timing line with the steps it reached, modelMs included, and the public code: slow answers stay visible.
-      if (onTiming && limit && !delivered) { try { onTiming({ ...timing, totalMs: Math.round(performance.now() - started), error: code }); } catch {} }
+      if (onTiming && limit && !delivered) { try { onTiming({ ...timing, totalMs: Math.round(performance.now() - started), error: code, ...poolField() }); } catch {} }
       if (res.destroyed) return;
       if (res.headersSent) { stream.frame({ type: 'error', error: code }); res.end(); return; }
       res.writeHead(status, headers); res.end(JSON.stringify({ error: code }));
     } finally {
+      if (!lineDeferred) poolField(); // No line still to come: the pool window never outlives the handler.
       if (!delivered) controller.abort(); // Cancels optional work if text/speech failed first.
       if (limit) limit.open = false;
       if (newest()) speaking.delete(owner);

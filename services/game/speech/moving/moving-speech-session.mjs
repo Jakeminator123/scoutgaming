@@ -229,10 +229,14 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
       };
       const timer = setTimeout(() => life.abort(), lifetimeMs); timer.unref?.();
       const currentLease = () => ownership.get();
-      async function observeCapacity(receipt, signal) {
-        const state=await workerState({signal});
+      // Per-phase durations for the runtime's moving_speech_start line (10 Nov 2026): ms only, never ids or values.
+      const timings = {}, since = at => Math.max(0, Math.round(performance.now() - at));
+      const timed = async (name, work) => { const at = performance.now(); try { return await work(); } finally { timings[name] = since(at); } };
+      // The endpoint's health, stamped when it was read: the proof's observedAtMs is that time, as when it was read last.
+      const readHealth = signal => Promise.resolve().then(() => workerState({signal})).then(state => ({state, at:Date.now()}));
+      function capacityOf(receipt, {state, at}) {
         if (!receipt.capacity) return {state}; // Legacy callers must still prove zero workers.
-        const proof={schemaVersion:1,observedAtMs:Date.now(),release:receipt,health:state?.raw};
+        const proof={schemaVersion:1,observedAtMs:at,release:receipt,health:state?.raw};
         const verified=verifyMovingCapacity(proof,{endpointId});
         return {state,proof,verified};
       }
@@ -340,7 +344,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         return finalized;
       }
       try {
-        await bounded(s => beforeCostly({ phase: 'admit', signal: s }), requestSignal, idleMs, 'generated_speech_moving_admission_timeout');
+        await timed('admitCheckMs', () => bounded(s => beforeCostly({ phase: 'admit', signal: s }), requestSignal, idleMs, 'generated_speech_moving_admission_timeout'));
         // Pin once, before any provider or lease work. Never refresh a prepared
         // attempt into a newer command after an Off/profile/revision change.
         if(driftControl){
@@ -352,19 +356,28 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         }
         // Acquire the shared journal fence before observing provider capacity.
         // Different server processes cannot reserve this endpoint concurrently.
-        const lease=await currentLease();
-        const receipt = await bounded(s => release({ signal: s }), requestSignal, idleMs, 'generated_speech_moving_release_timeout');
+        const lease=await timed('leaseMs', currentLease);
+        // Latency (10 Nov 2026): the release receipt and the endpoint's health are read side by side, after the fence
+        // (as the drift observer reads them); the same checks follow in the same order, the receipt's failure first.
+        const capacityAt = performance.now();
+        const [receiptRead, healthRead] = await Promise.allSettled([
+          bounded(s => release({ signal: s }), requestSignal, idleMs, 'generated_speech_moving_release_timeout'),
+          bounded(s => readHealth(s), requestSignal, idleMs, 'generated_speech_moving_drain_unknown')]);
+        if (receiptRead.status === 'rejected') throw receiptRead.reason;
+        const receipt = receiptRead.value;
         if (verifyMovingWorkerRelease(receipt).endpointId !== endpointId) fail('generated_speech_moving_endpoint_mismatch');
-        const capacity = await bounded(s => observeCapacity(receipt,s), requestSignal, idleMs, 'generated_speech_moving_drain_unknown');
+        if (healthRead.status === 'rejected') throw healthRead.reason;
+        const capacity = capacityOf(receipt, healthRead.value);
+        timings.capacityMs = since(capacityAt);
         admittedCapacity=capacity.verified;
         // A running owned worker (warm capacity proof) skips the cold start, so the
         // attempt reserves the smaller warm amount; anything else reserves cold.
         reserved = admittedCapacity?.mode === 'warm' && warmReserveMicroUsd < reserveMicroUsd
           ? { microUsd: warmReserveMicroUsd, reason: 'warm' } : { microUsd: reserveMicroUsd, reason: 'cold' };
-        session = await journal.reserveMovingSession({ scope, ownerHash, requestId, fingerprint, binding, mediaReferences,
+        session = await timed('reserveMs', () => journal.reserveMovingSession({ scope, ownerHash, requestId, fingerprint, binding, mediaReferences,
           projectRevision, budgetId, totalBudgetMicroUsd, initialBudgetMicroUsd, sessionId: binding.sessionId, endpointId,
           lease, driftAdmission, reserveMicroUsd: reserved.microUsd, currentBudgetMicroUsd: currentDailyBudgetMicroUsd, workerState: capacity.state,
-          ...(capacity.proof ? {movingCapacity:capacity.proof}:{}) });
+          ...(capacity.proof ? {movingCapacity:capacity.proof}:{}) }));
         connection = await connectionFactory({ origin, release: receipt, attestationBinding: binding,
           signal: requestSignal, lifetimeMs, startupMs, idleMs, finalize, chunkAcknowledgements: true,
           authorize: async ({ phase, signal: authSignal }) => {
@@ -386,6 +399,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         warm: admittedCapacity?.mode === 'warm',
         // The admission's reservation choice, for the runtime's timing line.
         reserveMicroUsd: reserved.microUsd, reserveReason: reserved.reason,
+        // Per-phase durations so far (admission, and submit once it ran), for the runtime's start line.
+        timings: () => ({ ...timings }),
         callbackUrl: connection.callbackUrl, handleUpgrade: connection.handleUpgrade, closed: connection.closed,
         // runtime.current calls this during voice/output freshness checks. Do
         // not call beforeCostly here: that callback itself reenters runtime.
@@ -403,27 +418,36 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
           submission = (async () => {
             try {
               assertSubmissionWindow();
-              await bounded(s => guard('submit', s), requestSignal, idleMs, 'generated_speech_moving_admission_timeout');
+              await timed('submitGuardMs', () => bounded(s => guard('submit', s), requestSignal, idleMs, 'generated_speech_moving_admission_timeout'));
               const download = typeof bankDownload === 'function'
                 ? await bounded(s => bankDownload({ binding, callbackUrl: connection.callbackUrl, signal: s,
                   sessionSignal: requestSignal, ttlMs: Math.max(1, expiresAtMs - Date.now()) }), requestSignal, idleMs, 'generated_speech_moving_bank_timeout') : bankDownload;
               assertSubmissionWindow();
+              const markAt = performance.now();
               const lease = await currentLease();
               await journal.markRequestSubmissionStarted({ key: session.key, lease });
               await journal.markSubmissionStarted({ sessionId: binding.sessionId, endpointId, lease, driftAdmission });
+              timings.submitMarkMs = since(markAt);
               // Exactly one POST. A lost reply/COMMIT remains spent and pinned.
-              let result;
+              let result, postAt;
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
-                    // A fresh read, never the admission's shared receipt (one extra GET per reply).
-                    const fresh=await observeCapacity(await release({signal:s,maxAgeMs:0}),s);
+                    // A fresh health read beside a fresh receipt (10 Nov 2026, latency: side by side, as at admission).
+                    // The receipt is always read anew here (maxAgeMs 0), never the admission's and never a shared one
+                    // (review of 7 Nov, 46b568385, kept by the review of #1269): an endpoint version or image that
+                    // changed after the admission stops the POST. Reading it beside health costs no extra time.
+                    const capacityAt = performance.now();
+                    const [receipt, health] = await Promise.all([release({signal:s,maxAgeMs:0}), readHealth(s)]);
+                    const fresh=capacityOf(receipt, health);
+                    timings.submitCapacityMs = since(capacityAt);
                     if (!fresh.verified || fresh.verified.image !== admittedCapacity.image
                       || fresh.verified.endpointVersion !== admittedCapacity.endpointVersion) fail('generated_speech_moving_capacity_changed');
                   }
                   // Recheck both legacy and capacity-proof paths after all slow
                   // preparation. The dispatch guard permits submission_started
                   // only here, under the same durable admission and lease.
+                  const checkAt = performance.now();
                   await beforeCostly({phase:'submit',signal:s});
                   s.throwIfAborted();
                   const dispatchLease=await currentLease();
@@ -431,10 +455,12 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                     binding,driftAdmission,submissionPhase:true});
                   // No awaited operation may separate the final SQL guard from
                   // starting the provider POST. Lost replies stay spent/pinned.
-                  s.throwIfAborted();assertSubmissionWindow(); return provider.submit({ input: { schemaVersion: 1,
+                  s.throwIfAborted();assertSubmissionWindow(); timings.submitCheckMs = since(checkAt); postAt = performance.now();
+                  return provider.submit({ input: { schemaVersion: 1,
                   callbackUrl: connection.callbackUrl, ttlSeconds: MOVING_SPEECH_LIMITS.executionMs / 1000, binding,
                   ...(download ? { bankDownload: download } : {}) }, signal: s }); }, requestSignal, idleMs,
                 'generated_speech_moving_submission_unknown');
+                timings.runpodPostMs = since(postAt);
                 if (!jobPattern.test(result?.id ?? '')) fail('generated_speech_moving_submission_unknown', 503);
               } catch (error) {
                 await journal.markSubmissionUncertain({ sessionId: binding.sessionId, lease });
@@ -442,7 +468,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                 fail('generated_speech_moving_submission_unknown', 503);
               }
               observedJob = result.id;
-              await journal.attachJob({ sessionId: binding.sessionId, lease, jobId: result.id });
+              await timed('attachMs', () => journal.attachJob({ sessionId: binding.sessionId, lease, jobId: result.id }));
               acceptedJob = result.id;
               if (requestSignal.aborted) {
                 // Cancellation can win while the attach COMMIT is pending.
