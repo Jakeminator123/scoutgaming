@@ -9,9 +9,9 @@ import { dealerUses, dealerTemplates } from './lib/dealers/dealer-coverage.mjs';
 import { DEALER_VOICE_PRESETS, dealerVoiceDraft, dealerVoicePreset, matchingDealerVoicePreset, type DealerVoiceDraft } from '../../../../packages/presentation/contracts/dealer-voice-catalog.mjs';
 import { DEALER_VOICE_DEFAULT_MODEL, DEALER_VOICE_GENDERS, dealerVoiceProfileView, randomDealerVoice } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import type { StudioProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
-import { Badge, Btn, Card, Crumbs, Note, Page, Row, Rows } from '../portal/ui';
+import { Btn, Card, Crumbs, Note, Page, Row, Rows } from '../portal/ui';
 import { AdminTabs } from './admin-tabs';
-import { DEALERS_HREF, dealerHref, dealerIntro, dealerTabs, pausedSpeechTools } from './dealer-page.mjs';
+import { DEALERS_HREF, dealerHref, dealerIntro, dealerTabs } from './dealer-page.mjs';
 import { DealerPublish } from './dealer-publish';
 import { DealerTalbank } from './dealer-talbank';
 import { DealerProvaTal } from './dealer-prova-tal';
@@ -146,7 +146,6 @@ export function DealerVoiceTool({ dealerId, name }: { dealerId: string; name: st
       <DealerTalbank key={`talbank-${dealer.id}`} dealerId={dealer.id} />
       <Card title="Prova talet"><DealerProvaTal key={dealer.id} dealerId={dealer.id} workspace={workspace} /></Card>
       <Card title="Inspelat tal" aside="Godkänns automatiskt"><Rows><Row href={dealerHref(dealerId)} title="Öppna klippen" text="Tryck på en replik under Tal för att lyssna, byta tagning eller underkänna den. Nya tagningar är klara direkt." /></Rows></Card>
-      <Card title="Talverktyg"><Rows>{pausedSpeechTools.map(tool => <Row key={tool.id} title={tool.title} text={tool.text} chip={<Badge tone="danger">Pausat</Badge>} />)}</Rows></Card>
     </> : null}
   </Page>;
 }

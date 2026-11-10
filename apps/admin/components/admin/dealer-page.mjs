@@ -16,13 +16,6 @@ export const dealerTabs = (id, current) => [
   { id: 'anvands', label: 'Används av', href: `${dealerHref(id)}/anvands` },
 ].map(tab => ({ ...tab, current: tab.id === current }));
 
-/** Talverktygen flyttas inte medan talet är pausat. De visas utan funktion (Jakobs beslut 6 november). */
-export const pausedSpeechTools = Object.freeze([
-  { id: 'taldrift', title: 'Taldrift', text: 'Talets GPU-läge' },
-  { id: 'svarsbibliotek', title: 'Svarsbibliotek', text: 'Dealerns inspelade svar i kategorier' },
-  { id: 'dialogtest', title: 'Dialogtest', text: 'Chatta med dealern' },
-]);
-
 /** Dealern saknar egna landningar och får reserven tyst i spelet: sidan säger det. Annars null. */
 export function dealerLandingsNote(project, dealerId) {
   return inheritsStandardLandings(dealerId, { project }) ? `Ärver ${filmBankLabel(INHERITED_FILM_BANK_ID)} (PAOW): dealern har inga egna landningar.` : null;

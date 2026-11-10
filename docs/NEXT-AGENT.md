@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 10 november 2026 (natt); avsnitten "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 10 november 2026 (eftermiddag); avsnitten "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -11,6 +11,41 @@ av med `SCOUTGAMING_AUTO_CLEAN=0`, [lokala mappar](../START-HERE.md#lokala-mappa
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
+
+## Läget 10 november (eftermiddag): talet spelas klart
+
+- `main` står på `b979d84bb` och motorn `croupier-v3` kör den. Rörligt tal spelas nu klart vid delat bord (provat med Maud i en vanlig
+  Chrome, kallt och varmt, 14:00–14:04Z). Mätt: kall worker 55–86 s från fråga till hörbart tal (modellen tar 31–52 s att ladda,
+  `enginePrepareMs`), varm worker 22–25 s; workern ger 33–66 munrutor/s på RTX 4090.
+- Vad som var fel, i den ordning det rättades:
+  - **Takten (#1262).** Motorn gjorde alla färskhetskontroller synkront per PCM-meddelande och per stycke (2–4 s per stycke mot 0,5 s
+    som spelaren behöver). Nu väntas bara den första per fas in; resten går i bakgrunden högst varannan sekund
+    (`moving-speech-stream-checks.mjs`), och ett fel där avbryter strömmen. En rad per svar: `moving_speech_stream_timing`.
+  - **Rundbytet (#1264).** Svaret och talet var bundna till frågans runda eller insatsfönster och till att frågaren var aktiv, och
+    den kontrollen kördes i varje steg (`stale_round_revision`, dold bakom `moving_speech_unavailable`). Nu gäller bindningen fram till
+    textsvaret; därefter är talet bordets ([Bordets svar och rundbyte](media/TALKEDJA-RUNPOD.md)). Kvitton i motorloggen har fältet
+    `cause` med den ursprungliga koden.
+  - **Avbrottet (#1265).** Ett avbrutet svar gav alltid ett API-avbrott hos RunPod, som startar om workerns container; nästa fråga
+    laddade ner banken igen. Nu får workern 4 s att sluta själv först (`moving_speech_session_end` med `cancel: worker|provider`).
+    Modellen laddas ändå om efter ett avbrutet svar, eftersom workern stänger sin motor (`session.py` `stop()`); det kräver en ny image.
+  - **RunPod.** Mauds endpoint hade en bredare GPU-lista än Veras och fick en halv Blackwell-skiva (MIG, 1,75 USD/h). Båda endpoints
+    tar nu RTX 4090, A40 eller A6000 och bara europeiska datacenter (`dataCenterIds` sätts med v2 `PATCH /v2/serverless/<id>`; REST v1
+    tar `gpuTypeIds`). Ändra aldrig en endpoint medan en worker hålls varm: den gamla workern blir `stale`, driftobservatören ger
+    `drift_observation_unverified` och all admission nekas tills den slutat (sätt `workers.min` till 0 först).
+  - **Rösten.** Mauds talprofil pekade på biblioteksrösten "Maud (Sanna, sv)"; den är bytt till hennes klonade röst "Maud" genom Admins
+    röstsparning. Hennes 20 inspelade repliker är gjorda med fabrikens förvalda röst (`tal`-jobbet läser inte dealerns profil) och ska göras om.
+- Prova så här: headless Chrome ritar inga munrutor, så ett prov måste köra Chrome med fönster. Workerns egna tider
+  (`modelCache`, `enginePrepareMs`, `renderFps`, `gpuName`) står i RunPods `/status/<jobb>` i cirka 30 minuter, och bara när jobbet inte
+  avbröts via API. En plats utan insats släpps efter cirka 90 s, och då lämnar dealern bordet.
+- Admin: de tre röda raderna Taldrift, Svarsbibliotek och Dialogtest ("Pausat") under Röst och persona är borta; de styrde ingenting.
+  Verktygen är Talbank och Prova talet.
+- Miljö: bootstrap-paret `CROUPIER_CLOUD_BOOTSTRAP_ADMIN_USER/_PASSWORD` är raderat på `croupier-v3` (databasen har användare, starten
+  kontrollerar det). RunPod-endpoints `zsudl8tmzcmiv1` (gamla Astrid-testet) och `zjsdlni6cn8dvo` (Dragan) är raderade på Jakobs konto;
+  `xdtgzndix4mcyb` behålls (ett lokalt labb läser dess registry-inloggning). Miljögranskningen fann ingen felkoppling.
+- Kvar, i nyttoordning: förvärmning och färre kontroller i följd före första stycket (mål 10–12 s varmt); ny worker-image som behåller
+  motorn efter ett avbrutet svar och har en längre nedladdningsgräns än 60 s (Mauds bank är 342 MB); göra om Mauds inspelade repliker
+  med hennes röst; lyssnarkontroll under förberedelsen (granskningen av #1264, fynd 2); prov med insatser och rundor i gång
+  (klienten avbryter ett tal när en giv börjar och väntar högst 15 s på vila).
 
 ## Läget 10 november (natt): talbanker i dokumentet
 
