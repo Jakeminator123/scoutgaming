@@ -525,8 +525,8 @@ export function loadValues({ envFile = null, roots = checkoutRoots(), processEnv
   return { values: merged, error: null };
 }
 
-/** pg ur spelmotorns låsta beroenden (denna checkout, sedan huvudcheckouten); TLS mot värdnamnet. */
-export function defaultConnect(url, roots = checkoutRoots()) {
+/** pg ur spelmotorns låsta beroenden (denna checkout, sedan huvudcheckouten); TLS mot värdnamnet. tools/tal-budget.mjs ansluter samma väg. */
+export function defaultConnect(url, roots = checkoutRoots(), { applicationName = 'tal-status' } = {}) {
   return async () => {
     let pg = null;
     for (const root of roots) { try { pg = createRequire(resolve(root, 'services/game/package.json'))('pg'); break; } catch { /* nästa */ } }
@@ -535,7 +535,7 @@ export function defaultConnect(url, roots = checkoutRoots()) {
     try { parsed = new URL(url); } catch { throw new ReadError('SCOUTGAMING_MAIN_APP_URL är ingen databasadress'); }
     for (const parameter of ['sslmode', 'channel_binding', 'sslrootcert']) parsed.searchParams.delete(parameter);
     const client = new pg.Client({ connectionString: parsed.href, ssl: { rejectUnauthorized: true, servername: parsed.hostname },
-      connectionTimeoutMillis: TIMEOUT_MS, query_timeout: TIMEOUT_MS, statement_timeout: TIMEOUT_MS, application_name: 'tal-status' });
+      connectionTimeoutMillis: TIMEOUT_MS, query_timeout: TIMEOUT_MS, statement_timeout: TIMEOUT_MS, application_name: applicationName });
     client.on('error', () => {});
     try { await client.connect(); }
     catch (error) { throw new ReadError(/^[0-9A-Z]{5}$/.test(String(error?.code ?? '')) ? `SQLSTATE ${error.code}` : `anslutningsfel${error?.code ? ` ${String(error.code).slice(0, 20)}` : ''}`); }

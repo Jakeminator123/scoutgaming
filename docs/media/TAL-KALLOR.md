@@ -1,6 +1,6 @@
 # Tal: en källa per sak
 
-Sidan säger var varje del av dealerns tal bestäms, vilka kopior som finns och vad en ändring kräver. Hur talet fungerar och hur man felsöker det står i [Rörligt tal](RORLIGT-TAL-FELSOKNING.md). Läget just nu ger `node tools/tal-status.mjs`. Verktyget läser bara. Det jämför kopiorna med källan och skriver OK eller AVVIKER för varje sak.
+Sidan säger var varje del av dealerns tal bestäms, vilka kopior som finns och vad en ändring kräver. Hur talet fungerar och hur man felsöker det står i [Rörligt tal](RORLIGT-TAL-FELSOKNING.md). Läget just nu ger `node tools/tal-status.mjs`. Verktyget läser bara. Det jämför kopiorna med källan och skriver OK eller AVVIKER för varje sak. Talbudgeten per dealer ger `node tools/tal-budget.mjs`.
 
 ## Källan för varje sak
 
@@ -12,6 +12,7 @@ Sidan säger var varje del av dealerns tal bestäms, vilka kopior som finns och 
 | Vilken endpoint en dealer har | `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render `croupier-v3` | Samma JSON i Vercel, där Admin läser den | Skrivs för hand på båda ställena | En motordeploy och en ny deploy i Vercel |
 | Workerns release och image | `services/moving-gpu-worker/release.json` och `docs/operations/images.json` | Renders `CROUPIER_MOVING_SPEECH_IMAGE` och `CROUPIER_MOVING_SPEECH_RELEASE_SHA256`, profilernas `releaseDigest` (Render och Vercel), imagen på dealerns RunPod-endpoint och låset i Dealer Factory | Workflowen `moving-gpu-publish.yml` bygger imagen. Den startas för hand från `main`. Sedan förs den nya digesten in i varje kopia | En build bara när `services/moving-gpu-worker/` ändras |
 | Driftläge (Av, Sparläge) | `moving_drift_control` i Neon, en rad per dealer | Inga | Admin, Taldrift | Inget |
+| Dealerns talbudget (tak för rörligt tal) | Journalen i Neon: bindningarna och tilläggen per `<dealer>-test-20261017` | Inga | `node tools/tal-budget.mjs --raise <dealer> --to <usd>` visar tillägget och villkoren; med `--apply` skrivs det ([provbudgeten](TALKEDJA-RUNPOD.md#provbudgeten-reservation-och-avräkning)) | Ingen deploy. När det skrivs får ingen GPU-session vara öppen och dealerns worker ska vara stängd |
 | Texten dealern säger | OpenClaw via Director (Render) | Inga | Admin, Roller | Inget |
 
 ## Behövs en build?
