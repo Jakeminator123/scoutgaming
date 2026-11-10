@@ -11,25 +11,29 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Läget 10 november (natt): talbanker i dokumentet
 
-- `main` står på `7a2b9e577`. Mergat i natt: **#1257** en vilande THROTTLED-slot utan jobb på RunPod stänger inte längre admission för
+- `main` står på `66ccd80c0` (motorn `croupier-v3` och jobbmotorn kör den). Mergat i natt: **#1257** en vilande THROTTLED-slot utan jobb på RunPod stänger inte längre admission för
   rörligt tal (motorn `croupier-v3` kör `0faa22f2c`), **#1258** Admins drift-API med dokumentprofiler och talbankens sista steg (Vercel
   READY på main, jobbmotorn på `7a2b9e577`), **#1259** [ENV-FILES](operations/ENV-FILES.md) och `node tools/env-ping.mjs`: var varje
   `.env` ligger, vem som läser den och ett läsande prov per nyckel som bara skriver ok/fel och maskerad identitet.
 - Maud talar igen med läppsynk. Hon var tyst av tre skäl samtidigt: driftläget var Av (`drift_not_admitting` → `moving_speech_unavailable`
   i fasen guard, utan synligt fel), env-banken och dokumentbanken krockade, och en vilande THROTTLED-slot stängde admission (#1257).
   Maud har nu dokumentbank (`"bankHash":"document"` i Render- och Vercel-profilen, ingen env-post) och driftläge Sparläge.
-- Vera talar fortfarande via env-banken (`CROUPIER_MOVING_SPEECH_BANK_RECORDS`, profil med 64-hex `bankHash` på Render och Vercel). Två
-  byggen av hennes dokumentbank föll 10 november: `a8104e08` i steget prep på RunPod (`moving_worker_timeout`) och `4279c4a4` när en
-  merge till main autodeployade `scoutgaming-studio-worker` mitt i jobbet (`studio_worker_restarted`; workern har inget byggfilter, så
-  varje commit på main startar om den). **Merga inget till main medan ett talbanks- eller annat studiojobb kör.** Efter ett lyckat bygge:
-  `bank-env-document.mjs vera-v1 --apply` (tar bort env-posten, profil `"document"`), motordeploy på main, Vercel-omdeploy, och läs
-  `moving_speech_bank vera-v1 ready` i motorloggen.
+- Vera har dokumentbank sedan 04:07Z (jobb `d26b7df7`, 14 min, tredje försöket). Båda dealers är nu dokumentbaserade:
+  `CROUPIER_MOVING_SPEECH_BANK_RECORDS={}` på Render, `"bankHash":"document"` för båda i Render- och Vercel-profilen, motorn deployad
+  på `66ccd80c0` och loggar `moving_speech_bank` `ready` för `vera-v1` och `maud`; Admin visar Sparläge och admission tillåten för båda.
+  De två första försöken föll: `a8104e08` i steget prep på RunPod (`moving_worker_timeout` efter 518 s GPU, inte jobbets tak på 900 s,
+  troligen en överföring som stod still i 30 s; planen uppskattar Veras 1917 rutor till cirka 1019 s, alltså över taket) och `4279c4a4`
+  när en merge till main autodeployade `scoutgaming-studio-worker` mitt i jobbet (`studio_worker_restarted`; workern har inget
+  byggfilter, så varje commit på main startar om den). **Merga inget till main medan ett talbanks- eller annat studiojobb kör**
+  (`tools/merge-pr.mjs` kontrollerar det inte än). Faller ett stort bygge igen på `moving_worker_timeout`: höj `TALBANK_TTL_SECONDS`
+  (900, `services/studio-worker/kinds/talbank.mjs`; workern tillåter högst 1800).
 - Fällor: läs `moving_drift_control` först när en dealer är tyst. Vid profilbyte: Render först, deploy, sedan Vercel och omdeploy (Vercel
   läser env vid deploy; en `"document"`-profil kräver Admin från #1258). Varje deploy av `croupier-v3` bryter bordets socket
   ("Återansluter till bordet…"), så deploya inte medan Jakob spelar. Ett headless bord svarar bara text utan
   `sessionStorage scoutgaming.shared-room.sound=on`.
 - Kvar: latens vid kall worker (40–55 s till röst; Sparläge håller workern varm bara medan någon sitter och 15 min efter), ta bort
-  env-vägen för talbanker ur koden när båda dealers är dokumentbaserade (`speech-startup.mjs`, `ops/cloud/config.mjs`, docs), och
+  env-vägen för talbanker ur koden nu när båda dealers är dokumentbaserade (`speech-startup.mjs`, `ops/cloud/config.mjs`, docs), ett
+  stopp i `tools/merge-pr.mjs` när ett studiojobb kör, och
   granskningsfynden från #1257 och #1258 (prov för `running:1+throttled:1`, Varm med throttled slot stänger fortfarande,
   `drift_catalogue_changed` i Admin tills motorn läst ett nytt bankbygge, ett ogiltigt progressvärde lämnar jobbet hängande).
   Ledarens överlämning med skripten: `<återställningsmappen>/2026-11-10/HANDOFF-ledare.md`.
