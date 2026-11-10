@@ -98,7 +98,9 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
     /** The workersMin the executor read from the provider in this tick. */
     observed(workersMin){if(workersMin===0||workersMin===1) knownMin=workersMin;},
     /** One executor tick: decide, journal, write when the endpoint differs. The
-     * returned coverage goes into the controller observation. */
+     * returned coverage goes into the controller observation; reason is the
+     * decision's own ('auto', 'admin', 'idle', ...), for the executor's
+     * onWarmStarted. */
     async apply(execution,observedMin) {
       if(!integer(execution?.serverNowMs)||!execution.desired) throw driftError('drift_invalid_state',503);
       if(observedMin===0||observedMin===1) knownMin=observedMin;
@@ -122,7 +124,7 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
         await write(want.workersMin);changed=true;
         report({mode:want.workersMin===1?'warm':'cold',reason:want.reason,untilMs:providerDeadlineMs,estimatedMicroUsd});
       }
-      return Object.freeze({changed,workersMin:want.workersMin,
+      return Object.freeze({changed,workersMin:want.workersMin,reason:want.reason,
         ...(providerDeadlineMs!==null?{providerDeadlineMs,budgetCoveredUntilMs}:{})});
     },
     /** After a failed tick: without a live deadline, never leave the worker warm. */

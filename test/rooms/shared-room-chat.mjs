@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
-import { createSharedRoomChat, sharedRoomChatRound } from '../../services/game/shared-room/shared-room-chat.mjs';
+import { createSharedRoomChat, sharedRoomChatRound, sharedRoomChatStatus } from '../../services/game/shared-room/shared-room-chat.mjs';
 import { openClawChat, projectOpenClawGameStatus } from '../../services/game/chat/openclaw-chat.mjs';
 import {createDealerPersonaContext} from '../../packages/director/engine.mjs';
 import {dealerPersonaProfileView} from '../../packages/presentation/contracts/dealer-chat-persona.mjs';
@@ -210,15 +210,51 @@ test('origin, method, JSON, membership and authentication fail closed before Ope
   assert.equal(h.decided.length, 0); assert.equal(h.emitted.length, 0);
 });
 
-test('a question for another round is 409; a round that moves during the answer is never published', async t => {
-  let reads = 0;
-  const h = await fixture(t, { read: kind => kind === 'locked' && ++reads === 2 ? snapshot({ roundId: 'shared-room-a-round-5' }) : snapshot() });
-  const stale = await h.post(ask({ roundRevision: 'shared-room-a-round-3' }));
-  assert.equal(stale.status, 409); assert.deepEqual(await stale.json(), { error: 'stale_round_revision' });
-  assert.equal(h.decided.length, 0); assert.equal(h.contexts.length, 0, 'a stale question takes no lock');
-  const moved = await frames(await h.post(ask({ requestId: 'chat-2' })));
-  assert.deepEqual(moved.at(-1), { type: 'error', error: 'stale_round_revision' });
-  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a'], 'no dealer line for a stale answer');
+// 10 Nov 2026: the client's roundRevision stays on the wire for clients already out, but the route never compares it.
+test('roundRevision is never compared: missing or old, the question is answered the same way; a malformed one is still 400', async t => {
+  const h = await fixture(t);
+  const { roundRevision: _sent, ...without } = ask();
+  const answers = [];
+  for (const [index, body] of [without, ask({ roundRevision: 'shared-room-a-round-3' }), ask({ roundRevision: 'window:window-z' })].entries()) {
+    h.tick(10000);
+    const response = await h.post({ ...body, requestId: 'chat-' + index });
+    assert.equal(response.status, 200, JSON.stringify(body.roundRevision));
+    answers.push((await frames(response)).at(-1).decision.exactText);
+  }
+  assert.deepEqual(answers, Array(3).fill('Du har sexton, jag skulle stanna.'));
+  assert.equal(h.decided.length, 3); assert.equal(h.contexts.length, 6, 'each question takes the same two locked reads');
+  assert.equal(h.emitted.length, 6, 'question and answer of each reach the room');
+  for (const roundRevision of [7, '', 'x'.repeat(201), null]) {
+    const response = await h.post(ask({ roundRevision, requestId: 'chat-bad' }));
+    assert.equal(response.status, 400, JSON.stringify(roundRevision)); assert.deepEqual(await response.json(), { error: 'shared_room_invalid_request' });
+  }
+  assert.equal(h.decided.length, 3);
+});
+
+test('a new betting window that opens while the model answers keeps the answer; the timing line says roundChanged', async t => {
+  let window = 'window-a';
+  const timings = [];
+  const h = await fixture(t, { onTiming: entry => timings.push(entry),
+    read: () => snapshot({ roundId: null, windowId: window, phase: 'bets', round: null }),
+    decide: async request => { window = 'window-b'; return { kind: 'generatedText', requestId: request.requestId, exactText: 'Lycka till.' }; } });
+  const result = (await frames(await h.post(ask({ roundRevision: 'window:window-a' })))).at(-1);
+  assert.equal(result.type, 'result'); assert.equal(result.decision.exactText, 'Lycka till.');
+  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a', null], 'question and answer reached the room');
+  assert.equal(timings.length, 1); assert.equal(timings[0].roundChanged, true); assert.equal(timings[0].error, undefined);
+  assert.deepEqual(Object.keys(timings[0]).filter(key => !/Ms$/.test(key)).sort(), ['reaction', 'roundChanged', 'speech'], 'a closed flag, never the round');
+});
+
+test('the room\'s config or dealer changes while the model answers: no answer reaches the table', async t => {
+  for (const change of [{ snapshot: snapshot({ configVersion: 'config-b', roundId: 'shared-room-a-round-5' }) }, { dealerId: 'vera' }]) {
+    let changed = false;
+    const timings = [];
+    const h = await fixture(t, { onTiming: entry => timings.push(entry), contextOverride: () => changed ? change : {},
+      decide: async request => { changed = true; return { kind: 'generatedText', requestId: request.requestId, exactText: 'Visst.' }; } });
+    const body = await frames(await h.post(ask()));
+    assert.deepEqual(body.at(-1), { type: 'error', error: 'stale_round_revision' }, JSON.stringify(change));
+    assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a'], 'no dealer line');
+    assert.equal(timings[0].error, 'stale_round_revision'); assert.equal(timings[0].roundChanged, undefined);
+  }
 });
 
 test('missing OpenClaw keys answer 503 with their code and never call OpenClaw or publish', async t => {
@@ -707,23 +743,57 @@ test('the asker\'s seat released after the text: the asker\'s checks pass and an
   await own.check({ headers: { cookie } });
 });
 
-test('a round that moves before the text: the prewarm\'s speech check and the question fail stale_round_revision, nothing is spoken', async t => {
-  let release, moved = false, prewarmCheck;
-  const gate = new Promise(resolve => { release = resolve; });
-  const ports = speechPorts({ prewarm: true });
-  const h = await fixture(t, { speech: ports.speech, read: () => snapshot(moved ? { roundId: 'shared-room-a-round-5' } : {}),
-    decide: async request => { await gate; return { kind: 'generatedText', requestId: request.requestId, exactText: 'Visst.' }; } });
-  const pending = h.post(ask({ acceptsSpeechStream: true })).then(frames);
-  for (let wait = 0; wait < 50 && !ports.calls.prewarm.length; wait++) await pause(10);
-  moved = true;
-  prewarmCheck = await ports.calls.prewarm[0].beforeCostly().then(() => 'passed', error => error.message);
-  release();
-  const body = await pending;
-  assert.equal(prewarmCheck, 'stale_round_revision', 'before the text the prewarm is bound to the question\'s round');
+// 10 Nov 2026 (production, Vera's table 21:17Z): a question 5.6 s before the deal lost its answer to stale_round_revision;
+// the model takes 2-5 s and a betting window is 20 s. A round that starts before the text no longer drops the answer.
+test('the deal starts while the model answers: text and speech reach the table from the question\'s state, and the line says roundChanged', async t => {
+  let dealt = false, prewarmCheck, seen;
+  const timings = [];
+  const ports = speechPorts({ prewarm: true, prepare: input => { input.onTiming('speech_end_ms', 0); return ports.descriptor; } });
+  // Asked in the betting window (no round id yet); the deal starts with other cards while the model answers.
+  const read = () => dealt ? snapshot({ roundId: 'shared-room-a-round-5', round: { ...snapshot().round, hands: [{ box: 0, stake: 10, cards: [{ r: '2', s: '♣', shoeDraw: 7 }] }] } })
+    : snapshot({ roundId: null, phase: 'bets' });
+  const h = await fixture(t, { speech: ports.speech, read, onTiming: entry => timings.push(entry), others: { 'croupier_session=bob': bobAt },
+    decide: async (request, status) => {
+      for (let wait = 0; wait < 50 && !ports.calls.prewarm.length; wait++) await pause(10);
+      dealt = true; seen = status;
+      prewarmCheck = await ports.calls.prewarm[0].beforeCostly().then(() => 'passed', error => error.message);
+      return { kind: 'generatedText', requestId: request.requestId, exactText: 'Visst.' };
+    } });
+  const result = (await frames(await h.post(ask({ roundRevision: 'window:window-a', acceptsSpeechStream: true })))).at(-1);
+  assert.equal(prewarmCheck, 'passed', 'the prewarm is not bound to the question\'s round');
+  assert.equal(result.type, 'result'); assert.equal(result.decision.exactText, 'Visst.');
+  assert.deepEqual(result.decision.speechStream, ports.descriptor); assert.equal(result.speech, undefined);
+  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a', null], 'question and answer reached the room');
+  assert.equal(h.spoken.length, 2, 'the asker\'s socket and Bob\'s got a ticket');
+  assert.equal(ports.calls.prepare.length, 1); assert.deepEqual(ports.calls.discarded, [], 'the prewarmed job was handed over');
+  // The model answered from the state the question was asked in (one model call, no second pass).
+  assert.equal(seen.roundRevision, sharedRoomChatStatus({ dealerId: 'paow', binding, snapshot: snapshot({ roundId: null, phase: 'bets' }) }).roundRevision);
+  assert.deepEqual(seen.round.hands[0].cards, [{ r: '9', s: '♣' }, { r: '7', s: '♦' }]);
+  for (let i = 0; i < 100 && !timings.length; i++) await pause(5);
+  const [line] = timings;
+  assert.equal(line.roundChanged, true); assert.equal(line.speech, 'stream'); assert.equal(line.error, undefined);
+  assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'shared_room_chat_timing', ...line }))).roundChanged, true,
+    'the flag passes the platform log allowlist');
+});
+
+test('the asker leaves the table while the model answers: no answer, no speech, and the prewarm stops', async t => {
+  let left = false, prewarmCheck;
+  const timings = [], ports = speechPorts({ prewarm: true });
+  const h = await fixture(t, { speech: ports.speech, onTiming: entry => timings.push(entry),
+    read: () => snapshot(left ? { me: { id: 'player-a', seats: [], active: false } } : {}),
+    decide: async request => {
+      for (let wait = 0; wait < 50 && !ports.calls.prewarm.length; wait++) await pause(10);
+      left = true;
+      prewarmCheck = await ports.calls.prewarm[0].beforeCostly().then(() => 'passed', error => error.message);
+      return { kind: 'generatedText', requestId: request.requestId, exactText: 'Visst.' };
+    } });
+  const body = await frames(await h.post(ask({ acceptsSpeechStream: true })));
+  assert.equal(prewarmCheck, 'stale_round_revision', 'before the text the prewarm needs the asker at the table');
   assert.deepEqual(body.at(-1), { type: 'error', error: 'stale_round_revision' });
-  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a'], 'no dealer line for a stale answer');
+  assert.deepEqual(h.emitted.map(entry => entry.actorId), ['player-a'], 'no dealer line');
   assert.equal(ports.calls.prepare.length, 0); assert.equal(h.spoken.length, 0);
   assert.equal(ports.calls.discarded.length > 0, true, 'the prewarmed job is discarded');
+  assert.equal(timings[0].error, 'stale_round_revision');
 });
 
 test('a speech preparation failure with an internal code reaches the browser only as a public reason, never as its cause', async t => {
@@ -937,7 +1007,7 @@ test('the timing line names the most queries waiting for the pool; the window cl
   assert.equal(timings[1].poolWaitingMax, 3); assert.equal(opened[1].closes, 1);
   // A question refused before admission writes no line, and its window still closes.
   const refused = await fixture(t, { poolPressure: pressure, onTiming: entry => timings.push(entry) });
-  await refused.post(ask({ roundRevision: 'stale' }));
+  await (await refused.post(ask(), { headers: { cookie: 'croupier_session=mallory' } })).text();
   assert.equal(timings.length, 2); assert.equal(opened[2].closes, 1);
   // Without a sampler the field is absent.
   const plain = [], none = await fixture(t, { onTiming: entry => plain.push(entry) });

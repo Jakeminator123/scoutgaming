@@ -294,7 +294,7 @@ test('moving speech session end forwards only the stream id, fixed outcomes and 
 // warm answer's 24.6 s can be split by step (prewarm, worker ready, first PCM byte, first frame).
 const chatLine = { event: 'shared_room_chat_timing', memberMs: 41, contextMs: 230, memoryMs: 180, speechSelectMs: 310, modelMs: 5100,
   answerCheckMs: 260, speechMs: 9800, prewarmMs: 4200, warmHit: true, reserveWarm: true, ttsStartedBeforeReady: true, workerReadyMs: 8100,
-  ttsFirstByteMs: 6900, firstFrameMs: 11800, routeStage: 'complete', escalated: false, requestedModel: 'gpt-6-luna',
+  ttsFirstByteMs: 6900, firstFrameMs: 11800, routeStage: 'complete', escalated: false, requestedModel: 'gpt-6-luna', roundChanged: true,
   totalMs: 15600, speech: 'stream', reaction: 'none' };
 test('the table chat timing line forwards ms, booleans and closed labels only, with its own cap', async () => {
   const forwarded = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, text: 'Hej Maud', requestId: 'chat-1', playerId: 'player-a',
@@ -307,7 +307,7 @@ test('the table chat timing line forwards ms, booleans and closed labels only, w
   // An unsafe or unknown field is left out, never copied; the line itself is kept.
   for (const change of [{ requestedModel: 'some-private-model' }, { requestedModel: 'gpt-6-luna\nx' }, { error: 'Bearer secret' }, { error: 'private_detail' },
     { modelMs: -1 }, { modelMs: 1.5 }, { modelMs: '5100' }, { warmHit: 1 }, { speech: 'audio' }, { reaction: 'https://x.invalid' },
-    { routeStage: 'deep' }, { escalated: 'no' }, { workerReadyMs: 86400001 }]) {
+    { routeStage: 'deep' }, { escalated: 'no' }, { roundChanged: 'shared-room-a-round-5' }, { workerReadyMs: 86400001 }]) {
     const [key] = Object.keys(change), line = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...chatLine, ...change })));
     assert.equal(Object.hasOwn(line, key), false, JSON.stringify(change)); assert.equal(line.totalMs, chatLine.totalMs);
   }
@@ -359,6 +359,15 @@ test('the moving start line and the warm worker lines forward the dealer, closed
   const hold = { event: 'moving_speech_warm_hold', dealerId: 'maud', reason: 'speech', untilMs: 1762790400000 };
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...hold, playerId: 'private' }))), { ...hold, source: 'game' });
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...hold, reason: 'player-a' })), null);
+  // The preload's line (10 Nov 2026): the dealer, a closed mode, ms and our own identifiers.
+  const preload = { event: 'moving_speech_preload', dealerId: 'vera-v1', mode: 'failed', ms: 81234, reason: 'worker_ready', code: 'moving_worker_startup_timeout' };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...preload, requestId: 'preload-private', roomId: 'room-a' }))), { ...preload, source: 'game' });
+  for (const mode of ['started', 'ready', 'adopted', 'skipped'])
+    assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preload', dealerId: 'maud', mode, ms: 0 }))).mode, mode);
+  for (const change of [{ mode: 'retried' }, { dealerId: null }, { dealerId: 'Vera' }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...preload, ...change })), null, JSON.stringify(change));
+  assert.deepEqual(Object.keys(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...preload, ms: -1, reason: 'Bearer secret', code: 'https://x.invalid' })))).sort(),
+    ['dealerId', 'event', 'mode', 'source']);
 });
 
 // 10 Nov 2026: the opening line said over the deal was invisible in the engine log (its trace events were not listed),

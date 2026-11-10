@@ -46,6 +46,10 @@ const MAX_STEP_WAIT_MS = 5000, MAX_TIMER_MS = 2147483647;
 // PR E: how long the start waits for its opening line to begin before goodluck takes its place (its ticket and first
 // frames are already buffered when the start arrives, so this is only a bound).
 const OPENING_START_MS = 1200;
+// A chat answer that is ready waits at most this long for its turn (a presentation, an earlier answer, a betting
+// window too short for it); then it ends as text. The margin keeps the line clear of the deal that follows the window.
+// The poll follows the table clock while it waits (the window's deadline comes closer).
+const ANSWER_WAIT_MS = 30000, ANSWER_DEADLINE_MARGIN_MS = 1500, ANSWER_POLL_MS = 250;
 const stepLate = () => Object.assign(new DOMException('Step time is over', 'AbortError'), { late: true });
 const DEALER_LOADING = 'Dealern laddas…', DEALER_UNAVAILABLE = 'Dealern kunde inte visas.';
 // The room's configuration is read once per mount, and without it the dealer cannot be shown. Production 5 Nov
@@ -85,9 +89,15 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   let mountWindow = null;
   // playing: a presentation runs on `state`. held: a newer state of it arrived meanwhile. resting: the dealer's last idle input.
   let playing = false, held = false, resting;
-  // speaking: the one chat answer that owns the dealer's speech. A presentation, a disconnect, a newer answer or close
-  // hands the dealer over (stop); the idle film is then theirs to restart, never this answer's.
-  let speaking = null;const idleWaiters = new Set();
+  // Jakob 10 Nov 2026: a spoken chat answer is never cut. answers: every answer not yet ended, in arrival order (FIFO).
+  // speaking: the one that is live and owns the dealer's speech. A presentation does not take the dealer from it (its
+  // cards land on the table clock without film meanwhile); only a disconnect, close or the caller stops an answer.
+  // presentedThrough: the newest presentation handed to present(). quietWake: wakes a presentation's step that waits
+  // without film, so it can prepare the film as soon as the answer ends.
+  // layerOwner: whose mouth layer the composition holds (an answer, an opening line or none), so an answer that ends
+  // late clears only its own.
+  let speaking = null, presentedThrough = 0, quietWake = null, layerOwner = null;const answers = [], gateWaiters = new Set();
+  const wakeGate = () => { for (const wake of [...gateWaiters]) wake(); };
   // PR E: tickets for the starts' opening lines (shared-room-opening-speech.mjs), taken by the start that plays.
   const openingTickets = createOpeningSpeechStore();
   // PR E (tal under given): the start's opening line, said over the opening deal by the speech player. The player
@@ -97,7 +107,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   // line failed. A line that fails leaves the rest of the deal to the media path, as always.
   function openingRun(presentation, { signal, commit, isCommitted }) {
     const step = openingSpeechStep(presentation);
-    if (!step || !playSpeech || muted() || closed || !state) return null;
+    // A chat answer that speaks keeps the dealer: goodluck and the deal's cards go on without the line.
+    if (!step || !playSpeech || muted() || closed || !state || speechLive()) return null;
     const descriptor = openingTickets.take(presentation.ver, step.moving.speechId);
     if (!descriptor || !PLAYABLE_SPEECH_KINDS.has(descriptor.kind) || !dealerId || descriptor.dealerId !== dealerId
       || descriptor.exactText !== step.moving.text) return null;
@@ -123,7 +134,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       mount: host, signal: controller.signal, beforeStart: async () => current(), assertCurrent: current,
       prepareRendering: (compositing, framing, sourceFit) => sourceFit ? composition?.prepareClip(compositing ?? undefined, framing, { sourceFit }) : composition?.prepareClip(compositing ?? undefined, framing),
       renderFrame: (video, presented, mediaTime) => (mediaTime === undefined ? composition?.renderFrame(video, presented) : composition?.renderFrame(video, presented, mediaTime)) ?? false,
-      setMovingSpeechLayer: layer => composition?.setMovingSpeechLayer(layer),
+      setMovingSpeechLayer: layer => { layerOwner = layer ? controller : null; composition?.setMovingSpeechLayer(layer); },
       onSequenceReady: sequence => { current(); if (sequence.version !== presentation.ver || !openingSequenceMatches(sequence, presentation.events, step.covered)) throw new Error('shared_room_opening_sequence'); },
       // A frame after a take means that take has landed its card (a shoe transition step lands none).
       onSequenceFrame: (sequence, k) => { const landed = openingCardsLanded(sequence, k); if (landed > placed) place(landed); },
@@ -136,13 +147,25 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       waitCard: (index, ms) => until(() => isCommitted(index), ms),
       stop: reason => { if (!controller.signal.aborted) controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); } });
   }
-  const speechLive = () => Boolean(speaking?.live && !speaking.controller.signal.aborted);
-  const untilIdle = signal => new Promise((resolve, reject) => {
-    if (!playing) { resolve(); return; }
-    const done = () => { idleWaiters.delete(wake); signal.removeEventListener('abort', abort); };
-    const wake = () => { done(); resolve(); }, abort = () => { done(); reject(signal.reason); };
-    idleWaiters.add(wake); signal.addEventListener('abort', abort, { once: true });
-  });
+  // An answer whose silent tail was ended (yieldTail) no longer holds the dealer.
+  const speechLive = () => Boolean(speaking?.live && !speaking.tailEnded && !speaking.controller.signal.aborted);
+  // A presentation plays, or a committed one has not yet been handed to present().
+  const presentationPending = () => playing || (state && state.presentationVer > Math.max(presentedThrough, restoredThrough));
+  // The betting window closes too soon for the answer's spoken part (its silent tail gives way): it waits for the deal that follows.
+  const deadlineTooClose = lengthMs => state?.phase === 'bets' && Number.isFinite(state.deadline)
+    && state.deadline - (clock() + offset) < lengthMs + ANSWER_DEADLINE_MARGIN_MS;
+  // An idle body plays on to whole cycles of its clip after the voice (Maud 5 s, Vera 7 s), silent. Once the voice has
+  // ended (onVoiceEnd), that tail gives way at once to a presentation that plays or waits, or to an answer at its gate.
+  const yieldTail = () => {
+    const owner = speaking;
+    if (!owner?.live || owner.tailEnded || !owner.endTail || owner.controller.signal.aborted) return false;
+    if (!presentationPending() && !answers.some(answer => answer !== owner && answer.gating)) return false;
+    if (owner.endTail() !== true) return false;
+    owner.tailEnded = true;
+    // A plan step that waits without film prepares the film now.
+    quietWake?.();
+    return true;
+  };
   const timelineFor=presentation=>{
     if(!filmedProfile||presentation.kind!=='plan'||!Number.isFinite(presentation.startAt))return null;
     let planning={profile:filmedProfile,dealerId:dealerId??'filmed'};
@@ -168,10 +191,11 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // and round: the same committed cards) waits for its end here. The film, the card cursor, the table clock
       // and the dealer's state stay as they are; the controls already show the newer state.
       if(playing&&!reconnect&&signal===previousSignal&&['presentationVer','roundId','windowId','configVersion'].every(key=>snapshot[key]===state[key])){
-        state=snapshot;held=true;return;
+        state=snapshot;held=true;yieldTail();wakeGate();return;
       }
       previousSignal?.removeEventListener('abort',abortMedia);
-      abortMedia=()=>{speaking?.stop('disconnect');onPresentation(null);media.state({action:true,speech:false,command:'shared-disconnect'});};
+      // The server binds the answer's listener to this socket: a disconnect ends every answer, live or waiting.
+      abortMedia=()=>{for(const answer of [...answers])answer.stop('disconnect');onPresentation(null);media.state({action:true,speech:false,command:'shared-disconnect'});};
       signal?.addEventListener('abort',abortMedia,{once:true});
       // Only an authoritative transition on this connection confirms collection.
       if(!reconnect&&state.phase==='settled'&&snapshot.phase==='bets'&&snapshot.windowId!==state.windowId)
@@ -183,24 +207,30 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // consumed as history, so the dealer never invited the bets. A new mount still plays it while that window is open.
       mountWindow=mounted&&snapshot.phase==='bets'?{ver:snapshot.presentationVer,windowId:snapshot.windowId}:reconnect?null:mountWindow;
       state=snapshot;previousSignal=signal;offset=snapshot.serverNow-receivedAt;
+      // A committed presentation ends an answer's silent tail.
+      yieldTail();
       // Only ready, the idle phase or a new connection changes the dealer's state. Every call stops and restarts the
       // idle film (local-presentation.mjs state()), so another player's bet or ready leaves it playing.
       const ready=readyOf(snapshot),rest=`${ready}:${sharedIdlePhase(snapshot)}`;
       // A chat answer that speaks keeps its speech flag: the idle film stays paused until the answer ends.
       if(reconnect||rest!==resting){resting=rest;media.state({ready,action:false,speech:speechLive()});}
+      // A waiting answer reads the new phase, deadline and presentation.
+      wakeGate();
     },
     async present(presentation,{signal,superseded} = {}) {
       signal?.throwIfAborted();if(closed||!state)return;
       if(presentation.ver!==state.presentationVer||presentation.roomId!==state.roomId)throw new Error('shared_room_presentation_mismatch');
-      onPresentation(presentation);
+      // Before the film decision below: an answer's silent tail gives way to this presentation (still pending here).
+      yieldTail();
+      onPresentation(presentation);presentedThrough=Math.max(presentedThrough,presentation.ver);
       const windowOpen=presentation.kind==='window'&&mountWindow?.ver===presentation.ver&&mountWindow.windowId===presentation.windowId
         &&state.phase==='bets'&&state.windowId===presentation.windowId&&(!Number.isFinite(state.deadline)||state.deadline>clock()+offset);
       mountWindow=null;
-      if(presentation.ver<=restoredThrough&&!windowOpen)return;
+      if(presentation.ver<=restoredThrough&&!windowOpen){wakeGate();return;}
       // The replayed line competes with the dealer's first idle file, and the controls wait for the presentation: it
       // may not hold the table longer than any step waits for its media. Not shown by then, it is left without text.
       const replayDueAt=presentation.ver<=restoredThrough?clock()+offset+MAX_STEP_WAIT_MS:Infinity;
-      if(presentation.kind==='plan'&&presentation.endAt<=clock()+offset){cards.restore(state.round);restoredThrough=presentation.ver;return;}
+      if(presentation.kind==='plan'&&presentation.endAt<=clock()+offset){cards.restore(state.round);restoredThrough=presentation.ver;wakeGate();return;}
       const timeline=timelineFor(presentation),fitted=Boolean(timeline?.fit);
       const tableNow=()=>clock()+offset,elapsed=()=>tableNow()-presentation.startAt;
       // The server opens the player's decision at turnAt and refuses it before (NOT_YOUR_TURN).
@@ -208,18 +238,23 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       const turnAt=presentation.kind==='plan'&&state.phase==='round'&&['decisions','insurance'].includes(state.round?.phase)
         &&Number.isFinite(state.plan?.turnAt)?state.plan.turnAt:null;
       const turnPassed=()=>turnAt!==null&&tableNow()>=turnAt;
-      // The server's presentation owns the dealer from here: a chat answer that speaks or waits stops now.
-      speaking?.stop('presentation');
+      // A chat answer that speaks keeps the dealer (Jakob 10 Nov 2026): while it is live the plan's cards land on the
+      // table clock without film and its recorded lines are left out. The film is prepared once the answer has ended.
       // The lookahead names each planned step's exact take, so the next file is prepared before its time.
       // K04 F5 (staging 28 Oct 2026): asked for only when its time began, a step's server answer (1-1.7 s)
       // outlasted the step, so every filmed deal and reveal was left as late. This plan is already committed
       // and published as a whole, so the server's answers for its filmed steps are asked for now. An answer
       // only names the clip of a step of this plan: its card, receipt and film still wait for the step's own
       // time on the table clock, and a step whose answer is still missing at the end of its time is left.
-      media.prepareSequence?.(presentation.events.map((event,index)=>{const step=timeline?.eventIndex.get(index);
-        // A plan that already carries the server's choice for the step (K04 F5c, #506) keeps it.
-        return step&&!event.filmedTake?{...event,filmedTake:{profileId:timeline.profileId,takeKey:step.takeKey,sha256:step.sha256}}:event;}).filter(event=>event.silent!==true),{selectAhead:!turnPassed(),...(['en','sv'].includes(presentation.language)?{language:presentation.language}:{})});
-      media.state({action:true,speech:false});
+      let filmDeferred=false;
+      const prepareFilm=()=>{
+        filmDeferred=false;
+        media.prepareSequence?.(presentation.events.map((event,index)=>{const step=timeline?.eventIndex.get(index);
+          // A plan that already carries the server's choice for the step (K04 F5c, #506) keeps it.
+          return step&&!event.filmedTake?{...event,filmedTake:{profileId:timeline.profileId,takeKey:step.takeKey,sha256:step.sha256}}:event;}).filter(event=>event.silent!==true),{selectAhead:!turnPassed(),...(['en','sv'].includes(presentation.language)?{language:presentation.language}:{})});
+        media.state({action:true,speech:false});
+      };
+      if(speechLive())filmDeferred=true;else prepareFilm();
       void Promise.resolve(media.observeEvents?.([...presentation.events],{signal})).catch(()=>onError('shared_room_media_unavailable'));
       // unavailable: a step's exact media was missing (404/410) or declared
       // unavailable. That step has already ended; the rest of this presentation
@@ -249,6 +284,16 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         if(wait<=0)fastForward();else supersedeTimer=setTimeout(fastForward,Math.min(MAX_TIMER_MS,wait));
       };
       if(superseded?.aborted)onSuperseded();else superseded?.addEventListener('abort',onSuperseded,{once:true});
+      // A step without film waits for its time; an answer that ends meanwhile wakes it to prepare the film for the next step.
+      const waitQuiet=async due=>{
+        quietWake=()=>hold.wake?.();
+        try{
+          while(!skipRest&&!turnPassed()&&!closed&&tableNow()<due){
+            await pause(Math.max(0,due-tableNow()),signal,hold);
+            if(filmDeferred&&!speechLive())prepareFilm();
+          }
+        }finally{quietWake=null;}
+      };
       const layerEvents=event=>{for(const layerEvent of ['backgroundEvent','tableEvent'])composition?.[layerEvent]?.(event.type==='speak'?'speak.'+event.line:event.type,`${presentation.talkId}:${presentation.ver}:${event.shoeDraw??event.line}`);};
       playing=true;
       // PR E: the opening line over the deal, or null (goodluck plays as before).
@@ -275,6 +320,23 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
           const placed=step?(fitted&&step.fit?step.fit:step):null;let stepRate=1;
           // The step's deadline on the table clock; a later anchor of the chain (anchorEntry) moves it with the chain.
           const stepDue=()=>Math.min(turnAt??Infinity,replayDueAt,presentation.startAt+shiftMs+(placed.playbackEndMs??placed.endMs));
+          if(filmDeferred){
+            if(speechLive()){
+              // The answer still speaks: no film. A card lands at its step's end on the table clock (at turnAt at the
+              // latest, R2a), a step without a timeline at once; a recorded line is left out without error text.
+              layerEvents(event);
+              if(event.type==='deal'||event.type==='reveal'){
+                if(step){
+                  if(!inRun&&index>0)shiftMs=Math.max(shiftMs,elapsed()-(placed.playbackStartMs??placed.startMs));
+                  inRun=true;await waitQuiet(stepDue());signal?.throwIfAborted();if(closed)return;
+                }
+                commit(index);
+              } else if(!step)inRun=false;
+              continue;
+            }
+            // The answer ended: from this step on the plan plays with film again.
+            prepareFilm();
+          }
           if(step){
             if(!inRun&&index>0)shiftMs=Math.max(shiftMs,elapsed()-(placed.playbackStartMs??placed.startMs));
             inRun=true;
@@ -384,15 +446,23 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         if(completedSequence&&!closed&&!signal?.aborted){
           // A state held during the plan reaches the cards and the dealer now.
           if(held)cards.sync(state.round);
-          const ready=readyOf(state);resting=`${ready}:${sharedIdlePhase(state)}`;media.state({action:false,speech:false,ready});
+          // A chat answer that still speaks keeps the dealer; it gives the dealer back to the idle film when it ends.
+          const ready=readyOf(state);resting=`${ready}:${sharedIdlePhase(state)}`;media.state({action:false,speech:speechLive(),ready});
         }
         held=false;
-        for(const wake of [...idleWaiters])wake();
+        // An answer that waited for this presentation may begin, after the client has handed over the next committed
+        // state it queued meanwhile (shared-room-client.mjs pump: microtasks only), so it does not slip in between.
+        setTimeout(wakeGate,0);
       }
     },
-    // One chat answer's speech (PR 3, plan-chatt-tal-lipsync §3). It waits while a plan plays and stops when a
-    // presentation starts. Resolves {speech:'played'|'text-only'|'cancelled',reason?}; rejects for a descriptor of
-    // another dealer, a missing authority or the caller's own abort. The text always stands in the chat panel; #caption shows it only when the answer is NOT spoken (text-only, incl. a failure mid-speech).
+    // One chat answer's speech (PR 3, plan-chatt-tal-lipsync §3). Never cut (Jakob 10 Nov 2026): answers play one at a
+    // time in arrival order, and a presentation does not stop one that speaks. The player takes its ticket and buffers at
+    // once; its last check before the sound (beforeStart with the answer's length) waits until no presentation plays or
+    // waits, no earlier answer is left, and a betting window does not close within the spoken part plus a margin. An
+    // idle body's silent tail after the voice gives way to whatever waits (yieldTail). After
+    // ANSWER_WAIT_MS it ends as text. Resolves {speech:'played'|'text-only'|'cancelled',reason?} ('cancelled' for a
+    // disconnect or close); rejects for a descriptor of another dealer, a missing authority or the caller's own abort.
+    // The text always stands in the chat panel; #caption shows it only when the answer is NOT spoken (text-only, incl. a failure mid-speech).
     async speak(descriptor,{signal}={}){
       signal?.throwIfAborted();
       if(closed||!state)throw new Error('shared_room_media_authority_unavailable');
@@ -400,49 +470,102 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       if(!SPEECH_KINDS.has(descriptor?.kind)||typeof text!=='string'||!text.trim()||text.length>500)throw new Error('shared_room_speech_invalid');
       if(!dealerId||descriptor.dealerId!==dealerId)throw new Error('shared_room_speech_dealer_mismatch');
       const roomId=state.roomId,configVersion=state.configVersion;
-      speaking?.stop('replaced');
-      const owner={controller:new AbortController(),live:false,reason:null};
+      // gating: it waits at its gate. endTail: the player's handle once the voice has ended (onVoiceEnd); tailEnded: it
+      // was used. prepare, layer: what the player handed over before the answer's turn.
+      const owner={controller:new AbortController(),live:false,reason:null,leaveGate:null,gating:false,endTail:null,tailEnded:false,prepare:null,layer:null};
       owner.stop=reason=>{if(owner.controller.signal.aborted)return;owner.reason=reason;owner.controller.abort(new DOMException('Shared room speech '+reason,'AbortError'));};
-      speaking=owner;
+      answers.push(owner);
       const relay=()=>owner.stop('caller');signal?.addEventListener('abort',relay,{once:true});
       // Same room, binding and dealer as when the answer arrived, and the player still listens.
       const current=()=>{
         owner.controller.signal.throwIfAborted();
-        if(closed||speaking!==owner||state.roomId!==roomId||state.configVersion!==configVersion||descriptor.dealerId!==dealerId)throw new Error('shared_room_speech_stale');
+        if(closed||state.roomId!==roomId||state.configVersion!==configVersion||descriptor.dealerId!==dealerId)throw new Error('shared_room_speech_stale');
         if(muted())throw new Error('shared_room_speech_muted');
       };
       const textOnly=reason=>{caption?.show(text);return{speech:'text-only',reason,...(reason==='muted'?{action:SHARED_ROOM_SOUND_ACTION}:{})};};
+      let waitTimedOut=false;
+      // The answer's turn: nothing plays or waits to be presented, no earlier answer is left (one whose silent tail was
+      // ended is done), the window leaves room for its spoken part.
+      const turn=lengthMs=>!presentationPending()&&!speechLive()&&answers.find(answer=>!answer.tailEnded)===owner&&!deadlineTooClose(lengthMs);
+      // An answer at its gate first ends the silent tail of the one that holds the dealer.
+      const turnNow=lengthMs=>{yieldTail();return turn(lengthMs);};
+      const take=()=>{owner.live=true;speaking=owner;media.state({speech:true,ready:false});};
+      const waitTurn=lengthMs=>new Promise((resolve,reject)=>{
+        current();owner.gating=true;
+        if(turnNow(lengthMs)){owner.gating=false;take();resolve();return;}
+        let poll,limit;
+        const finish=error=>{owner.gating=false;clearInterval(poll);clearTimeout(limit);gateWaiters.delete(check);owner.leaveGate=null;
+          owner.controller.signal.removeEventListener('abort',abort);if(error)reject(error);else resolve();};
+        // Runs synchronously when the previous answer ends, so the next one takes the dealer before it would rest.
+        const check=()=>{try{current();}catch(error){finish(error);return;}if(turnNow(lengthMs)){take();finish();}};
+        const abort=()=>finish(owner.controller.signal.reason);
+        poll=setInterval(check,ANSWER_POLL_MS);
+        limit=setTimeout(()=>{waitTimedOut=true;finish(new Error('shared_room_speech_wait_timeout'));},ANSWER_WAIT_MS);
+        gateWaiters.add(check);owner.controller.signal.addEventListener('abort',abort,{once:true});
+        owner.leaveGate=()=>finish(new Error('shared_room_speech_ended'));
+      });
+      const prepareClip=(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing);
+      // The silent tail gives way, so the window needs room for the spoken part only (voicedMs), else the whole length.
+      const gate=async({durationMs,voicedMs}={})=>{
+        await waitTurn([voicedMs,durationMs].find(ms=>Number.isFinite(ms)&&ms>0)??0);
+        // The answer holds the dealer: the preparation and mouth layer kept while it buffered reach the composition
+        // now, in this order, before its first frame.
+        const prepare=owner.prepare;owner.prepare=null;
+        if(prepare)await prepareClip(...prepare);
+        current();
+        const layer=owner.layer;owner.layer=null;
+        if(layer){layerOwner=owner;composition?.setMovingSpeechLayer(layer);}
+      };
+      // Whether the answer holds the dealer now: its turn came, no other answer took over and its tail was not ended.
+      const owns=()=>speaking===owner&&!owner.tailEnded;
       try{
         if(muted())return textOnly('muted');
         if(!PLAYABLE_SPEECH_KINDS.has(descriptor.kind))return textOnly('speech_kind_unsupported');
         if(!playSpeech)return textOnly('speech_player_unavailable');
-        while(playing)await untilIdle(owner.controller.signal);
-        current();
-        owner.live=true;media.state({speech:true,ready:false});
+        // The ticket holds 15 s: the player redeems it now and buffers while the answer waits for its turn.
         await playSpeech(descriptor,{exactText:text,dealerId,requestId:descriptor.requestId,mount:host,signal:owner.controller.signal,
-          beforeStart:async()=>current(),assertCurrent:current,
+          // The player's last check before the sound carries the answer's length and spoken part; that one waits for the turn.
+          beforeStart:async options=>{if(options&&Object.hasOwn(options,'durationMs'))await gate(options);else current();},
+          assertCurrent:current,
+          // The player buffers while a deal plays or another answer speaks. Until the answer's turn its preparation and
+          // mouth layer are kept for the gate and nothing is drawn; once it no longer holds the dealer (another answer
+          // took over, its tail was ended) nothing it draws reaches the room either.
           // A body sequence passes its step videos' klippassning and each frame's own media time through.
-          prepareRendering:(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing),
-          renderFrame:(video,presented,mediaTime)=>(mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false,
-          setMovingSpeechLayer:layer=>composition?.setMovingSpeechLayer(layer),
+          prepareRendering:(...args)=>{if(!owner.live){owner.prepare=args;return;}if(owns())return prepareClip(...args);},
+          renderFrame:(video,presented,mediaTime)=>!owns()||((mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false),
+          setMovingSpeechLayer:layer=>{
+            if(!owner.live){owner.layer=layer;return;}
+            // Its null clears only its own layer, never one another answer or an opening line has set since.
+            if(layer===null?layerOwner!==owner:!owns())return;
+            layerOwner=layer===null?null:owner;composition?.setMovingSpeechLayer(layer);
+          },
+          // The voice has ended; an idle body's silent tail follows. It gives way at once if something waits.
+          onVoiceEnd:endTail=>{owner.endTail=endTail;if(speaking===owner&&yieldTail())wakeGate();},
           // A spoken answer shows no text in the middle of the picture: the chat panel already holds it.
           onStart:()=>{}});
         return{speech:'played'};
       }catch(error){
         if(owner.reason==='caller')throw signal?.reason??error;
+        // Its voice was heard whole; the session may still end with an error after its tail gave way.
+        if(owner.tailEnded)return{speech:'played'};
         if(owner.reason)return{speech:'cancelled',reason:owner.reason};
+        if(waitTimedOut&&!owner.live)return textOnly('speech_wait_timeout');
         return textOnly(muted()?'muted':'speech_playback_failed');
       }finally{
-        signal?.removeEventListener('abort',relay);
+        signal?.removeEventListener('abort',relay);owner.leaveGate?.();
+        const at=answers.indexOf(owner);if(at>=0)answers.splice(at,1);
         if(speaking===owner)speaking=null;
-        // Only an answer that ended itself (or its caller) gives the dealer back to the idle film. A replaced answer
-        // does too when the newer one does not speak (muted, text only, failed): otherwise the idle film stays paused.
-        if(owner.live&&!closed&&([null,'caller'].includes(owner.reason)||(owner.reason==='replaced'&&!speechLive())))media.state({speech:false,ready:readyOf(state)});
+        // The next answer that waits at its turn takes the dealer now (synchronously), else a presentation may begin.
+        wakeGate();
+        // Only an answer that ended itself (or its caller) gives the dealer back to the idle film, and only when no
+        // other answer took it and no presentation owns it (the presentation plays its next step with film instead).
+        if(owner.live&&!closed&&[null,'caller'].includes(owner.reason)&&!playing&&!speechLive())media.state({speech:false,ready:readyOf(state)});
+        if(owner.live)quietWake?.();
       }
     },
     // PR E: this socket's ticket for a start's opening line (shared-room-client.mjs onOpeningSpeech).
     openingSpeech(value){if(!closed&&Number.isSafeInteger(value?.ver)&&value.speech)openingTickets.offer(value);},
-    close(){if(closed)return;closed=true;openingTickets.clear();speaking?.stop('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
+    close(){if(closed)return;closed=true;openingTickets.clear();for(const answer of [...answers])answer.stop('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
   });
 }
 

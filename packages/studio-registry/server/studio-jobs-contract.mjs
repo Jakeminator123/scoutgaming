@@ -217,7 +217,34 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return { dealerId: payload.dealerId, clips: [...payload.clips].sort(), rest: { videoId: payload.rest.videoId, frame: payload.rest.frame }, endpointId: payload.endpointId };
     },
   }),
+  // Replikerna: dealerns tio inspelade repliker (talfackens talklipp) byggda i molnet, alltid med dealerns egen röst ur
+  // talprofilen (aldrig en röst i jobbet). Köas bara av Admins väg (POST /admin-app/api/jobs/tal/<dealer>,
+  // apps/admin/lib/tal-route.mjs). Render-workern (kinds/repliker.mjs) gör per replik ElevenLabs-ljudet och låter endpointen
+  // baka munnen på viloklippet (op "bake", RunPod; båda betalda), lägger klippen i dealerns mediamapp och lämnar listan till
+  // Admin (POST /admin-app/api/jobs/<id>/repliker), som registrerar, mäter, godkänner och kopplar tagningarna. sprak är ett
+  // språk per körning. efter är talbankjobbet som ska ha lyckats först (köns egen ordning, services/studio-worker/lib/queue.mjs:
+  // jobbet hämtas först när jobbet i efter har lyckats och avbryts utan kostnad om det misslyckats), annars null.
+  // Ett försök, aldrig automatisk omstart: ett betalt anrop med okänt utfall skickas aldrig om.
+  repliker: Object.freeze({
+    label: 'Repliker',
+    direct: false,
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 2 * 3600,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['dealerId', 'sprak', 'endpointId', 'efter'])) invalid('Replikerna tar dealerId, sprak, endpointId och efter.');
+      if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
+      if (!STUDIO_TAL_SPRAK.includes(payload.sprak)) invalid(`sprak ska vara ${STUDIO_TAL_SPRAK.join(' eller ')}.`);
+      if (!(payload.endpointId === null || (typeof payload.endpointId === 'string' && STUDIO_TALBANK_ENDPOINT.test(payload.endpointId)))) invalid('endpointId ska vara en endpoint eller null.');
+      if (!(payload.efter === null || isStudioJobId(payload.efter))) invalid('efter ska vara ett jobb-id eller null.');
+      return { dealerId: payload.dealerId, sprak: payload.sprak, endpointId: payload.endpointId, efter: payload.efter };
+    },
+  }),
 });
+
+/** Jobbtyperna som bygger en dealers tal: högst ett köat eller körande jobb av dem per dealer (studio-jobs-store.mjs). */
+export const STUDIO_DEALER_TAL_KINDS = Object.freeze(['repliker', 'talbank']);
 
 /** Talbankens gränser: högst 128 klipp (motorns källmängd, createMovingSpeechSourceSet) och endpointens id-form. */
 export const STUDIO_TALBANK_MAX_CLIPS = 128;

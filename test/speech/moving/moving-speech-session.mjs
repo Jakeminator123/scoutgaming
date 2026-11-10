@@ -793,7 +793,7 @@ test('(a) an interrupted answer whose worker ends its own job within the grace i
   const {f,attempt,logs,closed}=await interrupted({transportEnd:{workerConnected:true,cancelSent:true},configuration:{cleanupMs:4000,pollMs:5},
     // The worker answers avbryt with done/aborted and returns {status:'cancelled'}: RunPod reports COMPLETED.
     status:f=>({status:f.events.includes('cancel-intent')&&++reads>=3?'COMPLETED':'IN_PROGRESS'})});
-  assert.deepEqual(closed,{released:true,status:'COMPLETED'});
+  assert.deepEqual(closed,{released:true,status:'COMPLETED',cancel:'worker'});
   assert.equal(f.events.includes('provider-cancel'),false,'no provider cancel, so no container restart');
   for(const [before,after] of [['cancel-intent','terminal'],['terminal','drained'],['drained','request-complete']])
     assert.ok(f.events.indexOf(before)<f.events.indexOf(after),`${before} before ${after}`);
@@ -815,7 +815,7 @@ test('(b) a job still running after the grace, or an unknown status read in it, 
         if(failing&&f.events.includes('cancel-intent'))throw Error('private provider diagnostic');
         return{status:'IN_PROGRESS'};
       }});
-    assert.deepEqual(closed,{released:true,status:'CANCELLED'},String(failing));
+    assert.deepEqual(closed,{released:true,status:'CANCELLED',cancel:'provider'},String(failing));
     assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
     assert.ok(f.events.indexOf('cancel-intent')<f.events.indexOf('provider-cancel'),'the cancel intent is journalled first');
     const graceReads=f.events.slice(f.events.indexOf('cancel-intent'),f.events.indexOf('provider-cancel')).filter(event=>event==='provider-status').length;
@@ -832,7 +832,7 @@ test('(c) an answer cancelled before its worker answered on the channel is cance
   for(const transportEnd of [undefined,{workerConnected:false,cancelSent:false}]){
     const {f,logs,closed}=await interrupted({transportEnd,configuration:{cleanupMs:4000,pollMs:5},
       status:f=>({status:f.events.includes('provider-cancel')?'CANCELLED':'IN_PROGRESS'})});
-    assert.deepEqual(closed,{released:true,status:'CANCELLED'});
+    assert.deepEqual(closed,{released:true,status:'CANCELLED',cancel:'provider'});
     assert.equal(f.events[f.events.indexOf('cancel-intent')+1],'provider-cancel','no status read between the intent and the cancel');
     assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
     assert.deepEqual(sessionEnd(logs).map(({cancel,graceMs,avbryt,outcome})=>({cancel,graceMs,avbryt,outcome})),
@@ -852,7 +852,7 @@ test('(d) a complete answer never requests a cancel and writes no session end li
 test('(e) the grace is counted off cleanupMs: a job that never turns terminal still ends within the old bound',async()=>{
   const {f,logs,closed,elapsed}=await interrupted({transportEnd:{workerConnected:true,cancelSent:true},configuration:{cleanupMs:1000,pollMs:5},
     status:()=>({status:'IN_PROGRESS'})});
-  assert.deepEqual(closed,{released:false,reason:'provider_not_terminal'});
+  assert.deepEqual(closed,{released:false,reason:'provider_not_terminal',cancel:'provider'});
   assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
   assert.equal(f.state.released,false,'ownership and reservation stay for recovery');assert.equal(f.state.cost,250000);
   // Grace (at most half of cleanupMs) plus the remaining observation is cleanupMs; without the deduction it would be 1500 ms.
@@ -861,4 +861,47 @@ test('(e) the grace is counted off cleanupMs: a job that never turns terminal st
   assert.ok(line.graceMs>=490&&line.graceMs<700,`graceMs ${line.graceMs}`);
   assert.deepEqual([line.cancel,line.status,line.outcome],['provider',null,'provider_not_terminal']);
   assert.notEqual(safeChildDiagnosticLine(JSON.stringify(line)),null);
+});
+
+// Preload (10 Nov 2026, moving-speech-runtime.mjs preload): a job that is admitted, submitted and waited for like a
+// question's prewarm, and then ended without any start message once the worker has called (the model is loaded). Its
+// end is the interrupted answer's: the worker reads our channel, so it ends its own job on the closed channel.
+test('(f) a preload\'s orderly end: no avbryt was sent, the worker ends its own job, no provider cancel, and the reservation is settled once',async()=>{
+  let reads=0,f;const logs=[],settled=[];
+  f=fixture({transportEnd:{workerConnected:true,cancelSent:false},configuration:{cleanupMs:4000,pollMs:5,log:event=>logs.push(event)},
+    // The worker's wait for the start ends with the closed channel: it keeps its engine and its job turns FAILED.
+    providerStatus:()=>({status:f.events.includes('cancel-intent')&&++reads>=2?'FAILED':'IN_PROGRESS',executionTime:85000,delayTime:0}),
+    settle:async input=>{settled.push(input);return {budgetId:'same-authorized-run',beforeMicroUsd:250000,afterMicroUsd:114600,dayBeforeMicroUsd:250000,
+      dayAfterMicroUsd:114600,estimateMicroUsd:114600,basis:'execution_time',terminalStatus:'FAILED',terminalReason:'provider',changed:true,bindingKept:false};}});
+  const attempt=await f.admit();await attempt.submit();await attempt.ready();
+  assert.equal(f.state.cost,250000,'one reservation, made at admission');
+  const result=await attempt.cancel();
+  assert.deepEqual(result,{released:true,status:'FAILED',cancel:'worker'},'the result names who ended the job');
+  assert.deepEqual(await attempt.closed,result);
+  for(const never of ['provider-cancel','dispatch'])assert.equal(f.events.includes(never),false,never);
+  for(const [before,after] of [['reserve','provider-submit'],['provider-submit','worker-ready'],['worker-ready','cancel-intent'],['cancel-intent','terminal'],
+    ['terminal','drained'],['drained','request-complete'],['request-complete','settle']])
+    assert.ok(f.events.indexOf(before)<f.events.indexOf(after),`${before} before ${after}`);
+  assert.equal(f.events.filter(event=>event==='provider-submit').length,1);assert.equal(f.state.released,true);assert.equal(f.state.request,'completed');
+  // Settled exactly once, with the provider's own execution time: nothing is left reserved and nothing counted twice.
+  assert.equal(settled.length,1);assert.equal(settled[0].sessionId,attempt.sessionId);
+  assert.equal(settled[0].executionMs,85000);assert.equal(settled[0].delayMs,0);
+  assert.deepEqual(logs.filter(event=>event.event==='moving_speech_budget_settled').map(event=>[event.beforeMicroUsd,event.afterMicroUsd,event.basis]),
+    [[250000,114600,'execution_time']]);
+  const [line]=sessionEnd(logs);
+  assert.deepEqual([line.reason,line.avbryt,line.cancel,line.status,line.outcome],['cancelled',false,'worker','FAILED','released']);
+  // A later admission is free at once: the preload holds nothing.
+  const next=await f.admit({requestId:'request-2'});await next.cancel();
+});
+
+test('(g) the result names a provider cancel too, so a caller never counts a restarted worker as loaded',async()=>{
+  const {closed,f}=await interrupted({transportEnd:{workerConnected:false,cancelSent:false},configuration:{cleanupMs:4000,pollMs:5},
+    status:f=>({status:f.events.includes('provider-cancel')?'CANCELLED':'IN_PROGRESS'})});
+  assert.equal(closed.cancel,'provider');assert.equal(f.events.filter(event=>event==='provider-cancel').length,1);
+  // A complete answer and a never-submitted attempt name none: nothing was cancelled.
+  const done=fixture({transportEnd:{workerConnected:true,cancelSent:false}}),attempt=await done.admit();
+  await attempt.dispatch({cancel(){}},{onChunk:async()=>{}});
+  assert.equal('cancel' in await attempt.closed,false);
+  const unsent=fixture(),idle=await unsent.admit();await idle.cancel();
+  assert.deepEqual(await idle.closed,{released:true,reason:'not_submitted'});
 });

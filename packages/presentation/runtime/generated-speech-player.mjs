@@ -124,10 +124,10 @@ async function playGeneratedSpeechStream(value, { exactText, dealerId, requestId
  * validated live stream, never a substitute recorded sentence. */
 export async function playGeneratedSpeech(value, { exactText, dealerId, requestId, mount, signal, beforeStart = async () => {}, assertCurrent,
   onStart = () => {}, onFirstFrame = () => {}, onReceipt = () => {}, streamObserver, prepareRendering, renderFrame, setMovingSpeechLayer,
-  onSequenceReady,onSequenceFrame,onSequenceEnd } = {}) {
+  onSequenceReady,onSequenceFrame,onSequenceEnd,onVoiceEnd } = {}) {
   if (value?.kind === 'moving-speech-stream') {
     return playMovingSpeech(value, { exactText, dealerId, requestId, signal, beforeStart, assertCurrent,
-      onStart, onFirstFrame, onReceipt, prepareRendering, renderFrame, setMovingSpeechLayer,onSequenceReady,onSequenceFrame,onSequenceEnd });
+      onStart, onFirstFrame, onReceipt, prepareRendering, renderFrame, setMovingSpeechLayer,onSequenceReady,onSequenceFrame,onSequenceEnd,onVoiceEnd });
   }
   if (value?.kind === 'generated-speech-stream') {
     return playGeneratedSpeechStream(value, { exactText, dealerId, requestId, mount, signal, beforeStart, onStart, onFirstFrame, onReceipt, streamObserver, prepareRendering, renderFrame });

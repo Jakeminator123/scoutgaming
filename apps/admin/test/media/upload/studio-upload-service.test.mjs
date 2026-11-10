@@ -135,6 +135,24 @@ async function fixture(t,{bytes=Buffer.from('0000ftypisom00000private-upload-fix
   const context={actor:'Operator',request:new Request(`${origin}/admin-app/api/videos/upload`,{method:'POST'}),stillAuthorized:async () => true,mutationTransaction:(work,options)=>nativeRepository.withMutationContext?nativeRepository.withMutationContext(work,options.presentationMutation):work()};
   return {pool,repository,nativeRepository,service,settings,bytes,objects,tokenCalls,capabilityCalls,prepare,context,setTime:value => {at=value;},setRuntime:value=>{runtime=value;}};
 }
+test('a server job registers stored bytes through the same verified write as commit: exact upload path, exact bytes, one row',async t => {
+  const f=await fixture(t),sha256=createHash('sha256').update(f.bytes).digest('hex'),id=randomUUID();
+  const record={id,sha256,size:f.bytes.length,contentType:'video/mp4',classification,pathname:`croupier/media/dealers/astrid/review/uploads/${id}/${sha256}.mp4`};
+  // No stored object, other bytes at the path, another dealer's folder or another id in the path: nothing is registered.
+  await assert.rejects(f.service.registerStored(record,f.context),e=>e.code==='studio_upload_bytes_unavailable');
+  f.objects.set(record.pathname,Buffer.from('0000ftypisom00000private-upload-fixturX'));
+  await assert.rejects(f.service.registerStored(record,f.context),e=>e.code==='studio_upload_bytes_unavailable');
+  for(const pathname of [record.pathname.replace('/astrid/','/vera/'),record.pathname.replace(id,randomUUID()),`croupier/jobs/${id}/artifacts/x.mp4`]){
+    await assert.rejects(f.service.registerStored({...record,pathname},f.context),e=>[422,503].includes(e.statusCode));
+  }
+  f.objects.set(record.pathname,f.bytes);
+  await assert.rejects(f.service.registerStored(record,{...f.context,stillAuthorized:async()=>false}),e=>e.code==='studio_request_rejected');
+  assert.equal(f.pool.snapshot().media.size,0);
+  assert.deepEqual(await f.service.registerStored(record,f.context),{id,duplicate:false});
+  assert.deepEqual(await f.service.registerStored(record,f.context),{id,duplicate:true});
+  assert.equal(f.pool.snapshot().media.size,1);assert.equal((await f.repository.getMedia(id)).pathname,record.pathname);
+  assert.equal(f.tokenCalls.length,0,'no client capability is issued');
+});
 test('prepare issues only an immutable private path capability with MIME/byte/time bounds and no metadata commit',async t => {
   const {prepare,tokenCalls,pool,bytes}=await fixture(t),grant=await prepare(),token=tokenCalls[0];
   assert.equal(token.pathname,grant.pathname);assert.equal(token.maximumSizeInBytes,bytes.length);assert.deepEqual(token.allowedContentTypes,['video/mp4']);

@@ -1,0 +1,34 @@
+export type TalChoiceId = 'allt' | 'repliker';
+export type TalStatus = {
+  voice: { saved: boolean; text: string };
+  moving: { built: boolean; text: string };
+  takes: { total: number; other: number; warn: boolean; text: string };
+};
+export type TalStartedJob = { id: string; kind: string };
+export type TalJob = TalStartedJob & { job: { status?: string; lastError?: string | null; text?: string; message?: string } | null };
+export type TalJobRow = { id: string; label: string; state: 'waiting' | 'running' | 'done' | 'failed'; text: string };
+export type TalbankNotes = { building: boolean; jobId: string | null; failed: string; problem: string; includes: string };
+
+export function talHref(dealerId: string): string;
+export function talbankHref(dealerId: string): string;
+export function jobHref(id: string): string;
+export const TAL_COST_KR: Readonly<Record<TalChoiceId, number>>;
+export const TAL_CHOICES: readonly { readonly id: TalChoiceId; readonly label: string; readonly help: string }[];
+export const TAL_NEEDS_MOVING: string;
+export const TAL_NEEDS_VOICE: string;
+export const TAL_VOICE_CHANGING: string;
+export const TAL_START_FAILED: string;
+export const TALBANK_INCLUDES: string;
+export function talCostText(choice: TalChoiceId): string;
+export function standardTakes(input: { project: unknown; inventory: unknown; dealerId: string }): unknown[];
+export function talStatus(input: { project: unknown; inventory: unknown; dealerId: string }): TalStatus;
+export function talChoices(status: TalStatus): { id: TalChoiceId; label: string; help: string; disabled: boolean; reason: string }[];
+export function talButton(status: TalStatus, options?: { building?: boolean; voiceChanging?: boolean }): { enabled: boolean; reason: string };
+export function talStartedJobs(body: unknown): TalStartedJob[] | null;
+export function talStartError(body: unknown, status: number): string;
+export function jobFailureText(job: unknown): string;
+export function talJobsView(jobs?: TalJob[]): { rows: TalJobRow[]; open: boolean; done: boolean };
+export function talbankNotes(status: unknown): TalbankNotes;
+export function talJobsKey(dealerId: string): string;
+export function talJobsToStore(jobs: TalStartedJob[], now?: number): string;
+export function talJobsFromStore(text: string | null | undefined, now?: number): TalStartedJob[];

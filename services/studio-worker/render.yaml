@@ -46,6 +46,9 @@ services:
         sync: false
       - key: STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID
         sync: false
+      # Replikerna (kinds/repliker.mjs): röstnyckeln för dealerns inspelade repliker; samma konto som dealerns röst i Admin.
+      - key: ELEVENLABS_API_KEY
+        sync: false
     # Exakt Dockerfilens COPY-källor (test/image.test.mjs jämför), så att en merge som inte rör imagen
     # inte startar om workern och avbryter ett pågående steg. Satt i Render via API 2026-11-06.
     buildFilter:

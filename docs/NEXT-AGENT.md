@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 10 november 2026 (kväll); avsnitten "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 10 november 2026 (sen kväll); avsnitten "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -11,6 +11,73 @@ av med `SCOUTGAMING_AUTO_CLEAN=0`, [lokala mappar](../START-HERE.md#lokala-mappa
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
+
+## Läget 10 november (sen kväll): talet klipps inte, en källa per sak, Bygg tal
+
+Jakobs uppdrag till ny ledare 10 november kväll: talet ska aldrig brytas (hinner det inte ska talet skjutas upp), läppsynk
+ska gå med alla klipp som inte är talklipp, en knapp i Admin ska bygga både talbank och repliker med dealerns röst, och
+röst-id, repliker, RunPod, Render, Vercel och GitHub ska ha en gemensam källa. Läs [Tal: en källa per sak](media/TAL-KALLOR.md)
+och kör `node tools/tal-status.mjs` först: det läser allt och skriver OK eller AVVIKER per dealer.
+
+- **Mergat:** #1283 (ett talat chattsvar klipps aldrig: svar köas, buffras direkt och börjar när ingen presentation spelas
+  eller väntar och insatsfönstret rymmer den talade delen; en giv under ett svar lägger korten utan film tills svaret
+  slutat; den tysta slutdelen lämnar plats; bokföring av tre raderade workerimages i GHCR, 24,2 GB), #1284
+  (`tools/tal-status.mjs` och TAL-KALLOR), #1285 (kortet Tal med knappen Bygg tal, jobbtypen `repliker` på Render-workern:
+  ElevenLabs med talprofilens röst, RunPod `op: "bake"` mot dealerns talbank, standard i talfacken bara när alla
+  standarder på språket har dealerns röst), #1286 (kroppsrutorna avkodas löpande), #1287 (replikernas tystnad klipps i
+  processen: jobbtjänstens ffmpeg 5.1.9 gav noll byte ur `silenceremove`+`areverse` för riktigt tal), #1288 (motorn: en
+  fråga tappas inte vid rundbyte, öppningsrepliken prövas gratis före förvärmningen, modellen förladdas när en
+  varmperiod beviljats). `ELEVENLABS_API_KEY` är satt på `scoutgaming-studio-worker`. Motorn `croupier-v3` kör
+  `35a41183d` sedan 22:24Z.
+- **Varför svar klipptes "i slutet":** viloklippen har en enda nyckelruta (Vera 168 rutor, Maud 120). Spelaren avkodade
+  kroppsrutorna i fönster om 24 och började om från ruta 0 för varje fönster, så ett svar över cirka 4,5 s hann inte och
+  föll med `moving_source_frame_unavailable` (prov vid Veras bord 20:07Z, `prov/probe-obrutet-1.log` i återställningsmappen).
+  Efter #1286: ett svar på 6,2 s tal (166 rutor) spelades klart vid Veras bord 21:11Z (`prov/vera-langt-svar-2107.mp4`).
+- **Bygg tal i produktionen:** Mauds och Veras tio repliker är gjorda om med dealerns röst genom Admins väg (jobben
+  `701f7a31` och `c5ef6459`, cirka 10 min och 0,2 USD GPU var). `tal-status` visar 0 avvikelser för båda. Replikerna är
+  standard i projektet men når borden först när dealern publiceras; Jakob ska lyssna först (klipp i
+  `bygg-tal/` i återställningsmappen).
+- **Varför allt var kallt på kvällen:** varmhållningens dygnstak (`CROUPIER_MOVING_SPEECH_WARM_DAILY_BUDGET_USD`, förval
+  10 USD, nollställs 00:00Z) var nått: motorloggen `moving_speech_warm … refused … generated_speech_warm_budget_exhausted`.
+  Varje svar tog då 50–120 s. Bokat är inte verklig kostnad: 14,75 USD bokat 10 november mot cirka 4,3 USD på RunPod.
+- **Prov mot nya motorn 22:31Z** (`prov/probe-motor-2.log`): en fråga 0,4 s efter rundans första insats fick tal och
+  spelades klart (förut bara text, eftersom öppningsrepliken tog banan). Ett prov som startar inom ett par minuter efter
+  en motordeploy kan få `drift_not_admitting` mitt i ett svar (`prov/probe-motor-1.log`): vänta fem minuter.
+- **Parkerat, mergas inte utan Jakobs ord:** `jakob/claude-tal-under-given-1110` (talets givplan väljer bordets klipp:
+  skoövergång, grundtagningar och hålkort; talbanken får hålkort, vändning och skoövergångar; `TALBANK_TTL_SECONDS` 1500).
+  Jakob arbetar med skoövergångar i labbrepot `Jakeminator123/dealer`. Efter merge krävs ombyggda talbanker och sedan
+  motordeploy, i den ordningen. Grenen krockar sedan #1288 med `planOpening`: dess `transitions` ska in i den gemensamma
+  `openingDealPlan` (`moving-speech-runtime.mjs`), som både prövningen och renderingen använder.
+- **Labben** `Jakeminator123/dealer` och `Jakeminator123/scout-dealerlab` är fristående och matar inte produktionen. Säg
+  alltid uttryckligen "scoutgaming, produktionen" när en rapport nämner skoövergångar eller andra klippord.
+
+### Kvar, i ordning (ersätter listan i avsnittet nedan där de överlappar)
+
+1. **Väntar på Jakob (frågade 10 november 21:25–22:10Z, obesvarade):** höja varmhållningens dygnstak från 10 till 20 USD;
+   höja dealerns kumulativa talbudget `<dealer>-test-20261017` (tak 13,20 USD; Maud 8,62 kvar, Vera 11,07 kvar 22:05Z;
+   när den är slut nekas allt tal för dealern, `generated_speech_total_budget_exhausted`; läs med `skript/dealer-budget.mjs`);
+   publicera Maud och Vera efter att han lyssnat på de nya replikerna; mergas den parkerade grenen om läppsynk under given.
+2. **Bevis för förladdningen:** efter 00:00Z (varmhållningen beviljas igen) ska motorloggen vid första spelaren visa
+   `moving_speech_warm` → `moving_speech_preload started` → `ready`, och en fråga 90 s efter att spelaren satt sig ska ge
+   ljud på 8–10 s. Larm: `preload failed … provider_cancel`, `moving_speech_budget_settle_failed`. Varje förladdning
+   avräknas (cirka 0,11 USD) mot den kumulativa talbudgeten i punkt 1.
+3. **Bevis som saknas i produktionen:** en giv som startar mitt i ett svar, och ett svar som skjuts upp till efter given
+   (bara enhetsprov). `skript/table-probe-plan.mjs` vid Veras bord (`PROBE_TABLE=room-71875bfc-…`, inte Jakobs): lägg
+   insatsen före frågan (en plats utan insats släpps efter cirka 90 s), steget `bet` faller när en runda pågår, och
+   steget `ready` hittar ingen Redo-knapp.
+4. **En GPU-session åt gången i hela miljön** (journalens lås): en förladdning eller ett svar för en dealer gör att en
+   fråga vid en annan dealers bord under tiden blir bara text. Kräver ett lås per dealer i `postgres-speech-journal.mjs`.
+5. **Följder från granskningarna:** #1285: en filmad standard med okänd röst håller nya tagningar; bakningen stänger den
+   varma talmotorn på dealerns endpoint under bygget; klipp som Admin nekar blir kvar i Blob. #1288: den kostnadsfria
+   prövningen tar 1–1,5 s av öppningsreplikens 20 s; en deploy mitt i ett avslut kan lämna en session öppen.
+6. **En källa på riktigt:** dealerns endpoint står i `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render och för hand i
+   Vercel, och workerns digest på flera ställen (TAL-KALLOR). Flytta endpointen till dealerns rad i projektet och gör
+   imagebytet till ett kommando i repot (`skript/utrullning-*.mjs` i återställningsmappen är förlagan).
+7. **Småsaker ur `tal-status`:** arga-clownens röst finns inte hos ElevenLabs; talbanksbyggen för en dealer utan
+   driftprofil går genom Mauds endpoint; tre röstvariabler på Vercel (`ELEVENLABS_PAOW/DRAGAN/JAKOB_VOICE_ID`) läses inte
+   av någon kod; raden `production` i `moving_drift_control` är en rest från före driftläge per dealer.
+8. Ett bordsavbrott (till exempel en motordeploy) stoppar fortfarande ett pågående svar, eftersom servern binder
+   lyssnaren till rumssocketen (`moving-speech-room-relay.mjs`, `recipient.signal`).
 
 ## Läget 10 november (kväll): talet följs upp, öppningsrepliken rättad
 

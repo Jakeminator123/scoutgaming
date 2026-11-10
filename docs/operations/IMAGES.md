@@ -13,7 +13,7 @@ Den här sidan bokför de färdigpackade program (Docker-images) som våra GPU-m
 ## Versionerna
 
 <!-- image-inventory:start (genereras ur images.json av node tools/image-inventory.mjs --write; ändra inte för hand) -->
-Mätt 2026-11-10: 8 versioner i GHCR, varav 5 i bruk, 56,9 GB sammanlagt (lager som versionerna delar räknas en gång).
+Mätt 2026-11-10: 5 versioner i GHCR, varav 5 i bruk, 32,6 GB sammanlagt (lager som versionerna delar räknas en gång).
 
 | Version | Digest | Publicerad | Storlek | Status | Vad den är | Används av |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,9 +22,9 @@ Mätt 2026-11-10: 8 versioner i GHCR, varav 5 i bruk, 56,9 GB sammanlagt (lager 
 | `1517022548` | `92b7562c35ab` | 2026-11-06 | 8,1 GB | i bruk | Förra workerimagen (release 0452…), före 9 november; kvar på kevin-v3- och fotoendpointsen. | RunPod Jakob: endpoint 7rc53e1qr8cefa (scoutgaming-moving-kevin-v3); RunPod Jakob: endpoint xdtgzndix4mcyb (scoutgaming-moving-photo-2b6f3f97bacb); RunPod Jakob: mall 5lnbc7d172 (scoutgaming-moving-photo-2b6f3f97bacb); RunPod Jakob: mall smtrv35r4l (scoutgaming-moving-kevin-v3); RunPod Kevin: endpoint 15pxc6kruz33wi (scoutgaming-moving-kevin-v3); RunPod Kevin: mall yrymssunb5 (scoutgaming-moving-kevin-v3) |
 | `1473904119` | `da4b1dde2e33` | 2026-10-30 | 8,2 GB | i bruk | Bankförberedelsens image (services/moving-gpu-prep, byggd ovanpå 18 oktober-versionen); förberedde Veras talbank 6 november. | `services/studio-worker/dealer-factory/dealer_factory/speech_series.py` |
 | `1405718867` | `eb5a6b4707ea` | 2026-10-18 | 8,1 GB | i bruk | Workerimage från 18 oktober; grunden som bankförberedelsens image byggs på, och kvar på Kevins paow-endpoint. | `services/moving-gpu-prep/Dockerfile`; `services/moving-gpu-prep/contracts.py`; `services/moving-gpu-prep/release.json`; RunPod Kevin: endpoint e5wtxltr3yjtuk (scoutgaming-moving-paow) |
-| `1404603488` | `178c34594609` | 2026-10-18 | 8,1 GB | oanvänd | Äldre workerimage från 18 oktober (mellanversion), ersatt samma dag. | – |
-| `1404343638` | `3ede7d24fd78` | 2026-10-18 | 8,1 GB | oanvänd | Äldre workerimage från 18 oktober (mellanversion), ersatt samma dag. | – |
-| `1401501221` | `56b779142cad` | 2026-10-17 | 8,1 GB | oanvänd | Första publicerade workerimagen (17 oktober). | – |
+| `1404603488` | `178c34594609` | 2026-10-18 | 8,1 GB | raderad 2026-11-10 | Äldre workerimage från 18 oktober (mellanversion), ersatt samma dag. | – |
+| `1404343638` | `3ede7d24fd78` | 2026-10-18 | 8,1 GB | raderad 2026-11-10 | Äldre workerimage från 18 oktober (mellanversion), ersatt samma dag. | – |
+| `1401501221` | `56b779142cad` | 2026-10-17 | 8,1 GB | raderad 2026-11-10 | Första publicerade workerimagen (17 oktober). | – |
 <!-- image-inventory:end -->
 
 *Används av:* en sökväg är en fil i koden som låser versionen, `RunPod Jakob`/`RunPod Kevin` en endpoint, mall eller podd på det kontot. Spelmotorns inställning `CROUPIER_MOVING_SPEECH_IMAGE` på Render (croupier-v3 och preview) läses inte av verktyget.
