@@ -145,6 +145,8 @@ export function describeCheck([command, ...args]) {
     why: 'en modul utanför apps/admin som Admin importerar läser ett paket; Vercel installerar bara apps/admin/node_modules, så Admins bygge faller med Module not found. Flytta den rena delen till en modul utan paketet eller gå via en modul i apps/admin' };
   if (tool === 'tools/check-environment-variables.mjs') return { name: 'Miljövariabler',
     why: 'en variabel läses eller tas bort utan att stå rätt i docs/environment-variables.json och docs/operations/ENVIRONMENT-VARIABLES.md, eller saknas Admins beroenden (npm --prefix apps/admin ci)' };
+  if (tool === 'tools/image-inventory.mjs') return { name: 'GPU-images i GHCR (docs/operations/images.json)',
+    why: 'koden låser en image som inte är bokförd som i bruk, en bokförd fil låser inte längre sin image eller tabellen i docs/operations/IMAGES.md stämmer inte; kör node tools/image-inventory.mjs --live --write och committa datafilen och sidan' };
   if (tool === '--check') return { name: `Syntax: ${args[1]}`, why: 'syntaxfel i filen' };
   if (tool === '-e') return { name: `JSON: ${args.at(-1)}`, why: 'filen är inte giltig JSON' };
   if (/node_modules\/typescript\/bin\/tsc$/.test(tool ?? '')) return { name: `Typer (${args[args.indexOf('--project') + 1]})`, why: 'typfel; se raderna ovan' };
@@ -418,6 +420,13 @@ export function focusedTests(changes, root = repositoryRoot) {
   return [...selected].sort();
 }
 
+// The file as checked out now locks a worker image digest, or the image ledger names it as a user.
+const imageLockText = 'moving-gpu-worker@sha256:';
+function touchesImageLock(root, path) {
+  const read = file => { try { return readFileSync(resolve(root, file), 'utf8'); } catch { return ''; } };
+  return read('docs/operations/images.json').includes(JSON.stringify(path)) || read(path).includes(imageLockText);
+}
+
 // committed: plan for a committed range instead of the index: PR_DIFF (--pr-diff), or [base, head] from
 // the pre-push verification of commits that were never checked.
 export function checkPlan(mode, { changes = [], root = repositoryRoot, testWorkers = 4, committed = false, range = PR_DIFF } = {}) {
@@ -450,6 +459,13 @@ export function checkPlan(mode, { changes = [], root = repositoryRoot, testWorke
     /^(?:docs\/environment-variables\.json|tools\/check-environment-variables\.mjs)$/.test(path)
     || (mode === 'focused' && !isDocumentationPath(path)))) {
     commands.push([process.execPath, 'tools/check-environment-variables.mjs']);
+  }
+  // The GHCR image ledger (docs/operations/IMAGES.md) runs for its tool, data file and page, and in focused mode for a
+  // changed file that locks a worker image or is named in the ledger (a removed lock leaves a stale entry).
+  if (existsSync(resolve(root, 'tools/image-inventory.mjs')) && changes.some(({path}) =>
+    /^(?:docs\/operations\/(?:images\.json|IMAGES\.md)|tools\/image-inventory\.mjs)$/.test(path)
+    || (mode === 'focused' && !isDocumentationPath(path) && touchesImageLock(root, path)))) {
+    commands.push([process.execPath, 'tools/image-inventory.mjs', '--check']);
   }
   // Admin's import graph may not reach a package import outside apps/admin (Vercel installs only Admin's
   // packages): any Admin source, any module Admin can reach outside it, or the check itself.
@@ -661,7 +677,7 @@ function isAutomaticMerge(git, tree, parents) {
 
 // Hook code: a commit that changes it without having been checked cannot be vouched for by running the same
 // changed code afterwards, so such a commit is refused rather than checked again.
-export const HOOK_PATHS = /^(?:\.githooks\/|tools\/(?:precommit-checks|check-push-target|check-repo-limits|check-orphan-tests|check-documentation|documentation-paths|check-environment-variables|check-admin-imports|worktree-deps|main-checkout|auto-clean)\.mjs$|tools\/(?:repository-policy|repo-limits-allowlist|orphan-tests-exceptions)\.json$)/;
+export const HOOK_PATHS = /^(?:\.githooks\/|tools\/(?:precommit-checks|check-push-target|check-repo-limits|check-orphan-tests|check-documentation|documentation-paths|check-environment-variables|check-admin-imports|image-inventory|worktree-deps|main-checkout|auto-clean)\.mjs$|tools\/(?:repository-policy|repo-limits-allowlist|orphan-tests-exceptions)\.json$)/;
 
 // The commits of a push that were never checked. updates: the pre-push stdin lines.
 export function uncheckedCommits(git, updates, trustedTrees) {

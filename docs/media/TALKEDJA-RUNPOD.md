@@ -46,6 +46,8 @@ Cleanup (Kevins förslag, inget raderas utan hans ja): behåll Kevins prod-pod, 
 | Helfil (`op:"lipsync"`) | **Borttagen** (Jakobs beslut 2026-11-05): tjänsten, providern och `/api/generated-speech` tjänade bara Astrids inbyggda avatar. Motorn svarar 410 `route_retired` på den gamla vägen | Git-historiken |
 | Kevins `/lipsync-rorlig` | **Finns inte hos oss** (`git grep lipsync-rorlig -- apps packages services ops tools test` ger 0 träffar). Emils oägda transport finns kvar (`IMAGE` i `services/game/speech/moving/moving-speech-transport.mjs`, image `ghcr.io/emacodehero/croupier-lipsync-worker`), men starten nekar annan image än vår (`validateCloudConfig` i `config.mjs`) och bindningen kräver ägd release (`createMovingSpeechConnection`, `moving_worker_binding_requires_owned_release`). `verifyMovingWorkerRelease` godtar fortfarande båda images | se vänster |
 
+Workerimagens versioner i GHCR, vilka endpoints, mallar och filer som använder dem och hur gamla versioner raderas står i [GPU-images i GHCR](../operations/IMAGES.md).
+
 Per-dealer-kartan finns redan för rörligt tal: `CROUPIER_MOVING_SPEECH_BANK_RECORDS` och en driftprofil med egen endpoint per dealer, budget per dealer (`movingTrialBudget` i `services/game/speech/moving/moving-speech-budget.mjs`). En-dealer-gränsen i `moving-speech-runtime.mjs` togs bort i T3, och stillbildsvägen har aldrig haft den. Det som stoppar Paow bredvid Dragan är verifierad bank (T4), aktuell provider-/röstbindning och återstående uppspelningsacceptans (T5); referensvalet finns redan i Admin. Därför ingen ny karta i den här PR:n.
 
 **Kontrollerna under strömmen** (10 november 2026): motorn kontrollerar fortfarande session, journal, dealerns profil och publicering och banken (vid soloborden också frågarens runda) medan munrutorna strömmar, men kontrollerna bestämmer inte längre takten (förut en väntad kontroll per PCM-meddelande och per 12 rutor: 15–18 s till första rutorna och 3–6 rutor/s). Före workerns första PCM-meddelande väntas transportens första överföringskontroll in. En kontroll som just godkänts gäller nästa fas inom `streamCheckIntervalMs` (2 000 ms, `moving-speech-limits.mjs`, räknat från kontrollens start; 10 november 2026, förut 1,0 + 0,8 s i följd före första stycket): transportens första utdatakontroll väntas bara in om ingen kontroll godkänts inom fönstret (överföring och utdata kör samma `authorize`), och motorns första `current` väntas bara in om transportens senaste godkända kontroll är äldre (den kontrollen är sessionens vakt, alltså `current` utan sessionsläsning plus journalens `assertMovingSession`, och rymmer allt `current` läser). Det första stycket till en webbläsare har därför alltid exakt en färdig, godkänd kontroll av session, röst och publicering bakom sig: överföringskontrollen om workerns första stycke kom inom fönstret, annars den första utdatakontrollen. Därefter körs högst en kontroll åt gången i bakgrunden, tidigast 2 000 ms efter den förra. En bakgrundskontroll som faller avbryter svaret direkt (`avbryt` till workern) och rapporteras med sin egen kod; sista stycket och `done` väntar in en pågående kontroll (`moving-speech-stream-checks.mjs`). Rundans reservation och lyssnarkontrollen är billiga och prövas fortfarande för varje stycke. Varje svar loggar `moving_speech_stream_timing` när strömmen slutar (stycken, rutor, tid till första stycket, längsta och genomsnittliga glapp, antal och längsta kontroll per fas; högst 300 rader per process i Render-loggen, `ops/cloud/child-diagnostics.mjs`, så att återställningsraderna alltid får plats), och `moving_speech_stream_interrupted` och `moving_speech_preparation_failed` har `cause` med den ursprungliga felkoden bakom den allmänna. `cause` är varje egen kod i identifierarform (`^[a-z][a-z0-9_]{2,80}$`, till exempel `stale_round_revision` och `shared_room_chat_*`), läst ur felets `code` och annars dess `message`, aldrig något annat ur felet; den når bara motorloggen, aldrig en webbläsare.
@@ -146,12 +148,14 @@ resurslistor ovan är ingen aktuell instruktion att skapa eller radera något.
    och [PAOW-BANK-KORNING](PAOW-BANK-KORNING.md) för bank och worker. Skapa
    inte om redan fungerande endpoint eller preview-hemlighet på grund av
    den äldre inventeringen.
-3. För in varje avgränsad env-ändring i båda miljöregistren. Verifiera
+3. Efter publicering av en ny workerimage: `node tools/image-inventory.mjs --live --write`
+   och committa datafilen och tabellen ([GPU-images i GHCR](../operations/IMAGES.md)).
+4. För in varje avgränsad env-ändring i båda miljöregistren. Verifiera
    miljöspecifik callback, budget och nyckelåtkomst; dela inte produktions-
    nycklar med preview som genväg. Render-env kan utlösa deploy.
-4. Kontrollera spelstart och separat talberedskap. Valfria bankfel har nu
+5. Kontrollera spelstart och separat talberedskap. Valfria bankfel har nu
    begränsad startupdeadline; grön spelhälsa bevisar därför inte fungerande tal.
-5. Prova den valda kedjan med profilrevision, mediehashar, journal, jobb-
+6. Prova den valda kedjan med profilrevision, mediehashar, journal, jobb-
    identitet och budgetkvitto. För stillbild måste delat bords återstående
    uppspelningsgräns lösas.
    Jakob bedömer röst, ljud och läppsynk före produktionsaktivering.
