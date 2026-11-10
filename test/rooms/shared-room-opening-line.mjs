@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { DRAGAN_KEVIN_PROFILE as profile } from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 import { withFilmedSteps, createFilmedStepReader } from '../../services/game/shared-room/shared-room-filmed-steps.mjs';
 import { createSharedRoomChannel } from '../../services/game/shared-room/shared-room-channel.mjs';
-import { createSharedRoomOpeningLine, openingLineText, openingLinePrompt, openClawOpeningLine } from '../../services/game/shared-room/shared-room-opening-line.mjs';
+import { createSharedRoomOpeningLine, openingLineText, openingLinePrompt, openClawOpeningLine, openingLineFallback, openingLineFirstSentence } from '../../services/game/shared-room/shared-room-opening-line.mjs';
 import { committedOpeningTakeKey } from '../../services/game/speech/moving/moving-speech-deal-plan.mjs';
 import { withMovingOpening } from '../../services/game/presentation/partner-presentation.mjs';
 import { OPENING_SPEECH_QUERY } from '../../services/game/public/shared-room-opening-speech.mjs';
@@ -98,6 +98,8 @@ test('no text, a refused text, a bank without the opening takes or a dealer chan
     if (setup.dealer) bets(line, [0], { dealerId: setup.dealer });
     assert.equal((await reader(line)('room-a', plan(opening()))).events[0].moving, undefined);
     assert.ok(traces.some(value => value.event === 'opening_line_dropped'), JSON.stringify(traces));
+    // The engine log's fields (child-diagnostics openingLine): the dealer and the time since the request, never the room's text.
+    assert.ok(traces.every(value => Number.isSafeInteger(value.sinceMs) && value.sinceMs >= 0 && typeof value.dealerId === 'string'), JSON.stringify(traces));
   }
   // Without the runtime's room-deal speech (or without a text port) nothing is asked for at all.
   const off = createSharedRoomOpeningLine();
@@ -189,10 +191,31 @@ test('the opening line text is short and personal; the OpenClaw adapter takes on
   assert.match(openingLinePrompt({ names: [], language: 'en' }), /the players, at most eight words/);
   const seen = [];
   const ask = openClawOpeningLine({ decide: async (request, status) => { seen.push([request, status]); return { kind: 'generatedText', exactText: 'Lycka till, Jakob!' }; } });
-  assert.equal(await ask({ requestId: 'opening-1', names: ['Jakob'], language: 'sv', status: { dealerId: 'maud' }, signal: AbortSignal.timeout(1000) }), 'Lycka till, Jakob!');
+  assert.deepEqual(await ask({ requestId: 'opening-1', names: ['Jakob'], language: 'sv', status: { dealerId: 'maud' }, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, Jakob!', fallback: null });
   assert.deepEqual(seen[0][0].history, []); assert.deepEqual(seen[0][1], { dealerId: 'maud' });
+  // 10 Nov 2026: an answer that cannot be said no longer leaves the round without a line (the drop cancelled the GPU job
+  // at the provider and made the next answer a cold start): another kind, a long answer and an error give the example.
   const silent = openClawOpeningLine({ decide: async () => ({ kind: 'silence' }) });
-  assert.equal(await silent({ requestId: 'opening-2', names: [], status: {}, signal: AbortSignal.timeout(1000) }), null);
+  assert.deepEqual(await silent({ requestId: 'opening-2', names: [], status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, allihop!', fallback: 'kind' });
+  const chatty = openClawOpeningLine({ decide: async () => ({ kind: 'generatedText', exactText: 'Lycka till, Jakob! Nu ska vi se om korten vill som du vill i kväll, det tror jag faktiskt.' }) });
+  assert.deepEqual(await chatty({ requestId: 'opening-3', names: ['Jakob'], status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, Jakob!', fallback: 'sentence' });
+  const long = openClawOpeningLine({ decide: async () => ({ kind: 'generatedText', exactText: 'ett två tre fyra fem sex sju åtta nio tio elva tolv' }) });
+  assert.deepEqual(await long({ requestId: 'opening-4', names: ['Jakob'], status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Lycka till, Jakob!', fallback: 'long' });
+  const down = openClawOpeningLine({ decide: async () => { throw Error('openclaw_unavailable'); } });
+  assert.deepEqual(await down({ requestId: 'opening-5', names: ['Jakob', 'Vera'], language: 'en', status: {}, signal: AbortSignal.timeout(1000) }), { text: 'Good luck, everyone!', fallback: 'error' });
+  // An aborted request (the line was dropped or timed out) is never answered with the example.
+  await assert.rejects(openClawOpeningLine({ decide: async () => { throw Error('aborted'); } })({ requestId: 'opening-6', names: [], status: {}, signal: AbortSignal.abort() }), /aborted/);
+  // The example names one player only when the name itself is sayable; never control or bidi characters.
+  assert.equal(openingLineFallback({ names: ['Jakob'] }), 'Lycka till, Jakob!');
+  assert.equal(openingLineFallback({ names: ['Ja\u202ekob'] }), 'Lycka till, allihop!');
+  assert.equal(openingLineFallback({ names: ['ett två tre fyra fem'] }), 'Lycka till, allihop!');
+  assert.equal(openingLineFirstSentence('Lycka till!'), null, 'the whole text is not a first sentence of something longer');
+  // The line's own port: a {text, fallback} answer is said and traced with the fallback's kind; a null answer still drops.
+  const { port } = speechPort(), traces = [];
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => ({ text: 'Lycka till, allihop!', fallback: 'kind' }), onTrace: value => traces.push(value) });
+  bets(line); await settle();
+  assert.equal(traces.find(value => value.event === 'opening_line_text')?.reason, 'opening_line_text_fallback_kind');
+  assert.ok(traces.some(value => value.event === 'opening_line_ready'), JSON.stringify(traces));
 });
 
 test('at most one paid line per round: expiry, a drop or a used line never asks again in the same window', async () => {
@@ -271,4 +294,27 @@ test('a start no socket hears: the buffered line is discarded at once; the chann
   assert.equal(channel.emitOpeningSpeech('room-a', { ver: 4, speechId: 'a'.repeat(32) }, issue), 1);
   listener.close();
   assert.equal(channel.hearsOpening('room-a'), false);
+});
+
+// 10 Nov 2026: Maud's table dropped every round's line with moving_deal_exact_video_missing, and each drop cancelled a
+// prewarmed GPU job at the provider, so the chat answer after every round was a cold start.
+test('a line the dealer\'s material cannot carry pauses the room: no model call and no prewarm in the next rounds', async () => {
+  let at = 1000, asked = 0;
+  const { calls, port } = speechPort({ fail: 'moving_deal_exact_video_missing' }), traces = [];
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => { asked++; return 'Lycka till!'; }, now: () => at, pauseMs: 60000, onTrace: value => traces.push(value) });
+  bets(line); await settle();
+  assert.equal(traces.at(-1).reason, 'moving_deal_exact_video_missing');
+  const prewarms = calls.prewarm.length;
+  assert.equal(asked, 1); assert.equal(prewarms, 1);
+  // The next rounds within the pause: nothing is asked for and nothing is warmed.
+  for (const roundKey of ['window-2', 'window-3']) { at += 20000; assert.equal(bets(line, [0], { roundKey }), null); await settle(); }
+  assert.equal(asked, 1); assert.equal(calls.prewarm.length, prewarms);
+  // After the pause a new publication gets its chance.
+  at += 60000; assert.equal(bets(line, [0], { roundKey: 'window-4' }), 'asking'); await settle();
+  assert.equal(asked, 2);
+  // A transient drop (the plan changed, the lane was busy, the line was late) never pauses the room.
+  const busy = speechPort({ fail: 'moving_speech_busy' }); let again = 0;
+  const other = createSharedRoomOpeningLine({ speech: busy.port, requestLine: async () => { again++; return 'Lycka till!'; }, now: () => at, pauseMs: 60000 });
+  bets(other); await settle(); bets(other, [0], { roundKey: 'window-2' }); await settle();
+  assert.equal(again, 2);
 });

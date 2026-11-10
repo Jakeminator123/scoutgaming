@@ -392,7 +392,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
     },
     // One chat answer's speech (PR 3, plan-chatt-tal-lipsync §3). It waits while a plan plays and stops when a
     // presentation starts. Resolves {speech:'played'|'text-only'|'cancelled',reason?}; rejects for a descriptor of
-    // another dealer, a missing authority or the caller's own abort. The text is always shown in #caption.
+    // another dealer, a missing authority or the caller's own abort. The text always stands in the chat panel; #caption shows it only when the answer is NOT spoken (text-only, incl. a failure mid-speech).
     async speak(descriptor,{signal}={}){
       signal?.throwIfAborted();
       if(closed||!state)throw new Error('shared_room_media_authority_unavailable');
@@ -425,7 +425,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
           prepareRendering:(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing),
           renderFrame:(video,presented,mediaTime)=>(mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false,
           setMovingSpeechLayer:layer=>composition?.setMovingSpeechLayer(layer),
-          onStart:spoken=>caption?.show(spoken)});
+          // A spoken answer shows no text in the middle of the picture: the chat panel already holds it.
+          onStart:()=>{}});
         return{speech:'played'};
       }catch(error){
         if(owner.reason==='caller')throw signal?.reason??error;

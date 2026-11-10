@@ -54,7 +54,8 @@
        {"label": "OpenClaw i repot", "path": "services/openclaw/README.md"},
        {"label": "Director och Gateway", "path": "services/openclaw/lab/README.md"},
        {"label": "Talkedjan", "path": "docs/plans/TALKEDJA.md"},
-       {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"}
+       {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"},
+       {"label": "Rörligt tal: så fungerar det och felsökning", "path": "docs/media/RORLIGT-TAL-FELSOKNING.md"}
      ]},
     {"id": "presentation", "label": "Presentation", "summary": "packages/presentation väljer klipp, vila och scen; samma kod används av Admin och spelmotorn. Mediebytes ligger i Blob.",
      "links": [
@@ -74,6 +75,7 @@
        {"label": "Miljövariabler (namn, aldrig värden)", "path": "docs/operations/ENVIRONMENT-VARIABLES.md"},
        {"label": "Maskinläsbart variabelregister", "path": "docs/environment-variables.json"},
        {"label": "Var ligger .env och vem läser vad", "path": "docs/operations/ENV-FILES.md"},
+      {"label": "GPU-images i GHCR (vad som ligger där och vem som använder det)", "path": "docs/operations/IMAGES.md"},
        {"label": "Databasroller", "path": "docs/operations/DATABASE-ROLES.md"},
        {"label": "Backup och återställning", "path": "docs/operations/ENVIRONMENT-RESTORATION.md"},
        {"label": "Neon och Blob", "path": "docs/storage/BLOB-NEON.md"},

@@ -360,3 +360,36 @@ test('the moving start line and the warm worker lines forward the dealer, closed
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...hold, playerId: 'private' }))), { ...hold, source: 'game' });
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...hold, reason: 'player-a' })), null);
 });
+
+// 10 Nov 2026: the opening line said over the deal was invisible in the engine log (its trace events were not listed),
+// so nobody could tell why the dealer did not speak while dealing.
+test('the opening line\'s steps are forwarded with dealer, time since the request and the drop\'s reason only', () => {
+  const dropped = safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_dropped', dealerId: 'maud', sinceMs: 6400, reason: 'opening_line_late',
+    roomId: 'room-1', roundKey: 'window-1', text: 'Lycka till, Jakob!' }));
+  assert.deepEqual(JSON.parse(dropped), { event: 'opening_line_dropped', source: 'game', dealerId: 'maud', sinceMs: 6400, reason: 'opening_line_late' });
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_ready', dealerId: 'maud', sinceMs: 15200, renders: 1 }))),
+    { event: 'opening_line_ready', source: 'game', dealerId: 'maud', sinceMs: 15200, renders: 1 });
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_used', dealerId: 'maud', sinceMs: 20010, ver: 12 }))),
+    { event: 'opening_line_used', source: 'game', dealerId: 'maud', sinceMs: 20010, ver: 12 });
+  // An unsafe field is left out; the line is kept.
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_dropped', dealerId: 'maud', sinceMs: -1, reason: 'https://evil.invalid/x' }))),
+    { event: 'opening_line_dropped', source: 'game', dealerId: 'maud' });
+  for (const event of ['opening_line_requested', 'opening_line_text', 'opening_line_unheard'])
+    assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event, sinceMs: 0 }))).event, event);
+  assert.equal(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_other', sinceMs: 0 })), null);
+});
+
+test('the caps count per hour: a long-lived process logs again in the next hour, a loop is still bounded within one', () => {
+  let at = 1000;
+  const emitted = [], forward = createChildDiagnosticForwarder({ emit: line => emitted.push(JSON.parse(line).event), limit: 3, now: () => at,
+    eventLimits: { opening_line_dropped: 2 } });
+  const dropped = JSON.stringify({ event: 'opening_line_dropped', dealerId: 'maud', sinceMs: 1, reason: 'opening_line_late' });
+  const cleanup = JSON.stringify({ event: 'moving_speech_cleanup_requires_recovery' });
+  for (const line of [dropped, dropped, dropped, cleanup, cleanup]) forward(line);
+  assert.deepEqual(emitted, ['opening_line_dropped', 'opening_line_dropped', 'moving_speech_cleanup_requires_recovery']);
+  at += 3600000 - 1; forward(cleanup); assert.equal(emitted.length, 3, 'same hour: still capped');
+  at += 1; for (const line of [dropped, dropped, dropped, cleanup]) forward(line);
+  assert.deepEqual(emitted.slice(3), ['opening_line_dropped', 'opening_line_dropped', 'moving_speech_cleanup_requires_recovery']);
+  // A clock that jumps back starts a new window instead of silencing the log.
+  at = 5; forward(cleanup); assert.equal(emitted.length, 7);
+});
