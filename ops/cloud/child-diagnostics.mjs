@@ -73,6 +73,15 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
     ? pick(value, { dealerId: matches(DEALER), state: oneOf(new Set(['ready'])) })
     : pick(value, { dealerId: matches(DEALER), state: oneOf(new Set(['unavailable'])),
       reason: oneOf(new Set(['configuration_or_bank_invalid', 'bank_verification_timeout', 'bank_verification_error'])) }),
+  // One line per interrupted moving answer with a job (moving-speech-session.mjs finalize, 10 Nov 2026): cancel
+  // 'worker' = the worker ended its own job within the grace, no provider cancel (no container restart); 'provider' =
+  // the provider cancel ran (graceMs null: no grace, the worker had not answered on the channel yet).
+  moving_speech_session_end: value => pick(value, { streamId: matches(HEX32),
+    reason: oneOf(new Set(['cancelled', 'disconnected', 'other'])), avbryt: candidate => typeof candidate === 'boolean',
+    cancel: oneOf(new Set(['worker', 'provider'])), graceMs: millis,
+    status: candidate => candidate === null || ['COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT'].includes(candidate),
+    outcome: oneOf(new Set(['released', 'provider_status_unknown', 'provider_not_terminal', 'journal_error'])),
+    ms: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 86400000 }),
   // The shared table could not start; operators follow this line (ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
   shared_room_runtime_unavailable: () => ({}),
   generated_speech_still_disabled: () => ({}),
@@ -113,7 +122,7 @@ export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?
 
 // Own caps inside the shared one (review of #1262): the timing line comes once per spoken answer, so a busy process
 // could otherwise spend the whole cap on it and crowd out the recovery and cleanup lines that follow.
-export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300 });
+export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300 });
 
 // Bounded per process lifetime so a looping child cannot flood the platform log.
 export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000, eventLimits = CHILD_DIAGNOSTIC_EVENT_LIMITS } = {}) {
