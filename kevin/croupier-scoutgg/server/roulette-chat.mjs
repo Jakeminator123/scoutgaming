@@ -8,7 +8,7 @@
 //   - Memory builds on the blackjack's dealer-memory.mjs (same table, same dealer id, so the dealer remembers a player across
 //     both games). The only addition is which stories each player has heard (table roulette_lore_heard in the same file).
 //   - Every reply passes the blackjack's guard (dealer-chat.mjs) plus a roulette guard before anyone sees it.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { createDealerMemory } from './dealer-memory.mjs';
@@ -19,6 +19,18 @@ const LANGS = { sv: 'Swedish', en: 'English', es: 'Spanish', fr: 'French', de: '
 // Also the soft invitations to keep playing that a model likes to end on ("let's see if…", "good luck on the next spin").
 const ROULETTE_BLOCK = /\b(is due|are due|due to (come|hit)|on its way|bound to (come|hit)|will (come|hit|land) (up |in )?(next|soon)|next (number|spin) (is|will)|(bet|put (it|your chips)?) on \d|feeling lucky|lucky number for you|my tip|let'?s see (if|where|what|how)|good luck|fingers crossed|good (energy|vibes)|bring (you|me) (the |some )?luck|(the|this|your) next spin|next round|on a (\w+ ){0,2}roll|(winning|lucky|hot) streak|streak)\b/i;
 const OFFER = /\b(if you want it|what'?s your next (number|bet|pick)|your next (number|bet|pick)|great (hit|win)|big win|huge win)\b/i;
+// The same in Swedish (Paow's tables, 10 Nov): luck to come, crossed thumbs, the next round or hand, a streak. No \b next to
+// å/ä/ö (not letters to \b): \p{L} with the u flag.
+const SV_BLOCK = /(?:^|[^\p{L}])(lycka till|håll(?:er)? tummarna|tummarna|nästa (?:runda|giv|hand|spin|snurr)|nu vänder det|det vänder nu|(?:vinnar|seger|tur|het)svit(?:en)?|på väg in|ligger i luften|din kväll nu|nästa gång|klirr|din (?:egen )?magkänsla|vad (?:lägger|satsar) du|lägger du för insats|fler kort|nästa drag|bakfylla|fyllan|lägg(?:a|er)? (?:din|dina|en|era) insats(?:er)?|för drag|lite action|action på bordet|dags för (?:en )?ny runda|om någon är sugen|(?:hundring|hundralapp|femhundring|tusenlapp|\d+ ?(?:kr|kronor|spänn))[^.!?]{0,30}(?:snyggt|bra|lagom|smart|perfekt|klokt|start))(?![\p{L}])/iu;
+// Blackjack (10 Nov simulation): a move called good on a total is advice too ("Doubling on an eleven is classic"), and a
+// streak by another name ("riding a hot hand", "keep this roll going").
+const BJ_RAD = /\b((doubl(e|ing)|hit(ting)?|stand(ing)?|split(ting)?)( down)? on (a |an |your |that )?(soft |hard )?[\w-]+('s| is| was) (always |usually |a )?(classic|smart|standard|textbook|the (right |smart )?(move|play|call)|right|wise|good|safe|solid)|hot hand|keep (this|the|your) (roll|run|streak) going|rid(e|ing) (the|this|a|your) (wave|streak|hand|roll))\b/i;
+const SV_RAD = /(?:^|[^\p{L}])((dubbla|dubblar|stanna|stannar|ta kort|tar kort|splitta|splittar) på [\p{L}\d]+ (är|var) (alltid |oftast )?(klassiskt|smart|rätt|standard|säkert|bra|det rätta))(?![\p{L}])/iu;
+// 10 Nov, round 2: luck to come and bets asked for in English, drink, and the private topics named by her (Paow: never
+// name them, only say they stay off the table)
+const EN_MER = /\b(trust your gut|go with your gut|better luck|next hand|(cards|luck|wins?) will come|what are you (betting|putting)|how much (are you|will you) (bet|put)|hangover|drunk|(get|put) your (wager|bets?|chips) (down|in)|some action|time for a new round|if anyone fancies|(\d+|ten|twenty|fifty|a hundred|hundred) (bucks|dollars|pounds|euros?|quid|on the (board|table)|down)\b[^.!?]{0,25}\b(nice|good|great|fine|smart|perfect|lively|solid|sounds|start|about right))\b/i;
+const AMNE = /only ?fans|lyxfällan/i, OF = /\bOF\b/;   // "OF" in capitals only: "of" is everywhere
+const blocked = (s) => ROULETTE_BLOCK.test(s) || OFFER.test(s) || SV_BLOCK.test(s) || BJ_RAD.test(s) || SV_RAD.test(s) || EN_MER.test(s) || AMNE.test(s) || OF.test(s);
 const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu;
 
 // Emil 5 Nov: the round's line came after her call of the number ("32, red.") and began with it again ("32 red, and ...").
@@ -85,15 +97,34 @@ const words = (s) => new Set(String(s).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)
 const keyRe = (k) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu');
 // a question about the dealer herself (then one general 'about' entry may be offered even without a topic word)
 const ABOUT_ME = /\b(about you|about yourself|who are you|where are you from|where do you live|your (life|story|past|background|family|home|childhood))\b/i;
+// the same in Swedish (Paow, 10 Nov). No \b next to å/ä/ö: to \b they are not letters, so the u flag and \p{L} instead.
+const OM_MIG = /(?:^|[^\p{L}])(om dig|vem är du|var kommer du ifrån|var bor du|var växte du upp|ditt liv|din bakgrund|din familj|din barndom|berätta om dig)(?![\p{L}])/iu;
 
 // game: the game's facts file in _shared/ (roulette.md; the blackjack's personas have blackjack.md). loreDir: where the
-// dealer's lore.json is (Emil 6 Nov: Astrid at the blackjack has the same life as at the wheel, one file for both).
+// dealer's lore.json is (Emil 6 Nov: Astrid at the blackjack has the same life as at the wheel, one file for both). A
+// dealer with her own lore.json beside her persona uses that one (Paow, 10 Nov: she deals only blackjack). lore.json may
+// also say what her everyday jokes are about (jokeTopics); its keys hold every language she is spoken to in.
 export function loadPersona(dir, dealer, { game = 'roulette', loreDir = dir } = {}) {
   const rd = (...p) => readFileSync(path.join(dir, ...p), 'utf8').trim();
-  const lore = JSON.parse(readFileSync(path.join(loreDir, dealer, 'lore.json'), 'utf8')).entries.map((e) => ({ ...e, re: e.keys.map(keyRe) }));
+  const own = path.join(dir, dealer, 'lore.json');
+  const src = JSON.parse(readFileSync(existsSync(own) ? own : path.join(loreDir, dealer, 'lore.json'), 'utf8'));
+  const lore = src.entries.map((e) => ({ ...e, re: e.keys.map(keyRe) }));
   const name = /You are (\p{L}+)/u.exec(rd(dealer, 'core.md'))?.[1] ?? 'Dealer';
-  return { name, lore, system: [rd(dealer, 'core.md'), rd('_shared', 'rules.md'), rd('_shared', `${game}.md`), rd(dealer, 'examples.md'),
-    'Answer with JSON: {"say": ..., "memory": ..., "lore_used": ...}.'].join('\n\n') };
+  return { name, lore, jokeTopics: src.jokeTopics ?? 'the Stockholm archipelago, the ferries or Swedish life',
+    jokeStyle: src.jokeStyle ?? 'A one-liner or a two-line setup and punchline, said naturally, not announced.',
+    realPerson: Boolean(src.realPerson),
+    system: [rd(dealer, 'core.md'), rd('_shared', 'rules.md'), rd('_shared', `${game}.md`), rd(dealer, 'examples.md'),
+      'Answer with JSON: {"say": ..., "memory": ..., "lore_used": ...}.'].join('\n\n') };
+}
+
+// The dealer's life in the prompt: fresh entries she may tell, or what she already told when they ask about it again.
+function livet(lore, p = {}) {
+  const fresh = lore.length ? `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : '';
+  const again = lore.again?.length ? `YOUR LIFE, ALREADY TOLD (to this player, or at this table just now): if they ask about it again, give only the plain fact in a few words, never retell it as a story, never add to it or change it:\n${lore.again.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : '';
+  const life = [fresh, again].filter(Boolean).join('\n\n') || 'YOUR LIFE: nothing relevant now. Do not bring up your past.';
+  // a real person (Paow, 10 Nov simulation: "Magaluf was crazy", her cats named by a player, "some of us still talk"):
+  // the reminder next to the message, where it weighs more than in the system prompt
+  return p.realPerson ? `${life}\nREAL PERSON: anything a player says about your past (trips, places, people, pets, events, what happened on TV) is unknown to you unless it is written above. Never confirm it, never add to it, never name what they named: say you would not know about that one, or turn it back to them.` : life;
 }
 
 // About 2.4 words a second (Freja, measured 3 Nov: 19 words in 7.8 s), a little under so the reply fits.
@@ -138,11 +169,15 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
   // 0-2 life entries: only on topic, never one this player heard, not again at this table within loreCooldown messages.
   function pickLore(p, t, text, heard) {
     const scan = [text, ...t.history.slice(-2).map((h) => h.text)].join(' \n ');
-    const free = (e) => !heard.includes(e.id) && !(t.loreAt.has(e.id) && t.turn - t.loreAt.get(e.id) < loreCooldown);
+    // a guide entry (how she handles a topic, Paow 10 Nov) is not a story: always offered when the topic is there
+    const free = (e) => e.guide || (!heard.includes(e.id) && !(t.loreAt.has(e.id) && t.turn - t.loreAt.get(e.id) < loreCooldown));
     const hits = p.lore.map((e) => ({ e, s: e.re.filter((r) => r.test(text)).length * 2 + e.re.filter((r) => r.test(scan)).length })).filter((x) => x.s > 0 && free(x.e));
     hits.sort((a, b) => b.s - a.s);
     const out = hits.slice(0, 2).map((x) => x.e);
-    if (!out.length && ABOUT_ME.test(text)) { const a = p.lore.find((e) => e.about && free(e)); if (a) out.push(a); }
+    if (!out.length && (ABOUT_ME.test(text) || OM_MIG.test(text))) { const a = p.lore.find((e) => e.about && free(e)); if (a) out.push(a); }
+    // Paow 10 Nov: asked again about something she already told (this player, or this table just now), the fact itself comes
+    // along once more as ALREADY TOLD, so she repeats it briefly instead of making up a new answer (a real person's life)
+    out.again = p.lore.filter((e) => !e.guide && !free(e) && e.re.some((r) => r.test(text))).slice(0, 1);
     return out;
   }
 
@@ -197,7 +232,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
         (me.heard.length ? ` Stories this player already heard from you (never retell them): ${me.heard.join(', ')}.` : '') +
         // their last exchanges with you (Kevin's memory keeps them), so a question asked again gets a fresh answer, or a tease
         (me.lines.length ? `\nYour last exchanges with ${who} (never repeat these answers; if they ask the same again, say so with a smile):\n${me.lines.slice(-6).map((l) => `${l.who === 'player' ? who : p.name}: ${l.text}`).join('\n')}` : ''),
-      lore.length ? `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : 'YOUR LIFE: nothing relevant now. Do not bring up your past.',
+      livet(lore, p),
       `RECENT CHAT AT THIS TABLE:\n${t.history.length ? t.history.map((h) => `${h.who}: ${h.text}`).join('\n') : '(quiet so far)'}`,
       `MESSAGE FROM ${who}: ${said}`,
       ...(maxSek ? [kortTid(maxSek)] : []),
@@ -207,10 +242,10 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     for (const retry of [false, true]) {
       if (retry) { res = await ask(p, prompt, true); usage = res.usage ?? usage; }
       const s = res.out?.say ? guardReply(String(res.out.say).replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim()) : null;
-      if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s)) { say = s; break; }
+      if (s && !blocked(s)) { say = s; break; }
     }
     if (!say) return done(FIXED.fallback, { fixed: 'fallback', usage, error: res.error ?? 'guard' });
-    const used = lore.find((e) => e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;
+    const used = lore.find((e) => !e.guide && e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;   // a guide is never 'heard'
     const note = /^none$/i.test(String(res.out.memory ?? '').trim()) ? null : res.out.memory;
     return done(say, { lore: used, note, usage });
   }
@@ -250,7 +285,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
           (m0.me.heard.length ? ` Stories this player already heard from you (never retell them): ${m0.me.heard.join(', ')}.` : '') +
           (m0.me.lines.length ? `\nYour last exchanges with ${m0.who} (never repeat these answers; if they ask the same again, say so with a smile):\n${m0.me.lines.slice(-6).map((l) => `${l.who === 'player' ? m0.who : p.name}: ${l.text}`).join('\n')}` : '')
         : `THE PLAYERS WHO SPOKE: ${[...new Map(ms.map((m) => [m.who, m])).values()].map(om).join(' ')}`,
-      lore.length ? `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : 'YOUR LIFE: nothing relevant now. Do not bring up your past.',
+      livet(lore, p),
       `RECENT CHAT AT THIS TABLE:\n${t.history.length ? t.history.map((h) => `${h.who}: ${h.text}`).join('\n') : '(quiet so far)'}`,
       ensam ? `MESSAGE FROM ${m0.who}: ${m0.said}` : `MESSAGES THAT CAME WHILE YOU WERE TALKING (oldest first):\n${ms.map((m) => `${m.who}: ${m.said}`).join('\n')}`,
       ensam
@@ -270,12 +305,12 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
       const raw = String(res.out?.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim();
       if (res.out && !raw) break;                                     // she stays quiet: the players talk among themselves
       const s = raw ? guardReply(raw) : null;
-      if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s)) { say = s; break; }
+      if (s && !blocked(s)) { say = s; break; }
     }
     hord();
     if (!say) { t.history = t.history.slice(-12); return { flagga, text: null, ms: Date.now() - t0, usage, error: res.error ?? null }; }
     t.history.push({ who: p.name, text: say }); t.history = t.history.slice(-12); t.turn++;
-    const used = lore.find((e) => e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;
+    const used = lore.find((e) => !e.guide && e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;   // a guide is never 'heard'
     const note = ensam && !/^none$/i.test(String(res.out.memory ?? '').trim()) ? res.out.memory : null;
     for (const m of ms) if (m.visitor) memory.remember(m.visitor, dealer, { name: m.who, said: m.said, reply: say, note: m === m0 ? note : null });
     if (m0.visitor && used) db.prepare('INSERT OR IGNORE INTO roulette_lore_heard (visitor, dealer, lore, at) VALUES (?,?,?,?)').run(m0.visitor, dealer, used, Date.now());
@@ -330,7 +365,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
          // the blackjack (Emil 6 Nov): the cards on the table, as facts (blackjack-bordchatt.mjs tableNow)
          facts.bord ? `THE TABLE: ${facts.bord}` : '',
          // Emil 3 Nov: a joke now and then when nothing happens, mixed in with the questions and the musings
-         facts.skamt ? `Tell one short, clean joke, like a warm dealer who likes a laugh: ${facts.skamt === 'annat' ? `this time not about ${game}: something light from everyday life, the Stockholm archipelago, the ferries or Swedish life` : game === 'blackjack' ? 'a blackjack or casino joke (the cards, the shoe, twenty-one, dealers)' : 'a roulette or casino joke (the wheel, the ball, the zero, dealers, croupiers)'}. A one-liner or a two-line setup and punchline, said naturally, not announced. Never about losing money, chasing losses, luck to come or encouraging bets. Never a joke already told at this table (see below).`
+         facts.skamt ? `Tell one short, clean joke, like a warm dealer who likes a laugh: ${facts.skamt === 'annat' ? `this time not about ${game}: something light from everyday life, ${p.jokeTopics}` : game === 'blackjack' ? 'a blackjack or casino joke (the cards, the shoe, twenty-one, dealers)' : 'a roulette or casino joke (the wheel, the ball, the zero, dealers, croupiers)'}. ${p.jokeStyle} Never about losing money, chasing losses, luck to come or encouraging bets. Never a joke already told at this table (see below).`
          : facts.fraga && spelare.length ? `Ask ${facts.fraga} a polite, light question to get them involved (about their evening, what brings them to the table, a small fun question; never about their bets or money). Use their name. Never ask something they already told you or that was already asked at this table (see below): follow up on what they said instead, or ask something new. Do not greet them again if you already did.${omFragad}`
            : `Small talk to yourself, as a friendly dealer passing a quiet moment: a small observation about the room, the ${game === 'blackjack' ? 'cards' : 'wheel'}, your evening or something light from your life. Not a question.`,
          'One or two short sentences, at most 20 words, spoken out loud.'].filter(Boolean).join('\n');
@@ -352,7 +387,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
           const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
           let s = guardReply(String(JSON.parse(raw).say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
           if (s && kind === 'resultat') s = utanNummer(s, facts.nummer);   // the number is already called (Emil 5 Nov)
-          if (s && !ROULETTE_BLOCK.test(s) && !OFFER.test(s) && !(kind === 'valkommen' && SPELAT.test(s))) {
+          if (s && !blocked(s) && !(kind === 'valkommen' && SPELAT.test(s))) {
             t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
             return { text: s, kind, ms: Date.now() - t0, usage: j.usageMetadata ?? null };
           }
@@ -363,7 +398,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
     return null;   // nothing safe to say: she stays quiet this time
   }
 
-  return { reply, bordSvar, moderera, prat, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
+  return { reply, bordSvar, moderera, prat, namn: (dealer) => persona(dealer).name, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
     forget(guest, dealer = 'astrid2') { if (!guest) return; const v = memory.key(guest);
       db.prepare('DELETE FROM dealer_memory WHERE visitor=? AND dealer=?').run(v, dealer); db.prepare('DELETE FROM roulette_lore_heard WHERE visitor=? AND dealer=?').run(v, dealer); },
     close() { memory.close(); db.close(); } };

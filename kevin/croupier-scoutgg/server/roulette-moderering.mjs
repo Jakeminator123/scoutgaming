@@ -40,6 +40,14 @@ export const NOTIS = {
   stod: "Held by our responsible gaming filter. Need support? Take a break and contact customer support.",
   paus: (min) => `Your chat is paused for ${min} more minute${min === 1 ? "" : "s"}.`,
 };
+// Paow's Swedish tables (10 Nov)
+export const NOTIS_SV = {
+  grovt: "Inte delat med bordet: meddelandet bryter mot chattreglerna.",
+  personligt: "Inte delat med bordet: personuppgifter och länkar hålls utanför chatten.",
+  stod: "Stoppat av vårt filter för ansvarsfullt spelande. Behöver du stöd? Ta en paus och kontakta kundtjänst.",
+  paus: (min) => `Din chatt är pausad ${min} minut${min === 1 ? "" : "er"} till.`,
+};
+const notiser = (lang) => (lang === "sv" ? NOTIS_SV : NOTIS);
 export const STRIKES = 3, STRIKE_MS = 600_000, PAUS_MS = 600_000;
 
 export function createModerering({ now = Date.now, log = console.log } = {}) {
@@ -49,16 +57,17 @@ export function createModerering({ now = Date.now, log = console.log } = {}) {
     /** ms the guest's chat pause has left (0: may chat). */
     paus(guest) { const g = gaster.get(guest); return g && g.pausTill > now() ? g.pausTill - now() : 0; },
     /** A message was stopped (why: personligt|stod|grovt): rough ones count, three in 10 min pause the chat. → the note */
-    stoppad(guest, why, key = "") {
+    stoppad(guest, why, key = "", lang = "en") {
+      const N = notiser(lang);
       log(`roulette chatt [${key}]: stoppad (${why})`);                 // never the text
-      if (why !== "grovt" || !guest) return NOTIS[why];
+      if (why !== "grovt" || !guest) return N[why];
       const t = now(), g = gaster.get(guest) ?? { strikes: [], pausTill: 0 };
       g.strikes = [...g.strikes.filter((x) => t - x < STRIKE_MS), t];
       if (g.strikes.length >= STRIKES) { g.pausTill = t + PAUS_MS; g.strikes = []; log(`roulette chatt [${key}]: chattpaus 10 min`); }
       gaster.set(guest, g);
       if (gaster.size > 5000) for (const [k, v] of gaster) if (v.pausTill < t && !v.strikes.some((x) => t - x < STRIKE_MS)) gaster.delete(k);
-      return g.pausTill > t ? `${NOTIS.grovt} ${NOTIS.paus(Math.ceil(PAUS_MS / 60000))}` : NOTIS.grovt;
+      return g.pausTill > t ? `${N.grovt} ${N.paus(Math.ceil(PAUS_MS / 60000))}` : N.grovt;
     },
-    notis: (why, ms = 0) => (why === "paus" ? NOTIS.paus(Math.max(1, Math.ceil(ms / 60000))) : NOTIS[why]),
+    notis: (why, ms = 0, lang = "en") => (why === "paus" ? notiser(lang).paus(Math.max(1, Math.ceil(ms / 60000))) : notiser(lang)[why]),
   };
 }

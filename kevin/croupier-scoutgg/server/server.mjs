@@ -808,7 +808,7 @@ const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key 
   catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
 // her own talk at the table (blackjack-prat.mjs): welcome, small talk, questions, jokes; only for active players, only with
 // a warm worker (never as text)
-const bjPrat = bjChat ? createBlackjackPrat({ chat: bjChat, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
+const bjPrat = bjChat ? createBlackjackPrat({ chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
   view: room => shared.snapshot(room), lang: room => shared.language(room),
   speak: (room, text, language) => speakAnswer(room, dealerOf(room), text, language, { textOk: false }) }) : null;
 const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room) }) : null;

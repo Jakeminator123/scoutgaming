@@ -1,5 +1,6 @@
 // The roulette's shared chat at the blackjack table (Emil 6 Nov: the roulette is good enough for production, the blackjack
-// must feel like really sitting and playing with the dealer). For the dealers in CHAT_DEALERS (Astrid 2.0 first):
+// must feel like really sitting and playing with the dealer). For the dealers in CHAT_DEALERS (Astrid 2.0 first, Paow from 10 Nov with her own persona and life in
+// blackjack-personas/paow/):
 //   - a player's message is checked before the others see it (roulette-moderering.mjs: the word lists at once, then the
 //     model); the sender sees it at once, a stopped one only the sender, with a private note, and she never answers it
 //   - her reply comes from the roulette's brain (roulette-chat.mjs bordSvar) with her blackjack persona
@@ -12,7 +13,7 @@
 import { createBordchatt } from './roulette-bordchatt.mjs';
 import { total } from '../public/game-events.js';
 
-export const CHAT_DEALERS = (process.env.BJ_CHAT_DEALERS ?? 'astrid2').split(',').map(s => s.trim()).filter(Boolean);
+export const CHAT_DEALERS = (process.env.BJ_CHAT_DEALERS ?? 'astrid2,paow').split(',').map(s => s.trim()).filter(Boolean);
 // Emil 6 Nov: "her talk may go over a bust or a blackjack; those calls may not be pushed more than 2 s, then she comments on
 // old events: better not commented"
 // Emil 6 Nov, later: "No more bets, here come the cards" (goodluck) said when she had dealt almost every card, because she
@@ -56,7 +57,8 @@ export function createBlackjackChatt({ chat, shared, dealerOf, speak, broadcast,
       ledig: (room) => shared.talkUntil(room),
       async tal({ key, text, lang }) { return speak(key, dealerOf(key), text, lang); },
     },
-    info: (room) => ({ dealer: dealerOf(room), lang: shared.language(room), namn: 'Astrid' }),
+    // namn: the dealer's name on her lines in the chat (the persona's "You are ...")
+    info: (room) => { const dealer = dealerOf(room); return { dealer, lang: shared.language(room), namn: chat.namn?.(dealer) ?? 'Astrid' }; },
     spelare: (room) => { try { return (shared.snapshot(room).players ?? []).map((p) => p.name).filter(Boolean); } catch { return []; } },
   });
   return {

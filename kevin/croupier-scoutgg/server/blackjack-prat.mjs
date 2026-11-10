@@ -1,4 +1,4 @@
-// Astrid talks on her own at the blackjack table (Emil 6 Nov, as at the roulette: roulette-prat.mjs), every line made by the
+// The dealer (Astrid, and Paow from 10 Nov) talks on her own at the blackjack table (Emil 6 Nov, as at the roulette: roulette-prat.mjs), every line made by the
 // model (roulette-chat.mjs prat, her blackjack persona) and said to the whole table with her voice and lip sync:
 //   - a player who sits down is welcomed by name, "welcome back" with something she remembers when they have met (once per
 //     guest per 10 min: a reload or a new box is not a new guest)
@@ -21,11 +21,11 @@ export const avtryck = (v) => v?.phase !== 'round' ? `mellan:${v?.roundId ?? ''}
      (v.round?.dealer ?? []).filter((c) => c.r).length].join('|');
 
 /**
- * chat: roulette-chat.mjs (prat); speak(room, text, lang) -> her line said with lip sync, or null (no warm worker: nothing
+ * chat: roulette-chat.mjs (prat); dealer(room) -> the table's dealer; speak(room, text, lang) -> her line said with lip sync, or null (no warm worker: nothing
  * is said); worker(room) -> a lip-sync worker is warm for the table's dealer; ledig(room) -> ms when her talk track is free;
  * view(room) -> the shared table's snapshot; lang(room).
  */
-export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = () => 'en', log = console.log, random = Math.random, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = () => 'en', dealer = () => 'astrid2', log = console.log, random = Math.random, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!chat?.prat) return null;
   const bord = new Map();
   const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, igang: false, halsade: new Map() }).get(room);
@@ -35,7 +35,8 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
     const B = tab(room);
     B.igang = true;
     try {
-      const r = await chat.prat({ tableId: room, kind, facts, lang: lang(room) });
+      // the table's own dealer (10 Nov: without it every table talked with Astrid's persona)
+      const r = await chat.prat({ dealer: dealer(room), tableId: room, kind, facts, lang: lang(room) });
       if (r?.text && !farsk()) { log(`blackjack prat: bordet hann ändras, repliken släpps (${r.text.slice(0, 60)})`); return; }
       if (r?.text && worker(room)) await speak(room, r.text, lang(room));
     } catch (e) { log(`blackjack prat: ${e.message}`); }

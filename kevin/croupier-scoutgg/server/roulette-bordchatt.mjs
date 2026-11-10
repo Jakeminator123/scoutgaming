@@ -50,7 +50,8 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
       m.beslutad();
     });
   }
-  const stopp = (key, guest, why, m = null) => { if (m) m.fore.then(() => m.beslutad()); return { status: "stoppad", orsak: why, notis: moderering.stoppad(guest, why, key) }; };
+  // the note in the table's language (Paow's Swedish tables, 10 Nov)
+  const stopp = (key, guest, why, m = null) => { if (m) m.fore.then(() => m.beslutad()); return { status: "stoppad", orsak: why, notis: moderering.stoppad(guest, why, key, info(key).lang) }; };
   // the names at the table: those the round polls see, and those who wrote lately
   const namnVid = (key) => {
     const t = now(), B = tab(key);
@@ -100,7 +101,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
       const said = clean(text);
       if (!said) return { status: "tom" };
       const p = moderering.paus(guest);
-      if (p) return { status: "stoppad", orsak: "paus", notis: moderering.notis("paus", p) };
+      if (p) return { status: "stoppad", orsak: "paus", notis: moderering.notis("paus", p, info(key).lang) };
       const lokal = moderering.lokal(said);
       if (lokal) return stopp(key, guest, lokal);
       chattat(key);
