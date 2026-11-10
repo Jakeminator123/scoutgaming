@@ -213,7 +213,7 @@ export function sequenceMediaTime(sequence, k) {
 /** One authenticated, bounded session. Caller retains the existing queue/pose
  * ownership; assertCurrent is also checked on every audio-clock repaint. */
 export async function playMovingSpeech(value, { exactText, dealerId, requestId, signal, beforeStart = async () => {}, assertCurrent = () => {},
-  prepareRendering, renderFrame, setMovingSpeechLayer, onSequenceReady, onSequenceFrame, onSequenceEnd,
+  prepareRendering, renderFrame, setMovingSpeechLayer, onSequenceReady, onSequenceFrame, onSequenceEnd, onVoiceEnd,
   onStart = () => {}, onFirstFrame = () => {}, onReceipt = () => {} } = {}, dependencies = {}) {
   const doc = dependencies.document ?? globalThis.document;
   const connect = dependencies.connect ?? ((url, protocols) => new WebSocket(movingSpeechSocketURL(url, location.origin), protocols));
@@ -231,7 +231,9 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
   let received = 0, receivedParts = 0, credited = 0, released = 0, pcmReady = false, workerDone = false, audioEnded = false;
   let starting = false, started = false, firstFrame = false, completed = false, terminal = false, tail = Promise.resolve();
   const staged = [];
-  let stagedBytes = 0, decoding, playbackDurationMs, playbackTimeout, playbackLeftMs, playbackArmedAt;
+  // voicedMs: the spoken part of the WAV. A sequence pads the PCM (0.22 s in) to its whole body, an idle one to whole
+  // cycles of its clip, so its last seconds can be silent; a rest reply is all voice.
+  let stagedBytes = 0, decoding, playbackDurationMs, voicedMs, voiceEnded = false, playbackTimeout, playbackLeftMs, playbackArmedAt;
   let stalled = false, resuming = false, stallStartedAt, stalls = 0, stalledMs = 0;
   let resolveDone, rejectDone, failureCode;
   const noteFailure = error => { failureCode ??= chatFailureCode(error?.name === 'AbortError' ? 'chat_cancelled' : error?.message); };
@@ -269,6 +271,19 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       }
       if (renderFrame(restCanvas) !== true) fail('moving_speech_render_failed'); finish();
     } catch (error) { stop(error); }
+  };
+  const endStall = () => { if (stalled) { stalled = false; stalledMs += now() - stallStartedAt; timings.stalled_ms = Math.round(stalledMs); } };
+  // onVoiceEnd's handle: the caller needs the dealer, so an idle body's silent tail ends now as a normal end of the
+  // audio. Not for a deal sequence (onVoiceEnd never comes there): no onSequenceEnd and no completeness check.
+  // true when it ended the playback; false when the session already ended, never started or failed here.
+  const endTail = () => {
+    if (terminal || !started || audioEnded) return false;
+    try {
+      check(); audio.pause(); audioEnded = true; endStall(); if (frameHandle !== undefined) caf(frameHandle);
+      if (renderFrame(restCanvas) !== true) fail('moving_speech_render_failed');
+      // `done` resolves here when the worker is done, else when its `done` arrives.
+      finish(); return true;
+    } catch (error) { stop(error); return false; }
   };
   // Generation/download until start and actual playback each have their own bounded budget. From start the
   // playback budget (WAV length + 5 s) alone applies, so `done` may come while the audio plays. A finished pause
@@ -314,10 +329,13 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
     frameHandle = raf(tick);
   };
   const resume = async () => {
-    if (!stalled || resuming || terminal) return;
+    if (!stalled || resuming || terminal || audioEnded) return;
     resuming = true;
     try {
-      check(); await abortable(audio.play(), controller.signal); check();
+      // endTail may pause the audio while play() is pending: the tail ended, the playback did not fail.
+      check(); await abortable(audio.play(), controller.signal).catch(error => { if (!audioEnded) throw error; });
+      if (audioEnded) return;
+      check();
       if (audio.paused) fail('moving_speech_audio_paused');
       const paused = now() - stallStartedAt;
       stalled = false; stalledMs += paused; timings.stalled_ms = Math.round(stalledMs);
@@ -338,6 +356,10 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       // Native ended/paused state can precede the queued DOM ended event.
       if (audio.ended) { finishAudioPlayback(); return; }
       if (audio.paused) fail('moving_speech_audio_paused');
+      // Once, a moment after an idle body's voice: the rest is its silent tail, which the caller may end (endTail).
+      if (!voiceEnded && speech.sequenceKind === 'idle' && audio.currentTime * 1000 >= voicedMs + 250) {
+        voiceEnded = true; onVoiceEnd?.(endTail); if (terminal || audioEnded) return;
+      }
       const k = Math.floor((audio.currentTime + lead()) * 24 + 1e-7);
       if (k < released) fail('moving_speech_frame_unavailable');
       if (k < ready.plan.timeline.length && !layer.hasFrame(k)) {
@@ -367,8 +389,8 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
       return;
     }
     starting = true;
-    // The answer's length goes with this last check, so a caller can hold its start until the line fits.
-    check(); await abortable(beforeStart({ durationMs: playbackDurationMs }), controller.signal); check();
+    // The answer's length and its spoken part go with this last check, so a caller can hold its start until the line fits.
+    check(); await abortable(beforeStart({ durationMs: playbackDurationMs, voicedMs }), controller.signal); check();
     if(ready.sequence&&renderFrame(bodyFrames.get(0))!==true)fail('moving_speech_render_failed');
     await abortable(audio.play(), controller.signal); check();
     if (audio.paused) fail('moving_speech_audio_paused');
@@ -390,6 +412,8 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
         if (socketOpenedAt !== undefined) timings.socket_to_media_ms = Math.max(0, Math.round(now() - socketOpenedAt));
         const audioBlob = wav(bytes,ready.sequence?Math.max(ready.sequence.frames.length,ready.plan.timeline.length):undefined);
         playbackDurationMs = (audioBlob.size - 44) / 48000 * 1000;
+        // s16le at 24 kHz mono: 48 bytes per ms.
+        voicedMs = ready.sequence ? 220 + ready.audio.byteLength / 48 : playbackDurationMs;
         audioURL = createURL(audioBlob); audio.src = audioURL; audio.preload = 'auto'; pcmReady = true; credit(24);
       } else {
         if (!bytes.byteLength) fail('invalid_moving_speech_bytes');
@@ -481,7 +505,7 @@ export async function playMovingSpeech(value, { exactText, dealerId, requestId, 
   } finally {
     terminal = true; cancelTimeout(transportTimeout); cancelTimeout(playbackTimeout); signal?.removeEventListener('abort', abort); controller.abort();
     // A session stopped during a pause (timeout, abort, new pose) still reports the pause.
-    if (stalled) { stalled = false; stalledMs += now() - stallStartedAt; timings.stalled_ms = Math.round(stalledMs); }
+    endStall();
     audio.pause(); audio.muted = true; audio.onended = audio.onerror = null;
     if (frameHandle !== undefined) caf(frameHandle);
     if (socket) {

@@ -47,13 +47,18 @@ const after = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 test('speech pauses the idle film, draws through the room composition and resumes idle when it ends', async () => {
   const h = harness({ playSpeech: async (descriptor, options) => {
+    // As the moving player: the rest frame's preparation before it connects, then the body sequence's klippassning,
+    // the mouth layer and the rest frame while it buffers. Nothing of it reaches the room before the answer's turn.
+    await options.beforeStart(); await options.prepareRendering(null);
+    await options.prepareRendering(null, 'framing', { lead: 1 }); options.setMovingSpeechLayer('lapp');
+    assert.equal(options.renderFrame('rest'), true); assert.deepEqual(h.layers, []);
     await options.beforeStart({ durationMs: 1000 });
-    options.prepareRendering(null, 'framing'); options.renderFrame('video', 3); options.setMovingSpeechLayer('lapp');
-    // A body sequence passes its step video's klippassning and each body frame's media time through unchanged.
-    options.prepareRendering(null, 'framing', { lead: 1 }); options.renderFrame('video', 4, 20 / 24);
+    // A body sequence passes each body frame's media time through unchanged.
+    options.renderFrame('video', 3); options.renderFrame('video', 4, 20 / 24);
     options.onStart(descriptor.exactText); options.assertCurrent();
     // Another player's ready changes the idle input; the dealer keeps speaking.
     h.ports.restoreSnapshot(snapshot(1, { players: [{ id: actor, seats: [0], ready: true }] }), { signal: h.signal, receivedAt: 1000 });
+    options.setMovingSpeechLayer(null); options.renderFrame('rest');
   } });
   assert.deepEqual(await h.ports.speak(speechStream()), { speech: 'played' });
   assert.deepEqual(h.states, [{ ready: false, action: false, speech: false }, { speech: true, ready: false },
@@ -61,9 +66,110 @@ test('speech pauses the idle film, draws through the room composition and resume
   const { options } = h.played[0];
   assert.equal(options.dealerId, 'paow'); assert.equal(options.requestId, 'req-1'); assert.equal(options.exactText, 'Lycka till vid bordet.');
   assert.equal(options.mount, h.host); assert.ok(options.signal instanceof AbortSignal);
-  assert.deepEqual(h.layers, [['prepare', undefined, 'framing'], ['frame', 'video', 3], ['layer', 'lapp'], ['prepare', undefined, 'framing', { sourceFit: { lead: 1 } }], ['frame', 'video', 4, 20 / 24]]);
+  // At its turn the latest preparation (the step video's klippassning) runs, then the layer is set, before the first frame.
+  assert.deepEqual(h.layers, [['prepare', undefined, 'framing', { sourceFit: { lead: 1 } }], ['layer', 'lapp'], ['frame', 'video', 3],
+    ['frame', 'video', 4, 20 / 24], ['layer', null], ['frame', 'rest', undefined]]);
   assert.deepEqual(h.captions, [], 'a spoken answer shows no text in the middle; the chat holds it');
   h.ports.close();
+});
+
+// Review of the never-cut answer: one that buffers while a deal plays drew its rest frame over the deal and replaced
+// the deal's clip preparation and mouth layer.
+test('an answer that buffers while a plan plays reaches the composition only at its turn: preparation, layer, then its first frame', async () => {
+  const end = deferred(), drawn = [];
+  const h = harness({ playSpeech: async (_descriptor, options) => {
+    await options.beforeStart(); await options.prepareRendering({ mode: 'green-screen', threshold: .4, softness: .1, despill: .5 });
+    await options.prepareRendering(null, 'framing', { lead: 1 }); options.setMovingSpeechLayer('lapp');
+    drawn.push(options.renderFrame('rest'));
+    await options.beforeStart({ durationMs: 2000 });
+    drawn.push(options.renderFrame('body-0')); options.onStart(options.exactText);
+    await Promise.race([end.promise, aborted(options.signal)]);
+    options.setMovingSpeechLayer(null); options.renderFrame('rest');
+  } });
+  h.ports.restoreSnapshot(snapshot(2), { signal: h.signal, receivedAt: 1000 });
+  const deal = h.ports.present(plan(2), { signal: h.signal }); await settle();
+  const answer = h.ports.speak(speechStream()); await settle();
+  assert.equal(h.film.length, 1, 'the deal plays');
+  assert.deepEqual(h.layers, [], 'nothing of the waiting answer reaches the deal');
+  assert.deepEqual(drawn, [true], 'its rest frame is not drawn, and the player goes on');
+  h.film[0].resolve(true); await deal; await after(5);
+  assert.deepEqual(h.layers, [['prepare', undefined, 'framing', { sourceFit: { lead: 1 } }], ['layer', 'lapp'], ['frame', 'body-0', undefined]]);
+  end.resolve(); assert.deepEqual(await answer, { speech: 'played' });
+  assert.deepEqual(h.layers.slice(3), [['layer', null], ['frame', 'rest', undefined]]);
+  h.ports.close();
+});
+
+// An idle body plays to whole cycles of its clip after the voice (Maud 5 s, Vera 7 s); that silent tail gives way.
+// The fake player draws, reports the end of its voice once voiceEnd resolves, and ends when the port has ended its tail
+// and the worker is done.
+const tailing = (log, voiceEnd = Promise.resolve(), workerDone = Promise.resolve()) => async (_descriptor, options) => {
+  await options.beforeStart(); options.setMovingSpeechLayer('lapp');
+  await options.beforeStart({ durationMs: 10000, voicedMs: 5500 }); options.onStart(options.exactText);
+  options.renderFrame('voice'); await voiceEnd;
+  let endPlayback; const ended = new Promise(resolve => { endPlayback = resolve; });
+  options.onVoiceEnd(() => { log.push('endTail'); options.renderFrame('rest'); void workerDone.then(endPlayback); return true; });
+  await Promise.race([ended, aborted(options.signal)]);
+  options.setMovingSpeechLayer(null); options.renderFrame('rest-final');
+};
+
+test('a silent tail gives way to a committed plan: the plan plays with film and the answer was played', async () => {
+  const log = [];
+  const h = harness({ playSpeech: tailing(log) });
+  const answer = h.ports.speak(speechStream()); await settle();
+  assert.deepEqual(log, [], 'nothing waits: the tail plays on');
+  h.ports.restoreSnapshot(snapshot(2), { signal: h.signal, receivedAt: 1000 });
+  assert.deepEqual(log, ['endTail'], 'the committed plan ends it');
+  const deal = h.ports.present(plan(2), { signal: h.signal }); await settle();
+  assert.equal(h.prepared.length, 1); assert.equal(h.film.length, 1, 'the deal plays its film');
+  assert.deepEqual(await answer, { speech: 'played' });
+  assert.deepEqual(h.states, [{ ready: false, action: false, speech: false }, { speech: true, ready: false }, { action: true, speech: false }],
+    'no idle film between the answer and the plan');
+  // The rest frame of the ended tail is drawn; after it the answer draws nothing, its null clears its own layer.
+  assert.deepEqual(h.layers, [['layer', 'lapp'], ['frame', 'voice', undefined], ['frame', 'rest', undefined], ['layer', null]]);
+  h.film[0].resolve(true); await deal;
+  assert.deepEqual(h.states.at(-1), { action: false, speech: false, ready: false });
+  assert.deepEqual(h.captions, []); assert.deepEqual(h.errors, []);
+  h.ports.close();
+});
+
+test('an answer at its gate ends the silent tail of the one before and begins', async () => {
+  for (const order of ['tail-first', 'gate-first']) {
+    // The first session stays open after its tail ended until its worker is done; the second does not wait for that.
+    const log = [], voiceEnd = deferred(), workerDone = deferred(), end = deferred();let n = 0;
+    const h = harness({ playSpeech: (descriptor, options) => n++ === 0 ? tailing(log, voiceEnd.promise, workerDone.promise)(descriptor, options) : speaking(end.promise)(descriptor, options) });
+    const first = h.ports.speak(speechStream()); await settle();
+    if (order === 'tail-first') { voiceEnd.resolve(); await settle(); assert.deepEqual(log, [], 'nothing waits yet'); }
+    const second = h.ports.speak(speechStream({ requestId: 'req-2' })); await settle();
+    if (order === 'gate-first') {
+      assert.deepEqual(log, [], 'the first still speaks'); assert.deepEqual(h.states.slice(1), [{ speech: true, ready: false }]);
+      voiceEnd.resolve(); await settle();
+    }
+    assert.deepEqual(log, ['endTail'], order);
+    assert.deepEqual(h.states.slice(1), [{ speech: true, ready: false }, { speech: true, ready: false }], 'the second begins at once, without the idle film between');
+    workerDone.resolve(); assert.deepEqual(await first, { speech: 'played' });
+    assert.equal(h.played[1].options.signal.aborted, false); assert.equal(h.states.length, 3);
+    assert.ok(!h.layers.some(([kind, value]) => kind === 'frame' && value === 'rest-final'), 'the first draws nothing once the second has the dealer');
+    end.resolve(); assert.deepEqual(await second, { speech: 'played' });
+    assert.deepEqual(h.states.at(-1), { speech: false, ready: false });
+    h.ports.close();
+  }
+});
+
+test('the betting deadline is measured against the spoken part, not the silent tail', async () => {
+  // 5 s left of the window: 10 s with its tail, but 3 s of voice plus the 1.5 s margin fits.
+  const answer = voicedMs => async (_descriptor, options) => {
+    await options.beforeStart(); await options.beforeStart({ durationMs: 10000, ...(voicedMs ? { voicedMs } : {}) }); options.onStart(options.exactText);
+    await aborted(options.signal);
+  };
+  const results = [];
+  for (const voicedMs of [3000, 4000, undefined]) {
+    const h = harness({ clock: () => 1000, playSpeech: answer(voicedMs) });
+    h.ports.restoreSnapshot(snapshot(1, { deadline: 6000 }), { signal: h.signal, receivedAt: 1000 });
+    const speech = h.ports.speak(speechStream()); await after(50);
+    results.push(h.states.some(patch => patch.speech === true));
+    h.ports.close(); await speech;
+  }
+  assert.deepEqual(results, [true, false, false], 'only 3 s of voice fits; 4 s of voice or a whole 10 s waits for the deal');
 });
 
 test('an answer that starts speaking and then fails shows its text in the middle once', async () => {

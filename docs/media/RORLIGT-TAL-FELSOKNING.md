@@ -48,8 +48,8 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 
 ## Kända svagheter
 
-- **En giv klipper inte längre ett svar (10 nov 2026).** Startar en plan medan dealern talar, talar hon klart. Planens kort läggs på sin tid på bordsklockan utan film, och planens inspelade repliker hoppas över. Slutar svaret mitt i planen spelas nästa steg med film (`shared-room-presentation.mjs`, `speechLive()` per steg).
-- **Svar väntar på sin tur, högst 30 s.** Webbläsaren löser in biljetten direkt och buffrar svaret. Talet börjar först när ingen plan spelas eller väntar, tidigare svar är klara och insatsfönstret inte stänger inom svarets längd plus 1,5 s; annars väntar det till efter given. Efter 30 s blir svaret text (`speech_wait_timeout`). Klientens transportgräns är 45 s från anslutningen, så ett svar som buffrat länge och sedan väntar länge kan sluta som `speech_playback_failed`.
+- **En giv klipper inte längre ett svar (10 nov 2026).** Startar en plan medan dealern talar, talar hon klart. Planens kort läggs på sin tid på bordsklockan utan film, och planens inspelade repliker hoppas över. Slutar svaret mitt i planen spelas nästa steg med film (`shared-room-presentation.mjs`, `speechLive()` per steg). Den tysta slutdelen av ett svar (kroppens varv går klart) lämnar plats direkt när en giv eller nästa svar väntar.
+- **Svar väntar på sin tur, högst 30 s.** Webbläsaren löser in biljetten direkt och buffrar svaret. Talet börjar först när ingen plan spelas eller väntar, tidigare svar är klara och insatsfönstret inte stänger inom svarets talade del plus 1,5 s; annars väntar det till efter given. Efter 30 s blir svaret text (`speech_wait_timeout`). Klientens transportgräns är 45 s från anslutningen, så ett svar som buffrat länge och sedan väntar länge kan sluta som `speech_playback_failed`.
 - **En dold flik** kan ge fel på ett svar som hördes klart (`moving_speech_sequence_incomplete`).
 - **Loggen säger inte varför antagningen nekade** (`drift_not_admitting` har ingen underorsak i raden).
 - **Webbläsaren rapporterar inte** vad den faktiskt spelade. Pauser i uppspelningen (`stalls`) syns bara i ett prov.

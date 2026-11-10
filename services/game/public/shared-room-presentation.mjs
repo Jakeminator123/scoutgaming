@@ -94,7 +94,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   // cards land on the table clock without film meanwhile); only a disconnect, close or the caller stops an answer.
   // presentedThrough: the newest presentation handed to present(). quietWake: wakes a presentation's step that waits
   // without film, so it can prepare the film as soon as the answer ends.
-  let speaking = null, presentedThrough = 0, quietWake = null;const answers = [], gateWaiters = new Set();
+  // layerOwner: whose mouth layer the composition holds (an answer, an opening line or none), so an answer that ends
+  // late clears only its own.
+  let speaking = null, presentedThrough = 0, quietWake = null, layerOwner = null;const answers = [], gateWaiters = new Set();
   const wakeGate = () => { for (const wake of [...gateWaiters]) wake(); };
   // PR E: tickets for the starts' opening lines (shared-room-opening-speech.mjs), taken by the start that plays.
   const openingTickets = createOpeningSpeechStore();
@@ -132,7 +134,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       mount: host, signal: controller.signal, beforeStart: async () => current(), assertCurrent: current,
       prepareRendering: (compositing, framing, sourceFit) => sourceFit ? composition?.prepareClip(compositing ?? undefined, framing, { sourceFit }) : composition?.prepareClip(compositing ?? undefined, framing),
       renderFrame: (video, presented, mediaTime) => (mediaTime === undefined ? composition?.renderFrame(video, presented) : composition?.renderFrame(video, presented, mediaTime)) ?? false,
-      setMovingSpeechLayer: layer => composition?.setMovingSpeechLayer(layer),
+      setMovingSpeechLayer: layer => { layerOwner = layer ? controller : null; composition?.setMovingSpeechLayer(layer); },
       onSequenceReady: sequence => { current(); if (sequence.version !== presentation.ver || !openingSequenceMatches(sequence, presentation.events, step.covered)) throw new Error('shared_room_opening_sequence'); },
       // A frame of a later take means every earlier take has landed its card.
       onSequenceFrame: (sequence, k) => { const at = sequence.steps.findIndex(row => k >= row.first && k < row.end); if (at > placed) place(at); },
@@ -145,12 +147,25 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       waitCard: (index, ms) => until(() => isCommitted(index), ms),
       stop: reason => { if (!controller.signal.aborted) controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); } });
   }
-  const speechLive = () => Boolean(speaking?.live && !speaking.controller.signal.aborted);
+  // An answer whose silent tail was ended (yieldTail) no longer holds the dealer.
+  const speechLive = () => Boolean(speaking?.live && !speaking.tailEnded && !speaking.controller.signal.aborted);
   // A presentation plays, or a committed one has not yet been handed to present().
   const presentationPending = () => playing || (state && state.presentationVer > Math.max(presentedThrough, restoredThrough));
-  // The betting window closes too soon for the whole answer: it waits for the deal that follows.
-  const deadlineTooClose = durationMs => state?.phase === 'bets' && Number.isFinite(state.deadline)
-    && state.deadline - (clock() + offset) < durationMs + ANSWER_DEADLINE_MARGIN_MS;
+  // The betting window closes too soon for the answer's spoken part (its silent tail gives way): it waits for the deal that follows.
+  const deadlineTooClose = lengthMs => state?.phase === 'bets' && Number.isFinite(state.deadline)
+    && state.deadline - (clock() + offset) < lengthMs + ANSWER_DEADLINE_MARGIN_MS;
+  // An idle body plays on to whole cycles of its clip after the voice (Maud 5 s, Vera 7 s), silent. Once the voice has
+  // ended (onVoiceEnd), that tail gives way at once to a presentation that plays or waits, or to an answer at its gate.
+  const yieldTail = () => {
+    const owner = speaking;
+    if (!owner?.live || owner.tailEnded || !owner.endTail || owner.controller.signal.aborted) return false;
+    if (!presentationPending() && !answers.some(answer => answer !== owner && answer.gating)) return false;
+    if (owner.endTail() !== true) return false;
+    owner.tailEnded = true;
+    // A plan step that waits without film prepares the film now.
+    quietWake?.();
+    return true;
+  };
   const timelineFor=presentation=>{
     if(!filmedProfile||presentation.kind!=='plan'||!Number.isFinite(presentation.startAt))return null;
     let planning={profile:filmedProfile,dealerId:dealerId??'filmed'};
@@ -176,7 +191,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // and round: the same committed cards) waits for its end here. The film, the card cursor, the table clock
       // and the dealer's state stay as they are; the controls already show the newer state.
       if(playing&&!reconnect&&signal===previousSignal&&['presentationVer','roundId','windowId','configVersion'].every(key=>snapshot[key]===state[key])){
-        state=snapshot;held=true;wakeGate();return;
+        state=snapshot;held=true;yieldTail();wakeGate();return;
       }
       previousSignal?.removeEventListener('abort',abortMedia);
       // The server binds the answer's listener to this socket: a disconnect ends every answer, live or waiting.
@@ -192,6 +207,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // consumed as history, so the dealer never invited the bets. A new mount still plays it while that window is open.
       mountWindow=mounted&&snapshot.phase==='bets'?{ver:snapshot.presentationVer,windowId:snapshot.windowId}:reconnect?null:mountWindow;
       state=snapshot;previousSignal=signal;offset=snapshot.serverNow-receivedAt;
+      // A committed presentation ends an answer's silent tail.
+      yieldTail();
       // Only ready, the idle phase or a new connection changes the dealer's state. Every call stops and restarts the
       // idle film (local-presentation.mjs state()), so another player's bet or ready leaves it playing.
       const ready=readyOf(snapshot),rest=`${ready}:${sharedIdlePhase(snapshot)}`;
@@ -203,6 +220,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
     async present(presentation,{signal,superseded} = {}) {
       signal?.throwIfAborted();if(closed||!state)return;
       if(presentation.ver!==state.presentationVer||presentation.roomId!==state.roomId)throw new Error('shared_room_presentation_mismatch');
+      // Before the film decision below: an answer's silent tail gives way to this presentation (still pending here).
+      yieldTail();
       onPresentation(presentation);presentedThrough=Math.max(presentedThrough,presentation.ver);
       const windowOpen=presentation.kind==='window'&&mountWindow?.ver===presentation.ver&&mountWindow.windowId===presentation.windowId
         &&state.phase==='bets'&&state.windowId===presentation.windowId&&(!Number.isFinite(state.deadline)||state.deadline>clock()+offset);
@@ -439,7 +458,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
     // One chat answer's speech (PR 3, plan-chatt-tal-lipsync §3). Never cut (Jakob 10 Nov 2026): answers play one at a
     // time in arrival order, and a presentation does not stop one that speaks. The player takes its ticket and buffers at
     // once; its last check before the sound (beforeStart with the answer's length) waits until no presentation plays or
-    // waits, no earlier answer is left, and a betting window does not close within the answer plus a margin. After
+    // waits, no earlier answer is left, and a betting window does not close within the spoken part plus a margin. An
+    // idle body's silent tail after the voice gives way to whatever waits (yieldTail). After
     // ANSWER_WAIT_MS it ends as text. Resolves {speech:'played'|'text-only'|'cancelled',reason?} ('cancelled' for a
     // disconnect or close); rejects for a descriptor of another dealer, a missing authority or the caller's own abort.
     // The text always stands in the chat panel; #caption shows it only when the answer is NOT spoken (text-only, incl. a failure mid-speech).
@@ -450,7 +470,9 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       if(!SPEECH_KINDS.has(descriptor?.kind)||typeof text!=='string'||!text.trim()||text.length>500)throw new Error('shared_room_speech_invalid');
       if(!dealerId||descriptor.dealerId!==dealerId)throw new Error('shared_room_speech_dealer_mismatch');
       const roomId=state.roomId,configVersion=state.configVersion;
-      const owner={controller:new AbortController(),live:false,reason:null,leaveGate:null};
+      // gating: it waits at its gate. endTail: the player's handle once the voice has ended (onVoiceEnd); tailEnded: it
+      // was used. prepare, layer: what the player handed over before the answer's turn.
+      const owner={controller:new AbortController(),live:false,reason:null,leaveGate:null,gating:false,endTail:null,tailEnded:false,prepare:null,layer:null};
       owner.stop=reason=>{if(owner.controller.signal.aborted)return;owner.reason=reason;owner.controller.abort(new DOMException('Shared room speech '+reason,'AbortError'));};
       answers.push(owner);
       const relay=()=>owner.stop('caller');signal?.addEventListener('abort',relay,{once:true});
@@ -462,42 +484,70 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       };
       const textOnly=reason=>{caption?.show(text);return{speech:'text-only',reason,...(reason==='muted'?{action:SHARED_ROOM_SOUND_ACTION}:{})};};
       let waitTimedOut=false;
-      // The answer's turn: nothing plays or waits to be presented, no earlier answer is left, the window leaves room.
-      const turn=durationMs=>!presentationPending()&&!speechLive()&&answers[0]===owner&&!deadlineTooClose(durationMs);
+      // The answer's turn: nothing plays or waits to be presented, no earlier answer is left (one whose silent tail was
+      // ended is done), the window leaves room for its spoken part.
+      const turn=lengthMs=>!presentationPending()&&!speechLive()&&answers.find(answer=>!answer.tailEnded)===owner&&!deadlineTooClose(lengthMs);
+      // An answer at its gate first ends the silent tail of the one that holds the dealer.
+      const turnNow=lengthMs=>{yieldTail();return turn(lengthMs);};
       const take=()=>{owner.live=true;speaking=owner;media.state({speech:true,ready:false});};
-      const gate=durationMs=>new Promise((resolve,reject)=>{
-        const length=Number.isFinite(durationMs)&&durationMs>0?durationMs:0;
-        current();
-        if(turn(length)){take();resolve();return;}
+      const waitTurn=lengthMs=>new Promise((resolve,reject)=>{
+        current();owner.gating=true;
+        if(turnNow(lengthMs)){owner.gating=false;take();resolve();return;}
         let poll,limit;
-        const finish=error=>{clearInterval(poll);clearTimeout(limit);gateWaiters.delete(check);owner.leaveGate=null;
+        const finish=error=>{owner.gating=false;clearInterval(poll);clearTimeout(limit);gateWaiters.delete(check);owner.leaveGate=null;
           owner.controller.signal.removeEventListener('abort',abort);if(error)reject(error);else resolve();};
         // Runs synchronously when the previous answer ends, so the next one takes the dealer before it would rest.
-        const check=()=>{try{current();}catch(error){finish(error);return;}if(turn(length)){take();finish();}};
+        const check=()=>{try{current();}catch(error){finish(error);return;}if(turnNow(lengthMs)){take();finish();}};
         const abort=()=>finish(owner.controller.signal.reason);
         poll=setInterval(check,ANSWER_POLL_MS);
         limit=setTimeout(()=>{waitTimedOut=true;finish(new Error('shared_room_speech_wait_timeout'));},ANSWER_WAIT_MS);
         gateWaiters.add(check);owner.controller.signal.addEventListener('abort',abort,{once:true});
         owner.leaveGate=()=>finish(new Error('shared_room_speech_ended'));
       });
+      const prepareClip=(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing);
+      // The silent tail gives way, so the window needs room for the spoken part only (voicedMs), else the whole length.
+      const gate=async({durationMs,voicedMs}={})=>{
+        await waitTurn([voicedMs,durationMs].find(ms=>Number.isFinite(ms)&&ms>0)??0);
+        // The answer holds the dealer: the preparation and mouth layer kept while it buffered reach the composition
+        // now, in this order, before its first frame.
+        const prepare=owner.prepare;owner.prepare=null;
+        if(prepare)await prepareClip(...prepare);
+        current();
+        const layer=owner.layer;owner.layer=null;
+        if(layer){layerOwner=owner;composition?.setMovingSpeechLayer(layer);}
+      };
+      // Whether the answer holds the dealer now: its turn came, no other answer took over and its tail was not ended.
+      const owns=()=>speaking===owner&&!owner.tailEnded;
       try{
         if(muted())return textOnly('muted');
         if(!PLAYABLE_SPEECH_KINDS.has(descriptor.kind))return textOnly('speech_kind_unsupported');
         if(!playSpeech)return textOnly('speech_player_unavailable');
         // The ticket holds 15 s: the player redeems it now and buffers while the answer waits for its turn.
         await playSpeech(descriptor,{exactText:text,dealerId,requestId:descriptor.requestId,mount:host,signal:owner.controller.signal,
-          // The player's last check before the sound carries the answer's length; that one waits for the turn.
-          beforeStart:async options=>{if(options&&Object.hasOwn(options,'durationMs'))await gate(options.durationMs);else current();},
+          // The player's last check before the sound carries the answer's length and spoken part; that one waits for the turn.
+          beforeStart:async options=>{if(options&&Object.hasOwn(options,'durationMs'))await gate(options);else current();},
           assertCurrent:current,
+          // The player buffers while a deal plays or another answer speaks. Until the answer's turn its preparation and
+          // mouth layer are kept for the gate and nothing is drawn; once it no longer holds the dealer (another answer
+          // took over, its tail was ended) nothing it draws reaches the room either.
           // A body sequence passes its step videos' klippassning and each frame's own media time through.
-          prepareRendering:(compositing,framing,sourceFit)=>sourceFit?composition?.prepareClip(compositing??undefined,framing,{sourceFit}):composition?.prepareClip(compositing??undefined,framing),
-          renderFrame:(video,presented,mediaTime)=>(mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false,
-          setMovingSpeechLayer:layer=>composition?.setMovingSpeechLayer(layer),
+          prepareRendering:(...args)=>{if(!owner.live){owner.prepare=args;return;}if(owns())return prepareClip(...args);},
+          renderFrame:(video,presented,mediaTime)=>!owns()||((mediaTime===undefined?composition?.renderFrame(video,presented):composition?.renderFrame(video,presented,mediaTime))??false),
+          setMovingSpeechLayer:layer=>{
+            if(!owner.live){owner.layer=layer;return;}
+            // Its null clears only its own layer, never one another answer or an opening line has set since.
+            if(layer===null?layerOwner!==owner:!owns())return;
+            layerOwner=layer===null?null:owner;composition?.setMovingSpeechLayer(layer);
+          },
+          // The voice has ended; an idle body's silent tail follows. It gives way at once if something waits.
+          onVoiceEnd:endTail=>{owner.endTail=endTail;if(speaking===owner&&yieldTail())wakeGate();},
           // A spoken answer shows no text in the middle of the picture: the chat panel already holds it.
           onStart:()=>{}});
         return{speech:'played'};
       }catch(error){
         if(owner.reason==='caller')throw signal?.reason??error;
+        // Its voice was heard whole; the session may still end with an error after its tail gave way.
+        if(owner.tailEnded)return{speech:'played'};
         if(owner.reason)return{speech:'cancelled',reason:owner.reason};
         if(waitTimedOut&&!owner.live)return textOnly('speech_wait_timeout');
         return textOnly(muted()?'muted':'speech_playback_failed');
