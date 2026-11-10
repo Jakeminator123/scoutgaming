@@ -2356,12 +2356,12 @@
           "target": "tal",
           "kind": "Provideranrop",
           "label": "Talköraren: ElevenLabs-röst, MuseTalk på tal-kroppen",
-          "explanation": "Jobbtypen tal körs bara av talköraren på en dator med GPU. ElevenLabs läser replikerna; MuseTalk lägger munnen på tal-kroppen lokalt i Docker (gratis).",
+          "explanation": "Jobbtypen tal körs bara av talköraren på en dator med GPU. ElevenLabs läser replikerna med dealerns sparade röst ur Admin (talprofilen); MuseTalk lägger munnen på tal-kroppen lokalt i Docker (gratis).",
           "conditional": true,
           "evidence": [
             {
               "path": "services/studio-worker/tools/tal-jobb.mjs",
-              "match": "const args = ['speech-series', '--out', outRoot, '--name', dealerId, '--admin-id', dealerId, '--language', sprak, '--voice-id', rost, '--talbas', 'talkropp',"
+              "match": "const args = ['speech-series', '--out', outRoot, '--name', dealerId, '--admin-id', dealerId, '--language', sprak, ...rostVal.args, '--talbas', 'talkropp',"
             }
           ]
         },

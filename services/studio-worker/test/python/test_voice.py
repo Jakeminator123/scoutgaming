@@ -110,6 +110,38 @@ class TakeVoice(unittest.TestCase):
         save_json(self.out / "bake_journal.json", [])
         self.assertEqual(self.plan(self.old), "behöver ljud")
 
+    def series(self, voice, pay=True):
+        from test_runpod_bake import make_prepared_bank
+
+        class Baker:
+            kind = "local-docker"
+
+            def check(self, release_sha256=None):
+                return "GPU"
+
+        def tts(key, voice, text, dst):
+            raise ss.UncertainCall("ElevenLabs svarade inte (ReadTimeout)")  # inget skrivs, inget görs om
+        lines = []
+        bank = Path(self.temporary.name) / "bank"
+        result = ss.run_series(dealer_dir=self.dealer, name="maud", admin_id="maud", language="sv", lines=["placebets"],
+                               bank_dir=bank if bank.is_dir() else make_prepared_bank(bank, avatar="maud"), release_sha256="e" * 64,
+                               voice=voice, elevenlabs_key="test-key", baker=Baker(), tts=tts, pay_elevenlabs=pay,
+                               pay_runpod=False, texts={"placebets": "Lägg era insatser, tack."}, log=lines.append)
+        return result, lines, sorted(p.name for p in self.out.parent.iterdir() if p.name.startswith("speech-runpod-kopia-"))
+
+    def test_a_run_with_a_new_voice_first_copies_the_old_takes_and_says_so(self):
+        """The takes keep one file name per line and language, so a new voice would overwrite the old take's MP4 locally
+        (granskningen av #1267): the folder is copied, dated, before anything is paid or written."""
+        name = speech_file_name("maud", "placebets", "sv")
+        self.assertEqual(self.series(self.old)[2], [], "the same voice: the take is done, nothing is copied")
+        self.assertEqual(self.series(self.new, pay=False)[2], [], "a plan alone copies nothing")
+        result, lines, copies = self.series(self.new)
+        self.assertEqual(len(copies), 1)
+        copy = self.out.parent / copies[0]
+        self.assertEqual((copy / name).read_bytes(), b"old take")
+        self.assertEqual(result["copy"], str(copy))
+        self.assertTrue(any(line.startswith(f"Rösten byts till {MAUD['voiceId']} för placebets ({OLD})") and str(copy) in line for line in lines), lines)
+
 
 if __name__ == "__main__":
     unittest.main()

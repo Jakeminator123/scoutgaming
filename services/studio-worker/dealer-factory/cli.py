@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--talbas", choices=("pingpong", "vila", "talkropp"), default="pingpong",
                     help="pingpong över viloklippet, stilla VILA-ruta, eller tal-kroppen (banken från speech-bank --talkropp)")
     sp.add_argument("--endpoint", default=None, help="RunPod-endpoint (annars lokal Docker-GPU)")
-    sp.add_argument("--worker-image", default=None, help="Worker-imagen för lokal Docker (standard: 6 novembers digest)")
+    sp.add_argument("--worker-image", default=None, help="Worker-imagen för lokal Docker (standard: produktionens digest; dess release ska vara --release-sha256)")
     sp.add_argument("--wsl-distro", default="Ubuntu", help="WSL-distribution på Windows")
     sp.add_argument("--release-sha256", default=None, help="Workerns releaseSha256 (standard: repots release.json)")
     sp.add_argument("--pay-elevenlabs", action="store_true", help="Tillåt ElevenLabs-anrop (betalt, tecken)")
@@ -374,6 +374,9 @@ def _speech_series(args: argparse.Namespace) -> int:
         print(f"STOPP: ingen GPU att baka på. {exc} Ange --endpoint <RunPod-endpoint> eller kör på en maskin med "
               f"NVIDIA-GPU och Docker. Inget betalt anrop är gjort.", file=sys.stderr)
         return 3
+    except ss.WorkerImageError as exc:  # imagen saknas eller har en annan release (LocalDocker.check)
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 4
     # Rösten och dess källa i resultatraden: tal-jobbet (tal-jobb.mjs) kontrollerar den före det betalda svepet.
     result = {**result, "voice": voice, "voiceSource": voice_source}
     print(json.dumps(result, ensure_ascii=False))
@@ -414,6 +417,9 @@ def _speech_bank(args: argparse.Namespace) -> int:
     except ss.NoGpu as exc:
         print(f"STOPP: ingen GPU för bankförberedelsen. {exc}", file=sys.stderr)
         return 3
+    except ss.WorkerImageError as exc:
+        print(f"STOPP: {exc}", file=sys.stderr)
+        return 4
     except PlanOnly as exc:
         print(f"Bara plan: {exc}. CPU-poolen är byggd; inget betalt anrop och ingen Blob-skrivning är gjord.")
         return 0
