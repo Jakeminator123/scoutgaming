@@ -62,6 +62,9 @@ run_node_tests contracts merge-train test/delivery/merge-train.mjs
 run_node_tests contracts push-target test/delivery/check-push-target.mjs
 run_node_tests contracts check-environments test/delivery/check-environments.mjs
 run_node_tests contracts toolchain-versions test/delivery/toolchain-versions.mjs
+# GPU-images i GHCR (docs/operations/IMAGES.md): koden, användarna och tabellen mot datafilen, utan nät.
+run_check contracts image-inventory 60 node tools/image-inventory.mjs --check
+run_node_tests contracts image-inventory-tests test/delivery/image-inventory.mjs
 run_check contracts no-sqlite 60 node tools/check-no-sqlite.mjs
 run_check contracts repo-limits 60 node tools/check-repo-limits.mjs
 run_node_tests contracts precommit-checks test/delivery/precommit-checks.mjs test/delivery/regression-group.mjs test/delivery/check-no-sqlite.mjs test/delivery/run-engine-qa.mjs test/delivery/check-orphan-tests.mjs test/delivery/security-status.mjs test/delivery/gitguardian-read.mjs test/delivery/test-credential-fixtures.mjs
