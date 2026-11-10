@@ -1,14 +1,13 @@
 // The card Tal (apps/admin/components/admin/dealer-tal-view.mjs): the three rows from the project and the dealer's clips,
-// the dialog's choices and cost, the start answer, each job's state in words, and the take voice reader
-// (apps/admin/components/admin/lib/take-voice.mjs) against the note format the speech chain writes.
+// the dialog's choices and cost, the start answer and each job's state in words. A take's voice is read by the shared
+// rule (packages/presentation/contracts/recorded-take-voice.mjs) that the cloud job and Admin's intake use.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addDealer, createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { SPEECH_SLOT_IDS, bindSpeechSlotStandard, speechSlotEventId } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { DEALER_VOICE_POOL } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
-import { takeNotes } from '../../../../services/studio-worker/tools/tal-upload.mjs';
-import { sameVoice, takeNotesVoice } from '../../components/admin/lib/take-voice.mjs';
+import { standardsWithOtherVoice, takeNotes } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
 import { TAL_COST_KR, jobFailureText, jobHref, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsToStore, talJobsView,
   talStartError, talStartedJobs, talStatus, talbankHref, talbankNotes } from '../../components/admin/dealer-tal-view.mjs';
 
@@ -32,17 +31,15 @@ function fixture({ voices = Array(10).fill(dealerVoice), saved = dealerVoice, mo
   return { project, inventory: { videos: [...videos, ...extra] }, dealerId: 'jakob' };
 }
 
-test('the take voice reader reads the note the speech chain writes, in exactly that format', () => {
-  const note = 'Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker) · röst elevenlabs AbCdEfGhIjKlMnOpQrSt eleven_multilingual_v2: "Välkommen till bordet."';
-  assert.deepEqual(takeNotesVoice(note), { provider: 'elevenlabs', voiceId: 'AbCdEfGhIjKlMnOpQrSt', modelId: 'eleven_multilingual_v2' });
-  assert.deepEqual(takeNotesVoice('Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker) · röst cartesia abc-123: "Hej."'), { provider: 'cartesia', voiceId: 'abc-123' });
-  // The same note as the chain's own takeNotes, so the two patterns cannot drift apart.
-  assert.equal(takeNotes('Välkommen till bordet.', dealerVoice), `Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker) · röst elevenlabs ${pooled.voiceId} eleven_multilingual_v2: "Välkommen till bordet."`);
-  for (const voice of [dealerVoice, otherVoice]) assert.equal(sameVoice(takeNotesVoice(takeNotes('Hej.', voice)), voice), true);
-  assert.equal(takeNotesVoice(takeNotes('Hej.', null)), null, 'an older note without a voice');
-  for (const notes of ['', null, 'Uppladdat för hand', ' Bakat tal (ElevenLabs + MuseTalk, moving-gpu-worker) · röst elevenlabs x: "a"']) assert.equal(takeNotesVoice(notes), null);
-  assert.equal(sameVoice({ provider: 'elevenlabs', voiceId: 'a', modelId: 'x' }, { provider: 'elevenlabs', voiceId: 'a', modelId: 'y' }), true, 'the model is not the voice');
-  assert.equal(sameVoice(null, dealerVoice), false);
+test('the card counts another voice exactly as the server holds the standards: an unknown voice and another model are another voice', () => {
+  const sameIdOtherModel = { ...dealerVoice, modelId: 'eleven_v3' };
+  const data = fixture({ voices: [sameIdOtherModel, null, otherVoice, ...Array(7).fill(dealerVoice)] });
+  const status = talStatus(data);
+  assert.deepEqual([status.takes.other, status.takes.text], [3, '3 repliker har en annan röst än dealerns']);
+  // The job's brief and Admin's intake read the same takes the same way (standardsWithOtherVoice on the voice's language).
+  for (const video of data.inventory.videos) video.classification.recordedSpeech.language = 'sv';
+  const held = standardsWithOtherVoice({ dealerId: 'jakob', project: data.project, videos: data.inventory.videos, language: 'sv', rost: dealerVoice });
+  assert.equal(held.length, status.takes.other);
 });
 
 test('the three rows: the saved voice, the moving speech and how many takes have the dealer\'s voice', () => {

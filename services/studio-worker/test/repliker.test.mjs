@@ -47,12 +47,19 @@ function bankIn(objects, restFrames = 96) {
   return { record: file(manifest, 'json', 'application/json'), bankHash: sha(archive), sourceSetSha256: sourceSet.sourceSetSha256, sourceSet, archive: file(archive, 'bin', 'application/octet-stream'), receipt: file(receipt, 'json', 'application/json') };
 }
 
-function fixture({ brief = null, eleven = {}, runpod = {}, restFrames = 96, admin = null, payload = {}, lines = [...RECORDED_LINE_IDS] } = {}) {
+// runpod[replik]: 'throw' eller ett tal på /run, 'FAILED' eller {status?, output} som endpointens slutliga svar. failPut: den
+// n:te uppladdningen av ett klipp nekas av lagret.
+function fixture({ brief = null, eleven = {}, runpod = {}, restFrames = 96, admin = null, payload = {}, lines = [...RECORDED_LINE_IDS], failPut = 0 } = {}) {
   const objects = new Map(), blobCalls = [], calls = [], runs = [], posted = [];
   const bank = bankIn(objects, restFrames);
+  let puts = 0;
   const blob = {
     async get(pathname) { const bytes = objects.get(pathname); return bytes ? { statusCode: 200, stream: [bytes] } : null; },
-    async put(pathname, body, options) { blobCalls.push(['put', pathname, options]); if (objects.has(pathname)) throw Error('exists'); objects.set(pathname, Buffer.from(body)); return { pathname }; },
+    async put(pathname, body, options) {
+      blobCalls.push(['put', pathname, options]); puts += 1;
+      if (puts === failPut) throw Error('BlobServiceNotAvailable');
+      if (objects.has(pathname)) throw Error('exists'); objects.set(pathname, Buffer.from(body)); return { pathname };
+    },
     async del(pathnames) { blobCalls.push(['del', ...pathnames]); for (const p of pathnames) objects.delete(p); },
     async issueSignedToken(options) { blobCalls.push(['token', options.pathname, options.operations, options.validUntil]); return { delegationToken: 'd', clientSigningToken: 'c' }; },
     async presignUrl(_token, options) { return { presignedUrl: `${STORE}/${options.pathname}?vercel-blob-signature=fixture` }; },
@@ -90,6 +97,8 @@ function fixture({ brief = null, eleven = {}, runpod = {}, restFrames = 96, admi
     if (url.includes('/status/')) {
       const sent = runs.at(-1), id = url.split('/').at(-1);
       if (runpod[lineOf(url)] === 'FAILED') return Response.json({ status: 'FAILED', executionTime: 9000, output: { status: 'failed', code: 'bake_render_failed' } });
+      const given = runpod[lineOf(url)];
+      if (given && typeof given === 'object') return Response.json({ status: given.status ?? 'COMPLETED', executionTime: 9000, ...(given.output ? { output: given.output } : {}) });
       const total = sent.input.karta.reduce((sum, row) => sum + row[2], 0), data = Buffer.from(`mp4 ${sent.input.binding.requestId}`.padEnd(64, '.'));
       frames = total;
       return Response.json({ status: 'COMPLETED', executionTime: 41_000, output: { status: 'complete',
@@ -262,6 +271,32 @@ test('one failed line leaves the old standards: the others are delivered, Admin 
     assert.throws(() => verifyBakeResult(changed, input, 'rp-1'), error => error.replik === true && /^repliker_bakning_/.test(error.code));
   }
   assert.throws(() => verifyBakeResult(output, input, 'rp-2'), error => error.code === 'repliker_bakning_ogiltig');
+});
+
+test('an endpoint answer that waits for every line stops the job after the first line, and a storage error costs only its own line', async () => {
+  const [first, second, third] = RECORDED_LINE_IDS;
+  // Endpointen nekar releasen, bindningen eller banken: samma svar väntar varje replik, så ett ElevenLabs-anrop och en
+  // bakning, sedan inget mer (annars betalades ljud och kallstart för alla tio).
+  for (const given of [{ output: { status: 'failed', code: 'release_mismatch' } }, { output: { status: 'failed', code: 'invalid_bank_origin' } },
+    { output: { status: 'failed', code: 'bank_binding_mismatch' } }, { output: { status: 'failed', code: 'bake_edges_not_rest' } },
+    { status: 'TIMED_OUT' }, { output: { status: 'complete', attestation: {}, video: {} } }]) {
+    const f = fixture({ runpod: { [first]: given } });
+    await assert.rejects(f.run(), error => error.code === 'repliker_delvis' && error.detail.includes(`inga fler anrop efter ${first}`), JSON.stringify(given));
+    assert.deepEqual([f.paidTo('https://api.elevenlabs.io/'), f.runs.length, f.posted.length], [1, 1, 0], JSON.stringify(given));
+  }
+  // En repliks egen renderingsfel låter nästa bakas; två bakjobb i rad utan klipp stoppar resten.
+  const render = { output: { status: 'failed', code: 'bake_render_failed' } };
+  const once = fixture({ runpod: { [first]: render } });
+  await assert.rejects(once.run(), error => error.code === 'repliker_delvis');
+  assert.deepEqual([once.paidTo('https://api.elevenlabs.io/'), once.runs.length, once.posted[0].tagningar.length], [10, 10, 9]);
+  const twice = fixture({ runpod: { [first]: render, [second]: render } });
+  await assert.rejects(twice.run(), error => error.code === 'repliker_delvis' && error.detail.includes('två betalda anrop i rad gav inget klipp'));
+  assert.deepEqual([twice.paidTo('https://api.elevenlabs.io/'), twice.runs.length, twice.posted.length], [2, 2, 0]);
+  // Lagret nekar ett klipp: bara den repliken går förlorad, de andra lämnas till Admin och inget raderas.
+  const store = fixture({ failPut: 3 });
+  await assert.rejects(store.run(), error => error.code === 'repliker_delvis' && error.detail.includes(`${third} repliker_lager`));
+  assert.deepEqual([store.paidTo('https://api.elevenlabs.io/'), store.posted[0].tagningar.length, store.blobCalls.filter(([op]) => op === 'del').length], [10, 9, 0]);
+  assert.ok(!store.posted[0].tagningar.some(row => row.replik === third));
 });
 
 test('cleanup: a cancelled job deletes the clips it never handed to Admin; after the hand-over nothing is deleted, and Admin is asked again until done', async () => {

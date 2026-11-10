@@ -1,7 +1,7 @@
 // The dealer's recorded lines and their exact text per language: the one source for the cloud job that bakes them
 // (job kind repliker: services/studio-worker/kinds/repliker.mjs and Admin's intake, apps/admin/lib/dealers/repliker-intake.mjs).
 // Swedish is word for word Dealer Factory's SWEDISH_LINES (services/studio-worker/dealer-factory/dealer_factory/speech.py),
-// which the local speech runner still reads; services/studio-worker/test/repliker-texter.test.mjs fails when the two differ.
+// which the local speech runner still reads; services/studio-worker/test/repliker.test.mjs fails when the two differ.
 // English is speech-lines.mjs, which Dealer Factory reads directly (speech_series.line_texts). Pure data, no I/O.
 import { NATIVE_ROOM_SPEECH_SLOTS } from './native-room-game-budget.mjs';
 import { SPEECH_LINES } from './speech-lines.mjs';

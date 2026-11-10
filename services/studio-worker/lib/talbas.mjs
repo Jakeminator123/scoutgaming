@@ -1,6 +1,6 @@
 // Talbasen för ett bakat talklipp: ruteplanen över dealerns bank som munnen bakas på. Portad från Dealer Factory
 // (dealer-factory/dealer_factory/runpod_bake.py: pcm_frames, talbas_rows med läget pingpong och compress_rows) och bunden
-// till endpointens ramkontrakt (services/moving-gpu-worker/frame_contract.py och contracts.py). test/repliker-talbas.test.mjs
+// till endpointens ramkontrakt (services/moving-gpu-worker/frame_contract.py och contracts.py). test/repliker.test.mjs
 // jämför porten mot Python-förlagan och mot kontraktets tal.
 //
 // pingpong: från bankens viloruta framåt i viloklippet och samma väg tillbaka (bakåt och fram när vilorutan ligger sent),

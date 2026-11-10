@@ -1,6 +1,7 @@
 // Recorded speech takes and the voice that made them: the rules shared by the local speech runner
-// (services/studio-worker/tools/tal-upload.mjs and tal-jobb.mjs), the cloud job (services/studio-worker/kinds/repliker.mjs)
-// and Admin's intake (apps/admin/lib/dealers/repliker-intake.mjs). Pure functions, no I/O.
+// (services/studio-worker/tools/tal-upload.mjs and tal-jobb.mjs), the cloud job (services/studio-worker/kinds/repliker.mjs),
+// Admin's intake (apps/admin/lib/dealers/repliker-intake.mjs) and the card Tal (apps/admin/components/admin/dealer-tal-view.mjs).
+// Pure functions, no I/O.
 //
 //   takeNotes / notesVoice   the record's note carries the take's text and voice, and is read back as the voice
 //   nextTakeId               a new take for a line and language that already has take-1 gets the next number
@@ -53,8 +54,8 @@ export function foldTakeStandards({ contracts: C = CONTRACTS, project, videos, d
 
 /** Samma röst och modell; okänt räknas inte som avvikande. */
 export const sameVoice = (a, b) => !a || !b || (a.voiceId === b.voiceId && (!a.modelId || !b.modelId || a.modelId === b.modelId));
-/** Bevisat samma röst: en okänd röst räknas som en annan (standarderna). */
-const knownSameVoice = (a, b) => Boolean(a?.voiceId && b?.voiceId) && sameVoice(a, b);
+/** Bevisat samma röst: en okänd röst räknas som en annan (standarderna, och kortet Tal i Admin, dealer-tal-view.mjs). */
+export const knownSameVoice = (a, b) => Boolean(a?.voiceId && b?.voiceId) && sameVoice(a, b);
 
 /**
  * Standarderna på ett språk som är en inspelad tagning med en annan eller okänd röst än rost: [{replik, rost}]. En tagnings

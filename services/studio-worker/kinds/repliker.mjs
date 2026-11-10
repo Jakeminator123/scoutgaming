@@ -16,8 +16,10 @@
 //             godkänner och kopplar tagningarna i talfacken när språkets standarder då alla har dealerns röst
 //
 // Pengar: PLAN före första betalda anropet, BETALT efter varje. Ett betalt anrop med okänt utfall (nätfel efter att begäran
-// gått iväg, tidsgräns, 5xx) skickas aldrig om: repliken lämnas, jobbet säger vilken, och efter två okända utfall i rad görs
-// inga fler anrop. Ett försök (kontraktet). Klipp som aldrig lämnats till Admin raderas ur lagret när jobbet avbryts.
+// gått iväg, tidsgräns, 5xx) skickas aldrig om: repliken lämnas, jobbet säger vilken. Ett svar som väntar varje replik
+// (leverantören nekar nyckeln eller rösten, endpointen nekar releasen, bindningen eller banken) stoppar resten efter första
+// repliken, och efter två betalda anrop i rad utan klipp görs inga fler. Ett försök (kontraktet). Klipp som aldrig lämnats
+// till Admin raderas ur lagret när jobbet avbryts.
 import { createHash, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -49,7 +51,15 @@ export const replikerUsd = seconds => Math.round(seconds * TALBANK_RUNPOD_USD_PE
  * En repliks fel: jobbet går vidare med nästa replik. uncertain: ett betalt anrop med okänt utfall, som aldrig skickas om.
  * stop: leverantören nekar nyckeln, kontot eller rösten, så inga fler anrop görs; det som redan är klart lämnas ändå till Admin.
  */
-const lineFailure = (code, detail, { uncertain = false, stop = false } = {}) => Object.assign(failure(code, detail), { replik: true, uncertain, stop });
+const lineFailure = (code, detail, { uncertain = false, stop = false, endpoint = false } = {}) => Object.assign(failure(code, detail), { replik: true, uncertain, stop, endpoint });
+/**
+ * Endpointens felkoder som hör till en enda replik (dess ljud eller rendering): nästa replik kan ändå bakas. Varje annan kod
+ * (release, bindning, bank, modeller, jobbets form, eller ett svar som inte gäller det skickade jobbet) kommer av jobbet
+ * eller banken, så samma svar väntar varje replik: inga fler betalda anrop görs (stop). endpoint: ett betalt bakjobb utan
+ * klipp; två sådana i rad stoppar också resten.
+ */
+const LINE_BAKE_CODES = new Set(['bake_render_failed', 'bake_output_invalid', 'bake_output_too_large', 'moving_worker_timeout', 'moving_worker_io_failed', 'moving_worker_failed', 'worker_busy']);
+const bakeFailure = (detail, code) => lineFailure('repliker_bakning_misslyckades', detail, { endpoint: true, stop: !LINE_BAKE_CODES.has(code) });
 
 // ffmpeg gets a minimal environment (as the pool builder in talbank.mjs): never the worker's keys.
 function ffmpegRun(args, { ffmpeg = 'ffmpeg', signal, run = execFile } = {}) {
@@ -82,17 +92,19 @@ export async function normalizeTake({ bytes, dir, signal, ffmpeg = 'ffmpeg', run
 
 /** Endpointens svar mot exakt det som skickades (Dealer Factorys verify_result). Svarar klippets bytes. */
 export function verifyBakeResult(output, input, jobId) {
-  if (output?.status !== 'complete') throw lineFailure('repliker_bakning_misslyckades', `endpointen svarade ${output?.code ?? output?.status ?? 'inget färdigt svar'}`);
+  if (output?.status !== 'complete') throw bakeFailure(`endpointen svarade ${output?.code ?? output?.status ?? 'inget färdigt svar'}`, output?.code);
   const total = input.karta.reduce((sum, row) => sum + row[2], 0);
   const expected = { ...input.binding, jobId, pcmSha256: input.audio.sha256, planSha256: sha256(JSON.stringify(input.karta)), frameCount: total };
   const att = output.attestation;
+  // Ett svar som inte gäller exakt det skickade jobbet är en avvikelse mellan workern och endpointen: den gäller varje replik.
+  const mismatch = detail => lineFailure('repliker_bakning_ogiltig', detail, { endpoint: true, stop: true });
   if (!att || typeof att !== 'object' || Object.keys(att).length !== Object.keys(expected).length
-    || Object.entries(expected).some(([key, value]) => att[key] !== value)) throw lineFailure('repliker_bakning_ogiltig', 'bake_attestation_mismatch');
+    || Object.entries(expected).some(([key, value]) => att[key] !== value)) throw mismatch('bake_attestation_mismatch');
   const { base64, ...video } = output.video ?? {};
   const data = typeof base64 === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(base64) ? Buffer.from(base64, 'base64') : null;
   const want = { ...VIDEO, frameCount: total, sha256: data ? sha256(data) : null, bytes: data?.length ?? 0 };
   if (!data || !data.length || data.length > REPLIKER_MAX_BYTES || Object.keys(video).length !== Object.keys(want).length
-    || Object.entries(want).some(([key, value]) => video[key] !== value)) throw lineFailure('repliker_bakning_ogiltig', 'bake_video_mismatch');
+    || Object.entries(want).some(([key, value]) => video[key] !== value)) throw mismatch('bake_video_mismatch');
   return data;
 }
 
@@ -157,7 +169,8 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
       await journal.plan({ step: 'repliker', model: 'elevenlabs', note: `${characters} ElevenLabs-tecken för ${lines.length} repliker på ${p.sprak} (röst ${rost.voiceId} ${rost.modelId}, dealerns talprofil); ett anrop per replik, aldrig om` });
       await journal.plan({ step: 'repliker', model: 'runpod-bake', credits: replikerUsd(estimate),
         note: `USD, uppskattning: ${lines.length} bakningar, omkring ${estimate} s GPU på endpointen ${endpointId}; högst ${REPLIKER_TTL_SECONDS + 120} s per replik` });
-      // 4. Replikerna, en i taget. En repliks fel stoppar inte de andra; två okända utfall i rad stoppar resten.
+      // 4. Replikerna, en i taget. En repliks fel stoppar inte de andra; ett fel som väntar varje replik (stop) och två betalda
+      // anrop i rad utan klipp (okänt utfall eller ett bakjobb som inte gav något) stoppar resten.
       const results = [];
       let streak = 0, stopped = null;
       for (const line of lines) {
@@ -169,9 +182,9 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
         } catch (error) {
           if (signal.aborted || error?.replik !== true) throw error;
           results.push({ replik: line.id, status: error.uncertain ? 'osaker' : 'fel', fel: `${error.code}: ${error.detail}`.slice(0, 300) });
-          streak = error.uncertain ? streak + 1 : 0;
+          streak = error.uncertain || error.endpoint ? streak + 1 : 0;
           if (error.stop) stopped = `inga fler anrop efter ${line.id}: ${error.detail}`.slice(0, 200);
-          else if (streak >= 2) stopped = 'två betalda anrop i rad fick okänt utfall; inga fler skickades';
+          else if (streak >= 2) stopped = 'två betalda anrop i rad gav inget klipp; inga fler skickades';
         }
       }
       // 5. Admin registrerar, mäter, godkänner och kopplar; anropet upprepas tills allt är gjort.
@@ -216,6 +229,11 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
         const dir = join(root, line.id), step = `replik-${line.id}`;
         await mkdir(dir, { recursive: true });
         try {
+          // Lagret före det första betalda anropet: läsadresserna för bankens arkiv och kvitto, giltiga bakjobbets livslängd
+          // plus kötid. Ett fel i lagret är replikens eget, så det som redan är gjort lämnas ändå till Admin.
+          let bankDownload;
+          try { bankDownload = await helper.presignBankDownload({ ...blobInput, dealerId, archive: bank.archive, receipt: bank.receipt, ttlSeconds: REPLIKER_TTL_SECONDS }, { blob }); }
+          catch (error) { if (signal.aborted) throw error; throw lineFailure('repliker_lager', 'lagret gav inga läsadresser för banken'); }
           const raw = await speak(line, step);
           let pcm;
           try { pcm = await trim({ pcm: raw.length % 2 ? raw.subarray(0, raw.length - 1) : raw, dir, signal }); }
@@ -226,7 +244,6 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
           let rows;
           try { rows = talbasRows(bank.sourceSet, total); }
           catch (error) { throw lineFailure('repliker_talbas', error?.code === 'talbas_too_short' ? `repliken är ${total} rutor och viloklippet räcker inte åt något håll` : String(error?.code ?? error?.message)); }
-          const bankDownload = await helper.presignBankDownload({ ...blobInput, dealerId, archive: bank.archive, receipt: bank.receipt, ttlSeconds: REPLIKER_TTL_SECONDS }, { blob });
           const input = { schemaVersion: 1, op: 'bake', ttlSeconds: REPLIKER_TTL_SECONDS,
             binding: { ...binding, requestId: `${dealerId.slice(0, 30)}-${line.id}-${randomBytes(4).toString('hex')}` }, karta: rows,
             audio: { encoding: 's16le', rate: PCM_RATE, channels: 1, sha256: sha256(pcm), base64: pcm.toString('base64') }, bankDownload };
@@ -239,7 +256,10 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
           if (!shape || shape.width !== 1080 || shape.height !== 1920 || Math.abs(shape.fps - FPS) > 1e-6 || shape.frameCount !== total
             || !take.bytes.length || take.bytes.length > REPLIKER_MAX_BYTES) throw lineFailure('repliker_klipp_format', `klippet mäter inte ${total} rutor i 1080×1920 och 24 bilder/s`);
           const fileSha = sha256(take.bytes), pathname = replikMediaPath(dealerId, fileSha);
-          const stored = await blob.put(pathname, take.bytes, { access: 'private', token, addRandomSuffix: false, allowOverwrite: false, contentType: 'video/mp4' });
+          // Ett fel i lagret här kostar bara den här repliken; de klipp som redan ligger i lagret lämnas ändå till Admin.
+          let stored;
+          try { stored = await blob.put(pathname, take.bytes, { access: 'private', token, addRandomSuffix: false, allowOverwrite: false, contentType: 'video/mp4' }); }
+          catch (error) { if (signal.aborted) throw error; throw lineFailure('repliker_lager', 'lagret tog inte emot klippet'); }
           if (stored?.pathname !== pathname) throw lineFailure('repliker_lager', 'lagret gav klippet en annan sökväg');
           uploaded.push(pathname);
           await journal.note(`Repliken ${line.id}: ${total} rutor, ${take.bytes.length} byte, ${pathname}`);
@@ -310,7 +330,8 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
             }
             if (['FAILED', 'CANCELLED', 'TIMED_OUT'].includes(status?.status)) {
               await journal.paid({ ...entry, taskId: id, ...usd(status.executionTime), error: `${status.status}: ${status.output?.code ?? status.error ?? 'ingen kod'}`.slice(0, 280) });
-              throw lineFailure('repliker_bakning_misslyckades', `RunPod-jobbet ${id} slutade med ${status.status}: ${status.output?.code ?? status.error ?? 'ingen kod'}`.slice(0, 280));
+              // Bara en replikkod (LINE_BAKE_CODES) låter nästa replik bakas; en tidsgräns eller ett okänt slut stoppar resten.
+              throw bakeFailure(`RunPod-jobbet ${id} slutade med ${status.status}: ${status.output?.code ?? status.error ?? 'ingen kod'}`.slice(0, 280), status.output?.code);
             }
             if (Date.now() > deadline) throw await unknown(`RunPod-jobbet ${id} blev inte klart i tid`, id);
           }

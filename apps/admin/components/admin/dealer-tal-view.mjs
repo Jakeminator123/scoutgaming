@@ -4,7 +4,8 @@
 // page sends only what to build (POST talHref with {omfang}).
 import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { dealerVoiceProfileView } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
-import { sameVoice, takeNotesVoice } from './lib/take-voice.mjs';
+// The take's voice and "same voice" by the server's own rule: one place for the card, the cloud job and Admin's intake.
+import { knownSameVoice, notesVoice } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
 
 export const talHref = dealerId => `/admin-app/api/jobs/tal/${encodeURIComponent(dealerId)}`;
 /** The moving speech's own state (building, last build failed, what it is built from); read only. */
@@ -50,11 +51,11 @@ export function standardTakes({ project, inventory, dealerId }) {
 export function talStatus({ project, inventory, dealerId } = {}) {
   const dealer = project?.dealers?.find(row => row.id === dealerId) ?? null;
   const profile = dealerVoiceProfileView(dealer);
-  const voice = profile.source === 'saved' && profile.voiceId ? { provider: profile.provider, voiceId: profile.voiceId } : null;
+  const voice = profile.source === 'saved' && profile.voiceId ? { provider: profile.provider, voiceId: profile.voiceId, modelId: profile.modelId } : null;
   const moving = Number.isSafeInteger(dealer?.movingSpeech?.builtAtMs) ? dealer.movingSpeech : null;
   const takes = standardTakes({ project, inventory, dealerId });
-  // A take whose note names no voice counts as another voice.
-  const other = voice ? takes.filter(take => !sameVoice(takeNotesVoice(take.classification?.notes), voice)).length : 0;
+  // A take whose note names no voice, or another voice or model, counts as another voice (the server holds it the same way).
+  const other = voice ? takes.filter(take => !knownSameVoice(notesVoice(take.classification?.notes), voice)).length : 0;
   const total = takes.length;
   const takesText = !total ? 'Inga repliker'
     : !voice ? count(total, 'replik', 'repliker')
