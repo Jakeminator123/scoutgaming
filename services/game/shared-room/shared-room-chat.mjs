@@ -377,7 +377,10 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
           const after = await service.chatMember(Object.freeze({ headers: new Headers(typeof cookie === 'string' ? { cookie } : {}), signal: AbortSignal.timeout(5000) }), { roomId });
           if (after.binding.actorId !== recipient.playerId || after.binding.sessionId !== recipient.owner
             || after.binding.operatorId !== context.binding.operatorId || after.binding.roomId !== context.binding.roomId) fail('shared_room_chat_member_changed');
-          if (after.snapshot.me?.active !== true) fail('shared_room_chat_not_member');
+          // The asker's own socket ticket follows the asker's rule after the text (review of #1264): a seat released while the
+          // GPU prepared does not silence the asker, who would otherwise get text only while the speech is paid for.
+          const asker = recipient.owner === owner && recipient.playerId === actorId;
+          if (!asker && after.snapshot.me?.active !== true) fail('shared_room_chat_not_member');
         };
         // Review fix (8 Nov 2026): the speech is the table's only once emitSpeech returned and at least one socket of
         // another session got its own ticket. A throwing emit or a lone asker keeps the asker's cleanup, so closing

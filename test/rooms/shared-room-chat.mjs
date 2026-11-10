@@ -701,9 +701,9 @@ test('the asker\'s seat released after the text: the asker\'s checks pass and an
   await stream.beforeCostly();
   const bob = ports.calls.issued.find(recipient => recipient.owner === bobAt.sessionId);
   await bob.check({ headers: { cookie: 'croupier_session=bob' } });
-  // The asker's own socket ticket is a listener's: without a seat it is not redeemed, while the table's stream goes on.
+  // The asker's own socket ticket follows the asker's rule: the released seat does not silence the answer the asker paid for.
   const own = ports.calls.issued.find(recipient => recipient.owner === binding.sessionId);
-  await assert.rejects(own.check({ headers: { cookie } }), /shared_room_chat_not_member/);
+  await own.check({ headers: { cookie } });
 });
 
 test('a round that moves before the text: the prewarm\'s speech check and the question fail stale_round_revision, nothing is spoken', async t => {
