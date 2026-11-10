@@ -1,0 +1,156 @@
+// The card Tal on the dealer's page Röst och persona: the three rows (voice, moving speech, takes), the dialog's choices
+// and cost, the start request's answer and each job's state in words. Pure module (apps/admin/test/admin/dealer-tal.test.mjs);
+// the card itself is dealer-tal.tsx. The server picks the clips and binds every build to the dealer's saved voice; the
+// page sends only what to build (POST talHref with {omfang}).
+import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
+import { dealerVoiceProfileView } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
+// The take's voice and "same voice" by the server's own rule: one place for the card, the cloud job and Admin's intake.
+import { knownSameVoice, notesVoice } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
+
+export const talHref = dealerId => `/admin-app/api/jobs/tal/${encodeURIComponent(dealerId)}`;
+/** The moving speech's own state (building, last build failed, what it is built from); read only. */
+export const talbankHref = dealerId => `/admin-app/api/jobs/talbank/${encodeURIComponent(dealerId)}`;
+export const jobHref = id => `/admin-app/api/jobs/${encodeURIComponent(id)}`;
+
+/** Rough cost of each choice in kronor, shown under the choices. */
+export const TAL_COST_KR = Object.freeze({ allt: 10, repliker: 4 });
+export const TAL_CHOICES = Object.freeze([
+  Object.freeze({ id: 'allt', label: 'Rörligt tal och repliker', help: 'Bygger läppsynken och gör om replikerna med dealerns röst. Tar omkring 35 minuter.' }),
+  Object.freeze({ id: 'repliker', label: 'Bara repliker', help: 'Gör om replikerna med dealerns röst. Tar omkring 10 minuter.' }),
+]);
+export const TAL_NEEDS_MOVING = 'Kräver rörligt tal. Välj det övre alternativet.';
+export const TAL_NEEDS_VOICE = 'Spara dealerns röst först.';
+export const TAL_VOICE_CHANGING = 'Spara eller ångra ändringen av rösten först.';
+export const TAL_START_FAILED = 'Det gick inte att starta. Försök igen.';
+export const TALBANK_INCLUDES = 'Vilan och givklippen';
+export const talCostText = choice => `Kostar ungefär ${TAL_COST_KR[choice] ?? TAL_COST_KR.allt} kr.`;
+
+const date = ms => new Date(ms).toLocaleDateString('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' });
+const count = (value, one, many) => `${value} ${value === 1 ? one : many}`;
+
+// A recorded take of the dealer that still plays: not archived, not deleted and not rejected.
+function playableTake(video, dealerId) {
+  const metadata = video?.classification, speech = metadata?.recordedSpeech;
+  return Boolean(speech && typeof speech === 'object' && metadata.dealerId === dealerId && speech.review?.status !== 'rejected'
+    && video.archived !== true && metadata.archived !== true && !video.deletion);
+}
+
+/** The dealer's recorded takes that are the standard of a speech slot, that is, referenced by a row in the project. */
+export function standardTakes({ project, inventory, dealerId }) {
+  const videos = new Map((inventory?.videos ?? []).map(video => [video?.id, video])), found = new Map();
+  for (const situation of SPEECH_SLOT_IDS) {
+    let videoId = null;
+    try { videoId = speechSlotStandard(project, dealerId, speechSlotEventId(situation), situation)?.videoGenerationId ?? null; } catch { videoId = null; }
+    const video = videoId ? videos.get(videoId) : null;
+    if (video && playableTake(video, dealerId)) found.set(video.id, video);
+  }
+  return [...found.values()];
+}
+
+/** The card's three rows from the data the page already has: the project and the dealer's clips. */
+export function talStatus({ project, inventory, dealerId } = {}) {
+  const dealer = project?.dealers?.find(row => row.id === dealerId) ?? null;
+  const profile = dealerVoiceProfileView(dealer);
+  const voice = profile.source === 'saved' && profile.voiceId ? { provider: profile.provider, voiceId: profile.voiceId, modelId: profile.modelId } : null;
+  const moving = Number.isSafeInteger(dealer?.movingSpeech?.builtAtMs) ? dealer.movingSpeech : null;
+  const takes = standardTakes({ project, inventory, dealerId });
+  // A take whose note names no voice, or another voice or model, counts as another voice (the server holds it the same way).
+  const other = voice ? takes.filter(take => !knownSameVoice(notesVoice(take.classification?.notes), voice)).length : 0;
+  const total = takes.length;
+  const takesText = !total ? 'Inga repliker'
+    : !voice ? count(total, 'replik', 'repliker')
+      : other ? `${count(other, 'replik har', 'repliker har')} en annan röst än dealerns`
+        : `${total} av ${total} har dealerns röst`;
+  return {
+    voice: { saved: Boolean(voice), text: voice ? profile.name ?? 'Egen röst' : 'Ingen röst sparad' },
+    moving: { built: Boolean(moving), text: moving ? `Talbank byggd ${date(moving.builtAtMs)}${moving.enabled === false ? ', avstängd' : ''}` : 'Ingen talbank' },
+    takes: { total, other, warn: other > 0, text: takesText },
+  };
+}
+
+/** The dialog's two choices; Bara repliker needs moving speech. */
+export function talChoices(status) {
+  return TAL_CHOICES.map(choice => {
+    const reason = choice.id === 'repliker' && !status?.moving?.built ? TAL_NEEDS_MOVING : '';
+    return { ...choice, disabled: Boolean(reason), reason };
+  });
+}
+
+/** Bygg tal: whether it can be pressed and, when not, the line beside it (empty while something is building). */
+export function talButton(status, { building = false, voiceChanging = false } = {}) {
+  const reason = !status?.voice?.saved ? TAL_NEEDS_VOICE : voiceChanging ? TAL_VOICE_CHANGING : '';
+  return { enabled: !reason && !building, reason };
+}
+
+/** The jobs in a 202 answer ({jobs: [{id, kind}]}), or null when the answer has none. */
+export function talStartedJobs(body) {
+  const jobs = Array.isArray(body?.jobs) ? body.jobs : [];
+  const rows = jobs.filter(row => typeof row?.id === 'string' && JOB_ID.test(row.id) && typeof row.kind === 'string' && row.kind)
+    .map(row => ({ id: row.id, kind: row.kind }));
+  return rows.length && rows.length === jobs.length ? rows : null;
+}
+
+/** A refusal (409 or 422) carries a sentence to show as it is; every other failure gets one short line. */
+export function talStartError(body, status) {
+  const text = [body?.text, body?.message].find(value => typeof value === 'string' && value.trim());
+  return [409, 422].includes(status) && text ? text.trim() : TAL_START_FAILED;
+}
+
+const JOB_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
+const JOB_LABEL = Object.freeze({ talbank: 'Rörligt tal', repliker: 'Repliker' });
+const JOB_RUNNING = Object.freeze({ talbank: 'Bygger rörligt tal …', repliker: 'Gör repliker …' });
+
+/** The job's own sentence: text or message when the job has one, else the text after the code in lastError ("code: text"). */
+export function jobFailureText(job) {
+  const own = [job?.text, job?.message].find(value => typeof value === 'string' && value.trim());
+  if (own) return own.trim();
+  const raw = typeof job?.lastError === 'string' ? job.lastError.trim() : '';
+  const at = raw.indexOf(': ');
+  if (at > 0 && /^[a-z][a-z0-9_]*$/.test(raw.slice(0, at))) return raw.slice(at + 2).trim();
+  return /^[a-z][a-z0-9_]*$/.test(raw) ? '' : raw;
+}
+
+/**
+ * Each started job in order, in words: rows [{id, label, state: waiting|running|done|failed, text}], open while any job is
+ * still queued or running (or not read yet), and done when every job has ended.
+ */
+export function talJobsView(jobs = []) {
+  let earlierOpen = false;
+  const rows = jobs.map(({ id, kind, job }) => {
+    const status = job?.status ?? null, label = JOB_LABEL[kind] ?? 'Tal';
+    let state = 'running', text = JOB_RUNNING[kind] ?? 'Bygger …';
+    if (status === 'succeeded') { state = 'done'; text = 'Klart'; }
+    else if (status === 'failed') { state = 'failed'; const detail = jobFailureText(job); text = detail ? `Misslyckades: ${detail}` : 'Misslyckades.'; }
+    else if (status === 'cancelled') { state = 'failed'; text = 'Avbrutet.'; }
+    else if (status === 'queued' && earlierOpen) { state = 'waiting'; text = 'Väntar …'; }
+    if (!TERMINAL.has(status)) earlierOpen = true;
+    return { id, label, state, text };
+  });
+  return { rows, open: rows.some(row => row.state === 'running' || row.state === 'waiting'), done: rows.length > 0 && rows.every(row => row.state === 'done' || row.state === 'failed') };
+}
+
+/** What the moving speech's own state adds to the card: building elsewhere, the last build failed, what it is built from. */
+export function talbankNotes(status) {
+  if (!status || typeof status !== 'object') return { building: false, jobId: null, failed: '', problem: '', includes: '' };
+  const building = status.state === 'byggs';
+  return {
+    building, jobId: building && typeof status.job?.id === 'string' && JOB_ID.test(status.job.id) ? status.job.id : null,
+    failed: status.state === 'misslyckades' ? 'Förra bygget av rörligt tal blev inte klart. Dealern är oförändrad; försök igen.' : '',
+    problem: status.plan?.ok === false ? String(status.plan.text ?? '') : '',
+    includes: status.plan?.ok && Number.isInteger(status.plan.clips) ? `${TALBANK_INCLUDES}: ${status.plan.clips} klipp.` : '',
+  };
+}
+
+// The jobs started from this tab, kept in sessionStorage so that a reload keeps following them (a convenience only: the
+// server knows the jobs regardless). Entries older than six hours are ignored.
+const KEPT_MS = 6 * 60 * 60 * 1000;
+export const talJobsKey = dealerId => `scoutgaming.tal.${dealerId}`;
+export function talJobsToStore(jobs, now = Date.now()) { return JSON.stringify({ at: now, jobs: jobs.map(({ id, kind }) => ({ id, kind })) }); }
+export function talJobsFromStore(text, now = Date.now()) {
+  try {
+    const value = JSON.parse(text ?? 'null');
+    if (!Number.isFinite(value?.at) || now - value.at > KEPT_MS || now < value.at) return [];
+    return talStartedJobs(value) ?? [];
+  } catch { return []; }
+}

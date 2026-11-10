@@ -11,6 +11,49 @@ import {validateVideoMetadata} from '../../../packages/presentation/contracts/vi
 import {recordedSpeechAutoApproves, recordedSpeechIdentity} from '../../../packages/presentation/contracts/recorded-speech.mjs';
 
 const fail = (code, statusCode = 503) => { throw new StudioStorageError(code, statusCode); };
+/**
+ * Mät speltid: the server's own measurement of one MP4 record, saved with the record's revision as CAS. A baked speech
+ * take whose source is verified for the first time is approved in the same transaction (talkedjans automatik). Shared by
+ * the handler below (POST …/videos/measure-timing) and the repliker intake (dealers/repliker-intake.mjs), which has no
+ * browser session: authorized() is the caller's own recheck before each write.
+ */
+export async function measureMediaTiming({repository,inspectMediaTiming,mutationTransaction,id,sha256,expectedRevision,actor,signal,authorized}) {
+  const aborted = () => { if (signal?.aborted) fail('studio_media_inspection_cancelled',408); };
+  const checkedSource = async () => {
+    const record = await repository.getMedia(id);
+    if (!record) fail('studio_media_missing',404);
+    if (record.deletion) fail('studio_media_deletion_pending',409);
+    if (record.classification.archived) fail('studio_media_archived',409);
+    if (record.revision !== expectedRevision || record.sha256 !== sha256) fail('studio_conflict',409);
+    if (record.contentType !== 'video/mp4') fail('studio_media_timing_unsupported',422);
+    await requireSavedVideoDealer(repository,record.classification.dealerId);
+    return record;
+  };
+  const source = await checkedSource(), sourceIdentity = canonicalStudioJson(source);
+  aborted();
+  // Verified Blob reads and decoding must finish before either SQL lock.
+  // The caller supplies only identity/CAS; the server owns this receipt.
+  const mediaTiming = await inspectMediaTiming(structuredClone(source),{signal});
+  aborted();
+  await authorized();
+  const presentationMutation = {metadata:source.classification,mediaTiming};
+  return mutationTransaction(async () => {
+    await authorized();
+    return repository.transaction(async () => {
+      aborted();
+      const current = await checkedSource();
+      if (canonicalStudioJson(current) !== sourceIdentity) fail('studio_conflict',409);
+      aborted();
+      const timed = await repository.saveMediaTiming(id,{sha256,expectedRevision,mediaTiming,actor});
+      // Talkedjans automatik (recorded-speech.mjs): en bakad tagning vars källa verifieras första gången godkänns
+      // i samma transaktion, så att inget väntar på Godkänn tal. Underkänn och Ta bort bedömning finns kvar i Admin.
+      if (!recordedSpeechAutoApproves(current.classification.recordedSpeech)) return timed;
+      if (typeof repository.reviewRecordedSpeech !== 'function') fail('studio_media_registry_unavailable');
+      return repository.reviewRecordedSpeech(id,{sha256,expectedRevision:timed.revision,
+        expectedIdentity:recordedSpeechIdentity(timed.classification.recordedSpeech),verdict:'approved',actor,automatic:true});
+    },{presentationMutation});
+  },{presentationMutation});
+}
 const json = value => Response.json(value, { headers: {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'} });
 function writeMetadata(value) {
   try { return validateVideoMetadata(value,{forWrite:true}); }
@@ -79,40 +122,8 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
           || typeof repository?.saveMediaTiming !== 'function' || typeof repository?.transaction !== 'function') fail('studio_media_registry_unavailable');
         if (typeof mutationTransaction !== 'function') fail('studio_mutation_transaction_required');
         if (canonicalStudioJson(validateStudioScope(repository.scope)) !== canonicalStudioJson(scope)) fail('studio_request_rejected',403);
-        const checkedSource = async () => {
-          const record = await repository.getMedia(body.id);
-          if (!record) fail('studio_media_missing',404);
-          if (record.deletion) fail('studio_media_deletion_pending',409);
-          if (record.classification.archived) fail('studio_media_archived',409);
-          if (record.revision !== body.expectedRevision || record.sha256 !== body.sha256) fail('studio_conflict',409);
-          if (record.contentType !== 'video/mp4') fail('studio_media_timing_unsupported',422);
-          await requireSavedVideoDealer(repository,record.classification.dealerId);
-          return record;
-        };
-        const source = await checkedSource(), sourceIdentity = canonicalStudioJson(source);
-        if (request.signal.aborted) fail('studio_media_inspection_cancelled',408);
-        // Verified Blob reads and decoding must finish before either SQL lock.
-        // The caller supplies only identity/CAS; the server owns this receipt.
-        const mediaTiming = await inspectMediaTiming(structuredClone(source),{signal:request.signal});
-        if (request.signal.aborted) fail('studio_media_inspection_cancelled',408);
-        await refresh();
-        const presentationMutation = {metadata:source.classification,mediaTiming};
-        const saved = await mutationTransaction(async () => {
-          await refresh();
-          return repository.transaction(async () => {
-            if (request.signal.aborted) fail('studio_media_inspection_cancelled',408);
-            const current = await checkedSource();
-            if (canonicalStudioJson(current) !== sourceIdentity) fail('studio_conflict',409);
-            if (request.signal.aborted) fail('studio_media_inspection_cancelled',408);
-            const timed = await repository.saveMediaTiming(body.id,{sha256:body.sha256,expectedRevision:body.expectedRevision,mediaTiming,actor});
-            // Talkedjans automatik (recorded-speech.mjs): en bakad tagning vars källa verifieras första gången godkänns
-            // i samma transaktion, så att inget väntar på Godkänn tal. Underkänn och Ta bort bedömning finns kvar i Admin.
-            if (!recordedSpeechAutoApproves(current.classification.recordedSpeech)) return timed;
-            if (typeof repository.reviewRecordedSpeech !== 'function') fail('studio_media_registry_unavailable');
-            return repository.reviewRecordedSpeech(body.id,{sha256:body.sha256,expectedRevision:timed.revision,
-              expectedIdentity:recordedSpeechIdentity(timed.classification.recordedSpeech),verdict:'approved',actor,automatic:true});
-          },{presentationMutation});
-        },{presentationMutation});
+        const saved = await measureMediaTiming({repository,inspectMediaTiming,mutationTransaction,id:body.id,sha256:body.sha256,
+          expectedRevision:body.expectedRevision,actor,signal:request.signal,authorized:refresh});
         return json({media:saved});
       }
       if (baseOverride === undefined && path === `${base}/speech-review` && request.method === 'POST') {
