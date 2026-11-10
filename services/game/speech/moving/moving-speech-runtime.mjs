@@ -48,8 +48,10 @@ const STREAM_PHASES = new Set(['current', 'ready', 'audio', 'dispatch', 'credit'
 const PREPARATION_FAILURE_CODES = new Set([...SPEECH_PREPARATION_FAILURE_CODES,...STREAM_FAILURE_CODES,'moving_idle_source_mismatch']);
 const PREPARATION_PHASES = new Set(['guard','profile-voice','publication','deal-plan','source','admission','submit','worker-ready','current','voice','plan']);
 
-// The original code behind a stream receipt's allowlisted (often generic) code, when it has our own shape.
-const FAILURE_CAUSE = /^(moving_|generated_speech_|drift_)[a-z0-9_]{1,80}$/;
+// The original code behind a receipt's allowlisted (often generic) code, when it is an identifier of our own shape:
+// moving_*, generated_speech_*, drift_* and (10 Nov 2026) the room chat's stale_round_revision, shared_room_chat_* and
+// the like. Read from error.code first, else error.message; nothing else of the error is ever read.
+const FAILURE_CAUSE = /^[a-z][a-z0-9_]{2,80}$/;
 // Each error property is read once: a getter cannot give the code and the cause different values.
 function failureCodes(error, codes) {
   let code = 'moving_speech_unavailable', cause = null;
@@ -66,10 +68,10 @@ function failureCodes(error, codes) {
   } catch {}
   return {code, cause};
 }
-const safeFailureCode = (error, codes) => failureCodes(error, codes).code;
 
-/** Server-only receipt. Never copy exception details or arbitrary correlation fields. cause (10 Nov 2026): the
- * original code when it matches FAILURE_CAUSE, else null; it goes to the engine log only, never to a browser. */
+/** Server-only receipts. Never copy exception details or arbitrary correlation fields. cause (10 Nov 2026, the
+ * preparation receipt too): the original code when it matches FAILURE_CAUSE, else null; it goes to the engine log
+ * only, never to a browser. */
 export function movingSpeechFailureReceipt({error, phase, streamId, requestId}) {
   const {code, cause} = failureCodes(error, STREAM_FAILURE_CODES);
   return {event:'moving_speech_stream_interrupted', code, cause,
@@ -78,7 +80,8 @@ export function movingSpeechFailureReceipt({error, phase, streamId, requestId}) 
     requestId:typeof requestId === 'string' && ID.test(requestId) && requestId.trim() === requestId ? requestId : null};
 }
 export function movingSpeechPreparationFailureReceipt({error, phase, streamId, requestId}) {
-  return {event:'moving_speech_preparation_failed',code:safeFailureCode(error,PREPARATION_FAILURE_CODES),
+  const {code, cause} = failureCodes(error, PREPARATION_FAILURE_CODES);
+  return {event:'moving_speech_preparation_failed',code,cause,
     phase:PREPARATION_PHASES.has(phase) ? phase : 'unknown',
     streamId:typeof streamId === 'string' && streamId.length === 32 && /^[a-f0-9]{32}$/.test(streamId) ? streamId : null,
     requestId:typeof requestId === 'string' && ID.test(requestId) && requestId.trim() === requestId ? requestId : null};
@@ -143,6 +146,9 @@ const movingFallbackRequestId = requestId => requestId.slice(0, 80) + ':p:' + di
 // PR E: the opening line's later render (its seats changed) is a new attempt under its own key, never the first one's.
 const movingRenderRequestId = (requestId, n) => requestId.slice(0, 80) + ':r' + n + ':' + digest(requestId).slice(0, 24);
 const idlePlaybackMs = record => Math.ceil(record.sequence.frames.length * 1000 / 24) + 5000;
+// A room answer whose descriptor is out (state pumping) belongs to the table: no check runs the asker's freshness
+// (record.beforeCostly) any more. The asker's own ticket keeps its check (broadcast issue in finishRecord).
+const tableOwned = record => record.room === true && record.state === 'pumping';
 // PR E: the shared table's opening line (shared-room-opening-line.mjs) belongs to the room, not to a player: one owner
 // per room for the journal key and cancellation. Budget, admission and journal are the dealer's, as for every answer.
 const openingOwner = roomId => 'room-opening:' + roomId;
@@ -251,8 +257,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   }
   // asker:false (room pump only): the answer belongs to the table, not to the asker, so the asker's own chat freshness
   // is not checked per chunk. Session, voice profile and publication evidence (the dealer's freshness) still are.
+  // 10 Nov 2026: a room answer whose descriptor is out (pumping) is the table's for every check, so the session's
+  // transport checks (admit beforeCostly) and the voice's assertFresh (admitRecord) skip the asker as well. Before,
+  // voice.assertFresh ran the asker's check inside asker:false, and a seat released or a new round cut the table off.
   async function current(record,{checkSession=true,submissionPhase=false,asker=true}={}) {
-    record.signal.throwIfAborted(); if(asker) await record.beforeCostly();
+    record.signal.throwIfAborted(); if(asker&&!tableOwned(record)) await record.beforeCostly();
     if(checkSession&&!record.produced) await record.session?.assertCurrent?.({submissionPhase});
     await record.voice.assertFresh();
     if(record.deal&&record.openingPlan){
@@ -322,21 +331,27 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // The deal or opening plan an answer was rendered for, in memory and synchronous: still checked on every chunk.
   const dealHeld=record=>{if(record.deal)(record.openingPlan?.reservation??record.reservation).assertCurrent();};
   // Dispatch with the per-chunk freshness above (fresh() in onChunk) and one timing line when the stream ends.
+  // signal: the transport's own (its third onChunk argument). A transport that ended while this chunk waited for the
+  // browser's credit or its check sends no more chunks (review of #1262).
   async function streamed(record,report,freshness,onChunk) {
     const timing=createStreamTiming(record,onStreamTiming),checks=chunkChecks(record,timing,report);
     let complete=false;
     try {
-      await record.session.dispatch(record.input,{onCheck:timing.check,onChunk:async (meta,bytes)=>{
+      await record.session.dispatch(record.input,{onCheck:timing.check,onChunk:async (meta,bytes,{signal}={})=>{
         timing.chunk(meta.rutor.length);
-        await onChunk(meta,bytes,()=>checks.tick('current',()=>current(record,freshness),{last:lastChunk(record,meta)}));
+        await onChunk(meta,bytes,async()=>{
+          signal?.throwIfAborted();
+          await checks.tick('current',()=>current(record,freshness),{last:lastChunk(record,meta)});
+          signal?.throwIfAborted();
+        });
       }});
       await checks.settle(); complete=true;
     } finally {timing.end(complete?'complete':'interrupted');}
   }
   // Room answer: the worker streams into the relay at once, never waiting for a listener's credit. Every chunk
   // passes the dealer's freshness (session, voice, publication) through the checks above, however many listeners
-  // read it; the asker leaving the table or a new round does not end it for the others. Nobody listening and no
-  // ticket left to redeem stops the GPU at the next chunk.
+  // read it; no check here runs the asker's (tableOwned), so the asker leaving the table, a released seat or a new
+  // round does not end it for the others. Nobody listening and no ticket left to redeem stops the GPU at the next chunk.
   async function pump(record) {
     const broadcast=record.broadcast;let phase='dispatch',reported=false;
     const report=(error,failurePhase=phase)=>{
@@ -567,9 +582,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.driftAdmission=await record.lane.admissionCheck?.();
     signal.throwIfAborted();
     at('profile-voice');
-    // beforeCostly stays dynamic: an adopted prewarm checks the prepare's freshness from then on.
+    // beforeCostly stays dynamic: an adopted prewarm checks the prepare's freshness from then on. The voice's
+    // assertFresh calls it on every current(); once the answer is the table's (pumping) it only checks the abort.
     record.voice=await dealerRuntime.prepareMoving({dealerId:record.dealerId,requestId:record.requestId,owner:record.owner,playerId:record.playerId,
-      context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>record.beforeCostly(...args)});
+      context:record.context,signal,sourceSet:bank.sourceSet,beforeCostly:(...args)=>tableOwned(record)?record.signal.throwIfAborted():record.beforeCostly(...args)});
     at('publication');
     record.evidence=await evidenceFor(record,bank);
     if(record.openingPlan){at('deal-plan');planOpening(record);}
@@ -599,7 +615,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       driftAdmission:record.driftAdmission,
       // Session guards already check SQL after product freshness, including
       // submission_started at the final dispatch. Avoid recursively applying
-      // the ordinary reserved/running check inside that callback.
+      // the ordinary reserved/running check inside that callback. A pumping room
+      // answer's transport checks skip the asker (current, tableOwned).
       beforeCostly:()=>current(record,{checkSession:false}),signal,
       bankDownload:async({sessionSignal,ttlMs})=>{record.download=record.lane.downloads.issue({
         signal:AbortSignal.any([signal,sessionSignal]),ttlMs,authorize:()=>current(record,{submissionPhase:true})});return record.download.descriptor;}});

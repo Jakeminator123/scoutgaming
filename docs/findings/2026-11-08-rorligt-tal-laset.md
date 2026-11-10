@@ -31,7 +31,7 @@ Varför fungerade inte rörligt tal via RunPod i produktion 7 november, och varf
 | Tid (UTC, 7 nov) | Fas | Felkod | Orsak | Läge |
 | --- | --- | --- | --- | --- |
 | 06:35–07:21 | drift/bank | `drift_observation_missing` → `moving_bank_rejected` `drift_not_admitting` 403 → workerns `bank_http_rejected` | Observatören var för sträng: `drift_observation_unverified` 390 gånger, `drift_executor_busy` 274 gånger vid deploy (`moving-drift-controller.mjs:67-70`). Fyra av fem sessioner avbröts efter 15–80 s. | Rättat i #1167 (07:49Z). Felet syns ännu ibland, till exempel 23:09. |
-| 10:04–10:05 | worker-ready | `stale_round_revision` | Rundan bytte under GPU:ns kallstart, cirka 52 s (`shared-room-chat.mjs:252, 332`). | Kvar |
+| 10:04–10:05 | worker-ready | `stale_round_revision` | Rundan bytte under GPU:ns kallstart, cirka 52 s (`shared-room-chat.mjs:252, 332`). | Rättat 10 nov: talet är bordets efter textsvaret ([talkedjan](../media/TALKEDJA-RUNPOD.md)) |
 | 10:20–11:07 | publication | `moving_speech_unavailable` (10 gånger) | Beviset för den publicerade scenen kunde inte läsas, troligen under ompublicering. | Inte utrett vidare |
 | 11:21 | bank/worker | `moving_bank_rejected` `rejected`, `moving_worker_closed` | Okänd | Inte utrett vidare |
 | 11:26:51–11:27:53 | – | – | Session `3157b7ee` slutade `COMPLETED` efter 62 s utan fel. Det finns ingen logghändelse för lyckad uppspelning, så det är inte bevisat att svaret spelades. | Troligen lyckat |
@@ -94,7 +94,7 @@ Sammanslagarens granskning av #1193 gav fem fynd till, rättade på samma gren:
 ## Kvar efter rättningen
 
 - **#1164 (förvärmning, TTS samtidigt som workern startar):** kortar fönstret där rundan hinner byta under kallstarten.
-- **Avbrott vid rundbyte:** ett svar som redan skickats bör inte avbrytas av `stale_round_revision` när en ny runda börjar (`shared-room-chat.mjs:252, 332`). Det är ett produktbeslut.
+- **Avbrott vid rundbyte:** rättat 10 november. Efter textsvaret är talet bordets: en ny runda, ett nytt insatsfönster eller en släppt plats stoppar det inte längre (regeln står i [talkedjan](../media/TALKEDJA-RUNPOD.md)).
 - **Kevin `throttled`:** fler GPU-pooler på endpointen är en inställningsändring och kräver Jakobs ja.
 - **`CROUPIER_SPEECH_RUNPOD_ENDPOINT_ID`:** pekar på stillbildsendpointen `zsudl8tmzcmiv1`, som har max 0 workers. Kontrollera dess läsare innan variabeln tas bort.
 - **Felen 10:20–11:07 (bevis för publicerad scen) och 11:21 (banken nekad):** inte utredda.

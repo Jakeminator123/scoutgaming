@@ -661,7 +661,7 @@ function isAutomaticMerge(git, tree, parents) {
 
 // Hook code: a commit that changes it without having been checked cannot be vouched for by running the same
 // changed code afterwards, so such a commit is refused rather than checked again.
-export const HOOK_PATHS = /^(?:\.githooks\/|tools\/(?:precommit-checks|check-push-target|check-repo-limits|check-orphan-tests|check-documentation|documentation-paths|check-environment-variables|check-admin-imports|worktree-deps|main-checkout)\.mjs$|tools\/(?:repository-policy|repo-limits-allowlist|orphan-tests-exceptions)\.json$)/;
+export const HOOK_PATHS = /^(?:\.githooks\/|tools\/(?:precommit-checks|check-push-target|check-repo-limits|check-orphan-tests|check-documentation|documentation-paths|check-environment-variables|check-admin-imports|worktree-deps|main-checkout|auto-clean)\.mjs$|tools\/(?:repository-policy|repo-limits-allowlist|orphan-tests-exceptions)\.json$)/;
 
 // The commits of a push that were never checked. updates: the pre-push stdin lines.
 export function uncheckedCommits(git, updates, trustedTrees) {

@@ -14,7 +14,7 @@ import { CHAT_REACTION_ACCEPT, currentChatReaction } from '../../../packages/pre
 const requestIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const statuses = Object.freeze({ shared_room_invalid_request: 400, shared_room_method_not_allowed: 405,
   shared_room_invalid_origin: 403, shared_room_json_required: 415, shared_room_body_too_large: 413,
-  shared_room_chat_not_member: 403, stale_round_revision: 409, shared_room_chat_busy: 429, shared_room_chat_too_soon: 429,
+  shared_room_chat_not_member: 403, stale_round_revision: 409, shared_room_chat_member_changed: 409, shared_room_chat_busy: 429, shared_room_chat_too_soon: 429,
   shared_room_chat_dealer_unavailable: 503, openclaw_not_configured: 503, product_speech_relay_not_configured: 503,
   shared_room_chat_cancelled: 503, shared_room_chat_memory_changed: 409 });
 const fail = code => { throw Object.assign(new Error(code), { code, statusCode: statuses[code] ?? 503 }); };
@@ -287,19 +287,30 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         }).catch(memoryProblem);
       };
       const selected = input.acceptsSpeechStream ? await timed('speechSelectMs', () => selectSpeech(ports, context, status.sessionRevision, {request,service})) : {};
-      // The answer and its speech are for this round and this member only (review fix: the room lock
-      // is global, pg_advisory_xact_lock in studio-registry). 'start' reuses the locked read above;
-      // only the publication check after the answer locks again. Speech preparation and every
-      // streamed chunk read chatMember without SQL locks (binding, session, active, round); a dealer
-      // change is caught by the speech runtime's evidence and assertFresh. readOwner reports the
-      // binding of the latest read (same player-<sha256>).
-      let latest = context;
+      // The question and its text answer are for this round and this member only (review fix: the room lock is
+      // global, pg_advisory_xact_lock in studio-registry). 'start' reuses the locked read above; only the publication
+      // check after the answer locks again. Until the text reaches the room (onDecision), every read (the prewarm's
+      // speech checks included) also needs the asker active at the table in the question's round: a round or window
+      // that moved before the text fails the question with stale_round_revision, as before.
+      // 10 Nov 2026: from onDecision on, the speech is the table's. A new round or betting window, or the asker no
+      // longer active (seat released), no longer stops its preparation or stream: an answer takes 10-60 s and a round
+      // or a seatless seat (about 90 s) is often shorter. Speech checks ('speech', chatMember without SQL locks) then
+      // still compare actor, session, operator and room (shared_room_chat_member_changed): a revoked or replaced
+      // session ends it. A dealer, publication or persona change is the runtime's (evidence and assertFresh); a newer
+      // question of this member, nobody listening and the speech's own bounds end it there too. readOwner reports
+      // the binding of the latest read (same player-<sha256>).
+      let latest = context, published = null;
       const readStatus = async stage => {
         if (stage === 'start') return latest;
         const after = stage === 'answer' ? await timed('answerCheckMs', () => service.chatContext(request, { roomId, signal })) : await service.chatMember(request, { roomId, signal });
         latest = after;
-        if (after.binding.actorId !== actorId || after.binding.sessionId !== owner || after.snapshot.me?.active !== true
-          || after.binding.operatorId !== context.binding.operatorId || after.binding.roomId !== context.binding.roomId
+        const member = after.binding.actorId === actorId && after.binding.sessionId === owner
+          && after.binding.operatorId === context.binding.operatorId && after.binding.roomId === context.binding.roomId;
+        if (stage === 'speech' && published !== null) {
+          if (!member) fail('shared_room_chat_member_changed');
+          return after;
+        }
+        if (!member || after.snapshot.me?.active !== true
           || (stage === 'answer' && (after.dealerId !== context.dealerId || after.snapshot.configVersion !== snapshot.configVersion
             || JSON.stringify(after.presentationContext) !== JSON.stringify(context.presentationContext)
             || (after.persona?dealerPersonaReceipt(after.persona):null)!==profileReceipt)) || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
@@ -307,7 +318,7 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         if (stage === 'answer' && conversation && !(await memory.current(memoryScope, conversation).catch(() => false))) fail('shared_room_chat_memory_changed');
         return after;
       };
-      let published = null, speechStarted = null;
+      let speechStarted = null;
       let decision;
       try {
         // history is filled by memory, which the model call (decide below) awaits; the prewarm needs only the request id.
@@ -358,12 +369,18 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       // reaction wait and the asker's result; the client plays one descriptor per answer line). Each room socket gets its
       // own ticket for the one GPU session (moving-speech-room-relay.mjs). A listener's freshness is its own unlocked
       // chatMember read at redemption: no locked read per listener or chunk, so a spoken answer keeps its two locked reads.
+      // The listener is a member at this table now (active, same session, operator and room); the round is not compared
+      // (10 Nov 2026: the speech is the table's, a round that began meanwhile does not keep it from the others).
       if (speechStream?.kind === 'moving-speech-stream' && typeof selected.service?.issue === 'function' && typeof service.emitSpeech === 'function') {
         const fresh = recipient => async req => {
           const cookie = req?.headers?.cookie;
           const after = await service.chatMember(Object.freeze({ headers: new Headers(typeof cookie === 'string' ? { cookie } : {}), signal: AbortSignal.timeout(5000) }), { roomId });
-          if (after.binding.actorId !== recipient.playerId || after.binding.sessionId !== recipient.owner || after.snapshot.me?.active !== true
-            || sharedRoomChatRound(after.snapshot) !== input.roundRevision) fail('stale_round_revision');
+          if (after.binding.actorId !== recipient.playerId || after.binding.sessionId !== recipient.owner
+            || after.binding.operatorId !== context.binding.operatorId || after.binding.roomId !== context.binding.roomId) fail('shared_room_chat_member_changed');
+          // The asker's own socket ticket follows the asker's rule after the text (review of #1264): a seat released while the
+          // GPU prepared does not silence the asker, who would otherwise get text only while the speech is paid for.
+          const asker = recipient.owner === owner && recipient.playerId === actorId;
+          if (!asker && after.snapshot.me?.active !== true) fail('shared_room_chat_not_member');
         };
         // Review fix (8 Nov 2026): the speech is the table's only once emitSpeech returned and at least one socket of
         // another session got its own ticket. A throwing emit or a lone asker keeps the asker's cleanup, so closing

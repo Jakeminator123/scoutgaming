@@ -1,7 +1,7 @@
 // Production children keep their stdout discarded except for this allowlist of
 // finite moving-speech/drift, shared-table, speech-startup and settle diagnostics. Every
 // forwarded field is an enum, a safe application code, a bounded identifier or a bounded count
-// or duration (one moving stream timing line per spoken answer); text, URLs,
+// or duration (one moving stream timing line per spoken answer, at most 300 per process); text, URLs,
 // tickets, player identifiers, provider responses and arbitrary objects never reach the
 // parent log. Not forwarded on purpose: chat speech timing traces, saved-reply successes
 // and per-advice idle records (volume would exhaust the per-process cap).
@@ -34,9 +34,10 @@ const REPLY_LIBRARY_FAILURES = new Map([['skipped', 'reply_library_capture_limit
 // Room chat ids are prefixed (`chat-<uuid>`); the receipt is kept and the id dropped rather than losing the line.
 const receipt = value => pick({ ...value, requestId: matches(UUID)(own(value, 'requestId')) ? own(value, 'requestId') : null },
   { code, phase, streamId: nullableId(HEX32), requestId: nullableId(UUID) });
-// A stream receipt also names the original code behind its allowlisted one (moving-speech-runtime.mjs); a missing
-// or unsafe cause becomes null, the line is kept.
-const CAUSE = /^(moving_|generated_speech_|drift_)[a-z0-9_]{1,80}$/;
+// A stream or preparation receipt also names the original code behind its allowlisted one (moving-speech-runtime.mjs
+// FAILURE_CAUSE: any identifier of our own shape, stale_round_revision and shared_room_chat_* included); a missing or
+// unsafe cause becomes null, the line is kept.
+const CAUSE = /^[a-z][a-z0-9_]{2,80}$/;
 const streamReceipt = value => {
   const output = receipt(value), cause = own(value, 'cause');
   return output && { ...output, cause: typeof cause === 'string' && CAUSE.test(cause) ? cause : null };
@@ -61,7 +62,7 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   moving_drift_readback_timing: value => pick(value, { phase: oneOf(READBACK_PHASES), result: oneOf(new Set(['success', 'failure'])),
     durationClass: oneOf(new Set(['fast', 'slow', 'overdue', 'invalid'])) }),
   moving_drift_readback_failed: value => pick(value, { code }),
-  moving_speech_preparation_failed: receipt,
+  moving_speech_preparation_failed: streamReceipt,
   moving_speech_stream_interrupted: streamReceipt,
   moving_speech_stream_timing: streamTiming,
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
@@ -105,7 +106,7 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   },
 });
 
-export function safeChildDiagnosticLine(line) {
+function safeChildDiagnostic(line) {
   if (typeof line !== 'string' || line.length > 4096 || !line.startsWith('{')) return null;
   let value;
   try { value = JSON.parse(line); } catch { return null; }
@@ -115,18 +116,29 @@ export function safeChildDiagnosticLine(line) {
   if (!accept) return null;
   let output;
   try { output = accept(value); } catch { return null; }
-  return output ? JSON.stringify({ event, source: 'game', ...output }) : null;
+  return output ? { event, line: JSON.stringify({ event, source: 'game', ...output }) } : null;
 }
+export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?? null;
+
+// Own caps inside the shared one (review of #1262): the timing line comes once per spoken answer, so a busy process
+// could otherwise spend the whole cap on it and crowd out the recovery and cleanup lines that follow.
+export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300 });
 
 // Bounded per process lifetime so a looping child cannot flood the platform log.
-export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000 } = {}) {
+export function createChildDiagnosticForwarder({ emit = value => console.warn(value), limit = 2000, eventLimits = CHILD_DIAGNOSTIC_EVENT_LIMITS } = {}) {
   let forwarded = 0;
+  const perEvent = new Map();
   return line => {
     if (forwarded >= limit) return;
-    const safe = safeChildDiagnosticLine(line);
+    const safe = safeChildDiagnostic(line);
     if (!safe) return;
+    if (Object.hasOwn(eventLimits, safe.event)) {
+      const count = perEvent.get(safe.event) ?? 0;
+      if (count >= eventLimits[safe.event]) return;
+      perEvent.set(safe.event, count + 1);
+    }
     forwarded++;
-    try { emit(safe); } catch { /* Diagnostics never change the child lifecycle. */ }
+    try { emit(safe.line); } catch { /* Diagnostics never change the child lifecycle. */ }
   };
 }
 

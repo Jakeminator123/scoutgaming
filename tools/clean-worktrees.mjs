@@ -7,7 +7,7 @@
 // whose `worktree` is this path) is missing or `status: done`, nothing in it changed during the last
 // 60 minutes, and one of these holds:
 //   - it is directly under .worktrees/ or in the temp folder and its PR is MERGED (HEAD in origin/main or equal to a merged PR
-//     head) or CLOSED;
+//     head) or CLOSED (not with --auto);
 //   - it is directly under .worktrees/ or in the temp folder, its upstream is its own name on origin and [gone] (the
 //     branch was pushed under its own name) and HEAD is reachable from origin/main;
 //   - it is a detached copy in the system temp folder whose last activity is older than 6 hours.
@@ -33,13 +33,32 @@
 // Local branches are deleted with `git branch -d` only when merged into origin/main and either
 // removed together with their worktree or known on origin under their own name (remote branch or
 // [gone] own upstream).
+// Untracked files count whatever status.showUntrackedFiles says: the check runs `status --untracked-files=all`
+// and the removal `git -c status.showUntrackedFiles=all worktree remove`, which refuses a file that appeared since.
+// `git worktree remove` deletes ignored files without asking: the same status call lists them (--ignored=matching),
+// and a manual --apply prints a warning that counts the files each removal deletes.
+// `--protect <path>` keeps the worktree at or around that path ("skyddad"), like the folder the tool runs from.
+// `--log <file>` appends one line per removal (worktree, rest folder, registration, branch) as it happens, so an
+// interrupted run leaves a trace.
+// `--auto` is the unattended run that .githooks/pre-commit starts through tools/auto-clean.mjs, from the main
+// checkout with `--protect <the committing worktree>`. Nobody's word is behind it, so it takes neither --finished
+// nor --merged-pr, and it removes less than a manual --apply:
+//   - the 60-minute rule also counts the newest mtime among the tracked files (`git ls-files`), the ignored entries
+//     and the folders that hold them;
+//   - an ignored entry that is not in REGENERABLE (below) keeps the worktree, and so does an unreadable list; a
+//     top-level .cache/ follows its move rule but keeps the worktree when it exceeds 200 MB or 5 000 entries;
+//   - a PR closed without merge proves nothing: only a merged PR, or an own-name [gone] upstream with HEAD in
+//     origin/main;
+//   - a `git fetch --prune` that fails on a held lock (another fetch, e.g. the merge train) is tried once more after
+//     5 seconds; if it fails again the run stops before any removal.
+// Everything else, the unlinking of links included, is the same code as a manual --apply.
 //
 // Report mode (no --apply) writes nothing: it runs `git worktree list`, `rev-parse`,
 // `for-each-ref`, `merge-base --is-ancestor`, `rev-list --count` and, per worktree,
-// `git --no-optional-locks status --porcelain` (no index refresh, no index.lock); reads gitdir
-// files, handoffs and .cache/ through the file system; and runs read-only `gh pr list`. It does
-// not fetch, so remote state is as fresh as the last fetch. --apply first runs
-// `git fetch --prune origin`.
+// `git --no-optional-locks status --porcelain --untracked-files=all --ignored=matching` (no index refresh, no
+// index.lock) and, with --auto, `git ls-files`; reads gitdir files, handoffs, .cache/ and the ignored entries through
+// the file system; and runs read-only `gh pr list`. It does not fetch, so remote state is as fresh as the last fetch.
+// --apply first runs `git fetch --prune origin`.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync,
   rmSync, statSync, unlinkSync } from 'node:fs';
@@ -51,6 +70,33 @@ import { isEnvironmentBranch, isProtectedBranch } from './check-push-target.mjs'
 
 export const DETACHED_MAX_AGE_MS = 6 * 3600_000;
 export const RECENT_ACTIVITY_MS = 60 * 60_000;
+// --auto: a .cache/ larger than this stays with its worktree instead of growing the recovery folder.
+export const CACHE_MAX_BYTES = 200 * 1024 * 1024;
+export const CACHE_MAX_ENTRIES = 5000;
+export const FETCH_RETRY_MS = 5000;
+// Another git process holds a ref or packed-refs lock (the merge train fetches too).
+const LOCK_CONTENTION = /cannot lock ref|unable to create '[^']*\.lock'|another git process seems to be running/i;
+// Ignored entries --auto may delete with a worktree, because tracked files or commands recreate them. Anything else
+// ignored (test-results/, playwright-report/, apps/admin/data/, .env*, *.log, .claude/, .vercel/, a nested .cache/ …)
+// keeps the worktree in --auto. `.turbo/` and a bare `dist/` are not ignored in this repository (they would show as
+// untracked and keep the worktree anyway), so they are not listed.
+export const REGENERABLE = Object.freeze({
+  folders: Object.freeze({
+    node_modules: 'npm ci recreates it from the tracked package-lock.json; links to shared dependencies are unlinked, not followed',
+    '.next': 'Next.js build output and cache; next build and next dev write it again',
+    coverage: 'coverage report that the next test run writes again',
+    __pycache__: 'Python bytecode, written again on the next import',
+    '.venv': 'Python environment, rebuilt from the tracked requirements.txt',
+  }),
+  // TypeScript's incremental build cache; Python bytecode outside __pycache__ (not .pyd, a compiled extension).
+  files: /\.(?:tsbuildinfo|pyc|pyo)$/,
+  paths: Object.freeze({
+    'apps/web/tools/dist/': 'written by the tracked apps/web/tools/player-ui-build.mjs',
+    'apps/web/next-env.d.ts': 'written by next dev and next build',
+  }),
+});
+const STATUS = Object.freeze(['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored=matching']);
+const ALL_UNTRACKED = Object.freeze(['-c', 'status.showUntrackedFiles=all']);
 export const HANDOFF_EXTENSIONS = Object.freeze(['.json', '.md']);
 // A name a broken shell line leaves behind, e.g. `console.log(p.number` or `>`.
 export const SHELL_FRAGMENT = /[()"'|<>;&`$]/;
@@ -61,21 +107,39 @@ const GITDIR_ACTIVITY = Object.freeze(['HEAD', 'index', 'ORIG_HEAD', join('logs'
 const IN_PROGRESS = Object.freeze([['BISECT_LOG', 'bisect'], ['rebase-merge', 'rebase'], ['rebase-apply', 'rebase'],
   ['MERGE_HEAD', 'merge'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert']]);
 const LOCKED = /permission denied|access is denied|resource busy|used by another process/i;
-const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--json] [--recovery-dir <path>] [--finished <name>]... [--merged-pr <nr> --merged-branch <branch>]';
+const USAGE = 'usage: node tools/clean-worktrees.mjs [--apply] [--auto] [--json] [--recovery-dir <path>] [--protect <path>]... [--log <file>] '
+  + '[--finished <name>]... [--merged-pr <nr> --merged-branch <branch>]';
 
 export function parseCommand(argv) {
   const { values } = parseArgs({ args: argv, strict: true, allowPositionals: false, options: {
-    apply: { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
-    'recovery-dir': { type: 'string' }, finished: { type: 'string', multiple: true },
-    'merged-pr': { type: 'string' }, 'merged-branch': { type: 'string' },
+    apply: { type: 'boolean', default: false }, auto: { type: 'boolean', default: false }, json: { type: 'boolean', default: false },
+    help: { type: 'boolean', default: false }, 'recovery-dir': { type: 'string' }, finished: { type: 'string', multiple: true },
+    'merged-pr': { type: 'string' }, 'merged-branch': { type: 'string' }, protect: { type: 'string', multiple: true }, log: { type: 'string' },
   } });
+  if ((values.protect ?? []).some(path => !path) || values.log === '') throw new Error('--protect and --log take a path');
   const finished = values.finished ?? [];
   if (finished.some(name => !/^[\w.-]+$/.test(name) || name.startsWith('.'))) throw new Error('--finished takes a folder name under .worktrees/');
   const number = values['merged-pr'], branch = values['merged-branch'];
   if ((number === undefined) !== (branch === undefined) || (number !== undefined && !/^[1-9]\d*$/.test(number))) throw new Error('--merged-pr <nr> and --merged-branch <branch> go together');
-  return { apply: values.apply, json: values.json, help: values.help, recoveryDir: values['recovery-dir'] ?? null, finished,
-    afterMerge: number === undefined ? null : { number, branch } };
+  if (values.auto && (finished.length || number !== undefined)) throw new Error('--auto takes neither --finished nor --merged-pr');
+  return { apply: values.apply, auto: values.auto, json: values.json, help: values.help, recoveryDir: values['recovery-dir'] ?? null, finished,
+    afterMerge: number === undefined ? null : { number, branch }, protect: values.protect ?? [], log: values.log ?? null };
 }
+
+// An ignored entry of `git status --ignored=matching` ("apps/x/.next/", "a.tsbuildinfo") that a removal may delete in --auto.
+export function regenerable(entry) {
+  const path = String(entry).split('\\').join('/');
+  const segments = path.replace(/\/+$/, '').split('/');
+  if (segments.some(segment => Object.hasOwn(REGENERABLE.folders, segment))) return true;
+  if (!path.endsWith('/') && REGENERABLE.files.test(segments.at(-1))) return true;
+  return Object.keys(REGENERABLE.paths).some(known => (known.endsWith('/') ? path.startsWith(known) || `${path}/` === known : path === known));
+}
+
+// The worktree's own top-level .cache/ is moved to the recovery folder, not deleted: it follows its own rule.
+export const inWorktreeCache = entry => String(entry).split('\\').join('/').split('/')[0] === '.cache';
+
+// Ignored entries that are neither regenerable nor the moved .cache/: what `git worktree remove` would lose.
+export const ignoredMaterial = entries => entries.filter(entry => !inWorktreeCache(entry) && !regenerable(entry));
 
 // `git status --porcelain -z`: entries "XY path"; a rename or copy carries its old path as the next field.
 export function parseStatus(text) {
@@ -170,9 +234,11 @@ export function summarizeHandoffs(records) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const shorten = (text, max = 120) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const listSome = (items, max = 3) => items.slice(0, max).join(', ') + (items.length > max ? ` och ${items.length - max} till` : '');
+const megabytes = bytes => Math.round(bytes / (1024 * 1024));
 
 // One decision per worktree. `remove` and `prune` are the only writing actions.
-export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS, recentMs = RECENT_ACTIVITY_MS } = {}) {
+export function decideWorktree(info, { policy, auto = false, maxAgeMs = DETACHED_MAX_AGE_MS, recentMs = RECENT_ACTIVITY_MS } = {}) {
   const keep = reason => ({ action: 'keep', reason });
   const strays = info.strays?.length ? `; tom skalrest raderas: ${info.strays.join(', ')}` : '';
   // Removal needs a finished handoff (or none) and an hour of quiet, in addition to the finished PR or branch.
@@ -185,6 +251,18 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS, r
       if (info.ageMs < recentMs) return keep(`aktivitet för ${formatAge(info.ageMs)} sedan (under ${Math.round(recentMs / 60_000)} min): kan vara pågående arbete; `
         + `--finished ${basename(info.path ?? '')} om den är din och klar`);
     }
+    // Unattended: `git worktree remove` would delete ignored work without asking, and .cache/ moves must stay bounded.
+    if (auto) {
+      if (!Array.isArray(info.ignored)) return keep('ignorerade filer kunde inte listas');
+      const material = info.material ?? ignoredMaterial(info.ignored);
+      if (material.length) return keep(`ignorerat material som git worktree remove raderar utan att fråga: ${listSome(material)}; `
+        + 'flytta det som behövs till återställningsmappen, eller kör --apply för hand');
+      const cache = info.cache;
+      if (cache && (cache.truncated || cache.entries > CACHE_MAX_ENTRIES || cache.bytes > CACHE_MAX_BYTES)) {
+        return keep(`.cache/ för stor för återställningsmappen (${cache.entries ?? '?'}${cache.truncated ? '+' : ''} poster, ${megabytes(cache.bytes)} MB; `
+          + `gräns ${CACHE_MAX_ENTRIES} poster och ${megabytes(CACHE_MAX_BYTES)} MB): flytta eller radera den för hand`);
+      }
+    }
     return { action: 'remove', reason: reason + strays };
   };
   if (info.main) return keep('huvudcheckout');
@@ -192,6 +270,7 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS, r
   if (info.locked) return keep('låst worktree');
   if (info.prunable) return { action: 'prune', reason: 'mappen saknas: registreringen tas bort för just denna sökväg' };
   if (info.current) return keep('verktyget körs härifrån');
+  if (info.protect) return keep('skyddad (--protect): worktreen där städningen startades');
   if (info.gitdir === null) return keep('gitdir oläsbar');
   if (info.inProgress) return keep(`pågående ${info.inProgress}`);
   if (info.dirty === null) return keep('git status oläsbar');
@@ -210,7 +289,12 @@ export function decideWorktree(info, { policy, maxAgeMs = DETACHED_MAX_AGE_MS, r
   // Commits pushed after a merged PR (and in no PR yet) keep the worktree.
   if (info.pr?.state === 'MERGED') return info.merged === true || info.pr.mergedHeads?.includes(info.head)
     ? finished(`PR #${info.pr.number} mergad`) : keep(`nya commits efter mergad PR #${info.pr.number}`);
-  if (info.pr?.state === 'CLOSED') return finished(`PR #${info.pr.number} stängd`);
+  // A PR closed without merge is the owner's word in a manual run; unattended only merged work counts.
+  if (info.pr?.state === 'CLOSED') {
+    if (!auto) return finished(`PR #${info.pr.number} stängd`);
+    return info.gone && info.merged === true ? finished(`PR #${info.pr.number} stängd, fjärrbranch borta ([gone]) och HEAD nådd från origin/main`)
+      : keep(`PR #${info.pr.number} stängd utan merge: --auto tar bara bort mergat arbete; kör --apply för hand om det är klart`);
+  }
   // Without a PR only an own-name [gone] upstream proves the branch was pushed and later deleted on origin.
   if (info.gone) return info.merged === true ? finished('fjärrbranch borta ([gone]) och HEAD nådd från origin/main')
     : keep('fjärrbranch borta men HEAD finns inte i origin/main');
@@ -279,20 +363,21 @@ function findLinks(root, depth = LINK_SCAN_DEPTH) {
   return links;
 }
 
-// Files, bytes and newest mtime below dir without following links; null when dir is missing.
+// Files, entries (files, folders and links), bytes and newest mtime below dir without following links; null when dir
+// is missing. `truncated` once more than `limit` entries were seen.
 function scanTree(dir, limit = SCAN_LIMIT) {
   let root;
   try { root = lstatSync(dir); } catch { return null; }
   if (!root.isDirectory()) return null;
-  const totals = { files: 0, bytes: 0, newestMs: root.mtimeMs, truncated: false };
+  const totals = { files: 0, entries: 0, bytes: 0, newestMs: root.mtimeMs, truncated: false };
   const stack = [dir];
-  let seen = 0;
   while (stack.length) {
     const current = stack.pop();
     let entries;
     try { entries = readdirSync(current, { withFileTypes: true }); } catch { continue; }
     for (const entry of entries) {
-      if (++seen > limit) { totals.truncated = true; return totals; }
+      if (totals.entries >= limit) { totals.truncated = true; return totals; }
+      totals.entries += 1;
       const path = join(current, entry.name);
       let stat;
       try { stat = lstatSync(path); } catch { continue; }
@@ -300,6 +385,24 @@ function scanTree(dir, limit = SCAN_LIMIT) {
       if (stat.isDirectory()) stack.push(path);
       else { totals.files += 1; totals.bytes += stat.size; }
     }
+  }
+  return totals;
+}
+
+// What `git worktree remove` deletes among the ignored entries: files below each folder or the file itself; a link
+// is unlinked (or removed as a link by git), never followed, so it counts as nothing.
+function countIgnored(root, entries, limit = SCAN_LIMIT) {
+  const totals = { files: 0, truncated: false, entries: [] };
+  for (const entry of entries) {
+    const path = join(root, entry.replace(/[\\/]+$/, ''));
+    let stat;
+    try { stat = lstatSync(path); } catch { continue; }
+    if (stat.isSymbolicLink()) continue;
+    const scan = stat.isDirectory() ? scanTree(path, limit) : { files: 1, truncated: false };
+    if (!scan) continue;
+    totals.files += scan.files;
+    totals.truncated ||= scan.truncated;
+    totals.entries.push({ path: entry, files: scan.files, truncated: scan.truncated });
   }
   return totals;
 }
@@ -352,6 +455,17 @@ function topLevelNewestMs(root) {
   return newest;
 }
 
+// --auto: newest mtime among the given paths (tracked files, ignored entries) and the folders that hold them, not
+// following links.
+function trackedNewestMs(root, paths) {
+  let newest = null;
+  const look = path => { try { const mtime = lstatSync(join(root, path)).mtimeMs; newest = newest === null ? mtime : Math.max(newest, mtime); } catch {} };
+  const folders = new Set();
+  for (const path of paths) { look(path); folders.add(dirname(path)); }
+  for (const folder of folders) look(folder);
+  return newest;
+}
+
 function move(source, target) {
   mkdirSync(dirname(target), { recursive: true });
   try { renameSync(source, target); }
@@ -372,9 +486,11 @@ export const realFs = {
   listDir: path => { try { return readdirSync(path); } catch { return []; } },
   fileSize: path => { try { const stat = lstatSync(path); return stat.isFile() ? stat.size : null; } catch { return null; } },
   scanTree,
+  countIgnored,
   scanRest,
   removeEmptyTree,
   topLevelNewestMs,
+  trackedNewestMs,
   findLinks,
   unlink: path => unlinkSync(path),
   move,
@@ -413,7 +529,9 @@ function handoffsFor(path, root, handoffs) {
     || (record.worktree && comparable(resolve(record.worktree)) === comparable(path))));
 }
 
-export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished = [], afterMerge = null }) {
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, auto = false, finished = [], afterMerge = null, protect = [], sleep = sleepSync }) {
   const listed = git(['worktree', 'list', '--porcelain'], { cwd });
   if (!ok(listed)) throw new Error(`git worktree list misslyckades: ${firstLine(listed)}`);
   const entries = parseWorktrees(listed.stdout);
@@ -421,11 +539,20 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
   const mainRoot = resolve(entries[0].path);
   const at = (args) => git(args, { cwd: mainRoot });
   const mainBranch = policy?.branch ?? 'main';
+  const shielded = protect.map(path => resolve(cwd, path));
 
   let fetched = false;
   if (apply) {
-    const fetch = at(['fetch', '--prune', 'origin']);
-    if (!ok(fetch)) throw new Error(`git fetch --prune origin misslyckades: ${firstLine(fetch)}`);
+    let fetch = at(['fetch', '--prune', 'origin']);
+    // Unattended: a fetch running at the same moment (the merge train) holds a ref lock; wait once and try again.
+    if (!ok(fetch) && auto && LOCK_CONTENTION.test(`${fetch.stderr}\n${fetch.stdout}`)) {
+      sleep(FETCH_RETRY_MS);
+      fetch = at(['fetch', '--prune', 'origin']);
+    }
+    if (!ok(fetch)) {
+      const reason = String(fetch.stderr).split(/\r?\n/).find(line => /^(?:error|fatal):/.test(line.trim()))?.trim() ?? firstLine(fetch);
+      throw new Error(`git fetch --prune origin misslyckades${auto ? ' (inget togs bort)' : ''}: ${reason}`);
+    }
     fetched = true;
   }
   const fetchMtime = fs.mtimeMs(join(mainRoot, '.git', 'FETCH_HEAD'));
@@ -489,26 +616,41 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
     const info = { path, display: isInside(path, mainRoot) ? relative(mainRoot, path).split('\\').join('/') : path,
       head: entry.head, branch: entry.branch, detached: entry.detached || !entry.branch, main: entry.main,
       locked: entry.locked, prunable: entry.prunable, root: entry.main ? null : allowedRoot(path, { mainRoot, temp }),
-      current: !entry.main && isSameOrInside(cwd, path), gitdir: null, inProgress: null, gone: false, borrowed: null, dirty: null, ageMs: null,
-      cache: null, handoff: null, remote: null, merged: null, pr: null, unpushed: null, strays: [], explicit: false };
+      current: !entry.main && isSameOrInside(cwd, path), protect: !entry.main && shielded.some(shield => isSameOrInside(shield, path)),
+      gitdir: null, inProgress: null, gone: false, borrowed: null, dirty: null, ageMs: null,
+      cache: null, ignored: null, material: null, handoff: null, remote: null, merged: null, pr: null, unpushed: null, strays: [], explicit: false };
     info.explicit = info.root === 'worktrees' && (explicit.has(comparable(path)) || mergedWork(entry, path));
     if (!entry.main && info.root && !entry.prunable) {
       info.gitdir = gitdirOf(path, fs);
       if (info.gitdir) info.inProgress = IN_PROGRESS.find(([name]) => fs.exists(join(info.gitdir, name)))?.[1] ?? null;
-      // --no-optional-locks: no index refresh and no index.lock in someone else's worktree.
-      const status = git(['--no-optional-locks', 'status', '--porcelain', '-z'], { cwd: path });
+      // --no-optional-locks: no index refresh and no index.lock in someone else's worktree. --untracked-files=all:
+      // status.showUntrackedFiles=no in someone's config must not hide an untracked file. --ignored=matching: the
+      // entries an ignore pattern matches ("!!"), each folder once and not entered, which `git worktree remove`
+      // deletes without asking (`git ls-files -o -i --directory` would also list plain folders that only hold such
+      // entries, such as tools/ around tools/__pycache__/, and hide what they are).
+      const status = git(STATUS, { cwd: path });
       if (ok(status)) {
-        const changes = parseStatus(status.stdout);
+        const entries = parseStatus(status.stdout);
+        const changes = entries.filter(entry => entry.code !== '!!');
         // An empty untracked file named like a shell fragment carries nothing: listed, unlinked before removal.
         info.strays = changes.filter(change => change.code === '??' && !change.path.endsWith('/') && SHELL_FRAGMENT.test(basename(change.path))
           && fs.fileSize(join(path, change.path)) === 0).map(change => change.path);
         info.dirty = changes.length - info.strays.length;
+        info.ignored = entries.filter(entry => entry.code === '!!').map(entry => entry.path);
+        info.material = ignoredMaterial(info.ignored);
       }
       info.cache = fs.scanTree(join(path, '.cache'));
       // Last activity, not creation: git metadata the worktree writes, top-level entries and .cache/.
       const times = [fs.mtimeMs(join(path, '.git')), fs.topLevelNewestMs(path), info.cache?.newestMs ?? null,
         ...(info.gitdir ? GITDIR_ACTIVITY.map(name => fs.mtimeMs(join(info.gitdir, name))) : [])].filter(time => typeof time === 'number');
-      info.ageMs = times.length ? Math.max(0, now() - Math.max(...times)) : null;
+      // --auto also looks deep in the tree (tracked files and ignored entries, e.g. a fresh .next/ of a running dev
+      // server); an unreadable file list makes the activity unreadable, which keeps.
+      const tracked = auto ? git(['ls-files', '-z'], { cwd: path }) : null;
+      const deep = tracked && ok(tracked) ? fs.trackedNewestMs(path, tracked.stdout.split('\0').filter(Boolean)) : null;
+      if (typeof deep === 'number') times.push(deep);
+      const fresh = auto && info.ignored?.length ? fs.trackedNewestMs(path, info.ignored.map(entry => entry.replace(/\/+$/, ''))) : null;
+      if (typeof fresh === 'number') times.push(fresh);
+      info.ageMs = times.length && !(tracked && !ok(tracked)) ? Math.max(0, now() - Math.max(...times)) : null;
       info.handoff = handoffsFor(path, info.root, handoffs);
       if (info.branch) {
         info.gone = byName.get(info.branch)?.gone ?? false;
@@ -519,7 +661,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
       } else if (info.explicit) info.merged = mergedIntoMain(entry.head);
       info.unpushed = unpushedCount(entry.head, info.pr?.heads);
     }
-    return { ...info, ...decideWorktree(info, { policy }) };
+    return { ...info, ...decideWorktree(info, { policy, auto }) };
   });
 
   // Branches stay protected while a kept worktree has them checked out.
@@ -542,7 +684,7 @@ export function inspect({ git, gh, fs, now, cwd, temp, policy, apply, finished =
   const mainEntry = entries[0];
   const mainCheckout = mainEntry.branch === mainBranch ? null : { branch: mainEntry.branch, head: mainEntry.head };
 
-  return { mainRoot, apply, fetched, fetchAgeMs: fetchMtime === null ? null : Math.max(0, now() - fetchMtime),
+  return { mainRoot, apply, auto, fetched, fetchAgeMs: fetchMtime === null ? null : Math.max(0, now() - fetchMtime),
     originMain, mainCheckout, worktrees, branches, rests };
 }
 
@@ -553,6 +695,14 @@ export function limitToMergedWork(plan) {
   return { ...plan, worktrees: plan.worktrees.map(w => (['remove', 'prune'].includes(w.action) && !w.explicit ? hold(w) : w)),
     branches: plan.branches.map(b => (b.action === 'delete' && !targets.has(b.worktree) ? hold(b) : b)),
     rests: plan.rests.map(r => (r.action === 'remove' ? hold(r) : r)) };
+}
+
+// The ignored files each removal deletes (the moved .cache/ and links aside), for the warning and the result.
+export function countIgnoredForRemoval(plan, fs) {
+  for (const worktree of plan.worktrees) {
+    if (worktree.action === 'remove' && worktree.ignored?.length) worktree.ignoredFiles = fs.countIgnored(worktree.path, worktree.ignored.filter(entry => !inWorktreeCache(entry)));
+  }
+  return plan;
 }
 
 // ---- Apply ----------------------------------------------------------------------------------
@@ -575,13 +725,27 @@ function rescueCache(worktree, { fs, recoveryDir, date, stamp }) {
   return target;
 }
 
-export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now }) {
+// --log: one line per step as it happens; a line that cannot be written never stops the cleanup.
+function journal(fs, file, now) {
+  return line => {
+    if (!file) return;
+    try { fs.appendText(file, `${new Date(now()).toISOString()} clean-worktrees: ${String(line).replace(/\r?\n/g, ' ')}\n`); } catch {}
+  };
+}
+
+export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now, logFile = null }) {
   const at = args => git(args, { cwd: plan.mainRoot });
+  // `git worktree remove` checks cleanliness with `git status`, which status.showUntrackedFiles=no would blind.
+  const removeRegistration = path => at([...ALL_UNTRACKED, 'worktree', 'remove', path]);
+  const note = journal(fs, logFile, now);
   const failures = [];
   const removed = new Set();
   const date = localDate(now()), stamp = new Date(now()).toISOString();
+  const planned = [[plan.worktrees, 'remove', 'worktrees'], [plan.rests ?? [], 'remove', 'restmappar'], [plan.worktrees, 'prune', 'registreringar utan mapp'],
+    [plan.branches, 'delete', 'brancher']].map(([list, action, label]) => [list.filter(item => item.action === action).length, label]).filter(([count]) => count);
+  if (planned.length) note(`börjar ta bort ${planned.map(([count, label]) => `${count} ${label}`).join(', ')}`);
 
-  for (const worktree of plan.worktrees.filter(w => w.action === 'remove')) {
+  const removeWorktree = worktree => {
     // Unlink links that leave the worktree (shared node_modules junctions) without following them.
     try {
       for (const link of fs.findLinks(worktree.path)) {
@@ -591,25 +755,25 @@ export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now }) {
     } catch (error) {
       worktree.result = `misslyckades: kunde inte lossa länk (${error.code ?? error.message})`;
       failures.push(worktree.display);
-      continue;
+      return;
     }
     // Empty shell-fragment files would make `git worktree remove` refuse; they hold nothing.
     try { for (const stray of worktree.strays ?? []) fs.unlink(join(worktree.path, stray)); }
     catch (error) {
       worktree.result = `misslyckades: kunde inte radera skalresten (${error.code ?? error.message})`;
       failures.push(worktree.display);
-      continue;
+      return;
     }
     if (worktree.cache?.files > 0 || worktree.cache?.truncated) {
       try { worktree.rescued = rescueCache(worktree, { fs, recoveryDir, date, stamp }); }
       catch (error) {
         worktree.result = `behålls: .cache/ kunde inte flyttas till ${recoveryDir} (${error.code ?? error.message})`;
         failures.push(worktree.display);
-        continue;
+        return;
       }
       if (worktree.note) failures.push(join(recoveryDir, date, 'README.md'));
     }
-    const result = at(['worktree', 'remove', worktree.path]);
+    const result = removeRegistration(worktree.path);
     if (!ok(result)) {
       const message = firstLine(result);
       worktree.result = LOCKED.test(message)
@@ -620,12 +784,13 @@ export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now }) {
         catch (error) { worktree.result += `; .cache/ ligger kvar i ${worktree.rescued} (${error.code ?? error.message})`; }
       }
       failures.push(worktree.display);
-      continue;
+      return;
     }
     if (fs.exists(worktree.path)) {
       worktree.result = `avregistrerad, men mappen finns kvar; ta bort ${worktree.path} när processen släppt den`;
       failures.push(worktree.display);
     } else worktree.result = 'borttagen';
+    if (worktree.ignoredFiles?.files) worktree.result += `; ${worktree.ignoredFiles.files}${worktree.ignoredFiles.truncated ? '+' : ''} ignorerade filer raderade med den`;
     removed.add(worktree.path);
     // Only handoffs that allowed the removal (missing or done) can be here.
     worktree.handoffs = [];
@@ -633,27 +798,36 @@ export function applyPlan(plan, { git, fs, recoveryDir, now = Date.now }) {
       try { fs.unlink(file); worktree.handoffs.push(basename(file)); }
       catch (error) { worktree.result += `; överlämningen ${basename(file)} kunde inte raderas (${error.code ?? error.message})`; failures.push(file); }
     }
+  };
+  for (const worktree of plan.worktrees.filter(w => w.action === 'remove')) {
+    removeWorktree(worktree);
+    note(`worktree ${worktree.display}: ${worktree.result}${worktree.rescued ? `; .cache/ flyttad till ${worktree.rescued}` : ''} (${worktree.reason})`);
   }
   for (const rest of (plan.rests ?? []).filter(r => r.action === 'remove')) {
     try { fs.removeEmptyTree(rest.path); rest.result = 'borttagen'; }
     catch (error) { rest.result = `misslyckades: ${error.code ?? error.message}`; failures.push(rest.display); }
+    note(`restmapp ${rest.display}: ${rest.result}`);
   }
   // Per path, never the repository-wide `git worktree prune`.
   for (const worktree of plan.worktrees.filter(w => w.action === 'prune')) {
-    const result = at(['worktree', 'remove', worktree.path]);
+    const result = removeRegistration(worktree.path);
     worktree.result = ok(result) ? 'avregistrerad (mappen saknades)' : `misslyckades: ${firstLine(result)}`;
     if (!ok(result)) failures.push(worktree.display);
+    note(`registrering ${worktree.display}: ${worktree.result}`);
   }
   for (const branch of plan.branches.filter(b => b.action === 'delete')) {
     const owner = branch.worktree && plan.worktrees.find(w => w.display === branch.worktree);
     if (owner && !removed.has(owner.path)) { branch.result = 'hoppad över: worktreen finns kvar'; failures.push(branch.name); continue; }
     const result = at(['branch', '-d', branch.name]);
-    if (ok(result)) { branch.result = 'borttagen'; continue; }
-    const message = firstLine(result);
-    branch.result = /not fully merged/i.test(message)
-      ? 'misslyckades: inte mergad i huvudcheckoutens HEAD; kör git pull --ff-only där och kör om'
-      : `misslyckades: ${message}`;
-    failures.push(branch.name);
+    if (ok(result)) branch.result = 'borttagen';
+    else {
+      const message = firstLine(result);
+      branch.result = /not fully merged/i.test(message)
+        ? 'misslyckades: inte mergad i huvudcheckoutens HEAD; kör git pull --ff-only där och kör om'
+        : `misslyckades: ${message}`;
+      failures.push(branch.name);
+    }
+    note(`branch ${branch.name}: ${branch.result}`);
   }
   return { failures };
 }
@@ -674,13 +848,28 @@ function table(header, rows) {
   return [line(header), line(widths.map(width => '-'.repeat(width))), ...rows.map(line)].join('\n');
 }
 
+// A removal deletes the worktree's ignored files without asking; say how many, and which are not regenerable.
+export function ignoredWarning(worktree) {
+  const count = worktree.ignoredFiles;
+  if (!count?.files) return null;
+  const files = `${count.files}${count.truncated ? '+' : ''}`;
+  const sized = paths => paths.map(path => {
+    const entry = count.entries.find(item => item.path === path);
+    return entry ? `${path} (${entry.files}${entry.truncated ? '+' : ''})` : path;
+  });
+  const material = (worktree.material ?? []).filter(path => count.entries.some(item => item.path === path && item.files > 0));
+  if (material.length) return `VARNING: ${worktree.display}: git worktree remove raderar ${files} ignorerade filer utan att fråga, bland dem `
+    + `${listSome(sized(material), 5)}; flytta det som behövs till återställningsmappen före --apply.`;
+  return `${worktree.display}: ${files} ignorerade filer som kan återskapas raderas med worktreen: ${listSome(sized(count.entries.map(item => item.path)), 5)}.`;
+}
+
 const ACTIONS = { remove: 'TAS BORT', prune: 'AVREGISTRERAS', keep: 'behålls', list: 'listas', delete: 'TAS BORT' };
 const label = item => item.result ?? ACTIONS[item.action];
 const cacheCell = cache => (!cache ? '-' : `${cache.files}${cache.truncated ? '+' : ''}`);
 
 export function formatReport(plan) {
   const out = [];
-  if (plan.apply) out.push('Städning (--apply): git fetch --prune origin kördes före besluten.');
+  if (plan.apply) out.push(`Städning (--apply${plan.auto ? ' --auto' : ''}): git fetch --prune origin kördes före besluten.`);
   else {
     out.push('Rapportläge: inget skrivs (ingen fetch, git status med --no-optional-locks). Kör med --apply för att hämta och städa.');
     out.push(plan.fetchAgeMs === null ? 'Fjärrinfo: ingen fetch registrerad; remote- och mergestatus kan vara gammal.'
@@ -696,6 +885,10 @@ export function formatReport(plan) {
     w.remote === null ? '-' : w.remote ? 'ja' : w.gone ? 'gone' : 'nej', w.pr ? (w.pr.number ? `#${w.pr.number} ${w.pr.state}` : 'ingen') : '-',
     w.reason + (w.rescued ? `; .cache/ flyttad till ${w.rescued}` : '') + (w.note ? `; ${w.note}` : '')
       + (w.handoffs?.length ? `; överlämning raderad: ${w.handoffs.join(', ')}` : '')])));
+  for (const w of plan.worktrees.filter(item => item.action === 'remove')) {
+    const line = ignoredWarning(w);
+    if (line) out.push(line);
+  }
   if (plan.rests?.length) {
     out.push('', 'Mappar under .worktrees/ utan registrering');
     out.push(table(['Åtgärd', 'Mapp', 'Orsak'], plan.rests.map(r => [label(r), r.display, r.reason])));
@@ -720,15 +913,18 @@ export function toJson(plan) {
 // ---- Entry ----------------------------------------------------------------------------------
 
 export function main({ argv = process.argv.slice(2), git = runner('git'), gh = runner('gh'), fs = realFs, now = Date.now,
-  cwd = process.cwd(), temp = tmpdir(), policy, log = line => console.log(line), error = line => console.error(line) } = {}) {
+  cwd = process.cwd(), temp = tmpdir(), policy, sleep = sleepSync, log = line => console.log(line), error = line => console.error(line) } = {}) {
   let command;
   try { command = parseCommand(argv); } catch { error(USAGE); return 2; }
   if (command.help) { log(USAGE); return 0; }
   policy ??= JSON.parse(readFileSync(new URL('./repository-policy.json', import.meta.url), 'utf8'));
   let plan;
-  try { plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply, finished: command.finished, afterMerge: command.afterMerge }); }
-  catch (failure) { error(`clean-worktrees: ${failure.message}`); return command.apply && !failure.usage ? 1 : 2; }
+  try {
+    plan = inspect({ git, gh, fs, now, cwd, temp, policy, apply: command.apply, auto: command.auto, finished: command.finished, afterMerge: command.afterMerge,
+      protect: command.protect, sleep });
+  } catch (failure) { error(`clean-worktrees: ${failure.message}`); return command.apply && !failure.usage ? 1 : 2; }
   if (command.afterMerge) plan = limitToMergedWork(plan);
+  countIgnoredForRemoval(plan, fs);
   // Default: the sibling folder START-HERE names (<parent-of-repo>/scoutgaming-recovery, per machine), never inside the repo.
   plan.recoveryDir = resolve(cwd, command.recoveryDir ?? join(plan.mainRoot, '..', 'scoutgaming-recovery'));
   if (isSameOrInside(plan.recoveryDir, plan.mainRoot)) { error(`clean-worktrees: --recovery-dir måste ligga utanför repot: ${plan.recoveryDir}`); return 2; }
@@ -737,7 +933,7 @@ export function main({ argv = process.argv.slice(2), git = runner('git'), gh = r
     if (command.afterMerge && !plan.mainCheckout && plan.branches.some(branch => branch.action === 'delete')) {
       git(['merge', '--ff-only', `refs/remotes/origin/${policy?.branch ?? 'main'}`], { cwd: plan.mainRoot });
     }
-    plan.failures = applyPlan(plan, { git, fs, recoveryDir: plan.recoveryDir, now }).failures;
+    plan.failures = applyPlan(plan, { git, fs, recoveryDir: plan.recoveryDir, now, logFile: command.log && resolve(cwd, command.log) }).failures;
   }
   log(command.json ? toJson(plan) : formatReport(plan));
   return command.apply && plan.failures.length ? 1 : 0;
