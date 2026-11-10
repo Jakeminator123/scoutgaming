@@ -318,3 +318,78 @@ test('a line the dealer\'s material cannot carry pauses the room: no model call 
   bets(other); await settle(); bets(other, [0], { roundKey: 'window-2' }); await settle();
   assert.equal(again, 2);
 });
+
+// A (10 Nov 2026, later): the pause above still let the first round of every hour pay. The line prewarmed a GPU job
+// and asked the model, and only the render found that the material cannot carry it: the job was cancelled at the
+// provider (the worker restarted) and a question asked 0.4 s after the round's first bet got text only. The free check
+// (speech.plannable) now runs first.
+const coded = code => Object.assign(Error(code), { code });
+test('the free check first: a line the material cannot carry is dropped and the room paused before any prewarm or model call', async () => {
+  let at = 1000, asked = 0;
+  const { calls, port } = speechPort(), traces = [], checks = [];
+  const line = createSharedRoomOpeningLine({ speech: { ...port, plannable: async input => { checks.push(input); throw coded('moving_deal_exact_video_missing'); } },
+    requestLine: async () => { asked++; return 'Lycka till!'; }, now: () => at, pauseMs: 60000, onTrace: value => traces.push(value) });
+  assert.equal(bets(line), 'asking'); await settle();
+  assert.equal(checks.length, 1);
+  assert.equal(calls.prewarm.length, 0, 'no GPU job was started, so none is cancelled at the provider');
+  assert.equal(asked, 0, 'the model was never asked'); assert.equal(calls.prepare.length, 0);
+  assert.deepEqual(traces.map(value => [value.event, value.reason ?? null]), [['opening_line_requested', null], ['opening_line_dropped', 'moving_deal_exact_video_missing']],
+    'the same code as when the render failed');
+  // The check plans the predicted opening with the render's own receipt and cue, for this room's dealer and operator.
+  assert.deepEqual(JSON.parse(checks[0].receipt.payload).filter(e => e.type === 'deal').map(e => [e.to, e.box, e.faceDown]),
+    [['box', 0, false], ['dealer', null, false], ['box', 0, false], ['dealer', null, true]]);
+  assert.equal(checks[0].receipt.version, 1); assert.equal(checks[0].dealerId, 'dragan'); assert.equal(checks[0].roomId, 'room-a');
+  assert.equal(typeof checks[0].cueFor, 'function'); assert.ok(checks[0].signal instanceof AbortSignal);
+  // The same pause as today: the next rounds ask nothing at all, not even the check; after it the room asks again.
+  for (const roundKey of ['window-2', 'window-3']) { at += 20000; assert.equal(bets(line, [0], { roundKey }), null); await settle(); }
+  assert.equal(checks.length, 1); assert.equal(calls.prewarm.length, 0); assert.equal(asked, 0);
+  at += 60000; assert.equal(bets(line, [0], { roundKey: 'window-4' }), 'asking'); await settle();
+  assert.equal(checks.length, 2);
+  // The round's goodluck plays as before.
+  assert.equal((await reader(line)('room-a', plan(opening()))).events[0].moving, undefined);
+});
+
+test('the free check decides only on a structural code: a failed or slow read lets the round go on as before, and never pauses', async () => {
+  let release; const never = new Promise(resolve => { release = resolve; });
+  for (const [name, plannable] of [
+    ['a publication read that failed', async () => { throw coded('moving_speech_publication_changed'); }],
+    ['an error without a code', async () => { throw Error('network'); }],
+    ['an unsupported dealer', async () => { throw coded('moving_speech_dealer_unavailable'); }],
+    ['a plan code that is not structural', async () => { throw coded('moving_deal_unavailable'); }],
+    ['a read slower than its bound', () => never],
+  ]) {
+    let asked = 0;
+    const { calls, port } = speechPort(), traces = [];
+    const line = createSharedRoomOpeningLine({ speech: { ...port, plannable }, requestLine: async () => { asked++; return 'Lycka till, Jakob!'; },
+      planCheckMs: 20, pauseMs: 60000, onTrace: value => traces.push(value) });
+    bets(line); await new Promise(resolve => setTimeout(resolve, 40)); await settle();
+    assert.equal(calls.prewarm.length, 1, name); assert.equal(asked, 1, name); assert.equal(calls.prepare.length, 1, name);
+    assert.ok(traces.some(value => value.event === 'opening_line_ready'), name);
+    assert.ok((await reader(line)('room-a', plan(opening()))).events[0].moving, name + ': the line is said');
+    assert.equal(bets(line, [0], { roundKey: 'window-2' }), 'asking', name + ': the room is not paused');
+    await settle();
+  }
+  release();
+});
+
+test('the free check passes: the round is exactly as without the port, and the check ran before the prewarm and the text', async () => {
+  const order = [];
+  const { calls, port } = speechPort(), openings = [];
+  const line = createSharedRoomOpeningLine({ onOpening: value => openings.push(value),
+    speech: { ...port, plannable: async () => { order.push('plannable'); await settle(3); order.push('planned'); return { takeKey: 'a'.repeat(64), cue }; },
+      prewarm: async input => { order.push('prewarm'); return port.prewarm(input); } },
+    requestLine: async input => { order.push('text'); return `Lycka till, ${input.names[0]}!`; } });
+  assert.equal(bets(line), 'asking'); await settle(40);
+  assert.deepEqual(order.slice(0, 2), ['plannable', 'planned']); assert.deepEqual(order.slice(2).sort(), ['prewarm', 'text'], 'then both, side by side as before');
+  assert.equal(calls.prewarm.length, 1); assert.equal(calls.prepare.length, 1); assert.equal(calls.prepare[0].text, 'Lycka till, Jakob!');
+  const step = (await reader(line)('room-a', plan(opening()))).events[0].moving;
+  assert.equal(step.text, 'Lycka till, Jakob!'); assert.deepEqual(step.cue, cue); assert.equal(openings.length, 1);
+  // A line dropped while the check runs (the dealer changed) starts nothing afterwards.
+  let finish; const held = new Promise(resolve => { finish = resolve; });
+  const other = speechPort(); let asked = 0;
+  const late = createSharedRoomOpeningLine({ speech: { ...other.port, plannable: () => held }, requestLine: async () => { asked++; return 'Lycka till!'; } });
+  bets(late); await settle(); bets(late, [0], { dealerId: 'maud' }); finish({ takeKey: 'a'.repeat(64), cue }); await settle();
+  assert.equal(other.calls.prewarm.length, 0); assert.equal(asked, 0);
+  // A port whose plannable is not a function is refused at construction.
+  assert.throws(() => createSharedRoomOpeningLine({ speech: { ...port, plannable: true }, requestLine: async () => null }), /Invalid opening line ports/);
+});

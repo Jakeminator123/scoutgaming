@@ -359,6 +359,15 @@ test('the moving start line and the warm worker lines forward the dealer, closed
   const hold = { event: 'moving_speech_warm_hold', dealerId: 'maud', reason: 'speech', untilMs: 1762790400000 };
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...hold, playerId: 'private' }))), { ...hold, source: 'game' });
   assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...hold, reason: 'player-a' })), null);
+  // The preload's line (10 Nov 2026): the dealer, a closed mode, ms and our own identifiers.
+  const preload = { event: 'moving_speech_preload', dealerId: 'vera-v1', mode: 'failed', ms: 81234, reason: 'worker_ready', code: 'moving_worker_startup_timeout' };
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...preload, requestId: 'preload-private', roomId: 'room-a' }))), { ...preload, source: 'game' });
+  for (const mode of ['started', 'ready', 'adopted', 'skipped'])
+    assert.equal(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'moving_speech_preload', dealerId: 'maud', mode, ms: 0 }))).mode, mode);
+  for (const change of [{ mode: 'retried' }, { dealerId: null }, { dealerId: 'Vera' }])
+    assert.equal(safeChildDiagnosticLine(JSON.stringify({ ...preload, ...change })), null, JSON.stringify(change));
+  assert.deepEqual(Object.keys(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ ...preload, ms: -1, reason: 'Bearer secret', code: 'https://x.invalid' })))).sort(),
+    ['dealerId', 'event', 'mode', 'source']);
 });
 
 // 10 Nov 2026: the opening line said over the deal was invisible in the engine log (its trace events were not listed),

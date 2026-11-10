@@ -1099,6 +1099,8 @@ if (sharedRoomsEnabled) {
     const askLine=openClawOpeningLine({decide:(request,status,options)=>openClawChat(request,status,{...options,escalate:false})});
     openingLine=createSharedRoomOpeningLine({
       speech:Object.freeze({
+        // Asked before the prewarm and the text: a dealer whose material cannot carry the line starts nothing paid.
+        plannable:async input=>{if(!await speaks(input.dealerId))throw Object.assign(Error('moving_speech_dealer_unavailable'),{code:'moving_speech_dealer_unavailable'});return opening().plannable(input);},
         // input.signal is the line's own: dropping the line while speaks() is read, or after, stops the submitted job.
         prewarm:async input=>await speaks(input.dealerId)&&!input.signal?.aborted?opening().prewarm(input):false,
         prepare:async input=>{if(!await speaks(input.dealerId))throw Object.assign(Error('moving_speech_dealer_unavailable'),{code:'moving_speech_dealer_unavailable'});return opening().prepare(input);},
@@ -1180,7 +1182,7 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       import('./speech/moving/moving-speech-runtime.mjs'),import('./storage/blob-media.mjs'),import('node:module')]);
     const bankOptions=movingBankStorageOptions(createRequire(new URL('./package.json',import.meta.url))('@vercel/blob'));
     const repository=studioPolicyRuntime.repository;
-    const {movingPublicationEvidence,createRoomSpeechEvidence,createSignalledQuery}=await import('./speech/moving/moving-speech-evidence.mjs');
+    const {movingPublicationEvidence,movingBankEvidence,createRoomSpeechEvidence,createSignalledQuery}=await import('./speech/moving/moving-speech-evidence.mjs');
     // An answer's signal reaches every evidence query: an aborted answer issues none and drops a late result.
     // (node-postgres cannot cancel a query in flight; statement_timeout bounds it.)
     const movingQuery=createSignalledQuery((text,values)=>storage.pool.query(text,values));
@@ -1235,6 +1237,13 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
           frozenDealerContext.resolve(context),readProjectRevision({signal}),readBankMedia(bank,{signal})]);
         signal?.throwIfAborted();
         return movingPublicationEvidence({frozenContext,projectRevision},rows,mediaId,bank);
+      },
+      // A preload (10 Nov 2026) has no table: the bank's own registry rows and the project's revision only.
+      readBankEvidence:async (bank,{signal}={})=>{
+        signal?.throwIfAborted();
+        const [projectRevision,rows]=await Promise.all([readProjectRevision({signal}),readBankMedia(bank,{signal})]);
+        signal?.throwIfAborted();
+        return movingBankEvidence({projectRevision},rows,bank);
       },
       readRest:({record},request)=>getPrivateMedia({provider:'vercel-blob',pathname:record.pathname,sha256:record.sha256,
         size:record.size,contentType:record.contentType},request),

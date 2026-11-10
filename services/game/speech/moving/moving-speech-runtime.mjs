@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
 import { createRegisteredMovingSpeech, assertMovingSpeechSource } from './moving-speech-bank.mjs';
@@ -161,8 +161,21 @@ const tableOwned = record => record.room === true && record.state === 'pumping';
 // PR E: the shared table's opening line (shared-room-opening-line.mjs) belongs to the room, not to a player: one owner
 // per room for the journal key and cancellation. Budget, admission and journal are the dealer's, as for every answer.
 const openingOwner = roomId => 'room-opening:' + roomId;
+// B (10 Nov 2026): a preload (see preload below) belongs to the dealer until a question takes it over; no player's
+// cancellation (cancelOwner, cancelPlayer) ever names this owner.
+const preloadOwner = dealerId => 'preload:' + dealerId;
+// The engine log's moving_speech_preload line (mode started, ready, adopted, skipped or failed): the dealer, ms and our
+// own identifiers; never an id or a room. ops/cloud/child-diagnostics.mjs forwards exactly these fields.
+const PRELOAD_DEALER = /^[a-z][a-z0-9-]{0,39}$/, PRELOAD_CODE = /^[a-z][a-z0-9_]{2,63}$/;
 // The relay's bound on one broadcast's playback (moving-speech-room-relay.mjs).
 const RELAY_PLAYBACK_MS = 47000;
+// Settles as the promise does, or rejects with the signal's reason once it aborts (the promise itself keeps running).
+const orAborted = (promise, signal) => !signal ? promise : new Promise((resolve, rejectWait) => {
+  const abort = () => rejectWait(signal.reason ?? Object.assign(Error('moving_speech_cancelled'), {code:'moving_speech_cancelled'}));
+  signal.addEventListener('abort', abort, {once:true});
+  promise.then(resolve, rejectWait).finally(() => signal.removeEventListener('abort', abort));
+  if (signal.aborted) abort();
+});
 
 /** Opt-in moving path, one lane per dealer with a verified bank: its own
  * sessions (endpoint), drift admission and bank capabilities. A dealer without
@@ -170,20 +183,25 @@ const RELAY_PLAYBACK_MS = 47000;
  * All authorities and paid work stay here; the browser gets one spent ticket.
  * Idle speech follows the publication's own baseline with exact source frames.
  * readEvidence(context, mediaId, bank, {signal}) reads the publication for that bank. A room answer brings its
- * own reader through forContext (evidence); its result may name the clips with its own publicVideo. */
+ * own reader through forContext (evidence); its result may name the clips with its own publicVideo.
+ * readBankEvidence(bank, {signal}), optional: the bank's own registry rows and the project revision without any
+ * table's publication ({projectRevision, mediaReferences}, moving-speech-evidence.mjs movingBankEvidence). Only a
+ * preload uses it (it has no table); without it no preload is started. onPreload: its engine-log line. */
 export function createMovingSpeechRuntime({server, origin, workerOrigin = origin, ticketSecret, lanes, releaseSha256,
-  dealerRuntime, resolveOwner, readEvidence, readRegistry, readRest, bankRead,
+  dealerRuntime, resolveOwner, readEvidence, readBankEvidence, readRegistry, readRest, bankRead,
   bankOptions, readPresentation, publicVideo, now = Date.now, connectionMs = 15000,
   streamCheckIntervalMs = MOVING_SPEECH_LIMITS.streamCheckIntervalMs,
   onStreamFailure = receipt => console.warn(JSON.stringify(receipt)),
   onStreamTiming = receipt => console.info(JSON.stringify(receipt)),
   onPreparationFailure = receipt => console.warn(JSON.stringify(receipt)),
+  onPreload = event => console.info(JSON.stringify(event)),
   onCleanupError = () => console.warn(JSON.stringify({event:'moving_speech_cleanup_requires_recovery'}))} = {}) {
   if (!server || typeof ticketSecret !== 'string' || ticketSecret.length < 32
     || !/^[a-f0-9]{64}$/.test(releaseSha256 ?? '') || !Array.isArray(lanes) || lanes.length > 8
     || lanes.some(lane => !validLane(lane))
     || !Number.isSafeInteger(streamCheckIntervalMs) || streamCheckIntervalMs < 0 || streamCheckIntervalMs > 60000
-    || typeof onStreamTiming !== 'function'
+    || typeof onStreamTiming !== 'function' || typeof onPreload !== 'function'
+    || readBankEvidence !== undefined && typeof readBankEvidence !== 'function'
     || typeof dealerRuntime?.prepareMoving !== 'function' || [resolveOwner,readEvidence,readRegistry,readRest].some(fn=>typeof fn !== 'function')) fail('moving_speech_configuration');
   // Each bank is validated by its downloads; its source set names the dealer.
   // ready(): false until the lane's bank archive is verified (speech-startup); that dealer is unsupported until then.
@@ -202,6 +220,28 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   }
   // warm: dealerId -> one prewarmed attempt (A, 7 Nov 2026). Its record is in pending until a prepare adopts or discards it.
   const records = new Map(), pending = new Set(), warm = new Map();
+  // B (10 Nov 2026), see preload below. preloads: dealerId -> the one preload in flight. loaded: dealerId -> true
+  // while a job of this dealer has ended with its worker attested (the model loaded) and without a provider cancel
+  // since the worker was last seen down; a provider cancel, an unverified release, a new bank or an observation
+  // without any worker (the drift executor, through the warm policy) clears it.
+  // awaited: dealers whose preload waits for their bank's verification (logged once per wait).
+  const preloads = new Map(), loaded = new Map(), awaited = new Set();
+  const reportPreload = (mode, dealerId, fields = {}) => {
+    try {
+      const event = {event:'moving_speech_preload', dealerId:typeof dealerId === 'string' && PRELOAD_DEALER.test(dealerId) ? dealerId : null, mode};
+      if (Number.isFinite(fields.ms)) event.ms = Math.max(0, Math.round(fields.ms));
+      for (const key of ['reason', 'code']) if (typeof fields[key] === 'string' && PRELOAD_CODE.test(fields[key])) event[key] = fields[key];
+      Promise.resolve(onPreload(event)).catch(() => {});
+    } catch {}
+  };
+  // What one ended attempt says about the dealer's worker. Never submitted: nothing. Otherwise the model is known to be
+  // loaded only when the worker had attested and the job ended by itself (complete, or the worker's own end within
+  // the grace, moving-speech-session.mjs finalize); a provider cancel restarts the container.
+  function noteWorker(record, result) {
+    if (!record.session || !record.readying || result?.reason === 'not_submitted') return;
+    if (record.workerReady === true && result?.released === true && result.cancel !== 'provider') loaded.set(record.dealerId, true);
+    else loaded.delete(record.dealerId);
+  }
   // PR E: descriptor -> the opening line's take key and cue, for the opening port's answer.
   const opened = new WeakMap();
   // A prewarm that reached the journal and then stopped unused: its question's fallback is a new attempt (own key).
@@ -259,14 +299,18 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       if (!record.delivered) record.ws?.terminate();
       if (!record.delivered) record.broadcast?.fail();
       if(record.prewarm&&!record.adopted)record.reservation?.release();else record.reservation?.finish();
-      return await releaseProducer(record);
+      const result=await releaseProducer(record);
+      noteWorker(record,result);
+      return result;
     }).catch(()=>{
       try {onCleanupError();} catch {}
+      if(record.session)loaded.delete(record.dealerId);
       return {cancelled:false,recoveryRequired:true};
     }).finally(()=>{records.delete(record.id);pending.delete(record);
+      record.preloadEntry?.remove();
       // A line's end holds its dealer warm for another hold period (moving-speech-warm-policy.mjs). An opening line
-      // (PR E) only once it was played: a line nobody heard never extends the hold.
-      if(record.admitting&&(!record.opening||record.heard))noteMovingSpeechActivity(record.dealerId,'speech');
+      // (PR E) only once it was played: a line nobody heard never extends the hold. A preload is no line at all.
+      if(record.admitting&&!record.preload&&(!record.opening||record.heard))noteMovingSpeechActivity(record.dealerId,'speech');
       if(record.prewarm&&!record.adopted&&record.admitting)markSpent(record);
       if(!record.prewarm||record.adopted)mark(record,'speech_end_ms',since(record));});
     return record.cancelled;
@@ -599,19 +643,55 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // and this bank's source set), bound to its take key in the room's reservation before any voice. cue (Emil's timing,
   // openingSpeechCue) says where the mouth map starts; its silenceMs goes before the voice, so speech frame k is plan
   // frame k. A bank without the takes fails here (moving_deal_source_mismatch) and the table plays goodluck.
-  function planOpening(record) {
-    const {bank}=record.lane,{receipt,cueFor,reservation}=record.openingPlan,frozenContext=record.evidence.frozenContext;
-    const video=record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(frozenContext,id):null);
-    if(typeof video!=='function'||typeof cueFor!=='function'||typeof reservation?.bind!=='function'||typeof reservation.assertCurrent!=='function')fail('moving_deal_unavailable');
+  // A (10 Nov 2026): the planning itself, for one bank and one publication's evidence, without any reservation or
+  // record: the deal over the receipt, its take key and the cue. The one place the opening is planned: planOpening
+  // (the render) and the opening port's free check before any paid work (forRoomOpening plannable) both call it, so
+  // a change to how the opening is planned (for example the dealer's shoe transitions) is made here only.
+  function openingDealPlan({bank,evidence,receipt,cueFor}) {
+    const frozenContext=evidence?.frozenContext;
+    const video=evidence?.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(frozenContext,id):null);
+    if(typeof video!=='function'||typeof cueFor!=='function')fail('moving_deal_unavailable');
     const deal=prepareMovingDealPlan({receipt,version:receipt?.version,frozenContext,sourceSet:bank.sourceSet,publicVideo:video});
     const takeKey=preparedOpeningTakeKey(deal),cue=cueFor(deal);
     if(!/^[a-f0-9]{64}$/.test(takeKey??'')||!Number.isSafeInteger(cue?.frame)||cue.frame<0||cue.frame>=deal.frames.length
       ||!Number.isSafeInteger(cue.silenceMs)||cue.silenceMs<0)fail('moving_deal_unavailable');
+    return {deal,takeKey,cue};
+  }
+  // Plan failures carry their code (moving_deal_source_mismatch, ...) to the line's trace.
+  const dealCoded=error=>{
+    if(typeof error?.code!=='string'&&/^moving_deal_[a-z_]{1,48}$/.test(error?.message??''))error.code=error.message;
+    return error;
+  };
+  function planOpening(record) {
+    const {bank}=record.lane,{receipt,cueFor,reservation}=record.openingPlan;
+    if(typeof cueFor!=='function'||typeof reservation?.bind!=='function'||typeof reservation.assertCurrent!=='function')fail('moving_deal_unavailable');
+    const {deal,takeKey,cue}=openingDealPlan({bank,evidence:record.evidence,receipt,cueFor});
     reservation.bind(takeKey);reservation.assertCurrent();
     record.deal=deal;record.openingTake=Object.freeze({takeKey,cue});
     record.sequence={version:deal.version,steps:deal.steps,sources:deal.sources,
       frames:deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
         sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
+  }
+  // What the answer speaks over, from its own publication evidence: the opening line's plan, a solo deal (its window
+  // reserved) or the published idle baseline. A prewarmed opening line learns its plan with the text (finishRecord);
+  // a preload (B) has no table and so no source until a question takes it over (takePreload), which then runs this.
+  async function bindSource(record,at) {
+    const {bank}=record.lane;
+    if(record.openingPlan){at('deal-plan');planOpening(record);}
+    else if(record.opening||record.preload){/* Its plan or source follows with the text. */}
+    else if(record.presentationVersion!==undefined){
+      at('deal-plan');
+      if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
+      record.reservation=deals.claim(record.playerId,record.dealerId,record.presentationVersion,
+        {ownerHash:digest(record.owner),context:record.context,sessionRevision:record.sessionRevision});
+      record.deal=prepareMovingDealPlan({receipt:await readPresentation(record.playerId),version:record.presentationVersion,
+        frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
+        publicVideo:id=>publicVideo(record.evidence.frozenContext,id)});
+      record.sequence={version:record.deal.version,steps:record.deal.steps,sources:record.deal.sources,
+        frames:record.deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
+          sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
+    }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
+      publicVideo:record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined)});
   }
   // Everything before the text: drift admission, profile/voice verification, publication evidence, deal or idle
   // source, registry, RunPod admission (cost reservation) and the one submit. Worker readiness starts at once and is
@@ -624,8 +704,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     const timed=async(name,work)=>{const started=performance.now();try{return await work();}finally{phases[name]=Math.max(0,Math.round(performance.now()-started));}};
     at('guard');
     // A question (or its prewarm) holds this dealer warm (moving-speech-warm-policy.mjs). An opening line (PR E) does
-    // so only when it is played (forRoomOpening issue), never while it is merely rendered for the start.
-    if(!record.opening)noteMovingSpeechActivity(record.dealerId,'speech');
+    // so only when it is played (forRoomOpening issue), never while it is merely rendered for the start. A preload
+    // (B) never does: it follows a hold, and counting it as a line would let a forgotten tab hold the GPU for ever.
+    if(!record.opening&&!record.preload)noteMovingSpeechActivity(record.dealerId,'speech');
     await timed('drainMs',()=>drained(record));
     // Latency (10 Nov 2026): the voice, the publication and the registry's rest clip are independent reads (about 3 s
     // as a series in production, so a prewarm reached the journal only after the text). They run side by side; the
@@ -663,21 +744,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     record.driftAdmission=prepared[0].value;record.voice=prepared[1].value;record.evidence=prepared[2].value;
     at('profile-voice');
     signal.throwIfAborted();
-    if(record.openingPlan){at('deal-plan');planOpening(record);}
-    else if(record.opening){/* A prewarmed opening line: its plan follows with the text (finishRecord). */}
-    else if(record.presentationVersion!==undefined){
-      at('deal-plan');
-      if(typeof readPresentation!=='function'||typeof publicVideo!=='function')fail('moving_deal_unavailable');
-      record.reservation=deals.claim(record.playerId,record.dealerId,record.presentationVersion,
-        {ownerHash:digest(record.owner),context:record.context,sessionRevision:record.sessionRevision});
-      record.deal=prepareMovingDealPlan({receipt:await readPresentation(record.playerId),version:record.presentationVersion,
-        frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
-        publicVideo:id=>publicVideo(record.evidence.frozenContext,id)});
-      record.sequence={version:record.deal.version,steps:record.deal.steps,sources:record.deal.sources,
-        frames:record.deal.frames.map(row=>({take:'clip-'+row.videoId,frame:row.frame,
-          sourceSha256:bank.sourceSet.clips.find(c=>c.videoId===row.videoId).sha256}))};
-    }else record.idle=prepareMovingIdleSource({frozenContext:record.evidence.frozenContext,sourceSet:bank.sourceSet,
-      publicVideo:record.evidence.publicVideo??(typeof publicVideo==='function'?id=>publicVideo(record.evidence.frozenContext,id):undefined)});
+    await bindSource(record,at);
     at('admission');record.admitting=true;
     record.session=await timed('admitMs',()=>sessions.admit({ownerHash:digest(record.owner),userId:digest(record.owner),requestId:record.journalRequestId??record.requestId,
       fingerprint:digest(JSON.stringify([record.dealerId,record.context,record.voice.profileRevision,bank.archive.sha256,record.deal?.fingerprint??record.idle?.fingerprint??null])),
@@ -815,6 +882,61 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     &&record.presentationVersion===input.presentationVersion&&record.sessionRevision===input.sessionRevision
     &&Boolean(record.room)===Boolean(input.room)&&JSON.stringify(record.context)===JSON.stringify(input.context)
     &&JSON.stringify(record.opening??null)===JSON.stringify(input.opening??null);
+  // B (10 Nov 2026): the preload's orderly end. Only once its worker has called (state ready): the session's
+  // finalize then waits for the worker to end its own job on the closed channel (selfCancelGraceMs) before any
+  // provider cancel, so the container and the loaded model stay. Never while a question waits for it or holds it.
+  function settlePreload(entry) {
+    const record=entry.record;
+    if(entry.state!=='ready'||entry.taken||entry.ending||entry.waiting>0||record.cancelled)return;
+    entry.ending=true;
+    void cancel(record).then(result=>{
+      if(result?.released===true&&result.cancel!=='provider')return;
+      reportPreload('failed',record.dealerId,{ms:performance.now()-entry.startedAt,reason:'end',
+        code:result?.cancel==='provider'?'provider_cancel':typeof result?.reason==='string'?result.reason:'release_unverified'});
+    });
+  }
+  // A question (or an opening line) whose text exists while a preload runs for its dealer. It is never refused as
+  // busy by the preload and never cancels it: it waits for the worker's call, then the preload's job is its own (one
+  // admission, one reservation, the journal key of the preload); a cancellation from then on reaches a worker that
+  // reads our channel, as for any interrupted answer. Before the call the job is nobody's to cancel but the dealer's
+  // (drift Off, shutdown). Resolves the record, or null once the preload is gone (ended, failed, taken by another
+  // question, or its bank evidence is not this question's): the question then admits as any other.
+  async function takePreload(entry,input,at) {
+    const record=entry.record,signal=input.signal instanceof AbortSignal?input.signal:undefined,arrived=performance.now();
+    let held=false,committed=false,left=false;
+    // This question no longer waits for (or holds) the preload: a ready preload nobody else wants then ends.
+    const leave=()=>{
+      if(left)return;
+      left=true;entry.waiting--;
+      if(!committed){if(held){entry.taken=false;held=false;}settlePreload(entry);}
+    };
+    entry.waiting++;
+    try {
+      at('worker-ready');
+      const ready=await orAborted(Promise.race([entry.ready,entry.gone.then(()=>false)]),signal);
+      if(!ready||entry.taken||entry.ending||record.cancelled||record.signal.aborted){leave();await orAborted(entry.gone,signal);return null;}
+      entry.taken=true;held=true;
+      // The question's own publication, read as its admission would have: the bank rows and the project revision
+      // must be the ones the preload reserved with.
+      at('publication');
+      const evidence=await orAborted(evidenceFor({context:input.context,readPublication:input.readPublication,
+        signal:signal?AbortSignal.any([record.signal,signal]):record.signal},record.lane.bank),signal);
+      if(record.cancelled||record.signal.aborted||evidence.projectRevision!==record.evidence.projectRevision
+        ||JSON.stringify(evidence.mediaReferences)!==JSON.stringify(record.evidence.mediaReferences)){
+        leave();await orAborted(entry.gone,signal);return null;
+      }
+      for(const key of ['requestId','owner','playerId','context','presentationVersion','sessionRevision','room','playbackScope',
+        'onPlayed','readPublication','opening','openingPlan','journalRequestId','text','beforeCostly','onTiming'])record[key]=input[key];
+      Object.assign(record,{preload:false,preloadEntry:null,adopted:true,evidence,inputSignal:input.signal,startedAt:arrived,phases:{}});
+      committed=true;
+      follow(record,input.signal);
+      if(!record.opening)noteMovingSpeechActivity(record.dealerId,'speech');
+      entry.remove();
+      reportPreload('adopted',record.dealerId,{ms:performance.now()-entry.startedAt});
+      mark(record,'reserve_micro_usd',record.session.reserveMicroUsd??0);mark(record,'reserve_warm',record.session.reserveReason==='warm'?1:0);
+      return record;
+    } finally {leave();}
+  }
   const api = {
     supports: dealerId => typeof dealerId === 'string' && dealers.get(dealerId)?.ready() === true,
     // A moving dealer whose bank is still verifying or was rejected: no speech at all (text only), never still-image speech.
@@ -845,7 +967,8 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     // the relay bound to that plan. It resolves {descriptor, takeKey, cue}; issue hands each socket its own ticket at the
     // start; discard stops the line (one render by its descriptor, else everything of that request). Admission, budget
     // and journal are the same as for every answer. evidence({presentationContext, operatorId}): the room's publication
-    // reader (moving-speech-evidence.mjs createRoomSpeechEvidence), one per line.
+    // reader (moving-speech-evidence.mjs createRoomSpeechEvidence), one per line. plannable (10 Nov 2026) is asked first
+    // and is free: the same planning as prepare, and nothing else.
     forRoomOpening:({evidence}={})=>{
       // requestId -> renders: a second render of the same line (the seats changed) gets its own journal key.
       const renders=new Map();
@@ -858,6 +981,24 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           ...(typeof reader==='function'?{readPublication:reader}:{})};
       };
       return Object.freeze({
+        // A (10 Nov 2026): can this dealer's published material carry a line over this opening at all? Asked before
+        // the prewarm and the text. It reads the room's publication and this dealer's bank as an admission does and
+        // runs the render's own planning (openingDealPlan), and nothing else: no drift admission, no voice, no
+        // journal, no budget, no provider and no reservation of the round. Resolves {takeKey, cue}; rejects with the
+        // plan's code (moving_deal_exact_video_missing, moving_deal_source_mismatch, ...) or the read's own error.
+        async plannable(input) {
+          const value=bound(input);
+          if(closing||!api.supports(value.dealerId))fail('moving_speech_dealer_unavailable');
+          if(!value.context||typeof value.context!=='object'||value.context.dealerId!==value.dealerId)fail('moving_speech_input');
+          value.signal?.throwIfAborted();
+          const {bank}=dealers.get(value.dealerId);
+          const evidence=await evidenceFor(value,bank);
+          value.signal?.throwIfAborted();
+          try {
+            const {takeKey,cue}=openingDealPlan({bank,evidence,receipt:input.receipt,cueFor:input.cueFor});
+            return Object.freeze({takeKey,cue});
+          } catch(error) {throw dealCoded(error);}
+        },
         prewarm:input=>{try{return api.prewarm(bound(input));}catch{return Promise.resolve(false);}},
         async prepare(input) {
           const value=bound(input),n=(renders.get(value.requestId)??0)+1;
@@ -865,9 +1006,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           if(renders.size>256)renders.delete(renders.keys().next().value);
           const descriptor=await api.prepare({...value,text:input.text,...(n>1?{journalRequestId:movingRenderRequestId(value.requestId,n)}:{}),
             openingPlan:Object.freeze({receipt:input.receipt,cueFor:input.cueFor,reservation:input.reservation})}).catch(error=>{
-            // Plan failures carry their code (moving_deal_source_mismatch, ...) to the line's trace.
-            if(typeof error?.code!=='string'&&/^moving_deal_[a-z_]{1,48}$/.test(error?.message??''))error.code=error.message;
-            throw error;
+            throw dealCoded(error);
           });
           const taken=opened.get(descriptor);
           if(!taken)fail('moving_deal_unavailable');
@@ -910,6 +1049,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       // 5/6: no GPU job beside an answer that still holds this dealer's worker (or is being admitted); the
       // session's busy rule would refuse it anyway, and the question then makes its one attempt with the text.
       // An answer whose last chunk went out (finishing) no longer holds it: the prewarm waits for its finalize (drained).
+      // The same beside a preload (B): no second job; this question's prepare waits for the preload and takes it over.
       if(active().some(other=>other.dealerId===input.dealerId&&!other.cancelled&&!other.finishing&&(!other.session||!other.released)))return Promise.resolve(false);
       const record=createRecord(input),entry={record};let phase='guard';record.prewarm=true;
       warm.set(input.dealerId,entry);
@@ -939,6 +1079,66 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       warm.delete(dealerId);
       return discard(entry.record).then(()=>true);
     },
+    // B (10 Nov 2026): the model is loaded when the warm hold begins, not at the first question. Production showed
+    // the first answer after a rest at 50-120 s although the worker was kept warm: workersMin 1 starts the container,
+    // but the lip-sync model is loaded by the dealer's first job (enginePrepareMs 31-52 s) and no operation of the
+    // worker loads it without one. Called once per warm period (the drift executor, through the warm policy, when a
+    // hold has been granted and observed): one job on a question's prewarm path (drift admission, voice profile,
+    // journal reservation, the one submit, the wait for the worker's call) without text and without voice. The
+    // worker calls only once its engine is prepared, so its call is the model loaded; the job then ends in order
+    // (settlePreload) and the worker keeps the model. Nothing cancels it before the call except the dealer's own
+    // stop (drift Off, a removed lane, shutdown). A question that arrives meanwhile takes it over (takePreload).
+    // Skipped (never queued or retried) when a job of this dealer has already loaded the model since the worker was
+    // last seen down, when a question or an opening line is already on its way (its own job loads the model), and
+    // when the runtime cannot read the bank's evidence without a table. A failed preload is not tried again; the
+    // next warm period asks anew. Budget: one reservation at admission, settled when the job is released, exactly
+    // as a question's prewarm; a question that takes it over makes no admission of its own.
+    // Returns true when a preload was started, false when this period gets none, and null when the dealer's bank is
+    // not verified yet (after a deploy the archive is verified in the background): the executor then asks again on
+    // its next tick while the period lasts, and the wait is logged once.
+    preload(dealerId,{reason}={}) {
+      const skip=why=>{reportPreload('skipped',dealerId,{ms:0,reason:why});return false;};
+      if(closing||typeof dealerId!=='string')return skip('unsupported');
+      if(!api.supports(dealerId)){
+        if(!api.withholds(dealerId))return skip('unsupported');
+        if(!awaited.has(dealerId)){awaited.add(dealerId);reportPreload('skipped',dealerId,{ms:0,reason:'bank_not_ready'});}
+        return null;
+      }
+      awaited.delete(dealerId);
+      if(typeof readBankEvidence!=='function')return skip('unconfigured');
+      if(preloads.has(dealerId))return skip('running');
+      if(active().some(other=>other.dealerId===dealerId&&!other.cancelled))return skip('busy');
+      if(loaded.get(dealerId)===true)return skip('loaded');
+      const owner=preloadOwner(dealerId);let phase='guard',settle;
+      const record=createRecord({dealerId,owner,playerId:owner,requestId:'preload-'+randomBytes(12).toString('hex'),
+        context:Object.freeze({dealerId}),room:true,preload:true,beforeCostly:async()=>{record.signal.throwIfAborted();},
+        readPublication:(_mediaId,bank,options)=>readBankEvidence(bank,options)});
+      // state: starting -> ready (the worker has called). waiting: questions waiting to take it over; taken: one of
+      // them holds it. gone settles when the entry leaves the map: taken over for good, or its record released.
+      const entry={record,state:'starting',waiting:0,taken:false,ending:false,startedAt:performance.now(),
+        gone:new Promise(resolve=>{settle=resolve;}),
+        remove(){if(preloads.get(dealerId)===entry)preloads.delete(dealerId);settle();}};
+      record.preloadEntry=entry;preloads.set(dealerId,entry);
+      reportPreload('started',dealerId,{ms:0,reason:typeof reason==='string'?reason:undefined});
+      entry.ready=(async()=>{
+        try {
+          await admitRecord(record,value=>{phase=value;});
+          // The dealer's own stop (drift Off, shutdown) ends the wait at once, whatever the session's ready does.
+          phase='worker-ready';await orAborted(record.readying,record.signal);
+          record.signal.throwIfAborted();
+        } catch(error) {
+          const {code,cause}=failureCodes(error,PREPARATION_FAILURE_CODES);
+          reportPreload('failed',dealerId,{ms:performance.now()-entry.startedAt,reason:phase.replace(/-/g,'_'),code:cause??code});
+          await cancel(record);return false;
+        }
+        entry.state='ready';
+        reportPreload('ready',dealerId,{ms:performance.now()-entry.startedAt});
+        return true;
+      })();
+      // Questions already waiting are counted (entry.waiting), so they take it before this looks; none: it ends.
+      void entry.ready.then(()=>settlePreload(entry));
+      return true;
+    },
     async prepare(input) {
       // Take this owner's prewarm first, so even an invalid prepare leaves no prewarmed job running.
       let entry=input&&warm.get(input.dealerId);
@@ -958,6 +1158,14 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
             if(input.signal&&input.signal!==record.inputSignal)follow(record,input.signal);
           } else await discard(entry.record);
         }
+        // B: a preload in flight for this dealer is waited for and taken over (takePreload), never met as busy. The
+        // loop ends when no preload is left; nothing is awaited between its last check and createRecord below.
+        for(let loading;!record&&(loading=preloads.get(input.dealerId));){
+          record=await takePreload(loading,input,at);
+          if(record){pending.add(record);await bindSource(record,at);}
+        }
+        // The wait may have outlived the service (shutdown): no new attempt is admitted then.
+        if(!record&&closing)fail('moving_speech_cancelled');
         // This question's prewarm reached the journal with its request id and stopped unused: the fallback is a new
         // attempt (its own reservation, budget permitting) under a derived key; plan and descriptor keep the request id.
         const key=spentKey(input);
@@ -1011,18 +1219,23 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
       const next=laneOf(lane),dealerId=next.bank.sourceSet.dealerId,previous=dealers.get(dealerId);
       if (!previous && dealers.size >= MOVING_SPEECH_MAX_LANES) {next.downloads.close();fail('moving_speech_configuration');}
       dealers.set(dealerId,next);
+      // Another bank is another engine in the worker: nothing loaded counts for it.
+      loaded.delete(dealerId);
       if (previous) retire(previous);
     },
     // The dealer is off (rejected, conflicting or withdrawn bank): its attempts are cancelled.
     removeLane(dealerId) {
       const previous=typeof dealerId==='string'?dealers.get(dealerId):undefined;
       if (!previous) return Promise.resolve([]);
-      dealers.delete(dealerId); retire(previous);
+      dealers.delete(dealerId); retire(previous); loaded.delete(dealerId);
       return api.cancelDealer(dealerId);
     },
-    async close() {closing=true;releaseWarmGate();server.off('upgrade',upgrade);relay.close();for(const lane of [...dealers.values(),...retired])lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
+    async close() {closing=true;releaseWarmGate();releasePreloader();server.off('upgrade',upgrade);relay.close();for(const lane of [...dealers.values(),...retired])lane.downloads.close();await Promise.all(active().map(cancel));wss.close();},
   };
   // Only a dealer this runtime supports (bank verified) is kept warm.
   const releaseWarmGate=movingSpeechWarmPolicy.gate(dealerId=>api.supports(dealerId));
+  // B: a granted warm hold asks for the dealer's preload; an observation without any worker forgets a loaded model.
+  const releasePreloader=movingSpeechWarmPolicy.preloader({start:(dealerId,info)=>api.preload(dealerId,info),
+    down:dealerId=>{loaded.delete(dealerId);}});
   return Object.freeze(api);
 }

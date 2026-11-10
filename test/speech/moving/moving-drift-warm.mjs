@@ -18,9 +18,9 @@ const settings=movingSpeechWarmSettings({});
 const rejects=code=>error=>error.code===code;
 const silent=()=>{};
 
-function fixture({journalError=null,warmSettings=settings}={}) {
+function fixture({journalError=null,warmSettings=settings,hookError=null,answers=[]}={}) {
   let time=epoch,row=null,queue=Promise.resolve(),min=0,timerCallback=null,timerDelay=null,claimError=null,writeFailure=null;
-  const writes=[],reservations=[],events=[];
+  const writes=[],reservations=[],events=[],started=[],observed=[];
   const store={transact(fn){const task=queue.then(()=>{if(claimError)throw claimError;
     const result=fn(structuredClone(row),time);row=structuredClone(result.state);return structuredClone(result.value);});
     queue=task.catch(()=>{});return task;}};
@@ -35,9 +35,13 @@ function fixture({journalError=null,warmSettings=settings}={}) {
     timer:(callback,ms)=>{timerCallback=callback;timerDelay=ms;return ()=>{if(timerCallback===callback){timerCallback=null;timerDelay=null;}};}});
   const workers=()=>min===1?[{id:'pod-warm',profileId:'base',state:'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false}]:[];
   const observer={async observe(){return {observedAtMs:time,workers:workers(),busyJobs:0,queuedJobs:0,workersMin:min,workersMax:1};}};
+  // The preload hooks: every observation's worker count, and each reported warm period (hookError: the hook throws;
+  // answers: what onWarmStarted returns per call, null = could not be taken yet).
   const executor=createMovingDriftExecutor({controller,profile,observer,warm,holderId:'server-a',now:()=>time,
+    onObserved:snapshot=>{observed.push(snapshot.workers.length);if(hookError)throw hookError;},
+    onWarmStarted:info=>{started.push(info);if(hookError)throw hookError;return answers.shift();},
     sessions:{reconcile:async()=>({recovered:[],unresolved:[]})},cancelActive:async()=>{},readOpenSessions:async()=>[]});
-  return {controller,executor,warm,writes,reservations,events,row:()=>row,advance:ms=>{time+=ms;},now:()=>time,
+  return {controller,executor,warm,writes,reservations,events,started,observed,row:()=>row,advance:ms=>{time+=ms;},now:()=>time,
     setMin:value=>{min=value;},min:()=>min,fireTimer:()=>timerCallback?.(),timerDelay:()=>timerDelay,
     failClaims:error=>{claimError=error;},failWrites:fn=>{writeFailure=fn;}};
 }
@@ -406,4 +410,109 @@ test('runtime factory: warm needs the provider write, the journal reservation an
     assert.deepEqual(written,[0]);assert.equal(status.capabilities.allowedModes.includes('warm'),false);
     await runtime.close();
   }
+});
+
+// Preload (10 Nov 2026): workersMin 1 starts the container, not the lip-sync model; the first answer after a rest took
+// 50-120 s in production. The executor tells the speech runtime when a warm period has begun (onWarmStarted) and what
+// each observation saw (onObserved), through the warm policy.
+test('preload hook: a granted hold reports its warm period once, after the tick that warmed; a longer hold or a later tick never again',async()=>{
+  const f=await savingFixture();
+  assert.deepEqual(f.started,[],'Saving without a hold reports nothing');
+  assert.ok(f.observed.length>=2&&f.observed.every(count=>count===0),'every observation reaches the hook, none with a worker yet');
+  await f.controller.holdWarm({holdMs:settings.holdMs});
+  await f.executor.tick();
+  assert.deepEqual(f.writes,[1]);assert.deepEqual(f.started,[{reason:'auto'}]);
+  assert.equal(f.observed.at(-1),0,'the hook sees the observation before the write, when no worker ran');
+  await f.executor.tick();f.advance(600000);
+  await f.controller.holdWarm({holdMs:settings.holdMs});await f.executor.tick();await f.executor.tick();
+  assert.deepEqual(f.started,[{reason:'auto'}],'one report per period, however long it is held');
+  assert.equal(f.observed.at(-1),1);
+  // The deadline cools the worker; the next hold is a new period.
+  f.advance(settings.holdMs);await f.executor.tick();
+  assert.deepEqual(f.writes,[1,0]);assert.equal(f.started.length,1);
+  await f.controller.holdWarm({holdMs:settings.holdMs});await f.executor.tick();
+  assert.deepEqual(f.writes,[1,0,1]);assert.deepEqual(f.started,[{reason:'auto'},{reason:'auto'}]);
+  // Admin's Warm is a warm period too.
+  const admin=fixture();await admin.executor.tick();
+  await admin.controller.command(warmCommand(await admin.controller.status()));await admin.executor.tick();await admin.executor.tick();
+  assert.deepEqual(admin.started,[{reason:'admin'}]);
+});
+
+test('preload hook: a refused hold (budget), Off and a failed tick report nothing; the first whole tick of the period does',async()=>{
+  const error=Object.assign(Error('generated_speech_warm_budget_exhausted'),{code:'generated_speech_warm_budget_exhausted'});
+  const refused=await savingFixture({journalError:error});
+  await refused.controller.holdWarm({holdMs:settings.holdMs});
+  await refused.executor.tick();await refused.executor.tick();
+  assert.deepEqual(refused.writes,[]);assert.deepEqual(refused.started,[],'no warm worker, no preload');
+  const stopped=await savingFixture();
+  await stopped.controller.command(off(await stopped.controller.status()));
+  assert.equal((await stopped.controller.holdWarm({holdMs:settings.holdMs})).held,false);
+  await stopped.executor.tick();await stopped.executor.tick();
+  assert.deepEqual(stopped.writes,[]);assert.deepEqual(stopped.started,[]);
+  // The PATCH timed out but landed: that tick fails and reports nothing; the next whole tick finds the period.
+  const f=await savingFixture();
+  f.failWrites(workersMin=>workersMin===1?{error:Object.assign(Error('timeout'),{code:'moving_runpod_unavailable'}),landed:true}:null);
+  await f.controller.holdWarm({holdMs:settings.holdMs});
+  await assert.rejects(f.executor.tick(),rejects('moving_runpod_unavailable'));
+  assert.deepEqual(f.started,[]);
+  f.failWrites(null);f.advance(10000);await f.executor.tick();
+  assert.deepEqual(f.started,[{reason:'auto'}]);
+  await f.executor.tick();assert.equal(f.started.length,1);
+  // A throwing hook changes nothing for the executor.
+  const g=await savingFixture({hookError:Error('hook failed')});
+  await g.controller.holdWarm({holdMs:settings.holdMs});
+  const status=await g.executor.tick();
+  assert.deepEqual(g.writes,[1]);assert.equal(status.admission.allowed,true);assert.equal(g.started.length,1);
+  // After a deploy the dealer's bank is still being verified: the hook answers null and is asked again on the next
+  // whole ticks, until it takes the report; then never again in the period.
+  const h=await savingFixture({answers:[null,null,false]});
+  await h.controller.holdWarm({holdMs:settings.holdMs});
+  for(let tick=0;tick<5;tick++){await h.executor.tick();h.advance(10000);}
+  assert.deepEqual(h.writes,[1]);assert.equal(h.started.length,3,'asked until it was taken, then left alone');
+  assert.throws(()=>createMovingDriftExecutor({controller:g.controller,profile,observer:{observe:async()=>({})},holderId:'server-a',onWarmStarted:'yes',
+    sessions:{reconcile:async()=>({})},cancelActive:async()=>{},readOpenSessions:async()=>[]}),rejects('drift_invalid_configuration'));
+});
+
+test('policy: a warm period and a worker seen down reach the one registered preloader, and never throw into the executor',()=>{
+  const policy=createMovingSpeechWarmPolicy(),calls=[];
+  assert.equal(policy.warmed('dragan',{reason:'auto'}),null,'no speech runtime registered yet: the executor asks again');
+  policy.workerDown('dragan');
+  assert.equal(typeof policy.preloader({start:'nope',down(){}}),'function','an invalid handler is ignored');
+  assert.equal(policy.warmed('dragan',{reason:'auto'}),null);
+  let answer=true;
+  const release=policy.preloader({start:(dealerId,info)=>{calls.push(['start',dealerId,info.reason]);if(answer==='throw')throw Error('runtime closing');return answer;},
+    down:dealerId=>{calls.push(['down',dealerId]);throw Error('never reaches the executor');}});
+  assert.equal(policy.warmed('dragan',{reason:'auto'}),true);
+  answer=false;assert.equal(policy.warmed('dragan',{reason:'admin'}),false,'skipped by the runtime');
+  answer='throw';assert.equal(policy.warmed('dragan'),false,'a throwing runtime decides the period: no loop');
+  answer=null;assert.equal(policy.warmed('dragan',{reason:'auto'}),null,'the bank is not verified yet: asked again');
+  assert.equal(policy.warmed('Not A Dealer',{reason:'auto'}),false);
+  policy.workerDown('dragan');
+  assert.deepEqual(calls,[['start','dragan','auto'],['start','dragan','admin'],['start','dragan',undefined],['start','dragan','auto'],['down','dragan']]);
+  release();assert.equal(policy.warmed('dragan',{reason:'auto'}),null);assert.equal(calls.length,5);
+});
+
+test('runtime factory: the executor of a dealer tells the warm policy when its period begins and when no worker is left',async()=>{
+  const {createMovingDriftRuntime}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  let row=null,min=0;const calls=[];
+  const runtime=await createMovingDriftRuntime({pool:{},scope:{environment:'isolated-drift',workspaceId:'qa'},configuration:{profiles:[profile]},
+    dealerId:'dragan',endpointId:profile.endpointId,releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,env:{},
+    provider:{release(){},workerState(){},setWorkersMin:async({workersMin})=>{min=workersMin;}},sessionOptions:{currentDailyBudgetMicroUsd:80000000},
+    journalFactory:async()=>({listMovingSessions:async()=>[],reserveMovingWarmTime:async()=>({existing:false})}),
+    sessionFactory:()=>({reconcile:async()=>({recovered:[],unresolved:[]})}),
+    observerFactory:()=>({observe:async()=>({observedAtMs:epoch,busyJobs:0,queuedJobs:0,workersMin:min,workersMax:1,
+      workers:min===1?[{id:'pod-warm',profileId:'base',state:'running',gpu:'',releaseDigest:null,bankHash:null,modelReady:false}]:[]})}),
+    storeFactory:()=>({transact:work=>Promise.resolve().then(()=>{const next=work(structuredClone(row),epoch);row=structuredClone(next.state);return next.value;})}),
+    now:()=>epoch,
+    warmPolicy:{register:()=>()=>{},warmed:(dealerId,info)=>{calls.push(['warmed',dealerId,info.reason]);},workerDown:dealerId=>{calls.push(['down',dealerId]);}}});
+  await runtime.tick();
+  await runtime.controller.command(saving(await runtime.controller.status()));await runtime.tick();
+  assert.ok(calls.length>=2&&calls.every(call=>call[0]==='down'&&call[1]==='dragan'),'an endpoint without workers is reported down on every observation');
+  calls.length=0;
+  assert.equal((await runtime.controller.holdWarm({holdMs:settings.holdMs})).started,true);
+  await runtime.tick();
+  assert.deepEqual(calls,[['down','dragan'],['warmed','dragan','auto']],'down before the write, the period once the tick is whole');
+  calls.length=0;await runtime.tick();
+  assert.deepEqual(calls,[],'a running worker is not down, and the period is reported once');
+  await runtime.close();
 });

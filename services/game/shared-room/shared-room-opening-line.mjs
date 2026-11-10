@@ -6,8 +6,10 @@ import { unsafeChatText } from './shared-room-channel.mjs';
 // ut." The shared table's opening line is generated for the players at the table and said over the opening deal,
 // instead of the baked goodluck line before it.
 //
-// One line per room and round (the betting window). At the round's first bet the server asks for the text (short,
-// personal: the players' names, at most about eight words, the dealer's persona) and prewarms the GPU at the same time.
+// One line per room and round (the betting window). At the round's first bet the server first asks, for free, whether
+// the dealer's published material can carry a line over the opening the table will deal (speech.plannable, 10 Nov
+// 2026); only then it asks for the text (short, personal: the players' names, at most about eight words, the dealer's
+// persona) and prewarms the GPU at the same time.
 // When the text exists it is rendered against the opening the table will deal (predictOpeningEvents from the boxed
 // seats, the room's frozen context and the bank's source set; the speech port runs prepareMovingDealPlan), with
 // Emil's cue (openingSpeechCue). At the committed start resolve() decides once: the line is ready and was rendered for
@@ -16,6 +18,12 @@ import { unsafeChatText } from './shared-room-channel.mjs';
 //
 // Ports (all optional work stays behind them; nothing here calls a provider directly):
 // - requestLine({roomId, roundKey, requestId, dealerId, names, language, status, signal}) -> text | null
+// - speech.plannable({roomId, roundKey, requestId, dealerId, context, operatorId, receipt, cueFor, signal})
+//     -> {takeKey, cue}, optional: plans the line over the predicted opening exactly as prepare will (the same receipt
+//     and cueFor), reading only the room's publication and the dealer's bank: nothing is admitted, journalled, reserved
+//     or sent to a provider. It rejects with the plan's code when the material cannot carry the line; a STRUCTURAL
+//     code drops the line and pauses the room before anything paid has started. Any other failure (a read error, a
+//     timeout after planCheckMs, an unsupported dealer) decides nothing: the round goes on as without the port.
 // - speech.prewarm({roomId, roundKey, requestId, dealerId, context, operatorId, signal}) -> Promise<boolean>; signal aborts
 //     a submitted job once the line is dropped.
 // - speech.prepare({roomId, roundKey, requestId, dealerId, context, operatorId, text, receipt, cueFor, reservation, signal})
@@ -28,6 +36,9 @@ import { unsafeChatText } from './shared-room-channel.mjs';
 // operatorId is the room's operator from describe (the room's publication is read with it); null when not described.
 // In the engine the speech port is the moving runtime's forRoomOpening (moving-speech-runtime.mjs), wired in server.mjs.
 const WORDS = 10, CHARS = 80, TEXT_MS = 20000, LINE_MS = 120000, MAX_RENDERS = 2, FINISHED = 256;
+// The free check before the prewarm reads the room's publication and the bank's rows (about 1 s in production). It
+// runs before the text is asked for, so it is bounded: a slow read never costs the line its betting window.
+const PLAN_CHECK_MS = 4000;
 const HEX64 = /^[a-f0-9]{64}$/, HEX32 = /^[a-f0-9]{32}$/;
 // A line that failed because the dealer's published material cannot carry it (the opening's exact takes are not
 // published or not in the bank, the plan cannot be chained). The next round would fail the same way, and every
@@ -35,6 +46,9 @@ const HEX64 = /^[a-f0-9]{64}$/, HEX32 = /^[a-f0-9]{32}$/;
 // 10 Nov 2026 showed moving_deal_exact_video_missing on every round of Maud's table and the chat answer after each
 // round as a cold start (66 s). Such a room asks for no line for PAUSE_MS; a new publication is picked up after it.
 // Transient codes (a changed plan, a busy lane, a late line) never pause.
+// Later the same day: the first round of each pause still paid (a prewarmed job cancelled at the provider, the lane
+// taken, so a question asked 0.4 s after the round's first bet got text only). start() now asks speech.plannable
+// first, so such a line is dropped with the same code and the same pause before any job exists.
 export const OPENING_LINE_PAUSE_MS = 3600000;
 const STRUCTURAL = /^moving_deal_(?:exact_video_missing|source_mismatch|pose_variant_missing|pose_chain_invalid|inventory_missing|instructions_invalid|instructions|context|opening_required|empty|too_long|cue)$/;
 
@@ -98,8 +112,10 @@ export function openClawOpeningLine({ decide, settingsProvider = null, fetchImpl
 
 // displayName(request, context), optional: the bettor's chosen display name for the line (never a login name).
 export function createSharedRoomOpeningLine({ speech = null, requestLine = null, onOpening = () => {}, displayName = null, now = Date.now,
-  reservations = createRoomDealReservations({ now }), textTimeoutMs = TEXT_MS, lineMs = LINE_MS, pauseMs = OPENING_LINE_PAUSE_MS, onTrace = () => {} } = {}) {
-  if (speech !== null && ['prewarm', 'prepare', 'issue', 'discard'].some(name => typeof speech[name] !== 'function')
+  reservations = createRoomDealReservations({ now }), textTimeoutMs = TEXT_MS, lineMs = LINE_MS, pauseMs = OPENING_LINE_PAUSE_MS,
+  planCheckMs = PLAN_CHECK_MS, onTrace = () => {} } = {}) {
+  if (speech !== null && (['prewarm', 'prepare', 'issue', 'discard'].some(name => typeof speech[name] !== 'function')
+    || speech.plannable !== undefined && typeof speech.plannable !== 'function')
     || requestLine !== null && typeof requestLine !== 'function' || typeof onOpening !== 'function') throw new TypeError('Invalid opening line ports');
   const enabled = Boolean(speech && requestLine);
   // roomId -> the round's one entry. decided: `${roomId}\0${ver}` -> the start's answer (null or the step's line).
@@ -179,6 +195,28 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       drop(entry, 'opening_line_no_listeners', { final: false });
       if (rooms.get(entry.roomId) === entry) { rooms.delete(entry.roomId); clearTimeout(entry.timer); }
       return;
+    }
+    // The free check (speech.plannable): a line the dealer's material cannot carry is dropped here, with the code and
+    // the pause it had after the render failed, but before the prewarm and the model: no job, no cancelled job, no
+    // taken lane. Only a STRUCTURAL code decides; a read that fails or takes too long leaves the round as it was.
+    const events = typeof speech.plannable === 'function' ? predictOpeningEvents(entry.boxes) : null;
+    if (events) {
+      let refusal = null;
+      const bound = AbortSignal.any([entry.controller.signal, AbortSignal.timeout(planCheckMs)]);
+      try {
+        // Bounded here as well: a read that ignores the signal cannot hold the round, and its late answer is unused.
+        await new Promise((resolve, reject) => {
+          const abort = () => reject(bound.reason);
+          bound.addEventListener('abort', abort, { once: true });
+          if (bound.aborted) abort();
+          Promise.resolve().then(() => speech.plannable({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
+            dealerId: entry.dealerId, context: entry.context, operatorId: entry.operatorId,
+            receipt: { version: entry.version, payload: JSON.stringify(events) }, cueFor: plan => openingSpeechCue(plan), signal: bound }))
+            .then(resolve, reject).finally(() => bound.removeEventListener('abort', abort));
+        });
+      } catch (error) { refusal = typeof error?.code === 'string' ? error.code : null; }
+      if (entry.state !== 'asking') return;
+      if (refusal !== null && STRUCTURAL.test(refusal)) { drop(entry, refusal); return; }
     }
     // Prewarm and text in parallel: the cold start overlaps the model. The line's signal stops a submitted job.
     const warm = Promise.resolve().then(() => speech.prewarm({ roomId: entry.roomId, roundKey: entry.roundKey, requestId: entry.requestId,
