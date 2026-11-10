@@ -30,6 +30,9 @@ MIN_FPS = 30
 # After an abort the utterance's GPU thread stops after its current batch and its queued
 # compositions finish; longer than this means the engine is not in a known state.
 QUIESCE_SECONDS = 2.0
+# A loaded engine's readiness (the three-second measurement, about 1.5 s, or the liveness probe,
+# milliseconds) answers within this; a GPU that hangs instead of failing counts as dead.
+READY_SECONDS = 10
 
 
 class Aborted(Exception):
@@ -252,16 +255,26 @@ class ProcessEngine:
     async def _receive(self):
         # One reader at a time: a caller cancelled while a message is in flight (a render
         # chunk racing a cancel) leaves that message to the next receive, never to a second
-        # thread reading the same pipe.
+        # thread reading the same pipe. The reader is dropped only once its result has been
+        # read here: a cancel that lands after the reader already holds a message (the
+        # engine's done racing the game's avbryt) keeps that finished reader, so abort() reads
+        # the message instead of waiting for one that never comes.
         if self._reader is None:
             self._reader = asyncio.ensure_future(asyncio.to_thread(self.connection.recv))
             self._reader.add_done_callback(_consume)
         reader = self._reader
         try:
             generation, metadata, data = await asyncio.shield(reader)
-        finally:
-            if reader.done() and self._reader is reader:
+        except asyncio.CancelledError:
+            # Finished or not, the reader stays for the next receive.
+            raise
+        except BaseException:
+            # The reader's own failure (a closed pipe) was read here.
+            if self._reader is reader:
                 self._reader = None
+            raise
+        if self._reader is reader:
+            self._reader = None
         if type(generation) is not int or generation != self.generation:
             if generation == -1 and isinstance(metadata, dict):
                 diag.merge_engine(metadata.get("_diagnostics"))
@@ -285,7 +298,11 @@ class ProcessEngine:
 
     async def prepare(self, reuse_seconds=None):
         """Ready for one utterance. A measurement that ran between jobs is reused only within
-        reuse_seconds and only after the child proves that its GPU and pool answer now."""
+        reuse_seconds and only after the child proves that its GPU and pool answer now.
+
+        On a loaded engine (the measurement between jobs, the liveness probe) a GPU that hangs
+        instead of failing would hold the job until its deadline: past READY_SECONDS the engine
+        counts as dead and is stopped here, before the session sends pong."""
         if self.closed or self.state not in ("preparing", "prepared", "idle"):
             raise ValueError("engine_state_mismatch")
         if self.state == "prepared":
@@ -293,12 +310,19 @@ class ProcessEngine:
         if self.state == "idle":
             await self._send_prepare(False)
         background = self.background
-        self.measurement = await self._ready(idle=background)
-        self.background = False
-        if background and reuse_seconds is not None:
-            self.state = "probing"
-            await asyncio.to_thread(self.connection.send, (self.generation, "probe", {"maxAgeS": int(reuse_seconds)}))
-            self.measurement = await self._ready()
+        try:
+            # Generation 0 is the first start, which loads model and bank (about a minute) within
+            # the job's own deadline. Every later measurement runs on the loaded engine.
+            self.measurement = await asyncio.wait_for(self._ready(idle=background),
+                                                      READY_SECONDS if self.generation else None)
+            self.background = False
+            if background and reuse_seconds is not None:
+                self.state = "probing"
+                await asyncio.to_thread(self.connection.send, (self.generation, "probe", {"maxAgeS": int(reuse_seconds)}))
+                self.measurement = await asyncio.wait_for(self._ready(), READY_SECONDS)
+        except TimeoutError:
+            await self.close()
+            raise ValueError("engine_unresponsive") from None
         self.state = "prepared"
         return self.measurement
 

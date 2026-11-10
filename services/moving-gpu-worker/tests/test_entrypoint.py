@@ -114,6 +114,39 @@ class RunDiagnostics(unittest.IsolatedAsyncioTestCase):
             engine.close.assert_awaited_once()
             self.assertIsNone(cache.engine)
 
+    async def test_the_job_deadline_before_the_callback_stops_the_engine_but_the_callback_timeout_keeps_it(self):
+        class Hanging:
+            async def __aenter__(self): await asyncio.Future()
+            async def __aexit__(self,*args): return False
+        short=job()
+        short["ttlSeconds"]=1
+        for name,connect,kept in (("job deadline",Mock(return_value=Hanging()),False),
+                                  ("callback open_timeout",Mock(side_effect=TimeoutError()),True)):
+            with self.subTest(name),contextlib.ExitStack() as stack:
+                engine,models,factory,serve,socket=self.setup_run(stack,connect=connect)
+                engine.closed=False
+                engine.abort=AsyncMock()
+                cache=EngineCache()
+                with diag.collect() as collector:
+                    # Outside asyncio.timeout the job's deadline is a TimeoutError, like the callback's own.
+                    with self.assertRaises(TimeoutError):
+                        await asyncio.wait_for(entrypoint.run({"id":"one","input":short},"/unused",
+                                                              "https://engine.example",cache),5)
+                    snapshot=collector.snapshot()
+                serve.assert_not_awaited()
+                self.assertIsNone(cache.active)
+                if kept:
+                    engine.abort.assert_awaited_once()
+                    engine.close.assert_not_awaited()
+                    self.assertIs(cache.engine,engine)
+                    self.assertEqual(snapshot["engineAfterJob"],"kept")
+                    await cache.close()
+                else:
+                    engine.abort.assert_not_awaited()
+                    engine.close.assert_awaited_once()
+                    self.assertIsNone(cache.engine)
+                    self.assertEqual(snapshot["engineAfterJob"],"stopped")
+
     async def test_failed_release_check_also_evicts_idle_model(self):
         for name,code in (("verify_release","release_file_changed"),):
             with self.subTest(name=name),contextlib.ExitStack() as stack:
@@ -246,7 +279,62 @@ def stream_worker(connection, bank_root, avatar, stop=None):
         connection.close()
 
 
+def hung_probe_stream_worker(connection, bank_root, avatar, stop=None):
+    """Serves one job, then its GPU hangs in the liveness probe instead of failing."""
+    if hasattr(os,"setsid"): os.setsid()
+    try:
+        engine.serve_engine(connection,StreamMotor(),avatar,
+            SimpleNamespace(cuda=SimpleNamespace(is_initialized=lambda:False)),
+            {"rutor_per_s":45,"forsta_bit_ms":20},stop,alive=lambda:time.sleep(60))
+    except EOFError:
+        pass
+    finally:
+        connection.close()
+
+
 class AbortKeepsEngine(unittest.IsolatedAsyncioTestCase):
+    async def test_a_hanging_liveness_probe_refuses_the_next_job_before_pong(self):
+        from test_session import Socket, START, TAKE
+        mapping={"takes":{TAKE:list(range(42))}}
+        sockets=[]
+        def connect(*args,**kwargs):
+            socket=sockets[-1]
+            class Connection:
+                async def __aenter__(self): return socket
+                async def __aexit__(self,*args): return False
+            return Connection()
+        cache=EngineCache()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(entrypoint,"verify_release",return_value=H))
+            stack.enter_context(patch.object(entrypoint,"verify_bank",return_value=mapping))
+            stack.enter_context(patch.object(entrypoint,"verify_models"))
+            stack.enter_context(patch.object(engine,"worker",hung_probe_stream_worker))
+            stack.enter_context(patch.object(engine,"READY_SECONDS",.5))
+            connector=Mock(side_effect=connect)
+            stack.enter_context(patch.dict(sys.modules,{"websockets":SimpleNamespace(connect=connector)}))
+            try:
+                attestation={**job()["binding"],"jobId":"job-1"}
+                pcm=bytes(48000)
+                sockets.append(Socket([{"t":"bind","attestation":attestation},START,pcm[:24000],pcm[24000:],
+                                       {"t":"end","id":START["id"]}]))
+                self.assertEqual(await asyncio.wait_for(entrypoint.run({"id":"job-1","input":job()},"/unused",
+                    "https://engine.example",cache),10),"complete")
+                process=cache.engine.process
+                with diag.collect() as second:
+                    with self.assertRaisesRegex(ValueError,"engine_unresponsive"):
+                        await asyncio.wait_for(entrypoint.run({"id":"job-2","input":job()},"/unused",
+                            "https://engine.example",cache),10)
+                    second=second.snapshot()
+                # Refused before the callback opened: no pong, no binding, no frames.
+                self.assertEqual(connector.call_count,1)
+                self.assertEqual(second["engineAfterJob"],"stopped")
+                self.assertEqual(second["firstFailedPhase"],"enginePrepareMs")
+                self.assertIsNone(cache.engine)
+                self.assertFalse(process.is_alive())
+            finally:
+                await cache.close()
+
+
     async def test_abort_mid_render_then_next_job_hits_the_same_loaded_engine_without_residue(self):
         from test_session import Socket, START, TAKE
         mapping={"takes":{TAKE:list(range(42))}}

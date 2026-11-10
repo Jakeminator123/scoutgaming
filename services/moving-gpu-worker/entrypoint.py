@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 async def run(job, bank_store, allowed_origin, cache=None):
-    temporary = engine = None
+    temporary = engine = deadline = None
     prepared = serving = False
     try:
         # The code identity is checked on every job; a changed release also changes the cache key.
@@ -34,7 +34,7 @@ async def run(job, bank_store, allowed_origin, cache=None):
         diag.record(releaseSha256=release_sha)
         attestation = validate_job(job["input"], release_sha, allowed_origin, job["id"])
         binding = job["input"]["binding"]
-        async with asyncio.timeout(job["input"]["ttlSeconds"]):
+        async with asyncio.timeout(job["input"]["ttlSeconds"]) as deadline:
             mapping = None
             if cache is not None:
                 await cache.check(binding)
@@ -97,7 +97,10 @@ async def run(job, bank_store, allowed_origin, cache=None):
             return outcome
     except BaseException as error:
         if cache is not None:
-            await _settle(cache, engine, error, prepared and not serving)
+            # Outside the block the job's own deadline is a TimeoutError, not a CancelledError;
+            # it stops the engine like a cancel. The callback's own open_timeout does not.
+            expired = deadline is not None and deadline.expired()
+            await _settle(cache, engine, error, prepared and not serving and not expired)
         raise
     finally:
         if cache is None and engine is not None:
@@ -112,8 +115,9 @@ async def _settle(cache, lease, error, before_session):
     """After a failed job: keep an engine that is drained and idle, stop everything else.
 
     serve() has already ended its own use of the engine (returned it idle, or stopped it). A
-    prepared engine whose callback never opened has nothing to stop and goes back as well.
-    A cancelled job, an engine or verification fault and an identity change stop the process."""
+    prepared engine whose callback never opened (refused, or its own open_timeout) has nothing
+    to stop and goes back as well. A cancelled job, the job's deadline, an engine or
+    verification fault and an identity change stop the process."""
     if lease is not None and getattr(lease, "returned", False):
         return
     if (before_session and lease is not None and not isinstance(error, asyncio.CancelledError)

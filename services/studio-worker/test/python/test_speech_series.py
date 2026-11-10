@@ -152,7 +152,7 @@ class WorkerImage(unittest.TestCase):
         # The repo's worker release (10 Nov 2026: memo, warm reuse, abort keeps the engine, bake bankDownload).
         # Until its image is published and DEFAULT_WORKER_IMAGE moves to it, LocalDocker.check stops a local bake
         # against the old image (release ff4c8151) before any paid call, as designed.
-        self.assertEqual(rb.default_release_sha256(), "6eb887daa02671e8b48dc55d9182f667c659ac9e1796823475fc924e169a88c3")
+        self.assertEqual(rb.default_release_sha256(), "747dad8352dbbba306738955dd0624c2735ada884f12434a201b76d8013121dd")
 
     def test_the_same_release_passes_and_is_named(self):
         docker, calls = self.docker()

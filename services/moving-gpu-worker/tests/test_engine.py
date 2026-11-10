@@ -102,6 +102,37 @@ def abortable_worker(connection, bank_root, avatar, stop=None):
         connection.close()
 
 
+def hung_probe_worker(connection, bank_root, avatar, stop=None):
+    """The GPU hangs instead of failing: the liveness probe never returns."""
+    if hasattr(os,"setsid"): os.setsid()
+    try:
+        engine.serve_engine(connection,SyntheticMotor(),avatar,
+            SimpleNamespace(cuda=SimpleNamespace(is_initialized=lambda:False)),
+            {"rutor_per_s":45,"forsta_bit_ms":20},stop,alive=lambda:time.sleep(60))
+    except EOFError:
+        pass
+    finally:
+        connection.close()
+
+
+class HangingMeasureMotor(SyntheticMotor):
+    def measure(self, avatar):
+        time.sleep(60)
+
+
+def hung_measure_worker(connection, bank_root, avatar, stop=None):
+    """The GPU hangs in the measurement between jobs."""
+    if hasattr(os,"setsid"): os.setsid()
+    try:
+        engine.serve_engine(connection,HangingMeasureMotor(),avatar,
+            SimpleNamespace(cuda=SimpleNamespace(is_initialized=lambda:False)),
+            {"rutor_per_s":45,"forsta_bit_ms":20},stop,alive=lambda:None)
+    except EOFError:
+        pass
+    finally:
+        connection.close()
+
+
 def stale_worker(connection, bank_root, avatar, stop=None):
     connection.send((0,"ready",{"rutor_per_s":45}))
     connection.recv()
@@ -214,6 +245,56 @@ class OwnedProcess(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(owned.prepare(300),5)
             with self.assertRaisesRegex(ValueError,"engine_state_mismatch"):
                 await owned.begin({},b"pcm")
+        finally:
+            await owned.close()
+        self.assertFalse(owned.process.is_alive())
+
+    async def test_a_hanging_gpu_after_the_first_job_is_stopped_within_the_readiness_bound(self):
+        for worker in (hung_probe_worker,hung_measure_worker):
+            with self.subTest(worker=worker.__name__):
+                with patch.object(engine,"worker",worker):
+                    owned=engine.ProcessEngine("unused","dragan")
+                try:
+                    await asyncio.wait_for(owned.prepare(300),5)
+                    await owned.begin({"karta":[0],"fran_ruta":0},b"pcm")
+                    await owned.next(); await owned.next()
+                    await owned.finish()
+                    started=time.monotonic()
+                    with patch.object(engine,"READY_SECONDS",.5):
+                        with self.assertRaisesRegex(ValueError,"engine_unresponsive"):
+                            await asyncio.wait_for(owned.prepare(300),10)
+                    # Bounded, not the job's deadline: the engine counts as dead and is already stopped.
+                    self.assertLess(time.monotonic()-started,5)
+                    self.assertTrue(owned.closed)
+                    self.assertFalse(owned.process.is_alive())
+                finally:
+                    await owned.close()
+
+    async def test_a_cancel_after_the_reader_holds_done_leaves_it_for_abort(self):
+        # The game's avbryt and the engine's done arrive together: session.release() cancels the
+        # pending next() after its reader already took done. abort() must read that done at once.
+        with patch.object(engine,"worker",reusable_worker):
+            owned=engine.ProcessEngine("unused","dragan")
+        pid=owned.process.pid
+        try:
+            await asyncio.wait_for(owned.prepare(300),5)
+            await owned.begin({"karta":[0],"fran_ruta":0},b"pcm")
+            self.assertEqual((await asyncio.wait_for(owned.next(),5))[0]["t"],"lapp")
+            pending=asyncio.create_task(owned.next())
+            deadline=time.monotonic()+5
+            while not (owned._reader is not None and owned._reader.done()) and not pending.done():
+                self.assertLess(time.monotonic(),deadline)
+                await asyncio.sleep(0)
+            pending.cancel()
+            await asyncio.gather(pending,return_exceptions=True)
+            self.assertTrue(pending.cancelled(),"the cancel landed after the reader held done")
+            started=time.monotonic()
+            await asyncio.wait_for(owned.abort(),3)
+            self.assertLess(time.monotonic()-started,1)
+            self.assertEqual(owned.state,"preparing")
+            self.assertEqual((await asyncio.wait_for(owned.prepare(300),5))["rutor_per_s"],39)
+            self.assertEqual(owned.process.pid,pid)
+            self.assertTrue(owned.process.is_alive())
         finally:
             await owned.close()
         self.assertFalse(owned.process.is_alive())
