@@ -156,7 +156,8 @@ test('nothing is queued without the dealer\'s own voice, while the dealer\'s spe
   assert.deepEqual([(await f.post('talbank')).body.error, (await f.call(`tal/${DEALER}`, { method: 'POST', body: { omfang: 'allt', rost: 'x' }, headers: f.session })).status], ['studio_tal_omfang', 422]);
   assert.deepEqual((await f.call('tal/nobody', { method: 'POST', body: { omfang: 'allt' }, headers: f.session })).body, { error: 'studio_tal_dealer', text: 'Dealern finns inte i Admin.' });
   assert.equal((await f.post('allt', { origin: 'https://evil.invalid', 'sec-fetch-site': 'cross-site' })).status, 403);
-  assert.equal((await f.call(`tal/${DEALER}`)).status, 404, 'no read on the button route');
+  // The read on the button route is moving speech on or off (rorligt-tal.test.mjs); without a GPU-plats it says so and writes nothing.
+  assert.deepEqual((await f.call(`tal/${DEALER}`)).body, { rorligt: { lage: 'ingen-plats', hinder: '', laddas: false } });
   assert.equal(f.queued.length, 0);
   const busy = await fixture({ busy: true }).post('allt');
   assert.deepEqual([busy.status, busy.body], [409, { error: 'studio_tal_upptagen', text: 'Dealerns tal byggs redan. Vänta tills det är klart.' }]);

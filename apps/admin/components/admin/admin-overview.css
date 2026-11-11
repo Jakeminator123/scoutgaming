@@ -15,6 +15,10 @@
 .partner-portal .tal-warn{display:inline-flex;align-items:flex-start;gap:6px;color:var(--sg-warn-text);font-weight:600}
 .partner-portal .tal-warn svg{flex:none;margin-top:2px}
 .partner-portal .tal-includes{margin:10px 0 0}
+.partner-portal .tal-moving-cell{display:grid;gap:8px;justify-items:start}
+.partner-portal .tal-moving{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+/* The button stands beside the word without making the row taller than its label. */
+.partner-portal .tal-moving .btn{margin-block:-5px}
 .partner-portal [data-card="tal"] .note{margin-top:12px}
 .partner-portal .tal-jobs{display:grid;gap:4px;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--sg-surface-2);list-style:none;font-size:13.5px}
 .partner-portal .tal-jobs li{display:flex;flex-wrap:wrap;gap:2px 12px}

@@ -68,7 +68,7 @@ async function withPage(path, run, { writes = {}, reads = {}, saved = project, v
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url()), method = request.method();
       if (url.origin !== origin) { failures.push(Error('left the fixture: ' + url.href)); return route.abort(); }
-      if (method !== 'GET') { sent.push({ path: url.pathname, body: request.postDataJSON?.() ?? null }); return route.fulfill(writes[url.pathname]?.() ?? { status: 503, json: { error: 'isolated_fixture' } }); }
+      if (method !== 'GET') { const body = request.postDataJSON?.() ?? null; sent.push({ path: url.pathname, body }); return route.fulfill(writes[url.pathname]?.(body) ?? { status: 503, json: { error: 'isolated_fixture' } }); }
       if (request.isNavigationRequest()) { documents.push(url.pathname + url.search); return route.fulfill({ contentType: 'text/html',
         body: url.pathname.startsWith('/admin/dealers/jakob') ? '<!doctype html><html lang="sv" class="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' : '<!doctype html><title>Annan sida</title><h1>Annan sida</h1>' }); }
       if (url.pathname === '/fixture.js') return route.fulfill({ contentType: 'text/javascript', body: script });
@@ -170,13 +170,16 @@ function talFixture() {
   return { saved, videos };
 }
 
-test('Tal shows the voice, the moving speech and the takes, and Bygg tal asks what to build before it starts', { skip }, () => {
+test('Tal shows the voice, the bank, moving speech on or off and the takes, and Bygg tal asks what to build before it starts', { skip }, () => {
   const { saved, videos } = talFixture(), jobs = { talbank: '11111111-1111-4111-8111-111111111111', repliker: '22222222-2222-4222-8222-222222222222' };
+  const moving = lage => ({ json: { rorligt: { lage, hinder: '', laddas: false } } });
   return withPage('/admin/dealers/jakob/rost', async (page, { sent }) => {
     const card = page.locator('[data-card="tal"]');
     await card.getByRole('heading', { name: 'Tal', exact: true }).waitFor();
     assert.equal(await card.locator('[data-field="tal-voice"]').textContent(), DEALER_VOICE_POOL[0].label);
-    assert.match(await card.locator('[data-field="tal-moving"]').textContent(), /^Talbank byggd 9 nov\.? 2026$/);
+    assert.match(await card.locator('[data-field="tal-bank"]').textContent(), /^Byggd 9 nov\.? 2026$/);
+    await card.locator('[data-field="tal-moving"][data-state="av"]').waitFor();
+    assert.equal(await card.locator('[data-field="tal-moving"]').textContent(), 'AvSlå på');
     assert.equal(await card.locator('[data-field="tal-takes"]').textContent(), '10 repliker har en annan röst än dealerns');
     await card.getByRole('button', { name: 'Bygg tal' }).click();
     const dialog = page.getByRole('dialog', { name: 'Vad ska byggas?' });
@@ -196,8 +199,14 @@ test('Tal shows the voice, the moving speech and the takes, and Bygg tal asks wh
     await card.getByText('Bygger rörligt tal …').waitFor();
     await card.getByText('Väntar …').waitFor();
     assert.equal(await card.getByRole('button', { name: 'Bygg tal' }).isDisabled(), true, 'one build at a time');
+    // Slå på sends only the wish; the row shows the server's answer.
+    await card.getByRole('button', { name: 'Slå på' }).click();
+    await card.locator('[data-field="tal-moving"][data-state="pa"]').waitFor();
+    assert.deepEqual(sent.at(-1), { path: '/admin-app/api/jobs/tal/jakob', body: { rorligt: 'pa' } });
+    assert.equal(await card.locator('[data-field="tal-moving"]').textContent(), 'PåStäng av');
   }, { saved, videos,
-    writes: { '/admin-app/api/jobs/tal/jakob': () => ({ status: 202, json: { jobs: [{ id: jobs.talbank, kind: 'talbank' }, { id: jobs.repliker, kind: 'repliker' }] } }) },
-    reads: { [`/admin-app/api/jobs/${jobs.talbank}`]: () => ({ json: { job: { id: jobs.talbank, kind: 'talbank', status: 'running' } } }),
+    writes: { '/admin-app/api/jobs/tal/jakob': body => (body?.rorligt ? moving('pa')
+      : { status: 202, json: { jobs: [{ id: jobs.talbank, kind: 'talbank' }, { id: jobs.repliker, kind: 'repliker' }] } }) },
+    reads: { '/admin-app/api/jobs/tal/jakob': () => moving('av'), [`/admin-app/api/jobs/${jobs.talbank}`]: () => ({ json: { job: { id: jobs.talbank, kind: 'talbank', status: 'running' } } }),
       [`/admin-app/api/jobs/${jobs.repliker}`]: () => ({ json: { job: { id: jobs.repliker, kind: 'repliker', status: 'queued' } } }) } });
 });

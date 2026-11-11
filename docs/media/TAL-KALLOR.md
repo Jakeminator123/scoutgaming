@@ -27,7 +27,7 @@ Gäller en dealer som redan finns och en ny dealer på samma sätt. En ny dealer
 3. **Bygg tal.** Kortet Tal › Bygg tal › Rörligt tal och repliker. Jobbmotorn bygger talbanken på RunPod (`services/studio-worker/kinds/talbank.mjs`), sparar den i dealerns rad i projektet och bakar sedan replikerna med dealerns röst (`kinds/repliker.mjs`). Replikerna blir standard i talfacken. Bara repliker går först när dealern har en talbank. Ett bygge per dealer åt gången.
 4. **Publicera.** Spara och publicera dealerns spelbord. Replikerna hörs först då.
 
-**Rörligt tal** kräver dessutom fyra steg som i dag görs för hand. Gör steg 5 och 6 före Bygg tal: annars byggs banken på Mauds endpoint, och medan det pågår kan Maud inte tala.
+**Rörligt tal** kräver dessutom fyra steg. Steg 5 och 6 görs för hand, före Bygg tal: annars byggs banken på Mauds endpoint, och medan det pågår kan Maud inte tala. Steg 7 och 8 sker av sig självt efter Bygg tal (`apps/admin/lib/dealers/rorligt-tal.mjs`).
 
 5. **Endpoint.** En egen serverless-endpoint för dealern på Jakobs RunPod-konto, skapad i RunPods konsol med en egen mall: workerns image enligt [IMAGES](../operations/IMAGES.md), `MOVING_CALLBACK_ORIGIN` till motorns adress, min 0, max 1, idle 60 s och samma GPU-val som Mauds. Kontots kvot på workers sätter taket; den går inte att läsa i RunPods API och syns i konsolen.
 6. **GPU-platsen.** Motorn och Admin behöver veta vilken endpoint som är dealerns. Den står på ett av två ställen ([GPU-platsen i dealerns rad](#gpu-platsen-i-dealerns-rad)):
@@ -35,8 +35,10 @@ Gäller en dealer som redan finns och en ny dealer på samma sätt. En ny dealer
    - **I miljövariabeln** `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` (reserven, vägen som går i dag): en rad med dealerns id, endpointen, workerns release och `"bankHash":"document"`, skriven för hand på Render `croupier-v3` (startar en deploy) och i Vercel `scoutgaming` (gäller efter nästa deploy).
 
    Utan plats har dealern inget rörligt tal, även med en talbank. Högst åtta dealers sammanlagt har en plats.
-7. **Talprofilen påslagen.** Motorn talar bara när dealerns talprofil är påslagen med vilan som rörlig referens (`services/game/speech/dealer-speech-runtime.mjs`). Admin har ingen knapp för det i dag. Det görs med en sparning av projektet (`PUT /admin-app/api/project`), som nekas tills motorn tjänar dealerns talbank.
-8. **Driftläge.** En ny dealer står på Av, som nekar allt tal. Sidan Taldrift är borttagen; Sparläge sätts med `POST /admin-app/api/admin/moving-drift` (`apps/admin/lib/moving-drift-admin.mjs`).
+7. **Talprofilen påslagen.** Motorn talar bara när dealerns talprofil är påslagen med en rörlig referens i talbanken (`services/game/speech/dealer-speech-runtime.mjs`). När talbanken sparas för en dealer med GPU-plats slår Admin på talprofilen med bankens vila som referens, med samma spärrar som en sparning av projektet: rösten finns, vilan går att tala över (grön) och motorn tjänar banken. Kortet Tal säger vad som saknas.
+8. **Driftläge.** En ny dealer står på Av, som nekar allt tal. Sparläge sätts av sig självt när motorn har läst in talbanken, inom någon minut; till dess står det "Slås på …" på kortet Tal, och kortet tar steget så snart det går. **Regeln om Av:** bara ett driftläge som aldrig har ställts slås på av sig självt. Har någon tryckt Stäng av, eller ställt Av med `POST /admin-app/api/admin/moving-drift`, slås talet bara på med Slå på. En dealer som redan talar behåller talet när en ny talbank byggs.
+
+Raden **Rörligt tal** på kortet Tal visar läget: På, Av, Slås på …, Väntar på talbanken eller Dealern har ingen GPU-plats än (varken i raden eller i miljövariabeln). Knappen Slå på eller Stäng av använder `GET` och `POST /admin-app/api/jobs/tal/<dealer>` med `{"rorligt": "pa" | "av"}`. En dealer utan GPU-plats rörs inte: Bygg tal bygger banken och replikerna som förut.
 
 Talbudgeten (13,20 USD) skapas av sig själv första gången dealern talar och höjs med `node tools/tal-budget.mjs`.
 
@@ -48,8 +50,8 @@ Talbudgeten (13,20 USD) skapas av sig själv första gången dealern talar och h
 | Publiceringen | För hand, Spara och publicera | Spelbordets paket |
 | Endpoint och mall | För hand, RunPods konsol | RunPod, Jakobs konto |
 | GPU-platsen (vilken endpoint som är dealerns) | Admins mottagning från jobbtjänsten (jobbet finns inte ännu); annars för hand, två ställen | `dealers[].movingEndpoint` i projektet; reserven `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render och i Vercel |
-| Talprofilen påslagen | För hand, projektets API | `dealers[].speechProfile.state` och referensen |
-| Driftläget | För hand, Admins API | `moving_drift_control` i Neon |
+| Talprofilen påslagen | Bygg tal (när banken sparas), annars Slå på | `dealers[].speechProfile.state` och referensen |
+| Driftläget | Av sig självt när motorn läst in banken; Slå på och Stäng av | `moving_drift_control` i Neon |
 
 **Så ser du att det blev rätt:** `node tools/tal-status.mjs --dealer <id>` ska ge OK för rösten, "Alla 10 repliker som spelas är gjorda med talprofilens röst", "Har driftprofil … och en talbank som är på" och "Sparläge: motorn tar emot tal". Raden om platsen säger var den står: "GPU-platsen står i dealerns rad" (OK) eller "bara i miljövariabeln" (upplysning); en rad och en variabel med olika endpoints är AVVIKER. Prova sedan talet på dealerns sida (Röst och persona › Prova talet) och läs utfallet med `node tools/tal-logg.mjs --minutes 30 --dealer <id>`.
 
@@ -72,9 +74,9 @@ Ur `tal-status` och Admins talbankläge 11 november 2026 02:10Z; vad som är bev
 |---|---|---|---|
 | Maud (`maud`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november), driftprofil och endpoint, Sparläge | "Smet slut" (Bara repliker). Öppningsrepliken över given är bevisad vid bordet 11 november 02:13Z; förladdningen är det inte |
 | Vera (`vera-v1`) | 10 spelas, alla med hennes röst | Talbank med 33 klipp (10 november, före skoövergångarna), driftprofil och endpoint, Sparläge | En ny talbank (senaste bygget föll på uppladdningen), så att öppningsrepliken kan sägas. "Smet slut" |
-| `kevin-v3` | 10 gamla tagningar, ingen spelas | Ingen talbank. Talprofilen är påslagen. En endpoint med äldre image finns på Jakobs konto men utanför produktionen | Bygg tal och publicering. För rörligt tal: endpointen med dagens image, driftprofil, Sparläge |
+| `kevin-v3` | 10 gamla tagningar, ingen spelas | Ingen talbank. Talprofilen är påslagen. En endpoint med äldre image finns på Jakobs konto men utanför produktionen | Bygg tal och publicering. För rörligt tal: endpointen med dagens image och driftprofil före Bygg tal |
 | `photo-2b6f3f97bacb` | 10 gamla tagningar, ingen spelas | Som `kevin-v3` | Som `kevin-v3` |
-| `blankurius` | Inga | Inget | Bygg tal och publicering. För rörligt tal: steg 5–8 |
+| `blankurius` | Inga | Inget | Bygg tal och publicering. För rörligt tal: steg 5 och 6 före Bygg tal |
 | `robot` | Inga | Inget | Som `blankurius` |
 | `arga-clownen` | Inga | Inget | En röst som finns hos ElevenLabs (den sparade finns inte där), sedan som `blankurius` |
 | `astrid-6` | Inga | Inget | En röst från ElevenLabs (Bygg tal tar inte Cartesia), sedan som `blankurius` |
@@ -99,8 +101,8 @@ GPU-workern ritar redan munnen över vilken följd av bankens klipp som helst. T
 | Talbanken (läppsynk) | `dealers[].movingSpeech` i projektet, arkivet i Blob | Inga | Bygg talbank i Admin. Jobbet körs av Render-workern på RunPod | Betald GPU-tid. Ingen build och ingen deploy |
 | Vilken endpoint en dealer har (GPU-platsen) | `dealers[].movingEndpoint` i projektet ([GPU-platsen i dealerns rad](#gpu-platsen-i-dealerns-rad)). För en dealer utan fältet: `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render `croupier-v3` | Raden: inga. Variabeln: samma JSON i Vercel, där Admin läser den | Raden: Admins mottagning från jobbtjänsten. Variabeln: för hand på båda ställena | Raden: inget, motorn läser den inom 30 s. Variabeln: en motordeploy och en ny deploy i Vercel |
 | Workerns release och image | `services/moving-gpu-worker/release.json` och `docs/operations/images.json` | Renders `CROUPIER_MOVING_SPEECH_IMAGE` och `CROUPIER_MOVING_SPEECH_RELEASE_SHA256`, `releaseDigest` i variabelns profiler (Render och Vercel; en plats i raden bär ingen release), imagen på dealerns RunPod-endpoint och låset i Dealer Factory | Workflowen `moving-gpu-publish.yml` bygger imagen. Den startas för hand från `main`. Sedan förs den nya digesten in i varje kopia | En build bara när `services/moving-gpu-worker/` ändras |
-| Talprofilen påslagen (rörligt tal på för dealern) | `dealers[].speechProfile.state` och referensen i projektet | Inga | En sparning av projektet (`PUT /admin-app/api/project`); Admin har ingen knapp | Att motorn redan tjänar dealerns talbank |
-| Driftläge (Av, Sparläge) | `moving_drift_control` i Neon, en rad per dealer; en ny dealer står på Av | Inga | `POST /admin-app/api/admin/moving-drift` (sidan Taldrift är borttagen) | Inget |
+| Talprofilen påslagen (rörligt tal på för dealern) | `dealers[].speechProfile.state` och referensen i projektet | Inga | Av sig själv när talbanken sparas, eller Slå på på kortet Tal (`dealers/rorligt-tal.mjs`) | Att motorn tjänar dealerns talbank |
+| Driftläge (Av, Sparläge) | `moving_drift_control` i Neon, en rad per dealer; en ny dealer står på Av | Inga | Av sig själv efter talbanken (bara om det aldrig ställts), Slå på och Stäng av på kortet Tal; `POST /admin-app/api/admin/moving-drift` finns kvar | Att motorn läst in dealerns talbank |
 | Dealerns talbudget (tak för rörligt tal) | Journalen i Neon: bindningarna och tilläggen per `<dealer>-test-20261017` | Inga | `node tools/tal-budget.mjs --raise <dealer> --to <usd>` visar tillägget och villkoren; med `--apply` skrivs det ([provbudgeten](TALKEDJA-RUNPOD.md#provbudgeten-reservation-och-avräkning)) | Ingen deploy. När det skrivs får ingen GPU-session vara öppen och dealerns worker ska vara stängd |
 | Texten dealern säger | OpenClaw via Director (Render) | Inga | Admin, Roller | Inget |
 
@@ -121,11 +123,11 @@ Ur verktygets kontroller 10 november 2026 och koden 11 november:
 
 - Mauds och Veras repliker som spelas saknar uppgift om vilken röst de gjordes med. Kontrollen räknar dem som avvikelser tills de görs om.
 - Mauds och Veras plats står bara i miljövariabeln, på två ställen (Render och Vercel), skriven för hand och med releasen i varje profil. När de har flyttats in i sina rader med samma endpoint kan variabeln sättas till `[]`.
-- Admins driftstyrning (Av och Sparläge, `apps/admin/lib/moving-drift-admin.mjs`) och knappen Bygg tal (`apps/admin/lib/tal-route.mjs`) läser ännu bara miljövariabeln. En dealer med plats bara i raden tjänas av motorn och får sin talbank byggd på egen endpoint med Bygg talbank, men kan inte sättas i Sparläge från Admin förrän driftstyrningen läser raden.
+- Admins driftstyrning (Av och Sparläge, `apps/admin/lib/moving-drift-admin.mjs`), knappen Bygg tal (`apps/admin/lib/tal-route.mjs`) och kortet Tal (`apps/admin/lib/dealers/rorligt-tal.mjs`) läser ännu bara miljövariabeln. En dealer med plats bara i raden tjänas av motorn och får sin talbank byggd på egen endpoint med Bygg talbank, men kan inte sättas i Sparläge från Admin förrän driftstyrningen läser raden.
 - Workerns digest står på flera ställen: images.json, Render, variabelns profiler, RunPod och Dealer Factory. En plats i raden ändras inte vid en utrullning, men imagen på varje dealers endpoint hos RunPod byts fortfarande per endpoint.
 - En talbank för en dealer utan driftprofil byggs på workerns förval, som är Mauds endpoint. Medan en sådan talbank byggs kan Maud inte tala.
 - Rösten i arga-clownens talprofil finns inte hos ElevenLabs.
-- Endpoint, mall, GPU-plats, påslagen talprofil och driftläge görs för hand för varje ny dealer med rörligt tal ([Så får en dealer tal](#så-får-en-dealer-tal)). Raden och dess mottagning finns; jobbet som skapar endpointen och knappen som kedjar stegen finns inte.
+- Endpoint, mall och GPU-plats görs för hand för varje ny dealer med rörligt tal ([Så får en dealer tal](#så-får-en-dealer-tal)). Raden och dess mottagning finns; jobbet som skapar endpointen och lämnar den dit finns inte.
 - Driftraden i Neon behåller ett fack för varje dealer som någon gång haft en plats (högst åtta). Inget tar bort ett fack i dag, så den som bygger "ta bort plats" måste också ta bort dealerns fack.
 - Journalen tillåter en GPU-session åt gången i hela miljön (`services/game/speech/postgres-speech-journal.mjs`): talar en dealer får en annan dealers svar bara text, hur många endpoints som än finns.
 

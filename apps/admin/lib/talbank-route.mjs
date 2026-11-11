@@ -59,8 +59,9 @@ export function talbankState({ movingSpeech = null, jobs = [] } = {}) {
  * jobs är jobbkön (studio-jobs-store.mjs). runtime ger projektet och mediekatalogen och sparar:
  *   loadProject() → projektet, inventory() → {videos}, mediaRecords(ids) → [{id, record}],
  *   saveProject(next, {expectedRevision, actor}) sparar med Admins egna kontroller, readers ({read, digest}) läser privat Blob.
+ * afterBank(dealerId, {actor}) körs efter att en ny bank sparats: rörligt tal slås på när regeln tillåter (dealers/rorligt-tal.mjs).
  */
-export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Date.now } = {}) {
+export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Date.now, afterBank = null } = {}) {
   const workerToken = request => {
     const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';
     if (expected.length < 32) return refusal('studio_talbank_unconfigured', 503, 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.');
@@ -113,6 +114,13 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
       const value = movingSpeechRegistration({ record: checked.record, bankHash: checked.bankHash, sourceSetSha256: checked.sourceSetSha256,
         enabled: dealer.movingSpeech?.enabled ?? true, jobId: job.id, builtAtMs: now() }, { dealerId });
       await runtime.saveProject(withDealerMovingSpeech(project, dealerId, value), { expectedRevision: project.revision, actor: job.createdBy });
+      // Banken är sparad; ett fel i nästa steg fäller den aldrig (kortet Tal tar steget igen).
+      if (typeof afterBank === 'function') {
+        try { await afterBank(dealerId, { actor: job.createdBy }); }
+        catch (error) {
+          if (!String(error?.code ?? '').startsWith('studio_tal_')) { try { logStudioServerFailure(error, { method: 'POST', route: '/admin-app/api/jobs/talbank/rorligt' }); } catch { /* svaret går ändå */ } }
+        }
+      }
       return answer({ dealerId, done: true, builtAtMs: value.builtAtMs, clips: checked.clips, frames: checked.frames });
     } catch (error) {
       const code = typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_talbank_failed';
