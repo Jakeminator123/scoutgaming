@@ -1,0 +1,18 @@
+/* Dealerkortens levande bild (dealer-media.tsx): loopen ligger över stillbilden och tonar in när den spelar.
+   Loopen är filmad mot lobbyns vita duk och multipliceras på kortets ljusa yta, som stillbilden. Stillbilden tonar
+   ut under tiden, så att de två inte syns dubbelt. */
+.partner-portal .dealer-media .dealer-media-loop{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;opacity:0;transition:opacity .28s ease}
+.partner-portal .dealer-media .dealer-media-still{transition:opacity .28s ease,transform .5s cubic-bezier(.2,.7,.2,1)}
+.partner-portal .dealer-media[data-live="true"] .dealer-media-loop{opacity:1}
+.partner-portal .dealer-media[data-live="true"] .dealer-media-still{opacity:0}
+/* Samma plats som stillbilden: nederkant i Partnerportalen, centrerat i Admin. */
+.partner-portal .scene-thumb.dealer-portrait .dealer-media-loop{object-position:50% 100%}
+.partner-portal .scene-thumb.admin-portrait .dealer-media-loop{object-position:50% 50%}
+/* Ett lugnt andetag innan loopen hunnit starta: stillbilden växer en aning. */
+@media (hover:hover) and (pointer:fine){
+  .partner-portal .room-card:hover .dealer-media .dealer-media-still{transform:scale(1.025)}
+}
+@media (prefers-reduced-motion:reduce){
+  .partner-portal .dealer-media .dealer-media-loop{display:none}
+  .partner-portal .dealer-media .dealer-media-still{opacity:1!important;transform:none!important}
+}

@@ -8,7 +8,7 @@ import { readAdminCatalog, readAdminSaved, readAdminVideos } from '@/lib/admin-p
 
 export const dynamic = 'force-dynamic';
 
-type DealerRow = { id: string; name: string; initials: string; image: string | null; tables: string; clips: { label: string; tone: Tone } | null; href: string };
+type DealerRow = { id: string; name: string; initials: string; image: string | null; loop: string | null; tables: string; clips: { label: string; tone: Tone } | null; href: string };
 
 export default async function AdminDealersPage() {
   const [{ administration }, { project, projectRevision }, videos] = await Promise.all([readAdminCatalog(), readAdminSaved(), readAdminVideos().catch(() => null)]);
@@ -18,7 +18,7 @@ export default async function AdminDealersPage() {
     actions={<><ClipDealerButton /><Btn href="/snabb" tone="primary">Ny dealer</Btn></>}>
     {videos ? null : <Note tone="warn" role="status">Klippen kunde inte läsas. Märkena för klipp saknas just nu.</Note>}
     {rows.length ? <CardGrid label="Dealers">{rows.map(row => <ListCard key={row.id} href={row.href} title={row.name} lines={[row.tables]}
-      thumb={<DealerThumb image={row.image} initials={row.initials} />} badge={row.clips ? <Badge tone={row.clips.tone}>{row.clips.label}</Badge> : null} />)}</CardGrid>
+      thumb={<DealerThumb image={row.image} loop={row.loop} initials={row.initials} />} badge={row.clips ? <Badge tone={row.clips.tone}>{row.clips.label}</Badge> : null} />)}</CardGrid>
       : <Empty title="Inga dealers än" text="Skapa den första med Ny dealer: ett foto räcker." />}
     {trash.length ? <TechnicalDetails title={`Papperskorgen (${trash.length})`}><DealerTrash dealers={trash} revision={projectRevision} /></TechnicalDetails> : null}
   </Page>;
