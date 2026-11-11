@@ -16,6 +16,8 @@ const langd = (fil) => (+(/_f(\d+)_/.exec(fil)?.[1] ?? 73) * 1000) / 24;   // kl
 // Variationen (Emil 2 nov): ett klipp som nyss spelats väger nästan inget, ett som inte spelats på länge väger mer, så att
 // alla klipp går runt i stället för att samma få upprepas. sedan: antal spelade klipp sedan det här spelades (undefined = aldrig).
 const farskhet = (sedan) => (sedan === undefined ? 1.6 : sedan < 2 ? 0.05 : sedan < 4 ? 0.3 : sedan < 7 ? 0.8 : 1.3);
+/** Farten som tar klippet ikapp kedjan (efter = s som klippet ligger efter): 1 inom 10 ms, annars i proportion (±6 %). */
+export const farTill = (efter) => (Math.abs(efter) <= 0.01 ? 1 : Math.round(Math.min(1.06, Math.max(0.94, 1 + efter * 1.5)) * 100) / 100);
 export const vikt = (fil, sedan) => (VIKT[handling(fil)] ?? 2) * farskhet(sedan);
 /** Ett klipp ur kand, viktat efter handling och hur länge sedan det spelades. */
 export function valjUr(kand, sedan, slump = Math.random) {
@@ -161,7 +163,10 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
         else if (-efter > 0.3 && bor >= 0 && LUGN.has(cur.handling)) cur.video.currentTime = bor;
         // Emil 5 nov (en Astrid för alla): ett klipp startar 50-150 ms efter bytet (avkodaren), och munnen följer bildrutan
         // medan rösten följer klockan: under 0,3 s glider klippet ikapp i stället, 6 % fortare eller långsammare (syns inte)
-        else cur.video.playbackRate = efter > 0.04 ? 1.06 : efter < -0.04 ? 0.94 : 1;
+        // 11 nov (betatestaren: "her mouth moves about 40 ms behind the voice"): dödbandet på ±40 ms lät klippet stanna just
+        // där, 40 ms efter rösten. Nu farten i proportion till avvikelsen (högst ±6 %, i steg om 1 %) ned till 10 ms, så att
+        // kroppen och munnen hamnar på rösten.
+        else { const f = farTill(efter); if (cur.video.playbackRate !== f) cur.video.playbackRate = f; }
       } else if (cur.video.playbackRate !== 1) cur.video.playbackRate = 1;
       vakta(nu);
       return false;
