@@ -151,6 +151,8 @@ export const RORLIGT_TEXT = Object.freeze({
   'slas-pa': 'Slås på …', pa: 'På', av: 'Av',
 });
 export const RORLIGT_READING = 'Läses …';
+/** The row when the server's state could not be read at all: a read error, never Av and never "Läses …" for ever. */
+export const RORLIGT_UNREAD = Object.freeze({ rorligt: Object.freeze({ lage: 'okant', hinder: '', laddas: false }) });
 export const RORLIGT_LOADING = 'Väntar på att talbanken laddas. Det tar någon minut.';
 export const RORLIGT_FAILED = 'Det gick inte att ändra. Försök igen.';
 const RORLIGT_BUTTON = Object.freeze({ pa: Object.freeze({ wanted: 'av', label: 'Stäng av' }), 'slas-pa': Object.freeze({ wanted: 'av', label: 'Stäng av' }),
