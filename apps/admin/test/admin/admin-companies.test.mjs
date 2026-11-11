@@ -93,7 +93,8 @@ test('the company page renders a card per table and asks the server only for tho
   assert.match(html, /data-publish="b"/); assert.doesNotMatch(html, /data-publish="a"/);
   assert.match(html, /Öppet/); assert.match(html, /Pausat/); assert.match(html, /Ett pausat spelbord kan inte publiceras\./);
   assert.match(html, /href="\/partner\/alfa\/rooms\?room=b"/);
-  assert.equal(html.match(/Spelinställningar/g).length, 1, 'ett pausat spelbord har inga inställningar att läsa');
+  // Kortet läser bakgrund, bord, nivå och språk i webbläsaren; också ett pausat spelbord visar dem.
+  assert.equal(html.match(/Läser spelbordet…/g).length, 2, 'varje publicerat spelbord har sina fyra värden');
   assert.match(html, />Pausa</); assert.match(html, />Öppna</);
   assert.equal(html.match(/data-action="delete"/g).length, 2, 'varje spelbord kan tas bort, också ett pausat');
   for (const label of ['Får använda', 'Team', 'Inställningar']) assert.ok(html.includes(label), label);

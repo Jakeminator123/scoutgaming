@@ -80,7 +80,7 @@ test('a console or chip change is never a narrow room material publication',()=>
  assert.equal(isRoomMaterialChange(live,{...live,roomOverrides:{'room-a':{background:'bg-2',chips:'neon'}}},'room-a'),false);
  assert.equal(isRoomMaterialChange(live,{...live,console:'noir',roomOverrides:{'room-a':{background:'bg-2'}}},'room-a'),false);
 });
-// J08 can switch a room's dealer narrowly only where the server found it can (materialDealers); else the full publication.
+// A dealer change is narrow only when the caller's J08 decides (dealers: true, under the lock) or names the dealer.
 test('a dealer change is narrow only for a dealer the server found publishable',()=>{
  const live={lane:'main',roomOverrides:{'room-a':{background:'bg-1',dealer:'vera'}}},draft={...live,roomOverrides:{'room-a':{background:'bg-1',dealer:'orbit'}}};
  assert.equal(isRoomMaterialChange(live,draft,'room-a'),false,'no knowledge: not narrow');

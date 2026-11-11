@@ -1,6 +1,6 @@
 // Dealers: de dealers Scoutgaming har tilldelat bolaget (snapshotens `assignment.dealers`, som
 // servern bara skickar med presentations.read; samma behörighet nekar adressen i
-// PARTNER_VIEW_PERMISSIONS). En läsvy: dealern byts per spelbord under Spelbord › Dealer och en
+// PARTNER_VIEW_PERMISSIONS). En läsvy: dealern byts på spelbordets kort under Spelbord (när bolaget får) och en
 // annan dealer begärs under Hjälp och kontakt. Status och bild visas bara när de finns: vid vilka
 // spelbord dealern står kräver tables.read, och bilden är det öppna spelbordets publicerade scen.
 import React from 'react';
@@ -38,13 +38,13 @@ export function PartnerDealers({ snapshot, copy, language = 'sv' }) {
               {editable.has(room.id) ? <a className="link-quiet" href={path('rooms') + '?room=' + encodeURIComponent(room.id)}>{room.name}</a> : <span className="ellipsis">{room.name}</span>}
               <Badge tone={isOpen(room) ? 'ok' : 'warn'} dot>{isOpen(room) ? t('öppet', 'open') : t('pausat', 'paused')}</Badge>
             </li>)}</ul>
-            : <span className="small muted">{canChoose ? t('Inte vid något spelbord. Välj dealern under Spelbord › Dealer.', 'Not at any table. Choose the dealer under Tables › Dealer.') : t('Inte vid något spelbord.', 'Not at any table.')}</span>
+            : <span className="small muted">{canChoose ? t('Inte vid något spelbord. Välj dealern på spelbordet under Spelbord.', 'Not at any table. Choose the dealer at the table under Tables.') : t('Inte vid något spelbord.', 'Not at any table.')}</span>
             : null}
         </div>
       </div>
     </article>;
   };
-  return <Page title={copy.dealers} intro={t('De dealers ni får använda. Dealern väljs per spelbord under Spelbord › Dealer; en annan dealer begär ni från Scoutgaming.',
+  return <Page title={copy.dealers} intro={t('De dealers ni får använda. Dealern väljs på spelbordet under Spelbord; en annan dealer begär ni från Scoutgaming.',
     'The dealers you may use. The dealer is chosen per table under Tables › Dealer; ask Scoutgaming for another dealer.')}
     actions={request}>
     {dealers.length ? <div className="room-grid" role="list" aria-label={copy.dealers}>{dealers.map(dealer => <div role="listitem" key={dealer.id}>{card(dealer)}</div>)}</div>

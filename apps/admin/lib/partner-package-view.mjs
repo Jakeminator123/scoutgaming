@@ -25,6 +25,24 @@ export function adminLayerAdjustments(lane) {
   return ['table.color', 'table', 'background', 'dealer', 'branding'].filter(token => tokens.has(token));
 }
 
+// Vem som får byta ett lager vid ett spelbord: Admin (N1) det den frysta scenen tillåter, bolaget det scenens
+// operatorAdjustable ger, avsmalnat av tilldelningens `allow` (partner-assignment.mjs companyAssignment). Har Admin en
+// lista för lagret (assignment.source säger `explicit`) avgör `allow` ensamt. Servern (partner-branding-api.mjs) och
+// spelbordskortet (lib/rooms/table-card.mjs) läser samma regel. assignment: { allow, source }.
+const ALLOW_OF_LAYER = Object.freeze({ dealer: 'dealer', table: 'tableAsset', background: 'background' });
+const LIST_OF_LAYER = Object.freeze({ dealer: 'dealers', table: 'tables', background: 'backgrounds' });
+/** Admins uttryckliga lista finns för lagret (dealer, table eller background). */
+export const layerListed = (assignment, layer) => Object.hasOwn(LIST_OF_LAYER, layer) && assignment?.source?.[LIST_OF_LAYER[layer]] === 'explicit';
+export function layerRights(lane, { admin = false, assignment = null } = {}) {
+  if (admin) return new Set(adminLayerAdjustments(lane));
+  const allow = assignment?.allow ?? {};
+  const rights = new Set(effectivePartnerAdjustments(lane).filter(token => !Object.hasOwn(ALLOW_OF_LAYER, token) || allow[ALLOW_OF_LAYER[token]] === true));
+  for (const [token, key] of Object.entries(ALLOW_OF_LAYER)) if (layerListed(assignment, token)) {
+    if (allow[key] === true) rights.add(token); else rights.delete(token);
+  }
+  return rights;
+}
+
 // Partner and room choices for one layer. A table clip named by the lane's
 // tablePlayback rules stays granted to the rules but is never a selectable table.
 export function partnerLayerChoices(lane, role) {
