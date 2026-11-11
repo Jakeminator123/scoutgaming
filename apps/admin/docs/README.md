@@ -421,7 +421,8 @@ sparade material** i dialogen); bara Standardbordets plats skyddas.
 Borttaget material vars fil ännu inte raderats står överst under **Väntar på att raderas**, med vad som håller filen
 (till exempel en dealerprofil, ett pågående jobb eller en annan arbetsyta) och **Försök igen**. Filen raderas tidigast
 en kvart efter **Ta bort**; Admin försöker igen när en sida öppnas och varje minut medan något väntar och en Admin-sida
-är öppen. Kryssa i flera kort och tryck
+är öppen. Ta bort går före: medan en Ta bort-dialog är öppen hoppar Admin över sitt försök, och ett försök som redan pågår
+får bli klart innan kontrollen skickas. Kryssa i flera kort och tryck
 **Ta bort valda** för en samlad dialog: det som tas bort, vad som påverkas, vad som måste ersättas först och vad som
 finns kvar. Efter **Bekräfta** tas filerna bort en i taget genom samma kontroll; ändras något under tiden stannar
 resten och dialogen ber dig kontrollera igen. Spelborden förblir öppna: de visar en redan tillåten
@@ -572,7 +573,9 @@ kör serverns kontroll och visar:
   **Väntar på att raderas** med orsaken och **Försök igen**.
 
 **Bekräfta** skickar exakt den kontroll du såg. Har något ändrats sedan dess nekar servern och dialogen säger det;
-välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting. En lång lista rullar inne i dialogen; rubriken,
+välj **Kontrollera igen**, som gör en ny kontroll mot läget just nu. Sidan behöver inte läsas om, och nästa kort går att
+ta bort direkt efter ett fel. När borttagningen väl är gjord säger dialogen det även om filerna inte hann raderas; de
+raderas senare. **Avbryt** eller Esc ändrar ingenting. En lång lista rullar inne i dialogen; rubriken,
 ett felmeddelande och knapparna står alltid kvar i fönstret.
 
 | Vad | Var |

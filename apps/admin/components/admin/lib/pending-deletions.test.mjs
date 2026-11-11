@@ -1,6 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLEANUP_PATH, pendingCount, pendingSummary, runCleanup, waitingText } from './pending-deletions.mjs';
+import { CLEANUP_PATH, cleanupHeld, cleanupSettled, holdCleanup, pendingCount, pendingSummary, runCleanup, waitingText } from './pending-deletions.mjs';
+import { createDeletionClient } from './deletion.mjs';
+import { checkDealerMaterialRemoval } from '../scene-archive.mjs';
+
+// Ta bort går före städningen (Jakob 11 november 2026): en Ta bort som skickades medan en städkörning pågick kunde nekas.
+// En öppen dialog håller nya körningar borta (skalet hoppar över sin tur), och kontrollen och borttagningen väntar på en
+// körning som redan pågår innan de skickas.
+test('Ta bort går före: en öppen dialog håller städningen borta, och kontroll och borttagning väntar på en pågående körning', async () => {
+  const order = [];
+  let finish;
+  const answer = { ok: true, status: 200, json: async () => ({ materials: [], clips: 0 }) };
+  const running = runCleanup(undefined, async () => { order.push('städning'); await new Promise(resolve => { finish = resolve; }); order.push('städning klar'); return answer; });
+  const release = holdCleanup(), again = holdCleanup();
+  assert.equal(cleanupHeld(), true, 'skalet startar ingen ny körning');
+  const room = { id: 'bord-1', operatorId: 'nordic' }, token = 'a'.repeat(64);
+  const check = { kind: 'room', id: 'bord-1', name: 'Bord 1', allowed: true, requires: [], keeps: [], token, affects: {} };
+  const client = createDeletionClient({ fetchImpl: async path => { order.push(path.endsWith('-check') ? 'kontroll' : 'borttagning');
+    return { ok: true, status: 200, json: async () => path.endsWith('-check') ? check : { ok: true, deleted: { kind: 'room', id: 'bord-1' } } }; } });
+  const checked = client.check('room', room);
+  const material = checkDealerMaterialRemoval({ dealerId: 'vera', materialId: 'm1' }, async () => { order.push('dealermaterial'); return { ok: true, json: async () => ({ requires: [], archive: [], token }) }; });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(order, ['städning'], 'inget skickas medan städningen pågår');
+  finish();
+  await running; await client.remove('room', room, await checked); await material;
+  assert.deepEqual(order.slice(0, 2), ['städning', 'städning klar']);
+  assert.deepEqual(order.slice(2).sort(), ['borttagning', 'dealermaterial', 'kontroll']);
+  release(); release();
+  assert.equal(cleanupHeld(), true, 'ett släpp räknas en gång');
+  again();
+  assert.equal(cleanupHeld(), false);
+  // Ingen körning: inget väntar. En körning som aldrig blir klar hindrar inte Ta bort längre än gränsen.
+  const started = Date.now(); await cleanupSettled(); assert.ok(Date.now() - started < 50);
+  void runCleanup(undefined, () => new Promise(() => {}));
+  await cleanupSettled(30);
+});
 
 // Väntande raderingar: skalet kör cleanup, Material visar varför. Provet byter fetch och läser bara texterna.
 test('cleanup skickar ett tomt anrop eller bara filens id och läser svaret', async () => {

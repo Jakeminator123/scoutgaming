@@ -2,21 +2,53 @@
 // direkt, men filen i Blob raderas först när inget annat pekar på den, tidigast en kvart efter Ta bort
 // (lib/layer-asset-deletion.mjs). Gamla Admin återupptog dem varje minut; nya Admin gör det här: skalet kör
 // POST /api/layer-assets/cleanup när en sida öppnas och varje minut medan något väntar, och Material visar varje
-// fil som väntar, vad som håller den och Försök igen. Här finns förfrågan och texterna; inga React-delar.
+// fil som väntar, vad som håller den och Försök igen. Här finns förfrågan, texterna och samordningen med Ta bort; inga
+// React-delar.
 import { labUrl } from '../../../lib/lab-url.mjs';
 
 export const CLEANUP_PATH = '/api/layer-assets/cleanup';
 /** Händelsen på window efter varje körning, med svaret som detail (Materials lista lyssnar). */
 export const CLEANUP_EVENT = 'admin-pending-deletions';
 export const CLEANUP_INTERVAL_MS = 60_000;
+/** Längst så här länge väntar en Ta bort på en städkörning som redan pågår; sedan skickas den ändå. */
+export const CLEANUP_WAIT_MS = 30_000;
+
+// Ta bort går före städningen (Jakob 11 november 2026). En städkörning tog 15–20 sekunder när klippfiler väntade, och
+// en Ta bort som skickades under tiden kunde nekas. Medan en Ta bort-dialog är öppen eller en borttagning pågår
+// (holdCleanup) startar skalet ingen ny körning, och dialogen väntar på en körning som redan pågår (cleanupSettled)
+// innan den kontrollerar och innan den tar bort. Det gäller körningarna i den här fliken; servern håller inte längre
+// något lås medan städningen letar referenser (lib/studio-media-deletion.mjs drain).
+let holds = 0;
+const running = new Set();
+
+/** En öppen Ta bort-dialog eller en pågående borttagning: ingen ny städkörning startar förrän den släpps. Svarar med släppet. */
+export function holdCleanup() {
+  holds++;
+  let released = false;
+  return () => { if (!released) { released = true; holds--; } };
+}
+export const cleanupHeld = () => holds > 0;
+
+/** Väntar på de städkörningar som pågår (aldrig ett fel), högst `limitMs`. Utan pågående körning svarar den direkt. */
+export function cleanupSettled(limitMs = CLEANUP_WAIT_MS) {
+  if (!running.size) return Promise.resolve();
+  let timer;
+  return Promise.race([Promise.all(running), new Promise(resolve => { timer = setTimeout(resolve, limitMs); })]).finally(() => clearTimeout(timer));
+}
 
 /** Kör städningen; med id prövas bara den filen. Svarar {materials, clips}. */
-export async function runCleanup(id, fetchImpl = fetch) {
-  const response = await fetchImpl(labUrl(CLEANUP_PATH), { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(id ? { id } : {}) });
-  const value = await response.json().catch(() => null);
-  if (!response.ok || !Array.isArray(value?.materials)) throw Error('Det gick inte att pröva raderingen just nu. Försök igen om en stund.');
-  return { materials: value.materials, clips: Number.isSafeInteger(value.clips) ? value.clips : 0 };
+export function runCleanup(id, fetchImpl = fetch) {
+  const work = (async () => {
+    const response = await fetchImpl(labUrl(CLEANUP_PATH), { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(id ? { id } : {}) });
+    const value = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(value?.materials)) throw Error('Det gick inte att pröva raderingen just nu. Försök igen om en stund.');
+    return { materials: value.materials, clips: Number.isSafeInteger(value.clips) ? value.clips : 0 };
+  })();
+  const settled = work.then(() => {}, () => {});
+  running.add(settled);
+  void settled.then(() => running.delete(settled));
+  return work;
 }
 
 /** Antalet som väntar: material och klipp. */

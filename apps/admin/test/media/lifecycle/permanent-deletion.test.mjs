@@ -5,7 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {partnerPostgresFixture} from '../../fixtures/partner-postgres.mjs';
+import {StudioStorageError} from '../../../../../packages/studio-registry/server/document-contract.mjs';
 import {createResourceLifecycleApi} from '../../../lib/resource-lifecycle-api.mjs';
 import {archiveOperatorInStore,archiveRoomInStore} from '../../fixtures/archived-lifecycle.mjs';
 import {createPermanentDeletionApi} from '../../../lib/permanent-deletion-api.mjs';
@@ -375,6 +377,69 @@ test('the clip cleanup reads only waiting rows: with nothing waiting it lists no
  waiting=[{id:'00000000-0000-4000-8000-0000000003a1',deletion:{state:'pending'}}];
  assert.deepEqual(await deletion.drain({stillAuthorized:async()=> 'fixture'}),{pending:1});
  assert.deepEqual([listed,indexed],[0,1],'a waiting clip is tried; the register is still not listed');
+});
+
+// Städkörningen fällde en samtidig Ta bort (Jakob 11 november 2026): referenssökningen för en väntande klippfil läser alla
+// dokument, paket och journaler i alla arbetsytor och tog sekunder, och den gick i en mutationstransaktion med objektlåset.
+// Medan den pågick höll den produktens mutationslås och Studio-scopets lås, så en kontroll eller Ta bort som väntade ut
+// lock_timeout (3 s för scopet, 5 s för mutationslåset) nekades med studio_busy (423). PGlite har en session och kan inte
+// visa ett advisory-lås som väntar ut sin timeout (test/fixtures/pglite-pool.mjs), så här byggs repositoryts regel
+// (packages/studio-registry/server/repository.mjs): en transaktion som kan skriva tar scopets lås, en läsande ögonblicksbild
+// gör det inte, och mutationstransaktionen tar mutationslåset (packages/storage/server/postgres-store.mjs). Sökningen står
+// still tills provet släpper den; under tiden kontrollerar och tar en administratör bort.
+const LOCK_TIMEOUT_MS=25;
+function advisoryLock(){
+ let owner=null;const waiting=[];
+ const release=token=>()=>{if(owner!==token)return;owner=null;waiting.shift()?.grant();};
+ return {acquire:()=>{
+  if(!owner){owner={};return Promise.resolve(release(owner));}
+  return new Promise((resolve,reject)=>{
+   const entry={grant:()=>{clearTimeout(timer);owner={};resolve(release(owner));}};
+   const timer=setTimeout(()=>{waiting.splice(waiting.indexOf(entry),1);reject(new StudioStorageError('studio_busy',423));},LOCK_TIMEOUT_MS);
+   waiting.push(entry);
+  });
+ }};
+}
+function lockedClipRegistry(record,scan){
+ const scopeLock=advisoryLock(),mutationLock=advisoryLock(),inside=new AsyncLocalStorage(),rows=new Map([[record.id,structuredClone(record)]]);
+ const transaction=async(work,{readOnly=false}={})=>{
+  if(inside.getStore())return work();
+  if(readOnly)return inside.run({readOnly},work);
+  const release=await scopeLock.acquire();
+  try{return await inside.run({readOnly},work);}finally{release();}
+ };
+ const repository={scope:{environment:'fixture',workspaceId:'main'},transaction,
+  listPendingMediaDeletions:async()=>[...rows.values()].filter(row=>row.deletion?.state==='pending').map(row=>structuredClone(row)),
+  getMedia:id=>transaction(async()=>structuredClone(rows.get(id)??null),{readOnly:true}),
+  withMediaObjectLock:(id,work)=>transaction(async()=>work(structuredClone(rows.get(id)))),
+  inspectMediaDeletion:row=>transaction(async()=>{await scan(row);return {documents:[],packages:[],aliases:[],references:[],coverage:{complete:true,unresolved:[]}};},{readOnly:true}),
+  mediaRegisteredAt:async()=>null,
+  readDocument:async()=>({kind:'project',revision:'r1',value:{}}),
+  setMediaDeletion:(id,{deletion})=>transaction(async()=>{const row=rows.get(id);row.deletion=deletion;row.revision=row.revision+'+';return structuredClone(row);}),
+ };
+ const mutationTransaction=async work=>{const release=await mutationLock.acquire();try{return await work();}finally{release();}};
+ return {repository,mutationTransaction,row:id=>structuredClone(rows.get(id))};
+}
+test('the clip cleanup reads references without a write lock: a check and a Ta bort during it go through, and the file still goes',async()=>{
+ const record={id:'00000000-0000-4000-8000-0000000003b1',revision:'m1',sha256:'e'.repeat(64),size:32,contentType:'video/mp4',
+  pathname:'croupier/media/dealers/tova/review/uploads/00000000-0000-4000-8000-0000000003b1/'+'e'.repeat(64)+'.mp4',
+  classification:{dealerId:'tova',eventId:'idle.ready',kind:'idle',role:'alternative',situation:'',label:'Klipp',notes:'',archived:true},
+  deletion:{state:'pending',requestedAt:'2026-11-11T00:00:00.000Z'}};
+ let scanning,release;const started=new Promise(resolve=>{scanning=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+ const registry=lockedClipRegistry(record,async()=>{scanning();await gate;}),purged=[];
+ const deletion=createStudioMediaDeletion({repository:registry.repository,mutationTransaction:registry.mutationTransaction,readIndex:async()=>new Map(),
+  now:()=>Date.parse('2026-11-11T01:00:00.000Z'),env:{BLOB_READ_WRITE_TOKEN:'fixture-private-blob'},purge:async row=>{purged.push(row.pathname);}});
+ const drained=deletion.drain({stillAuthorized:async()=> 'fixture'});
+ await started;
+ // The material's and the dealer material's delete-check open a Studio transaction that can write; Bekräfta opens a
+ // mutation transaction around it.
+ const during=await Promise.allSettled([registry.repository.transaction(async()=> 'checked'),
+  registry.mutationTransaction(()=>registry.repository.transaction(async()=> 'removed'))]);
+ release();
+ assert.deepEqual(await drained,{pending:1});
+ assert.deepEqual(during.map(result=>result.status==='fulfilled'?result.value:result.reason.code),['checked','removed'],'Ta bort is not refused while the cleanup scans');
+ assert.deepEqual(purged,[record.pathname],'the cleanup still deletes the file nothing points at');
+ assert.equal(registry.row(record.id).deletion.state,'deleted','the tombstone is finished under the object lock');
 });
 
 // Det som är dealerns följer med (lib/dealers/dealer-remains.mjs): lobbymedia får pending genom referensgrinden och raden i
