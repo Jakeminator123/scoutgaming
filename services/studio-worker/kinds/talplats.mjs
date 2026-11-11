@@ -22,7 +22,13 @@
 // innan Admin anropats, eller när Admin slutligt nekat platsen och inget tidigare svar kan ha sparat den. Aldrig en endpoint
 // som fanns i kontots lista före skapandet, referensen eller en övertagen (ur miljövariabeln), och aldrig en som Admin säger
 // hör till en annan dealer. Är Admins utfall okänt lämnas den skapade endpointen och står i journalen; en omkörning stannar
-// vid namnet tills ledaren avgjort.
+// vid namnet tills ledaren avgjort. När jobbet skapat endpointen bokför det det i sin progress (steget skapad.<endpointId>,
+// studioTalplatsCreatedStep).
+//
+// Ta bort GPU-plats (payload {dealerId, endpointId, bort}, köat av Admins POST /admin-app/api/jobs/talplats/<dealer>/bort):
+// raderar dealerns endpoint hos RunPod bara när den inte är skyddad, Admin bekräftar att ingen rad eller profil har den och
+// att jobbet i bort skapade just den (GET /admin-app/api/jobs/<id>/talplats), och RunPod svarar med exakt det id:t och namnet
+// scoutgaming-moving-<dealer> (removePlace nedan).
 //
 // Kostnad: att skapa en endpoint med 0 workers kostar inget; GPU-tid betalas först när ett jobb körs på den. PLAN och BETALT
 // skrivs ändå (0 USD) för skapandet. Nyckeln, signerade adresser och miljövariablernas värden skrivs aldrig i journal, logg
@@ -32,6 +38,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 import { MOVING_SPEECH_LIMITS } from '../../game/speech/moving/moving-speech-limits.mjs';
+import { STUDIO_TALPLATS_SKYDDADE, studioTalplatsCreatedStep } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
@@ -177,11 +184,13 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
     const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, adminToken = env.STUDIO_WORKER_ADMIN_TOKEN, key = env.STUDIO_WORKER_RUNPOD_API_KEY;
     const missing = [!origin || !adminToken ? 'Admin (STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN)' : null, !key ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null].filter(Boolean);
     if (missing.length) throw failure('talplats_nyckel_saknas', `saknas i jobbtjänsten: ${missing.join(', ')}`);
-    if ((p.endpointId === null) === (p.referens === null) || ![p.endpointId, p.referens].filter(Boolean).every(id => ENDPOINT.test(id))) throw failure('talplats_payload_ogiltig', 'endpointId eller referens');
     const name = talplatsName(p.dealerId), headers = { authorization: `Bearer ${key}`, accept: 'application/json' };
     // created: id:t som det här försöket skapade (bara den raderas någonsin); createUncertain: POST skickades utan säkert svar.
     // before: varje endpoint-id i kontots lista före skapandet; ingen av dem är någonsin det här försökets, och ingen raderas.
     let created = null, createUncertain = false, adminReached = false, adminUncertain = false, adminFinal = null, body = null, before = null;
+    // Ta bort GPU-plats (payload.bort): ett eget förlopp som aldrig skapar något.
+    if (p.bort !== undefined) return removePlace();
+    if ((p.endpointId === null) === (p.referens === null) || ![p.endpointId, p.referens].filter(Boolean).every(id => ENDPOINT.test(id))) throw failure('talplats_payload_ogiltig', 'endpointId eller referens');
     const untouchable = new Set([p.referens, p.endpointId].filter(Boolean));
     // Endpoints med platsens namn som inte fanns före skapandet: bara de kan vara det här försökets.
     const fresh = list => list.filter(item => talplatsSameName(item?.name, name) && ENDPOINT.test(item.id ?? '') && !before?.has(item.id) && !untouchable.has(item.id));
@@ -214,6 +223,8 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
           note: `USD: endpointen ${name} med 0 workers i vila (högst 1) kostar inget; GPU-tid betalas först när ett jobb körs på den` });
         endpointId = await journal.step('skapa', 'Skapa endpointen hos RunPod', () => create(body));
         await journal.paid({ step: 'skapa', model: 'runpod-serverless', credits: 0, taskId: endpointId, note: 'USD: skapandet kostar 0; 0 workers i vila' });
+        // Bokföringen i jobbets progress att just den här endpointen skapades av jobbet: bara då får Ta bort GPU-plats radera den.
+        await journal.step(studioTalplatsCreatedStep(endpointId), `Skapad: ${name}`, async () => endpointId);
         await journal.note(`Endpointen ${endpointId} (${name}) är skapad som kopia av ${p.referens}.`);
       }
 
@@ -246,6 +257,33 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       }
       if (created) await cleanup(created).catch(() => {});
       throw error;
+    }
+
+    // Ta bort GPU-plats. Admin har redan tagit bort platsen ur dealerns rad. Endpointen raderas bara när alla tre håller:
+    //   1. den är inte skyddad (STUDIO_TALPLATS_SKYDDADE: Maud, Vera och två endpoints som gjordes för hand),
+    //   2. Admin bekräftar nu att ingen rad eller profil har den och att jobbet i payload.bort självt skapade just den,
+    //   3. RunPod svarar med exakt det id:t och exakt namnet scoutgaming-moving-<dealer> (inte talplatsSameName: inget tillägg).
+    // Annars raderas ingenting och jobbet faller med orsaken i journalen. Ingen endpoint skapas eller ändras här.
+    async function removePlace() {
+      const endpointId = p.endpointId;
+      if (!ENDPOINT.test(endpointId ?? '') || STUDIO_TALPLATS_SKYDDADE.includes(endpointId)) throw failure('talplats_radering_nekad', `endpointen ${endpointId} är skyddad eller ogiltig och raderas aldrig`);
+      await journal.step('admin', 'Admin: platsen är borttagen ur dealerns rad', async () => {
+        const answer = await callAdmin(null, { method: 'GET' });
+        if (answer?.radera !== true || answer.endpointId !== endpointId || answer.dealerId !== p.dealerId || answer.namn !== name) {
+          throw failure('talplats_radering_nekad', 'Admin bekräftade inte raderingen');
+        }
+      });
+      const value = await journal.step('lasa', `Läs ${endpointId} hos RunPod`, () => runpod('GET', `${RUNPOD_MANAGEMENT}/serverless/${endpointId}`, { missingOk: true }));
+      if (value === null) {
+        await journal.note(`Endpointen ${endpointId} finns inte hos RunPod; inget att radera.`);
+        return { summary: `GPU-platsen för ${p.dealerId} är borttagen. Endpointen ${endpointId} fanns redan inte hos RunPod.` };
+      }
+      if (!isRecord(value) || value.id !== endpointId || value.name !== name) {
+        throw failure('talplats_radering_nekad', `endpointen ${endpointId} heter inte ${name} hos RunPod; den lämnas orörd`);
+      }
+      await journal.step('radera', `Radera ${name} hos RunPod`, () => runpod('DELETE', `${RUNPOD_MANAGEMENT}/serverless/${endpointId}`, { missingOk: true, tries: 1 }));
+      await journal.note(`Endpointen ${endpointId} (${name}) är raderad hos RunPod. Jobbet ${p.bort} skapade den.`);
+      return { summary: `GPU-platsen för ${p.dealerId} är borttagen och endpointen ${endpointId} (${name}) raderad hos RunPod.` };
     }
 
     // Raderingen följer regeln överst: aldrig när Admin kan ha sparat platsen eller säger att en annan dealer har den.
@@ -348,16 +386,18 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       }
     }
 
-    // Admins talplatsväg med servernyckeln; ett tillfälligt fel (nätet, 502–504, studio_talplats_retry) försöks igen.
-    async function callAdmin(payload) {
+    // Admins talplatsväg med servernyckeln; ett tillfälligt fel (nätet, 502–504, studio_talplats_retry) försöks igen. GET är
+    // borttagningens fråga (ingen kropp).
+    async function callAdmin(payload, { method = 'POST' } = {}) {
       const url = talplatsAdminUrl(origin, job.id);
       for (let attempt = 0; ; attempt += 1) {
         signal.throwIfAborted();
         let response = null, data = null;
         adminReached = true;
         try {
-          response = await fetchImpl(url, { method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${adminToken}`, accept: 'application/json', 'content-type': 'application/json' },
-            body: JSON.stringify(payload), signal: AbortSignal.any([signal, AbortSignal.timeout(ADMIN_CALL_MS)]) });
+          response = await fetchImpl(url, { method, redirect: 'error', headers: { authorization: `Bearer ${adminToken}`, accept: 'application/json',
+            ...(method === 'POST' ? { 'content-type': 'application/json' } : {}) }, ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(ADMIN_CALL_MS)]) });
           data = await response.json().catch(() => null);
         } catch (error) { adminUncertain = true; if (signal.aborted) throw error; }
         // Ett svar utan Admins egen felkod (en proxy, ett avbrutet svar) kan ha kommit efter en sparning.

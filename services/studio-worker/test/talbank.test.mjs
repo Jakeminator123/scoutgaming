@@ -64,7 +64,7 @@ function fixture({ prep = 'complete', admin = [] } = {}) {
       assert.equal(init.headers.authorization, `Bearer ${env.STUDIO_WORKER_ADMIN_TOKEN}`);
       const queued = adminReplies.shift();
       if (queued) return Response.json(queued[1], { status: queued[0] });
-      if ((init.method ?? 'GET') === 'GET') return Response.json({ dealerId: DEALER, rest: { videoId: VILA, frame: 0 },
+      if ((init.method ?? 'GET') === 'GET') return Response.json({ dealerId: DEALER, rest: { videoId: VILA, frame: 0 }, endpointId: ENDPOINT,
         sources: [VILA, GIV1, GIV2].map(videoId => ({ videoId, pathname: pathOf(videoId), sha256: sha(clipBytes(videoId)), size: clipBytes(videoId).length, contentType: 'video/mp4' })) });
       return Response.json({ dealerId: DEALER, done: true, builtAtMs: 1, clips: 3, frames: 90, received: JSON.parse(init.body) });
     }
@@ -100,7 +100,7 @@ function fixture({ prep = 'complete', admin = [] } = {}) {
   const payload = validateStudioJobRequest({ kind: 'talbank', payload: { dealerId: DEALER, clips: [VILA, GIV1, GIV2], rest: { videoId: VILA, frame: 0 }, endpointId: null } }).payload;
   const run = async (overrides = {}) => {
     const workDir = await mkdtemp(join(tmpdir(), 'talbank-'));
-    try { return await kind({ job: { id: JOB, kind: 'talbank', payload }, journal, signal: new AbortController().signal, workDir, env: { ...env, STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT, ...overrides } }); }
+    try { return await kind({ job: { id: JOB, kind: 'talbank', payload }, journal, signal: new AbortController().signal, workDir, env: { ...env, ...overrides } }); }
     finally { await rm(workDir, { recursive: true, force: true }); }
   };
   return { blob, calls, journal, run, runInput: () => runInput };
@@ -121,7 +121,7 @@ test('a talbank job builds the pool, runs op "prep" on the endpoint, stores the 
   const result = await f.run();
   assert.match(result.summary, /3 klipp \(vilan, skoövergångarna och givklippen\)/);
   assert.deepEqual(f.journal.steps, ['underlag', 'klipp', 'pool', 'lager', 'prep', 'bank', 'admin']);
-  // RunPod: endpointen ur förvalet, op "prep" bunden till releasen, dealern och poolens kvitto; PLAN före och BETALT efter.
+  // RunPod: dealerns GPU-plats ur Admins svar när jobbet körs, op "prep" bunden till releasen, dealern och poolens kvitto; PLAN före och BETALT efter.
   const run = f.runInput();
   assert.ok(f.calls.some(([method, url]) => method === 'POST' && url === `https://api.runpod.ai/v2/${ENDPOINT}/run`));
   assert.deepEqual([run.input.op, run.input.ttlSeconds, run.input.binding.releaseSha256, run.input.binding.dealerId], ['prep', 1500, 'f'.repeat(64), DEALER]);
@@ -157,12 +157,22 @@ test('a failed preparation cleans the temporary files and never reaches Admin; t
   assert.equal(f.journal.entries.filter(([type]) => type === 'BETALT').length, 0);
 });
 
-test('without the keys or an endpoint nothing runs or is paid; Admin clips other than the job\'s are refused', async () => {
+test('without the keys or the dealer\'s GPU-plats nothing runs or is paid; Admin clips other than the job\'s are refused', async () => {
   const f = fixture();
   await assert.rejects(f.run({ STUDIO_WORKER_RUNPOD_API_KEY: undefined }), error => error.code === 'talbank_nyckel_saknas' && /RunPod/.test(error.detail));
-  await assert.rejects(f.run({ STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: undefined }), error => error.code === 'talbank_nyckel_saknas' && /endpointen/.test(error.detail));
   assert.equal(f.calls.length, 0);
-  const other = fixture({ admin: [[200, { dealerId: DEALER, rest: { videoId: VILA, frame: 0 }, sources: [] }]] });
+  // 11 Nov 2026: no default endpoint any more. A dealer without a place when the job runs gets Admin's sentence, and nothing
+  // is built on another dealer's place (a variable left in the worker's environment changes nothing).
+  const sentence = 'Dealern har ingen GPU-plats. Tryck Sätt upp tal på kortet Tal.';
+  const homeless = fixture({ admin: [[409, { error: 'studio_talbank_ingen_plats', detail: sentence }]] });
+  await assert.rejects(homeless.run({ STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'endpointmaud01' }), error => error.code === 'talbank_ingen_plats' && error.detail === sentence);
+  assert.ok(!homeless.calls.some(([, url]) => url.includes('runpod')));
+  assert.equal(homeless.journal.entries.filter(([type]) => type !== 'NOTE').length, 0, 'no PLAN, no BETALT');
+  const silent = fixture({ admin: [[200, { dealerId: DEALER, rest: { videoId: VILA, frame: 0 }, endpointId: null,
+    sources: [VILA, GIV1, GIV2].map(videoId => ({ videoId, pathname: pathOf(videoId), sha256: sha(clipBytes(videoId)), size: clipBytes(videoId).length, contentType: 'video/mp4' })) }]] });
+  await assert.rejects(silent.run({ STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'endpointmaud01' }), error => error.code === 'talbank_underlag_ogiltigt' && /GPU-plats/.test(error.detail));
+  assert.ok(!silent.calls.some(([, url]) => url.includes('runpod')));
+  const other = fixture({ admin: [[200, { dealerId: DEALER, rest: { videoId: VILA, frame: 0 }, endpointId: ENDPOINT, sources: [] }]] });
   await assert.rejects(other.run(), error => error.code === 'talbank_underlag_ogiltigt');
   assert.ok(!other.calls.some(([, url]) => url.includes('runpod')));
 });
@@ -211,13 +221,13 @@ test('the pool tar holds exactly the receipt and the three pool files, regular, 
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('the worker registers talbank and keeps the RunPod key and default endpoint in its own process environment only', () => {
+test('the worker registers talbank and keeps the RunPod key in its own process environment only', () => {
   assert.equal(typeof createWorkerKinds().talbank, 'function');
   const base = { STUDIO_WORKER_DATABASE_URL: fixtureDatabaseUrl('postgresql://ep-x.eu-central-1.aws.neon.tech/db?sslmode=verify-full', 'db_worker'), CROUPIER_STUDIO_ENVIRONMENT_ID: 'production',
     CROUPIER_STUDIO_WORKSPACE_ID: 'croupier', BLOB_READ_WRITE_TOKEN: TOKEN, STUDIO_WORKER_TOKEN: 't'.repeat(40) };
-  assert.deepEqual(readWorkerConfig({ ...base, STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT }).kindEnv,
-    { STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT });
-  assert.throws(() => readWorkerConfig({ ...base, STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'Not An Id' }), error => error.code === 'studio_worker_prep_endpoint_invalid');
+  // The retired default endpoint is ignored: never handed to a kind, and a value left on Render does not stop startup.
+  assert.deepEqual(readWorkerConfig({ ...base, STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT }).kindEnv, { STUDIO_WORKER_RUNPOD_API_KEY: 'rp_x' });
+  assert.doesNotThrow(() => readWorkerConfig({ ...base, STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'Not An Id' }));
   assert.ok(talbankEstimateSeconds(120) <= 1620);
   // The bank job lives at most 1500 s on the endpoint (prep.py and moving-bank-blob stage allow 1800): a bank with the shoe
   // transitions, the hole card and the flip is larger (Vera's 1917 frames took about 840 s before them).

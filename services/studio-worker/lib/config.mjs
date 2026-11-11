@@ -7,9 +7,8 @@
 //   RUNWAY_API_KEY                valfri: betalda jobbtyper; RUNWAY_API_KEY_DESKTOP nekas
 //   STUDIO_WORKER_ADMIN_TOKEN     valfri: Bearer-nyckeln till Admins importväg för snabbjobbet (samma värde i Admin)
 //   CROUPIER_PUBLIC_ORIGIN        valfri: Admins publika ursprung (https), dit snabbjobbets import och talbanken går
-//   STUDIO_WORKER_RUNPOD_API_KEY  valfri: RunPod-nyckeln för talbankens bankförberedelse (op "prep"); bara jobbtypen talbank
-//   STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID  valfri: förvald endpoint för talbanken och replikerna när dealern saknar egen (Admins driftprofil)
-//   ELEVENLABS_API_KEY            valfri: röstnyckeln för jobbtypen repliker (dealerns inspelade repliker, betalt per tecken)
+//   STUDIO_WORKER_RUNPOD_API_KEY  valfri: RunPod-nyckeln för talbankens bankförberedelse (op "prep") och replikerna
+//   ELEVENLABS_API_KEY           valfri: röstnyckeln för jobbtypen repliker (dealerns inspelade repliker, betalt per tecken)
 //   PORT, RENDER_GIT_COMMIT       sätts av Render
 import { hostname } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -47,8 +46,6 @@ export function readWorkerConfig(env = process.env) {
   }
   const runpodKey = env.STUDIO_WORKER_RUNPOD_API_KEY?.trim() ?? '';
   if (runpodKey && /\s/.test(runpodKey)) refuse('studio_worker_runpod_key_invalid');
-  const prepEndpoint = env.STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID?.trim() ?? '';
-  if (prepEndpoint && !/^[a-z0-9]{8,40}$/.test(prepEndpoint)) refuse('studio_worker_prep_endpoint_invalid');
   const elevenLabsKey = env.ELEVENLABS_API_KEY?.trim() ?? '';
   if (elevenLabsKey && (elevenLabsKey.length > 2048 || /[\s\u0000-\u001f]/.test(elevenLabsKey))) refuse('studio_worker_elevenlabs_key_invalid');
   return Object.freeze({
@@ -60,9 +57,9 @@ export function readWorkerConfig(env = process.env) {
       ...(env.RUNWAY_API_KEY ? { RUNWAY_API_KEY: env.RUNWAY_API_KEY } : {}),
       ...(adminToken ? { STUDIO_WORKER_ADMIN_TOKEN: adminToken } : {}),
       ...(publicOrigin ? { CROUPIER_PUBLIC_ORIGIN: publicOrigin } : {}),
-      // Talbankens RunPod-nyckel och förvalda endpoint: bara jobbtypen talbank, i workerns egen process.
+      // RunPod-nyckeln: bara jobbtyperna talbank och repliker, i workerns egen process. Endpointen är dealerns
+      // GPU-plats, som jobbet frågar Admin om när det körs; workern har inget förval.
       ...(runpodKey ? { STUDIO_WORKER_RUNPOD_API_KEY: runpodKey } : {}),
-      ...(prepEndpoint ? { STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: prepEndpoint } : {}),
       // Röstnyckeln: bara jobbtypen repliker (kinds/repliker.mjs), i workerns egen process, aldrig i en stegprocess.
       ...(elevenLabsKey ? { ELEVENLABS_API_KEY: elevenLabsKey } : {}),
     }),

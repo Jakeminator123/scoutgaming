@@ -32,7 +32,6 @@ const HEX64 = /^[a-f0-9]{64}$/;
 // Variablerna som läses hos Render och Vercel (aldrig lokalt). Bara de här hämtas, en i taget.
 export const ENGINE_VARIABLES = Object.freeze(['CROUPIER_MOVING_SPEECH_IMAGE', 'CROUPIER_MOVING_SPEECH_RELEASE_SHA256',
   'CROUPIER_STUDIO_MOVING_DRIFT_PROFILES', 'CROUPIER_MOVING_SPEECH_BANK_RECORDS']);
-export const WORKER_VARIABLES = Object.freeze(['STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID']);
 export const VERCEL_PROFILES = 'CROUPIER_STUDIO_MOVING_DRIFT_PROFILES';
 
 // ---- Små hjälpare ------------------------------------------------------------------------------------------------
@@ -106,7 +105,6 @@ export function documentBank(project, dealerId) {
  * Rapporten ur redan lästa data. Varje källa är data eller { error: '<varför>' }:
  *   repo         { releaseSha256, images: [{ digest, release, created, status }], factoryWorkerImage, errors: [] }
  *   renderEngine { image, release, profilesJson, bankRecordsJson }   (värdet eller null när variabeln saknas)
- *   renderWorker { prepEndpointId }
  *   vercel       { profilesJson }
  *   runpod       { endpoints: [{ id, name, image, min, max, idle }] }
  *   runpodBalance{ balance }
@@ -116,7 +114,7 @@ export function documentBank(project, dealerId) {
  */
 export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null } = {}) {
   const unreadable = [];
-  const LABELS = { repo: 'Repot', renderEngine: 'Render croupier-v3', renderWorker: 'Render scoutgaming-studio-worker', vercel: 'Vercel scoutgaming',
+  const LABELS = { repo: 'Repot', renderEngine: 'Render croupier-v3', vercel: 'Vercel scoutgaming',
     runpod: 'RunPod (endpoints)', runpodBalance: 'RunPod (saldo)', elevenlabs: 'ElevenLabs', neon: 'Neon' };
   const src = {};
   for (const [name, label] of Object.entries(LABELS)) {
@@ -163,7 +161,6 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
     profiles: envProfiles?.length ?? null, bankRecords } : null;
   global.facts.places = resolved ? { rows: [...resolved.sources.values()].filter(source => source === 'document').length,
     env: [...resolved.sources.values()].filter(source => source === 'env').length, limit: MOVING_DRIFT_MAX_PROFILES } : null;
-  global.facts.worker = src.renderWorker ? { prepEndpointId: RUNPOD_ID.test(src.renderWorker.prepEndpointId ?? '') ? src.renderWorker.prepEndpointId : null } : null;
   const vercelProfiles = src.vercel ? parseProfiles(src.vercel.profilesJson) : undefined;
   global.facts.vercel = src.vercel ? { profiles: vercelProfiles?.error ? 'går inte att tolka' : vercelProfiles?.length ?? 0 } : null;
   global.facts.runpod = endpoints ? {
@@ -211,17 +208,6 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
     check(global.checks, 'utanför', 'INFO', outside.length
       ? `Utanför produktionen: ${outside.map(e => `${e.id} (${cleanText(e.name)})`).join(', ')}. De står inte i någon driftprofil.`
       : 'Alla endpoints med workerns image står i en driftprofil.');
-  }
-
-  // Kontroll 8: var talbanker byggs.
-  if (src.renderWorker && profiles) {
-    const prep = global.facts.worker.prepEndpointId;
-    const owner = prep ? profiles.find(p => p.endpointId === prep)?.dealerId : null;
-    check(global.checks, 'talbanksbygge', 'INFO', !prep
-      ? 'Workern har inget förval för talbanksbyggen, så en dealer utan driftprofil kan inte få en talbank. En dealer med driftprofil bygger på sin egen endpoint.'
-      : owner
-        ? `Talbanken för en dealer utan driftprofil byggs på ${prep}, som är endpointen för ${owner}: medan en talbank byggs där kan ${owner} inte tala. En dealer med driftprofil bygger på sin egen endpoint.`
-        : `Talbanken för en dealer utan driftprofil byggs på ${prep}, som inte är någon dealers endpoint. En dealer med driftprofil bygger på sin egen endpoint och kan inte tala medan det pågår.`);
   }
 
   // ---- Per dealer ----
@@ -332,7 +318,10 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
       else {
         const mode = drift.desired?.mode, label = MODES[mode] ?? 'okänt läge';
         if (mode === 'off') check(entry.checks, 'driftläge', 'AVVIKER', 'Driftläget är Av, så dealern talar inte.');
-        else if (drift.admission?.allowed === true) check(entry.checks, 'driftläge', 'OK', `${label}: motorn tar emot tal.`);
+        // Läget står kvar på en profil som bytt namn (Veras flytt in i raden 11 november): motorn nekar varje försök.
+        else if (typeof drift.desired?.profileId === 'string' && drift.desired.profileId !== profile.id) {
+          check(entry.checks, 'driftläge', 'AVVIKER', `${label} står på profilen ${cleanText(drift.desired.profileId)}, men dealerns profil är ${cleanText(profile.id)}, så motorn tar inte emot tal. Slå på på kortet Tal skriver om läget.`);
+        } else if (drift.admission?.allowed === true) check(entry.checks, 'driftläge', 'OK', `${label}: motorn tar emot tal.`);
         else if (drift.admission?.reasonCode === 'drift_busy') check(entry.checks, 'driftläge', 'OK', `${label}: banan är upptagen just nu och tar emot tal när den är ledig.`);
         else check(entry.checks, 'driftläge', 'AVVIKER', `${label}, men motorn tar inte emot tal: ${reasonText(drift.admission?.reasonCode)}.`);
       }
@@ -365,7 +354,6 @@ export function renderText(report) {
   lines.push('Globalt');
   if (f.repo) lines.push(`  Repot: release.json ${f.repo.release ?? '?'}; images.json ${f.repo.releaseImage ? `har imagen ${f.repo.releaseImage} för releasen` : 'har ingen image för releasen'}; Dealer Factory låser ${f.repo.factoryWorkerImage ?? 'ingen image'}`);
   if (f.render) lines.push(`  Render croupier-v3: image ${f.render.image ?? 'saknas'}, release ${f.render.release ?? 'saknas'}, ${count(f.render.profiles ?? 0, 'driftprofil', 'driftprofiler')}, bankkarta ${f.render.bankRecords === null ? 'saknas' : f.render.bankRecords.length ? f.render.bankRecords.join(', ') : 'tom (talbankerna kommer från projektet)'}`);
-  if (f.worker) lines.push(`  Render scoutgaming-studio-worker: förval för talbanksbyggen ${f.worker.prepEndpointId ?? 'saknas'}`);
   if (f.places) lines.push(`  GPU-platser: ${f.places.rows} i dealernas rader, ${f.places.env} bara i miljövariabeln (högst ${f.places.limit})`);
   if (f.vercel) lines.push(`  Vercel scoutgaming: ${typeof f.vercel.profiles === 'number' ? count(f.vercel.profiles, 'driftprofil', 'driftprofiler') : `driftprofilerna ${f.vercel.profiles}`}`);
   if (f.runpod) {
@@ -625,7 +613,6 @@ export async function runTalStatus(argv, { fetchImpl = fetch, values: given, con
   const production = (environments ?? JSON.parse(readFileSync(resolve(root, 'tools/environments.json'), 'utf8')));
   const main = production.environments.find(item => item.id === 'main');
   const engineId = Object.values(services.services).find(s => s.role === 'engine' && s.production)?.id;
-  const workerId = Object.values(services.services).find(s => s.role === 'worker' && s.production)?.id;
   const missingFile = loaded.error ? { error: loaded.error } : null;
 
   const inputs = { repo: repo ?? readRepo(root) };
@@ -633,7 +620,6 @@ export async function runTalStatus(argv, { fetchImpl = fetch, values: given, con
     const v = await readRenderVariables({ fetchImpl, key: keys.render, serviceId: engineId, names: ENGINE_VARIABLES });
     return { image: v.CROUPIER_MOVING_SPEECH_IMAGE, release: v.CROUPIER_MOVING_SPEECH_RELEASE_SHA256, profilesJson: v.CROUPIER_STUDIO_MOVING_DRIFT_PROFILES, bankRecordsJson: v.CROUPIER_MOVING_SPEECH_BANK_RECORDS };
   });
-  inputs.renderWorker = missingFile ?? await guard(async () => ({ prepEndpointId: (await readRenderVariables({ fetchImpl, key: keys.render, serviceId: workerId, names: WORKER_VARIABLES })).STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID }));
   inputs.vercel = missingFile ?? await guard(async () => ({ profilesJson: await readVercelVariable({ fetchImpl, token: keys.vercel, team: production.vercelTeam, project: main.vercel.projectId, name: VERCEL_PROFILES }) }));
   inputs.runpod = missingFile ?? await guard(() => readRunpodEndpoints({ fetchImpl, key: keys.runpod }));
   inputs.runpodBalance = missingFile ?? await guard(() => readRunpodBalance({ fetchImpl, key: keys.runpod }));

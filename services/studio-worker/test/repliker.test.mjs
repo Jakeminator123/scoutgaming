@@ -33,7 +33,7 @@ const DEALER = 'maud', JOB = '6f1c2b3a-4d5e-4f60-8a71-000000000b01', BANK_JOB = 
 const VILA = '11111111-1111-4111-8111-111111111111', GIV = '22222222-2222-4222-8222-222222222222';
 const VOICE = { provider: 'elevenlabs', voiceId: 'MaudsEgnaRost00000001', modelId: 'eleven_multilingual_v2', settings: { stability: 0.6, similarity_boost: 0.8 } };
 const env = { STUDIO_WORKER_ADMIN_TOKEN: 'k'.repeat(40), CROUPIER_PUBLIC_ORIGIN: 'https://admin.example.invalid', STUDIO_WORKER_RUNPOD_API_KEY: 'rp_fixture',
-  ELEVENLABS_API_KEY: 'el_fixture', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: ENDPOINT };
+  ELEVENLABS_API_KEY: 'el_fixture' };
 const pcmFor = text => Buffer.alloc(24000 + text.length * 400, 7);
 
 // Banken i lagret som talbankjobbet lämnar den: manifest, arkiv och kvitto under dealerns moving-bank/.
@@ -74,7 +74,7 @@ function fixture({ brief = null, eleven = {}, runpod = {}, restFrames = 96, admi
       assert.equal(init.headers.authorization, `Bearer ${env.STUDIO_WORKER_ADMIN_TOKEN}`);
       assert.equal(url, `https://admin.example.invalid/admin-app/api/jobs/${JOB}/repliker`);
       if (method === 'GET') return brief ? Response.json(brief[1], { status: brief[0] })
-        : Response.json({ dealerId: DEALER, namn: 'Maud', sprak: 'sv', rost: VOICE, repliker: lines, bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } });
+        : Response.json({ dealerId: DEALER, namn: 'Maud', sprak: 'sv', rost: VOICE, repliker: lines, endpointId: ENDPOINT, bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } });
       const body = JSON.parse(init.body); posted.push(body);
       if (admin) return admin(body, posted.length);
       return Response.json({ done: true, halls: {}, tagningar: body.tagningar.map(row => ({ replik: row.replik, id: replikMediaId(DEALER, row.sha256), status: 'ny', rutor: row.rutor, granskning: 'approved', standard: 'satt' })) });
@@ -204,18 +204,30 @@ test('without the dealer\'s voice or a key the job stops with a sentence before 
   // Ett underlag med en annan leverantör, utan röst-id eller på ett annat språk än jobbets godtas aldrig av workern heller.
   for (const rost of [{ ...VOICE, provider: 'cartesia' }, { ...VOICE, voiceId: undefined }, { ...VOICE, language: 'en' }, { ...VOICE, settings: { stability: 3 } }]) {
     const f = fixture(); const bank = f.bank;
-    const bad = fixture({ brief: [200, { dealerId: DEALER, sprak: 'sv', rost, repliker: [...RECORDED_LINE_IDS], bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } }] });
+    const bad = fixture({ brief: [200, { dealerId: DEALER, sprak: 'sv', rost, repliker: [...RECORDED_LINE_IDS], endpointId: ENDPOINT, bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } }] });
     await assert.rejects(bad.run(), error => error.code === 'repliker_underlag_ogiltigt');
     assert.equal(bad.paidTo('https://api.elevenlabs.io/'), 0);
   }
-  for (const [name, pattern] of [['ELEVENLABS_API_KEY', /röstnyckeln \(ELEVENLABS_API_KEY\)/], ['STUDIO_WORKER_RUNPOD_API_KEY', /RunPod-nyckeln/], ['STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID', /endpointen/], ['STUDIO_WORKER_ADMIN_TOKEN', /Admin/]]) {
+  for (const [name, pattern] of [['ELEVENLABS_API_KEY', /röstnyckeln \(ELEVENLABS_API_KEY\)/], ['STUDIO_WORKER_RUNPOD_API_KEY', /RunPod-nyckeln/], ['STUDIO_WORKER_ADMIN_TOKEN', /Admin/]]) {
     const f = fixture();
     await assert.rejects(f.run({ overrides: { [name]: undefined } }), error => error.code === 'repliker_nyckel_saknas' && pattern.test(error.detail));
     assert.equal(f.calls.length, 0);
   }
-  // Dealerns egen endpoint (jobbets endpointId, ur driftprofilen) går före workerns förval.
-  const own = fixture({ payload: { endpointId: 'dealerown12345' }, lines: ['win'] }); await own.run();
-  assert.ok(own.calls.some(([, url]) => url === 'https://api.runpod.ai/v2/dealerown12345/run'));
+  // 11 Nov 2026: the bake runs on the dealer's GPU-plats as Admin answers it when the job runs, never on the endpoint in the
+  // job (from when it was queued) and never on a default left in the worker's environment.
+  const own = fixture({ payload: { endpointId: 'queuedplace01' }, lines: ['win'] });
+  await own.run({ overrides: { STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'endpointmaud01' } });
+  assert.ok(own.calls.some(([, url]) => url === `https://api.runpod.ai/v2/${ENDPOINT}/run`));
+  assert.ok(!own.calls.some(([, url]) => /queuedplace01|endpointmaud01/.test(url)));
+  // Without a place Admin refuses in words, and nothing is paid; a brief without a place is never baked anywhere.
+  const sentence = 'Dealern har ingen GPU-plats. Tryck Sätt upp tal på kortet Tal.';
+  const homeless = fixture({ brief: [409, { error: 'studio_repliker_nekad', detail: sentence }] });
+  await assert.rejects(homeless.run(), error => error.code === 'repliker_nekad' && error.detail === sentence);
+  assert.deepEqual([homeless.paidTo('https://api.elevenlabs.io/'), homeless.paidTo('https://api.runpod.ai/')], [0, 0]);
+  const { bank: placeless } = fixture();
+  const silent = fixture({ brief: [200, { dealerId: DEALER, sprak: 'sv', rost: VOICE, repliker: [...RECORDED_LINE_IDS], endpointId: null, bank: { record: placeless.record, bankHash: placeless.bankHash, sourceSetSha256: placeless.sourceSetSha256 } }] });
+  await assert.rejects(silent.run({ overrides: { STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: 'endpointmaud01' } }), error => error.code === 'repliker_underlag_ogiltigt');
+  assert.deepEqual([silent.paidTo('https://api.elevenlabs.io/'), silent.paidTo('https://api.runpod.ai/')], [0, 0]);
   // En bank som inte är dealerns eller har andra bytes stoppar före betalningen.
   const forged = fixture(); forged.objects.set(forged.bank.record.pathname, Buffer.from('{}'));
   await assert.rejects(forged.run(), error => error.code === 'repliker_bank_ogiltig');

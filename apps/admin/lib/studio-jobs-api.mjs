@@ -16,7 +16,9 @@
 //   GET|POST /admin-app/api/jobs/tal/<dealer>        rörligt tal på eller av: läget och {rorligt: pa | av | auto} (dealers/rorligt-tal.mjs)
 //   GET|POST /admin-app/api/jobs/<id>/repliker       bara jobbtjänsten, med servernyckeln: replikjobbets underlag och färdiga klipp
 //   GET|POST /admin-app/api/jobs/talplats/<dealer>   dealerns GPU-plats: läget och köningen av jobbet som skapar eller tar över den (talplats-route.mjs)
-//   POST /admin-app/api/jobs/<id>/talplats           bara jobbtjänsten, med servernyckeln: dealerns skapade GPU-plats (talplats-route.mjs)
+//   POST /admin-app/api/jobs/talplats/<dealer>/bort  Ta bort GPU-plats (talplats-route.mjs)
+//   GET|POST /admin-app/api/jobs/<id>/talplats       bara jobbtjänsten, med servernyckeln: dealerns skapade GPU-plats, och för en
+//                                                    borttagning Admins bekräftelse före raderingen (talplats-route.mjs)
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
@@ -79,11 +81,12 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
     importer: importer ?? (() => { throw Object.assign(new Error('studio_snabb_import_unavailable'), { code: 'studio_snabb_import_unavailable', statusCode: 503 }); }) });
   // Talbanken: runtime ger projektet, katalogen och sparningen (talbankRuntime); utan den svarar vägarna 503.
   const unavailable = () => fail('studio_native_unavailable', 503);
-  // GPU-platsen: samma runtime som talbanken (projektet och sparningen).
-  const talplatsRoutes = createTalplatsRoutes({ jobs, env, runtime: talbank ?? { loadProject: unavailable, saveProject: unavailable } });
-  // Talet (talbanken och replikerna från en knapp, och rörligt tal på eller av): utan runtime svarar vägarna 503.
+  // Talet (Sätt upp tal, talbanken och replikerna från en knapp, och rörligt tal på eller av): utan runtime svarar vägarna 503.
   const talRoutes = createTalRoutes({ jobs, env, runtime: tal
     ?? { loadProject: unavailable, inventory: unavailable, saveProject: unavailable, getMedia: unavailable, registerStored: unavailable, measure: unavailable, movingDrift: null } });
+  // GPU-platsen: samma runtime som talbanken (projektet, katalogen och sparningen); Ta bort GPU-plats stänger av talet med talets Stäng av.
+  const talplatsRoutes = createTalplatsRoutes({ jobs, env, runtime: talbank ?? { loadProject: unavailable, inventory: unavailable, saveProject: unavailable },
+    ...(tal ? { stangAv: talRoutes.stangAv } : {}) });
   // En sparad talbank slår på rörligt tal när regeln tillåter (dealers/rorligt-tal.mjs); bara med talets runtime.
   const talbankRoutes = createTalbankRoutes({ jobs, env, ...(tal ? { afterBank: talRoutes.afterBank } : {}), runtime: talbank
     ?? { loadProject: unavailable, inventory: unavailable, mediaRecords: unavailable, saveProject: unavailable, readers: unavailable } });

@@ -1,25 +1,30 @@
-// Dealerns tal i Admin, byggt som Jobb: talbanken (rörlig läppsynk, jobbtypen talbank) och de inspelade replikerna
-// (talfackens talklipp, jobbtypen repliker, services/studio-worker/kinds/repliker.mjs) från en knapp.
+// Dealerns tal i Admin, byggt som Jobb: GPU-platsen (jobbtypen talplats), talbanken (rörlig läppsynk, jobbtypen talbank) och de
+// inspelade replikerna (talfackens talklipp, jobbtypen repliker, services/studio-worker/kinds/repliker.mjs) från en knapp.
 //
 //   POST /admin-app/api/jobs/tal/<dealer>      Admin-sessionen, JSON {"omfang": "allt" | "repliker"}.
 //                                              allt: talbanken (samma plan som Bygg talbank) och sedan replikerna, som väntar
-//                                              på talbanken (payload.efter, köns egen ordning). repliker: bara replikerna, och
-//                                              då ska dealern ha en talbank som är på.
-//                                              202 {"jobs": [{"id", "kind": "talbank" | "repliker"}]}
+//                                              på talbanken (payload.efter, köns egen ordning). Har dealern ingen GPU-plats
+//                                              (Sätt upp tal) köas platsen först i samma anrop och talbanken väntar på den;
+//                                              samma förkrav som talplats-route.mjs uppsattPlan. repliker: bara replikerna, och
+//                                              då ska dealern ha en GPU-plats och en talbank som är på.
+//                                              202 {"jobs": [{"id", "kind": "talplats" | "talbank" | "repliker"}]}
 //                                              409 eller 422 {"error": "studio_tal_<kod>", "text": "<en svensk mening>"}
 //   GET  /admin-app/api/jobs/tal/<dealer>      Admin-sessionen: rörligt tal på eller av, {"rorligt": {lage, hinder, laddas}}
 //   POST /admin-app/api/jobs/tal/<dealer>      Admin-sessionen, JSON {"rorligt": "pa" | "av" | "auto"}: Slå på, Stäng av eller
 //                                              det automatiska steget (dealers/rorligt-tal.mjs, där regeln om Av står)
 //                                              200 {"rorligt": {…}}; 409, 422 eller 503 {"error": "studio_tal_<kod>", "text"}
 //   GET  /admin-app/api/jobs/<id>/repliker     bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): underlaget för ett körande
-//                                              replikjobb: dealerns röst ur talprofilen, språket, replikerna och talbankens post
+//                                              replikjobb: dealerns röst ur talprofilen, språket, replikerna, talbankens post och
+//                                              dealerns GPU-plats som den är nu (endpointId; utan plats nekas underlaget)
 //   POST /admin-app/api/jobs/<id>/repliker     bara jobbtjänsten: listan med färdiga klipp (repliker-contract.mjs); Admin
 //                                              registrerar, mäter, godkänner och kopplar dem (dealers/repliker-intake.mjs)
 //
 // Rösten är bara talprofilens (dealers[].speechProfile.voice): ingen röst tas emot, och saknas den nekas köningen och
 // underlaget med en mening innan något betalt görs. Högst ett tal-jobb (talbank eller repliker) per dealer är köat eller körs.
 import { randomUUID } from 'node:crypto';
-import { STUDIO_DEALER_TAL_KINDS, STUDIO_JOB_KINDS, isStudioJobId, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, STUDIO_JOB_KINDS, isStudioJobId, studioTalplatsMotor,
+  validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { movingDriftConfiguration } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { validateReplikerDelivery } from '../../../packages/studio-registry/server/repliker-contract.mjs';
 import { movingSpeechDocumentBank } from '../../../packages/presentation/server/moving-speech-bank-record.mjs';
@@ -29,7 +34,8 @@ import { dealerRecordedVoice, standardsWithOtherVoice } from '../../../packages/
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
 import { measureMediaTiming } from './studio-media-api.mjs';
-import { talbankEndpoint, talbankRuntime } from './talbank-route.mjs';
+import { TALBANK_NO_PLACE, talbankEndpoint, talbankRuntime } from './talbank-route.mjs';
+import { TALPLATS_KIND, uppsattPlan } from './talplats-route.mjs';
 import { talbankPayload, talbankPlan } from './dealers/talbank-sources.mjs';
 import { createReplikerIntake } from './dealers/repliker-intake.mjs';
 import { createRorligtTal } from './dealers/rorligt-tal.mjs';
@@ -47,6 +53,8 @@ export const TAL_PROBLEMS = Object.freeze({
   talbank_saknas: 'Dealern har ingen talbank. Bygg allt i stället.',
   talbank_av: 'Dealerns talbank är avstängd. Slå på den eller bygg allt.',
   upptagen: 'Dealerns tal byggs redan. Vänta tills det är klart.',
+  plats: 'Dealern har ingen GPU-plats. Tryck Sätt upp tal.',
+  plats_upptagen: 'En annan dealers GPU-plats skapas just nu. Försök igen när den är klar.',
 });
 const deny = (status, code, text = TAL_PROBLEMS[code]) => answer({ error: `studio_tal_${code}`, text }, status);
 
@@ -73,28 +81,49 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
 
   async function queue(dealerId, body, actor) {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'omfang' || !TAL_SCOPES.includes(body.omfang)) return deny(422, 'omfang');
+    // GPU-platsens tak: jobben läses före projektet, som i platsens egen kö (talplats-route.mjs queue).
+    const activeDealers = body.omfang === 'allt' ? await jobs.activeDealers([TALPLATS_KIND]) : [];
     const project = await runtime.loadProject();
     const dealer = (project?.dealers ?? []).find(row => row.id === dealerId);
     // Rösten först: utan dealerns egen röst köas ingenting, inte heller talbanken.
     const voice = dealerRecordedVoice(dealer ?? null);
     if (!voice.ok) return deny(422, voice.problem, voice.text);
-    // Dealerns endpoint: platsen i raden före miljövariabeln (talbankEndpoint med projektet), annars workerns förval.
+    // Dealerns GPU-plats: raden före miljövariabeln (talbankEndpoint med projektet). Jobben frågar Admin igen när de körs.
     const endpointId = talbankEndpoint(env, dealerId, project), entries = [];
-    let efter = null;
+    let efter = null, plats = null;
     if (body.omfang === 'allt') {
-      const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
-      if (!plan.ok) return deny(422, 'underlag', plan.text);
-      efter = newId();
-      entries.push({ id: efter, request: validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, endpointId) }) });
+      if (endpointId) {
+        const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
+        if (!plan.ok) return deny(422, 'underlag', plan.text);
+        efter = newId();
+        entries.push({ id: efter, request: validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, endpointId) }) });
+      } else {
+        // Sätt upp tal: GPU-platsen först, sedan talbanken (efter platsen) och replikerna (efter talbanken), i en kö-transaktion.
+        let configuration = null;
+        try { configuration = movingDriftConfiguration(env); } catch { configuration = null; }
+        const setup = uppsattPlan({ project, inventory: await runtime.inventory(), configuration, dealerId, activeDealers,
+          motor: studioTalplatsMotor(env.CROUPIER_BACKEND_ORIGIN?.trim() ?? '') });
+        if (!setup.ok) return deny(setup.status, setup.code, setup.text);
+        plats = newId(); efter = newId();
+        entries.push({ id: plats, request: validateStudioJobRequest({ kind: TALPLATS_KIND, payload: setup.plats.payload }) });
+        entries.push({ id: efter, request: validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(setup.bank, null, plats) }) });
+      }
     } else {
+      if (!endpointId) return deny(422, 'plats');
       const bank = savedBank(dealer);
       if (!bank) return deny(422, 'talbank_saknas');
       if (!bank.enabled) return deny(422, 'talbank_av');
     }
     entries.push({ id: newId(), request: validateStudioJobRequest({ kind: REPLIKER_KIND, payload: { dealerId, sprak: voice.language, endpointId, efter } }) });
     let queued;
-    try { queued = await jobs.enqueueDealerJobs(entries, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] }); }
-    catch (error) { if (error?.code === 'studio_job_busy') return deny(409, 'upptagen'); throw error; }
+    try {
+      queued = await jobs.enqueueDealerJobs(entries, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS],
+        ...(plats ? { exclusiveKinds: [...STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS] } : {}) });
+    } catch (error) {
+      if (error?.code === 'studio_job_busy') return deny(409, 'upptagen');
+      if (error?.code === 'studio_job_busy_environment') return deny(409, 'plats_upptagen');
+      throw error;
+    }
     return answer({ jobs: queued.map(job => ({ id: job.id, kind: job.kind })) }, 202);
   }
 
@@ -111,6 +140,9 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     if (!bank) return nekad(TAL_PROBLEMS.talbank_saknas);
     // Köat efter en talbank: replikerna bakas bara på just den bankens kropp.
     if (efter && bank.jobId !== efter) return nekad('Talbanken som byggdes före replikerna är inte längre dealerns talbank. Bygg allt igen.');
+    // Bakningen görs på dealerns egen GPU-plats som den är nu, aldrig på en annan dealers.
+    const endpointId = talbankEndpoint(env, dealerId, project);
+    if (!endpointId) return nekad(TALBANK_NO_PLACE);
     // De tio replikerna och repliken för slut budget (budget-line.mjs), och dessutom varje annat talfack vars standard redan är
     // en inspelad tagning på språket med en annan röst: annars kunde språkets standarder aldrig få en och samma röst
     // (mixedVoiceStandards), och de nya stod aldrig som standard.
@@ -118,7 +150,7 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     const videos = ((await runtime.inventory())?.videos ?? []).filter(row => row && !row.deletion && !row.classification?.archived);
     const extra = standardsWithOtherVoice({ dealerId, project, videos, language: sprak, rost: voice.voice }).map(row => row.replik)
       .filter(id => !base.includes(id) && typeof RECORDED_LINE_TEXTS[sprak]?.[id] === 'string');
-    return answer({ dealerId, namn: dealer.label ?? dealerId, sprak, rost: voice.voice, repliker: [...base, ...extra],
+    return answer({ dealerId, namn: dealer.label ?? dealerId, sprak, rost: voice.voice, repliker: [...base, ...extra], endpointId,
       bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } });
   }
 
@@ -165,6 +197,8 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     },
     /** Efter att talbanken sparats (talbank-route.mjs): rörligt tal slås på när regeln tillåter, aldrig utan GPU-plats. */
     afterBank: (dealerId, context) => rorligt.afterBank(dealerId, context),
+    /** Stäng av (driftläget Av) för Ta bort GPU-plats (talplats-route.mjs); kastar när läget inte går att läsa. */
+    stangAv: (dealerId, actor) => rorligt.set(dealerId, 'av', actor),
   });
 }
 
