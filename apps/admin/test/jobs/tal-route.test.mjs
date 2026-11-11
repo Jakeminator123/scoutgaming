@@ -160,9 +160,9 @@ test('allt for a dealer without a GPU-plats queues the place first, then the tal
   assert.deepEqual(lines.request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: null, efter: bank.id });
   // One speech job per dealer and one place job in the whole environment, in the same lock as the place's own queue.
   assert.deepEqual([[...options.busyKinds].sort(), options.exclusiveKinds], [['repliker', 'talbank', 'talplats'], ['talplats']]);
-  // Another dealer's place being created: nothing is queued, in words.
+  // Another dealer's place being created or removed (the same job kind): nothing is queued, in words.
   const other = await fixture({ env: gpu([MAUD]), busy: 'studio_job_busy_environment' }).post('allt');
-  assert.deepEqual([other.status, other.body.error, other.body.text], [409, 'studio_tal_plats_upptagen', 'En annan dealers GPU-plats skapas just nu. Försök igen när den är klar.']);
+  assert.deepEqual([other.status, other.body.error, other.body.text], [409, 'studio_tal_plats_upptagen', 'En annan dealers GPU-plats skapas eller tas bort just nu. Försök igen när det är klart.']);
 });
 
 test('Sätt upp tal says what is missing before anything is queued: the voice, the clips or the owner\'s four places', async () => {

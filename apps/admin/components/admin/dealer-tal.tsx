@@ -14,9 +14,9 @@ import { Button, cn } from './kit/kit';
 import { ConfirmDialog, Dialog } from './kit/dialog';
 import { ToolSurface } from './tool-surface';
 import type { Workspace } from './lib/admin-client.mjs';
-import { REMOVE_KEPT, RORLIGT_FAILED, RORLIGT_UNREAD, TAL_START_FAILED, jobHref, platsView, removeConfirm, removeError, rorligtError, rorligtView, talChoices, talCostText,
-  talHref, talJobsFromStore, talJobsKey, talJobsToStore, talMainButton, talStartError, talStartedJobs, talStatus, talStegView, talbankHref, talbankNotes, talplatsBortHref,
-  talplatsHref, type RorligtWanted, type TalChoiceId, type TalJob } from './dealer-tal-view.mjs';
+import { RORLIGT_FAILED, RORLIGT_UNREAD, STEG_SLAS_PA, TAL_START_FAILED, jobHref, platsView, removeConfirm, removeError, removeNote, rorligtError, rorligtView, talChoices,
+  talCostText, talHref, talJobsFromStore, talJobsKey, talJobsToStore, talMainButton, talStartError, talStartedJobs, talStatus, talStegView, talbankHref, talbankNotes,
+  talplatsBortHref, talplatsHref, type RorligtWanted, type TalChoiceId, type TalJob } from './dealer-tal-view.mjs';
 import './admin-overview.css';
 
 const POLL_MS = 15_000;
@@ -142,6 +142,13 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
     const timer = setInterval(() => void loadPlats(), POLL_MS);
     return () => clearInterval(timer);
   }, [plats.state, loadPlats]);
+  // "Slås på …" after the last step while the game has not loaded the bank yet (Väntar på talbanken): the row is read again
+  // until it moves on, so the line never stays for good (while it is being turned on the automatic step reads it anyway).
+  useEffect(() => {
+    if (steg.text !== STEG_SLAS_PA || movingView.auto) return undefined;
+    const timer = setInterval(() => void loadMoving(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [steg.text, movingView.auto, loadMoving]);
 
   const building = steg.open || notes.building || plats.state === 'skapas' || plats.state === 'tas-bort';
   const button = talMainButton(status, plats, { building, voiceChanging });
@@ -176,7 +183,7 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
   }
 
   // Ta bort GPU-plats: a small text button and a confirmation that says what happens before the click.
-  const [removeOpen, setRemoveOpen] = useState(false), [removing, setRemoving] = useState(false), [removeFailure, setRemoveFailure] = useState(''), [removeNote, setRemoveNote] = useState('');
+  const [removeOpen, setRemoveOpen] = useState(false), [removing, setRemoving] = useState(false), [removeFailure, setRemoveFailure] = useState(''), [removeNoteText, setRemoveNote] = useState('');
   async function remove() {
     if (removing) return;
     setRemoving(true); setRemoveFailure('');
@@ -184,7 +191,7 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
       const response = await fetch(talplatsBortHref(dealerId), { ...request, method: 'POST' });
       const body = await response.json().catch(() => null);
       if (!response.ok) { setRemoveFailure(removeError(body, response.status)); return; }
-      setRemoveOpen(false); setRemoveNote(body?.kvar ? REMOVE_KEPT : '');
+      setRemoveOpen(false); setRemoveNote(removeNote(body));
       void latest.current.onRefresh(); void loadPlats(); void loadMoving();
     } catch { setRemoveFailure(removeError(null, 0)); }
     finally { setRemoving(false); }
@@ -208,7 +215,6 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
     <KV items={[['Röst', <span key="voice" data-field="tal-voice">{status.voice.text}</span>], ['Talbank', <span key="bank" data-field="tal-bank">{status.moving.text}</span>],
       ['Rörligt tal', moving], ['Repliker', takes]]} />
     {switchError ? <Note tone="warn" role="alert">{switchError}</Note> : null}
-    {plats.notice ? <Note role="status">{plats.notice}</Note> : null}
     {notes.includes ? <p className="small muted tal-includes" data-field="talbank-includes">{notes.includes}</p> : null}
     {notes.problem && button.mode === 'bygg' ? <Note tone="warn" role="status">{notes.problem}</Note> : null}
     {notes.failed && !jobs.length && !shownFailure ? <Note tone="warn" role="status">{notes.failed}</Note> : null}
@@ -222,7 +228,8 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
       <Btn small data-action="tal-retry" disabled={busy || !button.enabled} onClick={() => void direct('allt')}>{busy ? 'Startar…' : 'Försök igen'}</Btn>
       {button.reason ? <span className="small muted" data-field="tal-hint">{button.reason}</span> : null}
     </div> : null}
-    {removeNote ? <Note role="status">{removeNote}</Note> : null}
+    {removeNoteText ? <Note role="status">{removeNoteText}</Note> : null}
+    {plats.removeFailed && !removeNoteText && !jobs.length ? <Note tone="warn" role="status" data-field="tal-remove-failed">{plats.removeFailed}</Note> : null}
     {/* After a failure the retry is the one action: the main button would do the same with another name. */}
     {!retrying ? <div className="actions tal-actions">
       {button.mode === 'uppsatt'

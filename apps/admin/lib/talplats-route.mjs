@@ -58,7 +58,8 @@ export const TALPLATS_PROBLEMS = Object.freeze({
   motor_missing: 'Spelmotorns adress saknas i Admins inställningar.',
   reference_missing: 'Förlagan för en ny GPU-plats (Mauds plats) saknas.',
   busy: 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.',
-  busy_environment: 'En annan dealers GPU-plats skapas just nu. Försök igen när den är klar.',
+  // Också när en annan dealers plats tas bort: borttagningen är samma jobbtyp och räknas av miljöns lås.
+  busy_environment: 'En annan dealers GPU-plats skapas eller tas bort just nu. Försök igen när det är klart.',
   ingen_rad: 'Dealern har ingen GPU-plats att ta bort.',
   tas_bort: 'GPU-platsen tas bort. Vänta tills det är klart.',
   av: 'Talet gick inte att stänga av. Försök igen.',
@@ -257,7 +258,8 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
     const configuration = drift(env);
     const decision = talplatsRemoval({ project, configuration, dealerId, endpointId: value?.endpointId, jobId: value?.jobId, creator: await creatorOf(value?.jobId) });
     // Talet av: med en profil i miljövariabeln faller dealern tillbaka på den, så driftläget ställs på Av (som Stäng av). Utan
-    // profil har hon ingen plats kvar och kan inte tala; driftläget lämnas, så att Sätt upp tal senare räcker för att hon talar igen.
+    // profil har hon ingen plats kvar och kan inte tala; driftläget lämnas, så att Sätt upp tal senare räcker för att hon talar
+    // igen. Det gäller när endpointen raderas: lämnas den kvar stannar nästa skapande vid dealerns namn tills den raderats för hand.
     const envProfile = configuration?.profiles.find(profile => profile.dealerId === dealerId) ?? null;
     if (envProfile) {
       if (typeof stangAv !== 'function') return deny('unconfigured');
@@ -272,7 +274,8 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
       const request = validateStudioJobRequest({ kind: TALPLATS_KIND, payload: { dealerId, endpointId: value.endpointId, bort: value.jobId } });
       [job] = await jobs.enqueueDealerJobs([{ id: newId(), request }], { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] });
     } catch (error) {
-      // Platsen är borttagen ur raden men endpointen ligger kvar hos RunPod (0 workers i vila kostar inget); en ny Sätt upp tal tar över den.
+      // Platsen är borttagen ur raden men endpointen ligger kvar hos RunPod (0 workers i vila kostar inget). En ny Sätt upp tal tar
+      // inte över den: skapandet stannar vid dealerns namn (talplats_namn_finns) tills endpointen raderats för hand.
       if (!String(error?.code ?? '').startsWith('studio_job_busy')) { try { logStudioServerFailure(error, { method: 'POST', route: '/admin-app/api/jobs/talplats/bort' }); } catch { /* svaret går ändå */ } }
       return answer({ dealerId, state: fallback, radera: false, kvar: true, job: null });
     }

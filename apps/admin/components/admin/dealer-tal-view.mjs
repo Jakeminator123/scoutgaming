@@ -150,24 +150,32 @@ export const talplatsHref = dealerId => `/admin-app/api/jobs/talplats/${encodeUR
 export const talplatsBortHref = dealerId => `${talplatsHref(dealerId)}/bort`;
 export const UPPSATT_COST = 'Kostar ungefär 10 kr och tar omkring 40 minuter.';
 
+// A place left behind (not deleted, or its deletion fell): the place job stops at the dealer's name until it is deleted by
+// hand, so Sätt upp tal does not work again before that (services/studio-worker/kinds/talplats.mjs, talplats_namn_finns).
+export const REMOVE_NOT_DELETED = 'GPU-platsen är borttagen från dealern men kunde inte raderas. Sätt upp tal går igen först när den har raderats för hand.';
+
 /**
- * The GPU place from GET talplatsHref: {known, has, source: rad|variabel|null, state, hinder, notice, removable, radera, reserv,
- * failed}. failed is the last place job's sentence when it fell and the dealer still has no place; a dealer with a working
- * place in the environment's list (Maud, Vera) is never shown as failed, whatever an earlier job did.
+ * The GPU place from GET talplatsHref: {known, has, source: rad|variabel|null, state, hinder, removable, radera, reserv, failed,
+ * removeFailed}. failed is the last place job's sentence when it fell and the dealer still has no place; a dealer with a
+ * working place in the environment's list (Maud, Vera) is never shown as failed, whatever an earlier job did. removeFailed
+ * says that the last removal fell, so the place is off the dealer but still exists. The server's notice (a profile renamed by
+ * a takeover) is not shown: the card never takes a place over.
  */
 export function platsView(body) {
   if (!body || typeof body !== 'object' || typeof body.state !== 'string') {
-    return { known: false, has: false, source: null, state: null, hinder: '', notice: '', removable: false, radera: false, reserv: false, failed: '' };
+    return { known: false, has: false, source: null, state: null, hinder: '', removable: false, radera: false, reserv: false, failed: '', removeFailed: '' };
   }
   const source = body.plats?.source === 'rad' || body.plats?.source === 'variabel' ? body.plats.source : null;
   const text = value => (typeof value === 'string' ? value.trim() : '');
   const failedJob = body.state === 'misslyckades' && !source && body.job && body.job.bort !== true;
   const detail = failedJob ? jobFailureText(body.job) : '';
+  const removeFailed = body.state !== 'tas-bort' && body.job?.bort === true && ['failed', 'cancelled'].includes(body.job.status);
   return {
-    known: true, has: source !== null, source, state: body.state, hinder: text(body.hinder), notice: text(body.notice),
+    known: true, has: source !== null, source, state: body.state, hinder: text(body.hinder),
     removable: body.borttagning !== null && typeof body.borttagning === 'object' && body.state !== 'tas-bort',
     radera: body.borttagning?.radera === true, reserv: body.borttagning?.reserv === true,
     failed: failedJob ? `${STEG_FAILED.talplats}${detail ? `: ${detail}` : '.'}` : '',
+    removeFailed: removeFailed ? REMOVE_NOT_DELETED : '',
   };
 }
 
@@ -183,17 +191,30 @@ export function talMainButton(status, plats, { building = false, voiceChanging =
   return { mode: 'uppsatt', label: 'Sätt upp tal', enabled, reason: building ? '' : reason, cost: enabled ? UPPSATT_COST : '' };
 }
 
-/** The confirmation for Ta bort GPU-plats: what happens to her speech and to the place, before the click. */
+/**
+ * The confirmation for Ta bort GPU-plats: what happens to her speech and to the place, before the click. Three cases: a place
+ * the dealer's own job created is deleted (Sätt upp tal works again); a dealer with a place in the environment's list (Maud,
+ * Vera) goes back to it and is turned on again with Slå på; any other place is left as it is, and then Sätt upp tal stops at
+ * the dealer's name until it has been deleted by hand (Blankurius, whose place was made before the job booked what it created).
+ */
 export function removeConfirm(plats) {
+  const consequences = plats?.radera ? ['Platsen raderas. Den skapades för dealern och används inte av någon annan.', 'Talbanken och replikerna finns kvar.', 'Du kan sätta upp tal igen senare.']
+    : plats?.reserv ? ['Platsen lämnas kvar och raderas inte.', 'Talbanken och replikerna finns kvar.', 'Rörligt tal slås på igen med Slå på.']
+      : ['Platsen lämnas kvar och raderas inte.', 'Talbanken och replikerna finns kvar.', 'Sätt upp tal går igen först när platsen har raderats för hand.'];
   return {
     title: 'Ta bort GPU-plats?',
     description: plats?.reserv ? 'Dealern går tillbaka till sin tidigare GPU-plats och rörligt tal stängs av.' : 'Rörligt tal stängs av för dealern.',
-    consequences: [plats?.radera ? 'Platsen raderas. Den skapades för dealern och används inte av någon annan.' : 'Platsen lämnas kvar och raderas inte.',
-      'Talbanken och replikerna finns kvar.', 'Du kan sätta upp tal igen senare.'],
+    consequences,
   };
 }
 export const REMOVE_FAILED = 'Det gick inte att ta bort. Försök igen.';
-export const REMOVE_KEPT = 'GPU-platsen är borttagen från dealern men kunde inte raderas. Den kostar inget när den inte används.';
+export const REMOVE_KEPT = REMOVE_NOT_DELETED;
+export const REMOVE_LEFT = 'GPU-platsen är borttagen från dealern och lämnas kvar. Sätt upp tal går igen först när den har raderats för hand.';
+/** The line after a removal (POST talplatsBortHref answered 200): the place was left behind, or nothing more to say. */
+export function removeNote(body) {
+  if (body?.kvar === true) return REMOVE_KEPT;
+  return body?.radera === false && body?.state === 'saknas' ? REMOVE_LEFT : '';
+}
 /** A refusal (409, 422 or 503) carries a sentence to show as it is; every other failure gets one short line. */
 export function removeError(body, status) {
   const text = typeof body?.text === 'string' ? body.text.trim() : '';

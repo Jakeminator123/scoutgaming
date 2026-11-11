@@ -8,7 +8,7 @@ import { addDealer, createSeedProject } from '../../../../packages/presentation/
 import { SPEECH_SLOT_IDS, bindSpeechSlotStandard, speechSlotEventId } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { DEALER_VOICE_POOL } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import { standardsWithOtherVoice, takeNotes } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
-import { REMOVE_FAILED, RORLIGT_UNREAD, TAL_COST_KR, UPPSATT_COST, jobFailureText, jobHref, platsView, removeConfirm, removeError, rorligtError, rorligtView, talButton, talChoices,
+import { REMOVE_FAILED, REMOVE_KEPT, REMOVE_LEFT, REMOVE_NOT_DELETED, RORLIGT_UNREAD, TAL_COST_KR, UPPSATT_COST, jobFailureText, jobHref, platsView, removeConfirm, removeError, removeNote, rorligtError, rorligtView, talButton, talChoices,
   talCostText, talHref, talJobsFromStore, talJobsToStore, talMainButton, talStartError, talStartedJobs, talStatus, talStegView, talbankHref, talbankNotes, talplatsBortHref,
   talplatsHref } from '../../components/admin/dealer-tal-view.mjs';
 
@@ -164,7 +164,15 @@ test('the place in words: a failed place job only for a dealer still without one
   const maud = platsView({ state: 'misslyckades', plats: { endpointId: 'x', source: 'variabel' }, job: failedJob });
   assert.deepEqual([maud.failed, maud.has, maud.removable, talMainButton(talStatus(fixture()), maud).mode], ['', true, false, 'bygg']);
   assert.equal(platsView({ state: 'misslyckades', plats: null, job: { ...failedJob, bort: true } }).failed, '', 'a failed removal is not a failed place');
-  assert.equal(platsView({ state: 'variabel', plats: { source: 'variabel' }, notice: ' Driftprofilen heter vera i miljövariabeln. ' }).notice, 'Driftprofilen heter vera i miljövariabeln.');
+  // A removal that fell (or was cancelled) leaves the place off the dealer but still there, and the card says so: Sätt upp tal
+  // stops at the dealer's name until it has been deleted by hand. Not while the removal is still running, never for a place job.
+  for (const status of ['failed', 'cancelled']) {
+    assert.equal(platsView({ state: 'saknas', plats: null, job: { id: JOB_A, status, bort: true, lastError: 'talplats_radering_upptagen: x' } }).removeFailed, REMOVE_NOT_DELETED, status);
+  }
+  for (const body of [{ state: 'tas-bort', plats: null, job: { id: JOB_A, status: 'running', bort: true } }, { state: 'saknas', plats: null, job: { id: JOB_A, status: 'succeeded', bort: true } },
+    { state: 'misslyckades', plats: null, job: failedJob }]) assert.equal(platsView(body).removeFailed, '', JSON.stringify(body));
+  // The server's notice about a renamed profile (Vera after Ta bort) is not shown: the card never takes a place over.
+  assert.equal(Object.hasOwn(platsView({ state: 'variabel', plats: { source: 'variabel' }, notice: 'Driftprofilen heter vera i miljövariabeln.' }), 'notice'), false);
   // Removal: only for a place in the row, never while it is being removed; the confirmation says what happens.
   const own = platsView({ state: 'klar', plats: { source: 'rad' }, borttagning: { radera: true, reserv: false } });
   assert.deepEqual([own.removable, own.radera], [true, true]);
@@ -172,8 +180,17 @@ test('the place in words: a failed place job only for a dealer still without one
   assert.deepEqual(removeConfirm(own), { title: 'Ta bort GPU-plats?', description: 'Rörligt tal stängs av för dealern.',
     consequences: ['Platsen raderas. Den skapades för dealern och används inte av någon annan.', 'Talbanken och replikerna finns kvar.', 'Du kan sätta upp tal igen senare.'] });
   const moved = platsView({ state: 'klar', plats: { source: 'rad' }, borttagning: { radera: false, reserv: true } });
-  assert.deepEqual([removeConfirm(moved).description, removeConfirm(moved).consequences[0]],
-    ['Dealern går tillbaka till sin tidigare GPU-plats och rörligt tal stängs av.', 'Platsen lämnas kvar och raderas inte.']);
+  assert.deepEqual(removeConfirm(moved), { title: 'Ta bort GPU-plats?', description: 'Dealern går tillbaka till sin tidigare GPU-plats och rörligt tal stängs av.',
+    consequences: ['Platsen lämnas kvar och raderas inte.', 'Talbanken och replikerna finns kvar.', 'Rörligt tal slås på igen med Slå på.'] });
+  // A place that is neither deleted nor backed by the environment's list (Blankurius): it stays, and Sätt upp tal does not work
+  // again until it has been deleted by hand, which the confirmation says instead of promising a new setup.
+  const left = platsView({ state: 'klar', plats: { source: 'rad' }, borttagning: { radera: false, reserv: false } });
+  assert.deepEqual(removeConfirm(left), { title: 'Ta bort GPU-plats?', description: 'Rörligt tal stängs av för dealern.',
+    consequences: ['Platsen lämnas kvar och raderas inte.', 'Talbanken och replikerna finns kvar.', 'Sätt upp tal går igen först när platsen har raderats för hand.'] });
+  // After the click: a place left behind says so; a deleted one or a fallback on the list needs no line.
+  assert.deepEqual([removeNote({ state: 'saknas', radera: false, job: null }), removeNote({ state: 'saknas', radera: false, kvar: true }),
+    removeNote({ state: 'tas-bort', radera: true }), removeNote({ state: 'variabel', radera: false }), removeNote(null)], [REMOVE_LEFT, REMOVE_KEPT, '', '', '']);
+  assert.match(REMOVE_KEPT, /raderats för hand/);
   assert.equal(removeError({ error: 'studio_talplats_busy', text: 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.' }, 409), 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.');
   for (const [body, status] of [[null, 500], [{ text: 'x' }, 403]]) assert.equal(removeError(body, status), REMOVE_FAILED);
   assert.deepEqual(platsView(null).known, false);

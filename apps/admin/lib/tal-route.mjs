@@ -54,7 +54,7 @@ export const TAL_PROBLEMS = Object.freeze({
   talbank_av: 'Dealerns talbank är avstängd. Slå på den eller bygg allt.',
   upptagen: 'Dealerns tal byggs redan. Vänta tills det är klart.',
   plats: 'Dealern har ingen GPU-plats. Tryck Sätt upp tal.',
-  plats_upptagen: 'En annan dealers GPU-plats skapas just nu. Försök igen när den är klar.',
+  plats_upptagen: 'En annan dealers GPU-plats skapas eller tas bort just nu. Försök igen när det är klart.',
 });
 const deny = (status, code, text = TAL_PROBLEMS[code]) => answer({ error: `studio_tal_${code}`, text }, status);
 
