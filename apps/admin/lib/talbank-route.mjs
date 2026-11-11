@@ -2,7 +2,8 @@
 //
 //   GET  /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: läget (saknas, byggs, klar, misslyckades) och vad som skulle ingå
 //   POST /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: köar jobbet. Servern väljer klippen (talbank-sources.mjs) och
-//                                               endpointen (dealerns driftprofil, annars workerns förval); klienten skickar inget
+//                                               endpointen (dealerns GPU-plats: raden, annars driftprofilen i miljövariabeln,
+//                                               annars workerns förval); klienten skickar inget
 //   GET  /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): klippens privata
 //                                               sökvägar, sha256 och storlek för ett körande talbankjobb
 //   POST /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten: den färdiga banken {record, bankHash, sourceSetSha256}.

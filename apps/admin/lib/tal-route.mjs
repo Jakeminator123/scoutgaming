@@ -78,7 +78,8 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     // Rösten först: utan dealerns egen röst köas ingenting, inte heller talbanken.
     const voice = dealerRecordedVoice(dealer ?? null);
     if (!voice.ok) return deny(422, voice.problem, voice.text);
-    const endpointId = talbankEndpoint(env, dealerId), entries = [];
+    // Dealerns endpoint: platsen i raden före miljövariabeln (talbankEndpoint med projektet), annars workerns förval.
+    const endpointId = talbankEndpoint(env, dealerId, project), entries = [];
     let efter = null;
     if (body.omfang === 'allt') {
       const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });

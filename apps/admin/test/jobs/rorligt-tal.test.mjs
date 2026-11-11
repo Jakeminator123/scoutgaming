@@ -6,10 +6,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
 import { createTalRoutes } from '../../lib/tal-route.mjs';
-import { createMovingDriftAdminApi } from '../../lib/moving-drift-admin.mjs';
+import { MOVING_WORKER_RELEASE, createMovingDriftAdminApi } from '../../lib/moving-drift-admin.mjs';
 import { movingDriftControl } from '../../lib/studio-native-runtime.mjs';
 import { RORLIGT_PROBLEMS, rorligReferens, rorligtLage } from '../../lib/dealers/rorligt-tal.mjs';
 import { createMovingDriftController } from '../../../../services/game/speech/moving/moving-drift-controller.mjs';
+import { movingDriftConfiguration, movingDriftConfigurationWithBank, movingDriftDealerProfile } from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingSpeechProfiles } from '../../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -28,15 +30,17 @@ const gpuEnv = dealers => ({ CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STU
   id: `p-${dealerId}`, label: dealerId, dealerId, endpointId: `endpoint-${n + 1}`, releaseDigest: 'e'.repeat(64), bankHash: 'document' }))) });
 const session = { origin, 'sec-fetch-site': 'same-origin' };
 
-function fixture({ gpu = true, bank = true, voice = VOICE, restCompositing = green, profile = null } = {}) {
+// envDealers: the dealers with a profile in the variable; place: an endpoint in Linnea's row (dealers[].movingEndpoint).
+function fixture({ gpu = true, bank = true, voice = VOICE, restCompositing = green, profile = null, envDealers = [DEALER], place = null } = {}) {
   let project = addDealer(createSeedProject(), DEALER, 'Linnea');
   const idle = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready');
   idle.variants.find(row => row.id === idle.baselineVariantId).videoGenerationId = VILA;
   project.dealers = project.dealers.map(row => (row.id === DEALER ? { ...row, ...(voice || profile ? { speechProfile: profile ?? { schemaVersion: 2, state: 'preparation', voice, reference: null } } : {}),
     ...(bank ? { movingSpeech: bankOf() } : {}) } : row));
+  if (place) project.dealers.find(dealer => dealer.id === DEALER).movingEndpoint = { schemaVersion: 1, endpointId: place, templateId: null, jobId: null, createdAtMs: 1 };
   project = validateProject(project);
   const videos = [video(VILA, 'idle.ready', 'idle', restCompositing), video(GIV, 'deal.dealer', 'action'), video(NY_VILA, 'idle.ready', 'idle')];
-  const env = gpu ? gpuEnv([DEALER]) : {};
+  const env = gpu ? gpuEnv(envDealers) : {};
   const bankJobs = new Map([[BANK_JOB, { clips: [GIV, VILA].sort(), rest: { videoId: VILA, frame: 0 } }]]);
   const saves = [];
   const jobs = {
@@ -44,11 +48,11 @@ function fixture({ gpu = true, bank = true, voice = VOICE, restCompositing = gre
     async get(id) { return bankJobs.has(id) ? { id, kind: 'talbank', status: 'succeeded', payload: { dealerId: DEALER, endpointId: null, ...structuredClone(bankJobs.get(id)) } } : null; },
   };
   // Driften som i Admin: en rad per dealer (i minnet), motorns kontroll och Admins dokumentplats.
-  const rows = new Map(), controllers = new Map();
+  const rows = new Map(), controllers = new Map(), catalogues = new Map();
   let now = 1792404000000, locked = 0;
   const drift = createMovingDriftAdminApi({ scope, env, readProject: async () => ({ value: project }),
     storeFactory: ({ dealerId }) => ({ async transact(work) { const next = work(structuredClone(rows.get(dealerId) ?? null), now); rows.set(dealerId, structuredClone(next.state)); return next.value; } }),
-    controllerFactory: options => { const controller = createMovingDriftController(options); controllers.set(options.profiles[0].dealerId, controller); return controller; } });
+    controllerFactory: options => { const controller = createMovingDriftController(options); controllers.set(options.profiles[0].dealerId, controller); catalogues.set(options.profiles[0].dealerId, options.profiles); return controller; } });
   const movingDrift = movingDriftControl({ drift, scope, mutationTransaction: work => { locked++; return work(); } });
   const runtime = {
     loadProject: async () => structuredClone(project),
@@ -65,6 +69,8 @@ function fixture({ gpu = true, bank = true, voice = VOICE, restCompositing = gre
   };
   return {
     env, rows, saves, jobs, runtime,
+    project: () => project,
+    catalogue: dealerId => catalogues.get(dealerId) ?? null,
     read: () => call(`tal/${DEALER}`),
     set: (rorligt, headers = session) => call(`tal/${DEALER}`, { method: 'POST', body: { rorligt }, headers }),
     call,
@@ -74,10 +80,10 @@ function fixture({ gpu = true, bank = true, voice = VOICE, restCompositing = gre
     as(nextRole, nextScope = scope) { role = nextRole; sessionScope = nextScope; },
     // Som motorns exekverare när den läst in talbanken: ett lån och en färsk observation med samma katalog.
     async connect() {
-      await movingDrift.status(DEALER);
-      const controller = controllers.get(DEALER), claim = await controller.claimExecution({ holderId: 'engine-1', profileId: `p-${DEALER}` });
+      const [{ id: profileId }] = (await movingDrift.status(DEALER)).profiles;
+      const controller = controllers.get(DEALER), claim = await controller.claimExecution({ holderId: 'engine-1', profileId });
       await controller.observe({ execution: { holderId: 'engine-1', fence: claim.fence }, revision: claim.revision, operationId: claim.operationId,
-        observedAtMs: now, busyJobs: 0, queuedJobs: 0, workers: [], observedProfileIds: [`p-${DEALER}`] });
+        observedAtMs: now, busyJobs: 0, queuedJobs: 0, workers: [], observedProfileIds: [profileId] });
     },
     // En ny talbank sparas för dealern (talbank-route.mjs gör det): nya klipp, ny vila, ny hash.
     newBank() {
@@ -166,6 +172,38 @@ test('a dealer who already speaks keeps speaking when a new talbank moves the re
   const none = fixture({ gpu: false });
   assert.equal(await createTalRoutes({ jobs: none.jobs, runtime: none.runtime, env: none.env }).afterBank(DEALER, { actor: 'Personal' }), null);
   assert.equal(none.saves.length, 0);
+});
+
+// 11 Nov 2026: a dealer whose GPU-plats stands only in its row (dealers[].movingEndpoint), beside Maud and Vera in the variable.
+// The card sees the place, the step after a bank turns the speech profile on, and Sparläge is set on the row's profile with the
+// catalogue the engine builds for it (speech-startup.mjs), so the engine's lease connects it.
+test('a dealer with a GPU-plats only in its row: the speech profile, Sparläge on the row\'s profile, Stäng av and Slå på', async () => {
+  const f = fixture({ envDealers: ['maud', 'vera-v1'], place: 'endpointlinnea1' });
+  assert.deepEqual((await f.read()).body, state('slas-pa', { laddas: true }));
+  const routes = createTalRoutes({ jobs: f.jobs, runtime: f.runtime, env: f.env });
+  assert.deepEqual(await routes.afterBank(DEALER, { actor: 'Talbanken' }), state('slas-pa', { laddas: true }).rorligt, 'the step after a bank runs');
+  assert.deepEqual([f.saves.length, f.saves[0].actor, f.dealer().speechProfile.state], [1, 'Talbanken', 'enabled']);
+  assert.deepEqual(f.dealer().movingEndpoint.endpointId, 'endpointlinnea1', 'the row is kept by the save');
+  const engine = movingDriftDealerProfile(movingDriftConfigurationWithBank(movingSpeechProfiles({ configuration: movingDriftConfiguration(f.env), project: f.project(),
+    releaseDigest: MOVING_WORKER_RELEASE }).configuration, DEALER, 'a'.repeat(64)), DEALER);
+  assert.deepEqual(f.catalogue(DEALER), [engine]);
+  assert.deepEqual(engine, { id: DEALER, label: DEALER, dealerId: DEALER, endpointId: 'endpointlinnea1', releaseDigest: MOVING_WORKER_RELEASE, bankHash: 'a'.repeat(64) });
+  await f.connect();
+  assert.deepEqual((await f.set('auto')).body, state('pa'));
+  assert.deepEqual([f.driftRow().revision, f.driftRow().desired.mode, f.driftRow().desired.profileId], [1, 'saving', DEALER]);
+  assert.deepEqual((await f.set('av')).body, state('av'));
+  assert.deepEqual((await f.set('auto')).body, state('av'), 'the rule about Av holds for a row too');
+  assert.deepEqual((await f.set('pa')).body, state('pa'));
+  assert.deepEqual([f.driftRow().revision, f.driftRow().desired.mode], [3, 'saving']);
+  // An empty variable: the row alone is the place.
+  const alone = fixture({ envDealers: [], place: 'endpointlinnea1' });
+  assert.deepEqual((await alone.read()).body, state('slas-pa', { laddas: true }));
+  // Without the drift API the row is not read (as the engine): no GPU-plats, nothing is touched.
+  const off = fixture({ gpu: false, place: 'endpointlinnea1' });
+  assert.deepEqual([(await off.read()).body, await createTalRoutes({ jobs: off.jobs, runtime: off.runtime, env: off.env }).afterBank(DEALER, { actor: 'Personal' }), off.saves.length],
+    [state('ingen-plats'), null, 0]);
+  // Maud and Vera in the variable, no row for Linnea: she has no GPU-plats.
+  assert.deepEqual((await fixture({ envDealers: ['maud', 'vera-v1'] }).read()).body, state('ingen-plats'));
 });
 
 test('only an admin of the scope, from the same site, reads or switches; an unknown dealer or value is refused in words', async () => {

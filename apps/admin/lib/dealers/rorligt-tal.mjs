@@ -19,7 +19,7 @@
 // driftläget eller talprofilen igen; då gäller bara knapparna. Ett undantag håller en dealer som redan talar igång: står
 // driftläget på och finns talprofilens referens inte i en ny talbank, flyttas referensen till bankens vila.
 //
-// En dealer utan GPU-plats (ingen driftprofil; samma uppslag som talbankens bygge, talbankEndpoint) rörs aldrig: talbanken
+// En dealer utan GPU-plats (varken i dealerns rad eller i miljövariabeln; samma uppslag som talbankens bygge, talbankEndpoint) rörs aldrig: talbanken
 // och replikerna byggs som förut, och kortet säger att rörligt tal väntar på en GPU-plats.
 import { randomUUID } from 'node:crypto';
 import { applyStudioSpeechProfile } from '../../../../packages/presentation/contracts/studio-speech.mjs';
@@ -46,8 +46,11 @@ export const RORLIGT_PROBLEMS = Object.freeze({
 const DRIFT_ON = new Set(['saving', 'warm']);
 const refused = (status, problem) => Object.assign(new Error(`studio_tal_${problem}`), { code: `studio_tal_${problem}`, statusCode: status, text: RORLIGT_PROBLEMS[problem] });
 
-/** Dealerns GPU-plats: samma uppslag som talbankens bygge (talbankEndpoint). Flyttar uppslaget, följer detta med. */
-export function harGpuPlats(env, dealerId) { return talbankEndpoint(env, dealerId) !== null; }
+/**
+ * Dealerns GPU-plats: samma uppslag som talbankens bygge (talbankEndpoint), med det sparade projektet så att platsen i dealerns
+ * rad (dealers[].movingEndpoint) gäller före miljövariabeln. Flyttar uppslaget, följer detta med.
+ */
+export function harGpuPlats(env, dealerId, project) { return talbankEndpoint(env, dealerId, project ?? null) !== null; }
 
 /** Driften tar emot Sparläge: motorn har läst in dealerns talbank och driften är ansluten. */
 export const driftAnsluten = status => Boolean(status?.capabilities?.allowedModes?.includes?.('saving'));
@@ -104,7 +107,8 @@ export function createRorligtTal({ runtime, jobs, env = process.env, newId = ran
     const project = await runtime.loadProject();
     const dealer = (project?.dealers ?? []).find(row => row.id === dealerId) ?? null;
     if (!dealer) throw refused(422, 'dealer');
-    const plats = harGpuPlats(env, dealerId);
+    const plats = harGpuPlats(env, dealerId, project);
+    // Tjänas: motorn tjänar dealerns talbank. Med projektet räknas platsen i raden som motorn läser den (moving-speech-banks.mjs).
     const tjanas = plats && movingSpeechServedDealerIds(env, project).includes(dealerId);
     if (!tjanas) return { dealerId, project, dealer, plats, tjanas, drift: null, lage: rorligtLage({ plats, tjanas }) };
     let drift = null;
@@ -197,7 +201,7 @@ export function createRorligtTal({ runtime, jobs, env = process.env, newId = ran
     },
     /** Efter att en talbank sparats: det automatiska steget, utan GPU-plats ingenting. */
     async afterBank(dealerId, { actor }) {
-      if (!harGpuPlats(env, dealerId)) return null;
+      if (!harGpuPlats(env, dealerId, await runtime.loadProject())) return null;
       return apply(dealerId, 'auto', actor);
     },
   });

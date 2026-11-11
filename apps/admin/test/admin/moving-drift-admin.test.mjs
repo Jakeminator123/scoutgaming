@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMovingDriftAdminApi,movingDriftAdminConfiguration} from '../../lib/moving-drift-admin.mjs';
+import {MOVING_WORKER_RELEASE,createMovingDriftAdminApi,movingDriftAdminConfiguration} from '../../lib/moving-drift-admin.mjs';
 import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createNativeStudioRequestHandlers} from '../../lib/studio-native-runtime.mjs';
 import {createMovingDriftController} from '../../../../services/game/speech/moving/moving-drift-controller.mjs';
@@ -39,8 +39,8 @@ test('configuration is explicit, bounded and cannot enable runtime/provider capa
     JSON.stringify([profiles[0],{...second,id:profiles[0].id}])]) {
     assert.throws(()=>movingDriftAdminConfiguration({...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:raw}),e=>e.code==='drift_invalid_configuration');
   }
-  // An empty list is valid (11 Nov 2026: every endpoint may stand in the project document, dealers[].movingEndpoint);
-  // this API still offers only the variable's dealers, so it is then unconfigured.
+  // An empty list is valid (11 Nov 2026: every endpoint may stand in the project document, dealers[].movingEndpoint).
+  // Without a project reader this API offers only the variable's dealers, so it is then unconfigured (rows: below).
   assert.deepEqual(movingDriftAdminConfiguration({...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'}),{profiles:[]});
   assert.equal(createMovingDriftAdminApi({scope,env:{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'}}).configured,false);
   let borrowed=0;
@@ -341,4 +341,88 @@ test('a "document" profile is a document bank slot: hash from the saved project 
   assert.equal(alone.service.configured,true);assert.equal((await alone.api.handle(request())).status,200);
   // Without a project reader a slot is not offered (as before: no controller for a non-hex hash).
   assert.equal(fixture({service:{env:{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify([maud])}}}).service.configured,false);
+});
+
+// 11 Nov 2026: a dealer's endpoint may stand only in its row (dealers[].movingEndpoint). This API resolves the profiles per
+// request as the engine does (moving-speech-endpoints.mjs), so such a dealer can be set in Sparläge from Admin.
+test('a dealer whose endpoint stands only in its row is offered with the engine\'s catalogue and connects; Maud and Vera unchanged',async()=>{
+  const {createHash,randomUUID}=await import('node:crypto');
+  const {movingDriftConfigurationWithBank,movingDriftDealerProfile}=await import('../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs');
+  const {movingSpeechProfiles}=await import('../../../../packages/presentation/server/moving-speech-endpoints.mjs');
+  const sha=value=>createHash('sha256').update(value).digest('hex'),now=1792404000000,release='f'.repeat(64);
+  const bankOf=dealerId=>{const manifest=sha('manifest '+dealerId);
+    return {schemaVersion:1,record:{provider:'vercel-blob',pathname:`croupier/media/dealers/${dealerId}/runtime/moving-bank/${randomUUID()}/${manifest}.json`,sha256:manifest,size:2048,contentType:'application/json'},
+      bankHash:sha('bank '+dealerId),sourceSetSha256:sha('sources '+dealerId),enabled:true,jobId:null,builtAtMs:1_731_000_000_000};};
+  const maud={id:'maud',label:'Maud',dealerId:'maud',endpointId:'endpointmaud01',releaseDigest:'a'.repeat(64),bankHash:'document'};
+  const vera={id:'vera',label:'Vera',dealerId:'vera-v1',endpointId:'endpointvera01',releaseDigest:'a'.repeat(64),bankHash:'document'};
+  const banks=Object.fromEntries(['maud','vera-v1','linnea'].map(id=>[id,bankOf(id)]));
+  const place=endpointId=>({schemaVersion:1,endpointId,templateId:null,jobId:null,createdAtMs:1});
+  const projectOf=(places={})=>({dealers:Object.entries(banks).map(([id,movingSpeech])=>({id,movingSpeech,...(places[id]?{movingEndpoint:places[id]}:{})}))});
+  function setup({list=[maud,vera],places={},digest=release}={}) {
+    let project=projectOf(places);
+    const states=new Map(),built=new Map();
+    const storeFactory=({dealerId})=>({transact(work){const next=work(structuredClone(states.get(dealerId)??null),now);states.set(dealerId,structuredClone(next.state));return next.value;}});
+    const f=fixture({service:{env:{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify(list)},releaseDigest:digest,storeFactory,
+      controllerFactory:options=>{built.set(options.profiles[0].dealerId,options.profiles);return createMovingDriftController(options);},
+      readProject:async()=>({value:project})}});
+    const get=async dealerId=>{const response=await f.api.handle(new Request(origin+path+(dealerId?'?dealerId='+dealerId:'')));return {status:response.status,body:await response.json()};};
+    // The engine's catalogue for a dealer (speech-startup.mjs): the same resolution with the engine's release, its bank filled in.
+    const engine=dealerId=>movingDriftDealerProfile(movingDriftConfigurationWithBank(movingSpeechProfiles({configuration:{profiles:list},project,releaseDigest:release}).configuration,
+      dealerId,banks[dealerId].bankHash),dealerId);
+    // As the engine's executor once its lane has loaded the bank: a lease and a fresh observation on the dealer's drift row.
+    const connect=async dealerId=>{
+      const profile=engine(dealerId);
+      const backend=createMovingDriftController({store:storeFactory({dealerId}),profiles:[profile],capabilities:{connected:true,requireExecutor:true}});
+      const claim=await backend.claimExecution({holderId:'engine-1',profileId:profile.id});
+      await backend.observe({execution:{holderId:'engine-1',fence:claim.fence},revision:claim.revision,operationId:claim.operationId,
+        observedAtMs:now,busyJobs:0,queuedJobs:0,workers:[],observedProfileIds:[profile.id]});
+    };
+    const saving=commandId=>f.api.handle(request({expectedRevision:0,commandId,mode:'saving',profileId:'linnea',dealerId:'linnea'}));
+    return {f,states,built,get,engine,connect,saving,setProject:value=>{project=value;}};
+  }
+  const asToday=dealerId=>[{...(dealerId==='maud'?maud:vera),bankHash:banks[dealerId].bankHash}];
+
+  // Empty rows (production today): Maud and Vera have exactly their env profile with the document's bank; Linnea is not offered.
+  const today=setup();
+  for(const dealerId of ['maud','vera-v1']) {
+    assert.equal((await today.get(dealerId)).status,200);assert.deepEqual(today.built.get(dealerId),asToday(dealerId));
+  }
+  assert.equal((await today.get('linnea')).body.code,'drift_unknown_dealer');
+  assert.equal((await today.get()).status,400,'two dealers: the name is required, as before');
+
+  // Linnea's endpoint only in her row: offered under a profile named after her, with the engine's catalogue.
+  const placed=setup({places:{linnea:place('endpointlinnea1')}});
+  let answer=await placed.get('linnea');
+  assert.equal(answer.status,200);assert.deepEqual(answer.body.profiles,[{id:'linnea',label:'linnea'}]);
+  assert.deepEqual(answer.body.capabilities.allowedModes,['off'],'Sparläge waits for the engine');
+  assert.deepEqual(placed.built.get('linnea'),[placed.engine('linnea')]);
+  assert.deepEqual(placed.built.get('linnea')[0],{id:'linnea',label:'linnea',dealerId:'linnea',endpointId:'endpointlinnea1',releaseDigest:release,bankHash:banks.linnea.bankHash});
+  // The engine's lease connects her drift, and Sparläge is set in her own drift slot.
+  await placed.connect('linnea');
+  assert.deepEqual((await placed.get('linnea')).body.capabilities.allowedModes,['off','saving']);
+  const saved=await placed.saving('saving-1');
+  assert.equal(saved.status,200);assert.equal((await saved.json()).desired.mode,'saving');
+  assert.equal(placed.states.get('linnea').revision,1);
+  // Maud and Vera beside her: unchanged.
+  for(const dealerId of ['maud','vera-v1']) {
+    assert.equal((await placed.get(dealerId)).status,200);assert.deepEqual(placed.built.get(dealerId),asToday(dealerId));
+    assert.equal(placed.states.get(dealerId).revision,0);
+  }
+  // A new endpoint in her row gets a new controller.
+  placed.setProject(projectOf({linnea:place('endpointlinnea2')}));
+  assert.equal((await placed.get('linnea')).status,200);assert.equal(placed.built.get('linnea')[0].endpointId,'endpointlinnea2');
+  // A row that names Maud's endpoint gives Linnea no profile at all (the engine's rule); Maud keeps hers.
+  placed.setProject(projectOf({linnea:place('endpointmaud01')}));
+  assert.equal((await placed.get('linnea')).body.code,'drift_unknown_dealer');assert.equal((await placed.get('maud')).status,200);
+  // An empty variable with a project reader: the row alone is offered, and addressed without a name.
+  const alone=setup({list:[],places:{linnea:place('endpointlinnea1')}});
+  assert.equal(alone.f.service.configured,true);
+  assert.equal((await alone.get()).status,200);assert.equal((await alone.get('maud')).body.code,'drift_unknown_dealer');
+  // Should Admin's release ever differ from the engine's, the row dealer only stays unconnected: Sparläge is refused.
+  const other=setup({places:{linnea:place('endpointlinnea1')},digest:'9'.repeat(64)});
+  await other.get('linnea');await other.connect('linnea');
+  assert.deepEqual((await other.get('linnea')).body.capabilities.allowedModes,['off']);
+  assert.equal((await other.saving('saving-2')).status,503);
+  // The default release is the GPU worker's own (services/moving-gpu-worker/release.json).
+  assert.match(MOVING_WORKER_RELEASE,/^[a-f0-9]{64}$/);
 });
