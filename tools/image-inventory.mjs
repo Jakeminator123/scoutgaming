@@ -24,7 +24,7 @@ export const END = '<!-- image-inventory:end -->';
 export const FIX = 'Rätta: node tools/image-inventory.mjs --live --write (läser GHCR och RunPod och skriver images.json och tabellen i IMAGES.md), committa sedan båda filerna.';
 export const SCOPE_COMMAND = 'gh auth refresh -h github.com -s delete:packages';
 export const STATUSES = Object.freeze(['i bruk', 'oanvänd', 'raderad']);
-// Jakobs konto bär produktionen, Kevins de äldre endpointsen (docs/media/TALKEDJA-RUNPOD.md).
+// Jakobs konto bär produktionen, Kevins de äldre endpointsen (docs/operations/IMAGES.md, Används av).
 export const RUNPOD_ACCOUNTS = Object.freeze([
   Object.freeze({ label: 'Jakob', name: 'RUNPOD_API_KEY_JAKOB_PRIVAT' }),
   Object.freeze({ label: 'Kevin', name: 'RUNPOD_API_KEY' }),

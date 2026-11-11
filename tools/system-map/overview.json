@@ -50,14 +50,12 @@
      ]},
     {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw). En dealer får tal med Sätt upp tal i Admin (GPU-plats, talbank och repliker i ett klick); vad som fortfarande görs för hand står i sidan Tal: så får en dealer tal, och en källa per sak.",
      "links": [
+       {"label": "Tal: så får en dealer tal, och en källa per sak", "path": "docs/media/TAL-KALLOR.md"},
+       {"label": "Rörligt tal: så fungerar det och felsökning", "path": "docs/media/RORLIGT-TAL-FELSOKNING.md"},
        {"label": "AI och OpenClaw", "path": "docs/AI/README.md"},
        {"label": "OpenClaw-guiden", "path": "docs/AI/openclaw/README.md"},
        {"label": "OpenClaw i repot", "path": "services/openclaw/README.md"},
-       {"label": "Director och Gateway", "path": "services/openclaw/lab/README.md"},
-       {"label": "Talkedjan", "path": "docs/plans/TALKEDJA.md"},
-       {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"},
-       {"label": "Rörligt tal: så fungerar det och felsökning", "path": "docs/media/RORLIGT-TAL-FELSOKNING.md"},
-       {"label": "Tal: så får en dealer tal, och en källa per sak", "path": "docs/media/TAL-KALLOR.md"}
+       {"label": "Director och Gateway", "path": "services/openclaw/lab/README.md"}
      ]},
     {"id": "presentation", "label": "Presentation", "summary": "packages/presentation väljer klipp, vila och scen; samma kod används av Admin och spelmotorn. Mediebytes ligger i Blob.",
      "links": [
