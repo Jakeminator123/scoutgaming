@@ -308,11 +308,13 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // PR E: the opening line over the deal, or null (goodluck plays as before).
       const opening=presentation.kind==='plan'?openingRun(presentation,{signal,commit,isCommitted:index=>committed.has(index)}):null;
       // How long the start waits for the line (see OPENING_START_MS): until the first covered card's planned start on
-      // the table clock, within the two bounds, and never past a decision's turnAt.
+      // the table clock, within the two bounds, and never past a decision's turnAt. The timeline times only the film (its
+      // first take at the opening lead); goodluck's time is the window's room beyond the film (deviationMs below 0, none
+      // when fitted), so that card's planned start after goodluck is its film start plus that room.
       const openingStartWait=run=>{
         const first=presentation.events.findIndex((_event,index)=>run.covers(index)),step=first<0?null:timeline?.eventIndex.get(first)??null;
-        const placed=step?(fitted&&step.fit?step.fit:step):null;
-        const untilCard=placed?presentation.startAt+(placed.playbackStartMs??placed.startMs)-tableNow():OPENING_START_MAX_MS;
+        const placed=step?(fitted&&step.fit?step.fit:step):null,room=Math.max(0,-(timeline?.deviationMs??0));
+        const untilCard=placed?presentation.startAt+(placed.playbackStartMs??placed.startMs)+room-tableNow():OPENING_START_MAX_MS;
         const bound=Math.max(OPENING_START_MS,Math.min(OPENING_START_MAX_MS,Number.isFinite(untilCard)?untilCard:OPENING_START_MAX_MS));
         return Math.max(0,Math.min(bound,turnAt===null?Infinity:turnAt-tableNow()));
       };
