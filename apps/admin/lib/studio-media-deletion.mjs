@@ -6,6 +6,8 @@ import {isCloudMediaConfigured,purgeManagedMedia} from './cloud-media-store.mjs'
 import {PRESENTATION_RETIREMENT_MUTATION} from './presentation-runtime-readiness.mjs';
 import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
 import {deletionKeeps} from './deletion-contract.mjs';
+import {dealerLobbyRemoval,withPendingLayerAssets} from './layer-asset-removal.mjs';
+import {clearDealerProfile} from './dealers/dealer-remains.mjs';
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const denied=reason=>({allowed:false,reason});
 const contains=(value,id,path)=>value===id||typeof value==='string'&&value.includes(path)||value&&typeof value==='object'&&Object.values(value).some(item=>contains(item,id,path));
@@ -116,9 +118,11 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
   for(const row of index.values())if(/^croupier\/media\/dealers\/[^/]+\/review\/uploads\//.test(row.storage?.pathname??''))fail('studio_media_delete_coverage_incomplete',503);
   return true;
  }
- async function deletionDescriptor(){
+ // layerDeletions: the dealer's own Ta bort also gives its lobby media pending (layer-asset-deletion.mjs negotiates the same).
+ async function deletionDescriptor({layerDeletions=false}={}){
   const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
-  return [PRESENTATION_RETIREMENT_MUTATION,{kind:'project',value:{...saved.value,dealerTrash:saved.value.dealerTrash??[]}}];
+  return [PRESENTATION_RETIREMENT_MUTATION,{kind:'project',value:{...saved.value,dealerTrash:saved.value.dealerTrash??[],
+   ...(layerDeletions?{layerAssetTrash:saved.value.layerAssetTrash??[],layerAssetDeletions:saved.value.layerAssetDeletions??[]}:{})}}];
  }
  async function dealerPlan(body,indexVerified){
   if(!body||Object.keys(body).sort().join(',')!=='dealerId,expectedRevision'||typeof body.dealerId!=='string')fail('studio_invalid_request',400);
@@ -150,7 +154,13 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
  }
  const api={
   async checkDealer(body){return repository.transaction(async()=>(await dealerPlan(body,false)).result,{readOnly:true});},
-  async removeDealer(body,{stillAuthorized}={}){
+  /**
+   * Sista steget av Ta bort på en dealer: katalogposten försvinner, varje klipp får pending, och det som är dealerns
+   * följer med i samma transaktion (dealers/dealer-remains.mjs): lobbymedia får pending som annat material, och raden i
+   * forge_dealers töms. `profileRevision` är profilens revision som kontrollen visade (dealer-deletion.mjs), null när
+   * den inte såg någon; en ändring däremellan ger konflikt och inget skrivs.
+   */
+  async removeDealer(body,{stillAuthorized,profileRevision}={}){
    const verified=false;
    if(typeof mutationTransaction!=='function'||typeof stillAuthorized!=='function')fail('studio_mutation_transaction_required',503);
    await mutationTransaction(()=>repository.transaction(async()=>{
@@ -158,18 +168,26 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
     const owned=(await repository.listMedia({limit:5000})).filter(row=>row.classification.dealerId===body?.dealerId).sort((a,b)=>a.pathname.localeCompare(b.pathname));
     for(const row of owned)await repository.withMediaObjectLock(row.id,async()=>{});
     const plan=await dealerPlan(body,verified);if(!plan.result.allowed)fail(plan.result.reason);
+    const lobby=dealerLobbyRemoval(plan.saved.value,body.dealerId);
+    // The same object locks as Ta bort on a material: no writer can bind the lobby files while they get pending.
+    if(lobby.length&&typeof repository.withLayerAssetLock==='function')await repository.withLayerAssetLock(lobby,async()=>{});
     const deletion=plan.entry.deletion??{state:'pending',requestedAt:new Date(now()).toISOString(),mediaIds:plan.rows.filter(row=>row.deletion?.state!=='deleted').map(row=>row.id)};
     // All candidate objects pass BEFORE the first tombstone or external delete.
     for(const row of plan.rows)if(!row.deletion)await repository.setMediaDeletion(row.id,{expectedRevision:row.revision,sha256:row.sha256,actor,deletion:{state:'pending',requestedAt:deletion.requestedAt}});
     const next=withoutDealerTrash(plan.saved.value,body.dealerId);
-    await repository.saveDealerLifecycle(next,{expectedRevision:plan.saved.revision,actor});
+    if(lobby.length)await repository.saveLayerAssetDeletion(withPendingLayerAssets(next,lobby,new Date(now()).toISOString()),{expectedRevision:plan.saved.revision,actor});
+    else await repository.saveDealerLifecycle(next,{expectedRevision:plan.saved.revision,actor});
+    await clearDealerProfile(repository,body.dealerId,actor,profileRevision===undefined?{}:{expected:profileRevision});
     return deletion;
-   }),{presentationMutation:await deletionDescriptor()});
+   }),{presentationMutation:await deletionDescriptor({layerDeletions:true})});
    return (await repository.readDocument('project')).value;
   },
   // Svarar med antalet klipp vars filer väntar före denna körning (Admin visar det; se layer-asset-deletion.mjs drain).
+  // Admins skal kör detta när en sida öppnas: bara de väntande raderna läses (listPendingMediaDeletions), inte hela
+  // medieregistret, och utan någon väntande görs inget mer.
   async drain({stillAuthorized}={}){
-   const all=(await repository.listMedia({limit:5000})).filter(row=>row.deletion?.state==='pending');
+   const all=typeof repository.listPendingMediaDeletions==='function'?await repository.listPendingMediaDeletions()
+    :(await repository.listMedia({limit:5000})).filter(row=>row.deletion?.state==='pending');
    const start=all.length?Math.floor(now()/60000)%all.length:0,pending=[...all.slice(start),...all.slice(0,start)].slice(0,2);
    const waiting={pending:all.length};
    if(!pending.length)return waiting;

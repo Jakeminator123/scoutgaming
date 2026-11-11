@@ -12,7 +12,7 @@ import { DealerMaterialRemove } from './dealer-material-remove';
 import { MaterialSceneUse } from './material-scene-dialog';
 import type { SceneUseChoices } from './material-scene-use.mjs';
 import type { BulkEntry } from './material-bulk-removal.mjs';
-import type { GalleryGroup, GalleryItem, GallerySection } from './material-gallery.mjs';
+import { unusedEntries, type GalleryGroup, type GalleryItem, type GallerySection } from './material-gallery.mjs';
 import './material-gallery.css';
 
 export type { GalleryGroup, GalleryItem, GallerySection };
@@ -31,7 +31,8 @@ function Thumb({ item }: { item: GalleryItem }) {
 // Använd i scen: en bakgrund eller ett bord i biblioteket, inte arkiverat (material-scene-use.mjs väljer scenerna).
 const usable = (item: GalleryItem) => item.source === 'library' && !item.archived && (item.role === 'background' || item.role === 'table');
 
-function Card({ item, revision, picked, onPick, scenes }: { item: GalleryItem; revision: string; picked: boolean; onPick: (key: string, on: boolean) => void; scenes: SceneUseChoices | null }) {
+function Card({ item, revision, picked, onPick, scenes, onRemoveAll }: { item: GalleryItem; revision: string; picked: boolean; onPick: (key: string, on: boolean) => void; scenes: SceneUseChoices | null;
+  onRemoveAll: (title: string, entries: BulkEntry[]) => void }) {
     const facts = [`${item.kind} · ${item.size} · ${item.made}`, item.uses, item.motion ? plural(item.motion, 'rörelseklipp', 'rörelseklipp') : null, item.line,
     item.source === 'dealer' ? [item.where, item.placement].filter(Boolean).join(' · ') : null].filter(Boolean) as string[];
   return <li className="material-card-item" data-material={item.key}>
@@ -53,6 +54,8 @@ function Card({ item, revision, picked, onPick, scenes }: { item: GalleryItem; r
         {item.replace ? <MaterialReplace id={item.replace.id} name={item.replace.name} role={item.replace.role} /> : null}
         {item.remove ? <MaterialRemove name={item.name} target={{ ...item.remove, expectedRevision: revision }} /> : null}
         {item.dealerRemove ? <DealerMaterialRemove {...item.dealerRemove} name={item.name} /> : null}
+        {/* Det som är sparat för en dealer som inte finns: samma kontroll och dialog som Ta bort allt (kind 'dealer-profile'). */}
+        {item.profileRemove ? <Btn small onClick={() => onRemoveAll(`Ta bort det som är sparat för ${item.name}?`, unusedEntries([item], revision))}>Ta bort</Btn> : null}
       </div>
     </div>
   </li>;
@@ -82,10 +85,12 @@ export function MaterialGallery({ sections, revision, unused = false, scenes = n
     blocked: chosen.filter(item => !item.remove).map(item => ({ name: item.name, reason: item.blocked ?? 'Kan inte tas bort här.' })), remaining: [] });
   const removeUnused = (group: GalleryGroup) => setBulk({ title: `Ta bort de oanvända versionerna av ${group.name}?`, entries: group.unused.map(entry), blocked: [],
     remaining: group.keep.map(item => item.dealer ? `${item.name} (hos ${item.dealer})` : item.name) });
-  const loose = unused ? all.filter(item => item.remove && !item.used) : [];
-  const removeLoose = () => setBulk({ title: 'Ta bort allt som inte används?', entries: loose.map(entry), blocked: [],
-    remaining: all.filter(item => item.dealerRemove).map(item => `${item.name} (sparad hos ${item.dealer}: Ta bort på kortet)`) });
-  const card = (item: GalleryItem) => <Card key={item.key} item={item} revision={revision} picked={picked.has(item.key)} onPick={onPick} scenes={scenes} />;
+  // Ta bort allt som inte används: biblioteksfilerna, dealernas sparade material och det som är sparat för dealers som inte
+  // finns, var och en med sin egen kontroll. Dialogen säger hur många som tas bort och vilka som blir kvar och varför.
+  const loose = unused ? unusedEntries(all, revision) : [];
+  const removeLoose = () => setBulk({ title: 'Ta bort allt som inte används?', entries: loose, blocked: [], remaining: [] });
+  const removeAll = (title: string, entries: BulkEntry[]) => setBulk({ title, entries, blocked: [], remaining: [] });
+  const card = (item: GalleryItem) => <Card key={item.key} item={item} revision={revision} picked={picked.has(item.key)} onPick={onPick} scenes={scenes} onRemoveAll={removeAll} />;
   return <>
     {loose.length ? <div className="actions"><Btn small onClick={removeLoose} data-action="remove-all-unused">Ta bort allt som inte används ({loose.length})</Btn></div> : null}
     {sections.map(section => <section key={section.id} className="material-section" aria-labelledby={`material-${section.id}`}>

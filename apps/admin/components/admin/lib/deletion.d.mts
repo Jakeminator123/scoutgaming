@@ -1,18 +1,22 @@
-export type DeletionKind='dealer'|'material'|'composition'|'operator'|'room'|'clip';
+export type DeletionKind='dealer'|'material'|'composition'|'operator'|'room'|'clip'|'dealer-material'|'dealer-profile';
 export type DeletionTarget=
   |{dealerId:string;expectedRevision:string;active:boolean}
   |{id:string;pathname:string;sha256:string;size:number;expectedRevision:string}
   |{id:string;sha256:string;expectedRevision:string}
-  |{id:string;operatorId?:string};
+  |{id:string;operatorId?:string}
+  |{dealerId:string;materialId:string}
+  |{dealerId:string};
 export type DeletionChoice={replacementDealerId?:string|null;useStandard?:boolean};
 export type DeletionItem={id:string;name?:string};
-export type DeletionRequirement={code:string;items:DeletionItem[];replacementsUnavailable?:string};
+export type DeletionRequirement={code:string;items:DeletionItem[];replacementsUnavailable?:string;text?:string};
 export type DeletionRoom={id:string;name:string;operatorId?:string|null;state?:string|null;published?:boolean};
 export type DeletionAffects={
   rooms?:DeletionRoom[];operators?:{id:string;name:string;deleted?:boolean}[];versions?:{operatorId:string;packageRevision:number|null}[];
   compositions?:{id:string;name:string}[];clips?:number;lines?:{id:string;name:string}[];families?:{id:string;name:string}[];
   publishedVersions?:number;players?:number;apiKeys?:{id:string;name:string}[];materials?:number;coverage?:'complete'|'incomplete';
-  archive?:{dealerId:string;dealerName?:string;revision?:number|null;versionId:string|null;name:string;action:'remove'|'strip'|'blocked';text?:string}[];
+  archive?:{dealerId:string;dealerName?:string;revision?:number|null;versionId:string|null;materialId?:string;name:string;action:'remove'|'strip'|'blocked';text?:string}[];
+  republish?:{operatorId:string;name?:string;packageRevision:number}[];settings?:{id:string;name:string;operatorId:string;paused:boolean}[];
+  lobby?:{id:string;name:string}[];lobbyMedia?:{id:string;name:string}[];saved?:{materials:number;versions:number};
 };
 export type DeletionCheck={
   kind?:DeletionKind;id:string;name?:string;allowed:boolean;requires:DeletionRequirement[];affects?:DeletionAffects|null;

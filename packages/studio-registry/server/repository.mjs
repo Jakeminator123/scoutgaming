@@ -360,6 +360,13 @@ export function createStudioRepository({ pool, scope, contract, policy, runtimeC
         return rows.map(row => media(row));
       }, true);
     },
+    // Bara klippen vars radering väntar (Admins städning när en sida öppnas, apps/admin/lib/studio-media-deletion.mjs
+    // drain): samma rader som listMedia ger, utan att läsa och validera hela registret varje gång.
+    listPendingMediaDeletions() {
+      return operation(() => null, async () => (await query(`/* studio:list-pending-media-deletions */ SELECT id,revision,record,updated_at
+        FROM croupier_studio.media_records WHERE environment_id=$1 AND workspace_id=$2 AND record->'deletion'->>'state'='pending'
+        ORDER BY id LIMIT 5000`, [])).rows.map(row => media(row)), true);
+    },
     registerMedia(record, { actor } = {}) {
       return operation(() => {
         // Upload/forge registration cannot mint an inspection receipt. The

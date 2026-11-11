@@ -14,11 +14,15 @@ const list = value => Array.isArray(value) ? value : [];
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const message = error => error instanceof Error && error.message ? error.message : 'Kontrollen misslyckades.';
 
-/** Serverns kontroll för varje fil, en i taget. Ett fel stoppar inte de andra: raden bär felet. */
+/**
+ * Serverns kontroll för varje fil, en i taget. Ett fel stoppar inte de andra: raden bär felet. En rad kan ha sin egen
+ * `kind`: Ta bort allt som inte används tar också dealernas sparade material ('dealer-material') och rader vars dealer
+ * inte finns ('dealer-profile'), med dealerns egen kontroll.
+ */
 export async function checkMaterials(client, entries, { kind = KIND } = {}) {
   const rows = [];
   for (const entry of entries) {
-    try { rows.push({ ...entry, check: await client.check(kind, entry.target), error: '' }); }
+    try { rows.push({ ...entry, check: await client.check(entry.kind ?? kind, entry.target), error: '' }); }
     catch (error) { rows.push({ ...entry, check: null, error: message(error) }); }
   }
   return rows;
@@ -29,6 +33,9 @@ const ids = rows => list(rows).map(row => `${row?.id}:${row?.published === true}
 // En sparad scen i Arkivet: vilken scen hos vilken dealer och vad som händer med den. Profilens revision ingår inte: den
 // höjs när en tidigare fil i samma bekräftelse tar bort eller ändrar samma dealers sparade scener.
 const scene = row => `${row?.dealerId ?? ''}:${row?.versionId ?? ''}`;
+// Ett dealermaterial som ett eget bord tog med sig (affects.archive med materialId): samma post längre ned i Ta bort allt
+// är redan borta och ska inte stoppa resten med "Materialet finns inte längre".
+const material = (dealerId, materialId) => `material:${dealerId ?? ''}:${materialId ?? ''}`;
 /**
  * Nyckeln för det som påverkas och stoppar. `gone` är de sparade scener (scene-nycklar) som en tidigare fil i samma
  * bekräftelse redan tog bort: de syns inte i en ny kontroll och räknas därför inte i den som visades.
@@ -46,7 +53,7 @@ export function consequenceKey(check, { gone = new Set() } = {}) {
  * `remaining` det som blir kvar av samma sak; båda listas så att konsekvensen syns innan något bekräftas.
  */
 export function bulkRemovalView(rows, { blocked = [], remaining = [], kind = KIND, noun = NOUN } = {}) {
-  const views = rows.map(row => ({ row, view: row.check ? deletionView(kind, row.check, { target: row.target }) : null }));
+  const views = rows.map(row => ({ row, view: row.check ? deletionView(row.kind ?? kind, row.check, { target: row.target }) : null }));
   const ready = views.filter(({ view }) => view?.ready).map(({ row }) => row);
   const stopped = [...views.filter(({ view }) => !view?.ready).map(({ row, view }) => ({ name: row.name,
     text: row.error || view?.requires.map(item => item.text).join(' ') || 'Kontrollen godkände inte borttagningen.' })),
@@ -78,14 +85,23 @@ export async function removeMaterials(client, rows, { readRevision, onProgress =
     onProgress({ done: index, total: rows.length, name: row.name });
     try {
       let { target, check } = row;
+      const own = row.kind ?? kind;
+      if (own === 'dealer-material' && gone.has(material(target.dealerId, target.materialId))) {
+        removed.push({ name: row.name, cleanupPending: false });
+        continue;
+      }
       if (index > 0) {
-        target = { ...target, expectedRevision: await readRevision() };
-        check = await client.check(kind, target);
+        // Projektets revision binder bibliotekets och dealerns kontroll; dealermaterialets binder sig till dealerns profil.
+        if (!['dealer-material', 'dealer-profile'].includes(own)) target = { ...target, expectedRevision: await readRevision() };
+        check = await client.check(own, target);
         if (consequenceKey(check) !== consequenceKey(row.check, { gone }))
           return { removed, stopped: { name: row.name, text: `Något har ändrats för ${row.name} sedan kontrollen. Kontrollera igen innan du tar bort resten.` }, rest: rows.slice(index).map(item => item.name) };
       }
-      const receipt = await client.remove(kind, target, check);
-      for (const use of list(check?.affects?.archive)) if (use?.action === 'remove') gone.add(scene(use));
+      const receipt = await client.remove(own, target, check);
+      for (const use of list(check?.affects?.archive)) if (use?.action === 'remove') {
+        gone.add(scene(use));
+        if (use.materialId) gone.add(material(use.dealerId, use.materialId));
+      }
       removed.push({ name: row.name, cleanupPending: receipt?.cleanupPending === true || check?.cleanupPending === true });
     } catch (error) {
       return { removed, stopped: { name: row.name, text: message(error) }, rest: rows.slice(index).map(item => item.name) };
