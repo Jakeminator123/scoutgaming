@@ -26,6 +26,7 @@ import {resolveNativeRoomGameMaterial} from '../../../../../packages/presentatio
 import {withNativeFilmedPlanningReadiness} from '../../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {registeredDesignCatalog} from '../../../lib/design-preview-catalog.mjs';
 import {galleryModel} from '../../../components/admin/material-gallery.mjs';
+import {createDeletionClient} from '../../../components/admin/lib/deletion.mjs';
 
 const origin='https://layer.fixture.invalid',actor='layer-admin';
 const env={BLOB_READ_WRITE_TOKEN:'synthetic-private-blob'};
@@ -98,7 +99,8 @@ test('safe layer deletion persists pending, fences stale and foreign writers, re
  prepared.value=catalog;prepared.revision=runtimeCatalogRevision(catalog);
  const review=await planRuntimeMediaImport({pool:f.pool,prepared});
  await assert.rejects(applyRuntimeMediaImport({pool:f.pool,prepared,expectedPlan:review,confirm:true,actor}),{code:'studio_layer_asset_deletion_pending'});
- f.fault.provider=false;f.fault.final=true;await assert.rejects(f.apply());assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'pending');
+ // The tombstone stands, so Ta bort is done; the failed final commit only leaves the bytes to the cleanup.
+ f.fault.provider=false;f.fault.final=true;assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'pending');
  f.fault.final=false;f.fault.before=async()=>{
   const concurrent=await f.raw.readDocument('project'),value=structuredClone(concurrent.value);value.dealers[0].label='Concurrent retained label';
   await f.raw.saveDocument('project',{value,expectedRevision:concurrent.revision,actor});
@@ -305,6 +307,36 @@ test('HTTP deletion retains native authorization, origin, scope and current-sess
  for(const invalid of [null,{...session,role:'viewer'},{...session,scope:{...f.scope,workspaceId:'foreign'}}]){const before=session;session=invalid;assert.equal((await post('delete-check',input)).status,403);session=before;}
  const response=await post('delete-check',input);assert.equal(response.status,200);const plan=await response.json();assert.equal(plan.allowed,true);
  assert.equal((await post('delete',{...input,planHash:plan.planHash})).status,200);assert.equal(f.purges.length,1);
+});
+
+// En misslyckad Ta bort lämnade sidan med en gammal revision (Jakob 11 november 2026). Tombstonen var redan sparad när ett
+// senare steg föll (till exempel ett lås som städkörningen höll), så dialogen sa att borttagningen inte gjordes medan
+// projektets revision hade höjts, och varje följande kort nekades med "Uppgifterna har ändrats" tills sidan lästes om.
+// Nu säger Ta bort att materialet är borttaget och att filen raderas senare, och nästa kort kontrolleras mot projektets
+// aktuella revision; Bekräfta skickar den revision kontrollen läste.
+test('Ta bort: a step failing after the tombstone says removed, and the next card goes through with the page\'s old revision',async t=>{
+ const f=await fixture(t),second=asset('eb000000-0000-4000-8000-000000000003',{sha256:'d'.repeat(64),label:'Second background'});
+ const saved=await f.raw.readDocument('project');
+ await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...saved.value.layerAssets,second]},expectedRevision:saved.revision,actor,layerMeasurementAuthority});
+ const page=(await f.raw.readDocument('project')).revision;
+ const api=createStudioMediaApi({repository:f.repository,authorize:async()=>({user:actor,role:'admin',scope:f.scope}),
+  config:{unifiedUi:true,apiBase:'/admin-app/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},baseOverride:'/admin-app/api/layer-assets',layerDeletion:f.service});
+ const client=createDeletionClient({fetchImpl:(path,init)=>api.handle(new Request(origin+path,{...init,headers:{...init.headers,origin,'sec-fetch-site':'same-origin'}})),
+  currentRevision:async()=>(await f.raw.readDocument('project')).revision});
+ const card=row=>({id:row.id,pathname:row.pathname,sha256:row.sha256,size:row.size,expectedRevision:page});
+ f.fault.final=true;
+ const first=await client.check('material',card(f.target));
+ assert.deepEqual(await client.remove('material',card(f.target),first).then(({project,...receipt})=>receipt),{deleted:true,id:f.target.id,cleanupPending:true});
+ assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions.find(row=>row.asset.id===f.target.id).state,'pending','the cleanup finishes the bytes');
+ f.fault.final=false;
+ assert.notEqual((await f.raw.readDocument('project')).revision,page,'the page now carries an old revision');
+ const next=await client.check('material',card(second));
+ assert.equal(next.allowed,true);assert.equal(next.expectedRevision,(await f.raw.readDocument('project')).revision);
+ assert.deepEqual(await client.remove('material',card(second),next).then(({project,...receipt})=>receipt),{deleted:true,id:second.id,cleanupPending:true});
+ assert.equal((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===second.id),false);
+ // Kontrollera igen on the first card, still with the page's revision, is a new check with a new token.
+ const again=await client.check('material',card(f.target));
+ assert.equal(again.state,'pending');assert.notEqual(again.planHash,first.planHash);
 });
 
 // Gamla Admin återupptog väntande raderingar varje minut; när den raderades (6 november) gjorde inget det längre, och

@@ -23,10 +23,17 @@ export function parseMovingDriftCommand(input) {
 // The same dealer identifier as `croupier/media/dealers/<id>/` in private Blob.
 export const MOVING_DRIFT_DEALER_ID=/^[a-z][a-z0-9-]{0,39}$/;
 
+// The one ceiling for dealers with moving speech in an environment: env profiles and endpoints in the project
+// document together (packages/presentation/server/moving-speech-endpoints.mjs). The drift row keeps one state
+// slot per dealer under the same number (postgres-moving-drift.mjs divides its 28 KiB between them), so raising
+// it here is the only edit; the row's test fails if the slots no longer fit.
+export const MOVING_DRIFT_MAX_PROFILES=8;
+
 // One shared, explicit configuration parser for Admin and the game runtime.
 // No environment reads or connection at module import. Each profile belongs
 // to exactly one dealer and one endpoint: drift state is kept per dealer, and
 // an endpoint shared between dealers would let one dealer's Off drain the other.
+// The list may be empty: every dealer's endpoint is then in the project document (dealers[].movingEndpoint).
 export function movingDriftConfiguration(env={}) {
   if(env.CROUPIER_STUDIO_MOVING_DRIFT_API!=='1') return null;
   const raw=env.CROUPIER_STUDIO_MOVING_DRIFT_PROFILES;
@@ -35,7 +42,7 @@ export function movingDriftConfiguration(env={}) {
   try {profiles=JSON.parse(raw);} catch {throw driftError('drift_invalid_configuration',422);}
   const keys=['id','label','dealerId','endpointId','releaseDigest','bankHash'];
   const unique=key=>new Set(profiles.map(profile=>profile[key])).size===profiles.length;
-  if(!Array.isArray(profiles)||!profiles.length||profiles.length>8||profiles.some(profile=>
+  if(!Array.isArray(profiles)||profiles.length>MOVING_DRIFT_MAX_PROFILES||profiles.some(profile=>
     !profile||typeof profile!=='object'||Array.isArray(profile)
     ||Object.keys(profile).length!==keys.length||keys.some(key=>!Object.hasOwn(profile,key))
     ||typeof profile.dealerId!=='string'||!MOVING_DRIFT_DEALER_ID.test(profile.dealerId))

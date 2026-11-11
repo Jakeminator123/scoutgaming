@@ -7,7 +7,7 @@ import {createNativeStudioRequestHandlers} from '../../../apps/admin/lib/studio-
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
-import {createPostgresMovingDriftStore,jsonbTextBytes,MOVING_DRIFT_DEALER_LIMIT,MOVING_DRIFT_ROW_LIMIT} from '../../../services/game/speech/moving/postgres-moving-drift.mjs';
+import {createPostgresMovingDriftStore,jsonbTextBytes,MOVING_DRIFT_DEALER_LIMIT,MOVING_DRIFT_MAX_DEALERS,MOVING_DRIFT_ROW_LIMIT} from '../../../services/game/speech/moving/postgres-moving-drift.mjs';
 import {createMovingDriftController} from '../../../services/game/speech/moving/moving-drift-controller.mjs';
 
 const profiles=[{id:'base',label:'Bas',dealerId:'dragan',endpointId:'endpoint-test',releaseDigest:'a'.repeat(64),bankHash:'b'.repeat(64)}];
@@ -157,7 +157,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
     assert.deepEqual(await fill('eight-maximum-workers',{maximum:true,workers:8}),Array(8).fill('drift_invalid_state'));
     // Eight ordinary workers per dealer fit for all eight dealers.
     assert.deepEqual(await fill('eight-ordinary-workers',{maximum:false,workers:8}),Array(8).fill('stored'));
-    assert.ok(8*MOVING_DRIFT_DEALER_LIMIT+256<=MOVING_DRIFT_ROW_LIMIT&&MOVING_DRIFT_ROW_LIMIT<32768);
+    // The ceiling is one setting (MOVING_DRIFT_MAX_PROFILES, moving-drift.mjs): every dealer's slot must still fit the row.
+    assert.ok(MOVING_DRIFT_MAX_DEALERS*MOVING_DRIFT_DEALER_LIMIT+256<=MOVING_DRIFT_ROW_LIMIT&&MOVING_DRIFT_ROW_LIMIT<32768);
   });
   test('the dealer container satisfies the unchanged migration 016 table and its constraints in PostgreSQL',async t=>{
     const {createPglitePool}=await import('../../fixtures/pglite-pool.mjs');

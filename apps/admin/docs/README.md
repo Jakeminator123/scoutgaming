@@ -248,7 +248,10 @@ sparning och ett svar som inte kom fram stoppar resten: läs in igen innan du f�
   som har dealerns röst; en replik vars röst inte går att läsa räknas som en annan röst. **Bygg tal** (kräver en
   sparad röst) frågar **Vad ska byggas?**: **Rörligt tal och repliker** (förval, omkring 35 minuter, ungefär 10 kr)
   eller **Bara repliker** (omkring 10 minuter, ungefär 4 kr, kräver rörligt tal); båda görs med dealerns sparade röst.
-  Medan det byggs visar kortet varje del för sig och läser om raderna när allt är klart.
+  Medan det byggs visar kortet varje del för sig och läser om raderna när allt är klart. Raden **Rörligt tal** säger
+  **På**, **Av**, **Slås på …**, **Väntar på talbanken** eller **Dealern har ingen GPU-plats än**, med **Slå på** eller
+  **Stäng av**. En dealer med GPU-plats får rörligt tal påslaget av sig självt när talbanken är byggd; har någon tryckt
+  **Stäng av** slås det bara på med **Slå på**.
 - **Inspelat tal** leder till **Klipp**, steget **Tal**. Talkedjans tagningar är **Klar** direkt och blir standard
   i sitt talfack. Tryck på en replik, spela tagningen med ljud och **Underkänn** den om den inte ska spelas, eller
   välj en annan med **Sätt som standard i facket**. **Godkänn tal** finns för en tagning som väntar och kräver en
@@ -421,7 +424,8 @@ sparade material** i dialogen); bara Standardbordets plats skyddas.
 Borttaget material vars fil ännu inte raderats står överst under **Väntar på att raderas**, med vad som håller filen
 (till exempel en dealerprofil, ett pågående jobb eller en annan arbetsyta) och **Försök igen**. Filen raderas tidigast
 en kvart efter **Ta bort**; Admin försöker igen när en sida öppnas och varje minut medan något väntar och en Admin-sida
-är öppen. Kryssa i flera kort och tryck
+är öppen. Ta bort går före: medan en Ta bort-dialog är öppen hoppar Admin över sitt försök, och ett försök som redan pågår
+får bli klart innan kontrollen skickas. Kryssa i flera kort och tryck
 **Ta bort valda** för en samlad dialog: det som tas bort, vad som påverkas, vad som måste ersättas först och vad som
 finns kvar. Efter **Bekräfta** tas filerna bort en i taget genom samma kontroll; ändras något under tiden stannar
 resten och dialogen ber dig kontrollera igen. Spelborden förblir öppna: de visar en redan tillåten
@@ -572,7 +576,11 @@ kör serverns kontroll och visar:
   **Väntar på att raderas** med orsaken och **Försök igen**.
 
 **Bekräfta** skickar exakt den kontroll du såg. Har något ändrats sedan dess nekar servern och dialogen säger det;
-välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting.
+välj **Kontrollera igen**. För material gör den en ny kontroll mot läget just nu, så sidan behöver inte läsas om och
+nästa kort går att ta bort direkt efter ett fel; när materialet väl är borttaget säger dialogen det även om filerna inte
+hann raderas, och de raderas senare. För en dealer eller ett klipp kan sidan behöva läsas om först. **Avbryt** eller Esc
+ändrar ingenting. En lång lista rullar inne i dialogen; rubriken,
+ett felmeddelande och knapparna står alltid kvar i fönstret.
 
 | Vad | Var |
 | --- | --- |

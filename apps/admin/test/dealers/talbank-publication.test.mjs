@@ -9,7 +9,7 @@ import { encodePresentationPackage } from '../../../../packages/presentation/ser
 import { captureFrozenRegisteredDealers, validateFrozenRegisteredDealers } from '../../../../packages/presentation/server/frozen-dealer-idle.mjs';
 import { mergeOperatorMaterials } from '../../../../packages/presentation/server/operator-material-merge.mjs';
 import { createStudioProjectBindings } from '../../../../packages/presentation/server/studio-project-bindings.mjs';
-import { carryServerOwnedMovingSpeech, validateDealerMovingSpeech, withDealerMovingSpeech } from '../../../../packages/studio-registry/server/moving-speech-registration.mjs';
+import { carryServerOwnedMovingSpeech, movingEndpointRegistration, validateDealerMovingEndpoint, validateDealerMovingSpeech, withDealerMovingEndpoint, withDealerMovingSpeech } from '../../../../packages/studio-registry/server/moving-speech-registration.mjs';
 
 const IDLE = '00000000-0000-4000-8000-000000000001';
 const movingSpeech = dealerId => ({ schemaVersion: 1, record: { provider: 'vercel-blob', contentType: 'application/json', size: 900, sha256: 'a'.repeat(64),
@@ -80,4 +80,56 @@ test('a client draft cannot add, change or drop the talbank; an archived dealer 
   archived.dealers = archived.dealers.filter(row => row.id !== 'linnea');
   archived.dealerTrash = [{ dealer: { id: 'linnea', label: 'Linnea' } }];
   assert.deepEqual(carryServerOwnedMovingSpeech(archived, project).dealerTrash[0].dealer.movingSpeech, movingSpeech('linnea'));
+});
+
+// Dealerns GPU-plats (dealers[].movingEndpoint, 11 nov 2026) följer talbankens regler: serverägd och aldrig publicerad.
+const movingEndpoint = (overrides = {}) => ({ schemaVersion: 1, endpointId: 'endpointlinnea1', templateId: 'templatelinnea1', jobId: '11111111-1111-4111-8111-111111111111', createdAtMs: 5, ...overrides });
+
+test('the saved project accepts the GPU endpoint on an active dealer, in its exact form only', () => {
+  const project = withDealerMovingEndpoint(fixture().project, 'linnea', movingEndpoint());
+  assert.deepEqual(validateProject(project).dealers.find(row => row.id === 'linnea').movingEndpoint, movingEndpoint());
+  assert.deepEqual(movingEndpointRegistration({ endpointId: 'endpointlinnea1', createdAtMs: 5 }), movingEndpoint({ templateId: null, jobId: null }));
+  for (const change of [value => { value.endpointId = 'Endpoint'; }, value => { value.endpointId = 'short'; }, value => { value.templateId = undefined; }, value => { value.templateId = 'x'; },
+    value => { value.jobId = 'x'; }, value => { value.createdAtMs = 1.5; }, value => { value.schemaVersion = 2; }, value => { value.releaseDigest = 'a'.repeat(64); }, value => { delete value.jobId; }]) {
+    const value = movingEndpoint(); change(value);
+    assert.throws(() => validateDealerMovingEndpoint(value), error => error.code === 'studio_moving_endpoint_invalid' && error.statusCode === 422);
+    const draft = structuredClone(project); draft.dealers.find(row => row.id === 'linnea').movingEndpoint = value;
+    assert.throws(() => validateProject(draft), /GPU-plats/);
+  }
+  assert.throws(() => withDealerMovingEndpoint(project, 'nobody', movingEndpoint()), error => error.code === 'studio_dealer_not_found' && error.statusCode === 404);
+});
+
+test('frozen dealer rows, the package and the operator material merge never carry the GPU endpoint', () => {
+  const input = fixture();
+  input.project = withDealerMovingEndpoint(input.project, 'linnea', movingEndpoint());
+  const { registeredDealers } = captureFrozenRegisteredDealers(input);
+  assert.equal(Object.hasOwn(registeredDealers[0], 'movingEndpoint'), false);
+  const pack = buildPresentationPackage(input.project, input.selectedLaneIds, [], { registeredDealers });
+  const encoded = JSON.stringify(encodePresentationPackage(pack));
+  for (const word of ['movingEndpoint', 'endpointlinnea1', 'templatelinnea1']) assert.equal(encoded.includes(word), false, word);
+  const merged = mergeOperatorMaterials({ presentation: pack, materials: [], rooms: [], tableFits: () => ({ ok: true }) });
+  assert.equal(JSON.stringify(merged.presentation).includes('movingEndpoint'), false);
+  const forged = [{ ...registeredDealers[0], movingEndpoint: movingEndpoint() }];
+  assert.throws(() => validateFrozenRegisteredDealers(forged, { dealerIds: ['linnea'] }));
+  assert.throws(() => validatePresentationPackage({ ...structuredClone(pack), registeredDealers: forged }));
+});
+
+test('a client draft cannot add, change or drop the GPU endpoint, with or without the talbank beside it', () => {
+  const project = withDealerMovingEndpoint(fixture().project, 'linnea', movingEndpoint());
+  const stripped = structuredClone(project);
+  const row = stripped.dealers.find(dealer => dealer.id === 'linnea'); delete row.movingEndpoint; delete row.movingSpeech;
+  const carried = carryServerOwnedMovingSpeech(stripped, project).dealers.find(dealer => dealer.id === 'linnea');
+  assert.deepEqual([carried.movingEndpoint, carried.movingSpeech], [movingEndpoint(), movingSpeech('linnea')]);
+  // An unchanged copy passes; any other value, or the field on a dealer who has none saved, is refused.
+  assert.deepEqual(carryServerOwnedMovingSpeech(structuredClone(project), project), project);
+  for (const change of [draft => { draft.dealers.find(dealer => dealer.id === 'linnea').movingEndpoint.endpointId = 'endpointother01'; },
+    draft => { draft.dealers.find(dealer => dealer.id === 'linnea').movingEndpoint = null; },
+    draft => { draft.dealers.find(dealer => dealer.id === 'astrid').movingEndpoint = movingEndpoint(); }]) {
+    const draft = structuredClone(project); change(draft);
+    assert.throws(() => carryServerOwnedMovingSpeech(draft, project), error => error.code === 'studio_moving_speech_server_owned' && error.statusCode === 409);
+  }
+  const archived = structuredClone(stripped);
+  archived.dealers = archived.dealers.filter(dealer => dealer.id !== 'linnea');
+  archived.dealerTrash = [{ dealer: { id: 'linnea', label: 'Linnea' } }];
+  assert.deepEqual(carryServerOwnedMovingSpeech(archived, project).dealerTrash[0].dealer.movingEndpoint, movingEndpoint());
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTalStatus, driftStatuses, imageDigest, parseArgs, readNeon, readRenderVariables, readVercelVariable, renderText, runTalStatus, short } from '../../tools/tal-status.mjs';
+import { buildTalStatus, driftStatuses, effectiveProfiles, imageDigest, parseArgs, readNeon, readRenderVariables, readVercelVariable, renderText, runTalStatus, short } from '../../tools/tal-status.mjs';
 import { takeNotes } from '../../services/studio-worker/tools/tal-upload.mjs';
 
 // Påhittade värden. Inget nät och ingen databas: källorna är attrapper.
@@ -156,6 +156,81 @@ test('kontroll 7 och 8: endpoints utanför produktionen och var talbanker byggs 
   const none = base(); none.renderWorker.prepEndpointId = null;
   assert.match(statusOf(buildTalStatus(none), 'talbanksbygge', null).text, /inget förval/);
   assert.equal(buildTalStatus(shared).exitCode, 0);
+});
+
+// Dealerns GPU-plats (11 nov 2026): raden i projektet (dealers[].movingEndpoint) läses före miljövariabeln, som motorn gör.
+const place = (endpointId, extra = {}) => ({ schemaVersion: 1, endpointId, templateId: null, jobId: null, createdAtMs: 1, ...extra });
+const withPlace = (inputs, dealerId, value) => {
+  let dealer = inputs.neon.project.dealers.find(d => d.id === dealerId);
+  if (!dealer) { dealer = { id: dealerId }; inputs.neon.project.dealers.push(dealer); }
+  dealer.movingEndpoint = value;
+  return inputs;
+};
+
+test('kontroll 10: platsen i dealerns rad gäller före miljövariabeln, och olika endpoints är en avvikelse', () => {
+  // Bara variabeln (läget i dag): en upplysning, ingen avvikelse, och profilen är variabelns.
+  const today = buildTalStatus(base());
+  assert.deepEqual([statusOf(today, 'plats').status, today.dealers[0].facts.profile.source], ['INFO', 'miljövariabeln']);
+  assert.deepEqual(today.global.facts.places, { rows: 0, env: 1, limit: 8 });
+  assert.match(renderText(today), /GPU-platser: 0 i dealernas rader, 1 bara i miljövariabeln \(högst 8\)/);
+  // Samma endpoint i raden och i variabeln (flyttad in): OK, och raden är källan.
+  const moved = buildTalStatus(withPlace(base(), 'maud', place('bo8xu23swg5cmr')));
+  assert.equal(moved.exitCode, 0);
+  assert.deepEqual([statusOf(moved, 'plats').status, moved.dealers[0].facts.profile.source], ['OK', 'dealerns rad']);
+  assert.match(statusOf(moved, 'plats').text, /miljövariabeln har samma endpoint och behövs inte längre/);
+  assert.match(statusOf(moved, 'release').text, /Platsen i raden följer motorns release, samma som release\.json/);
+  assert.deepEqual(moved.global.facts.places, { rows: 1, env: 0, limit: 8 });
+  // Olika endpoints: raden gäller (endpointen och imagen kontrolleras mot den), och skillnaden är en avvikelse.
+  const differs = buildTalStatus(withPlace(base(), 'maud', place('7rc53e1qr8cefa')));
+  assert.equal(differs.exitCode, 1);
+  assert.equal(differs.dealers[0].facts.profile.endpointId, '7rc53e1qr8cefa');
+  assert.deepEqual([statusOf(differs, 'plats').status, statusOf(differs, 'image').status], ['AVVIKER', 'AVVIKER']);
+  assert.match(statusOf(differs, 'plats').text, /Dealerns rad anger endpoint 7rc53e1qr8cefa, men Renders miljövariabel anger bo8xu23swg5cmr\. Raden gäller/);
+  // Bara Vercels variabel säger något annat än raden.
+  const vercelOnly = withPlace(base(), 'maud', place('bo8xu23swg5cmr'));
+  vercelOnly.vercel.profilesJson = JSON.stringify([profile('maud', '7rc53e1qr8cefa')]);
+  assert.match(statusOf(buildTalStatus(vercelOnly), 'plats').text, /men Vercels miljövariabel anger 7rc53e1qr8cefa/);
+  // En dealer med bara en rad: profil utan att variabeln nämner den; endpointen räknas inte som utanför produktionen.
+  const rowOnly = withPlace(base(), 'astrid', place('7rc53e1qr8cefa'));
+  const report = buildTalStatus(rowOnly, { dealer: 'astrid' });
+  assert.deepEqual([statusOf(report, 'plats', 'astrid').status, report.dealers[0].facts.profile.endpointId, report.dealers[0].facts.profile.release], ['OK', '7rc53e1qr8cefa', short(R)]);
+  assert.match(statusOf(buildTalStatus(rowOnly), 'utanför', null).text, /Alla endpoints med workerns image står i en driftprofil/);
+});
+
+test('kontroll 10: en rad som inte går att använda ger ingen profil och är en avvikelse; variabeln är ingen reserv för den', () => {
+  const broken = buildTalStatus(withPlace(base(), 'maud', { ...place('bo8xu23swg5cmr'), extra: true }));
+  assert.equal(broken.dealers[0].facts.profile, null);
+  assert.deepEqual([statusOf(broken, 'plats').status, statusOf(broken, 'talbank').status], ['AVVIKER', 'AVVIKER']);
+  assert.match(statusOf(broken, 'plats').text, /går inte att tolka/);
+  const shared = buildTalStatus(withPlace(base(), 'astrid', place('bo8xu23swg5cmr')), { dealer: 'astrid' });
+  assert.match(statusOf(shared, 'plats', 'astrid').text, /en annan dealer också har/);
+  // Utan variabeln på Render läser motorn inga rader: en global avvikelse, och raden ger ingen profil.
+  const noVariable = withPlace(base(), 'maud', place('bo8xu23swg5cmr'));
+  noVariable.renderEngine.profilesJson = null; noVariable.vercel.profilesJson = null;
+  const off = buildTalStatus(noVariable);
+  assert.equal(statusOf(off, 'platser', null).status, 'AVVIKER');
+  assert.equal(off.dealers[0].facts.profile, null);
+  // Med en tom lista ([]) räcker raden, och motorns release gäller för den.
+  const empty = withPlace(base(), 'maud', place('bo8xu23swg5cmr'));
+  empty.renderEngine.profilesJson = '[]'; empty.vercel.profilesJson = '[]';
+  const rows = buildTalStatus(empty);
+  assert.equal(rows.exitCode, 0, JSON.stringify(rows.warnings));
+  assert.equal(statusOf(rows, 'platser', null), undefined);
+  assert.deepEqual([rows.dealers[0].facts.profile.source, rows.dealers[0].facts.profile.release], ['dealerns rad', short(R)]);
+  // En plats i raden följer motorns release: en annan release på Render än release.json syns på dealern också.
+  const rollout = withPlace(base(), 'maud', place('bo8xu23swg5cmr')); rollout.renderEngine.release = OLD_R;
+  assert.deepEqual([statusOf(buildTalStatus(rollout), 'release').status, statusOf(buildTalStatus(rollout), 'release', null).status], ['AVVIKER', 'AVVIKER']);
+});
+
+test('driftläget räknas för radens profil med motorns release, och profilerna som gäller är radens före variabelns', async () => {
+  const project = { dealers: [{ id: 'maud', movingEndpoint: place('rowmaud0001'), movingSpeech: { bankHash: BANK, enabled: true } }, { id: 'vera-v1' }] };
+  const resolved = effectiveProfiles({ envProfiles: [profile('maud', 'bo8xu23swg5cmr'), profile('vera-v1', '1pt07624s5iqfg')], project, release: R });
+  assert.deepEqual(resolved.configuration.profiles.map(p => [p.dealerId, p.endpointId, p.releaseDigest]), [['vera-v1', '1pt07624s5iqfg', R], ['maud', 'rowmaud0001', R]]);
+  assert.deepEqual(resolved.differs, [{ dealerId: 'maud', documentEndpointId: 'rowmaud0001', envEndpointId: 'bo8xu23swg5cmr' }]);
+  assert.deepEqual(effectiveProfiles({ envProfiles: null, project, release: R }).configuration.profiles, [], 'utan variabeln läser motorn inga rader');
+  const statuses = await driftStatuses({ profiles: resolved.configuration.profiles, project, row: null, nowMs: 1_800_000_000_000 });
+  assert.equal(statuses.maud.desired.mode, 'off');
+  assert.deepEqual(statuses['vera-v1'], { error: 'ingen talbank som är på' });
 });
 
 test('en källa som inte kan läsas fäller inte de andra och ger avslutskod 2', () => {

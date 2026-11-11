@@ -104,21 +104,32 @@ export type ConfirmDialogProps={
   danger?:boolean;
   onConfirm:()=>void;onCancel:()=>void;
 };
-/** Confirmation with consequence rows. A destructive dialog starts on the safe choice. */
+/**
+ * Confirmation with consequence rows. A destructive dialog starts on the safe choice. A long list of consequences
+ * (Ta bort on a material that eighteen tables have) scrolls inside the dialog: the title, an error and the buttons
+ * stay in the window, so the confirmation can always be reached (CONFIRM_DIALOG_LAYOUT, as Dialog above).
+ */
+const CONFIRM_DIALOG_LAYOUT=Object.freeze({
+  frame:'flex max-h-[calc(100dvh-34px)] flex-col px-6 pb-5 pt-5',
+  // The negative margin keeps a focus ring at the edge from being cut by the scrolling box.
+  body:'-mx-1 mt-2 grid min-h-0 flex-1 content-start gap-3 overflow-y-auto px-1 text-[14px] text-sg-muted',
+  fixed:'shrink-0',
+});
 export function ConfirmDialog({open,title,description,consequences=[],children,checking=false,checkingLabel='Kontrollerar…',error='',busy=false,busyLabel='Sparar…',confirmLabel,confirmDisabled=false,cancelLabel='Avbryt',danger=true,onConfirm,onCancel}:ConfirmDialogProps) {
   const [id]=useState(()=>'confirm-dialog-'+(++sequence));
   return <DialogShell open={open} onClose={onCancel} busy={busy} labelledBy={id+'-title'} describedBy={id+'-body'} ariaBusy={busy||checking} danger={danger} initialFocus="cancel">
-    {open?<div className="px-6 pb-5 pt-5">
-      <h2 id={id+'-title'} className="m-0 text-lg font-semibold tracking-[-0.01em]">{title}</h2>
-      <div id={id+'-body'} className="mt-2 grid gap-3 text-[14px] text-sg-muted">
+    {open?<div className={CONFIRM_DIALOG_LAYOUT.frame}>
+      <h2 id={id+'-title'} className={cn('m-0 text-lg font-semibold tracking-[-0.01em]',CONFIRM_DIALOG_LAYOUT.fixed)}>{title}</h2>
+      <div id={id+'-body'} className={CONFIRM_DIALOG_LAYOUT.body}>
         {checking?<p role="status" className="m-0 flex items-center gap-2.5"><span className="size-4 animate-spin rounded-full border-2 border-sg-border border-t-sg-text" aria-hidden="true"/>{checkingLabel}</p>:<>
           {description?<p className="m-0">{description}</p>:null}
           {consequences.length>0&&<ul className="m-0 grid gap-1.5 rounded-lg bg-sg-surface-2 px-4 py-3 text-[13.5px] text-sg-text marker:text-sg-faint">{consequences.map((row,index)=><li key={index} className="ml-3 list-disc">{row}</li>)}</ul>}
           {children}
         </>}
-        {error?<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger">{error}</p>:null}
       </div>
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
+      {/* Outside the scrolling body: an error after Bekräfta is seen without scrolling to the end of the list. */}
+      {error?<p role="alert" className={cn('mb-0 mt-3 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger',CONFIRM_DIALOG_LAYOUT.fixed)}>{error}</p>:null}
+      <div className={cn('mt-5 flex flex-wrap justify-end gap-2',CONFIRM_DIALOG_LAYOUT.fixed)}>
         <Button data-dialog-cancel="" disabled={busy} onClick={onCancel}>{cancelLabel}</Button>
         {confirmLabel?<Button variant={danger?'destructive':'primary'} disabled={busy||checking||confirmDisabled} onClick={onConfirm}>{busy?busyLabel:confirmLabel}</Button>:null}
       </div>

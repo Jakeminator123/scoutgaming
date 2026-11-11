@@ -415,6 +415,12 @@ test('restart recovery leaves sessions of another configured dealer to that deal
   assert.deepEqual((await single.create.reconcile()).unresolved,[{sessionId:paow.sessionId,reason:'endpoint_changed'}]);
   for(const foreignEndpointIds of [['endpointfixture'],[''],[null],'endpointpaow',Array(9).fill('x')])
     assert.throws(()=>fixture({configuration:{foreignEndpointIds}}),/configuration/);
+  // A function is read at each recovery (dealers get endpoints while the engine runs); the own endpoint is never foreign.
+  const known=[],live=fixture({recoverable:[own,paow],configuration:{foreignEndpointIds:()=>known}});
+  assert.deepEqual((await live.create.reconcile()).unresolved,[{sessionId:paow.sessionId,reason:'endpoint_changed'}]);
+  known.push('endpointpaow','endpointfixture');
+  const later=fixture({recoverable:[own,paow],configuration:{foreignEndpointIds:()=>known}});
+  assert.deepEqual(await later.create.reconcile(),{recovered:[own.sessionId],unresolved:[]});
 });
 
 test('296 second cold start retains admitted ownership and keeps worker execution at 180 seconds',async t=>{

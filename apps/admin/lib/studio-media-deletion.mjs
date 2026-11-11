@@ -194,13 +194,22 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
    let indexVerified;try{indexVerified=await verifiedIndex();}catch{return waiting;}
    for(const row of pending){
     try{
-     const eligible=await mutationTransaction(()=>repository.withMediaObjectLock(row.id,async current=>{
-      await stillAuthorized();if(current.deletion?.state!=='pending')return;
+     // The reference scan reads one snapshot and holds no write lock (Jakob 11 November 2026: the cleanup must not
+     // fail a concurrent Ta bort). It reads every document, package and journal of every workspace and took seconds
+     // per clip; inside a mutation transaction it held the product mutation lock and the scope, writer and object
+     // locks the whole time, so a delete check, a Ta bort or a login waiting behind it ran out its lock timeout.
+     // The pending tombstone committed earlier already fences every new binding, and no lock was ever held from this
+     // scan to the purge; finishOne still rechecks the tombstone and identity under the object lock before `deleted`.
+     // The material cleanup reads its references the same way (layer-asset-deletion.mjs, physicalCheck).
+     const eligible=await repository.transaction(async()=>{
+      await stillAuthorized();
+      const current=await repository.getMedia(row.id);
+      if(current?.deletion?.state!=='pending')return null;
       // Pending is already an authorized, irreversible visual withdrawal.
       // Reusing an empty dealer ID cannot make its old frozen clips owners again.
       const check=await eligibility(repository,current,{indexVerified,now,ignoreTrashDealer:current.classification.dealerId});
       return check.allowed?current:null;
-     }),{presentationMutation:await deletionDescriptor()});
+     },{readOnly:true});
      if(eligible)await finishOne(eligible,stillAuthorized);
     }catch(error){if(error?.statusCode===403)throw error;}
    }

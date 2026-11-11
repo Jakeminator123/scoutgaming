@@ -8,6 +8,8 @@ export interface NativeStudioConfiguration {
 }
 export function nativeStudioAdminConfiguration(env?: Record<string,string | undefined>): NativeStudioConfiguration | null;
 export function assertNativeStudioRequest(request: Request, config: NativeStudioConfiguration | null): void;
+export interface MovingDriftControl { status(dealerId: string): Promise<any>; command(dealerId: string, command: Record<string, unknown>): Promise<any> }
+export function movingDriftControl(input: {drift: any; scope: Readonly<{environment: string; workspaceId: string}>; mutationTransaction: NativeStudioRuntime['mutationTransaction']}): MovingDriftControl | null;
 export function withMovingSpeechDealers<T extends object>(readCatalog: () => Promise<T>, env: Record<string,string | undefined>): () => Promise<T & {movingSpeech:{dealerIds:string[]}}>;
 export interface NativeStudioRuntime {
   /** Server-only derived signer; never include in a client payload. */
@@ -21,6 +23,8 @@ export interface NativeStudioRuntime {
   /** Dealers whose moving bank the engine serves (movingSpeechServedDealerIds: env banks and enabled document banks); the project save refuses a new motion reference for others. */
   movingSpeechDealers(): string[];
   mutationTransaction<T>(work: () => Promise<T>): Promise<T>;
+  /** Server-only drift state and commands per dealer (movingDriftControl); null without drift configuration. */
+  movingDrift?: MovingDriftControl | null;
   validateProjectBindings?: (project: any) => Promise<void>;
   videoRegistry?: () => Promise<any>;
   videoResponse?: (id: string, request: Request) => Promise<Response>;

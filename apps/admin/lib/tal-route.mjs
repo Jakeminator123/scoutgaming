@@ -7,6 +7,10 @@
 //                                              då ska dealern ha en talbank som är på.
 //                                              202 {"jobs": [{"id", "kind": "talbank" | "repliker"}]}
 //                                              409 eller 422 {"error": "studio_tal_<kod>", "text": "<en svensk mening>"}
+//   GET  /admin-app/api/jobs/tal/<dealer>      Admin-sessionen: rörligt tal på eller av, {"rorligt": {lage, hinder, laddas}}
+//   POST /admin-app/api/jobs/tal/<dealer>      Admin-sessionen, JSON {"rorligt": "pa" | "av" | "auto"}: Slå på, Stäng av eller
+//                                              det automatiska steget (dealers/rorligt-tal.mjs, där regeln om Av står)
+//                                              200 {"rorligt": {…}}; 409, 422 eller 503 {"error": "studio_tal_<kod>", "text"}
 //   GET  /admin-app/api/jobs/<id>/repliker     bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): underlaget för ett körande
 //                                              replikjobb: dealerns röst ur talprofilen, språket, replikerna och talbankens post
 //   POST /admin-app/api/jobs/<id>/repliker     bara jobbtjänsten: listan med färdiga klipp (repliker-contract.mjs); Admin
@@ -28,6 +32,7 @@ import { measureMediaTiming } from './studio-media-api.mjs';
 import { talbankEndpoint, talbankRuntime } from './talbank-route.mjs';
 import { talbankPayload, talbankPlan } from './dealers/talbank-sources.mjs';
 import { createReplikerIntake } from './dealers/repliker-intake.mjs';
+import { createRorligtTal } from './dealers/rorligt-tal.mjs';
 
 export const REPLIKER_KIND = 'repliker', TALBANK_KIND = 'talbank';
 export const TAL_SCOPES = Object.freeze(['allt', 'repliker']);
@@ -56,6 +61,15 @@ function savedBank(dealer) {
  */
 export function createTalRoutes({ jobs, runtime, env = process.env, newId = randomUUID } = {}) {
   let intake = null;
+  const rorligt = createRorligtTal({ runtime, jobs, env, newId });
+  // Rörligt tals vägran som en mening; ett annat fel går till Studios vanliga felsvar.
+  async function moving(work) {
+    try { return answer({ rorligt: await work() }); }
+    catch (error) {
+      if (typeof error?.text === 'string' && /^studio_tal_[a-z_]+$/.test(error.code ?? '')) return answer({ error: error.code, text: error.text }, error.statusCode);
+      throw error;
+    }
+  }
 
   async function queue(dealerId, body, actor) {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'omfang' || !TAL_SCOPES.includes(body.omfang)) return deny(422, 'omfang');
@@ -64,7 +78,8 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     // Rösten först: utan dealerns egen röst köas ingenting, inte heller talbanken.
     const voice = dealerRecordedVoice(dealer ?? null);
     if (!voice.ok) return deny(422, voice.problem, voice.text);
-    const endpointId = talbankEndpoint(env, dealerId), entries = [];
+    // Dealerns endpoint: platsen i raden före miljövariabeln (talbankEndpoint med projektet), annars workerns förval.
+    const endpointId = talbankEndpoint(env, dealerId, project), entries = [];
     let efter = null;
     if (body.omfang === 'allt') {
       const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
@@ -140,12 +155,16 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
       if (request.method === 'POST') return deliver(request, job);
       return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, POST' } });
     },
-    /** Admin-sessionens väg: POST /admin-app/api/jobs/tal/<dealer> med {omfang}. */
-    async session({ parts, body, actor }) {
+    /** Admin-sessionens väg: GET /admin-app/api/jobs/tal/<dealer> (rörligt tal), POST med {omfang} eller {rorligt}. */
+    async session({ parts, body, actor, read = false }) {
       const dealerId = parts[0];
       if (parts.length !== 1 || !DEALER.test(dealerId ?? '')) throw new StudioStorageError('studio_job_not_found', 404);
+      if (read) return moving(() => rorligt.status(dealerId));
+      if (body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).join() === 'rorligt') return moving(() => rorligt.set(dealerId, body.rorligt, actor));
       return queue(dealerId, body, actor);
     },
+    /** Efter att talbanken sparats (talbank-route.mjs): rörligt tal slås på när regeln tillåter, aldrig utan GPU-plats. */
+    afterBank: (dealerId, context) => rorligt.afterBank(dealerId, context),
   });
 }
 
@@ -154,6 +173,8 @@ export function talRuntime(native, options = {}) {
   const base = talbankRuntime(native, options), { repository, uploads, mutationTransaction, inspectMediaTiming } = native;
   return Object.freeze({
     loadProject: base.loadProject, inventory: base.inventory, saveProject: base.saveProject,
+    // Taldriften per dealer för rörligt tal (studio-native-runtime.mjs, movingDriftControl); null utan driftkonfiguration.
+    movingDrift: native.movingDrift ?? null,
     getMedia: id => repository.getMedia(id),
     // Uppladdningens egen kontrollerade registrering (bytes ur privat Blob, sedan posten under mutationslåset).
     registerStored: (record, context) => {

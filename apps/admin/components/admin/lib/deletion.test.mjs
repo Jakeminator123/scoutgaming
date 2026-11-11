@@ -110,6 +110,42 @@ test('server errors reach the dialog as plain words, never provider text',async(
   // An answer that does not match what was asked is not shown as a consequence.
   const wrong=server([{body:{...roomCheck(),id:'bord-2'}}]);
   await assert.rejects(wrong.client.check('room',room),/kunde inte bekräftas/);
+  // 423: something else held the registry (studio_busy). Nothing changed, and the page need not be read again.
+  assert.match(deletionMessage('studio_native_unavailable',423),/^Något annat sparades samtidigt, så inget ändrades\. Kontrollera igen\.$/);
+});
+
+// En misslyckad Ta bort lämnade sidan med en gammal revision (Jakob 11 november 2026): nästa kort och Kontrollera igen
+// nekades med "Uppgifterna har ändrats" tills sidan lästes om. Materialets kontroll läser nu projektets aktuella revision
+// och kontrollerar en gång till; Bekräfta skickar den revision kontrollen läste och dess token.
+test('a material check with the page\'s old revision checks once more against the current one, and Bekräfta sends what it read',async()=>{
+  const material={id:'m1',pathname:'backgrounds/m1.png',sha256,size:2048,expectedRevision:'r1'};
+  const checked={kind:'material',id:'m1',name:'Bord',allowed:true,requires:[],keeps,planHash:other,expectedRevision:'r2',affects:{operators:[],rooms:[],versions:[],compositions:[]}};
+  const conflict={status:409,body:{error:'studio_conflict',code:'studio_conflict'}},sent=[],answers=[conflict,{body:checked},{body:{deleted:true,id:'m1',project:{}}}];
+  let reads=0;
+  const client=createDeletionClient({currentRevision:async()=>{reads++;return 'r2';},fetchImpl:async(path,init)=>{
+    sent.push({path,body:JSON.parse(init.body)});const answer=answers.shift();
+    return {ok:(answer.status??200)<400,status:answer.status??200,json:async()=>answer.body};
+  }});
+  const check=await client.check('material',material);
+  assert.equal(reads,1);assert.deepEqual(sent.map(row=>row.body.expectedRevision),['r1','r2']);
+  await client.remove('material',material,check);
+  assert.deepEqual(sent[2],{path:'/admin-app/api/layer-assets/delete',body:{...material,expectedRevision:'r2',planHash:other}});
+  // Unchanged revision: the conflict is real and shown; other kinds never retry; a delete is never repeated.
+  const same=createDeletionClient({currentRevision:async()=> 'r1',fetchImpl:async()=>({ok:false,status:409,json:async()=>conflict.body})});
+  await assert.rejects(same.check('material',material),{code:'studio_conflict'});
+  let calls=0;
+  const room=createDeletionClient({currentRevision:async()=>assert.fail('only a material reads the revision'),fetchImpl:async()=>{calls++;return {ok:false,status:409,json:async()=>conflict.body};}});
+  await assert.rejects(room.check('room',{id:'bord-1',operatorId:'nordic'}),{code:'studio_conflict'});
+  await assert.rejects(room.remove('material',material,check),{code:'studio_conflict'});assert.equal(calls,2);
+  // The current revision is the project's (GET /admin-app/api/project), as Ersätt and Ta bort valda read it.
+  const read=[];
+  const plain=createDeletionClient({fetchImpl:async(path,init)=>{
+    read.push([path,init.method]);
+    if(init.method==='GET')return {ok:true,status:200,json:async()=>({project:{revision:'r3'}})};
+    return read.length===1?{ok:false,status:409,json:async()=>conflict.body}:{ok:true,status:200,json:async()=>({...checked,expectedRevision:'r3'})};
+  }});
+  assert.equal((await plain.check('material',material)).expectedRevision,'r3');
+  assert.deepEqual(read,[['/admin-app/api/layer-assets/delete-check','POST'],['/admin-app/api/project','GET'],['/admin-app/api/layer-assets/delete-check','POST']]);
 });
 
 // The dialog itself, rendered from one check: consequence, requirement, replacement, error.
