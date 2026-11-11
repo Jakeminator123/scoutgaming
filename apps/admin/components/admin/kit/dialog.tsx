@@ -1,12 +1,11 @@
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {X} from 'lucide-react';
-import {Button,cn,focusRing} from './kit';
+import {Button,cn} from './kit';
 
-// One dialog system for Admin: the native <dialog>. showModal() puts it in the top layer, makes the
-// page behind inert (focus stays inside), and Esc arrives as the cancel event. The parent owns `open`;
-// a dialog never closes itself silently. Content renders only while open, so a closed dialog costs
-// nothing and tests can tell the two states apart. Sheet is the same element as a side panel.
+// Gamla Admins dialog, kvar för talets kort (dealer-tal.tsx) inne i verktygsytan; portalens kopia med samma beteende
+// är components/portal/form.tsx. Den inbyggda <dialog>: showModal() lägger den överst, gör sidan bakom inert och ger
+// Esc som cancel. Föräldern äger `open`; innehållet ritas bara medan dialogen är öppen.
 let sequence=0;
 type Base={open:boolean;children?:ReactNode;onClose:()=>void;busy?:boolean;className?:string;labelledBy?:string;describedBy?:string;ariaBusy?:boolean;danger?:boolean;initialFocus?:'first'|'cancel'};
 function useNativeDialog({open,busy=false,onClose,modal=true}:{open:boolean;busy?:boolean;onClose:()=>void;modal?:boolean}) {
@@ -61,32 +60,6 @@ export function Dialog({open,title,description,children,footer,onClose,busy=fals
   </DialogShell>;
 }
 
-/** The step row of a guided flow: where you are and what comes next. Done steps can be selected; `reachable`
- *  (an index) also offers later steps whose choices are already made, as on Skapa demo. */
-export function DialogSteps({steps,current,onSelect,reachable=-1,className}:{steps:string[];current:number;onSelect?:(index:number)=>void;reachable?:number;className?:string}) {
-  return <ol aria-label="Steg" className={cn('mb-4 flex flex-wrap items-center gap-1.5 p-0 text-[12.5px]',className)}>{steps.map((label,index)=>{
-    const state=index<current?'done':index===current?'now':'next';
-    const content=<><span className={cn('grid size-5 place-items-center rounded-full text-[11px] font-bold',state==='done'?'bg-sg-ok text-sg-surface':state==='now'?'bg-sg-text text-sg-surface':'bg-sg-hover text-sg-faint')} aria-hidden={state==='done'||undefined}>{state==='done'?'✓':index+1}</span><span className={cn('font-semibold',state==='next'?'text-sg-faint':'text-sg-text')}>{label}{state==='done'&&<span className="sr-only"> (klart)</span>}</span></>;
-    return <li key={label} className="flex items-center gap-1.5" aria-current={state==='now'?'step':undefined}>
-      {index>0&&<span className="h-px w-4 bg-sg-border" aria-hidden="true"/>}
-      {onSelect&&(state==='done'||state==='next'&&index<=reachable)?<button type="button" className={cn('flex cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent p-0.5 hover:[&>span:last-child]:underline',focusRing)} onClick={()=>onSelect(index)}>{content}</button>:<span className="flex items-center gap-1.5 p-0.5">{content}</span>}
-    </li>;})}</ol>;
-}
-
-/** A panel sliding in from the right: details (460px, VISUELL-RIKTNING), preview and assistant (wider).
- *  Non-modal: the page stays usable beside it. `description` is one quiet line under the title. */
-export function Sheet({open,title,description,children,onClose,width='min(460px,100vw)',actions}:{open:boolean;title:ReactNode;description?:ReactNode;children?:ReactNode;onClose:()=>void;width?:string;actions?:ReactNode}) {
-  const [id]=useState(()=>'sheet-'+(++sequence));
-  const {dialog,handlers}=useNativeDialog({open,onClose,modal:false});
-  return <dialog ref={dialog} aria-labelledby={id+'-title'} {...handlers} style={{width}}
-    className="fixed inset-y-0 left-auto right-0 z-40 m-0 h-dvh max-h-none max-w-none border-0 border-l border-sg-border bg-sg-surface p-0 text-sg-text shadow-sg open:animate-in open:slide-in-from-right open:duration-200">
-    {open?<div className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-3 border-b border-sg-line-2 px-5 py-3.5"><div className="min-w-0"><h2 id={id+'-title'} className="m-0 truncate text-[15px] font-semibold">{title}</h2>{description&&<p className="mb-0 mt-0.5 text-[13px] text-sg-muted">{description}</p>}</div><div className="flex items-center gap-1">{actions}<Button variant="ghost" size="icon-sm" aria-label="Stäng panelen" onClick={onClose}><X aria-hidden="true"/></Button></div></div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-    </div>:null}
-  </dialog>;
-}
-
 export type ConfirmDialogProps={
   open:boolean;title:string;
   /** One short sentence that states the consequence. */
@@ -135,9 +108,4 @@ export function ConfirmDialog({open,title,description,consequences=[],children,c
       </div>
     </div>:null}
   </DialogShell>;
-}
-
-/** Extra acknowledgement for irreversible actions that delete files. */
-export function ConfirmAcknowledgement({checked,label,disabled=false,onChange}:{checked:boolean;label:string;disabled?:boolean;onChange:(checked:boolean)=>void}) {
-  return <label className="flex items-start gap-2.5 rounded-lg border border-sg-danger-line bg-sg-danger-bg px-3 py-2.5 text-[13.5px] text-sg-text"><input type="checkbox" className="mt-0.5 size-4 accent-[var(--sg-danger-text)]" checked={checked} disabled={disabled} onChange={event=>onChange(event.target.checked)}/><span>{label}</span></label>;
 }

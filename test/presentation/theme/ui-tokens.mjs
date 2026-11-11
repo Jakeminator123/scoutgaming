@@ -76,15 +76,16 @@ const launchBrowser = async () => {
 test('rendered Admin text keeps WCAG AA contrast (4.5:1) on its actual surfaces in every theme', { skip: !browserModule }, async () => {
   const { css, script } = await adminFixture(`
     import {createRoot} from 'react-dom/client';
-    import {Card,CardDescription,Button,Kbd,Badge} from './kit/kit';
-    import {Field,Input} from './kit/form';
-    createRoot(document.getElementById('root')).render(<Card title="Material" aside="Senast sparat">
-      <CardDescription>Välj material för ditt bord.</CardDescription>
-      <Field label="Namn" hint="Visas i Admin" error="Ange ett unikt namn"><Input defaultValue="Bord ett"/></Field>
-      <Kbd>Enter</Kbd>
+    import {Button} from './kit/kit';
+    // Det som finns kvar av kitet är knappen (talets kort). Kortet, fältet, märkena och Kbd är borttagna eller flyttade
+    // till portalens delar (components/portal/form.tsx); här mäts knappens varianter och verktygsytans text på dess yta.
+    createRoot(document.getElementById('root')).render(<section className="rounded-lg border border-sg-border bg-sg-surface px-4 text-sg-text">
+      <h2>Material</h2>
+      <p className="text-sg-muted">Välj material för ditt bord.</p>
+      <label htmlFor="namn">Namn</label>
+      <input id="namn" className="h-10 rounded-lg border border-sg-border bg-sg-surface px-4 text-sg-text" defaultValue="Bord ett"/>
       {['primary','secondary','ghost','danger','link'].map(variant=><Button key={variant} variant={variant}>{variant}</Button>)}
-      {['live','warn','info','danger'].map(tone=><Badge key={tone} tone={tone}>{tone}</Badge>)}
-    </Card>);
+    </section>);
   `);
   const browser = await launchBrowser();
   try {

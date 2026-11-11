@@ -10,9 +10,8 @@ import type {AiTableFit} from '../../../lib/ai-image-contract.mjs';
 import {layerUploadFailureMessage} from '../../../../../packages/presentation/contracts/layer-upload-errors.mjs';
 import type {VideoInventory} from '../lib/admin-client.mjs';
 import {AiLandingBadge, AiProposalPreview} from './ai-proposal-preview';
-import {Dialog} from '../kit/dialog';
-import {Checkbox, Label} from '../kit/form';
-import {Button, buttonVariants, chipVariants, cn} from '../kit/kit';
+import {clsx} from 'clsx';
+import {Button, Checkbox, Dialog, Label, buttonClass, chipClass} from '../../portal/form';
 
 /** The spelbord the dialog was opened from (Admin › spelbordet › Utseende). */
 export type AiDialogRoom = {id: string; name: string; operatorId: string; compositionId: string};
@@ -47,8 +46,9 @@ type Role = 'background' | 'table';
 type Drawn = {theme: boolean; templateId: string; tableWidth: {mobile: number; desktop: number} | null; composition: CompositionSettings | undefined};
 const PUBLICATION_NOTE = 'Bilden hamnar i materialbiblioteket. Inget bolag ser den förrän den ligger i en miljö som publiceras.';
 const UNSUPPORTED = 'Bordsgrafik med AI kräver Blackjack och en dealer med filmad profil.';
-const field = 'min-w-0 w-full rounded-lg border border-sg-border bg-sg-surface px-3 py-2 text-[13.5px] text-sg-text';
-const notice = 'm-0 rounded-lg border border-sg-border bg-sg-surface-2 p-3';
+// Portalens fält (portal.css) med kitets textstorlek; notisen är portalens ruta (form.css).
+const field = 'input fm-ai-field';
+const notice = 'fm-box';
 const percent = (value: number) => value.toLocaleString('sv-SE', {maximumFractionDigits: 1}) + ' %';
 const share = (value: number) => Math.round(value * 100) + ' %';
 
@@ -212,131 +212,131 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
       <Button variant="primary" disabled={!chosen('table') && !chosen('background')} onClick={() => void use()}><Check aria-hidden="true" />Använd</Button>
     </> : null}
   </>;
-  const results = (kind: Role) => proposals[kind].length ? <div className="grid gap-2">
-    <p className="m-0 font-medium">{drawn?.theme ? (kind === 'table' ? 'Välj bordsgrafik' : 'Välj bakgrund') : 'Välj ett förslag'}</p>
-    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={kind === 'table' ? 'Förslag på bordsgrafik' : 'Förslag på bakgrund'}>
+  const results = (kind: Role) => proposals[kind].length ? <div className="fm-group">
+    <p className="fm-ai-heading">{drawn?.theme ? (kind === 'table' ? 'Välj bordsgrafik' : 'Välj bakgrund') : 'Välj ett förslag'}</p>
+    <div className="fm-ai-grid" role="radiogroup" aria-label={kind === 'table' ? 'Förslag på bordsgrafik' : 'Förslag på bakgrund'}>
       {proposals[kind].map((row, index) => <button key={row.id} type="button" role="radio" aria-checked={selected[kind] === row.id} disabled={phase === 'saving'}
-        className={cn('relative overflow-hidden rounded-lg border-2 bg-sg-surface-2', selected[kind] === row.id ? 'border-sg-mark' : 'border-sg-border')} onClick={() => setSelected(current => ({...current, [kind]: row.id}))}>
-        <img src={row.dataUrl} alt={`Förslag ${index + 1}`} className="block h-auto w-full" />
-        {selected[kind] === row.id ? <span className="absolute right-2 top-2 rounded-full bg-sg-lime p-1 text-sg-on-accent"><Check className="size-3.5" aria-hidden="true" /></span> : null}
-        <AiLandingBadge role={kind} proposal={row} className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate" />
+        className={clsx('fm-ai-proposal', selected[kind] === row.id && 'selected')} onClick={() => setSelected(current => ({...current, [kind]: row.id}))}>
+        <img src={row.dataUrl} alt={`Förslag ${index + 1}`} className="fm-ai-proposal-img" />
+        {selected[kind] === row.id ? <span className="fm-ai-tick"><Check aria-hidden="true" /></span> : null}
+        <AiLandingBadge role={kind} proposal={row} className="fm-ai-badge" />
       </button>)}
     </div>
   </div> : null;
   const shown: Role = drawn?.theme ? 'table' : role, preview = chosen(shown), companion = drawn?.theme ? chosen('background') : null;
 
-  return <span className="inline-flex flex-col items-center gap-1">
+  return <span className="fm-ai-trigger">
     <Button variant="ink" aria-haspopup="dialog" disabled={disabled || unsupported} title={unsupported ? UNSUPPORTED : undefined} onClick={() => close(true)}>
       <Sparkles aria-hidden="true" />{triggerLabel}
     </Button>
     <Dialog open={open} size="lg" busy={busy} ariaBusy={busy} onClose={() => close(false)} footer={footer} title={`Skapa ${noun} med AI`}
       description={<>AI tar fram förslag. Inget sparas förrän du väljer ett och klickar Använd. {PUBLICATION_NOTE}{table ? ' Insatsboxarna ritas av servern exakt där dealerns kort landar.' : ''}</>}>
-      <div className="grid gap-4">
-        {status === null && !statusError ? <p role="status" className="m-0 text-sg-muted">Kontrollerar bildtjänsten…</p> : null}
-        {statusError ? <p role="alert" className="m-0 text-sg-danger">{statusError}</p> : null}
+      <div className="fm-stack loose fm-ai">
+        {status === null && !statusError ? <p role="status" className="fm-muted">Kontrollerar bildtjänsten…</p> : null}
+        {statusError ? <p role="alert" className="fm-danger-text">{statusError}</p> : null}
         {off ? <p role="status" className={notice}><strong>Inte påslaget.</strong> AI-bilder är avstängda på den här servern. Manuell uppladdning fungerar som vanligt.</p> : null}
         {misconfigured ? <p role="status" className={notice}><strong>AI-inställningen är ogiltig.</strong> Kontakta den som driftar Scoutgaming.</p> : null}
         {offline ? <p role="status" className={notice}><strong>Inte anslutet.</strong> OpenAI-nyckeln saknas på servern, så inga förslag kan skapas här ännu. Manuell uppladdning fungerar som vanligt.</p> : null}
-        {status?.configured ? <p className="m-0 text-xs text-sg-muted">{status.remaining} av {status.dailyLimit} bilder kvar i dag på den här servern.</p> : null}
+        {status?.configured ? <p className="fm-hint">{status.remaining} av {status.dailyLimit} bilder kvar i dag på den här servern.</p> : null}
         {unsupported ? <p role="status" className={notice}>{UNSUPPORTED}</p> : null}
-        {room ? <p className="m-0 text-xs text-sg-muted">Öppnad från spelbordet {room.name}.</p> : null}
+        {room ? <p className="fm-hint">Öppnad från spelbordet {room.name}.</p> : null}
 
-        {phase === 'form' || phase === 'generating' ? <div className="grid gap-4">
-          <label className="grid gap-1">
-            <span className="font-medium">Beskriv {table ? 'bordsgrafiken' : 'bakgrunden'} · valfritt med vald stil eller bild</span>
+        {phase === 'form' || phase === 'generating' ? <div className="fm-stack loose">
+          <label className="fm-group">
+            <span className="fm-ai-heading">Beskriv {table ? 'bordsgrafiken' : 'bakgrunden'} · valfritt med vald stil eller bild</span>
             <textarea className={field} rows={3} maxLength={AI_IMAGE_PROMPT_LENGTH.max} value={prompt} disabled={busy}
               placeholder={table ? 'T.ex. svart filt, tjock läderrail och guldkant' : 'T.ex. lugn kvällsstudio med mjukt sidoljus'} onChange={event => setPrompt(event.target.value)} />
-            <span className="text-xs text-sg-muted">{description.length}/{AI_IMAGE_PROMPT_LENGTH.max} tecken. Beskriv färg, material och känsla. Perspektiv och storlek anpassas automatiskt.</span>
+            <span className="fm-hint">{description.length}/{AI_IMAGE_PROMPT_LENGTH.max} tecken. Beskriv färg, material och känsla. Perspektiv och storlek anpassas automatiskt.</span>
           </label>
-          <fieldset className="grid gap-2" disabled={busy}>
-            <legend className="mb-1 font-medium">Stil</legend>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Stil">
+          <fieldset className="fm-group fm-ai-fieldset" disabled={busy}>
+            <legend className="fm-ai-heading fm-ai-legend">Stil</legend>
+            <div className="fm-choices" role="radiogroup" aria-label="Stil">
               {AI_IMAGE_PRESETS.map(row => <button key={row.id} type="button" role="radio" aria-checked={preset === row.id}
-                className={cn(chipVariants({selected: preset === row.id}), 'cursor-pointer')} onClick={() => setPreset(row.id)}>{row.label}</button>)}
+                className={chipClass({selected: preset === row.id})} onClick={() => setPreset(row.id)}>{row.label}</button>)}
             </div>
-            {preset === 'free' ? <span className="text-xs text-sg-muted">Fri: din beskrivning och inspirationsbilden styr material och färg.</span> : null}
+            {preset === 'free' ? <span className="fm-hint">Fri: din beskrivning och inspirationsbilden styr material och färg.</span> : null}
           </fieldset>
-          {table && filmed.length ? <details className="rounded-lg border border-sg-border p-3">
-            <summary className="cursor-pointer text-sm font-medium">Placering · {filmed.find(row => row.id === dealerId)?.label ?? 'Dealer'} · {scene?.label ?? 'Standard'}</summary>
-            <div className="mt-3 grid gap-3">
-              <label className="grid gap-1">
-                <span className="font-medium">Dealer</span>
+          {table && filmed.length ? <details className="fm-ai-panel">
+            <summary className="fm-ai-summary">Placering · {filmed.find(row => row.id === dealerId)?.label ?? 'Dealer'} · {scene?.label ?? 'Standard'}</summary>
+            <div className="fm-stack fm-ai-below">
+              <label className="fm-group">
+                <span className="fm-ai-heading">Dealer</span>
                 <select className={field} value={dealerId} disabled={busy} onChange={event => setDealerId(event.target.value)}>
                   {filmed.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
                 </select>
-                <span className="text-xs text-sg-muted">Bordsgrafiken ritas efter dealerns filmade landningar.</span>
+                <span className="fm-hint">Bordsgrafiken ritas efter dealerns filmade landningar.</span>
               </label>
-              <label className="grid gap-1">
-                <span className="font-medium">Miljö</span>
+              <label className="fm-group">
+                <span className="fm-ai-heading">Miljö</span>
                 <select className={field} value={templateId} disabled={busy} onChange={event => setTemplateId(event.target.value)}>
                   {scenes.map(row => <option key={row.id} value={row.id}>{row.label}{row.id === roomTemplate ? ' · spelbordets' : ''}</option>)}
                   <option value="">Standardplacering (ingen miljö)</option>
                 </select>
-                <span className="text-xs text-sg-muted">Bordsgrafiken passar miljöns placering. Ändras placeringen senare behöver bordsgrafiken ritas om.</span>
+                <span className="fm-hint">Bordsgrafiken passar miljöns placering. Ändras placeringen senare behöver bordsgrafiken ritas om.</span>
               </label>
-              {suggestion ? <div className="flex items-start gap-2">
-                <Checkbox id="ai-fit-width" checked={fitWidth} disabled={busy || !suggestion.changed} onCheckedChange={value => setFitWidth(value === true)} className="mt-0.5" />
-                <Label htmlFor="ai-fit-width" className="grid gap-0.5">
-                  <span className="font-medium">Anpassa bordsgrafikens bredd efter dealerns räckvidd</span>
-                  <span className="text-xs text-sg-muted">{suggestion.changed
+              {suggestion ? <div className="fm-ai-check-row">
+                <Checkbox id="ai-fit-width" checked={fitWidth} disabled={busy || !suggestion.changed} onCheckedChange={value => setFitWidth(value === true)} className="fm-ai-nudge" />
+                <Label htmlFor="ai-fit-width" className="fm-ai-check-text">
+                  <span className="fm-ai-heading">Anpassa bordsgrafikens bredd efter dealerns räckvidd</span>
+                  <span className="fm-hint">{suggestion.changed
                     ? `Rekommenderad bredd: ${percent(suggestion.suggested.percent.desktop)} (dator), ${percent(suggestion.suggested.percent.mobile)} (mobil). Boxarna fyller då ${share(suggestion.suggested.share)} av bordsgrafiken. Bredden följer med till miljön.`
                     : `Boxarna fyller redan ${share(suggestion.current.share)} av bordsgrafiken.`}</span>
                 </Label>
               </div> : null}
             </div>
           </details> : null}
-          {table && shape ? <div className="grid gap-2 rounded-lg border border-sg-border p-3">
-            <p className="m-0 font-medium">Bordsgrafikens form och storlek</p>
+          {table && shape ? <div className="fm-group fm-ai-panel">
+            <p className="fm-ai-heading">Bordsgrafikens form och storlek</p>
             <AiProposalPreview role="table" proposal={shape} project={project} inventory={inventory} laneId={scene?.id ?? ''} dealerId={dealerId} composition={drawComposition} />
-            <p className="m-0 text-xs text-sg-muted">Formmall före generering. AI ger bordsgrafiken material och ljus; perspektivet, storleken och kortens platser behålls. Inspirationsbilden ändrar bara stilen.</p>
+            <p className="fm-hint">Formmall före generering. AI ger bordsgrafiken material och ljus; perspektivet, storleken och kortens platser behålls. Inspirationsbilden ändrar bara stilen.</p>
           </div> : null}
           {table && dealerId && !shape ? <p role="alert" className={notice}>Bordsgrafiken kan inte ritas för den här placeringen. Välj en annan miljö eller justera bordsgrafikens och dealerns placering för dator och mobil.</p> : null}
-          <div className="grid gap-1 rounded-lg border border-dashed border-sg-border p-3" onDragOver={event => { event.preventDefault(); }}
+          <div className="fm-group fm-ai-panel fm-ai-drop" onDragOver={event => { event.preventDefault(); }}
             onDrop={event => { event.preventDefault(); void pickReference(event.dataTransfer.files?.[0]); }}>
-            <span className="font-medium">Inspirationsbild · valfri</span>
-            {reference ? <div className="flex items-center gap-3">
-              <img src={reference} alt={'Inspirationsbild: ' + referenceName} className="h-16 w-24 rounded-md border border-sg-border object-cover" />
-              <span className="min-w-0 flex-1 truncate text-xs">{referenceName}</span>
+            <span className="fm-ai-heading">Inspirationsbild · valfri</span>
+            {reference ? <div className="fm-ai-reference">
+              <img src={reference} alt={'Inspirationsbild: ' + referenceName} className="fm-ai-thumb" />
+              <span className="fm-ai-name">{referenceName}</span>
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setReference(null); setReferenceName(''); }}>Ta bort</Button>
-            </div> : <label className={cn(buttonVariants(), 'w-fit focus-within:ring-2 focus-within:ring-sg-mark focus-within:ring-offset-2 focus-within:ring-offset-sg-surface')}>
+            </div> : <label className={clsx(buttonClass(), 'fm-ai-file')}>
               <ImagePlus aria-hidden="true" />Välj bild
               <input type="file" className="sr-only" accept={AI_IMAGE_REFERENCE_TYPES.join(',')} disabled={busy} onChange={event => { const input = event.currentTarget, file = input.files?.[0]; input.value = ''; void pickReference(file); }} />
             </label>}
             {libraryReferences.length ? <details>
-              <summary className="cursor-pointer py-2 text-sm font-medium">Välj från materialbiblioteket</summary>
-              <div className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-                {libraryReferences.map(material => <button key={material.id} type="button" disabled={busy} onClick={() => void pickReference(material)} className="grid gap-1 rounded-lg border border-sg-border bg-sg-surface-2 p-2 text-left disabled:opacity-50">
-                  <img src={material.url} alt="" loading="lazy" className="aspect-video w-full rounded object-contain" />
-                  <span className="text-xs">{material.label}</span>
+              <summary className="fm-ai-summary fm-ai-roomy">Välj från materialbiblioteket</summary>
+              <div className="fm-ai-library">
+                {libraryReferences.map(material => <button key={material.id} type="button" disabled={busy} onClick={() => void pickReference(material)} className="fm-ai-material">
+                  <img src={material.url} alt="" loading="lazy" className="fm-ai-material-img" />
+                  <span className="fm-ai-small">{material.label}</span>
                 </button>)}
               </div>
             </details> : null}
-            {referenceBusy ? <p role="status" className="m-0 text-xs">Läser inspirationsbilden…</p> : null}
-            <span className="text-xs text-sg-muted">Välj en befintlig bild eller ladda upp PNG, JPEG eller WebP (högst 8 MB). Bilden väljer Fri stil och styr färg och material, aldrig perspektiv eller storlek. Den skickas med förfrågan utan att sparas igen.</span>
+            {referenceBusy ? <p role="status" className="fm-ai-small">Läser inspirationsbilden…</p> : null}
+            <span className="fm-hint">Välj en befintlig bild eller ladda upp PNG, JPEG eller WebP (högst 8 MB). Bilden väljer Fri stil och styr färg och material, aldrig perspektiv eller storlek. Den skickas med förfrågan utan att sparas igen.</span>
           </div>
-          <label className="grid w-fit gap-1">
-            <span className="font-medium">Antal förslag</span>
+          <label className="fm-group fm-ai-fit">
+            <span className="fm-ai-heading">Antal förslag</span>
             <select className={field} value={count} disabled={busy} onChange={event => setCount(Number(event.target.value))}>
               {Array.from({length: AI_IMAGE_MAX_PROPOSALS}, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>
-          {theme ? <p className="m-0 text-xs text-sg-muted">Bordsgrafik + bakgrund använder samma beskrivning, stil och inspirationsbild ({count * 2} bilder).</p> : null}
+          {theme ? <p className="fm-hint">Bordsgrafik + bakgrund använder samma beskrivning, stil och inspirationsbild ({count * 2} bilder).</p> : null}
         </div> : null}
 
-        {phase === 'generating' ? <div className="grid gap-2">
-          <p role="status" className="m-0">Skapar förslag… Det kan ta ett par minuter.</p>
-          <div className="grid grid-cols-2 gap-3" aria-hidden="true">
-            {Array.from({length: count}, (_, index) => <div key={index} className={'animate-pulse rounded-lg border border-sg-border bg-sg-surface-2 ' + (table ? 'aspect-[3/4]' : 'aspect-video')} />)}
+        {phase === 'generating' ? <div className="fm-group">
+          <p role="status">Skapar förslag… Det kan ta ett par minuter.</p>
+          <div className="fm-ai-grid" aria-hidden="true">
+            {Array.from({length: count}, (_, index) => <div key={index} className="fm-ai-skeleton" style={{aspectRatio: table ? '3 / 4' : '16 / 9'}} />)}
           </div>
         </div> : null}
 
-        {phase === 'results' || phase === 'saving' ? <div className="grid gap-3">
+        {phase === 'results' || phase === 'saving' ? <div className="fm-stack">
           {drawn?.theme ? <>{results('table')}{results('background')}</> : results(role)}
-          {preview ? <div className="grid gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="m-0 font-medium">Förhandsvisning i spelbilden</p>
-              {!table && templates.length ? <label className="flex items-center gap-2 text-xs text-sg-muted">Miljö
-                <select className={cn(field, 'w-auto py-1 text-xs')} value={previewId} disabled={phase === 'saving'} onChange={event => setPreviewId(event.target.value)}>
+          {preview ? <div className="fm-group">
+            <div className="fm-row fm-ai-between">
+              <p className="fm-ai-heading">Förhandsvisning i spelbilden</p>
+              {!table && templates.length ? <label className="fm-row fm-hint">Miljö
+                <select className={clsx(field, 'fm-ai-compact')} value={previewId} disabled={phase === 'saving'} onChange={event => setPreviewId(event.target.value)}>
                   {templates.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
                 </select>
               </label> : null}
@@ -344,21 +344,21 @@ export function AiBackgroundDialog({role = 'background', game = 'blackjack', dea
             <AiProposalPreview role={shown} proposal={preview} companion={companion} project={project} inventory={inventory} laneId={table ? drawn?.templateId ?? '' : previewId}
               dealerId={table ? dealerId : undefined} composition={table ? drawn?.composition : undefined} />
           </div> : null}
-          {target && (publishRoom || saveProject) ? <div className="flex items-start gap-2 rounded-lg border border-sg-border p-3">
-            <Checkbox id="ai-adopt" checked={adopt} disabled={phase === 'saving'} onCheckedChange={value => setAdopt(value === true)} className="mt-0.5" />
-            <Label htmlFor="ai-adopt" className="grid gap-0.5">
-              <span className="font-medium">{publishRoom && room ? `Använd i miljön ${targetLabel} och i spelbordet ${room.name}` : `Använd i miljön ${targetLabel}`}</span>
-              <span className="text-xs text-sg-muted">{publishRoom
+          {target && (publishRoom || saveProject) ? <div className="fm-ai-check-row fm-ai-panel">
+            <Checkbox id="ai-adopt" checked={adopt} disabled={phase === 'saving'} onCheckedChange={value => setAdopt(value === true)} className="fm-ai-nudge" />
+            <Label htmlFor="ai-adopt" className="fm-ai-check-text">
+              <span className="fm-ai-heading">{publishRoom && room ? `Använd i miljön ${targetLabel} och i spelbordet ${room.name}` : `Använd i miljön ${targetLabel}`}</span>
+              <span className="fm-hint">{publishRoom
                 ? 'Tillåts i miljön, blir standard och publiceras i spelbordet i ett steg. Finns andra opublicerade ändringar publiceras inget; materialet ligger då kvar i biblioteket.'
                 : 'Tillåts i miljön och blir standard i det sparade utkastet. Publicera spelbordet för att visa det för spelarna.'}{drawn?.tableWidth ? ` Bordsbredd ${percent(drawn.tableWidth.desktop * 100)} (dator) och ${percent(drawn.tableWidth.mobile * 100)} (mobil) följer med.` : ''} Utan bocken sparas bara i biblioteket.</span>
             </Label>
           </div> : null}
-          {phase === 'saving' ? <p role="status" className="m-0">{progress === null ? `Sparar i ${drawn?.theme ? 'biblioteket' : place}…` : `Laddar upp · ${progress} %`}</p> : null}
+          {phase === 'saving' ? <p role="status">{progress === null ? `Sparar i ${drawn?.theme ? 'biblioteket' : place}…` : `Laddar upp · ${progress} %`}</p> : null}
         </div> : null}
 
-        {error ? <p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-sg-danger">{error}</p> : null}
+        {error ? <p role="alert" className="fm-alert">{error}</p> : null}
       </div>
     </Dialog>
-    {confirmation ? <p role="status" className="m-0 max-w-[40ch] text-center text-xs text-sg-ok">{confirmation}</p> : null}
+    {confirmation ? <p role="status" className="fm-ok-text fm-ai-confirmation">{confirmation}</p> : null}
   </span>;
 }

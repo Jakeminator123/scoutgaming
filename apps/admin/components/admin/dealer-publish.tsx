@@ -3,14 +3,12 @@
 // Spara och publicera på dealerns alla flikar (dealer-release.mjs): en handling som gör om lobbybilden när
 // grundloopen bytts och publicerar varje öppet spelbord som använder dealern, bolag för bolag. Dealerns sidor sparar
 // varje ändring direkt, så knappen har inget eget utkast att spara. Knappen syns alltid: aktiv när något finns att
-// publicera, annars gråad med orsaken (R3). Publiceringen visar konsekvensen först (R9). Dialogen är kitets och
-// står i verktygsytan.
+// publicera, annars gråad med orsaken (R3). Publiceringen visar konsekvensen först (R9). Dialogen är portalens
+// (portal/form.tsx) med klasserna i form.css, avsnittet dealer-publish.tsx.
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from '../../client/runtime/navigation';
-import {Button,cn,focusRing} from './kit/kit';
-import {Chip} from './kit/hub';
-import {Dialog} from './kit/dialog';
-import type {Tone} from './kit/kit';
+import {Button,Dialog} from '../portal/form';
+import {Chip,type Tone} from '../portal/ui';
 import {createStudioClient,type Workspace} from './lib/admin-client.mjs';
 import {createLobbyMedia,describeLobbyMedia} from './lib/lobby-media.mjs';
 import {readRoomRelease,roomReleaseAreas,roomReleaseBlocker} from './lib/room-release.mjs';
@@ -19,7 +17,6 @@ import type {StudioProject} from '../../../../packages/presentation/contracts/st
 import {Btn} from '../portal/ui';
 import {dealerPublishState,dealerReleaseRooms,dealerReleaseUnknownOutcome,prepareDealerRelease,runDealerRelease,type DealerDraftControl,type DealerReleaseFailure,type DealerReleasePlan,
   type DealerReleasePlanRoom,type DealerReleaseRead,type DealerReleaseResult,type DealerReleaseRoom,type DealerReleaseStep} from './dealer-release.mjs';
-import {ToolSurface} from './tool-surface';
 import './admin-overview.css';
 
 type Phase='preparing'|'failed'|'review'|'publishing'|'done';
@@ -33,7 +30,7 @@ export type DealerPublishProps={dealerId:string;dealerName:string;workspace:Work
   /** Något mättes eller publicerades: sidan läser registret igen när dialogen stängs. */
   onChanged?:()=>void};
 
-const linkClass=cn('inline-flex items-center gap-0.5 rounded font-semibold text-sg-accent-text no-underline hover:underline',focusRing);
+const linkClass='fm-dp-link';
 const stateChip:Record<DealerReleasePlanRoom['state'],[string,Tone]>={ready:['Redo','ok'],blocked:['Hinder','danger'],unchanged:['Inget att publicera',''],own:['Egna ändringar','warn'],error:['Kunde inte läsas','danger']};
 const resultChip:Record<DealerReleaseResult['state'],[string,Tone]>={publishing:['Publicerar…','info'],reading:['Läser…','info'],published:['Publicerat','ok'],live:['Publicerat','ok'],
   own:['Egna ändringar kvar','warn'],pending:['Inte publicerat','warn'],failed:['Inget publicerades','danger'],changed:['Ändrat','warn'],stopped:['Stoppat','']};
@@ -169,44 +166,44 @@ export function DealerPublish({dealerId,dealerName,workspace,blockedBy='',onProj
   return <span className="dealer-publish">
     <Btn tone={button.enabled?'primary':'default'} data-action="dealer-release" disabled={!button.enabled||open} aria-describedby={button.reason?hint:undefined} onClick={()=>void start()}>Spara och publicera</Btn>
     {button.reason?<span id={hint} className="small muted dealer-publish-reason">{button.reason}</span>:null}
-    {open?<ToolSurface><Dialog open={open} size="lg" busy={phase==='publishing'} ariaBusy={phase==='preparing'||phase==='publishing'} onClose={close}
+    {open?<Dialog open={open} size="lg" busy={phase==='publishing'} ariaBusy={phase==='preparing'||phase==='publishing'} onClose={close}
       title="Spara och publicera" description={`${dealerName} · ${eligible.length===1?'1 öppet spelbord':eligible.length+' öppna spelbord'} använder dealern`}
       footer={<>
-        {(phase==='review'||phase==='publishing')&&<span className="mr-auto text-[12.5px] text-sg-muted">{phase==='review'?'Allt är sparat. Inget är publicerat än.':'Publicerar bolag för bolag…'}</span>}
+        {(phase==='review'||phase==='publishing')&&<span className="fm-hint fm-dp-foot-note">{phase==='review'?'Allt är sparat. Inget är publicerat än.':'Publicerar bolag för bolag…'}</span>}
         <Button onClick={close} disabled={phase==='publishing'}>{phase==='done'||phase==='failed'?'Stäng':'Avbryt'}</Button>
         {(phase==='review'||phase==='done')&&<Button onClick={()=>void start()} disabled={Boolean(fixing.endsWith('…'))}>Läs in igen</Button>}
         {(phase==='review'||phase==='publishing')&&<Button variant="primary" data-action="dealer-release-confirm" disabled={phase!=='review'||!ready} onClick={()=>void publish()}>
           {phase==='publishing'?'Publicerar…':ready===1?'Publicera 1 spelbord':`Publicera ${ready} spelbord`}</Button>}
       </>}>
-      <div className="grid gap-4">
-        <ol role="status" aria-label="Förlopp" className="m-0 grid list-none gap-1.5 p-0 text-[13.5px]">
-          {stepRows.map(row=><li key={row.key} data-step={row.key} data-state={row.state} className="flex items-start gap-2">
-            <span aria-hidden="true" className={cn('mt-[7px] size-2 shrink-0 rounded-full',row.state==='done'?'bg-sg-ok':row.state==='failed'?'bg-sg-danger':row.state==='warning'?'bg-sg-warn':'border border-sg-faint')}/>
-            <span className={row.state==='failed'?'text-sg-danger':row.state==='warning'?'text-sg-warn':'text-sg-text'}>{row.text}</span></li>)}
+      <div className="fm-stack loose">
+        <ol role="status" aria-label="Förlopp" className="fm-dp-steps">
+          {stepRows.map(row=><li key={row.key} data-step={row.key} data-state={row.state}>
+            <span aria-hidden="true" className={'fm-dp-dot'+(row.state==='done'?' ok':row.state==='failed'?' danger':row.state==='warning'?' warn':'')}/>
+            <span className={row.state==='failed'?'fm-danger-text':row.state==='warning'?'fm-warn-text':undefined}>{row.text}</span></li>)}
         </ol>
-        {phase==='failed'&&failure&&<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger">{failure.error}{failure.step==='save'?' Inget publicerades.':''}</p>}
-        {stopped&&<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger">{stopped}</p>}
+        {phase==='failed'&&failure&&<p role="alert" className="fm-text fm-alert">{failure.error}{failure.step==='save'?' Inget publicerades.':''}</p>}
+        {stopped&&<p role="alert" className="fm-text fm-alert">{stopped}</p>}
         {plan&&plan.operators.map(operator=>{
           const target=operator.targetRoomId,published=target?results[target]?.receipt:undefined;
-          return <section key={operator.operatorId} aria-label={operator.operatorName} className="grid gap-2 rounded-[10px] border border-sg-border p-4" data-operator={operator.operatorId}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="m-0 text-[14px] font-semibold">{operator.operatorName}</h3>
-              <span className="text-[12.5px] tabular-nums text-sg-muted">{operator.packageRevision===null?'Publicerad version okänd'
+          return <section key={operator.operatorId} aria-label={operator.operatorName} className="fm-dp-operator" data-operator={operator.operatorId}>
+            <div className="fm-dp-operator-head">
+              <h3 className="fm-dp-operator-name">{operator.operatorName}</h3>
+              <span className="fm-hint fm-dp-num">{operator.packageRevision===null?'Publicerad version okänd'
                 :published?`Publicerad version ${published.previousPackageRevision} → ${published.packageRevision}`
                 :target?`Publicerad version ${operator.packageRevision} → ${operator.packageRevision+1}`:`Publicerad version ${operator.packageRevision}`}</span>
             </div>
-            <ul className="m-0 grid list-none gap-3 p-0">{operator.rooms.map(room=><RoomRow key={room.roomId} room={room} result={results[room.roomId]} dealerId={dealerId}
+            <ul className="fm-dp-rooms">{operator.rooms.map(room=><RoomRow key={room.roomId} room={room} result={results[room.roomId]} dealerId={dealerId}
               dealerName={nameOf} rooms={rooms} busy={phase==='publishing'||fixing.endsWith('…')} onMeasure={()=>void measure()} onReload={()=>void start()} onLeave={close}/>)}</ul>
           </section>;})}
-        {fixing&&<p role="status" className="m-0 text-[13px] text-sg-text">{fixing}</p>}
-        {runError&&<p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-[13.5px] text-sg-danger">Publiceringen stoppades: {runError}</p>}
-        {plan&&skipped.length>0&&<section aria-label="Publiceras inte här" className="grid gap-1.5">
-          <h3 className="m-0 text-[13px] font-semibold text-sg-muted">Publiceras inte här</h3>
-          <ul className="m-0 grid list-none gap-1 p-0 text-[13px]">{skipped.map(room=><li key={room.roomId} className="flex flex-wrap items-baseline gap-x-2"><span className="font-semibold">{room.roomName}</span><span className="text-sg-muted">{room.operatorName} · {room.reason}</span><Link className={linkClass} href={room.href} onClick={close}>Öppna spelbordet</Link></li>)}</ul>
+        {fixing&&<p role="status" className="fm-dp-line">{fixing}</p>}
+        {runError&&<p role="alert" className="fm-text fm-alert">Publiceringen stoppades: {runError}</p>}
+        {plan&&skipped.length>0&&<section aria-label="Publiceras inte här" className="fm-group">
+          <h3 className="fm-dp-skipped-title">Publiceras inte här</h3>
+          <ul className="fm-dp-skipped">{skipped.map(room=><li key={room.roomId}><span className="fm-dp-strong">{room.roomName}</span><span className="fm-muted">{room.operatorName} · {room.reason}</span><Link className={linkClass} href={room.href} onClick={close}>Öppna spelbordet</Link></li>)}</ul>
         </section>}
-        {plan&&<p className="m-0 text-[12.5px] text-sg-muted">Publiceringen tar med dealerns sparade klipp, vila och tal.</p>}
+        {plan&&<p className="fm-hint">Publiceringen tar med dealerns sparade klipp, vila och tal.</p>}
       </div>
-    </Dialog></ToolSurface>:null}
+    </Dialog>:null}
   </span>;
 }
 
@@ -217,19 +214,19 @@ function RoomRow({room,result,dealerId,dealerName,rooms,busy,onMeasure,onReload,
     :room.state==='blocked'&&preview?[preview.blockers.length===1?'1 hinder':`${preview.blockers.length||1} hinder`,'danger'] as [string,Tone]:stateChip[room.state];
   const areas=preview&&(room.state==='ready'||room.state==='own')?roomReleaseAreas(preview,{dealerName,rooms}).filter(area=>area.changed):[];
   const material=result?.failure?.code==='studio_room_game_material_unavailable'?roomReleaseBlocker({area:'speech',code:result.failure.code,materialReason:result.failure.materialReason},{roomId:room.roomId,dealerId,dealerName:dealerName(dealerId)}):null;
-  return <li className="grid gap-1.5" data-room={room.roomId} data-state={result?.state??room.state}>
-    <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{room.roomName}</span><Chip tone={tone} dot>{label}</Chip></div>
-    {!result&&room.state==='unchanged'&&<p className="m-0 text-[13px] text-sg-muted">Samma som den publicerade versionen.</p>}
-    {!result&&room.state==='error'&&<p className="m-0 text-[13px] text-sg-danger">{room.error}</p>}
-    {!result&&room.state==='own'&&<p className="m-0 text-[13px] text-sg-warn">Spelbordet har egna ändringar ({room.own.join(', ')}). De publiceras från spelbordet. <Link className={linkClass} href={room.href} onClick={onLeave}>Öppna spelbordet</Link></p>}
-    {areas.length>0&&<dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1 text-[13px] max-md:grid-cols-1">{areas.map(area=><div key={area.area} className="contents" data-area={area.area}>
-      <dt className="text-sg-muted">{area.label}</dt><dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{area.rows.length===1?area.rows[0]:<ul className="m-0 grid gap-0.5 pl-4">{area.rows.map((row,index)=><li key={index}>{row}</li>)}</ul>}</dd></div>)}</dl>}
-    {!result&&room.state==='blocked'&&preview&&<ul className="m-0 grid gap-1 pl-4 text-[13px] text-sg-danger">{preview.blockers.map((blocker,index)=>{
+  return <li className="fm-group" data-room={room.roomId} data-state={result?.state??room.state}>
+    <div className="fm-row"><span className="fm-dp-strong">{room.roomName}</span><Chip tone={tone} dot>{label}</Chip></div>
+    {!result&&room.state==='unchanged'&&<p className="fm-dp-line fm-muted">Samma som den publicerade versionen.</p>}
+    {!result&&room.state==='error'&&<p className="fm-dp-line fm-danger-text">{room.error}</p>}
+    {!result&&room.state==='own'&&<p className="fm-dp-line fm-warn-text">Spelbordet har egna ändringar ({room.own.join(', ')}). De publiceras från spelbordet. <Link className={linkClass} href={room.href} onClick={onLeave}>Öppna spelbordet</Link></p>}
+    {areas.length>0&&<dl className="fm-dp-areas">{areas.map(area=><div key={area.area} data-area={area.area}>
+      <dt className="fm-muted">{area.label}</dt><dd>{area.rows.length===1?area.rows[0]:<ul className="fm-dp-area-rows">{area.rows.map((row,index)=><li key={index}>{row}</li>)}</ul>}</dd></div>)}</dl>}
+    {!result&&room.state==='blocked'&&preview&&<ul className="fm-dp-blockers fm-danger-text">{preview.blockers.map((blocker,index)=>{
       const view=roomReleaseBlocker(blocker,{roomId:room.roomId,dealerId,dealerName:dealerName(dealerId),rooms,language:preview.gameConfig?.language});
       return <li key={index} data-blocker={blocker.code}>{view.text}{view.run==='measure'?<> <Button size="sm" data-action="blocker-measure" disabled={busy} onClick={onMeasure}>{view.linkLabel}</Button></>
         :view.run==='reload'?<> <Button size="sm" disabled={busy} onClick={onReload}>{view.linkLabel}</Button></>
         :view.href?<> <Link className={linkClass} href={view.href} onClick={onLeave}>{view.linkLabel}</Link></>:null}</li>;})}</ul>}
-    {result&&<p className={cn('m-0 text-[13px]',result.state==='failed'?'text-sg-danger':result.state==='published'||result.state==='live'?'text-sg-ok':'text-sg-muted')} role={result.state==='failed'?'alert':undefined}>
+    {result&&<p className={'fm-dp-line '+(result.state==='failed'?'fm-danger-text':result.state==='published'||result.state==='live'?'fm-ok-text':'fm-muted')} role={result.state==='failed'?'alert':undefined}>
       {result.text}{unknownOutcome(result)?' Publicera inte igen förrän du har läst in igen.':''}
       {material?.run==='measure'&&<> <Button size="sm" data-action="blocker-measure" disabled={busy} onClick={onMeasure}>{material.linkLabel}</Button></>}
       {material&&material.run!=='measure'&&material.href&&<> <Link className={linkClass} href={material.href} onClick={onLeave}>{material.linkLabel}</Link></>}

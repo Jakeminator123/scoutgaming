@@ -10,7 +10,7 @@ import { validateProject, type LayerAsset, type StudioProject } from '../../../.
 import { materialLabel } from '../../../../packages/presentation/contracts/material-catalog.mjs';
 import { layerAssetFitsGame } from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
 import { replaceChoiceDialog, replacePlanDialog } from './tools/material-replace';
-import { Button } from './kit/kit';
+import { Button } from '../portal/form';
 import { LayerAssetManager } from '../layer-asset-manager';
 import { requestJson } from '../studio-types';
 import { ToolSurface } from './tool-surface';

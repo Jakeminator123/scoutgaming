@@ -139,20 +139,20 @@ test('a paid order is remembered per background and zone for 24 hours, so a reop
   loop.rememberAiLoop(key,order);loop.forgetAiLoop(key);assert.equal(loop.recallAiLoop(key,{now:()=>2000}),null);
 });
 
-// The dialog's states, rendered from the real view (ai-background-loop-dialog.tsx) with the real Admin kit.
+// The dialog's states, rendered from the real view (ai-background-loop-dialog.tsx) with the real portal components.
 const require=createRequire(new URL('../../components/admin/tools/ai-background-loop-dialog.tsx',import.meta.url)),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const compile=(url,resolve)=>{const module={exports:{}};runInNewContext(transformSync(readFileSync(url,'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code,
   {module,exports:module.exports,URLSearchParams,URL,structuredClone,require:resolve});return module.exports;};
-const ui={},uiUrl=name=>new URL('../../components/admin/kit/'+name+'.tsx',import.meta.url);
+const ui={},uiUrl=name=>new URL('../../components/portal/'+name+'.tsx',import.meta.url);
 const navigation={__esModule:true,default:({href,children})=>React.createElement('a',{href},children),usePathname:()=>'/admin',useSearchParams:()=>new URLSearchParams()};
-const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
+const uiRequire=name=>name.endsWith('runtime/navigation')?navigation:name.endsWith('.css')?{}:name.startsWith('./')?(ui[name]??=compile(uiUrl(name.slice(2)),uiRequire)):require(name);
 const backgroundLib=await import('../../components/admin/lib/ai-background.mjs');
 const dialog=compile(new URL('../../components/admin/tools/ai-background-loop-dialog.tsx',import.meta.url),name=>name==='../lib/ai-background-loop.mjs'?loop
-  :name==='../lib/ai-background.mjs'?backgroundLib:name.startsWith('../kit/')?uiRequire('./'+name.slice(7)):require(name));
+  :name==='../lib/ai-background.mjs'?backgroundLib:name.startsWith('../../portal/')?uiRequire('./'+name.slice(13)):require(name));
 const view=props=>renderToStaticMarkup(React.createElement(dialog.AiBackgroundLoopView,{open:true,background:{...background,url:'/api/layer-assets/'+BACKGROUND_ID},zone:{id:'lampan',label:'Lampan',rect:[0,0,1,1]},
   phase:'form',status:null,statusError:'',prompt:'',order:null,progress:null,problem:null,formError:'',onPrompt(){},onClose(){},onStart(){},onRetry(){},...props}));
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
-const primaries=html=>(html.match(/hover:bg-sg-lime-hover/g)??[]).length;
+const primaries=html=>(html.match(/class="btn primary[ "]/g)??[]).length;
 
 test('the dialog shows each state honestly: missing model and off without an order button, the price before Beställ loop, the job while waiting, the uncertain outcome with its task id',()=>{
   const missing=view({status:{enabled:true,problem:'missing_model',dailyLimit:0,remaining:0,offer:null}});

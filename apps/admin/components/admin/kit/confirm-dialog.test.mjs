@@ -11,7 +11,7 @@ function load(name,extra={}){
   runInNewContext(tsx(name),{module,exports:module.exports,require:dep=>Object.hasOwn(extra,dep)?extra[dep]:require(dep)});
   return module.exports;
 }
-const {ConfirmDialog,ConfirmAcknowledgement}=load('dialog',{'./kit':load('kit')});
+const {ConfirmDialog}=load('dialog',{'./kit':load('kit')});
 const html=props=>renderToStaticMarkup(React.createElement(ConfirmDialog,{open:true,title:'Radera Vila 1?',onConfirm(){},onCancel(){},...props}));
 
 test('an open dialog names its title and body for assistive technology and starts with the safe choice first',()=>{
@@ -36,8 +36,4 @@ test('checking replaces the consequences and disables confirm; busy renames conf
   assert.match(busy,/<button[^>]*disabled=""[^>]*>Avbryt</);assert.match(busy,/>Raderar…</);assert.doesNotMatch(busy,/>Radera</);
   const disabled=html({confirmLabel:'Radera',confirmDisabled:true,danger:false});
   assert.match(disabled,/<button[^>]*disabled=""[^>]*>Radera</);
-});
-test('the acknowledgement is a labelled checkbox, never a free-text id field',()=>{
-  const out=renderToStaticMarkup(React.createElement(ConfirmAcknowledgement,{checked:false,label:'Jag förstår att filerna raderas permanent',onChange(){}}));
-  assert.match(out,/<input[^>]*type="checkbox"/);assert.match(out,/Jag förstår att filerna raderas permanent/);assert.doesNotMatch(out,/type="text"/);
 });

@@ -156,8 +156,8 @@ function load(path,extra={}){
   runInNewContext(source(path),{module,exports:module.exports,require:dep=>Object.hasOwn(extra,dep)?extra[dep]:require(dep)});
   return module.exports;
 }
-const kit=load('../kit/kit.tsx'),dialog=load('../kit/dialog.tsx',{'./kit':kit});
-const {DeleteDialogView}=load('../tools/delete-dialog.tsx',{'../kit/dialog':dialog,'../kit/kit':kit,'../lib/deletion.mjs':deletion});
+const form=load('../../portal/form.tsx',{'./form.css':{}});
+const {DeleteDialogView}=load('../tools/delete-dialog.tsx',{'../../portal/form':form,'../lib/deletion.mjs':deletion});
 const html=props=>renderToStaticMarkup(React.createElement(DeleteDialogView,{open:true,kind:'room',name:'Bord 1',target:room,check:null,checking:false,error:'',choice:{},busy:false,
   onChoice(){},onConfirm(){},onCancel(){},onRetry(){},...props}));
 const confirmButton=out=>out.match(/<button[^>]*>Bekräfta<\/button>/)?.[0]??'';

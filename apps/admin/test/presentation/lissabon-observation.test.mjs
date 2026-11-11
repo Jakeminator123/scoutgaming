@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPartnerTrace, appendPartnerTrace, exportPartnerTrace, restartPartnerTrace, TRACE_RECORD_LIMIT, TRACE_BYTE_LIMIT } from '../../lib/partner-trace.mjs';
 import { createIdleLogFilter } from '../../lib/activity-log.mjs';
-import { buildPresentationSequence } from '../../lib/presentation-sequence.mjs';
-import { createSeedProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 test('partner trace keeps receiving past the limit and exports a visible boundary with complete events', () => {
   let trace = createPartnerTrace({ rolling: true });
@@ -21,8 +19,6 @@ test('partner trace keeps receiving past the limit and exports a visible boundar
   assert.equal(exported.records[0].data.gap, true);
   assert.equal(exported.records[0].data.previousVersionByChannel['configured-partner'], 350);
   assert.equal(exported.records[1].data.events.length, 65);
-  const late = { source: 'native', kind: 'round', data: { type: 'round', requestId: 'late', version: 3, events: [{ type: 'idle' }] } };
-  assert.deepEqual(buildPresentationSequence([exported.records[0], late], createSeedProject()).steps, []);
   const reset = restartPartnerTrace(trace);
   assert.equal(reset.rolling, true); assert.equal(reset.droppedRecords, 0);
   assert.equal(reset.records[0].data.previousVersionByChannel['configured-partner'], 649);

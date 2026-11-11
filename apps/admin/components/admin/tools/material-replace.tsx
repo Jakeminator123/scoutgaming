@@ -1,10 +1,11 @@
-// Ersätt: valet av ersättare och bekräftelsen med det servern kontrollerat. Båda är rena funktioner som ger kitets
-// dialoger, så att materialbiblioteket (registered-material-library.tsx) och nya Admins Material (components/admin/
+// Ersätt: valet av ersättare och bekräftelsen med det servern kontrollerat. Båda är rena funktioner som ger portalens
+// dialoger (components/portal/form.tsx), så att materialbiblioteket (registered-material-library.tsx) och nya Admins Material (components/admin/
 // material-replace-tool.tsx) visar samma steg. Själva ersättningen går genom LayerAssetManager.
 import type {LayerAsset} from '../../../../../packages/presentation/contracts/studio-model.mjs';
 import type {MaterialReplacePlanView} from '../../layer-asset-manager';
-import {ConfirmDialog,Dialog} from '../kit/dialog';
-import {Button,plural} from '../kit/kit';
+import {Button,ConfirmDialog,Dialog} from '../../portal/form';
+
+const plural=(count:number,one:string,many:string)=>`${count.toLocaleString('sv-SE')} ${count===1?one:many}`;
 
 export type MaterialReplaceChoice={open:boolean;label:string;role:LayerAsset['role'];standard:boolean;replacements:{id:string;label:string}[];choice:string;disabled:boolean;
   description?:string;onChoice:(id:string)=>void;onClose:()=>void;onReplace:(id:string)=>void};
@@ -13,7 +14,7 @@ export type MaterialReplaceChoice={open:boolean;label:string;role:LayerAsset['ro
 export function replaceChoiceDialog({open,label,role,standard,replacements,choice,disabled,description='Alla aktiva val av filen flyttas till ersättaren. Originalet finns kvar.',onChoice,onClose,onReplace}:MaterialReplaceChoice){
   return <Dialog open={open} title={'Ersätt '+label} description={description} onClose={onClose}
     footer={<><Button onClick={onClose}>Avbryt</Button><Button disabled={disabled||!choice} onClick={()=>{onClose();onReplace(choice);}}>Visa vad som ändras</Button></>}>
-    <label className="grid gap-1.5 text-[13.5px] font-semibold">Ersättare<select className="h-10 rounded-lg border border-sg-border bg-sg-surface px-3 font-normal" value={choice} onChange={event=>onChoice(event.target.value)}>
+    <label className="fm-field">Ersättare<select className="input" value={choice} onChange={event=>onChoice(event.target.value)}>
       <option value="">Välj material</option>{standard&&<option value="@standard">Standardmaterialvalets {role==='table'?'bordsgrafik':'bakgrund'}</option>}
       {replacements.map(row=><option key={row.id} value={row.id}>{row.label}</option>)}</select></label>
   </Dialog>;

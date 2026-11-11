@@ -22,7 +22,7 @@ export const UI_RULES = Object.freeze([
   { id: 'R1', rule: 'En primär lime-knapp per vy; dialoger och sidopaneler räknas som egna vyer.',
     reads: 'variant:\'primary\', variant="primary", "btn primary" och sg-btn-primary per vy: en komponent, dess tab===\'…\'-grenar och varje Dialog, Sheet, Drawer och <dialog> för sig; alternativ i samma villkor räknas en gång. Råa lime-klasser (bg-lime) och knappar utan variant läses inte.' },
   { id: 'R2', rule: 'Nivåväxlare, chips och flikar är 40 px höga.',
-    reads: 'chip-, flik- och växlarklasser i Admins kit (kit.tsx, tabs.tsx), partnerportalens CSS och portalradens nivåväxlare i verktygsytans admin.css: h-10/min-h-10 eller height/min-height ≥ 40 px.' },
+    reads: 'chip-, flik- och växlarklasser i Admins kit (kit.tsx), partnerportalens CSS (portal.css, form.css) och portalradens nivåväxlare i verktygsytans admin.css: h-10/min-h-10 eller height/min-height ≥ 40 px.' },
   { id: 'R3', rule: 'Visa inget som inte fungerar: ingen "kommer snart"-text.',
     reads: '"kommer snart", "kommer senare" och "inte ansluten ännu" i text utanför kommentarer.' },
   { id: 'R4', rule: 'Sidomeny i högst fem grupper.',
@@ -38,8 +38,8 @@ const R3_ROOTS = [...R1_ROOTS, 'services/game/public/'];
 const R3_PHRASES = ['kommer snart', 'kommer senare', 'inte ansluten ännu'];
 export const R2_TARGETS = Object.freeze([
   { file: 'apps/admin/components/admin/kit/kit.tsx' },
-  { file: 'apps/admin/components/admin/kit/tabs.tsx' },
   { file: 'apps/admin/components/portal/portal.css' },
+  { file: 'apps/admin/components/portal/form.css' },
   // Only the portal row's level switch (1 Admin · 2 Partnerportalen · 3 Lobbyn) is read in the tool surface's admin.css.
   { file: 'apps/admin/components/admin/tool-css/admin.css', selectors: ['.studio-portal-bar nav a'] },
 ]);

@@ -33,5 +33,5 @@ export function MaterialUpload({ role }: { role: 'background' | 'table' }) {
 /** Kontrollen visar först vilka scener och spelbord som påverkas; servern avgör om något stoppar. */
 export function MaterialRemove({ name, target }: { name: string; target: MaterialRemoveTarget }) {
   const router = useRouter();
-  return <ToolSurface><DeleteButton kind="material" name={name} target={target} onDeleted={() => router.refresh()} /></ToolSurface>;
+  return <DeleteButton kind="material" name={name} target={target} onDeleted={() => router.refresh()} />;
 }
