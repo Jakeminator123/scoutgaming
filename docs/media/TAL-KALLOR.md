@@ -51,11 +51,11 @@ Talbudgeten (13,20 USD) skapas av sig själv första gången dealern talar och h
 
 ## Dealerna i dag
 
-Ur `tal-status` och Admins talbankläge 11 november 2026 02:10Z. Alla åtta har klipp nog för en talbank: Admin räknar 38 klipp för var och en (vilan, två skoövergångar och 35 givklipp).
+Ur `tal-status` och Admins talbankläge 11 november 2026 02:10Z; vad som är bevisat vid bordet står i [NEXT-AGENT](../NEXT-AGENT.md), "Läget 11 november (natt)". Alla åtta har klipp nog för en talbank: Admin räknar 38 klipp för var och en (vilan, två skoövergångar och 35 givklipp).
 
 | Dealer | Inspelade repliker | Rörligt tal | Saknas |
 |---|---|---|---|
-| Maud (`maud`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november), driftprofil och endpoint, Sparläge | "Smet slut" (Bara repliker). Förladdningen och öppningsrepliken är inte bevisade vid bordet |
+| Maud (`maud`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november), driftprofil och endpoint, Sparläge | "Smet slut" (Bara repliker). Öppningsrepliken över given är bevisad vid bordet 11 november 02:13Z; förladdningen är det inte |
 | Vera (`vera-v1`) | 10 spelas, alla med hennes röst | Talbank med 33 klipp (10 november, före skoövergångarna), driftprofil och endpoint, Sparläge | En ny talbank (senaste bygget föll på uppladdningen), så att öppningsrepliken kan sägas. "Smet slut" |
 | `kevin-v3` | 10 gamla tagningar, ingen spelas | Ingen talbank. Talprofilen är påslagen. En endpoint med äldre image finns på Jakobs konto men utanför produktionen | Bygg tal och publicering. För rörligt tal: endpointen med dagens image, driftprofil, Sparläge |
 | `photo-2b6f3f97bacb` | 10 gamla tagningar, ingen spelas | Som `kevin-v3` | Som `kevin-v3` |
