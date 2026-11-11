@@ -139,6 +139,10 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
             if(code==='drift_not_admitting')try {
               const diagnostic=sanitizeDriftGuardDiagnostic(Object.getOwnPropertyDescriptor(error,'driftDiagnostic')?.value);
               if(diagnostic)Object.defineProperty(guardFailure,'driftDiagnostic',{value:diagnostic});
+              // The guard's fixed sub-reason for the engine log (moving-drift-controller.mjs admissionRefusal): a short
+              // identifier of our own or nothing, never read through an accessor.
+              const reason=Object.getOwnPropertyDescriptor(error,'driftReason')?.value;
+              if(typeof reason==='string'&&/^[a-z][a-z0-9_]{2,40}$/.test(reason))Object.defineProperty(guardFailure,'driftReason',{value:reason});
             } catch {} // Invalid diagnostics cannot replace the original rejection.
             throw guardFailure;
           }

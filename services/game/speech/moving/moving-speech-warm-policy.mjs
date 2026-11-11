@@ -24,6 +24,12 @@
  * dealer (moving-speech-runtime.mjs preload); an observation without any
  * worker (workerDown) tells it that nothing is loaded any more. Both are only
  * forwarded here, to the one runtime that registered (preloader).
+ *
+ * Retry (11 November 2026): a preload refused before anything was paid or sent
+ * is asked for again in the same warm period. The runtime answers 'later' to
+ * warmed (the lane holds another job right now) or reports a started attempt
+ * that was refused (preloadRefused); the dealer's drift executor, which knows
+ * the period, counts and spaces the retries (lane.retryPreload).
  */
 import {MOVING_WARM_IDLE_MAX_DEFAULT_MS} from '../../../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
 
@@ -71,10 +77,12 @@ export function createMovingSpeechWarmPolicy({now = Date.now} = {}) {
   }
   return Object.freeze({
     activity, presence,
-    /** One drift runtime per dealer: {hold({reason}) => Promise, holdMs, idleMaxMs?}. Returns its unregister. */
+    /** One drift runtime per dealer: {hold({reason}) => Promise, holdMs, idleMaxMs?, retryPreload?() => boolean}.
+     * Returns its unregister. */
     register(dealerId, lane) {
       if (typeof dealerId !== 'string' || typeof lane?.hold !== 'function' || !Number.isSafeInteger(lane.holdMs) || lane.holdMs < 1
-        || lane.idleMaxMs !== undefined && (!Number.isSafeInteger(lane.idleMaxMs) || lane.idleMaxMs < 1)) {
+        || lane.idleMaxMs !== undefined && (!Number.isSafeInteger(lane.idleMaxMs) || lane.idleMaxMs < 1)
+        || lane.retryPreload !== undefined && typeof lane.retryPreload !== 'function') {
         throw Object.assign(Error('moving_speech_warm_configuration'), {code:'moving_speech_warm_configuration'});
       }
       lanes.set(dealerId, lane); sent.delete(dealerId); engaged.delete(dealerId);
@@ -86,19 +94,30 @@ export function createMovingSpeechWarmPolicy({now = Date.now} = {}) {
       supports = predicate;
       return () => { if (supports === predicate) supports = null; };
     },
-    /** The speech runtime's preload: {start(dealerId, {reason}) -> true | false | null, down(dealerId)}. Returns its release. */
+    /** The speech runtime's preload: {start(dealerId, {reason, attempt}) -> true | false | 'later' | null, down(dealerId)}.
+     * Returns its release. */
     preloader(handler) {
       if (typeof handler?.start !== 'function' || typeof handler.down !== 'function') return () => {};
       preload = handler;
       return () => { if (preload === handler) preload = null; };
     },
-    /** A dealer's warm period has begun (granted, written and observed): reason 'auto' (a hold) or 'admin'.
-     * true: a preload was started; false: none is needed or possible in this period; null: nobody could take the
-     * report yet (no speech runtime registered, or the dealer's bank is not verified), so the executor asks again. */
-    warmed(dealerId, {reason} = {}) {
+    /** A dealer's warm period has begun (granted, written and observed), or its preload is asked for again: reason
+     * 'auto' (a hold) or 'admin', attempt 0 for the period's first ask and n for its n:th retry.
+     * true: a preload was started; false: none is needed or possible in this period; 'later': the lane holds another
+     * job right now, ask again (a counted retry); null: nobody could take the report yet (no speech runtime
+     * registered, or the dealer's bank is not verified), so the executor asks again without counting. */
+    warmed(dealerId, {reason, attempt} = {}) {
       if (typeof dealerId !== 'string' || !DEALER.test(dealerId)) return false;
       if (!preload) return null;
-      try { const started = preload.start(dealerId, {reason}); return started === null ? null : started === true; } catch { return false; }
+      try {
+        const started = preload.start(dealerId, {reason, attempt});
+        return started === null ? null : started === 'later' ? 'later' : started === true;
+      } catch { return false; }
+    },
+    /** A started preload was refused before anything was paid or sent: the dealer's drift executor asks again while
+     * the period lasts and its retries are not used up. Answers whether a retry was armed. Never throws. */
+    preloadRefused(dealerId) {
+      try { return lanes.get(dealerId)?.retryPreload?.() === true; } catch { return false; }
     },
     /** The dealer's endpoint was observed without any worker: whatever a job had loaded is gone. */
     workerDown(dealerId) {

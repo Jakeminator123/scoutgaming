@@ -69,6 +69,9 @@ function parse(buffer) {
   return { requestId: value.requestId, message, acceptsSpeechStream: value.acceptsSpeechStream === true };
 }
 
+// A code of our own shape (lower-case identifier) or null: the only kind of value the timing line carries about a failure.
+const OWN_CODE = /^[a-z][a-z0-9_]{2,80}$/;
+const ownCode = value => typeof value === 'string' && OWN_CODE.test(value) ? value : null;
 // Public reason for a text-only answer: only application-owned codes, never provider detail.
 function speechReason(error) {
   const code = typeof error?.code === 'string' ? error.code : error?.message;
@@ -388,6 +391,9 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
         if (published === null || signal.aborted) throw error;
         if (newest()) cancelSpeech(ports, owner);
         selected.reason = speechReason(error);
+        // For the timing line only (11 Nov 2026): the failure's own code and, when the lane did not admit, why.
+        selected.cause = ownCode(typeof error?.code === 'string' ? error.code : error?.message);
+        selected.detail = ownCode(error?.driftReason);
         if (BUDGET_LINE_REASONS.includes(selected.reason)) budgetLine(roomId, snapshot.configVersion);
         decision = { kind: 'generatedText', exactText: published };
       }
@@ -455,7 +461,12 @@ export function createSharedRoomChat({ service, origin, engineOrigin = origin, s
       delivered = true;
       res.end();
       if (onTiming) {
+        // speechReason, speechDetail (11 Nov 2026): why a spoken answer became text only (the failure's own code, else
+        // the public reason) and, when the lane did not admit, the drift controller's sub-reason. Codes of our own only.
+        const textOnly = !speechStream && text && input.acceptsSpeechStream;
+        const why = textOnly ? ownCode(selected.cause ?? selected.reason) : null, detail = textOnly ? ownCode(selected.detail) : null;
         const summary = { totalMs: Math.round(performance.now() - started),
+          ...(why ? { speechReason: why } : {}), ...(detail ? { speechDetail: detail } : {}),
           speech: speechStream ? 'stream' : text && input.acceptsSpeechStream ? 'text-only' : 'none',
           reaction: reaction ? 'with-answer' : lateReaction ? 'after-answer' : reactionPromise ? 'none' : 'not-requested' };
         const log = () => { try { onTiming({ ...timing, ...summary, ...poolField() }); } catch {} };

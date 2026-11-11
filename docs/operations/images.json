@@ -2,9 +2,28 @@
   "schemaVersion": 1,
   "package": "ghcr.io/jakeminator123/moving-gpu-worker",
   "note": "Bokföringen av GPU-workerns versioner i GHCR (docs/operations/IMAGES.md). En post per version. role skrivs för hand; usedBy, status, storlek och tabellen i IMAGES.md skrivs av node tools/image-inventory.mjs --live --write. usedBy: en sökväg (utan blanksteg) är en fil som låser digesten i koden, 'RunPod <konto>: …' en endpoint, mall eller podd som verktyget läser, annan text en användare som bokförts för hand och som verktyget behåller. sizeBytes är lagren och konfigurationen nedpackade i registret; uniqueBytes räknar lager som versionerna delar en gång.",
-  "measuredAt": "2026-11-10",
-  "uniqueBytes": 32643609679,
+  "measuredAt": "2026-11-11",
+  "uniqueBytes": 40823773779,
   "versions": [
+    {
+      "versionId": 1540392238,
+      "digest": "sha256:f4008bbf811d1eeac673252249967c8c2ffb3da1322bdf1e75b4ed79d69119de",
+      "created": "2026-11-11T03:05:33Z",
+      "tags": [
+        "sha-5428c0593667066fafc2d339793d789f357b190d"
+      ],
+      "commit": "5428c0593667066fafc2d339793d789f357b190d",
+      "sizeBytes": 8210794380,
+      "role": "Produktionens image sedan 11 november 2026 (release 8b1386c2…): bankens uppladdning tål ett långsamt svar och görs om, avbryt före start är ett ordnat avslut.",
+      "usedBy": [
+        "services/studio-worker/dealer-factory/dealer_factory/speech_series.py",
+        "RunPod Jakob: endpoint 1pt07624s5iqfg (scoutgaming-moving-vera-v1)",
+        "RunPod Jakob: endpoint bo8xu23swg5cmr (scoutgaming-moving-maud)",
+        "RunPod Jakob: mall g6fxpfjog4 (scoutgaming-moving-maud)",
+        "RunPod Jakob: mall u9s97qja8c (scoutgaming-moving-vera-v1)"
+      ],
+      "status": "i bruk"
+    },
     {
       "versionId": 1537979105,
       "digest": "sha256:e9bf463565cd53b39cf3d6a2bd9445cd6f47cadb2d3ab5ea019084bddb804cfd",
@@ -14,15 +33,9 @@
       ],
       "commit": "648365cad8025a909fcfb3beaeaecea96dd85083",
       "sizeBytes": 8210824887,
-      "role": "Produktionens image sedan 10 november 2026 (release 747dad83…): varmt jobb utan omkontroller, motorn hålls vid liv vid avbrott, bake kan hämta banken.",
-      "usedBy": [
-        "services/studio-worker/dealer-factory/dealer_factory/speech_series.py",
-        "RunPod Jakob: endpoint 1pt07624s5iqfg (scoutgaming-moving-vera-v1)",
-        "RunPod Jakob: endpoint bo8xu23swg5cmr (scoutgaming-moving-maud)",
-        "RunPod Jakob: mall g6fxpfjog4 (scoutgaming-moving-maud)",
-        "RunPod Jakob: mall u9s97qja8c (scoutgaming-moving-vera-v1)"
-      ],
-      "status": "i bruk"
+      "role": "Förra produktionsimagen (release 747dad83…, 10 till 11 november 2026) och återgångsvägen sedan 11 november: varmt jobb utan omkontroller, motorn hålls vid liv vid avbrott, bake kan hämta banken.",
+      "usedBy": [],
+      "status": "oanvänd"
     },
     {
       "versionId": 1526644668,

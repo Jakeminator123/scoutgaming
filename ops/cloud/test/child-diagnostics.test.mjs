@@ -402,3 +402,34 @@ test('the caps count per hour: a long-lived process logs again in the next hour,
   // A clock that jumps back starts a new window instead of silencing the log.
   at = 5; forward(cleanup); assert.equal(emitted.length, 7);
 });
+
+// 11 Nov 2026 (kallstarten): retries and kept jobs of the preload, why a lane did not admit, and the lost POST reply.
+test('the cold-start lines forward closed modes, classes and our own codes only', () => {
+  const line = value => JSON.parse(safeChildDiagnosticLine(JSON.stringify(value)));
+  const dropped = value => assert.equal(safeChildDiagnosticLine(JSON.stringify(value)), null, JSON.stringify(value));
+  const preload = { event: 'moving_speech_preload', dealerId: 'maud', mode: 'failed', ms: 514, reason: 'guard', code: 'drift_not_admitting', detail: 'worker_starting', attempt: 3 };
+  assert.deepEqual(line(preload), { ...preload, source: 'game' });
+  assert.deepEqual(line({ event: 'moving_speech_preload', dealerId: 'maud', mode: 'kept', ms: 0, reason: 'opening_dropped' }),
+    { event: 'moving_speech_preload', source: 'game', dealerId: 'maud', mode: 'kept', ms: 0, reason: 'opening_dropped' });
+  assert.equal(Object.hasOwn(line({ ...preload, attempt: 0 }), 'attempt'), false);
+  assert.equal(Object.hasOwn(line({ ...preload, detail: 'Session 1234 Open' }), 'detail'), false, 'an unsafe detail is left out, the line kept');
+  dropped({ ...preload, mode: 'retried' });
+  const uncertain = { event: 'moving_speech_submission_uncertain', streamId: 'a'.repeat(32), stage: 'post', response: 'http_4xx', status: 404, code: 'moving_runpod_unavailable', ms: 312 };
+  assert.deepEqual(line(uncertain), { ...uncertain, source: 'game' });
+  assert.deepEqual(line({ event: 'moving_speech_submission_uncertain', streamId: 'a'.repeat(32), stage: 'before_post', response: 'not_sent', body: 'private' }),
+    { event: 'moving_speech_submission_uncertain', source: 'game', streamId: 'a'.repeat(32), stage: 'before_post', response: 'not_sent' });
+  assert.equal(Object.hasOwn(line({ ...uncertain, status: 'private text' }), 'status'), false);
+  dropped({ ...uncertain, response: 'HTTP 404 Not Found: private' }); dropped({ ...uncertain, stage: 'later' }); dropped({ ...uncertain, streamId: 'job-123' });
+  assert.deepEqual(line({ event: 'moving_speech_submission_expired_released', state: 'submission_uncertain', evidence: { raw: { workers: {} } } }),
+    { event: 'moving_speech_submission_expired_released', source: 'game', state: 'submission_uncertain' });
+  assert.deepEqual(line({ event: 'moving_speech_submission_expired_kept', reason: 'recovery_unverified' }),
+    { event: 'moving_speech_submission_expired_kept', source: 'game', reason: 'recovery_unverified' });
+  assert.deepEqual(line({ event: 'moving_speech_recovery_lease_unverified', sessionId: 'private' }), { event: 'moving_speech_recovery_lease_unverified', source: 'game' });
+  assert.equal(line({ event: 'moving_speech_warm', dealerId: 'maud', mode: 'cold', reason: 'submission_pending', untilMs: null, estimatedMicroUsd: 0 }).reason, 'submission_pending');
+  assert.equal(line({ event: 'opening_line_dropped', dealerId: 'maud', sinceMs: 5561, reason: 'drift_not_admitting', detail: 'worker_starting' }).detail, 'worker_starting');
+  assert.equal(line({ event: 'moving_speech_preparation_failed', code: 'moving_speech_unavailable', phase: 'guard', streamId: null, requestId: null,
+    cause: 'drift_not_admitting', detail: 'session_open' }).detail, 'session_open');
+  const chat = line({ event: 'shared_room_chat_timing', totalMs: 6132, speech: 'text-only', speechReason: 'drift_not_admitting', speechDetail: 'worker_starting' });
+  assert.deepEqual([chat.speechReason, chat.speechDetail], ['drift_not_admitting', 'worker_starting']);
+  assert.equal(Object.hasOwn(line({ event: 'shared_room_chat_timing', totalMs: 1, speechReason: 'Jakob asked: why?' }), 'speechReason'), false);
+});

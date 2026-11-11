@@ -140,7 +140,11 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
   // window readable in the engine log (ops/cloud/child-diagnostics.mjs openingLine).
   const trace = (event, entry, extra = {}) => { try { onTrace({ event, roomId: entry.roomId, roundKey: entry.roundKey, dealerId: entry.dealerId ?? null,
     sinceMs: Math.max(0, now() - entry.requestedAt), ...extra }); } catch {} };
-  function drop(entry, reason, { final = true } = {}) {
+  // detail (11 Nov 2026): why the lane did not admit, when the speech port's error says so (error.driftReason, one of
+  // the drift controller's fixed sub-reasons such as worker_starting); for the trace only.
+  const DETAIL = /^[a-z][a-z0-9_]{2,40}$/;
+  const refusalDetail = error => { try { const value = error?.driftReason; return typeof value === 'string' && DETAIL.test(value) ? value : null; } catch { return null; } };
+  function drop(entry, reason, { final = true, detail = null } = {}) {
     if (entry.state === 'dropped' || entry.state === 'used') return;
     entry.state = 'dropped'; entry.reason = reason;
     if (STRUCTURAL.test(reason) && pauseMs > 0) {
@@ -150,7 +154,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
     if (final) finish(entry);
     clearTimeout(entry.timer); entry.controller.abort(); entry.reservation?.release();
     void discard(entry, entry.descriptor);
-    trace('opening_line_dropped', entry, { reason });
+    trace('opening_line_dropped', entry, { reason, ...(detail ? { detail } : {}) });
   }
   async function render(entry) {
     const events = predictOpeningEvents(entry.boxes);
@@ -178,7 +182,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       entry.descriptor = result.descriptor; entry.takeKey = result.takeKey; entry.cue = result.cue; entry.state = 'ready';
       trace('opening_line_ready', entry, { renders: entry.renders });
     } catch (error) {
-      if (entry.state === 'rendering' && entry.renders === attempt) drop(entry, typeof error?.code === 'string' ? error.code : 'moving_deal_unavailable');
+      if (entry.state === 'rendering' && entry.renders === attempt) drop(entry, typeof error?.code === 'string' ? error.code : 'moving_deal_unavailable', { detail: refusalDetail(error) });
     }
   }
   async function start(entry) {

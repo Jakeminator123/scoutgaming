@@ -22,7 +22,7 @@ Motorn `croupier-v3` kör `71f374bd4` sedan 01:21Z (klienten på Vercel följer 
 **Mergat i natt:** #1290 (läppsynk under given: öppningsrepliken planeras med skoövergången och grundtagningarna;
 `tools/saldo.mjs`; förladdningens avslut sägs i protokollet med `avbryt` och stängningsram) och #1295
 (`tools/tal-budget.mjs`; repliken "Smet slut", talfacket `nofunds`) och #1297 (spelklienten: öppningsrepliken får goodlucks tid
-på sig att börja). Varmhållningens dygnstak är 40 USD på `croupier-v3`.
+på sig att börja) och #1299 (ny workerrelease `8b1386c2…`, image `@sha256:f4008bbf…`, utrullad 03:07–03:11Z: bankens uppladdning väntar på lagrets svar och görs om, `avbryt` före `start` är ett ordnat avslut) och #1300 (TAL-KALLOR: så får en dealer tal). Varmhållningens dygnstak är 40 USD på `croupier-v3`.
 Mauds och Veras kumulativa talbudget är höjd 13,20 → 60 USD med `tal-budget` (Jakobs ord: "varje dealer får mer"). Mauds
 och Veras tio repliker med egen röst är publicerade (Jakobsspel 71, Kalles Bolag 25); publiceringen tog med bolagets
 sparade miljöändringar.
@@ -82,9 +82,10 @@ tal för vilken dealer som helst: endpointen skapas av sig själv och står hos 
 2. **En osäker sändning får inte spärra miljön:** logga RunPods statuskod; ett uttryckligt nej från RunPod (4xx) är inte
    osäkert; den utgångna sessionen ska släppas av motorns egen avstämning utan omstart; och en dealers session ska inte
    stoppa en annan dealer (lås per dealer i stället för en GPU-session i hela miljön).
-3. **Ny workerrelease:** uppladdningen av banken ska tåla ett långsamt svar (längre väntan på svaret, omförsök), och ett
-   `avbryt` före `start` ska ge `cancelled` i stället för `invalid_start`. Utrullningen av en workerimage ska bli ett
-   repokommando. Tills dess: bygg om banken tills den går igenom.
+3. **Ny workerrelease (`8b1386c2…`) är utrullad, återstår att mäta den:** ett bankbygge som går igenom med
+   `bankUploadAttempts` i diagnostiken, och en förladdning som slutar med `cancel: worker` och utfallet `cancelled`.
+   Gör också utrullningen av en workerimage till ett repokommando (i natt gjordes den med `skript/utrullning-worker.mjs`
+   i återställningsmappen 2026-11-10).
 4. **Mindre talbanker (Jakobs beslut):** 25 av 38 klipp i Mauds och Veras banker (posevarianterna i, v, iv och `hole:i`)
    finns inte i något publicerat bord. Utan dem blir banken en fjärdedel så stor, bygget 3–4 min och uppladdningen
    säker. Det rör hans mål "läppsynk med alla varianter som inte är talklipp", så fråga först.

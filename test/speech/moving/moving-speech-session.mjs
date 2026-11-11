@@ -21,8 +21,9 @@ function fixture(overrides={}) {
     'getBudgetPolicy','claimRequest','reserveSession','listRecoverableSessions'].map(key=>[key,async()=>{}]));
   Object.assign(journal,{
     async listMovingSessions(){return overrides.recoverable??[];},
-    async acquireLease(){if(overrides.leaseBusy)throw Object.assign(Error('generated_speech_lease_busy'),{code:'generated_speech_lease_busy'});events.push('lease');return{resource:'stream-session',holderId:'fixture',fence:1};},
-    async renewLease({lease}){return lease;},async releaseLease(){events.push('release');await overrides.releaseLease?.();state.released=true;},
+    async acquireLease(input){if(overrides.leaseBusy)throw Object.assign(Error('generated_speech_lease_busy'),{code:'generated_speech_lease_busy'});
+      if(overrides.acquireLease)return overrides.acquireLease(input,events);events.push('lease');return{resource:'stream-session',holderId:'fixture',fence:1};},
+    async renewLease({lease}){if(overrides.renewLease)return overrides.renewLease(lease);return lease;},async releaseLease(){events.push('release');await overrides.releaseLease?.();state.released=true;},
     async reserveMovingSession(input){await overrides.driftGuard?.({phase:'reserve',...input});events.push('reserve');state.cost+=input.reserveMicroUsd;state.state='reserved';
       state.input=input;return{key:sha('1'),workerId:`croupier-${input.sessionId}`,...input};},
     async assertMovingSession(input){await overrides.driftGuard?.({phase:input.submissionPhase?'dispatch':'current',...input});
@@ -112,6 +113,24 @@ test('lost attach COMMIT cancels the observed exact job but never treats its out
   await assert.rejects(attempt.submit(),/journal_unavailable/);
   assert.equal(f.events.includes('provider-cancel'),true);assert.equal(f.state.released,false);
   assert.equal(f.events.includes('worker-ready'),false);assert.equal(f.state.cost,250000);
+});
+
+// Review of #1301: a failure after the journal's submission mark may follow a POST (here the job was accepted and its
+// attach failed) without being the uncertain code. It says so, never enumerably, so the runtime's preload is not
+// retried after it; a failure before the mark sent nothing and says nothing.
+test('a submit that fails after the journal\'s submission mark says so; one that fails before it does not',async()=>{
+  const after=fixture({attachFailure:true}),attempt=await after.admit();
+  const error=await attempt.submit().then(()=>null,value=>value);
+  assert.match(error?.message??'',/journal_unavailable/);assert.equal(after.events.includes('provider-submit'),true);
+  assert.equal(error.submissionMarked,true);assert.equal(Object.keys(error).includes('submissionMarked'),false);
+  const lost=fixture({submit:async()=>{throw Error('private provider diagnostic');}});
+  const uncertain=await (await lost.admit()).submit().then(()=>null,value=>value);
+  assert.equal(uncertain?.code,'generated_speech_moving_submission_unknown');assert.equal(uncertain.submissionMarked,true);
+  const refuse=Object.assign(Error('drift_not_admitting'),{code:'drift_not_admitting'});
+  const before=fixture(),early=await before.admit({beforeCostly:async({phase})=>{if(phase==='submit')throw refuse;}});
+  const refused=await early.submit().then(()=>null,value=>value);
+  assert.equal(refused,refuse);assert.equal(refused.submissionMarked,undefined);
+  assert.equal(before.events.includes('submit-start'),false);assert.equal(before.events.includes('provider-submit'),false);
 });
 
 test('wrong worker attestation prevents voice and keeps reservations until provider terminal plus drain',async()=>{
@@ -904,4 +923,121 @@ test('(g) the result names a provider cancel too, so a caller never counts a res
   assert.equal('cancel' in await attempt.closed,false);
   const unsent=fixture(),idle=await unsent.admit();await idle.cancel();
   assert.deepEqual(await idle.closed,{released:true,reason:'not_submitted'});
+});
+
+// D1 (11 Nov 2026): production 00:39Z, a submission without a job blocked all speech for 42 minutes and the log could
+// not say what the provider had answered, or whether the POST had been sent at all.
+test('uncertain submission: one log line says whether the POST was sent and the class of the answer, never more of it',async()=>{
+  const http=status=>Object.assign(Error('moving_runpod_unavailable'),{code:'moving_runpod_unavailable',httpStatus:status,body:'private provider text'});
+  const cases=[
+    [{submit:async()=>{throw http(404);}},{stage:'post',response:'http_4xx',status:404,code:'moving_runpod_unavailable'}],
+    [{submit:async()=>{throw http(429);}},{stage:'post',response:'http_4xx',status:429,code:'moving_runpod_unavailable'}],
+    [{submit:async()=>{throw http(502);}},{stage:'post',response:'http_5xx',status:502,code:'moving_runpod_unavailable'}],
+    [{submit:async()=>{throw new TypeError('fetch failed: private host');}},{stage:'post',response:'network'}],
+    [{submit:async()=>{throw Object.assign(new Error('The operation timed out'),{name:'TimeoutError'});}},{stage:'post',response:'timeout'}],
+    [{submit:async()=>({id:'not a job id!'})},{stage:'post',response:'invalid_reply',code:'moving_runpod_submission_uncertain'}],
+    // The last check before the POST fails (here the drift guard at dispatch): nothing was sent.
+    [{driftGuard:async({phase})=>{if(phase==='dispatch')throw Object.assign(Error('drift_not_admitting'),{code:'drift_not_admitting'});}},
+      {stage:'before_post',response:'not_sent',code:'drift_not_admitting'}],
+  ];
+  for(const [overrides,expected] of cases){
+    const logs=[],f=fixture({...overrides,configuration:{log:event=>logs.push(event)}}),attempt=await f.admit({driftAdmission:{revision:1}});
+    await assert.rejects(attempt.submit(),{message:'generated_speech_moving_submission_unknown'},expected.response);
+    const line=logs.find(event=>event.event==='moving_speech_submission_uncertain');
+    assert.ok(line,expected.response);
+    const {ms,...rest}=line;
+    assert.deepEqual(rest,{event:'moving_speech_submission_uncertain',streamId:attempt.sessionId,...expected});
+    assert.equal(expected.stage==='post'?Number.isSafeInteger(ms)&&ms>=0:ms===undefined,true);
+    assert.equal(f.events.includes('provider-submit'),expected.stage==='post',expected.response);
+    assert.equal(f.state.state,'submission_uncertain','the journal\'s rule is unchanged: uncertain either way');
+    assert.equal(/private/.test(JSON.stringify(line)),false);
+    assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(line))),{...line,source:'game'},'passes the production log allowlist as it is');
+  }
+  // A cancelled attempt (the request ended during the POST) is named as such.
+  const logs=[],abort=new AbortController();
+  const f=fixture({submit:()=>new Promise((_,reject)=>{abort.abort();setImmediate(()=>reject(Error('aborted')));}),configuration:{log:event=>logs.push(event)}});
+  const attempt=await f.admit({signal:abort.signal});
+  await assert.rejects(attempt.submit(),/submission_unknown/);
+  assert.equal(logs.find(event=>event.event==='moving_speech_submission_uncertain').response,'cancelled');
+});
+
+test('runpod: a refused request carries its status code and nothing else of the answer',async()=>{
+  const provider=createMovingSpeechRunPod({endpointId:'endpointfixture',apiKey:'fixture-credential',expectedImage:image,
+    fetchImpl:async()=>new Response('private provider text',{status:404,headers:{'x-private':'yes'}})});
+  const error=await provider.submit({input:{}}).catch(failure=>failure);
+  assert.equal(error.code,'moving_runpod_unavailable');assert.equal(error.httpStatus,404);
+  assert.deepEqual(Object.keys(error).sort(),['code','httpStatus']);assert.equal(/private/.test(error.message),false);
+});
+
+// D2 (11 Nov 2026): production 01:11-01:21Z. The lost reply of 00:39Z had expired and the endpoint was empty, but ten
+// minutes of Off ticks did not release it; the restart at 01:21Z did at once (the journal's fence went 90 -> 91 only
+// then). The live process still held its lease object from the failed attempt: the session stayed open, so the lease
+// could not be released and ran out, every renewal failed as a stale fence, and the recovery acquisition was never
+// reached.
+test('lost-reply recovery in the live process: a lease that ran out is forgotten, so the recovery lease is acquired without a restart',async()=>{
+  let fence=1,expired=false,open=false;const acquired=[];
+  const stale=()=>Object.assign(Error('generated_speech_stale_fence'),{code:'generated_speech_stale_fence',statusCode:409});
+  const saved=lostReply({createdAt:Date.now()});
+  const recoverable=[];
+  const f=fixture({recoverable,submit:async()=>{throw Error('lost reply');},
+    configuration:{workerState:healthProvider({}).workerState,log:()=>{}},
+    // As the journal: an expired fence is refused; with an open session only a recovery lease can be acquired.
+    renewLease:lease=>{if(expired||lease.fence!==fence)throw stale();return lease;},
+    acquireLease:({recoveryOnly=false})=>{
+      if(open&&!recoveryOnly)throw Object.assign(Error('generated_speech_recovery_required'),{code:'generated_speech_recovery_required',statusCode:409});
+      acquired.push(recoveryOnly);expired=false;return{resource:'stream-session',holderId:'fixture',fence:++fence,recoveryOnly};},
+    releaseLease:async()=>{if(expired)throw stale();if(recoverable.some(item=>item.state!=='terminal'))throw Object.assign(Error('generated_speech_recovery_required'),{code:'generated_speech_recovery_required'});}});
+  const attempt=await f.admit();
+  await assert.rejects(attempt.submit(),/submission_unknown/);
+  assert.equal((await attempt.closed).released,false);
+  // The session is open in the journal; twelve minutes later it has expired, and so has the process's lease.
+  open=true;recoverable.push(saved);
+  assert.deepEqual((await f.create.reconcile()).unresolved,[{sessionId:saved.sessionId,reason:'submission_unresolved'}],'younger than the window: kept, no lease touched');
+  saved.createdAt=Date.now()-DEAD_AFTER_MS-1000;expired=true;
+  acquired.length=0;
+  assert.deepEqual(await f.create.reconcile(),{recovered:[saved.sessionId],unresolved:[]},'released by the live process');
+  assert.deepEqual(acquired,[true],'the stale fence was dropped and the recovery lease acquired');
+  assert.equal(saved.state,'terminal');assert.ok(f.events.includes('release-expired'));
+  // The lane is usable again at once: the next admission acquires a fresh paid lease.
+  open=false;acquired.length=0;
+  const next=fixture({});void next;
+  await f.admit({requestId:'request-2'}).then(again=>again.cancel());
+  assert.deepEqual(acquired,[false]);
+});
+
+test('lease: a stale fence fails the call that met it and is never presented again; only a recovery goes on to acquire',async()=>{
+  const {createSpeechJournalLease,requireSpeechJournal}=await import('../../../packages/presentation/server/speech-journal-lease.mjs');
+  const names=['findRequest','acquireLease','renewLease','releaseLease','claimRequest','getCompletedPackageById','markRequestSubmissionStarted','completeRequest',
+    'failRequest','getBudgetPolicy','listRecoverableSessions','reserveSession','markSubmissionStarted','attachJob','markSubmissionUncertain','requestCancel',
+    'recordProviderStatus','confirmWorkerDrained','retireExpiredMissingSession'];
+  let fence=0,expired=false,open=false;const calls=[];
+  const coded=code=>Object.assign(Error(code),{code});
+  const journal=Object.fromEntries(names.map(name=>[name,async()=>{}]));
+  Object.assign(journal,{
+    async acquireLease({recoveryOnly=false}){calls.push(recoveryOnly?'acquire-recovery':'acquire');
+      if(open&&!recoveryOnly)throw coded('generated_speech_recovery_required');expired=false;return{resource:'stream-session',holderId:'h',fence:++fence};},
+    async renewLease({lease}){calls.push('renew');if(expired||lease.fence!==fence)throw coded('generated_speech_stale_fence');return lease;},
+    async releaseLease(){calls.push('release');}});
+  requireSpeechJournal(journal);
+  const ownership=createSpeechJournalLease({journal,resource:'stream-session',holderId:'h'});
+  assert.equal((await ownership.get()).fence,1);assert.equal((await ownership.get()).fence,1);
+  // The fence ran out. A paid caller fails (no attempt continues under another fence), and the stale fence is gone.
+  expired=true;calls.length=0;
+  await assert.rejects(ownership.get(),{code:'generated_speech_stale_fence'});
+  assert.equal(ownership.current(),null);assert.deepEqual(calls,['renew']);
+  // The next paid call acquires as from the start.
+  assert.equal((await ownership.get()).fence,2);
+  // With an open session a recovery gets the recovery lease in the same call, also from a stale fence.
+  expired=true;open=true;calls.length=0;
+  assert.equal((await ownership.get({recover:true})).fence,3);
+  assert.deepEqual(calls,['renew','acquire','acquire-recovery']);
+  // Any other journal error keeps the lease as before.
+  journal.renewLease=async()=>{throw coded('generated_speech_journal_unavailable');};
+  await assert.rejects(ownership.get(),{code:'generated_speech_journal_unavailable'});
+  assert.equal(ownership.current().fence,3);
+  // Another resource never recovers.
+  const file=createSpeechJournalLease({journal,resource:'fullfile-provider',holderId:'h'});
+  journal.renewLease=async()=>{throw coded('generated_speech_stale_fence');};open=false;
+  await file.get();
+  await assert.rejects(file.get({recover:true}),{code:'generated_speech_stale_fence'});assert.equal(file.current(),null);
 });
