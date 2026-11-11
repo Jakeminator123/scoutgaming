@@ -3,37 +3,43 @@
 // PARTNER_VIEW_PERMISSIONS). En läsvy: dealern byts på spelbordets kort under Spelbord (när bolaget får) och en
 // annan dealer begärs under Hjälp och kontakt. Status och bild visas bara när de finns: vid vilka
 // spelbord dealern står kräver tables.read. Bilden är dealerns lobbybild (som Admins Dealers visar) när ett öppet
-// spelbord erbjuder dealern, annars det öppna spelbordets publicerade scen eller plattan med initialer.
+// spelbord erbjuder dealern, annars det öppna spelbordets publicerade scen eller plattan med initialer. När pekaren vilar
+// på kortet spelar lobbybilden dealerns tysta loop (components/portal/dealer-media.tsx), samma loop som lobbyn visar.
 import React from 'react';
 import { MessageSquarePlus, UserRound } from 'lucide-react';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
 import { roomDealerPortrait } from '../../../../../packages/presentation/contracts/room-environment.mjs';
-import { LOBBY_MEDIA_ROLE, LOBBY_STILL_TYPES } from '../../../../../packages/presentation/contracts/lobby-media.mjs';
+import { LOBBY_LOOP_TYPES, LOBBY_MEDIA_ROLE, LOBBY_STILL_TYPES } from '../../../../../packages/presentation/contracts/lobby-media.mjs';
 import { displayLabel } from '../../partner-preview-media.mjs';
 import { availablePartnerRooms } from '../../../lib/rooms/partner-room-selection.mjs';
 import { SceneThumb, shownPartnerRooms } from './rooms.jsx';
 import { Badge, Btn, Empty, Page } from '../../portal/ui.tsx';
+import { DealerMedia } from '../../portal/dealer-media.tsx';
+import './partner-views.css';
 
 const isOpen = room => room.state === 'live' || room.status === 'active';
 
 // Dealerns lobbybild ur bolagets eget publicerade paket (snapshot.presentation: registeredDealers[].lobby och paketets
 // portrait-material), på samma adress som lobbyn visar den (room-environment.mjs). Motorn lämnar den utan inloggning
 // bara när ett öppet spelbord erbjuder dealern (public-rooms.mjs, publicCatalogLayerIds), så kortet ber bara om den då:
-// ingen ny väg och ingen bild som lobbyn inte redan visar. Annars null.
-export function partnerDealerPortrait(snapshot, dealerId, atOpenTable) {
+// ingen ny väg och ingen bild som lobbyn inte redan visar. Loopen följer samma villkor: motorn släpper den bara när
+// stillbilden är en lobbybild och loopen ett tyst lobbyklipp i paketet (public-rooms.mjs portraits), och då begärs den
+// först när pekaren vilar på kortet. Ger {still, loop} (loop null utan klipp), annars null.
+export function partnerDealerMedia(snapshot, dealerId, atOpenTable) {
   const slug = snapshot.operator?.slug, presentation = snapshot.presentation;
-  const still = presentation?.registeredDealers?.find(row => row?.id === dealerId)?.lobby?.still;
-  const asset = typeof still === 'string' ? presentation.assets?.find(row => row?.id === still) : null;
-  if (!atOpenTable || !slug || asset?.role !== LOBBY_MEDIA_ROLE || !LOBBY_STILL_TYPES.includes(asset.contentType)) return null;
-  return roomDealerPortrait({ portraits: [{ id: dealerId, still, loop: null }] }, dealerId, slug)?.image ?? null;
+  const lobby = presentation?.registeredDealers?.find(row => row?.id === dealerId)?.lobby;
+  const asset = id => typeof id === 'string' ? presentation.assets?.find(row => row?.id === id) ?? null : null;
+  const still = asset(lobby?.still), loop = asset(lobby?.loop);
+  if (!atOpenTable || !slug || still?.role !== LOBBY_MEDIA_ROLE || !LOBBY_STILL_TYPES.includes(still.contentType)) return null;
+  const playable = loop?.role === LOBBY_MEDIA_ROLE && LOBBY_LOOP_TYPES.includes(loop.contentType);
+  const urls = roomDealerPortrait({ portraits: [{ id: dealerId, still: still.id, loop: playable ? loop.id : null }] }, dealerId, slug);
+  return urls ? { still: urls.image, loop: urls.clip ?? null } : null;
 }
 
 // Lobbybilden på ljus studioyta (vit bakgrund eller genomskinlig, som i Admin); går den inte att läsa visas scenen.
-function DealerPicture({ snapshot, room, portrait }) {
+function DealerPicture({ snapshot, room, media }) {
   const [failed, setFailed] = React.useState(false);
-  if (portrait && !failed) return <div className="scene-thumb dealer-portrait" aria-hidden="true">
-    <img className="layer" src={portrait} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
-  </div>;
+  if (media?.still && !failed) return <DealerMedia className="scene-thumb dealer-portrait" still={media.still} loop={media.loop} onStillError={() => setFailed(true)} />;
   return <SceneThumb snapshot={snapshot} room={room} />;
 }
 
@@ -53,7 +59,7 @@ export function PartnerDealers({ snapshot, copy, language = 'sv' }) {
     // The picture is the dealer's lobby still, else the published scene of an open table where the dealer stands, else the plate.
     const shown = at.find(isOpen) ?? null;
     return <article key={dealer.id} className="room-card dealer-card" aria-label={name}>
-      <DealerPicture snapshot={snapshot} portrait={partnerDealerPortrait(snapshot, dealer.id, Boolean(shown))}
+      <DealerPicture snapshot={snapshot} media={partnerDealerMedia(snapshot, dealer.id, Boolean(shown))}
         room={shown ?? { id: '', name, state: 'none', dealer: { id: null, label: name } }} />
       <div className="room-card-body">
         <div className="room-card-text">

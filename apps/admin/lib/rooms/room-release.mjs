@@ -171,10 +171,23 @@ export function adoptRoomMaterialIntent(body) {
   try { validateRevision(body.expectedProjectRevision); return {...structuredClone(body), ...validateAdoptMaterials(body.materials, body.tableWidth)}; }
   catch { return invalid(); }
 }
+// Samma bakgrunds- och bordsval i en annan ordning är ingen ändring (appearance-options.mjs sameOptions). En ny infångning
+// lägger bolagets uttryckliga lista (Får använda) i listans ordning, medan den frysta scenen har kvar sin: utan detta
+// väntade en publicering på varje spelbordskort fast inget val skilde sig. Standardvalet står i default och jämförs som förut.
+const OPTION_LAYERS = Object.freeze(['background', 'table']);
+function withoutOptionOrder(presentation) {
+  if (!Array.isArray(presentation?.lanes)) return presentation;
+  return {...presentation, lanes:presentation.lanes.map(lane => {
+    if (!lane?.layers || !OPTION_LAYERS.some(role => Array.isArray(lane.layers[role]?.allowed))) return lane;
+    const layers = {...lane.layers};
+    for (const role of OPTION_LAYERS) if (Array.isArray(layers[role]?.allowed)) layers[role] = {...layers[role], allowed:[...layers[role].allowed].sort()};
+    return {...lane, layers};
+  })};
+}
 // Live och kandidat utan projektrevisionen: lika betyder att inget annat sparat väntar.
 // Media notes are not a change: a package frozen with them equals a new capture without them.
-const samePresentation = (live, next) => Boolean(live && next)
-  && canonicalStudioJson(withoutFrozenMediaNotes({...live, projectRevision:null})) === canonicalStudioJson(withoutFrozenMediaNotes({...next, projectRevision:null}));
+const comparable = presentation => withoutOptionOrder(withoutFrozenMediaNotes({...presentation, projectRevision:null}));
+export const samePresentation = (live, next) => Boolean(live && next) && canonicalStudioJson(comparable(live)) === canonicalStudioJson(comparable(next));
 
 /** Spelbordet ska vara bolagets, öppet, blackjack och ingå i bolagets nuvarande paket. */
 function liveRoom(administration, pack, operatorId, roomId) {
@@ -222,7 +235,7 @@ const DEALER_PARTS = Object.freeze({label:'name', idle:'idle', rouletteIdle:'idl
 const LAYER_ROLES = Object.freeze(['background', 'table', 'dealer']);
 export function packageChangeDetail(live, next) {
   // En genomgång utan anteckningar per presentation; varje del serialiseras sedan en gång.
-  live = withoutFrozenMediaNotes(live ?? null); next = withoutFrozenMediaNotes(next ?? null);
+  live = withoutOptionOrder(withoutFrozenMediaNotes(live ?? null)); next = withoutOptionOrder(withoutFrozenMediaNotes(next ?? null));
   const text = value => canonicalStudioJson(value ?? null);
   const sorted = rows => rows.map(text).sort();
   const assetTexts = presentation => new Map((presentation?.assets ?? []).map(row => [row.id, text(row)]));
