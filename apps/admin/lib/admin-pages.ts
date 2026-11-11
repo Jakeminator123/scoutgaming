@@ -60,7 +60,7 @@ export const readAdminDealerStudios = cache(async () => {
   const dealers = project.dealers, known = new Set([...dealers.map(row => row.id), ...(project.dealerTrash ?? []).flatMap(entry => entry.dealer ? [entry.dealer.id] : [])]);
   try {
     const store = createDealerForgeStore({ repository: native.repository, scope: native.config.scope });
-    const profiles = await store.listProfiles();
+    const profiles = await store.listProfiles() as { dealerId: string; profile: Record<string, unknown>; revision?: number }[];
     const orphans = profiles.filter(row => !known.has(row.dealerId) && profileHoldsSomething(row.profile)).map(row => ({ dealerId: row.dealerId, ...profileSummary(row) }))
       .sort((a, b) => a.dealerId.localeCompare(b.dealerId));
     return { ...dealerStudioStates(dealers, profiles, validateProfile), orphans };
