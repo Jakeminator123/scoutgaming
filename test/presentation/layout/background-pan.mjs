@@ -290,6 +290,22 @@ test('arrow keys and Home work on the focused film; mouse look is optional and l
   mouse.fire('pointerleave',{pointerType:'mouse'});mouse.advance(1000);assert.deepEqual(mouse.control.view(),{lookX:0,lookY:0});
 });
 
+// The browser test (shared-room-layout-browser.mjs, Panorering with Bakgrundens djup) waits on this instead of counting
+// frames: without a GPU the scene draws one or two frames a second.
+test('moving() is true while the look eases to its aim or springs home by itself, and false once it stands exactly there',()=>{
+  const h=harness(),keys={listeners:{},setAttribute(){},removeAttribute(){},addEventListener(name,listener){this.listeners[name]=listener;},removeEventListener(){}};
+  h.control.keyboard(keys);const press=key=>keys.listeners.keydown({key,target:keys,preventDefault(){}});
+  const arrive=()=>{let frames=0;while(h.control.moving()&&frames<1000){h.advance(16);frames++;}return frames;};
+  assert.equal(h.control.moving(),false,'at rest');
+  press('ArrowRight');assert.equal(h.control.moving(),true,'easing to the key’s aim');
+  assert.ok(arrive()>3);assert.deepEqual(h.control.view(),{lookX:.3,lookY:0},'then exactly at it');
+  h.fire('pointerdown');h.fire('pointermove',{clientX:-60});assert.equal(h.control.moving(),false,'under the finger it moves only with the finger');
+  h.advance(500);h.fire('pointerup',{clientX:-60});assert.equal(h.control.moving(),true,'released, it springs home');
+  assert.ok(arrive()>20);assert.deepEqual(h.control.view(),{lookX:0,lookY:0},'then exactly home');assert.equal(h.frames.size,0);
+  press('Home');assert.equal(h.control.moving(),false,'Home at home: nothing to do');
+  h.fire('pointerdown');h.fire('pointermove',{clientX:-60});h.fire('pointerup',{clientX:-60});h.control.reset();assert.equal(h.control.moving(),false,'reset stops it');
+});
+
 test('reset centres at once and close restores the host and removes every listener',()=>{
   const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.control.reset();
   assert.deepEqual(h.control.view(),{lookX:0,lookY:0});assert.equal(h.host.dataset.backgroundPanning,undefined);
@@ -353,6 +369,43 @@ test('in the game the painted scene gets the view: the reference plane stays, th
     await quiet.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});quiet.renderFrame({videoWidth:1920,videoHeight:1080});
     assert.equal(seen.at(-1).backgroundView,undefined);assert.equal(h.listeners.size,0,'no pan, no listeners');quiet.close();
   }
+});
+
+// Bakgrundens djup (scene-standard.mjs backdrop; its own tests are in background-backdrop.mjs): the enlarged background has
+// the width its zoom adds to move over, as a panorama has its extra width.
+test('with the backdrop a drag moves the enlarged background as far as the finger and the table plane by the same look as before; the effects lie over the softened copy',async()=>{
+  const run=async backdrop=>{
+    const g=gameHost(),renders=[],drawn=[];let painted=null;
+    // A 2D context with the canvas filter, which records what is drawn into each canvas.
+    const make=g.document.createElement;g.document.createElement=tag=>{const node=make(tag);if(tag!=='canvas')return node;
+      const context={...node.getContext(),filter:'none',fillStyle:'',drawImage(source){drawn.push([node,source]);}};node.getContext=()=>context;return node;};
+    class SharedCompositor{constructor(canvas){this.canvas=canvas;}geometry(scene){return stageGeometry(scene);}tableGeometry(scene,image){return tableRect(scene,image,this.geometry(scene));}
+      render(scene,_actor,assets){renders.push(structuredClone(scene));painted=assets.get('background');}dispose(){}release(){}}
+    const c=createLayerComposition(g.document,compositionFixture(),{loadRuntime:async()=>({Compositor:SharedCompositor}),backdrop});
+    try{
+      await c.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});c.renderFrame({videoWidth:1920,videoHeight:1080});
+      const rest=renders.at(-1),plane=JSON.stringify(c.referencePlane());
+      g.fire('pointerdown',{clientX:900});g.fire('pointermove',{clientX:847.2});c.renderFrame({videoWidth:1920,videoHeight:1080});
+      const scene=renders.at(-1),asset={width:1920,height:1080},look=scene.backgroundView.lookX;
+      assert.equal(JSON.stringify(c.referencePlane()),plane,'cards, seats and table keep their plane');
+      const result={rest,scene,look,painted,drawn,moved:backgroundRect(rest,asset,DIMS.desktop)[0]-backgroundRect(scene,asset,DIMS.desktop)[0],
+        seats:Number.parseFloat(g.host.style.getPropertyValue('--scene-pan-x')),shift:sceneShift(scene,asset,DIMS.desktop)[0]};
+      g.fire('pointerup',{clientX:847.2});return result;
+    }finally{c.close();}
+  };
+  const plain=await run(false),deep=await run(true);
+  assert.equal(plain.rest.backdrop,undefined);assert.deepEqual(deep.rest.backdrop,{zoom:1.3,anchorX:.5,anchorY:.75,sweep:1});
+  // The fitted picture travels 105.6 px at a full look; the zoom adds 0.15 of the width (288 px) on each side, times the pan's 1.14.
+  close(plain.look,.5,'52.8 px of 105.6');close(deep.look,52.8/(105.6+288*1.14),'52.8 px of the longer travel');
+  close(plain.moved,52.8,'the background goes with the finger');close(deep.moved,52.8,'and so does the enlarged one');
+  close(deep.shift,-deep.look*105.6,'the table plane: the same look-around as without the backdrop');close(deep.seats,deep.shift,'the seats and cards with it');
+  close(plain.seats,-52.8,'without the backdrop as before');
+  // The experience paints its effects into the picture's pixels: over the softened copy, which is made once.
+  assert.equal(deep.painted.el.tagName,'CANVAS');assert.equal(plain.painted.el.tagName,'CANVAS');
+  const base=rows=>rows.filter(([node])=>node===rows.at(-1)[0]).map(([,source])=>source.tagName),copies=deep.drawn.filter(([,source])=>source.tagName==='IMG');
+  assert.deepEqual([...new Set(base(plain.drawn.filter(([node])=>node===plain.painted.el)))],['IMG'],'without it the effects lie over the picture');
+  assert.deepEqual([...new Set(base(deep.drawn.filter(([node])=>node===deep.painted.el)))],['CANVAS'],'with it over the copy');
+  assert.equal(copies.length,2,'the copy: the picture drawn into its padded canvas twice, once');
 });
 
 test('a look is one camera: the table, dealer and cards move exactly as far as the background, and the rest position is the plane',()=>{

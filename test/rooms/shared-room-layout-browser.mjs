@@ -5,9 +5,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openLayoutFixture, tableSnapshot, measureLayout } from './fixtures/shared-room-layout-page.mjs';
+import { backgroundRect, sceneBand, sceneHeadroom, sceneShift, sceneTravel } from '../../packages/presentation/compositor/geometry.js';
+import { backdropGeometry } from '../../packages/presentation/runtime/background-backdrop.mjs';
+import { SCENE_STANDARD } from '../../packages/presentation/contracts/scene-standard.mjs';
+import { defaultCompositionSettings, sceneForComposition } from '../../packages/presentation/contracts/composition-settings.mjs';
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE, channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
 const skip = !browserModule && 'Browser layout NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.';
+// Undantag (Jakob 11 november 2026): panoreringsprovet för Bakgrundens djup körs inte i CI. CI:s Chrome ritar utan grafikkort,
+// cirka 1,5 bildrutor i sekunden, och provet föll där tre gånger på sin egen väntan (senast page.focus på filmens canvas, 7 s)
+// medan det går igenom lokalt med grafikkort, med SwiftShader och utan WebGL. Kör det lokalt före en ändring i panoreringen.
+// Följd: återskapa i en miljö som CI:s och ta bort undantaget.
+const panSkipInCi = process.env.CI ? 'Panoreringsprovet körs inte i CI (ingen GPU); se kommentaren vid panSkipInCi.' : false;
 // 1280x720 (G8): a wide window of modest height keeps the bottom controls below the seat row. 1280x960 and 2602x1734:
 // windows taller than 16:9, where the console stays below the scene (Jakob 8 Nov 2026).
 const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 720 },
@@ -546,6 +555,304 @@ test('Chrome seat markers: one marker per box stands on the seat point, and a fr
     assert.equal(await page.locator('.seat-shared-state:visible').count(), 0, `${where}: no word beside the cards`);
     await context.close();
   }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// The scene the shared table's composition draws in a #scene of [width, height] client px over a 1920 × 1440 background,
+// as presentation-composition.mjs builds it (the published settings' fit, the window's headroom, the backdrop when on):
+// its size in scene units and the film px (of a film `filmWidth` px wide) and client px per scene unit.
+const FRAMED = { width: 1920, height: 1440 };
+function sharedScene([width, height], filmWidth, backdrop) {
+  const layout = width < height ? 'mobile' : 'desktop', headroom = sceneHeadroom(layout, { width, height }, FRAMED);
+  const scene = { ...sceneForComposition(defaultCompositionSettings(), layout, {}, {}, {}), headroom, ...(backdrop ? { backdrop: backdropGeometry() } : {}) };
+  const [bw, bh] = sceneBand(layout), dims = [bw, bh + headroom];
+  return { scene, dims, film: filmWidth / dims[0], client: Math.min(width / dims[0], height / dims[1]) };
+}
+
+// Bakgrundens djup (Jakob 11 Nov 2026; scene-standard.mjs backdrop): the shared table draws the background enlarged 1.3
+// times about the row three quarters down, so most of the ceiling is outside the picture, softened and a little darker.
+// Nothing else may move. The app's own composition and the real compositor draw a synthetic room (its upper third the
+// ceiling), table and dealer (?plane=room), with the backdrop as the app asks for it and without it, on a computer and on
+// a standing phone: the boxes, the cards, the console and the film stand on the same rectangles, the reference plane is
+// the same, and in the drawn picture the table's felt and the dealer stand on the same pixels in the same colour (her
+// grade is read from the picture itself, not from the darker copy: Fynd 2 of the review), while the film shows the window
+// of the picture the geometry gives (only a strip of the ceiling) and the wall is softer and darker. Once more on the
+// computer without the canvas filter (Safari, every iPhone), where no copy is made (Jakob 11 Nov 2026: "Svaga telefoner
+// kan få en vanlig bakgrund"): the picture is drawn on the same enlarged rect, sharp and not darkened, and everything else
+// is as with the copy.
+test('Chrome Bakgrundens djup: the background is enlarged, softened and darker with most of the ceiling outside; the table, the dealer and her colour, the boxes and the cards stay as they were', { skip, timeout: 240000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  for (const [viewport, canvasFilter] of [[{ width: 1440, height: 900 }, true], [{ width: 390, height: 844 }, true], [{ width: 1440, height: 900 }, false]]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'room', canvasFilter });
+    const where = `${viewport.width}x${viewport.height}${canvasFilter ? '' : ' without the canvas filter'}`;
+    assert.equal(await page.evaluate(() => 'filter' in document.createElement('canvas').getContext('2d')), canvasFilter, where);
+    await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
+    const turn = decision([3], 3);
+    await show(turn); await page.evaluate(round => window.fixture.cards(round), turn.round);
+    await page.evaluate(() => window.fixture.film());
+    // The pictures have loaded and the film is drawn when the table's felt, the dealer's block and the room's ceiling are in
+    // it. Asked a few times a second, not on every frame: probe() repaints and reads the whole film, which without a GPU
+    // (CI's Chrome, SwiftShader) takes 1–2 s.
+    await page.waitForFunction(() => { const { film, front } = window.fixture.probe(); return film.felt?.count > 500 && film.ceiling?.count > 1000 && (film.dealer?.count > 500 || front.dealer?.count > 500) && document.querySelector('.playing-card'); },
+      null, { polling: 250, timeout: 30000 });
+    const measure = async on => {
+      await page.evaluate(value => window.fixture.backdrop(value), on);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      return page.evaluate(() => {
+        const rect = node => { const r = node.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+        const rects = selector => [...document.querySelectorAll(selector)].map(rect);
+        return { picture: window.fixture.probe(), plane: JSON.stringify(window.fixture.referencePlane()),
+          places: { scene: rects('#scene'), film: rects('canvas.presentation-composed-film'), front: rects('canvas.presentation-dealer-front'), console: rects('#hud-bottom'),
+            seats: rects('#seats .seat:not([hidden])'), spots: rects('#seats .seat:not([hidden]) .seat-shared-join'), cards: rects('.playing-card') } };
+      });
+    };
+    const deep = await measure(true), plain = await measure(false), again = await measure(true);
+    // The same rectangles, to the last decimal: boxes, betting spots, cards, console, film.
+    assert.equal(deep.places.seats.length, 7, `${where}: seven boxes`); assert.ok(deep.places.cards.length >= 3, `${where}: the round's cards lie on the table`);
+    assert.deepEqual(deep.places, plain.places, `${where}: every box, card and the console on the same rectangle`);
+    assert.equal(deep.plane, plain.plane, `${where}: the reference plane`); assert.deepEqual(again.places, deep.places); assert.equal(again.plane, deep.plane);
+    // The same pixels in the drawn picture (a px of slack, and a few px in a hundred of its area: the edge of a layer
+    // blends with what is behind it). Without WebGL the compositor's CPU fallback draws the dealer on the film itself.
+    assert.deepEqual(deep.picture.size, plain.picture.size, `${where}: the film has the same size`);
+    for (const [name, layer, kind] of [['the table on the film', 'film', 'felt'], ['the dealer on the film', 'film', 'dealer'], ['the dealer in front of the cards', 'front', 'dealer']]) {
+      const a = deep.picture[layer][kind], b = plain.picture[layer][kind];
+      if (!a?.count && !b?.count) continue;
+      for (const edge of ['x0', 'y0', 'x1', 'y1']) assert.ok(Math.abs(a[edge] - b[edge]) <= 1, `${where}: ${name}, ${edge} ${a[edge]} against ${b[edge]}`);
+      assert.ok(Math.abs(a.count - b.count) <= .04 * b.count, `${where}: ${name} covers as much (${a.count} against ${b.count} px)`);
+    }
+    assert.ok(deep.picture.film.felt.count > 500, `${where}: the table is drawn`);
+    assert.ok((deep.picture.film.dealer.count || 0) + (deep.picture.front.dealer?.count || 0) > 500, `${where}: the dealer is drawn`);
+    // The dealer in the same colour, to about a level (the film grain moves): read from the darker copy her green went
+    // from 90 to 80 here and her black point moved.
+    const colours = ['film', 'front'].flatMap(layer => deep.picture[layer].dealer?.colour && plain.picture[layer].dealer?.colour ? [[layer, deep.picture[layer].dealer.colour, plain.picture[layer].dealer.colour]] : []);
+    assert.ok(colours.length > 0, `${where}: her colour is read`);
+    for (const [layer, a, b] of colours) assert.ok(a.every((v, k) => Math.abs(v - b[k]) <= 1.5), `${where}: the dealer on the ${layer} has her colour (${a.map(v => v.toFixed(1))} against ${b.map(v => v.toFixed(1))})`);
+    // Only the background differs. The ceiling (the picture's upper third) is a strip at the top of the film that ends where
+    // the geometry puts the picture's row 480, or where a table as wide as the film begins (the phone's, 21 % down): with
+    // the backdrop 5 % down the film at 1440 × 900 and 13 % on the phone, without it 20 % and 27 % (a few px of slack:
+    // the blur softens the edge the probe reads).
+    const ends = {};
+    for (const [name, on, picture] of [['without the backdrop', false, plain.picture], ['with it', true, deep.picture]]) {
+      const { scene, dims } = sharedScene([plain.places.scene[0][2], plain.places.scene[0][3]], picture.size[0], on);
+      const rect = backgroundRect(scene, FRAMED, dims, null), expected = (rect[1] + rect[3] / 3) / dims[1] * picture.size[1], ceiling = picture.film.ceiling, felt = picture.film.felt;
+      const shown = felt.x0 <= 0 && felt.x1 >= picture.size[0] - 1 ? Math.min(expected, felt.y0) : expected;
+      assert.ok(ceiling.count > 1000 && ceiling.y0 === 0, `${where}: ${name} the ceiling shows at the top (${ceiling.count} px)`);
+      assert.ok(Math.abs(ceiling.y1 + 1 - shown) <= 5, `${where}: ${name} it ends ${ceiling.y1 + 1} px down the film, the geometry says ${shown.toFixed(1)}`);
+      ends[on] = expected / picture.size[1];
+    }
+    assert.ok(ends.true <= .14 && ends.false - ends.true >= .1, `${where}: only a strip of the ceiling with the backdrop (${ends.true.toFixed(3)} of the film against ${ends.false.toFixed(3)})`);
+    // The wall: sharp, its step between neighbouring columns 67–80 here; soft, 6–9 with WebGL and 14–16 on the
+    // compositor's CPU path (a third of the px). Without the canvas filter it stays sharp and as light as without the backdrop.
+    assert.ok(plain.picture.wall.step > 35, `${where}: the wall's stripes are sharp without it (${plain.picture.wall.step})`);
+    if (canvasFilter) {
+      assert.ok(deep.picture.wall.step < plain.picture.wall.step / 2.5, `${where}: and soft with it (${deep.picture.wall.step} against ${plain.picture.wall.step})`);
+      assert.ok(deep.picture.wall.dark < plain.picture.wall.dark - 4, `${where}: the wall is a little darker (${deep.picture.wall.dark} against ${plain.picture.wall.dark})`);
+    } else {
+      assert.ok(deep.picture.wall.step > 35, `${where}: the enlarged wall is sharp (${deep.picture.wall.step} against ${plain.picture.wall.step})`);
+      assert.ok(Math.abs(deep.picture.wall.dark - plain.picture.wall.dark) <= 2, `${where}: and not darker (${deep.picture.wall.dark} against ${plain.picture.wall.dark})`);
+    }
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${where}: the layout holds`);
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// Panorering with Bakgrundens djup (the lead, 11 Nov 2026: the pan was only unit tested with the backdrop). The app's own
+// composition and the real compositor draw the ramp picture (?plane=pan: the scene standard's pan, saved on a version 3
+// profile as Admin saves it), with the backdrop as the app asks for it and without it. How far the picture has moved is
+// read from its colour in the film (fixtures PAN_RAMP), the table plane from the boxes (DOM) and the table's felt (film),
+// and an empty strip as px of the compositor's clear colour on the film's edges. The geometry (geometry.js) says where
+// each should be.
+// When the picture stands still is read from the pan itself (the fixture's pan(): presentation-composition.mjs panView),
+// not from frames: an eased look is set exactly to its aim when it arrives and a spring exactly home, and then the pan
+// stops. The film is read once it has, and the pan is read again right after the film in the same task, so the film shows
+// that look standing still. Without a GPU (CI's Chrome draws with SwiftShader) the scene draws one or two frames a
+// second, too few for a count of equal frames within a few seconds (the review, 11 Nov 2026: "Home settles" failed with
+// the look at rest), and every real key press and mouse move waits for a frame of its own. So the frames go where they
+// prove something: the geometry at each look is read under prefers-reduced-motion, where a key moves the look at once;
+// a real key press eases to the same place and Home back; a drag springs home, which takes 25–40 frames (the spring
+// takes at most 64 ms of its time a frame); and two opposite corners are reached under prefers-reduced-motion too.
+const panState = page => page.evaluate(() => {
+  const { size, film, ramps, edges } = window.fixture.probe(), scene = document.getElementById('scene'), style = getComputedStyle(scene);
+  return { size, scene: [scene.clientWidth, scene.clientHeight], felt: film.felt, ramps, edges,
+    shift: ['--scene-pan-x', '--scene-pan-y'].map(name => Number.parseFloat(style.getPropertyValue(name)) || 0),
+    seats: [...document.querySelectorAll('#seats .seat:not([hidden])')].map(node => { const r = node.getBoundingClientRect(); return [r.left, r.top]; }),
+    view: window.fixture.pan() };
+});
+// The pan's own state and the table plane's shift, without reading the film.
+const panShift = page => page.evaluate(() => { const style = getComputedStyle(document.getElementById('scene'));
+  return { view: window.fixture.pan(), shift: ['--scene-pan-x', '--scene-pan-y'].map(name => Number.parseFloat(style.getPropertyValue(name)) || 0) }; });
+// Waits until the pan's own look is exactly [lookX, lookY] and nothing moves it by itself any more. The time is a guard
+// against a hang (a spring without a GPU takes up to some 40 s), never the measure of stillness.
+async function panAt(page, [lookX, lookY], message, timeout = 30000) {
+  try {
+    await page.waitForFunction(([x, y]) => { const view = window.fixture.pan(); return Boolean(view) && !view.moving && view.lookX === x && view.lookY === y; },
+      [lookX, lookY], { polling: 100, timeout });
+  } catch (error) { assert.fail(`${message}: the pan stands at ${JSON.stringify(await page.evaluate(() => window.fixture.pan()))} (${error.message.split('\n')[0]})`); }
+}
+const SPRING_MS = 120000;
+// The film was read with the pan standing still exactly at the look.
+const still = (state, [lookX, lookY], message) => assert.deepEqual(state.view, { lookX, lookY, moving: false }, message);
+// The backdrop on or off. The experience paints its picture at most 30 times a second (background-experience.mjs), so the
+// film shows the switched picture from the first paint 34 ms after the switch: probe() paints once more after 50 ms.
+const backdrop = (page, on) => page.evaluate(value => { window.fixture.backdrop(value); return new Promise(done => setTimeout(done, 50)); }, on);
+// The arrow keys and Home `times` over, on the film the pan listens to, in one task (a real key press waits for a frame).
+const keys = (page, name, times = 1) => page.evaluate(([key, count]) => { const film = document.querySelector('canvas.presentation-composed-film');
+  for (let i = 0; i < count; i++) film.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); }, [name, times]);
+// Film px the picture has moved to the right since `rest`: where the red that stood in the film's middle column now
+// stands (read at the middle, where the fitted line is surest).
+const moved = (rest, state) => { const middle = (rest.size[0] - 1) / 2, { red } = state.ramps, value = rest.ramps.red.a + rest.ramps.red.b * middle;
+  return (value - red.a) / red.b - middle; };
+// A point on the scene where a press pans (no control under it) with room to drag 260 px up and down.
+const pressPoint = page => page.evaluate(async () => {
+  const { PAN_CONTROLS } = await import('/packages/presentation/runtime/background-pan.mjs'), scene = document.getElementById('scene'), box = scene.getBoundingClientRect();
+  for (const fy of [.45, .4, .5, .35, .55]) for (const fx of [.1, .9, .15, .85, .2, .8]) {
+    const x = box.left + box.width * fx, y = box.top + box.height * fy, hit = document.elementFromPoint(x, y);
+    if (hit && scene.contains(hit) && !hit.closest(PAN_CONTROLS) && y > 270 && y < innerHeight - 270) return { x, y };
+  }
+  return null;
+});
+// The pan's film is drawn when the table's felt and the ramp are in it (probe() takes 1–2 s without a GPU: asked a few
+// times a second).
+const panReady = page => page.waitForFunction(() => { const { film, ramps } = window.fixture.probe(); return film.felt?.count > 500 && ramps?.red.b > .02; },
+  null, { polling: 250, timeout: 30000 });
+
+test('Chrome Panorering with Bakgrundens djup: keys, a drag and its spring home move the enlarged background over its added width, the table plane as far per look as without it, and never show the picture\'s edge', { skip: skip || panSkipInCi, timeout: 360000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const pan = SCENE_STANDARD.pan, close = (a, b, slack, message) => assert.ok(Math.abs(a - b) <= slack, `${message}: ${a} against ${b}`);
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    // The pan recentres 30 s after a key here (the longest Admin allows), so that a slow machine's frames never meet the
+    // recentring (the standard's 6 s); a released picture springs home as with the standard.
+    const { page, context, show } = await fixture.open(viewport, { plane: 'pan', params: { recenter: 30000 } });
+    const where = `${viewport.width}x${viewport.height}`;
+    await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
+    await page.evaluate(() => window.fixture.film());
+    await panReady(page);
+    assert.equal(await page.evaluate(() => document.getElementById('scene').dataset.backgroundPan), 'on', `${where}: the pan is on`);
+    // The arrow keys step the look by 0.3 and stop at the edge. At each look the picture, the boxes and the felt stand
+    // where the geometry puts them, with the backdrop and without it (prefers-reduced-motion: at once).
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const step = async (name, times, look) => { await keys(page, name, times); const state = await panState(page);
+      still(state, [look, 0], `${where}: ${name} × ${times} stands at look ${look}`); return state; };
+    const looks = {};
+    for (const on of [true, false]) {
+      await backdrop(page, on);
+      const rest = await step('Home', 1, 0), geometry = sharedScene(rest.scene, rest.size[0], on), name = `${where} ${on ? 'with' : 'without'} the backdrop`;
+      assert.deepEqual(rest.shift, [0, 0], `${name}: at rest the table plane is home`);
+      const travel = sceneTravel(geometry.scene, FRAMED, geometry.dims, pan);
+      looks[on] = { rest, travel, geometry, states: [] };
+      for (const [press, times, look] of [['ArrowRight', 1, .3], ['ArrowRight', 3, 1], ['ArrowLeft', 7, -1]]) {
+        const state = await step(press, times, look), view = { pan, lookX: look, lookY: 0 };
+        const picture = (backgroundRect(geometry.scene, FRAMED, geometry.dims, view)[0] - backgroundRect(geometry.scene, FRAMED, geometry.dims, { ...view, lookX: 0 })[0]) * geometry.film;
+        const [shiftX] = sceneShift(geometry.scene, FRAMED, geometry.dims, view).map(value => value * geometry.client);
+        close(moved(rest, state), picture, Math.max(2, Math.abs(picture) * .01), `${name}: at look ${look} the picture moves (film px)`);
+        close(state.shift[0], shiftX, .01, `${name}: at look ${look} the table plane moves (client px)`);
+        state.seats.forEach(([left], i) => close(left - rest.seats[i][0], shiftX, .05, `${name}: box ${i + 1} at look ${look}`));
+        // The felt's leading edge (on a phone the table is as wide as the film, so its other edge stays at the film's side).
+        const edge = shiftX < 0 ? 'x1' : 'x0';
+        close(state.felt[edge] - rest.felt[edge], shiftX * rest.size[0] / rest.scene[0], 1.5, `${name}: the felt at look ${look} (film px)`);
+        assert.deepEqual(state.edges, { left: 0, right: 0, top: 0, bottom: 0 }, `${name}: no empty strip at look ${look}`);
+        looks[on].states.push({ look, picture: moved(rest, state), state });
+      }
+    }
+    // Per look the table plane moves exactly as without the backdrop; the picture moves its longer travel: on a computer
+    // three times as far (518.4 against 172.8 scene units at a full look), on a phone 1.8 times (1392 against 777.6).
+    close(looks[true].travel.lookAround, looks[false].travel.lookAround, 1e-9, `${where}: the same look-around`);
+    close(looks[true].travel.x / looks[false].travel.x, viewport.width < viewport.height ? 1392 / 777.6 : 3, 1e-6, `${where}: the longer travel`);
+    looks[true].states.forEach(({ look, picture, state }, i) => {
+      const plain = looks[false].states[i];
+      assert.deepEqual(state.shift, plain.state.shift, `${where}: the table plane at look ${look} with and without the backdrop`);
+      assert.deepEqual(state.seats, plain.state.seats, `${where}: the boxes at look ${look}`);
+      // A px of slack: the felt's edge blends with the picture behind it.
+      for (const edge of ['x0', 'x1', 'y0', 'y1']) close(state.felt[edge], plain.state.felt[edge], 1, `${where}: the felt's ${edge} at look ${look}`);
+      if (look) assert.ok(Math.abs(picture) > Math.abs(plain.picture) * 1.7, `${where}: the enlarged picture moves further at look ${look} (${picture} against ${plain.picture})`);
+    });
+    // With the backdrop (the table's default) and motion as it is: a real key press on the focused film eases the look to
+    // the same place as above and it stands still there; Home eases it back.
+    await keys(page, 'Home'); still(await panShift(page), [0, 0], `${where}: home before the eased keys`);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await backdrop(page, true);
+    const { rest, geometry, states: [stepped] } = looks[true];
+    await page.focus('canvas.presentation-composed-film'); await page.keyboard.press('ArrowRight');
+    await panAt(page, [.3, 0], `${where}: ArrowRight eases to look 0.3`);
+    const eased = await panState(page);
+    still(eased, [.3, 0], `${where}: the film is read at look 0.3, standing still`);
+    assert.deepEqual(eased.shift, stepped.state.shift, `${where}: eased, the table plane stands where the key put it at once`);
+    assert.deepEqual(eased.seats, stepped.state.seats, `${where}: and the boxes`); close(moved(rest, eased), stepped.picture, 1, `${where}: and the picture`);
+    await page.keyboard.press('Home');
+    await panAt(page, [0, 0], `${where}: Home eases home`);
+    assert.deepEqual((await panShift(page)).shift, [0, 0], `${where}: the table plane home`);
+    // A drag moves the picture with the finger and the table plane by the same look; a release springs home.
+    const at = await pressPoint(page);
+    assert.ok(at, `${where}: a free point on the scene to press`);
+    await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x - 60, at.y, { steps: 2 });
+    const dragged = await panState(page), look = 60 / (looks[true].travel.x * geometry.client);
+    assert.equal(await page.evaluate(() => document.getElementById('scene').dataset.backgroundPanning), 'true', `${where}: panning`);
+    // Under the finger the look is the drag's and nothing else moves it.
+    close(dragged.view.lookX, look, 1e-3, `${where}: the drag's look`); assert.equal(dragged.view.lookY, 0); assert.equal(dragged.view.moving, false, `${where}: held under the finger`);
+    close(moved(rest, dragged), -60 * rest.size[0] / rest.scene[0], 2, `${where}: the picture goes with the finger (film px)`);
+    close(dragged.shift[0], sceneShift(geometry.scene, FRAMED, geometry.dims, { pan, lookX: look, lookY: 0 })[0] * geometry.client, .05, `${where}: the table plane by the drag's look ${look.toFixed(3)}`);
+    await page.mouse.up();
+    const released = await page.evaluate(() => window.fixture.pan());
+    assert.ok(released.moving && released.lookX > 0, `${where}: just released it springs home (${JSON.stringify(released)})`);
+    await panAt(page, [0, 0], `${where}: the spring is home`, SPRING_MS);
+    const home = await panState(page);
+    still(home, [0, 0], `${where}: the film is read with the spring home, standing still`);
+    assert.deepEqual(home.shift, [0, 0], `${where}: the table plane springs home`);
+    close(moved(rest, home), 0, 1, `${where}: and the picture`);
+    // Two opposite corners: the keys to a side, then a drag 260 px down or up (the look's height goes to its end long
+    // before). Each axis reaches its end in one of them, so between them every edge of the picture is as near the film's
+    // as it gets, and none shows. Under prefers-reduced-motion, so the keys move the look at once and Home brings it back.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const [press, side, dy] of [['ArrowRight', 1, 260], ['ArrowLeft', -1, -260]]) {
+      const named = `the corner ${side}, ${-Math.sign(dy)}`;
+      await keys(page, press, 4);
+      await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x, at.y + dy, { steps: 2 });
+      const corner = await panState(page), [shiftX, shiftY] = sceneShift(geometry.scene, FRAMED, geometry.dims, { pan, lookX: side, lookY: -Math.sign(dy) }).map(value => value * geometry.client);
+      assert.equal(corner.view.moving, false, `${where}: ${named} held under the finger`);
+      close(corner.shift[0], shiftX, .05, `${where}: ${named} sideways`); close(corner.shift[1], shiftY, .05, `${where}: and in height`);
+      assert.deepEqual(corner.edges, { left: 0, right: 0, top: 0, bottom: 0 }, `${where}: no empty strip in ${named}`);
+      await page.mouse.up(); await keys(page, 'Home');
+      const back = await panShift(page);
+      still(back, [0, 0], `${where}: Home from ${named}`); assert.deepEqual(back.shift, [0, 0], `${where}: the table plane home from ${named}`);
+    }
+    await context.close();
+  }
+  // prefers-reduced-motion, as before: nothing moves by itself (no easing, no spring, no recentring), dragging and the
+  // keys still work, at once. The pan recentres after 1 s here, so waiting 1.6 s shows it does not.
+  const { page, context, show } = await fixture.open({ width: 1440, height: 900 }, { plane: 'pan', params: { recenter: 1000 }, reducedMotion: 'reduce' });
+  await show(tableSnapshot({ version: 2, own: [3], bets: { 3: { main: 25 } } }));
+  await page.evaluate(() => window.fixture.film());
+  await panReady(page);
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+  const rest = await panState(page), geometry = sharedScene(rest.scene, rest.size[0], true), at = await pressPoint(page);
+  still(rest, [0, 0], 'reduced motion: at rest');
+  const travel = sceneTravel(geometry.scene, FRAMED, geometry.dims, pan), lookAt = look => sceneShift(geometry.scene, FRAMED, geometry.dims, { pan, lookX: look, lookY: 0 })[0] * geometry.client;
+  await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x - 60, at.y, { steps: 2 }); await page.mouse.up();
+  const left = await panState(page), look = 60 / (travel.x * geometry.client);
+  assert.equal(left.view.moving, false, 'reduced motion: a released picture does not spring'); close(left.view.lookX, look, 1e-3, 'reduced motion: it stays at the drag\'s look');
+  close(moved(rest, left), -60 * rest.size[0] / rest.scene[0], 2, 'reduced motion: the drag moves the picture with the finger');
+  close(left.shift[0], lookAt(look), .05, 'reduced motion: and the table plane');
+  // Nothing moves it afterwards: the pan's own look and the table plane stay (the film follows the look, as above).
+  await page.waitForTimeout(1600);
+  const later = await panShift(page);
+  assert.deepEqual(later.view, left.view, 'reduced motion: nothing moves it after 1.6 s');
+  assert.deepEqual(later.shift, left.shift, 'reduced motion: a released picture stays where it was left');
+  await page.focus('canvas.presentation-composed-film'); await page.keyboard.press('ArrowRight');
+  const stepped = await panShift(page);
+  assert.equal(stepped.view.moving, false, 'reduced motion: an arrow key does not ease'); close(stepped.view.lookX, left.view.lookX + .3, 1e-12, 'reduced motion: it steps at once');
+  close(stepped.shift[0], lookAt(look + .3), .05, 'reduced motion: the table plane at once');
+  await page.waitForTimeout(1600);
+  const after = await panShift(page);
+  assert.deepEqual(after.view, stepped.view, 'reduced motion: and nothing recentres it'); assert.deepEqual(after.shift, stepped.shift);
+  await page.keyboard.press('Home');
+  const centred = await panState(page);
+  still(centred, [0, 0], 'reduced motion: Home centres at once');
+  assert.deepEqual(centred.shift, [0, 0], 'reduced motion: the table plane home'); close(moved(rest, centred), 0, 1, 'reduced motion: the picture too');
+  assert.deepEqual(await page.evaluate(measureLayout), [], 'reduced motion: the layout holds');
+  await context.close();
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 

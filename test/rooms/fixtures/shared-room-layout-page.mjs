@@ -6,10 +6,15 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, sep, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { deflateSync, crc32 } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { build } from '../../../apps/web/tools/player-ui-build.mjs';
 import { decorateGameEntryHtml } from '../../../services/game/public/game-entry-contract.mjs';
 import { withSharedRoomEntry } from '../../../services/game/shared-room/shared-room-entry.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry } from '../../../packages/presentation/contracts/composition-settings.mjs';
+import { normalizeBackgroundAnimationProfile } from '../../../packages/presentation/contracts/background-animation-profile.mjs';
+import { MEDIA_STANDARD_V3 } from '../../../packages/presentation/contracts/media-standard-v3.mjs';
+import { SCENE_STANDARD } from '../../../packages/presentation/contracts/scene-standard.mjs';
 
 // ?plane=table: published table geometry with automatic landing, card size and chips in both formats, so the
 // cards and the seats stand on the dealer's filmed boxes as on a table drawn after the landing template.
@@ -49,6 +54,56 @@ export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: table
 const dealerTransforms = { j3: { scale: 1.1, x: 0, y: .105256 }, spread: { scale: 1.1, x: 0, y: .105256 }, v2: { scale: 1.1, x: 0, y: .103381 } };
 const phoneTransforms = { v2: { scale: 1, x: 0, y: -.007194 }, phonelow: { scale: 1, x: 0, y: .3 } };
 
+// ?plane=room: the app's own composition (shared-room-app.mjs asks for Bakgrundens djup), drawn by the real compositor
+// from synthetic pictures: a 1920 × 1440 room whose upper third is the ceiling (red), a wall with thin light stripes
+// (the blur's measure) and a floor; an opaque table; and a keyed dealer frame the page paints (a block on key green).
+const roomBackgroundId = '00000000-0000-4000-8000-0000000000ac', roomTableId = '00000000-0000-4000-8000-0000000000ab';
+const roomGeometry = { ...tableGeometry, tableId: roomTableId };
+function png(width, height, colourAt) {
+  const raw = Buffer.alloc((4 * width + 1) * height);
+  for (let y = 0, at = 0; y < height; y++) { at++; for (let x = 0; x < width; x++, at += 4) { const [r, g, b] = colourAt(x, y); raw[at] = r; raw[at + 1] = g; raw[at + 2] = b; raw[at + 3] = 255; } }
+  const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+// ?plane=pan: the same table and dealer over a still background with Panorering: the scene standard's pan, saved as a
+// version 3 profile's experience.pan the way Admin saves it (?recenter=ms changes its recentring). The 1920 × 1440
+// picture tells where it stands by its colour: red rises evenly from PAN_RAMP.red[0] at its left edge to [1] at its
+// right, green from the top to the bottom, blue is even and high, so no part of it reads as the probe's felt, dealer or
+// ceiling, or as an empty strip. A ramp stays a ramp through the blur and the dim, so a straight line through the film's
+// columns gives how far the picture has moved to about a px. Each value is dithered before it is rounded (16 steps that
+// sum to nothing over any 16 neighbouring rows or columns), so a column's mean keeps the ramp's fraction of a level: a
+// phone's film spans only some 40 levels of red.
+const panBackgroundId = '00000000-0000-4000-8000-0000000000ad';
+export const PAN_RAMP = Object.freeze({ red: Object.freeze([20, 250]), green: Object.freeze([150, 240]), blue: 230 });
+const ramp = ([from, to], at, size, across) => Math.round(from + (to - from) * at / (size - 1) + ((at * 7 + across * 13) % 16) / 16 - 15 / 32);
+const roomPictures = new Map();
+function roomPicture(id) {
+  if (!roomPictures.has(id)) roomPictures.set(id, id === roomBackgroundId
+    ? png(1920, 1440, (x, y) => y < 480 ? [200, 30, 30] : y >= 1200 ? [90, 60, 40] : x % 64 < 24 ? [120, 140, 200] : [40, 60, 120])
+    : id === panBackgroundId ? png(1920, 1440, (x, y) => [ramp(PAN_RAMP.red, x, 1920, y), ramp(PAN_RAMP.green, y, 1440, x), PAN_RAMP.blue])
+    : png(1024, 464, () => [31, 122, 77]));
+  return roomPictures.get(id);
+}
+// The pan background's layer and its frozen experience, bound to the picture's exact bytes as a published scene binds them
+// (a scene with an experience names every layer's bytes, so the table's too).
+let panScene = null;
+const fixtureLayer = (id, role, label, width, height) => { const bytes = roomPicture(id);
+  return { id, role, label, contentType: 'image/png', src: `/api/presentation/layers/fixture/${id}`, sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, width, height }; };
+function panComposition() {
+  if (panScene) return panScene;
+  const background = fixtureLayer(panBackgroundId, 'background', 'Synthetic ramp', 1920, 1440), { sha256, size, width, height } = background;
+  const source = { assetVersion: 'fixture-pan-1', sha256, width, height };
+  const profile = normalizeBackgroundAnimationProfile({ schemaVersion: 3, source, quality: { target: 'high' }, playback: { enabled: true }, zones: [], effects: [],
+    experience: { timeline: { durationSeconds: 120, start: 0, autoplay: false, loop: false }, audio: [], pan: { ...SCENE_STANDARD.pan } } });
+  const sourceManifest = { schemaVersion: 1, standard: { ...MEDIA_STANDARD_V3 }, kind: 'background', assetVersion: source.assetVersion, sha256, size,
+    contentType: 'image/png', width, height, binding: { sceneCanvas: { width: 1920, height: 1080 } } };
+  panScene = { background, table: fixtureLayer(roomTableId, 'table', 'Synthetic table', 1024, 464),
+    experience: { schemaVersion: 1, versionId: '00000000-0000-4000-8000-0000000000ae', backgroundId: panBackgroundId, sourceManifest, profile, media: [] } };
+  return panScene;
+}
+
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
   packageRevision: 1, branding: {}, roomId, registeredDealers: [{ id: 'paow', label: 'PAOW' }] };
@@ -64,7 +119,7 @@ const pageScript = `
   let restore,sendDelay=0,replyVersion=0,cardOverlay=null;const connection=new AbortController(),sent=[];
   class Player{dispose(){}}
   // ?plane=film: a composition plane without table geometry, the film contain-fitted to the scene (no Admin boxes).
-  const mode=new URLSearchParams(location.search).get('plane'),plane=mode==='film';
+  const search=new URLSearchParams(location.search),mode=search.get('plane'),plane=mode==='film';
   // ?plane=table: the composed canvas (1920x1080, a phone 1080x1920) contain-fitted to the scene, as the compositor
   // draws it; the dealer plane is that canvas's 1080x1920 stage, which places the cards and the seats.
   // A placement's desktop dealer transform ({scale, x, y} as in the composition settings) moves the dealer plane.
@@ -99,17 +154,83 @@ const pageScript = `
     const frame=document.createElement('canvas');frame.width=1080;frame.height=1920;frame.videoWidth=1080;frame.videoHeight=1920;
     composition.renderFrame(frame);
   }
+  // ?plane=room: the published scene carries a still background and a table, and the app makes the composition itself.
+  // ?plane=pan: the same over the ramp picture with its experience and pan (?recenter=ms: the pan's recentring).
+  let room=null;
+  if(mode==='room'||mode==='pan'){
+    const {defaultCompositionSettings}=await import('/packages/presentation/contracts/composition-settings.mjs');
+    const settings=defaultCompositionSettings();settings.blackjackTables=[${JSON.stringify(roomGeometry)}];
+    const layer=(id,role,label)=>({id,role,label,contentType:'image/png',src:'/api/presentation/layers/fixture/'+id});
+    const pan=mode==='pan'?await (await fetch('/fixture-pan.json')).json():null;
+    if(pan&&search.has('recenter'))pan.experience.profile.experience.pan.recenterMs=Number(search.get('recenter'));
+    const background=pan?.background??layer('${roomBackgroundId}','background','Synthetic room'),table=pan?.table??layer('${roomTableId}','table','Synthetic table');
+    selection.composition={schemaVersion:1,settings,dealer:{enabled:true,compatibility:'per-clip'},
+      background:{enabled:true,mode:'image',default:background.id,allowed:[background.id]},table:{enabled:true,default:table.id,allowed:[table.id]},
+      assets:[background,table],...(pan?{backgroundExperience:pan.experience}:{})};
+  }
+  // The dealer's film for ?plane=room and ?plane=pan: one keyed frame, a block where the dealer stands on key green.
+  const film=async()=>{
+    const frame=document.createElement('canvas');frame.width=1920;frame.height=1080;frame.videoWidth=1920;frame.videoHeight=1080;
+    const paint=frame.getContext('2d');paint.fillStyle='rgb(0,177,64)';paint.fillRect(0,0,1920,1080);paint.fillStyle='rgb(230,40,180)';paint.fillRect(760,180,400,820);
+    await room.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});room.renderFrame(frame);
+  };
+  // What the scene shows, read from the composed film in the frame it was drawn in: where the table's felt, the dealer's
+  // block and the ceiling are (boxes in canvas px, and how many px), on the film and on the dealer's front canvas, and
+  // the wall at the scene's left side just below the table picture, clear of the dealer (mean of twelve rows per
+  // column): its darkest tone and its sharpest step between neighbouring columns.
+  const probe=()=>{
+    room.hold();
+    const read=canvas=>{if(!canvas||!canvas.width||!canvas.height)return null;const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;
+      const context=copy.getContext('2d',{willReadFrequently:true});context.drawImage(canvas,0,0);return {width:copy.width,height:copy.height,data:context.getImageData(0,0,copy.width,copy.height).data};};
+    // The dealer's magenta block, also graded toward the room, but no blend of the ceiling's red and the wall's blue (the
+    // blurred edge between them, inside the picture since the backdrop keeps a strip of the ceiling).
+    const kinds={felt:(r,g,b)=>g>90&&r<80&&g-r>45&&g-b>20,dealer:(r,g,b)=>r>140&&b>100&&g<r*.4,ceiling:(r,g,b)=>r>130&&g<90&&b<90};
+    const boxes=image=>{const out={};if(!image)return out;for(const name in kinds)out[name]={count:0,x0:image.width,y0:image.height,x1:-1,y1:-1};
+      for(let y=0,i=0;y<image.height;y++)for(let x=0;x<image.width;x++,i+=4){if(image.data[i+3]<200)continue;const r=image.data[i],g=image.data[i+1],b=image.data[i+2];
+        for(const name in kinds)if(kinds[name](r,g,b)){const box=out[name];box.count++;if(x<box.x0)box.x0=x;if(x>box.x1)box.x1=x;if(y<box.y0)box.y0=y;if(y>box.y1)box.y1=y;}}
+      // The dealer's colour as she is graded: the mean of her block's middle (a quarter in from each side of its box, away
+      // from her edge, which takes the colour of the room behind it).
+      const dealer=out.dealer;
+      if(dealer?.count){const sum=[0,0,0],x0=dealer.x0+(dealer.x1-dealer.x0)/4,x1=dealer.x1-(dealer.x1-dealer.x0)/4,y0=dealer.y0+(dealer.y1-dealer.y0)/4,y1=dealer.y1-(dealer.y1-dealer.y0)/4;let n=0;
+        for(let y=Math.ceil(y0);y<=y1;y++)for(let x=Math.ceil(x0);x<=x1;x++){const i=4*(y*image.width+x);if(image.data[i+3]<200||!kinds.dealer(image.data[i],image.data[i+1],image.data[i+2]))continue;n++;for(let k=0;k<3;k++)sum[k]+=image.data[i+k];}
+        dealer.colour=n?sum.map(v=>v/n):null;}
+      return out;};
+    const image=read(document.querySelector('canvas.presentation-composed-film')),front=read(document.querySelector('canvas.presentation-dealer-front'));
+    const wall={dark:255,step:0},found=boxes(image);
+    if(image&&found.felt.count){const top=Math.min(image.height-12,found.felt.y1+24),from=Math.round(image.width*.02),to=Math.round(image.width*.14);let last=null;
+      for(let x=from;x<to;x++){let sum=0;for(let y=top;y<top+12;y++)sum+=image.data[4*(y*image.width+x)+2];const value=sum/12;
+        wall.dark=Math.min(wall.dark,value);if(last!==null)wall.step=Math.max(wall.step,Math.abs(value-last));last=value;}}
+    // ?plane=pan: a straight line (value = a + b × px) through the mean red of each column and through the mean green of
+    // each row, both in the film's top rows (1–8 % of its height: the room above the dealer and the table); rms is how far
+    // the means lie from it. And the film's four edge lines: how many of their px are empty (not opaque, or as dark as the
+    // compositor's clear colour, which no part of the scene is).
+    const line=(values,from)=>{let n=0,sx=0,sy=0,sxy=0,sxx=0;values.forEach((v,i)=>{const x=from+i;n++;sx+=x;sy+=v;sxy+=x*v;sxx+=x*x;});
+      const b=(n*sxy-sx*sy)/(n*sxx-sx*sx),a=(sy-b*sx)/n;return {a,b,rms:Math.sqrt(values.reduce((s,v,i)=>s+(v-a-b*(from+i))**2,0)/n)};};
+    let ramps=null,edges=null;
+    if(image){
+      const at=(x,y,c)=>image.data[4*(y*image.width+x)+c],y0=Math.round(image.height*.01),y1=Math.round(image.height*.08);
+      const columns=[];for(let x=0;x<image.width;x++){let sum=0;for(let y=y0;y<y1;y++)sum+=at(x,y,0);columns.push(sum/(y1-y0));}
+      const rows=[];for(let y=y0;y<y1;y++){let sum=0;for(let x=0;x<image.width;x++)sum+=at(x,y,1);rows.push(sum/image.width);}
+      ramps={red:line(columns,0),green:line(rows,y0)};
+      const empty=(x,y)=>at(x,y,3)<200||Math.max(at(x,y,0),at(x,y,1),at(x,y,2))<40?1:0;let left=0,right=0,top=0,bottom=0;
+      for(let y=0;y<image.height;y++){left+=empty(0,y);right+=empty(image.width-1,y);}
+      for(let x=0;x<image.width;x++){top+=empty(x,0);bottom+=empty(x,image.height-1);}
+      edges={left,right,top,bottom};
+    }
+    return {size:image?[image.width,image.height]:null,film:found,front:boxes(front),wall,ramps,edges};
+  };
   const app=await mountSharedRoomApp({
     fetchImpl:async url=>{const query=new URL(url,location.origin).searchParams;
       return Response.json({owner:'web',roomId:selection.roomId,configVersion:query.get('configVersion'),windowId:query.get('windowId'),
         presentationContext:{operatorSlug:selection.operator,roomId:selection.roomId,packageRevision:selection.packageRevision,dealerId:selection.dealer},selection});},
     createCommands:()=>({state:'idle',async send(intent){if(sendDelay>0)await new Promise(done=>setTimeout(done,sendDelay));sent.push(intent);return{status:'ok',result:{op:intent.op,version:replyVersion,...(intent.op==='pause'?{pausedUntil:0}:{})}};},retry(){},stop(){this.state='stopped';}}),
     createSocket:options=>{restore=options.restoreSnapshot;return{start(){},stop(){},reconnect(){},status:()=>({state:'running'})};},
-    createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:()=>composition,
+    createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:mode==='room'||mode==='pan'?(...args)=>(room=options.createComposition(...args)):()=>composition,
       loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay:(...args)=>{const overlay=createLocalCardOverlay(...args);cardOverlay=overlay;
         // The last layout the presentation handed the cards (geometryWarning, filmed projection) for the tests.
         return {...overlay,setProjection(projection,...rest){if(window.fixture)window.fixture.projection=projection;return overlay.setProjection(projection,...rest);}};}}]})});
-  window.fixture={app,sent,stage,cards:round=>cardOverlay?.restore(round),referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
+  // pan(): Panorering's own look and whether it is on its way (presentation-composition.mjs panView), for ?plane=pan.
+  window.fixture={app,sent,stage,film,probe,backdrop:value=>room.setBackdrop(value),pan:()=>room?.panView()??null,cards:round=>cardOverlay?.restore(round),referencePlane:()=>(room??composition)?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {
@@ -151,6 +272,12 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
       if (pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); return; }
       if (pathname === '/fixture.mjs') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(pageScript); return; }
       if (/\.(?:png|jpg|webp)$/.test(pathname)||pathname===`/api/presentation/layers/fixture/${tableGeometry.tableId}`) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64')); return; }
+      // ?plane=room: the real compositor (as services/game/presentation/composition-runtime.mjs serves it) and its pictures.
+      const runtime = /^\/composition-runtime\/(compositor|geometry)\.js$/.exec(pathname);
+      if (runtime) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(await readFile(new URL(`../../../packages/presentation/compositor/${runtime[1]}.js`, import.meta.url))); return; }
+      const picture = [roomBackgroundId, roomTableId, panBackgroundId].find(id => pathname === `/api/presentation/layers/fixture/${id}`);
+      if (picture) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(roomPicture(picture)); return; }
+      if (pathname === '/fixture-pan.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(panComposition())); return; }
       const file = resolve(outputRoot, '.' + pathname);
       if (!file.startsWith(outputRoot + sep)) throw Error('Outside temporary layout fixture');
       const content = await readFile(file);
@@ -164,14 +291,19 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
   const browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}),
     args: ['--disable-background-networking', '--disable-component-update', '--disable-domain-reliability'] });
   const pageErrors = [];
-  async function open(viewport, { plane = null } = {}) {
-    const context = await browser.newContext({ viewport, isMobile: viewport.width < 860, hasTouch: viewport.width < 860, serviceWorkers: 'block' });
+  // params: more of the page's query (?recenter=ms for ?plane=pan); reducedMotion: 'reduce' for prefers-reduced-motion;
+  // canvasFilter false: the page's 2D contexts have no `filter`, as Safari's (the backdrop then makes no copy).
+  async function open(viewport, { plane = null, params = {}, reducedMotion = null, canvasFilter = true } = {}) {
+    const context = await browser.newContext({ viewport, isMobile: viewport.width < 860, hasTouch: viewport.width < 860, serviceWorkers: 'block',
+      ...(reducedMotion ? { reducedMotion } : {}) });
     context.setDefaultTimeout(7000);
+    if (!canvasFilter) await context.addInitScript(() => { delete CanvasRenderingContext2D.prototype.filter; });
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue()
       : (unexpected.push({ external: route.request().url() }), route.abort('blockedbyclient')));
     const page = await context.newPage();
     page.on('pageerror', error => pageErrors.push(error.message));
-    await page.goto(origin + (plane ? `/?plane=${plane}` : '')); await page.waitForFunction(() => window.fixture?.ready);
+    const query = new URLSearchParams({ ...(plane ? { plane } : {}), ...params }).toString();
+    await page.goto(origin + (query ? `/?${query}` : '')); await page.waitForFunction(() => window.fixture?.ready);
     return { page, context,
       // Replies to commands wait this long from now on (0 answers at once).
       delay: ms => page.evaluate(value => window.fixture.delay(value), ms),

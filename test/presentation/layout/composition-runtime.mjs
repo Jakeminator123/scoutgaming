@@ -1219,6 +1219,45 @@ test('the keyed dealer takes the shown room\'s black point and the scene\'s tone
     assert.ok(f.calls.filter(call=>call[0]==='edge').every(call=>call[1][2]===0),'and no colour behind: the edge keeps its own');
   });
 });
+// Bakgrundens djup (scene.backdrop; Fynd 2 of the review, 11 Nov 2026): the background drawn is a copy a tenth darker, and
+// read there her grade came out darker too (green 90 → 80 in the browser fixture) and took back part of the difference
+// the dim makes. The copy carries the picture itself (original): her grade is read there, on the part of it the scene
+// shows without the enlargement, so she is graded exactly as without the backdrop; only the edge reads the drawn copy.
+test('Bakgrundens djup: the dealer is graded from the picture itself as without the backdrop, the edge from the drawn copy',()=>{
+  const room={src:'/room.png',naturalWidth:1920,naturalHeight:1440},copy={src:'background-backdrop-1',naturalWidth:520,naturalHeight:390,width:520,height:390};
+  const actor={src:'/clip.png',naturalWidth:1920,naturalHeight:1080},table={src:'/table.png',naturalWidth:800,naturalHeight:400};
+  const plain={...sceneForComposition(defaultCompositionSettings(),'desktop',{background:true,table:true},{enabled:true}),dealerAspect:16/9,depth:false};
+  const {zoom,anchorX,anchorY,sweep}=SCENE_STANDARD.backdrop,deep={...plain,backdrop:{zoom,anchorX,anchorY,sweep}};
+  // A dim room (her grade inside its floor and ceiling) whose upper half is lighter than its lower, so the part of it that
+  // is read matters; the copy is a tenth darker.
+  const shade=(source,width,height,region)=>{const data=new Uint8ClampedArray(4*width*height),[y0,y1]=region?.y??[0,1];
+    for(let row=0;row<height;row++){const y=y0+(row+.5)/height*(y1-y0),k=(y<.5?1.3:.8)*(source===copy?.9:1);
+      for(let col=0;col<width;col++)data.set(source===table?[30,110,60,255]:source===actor?[200,150,120,255]:[90*k,60*k,40*k,255],4*(row*width+col));}
+    return data;};
+  const look=(scene,background)=>withGlCompositor(f=>{
+    const reads=[];f.compositor.samplePixels=(source,width,height,rows=1,region=null)=>{reads.push([source.src,width,height,region?JSON.stringify(region):`rows ${rows}`]);return shade(source,width,height,region??{y:[0,rows]});};
+    f.sample(pixels(480*270,[200,150,120]));
+    f.calls.length=0;f.compositor.render(scene,actor,new Map([['background',background],['table',{el:table,width:800,height:400}]]),[],{});
+    const draws=[];let current={};for(const call of f.calls){if(call[0]==='drawArrays'){draws.push(current);current={};}else current[call[0]]=call[1];}
+    const body=draws.find(draw=>draw.keyOn===1&&draw.pass!==3);
+    return {grade:[body.lift,body.gain],behind:body.behind,underRect:body.underRect,reads:reads.filter(([src])=>src!=='/table.png')};
+  });
+  const picture={el:room,width:1920,height:1440},without=look(plain,picture);
+  const withBackdrop=look(deep,{el:copy,width:1920,height:1440,original:picture});
+  assert.deepEqual(withBackdrop.grade,without.grade,'her black point, light and colour as without the backdrop');
+  assert.deepEqual(withBackdrop.reads,without.reads,'read from the same picture, on the same part of it');
+  assert.ok(withBackdrop.reads.every(([src])=>src==='/room.png'),'never from the darker copy');
+  // Only the edge takes the colour behind it from the picture as it is drawn: the enlarged copy.
+  const dims=stageGeometry(deep).dims;
+  assert.deepEqual(withBackdrop.underRect,backgroundRect(deep,picture,dims),'the edge reads the enlarged copy where it is drawn');
+  assert.notDeepEqual(withBackdrop.underRect,without.underRect);
+  // Read from the copy (no original, as before the fix) she came out darker.
+  // Her colour [200, 150, 120] as the grade gives it (the shader's lift + c × (gain − lift)).
+  const graded=([lift,gain])=>[200,150,120].map((v,k)=>Math.round(255*(lift[k]+v/255*(gain[k]-lift[k]))));
+  const darker=look(deep,{el:copy,width:1920,height:1440}),[before,after]=[graded(without.grade),graded(darker.grade)];
+  assert.ok(after.every((v,k)=>v<before[k]),`read from the copy she came out darker: ${after} against ${before}`);
+  assert.deepEqual(graded(withBackdrop.grade),before);
+});
 
 // Scenton (Jakob 7 Nov 2026): known pictures give known tones, and her gain never passes the ceiling.
 const image=(width,height,paint)=>{const data=new Uint8ClampedArray(4*width*height);for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.set([...paint(x,y),255],4*(y*width+x));return {data,width,height};};
