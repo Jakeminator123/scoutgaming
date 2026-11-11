@@ -454,6 +454,15 @@ test('a room socket\'s close and slow-read lines forward the socket nonce, codes
   assert.deepEqual(unsafe, { event: 'shared_room_socket_closed', source: 'game', by: 'engine', code: 1011, ageMs: 90600, lastReadMs: 4001 });
   for (const bad of [{ ...closed, by: 'client' }, { ...closed, code: 999 }, { ...closed, code: '1011' }, { ...closed, ageMs: -1 }])
     assert.equal(read(bad), null);
+  // Review 11 Nov 2026: a peer's reason is chosen by the browser; only the channel's own reasons pass, not any identifier.
+  assert.equal(Object.hasOwn(read({ ...peer, code: 4000, reason: 'jakob_eberg_private' }), 'reason'), false);
+  // A read in flight (or its retry wait) when the socket closed: its age and step.
+  const hung = { ...closed, by: 'peer', code: 1000, reason: 'shared_room_closed', readingMs: 3900, readingStep: 'read' };
+  delete hung.cause;
+  assert.deepEqual(read(hung), { ...hung, source: 'game' });
+  assert.equal(read({ ...closed, readingMs: 10, readingStep: 'retry_wait' }).readingStep, 'retry_wait');
+  const odd = read({ ...closed, readingMs: -1, readingStep: 'sql text' });
+  assert.equal(Object.hasOwn(odd, 'readingMs') || Object.hasOwn(odd, 'readingStep'), false);
   const timing = { event: 'shared_room_read_timing', socketNonce: nonce, outcome: 'retry', cause: 'read_timeout', retry: false, timeoutMs: 4000,
     checkMs: 3100, snapshotMs: 400, presentationMs: 380, totalMs: 4001, pending: 'recheck', poolWaitingMax: 5 };
   assert.deepEqual(read({ ...timing, ...secrets }), { ...timing, source: 'game' });

@@ -25,14 +25,16 @@ import { RECORDED_LINE_QUERY, readRecordedLine } from '../public/shared-room-rec
  * Diagnostics (11 Nov 2026, production: Maud's table lost its socket about 4 s after a round's first bet, twice in twelve
  * rounds, and nothing in the log said why). onTrace gets one shared_room_socket_closed line per socket: who closed it
  * (engine or peer, the peer being the browser or the public proxy), the close code, the engine's cause, the socket's age,
- * its last read and how many state frames it got; and a shared_room_read_timing line for a refresh read that took
+ * its last read, how many state frames it got and, when a read was in flight or waited for its retry, for how long and
+ * in which step (a read the close cancels has no timing line); and a shared_room_read_timing line for a refresh read that took
  * slowReadMs or more, failed, or ended the socket (ms per step, the step a failed read was in, the most queries waiting
  * for a connection of the engine's pool). The socket nonce of the upgrade's shared_room_socket_identity line is the only
  * identifier; never an actor, a session or a cookie.
  * A refresh read is bounded by refreshTimeoutMs (two revalidations and both reads; one revalidation may wait up to the
  * repository's 3 s lock_timeout for the Studio scope lock). A read that timed out or whose port failed is read once
  * more, readRetryMs later, before the socket closes: a reconnect would repeat the same reads plus an authorization. A
- * refusal (403) and a pair the projection refuses still close at once. Never a loop: one retry until a frame is sent.
+ * refusal (403) and a pair the projection refuses still close at once. Never a loop: one retry per refresh run (a commit
+ * hint or an observation starts one), and a second failure in that run closes the socket; a sent frame resets it.
  * origin is the allowed browser/UI origin. The future listener must validate its own
  * configured engine host and ingress before prepare; forwarded-host headers are not trusted.
  */
@@ -147,10 +149,12 @@ function bind(value,roomId,now) {
 }
 // The socket nonce the upgrade logs (shared-room-upgrade.mjs, crypto.randomUUID): the one id a close or timing line carries.
 const NONCE=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-// A peer's close reason only as our own code; the public proxy's default ('Transport closed', socket-core.mjs) by name.
+// A peer's close reason only when it is one we know: the browser's own close (public/shared-room-client.mjs) and the public
+// proxy's default ('Transport closed', socket-core.mjs). The browser chooses this text, so no other reason reaches the log.
+const PEER_REASONS=new Map([['shared_room_closed','shared_room_closed'],['Transport closed','transport_closed']]);
 function peerReason(value) {
   const text=Buffer.isBuffer(value)?value.toString():typeof value==='string'?value:'';
-  return /^[a-z][a-z0-9_]{0,63}$/.test(text)?{reason:text}:text==='Transport closed'?{reason:'transport_closed'}:{};
+  return PEER_REASONS.has(text)?{reason:PEER_REASONS.get(text)}:{};
 }
 function bounded(work,controller,timeoutMs) {
   let cancel,timer,expired=false;
@@ -226,9 +230,12 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       if(!socket||!['on','off','send','close'].every(key=>typeof socket[key]==='function')||socket.readyState!==1)fail();
       // Diagnostics (see the header): the upgrade's socket nonce, the socket's age, its last read and its state frames.
       const nonce=typeof options?.socketNonce==='string'&&NONCE.test(options.socketNonce)?options.socketNonce:null,openedAt=performance.now();
-      let frames=0,lastReadMs=null;
+      // reading: the refresh read in flight (or its retry's wait) when the socket closes, so a close during a hung read
+      // says so (readingMs, readingStep); a read cancelled by the close writes no timing line of its own.
+      let frames=0,lastReadMs=null,reading=null;
       const report=(event,fields)=>trace({event,...(nonce?{socketNonce:nonce}:{}),...fields});
-      const ended=(by,code,fields)=>report('shared_room_socket_closed',{by,code,...fields,ageMs:Math.round(performance.now()-openedAt),lastReadMs,frames});
+      const ended=(by,code,fields)=>report('shared_room_socket_closed',{by,code,...fields,ageMs:Math.round(performance.now()-openedAt),lastReadMs,frames,
+        ...(reading?{readingMs:Math.round(performance.now()-reading.at),readingStep:reading.step}:{})});
       if(binding.expiresAt<=now()){socket.close(1008,'shared_room_unauthorized');ended('engine',1008,{reason:'shared_room_unauthorized',cause:'expired'});fail('shared_room_unauthorized',403);}
       if(connections.size>=maxConnections){socket.close(1013,'shared_room_capacity');ended('engine',1013,{reason:'shared_room_capacity',cause:'capacity'});fail();}
       let closed=false,refused=false,running=false,dirty=false,generation=0,expiryTimer,operation,consistencyTimer,presenceTimer,presence;
@@ -268,26 +275,26 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       // One bounded read of the pair: revalidate, both reads side by side, project, revalidate again. ms per step;
       // pending is the step a failed or timed-out read was in. Never throws.
       async function readPair() {
-        const steps={},startedAt=performance.now(),closeWindow=poolWindow();let pending='check';
+        const steps={},startedAt=performance.now(),closeWindow=poolWindow(),current={at:startedAt,step:'check'};
         const timed=async(key,work)=>{const at=performance.now();try{return await work();}finally{steps[key]=Math.round(performance.now()-at);}};
-        operation=new AbortController();
+        operation=new AbortController();reading=current;
         try {
           const pair=await bounded(async signal=>{
             await timed('checkMs',()=>check(signal));
             if(closed||signal.aborted)fail();
-            pending='read';
+            current.step='read';
             const [snapshot,presentation]=await Promise.all([timed('snapshotMs',()=>readSnapshot(roomId,binding.actorId,{signal})),
               timed('presentationMs',()=>readPresentation(roomId,{signal}))]);
             if(closed||signal.aborted)fail();
-            pending='project';
+            current.step='project';
             let projected;try{projected=publicPair(snapshot,presentation,binding);}catch(error){throw Object.assign(error,{invalidState:true});}
-            pending='recheck';
+            current.step='recheck';
             await timed('recheckMs',()=>check(signal));return projected;
           },operation,refreshTimeoutMs);
           return {pair,steps};
-        } catch(error) {return {error,steps,pending};}
+        } catch(error) {return {error,steps,pending:current.step};}
         finally {
-          operation=null;lastReadMs=Math.round(performance.now()-startedAt);
+          operation=null;if(reading===current)reading=null;lastReadMs=Math.round(performance.now()-startedAt);
           let waiting=null;try{waiting=closeWindow?.()??null;}catch{}
           steps.totalMs=lastReadMs;if(Number.isSafeInteger(waiting)&&waiting>=0)steps.poolWaitingMax=waiting;
         }
@@ -310,7 +317,9 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
               const again=!retried&&(cause==='read_timeout'||cause==='read_failed');
               timing(read,again?'retry':'closed',cause,retry);
               if(!again){close(cause==='unauthorized'?1008:1011,cause==='unauthorized'?'shared_room_unauthorized':'shared_room_unavailable',cause);return;}
-              retried=true;dirty=true;await pause(readRetryMs);continue;
+              retried=true;dirty=true;const wait={at:performance.now(),step:'retry_wait'};reading=wait;
+              try{await pause(readRetryMs);}finally{if(reading===wait)reading=null;}
+              continue;
             }
             const pair=read.pair;
             if(observed!==generation){timing(read,'reread',null,retry);dirty=true;continue;}

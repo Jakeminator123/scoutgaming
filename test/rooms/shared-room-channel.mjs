@@ -291,6 +291,11 @@ test('every close says who closed the socket and why; a timing line names slow r
   assert.ok(Number.isSafeInteger(peer.ageMs)&&Number.isSafeInteger(peer.lastReadMs));clean(quick);
   const other=await attach();other.emit('close',1000,Buffer.from('Jakob <private>'));
   assert.equal(Object.hasOwn(traces.filter(row=>row.event==='shared_room_socket_closed').at(-1),'reason'),false,'an unknown peer reason is left out');
+  // Review 11 Nov 2026: the browser chooses its close reason, so an identifier of our own shape is no proof it is ours.
+  const chosen=await attach();chosen.emit('close',4000,Buffer.from('jakob_eberg_private'));
+  assert.equal(Object.hasOwn(traces.filter(row=>row.event==='shared_room_socket_closed').at(-1),'reason'),false,'a browser-chosen identifier is left out');
+  const own=await attach();own.emit('close',1000,Buffer.from('shared_room_closed'));
+  assert.equal(traces.filter(row=>row.event==='shared_room_socket_closed').at(-1).reason,'shared_room_closed','the browser client\'s own close');
   // The engine closes: its code, reason and cause.
   const engine=await attach();engine.emit('message','{}');
   assert.deepEqual(traces.filter(row=>row.event==='shared_room_socket_closed').at(-1),{event:'shared_room_socket_closed',socketNonce:nonce,by:'engine',
@@ -302,6 +307,30 @@ test('every close says who closed the socket and why; a timing line names slow r
   assert.deepEqual(plain.closed,[{code:1008,reason:'shared_room_read_only'}]);
   const text=JSON.stringify(traces);
   for(const secret of ['player-a','session-a','operator-a','room-a','private'])assert.equal(text.includes(secret),false,secret);
+});
+
+// Review 11 Nov 2026: a socket closed while its read hung (by the browser, the proxy or a restart) cancels that read, which
+// then writes no timing line; the close line itself says a read was in flight, in which step and for how long.
+test('a close during a hung read or its retry wait names the step and how long it ran; an idle socket has neither',async t=>{
+  const traces=[],closes=()=>traces.filter(row=>row.event==='shared_room_socket_closed');let hang=false,fail=false;
+  const h=setup(t,{refreshTimeoutMs:1000,readRetryMs:1000,onTrace:entry=>traces.push(entry),
+    readSnapshot:async(room,_actor,{signal})=>{
+      if(fail)throw Object.assign(Error('pool timeout'),{statusCode:503});
+      if(hang)return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+      return snapshot(room);}});
+  const idle=await h.attach();await until(()=>idle.frames.length);idle.emit('close',1001,Buffer.from('Transport closed'));
+  assert.equal(Object.hasOwn(closes().at(-1),'readingMs'),false);assert.equal(Object.hasOwn(closes().at(-1),'readingStep'),false);
+  const hung=await h.attach();await until(()=>hung.frames.length);
+  hang=true;h.channel.emitCommitted('room-a');await delay(15);hung.emit('close',1000,Buffer.from('shared_room_closed'));
+  const during=closes().at(-1);
+  assert.equal(during.by,'peer');assert.equal(during.readingStep,'read');assert.ok(Number.isSafeInteger(during.readingMs)&&during.readingMs>=10,String(during.readingMs));
+  assert.equal(traces.filter(row=>row.event==='shared_room_read_timing').length,0,'the cancelled read has no timing line');
+  hang=false;const waiting=await h.attach();await until(()=>waiting.frames.length);
+  fail=true;h.channel.emitCommitted('room-a');await waitFor(()=>traces.some(row=>row.event==='shared_room_read_timing'&&row.outcome==='retry'));
+  h.channel.close();
+  const restarted=closes().at(-1);
+  assert.equal(restarted.cause,'restart');assert.equal(restarted.readingStep,'retry_wait');assert.ok(Number.isSafeInteger(restarted.readingMs));
+  assert.deepEqual(waiting.closed,[{code:1012,reason:'shared_room_restart'}]);clean(hung);clean(waiting);
 });
 
 test('committed game state waits for delayed receiver without sending mixed versions or closing a healthy channel',async t=>{

@@ -118,13 +118,19 @@ const openingLine = value => optional(value, { dealerId: matches(DEALER), sinceM
 // above is the only id; the close code, the channel's own reason and cause, and milliseconds. Never a room or a player.
 const SOCKET_CLOSE_CAUSES = new Set(['read_timeout', 'read_failed', 'read_behind', 'inconsistent', 'invalid_state', 'unauthorized',
   'expired', 'backpressure', 'send_failed', 'socket_error', 'read_only', 'restart', 'capacity', 'internal', 'closed']);
+// The close reasons the channel sends, and the two a peer's close may carry (the browser's own and the public proxy's
+// default, as transport_closed): the browser chooses a peer's text, so any other reason is left out.
+const SOCKET_CLOSE_REASONS = new Set(['shared_room_closed', 'shared_room_unauthorized', 'shared_room_capacity', 'shared_room_read_only',
+  'shared_room_unavailable', 'shared_room_backpressure', 'shared_room_restart', 'transport_closed']);
 const READ_OUTCOMES = new Set(['sent', 'retry', 'closed', 'reread', 'behind', 'inconsistent']);
-const READ_STEPS = new Set(['check', 'read', 'project', 'recheck']);
+// retry_wait: a close while the channel waited to read a failed pair again (shared_room_socket_closed readingStep).
+const READ_STEPS = new Set(['check', 'read', 'project', 'recheck', 'retry_wait']);
 const closeCode = candidate => candidate === null || Number.isInteger(candidate) && candidate >= 1000 && candidate <= 4999;
 const socketNonce = matches(SOCKET_UUID);
 const socketClosed = value => {
   const output = pick(value, { by: oneOf(new Set(['engine', 'peer'])), code: closeCode, ageMs: duration });
-  return output && { ...output, ...optional(value, { socketNonce, reason: code, cause: oneOf(SOCKET_CLOSE_CAUSES), lastReadMs: millis, frames: count }) };
+  return output && { ...output, ...optional(value, { socketNonce, reason: oneOf(SOCKET_CLOSE_REASONS), cause: oneOf(SOCKET_CLOSE_CAUSES),
+    lastReadMs: millis, frames: count, readingMs: duration, readingStep: oneOf(READ_STEPS) }) };
 };
 const readTiming = value => {
   const output = pick(value, { outcome: oneOf(READ_OUTCOMES), totalMs: duration });
