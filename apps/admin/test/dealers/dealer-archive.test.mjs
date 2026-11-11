@@ -5,13 +5,16 @@ import {fixture,PNG} from '../fixtures/dealer-forge-fixture.mjs';
 import {archiveClearPlan,archiveMaterialUses,holdsPlacementAlone,named,profileWithoutMaterial,refersTo,versionRemovalRequires} from '../../lib/dealers/dealer-archive.mjs';
 import {createDealerStudioService} from '../../lib/dealers/dealer-studio-service.mjs';
 import {addDealer,createSeedProject} from '../../../../packages/presentation/contracts/studio-model.mjs';
+import {STANDARD_FILM_BANK_ID,registeredTableStandard} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 // Arkivet (Jakob 7 november 2026: "Arkiverade saker ska kunna slängas lika lätt som annat"): Töm arkivet, en sparad
 // scen följer med när materialet den pekar på tas bort, och materialet sparat hos en dealer går att ta bort.
 const auth={actor:'tester',stillAuthorized:async()=>true};
 const draft=(patch={})=>({requestId:randomUUID(),expectedRevision:null,title:'Scen',description:'',...patch});
 const asset=(role='background')=>{const id=randomUUID();return {id,role,label:'Lounge',pathname:`croupier/media/backgrounds/${id}/${'b'.repeat(64)}.png`};};
-const placed={kind:'table',sha256:'c'.repeat(64),placements:[{}]};
+// Standardbordets bytes (filmbankens sha256): bara dess plats skyddar. Ett annat bord med plats skyddar inget.
+const STANDARD=registeredTableStandard(STANDARD_FILM_BANK_ID).tableSha256;
+const placed={kind:'table',sha256:STANDARD,placements:[{}]},own={kind:'table',sha256:'e'.repeat(64),placements:[{}]};
 const version=(id,patch={})=>({id,title:`Scen ${id}`,sequence:1,manifests:{},...patch});
 
 test('en sparad scen stoppas av det som pekar på den och av att den ensam bär bordets plats',()=>{
@@ -21,6 +24,7 @@ test('en sparad scen stoppas av det som pekar på den och av att den ensam bär 
   assert.deepEqual(versionRemovalRequires({version:lone,materials:[{role:'table',manifest:placed}]}),[]);
   assert.deepEqual(versionRemovalRequires({version:version('a'),administration:{rooms:[{source:'a'}]}}).map(row=>row.code),['version_in_administration']);
   assert.deepEqual(versionRemovalRequires({version:version('a'),project:{lanes:[{version:'a'}]}}).map(row=>row.code),['version_in_project']);
+  assert.deepEqual(versionRemovalRequires({version:version('a',{manifests:{table:own}})}),[],'ett annat bords plats skyddar inte scenen');
 });
 
 test('Töm arkivet tar de äldsta först och lämnar den senaste som bär bordets plats',()=>{
@@ -36,12 +40,13 @@ test('materialets sparade scener: tas bort, blir kvar utan materialet eller stop
     version('fri',{background:lounge}),
     version('plats',{background:lounge,table,manifests:{table:placed,background:{kind:'background'}}}),
     version('orord',{background:other}),
-    version('bord',{table:lounge,manifests:{table:{...placed,sha256:'e'.repeat(64)}}}),
+    version('bord',{table:lounge,manifests:{table:own}}),
   ]};
   const uses=archiveMaterialUses({profiles:[{dealerId:'vera',revision:3,profile}],dealers:[{id:'vera',label:'Vera'}],asset:lounge});
-  assert.deepEqual(uses.map(row=>[row.versionId,row.action,row.dealerName,row.revision]),[['fri','remove','Vera',3],['plats','strip','Vera',3],['bord','blocked','Vera',3]]);
+  assert.deepEqual(uses.map(row=>[row.versionId,row.action,row.dealerName,row.revision]),[['fri','remove','Vera',3],['plats','strip','Vera',3],['bord','remove','Vera',3]],
+    'scenen som bara bär ett annat bords plats går med materialet');
   const next=profileWithoutMaterial(profile,uses.filter(row=>row.action!=='blocked'),lounge);
-  assert.deepEqual(next.studioVersions.map(row=>[row.id,row.sequence]),[['plats',1],['orord',2],['bord',3]]);
+  assert.deepEqual(next.studioVersions.map(row=>[row.id,row.sequence]),[['plats',1],['orord',2]]);
   assert.equal(next.studioVersions[0].background,null,'scenen som bär platsen blir kvar utan bakgrunden');
   assert.deepEqual(Object.keys(next.studioVersions[0].manifests),['table'],'bordets plats finns kvar');
   assert.deepEqual(archiveMaterialUses({profiles:[{dealerId:'vera',revision:3,profile:{studioVersions:[],studioMaterials:[{manifest:{binding:{tableId:lounge.id}}}]}}],asset:lounge})
@@ -59,7 +64,8 @@ test('en sparad scen pekar på materialet bara med exakt id eller sökväg: en l
   const longer={...version('v3json',{background:{pathname:`${lounge.pathname}.v3.json`}})};
   assert.deepEqual(archiveMaterialUses({profiles:[{dealerId:'vera',revision:1,profile:{studioVersions:[longer]}}],asset:lounge}),[]);
   // Platsregeln är densamma för en sparad scen och ett sparat material (dealer-studio-service.mjs).
-  assert.equal(holdsPlacementAlone(placed,[]),true);assert.equal(holdsPlacementAlone(placed,[placed]),false);assert.equal(holdsPlacementAlone({sha256:'c'.repeat(64)},[]),false);
+  assert.equal(holdsPlacementAlone(placed,[]),true);assert.equal(holdsPlacementAlone(placed,[placed]),false);assert.equal(holdsPlacementAlone({sha256:STANDARD},[]),false);
+  assert.equal(holdsPlacementAlone(own,[]),false,'bara Standardbordets plats skyddas');
 });
 
 test('en dealerprofil som inte kunde läsas stoppar bara för den dealern',()=>{
@@ -118,7 +124,30 @@ test('ett material sparat hos dealern kan tas bort med sina sparade scener, utom
   assert.deepEqual(saves[0].next.studioVersions.map(row=>row.sequence),[1],'den sparade scenen gick med materialet');
   stored.profile.studioMaterials=[{...material,role:'table',manifest:placed}];stored.profile.studioVersions=[];
   const held=await service.materialRemovalCheck('paow',material.id);
-  assert.deepEqual(held.requires.map(row=>row.code),['material_holds_placement']);
+  assert.deepEqual(held.requires.map(row=>row.code),['material_holds_placement'],'Standardbordets enda plats skyddas');
   await assert.rejects(service.removeMaterial('paow',material.id,{token:held.token},auth),{code:'studio_forge_reference_conflict'});
+  stored.profile.studioMaterials=[{...material,role:'table',manifest:own}];
+  const free=await service.materialRemovalCheck('paow',material.id);
+  assert.deepEqual(free.requires,[],'ett annat bords enda plats hindrar inte');
+  await service.removeMaterial('paow',material.id,{token:free.token},auth);assert.deepEqual(saves.at(-1).next.studioMaterials,[]);
   await assert.rejects(service.materialRemovalCheck('paow',randomUUID()),{code:'studio_forge_material_missing'});
+});
+
+test('ett bord som inte är Standardbordet tas bort med de sparade scener och dealermaterial som bara bär dess plats; Standardbordet skyddas',()=>{
+  const bord={...asset('table'),sha256:'e'.repeat(64)},carrier={kind:'studio-material',id:'m1',role:'table',label:'Eget bord',sha256:bord.sha256,manifest:own};
+  const other={kind:'studio-material',id:'m2',role:'table',label:'Annat',sha256:'f'.repeat(64),manifest:{...own,sha256:'f'.repeat(64)}};
+  const profile={studioMaterials:[carrier,other],studioVersions:[version('v',{table:bord,manifests:{table:own}})]};
+  const uses=archiveMaterialUses({profiles:[{dealerId:'vera',revision:1,profile}],dealers:[{id:'vera',label:'Vera'}],asset:bord,project:{layerAssets:[bord]}});
+  assert.deepEqual(uses.map(row=>[row.versionId,row.materialId??null,row.action]),[['v',null,'remove'],[null,'m1','remove']]);
+  const next=profileWithoutMaterial(profile,uses,bord);
+  assert.deepEqual([next.studioVersions,next.studioMaterials.map(row=>row.id)],[[],['m2']],'dödläget är löst: scenen och platsbäraren går med bordet');
+  // Samma bytes finns kvar i biblioteket under ett annat id: dess plats läses fortfarande ur dealermaterialet.
+  const twin={...bord,id:randomUUID()};
+  assert.deepEqual(archiveMaterialUses({profiles:[{dealerId:'vera',revision:1,profile}],asset:bord,project:{layerAssets:[bord,twin]}}).map(row=>row.materialId??row.versionId),['v']);
+  // Standardbordet: scenen som ensam bär dess plats stoppar, och dealermaterialet följer aldrig med.
+  const standard={...asset('table'),sha256:STANDARD},scene=version('s',{table:standard,manifests:{table:placed}});
+  assert.deepEqual(archiveMaterialUses({profiles:[{dealerId:'vera',revision:1,profile:{studioMaterials:[],studioVersions:[scene]}}],asset:standard,project:{layerAssets:[standard]}})
+    .map(row=>[row.versionId,row.action]),[['s','blocked']]);
+  const kept=archiveMaterialUses({profiles:[{dealerId:'vera',revision:1,profile:{studioMaterials:[{...carrier,sha256:STANDARD,manifest:placed}],studioVersions:[scene]}}],asset:standard,project:{layerAssets:[standard]}});
+  assert.deepEqual(kept.map(row=>[row.versionId,row.materialId??null,row.action]),[['s',null,'remove']],'platsen finns kvar i dealermaterialet, så scenen kan gå men materialet stannar');
 });

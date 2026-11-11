@@ -104,7 +104,7 @@ const usesText = ({ scenes, tables, dealers, archive }) => {
 /**
  * Sparade scener (Arkivet) som pekar på en fil i biblioteket, med serverns regel (archiveMaterialUses i dealer-archive.mjs):
  * filens exakta id eller sökväg någonstans i scenen. `blocked` säger varför servern spärrar Ta bort, till exempel en sparad
- * scen som är ensam om bordets uppmätta plats och inte kan släppa bordet.
+ * scen som är ensam om Standardbordets uppmätta plats och inte kan släppa bordet.
  */
 function archiveUses({ states, dealers, project, administration }) {
   const profiles = states.map(state => ({ dealerId: state.dealer.id, revision: null, profile: { studioVersions: state.versions ?? [], studioMaterials: state.materials ?? [] } }));
@@ -116,11 +116,18 @@ function archiveUses({ states, dealers, project, administration }) {
 }
 
 /**
- * Hela galleriets innehåll. `rooms` och `operators` är katalogens (readAdminCatalog): ett spelbord visar en scen
- * (`compositionId`), och en scen i ett bolags publicering (`packageLanes`) är publicerad. Material som en publicerad
- * scen använder kan inte tas bort här utan att det först ersätts: spelborden skulle annars tappa det i tysthet.
+ * Visar scenen materialet: förval för bakgrund eller bord, lobbybild, detalj eller rörelse. Ett material som bara är ett
+ * tillåtet val visas inte; Ta bort släpper det ur scenerna och publicerar om bolagen (lib/layer-asset-deletion.mjs).
  */
-export function galleryModel({ project, states = [], rooms = [], operators = [], administration = { rooms } }) {
+const shownIn = (lane, id) => ['background', 'table'].some(role => lane.layers?.[role]?.default === id) || lane.illustration === id
+  || detailAssetIds(lane.composition).includes(id) || backgroundExperienceAssetIds(lane.backgroundExperience).includes(id);
+
+/**
+ * Hela galleriets innehåll. `rooms` är katalogens (readAdminCatalog): ett spelbord visar en scen (`compositionId`).
+ * Material som är förval på ett publicerat spelbord kan inte tas bort här utan att det först ersätts: spelbordet skulle
+ * annars tappa det i tysthet. Servern prövar samma sak mot bolagets publicering, och dialogen säger varför om den nekar.
+ */
+export function galleryModel({ project, states = [], rooms = [], administration = { rooms } }) {
   const assets = project.layerAssets ?? [], lanes = project.lanes ?? [], dealers = project.dealers ?? [];
   const archiveOf = archiveUses({ states, dealers, project, administration });
   const sceneIds = new Map(lanes.map(lane => [lane.id, sceneMaterialIds(lane)]));
@@ -132,7 +139,6 @@ export function galleryModel({ project, states = [], rooms = [], operators = [],
     for (const row of experience.media ?? []) { clips.add(row.assetId); attached.add(row.assetId); }
     motion.set(experience.backgroundId, clips);
   }
-  const published = new Set(operators.filter(row => !row.archivedAt).flatMap(row => row.packageLanes ?? []));
   const open = rooms.filter(room => room.state !== 'archived');
   const lobby = new Map();
   for (const dealer of dealers) for (const id of lobbyMediaAssetIds(dealer.lobby)) lobby.set(id, [...(lobby.get(id) ?? []), dealer.label ?? dealer.id]);
@@ -144,11 +150,11 @@ export function galleryModel({ project, states = [], rooms = [], operators = [],
   const library = assets.filter(row => ROLE_SECTION[row.role] && !(attached.has(row.id) && isClipOnly(lanes, row.id)))
     .map(row => {
       const scenes = lanes.filter(lane => sceneIds.get(lane.id).has(row.id)), tables = open.filter(room => scenes.some(lane => lane.id === room.compositionId)).map(room => room.name);
-      const onShow = scenes.filter(lane => published.has(lane.id)).map(lane => displayName(lane.label, lane.id));
+      const onShow = open.filter(room => room.published && scenes.some(lane => lane.id === room.compositionId && shownIn(lane, row.id))).map(room => room.name);
       const shownBy = lobby.get(row.id) ?? [];
       const state = standardState(row), name = galleryName(row.label), clips = motion.get(row.id)?.size ?? 0, archive = archiveOf(row);
       const blocked = shownBy.length ? 'Kan inte tas bort medan dealern visar den.'
-        : onShow.length ? `Publicerad i ${onShow.length > 2 ? plural(onShow.length, 'scen', 'scener') : listed(onShow)}. Ersätt den först.` : archive.blocked;
+        : onShow.length ? `Visas på ${onShow.length > 2 ? plural(onShow.length, 'publicerat spelbord', 'publicerade spelbord') : `${onShow.length === 1 ? 'spelbordet' : 'spelborden'} ${listed(onShow)}`}. Ersätt den först.` : archive.blocked;
       // Sparade scener i Arkivet räknas inte som användning: de tas bort med filen, och dialogen säger det.
       const uses = { scenes: scenes.map(lane => displayName(lane.label, lane.id)), tables, dealers: shownBy, archive: archive.count };
       return { key: row.id, source: 'library', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name, sha256: row.sha256,

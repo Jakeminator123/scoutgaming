@@ -301,3 +301,66 @@ test('HTTP deletion retains native authorization, origin, scope and current-sess
  const response=await post('delete-check',input);assert.equal(response.status,200);const plan=await response.json();assert.equal(plan.allowed,true);
  assert.equal((await post('delete',{...input,planHash:plan.planHash})).status,200);assert.equal(f.purges.length,1);
 });
+
+// Gamla Admin återupptog väntande raderingar varje minut; när den raderades (6 november) gjorde inget det längre, och
+// Ta bort på ett aktivt material väntar alltid en kvart. Nu kör Admins skal cleanup, som säger varför och slutför.
+test('a pending deletion is finished by Admin cleanup once its holder is gone, and says what holds it until then',async t=>{
+ const f=await fixture(t,{active:true}),foreign=createStudioRepository({pool:f.pool,scope:{environment:'foreign-hold',workspaceId:'other'}});
+ const held=await foreign.initializeDocument('project',{value:{...createSeedProject(),layerAssets:[f.target]},actor});
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});assert.equal(f.purges.length,0);
+ let session={user:actor,role:'admin',scope:f.scope};
+ const api=createStudioMediaApi({repository:f.repository,authorize:async()=>session,config:{unifiedUi:true,apiBase:'/admin-app/api/admin',scope:f.scope,allowedOrigins:[origin],publicHosts:[new URL(origin).host]},
+  baseOverride:'/admin-app/api/layer-assets',layerDeletion:f.service,videoRegistry:async()=>({assets:[]})});
+ const post=(body,headers={})=>api.handle(new Request(origin+'/admin-app/api/layer-assets/cleanup',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',...headers},body:JSON.stringify(body)}));
+ assert.equal((await post({},{origin:'https://foreign.invalid'})).status,403);
+ assert.equal((await post({id:'x'})).status,422);assert.equal((await post({other:1})).status,400);
+ session={...session,role:'viewer'};assert.equal((await post({})).status,403);session={...session,role:'admin'};
+ // Försök igen inside the quarter: the reasons and who holds the bytes.
+ const early=await (await post({id:f.target.id})).json();
+ assert.deepEqual(early.materials.map(row=>[row.id,row.name,row.waitingFor]),[[f.target.id,f.target.label,['studio_media_upload_grant_active','studio_media_in_use']]]);
+ assert.deepEqual(early.materials[0].holders,['workspace:other']);
+ assert.equal(early.clips,0);
+ // The automatic run leaves it alone until the quarter has passed, and still lists it.
+ assert.deepEqual((await (await post({})).json()).materials.map(row=>[row.id,row.waitingFor??null]),[[f.target.id,null]]);
+ f.advance(16*60*1000);
+ assert.deepEqual((await (await post({})).json()).materials.map(row=>row.waitingFor),[['studio_media_in_use']]);
+ assert.equal(f.purges.length,0);assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'pending');
+ // The holder lets go: the next automatic run finishes it, with nobody pressing anything.
+ await foreign.saveDealerLifecycle({...held.value,layerAssets:[]},{expectedRevision:held.revision,actor});
+ assert.deepEqual(await (await post({})).json(),{materials:[],clips:0});
+ assert.equal(f.purges.length,1);assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'deleted');
+});
+
+test('Ta bort: a material that is only an allowed choice is released and its company is published again in the same step; a default still needs Ersätt',async t=>{
+ const f=await fixture(t,{active:true}),keep=asset('eb000000-0000-4000-8000-000000000007',{sha256:'c'.repeat(64),label:'Kept background'});
+ const saved=await f.raw.readDocument('project');
+ await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...saved.value.layerAssets,keep]},expectedRevision:saved.revision,actor,layerMeasurementAuthority});
+ const before=await f.direct.getCurrentPackage('north'),south=await f.direct.getCurrentPackage('south');
+ // north offers the target as a choice next to its default; no table shows it.
+ const offered=withAsset(readPackagePresentation(before),keep);offered.assets.push(f.target);offered.lanes[0].layers.background.allowed.push(f.target.id);
+ await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:before.revision,lanes:before.lanes,games:before.games,tables:before.tables,
+  branding:withPackagePresentation(before.branding,offered,{allowExtended:true})});
+ const published=await f.direct.getCurrentPackage('north');
+ const check=await f.service.check(await f.body());
+ assert.equal(check.allowed,true);assert.deepEqual(check.requires,[]);
+ assert.ok(check.affects.rooms.length>0&&check.affects.rooms.every(row=>row.operatorId==='north'&&row.published&&row.shows===false));
+ assert.deepEqual(check.affects.republish,[{operatorId:'north',name:'north',packageRevision:published.revision}]);
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});
+ const after=await f.direct.getCurrentPackage('north'),presentation=readPackagePresentation(after);
+ assert.equal(after.revision,published.revision+1,'the company is published again');
+ assert.equal(presentation.lanes[0].layers.background.allowed.includes(f.target.id),false);assert.equal(presentation.assets.some(row=>row.id===f.target.id),false);
+ assert.equal(presentation.lanes[0].layers.background.default,keep.id,'the table keeps what it shows');
+ assert.deepEqual(after.tables,published.tables);
+ assert.deepEqual(await f.direct.getPackage('north',published.revision),published,'publication history stays');
+ assert.deepEqual(await f.direct.getCurrentPackage('south'),south,'another company is not touched');
+ const journal=(await f.pool.query(`SELECT action,after_revision FROM croupier_studio.operator_audit_events WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north' AND action='package.publish' ORDER BY after_revision`,
+  [f.scope.environment,f.scope.workspaceId])).rows;
+ assert.equal(Number(journal.at(-1).after_revision),after.revision,'the journal has the publication');
+ assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions[0].state,'pending');
+ // keep is now the default on the published tables: it needs a replacement, and nothing is republished.
+ const body={id:keep.id,pathname:keep.pathname,sha256:keep.sha256,size:keep.size,expectedRevision:(await f.raw.readDocument('project')).revision};
+ const stopped=await f.service.check(body);
+ assert.deepEqual(stopped.requires.map(row=>row.code),['studio_material_published']);assert.deepEqual(stopped.affects.republish,[]);
+ await assert.rejects(f.service.remove({...body,planHash:stopped.planHash},{stillAuthorized:async()=>actor}),{code:'studio_material_published'});
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),after);
+});

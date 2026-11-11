@@ -27,20 +27,20 @@ const roomCheck=(extra={})=>({kind:'room',id:'bord-1',operatorId:'nordic',name:'
 
 test('the dialog shows the consequence: tables, companies, versions, what is never deleted and that files go later',()=>{
   const view=deletionView('room',roomCheck(),{target:room});
-  assert.deepEqual(view.sections.map(row=>row.label),['Spelbord','Bolag','Publicerade versioner']);
+  assert.deepEqual(view.sections.map(row=>row.label),['Spelbord','Bolag','Publiceringar']);
   assert.deepEqual(view.sections[0].items,['Bord 1 · Nordic · öppet · publicerat']);
-  assert.match(view.sections[0].note,/tas bort ur bolagets nästa version/);
-  assert.deepEqual(view.sections[2].items,['Nordic, version 7']);
+  assert.match(view.sections[0].note,/tas bort ur bolagets nästa publicering/);
+  assert.deepEqual(view.sections[2].items,['Nordic, publicering 7']);
   assert.equal(view.keepsText,'Raderas aldrig: journalen, ledgern (saldon och spelomgångar) och publiceringshistoriken.');
   assert.equal(view.ready,true);assert.match(view.summary,/går inte att ångra/);
   const material=deletionView('material',{kind:'material',id:'m1',name:'Filt',allowed:true,requires:[],keeps,planHash:token,cleanupPending:true,
     affects:{compositions:[{id:'lane-1',name:'Salong'}],operators:[{id:'nordic',name:'Nordic'}],rooms:[],versions:[{operatorId:'nordic',packageRevision:3}],coverage:'complete'}});
-  assert.ok(material.sections.some(row=>row.label==='Miljöer'&&row.items[0]==='Salong'));
-  assert.match(material.sections.find(row=>row.label==='Publicerade versioner').note,/historik och ändras inte/);
+  assert.ok(material.sections.some(row=>row.label==='Scener'&&row.items[0]==='Salong'));
+  assert.match(material.sections.find(row=>row.label==='Publiceringar').note,/historik och ändras inte/);
   assert.equal(material.cleanupPending,true);assert.match(material.cleanupText,/raderas senare/);
   const company=deletionView('operator',{kind:'operator',id:'nordic',name:'Nordic',allowed:true,requires:[],keeps,token,
     affects:{operators:[{id:'nordic',name:'Nordic'}],rooms:[],versions:[],publishedVersions:4,players:12,apiKeys:[{id:'k1',name:'Prod'}],materials:0,coverage:'incomplete'}},{target:{id:'nordic'}});
-  assert.deepEqual(company.sections.find(row=>row.label==='Finns kvar som historik').items,['4 publicerade versioner','12 spelare med saldo och historik','1 API-nyckel: Prod']);
+  assert.deepEqual(company.sections.find(row=>row.label==='Finns kvar som historik').items,['4 publiceringar','12 spelare med saldo och historik','1 API-nyckel: Prod']);
   assert.match(company.coverage,/ofullständig/);
   assert.equal(deletionView('room',null,{target:room}).ready,false,'nothing is ready before the server answered');
 });
@@ -94,7 +94,7 @@ test('a requirement blocks Bekräfta until a replacement is chosen, and the dele
   assert.equal(standard.ready,true);assert.equal(standard.replacement.retainedWindows,2);assert.match(standard.sections[0].note,/standarden för nya spel/);
   // Requirements without a replacement say where to act and keep Bekräfta off.
   const assigned=deletionView('composition',{...used,requires:[{code:'composition_assigned',items:[{id:'nordic',name:'Nordic'}]}]},{target:lane});
-  assert.equal(assigned.ready,false);assert.equal(assigned.replacement,null);assert.match(assigned.requires[0].text,/tilldelning/);
+  assert.equal(assigned.ready,false);assert.equal(assigned.replacement,null);assert.match(assigned.requires[0].text,/bolagets Dealers och scener/);
 });
 
 test('server errors reach the dialog as plain words, never provider text',async()=>{
@@ -105,7 +105,7 @@ test('server errors reach the dialog as plain words, never provider text',async(
   await assert.rejects(client.check('room',room),error=>error.message===deletionMessage('studio_conflict')&&/ändrats sedan kontrollen/.test(error.message)&&error.code==='studio_conflict');
   await assert.rejects(client.check('room',room),/Bara Admin får ta bort/);
   await assert.rejects(client.check('room',room),error=>!/Neon|10\.0\.0\.1/.test(error.message)&&/försök igen om en stund/.test(error.message));
-  await assert.rejects(client.check('clip',{id:'x',sha256,expectedRevision:'r'}),/publicerat bolagspaket|publicerad/);
+  await assert.rejects(client.check('clip',{id:'x',sha256,expectedRevision:'r'}),/En publicering spelar klippet/);
   await assert.rejects(client.check('composition',{id:'lane-1'},{useStandard:true}),/avgränsas säkert/);
   // An answer that does not match what was asked is not shown as a consequence.
   const wrong=server([{body:{...roomCheck(),id:'bord-2'}}]);
@@ -128,7 +128,7 @@ const confirmButton=out=>out.match(/<button[^>]*>Bekräfta<\/button>/)?.[0]??'';
 
 test('the rendered dialog shows the consequence and enables Bekräfta only for an allowed check',()=>{
   const out=html({check:roomCheck()});
-  assert.match(out,/Ta bort Bord 1\?/);assert.match(out,/Bord 1 · Nordic · öppet · publicerat/);assert.match(out,/Nordic, version 7/);
+  assert.match(out,/Ta bort Bord 1\?/);assert.match(out,/Bord 1 · Nordic · öppet · publicerat/);assert.match(out,/Nordic, publicering 7/);
   assert.match(out,/Raderas aldrig: journalen/);
   assert.ok(confirmButton(out));assert.doesNotMatch(confirmButton(out),/disabled=""/);
   assert.ok(out.indexOf('>Avbryt<')<out.indexOf('>Bekräfta<'),'the safe choice comes first');
@@ -189,4 +189,16 @@ test('a standard replacement is confirmed only with the rooms it moves and the l
   assert.deepEqual(sent[1].body,{kind:'composition',id:'lane-1',useStandard:true,token});
   const second=await client.check('composition',lane,{useStandard:true});
   assert.equal((await client.remove('composition',lane,second,{useStandard:true})).replacement.retainedWindows,1);
+});
+
+test('material som bara är ett val: dialogen säger att bolaget publiceras igen, att spelborden visar samma sak och vilka dealermaterial som följer med',()=>{
+  const view=deletionView('material',{kind:'material',id:'m',name:'Eget bord',allowed:true,requires:[],keeps:[],planHash:'a'.repeat(64),
+    affects:{rooms:[{id:'b1',name:'Bord 1',operatorId:'n',state:'live',published:true,shows:false}],operators:[{id:'n',name:'Nordic'}],
+      republish:[{operatorId:'n',name:'Nordic',packageRevision:4}],versions:[{operatorId:'n',packageRevision:4}],compositions:[],
+      archive:[{dealerId:'vera',dealerName:'Vera',versionId:'v',name:'Scen',action:'remove'},{dealerId:'vera',dealerName:'Vera',versionId:null,materialId:'m1',name:'Eget bord',action:'remove'}]}});
+  const of=label=>view.sections.find(row=>row.label===label);
+  assert.match(of('Spelbord').note,/samma sak som förut/);
+  assert.deepEqual(of('Publiceras igen').items,['Nordic']);
+  assert.deepEqual([of('Sparade scener i Arkivet').items,of('Dealernas sparade material').items],[['Scen (Vera)'],['Eget bord (Vera)']]);
+  for(const row of view.sections)assert.doesNotMatch(`${row.label} ${row.note} ${row.items.join(' ')}`,/miljö|version/i);
 });

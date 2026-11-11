@@ -426,3 +426,9 @@ test('an unknown or archived company is a real not-found on every page', async (
   for (const file of ['urval', 'team', 'settings']) for (const id of ['gone', 'okand'])
     await assert.rejects(render(`../../app/admin/companies/[id]/${file}/page.tsx`, params(id), { teamRead }), /not-found/);
 });
+
+test('arkiverade spelbord: bolagets sida listar dem efter namn, märkta med dagen, så att de kan tas bort', () => {
+  assert.deepEqual(companies.archivedTables({ archivedRooms: [{ id: 'b2', name: 'Övre', archivedAt: '2026-11-02T10:00:00.000Z' }, { id: 'b1', name: 'Bord 1', archivedAt: null }] }),
+    [{ id: 'b1', name: 'Bord 1', archived: '' }, { id: 'b2', name: 'Övre', archived: '2 nov. 2026' }]);
+  assert.deepEqual(companies.archivedTables({}), []);
+});

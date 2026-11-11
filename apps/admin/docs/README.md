@@ -372,7 +372,7 @@ Dealer Studio**), och sedan var det används (scener och spelbord, eller dealern
 mindre än 1920 × 1080 märks **För liten**. Samma fil på flera ställen märks **Dubblett**. Material som är sparat hos en
 dealer (från gamla Dealer Studio) säger **Sparad hos …** och om bordet är **Mätt** eller har ett **Förslag** för en
 filmbank. Det har också **Ta bort**: dealerns sparade scener som använder det följer med, och materialet stannar bara
-om det ensamt bär bordets uppmätta plats. Arkiverat material (till exempel en dealers tidigare lobbybild) märks
+om det ensamt bär Standardbordets uppmätta plats. Arkiverat material (till exempel en dealers tidigare lobbybild) märks
 **Arkiverad** och kan alltid tas bort.
 
 Filtret **Används inte** samlar det som ingen scen, inget spelbord och ingen dealers lobby använder: lösa rörelseklipp,
@@ -397,11 +397,20 @@ kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
 tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
-**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)). Material som en publicerad scen använder, och
-lobbymedia som en dealer visar, har ingen **Ta bort**: kortet säger **Ersätt den först**, och servern stoppar
-borttagningen så länge ett publicerat spelbord visar materialet. Använder bara sparade scener i Arkivet materialet säger
-kortet **Används i … sparade scener i Arkivet**; dialogen listar dem, och de tas bort tillsammans med materialet (en
-sparad scen som ensam bär bordets uppmätta plats blir i stället kvar utan materialet). Kryssa i flera kort och tryck
+**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)). Material som ett publicerat spelbord visar
+(förval för bakgrund eller bord, detalj, lobbybild eller rörelse), och lobbymedia som en dealer visar, har ingen **Ta
+bort**: kortet säger **Visas på spelbordet … Ersätt den först**, och servern stoppar borttagningen. Material som bara är
+ett tillåtet val i en scen tas bort direkt: dialogen säger **Publiceras igen** med bolagen, och i samma steg släpps
+materialet ur scenernas val och bolagen publiceras igen utan det. Inget spelbord byter utseende. Använder bara sparade
+scener i Arkivet materialet säger kortet **Används i … sparade scener i Arkivet**; dialogen listar dem, och de tas bort
+tillsammans med materialet (en sparad scen som ensam bär Standardbordets uppmätta plats blir i stället kvar utan
+materialet). Ett eget bord tar dessutom med sig dealernas sparade material som bara bär dess uppmätta plats (**Dealernas
+sparade material** i dialogen); bara Standardbordets plats skyddas.
+
+Borttaget material vars fil ännu inte raderats står överst under **Väntar på att raderas**, med vad som håller filen
+(till exempel en dealerprofil, ett pågående jobb eller en annan arbetsyta) och **Försök igen**. Filen raderas tidigast
+en kvart efter **Ta bort**; Admin försöker igen när en sida öppnas och varje minut medan något väntar och en Admin-sida
+är öppen. Kryssa i flera kort och tryck
 **Ta bort valda** för en samlad dialog: det som tas bort, vad som påverkas, vad som måste ersättas först och vad som
 finns kvar. Efter **Bekräfta** tas filerna bort en i taget genom samma kontroll; ändras något under tiden stannar
 resten och dialogen ber dig kontrollera igen. Spelborden förblir öppna: de visar en redan tillåten
@@ -427,7 +436,10 @@ Bolagets sida visar spelborden som kort, med dealer, spel och **Öppet** eller *
 - **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. Spara, och publicera sedan; en pågående runda spelas
   klart som den är.
 - **Pausa** döljer spelbordet från lobbyn; **Öppna** öppnar det för spelare igen.
-- **Öppna i Partnerportalen** och **Ta bort** (bolaget får en ny version utan spelbordet).
+- **Öppna i Partnerportalen** och **Ta bort** (bolaget publiceras igen utan spelbordet).
+
+Spelbord som arkiverades före Ta bort står under **Arkiverade spelbord**, märkta **Arkiverat**. Ingen spelar på dem, men
+de håller kvar sin scen så att scenen inte kan tas bort; de har bara **Ta bort**.
 
 Överst finns **Nytt spelbord** och **Demolänk**:
 
@@ -524,10 +536,12 @@ nedräkning mellan spelare.
 Jakobs beslut 2026-11-04: borttagning är ett steg. Det finns inget Ångra. **Ta bort** öppnar en dialog som först
 kör serverns kontroll och visar:
 
-- **vad som påverkas**: spelbord (med bolag och läge), bolag, publicerade versioner, scener och klipp;
+- **vad som påverkas**: spelbord (med bolag och läge), bolag, publiceringar, scener, sparade scener och klipp, och
+  vilka bolag som **publiceras igen**;
 - **vad som stoppar**, med en mening om var det åtgärdas. **Bekräfta** är avstängd tills kravet är löst;
 - **vad som aldrig raderas**: journalen, ledgern (saldon och spelomgångar) och publiceringshistoriken;
-- om **filerna raderas senare**, när inget annat längre pekar på dem.
+- om **filerna raderas senare**, när inget annat längre pekar på dem. Material som väntar syns under Material ›
+  **Väntar på att raderas** med orsaken och **Försök igen**.
 
 **Bekräfta** skickar exakt den kontroll du såg. Har något ändrats sedan dess nekar servern och dialogen säger det;
 välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting.
@@ -538,12 +552,13 @@ välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting.
 | Klipp | **Ta bort** på den valda tagningen i facket på dealerns sida Klipp |
 | Material | **Ta bort** på kortet, eller kryssa i flera och **Ta bort valda** (se [Material](#material)) |
 | Scen | Scenens sida › Mer › **Ta bort** |
-| Sparad scen | Scener › Arkiv: **Ta bort** på kortet eller **Töm arkivet**. En sparad scen som ett spelbord pekar på, eller som ensam bär bordets uppmätta plats, blir kvar och dialogen säger varför |
-| Spelbord | **Ta bort** på spelbordets kort; bolaget får en ny version utan spelbordet |
-| Bolag | Bolaget › Inställningar › **Ta bort bolaget**. Bolaget stängs och får en sista version utan spelbord; historiken finns kvar, och bolaget kan inte återställas |
+| Sparad scen | Scener › Arkiv: **Ta bort** på kortet eller **Töm arkivet**. En sparad scen som ett spelbord pekar på, eller som ensam bär Standardbordets uppmätta plats, blir kvar och dialogen säger varför |
+| Spelbord | **Ta bort** på spelbordets kort; bolaget publiceras igen utan spelbordet. Arkiverade spelbord under bolagets **Arkiverade spelbord** |
+| Bolag | Bolaget › Inställningar › **Ta bort bolaget**. Bolaget stängs och får en sista publicering utan spelbord; historiken finns kvar, och bolaget kan inte återställas |
 
 Det enda som inte är lätt att ta bort är det som ett **publicerat spelbord** visar: byt det först (**Ersätt** för
-material, en annan dealer vid spelbordet). Det är ett skydd så att inget spelbord tappar något i tysthet.
+material, en annan dealer vid spelbordet). Det är ett skydd så att inget spelbord tappar något i tysthet. Ett material
+som bara är ett val tas bort direkt, och bolaget publiceras igen utan det.
 
 ## Lobby och spelstart
 

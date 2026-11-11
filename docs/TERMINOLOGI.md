@@ -131,7 +131,7 @@ Två vägar in leder i dag till samma sak:
 | Väg | Lagras i | Skillnad |
 | --- | --- | --- |
 | Uppladdning på Admins sida Material | `project.layerAssets[]` | Rollerna bakgrund, bordsgrafik, bakgrundsljud och detalj laddas upp; lobbybild och lobbymedia (`portrait`) lagras på samma ställe. Inget V3-manifest och ingen versionsbindning. |
-| V3-intaget (gamla Admins Dealer Studio) | `forge_dealers.profile.studioMaterials[]` | Roller bakgrund, bordsgrafik och stol. Servern mäter filen och binder den till ett V3-manifest. Admins Material visar också dessa filer, som **Sparad hos** dealern (utan V-märke) och utan Ta bort. |
+| V3-intaget (gamla Admins Dealer Studio) | `forge_dealers.profile.studioMaterials[]` | Roller bakgrund, bordsgrafik och stol. Servern mäter filen och binder den till ett V3-manifest. Admins Material visar också dessa filer, som **Sparad hos** dealern (utan V-märke), med Ta bort på kortet. Ett eget bords sparade material som bara bär dess uppmätta plats tas bort med bordet; bara Standardbordets plats skyddas. |
 
 Bara V3-vägen är versionsbunden och servermätt. En scen kan ändå välja material från båda vägarna. V3-materialet är samma sorts material lagrat en gång till och ska på sikt gå in i samma bibliotek.
 
@@ -144,7 +144,7 @@ Bara V3-vägen är versionsbunden och servermätt. En scen kan ändå välja mat
 | Utkast och projektutkast | `operator_branding_drafts`; projektdokumentet (`croupier_studio.documents`, `kind = 'project'`) | Sparat men inte publicerat. *Projektutkast* är projektdokumentets utkast, som klippkartan och scenerna sparar med **Spara utkast** och som alla dealers delar (klippkartan visar *Projektutkast sparat*) | | |
 | Senast sparade (senaste läget; Admins lånade verktyg: sparad version) | `revision`, `expectedRevision`, `draft_revision` | Det senast sparade läget av ett utkast eller dokument. En sparning mot en äldre sparad version nekas som konflikt. | Utkast | revision (i UI) |
 
-Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord och Ta bort som rör ett publicerat spelbord (spelbordet, dess bolag eller en dealer eller scen som det visar). Ett sparat utkast skapar inget nummer. Att Admin ger bolaget dealers och scener höjer också numret, eftersom `assignment` ligger i samma rad; i UI kallas det ändå inte att publicera.
+Ett nytt nummer skapas automatiskt vid varje publicerande ändring: publicering, spelinställningar, öppna eller pausa spelbord och Ta bort som rör ett publicerat spelbord (spelbordet, dess bolag eller en dealer eller scen som det visar) eller ett material som bara är ett val i bolagets publicering. Ett sparat utkast skapar inget nummer. Att Admin ger bolaget dealers och scener höjer också numret, eftersom `assignment` ligger i samma rad; i UI kallas det ändå inte att publicera.
 
 **Fyra betydelser av "paket".** Bara den första är ett gammalt ord; de andra är aktuella och står kvar:
 
@@ -214,9 +214,11 @@ Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och
 | Ord | I koden | Betydelse |
 | --- | --- | --- |
 | Ta bort | `delete-check` och `delete` per typ ([permanent-deletion-api.mjs](../apps/admin/lib/permanent-deletion-api.mjs), [dealer-deletion.mjs](../apps/admin/lib/dealers/dealer-deletion.mjs), [layer-asset-deletion.mjs](../apps/admin/lib/layer-asset-deletion.mjs), [studio-media-deletion.mjs](../apps/admin/lib/studio-media-deletion.mjs)) | Dealer, material, scen, bolag, spelbord och klipp. Dialogen visar vad som påverkas (`affects`), vad som måste ändras först (`requires`, till exempel en ersättare) och vad som finns kvar (`keeps`); Bekräfta tar bort exakt det kontrollen visade, och en ändring däremellan ger konflikt. Id återanvänds aldrig. Filens bytes raderas först när inget annat refererar den (Tombstone ovan). |
+| Väntar på att raderas | `layerAssetDeletions` med `pending`; `POST /admin-app/api/layer-assets/cleanup` ([layer-asset-deletion.mjs](../apps/admin/lib/layer-asset-deletion.mjs) `drain`, [pending-deletions.mjs](../apps/admin/components/admin/lib/pending-deletions.mjs)) | Materialet är borttaget men filen väntar på referensgrinden. Material visar det med vad som håller filen och **Försök igen**; Admins skal försöker igen när en sida öppnas och varje minut medan något väntar. |
+| Publiceras igen | `affects.republish` i materialets `delete-check` | Ett material som bara är ett tillåtet val i ett bolags publicering släpps ur scenerna, och bolaget publiceras igen utan det i samma steg. Förval på ett publicerat spelbord kräver Ersätt. |
 | Raderas aldrig | `DELETION_KEEPS` i [deletion-contract.mjs](../apps/admin/lib/deletion-contract.mjs): `journal`, `ledger`, `publicationHistory` | Journalen, ledgern och publiceringshistoriken. |
 | Pausat | `room.state` är inte `live` | Spelbordet syns inte i lobbyn tills det öppnas igen. Admins sidor pausar inte ett helt bolag. |
-| Arkiverat | `project.dealerTrash`, `project.layerAssetTrash`, `archivedAt`; spelbord och bolag i `_scoutLifecycle` (komprimerat och hashat i den publicerade radens branding) | Det som arkiverades före Ta bort. Admin visar det märkt arkiverat (till exempel *Arkiverade dealers* och *Arkiverade spelbord*) med bara Ta bort. |
+| Arkiverat | `project.dealerTrash`, `project.layerAssetTrash`, `archivedAt`; spelbord och bolag i `_scoutLifecycle` (komprimerat och hashat i den publicerade radens branding) | Det som arkiverades före Ta bort. Admin visar det märkt arkiverat (till exempel *Arkiverade dealers*, och *Arkiverade spelbord* på bolagets sida) med bara Ta bort. |
 
 Ett borttaget bolag stängs (`operators.status = 'suspended'`) och får `deletedAt` i `_scoutLifecycle` i en sista publicering utan spelbord. Bolagsraden, spelarna och nycklarna finns kvar som historik, men bolaget kan inte återställas och visas inte i Admins listor. Ett bolag som arkiverades före Ta bort har `suspended` och `archivedAt` och visas som *arkiverat*; ett avstängt bolag utan arkivtid visas som *avstängt*.
 

@@ -9,6 +9,7 @@ import {createSeedProject} from '../../../../packages/presentation/contracts/stu
 import {studioVersionCompatibility} from '../../lib/dealers/dealer-studio-versions.mjs';
 import {MEDIA_STANDARD_V3} from '../../../../packages/presentation/contracts/media-standard-v3.mjs';
 import {studioStorageFailure} from '../../../../packages/studio-registry/server/storage-contract.mjs';
+import {STANDARD_FILM_BANK_ID,registeredTableStandard} from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
 
 const auth={actor:'tester',stillAuthorized:async()=>true};
 const draft=(patch={})=>({requestId:randomUUID(),expectedRevision:null,title:'Kevin',description:'Vit skjorta, lugnt uttryck',...patch});
@@ -221,12 +222,15 @@ test('Ta bort: det som pekar på versionen stoppar, och J3-placeringen i materia
   assert.deepEqual(pointed.requires.map(row=>row.code),['version_in_administration']);
   await assert.rejects(f.service.studio.removeVersion('paow',id,{token:pointed.token},auth),{code:'studio_forge_reference_conflict'});
   f.documents.delete('administration');
-  const stored=f.store.profiles.get('paow'),table={kind:'table',sha256:'c'.repeat(64),placements:[{}]};
+  // Bara Standardbordets plats (filmbankens sha256) skyddas; ett annat bords plats går med versionen.
+  const stored=f.store.profiles.get('paow'),table={kind:'table',sha256:registeredTableStandard(STANDARD_FILM_BANK_ID).tableSha256,placements:[{}]};
   const holder=profile=>({...stored,profile});
   const service=createDealerStudioService({repository:f.repository,ensureReady:async()=>{},project:async()=>f.documents.get('project'),dealerOf:(value,dealerId)=>value.dealers.find(row=>row.id===dealerId),
     profileOf:async()=>holder(service.profile)});
+  service.profile={...stored.profile,studioVersions:stored.profile.studioVersions.map(row=>({...row,manifests:{table:{...table,sha256:'c'.repeat(64)}}}))};
+  assert.deepEqual((await service.removalCheck('paow',id)).requires,[],'ett annat bords enda plats hindrar inte');
   service.profile={...stored.profile,studioVersions:stored.profile.studioVersions.map(row=>({...row,manifests:{table}}))};
-  assert.deepEqual((await service.removalCheck('paow',id)).requires.map(row=>row.code),['version_holds_placement'],'den enda placeringen får inte försvinna');
+  assert.deepEqual((await service.removalCheck('paow',id)).requires.map(row=>row.code),['version_holds_placement'],'Standardbordets enda placering får inte försvinna');
   service.profile={...service.profile,studioMaterials:[{id:'j3',role:'table',manifest:table}]};
   assert.deepEqual((await service.removalCheck('paow',id)).requires,[],'materialet bär placeringen och rörs inte');
 });
