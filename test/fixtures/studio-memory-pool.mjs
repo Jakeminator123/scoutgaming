@@ -111,6 +111,8 @@ export function createStudioMemoryPool() {
             case 'read-media': return result(working.media.has(key(values)) ? [working.media.get(key(values))] : []);
             case 'read-media-many': return result(values[2].map(id => key(values, id)).filter(id => working.media.has(id)).map(id => working.media.get(id)));
             case 'list-media': return result([...working.media.values()].filter(row => scoped(row, values)).sort((a, b) => a.id.localeCompare(b.id)).slice(0, values[2]));
+            // Admins städning läser bara de väntande raderna (repository.mjs listPendingMediaDeletions).
+            case 'list-pending-media-deletions': return result([...working.media.values()].filter(row => scoped(row, values) && (typeof row.record === 'string' ? JSON.parse(row.record) : row.record)?.deletion?.state === 'pending').sort((a, b) => a.id.localeCompare(b.id)));
             case 'insert-media': {
               if (working.media.has(key(values))) throw Object.assign(new Error('duplicate'), { code: '23505' });
               const row = { environment_id: values[0], workspace_id: values[1], id: values[2], revision: values[3], record: JSON.parse(values[4]), updated_at: at() };

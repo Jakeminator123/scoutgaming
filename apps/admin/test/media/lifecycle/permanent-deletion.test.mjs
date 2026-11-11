@@ -20,6 +20,15 @@ import {createStudioMediaDeletion} from '../../../lib/studio-media-deletion.mjs'
 import {checkDealerDeletion,deleteDealer} from '../../../lib/dealers/dealer-deletion.mjs';
 import {runtimeCatalogJsonFixture} from '../../../../../test/fixtures/runtime-media-catalog.mjs';
 import {runtimeCatalogJson,runtimeCatalogRevision,validateRuntimeMediaCatalog} from '../../../../../packages/studio-registry/server/runtime-catalog.mjs';
+import {PARTNER_ORIGIN} from '../../fixtures/partner-postgres.mjs';
+import {layerAssetPath} from '../../../../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {layerMeasurementAuthority} from '../../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
+import {createDealerForgeStore} from '../../../lib/dealers/dealer-forge-store.mjs';
+import {profileHoldsSomething,profileSummary} from '../../../lib/dealers/dealer-remains.mjs';
+import {createDealerForgeApi} from '../../../lib/dealers/dealer-forge-api.mjs';
+import {createDeletionClient} from '../../../components/admin/lib/deletion.mjs';
+import {galleryModel,unusedEntries} from '../../../components/admin/material-gallery.mjs';
+import {bulkRemovalView,checkMaterials,removeMaterials} from '../../../components/admin/material-bulk-removal.mjs';
 
 const origin='https://admin.fixture.invalid';
 async function fixture(t,role='admin'){
@@ -354,4 +363,73 @@ test('Ta bort of a dealer: tables whose published version shows it need a replac
  assert.equal(paths.length,0,'bytes wait for the drain and its reference gate');
  assert.deepEqual(await versions(),before.versions,'publication history unchanged');assert.deepEqual(await journal(),before.journal,'journal unchanged');
  assert.deepEqual((await f.repository.readDocument('administration')).value.rooms.map(row=>row.id).sort(),tables,'tables keep playing');
+});
+
+// Admins skal kör städningen när en sida öppnas (pending-deletions.tsx): utan något som väntar läses inget register.
+test('the clip cleanup reads only waiting rows: with nothing waiting it lists no media and reads no index',async()=>{
+ let listed=0,indexed=0,waiting=[];
+ const repository={listMedia:async()=>{listed++;return [];},listPendingMediaDeletions:async()=>waiting,readDocument:async()=>({revision:'r',value:{}})};
+ const deletion=createStudioMediaDeletion({repository,mutationTransaction:work=>work(),readIndex:async()=>{indexed++;return new Map();},env:{BLOB_READ_WRITE_TOKEN:'fixture-private-blob'}});
+ assert.deepEqual(await deletion.drain({stillAuthorized:async()=> 'fixture'}),{pending:0});
+ assert.deepEqual([listed,indexed],[0,0],'no media listing and no Blob index when nothing waits');
+ waiting=[{id:'00000000-0000-4000-8000-0000000003a1',deletion:{state:'pending'}}];
+ assert.deepEqual(await deletion.drain({stillAuthorized:async()=> 'fixture'}),{pending:1});
+ assert.deepEqual([listed,indexed],[0,1],'a waiting clip is tried; the register is still not listed');
+});
+
+// Det som är dealerns följer med (lib/dealers/dealer-remains.mjs): lobbymedia får pending genom referensgrinden och raden i
+// forge_dealers töms. En rad vars dealer redan saknas syns i Material och töms där, också med Ta bort allt.
+test('Ta bort of a dealer takes its lobby media and its Forge row; a row whose dealer is gone shows in Material and is removed there',async t=>{
+ const f=await fixture(t),actor='delete-admin';
+ const mediaDeletion=createStudioMediaDeletion({repository:f.repository,mutationTransaction:f.config.presentationTransaction,readIndex:()=>new Map(),
+  env:{BLOB_READ_WRITE_TOKEN:'fixture-private-blob'},options:{blobClient:{del:async()=>{assert.fail('bytes wait for the reference gate');}}}});
+ const services={repository:f.repository,videoRegistry:async()=>({videos:await f.raw.listMedia()}),mediaDeletion,mutationTransaction:f.config.presentationTransaction,stillAuthorized:async()=>actor};
+ const still={schemaVersion:1,id:'eb000000-0000-4000-8000-0000000000a1',role:'portrait',label:'Paow · lobbybild v1',sha256:'a'.repeat(64),size:128,contentType:'image/jpeg',width:720,height:720};
+ still.pathname=layerAssetPath(still);
+ const saved=await f.raw.readDocument('project'),value=structuredClone(saved.value);
+ value.layerAssets=[...(value.layerAssets??[]),still];
+ value.dealers.find(row=>row.id==='paow').lobby={still:still.id,loop:null,source:{id:'ed000000-0000-4000-8000-0000000000a1',sha256:'e'.repeat(64)}};
+ await f.raw.saveDocument('project',{value,expectedRevision:saved.revision,actor:'fixture',layerMeasurementAuthority});
+ const forge=createDealerForgeStore({repository:f.raw,scope:f.scope});
+ const scene=id=>({id,title:'Lounge',sequence:1}),material=id=>({kind:'studio-material',id,role:'background',label:'Lounge',pathname:`croupier/media/dealers/x/source/studio-material/${id}/${'f'.repeat(64)}.png`,sha256:'f'.repeat(64)});
+ await forge.saveProfile('paow',{studioVersions:[scene('ee000000-0000-4000-8000-0000000000a1')],studioMaterials:[material('ee000000-0000-4000-8000-0000000000a2')]},{actor});
+ const dragan=await forge.saveProfile('dragan',{studioVersions:[scene('ee000000-0000-4000-8000-0000000000a3')]},{actor});
+ const versions=async()=>f.rows('SELECT operator_id,package_revision FROM croupier_studio.operator_packages ORDER BY 1,2');
+ const journal=async()=>f.rows('SELECT event_id FROM croupier_studio.operator_audit_events ORDER BY event_id');
+ const before={versions:await versions(),journal:await journal()};
+ const body=async()=>({dealerId:'paow',expectedRevision:(await f.raw.readDocument('project')).revision});
+ const check=await checkDealerDeletion({...services,body:await body()});
+ assert.equal(check.allowed,true,JSON.stringify(check.requires));
+ assert.deepEqual([check.affects.lobbyMedia,check.affects.saved,check.removes.lobbyMedia,check.removes.savedProfile],[[{id:still.id,name:still.label}],{materials:1,versions:1},1,true]);
+ // A change to what goes with the dealer after the check is a conflict, and nothing is written.
+ const profile=await forge.getProfile('paow');await forge.saveProfile('paow',profile.profile,{expectedRevision:profile.revision,actor});
+ const project=await f.raw.readDocument('project');
+ await assert.rejects(deleteDealer({...services,body:{...await body(),impactToken:check.token}}),{code:'studio_conflict'});
+ assert.deepEqual(await f.raw.readDocument('project'),project);assert.equal((await forge.getProfile('paow')).profile.studioMaterials.length,1);
+ const fresh=await checkDealerDeletion({...services,body:await body()});
+ const after=await deleteDealer({...services,body:{...await body(),impactToken:fresh.token}});
+ assert.equal(after.dealers.some(row=>row.id==='paow'),false);assert.equal(after.layerAssets.some(row=>row.id===still.id),false,'the lobby picture left the library');
+ assert.deepEqual(after.layerAssetDeletions.filter(row=>row.asset.id===still.id).map(row=>row.state),['pending'],'its bytes wait for the reference gate');
+ assert.deepEqual((await forge.getProfile('paow')).profile,{},'the Forge row holds nothing');
+ assert.deepEqual(await forge.getProfile('dragan'),dragan,'another dealer\'s row is untouched');
+ assert.deepEqual(await versions(),before.versions,'publication history unchanged');assert.deepEqual(await journal(),before.journal,'journal unchanged');
+ assert.deepEqual((await f.raw.listPendingMediaDeletions()).map(row=>row.id).sort(),(await f.raw.listMedia()).filter(row=>row.deletion?.state==='pending').map(row=>row.id).sort());
+ assert.ok((await f.raw.listPendingMediaDeletions()).length>0&&(await f.raw.listPendingMediaDeletions()).every(row=>row.classification.dealerId==='paow'));
+ // A row left by a dealer removed before this (an orphan): Material lists it under Används inte and Ta bort empties it.
+ await f.pool.query(`INSERT INTO croupier_studio.forge_dealers(environment_id,workspace_id,dealer_id,revision,profile,actor_id) VALUES($1,$2,'ghost',3,$3::jsonb,'old')`,
+  [f.scope.environment,f.scope.workspaceId,JSON.stringify({studioVersions:[scene('ee000000-0000-4000-8000-0000000000b1')],studioMaterials:[material('ee000000-0000-4000-8000-0000000000b2')]})]);
+ const known=new Set(after.dealers.map(row=>row.id)),orphans=(await forge.listProfiles()).filter(row=>!known.has(row.dealerId)&&profileHoldsSomething(row.profile)).map(row=>({dealerId:row.dealerId,...profileSummary(row)}));
+ assert.deepEqual(orphans,[{dealerId:'ghost',revision:3,materials:1,versions:1}],'the emptied row of the removed dealer is not listed');
+ const model=galleryModel({project:after,orphans}),item=model.items.find(row=>row.key==='forge:ghost');
+ assert.deepEqual([item.section,item.where,item.badges.map(row=>row.label),item.used],['utan-dealer','Dealern finns inte',['Dealern finns inte'],false]);
+ const api=createDealerForgeApi({authorize:async()=>({user:actor,role:'admin',scope:f.scope}),config:f.config,repository:f.repository},{service:{}});
+ const client=createDeletionClient({fetchImpl:(path,init)=>api.handle(new Request(PARTNER_ORIGIN+path,{...init,headers:{...init.headers,origin:PARTNER_ORIGIN,'sec-fetch-site':'same-origin'}}))});
+ const entries=unusedEntries(model.items,after.revision).filter(row=>row.kind==='dealer-profile');
+ const rows=await checkMaterials(client,entries),view=bulkRemovalView(rows);
+ assert.deepEqual([view.ready.length,view.sections.find(row=>row.label==='Sparat hos dealern')?.items],[1,['1 dealermaterial','1 sparad scen']]);
+ await assert.rejects(client.check('dealer-profile',{dealerId:'dragan'}),{code:'studio_forge_dealer_active'},'a dealer that exists is removed under Dealers');
+ const outcome=await removeMaterials(client,view.ready,{readRevision:async()=>(await f.raw.readDocument('project')).revision});
+ assert.deepEqual([outcome.removed.length,outcome.stopped],[1,null]);
+ assert.deepEqual((await forge.getProfile('ghost')).profile,{});
+ await assert.rejects(client.check('dealer-profile',{dealerId:'ghost'}),{code:'studio_forge_profile_missing'});
 });

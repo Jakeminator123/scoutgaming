@@ -99,6 +99,26 @@ export function createDealerForgeStore({ repository, scope, now = Date.now } = {
         return { dealerId, revision: Number(updated.rows[0].revision), profile };
       });
     },
+    /**
+     * Tömmer profilen för en dealer som inte längre finns i projektet (Ta bort en dealer, eller en föräldralös rad i
+     * Material): sparade scener, dealermaterial, ankare och inställningar försvinner i samma transaktion som anroparens.
+     * Raden blir kvar tom (appens roll har ingen DELETE på forge_dealers, ops/neon-studio/roles/01-grants.sql); en tom
+     * profil pekar inte på något, så referensgrinden släpper filerna den höll. CAS på revisionen; nekas medan dealern
+     * finns i projektet eller i den gamla papperskorgen.
+     */
+    async clearProfile(dealerId, { expectedRevision, actor } = {}) {
+      if (typeof actor !== 'string' || !actor) fail('Aktör saknas.', 403, 'studio_forge_actor_required');
+      if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) fail('Profilens revision saknas.', 409, 'studio_forge_conflict');
+      return run(async client => {
+        const project = await repository.readDocument('project');
+        if (project?.value.dealers?.some(row => row.id === dealerId) || project?.value.dealerTrash?.some(row => row.dealer?.id === dealerId))
+          fail('Dealern finns kvar i projektet.', 409, 'studio_forge_dealer_active');
+        const updated = await query(client, `/* forge:profile-clear */ UPDATE croupier_studio.forge_dealers SET revision=revision+1,profile='{}'::jsonb,actor_id=$4,updated_at=now()
+          WHERE environment_id=$1 AND workspace_id=$2 AND dealer_id=$3 AND revision=$5 RETURNING revision`, [dealerId, actor, expectedRevision]);
+        if (!updated.rows[0]) fail('Forge-profilen ändrades av någon annan. Ladda om.', 409, 'studio_forge_conflict');
+        return { dealerId, revision: Number(updated.rows[0].revision) };
+      });
+    },
     /** Idempotent on jobId (the client's request key): a second insert returns the stored row with created=false. */
     async insertJob({ jobId = randomUUID(), dealerId, slotId, kind, status, taskId = null, request, result = null, error = null, actor }) {
       if (!JOB_STATUSES.includes(status)) fail('Ogiltig jobbstatus.', 422, 'studio_forge_invalid_status');
