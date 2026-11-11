@@ -11,7 +11,7 @@
 /* Spara och publicera överst på dealerns flikar: knappen och orsaken när den är gråad (dealer-publish.tsx). */
 .partner-portal .dealer-publish{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
 .partner-portal .dealer-publish-reason{max-width:240px;line-height:1.35}
-/* Kortet Tal (dealer-tal.tsx): varningen om repliker med en annan röst och bygget del för del. */
+/* Kortet Tal (dealer-tal.tsx): varningen om repliker med en annan röst, bygget i en rad per steg och Ta bort GPU-plats. */
 .partner-portal .tal-warn{display:inline-flex;align-items:flex-start;gap:6px;color:var(--sg-warn-text);font-weight:600}
 .partner-portal .tal-warn svg{flex:none;margin-top:2px}
 .partner-portal .tal-includes{margin:10px 0 0}
@@ -20,12 +20,14 @@
 /* The button stands beside the word without making the row taller than its label. */
 .partner-portal .tal-moving .btn{margin-block:-5px}
 .partner-portal [data-card="tal"] .note{margin-top:12px}
-.partner-portal .tal-jobs{display:grid;gap:4px;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--sg-surface-2);list-style:none;font-size:13.5px}
-.partner-portal .tal-jobs li{display:flex;flex-wrap:wrap;gap:2px 12px}
-.partner-portal .tal-job-label{min-width:110px;color:var(--sg-muted)}
-.partner-portal .tal-jobs [data-state="failed"] .tal-job-text{color:var(--sg-danger-text)}
-.partner-portal .tal-actions{margin-top:14px}
-/* Rösten i ett formulär (dealer-voice-tool.tsx). */
+.partner-portal .tal-steg{display:grid;gap:6px;justify-items:start;margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--sg-surface-2);font-size:13.5px}
+.partner-portal .tal-steg-text{font-weight:600}
+.partner-portal .tal-steg[data-state="failed"] .tal-steg-text{color:var(--sg-danger-text)}
+.partner-portal .tal-steg .btn{margin-top:4px}
+.partner-portal .tal-actions{margin-top:14px;align-items:center}
+/* Ta bort GPU-plats: a quiet text button at the end of the row, never beside the main button's weight. */
+.partner-portal .tal-remove{margin-left:auto;padding:2px 0;border:0;background:none;color:var(--sg-muted);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.partner-portal .tal-remove:hover{color:var(--sg-text)}/* Rösten i ett formulär (dealer-voice-tool.tsx). */
 .partner-portal .voice-form{display:grid;gap:12px}
 .partner-portal .voice-form p{margin:0}
 .partner-portal .voice-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}

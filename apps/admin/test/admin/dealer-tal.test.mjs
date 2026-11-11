@@ -8,8 +8,9 @@ import { addDealer, createSeedProject } from '../../../../packages/presentation/
 import { SPEECH_SLOT_IDS, bindSpeechSlotStandard, speechSlotEventId } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { DEALER_VOICE_POOL } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import { standardsWithOtherVoice, takeNotes } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
-import { RORLIGT_UNREAD, TAL_COST_KR, jobFailureText, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsToStore, talJobsView,
-  talStartError, talStartedJobs, talStatus, talbankHref, talbankNotes } from '../../components/admin/dealer-tal-view.mjs';
+import { REMOVE_FAILED, RORLIGT_UNREAD, TAL_COST_KR, UPPSATT_COST, jobFailureText, jobHref, platsView, removeConfirm, removeError, rorligtError, rorligtView, talButton, talChoices,
+  talCostText, talHref, talJobsFromStore, talJobsToStore, talMainButton, talStartError, talStartedJobs, talStatus, talStegView, talbankHref, talbankNotes, talplatsBortHref,
+  talplatsHref } from '../../components/admin/dealer-tal-view.mjs';
 
 const pooled = DEALER_VOICE_POOL[0];
 const dealerVoice = { provider: 'elevenlabs', voiceId: pooled.voiceId, modelId: 'eleven_multilingual_v2' };
@@ -106,23 +107,76 @@ test('the start: one route with what to build, the server\'s refusal as it is, a
   }
 });
 
-test('each job in order, in plain words, until every job has ended', () => {
-  const started = talJobsView([{ id: JOB_A, kind: 'talbank', job: null }, { id: JOB_B, kind: 'repliker', job: null }]);
-  assert.deepEqual(started.rows.map(row => [row.label, row.text]), [['Rörligt tal', 'Bygger rörligt tal …'], ['Repliker', 'Gör repliker …']]);
-  assert.deepEqual([started.open, started.done], [true, false]);
-  const waiting = talJobsView([{ id: JOB_A, kind: 'talbank', job: { status: 'running' } }, { id: JOB_B, kind: 'repliker', job: { status: 'queued' } }]);
-  assert.deepEqual(waiting.rows.map(row => row.text), ['Bygger rörligt tal …', 'Väntar …']);
-  const second = talJobsView([{ id: JOB_A, kind: 'talbank', job: { status: 'succeeded' } }, { id: JOB_B, kind: 'repliker', job: { status: 'queued' } }]);
-  assert.deepEqual(second.rows.map(row => row.text), ['Klart', 'Gör repliker …']);
-  const ended = talJobsView([{ id: JOB_A, kind: 'talbank', job: { status: 'succeeded' } },
-    { id: JOB_B, kind: 'repliker', job: { status: 'failed', lastError: 'studio_tal_rost: Rösten svarade inte. Försök igen.' } }]);
-  assert.deepEqual(ended.rows.map(row => [row.state, row.text]), [['done', 'Klart'], ['failed', 'Misslyckades: Rösten svarade inte. Försök igen.']]);
-  assert.deepEqual([ended.open, ended.done], [false, true]);
-  assert.equal(talJobsView([{ id: JOB_A, kind: 'repliker', job: { status: 'failed', lastError: 'studio_job_timeout' } }]).rows[0].text, 'Misslyckades.');
-  assert.equal(talJobsView([{ id: JOB_A, kind: 'repliker', job: { status: 'cancelled' } }]).rows[0].text, 'Avbrutet.');
+// 11 Nov 2026, Sätt upp tal: one line for the step under way, the failed step with a retry from it, and the end in words.
+const JOB_C = '33333333-3333-4333-8333-333333333333';
+const chain = (...statuses) => [['talplats', JOB_A], ['talbank', JOB_B], ['repliker', JOB_C]].slice(0, statuses.length)
+  .map(([kind, id], index) => ({ id, kind, job: statuses[index] === null ? null : { status: statuses[index], ...(statuses[index] === 'failed' ? { lastError: 'kod_x: Platsen gick inte att skapa.' } : {}) } }));
+test('the build in one line per step, the failed step with a retry from it, and "Klart – hon talar" at the end', () => {
+  const line = (jobs, lage) => { const view = talStegView(jobs, lage); return [view.state, view.step, view.text, view.retry && [view.retry.omfang, view.retry.label], view.open]; };
+  assert.deepEqual(line(chain(null, null, null)), ['running', 'Steg 1 av 3', 'Skapar GPU-plats …', null, true]);
+  assert.deepEqual(line(chain('running', 'queued', 'queued')), ['running', 'Steg 1 av 3', 'Skapar GPU-plats …', null, true]);
+  assert.deepEqual(line(chain('succeeded', 'running', 'queued')), ['running', 'Steg 2 av 3', 'Bygger talbanken …', null, true]);
+  assert.deepEqual(line(chain('succeeded', 'succeeded', 'running')), ['running', 'Steg 3 av 3', 'Bygger repliker …', null, true]);
+  // Every step done: the line follows moving speech.
+  assert.deepEqual(line(chain('succeeded', 'succeeded', 'succeeded'), 'slas-pa'), ['running', '', 'Slås på …', null, false]);
+  assert.deepEqual(line(chain('succeeded', 'succeeded', 'succeeded'), 'vantar-talbank'), ['running', '', 'Slås på …', null, false]);
+  assert.deepEqual(line(chain('succeeded', 'succeeded', 'succeeded'), 'pa'), ['done', '', 'Klart – hon talar', null, false]);
+  assert.deepEqual(line(chain('succeeded', 'succeeded', 'succeeded'), 'av'), ['done', '', 'Klart.', null, false]);
+  // A failed step names itself and offers to try again from it; the later steps (stopped by the queue) are not shown.
+  assert.deepEqual(line(chain('failed', 'cancelled', 'cancelled')), ['failed', 'Steg 1 av 3', 'GPU-platsen kunde inte skapas: Platsen gick inte att skapa.', ['allt', 'Försök igen'], false]);
+  assert.deepEqual(line(chain('succeeded', 'failed', 'cancelled')), ['failed', 'Steg 2 av 3', 'Talbanken blev inte klar: Platsen gick inte att skapa.', ['allt', 'Försök igen från talbanken'], false]);
+  assert.deepEqual(line(chain('succeeded', 'succeeded', 'failed')), ['failed', 'Steg 3 av 3', 'Replikerna blev inte klara: Platsen gick inte att skapa.', ['repliker', 'Försök igen med replikerna'], false]);
+  assert.equal(talStegView([{ id: JOB_A, kind: 'repliker', job: { status: 'failed', lastError: 'studio_job_timeout' } }]).text, 'Replikerna blev inte klara.');
+  assert.equal(talStegView([{ id: JOB_A, kind: 'repliker', job: { status: 'cancelled' } }]).text, 'Replikerna blev inte klara: avbrutet');
+  // Bygg tal without a place step: the same line, two steps.
+  assert.deepEqual(line([{ id: JOB_B, kind: 'talbank', job: { status: 'running' } }, { id: JOB_C, kind: 'repliker', job: { status: 'queued' } }]), ['running', 'Steg 1 av 2', 'Bygger talbanken …', null, true]);
   assert.equal(jobFailureText({ text: 'Jobbets egen mening.', lastError: 'x: y' }), 'Jobbets egen mening.');
   assert.equal(jobFailureText({ lastError: 'Något gick fel: helt enkelt' }), 'Något gick fel: helt enkelt');
-  assert.deepEqual(talJobsView([]), { rows: [], open: false, done: false });
+  assert.deepEqual(talStegView([]), { open: false, done: false, state: null, text: '', step: '', retry: null });
+});
+
+test('Sätt upp tal for a dealer without a place: one click, off with the reason before the click; Bygg tal for a dealer with one', () => {
+  assert.equal(talplatsHref('anna-v1'), '/admin-app/api/jobs/talplats/anna-v1');
+  assert.equal(talplatsBortHref('anna-v1'), '/admin-app/api/jobs/talplats/anna-v1/bort');
+  const none = platsView({ state: 'saknas', hinder: '', borttagning: null, plats: null, job: null });
+  const ready = talStatus(fixture());
+  assert.deepEqual(talMainButton(ready, none), { mode: 'uppsatt', label: 'Sätt upp tal', enabled: true, reason: '', cost: UPPSATT_COST });
+  assert.equal(UPPSATT_COST, 'Kostar ungefär 10 kr och tar omkring 40 minuter.');
+  // What is missing, said before the click: the saved voice, a change in progress, the server's own sentence.
+  assert.deepEqual(talMainButton(talStatus(fixture({ saved: null })), none), { mode: 'uppsatt', label: 'Sätt upp tal', enabled: false, reason: 'Spara dealerns röst först.', cost: '' });
+  assert.equal(talMainButton(ready, none, { voiceChanging: true }).reason, 'Spara eller ångra ändringen av rösten först.');
+  for (const hinder of ['Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.', 'Dealern saknar publicerade givklipp. Lägg till givklippen först.',
+    'Dealerns röst kan inte användas för inspelade repliker. Välj en annan röst för dealern.']) {
+    assert.deepEqual(talMainButton(ready, platsView({ state: 'saknas', hinder, plats: null })), { mode: 'uppsatt', label: 'Sätt upp tal', enabled: false, reason: hinder, cost: '' });
+  }
+  assert.deepEqual(talMainButton(ready, none, { building: true }), { mode: 'uppsatt', label: 'Sätt upp tal', enabled: false, reason: '', cost: '' });
+  // A place in the row or in the environment's list (Maud, Vera), or a place not read yet: Bygg tal and its dialog, as before.
+  for (const body of [{ state: 'klar', plats: { endpointId: 'x', source: 'rad' } }, { state: 'variabel', plats: { endpointId: 'x', source: 'variabel' } }, null]) {
+    assert.deepEqual(talMainButton(ready, platsView(body)), { mode: 'bygg', label: 'Bygg tal', enabled: true, reason: '', cost: '' }, JSON.stringify(body));
+  }
+});
+
+test('the place in words: a failed place job only for a dealer still without one, the notice, and what removing does', () => {
+  const failedJob = { id: JOB_A, status: 'failed', lastError: 'talplats_namn_finns: Det finns redan en GPU-plats med dealerns namn som inte hör till raden; ledaren får avgöra.' };
+  assert.equal(platsView({ state: 'misslyckades', plats: null, job: failedJob }).failed,
+    'GPU-platsen kunde inte skapas: Det finns redan en GPU-plats med dealerns namn som inte hör till raden; ledaren får avgöra.');
+  // Maud and Vera: a working place in the environment's list is never shown as failed, whatever an earlier job did.
+  const maud = platsView({ state: 'misslyckades', plats: { endpointId: 'x', source: 'variabel' }, job: failedJob });
+  assert.deepEqual([maud.failed, maud.has, maud.removable, talMainButton(talStatus(fixture()), maud).mode], ['', true, false, 'bygg']);
+  assert.equal(platsView({ state: 'misslyckades', plats: null, job: { ...failedJob, bort: true } }).failed, '', 'a failed removal is not a failed place');
+  assert.equal(platsView({ state: 'variabel', plats: { source: 'variabel' }, notice: ' Driftprofilen heter vera i miljövariabeln. ' }).notice, 'Driftprofilen heter vera i miljövariabeln.');
+  // Removal: only for a place in the row, never while it is being removed; the confirmation says what happens.
+  const own = platsView({ state: 'klar', plats: { source: 'rad' }, borttagning: { radera: true, reserv: false } });
+  assert.deepEqual([own.removable, own.radera], [true, true]);
+  assert.equal(platsView({ state: 'tas-bort', plats: null, borttagning: { radera: true } }).removable, false);
+  assert.deepEqual(removeConfirm(own), { title: 'Ta bort GPU-plats?', description: 'Rörligt tal stängs av för dealern.',
+    consequences: ['Platsen raderas. Den skapades för dealern och används inte av någon annan.', 'Talbanken och replikerna finns kvar.', 'Du kan sätta upp tal igen senare.'] });
+  const moved = platsView({ state: 'klar', plats: { source: 'rad' }, borttagning: { radera: false, reserv: true } });
+  assert.deepEqual([removeConfirm(moved).description, removeConfirm(moved).consequences[0]],
+    ['Dealern går tillbaka till sin tidigare GPU-plats och rörligt tal stängs av.', 'Platsen lämnas kvar och raderas inte.']);
+  assert.equal(removeError({ error: 'studio_talplats_busy', text: 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.' }, 409), 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.');
+  for (const [body, status] of [[null, 500], [{ text: 'x' }, 403]]) assert.equal(removeError(body, status), REMOVE_FAILED);
+  assert.deepEqual(platsView(null).known, false);
 });
 
 test('the moving speech\'s own state adds building, the last failure and what it is built from', () => {

@@ -98,8 +98,6 @@ export function talStartError(body, status) {
 
 const JOB_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
-const JOB_LABEL = Object.freeze({ talbank: 'Rörligt tal', repliker: 'Repliker' });
-const JOB_RUNNING = Object.freeze({ talbank: 'Bygger rörligt tal …', repliker: 'Gör repliker …' });
 
 /** The job's own sentence: text or message when the job has one, else the text after the code in lastError ("code: text"). */
 export function jobFailureText(job) {
@@ -111,23 +109,95 @@ export function jobFailureText(job) {
   return /^[a-z][a-z0-9_]*$/.test(raw) ? '' : raw;
 }
 
+// The steps of a build in their order: the GPU place (only in Sätt upp tal), the talbank, the recorded lines. One line on the
+// card says the step under way, and after a failure which step fell and where to try again from (the same POST talHref: allt
+// sets up whatever is missing from the place on, repliker makes only the lines).
+export const STEG_TEXT = Object.freeze({ talplats: 'Skapar GPU-plats …', talbank: 'Bygger talbanken …', repliker: 'Bygger repliker …' });
+export const STEG_FAILED = Object.freeze({ talplats: 'GPU-platsen kunde inte skapas', talbank: 'Talbanken blev inte klar', repliker: 'Replikerna blev inte klara' });
+const STEG_RETRY = Object.freeze({ talplats: { omfang: 'allt', label: 'Försök igen' }, talbank: { omfang: 'allt', label: 'Försök igen från talbanken' },
+  repliker: { omfang: 'repliker', label: 'Försök igen med replikerna' } });
+export const STEG_TALAR = 'Klart – hon talar';
+export const STEG_SLAS_PA = 'Slås på …';
+
 /**
- * Each started job in order, in words: rows [{id, label, state: waiting|running|done|failed, text}], open while any job is
- * still queued or running (or not read yet), and done when every job has ended.
+ * The build in one line: {open, done, state: running|failed|done|null, text, step: 'Steg 2 av 3' | '', retry: {omfang, label} | null}.
+ * open while any step is queued, running or not read yet; the first failed or cancelled step stops the line there (the
+ * later ones were never run). When every step is done the line follows moving speech (lage from GET talHref): På is
+ * "Klart – hon talar", being turned on "Slås på …"; otherwise "Klart." (the row Rörligt tal says why).
  */
-export function talJobsView(jobs = []) {
-  let earlierOpen = false;
-  const rows = jobs.map(({ id, kind, job }) => {
-    const status = job?.status ?? null, label = JOB_LABEL[kind] ?? 'Tal';
-    let state = 'running', text = JOB_RUNNING[kind] ?? 'Bygger …';
-    if (status === 'succeeded') { state = 'done'; text = 'Klart'; }
-    else if (status === 'failed') { state = 'failed'; const detail = jobFailureText(job); text = detail ? `Misslyckades: ${detail}` : 'Misslyckades.'; }
-    else if (status === 'cancelled') { state = 'failed'; text = 'Avbrutet.'; }
-    else if (status === 'queued' && earlierOpen) { state = 'waiting'; text = 'Väntar …'; }
-    if (!TERMINAL.has(status)) earlierOpen = true;
-    return { id, label, state, text };
-  });
-  return { rows, open: rows.some(row => row.state === 'running' || row.state === 'waiting'), done: rows.length > 0 && rows.every(row => row.state === 'done' || row.state === 'failed') };
+export function talStegView(jobs = [], lage = null) {
+  const none = { open: false, done: false, state: null, text: '', step: '', retry: null };
+  if (!jobs.length) return none;
+  const step = index => (jobs.length > 1 ? `Steg ${index + 1} av ${jobs.length}` : '');
+  for (const [index, { kind, job }] of jobs.entries()) {
+    const status = job?.status ?? null;
+    if (status === 'succeeded') continue;
+    if (status === 'failed' || status === 'cancelled') {
+      const detail = status === 'cancelled' ? 'avbrutet' : jobFailureText(job);
+      const retry = STEG_RETRY[kind] ?? STEG_RETRY.talbank;
+      return { open: false, done: true, state: 'failed', text: `${STEG_FAILED[kind] ?? 'Talet blev inte klart'}${detail ? `: ${detail}` : '.'}`, step: step(index), retry: { ...retry } };
+    }
+    return { open: true, done: false, state: 'running', text: STEG_TEXT[kind] ?? 'Bygger …', step: step(index), retry: null };
+  }
+  const text = lage === 'pa' ? STEG_TALAR : ['slas-pa', 'vantar-talbank'].includes(lage) && jobs.some(row => row.kind === 'talbank') ? STEG_SLAS_PA : 'Klart.';
+  return { open: false, done: true, state: text === STEG_SLAS_PA ? 'running' : 'done', text, step: '', retry: null };
+}
+
+// Sätt upp tal: for a dealer without a GPU place (neither in her row nor in the environment's list), one click sets up the
+// place, the talbank and the lines (POST talHref with {omfang: allt}); the server checks what is missing (talplats-route.mjs
+// uppsattPlan) and the card shows its sentence before the click. A dealer with a place keeps Bygg tal and its dialog.
+export const talplatsHref = dealerId => `/admin-app/api/jobs/talplats/${encodeURIComponent(dealerId)}`;
+export const talplatsBortHref = dealerId => `${talplatsHref(dealerId)}/bort`;
+export const UPPSATT_COST = 'Kostar ungefär 10 kr och tar omkring 40 minuter.';
+
+/**
+ * The GPU place from GET talplatsHref: {known, has, source: rad|variabel|null, state, hinder, notice, removable, radera, reserv,
+ * failed}. failed is the last place job's sentence when it fell and the dealer still has no place; a dealer with a working
+ * place in the environment's list (Maud, Vera) is never shown as failed, whatever an earlier job did.
+ */
+export function platsView(body) {
+  if (!body || typeof body !== 'object' || typeof body.state !== 'string') {
+    return { known: false, has: false, source: null, state: null, hinder: '', notice: '', removable: false, radera: false, reserv: false, failed: '' };
+  }
+  const source = body.plats?.source === 'rad' || body.plats?.source === 'variabel' ? body.plats.source : null;
+  const text = value => (typeof value === 'string' ? value.trim() : '');
+  const failedJob = body.state === 'misslyckades' && !source && body.job && body.job.bort !== true;
+  const detail = failedJob ? jobFailureText(body.job) : '';
+  return {
+    known: true, has: source !== null, source, state: body.state, hinder: text(body.hinder), notice: text(body.notice),
+    removable: body.borttagning !== null && typeof body.borttagning === 'object' && body.state !== 'tas-bort',
+    radera: body.borttagning?.radera === true, reserv: body.borttagning?.reserv === true,
+    failed: failedJob ? `${STEG_FAILED.talplats}${detail ? `: ${detail}` : '.'}` : '',
+  };
+}
+
+/**
+ * The card's one main button: Sätt upp tal (one click, no dialog) for a dealer without a place, else Bygg tal (the dialog).
+ * {mode: uppsatt|bygg, label, enabled, reason, cost}. Sätt upp tal is off with a line that says what is missing: the
+ * saved voice, a voice change in progress, or the server's sentence (the voice for recorded lines, the clips, the four places).
+ */
+export function talMainButton(status, plats, { building = false, voiceChanging = false } = {}) {
+  if (!plats?.known || plats.has) return { mode: 'bygg', label: 'Bygg tal', ...talButton(status, { building, voiceChanging }), cost: '' };
+  const reason = !status?.voice?.saved ? TAL_NEEDS_VOICE : voiceChanging ? TAL_VOICE_CHANGING : plats.hinder;
+  const enabled = !reason && !building;
+  return { mode: 'uppsatt', label: 'Sätt upp tal', enabled, reason: building ? '' : reason, cost: enabled ? UPPSATT_COST : '' };
+}
+
+/** The confirmation for Ta bort GPU-plats: what happens to her speech and to the place, before the click. */
+export function removeConfirm(plats) {
+  return {
+    title: 'Ta bort GPU-plats?',
+    description: plats?.reserv ? 'Dealern går tillbaka till sin tidigare GPU-plats och rörligt tal stängs av.' : 'Rörligt tal stängs av för dealern.',
+    consequences: [plats?.radera ? 'Platsen raderas. Den skapades för dealern och används inte av någon annan.' : 'Platsen lämnas kvar och raderas inte.',
+      'Talbanken och replikerna finns kvar.', 'Du kan sätta upp tal igen senare.'],
+  };
+}
+export const REMOVE_FAILED = 'Det gick inte att ta bort. Försök igen.';
+export const REMOVE_KEPT = 'GPU-platsen är borttagen från dealern men kunde inte raderas. Den kostar inget när den inte används.';
+/** A refusal (409, 422 or 503) carries a sentence to show as it is; every other failure gets one short line. */
+export function removeError(body, status) {
+  const text = typeof body?.text === 'string' ? body.text.trim() : '';
+  return [409, 422, 503].includes(status) && text ? text : REMOVE_FAILED;
 }
 
 /** What the moving speech's own state adds to the card: building elsewhere, the last build failed, what it is built from. */
