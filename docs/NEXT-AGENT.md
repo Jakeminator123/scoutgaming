@@ -65,6 +65,14 @@ Skrivet av ledaren för uppdrag B (`scoutgaming-ce`). Plan: `docs/plans/BOLAG-SC
 
 Från 11 november 09:41Z leds uppdrag B av Claude-sessionen `scoutgaming-3b` (efter `scoutgaming-ce`).
 
+**Admin och Partnerportalen, 11 november eftermiddag (Jakob: "fruktansvärt fult", "smartare, mer interaktivt och ballare"; mergat av `scoutgaming-3b`, provat i produktionen bara läsande):**
+- #1321: ny inloggning för Partnerportalen, Admin och Välj lösenord; Partnerportalens Dealers visar dealern i bild (lobbybilden, bara när ett öppet spelbord erbjuder dealern); sidopanelen hela vägen; telefonens kontoblock nederst; bolaget ser datum i stället för "publicering N".
+- #1324: spelbordskortets "1 ändring väntar på publicering" jämför bakgrunds- och bordsvalen utan ordning (`apps/admin/lib/rooms/room-release.mjs`); Kalles fem kort visar nu Publicerat. Emils (Skogen 2 som val, Kevin · Palma bakgrund på, klipp för Arga Clownen och Vera) och Jakobsspels (Blankurius svenska talklipp) väntande ändringar är verkliga och publiceras bara på Jakobs ja. Följd: Översiktens Väntar räknar bara spelbord som aldrig publicerats.
+- #1325: Partnerportalens översikt med trendlinjer, 7/30 dagar och dagspanel i diagrammet; spelbordslistan som bildkort; dealerkorten i båda nivåerna spelar vilo-loopen när muspekaren vilar (`components/portal/dealer-media.tsx`; bara med mus, aldrig vid minskad rörelse).
+- #1326: ⌘K-palett i skalet för båda nivåerna (`cmdk`, bara navigering, Partnerportalen ser bara sitt bolag), paketet `motion` i apps/admin, Admins startsida som lägesbild (tre genvägar, alla spelbord som bildkort per bolag), kvitton med `sonner`.
+- #1327: död CSS bort (`app/globals.css` 57 → 25 kB, `tool-css/admin.css` 75 → 27 kB; källsökning och CSS-täckning på 142 sidor), gamla kitets dialoger (Ta bort, Ersätt, AI-bakgrund och loop, Spara och publicera) i portalens utseende (`components/portal/form.tsx`). Kvar av kitet: `Button` och dialogen för talets kort (`dealer-tal.tsx`, talsessionens); verktygsytan och resten av `tool-css` bär klippkartan, Bordets plats, `dealer-slot-panel`, `table-card-controls`, Tal och Röst.
+- Nästa för Admin: bakgrund och bord väljs bara på spelbordskortet, menyn efter uppgifter med Scener borta (Jakobs ja krävs, hör ihop med våg 4–5), en sida Rensa för papperskorg och arkiv, Översiktens Väntar som räknar det korten visar.
+
 **Bevisat i produktionen:**
 1. *Får använda*: Spara och publicera på Kalles Bolag 03:51Z gav publicering 26 med uttryckliga listor; `lanes`, `rooms`, `roomGameConfigVersions` och presentationens sha256 var identiska med 25.
 2. Ta bort med ompublicering 04:13–04:22Z: Bläck, Svarta bordet och dubbletten av Bord A. Jakobsspel 74, Emils Spelbolag 19, Kalles Bolag 27; `lanes`, `tables`, `rooms` och `roomOverrides` identiska med före. Spelbordens spelinställningar byggdes om: gränser, marker och tider oförändrade utom `leadMs`, som följer projektets nuvarande repliker (maud 15414, vera-v1 15916).
