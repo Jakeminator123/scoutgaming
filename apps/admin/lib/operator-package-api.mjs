@@ -20,7 +20,8 @@ import {withoutOperatorMaterials} from '../../../packages/presentation/server/op
 import {mergeOperatorMaterialsForPublication,operatorMaterialFingerprint,presentationFits,publicationRooms,readOperatorMaterialRows} from './operator-material-publication.mjs';
 import {createRoomRelease,ROOM_RELEASE_ACTION} from './rooms/room-release.mjs';
 import {AI_ADOPT_ACTION} from './ai-material-adoption.mjs';
-import {adminAssignmentView,validateAdminAssignment,PARTNER_ASSIGNMENT_KEY} from './partner-assignment.mjs';
+import {adminAssignmentView,assertAssignmentFits,assertDealerList,assignedLists,companyRoomDealers,validateAdminAssignment,validateAssignedLists,ASSIGNMENT_LISTS,PARTNER_ASSIGNMENT_KEY} from './partner-assignment.mjs';
+import {companyAppearance} from '../../../packages/presentation/contracts/appearance-options.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from './partner-workspace-access.mjs';
 import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mjs';
 
@@ -147,6 +148,8 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     if (materials && operatorMaterialFingerprint(await materialRows(client, operatorId)) !== fingerprint) sceneConflict();
   }
   const warningsOf = prepared => prepared.materialWarnings?.length ? {materialWarnings:structuredClone(prepared.materialWarnings)} : {};
+  // Tilldelat material som en scen inte kan erbjuda (bord utan mätt plats, fast bakgrund): {role,id,laneId,dealerId,reason}.
+  const notOfferedOf = prepared => prepared.notOffered?.length ? {notOffered:structuredClone(prepared.notOffered)} : {};
   const canExtend = () => typeof repository?.withMutationContext === 'function';
   const preparedValues = new WeakSet();
   const preparations = new Map();
@@ -208,17 +211,38 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     if(!operator||operator.status!=='active'||!current||current.operatorId!==body.operatorId)fail(404);
     if(current.revision!==body.expectedPackageRevision)fail(409);
   }
-  function assignmentCandidate(operator,current,body) {
+  // Listorna (dealers, backgrounds, tables) prövas mot projektet; det läses bara när en lista skickas.
+  const listsIn=assignment=>Boolean(assignment)&&typeof assignment==='object'&&Object.keys(ASSIGNMENT_LISTS).some(key=>Object.hasOwn(assignment,key));
+  async function assignmentProject(body) {
+    if(!listsIn(body.assignment))return null;
+    if(typeof repository?.readDocument!=='function')fail(503);
+    try{return normalizeProject((await repository.readDocument('project'))?.value);}catch{return fail(503);}
+  }
+  // Dealerlistan prövas mot bolagets spelbord, så administrationen läses bara när en dealerlista skickas.
+  async function assignmentAdministration(body) {
+    if(!Array.isArray(body.assignment?.dealers))return null;
+    try{return (await repository.readDocument('administration'))?.value??null;}catch{return fail(503);}
+  }
+  // En dealer som ett av bolagets spelbord har står kvar, och varje dealer har en scen bland `lanes` (partner-assignment.mjs).
+  const assertDealers=({assignment,current,administration,project,lanes,operatorId})=>assertDealerList(assignment,
+    {rooms:companyRoomDealers({pack:current,administration,project,operatorId}),lanes});
+  function assignmentCandidate(operator,current,body,project=null,administration=null) {
     assertAssignmentPackage(operator,current,body);
     const presentation=readPackagePresentation(current);
     if(!presentation)fail(409); // Tilldelningen bygger på paketets frysta miljöer.
-    return {presentation,assignment:validateAdminAssignment(body.assignment,presentation)};
+    const assignment=validateAdminAssignment(body.assignment,presentation,project);
+    assertDealers({assignment,current,administration,project,lanes:presentation.lanes,operatorId:body.operatorId});
+    assertAssignmentFits(current.branding,assignment);
+    // Utan ny frysning gäller listorna från nästa publicering; svaret visar redan nu vilket material
+    // som inte går att erbjuda i vilken scen (samma regel som publiceringen, appearance-options.mjs).
+    const {notOffered}=project?companyAppearance(project,current.lanes,assignment):{notOffered:[]};
+    return {presentation,assignment,...(notOffered.length?{notOffered}:{})};
   }
   async function prepareAssignment(context) {
     const body=assignmentIntent(context);
     if(!repository?.transaction||!repository.withTransactionClient)fail(503);
     const operators=await store(),operator=await operators.getOperatorById(body.operatorId),current=await operators.getCurrentPackage(body.operatorId);
-    const candidate=assignmentCandidate(operator,current,body);
+    const candidate=assignmentCandidate(operator,current,body,await assignmentProject(body),await assignmentAdministration(body));
     const value=freeze({action:body.action,intent:canonicalStudioJson(body),operatorId:body.operatorId,expectedPackageRevision:body.expectedPackageRevision,
       ...candidate,mutations:[...nativeFilmedPlanningMutations(current),{kind:'presentation-package',value:candidate.presentation}]});
     preparedValues.add(value);return value;
@@ -263,16 +287,21 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     // An unchanged background experience keeps the bytes of the current version (a legacy or unreadable one gives none).
     let previous = null;
     try { previous = current ? readPackagePresentation(current) : null; } catch { previous = null; }
+    // The company's stated background and table lists decide each frozen scene's options: the new
+    // assignment's when Admin sends one, else the published one; without lists they are derived as before.
+    const assigned = companyIntent ? validateAssignedLists(companyIntent.assignment, saved) : assignedLists(current);
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(source, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes), previous});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source, rouletteLanes), previous, assigned});
     // Provider check only for clips the live package does not already carry; the lock rechecks all.
     if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(unpublishedMediaPreconditions(captured.mediaPreconditions, previous));
     const merged = mergedMaterials(captured.presentation, await materialRows(pool, operatorId),
       {administration:snapshot.administrationDocument.value, pack:current, branding:current?.branding ?? {}, allowExtended:canExtend()});
+    const assignment = companyIntent ? validateAdminAssignment(companyIntent.assignment,merged.presentation,saved) : null;
+    // The transaction proves the same project, administration and package revisions, so this check holds there too.
+    if (assignment) assertDealers({assignment,current,administration:snapshot.administrationDocument.value,project:saved,lanes:merged.presentation.lanes,operatorId});
     const value = freeze({operatorId, lanes:[...lanes], ...captured, ...merged, expectedPackageRevision:current?.revision ?? null,
-      ...(companyIntent ? {action:COMPANY_ASSIGNMENT_ACTION,intent:canonicalStudioJson(companyIntent),
-        assignment:validateAdminAssignment(companyIntent.assignment,merged.presentation),
+      ...(companyIntent ? {action:COMPANY_ASSIGNMENT_ACTION,intent:canonicalStudioJson(companyIntent),assignment,
         mutations:[...nativeFilmedPlanningMutations(current),{kind:'presentation-package',value:merged.presentation}]} : {})});
     preparedValues.add(value);
     return value;
@@ -298,14 +327,15 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
         const operators=await createOperatorStore({sql:client,scope,now,transaction:work=>repository.withTransactionClient(work)});
         const operator=await operators.getOperatorById(body.operatorId),current=await operators.getCurrentPackage(body.operatorId);
         // Läses om under bolagets lås: samma revision och samma frysta presentation som förberedelsen.
-        const candidate=assignmentCandidate(operator,current,body);
+        const candidate=assignmentCandidate(operator,current,body,await assignmentProject(body),await assignmentAdministration(body));
         if(canonicalStudioJson(candidate.presentation)!==canonicalStudioJson(prepared.presentation))fail(409);
         // Bara tilldelningen byts; allt annat i paketet (presentation, val, spelbord) står kvar.
         // Journalen: package.publish med tilldelningen före och efter (operator-store.mjs).
         const published=await operators.publishPackage({actor:context.actor.user,audit:operatorAuditContext(context.actor),operatorId:body.operatorId,
           expectedRevision:current.revision,lanes:current.lanes,games:current.games,tables:current.tables,
           branding:{...current.branding,[PARTNER_ASSIGNMENT_KEY]:candidate.assignment}});
-        return {ok:true,operatorId:published.operatorId,packageRevision:published.revision,assignment:adminAssignmentView(published,candidate.presentation)};
+        return {ok:true,operatorId:published.operatorId,packageRevision:published.revision,assignment:adminAssignmentView(published,candidate.presentation),
+          ...notOfferedOf(candidate)};
       }),{presentationMutation:prepared.mutations});
     }
     if([ROOM_RELEASE_ACTION,AI_ADOPT_ACTION].includes(context.body?.action))return release.publish(context);
@@ -373,12 +403,13 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
         await assertCapturedPresentationMedia(repository, prepared.mediaPreconditions);
         assertPublishedRoomBindings({administration:administrationDocument.value, operatorId:prepared.operatorId,
           currentPackage:current, presentation:prepared.presentation});
-        const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation)} : current?.branding ?? {};
+        const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation,
+          listsIn(companyIntent.assignment) ? normalizeProject(projectDocument.value) : null)} : current?.branding ?? {};
         const published = await operators.publishPackage({actor:context.actor.user, audit:operatorAuditContext(context.actor), operatorId:prepared.operatorId,
           expectedRevision:prepared.expectedPackageRevision, lanes:[...prepared.lanes],
           games:current?.games?.length ? [...current.games] : ['blackjack'], tables:current ? [...current.tables] : [],
           branding:withPackagePresentation(branding, prepared.presentation,encoding)});
-        return {...result(published, prepared.presentation), ...warningsOf(prepared),
+        return {...result(published, prepared.presentation), ...warningsOf(prepared), ...notOfferedOf(prepared),
           ...(companyIntent ? {assignment:adminAssignmentView(published,prepared.presentation)} : {})};
       }),{presentationMutation:companyIntent?prepared.mutations:{kind:'presentation-package',value:prepared.presentation}});
     }

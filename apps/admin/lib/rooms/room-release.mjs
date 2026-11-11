@@ -37,6 +37,7 @@ import {assertAiTablesFit} from '../ai-table-publication-guard.mjs';
 import {prepareWithinPackageLimit,presentationPackageRequiresV29,PRESENTATION_RUNTIME_UPDATE_REQUIRED,NATIVE_FILMED_PLANNING_MUTATION} from '../presentation-runtime-readiness.mjs';
 import {operatorAuditContext} from '../operator-audit-context.mjs';
 import {cleanBrandingDraft,createPartnerBrandingApi} from '../partner-branding-api.mjs';
+import {assignedLists} from '../partner-assignment.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from '../partner-workspace-access.mjs';
 import {PARTNER_BRANDING_FIELDS,PARTNER_ROOM_BRANDING_FIELDS,publicEditableBranding} from '../../../../packages/operators/contracts/branding.mjs';
 import {isRoomGameMaterialReason} from './room-game-config-api.mjs';
@@ -437,9 +438,10 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     const rouletteLanes = lanes.filter(id => rooms.some(room => room.presentationLaneId === id && room.game === 'roulette'));
     // An unchanged background experience keeps the bytes of the current version: no room rebinds for it.
     const previous = readPackagePresentation(current);
+    // The company's stated background and table lists (partner-assignment.mjs), as "Publicera igen".
     const captured = captureFrozenPresentation({snapshot, selectedLaneIds:lanes, inventory,
       requiredIdleDealerIds:selectedRegisteredIdleDefaults(saved, blackjackLanes),
-      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes), previous});
+      requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(saved, rouletteLanes), previous, assigned:assignedLists(current)});
     let presentation = captured.presentation, materialWarnings = [], materialFingerprint = null;
     if (materials) {
       const merged = mergeOperatorMaterialsForPublication({presentation, rows, rooms:publicationRooms(administration, operatorId, current),
@@ -461,7 +463,8 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     if (includeDraft && lostDraftChoices({live:current.branding, draft:brandingDraft.branding, candidate:candidate.branding}).length) invalid(DRAFT_INVALID);
     // Provider check only for clips the live package does not already carry; the lock rechecks all.
     return {presentation, candidate, mediaPreconditions:captured.mediaPreconditions,
-      newMediaPreconditions:unpublishedMediaPreconditions(captured.mediaPreconditions, previous), materialWarnings, materialFingerprint};
+      newMediaPreconditions:unpublishedMediaPreconditions(captured.mediaPreconditions, previous), materialWarnings, materialFingerprint,
+      notOffered:captured.notOffered ?? []};
   }
   // Samma materialkontroll som room-game-config-api.mjs material(): rummets material
   // löses mot kandidatpaketet, varje frusen post ska vara lika med registrets post och
@@ -612,7 +615,9 @@ export function createRoomRelease({pool, scope, repository, videoRegistry, store
     gameConfig, live:publicAreas(view.liveAreas), candidate:publicAreas(view.nextAreas), changes:view.changes, changed:view.changed,
     affectedRooms, ready:view.changed && blockers.length === 0, blockers, previewToken:view.previewToken,
     appearanceDraft:state.brandingDraft ? {revision:state.brandingDraft.revision, included:state.includeDraft} : null,
-    ...(built?.materialWarnings?.length ? {materialWarnings:structuredClone(built.materialWarnings)} : {})};
+    ...(built?.materialWarnings?.length ? {materialWarnings:structuredClone(built.materialWarnings)} : {}),
+    // Tilldelat material som en scen inte kan erbjuda: vilket bord (eller bakgrund) i vilken scen, med vilken dealer.
+    ...(built?.notOffered?.length ? {notOffered:structuredClone(built.notOffered)} : {})};
   }
 
   // Ett utkast lika med live är inget att publicera; det tas bort med CAS på administrationens

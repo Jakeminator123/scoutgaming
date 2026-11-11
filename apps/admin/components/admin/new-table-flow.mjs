@@ -14,7 +14,7 @@ const GAMES = Object.freeze({ blackjack: 'Blackjack', roulette: 'Roulette' });
 const PHRASES = [
   [/ \(version \d+\)/, ''],
   [/Spelbord, tilldelning och spelinställningar/, 'Spelbord och spelinställningar'],
-  [/Öppna tilldelningen/, 'Öppna Dealers och scener'],
+  [/Öppna tilldelningen/, 'Öppna Får använda'],
   [/Öppna bolagets journal/, 'Öppna Inställningar'],
   [/Välj standardmaterialval/, 'Öppna Inställningar'],
   [/Mobile Phone Lane/, 'Standardscen'],

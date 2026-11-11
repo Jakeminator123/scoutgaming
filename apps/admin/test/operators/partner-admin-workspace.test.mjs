@@ -123,7 +123,8 @@ test('Johns real slug opens an honest empty package and SSR identifies the admin
   assert.equal(loaded.snapshot.team.some(member => member.id === '7'), false);
   assert.equal(loaded.snapshot.packageRevision, undefined);
   assert.deepEqual(loaded.snapshot.role, { id: 'internal-admin', label: 'Scoutgamings personal' });
-  assert.deepEqual(loaded.snapshot.assignment, { games: [], dealers: [], lanes: [], backgrounds: [], tables: [] });
+  assert.deepEqual(loaded.snapshot.assignment, { games: [], dealers: [], lanes: [], backgrounds: [], tables: [],
+    source: { dealers: 'derived', backgrounds: 'derived', tables: 'derived', limitPresets: 'derived' } });
   assert.equal(loaded.snapshot.draft, null);assert.equal(loaded.snapshot.invitations, 0);
 });
 

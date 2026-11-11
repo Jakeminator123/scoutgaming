@@ -10,6 +10,10 @@ import { createOperatorPackageApi } from '../../lib/operator-package-api.mjs';
 import { createStudioAdminApi } from '../../lib/studio-admin-api.mjs';
 import { PARTNER_ASSIGNMENT_KEY } from '../../lib/partner-assignment.mjs';
 import { readPackagePresentation, publicPackageBranding } from '../../../../packages/presentation/server/presentation-package.mjs';
+import { layerAssetPath } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
+import { STANDARD_J3_MANIFEST, tableAssetFor } from '../fixtures/table-standard-manifests.mjs';
+import { layerMeasurementAuthority } from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
+import { addDealer } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 const origin = 'https://studio.fixture.invalid';
 const admin = { user: 'assignment-admin', role: 'admin', accountId: '7' };
@@ -160,5 +164,163 @@ test('combined company publication is one SQL package transaction', async t => {
     const nextDraft=await f.direct.getBrandingDraft('north');assert.deepEqual(nextDraft.branding,oldDraft.branding);assert.equal(nextDraft.basePackageRevision,after.north.revision);
     const partner=await (await f.call('assignment')).json();assert.deepEqual(partner.assignment.allow,assignment.allow);assert.deepEqual(partner.assignment.lanes.map(row=>row.id).sort(),after.north.lanes);
     assert.deepEqual(response.body.assignment.allow,assignment.allow);assert.equal(response.body.packageRevision,after.north.revision);
+  });
+});
+
+// Tilldelningen med listor (partner-assignment.mjs): Admin anger dealers, bakgrunder och bord; listan är sanningen
+// för sitt lager. Bara Admins skrivning, Partnerportalen och publiceringen; spelmotorn läser det frysta paketet som förut.
+const HALL = '55555555-5555-4555-8555-555555555555', SMALL = '77777777-7777-4777-8777-777777777777', OLIVE = '22222222-2222-4222-8222-222222222222';
+const UNKNOWN = '00000000-0000-4000-8000-00000000dead';
+function background(id, label, width = 1920, height = 1080) {
+  const row = { schemaVersion: 1, id, role: 'background', label, sha256: id.replaceAll('-', '').padEnd(64, 'a').slice(0, 64), size: 1000, contentType: 'image/webp', width, height };
+  return { ...row, pathname: layerAssetPath(row) };
+}
+
+test('Admin states dealer, background and table lists; Partnerportalen and the publication follow them', async t => {
+  const f = await partnerPostgresFixture(t);
+  // Biblioteket får två bakgrunder (en liten) och ett bord; en andra scen visar en egen bildbakgrund.
+  const doc = await f.raw.readDocument('project'), extra = structuredClone(f.lane);
+  extra.id = 'image-scene'; extra.label = 'Bildscen'; extra.operatorAdjustable = [];
+  extra.layers.background = { enabled: true, mode: 'image', default: HALL, allowed: [HALL] };
+  doc.value.layerAssets = [...(doc.value.layerAssets ?? []), background(HALL, 'Hall'), background(SMALL, 'Liten', 1280, 720), tableAssetFor(STANDARD_J3_MANIFEST, OLIVE, 'Olivbordet')];
+  doc.value.lanes.push(extra);
+  await f.raw.saveDocument('project', { value: doc.value, expectedRevision: doc.revision, actor: 'fixture', layerMeasurementAuthority });
+  const registry = { loadCaptured: async snapshot => ({ videos: snapshot.mediaRows.map(row => ({ ...row, dealer: row.classification.dealerId, bytes: row.size, available: true, integrity: 'verified' })),
+    families: [], summary: { readable: true, snapshotReadable: true } }), verifyCapturedMedia: async () => {} };
+  const api = createOperatorPackageApi({ pool: f.pool, scope: f.scope, repository: f.repository, videoRegistry: registry });
+  const http = createStudioAdminApi({ authorize: async () => ({ ...admin, scope: f.scope }), allowedOrigins: [origin], publicHosts: ['studio.fixture.invalid'],
+    handlers: api.handlers, preparations: api.preparations, mutationTransaction: f.config.presentationTransaction });
+  const post = async body => {
+    const response = await http.handle(new Request(`${origin}/admin-app/api/admin/operator-package`, { method: 'POST',
+      headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    return { status: response.status, body: await response.json() };
+  };
+  const pack = () => f.direct.getCurrentPackage('north');
+  const audit = () => f.rows(`SELECT changes FROM croupier_studio.operator_audit_events WHERE environment_id=$1 AND workspace_id=$2 AND operator_id='north'
+    AND action='package.publish' ORDER BY after_revision`, [f.scope.environment, f.scope.workspaceId]);
+  const allow = (extra = {}) => ({ dealer: true, tableAsset: true, background: true, language: true, limit: true, pause: false, ...extra });
+  const lists = { dealers: ['dragan'], backgrounds: [SMALL], tables: [OLIVE] };
+  const assignment = (patch = {}) => ({ allow: allow(), limitPresets: ['casual'], languages: ['sv'], ...lists, ...patch });
+  const body = async (value, extra = {}) => ({ action: 'publish-assignment', operatorId: 'north', expectedPackageRevision: (await pack()).revision, assignment: value, ...extra });
+  const snapshot = async () => ({ north: await pack(), south: await f.direct.getCurrentPackage('south'), audit: (await audit()).length,
+    draft: await f.direct.getBrandingDraft('north') });
+  const partner = async () => (await f.call('assignment')).json();
+  const branding = async patch => {
+    const view = await (await f.call('branding')).json();
+    const response = await f.call('branding', { body: { action: 'save-draft', expectedDraftRevision: view.draftRevision, expectedPackageRevision: view.packageRevision,
+      branding: { ...view.branding, ...patch } } });
+    return { status: response.status, body: await response.json() };
+  };
+  const dealer = async name => {
+    const view = await partner();
+    const response = await f.call('dealer', { body: { roomId: f.id('north-a'), dealer: name, expectedDraftRevision: view.revisions.brandingDraft, expectedPackageRevision: view.revisions.package } });
+    return { status: response.status, body: await response.json() };
+  };
+
+  await t.test('a list names the refused id and reason; nothing changes', async () => {
+    const tooMany = Array.from({ length: 33 }, (_, n) => `dealer-${n}`);
+    for (const [patch, field, id, reason] of [
+      [{ backgrounds: [UNKNOWN] }, 'backgrounds', UNKNOWN, 'unknown'],
+      [{ backgrounds: [OLIVE] }, 'backgrounds', OLIVE, 'role'],
+      [{ tables: [SMALL] }, 'tables', SMALL, 'role'],
+      [{ tables: [OLIVE, OLIVE] }, 'tables', OLIVE, 'duplicate'],
+      [{ dealers: ['ghost'] }, 'dealers', 'ghost', 'unknown'],
+      [{ dealers: tooMany }, 'dealers', null, 'too-many'],
+      [{ backgrounds: HALL }, 'backgrounds', null, 'not-list'],
+    ]) {
+      const before = await snapshot(), response = await post(await body(assignment(patch)));
+      assert.equal(response.status, 422, JSON.stringify(response.body));
+      assert.deepEqual(response.body, { error: 'assignment_invalid', code: 'assignment_invalid', field, id, reason });
+      assert.deepEqual(await snapshot(), before, `${field} ${reason}: inget ändrat`);
+    }
+    // Utan lista öppnar allow inte ett lager som scenen inte ger bolaget (dagens regel står kvar).
+    const { tables, ...withoutTables } = assignment();
+    assert.equal((await post(await body(withoutTables))).status, 422, 'tableAsset without a table list and without the scene');
+  });
+
+  await t.test('a valid assignment with lists is saved with a journal entry and names what the scenes cannot offer yet', async () => {
+    const before = await pack(), south = await f.direct.getCurrentPackage('south');
+    const saved = await post(await body(assignment()));
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const after = await pack();
+    assert.deepEqual(after.branding[PARTNER_ASSIGNMENT_KEY], assignment(), 'the lists are stored in Admin\'s order');
+    assert.deepEqual(readPackagePresentation(after), readPackagePresentation(before), 'saving the assignment freezes nothing');
+    assert.deepEqual(saved.body.assignment.lists, lists);
+    assert.deepEqual(saved.body.assignment.adjustable, { dealer: true, tableAsset: true, background: true }, 'a list opens its layer for Admin');
+    // Bolagets enda publicerade scen har inbakad bakgrund och inget mätt bord: båda sägs, med scen och dealer.
+    assert.deepEqual(saved.body.notOffered, [
+      { role: 'background', id: SMALL, laneId: f.lane.id, dealerId: 'dragan', reason: 'fixed-background' },
+      { role: 'table', id: OLIVE, laneId: f.lane.id, dealerId: 'dragan', reason: 'placement' }]);
+    assert.deepEqual(JSON.parse((await audit()).at(-1).changes).after.assignment, assignment());
+    assert.deepEqual(await f.direct.getCurrentPackage('south'), south, 'the other company is untouched');
+    const read = await partner();
+    assert.deepEqual(read.assignment.source, { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' });
+    assert.deepEqual(read.assignment.dealers.map(row => row.id), ['dragan']);
+    assert.deepEqual([read.assignment.backgrounds.map(row => row.id), read.assignment.tables.map(row => row.id)], [[SMALL], [OLIVE]]);
+    assert.equal(read.assignment.allow.background, true, 'with a list allow alone decides');
+    const other = await (await f.call('assignment', { user: 'south-admin', operator: 'south' })).json();
+    assert.deepEqual(other.assignment.source.backgrounds, 'derived', 'another company keeps its derived assignment');
+  });
+
+  await t.test('the partner chooses within the lists and is told why a choice is refused', async () => {
+    assert.equal((await dealer('dragan')).status, 200, 'a listed dealer');
+    const outside = await dealer('paow');
+    assert.deepEqual([outside.status, outside.body.reason, outside.body.field], [422, 'not-assigned', 'dealer'], 'a dealer outside the list');
+    const refused = async (patch, reason, field) => {
+      const before = await snapshot(), response = await branding(patch);
+      assert.equal(response.status, 422, JSON.stringify(response.body));
+      assert.deepEqual([response.body.reason, response.body.field], [reason, field]);
+      assert.deepEqual(await snapshot(), before);
+    };
+    await refused({ background: HALL }, 'not-assigned', 'background');
+    await refused({ background: SMALL }, 'not-offered', 'background');
+    await refused({ roomOverrides: { [f.id('north-a')]: { dealer: 'dragan', table: OLIVE } } }, 'not-offered', 'table');
+    // Admin stänger dealern: listan står kvar, allow avgör ensamt.
+    assert.equal((await post(await body(assignment({ allow: allow({ dealer: false }) })))).status, 200);
+    assert.equal((await dealer('paow')).status, 403);
+    await refused({ roomOverrides: { [f.id('north-a')]: { dealer: 'paow' } } }, 'not-allowed', 'dealer');
+    // Utan listor gäller dagens regel: scenens operatorAdjustable ger dealern, inte bakgrunden.
+    const { dealers, backgrounds, tables, ...plain } = assignment({ allow: allow({ background: false, tableAsset: false }) });
+    assert.equal((await post(await body(plain))).status, 200);
+    assert.deepEqual((await partner()).assignment.source, { dealers: 'derived', backgrounds: 'derived', tables: 'derived', limitPresets: 'explicit' });
+    assert.equal((await dealer('dragan')).status, 200);
+    await refused({ background: SMALL }, 'not-allowed', 'background');
+  });
+
+  await t.test('publishing scenes freezes the lists into each scene and says which material does not fit where', async () => {
+    const before = await pack();
+    const response = await post({ action: 'publish-company-assignment', operatorId: 'north', lanes: [f.lane.id, extra.id], expectedPackageRevision: before.revision,
+      assignment: assignment({ dealers: ['dragan', 'paow'] }) });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    const after = await pack(), frozen = readPackagePresentation(after), scene = id => frozen.lanes.find(row => row.id === id);
+    assert.deepEqual(scene(extra.id).layers.background.allowed, [HALL, SMALL], 'the image scene offers its default and the listed small background');
+    assert.deepEqual(scene(f.lane.id).layers.background, readPackagePresentation(before).lanes.find(row => row.id === f.lane.id).layers.background, 'the baked scene is unchanged');
+    assert.deepEqual(response.body.notOffered, [
+      { role: 'background', id: SMALL, laneId: f.lane.id, dealerId: 'dragan', reason: 'fixed-background' },
+      { role: 'table', id: OLIVE, laneId: f.lane.id, dealerId: 'dragan', reason: 'placement' },
+      { role: 'table', id: OLIVE, laneId: extra.id, dealerId: 'dragan', reason: 'placement' }]);
+    assert.deepEqual(after.branding[PARTNER_ASSIGNMENT_KEY], assignment({ dealers: ['dragan', 'paow'] }));
+    const read = await partner();
+    assert.deepEqual(read.assignment.backgrounds, [{ id: SMALL, label: 'Liten', small: true }], 'the small background is flagged, not filtered');
+  });
+
+  // Får använda (company-allowed-flow.mjs) håller en dealer som ett spelbord har ibockad; servern prövar det själv, i båda vägarna.
+  await t.test('a dealer at one of the company\'s tables stays in the list, and every listed dealer has a scene', async () => {
+    const doc = await f.raw.readDocument('project');
+    await f.raw.saveDocument('project', { value: addDealer(doc.value, 'nova', 'Nova'), expectedRevision: doc.revision, actor: 'fixture', layerMeasurementAuthority });
+    const company = async patch => ({ action: 'publish-company-assignment', operatorId: 'north', lanes: [f.lane.id, extra.id], expectedPackageRevision: (await pack()).revision,
+      assignment: assignment(patch) });
+    for (const [request, id, reason, room] of [
+      [await body(assignment({ dealers: ['paow'] })), 'dragan', 'in-use', { roomId: f.id('north-a') }],
+      [await company({ dealers: ['paow'] }), 'dragan', 'in-use', { roomId: f.id('north-a') }],
+      [await body(assignment({ dealers: ['dragan', 'nova'] })), 'nova', 'no-scene', {}],
+      [await company({ dealers: ['dragan', 'nova'] }), 'nova', 'no-scene', {}],
+    ]) {
+      const before = await snapshot(), response = await post(request);
+      assert.equal(response.status, 422, JSON.stringify(response.body));
+      assert.deepEqual(response.body, { error: 'assignment_invalid', code: 'assignment_invalid', field: 'dealers', id, reason, ...room });
+      assert.deepEqual(await snapshot(), before, `${request.action} ${reason}: inget ändrat`);
+    }
+    assert.equal((await post(await company({ dealers: ['dragan'] }))).status, 200, 'the table\'s dealer alone is enough');
   });
 });

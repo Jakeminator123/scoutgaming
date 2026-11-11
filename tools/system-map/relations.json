@@ -1913,8 +1913,8 @@
       "nodes": [
         {
           "id": "ui",
-          "label": "Dealers och scener",
-          "place": "Admin · company-selection.mjs",
+          "label": "Får använda",
+          "place": "Admin · company-allowed-flow.mjs",
           "col": 0,
           "row": 0
         },
@@ -1954,12 +1954,12 @@
           "target": "client",
           "kind": "Anrop",
           "label": "Publicera ändringarna",
-          "explanation": "Formuläret skickar bolagets revision, ändrat urval och utkastet till dealers och scener till samma klientfunktion.",
+          "explanation": "Får använda skickar bolagets revision, scenerna och de fem listorna till samma klientfunktion.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/admin/components/admin/company-selection.mjs",
-              "match": "const result = await publishCompanyAssignment({ endpoint: ENDPOINT, operatorId, revision: editor.revision, lanes, draft: choicesChanged({ ...state, editor }) ? draft : null, fetchImpl });"
+              "path": "apps/admin/components/admin/company-allowed-flow.mjs",
+              "match": "const result = await publishCompanyAssignment({ endpoint: ENDPOINT, operatorId, revision, lanes, fetchImpl,"
             }
           ]
         },
@@ -2008,7 +2008,7 @@
           "evidence": [
             {
               "path": "apps/admin/lib/operator-package-api.mjs",
-              "match": "const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation)} : current?.branding ?? {};"
+              "match": "const branding=companyIntent ? {...current.branding,[PARTNER_ASSIGNMENT_KEY]:validateAdminAssignment(companyIntent.assignment,prepared.presentation,"
             },
             {
               "path": "packages/operators/server/operator-store.mjs",

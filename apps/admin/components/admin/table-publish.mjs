@@ -5,9 +5,9 @@ import { publishRoomRelease, readRoomRelease, roomReleaseAreas, roomReleaseBlock
 // kroppen med token och förväntade revisioner, kontrollerar kvittot och översätter felen. Servern äger alla kontroller.
 // Här finns kortets läge, ett försök per klick och de sex fasta orden i texterna som kommer därifrån.
 const PHRASES = [
-  [/Bolagets tilldelning är äldre än miljön\. Publicera tilldelningen igen\./, 'Bolagets dealers och scener är äldre än scenen. Spara om dem under Dealers och scener.'],
-  [/Bolagets tilldelning behöver publiceras igen innan ett nytt spelbord kan läggas till\./, 'Bolagets dealers och scener behöver sparas om. Gör det under Dealers och scener.'],
-  [/Bolaget har ingen publicerad tilldelning\./, 'Bolaget har inga dealers och scener att använda.'],
+  [/Bolagets tilldelning är äldre än miljön\. Publicera tilldelningen igen\./, 'Det bolaget får använda är äldre än scenen. Tryck Spara och publicera under Får använda.'],
+  [/Bolagets tilldelning behöver publiceras igen innan ett nytt spelbord kan läggas till\./, 'Det bolaget får använda behöver publiceras igen. Tryck Spara och publicera under Får använda.'],
+  [/Bolaget har ingen publicerad tilldelning\./, 'Bolaget har inget under Får använda än.'],
   [/Tilldelningen blir för stor med det här spelbordet\./, 'Spelbordet blir för stort.'],
   [/Den publicerade versionen blir för stor/, 'Det publicerade blir för stort'],
   [/Bolagets publicerade version blir för stor med ändringarna\. Ta bort miljöer eller material ur bolagets tilldelning\./, 'Det publicerade blir för stort med ändringarna. Ta bort scener eller material från det bolaget får använda.'],
@@ -17,9 +17,9 @@ const PHRASES = [
   [/Inget skiljer sig från den publicerade versionen\./, 'Inget att publicera.'],
   [/Jämförelsen med den publicerade versionen/, 'Jämförelsen med det publicerade'],
   [/ eller ingår inte i tilldelningen\./, '.'],
-  [/tilldelningen behöver publiceras igen/, 'bolagets dealers och scener behöver sparas om'],
+  [/tilldelningen behöver publiceras igen/, 'det bolaget får använda behöver publiceras igen'],
   [/Miljön är tilldelad ett bolag\./, 'Scenen används av ett bolag.'],
-  [/Annat i bolagets tilldelning ändras \(andra miljöer eller dealers\)/, 'Annat ändras i bolagets dealers och scener'],
+  [/Annat i bolagets tilldelning ändras \(andra miljöer eller dealers\)/, 'Annat ändras i det bolaget får använda'],
   [/Bolagets version skrivs om utan ändrat innehåll/, 'Det publicerade skrivs om utan ändrat innehåll'],
   [/Annat i bolagets version ändras \(utöver miljöer och dealers\)/, 'Annat ändras i det publicerade'],
   [/Utkastet(?: \d+)? publiceras samtidigt/, 'Bolagets materialval publiceras samtidigt'],

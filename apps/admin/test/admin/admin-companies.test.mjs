@@ -45,7 +45,7 @@ test('only an open, published blackjack table asks the server, and the others sa
   assert.equal(tablePublishable(room('a', 'alfa')), true);
   for (const extra of [{ published: undefined }, { published: false }, { state: 'preview' }, { game: 'roulette' }, { game: 'roulette', state: 'pending', published: false }]) assert.strictEqual(tablePublishable(room('a', 'alfa', extra)), false);
   assert.equal(tablePublishHint(room('a', 'alfa')), '');
-  for (const [extra, hint] of [[{ game: 'roulette' }, /blackjack/], [{ state: 'pending' }, /pausat/], [{ published: false }, /dealers och scener/]]) {
+  for (const [extra, hint] of [[{ game: 'roulette' }, /blackjack/], [{ state: 'pending' }, /pausat/], [{ published: false }, /Får använda/]]) {
     assert.equal(tablePublishable(room('a', 'alfa', extra)), false);
     assert.match(tablePublishHint(room('a', 'alfa', extra)), hint);
   }
@@ -53,7 +53,7 @@ test('only an open, published blackjack table asks the server, and the others sa
 
 test('the links stay in new Admin', () => {
   assert.equal(NEW_COMPANY_HREF, '/admin/companies/new');
-  assert.deepEqual(companyLinks('a b').map(link => [link.label, link.href]), [['Dealers och scener', '/admin/companies/a%20b/urval'], ['Team', '/admin/companies/a%20b/team'], ['Inställningar', '/admin/companies/a%20b/settings']]);
+  assert.deepEqual(companyLinks('a b').map(link => [link.label, link.href]), [['Får använda', '/admin/companies/a%20b/urval'], ['Team', '/admin/companies/a%20b/team'], ['Inställningar', '/admin/companies/a%20b/settings']]);
   assert.equal(portalTableHref('a b', 'c/d'), '/partner/a%20b/rooms?room=c%2Fd');
   assert.equal(companyHref('a:b'), '/admin/companies/a%3Ab');
 });
@@ -96,7 +96,7 @@ test('the company page renders a card per table and asks the server only for tho
   assert.equal(html.match(/Spelinställningar/g).length, 1, 'ett pausat spelbord har inga inställningar att läsa');
   assert.match(html, />Pausa</); assert.match(html, />Öppna</);
   assert.equal(html.match(/data-action="delete"/g).length, 2, 'varje spelbord kan tas bort, också ett pausat');
-  for (const label of ['Dealers och scener', 'Team', 'Inställningar']) assert.ok(html.includes(label), label);
+  for (const label of ['Får använda', 'Team', 'Inställningar']) assert.ok(html.includes(label), label);
   assert.doesNotMatch(visible(html), FORBIDDEN);
 });
 
@@ -120,7 +120,7 @@ test('öppna och pausa skickar spelbordets revisioner och godtar bara ett bekrä
   await assert.rejects(change(reply(422, { code: 'studio_presentation_runtime_update_required' })).done, /Spelmotorn/);
   await assert.rejects(change(reply(200, { ok: true, room: { id: 'bord', state: 'live' } })).done, /bekräftas/, 'ett svar med fel läge räknas inte');
   const missing = change(reply(200, {}), 'annat');
-  await assert.rejects(missing.done, /ingå i bolagets/);
+  await assert.rejects(missing.done, /inte publicerat hos bolaget/);
   assert.equal(missing.calls.length, 1, 'ett spelbord utanför bolaget skrivs aldrig');
   assert.deepEqual([tableStateAction(true).state, tableStateAction(false).state], ['pending', 'live']);
 });

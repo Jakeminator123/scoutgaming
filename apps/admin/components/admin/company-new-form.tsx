@@ -1,6 +1,6 @@
 'use client';
 
-// Nytt bolag. Admins CSP stoppar vanliga formulär, så skickandet sker med fetch. Nästa steg är Dealers och scener.
+// Nytt bolag. Admins CSP stoppar vanliga formulär, så skickandet sker med fetch. Nästa steg är Får använda.
 import { useRef, useState, type FormEvent } from 'react';
 import { Btn, Card, Note } from '../portal/ui';
 import { companyPageHref } from './admin-companies.mjs';
@@ -35,7 +35,7 @@ export function CompanyNewForm() {
         onChange={event => { setSlugEdited(true); setSlug(event.target.value); }} />
       <span className="hint">/partner/{slug || 'bolagsnamn'}</span></div>
     {slug.trim() && problem ? <Note tone="warn">{problem}</Note> : null}
-    <p className="small muted">Standardrollerna skapas automatiskt. Nästa steg är att ge bolaget dealers och scener.</p>
+    <p className="small muted">Standardrollerna skapas automatiskt. Nästa steg är att bocka i vad bolaget får använda.</p>
     <div className="actions end"><Btn type="submit" tone="primary" disabled={busy || Boolean(problem)}>{busy ? 'Skapar…' : 'Skapa bolag'}</Btn></div>
   </form></Card>;
 }

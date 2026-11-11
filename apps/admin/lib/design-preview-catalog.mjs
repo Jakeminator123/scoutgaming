@@ -8,7 +8,7 @@ import { readPackagePresentation, runWithPresentationMemo } from '../../../packa
 import { readOperatorLifecycle, isDeletedOperatorLifecycle } from '../../../packages/operators/server/operator-lifecycle.mjs';
 import { createOperatorStore } from '../../../packages/operators/server/operator-store.mjs';
 import { designPreviewHeaders } from './design-preview.mjs';
-import { adminAssignmentView } from './partner-assignment.mjs';
+import { adminAssignmentView, publishedRoomDealer } from './partner-assignment.mjs';
 import { cleanBrandingDraft } from './partner-branding-api.mjs';
 
 // Bolag › Tilldelat: Admins tilldelning ur det publicerade paketet (null utan fryst presentation).
@@ -111,9 +111,11 @@ async function readRegisteredCatalog({ store, policy, now }) {
     const dealerIds = published ? [...frozenLane.layers.dealer.allowed] : composition?.dealerIds ?? [];
     const roomDealers = dealerIds.map(id => ({ id, name: (published ? frozen.registeredDealers?.find(item => item.id === id)?.label : null)
       ?? dealers.find(item => item.id === id)?.name ?? id }));
+    // The dealer at the table (Får använda keeps it checked): the frozen row's choice, else the saved scene's default.
+    const dealerId = (published ? publishedRoomDealer(pack, frozen, row) : composition?.defaultDealerId) ?? null;
     return { id: row.id, name: row.name, operatorId: row.operatorId, game: roomGame(row), state: row.state,
       compositionId: row.presentationLaneId, laneId: row.gameLaneId, published, playable: Boolean(playable),
-      dealerIds, dealers: roomDealers, dealerSource: published ? 'published' : 'saved',
+      dealerIds, dealers: roomDealers, dealerId, dealerSource: published ? 'published' : 'saved',
       environment: playable ? roomEnvironment(playable, operator.slug) : null,
       ...(composition?.illustration ? { illustration: composition.illustration } : {}),
       playUrl: playable?.playUrl ?? null,

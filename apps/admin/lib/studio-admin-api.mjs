@@ -13,6 +13,7 @@ import { publicMovingDriftError } from '../../../packages/presentation/contracts
 import { StudioStorageError } from '../../../packages/studio-access/studio-scope.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
 import { aiTableMisfitBody } from './ai-table-publication-guard.mjs';
+import { assignmentInvalidBody } from './partner-assignment.mjs';
 import { PRESENTATION_PACKAGE_TOO_LARGE, presentationPackageSize } from '../../../packages/presentation/contracts/presentation-package-size.mjs';
 
 // Spelbordets publicering och "Använd i miljön och i spelbordet" delar kontrakt och transaktion.
@@ -223,6 +224,9 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       // A refused AI table graphic: fixed code, scene template, material and reason code.
       const misfit = status === 422 ? aiTableMisfitBody(error) : null;
       if (misfit) return json(misfit, status);
+      // A refused list in the company's tilldelning: the list, the id and the fixed reason (partner-assignment.mjs).
+      const assignmentInvalid = status === 422 && action === 'operator-package' ? assignmentInvalidBody(error) : null;
+      if (assignmentInvalid) return json(assignmentInvalid, status);
       if (status === 503 && error?.code === PRESENTATION_RUNTIME_UPDATE_REQUIRED) {
         return json({ error: PRESENTATION_RUNTIME_UPDATE_MESSAGE, code: PRESENTATION_RUNTIME_UPDATE_REQUIRED }, status);
       }
