@@ -71,8 +71,8 @@ export const PACKAGE_UNCONFIRMED = 'Publiceringen kunde inte bekräftas. Läs in
 
 /**
  * Publishes the selection and returns the editor update. Network and receipt
- * failures keep the draft and require a readback before the next attempt.
- * @returns {Promise<{ok:true;revision:number}|{ok:false;error:string;needsRefresh:boolean}>}
+ * failures keep the draft and require a readback before the next attempt. A server refusal also carries its HTTP status.
+ * @returns {Promise<{ok:true;revision:number}|{ok:false;error:string;needsRefresh:boolean;status?:number}>}
  */
 export async function publishOperatorPackage({ endpoint, operatorId, lanes, revision, fetchImpl = fetch }) {
   try {
@@ -80,7 +80,7 @@ export async function publishOperatorPackage({ endpoint, operatorId, lanes, revi
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ operatorId, lanes, expectedPackageRevision: revision }) });
     const payload = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, needsRefresh: response.status === 409, error: packagePublishError(response.status, payload) };
+    if (!response.ok) return { ok: false, needsRefresh: response.status === 409, error: packagePublishError(response.status, payload), status: response.status };
     const next = verifiedPackageRevision(payload, { operatorId, lanes, revision });
     if (next === null) return { ok: false, needsRefresh: true, error: PACKAGE_RECEIPT_MISMATCH };
     return { ok: true, revision: next };

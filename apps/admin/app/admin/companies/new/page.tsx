@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminNewCompanyPage() {
   await adminSession();
-  return <Page eyebrow={<Crumbs items={[{ label: 'Bolag', href: COMPANIES_HREF }, { label: 'Nytt bolag' }]} />} title="Nytt bolag" intro="Skapa bolaget och ge det sedan dealers och scener.">
+  return <Page eyebrow={<Crumbs items={[{ label: 'Bolag', href: COMPANIES_HREF }, { label: 'Nytt bolag' }]} />} title="Nytt bolag" intro="Skapa bolaget och bocka sedan i vad det får använda.">
     <CompanyNewForm />
   </Page>;
 }

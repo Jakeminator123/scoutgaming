@@ -35,7 +35,8 @@ const ACCOUNTS = Object.freeze([
 ]);
 
 let fixtures = 0;
-export async function partnerPostgresFixture(t, { deferOptional = [] } = {}) {
+// laneDealers: dealerna i spelbordens scen (förvalet är dragan). Med bara dragan blir en scen åt paow ny för bolagen.
+export async function partnerPostgresFixture(t, { deferOptional = [], laneDealers = ['dragan', 'paow'] } = {}) {
   const n = ++fixtures, scope = { environment: `partner-actions-${n}`, workspaceId: 'isolated' }, now = () => 1_800_000_000_000;
   const pool = await createPglitePool(); t.after(() => pool.end());
   const plan = await planStudioMigrations({ pool });
@@ -49,7 +50,7 @@ export async function partnerPostgresFixture(t, { deferOptional = [] } = {}) {
   // Miljön ger bolaget dealervalet (operatorAdjustable), som Admin gör i Miljöer.
   const lane = source.project.lanes[0];
   lane.operatorAdjustable = [...new Set([...lane.operatorAdjustable, 'dealer'])];
-  lane.dealers = ['dragan', 'paow']; lane.layers.dealer.allowed = [...lane.dealers];
+  lane.dealers = [...laneDealers]; lane.layers.dealer.allowed = [...lane.dealers];
   const raw = createStudioRepository({ pool, scope });
   const repository = wrapNativePresentationRepository(raw, { env: { CROUPIER_BACKEND_ORIGIN: 'https://runtime.example.invalid' },
     fetchImpl: async (_url, init) => Response.json(presentationCapabilitiesForVersion(Number(init.headers[PRESENTATION_CAPABILITY_VERSION_HEADER] ?? 3))) });

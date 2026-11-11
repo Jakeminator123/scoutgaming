@@ -29,6 +29,7 @@ import {assertPresentationRoomMaterials} from '../../../../packages/presentation
 import {withoutOperatorMaterials} from '../../../../packages/presentation/server/operator-material-merge.mjs';
 import {mergeOperatorMaterialsForPublication,operatorMaterialFingerprint,presentationFits,publicationRooms,readOperatorMaterialRows} from '../operator-material-publication.mjs';
 import {validateRoomGameConfig} from '../../../../packages/presentation/contracts/room-game-config.mjs';
+import {assignedLists} from '../partner-assignment.mjs';
 
 const { validateStudioGameAdministration } = createSavedGamePolicy({ documentContract: savedGameDocumentContract });
 
@@ -271,7 +272,8 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
       packageRevision: saved.pack.revision, playUrl: roomPlayPath(room,saved.operator.slug) };
   }
   // previous: the frozen presentation, so an unchanged background experience keeps its bytes.
-  async function capture(snapshotValue, id, game='blackjack', previous=null) {
+  // assigned: the company's stated background and table lists (partner-assignment.mjs assignedLists).
+  async function capture(snapshotValue, id, game='blackjack', previous=null, assigned=null) {
     const project = normalizeProject(snapshotValue.projectDocument.value), source = sourceProject(project, id);
     if(game==='blackjack'&&project.standardAppearance?.presentationLaneId===id) {
       const standard=await repository.transaction(()=>repository.withTransactionClient(client=>readStandardAppearance({repository,client,scope,reference:project.standardAppearance,project})));
@@ -283,7 +285,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
     const hasDealers = selectedDealerIds(source.lanes.filter(lane => lane.id === id)).size > 0;
     if (hasDealers && (!videoRegistry?.loadCaptured || !videoRegistry?.verifyCapturedMedia)) fail(503, 'studio_media_registry_unavailable');
     const inventory = hasDealers ? await videoRegistry.loadCaptured(snapshotValue) : null;
-    const captured = captureFrozenPresentation({ snapshot: snapshotValue, selectedLaneIds: [id], inventory, previous,
+    const captured = captureFrozenPresentation({ snapshot: snapshotValue, selectedLaneIds: [id], inventory, previous, assigned,
       ...(game==='roulette'?{requiredRouletteIdleDealerIds:selectedRegisteredIdleDefaults(source,[id])}
         :{requiredIdleDealerIds: selectedRegisteredIdleDefaults(source, [id])}) });
     // Provider check only for clips the live package does not already carry; the lock rechecks all.
@@ -308,7 +310,7 @@ export function createPresentationRoomApi({ repository, scope, runtimeCapabiliti
         return saved;
       }));
       if ((saved.pack?.revision ?? null) !== body.expectedPackageRevision) fail(409);
-      captured = await capture(snapshotValue, body.presentationLaneId,roomGame(body),adminFrozen(saved));
+      captured = await capture(snapshotValue, body.presentationLaneId,roomGame(body),adminFrozen(saved),assignedLists(saved.pack));
       requireRoomEnvironment(captured.standardAppearance?{lanes:captured.presentation.lanes,layerAssets:captured.presentation.assets}:saved.project,body.presentationLaneId);
       assertStandardTarget(saved,captured);
       const frozen = adminFrozen(saved);

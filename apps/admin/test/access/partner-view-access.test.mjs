@@ -156,7 +156,7 @@ test('the snapshot carries the assignment, room state, lobby link, config versio
   assert.deepEqual(snapshot.role, { id: 'partner-admin', label: 'administratör' });
   assert.equal(snapshot.packageRevision, '1'); assert.equal(snapshot.publishedAt, now);
   assert.deepEqual(snapshot.assignment, { games: ['blackjack'], dealers: [{ id: 'astrid', label: 'Astrid' }], lanes: [{ id: 'john-lane', label: 'Standardsammansättning' }],
-    backgrounds: [], tables: [] });
+    backgrounds: [], tables: [], source: { dealers: 'derived', backgrounds: 'derived', tables: 'derived', limitPresets: 'derived' } });
   assert.deepEqual(snapshot.tables.map(room => [room.id, room.state, room.status, room.playUrl, room.configVersion, room.dealer]), [
     ['john-room', 'live', 'active', '/game?game=blackjack&operator=johnsspelbolag&table=john-room', 'config-7', { id: 'astrid', label: 'Astrid' }],
     ['john-paused', 'pending', 'pending', null, null, { id: 'astrid', label: 'Astrid' }],

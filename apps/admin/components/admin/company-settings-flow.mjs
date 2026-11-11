@@ -59,7 +59,7 @@ const JOURNAL_WORDS = Object.freeze({
   'operator.create': 'Bolag skapat', 'role.save': 'Roll sparad', 'role.upsert': 'Roll ändrad', 'operator.role.upsert': 'Roll ändrad', 'team.role': 'Roll ändrad',
   'membership.create': 'Medlem tillagd', 'membership.update': 'Medlem ändrad', 'membership.activate': 'Medlem aktiverad', 'membership.compensate': 'Aktivering återställd',
   'team.invite': 'Medlem inbjuden', 'team.suspend': 'Medlem avstängd', 'team.reactivate': 'Medlem återaktiverad',
-  'package.publish': 'Spelbord eller dealers och scener ändrade', 'draft.save': 'Materialval sparat', 'draft.publish': 'Materialval publicerat', 'draft.restore': 'Tidigare materialval återställt',
+  'package.publish': 'Spelbord eller Får använda ändrat', 'draft.save': 'Materialval sparat', 'draft.publish': 'Materialval publicerat', 'draft.restore': 'Tidigare materialval återställt',
   'room.state': 'Spelbord pausat eller öppnat', 'room.settings': 'Spelinställningar ändrade', 'request.material': 'Material begärt', 'request.integration': 'Nyckelrotation begärd',
 });
 

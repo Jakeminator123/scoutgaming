@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
 import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
 import {lobbyMediaAssetIds} from '../../../packages/presentation/contracts/lobby-media.mjs';
+import {PARTNER_ASSIGNMENT_KEY} from '../../../packages/presentation/server/presentation-package.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_material_replacement_incompatible',409);};
 // What the package still uses after the change: the scenes' material and each registered dealer's lobbymedia, which
@@ -75,10 +76,21 @@ export function removePresentationMaterial(presentation,source){
  const used=packageAssetIds(next);next.assets=assets.filter(asset=>used.has(asset.id));
  return validatePresentationPackage(next);
 }
+// Admins listor i tilldelningen (partner-assignment.mjs, assignment.backgrounds och .tables) följer materialet: Ta bort
+// tar bort id:t ur listan och Ersätt byter det mot ersättaren på samma plats. Annars pekar listan på material som inte
+// finns, och nästa publicering (appearance-options.mjs companyAppearance) släpper ersättaren ur varje scen där den inte
+// är förvalet, eftersom en lista är sanningen för sitt lager. Utan lista ändras inget.
+const ASSIGNED_LISTS=Object.freeze({background:'backgrounds',table:'tables'});
+function followAssignedList(branding,source,replacementId=null){
+ const assignment=branding[PARTNER_ASSIGNMENT_KEY],list=ASSIGNED_LISTS[source.role];
+ if(!list||!assignment||typeof assignment!=='object'||Array.isArray(assignment)||!Array.isArray(assignment[list])||!assignment[list].includes(source.id))return;
+ assignment[list]=[...new Set(assignment[list].flatMap(id=>id!==source.id?[id]:replacementId?[replacementId]:[]))];
+}
 export function removeMaterialBranding(branding,source){
  const next=structuredClone(branding);
  if(next[source.role]===source.id)delete next[source.role];
  for(const override of Object.values(next.roomOverrides??{}))if(override?.[source.role]===source.id)delete override[source.role];
+ followAssignedList(next,source);
  return next;
 }
 
@@ -86,5 +98,6 @@ export function replaceMaterialBranding(branding,source,replacement){
  const next=structuredClone(branding);
  if(next[source.role]===source.id)next[source.role]=replacement.id;
  for(const override of Object.values(next.roomOverrides??{}))if(override[source.role]===source.id)override[source.role]=replacement.id;
+ followAssignedList(next,source,replacement.id);
  return next;
 }
