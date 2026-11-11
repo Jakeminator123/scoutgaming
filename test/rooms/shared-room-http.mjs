@@ -5,6 +5,7 @@ import { connect } from 'node:net';
 import { setImmediate as turn } from 'node:timers/promises';
 import { createSharedRoomCommand } from '../../services/game/shared-room/shared-room-command.mjs';
 import { handleSharedRoomHttp } from '../../services/game/shared-room/shared-room-http.mjs';
+import { createSharedRoomFilmReport } from '../../services/game/shared-room/shared-room-film-report.mjs';
 
 const origin = 'https://player.example.test', path = '/api/shared-room/room-a/command';
 const input = { op: 'ready', commandId: 'request-1', windowId: 'window-a' };
@@ -21,6 +22,7 @@ const output = () => ({ result: { op: 'ready', version: 1, started: false }, rep
     configVersion: 'v1', windowId: 'window-a', me: { id: 'alice', available: 100 } } });
 
 async function fixture(t, { disabled = false, maxBodyBytes, onCommand } = {}) {
+  const logged = [];let filmError;
   const seen = [], records = [], pending = new Set(), sockets = new Set(), socketClosures = [], arrived = deferred();
   let command, engineOrigin;
   const server = createServer((req, res) => {
@@ -28,7 +30,7 @@ async function fixture(t, { disabled = false, maxBodyBytes, onCommand } = {}) {
     const before = { req: Object.fromEntries(['aborted', 'data', 'end', 'error'].map(event => [event, req.listenerCount(event)])),
       res: Object.fromEntries(['close', 'finish', 'error'].map(event => [event, res.listenerCount(event)])) };
     const work = (async () => {
-      const handled = await handleSharedRoomHttp(req, res, { command, engineOrigin });
+      const handled = await handleSharedRoomHttp(req, res, { command, filmError, engineOrigin });
       records.push({ handled, req, res, before, finished: res.writableFinished || res.destroyed });
       if (!handled) { res.writeHead(404); res.end(); }
     })();
@@ -50,6 +52,9 @@ async function fixture(t, { disabled = false, maxBodyBytes, onCommand } = {}) {
       return onCommand ? onCommand(request, fields) : output();
     },
   } });
+  // 11 Nov 2026: a film the browser could not play; the session read is the fixture's own cookie check.
+  filmError = disabled ? null : createSharedRoomFilmReport({ origin, engineOrigin, perSession: 2, log: entry => logged.push(entry),
+    auth: { binding: async ({ headers }) => headers.cookie === cookie ? { sessionId: 'player-' + 'a'.repeat(64), actorId: 'alice' } : null } });
   const idle = async () => { await bounded(Promise.all([...pending])); };
   t.after(async () => {
     const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
@@ -89,7 +94,7 @@ async function fixture(t, { disabled = false, maxBodyBytes, onCommand } = {}) {
     client.req.end(options.body ?? ((options.method ?? 'POST') === 'POST' ? JSON.stringify(input) : undefined));
     const response = await bounded(client.response); await idle(); return response;
   }
-  return { seen, records, pending, start, send, idle, engineOrigin, arrived };
+  return { seen, records, pending, start, send, idle, engineOrigin, arrived, logged };
 }
 
 test('real HTTP POST preserves Host, cookie and Origin and passes only the parsed server room/payload to the service', async t => {
@@ -204,4 +209,25 @@ test('dropped HTTP client during a partial request body aborts reading before se
 test.after(() => {
   assert.ok(resources.every(resource => resource.closed));
   console.info('Owned loopback resources closed:', JSON.stringify(resources));
+});
+
+test('film-error: a signed-in player\'s film failure is logged with known fields only, bounded per session; nothing else passes', async t => {
+  const h = await fixture(t), film = '/api/shared-room/room-a/film-error';
+  const failure = { code: 'local_film_no_presented_frame', device: 'phone', os: 'ios', kind: 'deal', clipId: '20000000-0000-4000-8000-000000000002', hidden: false, shown: true };
+  const post = (body, headers = {}) => h.send({ path: film, body: JSON.stringify(body), headers });
+  const ok = await post(failure);
+  assert.equal(ok.status, 204); assert.equal(ok.text, ''); assert.equal(ok.headers['cache-control'], 'private, no-store');
+  assert.deepEqual(h.logged, [{ event: 'shared_room_film_failed', ...failure }]);
+  assert.equal(JSON.stringify(h.logged).includes('alice'), false, 'never the player'); assert.equal(JSON.stringify(h.logged).includes('room-a'), false, 'never the room');
+  for (const bad of [{ ...failure, code: 'local_film_custom' }, { ...failure, device: 'iphone' }, { ...failure, userAgent: 'Mozilla/5.0' },
+    { ...failure, clipId: 'jakob' }, { ...failure, status: 42 }, [failure], 'text'])
+    assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await post(failure, { cookie: 'player_session=other' })).status, 401);
+  assert.equal((await post(failure, { origin: 'https://foreign.invalid' })).status, 403);
+  assert.equal((await post(failure, { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await h.send({ path: film, body: JSON.stringify({ ...failure, kind: 'x'.repeat(600) }) })).status, 413);
+  assert.equal((await h.send({ path: film, method: 'GET' })).status, 405);
+  // perSession 2 a minute: the second passes, the third is refused without a line.
+  assert.equal((await post(failure)).status, 204); assert.equal((await post(failure)).status, 429);
+  assert.equal(h.logged.length, 2); assert.equal(h.seen.length, 0, 'never a command');
 });

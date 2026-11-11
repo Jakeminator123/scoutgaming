@@ -195,6 +195,18 @@ const roomPresentationRequests=[
   [`/api/presentation/room-layers/north/room_a-2/7/${roomMediaId}`,'GET'],
 ];
 
+// 11 Nov 2026: a film the player's browser could not play reaches the engine's log; no other verb under the room.
+test('the shared room command, chat and film-error paths go to the engine; any other room path is rejected', () => {
+  for (const verb of ['command', 'chat', 'film-error']) {
+    const path = `/api/shared-room/room_a-2/${verb}`;
+    assert.equal(backendPlatformPath(path), true, path);
+    assert.equal(platformRoute(new URL(path, config.publicOrigin), config, new Request(new URL(path, config.publicOrigin), {method:'POST'})).kind, 'backend', path);
+  }
+  for (const path of ['/api/shared-room/room_a-2/film-errors', '/api/shared-room/room_a-2/report', '/api/shared-room/room_a-2/film-error/x'])
+    assert.equal(platformRoute(new URL(path, config.publicOrigin), config).kind, 'reject', path);
+  assert.equal(platformRoute(new URL('/api/shared-room/room_a-2/film-error?x=1', config.publicOrigin), config).kind, 'reject');
+});
+
 // /api/v1/generations was removed 2026-11-08 (engine and ingress); keep it from returning by accident.
 test('the removed generations API is not forwarded to the engine, while the live partner API is', () => {
   for (const path of ['/api/v1/generations', '/api/v1/generations/', '/api/v1/generations/mapping', '/api/v1/generations/00000000-0000-4000-8000-000000000001/video']) {

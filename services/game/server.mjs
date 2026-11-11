@@ -99,6 +99,8 @@ const studioOrigin = process.env.CROUPIER_PUBLIC_ORIGIN?.trim() ? process.env.CR
 let sharedRoomService = null;
 let sharedRoomCommand = null;
 let sharedRoomChat = null;
+// A film the player's browser could not play, to the engine's log (shared-room-film-report.mjs, 11 Nov 2026).
+let sharedRoomFilmError = null;
 // createPostgresStore validates the game/zones URLs; the owned QA launcher supplies its own pool.
 const storage = sharedRoomQa?.storage ?? createPostgresStore({ connectionString: process.env.CROUPIER_GAME_DATABASE_URL,
   zonesConnectionString: process.env.CROUPIER_ZONES_DATABASE_URL });
@@ -588,7 +590,7 @@ const movingSpeechOwner = (req, playerId) => movingSpeechTrial?.owns(playerId) ?
 const server = createServer(async (req, res) => {
   try {
   if (movingSpeechService && await movingSpeechService.handleHttp(req,res)) return;
-  if (await handleSharedRoomHttp(req,res,{command:sharedRoomCommand,chat:sharedRoomChat,engineOrigin:sharedRoomQa?.publicOrigin ?? studioOrigin})) return;
+  if (await handleSharedRoomHttp(req,res,{command:sharedRoomCommand,chat:sharedRoomChat,filmError:sharedRoomFilmError,engineOrigin:sharedRoomQa?.publicOrigin ?? studioOrigin})) return;
   const pathname=new URL(req.url,'http://local').pathname;
   if (sharedRoomsEnabled && pathname === '/__cloud/shared-room-health') {
     const health = sharedRoomService?.health() ?? { ready:false };
@@ -1134,6 +1136,8 @@ if (sharedRoomsEnabled) {
   });
   sharedRoomCommand = createSharedRoomCommand({service:sharedRoomService,origin:roomOrigins.origin,
     engineOrigin:roomOrigins.engineOrigin});
+  sharedRoomFilmError = (await import('./shared-room/shared-room-film-report.mjs')).createSharedRoomFilmReport({auth,origin:roomOrigins.origin,
+    engineOrigin:roomOrigins.engineOrigin,log:entry=>console.info(JSON.stringify(entry))});
   // Speech services are created below; the chat reads them per request (PR 2: ticket to the asker).
   const [{createIdleAdviceServer},{createSharedRoomChatReactions}]=await Promise.all([
     import('./presentation/presentation-selection.mjs'),import('./shared-room/shared-room-chat-reactions.mjs')]);
