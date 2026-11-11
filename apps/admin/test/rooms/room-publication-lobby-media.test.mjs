@@ -7,6 +7,8 @@ import {withoutPresentationLanes} from '../../../../packages/presentation/contra
 import {withPackagePresentation} from '../../../../packages/presentation/server/presentation-package.mjs';
 import {roomPresentationEffect,selectedRoomPresentation} from '../../../../packages/presentation/server/room-game-publication.mjs';
 import {StudioStorageError,studioStorageFailure} from '../../../../packages/studio-registry/server/document-contract.mjs';
+import {layerAssetPath} from '../../../../packages/presentation/contracts/layer-asset-contract.mjs';
+import {removePresentationMaterial,replacePresentationMaterial} from '../../lib/material-replacement.mjs';
 
 // Produktion 5 nov 2026 (jakobsspel): när dealerna fått lobbymedia (dealers[].lobby) svarade publish-room och
 // Admins "Publicera igen" 503 studio_storage_unavailable. Spelbordets utsnitt (withoutPresentationLanes) behöll
@@ -78,4 +80,24 @@ test('a room projection the package contract refuses is 422 material, never a 50
   assert.equal(error.statusCode, 422);
   assert.equal(studioStorageFailure(error).statusCode, 422);
   assert.throws(() => roomPresentationEffect(pack, room, broken), {code:'studio_room_game_material_unavailable', statusCode:422});
+});
+
+// Ta bort ett tillåtet val (layer-asset-deletion.mjs) och Ersätt publicerar om bolaget med material-replacement.mjs.
+// Samma fel som 5 november: paketet tappade dealernas lobbybilder ur assets och nekades med 422 studio_invalid_presentation.
+test('removing or replacing a scene material keeps every registered dealer\'s lobbymedia, so the company can be published again', () => {
+  const presentation = structuredClone(lobbyPackage(['vera-v1']));
+  const background = (n, sha) => { const value = {schemaVersion:1, id:`eb000000-0000-4000-8000-00000000000${n}`, role:'background', label:`Bakgrund ${n}`,
+    sha256:sha.repeat(64), size:128, contentType:'image/png', width:1920, height:1080}; return {...value, pathname:layerAssetPath(value)}; };
+  const keep = background(7, 'c'), offered = background(1, 'b'), other = background(9, 'd');
+  presentation.assets.push(keep, offered);
+  const layer = presentation.lanes[0].layers.background;
+  layer.allowed = [...new Set([...layer.allowed, keep.id, offered.id])]; layer.enabled = true; layer.default = keep.id; layer.mode = 'image';
+  const offeredPackage = validatePresentationPackage(presentation), lobby = lobbyIds(offeredPackage, 'vera-v1');
+  const removed = removePresentationMaterial(offeredPackage, offered);
+  assert.equal(removed.lanes[0].layers.background.allowed.includes(offered.id), false);
+  assert.equal(removed.lanes[0].layers.background.default, keep.id, 'the table shows the same background');
+  assert.deepEqual(lobby.filter(id => removed.assets.some(row => row.id === id)), lobby, 'the lobby still and loop stay');
+  const replaced = replacePresentationMaterial(offeredPackage, offered, other);
+  assert.deepEqual(lobby.filter(id => replaced.assets.some(row => row.id === id)), lobby);
+  assert.equal(replaced.lanes[0].layers.background.allowed.includes(other.id), true);
 });
