@@ -322,13 +322,25 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
      await repository.saveLayerAssetDeletion(next,{expectedRevision:saved.revision,actor});return entry;
     });
    }
-   const current=await revalidate();
-   if(!current||!isCloudMediaConfigured(mediaOptions.env))return {deleted:true,id:body.id,cleanupPending:true};
-   if(current.state==='deleted')return {deleted:true,id:body.id};
-   await stillAuthorized();
-   try{await purge(current,mediaOptions);}catch{return {deleted:true,id:body.id,cleanupPending:true};}
-   const finished=await revalidate(true);
-   return {deleted:true,id:body.id,...(finished?.state==='deleted'?{}:{cleanupPending:true})};
+   // The tombstone is committed: the material is gone from every choice and Ta bort is done. What follows only
+   // removes the bytes, and the cleanup resumes it. A failure here (a lock timeout while something else saves, the
+   // provider, the final commit) is `cleanupPending`, never an error: an error made the dialog say the removal failed
+   // while the page kept the old revision, so the next card was refused until the page was read again.
+   // An authorization failure still stops it (the cleanup's drain relies on that).
+   try{
+    const current=await revalidate();
+    if(!current||!isCloudMediaConfigured(mediaOptions.env))return {deleted:true,id:body.id,cleanupPending:true};
+    if(current.state==='deleted')return {deleted:true,id:body.id};
+    await stillAuthorized();
+    try{await purge(current,mediaOptions);}catch{return {deleted:true,id:body.id,cleanupPending:true};}
+    const finished=await revalidate(true);
+    return {deleted:true,id:body.id,...(finished?.state==='deleted'?{}:{cleanupPending:true})};
+   }catch(error){
+    if(error?.statusCode===403)throw error;
+    // Not shown to the user (the removal is done), so the server log is the only place this failure is seen.
+    console.warn('layer_asset_purge_deferred',{id:body.id,code:typeof error?.code==='string'?error.code:null,statusCode:Number.isInteger(error?.statusCode)?error.statusCode:null});
+    return {deleted:true,id:body.id,cleanupPending:true};
+   }
   },
   /**
    * Väntande raderingar: tidigare Ta bort äger dem, så att återuppta dem kräver ingen ny bekräftelse. Utan `id` prövas

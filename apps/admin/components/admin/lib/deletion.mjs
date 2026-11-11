@@ -1,4 +1,5 @@
 import {lifecycleMessage} from './dealers/dealer-bank-lifecycle.mjs';
+import {cleanupSettled} from './pending-deletions.mjs';
 
 // Ta bort (Jakobs beslut Q7, 2026-11-04): ett steg för dealer, material, scen, bolag, spelbord och klipp.
 // Servern äger båda stegen: `delete-check` svarar med vad som påverkas (`affects`), vad som stoppar (`requires`),
@@ -8,6 +9,8 @@ import {lifecycleMessage} from './dealers/dealer-bank-lifecycle.mjs';
 
 const API='/admin-app/api/';
 const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+// A project revision, as the server writes it (document-contract.mjs validateRevision).
+const revision=value=>typeof value==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(value);
 const text=value=>typeof value==='string'&&value.trim().length>0;
 const list=value=>Array.isArray(value)?value:[];
 const plural=(count,one,many)=>`${count} ${count===1?one:many}`;
@@ -48,7 +51,8 @@ export function deletionApplyRequest(kind,target,check,choice={}){
   if(tokenRequired(kind,target)&&!token)fail('studio_deletion_check_required');
   const path=request.path.replace(/-check$/,'');
   if(kind==='dealer')return {path,body:{...request.body,...(target.active===true?{impactToken:token}:{})}};
-  if(kind==='material')return {path,body:{...request.body,planHash:token}};
+  // The project revision the check read and its token binds, which can be newer than the page's (createDeletionClient).
+  if(kind==='material')return {path,body:{...request.body,...(revision(check?.expectedRevision)?{expectedRevision:check.expectedRevision}:{}),planHash:token}};
   if(kind==='clip')return {path,body:request.body};
   return {path,body:{...request.body,token}};
 }
@@ -124,6 +128,8 @@ export function deletionMessage(code,status){
   if(status===401||status===403)return 'Bara Admin får ta bort. Logga in igen om inloggningen har gått ut.';
   if(status===404)return 'Det som skulle tas bort finns inte längre. Läs om listan.';
   if(status===409)return ERRORS.studio_conflict;
+  // 423: something else held the registry longer than the server waits (studio_busy). Nothing was changed.
+  if(status===423)return 'Något annat sparades samtidigt, så inget ändrades. Kontrollera igen.';
   if(status===429)return 'För många försök. Vänta en stund och försök igen.';
   if(status>=500)return 'Servern kunde inte svara just nu. Läs om listan och försök igen om en stund.';
   return 'Borttagningen kunde inte göras. Läs om listan och försök igen.';
@@ -252,19 +258,40 @@ async function post(fetchImpl,path,body){
   return value;
 }
 
+/** The project's revision now: the same read as Ersätt and Ta bort valda (GET /api/project). */
+async function projectRevision(fetchImpl){
+  const response=await fetchImpl(API+'project',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}});
+  const value=await response.json().catch(()=>null);
+  if(!response.ok||!revision(value?.project?.revision))fail('studio_conflict');
+  return value.project.revision;
+}
+
 /** One check and one delete per dialog. The delete repeats the check's request with its token; a lost answer is
- * reconciled by reading the list again, never by repeating the delete. */
-export function createDeletionClient({fetchImpl=(input,init)=>fetch(input,init)}={}){
+ * reconciled by reading the list again, never by repeating the delete. Both wait for a cleanup run this tab has going
+ * (pending-deletions.mjs): Ta bort goes first, and a run that finishes a file in between would change the revision.
+ * A material's check binds the project's revision. The page's can be older (a cleanup run or an earlier Ta bort raised
+ * it): then the check reads the current revision and runs once more, so a new check and the next card are never
+ * refused only because the page is old. The delete sends the revision that check read. */
+export function createDeletionClient({fetchImpl=(input,init)=>fetch(input,init),currentRevision=()=>projectRevision(fetchImpl)}={}){
   return {
     async check(kind,target,choice={}){
-      const request=deletionCheckRequest(kind,target,choice);
-      let value=await post(fetchImpl,request.path,request.body);
+      await cleanupSettled();
+      const send=subject=>{const request=deletionCheckRequest(kind,subject,choice);return post(fetchImpl,request.path,request.body);};
+      let value;
+      try{value=await send(target);}
+      catch(error){
+        if(kind!=='material'||error?.code!=='studio_conflict')throw error;
+        const latest=await currentRevision();
+        if(latest===target.expectedRevision)throw error;
+        value=await send({...target,expectedRevision:latest});
+      }
       if(DEALER_KINDS.has(kind))value=dealerCheck(kind,target,value);
       if(!validDeletionCheck(kind,target,value,choice))fail('studio_deletion_response_invalid');
       return value;
     },
     async remove(kind,target,check,choice={}){
       if(!validDeletionCheck(kind,target,check,choice)||!check.allowed)fail('studio_deletion_check_required');
+      await cleanupSettled();
       const request=deletionApplyRequest(kind,target,check,choice);
       const value=await post(fetchImpl,request.path,request.body);
       if(!validDeletionReceipt(kind,target,value,choice))fail('studio_deletion_response_invalid');
