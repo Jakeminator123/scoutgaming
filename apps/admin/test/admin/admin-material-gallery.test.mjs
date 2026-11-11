@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHAIR_NOTE, filterCounts, galleryFilter, galleryFilterHref, galleryModel, galleryName, galleryView, madeText, unusedLibrary, versionGroups } from '../../components/admin/material-gallery.mjs';
+import { CHAIR_NOTE, filterCounts, galleryFilter, galleryFilterHref, galleryModel, galleryName, galleryView, madeText, unusedEntries, unusedLibrary, versionGroups } from '../../components/admin/material-gallery.mjs';
 import { bulkRemovalNotice, bulkRemovalView, checkMaterials, consequenceKey, removeMaterials } from '../../components/admin/material-bulk-removal.mjs';
 import { createDeletionClient, deletionView } from '../../components/admin/lib/deletion.mjs';
-import { STANDARD_SHA, operators, project, rooms, states } from '../fixtures/material-gallery.mjs';
+import { roomMaterialLists, roomMaterialUse } from '../../lib/material-shown.mjs';
+import { SHOWN, STANDARD_SHA, operators, project, rooms, states } from '../fixtures/material-gallery.mjs';
 
 // Materialgalleriet (Jakob 7 november 2026): korten, versionerna och Ta bort. Inga anrop till produktionen: Ta bort
 // provas mot en utbytt fetch som svarar som serverns delete-check och delete.
@@ -69,14 +70,14 @@ test('Ta bort: förval på ett publicerat spelbord måste ersättas först, ett 
   const allowedOnly = { ...project, lanes: project.lanes.map(lane => lane.id === 'vera-hall' ? { ...lane, layers: { ...lane.layers, background: { ...lane.layers.background, allowed: ['hall', 'film'] } } } : lane) };
   const offered = galleryModel({ project: allowedOnly, states, rooms }).items.find(row => row.key === 'film');
   assert.equal(offered.blocked, null);assert.equal(offered.remove.id, 'film');assert.equal(offered.uses, 'Används i 1 scen · Spelbord: Bord 1');
-  const twice = galleryModel({ project, states, rooms: [...rooms, { id: 'r3', name: 'Bord 3', compositionId: 'vera-hall', state: 'live', published: true }] });
+  const twice = galleryModel({ project, states, rooms: [...rooms, { id: 'r3', name: 'Bord 3', compositionId: 'vera-hall', state: 'live', published: true, shownMaterials: [...SHOWN] }] });
   assert.equal(twice.items.find(row => row.key === 'hall').blocked, 'Visas på spelborden Bord 1 och Bord 3. Ersätt den först.');
   const unpublished = galleryModel({ project, states, rooms: rooms.map(room => ({ ...room, published: false })) });
   assert.equal(unpublished.items.find(row => row.key === 'bordA').blocked, null, 'ett spelbord som inte är publicerat visar inget');
   assert.deepEqual(item('hall', value).replace, { id: 'hall', name: 'Hall', role: 'background' }, 'Ersätt finns kvar på det som måste ersättas');
   assert.equal(item('bordA', value).remove, null);
   assert.match(item('sko', value).blocked, /Ersätt den först/);
-  assert.equal(item('still', value).blocked, 'Kan inte tas bort medan dealern visar den.');
+  assert.equal(item('still', value).blocked, 'Kan inte tas bort medan dealern visar den i lobbyn.');
   assert.equal(item('robot:m-bordA', value).remove, null);
   assert.equal(item('robot:m-bordA', value).blocked, null);
   assert.deepEqual(item('robot:m-bordA', value).dealerRemove, { dealerId: 'robot', materialId: 'm-bordA' });
@@ -285,4 +286,80 @@ test('nekar raderingen med ett materialstopp säger dialogen samma sak som kontr
     const client = createDeletionClient({ fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: code, code }) }) });
     await assert.rejects(client.check('material', entry('x').target), error => error.code === code && text.test(error.message));
   }
+});
+
+// En regel för när Ta bort visas (granskningens fynd 4): katalogens listor kommer ur samma funktion som serverns kontroll.
+test('kortet följer serverns regel: bolagets och spelbordets val, händelseklipp, andra spel än blackjack och ett pausat spelbord med inställningar', () => {
+  const lane = { id: 'scen', layers: { background: { enabled: true, default: 'hall', allowed: ['hall', 'film', 'eget', 'regel'] }, table: { enabled: false, default: 'bordA', allowed: ['bordA', 'svart'] } },
+    composition: { details: [{ kind: 'sko', assetId: 'sko' }] }, backgroundPlayback: { rules: [{ assetId: 'regel' }] } };
+  const presentation = { lanes: [lane] }, room = { id: 'r1', presentationLaneId: 'scen' };
+  const use = (branding, value = room) => { const { carries, shows } = roomMaterialUse({ branding }, presentation, value); return [[...carries].sort(), [...shows].sort()]; };
+  assert.deepEqual(use({}), [['bordA', 'eget', 'film', 'hall', 'regel', 'sko', 'svart'], ['hall', 'regel', 'sko']], 'förval, händelseklipp och detalj visas; ett tillåtet val och ett avslaget lager gör det inte');
+  assert.deepEqual(use({ background: 'film' })[1], ['film', 'hall', 'regel', 'sko'], 'bolagets eget val');
+  assert.deepEqual(use({ roomOverrides: { r1: { background: 'eget' } } })[1], ['eget', 'hall', 'regel', 'sko'], 'spelbordets eget val');
+  assert.deepEqual(use({ roomOverrides: { r2: { background: 'eget' } } })[1], ['hall', 'regel', 'sko'], 'ett annat spelbords val');
+  assert.deepEqual(use({}, { ...room, game: 'roulette' })[1], use({})[0], 'ett annat spel visar allt scenen har');
+  const lists = roomMaterialLists({ branding: { roomGameConfigVersions: { r1: 'room-config-x' } } }, presentation, room, { paused: true });
+  assert.deepEqual([lists.shownMaterials, lists.pausedMaterials], [['hall', 'regel', 'sko'], ['bordA', 'eget', 'film', 'hall', 'regel', 'sko', 'svart']]);
+  assert.deepEqual(roomMaterialLists({ branding: {} }, presentation, room, { paused: true }).pausedMaterials, [], 'utan publicerade inställningar håller pausen inget');
+  assert.deepEqual(roomMaterialLists({ branding: { roomGameConfigVersions: { r1: 'room-config-x' } } }, presentation, room, { paused: true, companyActive: false }).pausedMaterials, [],
+    'ett stängt bolag publiceras inte om');
+  // Galleriet läser listorna: det som visas kräver Ersätt, ett pausat spelbord med inställningar kräver att det öppnas eller tas bort.
+  const paused = { id: 'r4', name: 'Bord 4', compositionId: 'astrid-svart', state: 'pending', published: true, shownMaterials: ['pano'], pausedMaterials: ['pano', 'svart'] };
+  const value = galleryModel({ project, states, rooms: [...rooms, paused] }), of = key => value.items.find(row => row.key === key);
+  assert.equal(of('svart').blocked, 'Spelbordet Bord 4 är pausat med publicerade spelinställningar. Öppna eller ta bort det först.');
+  assert.equal(of('svart').remove, null);
+  assert.equal(of('pano').blocked, 'Visas på spelbordet Bord 4. Ersätt den först.', 'det som visas säger Ersätt först');
+  assert.equal(of('film').blocked, null);
+});
+
+test('lobbymedia vars dealer inte finns märks så, och en dealer i den gamla papperskorgen håller sin lobbybild', () => {
+  const value = model(), of = key => value.items.find(row => row.key === key);
+  assert.deepEqual([of('old').where, of('old').badges.map(row => row.label), Boolean(of('old').remove)], ['Dealern finns inte', ['Dealern finns inte'], true]);
+  assert.deepEqual([of('still').where, of('still').badges], ['Admins bibliotek', []]);
+  const trashed = galleryModel({ project: { ...project, dealerTrash: [{ dealer: { id: 'marta', label: 'Märta', lobby: { still: 'old' } } }] }, states, rooms });
+  const old = trashed.items.find(row => row.key === 'old');
+  assert.deepEqual([old.blocked, old.remove, old.uses], ['Kan inte tas bort medan dealern visar den i lobbyn.', null, 'Visas i lobbyn för Märta']);
+});
+
+// Dealerns egna svar (lib/dealers/dealer-studio-service.mjs materialRemovalCheck och dealer-remains.mjs orphanProfilePlan).
+function forgeServer() {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body), parts = url.replace('/admin-app/api/forge/', '').split('/'), dealerId = parts[0];
+    calls.push({ url, body });
+    const material = parts[2] === 'materials', id = material ? parts[3] : null, check = parts.at(-1) === 'delete-check';
+    const held = id === 'm-bordA';
+    const value = check ? material
+      ? { material: { id, label: id, role: 'table' }, archive: [], token: (held ? 'e' : 'd').repeat(64),
+        requires: held ? [{ code: 'material_holds_placement', text: 'Materialet är ensamt om Standardbordets uppmätta plats, som nya scener behöver.' }] : [] }
+      : { dealerId, revision: 3, materials: 2, versions: 1, requires: [], archive: [], token: 'f'.repeat(64) }
+      : { removed: material ? id : dealerId };
+    return { ok: true, status: 200, json: async () => value };
+  };
+  return { calls, client: createDeletionClient({ fetchImpl }) };
+}
+
+test('Ta bort allt som inte används tar också dealernas sparade material och det som är sparat för borttagna dealers, och säger vad som blir kvar och varför', async () => {
+  const value = galleryModel({ project, states, rooms, orphans: [{ dealerId: 'ghost', revision: 3, materials: 2, versions: 1 }] });
+  const ghost = value.items.find(row => row.key === 'forge:ghost');
+  assert.deepEqual([ghost.section, ghost.where, ghost.size, Boolean(ghost.profileRemove)], ['utan-dealer', 'Dealern finns inte', '2 dealermaterial · 1 sparad scen', true]);
+  assert.equal(galleryView(value, galleryFilter('oanvant')).at(-1).label, 'Sparat för borttagna dealers');
+  const entries = unusedEntries(value.items, 'rev-1');
+  assert.deepEqual(entries.filter(row => row.kind !== 'material').map(row => [row.kind, row.key]),
+    [['dealer-material', 'robot:m-bordA'], ['dealer-material', 'robot:m-svart'], ['dealer-profile', 'forge:ghost']]);
+  assert.equal(entries.findIndex(row => row.kind !== 'material'), entries.filter(row => row.kind === 'material').length, 'biblioteket först');
+  const { calls, client } = forgeServer(), dealer = entries.filter(row => row.kind !== 'material');
+  const rows = await checkMaterials(client, dealer), view = bulkRemovalView(rows);
+  assert.deepEqual(calls.map(call => call.url), ['/admin-app/api/forge/robot/studio/materials/m-bordA/delete-check', '/admin-app/api/forge/robot/studio/materials/m-svart/delete-check',
+    '/admin-app/api/forge/ghost/studio/profile/delete-check']);
+  assert.equal(view.summary, '2 filer av 3 kan tas bort. De andra står kvar.');
+  assert.deepEqual(view.stopped, [{ name: 'Bord A (sparad hos Orbit)', text: 'Materialet är ensamt om Standardbordets uppmätta plats, som nya scener behöver.' }]);
+  assert.deepEqual(view.sections.map(section => [section.label, section.items]), [['Sparat hos dealern', ['2 dealermaterial', '1 sparad scen']]]);
+  calls.length = 0;
+  const outcome = await removeMaterials(client, view.ready, { readRevision: async () => 'rev-2' });
+  assert.deepEqual(calls.map(call => [call.url.replace('/admin-app/api/forge/', ''), call.body]), [['robot/studio/materials/m-svart/delete', { token: 'd'.repeat(64) }],
+    ['ghost/studio/profile/delete-check', {}], ['ghost/studio/profile/delete', { token: 'f'.repeat(64) }]]);
+  assert.deepEqual(outcome.removed.map(row => row.name), ['Svarta bordet (sparad hos Orbit)', 'Sparat för ghost (dealern finns inte)']);
+  assert.equal(bulkRemovalNotice(outcome), '2 filer har tagits bort.');
 });

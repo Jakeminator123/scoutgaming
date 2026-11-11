@@ -8,6 +8,7 @@ import { readStudioDocumentJson } from '../studio-document-api.mjs';
 import { createDealerForgeService, ForgeError } from './dealer-forge-service.mjs';
 import { RunwayError } from '../runway-client.mjs';
 import { isDealerId } from '../../../../packages/presentation/contracts/dealer-identity.mjs';
+import { orphanProfilePlan, removeOrphanProfile } from './dealer-remains.mjs';
 
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
 const json = (value, status = 200) => Response.json(value, { status, headers });
@@ -20,6 +21,9 @@ const CODE_MESSAGES = Object.freeze({
   studio_forge_conflict: 'Något ändrades samtidigt (profil, jobb eller projekt). Ladda om och försök igen.',
   studio_forge_invalid_status: 'Ogiltig jobbstatus.', studio_forge_invalid_job: 'Ogiltigt jobb-ID.', studio_forge_actor_required: 'Inloggad aktör saknas.',
   studio_forge_store_failed: 'Forge-lagret svarade inte.', studio_forge_store_configuration: 'Forge-lagret är felkonfigurerat.',
+  studio_forge_dealer_active: 'Dealern finns. Ta bort den under Dealers; det som är sparat för den följer med.',
+  studio_forge_profile_missing: 'Det finns inget sparat för dealern längre. Läs om sidan.',
+  studio_forge_profile_in_use: 'Projektet eller ett spelbord pekar på något som är sparat för dealern.',
 });
 function forgeErrorResponse(error) {
   if (error instanceof ForgeError || error instanceof RunwayError || (error?.code && /^(forge_|runway_|studio_forge_)/.test(error.code))) {
@@ -98,6 +102,16 @@ export function createDealerForgeApi(runtime, { service } = {}) {
         const body=await readStudioDocumentJson(request);
         await stillAuthorized();
         return json(rest[2]==='delete'?await forge.studio.removeVersion(dealerId,rest[1],body,{actor,stillAuthorized}):await forge.studio.removalCheck(dealerId,rest[1]));
+      }
+      // Det som är sparat för en dealer som inte finns i projektet (en föräldralös rad): kontrollen först, sedan tömning
+      // med kontrollens token (dealer-remains.mjs). En dealer som finns nekas; den tas bort under Dealers.
+      if(rest.length===3&&rest[0]==='studio'&&rest[1]==='profile'&&['delete-check','delete'].includes(rest[2])) {
+        const body=await readStudioDocumentJson(request);
+        await stillAuthorized();
+        if(rest[2]==='delete')return json(await removeOrphanProfile(runtime.repository,dealerId,body,{actor,stillAuthorized}));
+        if(Object.keys(body).length)fail('studio_invalid_request',400);
+        const {revision,...plan}=await orphanProfilePlan(runtime.repository,dealerId);
+        return json(plan);
       }
       // Ta bort ett material som är sparat hos dealern: kontrollen först, raderingen med kontrollens token.
       if(rest.length===4&&rest[0]==='studio'&&rest[1]==='materials'&&uuid.test(rest[2])&&['delete-check','delete'].includes(rest[3])) {
