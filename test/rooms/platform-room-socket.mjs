@@ -93,6 +93,7 @@ test('unknown query, hash, encoding, alias and invalid room ids fail before any 
     '/shared-room/a?chat-reactions=0', '/shared-room/a?chat-reactions=1&chat-reactions=1', '/shared-room/a?chat-reactions=%31',
     '/shared-room/a?opening-speech=1', '/shared-room/a?opening-speech=1&chat-reactions=1', '/shared-room/a?chat-reactions=1&opening-speech=0',
     '/shared-room/a?chat-reactions=1&recorded-lines=1', '/shared-room/a?chat-reactions=1&opening-speech=1&recorded-lines=0',
+    '/shared-room/a?chat-reactions=1&opening-speech=1&opening-buffer=1', '/shared-room/a?chat-reactions=1&opening-speech=1&recorded-lines=1&opening-buffer=0',
     '/shared-room/a#fragment', '/shared-room/%61', '/shared-room/../a', '/shared-room/a/b', '/shared-room/' + 'a'.repeat(129),
     '/api/shared-room/a', '/admin-app/shared-room/a', '/%73hared-room/a']) {
     const raw = h.upgrade(req(path)); await turn(); assert.equal(raw.upgraded, false, path);
@@ -119,6 +120,12 @@ test('Smet slut: the recorded-line opt-in (after the opening-line opt-in) crosse
   const h = setup(t); h.upgrade(req('/shared-room/room-a?chat-reactions=1&opening-speech=1&recorded-lines=1'));
   assert.equal(h.upstreams.length, 1);
   assert.equal(h.upstreams[0].url, 'wss://engine.example.test/shared-room/room-a?chat-reactions=1&opening-speech=1&recorded-lines=1');
+});
+
+test('Förbuffring: the opening-buffer opt-in (after the recorded-line opt-in) crosses the public proxy unchanged', async t => {
+  const h = setup(t), asked = '/shared-room/room-a?chat-reactions=1&opening-speech=1&recorded-lines=1&opening-buffer=1'; h.upgrade(req(asked));
+  assert.equal(h.upstreams.length, 1);
+  assert.equal(h.upstreams[0].url, 'wss://engine.example.test' + asked);
 });
 
 test('room requires exact browser origin/cookie and rejects worker credentials or subprotocols', async t => {

@@ -71,6 +71,39 @@ test('Smet slut: a recorded-line frame reaches only sockets that asked for it, i
     assert.throws(()=>h.channel.emitRecordedLine('room-a',bad),/shared_room_request_rejected/);
 });
 
+// Förbuffring (11 Nov 2026): the rendered opening line's ticket goes out before its start, only to sockets that asked.
+test('an opening-buffer frame reaches only sockets that asked for it, each with its own ticket bound to its session, and is never kept',async t=>{
+  const fixed=new Map(),bound=roomId=>{if(!fixed.has(roomId))fixed.set(roomId,binding(roomId));return fixed.get(roomId);};
+  const h=setup(t,{authorize:async(_,{roomId})=>bound(roomId),revalidate:async b=>bound(b.roomId)}),old=await h.attach(),other=await h.attach('room-b');
+  const attach=async search=>{const socket=new Socket();(await h.channel.prepare(new Request(origin+'/shared-room/room-a'+search,{headers:{origin}}))).attach(socket);return socket;};
+  const recorded='?chat-reactions=1&opening-speech=1&recorded-lines=1',asked=recorded+'&opening-buffer=1';
+  const opening=await attach('?chat-reactions=1&opening-speech=1'),lines=await attach(recorded),buffering=await attach(asked);
+  for(const socket of [old,other,opening,lines,buffering]){await until(()=>socket.frames.length||socket.closed.length);assert.deepEqual(socket.closed,[]);}
+  const speechId='b'.repeat(32),recipients=[];
+  const issue=recipient=>{recipients.push(recipient);return {kind:'moving-speech-stream',id:speechId,ticket:'early-'+recipients.length};};
+  assert.equal(h.channel.emitOpeningBuffer('room-a',{speechId},issue),1);
+  assert.deepEqual(buffering.frames.filter(row=>row.type==='shared-room-opening-buffer'),
+    [{type:'shared-room-opening-buffer',roomId:'room-a',speechId,speech:{kind:'moving-speech-stream',id:speechId,ticket:'early-1'}}]);
+  assert.equal(recipients.length,1,'no ticket is made for a socket that did not ask');
+  assert.equal(typeof recipients[0].owner,'string');assert.equal(recipients[0].playerId,bound('room-a').actorId);assert.equal(recipients[0].signal.aborted,false);
+  for(const socket of [old,other,opening,lines])assert.equal(socket.frames.some(row=>row.type==='shared-room-opening-buffer'),false);
+  // The socket that buffers still gets the start's ticket, recorded lines and reactions: the flag only adds.
+  assert.equal(h.channel.emitOpeningSpeech('room-a',{ver:2,speechId},recipient=>({id:speechId,ticket:'start-'+recipient.playerId})),3);
+  assert.equal(buffering.frames.at(-1).type,'shared-room-opening-speech');
+  assert.equal(h.channel.emitRecordedLine('room-a',{line:'nofunds',configVersion:'config-a',speechTake:{id:'20000000-0000-4000-8000-000000000003',sha256:'3'.repeat(64)}}),2);
+  assert.equal(h.channel.hearsOpening('room-a'),true);
+  // Nothing is kept: a socket that attaches later gets no buffer frame (the start's own ticket reaches it).
+  const later=await attach(asked);await until(()=>later.frames.length);
+  assert.equal(later.frames.some(row=>row.type==='shared-room-opening-buffer'),false);
+  assert.equal(h.channel.emitOpeningBuffer('room-a',{speechId},()=>null),0,'no ticket, no frame');
+  assert.equal(h.channel.emitOpeningBuffer('room-c',{speechId},issue),0);
+  for(const bad of [{speechId:'nope'},{},{speechId:'B'.repeat(32)}])assert.throws(()=>h.channel.emitOpeningBuffer('room-a',bad,issue),/shared_room_request_rejected/);
+  assert.throws(()=>h.channel.emitOpeningBuffer('room-a',{speechId},null),/shared_room_request_rejected/);
+  // A query that names the flag without the ones before it, or in another order, is refused like any other.
+  for(const search of ['?chat-reactions=1&opening-speech=1&opening-buffer=1','?chat-reactions=1&opening-buffer=1','?opening-buffer=1',recorded+'&opening-buffer=0'])
+    await assert.rejects(h.channel.prepare(new Request(origin+'/shared-room/room-a'+search,{headers:{origin}})),/shared_room_request_rejected/);
+});
+
 test('actor wallet hints cross rooms for inactive members without waking another actor or retaining closed sockets',async t=>{
   let available=100;const reads=[];
   const h=setup(t,{

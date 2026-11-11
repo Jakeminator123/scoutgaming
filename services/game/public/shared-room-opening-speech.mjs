@@ -17,6 +17,24 @@ export function readOpeningSpeech(frame, roomId) {
   return Object.freeze({ ver: frame.ver, speechId: frame.speechId, speech: frame.speech });
 }
 
+// Förbuffring (11 Nov 2026, production, the first dealer whose goodluck is a silent gesture: her plan has no time before
+// the first card, so the start waited the least 1.2 s for a stream that was opened only at the start and needed 1.5-2.5 s
+// to its first mouth frames; three lines of three were cancelled). A socket that asks with OPENING_BUFFER_QUERY gets its
+// ticket in a 'shared-room-opening-buffer' frame as soon as the line is rendered, typically 10-15 s before the start. The
+// browser redeems it at once and buffers the line; the start whose goodluck step names the same speech (speechId) plays it
+// from its first frame. The start still sends its 'shared-room-opening-speech' frame to every socket, so a browser whose
+// buffered stream ended, or that did not ask, plays as before. A line that gets no start is ended by the server.
+// The query is spelled out because shared-room-recorded-line.mjs builds RECORDED_LINE_QUERY on this module.
+export const OPENING_BUFFER_QUERY = OPENING_SPEECH_QUERY + '&recorded-lines=1&opening-buffer=1';
+
+/** A server frame {type, roomId, speechId, speech} for a line that is rendered but not yet committed to a start. */
+export function readOpeningBuffer(frame, roomId) {
+  if (!object(frame) || frame.type !== 'shared-room-opening-buffer' || Object.keys(frame).sort().join(',') !== 'roomId,speech,speechId,type'
+    || frame.roomId !== roomId || typeof frame.speechId !== 'string' || !HEX32.test(frame.speechId) || !object(frame.speech)
+    || frame.speech.id !== frame.speechId) throw new Error('shared_room_invalid_state');
+  return Object.freeze({ buffer: true, speechId: frame.speechId, speech: frame.speech });
+}
+
 /** The start's opening line: the goodluck step with its moving part and the deal steps it is said over (up to and with
  * the hole card), or null. A start that reveals or settles never carries one. */
 export function openingSpeechStep(presentation) {

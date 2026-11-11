@@ -80,6 +80,21 @@ test('kopplar ihop frågor, tal, avbrott, bara-text och öppningsrepliker', () =
   assert.equal(summary.varm.samstS, 17);
 });
 
+// 11 nov 2026: repliken förbuffras i webbläsaren före given, och en klar replik som given inte bar säger vilken del som skilde.
+test('öppningsrepliken: förbuffringen syns, och en släppt klar replik säger varför', () => {
+  const { rows } = buildReport(parseEntries([
+    at(10, { event: 'opening_line_requested', dealerId: 'blankurius' }), at(14, { event: 'opening_line_ready', dealerId: 'blankurius', sinceMs: 4100, renders: 1 }),
+    at(14, { event: 'opening_line_buffered', dealerId: 'blankurius', sinceMs: 4110, sockets: 2 }), at(31, { event: 'opening_line_used', dealerId: 'blankurius', sinceMs: 21000, ver: 26 }),
+    at(60, { event: 'opening_line_requested', dealerId: 'blankurius' }), at(64, { event: 'opening_line_ready', dealerId: 'blankurius', sinceMs: 4000, renders: 1 }),
+    at(64, { event: 'opening_line_buffered', dealerId: 'blankurius', sinceMs: 4010, sockets: 1 }),
+    at(80, { event: 'opening_line_dropped', dealerId: 'blankurius', reason: 'opening_line_plan_changed', detail: 'start_reveals', sinceMs: 20652 }),
+  ]));
+  const open = rows.filter(r => r.typ === 'öppningsreplik');
+  assert.deepEqual(open.map(r => r.utfall), ['öppningsreplik sagd under given', 'öppningsreplik sades inte']);
+  assert.ok(open[0].anmarkningar.some(n => n === 'förbuffrad i 2 webbläsare före given'));
+  assert.ok(open[1].anmarkningar.some(n => n.includes('opening_line_plan_changed') && n.includes('blackjack') && n.includes('start_reveals')));
+});
+
 test('dealerfiltret och utskriften', () => {
   const events = parseEntries(entries);
   assert.equal(buildReport(events, { dealer: 'nobody' }).rows.length, 0);

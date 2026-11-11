@@ -1,5 +1,5 @@
 import { CHAT_REACTION_QUERY, validChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
-import { OPENING_SPEECH_QUERY } from '../public/shared-room-opening-speech.mjs';
+import { OPENING_BUFFER_QUERY, OPENING_SPEECH_QUERY } from '../public/shared-room-opening-speech.mjs';
 import { RECORDED_LINE_QUERY, readRecordedLine } from '../public/shared-room-recorded-line.mjs';
 /** Read-only transport adapter, not a WebSocket listener. Ports must return the reviewed
  * coordinator snapshot / K04 current projection, never raw room, audit or shoe state.
@@ -218,8 +218,10 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     // The browser Origin can differ from the engine host. The listener owns its
     // transport host; this adapter owns the exact browser origin and room path.
     // PR E: a socket that asks for opening-line frames (OPENING_SPEECH_QUERY) also takes reactions. Smet slut: one that asks
-    // for recorded-line frames (RECORDED_LINE_QUERY) also takes both.
-    const recordedFrames = url.search === RECORDED_LINE_QUERY, openingFrames = recordedFrames || url.search === OPENING_SPEECH_QUERY,
+    // for recorded-line frames (RECORDED_LINE_QUERY) also takes both. Förbuffring: one that asks for the opening line
+    // ahead of its start (OPENING_BUFFER_QUERY) takes all three.
+    const bufferFrames = url.search === OPENING_BUFFER_QUERY, recordedFrames = bufferFrames || url.search === RECORDED_LINE_QUERY,
+      openingFrames = recordedFrames || url.search === OPENING_SPEECH_QUERY,
       reactions = openingFrames || url.search === CHAT_REACTION_QUERY;
     if(url.username||url.password||url.search&&!reactions||url.hash||!url.pathname.startsWith('/shared-room/')
       ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId+url.search)fail('shared_room_request_rejected',403);
@@ -400,11 +402,20 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
         if(!speech)return false;
         return deliver(JSON.stringify({type:'shared-room-opening-speech',roomId,ver,speechId,speech}));
       };
+      // Förbuffring: the rendered line's ticket for this socket before any start carries the line. Only a socket that
+      // asked for it: it redeems the ticket at once, where another client would let it expire before its start.
+      const buffer=(speechId,issue)=>{
+        if(closed||!bufferFrames)return false;
+        let speech=null;
+        try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:listener.signal}));}catch{}
+        if(!speech)return false;
+        return deliver(JSON.stringify({type:'shared-room-opening-buffer',roomId,speechId,speech}));
+      };
       const recorded=data=>{
         if(closed||!recordedFrames)return false;
         return deliver(data);
       };
-      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening,recorded,openingFrames,get closed(){return closed;}};
+      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening,buffer,recorded,openingFrames,get closed(){return closed;}};
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
       socket.on('message',inbound);socket.on('close',lost);socket.on('error',broken);
@@ -458,6 +469,17 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       if(!id(roomId)||!integer(ver)||typeof speechId!=='string'||!/^[a-f0-9]{32}$/.test(speechId)||typeof issue!=='function')fail('shared_room_request_rejected',400);
       let sent=0;
       for(const connection of rooms.get(roomId)??[])if(connection.opening?.(ver,speechId,issue)===true)sent++;
+      return sent;
+    },
+    // Förbuffring (11 Nov 2026): the opening line is rendered, typically 10-15 s before its start. Each socket that asked
+    // (OPENING_BUFFER_QUERY) gets its own ticket now, redeems it and buffers the line until the start that names the same
+    // speechId. Nothing is kept: a socket that attaches later gets the start's own ticket (emitOpeningSpeech), as every
+    // socket still does. Returns how many sockets got a ticket.
+    emitOpeningBuffer(roomId,{speechId}={},issue){
+      if(stopped)return 0;
+      if(!id(roomId)||typeof speechId!=='string'||!/^[a-f0-9]{32}$/.test(speechId)||typeof issue!=='function')fail('shared_room_request_rejected',400);
+      let sent=0;
+      for(const connection of rooms.get(roomId)??[])if(connection.buffer?.(speechId,issue)===true)sent++;
       return sent;
     },
     // PR E: a socket in the room asked for opening frames (OPENING_SPEECH_QUERY). Without one no opening line is asked

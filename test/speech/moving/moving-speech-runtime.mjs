@@ -1585,6 +1585,63 @@ test("opening line: the line's signal stops a submitted prewarm; the dealer's wa
   await port.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor });
 });
 
+// Förbuffring (11 Nov 2026): a socket that asked for it gets the rendered line's ticket before the start and buffers the
+// line from the relay. Such a ticket is no play: the line renders to its end, waits for the start and is ended by the
+// same reasons as without it, whatever the buffering browser does.
+test('opening line: a ticket before the start buffers the line from the relay, decides nothing about the line and is not issued after the start', async t => {
+  const holds = [];
+  t.after(movingSpeechWarmPolicy.register('dragan', { hold: async ({ reason }) => { if (reason === 'speech') holds.push(reason); }, holdMs: 1 }));
+  const f = await setup(t, { deal: true }), round = openingRound(), port = f.runtime.forRoomOpening();
+  const { descriptor, takeKey } = await port.prepare(openingInput(round));
+  const early = port.buffer(descriptor, { owner: 'owner-one', playerId: 'player-one' });
+  assert.match(early.ticket, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/); assert.equal(early.id, descriptor.id);
+  const client = f.connect(early); assert.equal((await client.opened).status, 101);
+  await waitFor(() => client.messages.length >= 3);
+  const ready = client.messages[0];
+  client.send({ t: 'credit', id: ready.plan.start.id, frames: 48 });
+  await waitFor(() => f.state.producerDone && client.messages.filter(message => message.t === 'lapp').length === 4);
+  // The whole line is in the browser; the start has not come: no done, nobody counts as hearing it, nothing is held warm.
+  await pause(700);
+  assert.equal(client.messages.some(message => message.t === 'done'), false, 'the line is not closed before its start');
+  assert.deepEqual(holds, []); assert.deepEqual(f.failures, []); assert.equal(client.socket.readyState, WebSocket.OPEN);
+  // The committed start deals these takes: its own tickets go out, and the buffered line is played from the buffer.
+  assert.equal(round.rooms.planned('room-a', 'window-a', takeKey), true); round.claim.finish();
+  assert.ok(port.issue(descriptor, { owner: 'owner-two', playerId: 'player-two' }));
+  assert.equal(port.buffer(descriptor, { owner: 'owner-one', playerId: 'player-one' }), null, 'no buffer ticket once the start has its own');
+  await pause(5); assert.deepEqual(holds, ['speech'], 'the start holds the dealer warm, the buffer ticket did not');
+  await client.played();
+  assert.equal((await client.close).code, 1000);
+  assert.deepEqual(f.failures, []);
+});
+
+test('opening line: a buffering browser that leaves does not end the line, and a line without a start ends its buffering browsers', async t => {
+  // It leaves before the start: the line still waits for the start, whose ticket plays it.
+  const f = await setup(t, { deal: true }), round = openingRound(), port = f.runtime.forRoomOpening();
+  const { descriptor, takeKey } = await port.prepare(openingInput(round));
+  const gone = f.connect(port.buffer(descriptor, { owner: 'owner-one', playerId: 'player-one' })); assert.equal((await gone.opened).status, 101);
+  await waitFor(() => gone.messages.length >= 3);
+  gone.socket.close(); await gone.close;
+  // An unredeemed buffer ticket decides nothing either.
+  assert.ok(port.buffer(descriptor, { owner: 'owner-one', playerId: 'player-one' }));
+  await waitFor(() => f.state.producerDone); await pause(700);
+  assert.deepEqual(f.failures, []); assert.equal(f.state.chunks, 4, 'the line rendered to its end');
+  round.rooms.planned('room-a', 'window-a', takeKey); round.claim.finish();
+  const client = f.connect(port.issue(descriptor, { owner: 'owner-one', playerId: 'player-one' })); assert.equal((await client.opened).status, 101);
+  await waitFor(() => client.messages.length >= 3);
+  client.send({ t: 'credit', id: client.messages[0].plan.start.id, frames: 48 }); await client.played();
+  assert.equal((await client.close).code, 1000);
+  // No start (the bet was taken back, the plan changed, the round ended): the line's discard closes the buffering stream.
+  const g = await setup(t, { deal: true }), other = openingRound(), second = g.runtime.forRoomOpening();
+  const rendered = await second.prepare(openingInput(other));
+  const waiting = g.connect(second.buffer(rendered.descriptor, { owner: 'owner-one', playerId: 'player-one' })); assert.equal((await waiting.opened).status, 101);
+  await waitFor(() => waiting.messages.length >= 3 && g.state.producerDone);
+  assert.equal(await second.discard({ roomId: 'room-a', requestId: 'opening-1', descriptor: rendered.descriptor }), true);
+  await waiting.close;
+  assert.equal(waiting.messages.some(message => message.t === 'done'), false);
+  assert.equal(second.buffer(rendered.descriptor, { owner: 'owner-one', playerId: 'player-one' }), null);
+  assert.equal(g.state.cancelled, 1, 'the one session is released once, as for a line nobody buffered');
+});
+
 // A (10 Nov 2026): the start line names the admission's phases, so the prewarm's 7.9 s can be split after deploy.
 test('the start line names the admission phases in ms, the session\'s beside the runtime\'s; unsafe values are left out', async t => {
   const { MOVING_SPEECH_START_PHASES } = await import('../../../services/game/speech/moving/moving-speech-runtime.mjs');

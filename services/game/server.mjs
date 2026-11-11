@@ -1107,13 +1107,15 @@ if (sharedRoomsEnabled) {
         prewarm:async input=>await speaks(input.dealerId)&&!input.signal?.aborted?opening().prewarm(input):false,
         prepare:async input=>{if(!await speaks(input.dealerId))throw Object.assign(Error('moving_speech_dealer_unavailable'),{code:'moving_speech_dealer_unavailable'});return opening().prepare(input);},
         issue:(descriptor,recipient)=>opening()?.issue(descriptor,recipient)??null,
+        // Förbuffring: a ticket for the rendered line before its start (the browser buffers it; nobody counts as hearing it yet).
+        buffer:(descriptor,recipient)=>opening()?.buffer?.(descriptor,recipient)??null,
         discard:input=>opening()?.discard(input)??Promise.resolve(false),
       }),
       // No line (and no model call) for a dealer that cannot say it.
       requestLine:async input=>await speaks(input.dealerId)?askLine(input):null,
       displayName:(_request,context)=>readChatDisplayName(db,{playerId:context.binding.actorId,sessionId:context.binding.sessionId}),
-      onTrace:({event,reason,detail,renders,dealerId,sinceMs,ver})=>console.info(JSON.stringify({event,...(dealerId?{dealerId}:{}),...(Number.isSafeInteger(sinceMs)?{sinceMs}:{}),
-        ...(reason?{reason}:{}),...(detail?{detail}:{}),...(renders?{renders}:{}),...(Number.isSafeInteger(ver)?{ver}:{})})),
+      onTrace:({event,reason,detail,renders,dealerId,sinceMs,ver,sockets})=>console.info(JSON.stringify({event,...(dealerId?{dealerId}:{}),...(Number.isSafeInteger(sinceMs)?{sinceMs}:{}),
+        ...(reason?{reason}:{}),...(detail?{detail}:{}),...(renders?{renders}:{}),...(Number.isSafeInteger(ver)?{ver}:{}),...(sockets?{sockets}:{})})),
     });
   }
   sharedRoomService = createSharedRoomService({

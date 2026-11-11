@@ -380,6 +380,12 @@ test('the opening line\'s steps are forwarded with dealer, time since the reques
     { event: 'opening_line_ready', source: 'game', dealerId: 'maud', sinceMs: 15200, renders: 1 });
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_used', dealerId: 'maud', sinceMs: 20010, ver: 12 }))),
     { event: 'opening_line_used', source: 'game', dealerId: 'maud', sinceMs: 20010, ver: 12 });
+  // 11 Nov 2026: the line's tickets went out before the start (förbuffring), and a dropped ready line says which part of
+  // the plan changed. Counts and fixed codes only.
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_buffered', dealerId: 'blankurius', sinceMs: 4100, sockets: 2, roomId: 'room-1', speechId: 'a'.repeat(32) }))),
+    { event: 'opening_line_buffered', source: 'game', dealerId: 'blankurius', sinceMs: 4100, sockets: 2 });
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_dropped', dealerId: 'maud', sinceMs: 20652, reason: 'opening_line_plan_changed', detail: 'start_reveals' }))),
+    { event: 'opening_line_dropped', source: 'game', dealerId: 'maud', sinceMs: 20652, reason: 'opening_line_plan_changed', detail: 'start_reveals' });
   // An unsafe field is left out; the line is kept.
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'opening_line_dropped', dealerId: 'maud', sinceMs: -1, reason: 'https://evil.invalid/x' }))),
     { event: 'opening_line_dropped', source: 'game', dealerId: 'maud' });

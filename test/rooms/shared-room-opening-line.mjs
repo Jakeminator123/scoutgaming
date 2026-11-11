@@ -468,6 +468,68 @@ test('the free check treats an old bank and a transition of another geometry as 
   }
 });
 
+// Förbuffring (11 Nov 2026, production: a dealer whose goodluck is a silent gesture has no time before the first card, and
+// a stream opened at the start never made it). The rendered line is offered at once to the sockets that buffer it.
+test('a rendered line is offered to the buffering sockets once per render, and only while it is the round\'s ready line', async () => {
+  const { port } = speechPort(), traces = [], offers = [];
+  port.buffer = (descriptor, recipient) => ({ kind: 'moving-speech-stream', id: descriptor.id, ticket: 'early-' + recipient.playerId });
+  const line = createSharedRoomOpeningLine({ speech: port, requestLine: async () => 'Lycka till, Jakob!', onTrace: value => traces.push(value) });
+  const recipient = { owner: 's', playerId: 'player-a' };
+  const buffer = offer => { offers.push(offer); return offer.issue(recipient) ? 2 : 0; };
+  bets(line, [0], { buffer }); await settle();
+  assert.equal(offers.length, 1); assert.match(offers[0].speechId, /^[a-f0-9]{32}$/);
+  assert.deepEqual(offers[0].issue(recipient), { kind: 'moving-speech-stream', id: offers[0].speechId, ticket: 'early-player-a' });
+  assert.deepEqual(traces.map(value => value.event), ['opening_line_requested', 'opening_line_text', 'opening_line_ready', 'opening_line_buffered']);
+  assert.equal(traces.at(-1).sockets, 2); assert.equal(traces.at(-1).dealerId, 'dragan');
+  bets(line, [0], { buffer }); await settle(); assert.equal(offers.length, 1, 'another bet on the same seats offers nothing new');
+  // New seats: the first render is stopped and can no longer be buffered; the second is offered with its own speech.
+  bets(line, [0, 3], { buffer }); await settle();
+  assert.equal(offers.length, 2); assert.notEqual(offers[1].speechId, offers[0].speechId);
+  assert.equal(offers[0].issue(recipient), null); assert.ok(offers[1].issue(recipient));
+  // The start carries the second render: its own tickets follow (onOpening), and no buffer ticket is issued any more.
+  const openings = [];
+  const step = (await createFilmedStepReader({ readConfig: async (roomId, version) => ({ roomId, configVersion: version, material }),
+    opening: (roomId, presentation) => line.resolve(roomId, presentation, { onOpening: value => openings.push(value) }) })('room-a', plan(opening([3, 0])))).events[0].moving;
+  assert.equal(step.speechId, offers[1].speechId); assert.equal(openings.length, 1);
+  assert.equal(offers[1].issue(recipient), null);
+  // No socket asked: nothing is traced. A speech port without buffer, or a round without the buffer port: nothing is offered.
+  const quiet = [], silent = createSharedRoomOpeningLine({ speech: port, requestLine: async () => 'Lycka till!', onTrace: value => quiet.push(value) });
+  bets(silent, [0], { buffer: () => 0 }); await settle();
+  assert.deepEqual(quiet.map(value => value.event), ['opening_line_requested', 'opening_line_text', 'opening_line_ready']);
+  const { port: plain } = speechPort(), none = [];
+  const without = createSharedRoomOpeningLine({ speech: plain, requestLine: async () => 'Lycka till!' });
+  bets(without, [0], { buffer: offer => { none.push(offer); return 1; } }); await settle();
+  assert.deepEqual(none, []);
+  assert.ok((await reader(without)('room-a', plan(opening()))).events[0].moving, 'the line itself is as without the port');
+  assert.throws(() => createSharedRoomOpeningLine({ speech: { ...plain, buffer: true }, requestLine: async () => 'x' }), /Invalid opening line ports/);
+  // A buffer port that throws never costs the line.
+  const { port: third } = speechPort(); third.buffer = () => { throw Error('relay'); };
+  const sturdy = createSharedRoomOpeningLine({ speech: third, requestLine: async () => 'Lycka till!' });
+  bets(sturdy, [0], { buffer: () => { throw Error('channel'); } }); await settle();
+  assert.ok((await reader(sturdy)('room-a', plan(opening()))).events[0].moving);
+});
+
+// 11 Nov 2026 (production 04:59Z, 06:24Z, 08:35Z): a ready line was dropped as plan_changed at a table with one player
+// where nothing changed. Each start settled at once (the player's blackjack). The line now says which part differed.
+test('a ready line that the start drops says which part of the plan changed, as a fixed code', async () => {
+  const dropped = async act => {
+    const traces = [], line = createSharedRoomOpeningLine({ speech: speechPort().port, requestLine: async () => 'Lycka till!', onTrace: value => traces.push(value) });
+    bets(line, [0]); await settle();
+    await act(line); await settle();
+    const drop = traces.find(value => value.event === 'opening_line_dropped');
+    assert.equal(drop?.reason, 'opening_line_plan_changed');
+    assert.deepEqual(Object.keys(drop).sort(), ['dealerId', 'detail', 'event', 'reason', 'roomId', 'roundKey', 'sinceMs'], 'never a card, a seat or a player');
+    return drop.detail;
+  };
+  const blackjack = [...opening().slice(0, -1), { type: 'reveal', to: 'dealer', card: { r: '9', s: '♠' }, shoeDraw: 44 }, { type: 'settle', dealerTotal: 19, dealerBlackjack: false, hands: [] }];
+  assert.equal(await dropped(line => reader(line)('room-a', plan(blackjack))), 'start_reveals');
+  assert.equal(await dropped(line => reader(line)('room-a', plan(opening([3])))), 'takes');
+  assert.equal(await dropped(line => reader(line)('room-a', plan(opening(), { windowId: 'window-b' }))), 'round');
+  assert.equal(await dropped(async line => line.resolve('room-a', plan(opening()))), 'takes_unfilmed');
+  assert.equal(await dropped(async line => { bets(line, [0, 3]); await settle(); bets(line, [3]); }), 'renders');
+  assert.equal(await dropped(async line => { bets(line, []); }), 'no_seats');
+});
+
 // 11 Nov 2026: a line the lane did not admit says why (the drift controller's sub-reason on the port's error).
 test('a dropped line carries why the lane did not admit it, as a fixed code and only then', async () => {
   for (const [driftReason, expected] of [['worker_starting', 'worker_starting'], ['Session 12 Open', undefined], [undefined, undefined]]) {

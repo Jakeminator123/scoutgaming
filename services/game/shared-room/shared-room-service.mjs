@@ -430,6 +430,9 @@ export function createSharedRoomService({
       openingLine.observeBets({ roomId, roundKey: snapshot.windowId, version: snapshot.presentationVer + 1, boxes,
         // Only while a socket at the table can hear it: no model question and no GPU for nobody.
         listening: () => channel.hearsOpening?.(roomId) === true,
+        // Förbuffring: once the line is rendered, each socket that asked for it gets its ticket and buffers the line
+        // until the start (shared-room-channel.mjs emitOpeningBuffer). The start's own tickets follow as before.
+        buffer: ({ speechId, issue }) => state === 'running' && typeof channel.emitOpeningBuffer === 'function' ? channel.emitOpeningBuffer(roomId, { speechId }, issue) : 0,
         describe: async ({ signal }) => {
           const context = await chatContext(captured, { roomId, signal });
           if (context.snapshot.windowId !== snapshot.windowId || !context.presentationContext) return null;

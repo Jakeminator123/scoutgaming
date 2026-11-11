@@ -13,11 +13,12 @@ export function canonicalPlatformPath(value) {
 }
 
 // Room identity is one literal, bounded path segment. The one optional query
-// advertises reaction-frame support (optionally also opening-line frames, PR E, and then recorded-line frames, Smet slut);
+// advertises reaction-frame support (optionally also opening-line frames, PR E, then recorded-line frames, Smet slut, and
+// then the opening line ahead of its start, förbuffring);
 // it never supplies identity or authority.
 export const SHARED_ROOM_SOCKET = '/shared-room/';
 export function sharedRoomSocketPath(path) {
-  return typeof path === 'string' && /^\/shared-room\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}(?:\?chat-reactions=1(?:&opening-speech=1(?:&recorded-lines=1)?)?)?$/.test(path);
+  return typeof path === 'string' && /^\/shared-room\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}(?:\?chat-reactions=1(?:&opening-speech=1(?:&recorded-lines=1(?:&opening-buffer=1)?)?)?)?$/.test(path);
 }
 
 // Dynamic callbacks stay on the speech service; their one-use capability is

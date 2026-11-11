@@ -79,6 +79,15 @@ test('exact reaction-frame opt-in is admitted without changing authentication', 
     const socket=new Raw();await h.adapter.handleUpgrade(incoming({url}),socket,Buffer.alloc(0));assert.match(socket.writes[0],/^HTTP\/1.1 403/,url);
   }
   assert.equal(h.calls.prepare.length,2);
+  // Förbuffring: the buffer opt-in rides last, after the recorded-line opt-in, in this one order only.
+  const buffering=new Raw(),asked='?chat-reactions=1&opening-speech=1&recorded-lines=1&opening-buffer=1';
+  await h.adapter.handleUpgrade(incoming({url:'/shared-room/room-a'+asked}),buffering,Buffer.alloc(0));
+  assert.equal(h.calls.prepare.length,3);assert.equal(new URL(h.calls.prepare[2].url).search,asked);
+  for(const url of ['/shared-room/room-a?chat-reactions=1&opening-speech=1&opening-buffer=1','/shared-room/room-a?chat-reactions=1&opening-buffer=1',
+    '/shared-room/room-a?chat-reactions=1&opening-speech=1&recorded-lines=1&opening-buffer=0','/shared-room/room-a'+asked+'&opening-buffer=1']){
+    const socket=new Raw();await h.adapter.handleUpgrade(incoming({url}),socket,Buffer.alloc(0));assert.match(socket.writes[0],/^HTTP\/1.1 403/,url);
+  }
+  assert.equal(h.calls.prepare.length,3);
 });
 
 test('ws owns the protocol; authorization finishes before 101 and bounded head survives without trusting forwarded headers',async t=>{

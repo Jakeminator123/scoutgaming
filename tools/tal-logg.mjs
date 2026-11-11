@@ -70,8 +70,8 @@ export async function fetchLogs({ fetchImpl = fetch, key, workspace, resource, f
 // ---- Tolkning ----------------------------------------------------------------------------------
 const EVENTS = new Set(['shared_room_chat_timing', 'moving_speech_start', 'moving_speech_stream_timing', 'moving_speech_stream_interrupted',
   'moving_speech_preparation_failed', 'moving_speech_session_end', 'moving_speech_warm', 'moving_speech_warm_hold', 'moving_speech_preload',
-  'opening_line_requested', 'opening_line_text', 'opening_line_ready', 'opening_line_used', 'opening_line_dropped', 'opening_line_unheard']);
-const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|roundChanged|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode|detail|attempt|speechReason|speechDetail)$/;
+  'opening_line_requested', 'opening_line_text', 'opening_line_ready', 'opening_line_buffered', 'opening_line_used', 'opening_line_dropped', 'opening_line_unheard']);
+const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|roundChanged|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode|detail|attempt|speechReason|speechDetail|sockets)$/;
 
 export function parseEntries(entries) {
   const events = [];
@@ -97,6 +97,7 @@ const REASONS = {
   // bordet eller att bordets dealer eller inställning bytts före textsvaret. Vid solobordet är det fortfarande rundan.
   stale_round_revision: 'frågan blev inaktuell (solo: rundan bytte; delat bord: platsen släpptes eller bordet bytte inställning)',
   opening_line_late: 'repliken hann inte bli klar före given',
+  opening_line_plan_changed: 'given blev en annan än den repliken gjordes för',
   moving_speech_busy: 'banan var upptagen av ett annat svar',
   shared_room_chat_busy: 'banan var upptagen av ett annat svar',
   // 11 nov 2026: kapacitetskontrollen (vid antagningen eller precis före anropet till RunPod). Inget skickades, och
@@ -118,6 +119,14 @@ const DETAILS = {
   applying: 'driftläget har inte hunnit slå igenom',
   observation_stale: 'driftens avläsning är för gammal',
   observation_missing: 'driften har ingen avläsning (motorn startade nyss eller en avläsning föll)',
+  // Vilken del av planen som skilde (opening_line_plan_changed, 11 nov 2026).
+  start_reveals: 'given vände eller avgjorde direkt (blackjack): då sägs ingen replik',
+  round: 'given hörde till en annan runda',
+  takes: 'given delades med andra klipp än repliken gjordes för (platserna ändrades)',
+  takes_unfilmed: 'givens kort hade inga filmade klipp',
+  reservation: 'rundans reservation gällde inte längre repliken',
+  renders: 'platserna ändrades fler gånger än en runda gör om repliken',
+  no_seats: 'ingen plats med insats fanns kvar',
 };
 export const detailText = code => (code ? (DETAILS[code] ? `${DETAILS[code]} (${code})` : String(code)) : null);
 const withDetail = (text, detail) => [text, detailText(detail)].filter(Boolean).join(': ');
@@ -296,10 +305,15 @@ export function buildReport(events, { dealer = null } = {}) {
     const row = { typ: 'öppningsreplik', t: group.t, utfall: 'öppningsreplik, utfall okänt', dealerId: group.dealerId, vantanS: null, temp: null, tider: null, anmarkningar: [], extra: { steps: steps.map(s => ({ name: s.name, t: new Date(s.t).toISOString(), ...s.ev })) }, opening: null };
     const sinceMs = num((endEvent ?? ready)?.ev.sinceMs);
     row.vantanS = sec(sinceMs ?? (ready ? num(ready.ev.sinceMs) : null));
+    // Förbuffring (11 nov 2026): biljetten gick ut när repliken var klar, så webbläsaren hade den laddad före given.
+    const buffered = steps.find(s => s.name === 'opening_line_buffered');
+    if (buffered) row.anmarkningar.push(`förbuffrad i ${num(buffered.ev.sockets) ?? '?'} webbläsare före given`);
     if (!endEvent) { row.anmarkningar.push('rundan saknar slutsteg i fönstret'); }
     else if (endEvent.name === 'opening_line_used') { row.utfall = 'öppningsreplik sagd under given'; row.opening = { sagd: true }; }
     else if (endEvent.name === 'opening_line_dropped') {
-      row.utfall = 'öppningsreplik hann inte'; row.opening = { slappt: endEvent.ev.reason ?? 'okänd orsak' };
+      // En klar replik som given inte kunde bära (till exempel blackjack direkt) hann, men sades inte.
+      row.utfall = endEvent.ev.reason === 'opening_line_plan_changed' ? 'öppningsreplik sades inte' : 'öppningsreplik hann inte';
+      row.opening = { slappt: endEvent.ev.reason ?? 'okänd orsak' };
       row.anmarkningar.push(withDetail(reasonText(endEvent.ev.reason), endEvent.ev.detail) || 'ingen orsak angiven');
     } else { row.utfall = 'öppningsreplik hördes inte'; row.opening = { ohord: true }; }
     rows.push(row);

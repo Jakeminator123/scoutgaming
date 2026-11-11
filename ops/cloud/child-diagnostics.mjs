@@ -110,8 +110,10 @@ const microUsd = candidate => Number.isSafeInteger(candidate) && candidate >= 0 
 // requested (the round's first bet), text, ready, used (the start carries it), dropped (reason: our own code, for
 // example opening_line_late or a speech port code) and unheard. sinceMs counts from the request, so the race against
 // the betting window (20 s) is readable. Never the room, the round, the text or a player.
-// detail (11 Nov 2026, dropped): why the lane did not admit the line (the drift controller's sub-reason).
-const openingLine = value => optional(value, { dealerId: matches(DEALER), sinceMs: duration, renders: count, ver: count,
+// detail (11 Nov 2026, dropped): why the lane did not admit the line (the drift controller's sub-reason), or which part
+// of the plan changed (opening_line_plan_changed: start_reveals, round, takes, takes_unfilmed, reservation, renders, no_seats).
+// buffered (11 Nov 2026): the rendered line's tickets went to sockets that buffer it before the start; sockets counts them.
+const openingLine = value => optional(value, { dealerId: matches(DEALER), sinceMs: duration, renders: count, ver: count, sockets: count,
   reason: candidate => typeof candidate === 'string' && CAUSE.test(candidate), detail });
 
 // A room socket's end and a slow refresh read (shared-room-channel.mjs, 11 Nov 2026). The socket nonce of the identity line
@@ -221,7 +223,7 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   moving_speech_submission_expired_released: value => pick(value, { state: oneOf(new Set(['submission_started', 'submission_uncertain'])) }),
   moving_speech_submission_expired_kept: value => pick(value, { reason: code }),
   moving_speech_recovery_lease_unverified: () => ({}),
-  opening_line_requested: openingLine, opening_line_text: openingLine, opening_line_ready: openingLine,
+  opening_line_requested: openingLine, opening_line_text: openingLine, opening_line_ready: openingLine, opening_line_buffered: openingLine,
   opening_line_used: openingLine, opening_line_dropped: openingLine, opening_line_unheard: openingLine,
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
     unresolved: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000 }),
@@ -286,7 +288,7 @@ export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_strea
   moving_speech_preload: 300, moving_speech_submission_uncertain: 100, moving_speech_submission_unsent: 100,
   moving_speech_submission_expired_released: 100,
   moving_speech_submission_expired_kept: 100, moving_speech_recovery_lease_unverified: 100,
-  opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_used: 200,
+  opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_buffered: 200, opening_line_used: 200,
   opening_line_dropped: 200, opening_line_unheard: 200,
   // Every room socket ends (the proxy's lifetime alone ends one per player about every ten minutes): its own cap.
   shared_room_socket_closed: 600, shared_room_read_timing: 300, shared_room_command_timing: 300, shared_room_film_failed: 200 });

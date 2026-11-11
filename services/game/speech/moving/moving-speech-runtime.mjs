@@ -412,7 +412,11 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
   // Someone can hear the room answer. An opening line (PR E) is rendered before the start that hands out its tickets:
   // until the first listener has a ticket it needs none (its plan reservation and timer bound it), afterwards as any
   // room answer. strict: only a real listener or ticket counts (the wait before the end).
+  // Förbuffring (11 Nov 2026): tickets handed out before the start (forRoomOpening buffer) only let a browser buffer the
+  // line. Until the start has handed out its own (openingStarted) such a ticket or its listener decides nothing here:
+  // the line renders to its end, waits for the start and is ended by the same reasons as before.
   const heard=(record,strict=false)=>{
+    if(record.opening&&!record.openingStarted)return !strict;
     if(record.broadcast.listened()){record.heard=true;return true;}
     return !strict&&Boolean(record.opening)&&!record.heard;
   };
@@ -1095,7 +1099,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     // admits and submits while the text is asked for; prepare({..., text, receipt, cueFor, reservation, signal}) plans the
     // deal (prepareMovingDealPlan), binds the reservation to its take key, puts cue.silenceMs before the voice and opens
     // the relay bound to that plan. It resolves {descriptor, takeKey, cue}; issue hands each socket its own ticket at the
-    // start; discard stops the line (one render by its descriptor, else everything of that request). Admission, budget
+    // start, buffer one before it to a socket that asked to buffer the line; discard stops the line (one render by its descriptor, else everything of that request). Admission, budget
     // and journal are the same as for every answer. evidence({presentationContext, operatorId}): the room's publication
     // reader (moving-speech-evidence.mjs createRoomSpeechEvidence), one per line. plannable (10 Nov 2026) is asked first
     // and is free: the same planning as prepare, and nothing else.
@@ -1142,11 +1146,21 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           if(!taken)fail('moving_deal_unavailable');
           return Object.freeze({descriptor,takeKey:taken.takeKey,cue:taken.cue});
         },
-        // The line plays: its first ticket holds the dealer warm, as a question does.
+        // The line plays: its first ticket holds the dealer warm, as a question does. From the start's first ticket on
+        // the line needs someone to hear it, as any room answer (heard, openingStarted).
         issue(descriptor,recipient) {
+          const started=records.get(descriptor?.id);
+          if(started?.opening)started.openingStarted=true;
           const issued=api.issue(descriptor,recipient),record=issued?records.get(descriptor.id):null;
           if(record&&!record.playNoted){record.playNoted=true;noteMovingSpeechActivity(record.dealerId,'speech');}
           return issued;
+        },
+        // Förbuffring: one socket's ticket for the rendered line before any start carries it. The browser redeems it
+        // at once and buffers the line from the relay; the start plays it from its first frame. It is no play: the
+        // dealer's warm hold, the line's need for a listener (heard) and its lifetime are untouched.
+        buffer(descriptor,recipient) {
+          const record=records.get(descriptor?.id);
+          return record?.opening&&!record.openingStarted?api.issue(descriptor,recipient):null;
         },
         discard({roomId,requestId,descriptor}={}) {
           if(!ID.test(roomId??''))return Promise.resolve(false);

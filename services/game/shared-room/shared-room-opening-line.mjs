@@ -31,6 +31,10 @@ import { unsafeChatText } from './shared-room-channel.mjs';
 //     the predicted events), the mouth map from cue.frame and cue.silenceMs of silence before the voice, so speech
 //     frame k is plan frame k. reservation.assertCurrent() throws once the plan no longer holds (drop late packets).
 // - speech.issue(descriptor, recipient) -> per-socket descriptor | null; speech.discard({roomId, requestId, descriptor})
+// - speech.buffer(descriptor, recipient) -> per-socket descriptor | null, optional (förbuffring, 11 Nov 2026): a ticket
+//     for a line that is rendered but not yet committed to a start. The browser redeems it at once and buffers the line,
+//     so the start plays it from its first frame however soon the first card comes. Such a ticket never counts as
+//     someone hearing the line: the line, its GPU job and its lifetime are exactly as without it (the start decides).
 // - onOpening({roomId, ver, speechId, issue, discard}): the start carries the line; hand each socket its ticket, and
 //     discard() stops the buffered line when no socket got one.
 // operatorId is the room's operator from describe (the room's publication is read with it); null when not described.
@@ -117,7 +121,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
   reservations = createRoomDealReservations({ now }), textTimeoutMs = TEXT_MS, lineMs = LINE_MS, pauseMs = OPENING_LINE_PAUSE_MS,
   planCheckMs = PLAN_CHECK_MS, onTrace = () => {} } = {}) {
   if (speech !== null && (['prewarm', 'prepare', 'issue', 'discard'].some(name => typeof speech[name] !== 'function')
-    || speech.plannable !== undefined && typeof speech.plannable !== 'function')
+    || speech.plannable !== undefined && typeof speech.plannable !== 'function' || speech.buffer !== undefined && typeof speech.buffer !== 'function')
     || requestLine !== null && typeof requestLine !== 'function' || typeof onOpening !== 'function') throw new TypeError('Invalid opening line ports');
   const enabled = Boolean(speech && requestLine);
   // roomId -> the round's one entry. decided: `${roomId}\0${ver}` -> the start's answer (null or the step's line).
@@ -156,10 +160,22 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
     void discard(entry, entry.descriptor);
     trace('opening_line_dropped', entry, { reason, ...(detail ? { detail } : {}) });
   }
+  // Förbuffring: the rendered line's tickets for the sockets that asked for them (observeBets buffer, the channel's
+  // emitOpeningBuffer). A ticket is issued only while this render is the round's ready line; the start's own tickets
+  // (resolve) follow as before, for every socket.
+  function announce(entry) {
+    if (typeof entry.buffer !== 'function' || typeof speech.buffer !== 'function') return;
+    const descriptor = entry.descriptor;
+    let sockets = 0;
+    try { sockets = entry.buffer({ speechId: descriptor.id, issue: recipient => entry.state === 'ready' && entry.descriptor === descriptor ? speech.buffer(descriptor, recipient) : null }); } catch { sockets = 0; }
+    if (Number.isSafeInteger(sockets) && sockets > 0) trace('opening_line_buffered', entry, { sockets });
+  }
   async function render(entry) {
     const events = predictOpeningEvents(entry.boxes);
     if (entry.state !== 'texted') return;
-    if (!events || entry.renders >= MAX_RENDERS) { drop(entry, 'opening_line_plan_changed'); return; }
+    // detail (11 Nov 2026): which part of the plan changed, as a fixed code. no_seats: no boxed seat is left; renders: the
+    // seats changed more often than a round renders.
+    if (!events || entry.renders >= MAX_RENDERS) { drop(entry, 'opening_line_plan_changed', { detail: events ? 'renders' : 'no_seats' }); return; }
     entry.renders++; entry.state = 'rendering';
     const boxes = entry.boxes.join(','), attempt = entry.renders;
     try {
@@ -181,6 +197,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       }
       entry.descriptor = result.descriptor; entry.takeKey = result.takeKey; entry.cue = result.cue; entry.state = 'ready';
       trace('opening_line_ready', entry, { renders: entry.renders });
+      announce(entry);
     } catch (error) {
       if (entry.state === 'rendering' && entry.renders === attempt) drop(entry, typeof error?.code === 'string' ? error.code : 'moving_deal_unavailable', { detail: refusalDetail(error) });
     }
@@ -256,7 +273,9 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
     // (the service's chat context); a caller that already knows them passes dealerId (and the rest) instead.
     // listening() -> boolean: a socket in the room can hear the line (the channel's opening-speech sockets); without
     // one no line is asked for, and nothing is warmed. Omitted: always.
-    observeBets({ roomId, roundKey, version = 1, dealerId = null, context = null, operatorId = null, boxes = [], names = [], language = 'sv', status = null, describe = null, listening = null } = {}) {
+    // buffer({speechId, issue}) -> number, optional: called once per rendered line (see announce); hands each socket that
+    // asked for it its ticket through issue(recipient) and answers how many got one.
+    observeBets({ roomId, roundKey, version = 1, dealerId = null, context = null, operatorId = null, boxes = [], names = [], language = 'sv', status = null, describe = null, listening = null, buffer = null } = {}) {
       if (!enabled || typeof roomId !== 'string' || !roomId || typeof roundKey !== 'string' || !roundKey
         || (typeof dealerId !== 'string' || !dealerId) && typeof describe !== 'function') return null;
       const seats = [...new Set(boxes)].filter(box => Number.isSafeInteger(box) && box >= 0 && box <= 6).sort((a, b) => b - a);
@@ -281,7 +300,7 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       const until = paused.get(roomId);
       if (until !== undefined) { if (until > now()) return null; paused.delete(roomId); }
       reservations.committed(roomId, roundKey);
-      entry = { roomId, roundKey, listening: listen, version: Number.isSafeInteger(version) && version > 0 ? version : 1, dealerId, context, operatorId, boxes: seats, names, language,
+      entry = { roomId, roundKey, listening: listen, buffer: typeof buffer === 'function' ? buffer : null, version: Number.isSafeInteger(version) && version > 0 ? version : 1, dealerId, context, operatorId, boxes: seats, names, language,
         status, describe: typeof dealerId === 'string' && dealerId ? null : describe, requestId: 'opening-' + randomBytes(12).toString('hex'), state: 'asking', renders: 0, controller: new AbortController(), requestedAt: now(),
         text: null, descriptor: null, takeKey: null, cue: null, reservation: null };
       // Never longer than a round: an unused line is dropped and its GPU stopped.
@@ -304,9 +323,17 @@ export function createSharedRoomOpeningLine({ speech = null, requestLine = null,
       const takeKey = committedOpeningTakeKey(events);
       const planned = reservations.planned(roomId, entry.roundKey, takeKey);
       // Deadline: the start. Not ready, another round, other takes, or a start that reveals or settles at once.
-      if (entry.state !== 'ready' || presentation.windowId !== entry.roundKey || !planned || takeKey !== entry.takeKey
-        || events.some(event => event?.type === 'reveal' || event?.type === 'settle')) {
-        drop(entry, entry.state !== 'ready' ? 'opening_line_late' : 'opening_line_plan_changed');
+      // detail (11 Nov 2026) says which, as a fixed code and never a card, a seat or a round. Production 11 Nov 04:59Z,
+      // 06:24Z and 08:35Z: a ready line dropped as plan_changed at a table with one player and no change. Each was a
+      // start that settled at once (the player's blackjack, paid 3:2 without a turn), which carries no line by design
+      // (the plan may not reveal). start_reveals: that. round: the start is another window's. takes_unfilmed: the
+      // start's cards name no filmed takes. takes: other takes than the line was rendered for. reservation: the takes
+      // are the same but the round's reservation is no longer this render's.
+      const reveals = events.some(event => event?.type === 'reveal' || event?.type === 'settle');
+      if (entry.state !== 'ready' || presentation.windowId !== entry.roundKey || !planned || takeKey !== entry.takeKey || reveals) {
+        if (entry.state !== 'ready') drop(entry, 'opening_line_late');
+        else drop(entry, 'opening_line_plan_changed', { detail: reveals ? 'start_reveals' : presentation.windowId !== entry.roundKey ? 'round'
+          : takeKey === null ? 'takes_unfilmed' : takeKey !== entry.takeKey ? 'takes' : 'reservation' });
         return remember(null);
       }
       entry.state = 'used'; entry.reservation.finish(); finish(entry);
