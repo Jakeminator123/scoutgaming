@@ -736,6 +736,29 @@ test('Chrome scene stands still: the bets, a command on its way, the deal, the d
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 
+// Utseende and Musik open as panels over the felt above the console. A panel left open when the betting window ends
+// would cover the round's cards, spots and totals of the boxes on its side: the round closes it, and focus inside it
+// goes to its own button.
+test('Chrome console panels: an open Musik panel closes when the betting window ends, so it covers no card', { skip, timeout: 120000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'v2' });
+    const where = `${viewport.width}x${viewport.height}`, own = [5, 6], bets = { 5: { main: 25 }, 6: { main: 25 } };
+    await show(tableSnapshot({ version: 2, own, bets }));
+    await page.locator('#table-music > summary').click();
+    await page.locator('#table-music .tc-music-tracks button').nth(2).focus();
+    assert.equal(await page.evaluate(() => document.getElementById('table-music').open), true, `${where}: Musik is open in the betting window`);
+    const turn = decision(own, 3); turn.round.active = 1; turn.actionDeadline = Date.now() + 15000;
+    await show(turn); await page.evaluate(round => window.fixture.cards(round), turn.round);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('table-music').open, document.activeElement === document.querySelector('#table-music > summary')]), [false, true], `${where}: the round closes the panel and focus stays on Musik`);
+    assert.deepEqual((await page.evaluate(measureLayout)).filter(finding => / täcker /.test(finding)), [], `${where}: nothing covers the cards`);
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
 // Review of #1225 (findings 1 and 3): on a phone whose boxes reach into the sheet during a round, the deciding box's spot
 // rises above the sheet, 16 px clear of it, and stays visible; the other covered spots step aside, and the stake stays
 // on screen in the decision's head.
@@ -828,6 +851,9 @@ test('Chrome console: only the buttons that do something, one row on a computer 
     assert.deepEqual(await shownButtons(page), ['Fyll på demosaldo', 'Stanna', 'Dubbla', 'Ta kort', 'Musik'], `${where}: the allowed actions, Ta kort last`);
     assert.match(await page.locator('#shared-room-timer').textContent(), /^Ruta 4Din tur · 17\d+ s kvarmot dealerns 9 · insats 25 USD$/);
     assert.ok(await hud(page) <= 96, `${where}: the decision keeps the row's height`);
+    // A paused player may only stand (G6): the other actions are not there, also not as closed buttons.
+    const paused = decision([3], 8); paused.round.hands[0].stake = 25; paused.actionDeadline = Date.now() + 12000; paused.me.pausedUntil = Date.now() + 86400000; await show(paused);
+    assert.deepEqual(await shownButtons(page), ['Fyll på demosaldo', 'Stanna', 'Musik'], `${where}: a paused player has Stanna only`);
     await context.close();
   }
 

@@ -625,8 +625,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       timer.hidden=!ownDecision;hud?.classList?.toggle?.('tc-deciding',Boolean(ownDecision));
       if($(document,'actions-top'))$(document,'actions-top').hidden=!ownDecision;
       // The decision shows the actions the server allows for this hand; one that is not allowed is not there (G6). A
-      // snapshot without the list (an older engine) falls back to what the controller lets through.
-      const legal=ownDecision?Array.isArray(s.round.legalActions)?s.round.legalActions:can.act:[];
+      // snapshot without the list (an older engine) falls back to what the controller lets through. A paused player may
+      // only stand (the server's rule, shared-room-controller.mjs available), so the other actions are not there.
+      const pausedNow=Boolean(s&&s.me.pausedUntil>serverNow);
+      const legal=ownDecision?(Array.isArray(s.round.legalActions)?s.round.legalActions:can.act).filter(act=>!pausedNow||act==='stand'):[];
       for(const node of decisions){node.disabled=!can.act.includes(node.dataset.act);node.hidden=!(legal.includes(node.dataset.act)||can.act.includes(node.dataset.act));}
       // The decision's head: the deciding box's number in a ring that is full until the decision opens and then runs
       // down to the server's deadline (the countdown's own clock; the ring never extends it); the last 5 s turn it
@@ -685,6 +687,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       // Side bets and Lämna act only in the betting window; during a round the seat keeps its circle and main stake,
       // so its controls stay clear of the cards that are dealt above them.
       const betting=s.phase==='bets';
+      // An open Utseende or Musik panel lies over the felt above the console (table-console.css .tc-popover). The betting
+      // window's end closes it, so it never covers the round's cards and spots; focus inside it goes to its button.
+      if(!betting&&scene.dataset.sharedPhase==='bets')for(const open of hud?.querySelectorAll?.('.tc-settings > details[open]')??[]){
+        const inside=open.contains?.(document.activeElement);open.open=false;if(inside)open.querySelector?.('summary')?.focus?.({preventScroll:true});}
       // The chips and table buttons belong to the betting window, as on the native table (body.in-round).
       scene.dataset.sharedPhase=s.phase;
       const results=resultsFor(s,serverNow??s.serverNow),moves=flights(s,value.chip);
