@@ -3,7 +3,9 @@
 // dealerns publicerade medier. Stegen, i workerns egen process:
 //
 //   underlag  Admin svarar med klippens privata sökvägar, sha256 och storlek (GET /admin-app/api/jobs/<id>/talbank, Bearer
-//             STUDIO_WORKER_ADMIN_TOKEN); de ska vara exakt jobbets klipp
+//             STUDIO_WORKER_ADMIN_TOKEN); de ska vara exakt jobbets klipp. Samma svar bär dealerns GPU-plats som den är nu
+//             (endpointId, ur dealerns rad eller driftprofil): banken byggs bara där. Utan plats nekar Admin, och jobbet faller
+//             med talbank_ingen_plats innan något betalt görs; inget förval och ingen annan dealers plats används
 //   klipp     varje klipp hämtas ur privat Blob och kontrolleras (sha256, storlek, 1080×1920, 24 bilder/s, högst 600 rutor);
 //             källmängden görs med motorns createMovingSpeechSourceSet
 //   pool      CPU-poolen med repots tools/build-moving-speech-bank.py (python3 och ffmpeg i imagen) och en tar med exakt
@@ -181,26 +183,33 @@ export function createTalbankKind({ blobEnv = null, client = null, fetchImpl = f
   freeBytes = async dir => { const info = await statfs(dir); return info.bavail * info.bsize; } } = {}) {
   return async function runTalbank({ job, journal, signal, workDir, env = {} }) {
     const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, adminToken = env.STUDIO_WORKER_ADMIN_TOKEN;
-    const runpodKey = env.STUDIO_WORKER_RUNPOD_API_KEY, endpointId = p.endpointId ?? env.STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID ?? null;
+    const runpodKey = env.STUDIO_WORKER_RUNPOD_API_KEY;
     const missing = [!blobEnv?.BLOB_READ_WRITE_TOKEN || !client ? 'lagret (BLOB_READ_WRITE_TOKEN)' : null, !origin || !adminToken ? 'Admin (STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN)' : null,
-      !runpodKey ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null, !STUDIO_TALBANK_ENDPOINT.test(endpointId ?? '') ? 'endpointen (STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID eller dealerns egen)' : null].filter(Boolean);
+      !runpodKey ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null].filter(Boolean);
     if (missing.length) throw failure('talbank_nyckel_saknas', `saknas i jobbtjänsten: ${missing.join(', ')}`);
+    // Dealerns GPU-plats, ur Admins svar när jobbet körs (underlaget nedan); aldrig ett förval.
+    let endpointId = null;
     const token = blobEnv.BLOB_READ_WRITE_TOKEN, blob = await client(), blobInput = { env: blobEnv };
     const admin = talbankAdminUrl(origin, job.id), releaseSha256 = release();
     const root = workRoot ? join(workRoot, job.id) : join(workDir, 'talbank');
     let staged = null, finished = false;
     try {
       await mkdir(root, { recursive: true });
-      // 1. Underlaget: Admin svarar med exakt jobbets klipp.
-      const underlag = await journal.step('underlag', 'Klippen från Admin', async () => {
+      // 1. Underlaget: Admin svarar med exakt jobbets klipp och dealerns GPU-plats som den är nu.
+      const underlag = await journal.step('underlag', 'Klippen och GPU-platsen från Admin', async () => {
         const body = await callAdmin({ method: 'GET' });
         const sources = Array.isArray(body?.sources) ? body.sources : [];
+        if (!STUDIO_TALBANK_ENDPOINT.test(body?.endpointId ?? '')) throw failure('talbank_underlag_ogiltigt', 'Admin svarade utan dealerns GPU-plats');
         if (body?.dealerId !== p.dealerId || JSON.stringify(sources.map(row => row?.videoId).sort()) !== JSON.stringify([...p.clips].sort())
           || body.rest?.videoId !== p.rest.videoId || body.rest?.frame !== p.rest.frame
           || sources.some(row => !row || Object.keys(row).sort().join() !== [...SOURCE_KEYS].sort().join() || row.contentType !== 'video/mp4'
             || !/^[a-f0-9]{64}$/.test(row.sha256 ?? '') || !Number.isSafeInteger(row.size) || !row.pathname?.startsWith(`croupier/media/dealers/${p.dealerId}/`))) {
           throw failure('talbank_underlag_ogiltigt', 'Admins klipp stämmer inte med jobbet');
         }
+        endpointId = body.endpointId;
+        await journal.note(p.endpointId && p.endpointId !== endpointId
+          ? `Dealerns GPU-plats är ${endpointId} (vid köningen ${p.endpointId}); banken byggs på platsen som gäller nu.`
+          : `Dealerns GPU-plats: ${endpointId}.`);
         return sources;
       });
       // 2. Klippen: hämtade, kontrollerade och mätta; källmängden som motorn räknar den.
@@ -289,7 +298,7 @@ export function createTalbankKind({ blobEnv = null, client = null, fetchImpl = f
         } catch (error) { if (signal.aborted) throw error; }
         const transient = !response || [502, 503, 504].includes(response.status) && data?.error !== 'studio_talbank_unconfigured';
         if (transient && attempt < ADMIN_RETRIES) { await sleep(retryMs, undefined, { signal }); continue; }
-        if (!response?.ok) throw failure(data?.error === 'studio_talbank_unconfigured' ? 'talbank_nyckel_saknas' : 'talbank_admin_misslyckades',
+        if (!response?.ok) throw failure(data?.error === 'studio_talbank_unconfigured' ? 'talbank_nyckel_saknas' : data?.error === 'studio_talbank_ingen_plats' ? 'talbank_ingen_plats' : 'talbank_admin_misslyckades',
           `${data?.detail ?? data?.error ?? `Admin svarade ${response?.status ?? 'inte'}`}`);
         return data;
       }

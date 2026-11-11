@@ -199,7 +199,9 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // Admins väg (POST /admin-app/api/jobs/talbank/<dealer>, apps/admin/lib/talbank-route.mjs), som väljer klippen ur dealerns
   // publicerade medier. Render-workern bygger CPU-poolen, låter endpointen göra op "prep" (RunPod, betalt) och lämnar
   // banken till Admin (POST /admin-app/api/jobs/<id>/talbank), som kontrollerar den och sparar dealers[].movingSpeech.
-  // Ett försök, aldrig automatisk omstart; ett misslyckat eller avbrutet jobb lämnar dealern oförändrad.
+  // Ett försök, aldrig automatisk omstart; ett misslyckat eller avbrutet jobb lämnar dealern oförändrad. endpointId är dealerns
+  // GPU-plats när jobbet köades (bara en uppgift): workern bygger på platsen som Admin svarar med när jobbet körs, och en dealer
+  // utan plats får ingen bank. efter (valfri) är jobbet som ska ha lyckats först: GPU-platsen i Sätt upp tal (tal-route.mjs).
   talbank: Object.freeze({
     label: 'Talbank',
     direct: false,
@@ -208,13 +210,15 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     timeoutSeconds: 3600,
     paid: true,
     validate(payload) {
-      if (!exactKeys(payload, ['dealerId', 'clips', 'rest', 'endpointId'])) invalid('Talbanken tar dealerId, clips, rest och endpointId.');
+      if (!exactKeys(payload, ['dealerId', 'clips', 'rest', 'endpointId'], ['efter'])) invalid('Talbanken tar dealerId, clips, rest, endpointId och valfri efter.');
       if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
       if (!Array.isArray(payload.clips) || !payload.clips.length || payload.clips.length > STUDIO_TALBANK_MAX_CLIPS
         || new Set(payload.clips).size !== payload.clips.length || payload.clips.some(id => !TALBANK_VIDEO.test(id ?? ''))) invalid(`clips ska vara 1–${STUDIO_TALBANK_MAX_CLIPS} olika video-id.`);
       if (!exactKeys(payload.rest, ['videoId', 'frame']) || !payload.clips.includes(payload.rest.videoId) || !integer(payload.rest.frame, 0, 599)) invalid('rest ska vara {videoId, frame} i ett av klippen.');
       if (!(payload.endpointId === null || (typeof payload.endpointId === 'string' && STUDIO_TALBANK_ENDPOINT.test(payload.endpointId)))) invalid('endpointId ska vara en endpoint eller null.');
-      return { dealerId: payload.dealerId, clips: [...payload.clips].sort(), rest: { videoId: payload.rest.videoId, frame: payload.rest.frame }, endpointId: payload.endpointId };
+      if (!(payload.efter === undefined || payload.efter === null || isStudioJobId(payload.efter))) invalid('efter ska vara ett jobb-id eller null.');
+      return { dealerId: payload.dealerId, clips: [...payload.clips].sort(), rest: { videoId: payload.rest.videoId, frame: payload.rest.frame }, endpointId: payload.endpointId,
+        ...(payload.efter ? { efter: payload.efter } : {}) };
     },
   }),
   // Replikerna: dealerns tio inspelade repliker (talfackens talklipp) byggda i molnet, alltid med dealerns egen röst ur
@@ -249,6 +253,9 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // (POST /admin-app/api/jobs/<id>/talplats). Ett försök, aldrig automatisk omstart: en endpoint med okänt utfall skapas aldrig
   // en gång till av sig själv (en endpoint med dealerns namn stoppar en omkörning tills ledaren avgjort). Betalt konto, men en endpoint med 0 workers i vila
   // kostar inget.
+  // Borttagningen (Ta bort GPU-plats, talplats-route.mjs) är samma typ med payload {dealerId, endpointId, bort}: bort är jobbet
+  // som skapade endpointen, och workern raderar den hos RunPod först när Admin bekräftat att ingen rad eller profil har den
+  // och att det jobbet skapade just den. En skyddad endpoint (STUDIO_TALPLATS_SKYDDADE) går aldrig att köa för radering.
   talplats: Object.freeze({
     label: 'GPU-plats',
     direct: false,
@@ -257,6 +264,14 @@ export const STUDIO_JOB_KINDS = Object.freeze({
     timeoutSeconds: 1800,
     paid: true,
     validate(payload) {
+      if (plainObject(payload) && Object.hasOwn(payload, 'bort')) {
+        if (!exactKeys(payload, ['dealerId', 'endpointId', 'bort'])) invalid('Borttagningen tar dealerId, endpointId och bort.');
+        if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
+        if (typeof payload.endpointId !== 'string' || !STUDIO_TALBANK_ENDPOINT.test(payload.endpointId)) invalid('endpointId ska vara en endpoint.');
+        if (STUDIO_TALPLATS_SKYDDADE.includes(payload.endpointId)) invalid('Endpointen är skyddad och raderas aldrig.');
+        if (!isStudioJobId(payload.bort)) invalid('bort ska vara jobbet som skapade endpointen.');
+        return { dealerId: payload.dealerId, endpointId: payload.endpointId, bort: payload.bort };
+      }
       if (!exactKeys(payload, ['dealerId', 'endpointId', 'referens', 'motor'])) invalid('GPU-platsen tar dealerId, endpointId, referens och motor.');
       if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
       const endpoint = value => value === null || (typeof value === 'string' && STUDIO_TALBANK_ENDPOINT.test(value));
@@ -272,6 +287,17 @@ export const STUDIO_JOB_KINDS = Object.freeze({
 export const STUDIO_DEALER_TAL_KINDS = Object.freeze(['repliker', 'talbank', 'talplats']);
 /** Jobbtyperna där högst ett jobb är köat eller körs i hela miljön (studio-jobs-store.mjs exclusiveKinds): en GPU-plats åt gången. */
 export const STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS = Object.freeze(['talplats']);
+/**
+ * Endpoints hos RunPod som koden aldrig raderar, oavsett rad, jobb eller namn: Mauds och Veras platser och två endpoints
+ * med jobbets namnmönster som skapades för hand (photo-2b6f3f97bacb och kevin-v3). Kontraktet nekar en borttagning av dem,
+ * Admin bekräftar ingen och workern raderar ingen (talplats-route.mjs, services/studio-worker/kinds/talplats.mjs).
+ */
+export const STUDIO_TALPLATS_SKYDDADE = Object.freeze(['bo8xu23swg5cmr', '1pt07624s5iqfg', 'xdtgzndix4mcyb', '7rc53e1qr8cefa']);
+/**
+ * Steget i ett talplats-jobbs progress som bokför att jobbet självt skapade endpointen (workern skriver det direkt efter
+ * skapandet, aldrig när en endpoint togs över). Admin raderar en GPU-plats hos RunPod bara när det skapande jobbet har steget.
+ */
+export const studioTalplatsCreatedStep = endpointId => `skapad.${endpointId}`;
 
 /** Spelmotorns ursprung (https, ingen sökväg, fråga eller inloggning) som det ska stå i MOVING_CALLBACK_ORIGIN, annars null. */
 export function studioTalplatsMotor(value) {

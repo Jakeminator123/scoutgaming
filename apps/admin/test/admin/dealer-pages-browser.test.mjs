@@ -196,8 +196,9 @@ test('Tal shows the voice, the bank, moving speech on or off and the takes, and 
     await dialog.getByRole('button', { name: 'Bygg', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     assert.deepEqual(sent.map(row => [row.path, row.body]), [['/admin-app/api/jobs/tal/jakob', { omfang: 'allt' }]]);
-    await card.getByText('Bygger rörligt tal …').waitFor();
-    await card.getByText('Väntar …').waitFor();
+    // One line says the step under way: the talbank runs, the lines wait for it.
+    await card.getByText('Bygger talbanken …').waitFor();
+    await card.getByText('Steg 1 av 2', { exact: true }).waitFor();
     assert.equal(await card.getByRole('button', { name: 'Bygg tal' }).isDisabled(), true, 'one build at a time');
     // Slå på sends only the wish; the row shows the server's answer.
     await card.getByRole('button', { name: 'Slå på' }).click();

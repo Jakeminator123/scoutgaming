@@ -3,9 +3,10 @@
 // apps/admin/lib/tal-route.mjs), ensamt eller efter talbankjobbet (payload.efter: kön hämtar det först när talbanken lyckats).
 // Stegen, i workerns egen process:
 //
-//   underlag  Admin svarar med dealerns röst ur talprofilen, språket, replikerna och talbankens post (GET
-//             /admin-app/api/jobs/<id>/repliker, Bearer STUDIO_WORKER_ADMIN_TOKEN). Saknas rösten eller banken nekar Admin
-//             med en svensk mening, och jobbet slutar innan något betalt görs. Ingen röst står i jobbet och inget förval finns.
+//   underlag  Admin svarar med dealerns röst ur talprofilen, språket, replikerna, talbankens post och dealerns GPU-plats som
+//             den är nu (GET /admin-app/api/jobs/<id>/repliker, Bearer STUDIO_WORKER_ADMIN_TOKEN). Saknas rösten, banken eller
+//             platsen nekar Admin med en svensk mening, och jobbet slutar innan något betalt görs. Ingen röst och ingen endpoint
+//             står i jobbet, och inget förval finns.
 //   bank      bankens manifest läses ur privat Blob och kontrolleras (sha256, storlek, motorns validateMovingBankArtifacts);
 //             källmängden ger viloklippet som kroppen görs av
 //   replik-…  per replik: ElevenLabs-ljudet (PCM 24 kHz, ett anrop; betalt per tecken), tystnaden i ändarna bort, talbasen
@@ -134,11 +135,12 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
   sleep = wait, pollMs = POLL_MS, retryMs = 15_000 } = {}) {
   return async function runRepliker({ job, journal, signal, workDir, env = {} }) {
     const p = job.payload, dealerId = p.dealerId, origin = env.CROUPIER_PUBLIC_ORIGIN, adminToken = env.STUDIO_WORKER_ADMIN_TOKEN;
-    const runpodKey = env.STUDIO_WORKER_RUNPOD_API_KEY, elevenKey = env.ELEVENLABS_API_KEY, endpointId = p.endpointId ?? env.STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID ?? null;
+    const runpodKey = env.STUDIO_WORKER_RUNPOD_API_KEY, elevenKey = env.ELEVENLABS_API_KEY;
     const missing = [!blobEnv?.BLOB_READ_WRITE_TOKEN || !client ? 'lagret (BLOB_READ_WRITE_TOKEN)' : null, !origin || !adminToken ? 'Admin (STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN)' : null,
-      !elevenKey ? 'röstnyckeln (ELEVENLABS_API_KEY)' : null, !runpodKey ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null,
-      !STUDIO_TALBANK_ENDPOINT.test(endpointId ?? '') ? 'endpointen (STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID eller dealerns egen)' : null].filter(Boolean);
+      !elevenKey ? 'röstnyckeln (ELEVENLABS_API_KEY)' : null, !runpodKey ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null].filter(Boolean);
     if (missing.length) throw failure('repliker_nyckel_saknas', `saknas i jobbtjänsten: ${missing.join(', ')}`);
+    // Dealerns GPU-plats, ur Admins underlag när jobbet körs; aldrig ett förval eller en annan dealers plats.
+    let endpointId = null;
     const token = blobEnv.BLOB_READ_WRITE_TOKEN, blob = await client(), blobInput = { env: blobEnv };
     const admin = replikerAdminUrl(origin, job.id), releaseSha256 = release();
     const root = workRoot ? join(workRoot, job.id) : join(workDir, 'repliker');
@@ -155,7 +157,9 @@ export function createReplikerKind({ blobEnv = null, client = null, fetchImpl = 
           || !voiceSettings(rost.settings) || (rost.language !== undefined && rost.language !== p.sprak)
           || !ids.length || ids.length > REPLIKER_MAX_TAKES || new Set(ids).size !== ids.length || ids.some(id => typeof texts[id] !== 'string')
           || !/^[a-f0-9]{64}$/.test(body.bank?.bankHash ?? '') || !/^[a-f0-9]{64}$/.test(body.bank?.sourceSetSha256 ?? '')) throw failure('repliker_underlag_ogiltigt', 'Admins underlag stämmer inte med jobbet');
-        await journal.note(`Röst: elevenlabs ${rost.voiceId} · ${rost.modelId} · språk ${p.sprak} · ur dealerns talprofil i Admin`);
+        if (!STUDIO_TALBANK_ENDPOINT.test(body.endpointId ?? '')) throw failure('repliker_underlag_ogiltigt', 'Admin svarade utan dealerns GPU-plats');
+        endpointId = body.endpointId;
+        await journal.note(`Röst: elevenlabs ${rost.voiceId} · ${rost.modelId} · språk ${p.sprak} · ur dealerns talprofil i Admin; GPU-platsen ${endpointId}`);
         return { rost, bank: body.bank, lines: ids.map(id => ({ id, text: texts[id] })) };
       });
       const { rost, lines } = underlag;

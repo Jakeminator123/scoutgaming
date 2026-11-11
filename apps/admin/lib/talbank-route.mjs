@@ -1,11 +1,12 @@
 // Talbanken i Admin: dealerns förberedelse för rörligt tal, byggd som ett Jobb (typen talbank, services/studio-worker/kinds/talbank.mjs).
 //
 //   GET  /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: läget (saknas, byggs, klar, misslyckades) och vad som skulle ingå
-//   POST /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: köar jobbet. Servern väljer klippen (talbank-sources.mjs) och
-//                                               endpointen (dealerns GPU-plats: raden, annars driftprofilen i miljövariabeln,
-//                                               annars workerns förval); klienten skickar inget
+//   POST /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: köar jobbet. Servern väljer klippen (talbank-sources.mjs);
+//                                               klienten skickar inget
 //   GET  /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): klippens privata
-//                                               sökvägar, sha256 och storlek för ett körande talbankjobb
+//                                               sökvägar, sha256 och storlek för ett körande talbankjobb, och dealerns GPU-plats
+//                                               (endpointId) som den är nu: raden, annars driftprofilen i miljövariabeln. Utan
+//                                               plats 409 studio_talbank_ingen_plats, och jobbet faller utan att något byggs
 //   POST /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten: den färdiga banken {record, bankHash, sourceSetSha256}.
 //                                               Admin kontrollerar den (talbank-bank.mjs) och sparar dealers[].movingSpeech i en
 //                                               sparning; samma bank två gånger (ett tappat svar) sparar inget nytt
@@ -30,6 +31,9 @@ const answer = (value, status = 200) => Response.json(value, { status, headers }
 const refusal = (error, status, detail = null) => answer({ error, ...(detail ? { detail } : {}) }, status);
 const fail = (code, status) => { throw new StudioStorageError(code, status); };
 
+/** Talbankjobbets fel när dealern saknar GPU-plats när jobbet körs (kortet Tal visar meningen). */
+export const TALBANK_NO_PLACE = 'Dealern har ingen GPU-plats. Tryck Sätt upp tal på kortet Tal.';
+
 /** Texterna som Admins kort visar för talbankens egna koder (studio-jobs-api.mjs). */
 export const TALBANK_MESSAGES = Object.freeze({
   studio_talbank_refused: 'Talbanken kan inte byggas för den här dealern ännu.',
@@ -38,7 +42,7 @@ export const TALBANK_MESSAGES = Object.freeze({
 });
 
 /**
- * Endpointen för dealerns bankjobb, annars null (workerns förval). Med project (det sparade projektet) gäller dealerns rad
+ * Dealerns GPU-plats (endpointen för bankjobbet och replikerna), annars null. Med project (det sparade projektet) gäller dealerns rad
  * först (dealers[].movingEndpoint) och miljövariabeln CROUPIER_STUDIO_MOVING_DRIFT_PROFILES som reserv, med samma regel
  * som motorn (moving-speech-endpoints.mjs): en rad som inte går att använda ger ingen endpoint. Utan project läses bara
  * miljövariabeln, som förut.
@@ -78,9 +82,13 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
     return [job, null];
   }
 
-  // Klippens privata sökvägar för workern: varje klipp är fortfarande dealerns egen publicerade media med samma id.
+  // Klippens privata sökvägar för workern: varje klipp är fortfarande dealerns egen publicerade media med samma id. Dealerns
+  // GPU-plats slås upp nu, när jobbet körs (platsen kan ha skapats efter köningen, i Sätt upp tal); utan plats byggs ingen bank,
+  // och ingen annan dealers plats används.
   async function sources(job) {
     const { dealerId, clips, rest } = job.payload;
+    const endpointId = talbankEndpoint(env, dealerId, await runtime.loadProject());
+    if (!endpointId) return refusal('studio_talbank_ingen_plats', 409, TALBANK_NO_PLACE);
     const inventory = await runtime.inventory();
     const videos = new Map((inventory?.videos ?? []).map(video => [video.id, video]));
     const rows = new Map((await runtime.mediaRecords(clips)).map(row => [row.id, row.record]));
@@ -93,7 +101,7 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
       }
       list.push({ videoId, pathname: record.pathname, sha256: record.sha256, size: record.size, contentType: record.contentType });
     }
-    return answer({ dealerId, rest, sources: list });
+    return answer({ dealerId, rest, endpointId, sources: list });
   }
 
   async function bind(request, job) {
@@ -154,7 +162,10 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
     if (!(project?.dealers ?? []).some(row => row.id === dealerId)) fail('studio_dealer_not_found', 404);
     const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
     if (!plan.ok) return answer({ error: 'studio_talbank_refused', message: plan.text }, 422);
-    const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, talbankEndpoint(env, dealerId, project)) });
+    // Utan GPU-plats byggs ingen bank (jobbet skulle falla när det körs); Sätt upp tal skapar platsen först.
+    const endpointId = talbankEndpoint(env, dealerId, project);
+    if (!endpointId) return answer({ error: 'studio_talbank_refused', message: TALBANK_NO_PLACE }, 422);
+    const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, endpointId) });
     // Upptaget också medan dealerns repliker byggs (de bakas på banken som finns när de startar).
     const job = await jobs.enqueueExclusive(request, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] });
     return answer({ dealerId, state: 'byggs', job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null } }, 201);

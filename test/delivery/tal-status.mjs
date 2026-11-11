@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTalStatus, driftStatuses, effectiveProfiles, imageDigest, parseArgs, readNeon, readRenderVariables, readVercelVariable, renderText, runTalStatus, short } from '../../tools/tal-status.mjs';
+import { ENGINE_VARIABLES, buildTalStatus, driftStatuses, effectiveProfiles, imageDigest,parseArgs, readNeon, readRenderVariables, readVercelVariable, renderText, runTalStatus, short } from '../../tools/tal-status.mjs';
 import { takeNotes } from '../../services/studio-worker/tools/tal-upload.mjs';
 
 // Påhittade värden. Inget nät och ingen databas: källorna är attrapper.
@@ -19,7 +19,6 @@ function base() {
       { digest: `sha256:${IMG}`, release: R, created: '2026-11-10T18:13:45Z', status: 'i bruk' },
       { digest: `sha256:${OLD_IMG}`, release: OLD_R, created: '2026-11-09T04:01:42Z', status: 'i bruk' }] },
     renderEngine: { image: ref(IMG), release: R, profilesJson: JSON.stringify(profiles), bankRecordsJson: '{}' },
-    renderWorker: { prepEndpointId: '1pt07624s5iqfg' },
     // Samma profiler i en annan nyckelordning: samma JSON.
     vercel: { profilesJson: JSON.stringify(profiles.map(p => Object.fromEntries(Object.entries(p).reverse()))) },
     runpod: { endpoints: [
@@ -142,20 +141,18 @@ test('kontroll 6: Av är en avvikelse för en dealer med talbank; upptagen bana 
   assert.equal(statusOf(buildTalStatus(busy), 'driftläge').status, 'OK');
   const unread = base(); unread.drift = { maud: { error: 'drift_invalid_state' } };
   assert.equal(statusOf(buildTalStatus(unread), 'driftläge').status, 'OLÄST');
+  // 11 Nov 2026 (Veras flytt): Sparläge för en profil som bytt namn är en avvikelse, också när antagningen ännu säger öppen.
+  const renamed = base(); renamed.drift.maud.desired.profileId = 'maud-gammal';
+  const check = statusOf(buildTalStatus(renamed), 'driftläge');
+  assert.deepEqual([check.status, /står på profilen maud-gammal, men dealerns profil är maud/.test(check.text)], ['AVVIKER', true]);
 });
 
-test('kontroll 7 och 8: endpoints utanför produktionen och var talbanker byggs är upplysningar', () => {
+test('kontroll 7: endpoints utanför produktionen är en upplysning', () => {
   const report = buildTalStatus(base());
   const outside = statusOf(report, 'utanför', null);
   assert.equal(outside.status, 'INFO');
   assert.match(outside.text, /7rc53e1qr8cefa \(scoutgaming-moving-kevin-v3\)/);
   assert.doesNotMatch(outside.text, /zz11yy22xx33ww/, 'en endpoint med annan image är inte workerns');
-  assert.match(statusOf(report, 'talbanksbygge', null).text, /inte är någon dealers endpoint/);
-  const shared = base(); shared.renderWorker.prepEndpointId = 'bo8xu23swg5cmr';
-  assert.match(statusOf(buildTalStatus(shared), 'talbanksbygge', null).text, /som är endpointen för maud: medan en talbank byggs där kan maud inte tala/);
-  const none = base(); none.renderWorker.prepEndpointId = null;
-  assert.match(statusOf(buildTalStatus(none), 'talbanksbygge', null).text, /inget förval/);
-  assert.equal(buildTalStatus(shared).exitCode, 0);
 });
 
 // Dealerns GPU-plats (11 nov 2026): raden i projektet (dealers[].movingEndpoint) läses före miljövariabeln, som motorn gör.
@@ -311,11 +308,13 @@ test('Render och Vercel läses en variabel i taget, och fel bär aldrig nyckeln'
 test('runTalStatus läser alla källor med attrapper och skriver inga nycklar', async () => {
   const inputs = base();
   const values = { RENDER_API_KEY: SECRETS[0], VERCEL_TOKEN_SCOUTGAMING: SECRETS[1], RUNPOD_API_KEY_JAKOB_PRIVAT: SECRETS[2], SCOUTGAMING_MAIN_APP_URL: SECRETS[3] };
+  const renderReads = [];
   const fetchImpl = async url => {
     const name = url.split('/').pop();
     if (url.includes('api.render.com')) {
+      renderReads.push(name);
       const map = { CROUPIER_MOVING_SPEECH_IMAGE: inputs.renderEngine.image, CROUPIER_MOVING_SPEECH_RELEASE_SHA256: R, CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: inputs.renderEngine.profilesJson,
-        CROUPIER_MOVING_SPEECH_BANK_RECORDS: '{}', STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID: '1pt07624s5iqfg' };
+        CROUPIER_MOVING_SPEECH_BANK_RECORDS: '{}' };
       return Response.json({ key: name, value: map[name] });
     }
     if (url.includes('/v10/projects/')) return Response.json({ envs: [{ key: 'CROUPIER_STUDIO_MOVING_DRIFT_PROFILES', id: 'env_9', target: ['production'] }] });
@@ -328,6 +327,7 @@ test('runTalStatus läser alla källor med attrapper och skriver inga nycklar', 
   const lines = [];
   const report = await runTalStatus([], { fetchImpl, values, connect: async () => client, repo: inputs.repo, out: line => lines.push(line), now: () => new Date('2026-11-10T20:00:00Z') });
   assert.deepEqual(report.unreadable, [{ source: 'ElevenLabs', reason: 'ELEVENLABS_API_KEY saknas' }]);
+  assert.deepEqual(renderReads, [...ENGINE_VARIABLES], 'hos Render läses bara motorns variabler, inget från Studio-workern');
   assert.equal(report.exitCode, 2);
   assert.equal(statusOf(report, 'driftläge').status, 'AVVIKER', 'utan sparat driftläge är maud Av');
   assert.equal(statusOf(report, 'profiler', null).status, 'OK');

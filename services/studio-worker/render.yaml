@@ -41,10 +41,9 @@ services:
       # Betalda jobbtyper (snabbläget); aldrig RUNWAY_API_KEY_DESKTOP, som stoppar starten.
       - key: RUNWAY_API_KEY
         sync: false
-      # Talbanken (kinds/talbank.mjs): RunPod-nyckeln för bankförberedelsen och förvald endpoint när dealern saknar egen.
+      # Talbanken och replikerna (kinds/talbank.mjs, kinds/repliker.mjs): RunPod-nyckeln. Endpointen är dealerns
+      # GPU-plats, som jobbet frågar Admin om när det körs; workern har inget förval.
       - key: STUDIO_WORKER_RUNPOD_API_KEY
-        sync: false
-      - key: STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID
         sync: false
       # Replikerna (kinds/repliker.mjs): röstnyckeln för dealerns inspelade repliker; samma konto som dealerns röst i Admin.
       - key: ELEVENLABS_API_KEY

@@ -3,9 +3,9 @@
 // slutligt nekar. Inget nät och ingen riktig nyckel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTalplatsKind, talplatsCreateBody, talplatsImage, talplatsName, talplatsShortcomings, TALPLATS_REPO_FILES } from '../kinds/talplats.mjs';
+import { createTalplatsKind, talplatsCreateBody, talplatsImage, talplatsName, talplatsShortcomings, TALPLATS_REMOVE_SETTLE_MS, TALPLATS_REPO_FILES } from '../kinds/talplats.mjs';
 import { createWorkerKinds } from '../kinds/index.mjs';
-import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, STUDIO_JOB_KINDS, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, STUDIO_JOB_KINDS, STUDIO_TALPLATS_SKYDDADE, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
 const KEY = ['rp', 'fixture', 'nyckel'].join('_'), ADMIN = 'k'.repeat(40);
 const env = { STUDIO_WORKER_ADMIN_TOKEN: ADMIN, CROUPIER_PUBLIC_ORIGIN: 'https://admin.example.invalid', STUDIO_WORKER_RUNPOD_API_KEY: KEY };
@@ -24,9 +24,11 @@ const endpoint = (id, name, overrides = {}) => ({
 const health = { jobs: { completed: 0, failed: 0, inProgress: 0, inQueue: 0, retried: 0 }, workers: { idle: 0, initializing: 0, ready: 0, running: 0, throttled: 0, unhealthy: 0 } };
 
 function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpoint(VERA, 'scoutgaming-moving-vera-v1', { workers: { idleTimeout: 60, max: 1, min: 0 } })],
-  admin = [], create = 'ok', stored = body => body, healthAfter = 0 } = {}) {
+  admin = [], create = 'ok', stored = body => body, healthAfter = 0, healths = [], hidden = [] } = {}) {
   const state = new Map(endpoints.map(item => [item.id, structuredClone(item)]));
   const calls = [], sent = [], adminReplies = [...admin];
+  // healths: the health answers in order before the empty one (Ta bort GPU-plats waits for an empty endpoint); sleeps: every wait asked for.
+  const healthQueue = [...healths], sleeps = [];
   let healthReads = 0, next = 1;
   const fetchImpl = async (url, init = {}) => {
     const method = init.method ?? 'GET';
@@ -34,8 +36,8 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
     if (url.startsWith('https://admin.example.invalid/')) {
       assert.equal(url, `https://admin.example.invalid/admin-app/api/jobs/${JOB}/talplats`);
       assert.equal(init.headers.authorization, `Bearer ${ADMIN}`);
-      const body = JSON.parse(init.body);
-      sent.push(body);
+      const body = init.body === undefined ? null : JSON.parse(init.body);
+      sent.push(init.body === undefined ? ['GET'] : body);
       const reply = adminReplies.shift();
       if (reply === 'network') throw new TypeError('fetch failed');
       if (reply) return Response.json(reply[1], { status: reply[0] });
@@ -47,10 +49,11 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
     if (health_) {
       healthReads += 1;
       if (!state.has(health_[1])) return Response.json({ title: 'Not Found' }, { status: 404 });
-      return healthReads > healthAfter ? Response.json(health) : Response.json({ title: 'Not Found' }, { status: 404 });
+      return healthReads > healthAfter ? Response.json(healthQueue.shift() ?? health) : Response.json({ title: 'Not Found' }, { status: 404 });
     }
     if (method === 'GET' && url.startsWith(`${MANAGEMENT}?`)) {
-      return Response.json({ endpoints: [...state.values()].map(item => structuredClone(item)), pagination: { nextCursor: null, hasNextPage: false } });
+      // hidden: endpoints that exist but are missing from the account list (a list that is not complete).
+      return Response.json({ endpoints: [...state.values()].filter(item => !hidden.includes(item.id)).map(item => structuredClone(item)), pagination: { nextCursor: null, hasNextPage: false } });
     }
     if (method === 'POST' && url === MANAGEMENT) {
       const body = JSON.parse(init.body);
@@ -61,6 +64,8 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
       if (create === 'lost') return new Response('upstream', { status: 502 });
       if (create === 'lost-nothing') { state.delete(id); throw new TypeError('fetch failed'); }
       // RunPod answers with an endpoint that existed before (the reference): nothing of it is the job's.
+      // RunPod answers with an endpoint that exists but was missing from the list before (hidden): never the job's to delete.
+      if (create === 'echo-hidden') { state.delete(id); return Response.json(structuredClone(state.get(hidden[0])), { status: 201 }); }
       if (create === 'echo-reference') { state.delete(id); return Response.json(structuredClone(state.get(MAUD)), { status: 201 }); }
       return Response.json(state.get(id), { status: 201 });
     }
@@ -73,14 +78,14 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
     }
     throw Error(`unexpected ${method} ${url}`);
   };
-  const kind = createTalplatsKind({ fetchImpl, image: () => IMAGE, sleep: async () => {}, retryMs: 0, healthWaitMs: 0 });
+  const kind = createTalplatsKind({ fetchImpl, image: () => IMAGE, sleep: async ms => { sleeps.push(ms); }, retryMs: 0, healthWaitMs: 0 });
   const journal = { entries: [], steps: [],
     async step(id, label, work) { this.steps.push(id); return work(); },
     async plan(entry) { this.entries.push(['PLAN', entry]); }, async paid(entry) { this.entries.push(['BETALT', entry]); }, async note(text) { this.entries.push(['NOTE', text]); } };
   const run = (payload, overrides = {}) => kind({ job: { id: JOB, kind: 'talplats', payload: validateStudioJobRequest({ kind: 'talplats', payload }).payload },
     journal, signal: new AbortController().signal, workDir: null, env: { ...env, ...overrides } });
   const writes = () => calls.filter(([method, url]) => method !== 'GET' && !url.startsWith('https://admin.'));
-  return { state, calls, sent, journal, run, writes };
+  return { state, calls, sent, journal, run, writes, sleeps };
 }
 const skapa = { dealerId: DEALER, endpointId: null, referens: MAUD, motor: MOTOR };
 const overta = { dealerId: 'vera', endpointId: VERA, referens: null, motor: MOTOR };
@@ -116,7 +121,8 @@ test('the image is the one version booked for the repository release, never anot
 test('a new place is created as a copy of the reference, read back, checked and handed to Admin; creating costs 0 at rest', async () => {
   const f = fixture();
   const result = await f.run(skapa);
-  assert.deepEqual(f.journal.steps, ['image', 'referens', 'namn', 'skapa', 'kontroll', 'admin']);
+  // The step skapad.<id> books in the job's progress that the job itself created exactly this endpoint (Ta bort GPU-plats reads it).
+  assert.deepEqual(f.journal.steps, ['image', 'referens', 'namn', 'skapa', 'skapad.skapad0000001', 'kontroll', 'admin']);
   const created = f.calls.find(([method, url]) => method === 'POST' && url === MANAGEMENT)[2];
   // The reference's settings, with the job's own name, image, engine origin and 0 workers at rest.
   assert.deepEqual(created, { name: talplatsName(DEALER), type: 'QUEUE', image: IMAGE, gpu: { pools: ['ADA_24', 'AMPERE_48'], count: 1, minCudaVersion: '12.0' },
@@ -276,6 +282,14 @@ test('an uncertain creation is settled by the name list, never by creating again
   assert.deepEqual(echo.writes().map(([method]) => method), ['POST']);
   assert.ok(echo.state.has(MAUD));
   assert.ok(echo.journal.entries.some(([type, text]) => type === 'NOTE' && /fanns före jobbet och rörs inte/.test(text)));
+  // The same with one of the four protected endpoints, missing from an incomplete list and with the dealer's exact name
+  // (kevin-v3's), when Admin then refuses for good: the clean-up after the job never deletes it.
+  const older = endpoint('7rc53e1qr8cefa', 'scoutgaming-moving-kevin-v3', { workers: { idleTimeout: 60, max: 1, min: 0 } });
+  const hiddenOne = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud'), older], hidden: [older.id], create: 'echo-hidden',
+    admin: [[409, { error: 'studio_talplats_limit', detail: 'Högst 8 dealers kan ha rörligt tal i den här miljön.' }]] });
+  await assert.rejects(hiddenOne.run({ ...skapa, dealerId: 'kevin-v3' }));
+  assert.deepEqual(hiddenOne.writes().map(([method]) => method), ['POST'], 'no DELETE');
+  assert.ok(hiddenOne.state.has(older.id));
 });
 
 test('without the keys nothing is called', async () => {
@@ -293,4 +307,94 @@ test('the pure demands match the engine\'s reading of a v2 endpoint', () => {
   assert.deepEqual(talplatsShortcomings({ ...ok, type: undefined }, { image: IMAGE, motor: MOTOR }), [], 'v2 may omit type for a queue endpoint');
   assert.throws(() => talplatsCreateBody({ ...ok, env: { MOVING_CALLBACK_ORIGIN: MOTOR, OTHER_KEY: 'x' } }, { dealerId: DEALER, image: IMAGE, motor: MOTOR }),
     error => error.code === 'talplats_referens_ogiltig' && /OTHER_KEY/.test(error.detail) && !/'x'/.test(error.detail));
+});
+
+// --- Ta bort GPU-plats (payload.bort) -------------------------------------------------------------------------------------
+// The four endpoints that the code may never delete, whatever the row, the job or the name says (the leader, 11 November 2026):
+// Maud's and Vera's places and two endpoints with the job's name pattern that were made by hand.
+const PROTECTED = ['bo8xu23swg5cmr', '1pt07624s5iqfg', 'xdtgzndix4mcyb', '7rc53e1qr8cefa'];
+const CREATOR = '6f1c2b3a-4d5e-4f60-8a71-000000000a02', OWN = 'skapadlinnea01';
+const bort = (endpointId = OWN, dealerId = DEALER) => ({ dealerId, endpointId, bort: CREATOR });
+const confirmed = (endpointId = OWN, dealerId = DEALER) => [200, { dealerId, endpointId, radera: true, namn: talplatsName(dealerId) }];
+
+test('the removal contract: never a protected endpoint, always the creating job; the list is exactly the four', () => {
+  assert.deepEqual([...STUDIO_TALPLATS_SKYDDADE].sort(), [...PROTECTED].sort());
+  assert.deepEqual(validateStudioJobRequest({ kind: 'talplats', payload: bort() }).payload, bort());
+  for (const id of PROTECTED) {
+    assert.throws(() => validateStudioJobRequest({ kind: 'talplats', payload: bort(id) }), error => error.code === 'studio_job_invalid', id);
+  }
+  for (const payload of [{ ...bort(), bort: 'not-a-job' }, { ...bort(), referens: MAUD }, { ...bort(), motor: MOTOR }, { dealerId: DEALER, bort: CREATOR }, { ...bort(), endpointId: 'Bad id' }]) {
+    assert.throws(() => validateStudioJobRequest({ kind: 'talplats', payload }), error => error.code === 'studio_job_invalid', JSON.stringify(payload));
+  }
+});
+
+test('Ta bort GPU-plats deletes the dealer\'s own endpoint only after Admin confirms and RunPod shows exactly its id and name', async () => {
+  const f = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud'), endpoint(OWN, talplatsName(DEALER))], admin: [confirmed()] });
+  const result = await f.run(bort());
+  assert.deepEqual(f.journal.steps, ['admin', 'lasa', 'tom', 'radera']);
+  assert.deepEqual(f.sent, [['GET']], 'Admin is asked, never told');
+  assert.deepEqual(f.writes(), [['DELETE', `${MANAGEMENT}/${OWN}`]]);
+  // The engine gets its 30 s read of the project and closes her lane before the endpoint is even looked at for deletion,
+  // and the health is read (empty) between Admin's yes and the deletion.
+  assert.equal(f.sleeps[0], TALPLATS_REMOVE_SETTLE_MS);
+  assert.ok(TALPLATS_REMOVE_SETTLE_MS >= 3 * 30_000);
+  const order = f.calls.map(([method, url]) => `${method} ${url}`);
+  assert.ok(order.indexOf(`GET https://api.runpod.ai/v2/${OWN}/health`) > order.indexOf(`GET https://admin.example.invalid/admin-app/api/jobs/${JOB}/talplats`));
+  assert.ok(order.indexOf(`GET https://api.runpod.ai/v2/${OWN}/health`) < order.indexOf(`DELETE ${MANAGEMENT}/${OWN}`));
+  assert.equal(f.state.has(OWN), false); assert.equal(f.state.has(MAUD), true);
+  assert.match(result.summary, /raderad hos RunPod/);
+  assert.ok(f.journal.entries.some(([type, text]) => type === 'NOTE' && text.includes(OWN) && text.includes(CREATOR)), 'a journal line names the endpoint and the job that created it');
+  noSecrets(f);
+  // Already gone at RunPod: nothing to delete, the removal is done.
+  const gone = fixture({ admin: [confirmed()] });
+  await gone.run(bort());
+  assert.deepEqual([gone.journal.steps, gone.writes()], [['admin', 'lasa'], []]);
+});
+
+test('Ta bort GPU-plats never deletes an endpoint with a job or a working worker on it: it waits, and leaves it when it stays busy', async () => {
+  const busy = (jobs, workers) => ({ jobs: { ...health.jobs, ...jobs }, workers: { ...health.workers, ...workers } });
+  const mine = () => [endpoint(OWN, talplatsName(DEALER))];
+  // A speech attempt still running when the place was removed: deleted only once the endpoint is empty, never under it.
+  const draining = fixture({ endpoints: mine(), admin: [confirmed()], healths: [busy({ inProgress: 1 }, { running: 1 }), busy({ inQueue: 1 }, {})] });
+  await draining.run(bort());
+  const order = draining.calls.map(([method, url]) => `${method} ${url}`);
+  assert.equal(order.filter(line => line.endsWith('/health')).length, 3);
+  assert.equal(order.at(-1), `DELETE ${MANAGEMENT}/${OWN}`);
+  assert.deepEqual(draining.sleeps, [TALPLATS_REMOVE_SETTLE_MS, 15_000, 15_000]);
+  // An idle worker (no job) does not hold the deletion up.
+  const idle = fixture({ endpoints: mine(), admin: [confirmed()], healths: [busy({}, { idle: 1, ready: 1 })] });
+  await idle.run(bort());
+  assert.equal(idle.state.has(OWN), false);
+  // Never empty: nothing is deleted, the job falls with the reason, and the endpoint stays as it was.
+  const stuck = fixture({ endpoints: mine(), admin: [confirmed()], healths: Array.from({ length: 20 }, () => busy({ inProgress: 1 }, { running: 1 })) });
+  await assert.rejects(stuck.run(bort()), error => error.code === 'talplats_radering_upptagen' && /inte tom/.test(error.detail) && /lämnas orörd/.test(error.detail));
+  assert.deepEqual([stuck.writes(), stuck.state.has(OWN)], [[], true]);
+  assert.equal(stuck.calls.filter(([, url]) => url.endsWith('/health')).length, 12);
+  noSecrets(stuck);
+});
+
+test('Ta bort GPU-plats never deletes a protected endpoint, one Admin does not confirm, or one whose name is not exactly the dealer\'s', async () => {
+  // The protected four: refused before any call, even with a forged payload past the contract and Admin saying yes.
+  for (const id of PROTECTED) {
+    const f = fixture({ endpoints: [endpoint(id, talplatsName(DEALER))], admin: [confirmed(id)] });
+    const kind = createTalplatsKind({ fetchImpl: async (...args) => { f.calls.push(['FETCH', String(args[0])]); throw new Error('no call'); }, image: () => IMAGE, sleep: async () => {} });
+    await assert.rejects(kind({ job: { id: JOB, kind: 'talplats', payload: bort(id) }, journal: f.journal, signal: new AbortController().signal, env }),
+      error => error.code === 'talplats_radering_nekad', id);
+    assert.throws(() => f.run({ ...bort(), endpointId: id }), error => error.code === 'studio_job_invalid', 'the contract refuses it too');
+    assert.deepEqual(f.calls, [], id);
+    assert.equal(f.state.has(id), true);
+  }
+  // Admin refuses (the row still has it, another dealer has it, or the job did not create it): nothing is read or deleted at RunPod.
+  for (const reply of [[409, { error: 'studio_talplats_radering_nekad', detail: 'Endpointen raderas inte: endpointen står i miljövariabeln.' }],
+    [200, { dealerId: DEALER, endpointId: OWN, radera: false }], [200, { ...confirmed()[1], endpointId: 'skapadother001' }], [200, { ...confirmed()[1], namn: 'scoutgaming-moving-maud' }]]) {
+    const f = fixture({ endpoints: [endpoint(OWN, talplatsName(DEALER))], admin: [reply] });
+    await assert.rejects(f.run(bort()), error => ['talplats_admin_nekade', 'talplats_radering_nekad'].includes(error.code), JSON.stringify(reply));
+    assert.deepEqual(f.writes(), [], JSON.stringify(reply)); assert.equal(f.state.has(OWN), true);
+  }
+  // Admin says yes but RunPod shows another name: only the exact name is the dealer's own place.
+  for (const name of [`${talplatsName(DEALER)} 2`, 'scoutgaming-moving-photo-2b6f3f97bacb', talplatsName('kevin-v3'), 'dealer-lab-linnea', ` ${talplatsName(DEALER)}`]) {
+    const f = fixture({ endpoints: [endpoint(OWN, name)], admin: [confirmed()] });
+    await assert.rejects(f.run(bort()), error => error.code === 'talplats_radering_nekad', name);
+    assert.deepEqual(f.writes(), [], name); assert.equal(f.state.has(OWN), true);
+  }
 });

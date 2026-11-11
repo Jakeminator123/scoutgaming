@@ -77,8 +77,11 @@ export function talbankPlan({ project, inventory, dealerId } = {}) {
   return Object.freeze({ ok: true, dealerId, rest: Object.freeze({ videoId: rest.id, frame: 0 }), clips: Object.freeze(clips) });
 }
 
-/** Jobbets indata (kontraktets talbank-typ) ur planen och endpointen (null: workerns förval). */
-export function talbankPayload(plan, endpointId = null) {
+/**
+ * Jobbets indata (kontraktets talbank-typ) ur planen, dealerns GPU-plats när jobbet köas (null: ingen än; workern frågar Admin
+ * när jobbet körs) och efter: jobbet som ska ha lyckats först (GPU-platsen i Sätt upp tal), annars null.
+ */
+export function talbankPayload(plan, endpointId = null, efter = null) {
   if (!plan?.ok) throw Object.assign(new Error('talbank_plan_refused'), { code: 'talbank_plan_refused' });
-  return { dealerId: plan.dealerId, clips: plan.clips.map(clip => clip.videoId), rest: { ...plan.rest }, endpointId };
+  return { dealerId: plan.dealerId, clips: plan.clips.map(clip => clip.videoId), rest: { ...plan.rest }, endpointId, ...(efter ? { efter } : {}) };
 }

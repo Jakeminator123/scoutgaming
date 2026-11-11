@@ -6,7 +6,6 @@ export type TalStatus = {
 };
 export type TalStartedJob = { id: string; kind: string };
 export type TalJob = TalStartedJob & { job: { status?: string; lastError?: string | null; text?: string; message?: string } | null };
-export type TalJobRow = { id: string; label: string; state: 'waiting' | 'running' | 'done' | 'failed'; text: string };
 export type TalbankNotes = { building: boolean; jobId: string | null; failed: string; problem: string; includes: string };
 
 export function talHref(dealerId: string): string;
@@ -27,7 +26,27 @@ export function talButton(status: TalStatus, options?: { building?: boolean; voi
 export function talStartedJobs(body: unknown): TalStartedJob[] | null;
 export function talStartError(body: unknown, status: number): string;
 export function jobFailureText(job: unknown): string;
-export function talJobsView(jobs?: TalJob[]): { rows: TalJobRow[]; open: boolean; done: boolean };
+export const STEG_TEXT: Readonly<Record<'talplats' | 'talbank' | 'repliker', string>>;
+export const STEG_FAILED: Readonly<Record<'talplats' | 'talbank' | 'repliker', string>>;
+export const STEG_TALAR: string;
+export const STEG_SLAS_PA: string;
+export type TalSteg = { open: boolean; done: boolean; state: 'running' | 'failed' | 'done' | null; text: string; step: string; retry: { omfang: TalChoiceId; label: string } | null };
+export function talStegView(jobs?: TalJob[], lage?: string | null): TalSteg;
+export function talplatsHref(dealerId: string): string;
+export function talplatsBortHref(dealerId: string): string;
+export const UPPSATT_COST: string;
+export const REMOVE_NOT_DELETED: string;
+export type PlatsView = { known: boolean; has: boolean; source: 'rad' | 'variabel' | null; state: string | null; hinder: string;
+  removable: boolean; radera: boolean; reserv: boolean; failed: string; removeFailed: string };
+export function platsView(body: unknown): PlatsView;
+export function talMainButton(status: TalStatus, plats: PlatsView, options?: { building?: boolean; voiceChanging?: boolean }):
+  { mode: 'uppsatt' | 'bygg'; label: string; enabled: boolean; reason: string; cost: string };
+export function removeConfirm(plats: PlatsView): { title: string; description: string; consequences: string[] };
+export const REMOVE_FAILED: string;
+export const REMOVE_KEPT: string;
+export const REMOVE_LEFT: string;
+export function removeNote(body: unknown): string;
+export function removeError(body: unknown, status: number): string;
 export function talbankNotes(status: unknown): TalbankNotes;
 export type RorligtState = 'ingen-plats' | 'vantar-talbank' | 'okant' | 'slas-pa' | 'pa' | 'av';
 export type RorligtWanted = 'pa' | 'av' | 'auto';
