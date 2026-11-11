@@ -2,10 +2,10 @@
 import { byName, layerAssetImage } from './admin-list-view.mjs';
 import { dealerHref } from './dealer-page.mjs';
 
-const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0] ?? '').join('').toUpperCase();
+export const initials = name => name.trim().split(/\s+/).slice(0, 2).map(word => word[0] ?? '').join('').toUpperCase();
 
 /** Lobbybilden om dealern har en som finns kvar i materialbiblioteket. */
-function lobbyImage(project, dealerId) {
+export function lobbyImage(project, dealerId) {
   const still = project.dealers?.find(row => row.id === dealerId)?.lobby?.still;
   return still && project.layerAssets?.some(asset => asset.id === still && asset.role === 'portrait') ? layerAssetImage(still) : null;
 }

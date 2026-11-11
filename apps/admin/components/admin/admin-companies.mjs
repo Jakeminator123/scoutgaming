@@ -14,7 +14,7 @@ export const portalTableHref = (slug, tableId) => `/partner/${enc(slug)}/rooms?r
 
 /** Bolagets undersidor, i den ordning de visas. */
 export const companyLinks = id => [
-  { label: 'Dealers och scener', text: 'Det bolaget får använda.', href: companyPageHref(id, 'urval') },
+  { label: 'Får använda', text: 'Dealers, bakgrunder, bord, nivåer och språk.', href: companyPageHref(id, 'urval') },
   { label: 'Team', text: 'Bjud in och ändra roller.', href: companyPageHref(id, 'team') },
   { label: 'Inställningar', text: 'Standard för nya spel, journal och Ta bort.', href: companyPageHref(id, 'settings') },
 ];
@@ -65,7 +65,7 @@ export const tablePublishable = room => tablePublishHint(room) === '';
 export function tablePublishHint(room) {
   if (room.game !== 'blackjack') return 'Bara blackjack kan publiceras här.';
   if (room.state !== 'live') return 'Ett pausat spelbord kan inte publiceras.';
-  if (!room.published) return 'Spelbordet måste ingå i bolagets dealers och scener innan det kan publiceras.';
+  if (!room.published) return 'Spelbordet är inte publicerat hos bolaget än. Spara och publicera under Får använda först.';
   return '';
 }
 

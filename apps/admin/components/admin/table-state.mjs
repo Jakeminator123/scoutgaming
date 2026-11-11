@@ -14,7 +14,7 @@ export async function changeTableState({ operatorId, roomId, state, fetchImpl = 
   if (!read.ok) throw Error(REJECTED[read.status] ?? 'Spelbordets läge kunde inte läsas. Försök igen.');
   const snapshot = await read.json();
   const room = snapshot?.rooms?.find(row => row.id === roomId && row.operatorId === operatorId && !row.archivedAt);
-  if (!room?.published) throw Error('Spelbordet måste ingå i bolagets dealers och scener innan det kan öppnas eller pausas.');
+  if (!room?.published) throw Error('Spelbordet är inte publicerat hos bolaget än. Spara och publicera under Får använda först.');
   const response = await fetchImpl(labUrl('/api/admin/room-state'), { ...request, method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ operatorId, roomId, state, expectedAdministrationRevision: snapshot.administrationRevision, expectedPackageRevision: room.packageRevision }) });
   const result = await response.json().catch(() => null);

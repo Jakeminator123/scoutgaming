@@ -13,7 +13,7 @@ import { partnerPresentationDealerChoices } from './partner-presentation-choices
 import { adminLayerAdjustments, effectivePartnerAdjustments, partnerLayerChoices } from './partner-package-view.mjs';
 import { PRESENTATION_PACKAGE_KEY, publicPackageBranding, readPackagePresentation, presentationRewriteLimits } from '../../../packages/presentation/server/presentation-package.mjs';
 import { assertAiTableChoiceFits } from './ai-table-publication-guard.mjs';
-import { partnerAllow } from './partner-assignment.mjs';
+import { companyAssignment } from './partner-assignment.mjs';
 import { mergeOperatorMaterialsForPublication, operatorMaterialFingerprint, presentationFits, publicationRooms } from './operator-material-publication.mjs';
 import { encodePresentationPackage } from '../../../packages/presentation/server/presentation-package.mjs';
 import { isExtendedPresentationEnvelope } from '../../../packages/presentation/server/presentation-storage.mjs';
@@ -28,6 +28,12 @@ const ADJUSTABLE_ORDER = ['table.color', 'table', 'background', 'dealer', 'brand
 
 function fail(statusCode) {
   throw new StudioStorageError('partner_branding_rejected',statusCode);
+}
+// A refused layer choice says why (partner-session.mjs PARTNER_CHOICE_REASONS): 'not-allowed' (no right to change
+// the layer), 'not-assigned' (outside Admin's list) or 'not-offered' (the scene does not offer it, for a listed
+// material: it does not fit the scene or is not published yet).
+function refuseChoice(reason,field) {
+  throw Object.assign(new StudioStorageError('partner_branding_rejected',422),{reason,field});
 }
 
 function plainObject(value) {
@@ -195,13 +201,21 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
   // narrowed by Admins `allow` i tilldelningen (partner-assignment.mjs): utan
   // allow.dealer, allow.tableAsset eller allow.background ändrar bolaget inte
   // det lagret, oavsett väg (dealer, branding save-draft, restore, publish).
+  // Har Admin en lista för lagret (assignment.dealers, .backgrounds, .tables) avgör allow ensamt,
+  // och ett nytt val ska stå i listan (eller vara scenens förval) och erbjudas av scenen.
   // Spelkonsolen (console, chips) är rent kosmetisk och inte lagerbunden: Admin och partner får välja den
   // utan token i banans operatorAdjustable (äldre publicerade banor saknar token), men bara ett känt id.
   const tableLook=key=>TABLE_LOOK_BRANDING_FIELDS.includes(key);
   const ALLOW_LAYERS=Object.freeze({dealer:'dealer',table:'tableAsset',background:'background'});
-  function laneRights(lane,adminChoices,allow) {
+  const LAYER_LISTS=Object.freeze({dealer:'dealers',table:'tables',background:'backgrounds'});
+  const listed=(assignment,key)=>Object.hasOwn(LAYER_LISTS,key)&&assignment.source[LAYER_LISTS[key]]==='explicit';
+  function laneRights(lane,adminChoices,assignment) {
     if(adminChoices)return new Set(adminLayerAdjustments(lane));
-    return new Set(effectivePartnerAdjustments(lane).filter(token=>!Object.hasOwn(ALLOW_LAYERS,token)||allow?.[ALLOW_LAYERS[token]]===true));
+    const rights=new Set(effectivePartnerAdjustments(lane).filter(token=>!Object.hasOwn(ALLOW_LAYERS,token)||assignment.allow[ALLOW_LAYERS[token]]===true));
+    for(const [token,key] of Object.entries(ALLOW_LAYERS))if(listed(assignment,token)){
+      if(assignment.allow[key]===true)rights.add(token);else rights.delete(token);
+    }
+    return rights;
   }
   async function validateDraft(pack,branding,document,adminChoices=false) {
     assertEditable(branding);
@@ -213,9 +227,9 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
     if(!lane)fail(422);
     const defaults={...branding};delete defaults.roomOverrides;
     // Läses ur samma paket som valideringen, under bolagets lås i skrivvägen.
-    const allow=partnerAllow(pack,presentation);
+    const assignment=companyAssignment(pack,presentation);
     function checkedValues(value,baseline,selectedLane,allowedDealers) {
-      const rights=laneRights(selectedLane,adminChoices,allow);
+      const rights=laneRights(selectedLane,adminChoices,assignment);
       for(const key of PARTNER_ROOM_BRANDING_FIELDS){
         if(tableLook(key)){
           if(Object.hasOwn(value,key)&&!isTableLookValue(key,value[key]))fail(422);
@@ -223,11 +237,16 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
         }
         const changed=canonicalStudioJson(value[key]??null)!==canonicalStudioJson(baseline[key]??null);
         const token=key==='color'?'table.color':key;
-        if(changed&&!rights.has(token))fail(422);
+        if(changed&&!rights.has(token))refuseChoice('not-allowed',key);
         if(!Object.hasOwn(value,key))continue;
         if(key==='color'){
           if(!/^#[a-f0-9]{6}$/.test(value.color)||selectedLane.layers.table.colors?.length&&!selectedLane.layers.table.colors.includes(value.color))fail(422);
-        }else if(!partnerLayerChoices(selectedLane,key).includes(value[key]))fail(422);
+          continue;
+        }
+        // Admins lista är sanningen för ett nytt val; scenens förval är alltid tillåtet.
+        if(changed&&!adminChoices&&listed(assignment,key)&&value[key]!==selectedLane.layers[key].default
+          &&!assignment[LAYER_LISTS[key]].some(row=>row.id===value[key]))refuseChoice('not-assigned',key);
+        if(!partnerLayerChoices(selectedLane,key).includes(value[key]))refuseChoice('not-offered',key);
         if(key==='table')assertAiTableChoiceFits(selectedLane,presentation.assets,value.table);
         if(key==='dealer'&&!allowedDealers.includes(value[key]))fail(409);
       }
@@ -246,9 +265,9 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
       const selectedLane=presentation.lanes.find(row=>row.id===room.presentationLaneId);
       // Explicit overrides change future inheritance even when today's rendered value is equal.
       const explicitBefore=base.roomOverrides?.[room.id]??{},explicitAfter=branding.roomOverrides?.[room.id]??{};
-      const roomRights=laneRights(selectedLane,adminChoices,allow);
+      const roomRights=laneRights(selectedLane,adminChoices,assignment);
       for(const key of PARTNER_ROOM_BRANDING_FIELDS)if(!tableLook(key)&&canonicalStudioJson(explicitBefore[key]??null)!==canonicalStudioJson(explicitAfter[key]??null)
-        &&!roomRights.has(key==='color'?'table.color':key))fail(422);
+        &&!roomRights.has(key==='color'?'table.color':key))refuseChoice('not-allowed',key);
       const value=resolveRoomBranding({...branding,lane:laneId},room.id,room.presentationLaneId);
       const baseline=resolveRoomBranding({...base,lane:base.lane??presentation.lanes[0].id},room.id,room.presentationLaneId);
       const roomDealers=choices(roomPackage(pack,room),presentation,document)[selectedLane.id];

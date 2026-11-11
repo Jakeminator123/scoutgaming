@@ -102,7 +102,7 @@ Menyn har **Översikt** och två grupper: **Studio** (Dealers, Scener, Material)
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Dealerns flikar **Klipp**, **Röst och persona** (`/rost`), **Scener** och **Används av** (`/anvands`) |
 | Scener | `/admin/scenes`, en scen `/admin/scenes/{scen}` | Scenens sida och **Bordets plats** (`/plats`) |
 | Material | `/admin/material?filter=…` | Filtren Allt, Bakgrunder, Bord, Stolar, Detaljer, Lobbymedia, Används inte och Standarder |
-| Bolag | `/admin/companies`, ett bolag `/admin/companies/{bolag}` | **Nytt bolag** (`/new`), **Dealers och scener** (`/urval`), **Team** (`/team`) och **Inställningar** (`/settings`) |
+| Bolag | `/admin/companies`, ett bolag `/admin/companies/{bolag}` | **Nytt bolag** (`/new`), **Får använda** (`/urval`), **Team** (`/team`) och **Inställningar** (`/settings`) |
 | Konton | `/admin/accounts` | **Spelare** och **Personal** (`/personal`) |
 | System | `/admin/system` | Drift, **AI-agenter** (`/agenter`), **Integration** (`/integration`) och **Intern lobby** (`/admin/lobby`) |
 
@@ -435,7 +435,7 @@ något beställs; ett valt förslag blir en bakgrund i biblioteket.
 ## Bolag
 
 Bolagslistan visar varje aktivt bolag med antalet spelbord. **Nytt bolag** frågar efter bolagsnamn och adressnamn;
-standardrollerna skapas automatiskt, och nästa steg är att ge bolaget dealers och scener. Bolag som arkiverades
+standardrollerna skapas automatiskt, och nästa steg är att bocka i vad bolaget får använda. Bolag som arkiverades
 tidigare står under **Arkiverade** och kan bara tas bort.
 
 ### Ett bolag
@@ -462,10 +462,27 @@ de håller kvar sin scen så att scenen inte kan tas bort; de har bara **Ta bort
 
 Under **Bolaget**:
 
-- **Dealers och scener**: kryssa i de scener bolaget får använda; dealerna följer med scenerna. Under **Bolaget får
-  ändra själv** väljer du vad bolaget ändrar i Partnerportalen: dealer, bord och bakgrund (där scenen tillåter det,
-  annars *Låst i scenen*), bordsspråk, insatsprofil och paus, och vilka språk och insatsprofiler bolaget väljer
-  bland. Sparningen är en ny version av bolaget; Partnerportalen läser den direkt.
+- **Får använda**: bocka i bolagets **Dealers**, **Bakgrunder** och **Bord** (kort med bild och en kryssruta), och
+  dess **Nivåer** och **Språk**. Rubriken säger hur många som är valda. En bakgrund under 1920 × 1080 märks *Liten
+  bild*, och ett bord säger *Passar alla dealers* eller *Passar N av M dealers* bland de ibockade, med samma regel som
+  publiceringen; inget märke hindrar en bock. Scenerna visas inte: en ibockad dealer tar med sin scen (scenen bakom
+  standarden för nya spel eller dealerns äldsta; saknas den görs en med standardbordet, som **Sätt vid bord**), och
+  en dealer som ett av bolagets spelbord har kan inte bockas ur, kortet säger vilket spelbord. Under **Bolaget får
+  ändra själv** väljer du vad bolagets team ändrar i Partnerportalen. **Spara och publicera** publicerar listorna,
+  inget annat: bolagets publicerade scener står kvar som de är och får bara listornas bakgrunder och bord, och
+  sparade men opublicerade ändringar i scenerna följer inte med. Vilka publicerade scener som står kvar räknas på
+  deras publicerade dealers, inte på projektets: en publicerad scen går bara när dess dealer bockats ur och inget
+  spelbord använder den. Bara en scen som är ny för bolaget (en nyss ibockad dealer som bolaget inte redan har i en
+  publicerad scen) hämtas som den är sparad; servern räknar samma sak och nekar annat. Ändrar du bara vad bolaget
+  får ändra själv, nivåer eller språk rörs ingen scen.
+  Knappen är avstängd när inget skulle ändras; första gången står det *Gör listorna till bolagets egna. Inga
+  scenändringar publiceras.* Innan du sparar säger sidan hur många öppna spelbord som får ändrade val (spelarna ser
+  det efter pågående runda); ändras inget spelbord står inget. Ett pausat spelbord vars val skulle ändras stoppar
+  sparningen: *Spelbordet … är pausat. Öppna det eller ta bort det, och spara sedan igen.* Efteråt står det som inte
+  kan erbjudas, till exempel *Bordet Natt passar inte dealern Orbit och erbjuds inte vid Orbits spelbord.* Har någon
+  annan sparat under tiden står dina bockar kvar; **Läs in igen** och spara på nytt. Har ett klipp eller material
+  som bolagets publicering visar tagits bort sedan det publicerades säger sidan det: publicera spelbordet eller
+  dealern igen och spara sedan. Nekas publiceringen tas en scen som sidan just gjorde bort igen.
 - **Team**: medlemmar, roller och inbjudningar. En ny e-postadress får ett aktiveringsmejl; ett befintligt
   partnerkonto kopplas utan mejl. Den sista administratören kan inte stängas av.
 - **Inställningar**: **Standard för nya spel** (ett publicerat blackjackbord blir standard för nya blackjackspel;
@@ -479,7 +496,7 @@ Att spara ändrar bara utkastet; spelaren ser ändringen först efter publicerin
 | --- | --- | --- |
 | **Spara och publicera** | Dealerns flikar, överst | Alla öppna, publicerade blackjackbord som använder dealern ([Spara och publicera](#spara-och-publicera)) |
 | **Publicera** | Spelbordets kort på bolagets sida | Allt som skiljer sig från det publicerade för det spelbordet |
-| **Dealers och scener** | Bolaget › Dealers och scener | Bolagets urval och det bolaget får ändra själv, som ny version |
+| **Spara och publicera** | Bolaget › Får använda | Bolagets listor och det bolaget får ändra själv; de publicerade scenerna får bara listornas bakgrunder och bord, och en nyss ibockad dealers scen kommer till |
 
 Scener, Bordets plats och Material sparar bara. Spelborden får ändringarna när de publiceras.
 

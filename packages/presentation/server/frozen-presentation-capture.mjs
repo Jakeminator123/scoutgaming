@@ -8,20 +8,24 @@ import {captureFrozenRegisteredDealers, captureFrozenDealerPlayback, assertFroze
 import {validateRevision, StudioStorageError} from '../../studio-registry/server/document-contract.mjs';
 import {assertPresentationRoomMaterials} from '../contracts/presentation-material-game.mjs';
 import {isSceneTransitionEvent} from '../contracts/scene-transitions.mjs';
-import {withCompanyAppearance} from '../contracts/appearance-options.mjs';
+import {companyAppearance} from '../contracts/appearance-options.mjs';
 
 const fail = () => { throw new StudioStorageError('studio_media_registry_unavailable'); };
 // previous: the company's current frozen presentation, so an unchanged background experience
 // keeps its frozen bytes (retainFrozenBackgroundExperiences).
-export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory, requiredIdleDealerIds = [], requiredRouletteIdleDealerIds = [], previous = null} = {}) {
+// assigned: the company's stated background and table lists (apps/admin/lib/partner-assignment.mjs
+// assignedLists); null or a missing list keeps the derived options. notOffered (only when not empty)
+// names each stated material a frozen scene cannot offer (appearance-options.mjs companyAppearance).
+export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory, requiredIdleDealerIds = [], requiredRouletteIdleDealerIds = [], previous = null, assigned = null} = {}) {
   const {projectDocument, administrationDocument, mediaRows} = snapshot ?? {};
   if (projectDocument?.kind !== 'project' || administrationDocument?.kind !== 'administration'
     || projectDocument.value?.revision !== projectDocument.revision) fail();
   const projectRevision = validateRevision(projectDocument.revision);
   const administrationRevision = validateRevision(administrationDocument.revision);
   const project = normalizeProject(projectDocument.value);
-  // Utseende: each frozen scene also offers the company's other scenes' standard backgrounds and tables (appearance-options.mjs).
-  const source = withCompanyAppearance(project, selectedLaneIds);
+  // Utseende: each frozen scene offers the company's backgrounds and tables: its stated lists, or else the other
+  // scenes' standard options (appearance-options.mjs).
+  const {project:source, notOffered} = companyAppearance(project, selectedLaneIds, assigned);
   const captured = captureFrozenRegisteredDealers({project:source, selectedLaneIds, inventory, mediaRows, requiredIdleDealerIds, requiredRouletteIdleDealerIds});
   const events = captured.registeredDealers.length ? captureFrozenDealerPlayback({project:source, inventory, mediaRows, registeredDealers:captured.registeredDealers}) : null;
   // A new publication must not reactivate an explicitly baked dealer source.
@@ -37,7 +41,7 @@ export function captureFrozenPresentation({snapshot, selectedLaneIds, inventory,
     if (value && typeof value === 'object') { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
     return value;
   };
-  return freeze({presentation, mediaPreconditions, projectRevision, administrationRevision});
+  return freeze({presentation, mediaPreconditions, projectRevision, administrationRevision, ...(notOffered.length ? {notOffered} : {})});
 }
 // The provider check before publication (videoRegistry.verifyCapturedMedia) is needed only for clips
 // the live package does not already carry: a frozen clip was checked when it was published, and its

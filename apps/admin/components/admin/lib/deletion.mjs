@@ -133,7 +133,7 @@ const REQUIREMENTS={
   studio_dealer_replacement_required:'Publicerade spelbord som visar dealern behöver en ersättare:',
   composition_used_by_rooms:'Spelbord visar scenen och behöver en ersättare:',
   composition_used_by_archived_rooms:'Arkiverade spelbord pekar på scenen. Ta bort dem först under Arkiverade spelbord på bolagets sida:',
-  composition_assigned:'Bolag har scenen bland sina scener. Ta bort den under bolagets Dealers och scener och publicera först:',
+  composition_assigned:'Bolag har scenen bland sina scener. Bocka ur scenens dealer under bolagets Får använda och tryck Spara och publicera först:',
   composition_project_reference:'Standarden för nya spel eller något annat i projektet pekar på scenen. Välj en annan standard först.',
   room_standard_appearance:'Spelbordet är källan till standarden för nya spel. Välj ett annat spelbord som standard under bolagets Inställningar först.',
   operator_standard_appearance:'Ett av bolagets spelbord är källan till standarden för nya spel. Välj ett annat spelbord som standard först.',

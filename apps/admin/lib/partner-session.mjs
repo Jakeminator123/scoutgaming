@@ -93,6 +93,10 @@ export function rejectPartnerMethod() {
 // 409 med kod från spelbordens skrivvägar (partner-table-api.mjs): spelbordet är
 // pausat av Admin (eller aldrig pausat av bolaget självt), och bara Admin öppnar det.
 export const PARTNER_TABLE_CONFLICTS = Object.freeze(['admin-pause']);
+// 422 med skäl för ett nekat dealer-, bakgrunds- eller bordsval (partner-branding-api.mjs refuseChoice):
+// inte rätt att byta lagret, utanför Admins lista, eller inte erbjudet i scenen.
+export const PARTNER_CHOICE_REASONS = Object.freeze(['not-allowed', 'not-assigned', 'not-offered']);
+const CHOICE_FIELDS = Object.freeze(['dealer', 'background', 'table', 'color']);
 function failure(error) {
   const status = messages.has(error?.statusCode) ? error.statusCode : 503;
   if (status === 405) return rejectPartnerMethod();
@@ -100,8 +104,10 @@ function failure(error) {
   // 429 partner_request_limit: bolagets tak för begäranden per timme är nått.
   const reason = status === 409 && [...PARTNER_TEAM_CONFLICTS, ...PARTNER_TABLE_CONFLICTS].includes(error?.reason) ? error.reason
     : status === 503 && error?.code === 'studio_migration_required' ? error.code
-      : status === 429 && error?.code === 'partner_request_limit' ? error.code : null;
-  return json(reason ? { error: messages.get(status), reason } : { error: messages.get(status) }, status);
+      : status === 429 && error?.code === 'partner_request_limit' ? error.code
+        : status === 422 && PARTNER_CHOICE_REASONS.includes(error?.reason) ? error.reason : null;
+  const field = reason && status === 422 && CHOICE_FIELDS.includes(error?.field) ? { field: error.field } : {};
+  return json(reason ? { error: messages.get(status), reason, ...field } : { error: messages.get(status) }, status);
 }
 async function bodyOf(request) {
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type') || '')) fail(415);
@@ -497,7 +503,9 @@ async function partnerBranding(prepared, config) {
       return await work({store:source,readAdministration,reauthorize:()=>reauthorize(source),
         withMutationContext:repository.withMutationContext,materials:createOperatorMaterialStore({sql:client,scope:config.scope,now:config.now})});
       } catch(error) {
-        if(Number.isInteger(error?.statusCode))throw new StudioStorageError('partner_request_rejected',error.statusCode);
+        // Only the status leaves the lock, and for a refused layer choice its fixed reason and field.
+        const choice=error?.statusCode===422&&PARTNER_CHOICE_REASONS.includes(error.reason)?{reason:error.reason,field:error.field}:{};
+        if(Number.isInteger(error?.statusCode))throw Object.assign(new StudioStorageError('partner_request_rejected',error.statusCode),choice);
         throw error;
       }
     }),options);
@@ -552,7 +560,7 @@ async function brandingResponse(prepared, config) {
 async function dealerResponse(prepared, config) {
   const { found: { session, store, operator }, api, canConfigure, savedView } = await partnerBranding(prepared, config);
   if (!canConfigure) fail(403);
-  const [{ cleanBrandingDraft }, { partnerAllow, partnerAssignment }, { readPackagePresentation }, { publicEditableBranding }] = await Promise.all([
+  const [{ cleanBrandingDraft }, { companyAssignment }, { readPackagePresentation }, { publicEditableBranding }] = await Promise.all([
     import('./partner-branding-api.mjs'), import('./partner-assignment.mjs'),
     import('../../../packages/presentation/server/presentation-package.mjs'), import('../../../packages/operators/contracts/branding.mjs')]);
   const body = await bodyOf(prepared.request);
@@ -568,8 +576,9 @@ async function dealerResponse(prepared, config) {
   // api.command kontrollerar samma revisioner igen under bolagets lås.
   if (pack.revision !== body.expectedPackageRevision) fail(409);
   const presentation = readPackagePresentation(pack);
-  if (!partnerAllow(pack, presentation).dealer) fail(403);
-  if (!partnerAssignment(pack, presentation).dealers.some(dealer => dealer.id === body.dealer)) fail(422);
+  const assignment = companyAssignment(pack, presentation);
+  if (!assignment.allow.dealer) fail(403);
+  if (!assignment.dealers.some(dealer => dealer.id === body.dealer)) throw Object.assign(new Error('partner_dealer_not_assigned'), { statusCode: 422, reason: 'not-assigned', field: 'dealer' });
   const draft = await store.getBrandingDraft(operator.id);
   if ((draft?.revision ?? 0) !== body.expectedDraftRevision) fail(409);
   const clean = await cleanBrandingDraft(draft, pack, store);
