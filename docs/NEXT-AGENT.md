@@ -12,19 +12,25 @@ ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. L�
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
 
-## Läget 11 november (natt): läppsynk under given är inne men inte bevisad, kallstarten håller inte
+## Läget 11 november (natt): hon pratar medan hon delar ut; kallstarten håller inte
 
-Skrivet av talsessionens ledare (`scoutgaming-c4`) när den lämnade över talet till ledaren för uppdrag B (`scoutgaming-ce`).
-Main `71f374bd4`, motorn `croupier-v3` kör den sedan 01:21Z. Båda banorna står på Sparläge med öppen antagning.
+Skrivet av talsessionens ledare (`scoutgaming-c4`), uppdaterat 02:25Z. Jakob 02:10Z: talsessionen leder talet vidare tills
+kallstarten är hel och en dealer kan få tal med en knapp; ledaren för uppdrag B (`scoutgaming-ce`) tar över därefter.
+Motorn `croupier-v3` kör `71f374bd4` sedan 01:21Z (klienten på Vercel följer main). Båda banorna står på Sparläge med
+öppen antagning.
 
 **Mergat i natt:** #1290 (läppsynk under given: öppningsrepliken planeras med skoövergången och grundtagningarna;
 `tools/saldo.mjs`; förladdningens avslut sägs i protokollet med `avbryt` och stängningsram) och #1295
-(`tools/tal-budget.mjs`; repliken "Smet slut", talfacket `nofunds`). Varmhållningens dygnstak är 40 USD på `croupier-v3`.
+(`tools/tal-budget.mjs`; repliken "Smet slut", talfacket `nofunds`) och #1297 (spelklienten: öppningsrepliken får goodlucks tid
+på sig att börja). Varmhållningens dygnstak är 40 USD på `croupier-v3`.
 Mauds och Veras kumulativa talbudget är höjd 13,20 → 60 USD med `tal-budget` (Jakobs ord: "varje dealer får mer"). Mauds
 och Veras tio repliker med egen röst är publicerade (Jakobsspel 71, Kalles Bolag 25); publiceringen tog med bolagets
 sparade miljöändringar.
 
-**Bevisat i produktionen i natt:** ett svar på 6,3 s spelas klart (#1283 och #1286 håller). Mauds nya talbank (38 klipp,
+**Bevisat i produktionen i natt:** **öppningsrepliken sägs med läppsynk över rundans första givning** (Mauds bord 02:13Z, tre
+rundor i rad: motorn `opening_line_used`, webbläsaren `player.audio-start` 2,7 s efter starten, `done` och inga
+`player.fail`; film `prov/maud-pratar-under-given-0213.mp4`, logg `prov/probe-oppning-maud-5.log`). Det kräver en laddad
+modell och en talbank med skoövergångarna. Ett svar på 6,3 s spelas klart (#1283 och #1286 håller). Mauds nya talbank (38 klipp,
 med skoövergångarna) klarar motorns kostnadsfria prövning av öppningsrepliken: den släpps inte längre som
 `moving_deal_source_mismatch`. Motorns plan ger samma take-nyckel som bordet för Maud och Vera (kört med grenens kod mot
 publiceringen, `skript/geometri-oppning.mjs` i återställningsmappen 2026-11-10).
@@ -37,9 +43,10 @@ publiceringen, `skript/geometri-oppning.mjs` i återställningsmappen 2026-11-10
    `code: drift_not_admitting` en halv sekund efter starten. 00:39Z: `reason: submit`,
    `code: generated_speech_moving_submission_unknown` (RunPods `/run` svarade inte 2xx; statuskoden loggas inte).
    Förladdningen görs en gång per varmhållningsperiod och provas inte igen, så perioden blir utan.
-2. **Öppningsrepliken över given har aldrig spelats.** Vid ett kallt bord släpps den som `drift_not_admitting` de första
-   minuterna efter att varmhållningen beviljats, sedan som `opening_line_late` (modellen laddas på 40–50 s, given börjar
-   efter cirka 20 s). Den sena replikens jobb avbryts hos RunPod innan workern har ringt upp
+2. **Öppningsrepliken hinner inte vid ett kallt bord.** (Vid ett varmt bord stoppades den av webbläsaren fram till #1297:
+   starten väntade 1,2 s på repliken, rösten kom fram i samma ögonblick och goodluck spelades i stället, fem rundor av
+   fem 01:38–01:43Z.) Kallt släpps den som `drift_not_admitting` de första minuterna efter att varmhållningen beviljats,
+   sedan som `opening_line_late` (modellen laddas på 40–50 s, given börjar efter cirka 20 s). Den sena replikens jobb avbryts hos RunPod innan workern har ringt upp
    (`moving_speech_session_end` med `cancel: provider` utan `graceMs`), workern startar om och modellen är borta igen:
    nästa runda är lika kall. Så länge ingen fråga får ladda modellen i lugn och ro blir bordet aldrig varmt.
 3. **Ett misslyckat RunPod-anrop spärrade allt rörligt tal för Maud i 42 minuter** (00:39Z–01:21Z). Sessionen blev
@@ -57,6 +64,12 @@ publiceringen, `skript/geometri-oppning.mjs` i återställningsmappen 2026-11-10
 6. **"Smet slut" är inte byggd för någon dealer.** Koden är ute. Kvar: Bygg tal (Bara repliker) för dealern, kontrollera
    att `nofunds` är standard i talfacket, publicera. Jakob ska höra repliken först. Motorn får inte rullas tillbaka förbi
    `71f374bd4` när en dealer har repliken ([felsökningen](media/RORLIGT-TAL-FELSOKNING.md#smet-slut-repliken-när-budgeten-är-slut)).
+
+**Pågår 11 november 02:25Z (talsessionens agenter, grenar utan PR):** `jakob/claude-kallstart-1111` (punkt 1 och 2 nedan, i
+motorn), `jakob/claude-worker-release-1111` (punkt 3: uppladdningen och `avbryt` före `start`), och
+`jakob/claude-tal-alla-dealers-1111` (steg-för-steg i TAL-KALLOR, Atlas, och ett byggförslag för knappen som sätter upp
+tal för vilken dealer som helst: endpointen skapas av sig själv och står hos dealern). Jakobs rapport med samma läge:
+`Desktop\rapporter\Dealerns-tal-laget-2026-11-11.pdf`.
 
 ### Kvar för talet, i ordning
 
@@ -76,7 +89,8 @@ publiceringen, `skript/geometri-oppning.mjs` i återställningsmappen 2026-11-10
    finns inte i något publicerat bord. Utan dem blir banken en fjärdedel så stor, bygget 3–4 min och uppladdningen
    säker. Det rör hans mål "läppsynk med alla varianter som inte är talklipp", så fråga först.
 5. Bevisen som saknas: förladdning med `moving_speech_session_end` (`avbryt: true`, `cancel: worker`) och varmt första
-   svar; öppningsreplik över given; giv mitt i ett svar; uppskjutet svar; fråga strax före given.
+   svar; öppningsreplik vid kallt bord och vid Veras bord (efter ombyggd bank); giv mitt i ett svar; uppskjutet svar;
+   fråga strax före given.
 6. Gränser och kostnadshistorik per dealer i Admin (Jakob: "styrbart på lämpligt sätt i admin", dygnstak omkring 80 USD);
    dealerns endpoint i dealerns rad. `tal-budget` och `saldo` finns som kommandon i dag.
 7. Kontexten till språkmodellen (Jakobs fråga 11 november): ett svar vid delat bord skickar 6 000–9 500 tecken, varav
