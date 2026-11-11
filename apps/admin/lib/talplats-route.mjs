@@ -133,11 +133,12 @@ export function talplatsState({ row = null, envProfile = null, jobs = [] } = {})
  *   3. GPU-platsen: driftstyrningen, motorns adress, ägarens tak (TALPLATS_MAX_DEALERS) och förlagan (talplatsPlan).
  * Ren funktion. Ger { ok: true, voice, bank, plats } eller { ok: false, status, code, text } (text är en mening för kortet).
  */
-export function uppsattPlan({ project, inventory, configuration, dealerId, activeDealers = [], motor }) {
+export function uppsattPlan({ project, inventory, configuration, dealerId, activeDealers = [], motor, klipp = 'alla' }) {
   const dealer = (project?.dealers ?? []).find(row => row?.id === dealerId) ?? null;
   const voice = dealerRecordedVoice(dealer);
   if (!voice.ok) return { ok: false, status: 422, code: voice.problem, text: voice.text };
-  const bank = talbankPlan({ project, inventory, dealerId });
+  // klipp 'vila' (POST tal med {"klipp": "vila"}, tal-route.mjs): banken av bara vilan, utan krav på givklipp.
+  const bank = talbankPlan({ project, inventory, dealerId, klipp });
   if (!bank.ok) return { ok: false, status: 422, code: 'underlag', text: bank.text };
   const plats = talplatsPlan({ project, configuration, dealerId, activeDealers, motor });
   if (!plats.ok) return { ok: false, status: STATUS[plats.code] ?? 404, code: `plats_${plats.code}`, text: TALPLATS_PROBLEMS[plats.code] ?? 'Dealern finns inte i Admin.' };

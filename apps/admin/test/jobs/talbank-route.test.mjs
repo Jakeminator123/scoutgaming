@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
 import { talbankPlan } from '../../lib/dealers/talbank-sources.mjs';
 import { talbankState } from '../../lib/talbank-route.mjs';
+import { validateStudioJobRequest } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { createMovingSpeechSourceSet } from '../../../../services/game/speech/moving/moving-speech-bank.mjs';
 import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../../../packages/presentation/contracts/filmed-profiles/registry.mjs';
@@ -238,4 +239,48 @@ test('a saved bank turns the speech profile on for a dealer with a GPU-plats, an
   const plain = fixture({ drift, voice: VOICE });
   assert.equal((await plain.call(`${JOB}/talbank`, { method: 'POST', body: bankIn(plain.objects), headers: plain.worker })).status, 200);
   assert.deepEqual([plain.saves.length, asked, plain.project().dealers.find(row => row.id === DEALER).speechProfile.state], [1, [], 'preparation']);
+});
+
+// 11 Nov 2026, Pamela (Dealer V2.0): a dealer who only speaks over her rest (recorded lines, moving speech Av) and has no
+// deal clips. The bank of the rest alone is an explicit choice (klipp 'vila'); the default still asks for deal clips.
+test('klipp vila plans the rest alone: no deal clips or shoe needed, the rest still required, the default unchanged', () => {
+  const rest = talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(records.slice(0, 1)), dealerId: DEALER, klipp: 'vila' });
+  assert.equal(rest.ok, true);
+  assert.deepEqual([rest.clips.map(clip => [clip.videoId, clip.role]), rest.rest], [[[VILA, 'vila']], { videoId: VILA, frame: 0 }]);
+  // With deal clips and saved shoe transitions published, the choice still takes the rest alone.
+  const rows = [...records, shoeMedia(TO, 'to-shoe'), shoeMedia(FROM, 'from-shoe')];
+  assert.deepEqual(talbankPlan({ project: projectWithShoe(), inventory: inventoryOf(rows), dealerId: DEALER, klipp: 'vila' }).clips.map(clip => clip.videoId), [VILA]);
+  // Without a usable rest nothing is planned; recorded speech as the rest is no source either.
+  assert.equal(talbankPlan({ project: addDealer(createSeedProject(), DEALER, 'Linnea'), inventory: inventoryOf(records), dealerId: DEALER, klipp: 'vila' }).problem, 'vila');
+  const speech = structuredClone(records); speech[0].classification.recordedSpeech = { schemaVersion: 1 };
+  assert.equal(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(speech), dealerId: DEALER, klipp: 'vila' }).problem, 'vila');
+  // The default (and 'alla') still refuses a dealer without deal clips; an unknown choice is refused in words.
+  assert.equal(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(records.slice(0, 1)), dealerId: DEALER }).problem, 'giv');
+  assert.equal(talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(records.slice(0, 1)), dealerId: DEALER, klipp: 'alla' }).problem, 'giv');
+  const unknown = talbankPlan({ project: projectWithIdle(), inventory: inventoryOf(records), dealerId: DEALER, klipp: 'giv' });
+  assert.deepEqual([unknown.ok, unknown.problem, unknown.text], [false, 'klipp', 'Välj om talbanken ska byggas av alla klipp eller bara vilan.']);
+});
+
+test('a job queued with the rest alone gets the rest alone, its bank of the rest is saved, and the card does not ask for deal clips', async () => {
+  const payload = { dealerId: DEALER, clips: [VILA], rest: { videoId: VILA, frame: 0 }, endpointId: null };
+  const f = fixture({ env: GPU, rows: records.slice(0, 1), job: { payload } });
+  // The worker's brief: exactly the clip that was queued, with the dealer's place as it is now.
+  const brief = await f.call(`${JOB}/talbank`, { headers: f.worker });
+  assert.equal(brief.status, 200, JSON.stringify(brief.body));
+  assert.deepEqual([brief.body.sources.map(row => row.videoId), brief.body.rest, brief.body.endpointId], [[VILA], { videoId: VILA, frame: 0 }, OWN]);
+  // Before the bank: the card says what Bygg talbank (the default) lacks.
+  assert.deepEqual((await f.call(`talbank/${DEALER}`)).body.plan, { ok: false, text: 'Dealern saknar publicerade givklipp. Lägg till givklippen först.' });
+  // A bank of other clips than the queued one is refused; the bank of the rest alone is checked and saved.
+  const other = fixture({ env: GPU, rows: records.slice(0, 1), job: { payload } });
+  const wrong = await other.call(`${JOB}/talbank`, { method: 'POST', body: bankIn(other.objects), headers: other.worker });
+  assert.deepEqual([wrong.status, wrong.body.error, other.saves.length], [422, 'talbank_bank_sources_mismatch', 0]);
+  const bound = await f.call(`${JOB}/talbank`, { method: 'POST', body: bankIn(f.objects, [VILA]), headers: f.worker });
+  assert.equal(bound.status, 200, JSON.stringify(bound.body));
+  assert.deepEqual([bound.body.done, bound.body.clips, f.saves.length], [true, 1, 1]);
+  assert.equal(f.project().dealers.find(row => row.id === DEALER).movingSpeech.jobId, JOB);
+  // The saved bank of the rest is her choice: the card shows it and no longer warns about deal clips she is not to have.
+  const status = (await f.call(`talbank/${DEALER}`)).body;
+  assert.deepEqual([status.state, status.bank.clips, status.plan], ['klar', 1, { ok: false, text: '' }]);
+  // The job contract takes a bank of one clip as it is.
+  assert.deepEqual(validateStudioJobRequest({ kind: 'talbank', payload }).payload, { ...payload, clips: [VILA] });
 });

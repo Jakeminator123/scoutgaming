@@ -4,7 +4,8 @@
 //   POST /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: köar jobbet. Servern väljer klippen (talbank-sources.mjs);
 //                                               klienten skickar inget
 //   GET  /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): klippens privata
-//                                               sökvägar, sha256 och storlek för ett körande talbankjobb, och dealerns GPU-plats
+//                                               sökvägar, sha256 och storlek för ett körande talbankjobb (exakt de klipp som
+//                                               köades: med klipp "vila" i tal-route.mjs bara vilan), och dealerns GPU-plats
 //                                               (endpointId) som den är nu: raden, annars driftprofilen i miljövariabeln. Utan
 //                                               plats 409 studio_talbank_ingen_plats, och jobbet faller utan att något byggs
 //   POST /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten: den färdiga banken {record, bankHash, sourceSetSha256}.
@@ -149,11 +150,14 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
     const saved = dealer.movingSpeech ?? null;
     const built = saved?.jobId ? (recent.find(row => row.id === saved.jobId) ?? await jobs.get(saved.jobId).catch(() => null)) : null;
     const latest = recent[0] ?? null;
+    // En sparad bank av bara vilan (klipp "vila", tal-route.mjs) är ett val: kortet varnar då inte för givklipp hon inte ska ha.
+    const onlyRest = Array.isArray(built?.payload?.clips) && built.payload.clips.length === 1 && built.payload.clips[0] === built.payload.rest?.videoId;
     return answer({
       dealerId, state: talbankState({ movingSpeech: saved, jobs: recent }),
       bank: saved ? { builtAtMs: saved.builtAtMs, enabled: saved.enabled, clips: Array.isArray(built?.payload?.clips) ? built.payload.clips.length : null } : null,
       job: latest ? { id: latest.id, status: latest.status, createdAt: latest.createdAt, finishedAt: latest.finishedAt } : null,
-      plan: plan.ok ? { ok: true, clips: plan.clips.length, deals: plan.clips.filter(clip => clip.role === 'giv').length } : { ok: false, text: plan.text },
+      plan: plan.ok ? { ok: true, clips: plan.clips.length, deals: plan.clips.filter(clip => clip.role === 'giv').length }
+        : { ok: false, text: onlyRest && plan.problem === 'giv' ? '' : plan.text },
     });
   }
 

@@ -10,6 +10,8 @@
 // Varje klipp ska klara motorns källkontroll (assertMovingSpeechSource: dealerns egen, tillgänglig mp4 i privat Blob, vila
 // eller handling, inte inspelat tal). Högst 128 klipp i ordningen vilan, skon, givklippen. Bildformatet (1080×1920,
 // 24 bilder/s, högst 600 rutor) mäter workern på filerna. Ren modul: projektet och mediekatalogen kommer från anroparen.
+// Med klipp 'vila' (ett uttryckligt val, POST /admin-app/api/jobs/tal/<dealer> i tal-route.mjs) tar banken bara vilan och kräver
+// varken skon eller givklipp: en dealer som bara talar över vilan (inspelade repliker, rörligt tal Av). Förvalet är alla.
 // Rollen (vila, overgang, giv) är bara Admins egen; jobbet bär bara klippens id.
 import { ownDealerIdle } from '../../../../packages/presentation/runtime/registered-idle.mjs';
 import { expandStudioFilmedProfile } from '../../../../packages/presentation/contracts/filmed-profiles/studio-profile.mjs';
@@ -21,8 +23,12 @@ import { STUDIO_TALBANK_MAX_CLIPS } from '../../../../packages/studio-registry/s
 const DEAL_TARGET = /^(?:[1-7]|dealer|hole|flip)$/;
 const DEAL_EVENT = /^(?:deal\.(?:player\.[a-z0-9.]+|dealer)|reveal\.dealer)$/;
 
+/** Klippen banken byggs av: alla (förvalet: vilan, skon och givklippen) eller bara vilan. */
+export const TALBANK_KLIPP = Object.freeze(['alla', 'vila']);
+
 /** Texterna som Admin visar när banken inte kan byggas (korta, utan tekniska ord). */
 export const TALBANK_PROBLEMS = Object.freeze({
+  klipp: 'Välj om talbanken ska byggas av alla klipp eller bara vilan.',
   dealer: 'Dealern finns inte i Admin.',
   vila: 'Dealern saknar en publicerad vila. Lägg till vilan först.',
   giv: 'Dealern saknar publicerade givklipp. Lägg till givklippen först.',
@@ -34,16 +40,21 @@ function usable(video, dealerId) {
 
 /**
  * {ok: true, dealerId, rest: {videoId, frame}, clips: [{videoId, role: 'vila'|'overgang'|'giv', target}]} eller
- * {ok: false, problem: <kod i TALBANK_PROBLEMS>, text}.
+ * {ok: false, problem: <kod i TALBANK_PROBLEMS>, text}. klipp (TALBANK_KLIPP): 'alla' som förval, 'vila' för bara vilan.
  */
-export function talbankPlan({ project, inventory, dealerId } = {}) {
+export function talbankPlan({ project, inventory, dealerId, klipp = 'alla' } = {}) {
   const refuse = problem => Object.freeze({ ok: false, problem, text: TALBANK_PROBLEMS[problem] });
+  if (!TALBANK_KLIPP.includes(klipp)) return refuse('klipp');
   const dealer = (project?.dealers ?? []).find(row => row?.id === dealerId);
   if (!dealer) return refuse('dealer');
   const videos = Array.isArray(inventory?.videos) ? inventory.videos : [];
   const idle = ownDealerIdle(project, inventory, dealerId);
   const rest = idle && videos.find(video => video?.id === idle.id);
   if (!rest || !usable(rest, dealerId)) return refuse('vila');
+  // Bara vilan: inga skoövergångar och inga givklipp, och inget krav på dem.
+  if (klipp === 'vila') {
+    return Object.freeze({ ok: true, dealerId, rest: Object.freeze({ videoId: rest.id, frame: 0 }), clips: Object.freeze([{ videoId: rest.id, role: 'vila', target: null }]) });
+  }
   const own = videos.filter(video => video?.id !== rest.id && usable(video, dealerId));
   const deals = [];
   if (Object.hasOwn(dealer, 'filmedProfile')) {
