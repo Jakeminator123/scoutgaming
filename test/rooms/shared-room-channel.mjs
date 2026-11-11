@@ -402,8 +402,8 @@ test('chat review fixes: the last socket out clears the room log, a room without
   assert.deepEqual(joined.frames.filter(f=>f.type==='shared-room-chat').map(f=>f.text),['Rad 3']);
 });
 
-test('PR 4: a spoken dealer line goes to each socket with its own ticket, bound to its session and lifetime; never logged',async t=>{
-  const h=setup(t,{authorize:async(req,{roomId})=>({...binding(roomId),actorId:req.headers.get('x-fixture-actor')??'player-a',
+test('PR 4: a spoken dealer line goes to each socket with its own ticket, bound to its session and its place at the table; never logged',async t=>{
+  const h=setup(t,{listenerGraceMs:20,authorize:async(req,{roomId})=>({...binding(roomId),actorId:req.headers.get('x-fixture-actor')??'player-a',
     sessionId:'session-'+(req.headers.get('x-fixture-actor')??'player-a')}),revalidate:async b=>b,
     readSnapshot:async(room,actor)=>{const s=snapshot(room);s.me={...s.me,id:actor};return s;}});
   const a=await h.attach(),b=new Socket();
@@ -416,12 +416,64 @@ test('PR 4: a spoken dealer line goes to each socket with its own ticket, bound 
   assert.deepEqual(recipients.map(r=>[r.owner,r.playerId,r.signal.aborted]),[['session-player-a','player-a',false],['session-player-b','player-b',false]]);
   assert.deepEqual(spoken(a),[{type:'shared-room-chat',roomId:'room-a',...line,who:'dealer',seat:null,speech:{kind:'moving-speech-stream',ticket:'ticket-1'}}]);
   assert.deepEqual(spoken(b).map(f=>f.speech.ticket),['ticket-2']);assert.equal(spoken(elsewhere).length,0);
-  b.emit('close');assert.equal(recipients[1].signal.aborted,true,'a closed socket takes its ticket with it');
+  b.emit('close');assert.equal(recipients[1].signal.aborted,false,'a closed socket alone does not take its ticket');
+  await delay(60);assert.equal(recipients[1].signal.aborted,true,'a session that did not come back within the grace takes its ticket with it');
+  assert.equal(recipients[0].signal.aborted,false,'another session at the table keeps its own');
   h.channel.emitSpeech('room-a',{...line,lineId:'a-'+'5'.repeat(24)},()=>null);
   assert.equal(spoken(a).length,1,'no ticket (answer gone): the socket keeps the text');
   const late=await h.attach();await until(()=>late.frames.length>=1);
   assert.equal(late.frames.some(f=>f.speech),false,'a socket that attaches later gets no speech');
   assert.throws(()=>h.channel.emitSpeech('room-a',{...line,lineId:'q-'+'4'.repeat(24)},()=>null),/shared_room_request_rejected/);
+});
+
+// 11 Nov 2026 (production): the public proxy ended every room socket after 290 s and the browser opened the next one
+// within a second. The closed socket's signal stopped the speech stream of the answer or opening line that was said.
+test('speech outlives an exchanged socket of the same session; a refused session, the grace and a stopped service end it',async t=>{
+  let valid=true;
+  const fixed=new Map(),bound=(roomId,actor)=>{const key=roomId+' '+actor;if(!fixed.has(key))fixed.set(key,{...binding(roomId),actorId:actor,sessionId:'session-'+actor});return fixed.get(key);};
+  const h=setup(t,{listenerGraceMs:40,authorize:async(req,{roomId})=>bound(roomId,req.headers.get('x-fixture-actor')??'player-a'),
+    revalidate:async b=>valid?b:{...b,sessionId:'session-other'},
+    readSnapshot:async(room,actor)=>{const s=snapshot(room);s.me={...s.me,id:actor};return s;}});
+  const attach=async(actor='player-a',room='room-a')=>{const socket=new Socket();
+    (await h.channel.prepare(new Request(`${origin}/shared-room/${room}?chat-reactions=1&opening-speech=1`,{headers:{origin,'x-fixture-actor':actor}}))).attach(socket);
+    await until(()=>socket.frames.length>=1);return socket;};
+  const line=n=>({lineId:'a-'+String(n).repeat(24),requestId:'chat-'+n,text:'Sexton, stanna.',at:9});
+  const speak=n=>{const got=[];h.channel.emitSpeech('room-a',line(n),recipient=>{got.push(recipient);return {kind:'moving-speech-stream',ticket:'ticket-'+n};});return got;};
+  const first=await attach(),[ticket]=speak(1);
+  // The proxy's lifetime: the socket closes and the same session attaches the next one within the grace.
+  first.emit('close');assert.equal(ticket.signal.aborted,false);
+  const second=await attach();await delay(80);
+  assert.equal(ticket.signal.aborted,false,'the ticket and its stream survive the exchange');
+  const [again]=speak(2);assert.equal(again.signal,ticket.signal,'one listener per session and room');
+  // An opening line's ticket carries the same listener.
+  const opening=[];assert.equal(h.channel.emitOpeningSpeech('room-a',{ver:2,speechId:'a'.repeat(32)},recipient=>{opening.push(recipient);return {id:'a'.repeat(32)};}),1);
+  assert.equal(opening[0].signal,ticket.signal);
+  // Two sockets of the session: the listener lives while either is open, and its grace starts when the last one closed.
+  const third=await attach();second.emit('close');await delay(80);assert.equal(ticket.signal.aborted,false);
+  third.emit('close');await delay(10);assert.equal(ticket.signal.aborted,false);
+  await delay(80);assert.equal(ticket.signal.aborted,true,'nobody came back: the listener ends after the grace');
+  // A session that comes back later gets a new listener; the old tickets stay ended.
+  const fourth=await attach(),[fresh]=speak(3);
+  assert.equal(fresh.signal.aborted,false);assert.notEqual(fresh.signal,ticket.signal);
+  // Another room and another session have their own.
+  const elsewhere=await attach('player-a','room-b'),other=await attach('player-b');
+  const mixed=speak(4);assert.deepEqual(mixed.map(r=>r.playerId).sort(),['player-a','player-b']);
+  assert.notEqual(mixed[0].signal,mixed[1].signal);
+  // A refused session ends at once, without the grace.
+  valid=false;h.channel.emitCommitted('room-a');
+  await until(()=>fourth.closed.length===1&&other.closed.length===1);
+  assert.deepEqual(fourth.closed,[{code:1008,reason:'shared_room_unauthorized'}]);
+  assert.equal(fresh.signal.aborted,true,'a refused session takes its speech with it at once');
+  assert.ok(mixed.every(r=>r.signal.aborted));
+  // A stopped service ends every listener, also one that waits for its session's next socket.
+  valid=true;
+  const fifth=await attach('player-c'),[last]=speak(5);
+  const sixth=await attach('player-d'),waitingFor=speak(6).find(r=>r.playerId==='player-d');
+  sixth.emit('close');assert.equal(waitingFor.signal.aborted,false);
+  h.channel.close();
+  assert.deepEqual(fifth.closed,[{code:1012,reason:'shared_room_restart'}]);
+  assert.equal(last.signal.aborted,true);assert.equal(waitingFor.signal.aborted,true);
+  assert.equal(elsewhere.closed.length,1);
 });
 
 test('public snapshots preserve only the bound player and settlement currency, with no guessed legacy unit', () => {

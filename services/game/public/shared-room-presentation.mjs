@@ -100,12 +100,21 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   let playing = false, held = false, resting;
   // Jakob 10 Nov 2026: a spoken chat answer is never cut. answers: every answer not yet ended, in arrival order (FIFO).
   // speaking: the one that is live and owns the dealer's speech. A presentation does not take the dealer from it (its
-  // cards land on the table clock without film meanwhile); only a disconnect, close or the caller stops an answer.
+  // cards land on the table clock without film meanwhile); only a reconnect that gave up or names another room or
+  // configuration, close or the caller stops an answer.
+  // 11 Nov 2026 (production: the public proxy ends every room socket after its lifetime, packages/server-transport/
+  // socket-core.mjs, and the browser opens the next within a second; the closed socket cut the line that was said):
+  // the table's socket is not the speech. An answer that speaks or waits with its ticket, and an opening line with its
+  // ticket, keep their own stream while the socket is exchanged. The speech ends when the reconnect gave up
+  // (connectionLost), when the next socket's state names another room or configuration, when the dealer leaves
+  // (stopSpeech) or with the table (close).
   // presentedThrough: the newest presentation handed to present(). quietWake: wakes a presentation's step that waits
   // without film, so it can prepare the film as soon as the answer ends.
   // layerOwner: whose mouth layer the composition holds (an answer, an opening line or none), so an answer that ends
   // late clears only its own.
-  let speaking = null, presentedThrough = 0, quietWake = null, layerOwner = null;const answers = [], gateWaiters = new Set();
+  // openingLive: the opening line that belongs to the presentation that plays (openingRun), until it ends or leaves it.
+  let speaking = null, presentedThrough = 0, quietWake = null, layerOwner = null, openingLive = null;const answers = [], gateWaiters = new Set();
+  const stopSpeech = reason => { for (const answer of [...answers]) answer.stop(reason); };
   const wakeGate = () => { for (const wake of [...gateWaiters]) wake(); };
   // PR E: tickets for the starts' opening lines (shared-room-opening-speech.mjs), taken by the start that plays.
   const openingTickets = createOpeningSpeechStore();
@@ -114,6 +123,11 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   // the media path does not play those takes meanwhile. Null (goodluck as before) without a ticket, a speech player,
   // sound or this dealer's line. waitStart: whether it started in time; waitCard: until a covered card is placed or the
   // line failed. A line that fails leaves the rest of the deal to the media path, as always.
+  // The table's socket closing under the line ends its presentation, never the line (detach): from then on the line
+  // holds the dealer as an answer that speaks (speaking, first in answers). A later plan lands its cards without film
+  // meanwhile and answers wait for it. It places no more cards (the next socket's state restores them) and neither
+  // waitStart, waitCard nor done holds the presentation any longer. A line that had not begun still gets what was
+  // left of its start bound, then it is left out as before.
   function openingRun(presentation, { signal, commit, isCommitted }) {
     const step = openingSpeechStep(presentation);
     // A chat answer that speaks keeps the dealer: goodluck and the deal's cards go on without the line.
@@ -122,22 +136,44 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
     if (!descriptor || !PLAYABLE_SPEECH_KINDS.has(descriptor.kind) || !dealerId || descriptor.dealerId !== dealerId
       || descriptor.exactText !== step.moving.text) return null;
     const controller = new AbortController(), roomId = state.roomId, waiters = new Set();
-    const relay = () => controller.abort(signal.reason);
-    signal?.addEventListener('abort', relay, { once: true });
-    let started = false, failed = false, placed = 0;
+    let started = false, failed = false, ended = false, placed = 0, owner = null, startBy = null, lateTimer, leave;
+    const left = new Promise(resolve => { leave = resolve; });
+    const late = () => controller.abort(new DOMException('Opening line late', 'AbortError'));
     const wake = () => { for (const waiter of [...waiters]) waiter(); };
     const until = (ready, ms) => new Promise(resolve => {
-      if (ready() || failed || controller.signal.aborted) { resolve(); return; }
+      if (ready() || failed || owner || controller.signal.aborted) { resolve(); return; }
       const done = () => { clearTimeout(timer); waiters.delete(check); resolve(); };
-      const check = () => { if (ready() || failed || controller.signal.aborted) done(); };
+      const check = () => { if (ready() || failed || owner || controller.signal.aborted) done(); };
       const timer = setTimeout(done, Math.max(0, Math.min(ms, MAX_TIMER_MS)));
       waiters.add(check);
     });
-    const place = through => { for (; placed < Math.min(through, step.covered.length); placed++) commit(step.covered[placed]); wake(); };
+    const place = through => { for (; placed < Math.min(through, step.covered.length); placed++) if (!owner) commit(step.covered[placed]); wake(); };
     const current = () => {
       controller.signal.throwIfAborted();
       if (closed || state.roomId !== roomId) throw new Error('shared_room_speech_stale');
       if (muted()) throw new Error('shared_room_speech_muted');
+    };
+    const detach = () => {
+      if (owner || ended || failed || closed || controller.signal.aborted) return false;
+      owner = { controller, live: true, reason: null, leaveGate: null, gating: false, endTail: null, tailEnded: false, prepare: null, layer: null,
+        stop: reason => { if (controller.signal.aborted) return; owner.reason = reason; controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); } };
+      answers.unshift(owner); speaking = owner;
+      if (openingLive === run) openingLive = null;
+      if (!started) lateTimer = setTimeout(() => { if (!started) late(); }, Math.max(0, Math.min(OPENING_START_MAX_MS, (startBy ?? Infinity) - clock())));
+      leave(); wake();
+      return true;
+    };
+    // The presentation's signal is the table's socket: the line outlives it unless the table itself is closed.
+    const relay = () => { if (!detach() && !owner) controller.abort(signal.reason); };
+    signal?.addEventListener('abort', relay, { once: true });
+    // The line gives the dealer back as an answer does (speak's finally): only one that ended by itself restarts the
+    // idle film, and only when no presentation or other speech owns the dealer.
+    const release = () => {
+      const at = answers.indexOf(owner); if (at >= 0) answers.splice(at, 1);
+      if (speaking === owner) speaking = null;
+      wakeGate();
+      if (!closed && !owner.reason && !playing && !speechLive()) media.state({ speech: false, ready: readyOf(state) });
+      quietWake?.();
     };
     const done = Promise.resolve().then(() => playSpeech(descriptor, { exactText: descriptor.exactText, dealerId, requestId: descriptor.requestId,
       mount: host, signal: controller.signal, beforeStart: async () => current(), assertCurrent: current,
@@ -148,13 +184,27 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       // A frame after a take means that take has landed its card (a shoe transition step lands none).
       onSequenceFrame: (sequence, k) => { const landed = openingCardsLanded(sequence, k); if (landed > placed) place(landed); },
       onSequenceEnd: () => place(step.covered.length),
-      onStart: text => { started = true; media.state({ action: true, speech: true }); caption?.show(text); wake(); } }))
+      // A line that left its presentation already holds the dealer's speech (abortMedia, restoreSnapshot).
+      onStart: text => { started = true; clearTimeout(lateTimer); if (!owner) media.state({ action: true, speech: true }); caption?.show(text); wake(); } }))
       .catch(() => { failed = true; })
-      .finally(() => { signal?.removeEventListener('abort', relay); if (placed < step.covered.length) failed = true; wake(); });
-    return Object.freeze({ index: step.index, covers: index => step.covered.includes(index), done,
-      waitStart: async ms => { await until(() => started, ms); if (!started) { controller.abort(new DOMException('Opening line late', 'AbortError')); return false; } return !failed; },
+      .finally(() => {
+        ended = true; clearTimeout(lateTimer); signal?.removeEventListener('abort', relay);
+        if (placed < step.covered.length) failed = true;
+        if (openingLive === run) openingLive = null;
+        wake();
+        if (owner) release();
+      });
+    const run = Object.freeze({ index: step.index, covers: index => step.covered.includes(index),
+      // Until the line has ended or left this presentation.
+      done: Promise.race([done, left]), detach,
+      waitStart: async ms => { startBy = clock() + ms; await until(() => started, ms); if (owner) return false; if (!started) { late(); return false; } return !failed; },
       waitCard: (index, ms) => until(() => isCommitted(index), ms),
-      stop: reason => { if (!controller.signal.aborted) controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); } });
+      // The presentation's own reasons (a gesture, its end) no longer reach a line that left it.
+      stop: reason => { if (!owner && !controller.signal.aborted) controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); },
+      // The table closes: the line ends wherever it is.
+      close: () => { if (!controller.signal.aborted) controller.abort(new DOMException('Opening line closed', 'AbortError')); } });
+    openingLive = run;
+    return run;
   }
   // An answer whose silent tail was ended (yieldTail) no longer holds the dealer.
   const speechLive = () => Boolean(speaking?.live && !speaking.tailEnded && !speaking.controller.signal.aborted);
@@ -203,9 +253,13 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         state=snapshot;held=true;yieldTail();wakeGate();return;
       }
       previousSignal?.removeEventListener('abort',abortMedia);
-      // The server binds the answer's listener to this socket: a disconnect ends every answer, live or waiting.
-      abortMedia=()=>{for(const answer of [...answers])answer.stop('disconnect');onPresentation(null);media.state({action:true,speech:false,command:'shared-disconnect'});};
+      // The socket closed: the film of its presentation ends and the dealer waits for the next socket. Speech keeps its
+      // own stream (the server holds its listener for the session, shared-room-channel.mjs): an answer plays on or keeps
+      // its place, the opening line leaves its presentation (openingRun detach), and the idle film stays paused under it.
+      abortMedia=()=>{openingLive?.detach();onPresentation(null);media.state({action:true,speech:speechLive(),command:'shared-disconnect'});};
       signal?.addEventListener('abort',abortMedia,{once:true});
+      // The next socket's state names another room or configuration than the speech was made for: it ends here.
+      if(reconnect&&state&&(snapshot.roomId!==state.roomId||snapshot.configVersion!==state.configVersion))stopSpeech('disconnect');
       // Only an authoritative transition on this connection confirms collection.
       if(!reconnect&&state.phase==='settled'&&snapshot.phase==='bets'&&snapshot.windowId!==state.windowId)
         void Promise.resolve(media.observeEvents?.([],{command:'collect',previousVersion:state.presentationVer,signal})).catch(()=>onError('shared_room_media_unavailable'));
@@ -323,7 +377,12 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
           signal?.throwIfAborted();if(closed)return;cursor=index;
           if(opening){
             // The line replaces goodluck only once it really started; else goodluck plays in its own place, no gap.
-            if(index===opening.index&&await opening.waitStart(openingStartWait(opening))){layerEvents(event);continue;}
+            if(index===opening.index){
+              const began=await opening.waitStart(openingStartWait(opening));
+              // The socket closed while the line was awaited: the presentation ends here, the line plays on (openingRun).
+              signal?.throwIfAborted();if(closed)return;
+              if(began){layerEvents(event);continue;}
+            }
             if(opening.covers(index)&&!committed.has(index)){
               await opening.waitCard(index,turnAt===null?MAX_STEP_WAIT_MS:Math.max(0,turnAt-tableNow()));
               signal?.throwIfAborted();if(closed)return;
@@ -480,8 +539,10 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
     // once; its last check before the sound (beforeStart with the answer's length) waits until no presentation plays or
     // waits, no earlier answer is left, and a betting window does not close within the spoken part plus a margin. An
     // idle body's silent tail after the voice gives way to whatever waits (yieldTail). After
-    // ANSWER_WAIT_MS it ends as text. Resolves {speech:'played'|'text-only'|'cancelled',reason?} ('cancelled' for a
-    // disconnect or close); rejects for a descriptor of another dealer, a missing authority or the caller's own abort.
+    // ANSWER_WAIT_MS it ends as text. Resolves {speech:'played'|'text-only'|'cancelled',reason?} ('cancelled' with
+    // 'disconnect' for a reconnect that gave up or named another room or configuration, 'dealer' for a dealer that
+    // leaves, 'closed' for the closed table; a socket that is only exchanged cancels nothing); rejects for a descriptor
+    // of another dealer, a missing authority or the caller's own abort.
     // The text always stands in the chat panel; #caption shows it only when the answer is NOT spoken (text-only, incl. a failure mid-speech).
     async speak(descriptor,{signal}={}){
       signal?.throwIfAborted();
@@ -595,7 +656,11 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         ||deadlineTooClose(RECORDED_LINE_MS)||typeof media.playRecordedLine!=='function')return false;
       try{return await media.playRecordedLine(value.line,value.speechTake)===true;}catch{return false;}
     },
-    close(){if(closed)return;closed=true;openingTickets.clear();for(const answer of [...answers])answer.stop('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
+    // The reconnect gave up (the table is offline until Återanslut): nothing that speaks or waits outlives it.
+    connectionLost(){if(!closed)stopSpeech('disconnect');},
+    // The dealer leaves the table (Dealerbyte): its speech ends before its exit.
+    stopSpeech(reason='dealer'){if(!closed){openingLive?.close();stopSpeech(reason);}},
+    close(){if(closed)return;closed=true;openingTickets.clear();openingLive?.close();stopSpeech('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
   });
 }
 
@@ -783,13 +848,17 @@ export async function mountSharedRoomPresentation({ document, window, selection,
   return Object.freeze({
     // Dealerbyte: the leaving dealer's exit clip (Dealer Out); true when it played to its end. The table's own clock
     // (shared-room-scene-transitions.mjs) stops first, so it cannot start another clip over the change.
-    async leave(){if(closed)return false;scenes.close();try{return await media.playSceneTransition?.('exit')===true;}catch{return false;}},
+    // A dealer that leaves says nothing more: its speech ends before the exit (it would otherwise play on over the exit
+    // clip, also across a reconnect, until these ports close).
+    async leave(){if(closed)return false;scenes.close();ports.stopSpeech('dealer');try{return await media.playSceneTransition?.('exit')===true;}catch{return false;}},
     restoreSnapshot(snapshot,options){if(currentConnection?.aborted)reactions.clear();latest=snapshot;applyTableFallback();preloadSeats(snapshot);scenes.observe(snapshot);currentConnection=options?.signal;version=snapshot.presentationVer;if(currentPresentation?.ver!==version)currentPresentation=null;const result=ports.restoreSnapshot(snapshot,options);reactions.flush();return result;},
     async present(...args){try{return await ports.present(...args);}finally{reactions.flush();}},layout,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,
     openingSpeech:value=>ports.openingSpeech(value),
     recordedLine:value=>ports.recordedLine(value),
+    // The table's socket gave up reconnecting (shared-room-app.mjs): the speech it kept over the exchange ends.
+    connectionLost:()=>ports.connectionLost(),
     // The chat's "Slå på ljud" for a text-only answer: the same toggle as the sound button.
     enableSound(){if(!closed&&muted)onSound();},
     close,
