@@ -25,17 +25,21 @@
 //   observedAtMs                       databasens klocka när journalen lästes; journalen godtar beviset i 5 minuter
 //   evidenceSha256                     sha256 av underlagets kanoniska JSON, som skrivs ut
 // Förhandsvillkoren är journalens egna: ingen öppen GPU-session i miljön, dealerns endpoint dränerad enligt RunPods hälsa
-// (inga startade workers och inga jobb) och summan under providertaket.
+// (inga startade workers och inga jobb) och summan under providertaket. Dealerns endpoint (GPU-platsen) läses som i
+// tools/tal-status.mjs och motorn: raden i projektet (dealers[].movingEndpoint) först, driftprofilen i croupier-v3:s
+// CROUPIER_STUDIO_MOVING_DRIFT_PROFILES som reserv (movingSpeechEndpointId); en rad som inte går att använda ger ingen
+// endpoint, och ett projekt som inte går att läsa ger OLÄST i stället för variabelns gissning.
 //
 // Nycklarna läses ur processmiljön och gitignorerad .env.local (denna checkout, sedan huvudcheckouten), med --env-file
-// bara ur den filen: SCOUTGAMING_MAIN_APP_URL (Neon som approllen; läsningen i en READ ONLY-transaktion),
-// RUNPOD_API_KEY_JAKOB_PRIVAT (endpointens hälsa och faktureringen, bara GET) och RENDER_API_KEY (dealerns driftprofil
-// på croupier-v3, bara GET). Inga värden skrivs ut. Avslutskod 0 = klart eller torrkörning utan hinder, 1 = ett villkor
+// bara ur den filen: SCOUTGAMING_MAIN_APP_URL (Neon som approllen; journalen och projektet i en READ ONLY-transaktion),
+// RUNPOD_API_KEY_JAKOB_PRIVAT (endpointens hälsa och faktureringen, bara GET) och RENDER_API_KEY (driftprofilerna på
+// croupier-v3, bara GET). Inga värden skrivs ut. Avslutskod 0 = klart eller torrkörning utan hinder, 1 = ett villkor
 // hindrar, 2 = fel.
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { movingSpeechEndpointId, movingSpeechProfiles } from '../packages/presentation/server/moving-speech-endpoints.mjs';
 import { MOVING_BUDGET_MAX_MICRO_USD, MOVING_PROVIDER_BUDGET_MAX_MICRO_USD, MOVING_TRIAL_BUDGET_SERIES, movingSpeechCostPolicy, movingTrialBudget,
   validMovingBudgetAmendment } from '../services/game/speech/moving/moving-speech-budget.mjs';
 import { summarizeMovingWorkerHealth } from '../services/game/speech/moving/moving-speech-runpod.mjs';
@@ -156,8 +160,9 @@ export async function readClock(client) {
 }
 
 /** One READ ONLY transaction, always rolled back. With a budget: the environment's totals, the budget's latest endpoint
- * and its attempts as the settlement tool reads them. */
-export async function readJournal(client, { environmentId = null, budgetId = null } = {}) {
+ * and its attempts as the settlement tool reads them. With projectScope: the project document as tal-status's readNeon
+ * reads it (dealers[].movingEndpoint), last, so that a refused read spoils nothing else; projectError when it cannot. */
+export async function readJournal(client, { environmentId = null, budgetId = null, projectScope = null } = {}) {
   await client.query('BEGIN READ ONLY');
   try {
     const nowMs = await readClock(client);
@@ -186,6 +191,15 @@ export async function readJournal(client, { environmentId = null, budgetId = nul
         WHERE b.environment_id = $1 AND b.budget_id = $2 ORDER BY b.created_at_ms DESC LIMIT 1`, [environmentId, budgetId]);
       facts.journalEndpoint = last?.endpoint_id ?? null;
       facts.settlementRows = (await readMovingSettlementRows(client, { environmentId })).filter(row => row.budgetId === budgetId);
+    }
+    if (projectScope) {
+      try {
+        if (!projectScope.environmentId || !projectScope.workspaceId) throw new ReadError('projektets arbetsyta saknas i tools/environments.json');
+        const [document] = await rows(client, 'project', "SELECT value FROM croupier_studio.documents WHERE environment_id = $1 AND workspace_id = $2 AND kind = 'project'",
+          [projectScope.environmentId, projectScope.workspaceId]);
+        if (document && !plain(document.value)) throw new ReadError('projektet är inte ett objekt');
+        facts.project = document?.value ?? null;
+      } catch (error) { facts.projectError = error instanceof ReadError ? error.message : 'projektet kunde inte läsas ur Neon'; }
     }
     return facts;
   } finally { await client.query('ROLLBACK').catch(() => {}); }
@@ -233,26 +247,41 @@ export async function readProviderSpend({ fetchImpl = fetch, key, sinceUtc = SER
     records: records.length, microUsd: Math.ceil(Math.round(amountUsd * 1e9) / 1e3) };
 }
 
-/** The dealer's endpoint in the engine's drift profiles (Render croupier-v3); null when the dealer has no profile. */
-export async function readProfileEndpoint({ fetchImpl = fetch, key, serviceId, dealerId }) {
+/** The dealer's endpoint as the engine, Admin and tal-status look it up (movingSpeechEndpointId): the row in the project
+ * first, the drift profiles on Render croupier-v3 as the reserve. { endpointId (null: no endpoint), source ('document' |
+ * 'env' | null), issue (why the dealer's row gives no endpoint, or null), variable (false: croupier-v3 lacks it) }. */
+export async function readProfileEndpoint({ fetchImpl = fetch, key, serviceId, dealerId, project = null }) {
   if (!serviceId) throw new ReadError('motorns tjänst saknas i tools/render-services.json');
   const values = await readRenderVariables({ fetchImpl, key, serviceId, names: [PROFILES_VARIABLE] });
   const profiles = parseProfiles(values[PROFILES_VARIABLE]);
   if (profiles?.error) throw new ReadError(profiles.error);
-  return (profiles ?? []).find(profile => profile.dealerId === dealerId)?.endpointId ?? null;
+  const configuration = Array.isArray(profiles) ? { profiles } : null;
+  const endpointId = movingSpeechEndpointId({ configuration, project, dealerId });
+  const { sources, issues } = movingSpeechProfiles({ configuration, project });
+  return { endpointId, source: endpointId ? sources.get(dealerId) ?? null : null, issue: issues.find(item => item.dealerId === dealerId)?.reason ?? null,
+    variable: configuration !== null };
 }
 
-/** Everything the amendment needs from outside the journal. A source that cannot be read is recorded, never guessed. */
-export async function readProvider({ fetchImpl = fetch, keys = {}, dealerId, environmentId, mainEnvironmentId, engineServiceId, journalEndpoint, nowMs }) {
-  const provider = { profileEndpoint: null, profileError: null, profileNote: null, health: [], spend: null, spendError: null };
+const PLACE_SOURCES = { document: 'dealerns rad i projektet', env: 'driftprofilen' };
+
+/** Everything the amendment needs from outside the journal. A source that cannot be read is recorded, never guessed:
+ * a project that could not be read (projectError) leaves the endpoint unknown instead of falling back on the variable. */
+export async function readProvider({ fetchImpl = fetch, keys = {}, dealerId, environmentId, mainEnvironmentId, engineServiceId, project = null, projectError = null,
+  journalEndpoint, nowMs }) {
+  const provider = { profileEndpoint: null, profileSource: null, profileError: null, profileNote: null, health: [], spend: null, spendError: null };
   if (environmentId === mainEnvironmentId) {
     try {
-      provider.profileEndpoint = await readProfileEndpoint({ fetchImpl, key: keys.render, serviceId: engineServiceId, dealerId });
-      if (!provider.profileEndpoint) provider.profileNote = 'dealern har ingen driftprofil på croupier-v3';
+      if (projectError) throw new ReadError(projectError);
+      const place = await readProfileEndpoint({ fetchImpl, key: keys.render, serviceId: engineServiceId, dealerId, project });
+      provider.profileEndpoint = place.endpointId;
+      provider.profileSource = place.source;
+      if (place.issue) provider.profileNote = `dealerns GPU-plats i projektets rad används inte (${place.issue}), så dealern har ingen endpoint; variabeln på croupier-v3 gäller inte en dealer med rad`;
+      else if (!place.variable) provider.profileNote = `croupier-v3 saknar ${PROFILES_VARIABLE}, så ingen dealer har en GPU-plats`;
+      else if (!place.endpointId) provider.profileNote = 'dealern har ingen GPU-plats (ingen rad i projektet och ingen driftprofil på croupier-v3)';
     } catch (error) { provider.profileError = reason(error); }
   } else provider.profileNote = `driftprofilerna gäller ${mainEnvironmentId ?? 'produktionen'}, inte ${environmentId}`;
   const endpoints = new Map();
-  if (provider.profileEndpoint) endpoints.set(provider.profileEndpoint, ['driftprofilen']);
+  if (provider.profileEndpoint) endpoints.set(provider.profileEndpoint, [PLACE_SOURCES[provider.profileSource] ?? 'driftprofilen']);
   if (journalEndpoint) endpoints.set(journalEndpoint, [...(endpoints.get(journalEndpoint) ?? []), 'journalens senaste försök']);
   for (const [endpointId, sources] of endpoints) {
     try { provider.health.push({ endpointId, sources, summary: await readEndpointHealth({ fetchImpl, key: keys.runpod, endpointId }) }); }
@@ -307,9 +336,9 @@ export function planRaise({ facts, provider, dealerId, targetMicroUsd, globalLim
   if (totals.openSessions === 0) check('session', 'OK', `Ingen öppen GPU-session i miljön ${environmentId}.`);
   else check('session', 'NEJ', `${totals.openSessions ?? '?'} öppna GPU-sessioner i miljön ${environmentId}; journalen nekar (generated_speech_session_busy) tills de är släppta.`);
   // Workern dränerad (journalens drained: workers 0, busy 0, available 0).
-  if (provider.profileError) check('worker', 'OLÄST', `Dealerns driftprofil kunde inte läsas (${provider.profileError}), så endpointen är inte säkert känd.`);
+  if (provider.profileError) check('worker', 'OLÄST', `Dealerns GPU-plats (raden i projektet, annars driftprofilen på croupier-v3) kunde inte läsas (${provider.profileError}), så endpointen är inte säkert känd.`);
   if (provider.profileNote) check('endpoint', 'INFO', `${provider.profileNote[0].toUpperCase()}${provider.profileNote.slice(1)}; hälsan läses för journalens senaste endpoint.`);
-  if (!provider.health.length) check('worker', 'NEJ', 'Ingen endpoint för dealern är känd (ingen driftprofil och inget försök i journalen).');
+  if (!provider.health.length) check('worker', 'NEJ', 'Ingen endpoint för dealern är känd (ingen GPU-plats och inget försök i journalen).');
   for (const item of provider.health) {
     const where = `Endpointen ${item.endpointId} (${item.sources.join(' och ')})`;
     if (item.error) { check('worker', 'OLÄST', `${where}: hälsan kunde inte läsas (${item.error}).`); continue; }
@@ -338,7 +367,7 @@ export function planRaise({ facts, provider, dealerId, targetMicroUsd, globalLim
     kind: 'tal-budget-evidence', schemaVersion: 1, environmentId, workspaceId: base.workspaceId, budgetId, observedAtMs: facts.nowMs,
     journal: { ceilingMicroUsd: ceiling, ceilingSource: budget?.ceilingSource ?? null, usedMicroUsd: used, reservationCount: count, amendments: budget?.amendments.length ?? 0,
       openSessions: totals.openSessions, gpuReservedMicroUsd: totals.gpuMicroUsd, fullfileReservedMicroUsd: totals.fullfileMicroUsd, otherBudgets: others },
-    provider: { spend: provider.spend ?? { error: provider.spendError }, profileEndpoint: provider.profileEndpoint,
+    provider: { spend: provider.spend ?? { error: provider.spendError }, profileEndpoint: provider.profileEndpoint, profileSource: provider.profileSource ?? null,
       health: provider.health.map(item => ({ endpointId: item.endpointId, sources: item.sources, ...(item.error ? { error: item.error } : { raw: item.summary.raw }) })) },
     globalLimit: { microUsd: global, source: globalLimitMicroUsd === null ? 'MOVING_PROVIDER_BUDGET_MAX_MICRO_USD' : '--global' },
   };
@@ -460,7 +489,8 @@ export async function runTalBudget(argv, { values: given, fetchImpl = fetch, con
   const env = loaded.values;
   if (!connect && !env.SCOUTGAMING_MAIN_APP_URL) return emit({ schemaVersion: 1, exitCode: 2, error: 'SCOUTGAMING_MAIN_APP_URL saknas' }, 'tal-budget: SCOUTGAMING_MAIN_APP_URL saknas i miljön och i .env.local.');
   const places = environments ?? JSON.parse(readFileSync(resolve(root, 'tools/environments.json'), 'utf8'));
-  const mainEnvironmentId = places.environments.find(item => item.id === 'main')?.scope?.environmentId ?? null;
+  const mainScope = places.environments.find(item => item.id === 'main')?.scope ?? null;
+  const mainEnvironmentId = mainScope?.environmentId ?? null;
   let client = null;
   try {
     client = await (connect ?? defaultConnect(env.SCOUTGAMING_MAIN_APP_URL, checkoutRoots(root), { applicationName: 'tal-budget' }))();
@@ -471,11 +501,13 @@ export async function runTalBudget(argv, { values: given, fetchImpl = fetch, con
     const environmentId = options.environment ?? mainEnvironmentId;
     if (!environmentId) return emit({ schemaVersion: 1, exitCode: 2, error: 'miljön saknas' }, 'tal-budget: ange --environment <id> (tools/environments.json saknar main).');
     const { budgetId } = movingTrialBudget(options.raise);
-    const facts = await readJournal(client, { environmentId, budgetId });
+    // The GPU place (dealers[].movingEndpoint) is the production project's, like the drift profiles on croupier-v3.
+    const facts = await readJournal(client, { environmentId, budgetId, projectScope: environmentId === mainEnvironmentId ? mainScope : null });
     const services = registry ?? JSON.parse(readFileSync(resolve(root, 'tools/render-services.json'), 'utf8'));
     const engineServiceId = Object.values(services.services ?? {}).find(item => item.role === 'engine' && item.production)?.id ?? null;
     const provider = await readProvider({ fetchImpl, keys: { render: env.RENDER_API_KEY, runpod: env.RUNPOD_API_KEY_JAKOB_PRIVAT }, dealerId: options.raise,
-      environmentId, mainEnvironmentId, engineServiceId, journalEndpoint: facts.journalEndpoint, nowMs: facts.nowMs });
+      environmentId, mainEnvironmentId, engineServiceId, project: facts.project ?? null, projectError: facts.projectError ?? null,
+      journalEndpoint: facts.journalEndpoint, nowMs: facts.nowMs });
     facts.settlement = settlementSummary(facts.settlementRows, policy);
     const checkedAtMs = await readClock(client);
     const plan = planRaise({ facts, provider, dealerId: options.raise, targetMicroUsd: options.to, globalLimitMicroUsd: options.global,

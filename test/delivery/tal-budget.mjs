@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { MOVING_PROVIDER_BUDGET_MAX_MICRO_USD, movingSpeechCostPolicy, validMovingBudgetAmendment } from '../../services/game/speech/moving/moving-speech-budget.mjs';
 import { createSpeechJournal } from '../../services/game/speech/postgres-speech-journal.mjs';
+import { movingEndpointRegistration } from '../../packages/studio-registry/server/moving-speech-registration.mjs';
 import { loadPGlite, PGLITE_QUERY_OPTIONS } from '../fixtures/pglite-pool.mjs';
 import { CONFIRMATION, DRY_RUN_DECISION, applyAmendment, parseArgs, parseUsd, runTalBudget } from '../../tools/tal-budget.mjs';
 
@@ -49,6 +50,10 @@ function fakeClient(state) {
       case 'tal-budget:totals': return [{ gpu: String(state.gpu), fullfile: String(state.fullfile), open_sessions: String(state.openSessions) }];
       case 'tal-budget:endpoint': return [{ endpoint_id: values[1] === 'vera-v1-test-20261017' ? '1pt07624s5iqfg' : 'bo8xu23swg5cmr' }];
       case 'moving-budget-settle:rows': case 'moving-budget-settle:amendments': return [];
+      case 'tal-budget:project':
+        if (state.projectFails) throw Object.assign(new Error('permission denied for table documents'), { code: '42501' });
+        state.projectScope = values;
+        return state.project ? [{ value: state.project }] : [];
       default: return [];
     }
   };
@@ -251,6 +256,70 @@ test('journalen nekar efter läsningen: avslutskod 1 och taket läses tillbaka o
   assert.deepEqual(statusOf(noSpend.report, 'leverantör'), ['OLÄST']);
   assert.equal(noSpend.report.amendment, null, 'inget tillägg utan leverantörens kostnad');
   assert.equal(unreadable.calls.length, 0);
+});
+
+// GPU-platsen läses som i tal-status och motorn (movingSpeechEndpointId): raden i projektet först, variabeln som reserv.
+// Variabeln på croupier-v3 har maud → bo8xu23swg5cmr och vera-v1 → 1pt07624s5iqfg (fakeFetch).
+const ROW_ENDPOINT = ['aaaaaaaa', '1111'].join('');
+const placeOf = report => ({ endpoint: report.evidence.provider.profileEndpoint, source: report.evidence.provider.profileSource,
+  health: report.evidence.provider.health.map(item => [item.endpointId, item.sources]) });
+
+test('GPU-platsen: raden i projektet går före variabeln, en dealer utan rad får variabelns, en rad som inte går att använda ger ingen', async () => {
+  const project = dealers => ({ dealers: dealers.map(([id, movingEndpoint]) => ({ id, ...(movingEndpoint === undefined ? {} : { movingEndpoint }) })) });
+
+  // (1) Maud har en rad med en annan endpoint än variabelns: radens gäller.
+  const rowed = world();
+  rowed.project = project([['maud', movingEndpointRegistration({ endpointId: ROW_ENDPOINT, createdAtMs: NOW - 60000 })], ['vera-v1']]);
+  rowed.health[ROW_ENDPOINT] = health();
+  const first = await run(['--raise', 'maud', '--to', '60'], rowed);
+  assert.equal(first.report.exitCode, 0, first.text);
+  readOnly(rowed);
+  const begin = rowed.sql.indexOf('BEGIN READ ONLY');
+  const projectRead = rowed.sql.findIndex(text => text.includes('tal-budget:project'));
+  assert.ok(begin >= 0 && projectRead > begin && rowed.sql.indexOf('ROLLBACK', begin) > projectRead, 'projektet läses i journalens READ ONLY-transaktion');
+  assert.deepEqual(rowed.projectScope, ['production', 'croupier']);
+  assert.deepEqual(placeOf(first.report), { endpoint: ROW_ENDPOINT, source: 'document',
+    health: [[ROW_ENDPOINT, ['dealerns rad i projektet']], ['bo8xu23swg5cmr', ['journalens senaste försök']]] });
+  assert.match(first.text, new RegExp(`Endpointen ${ROW_ENDPOINT} \\(dealerns rad i projektet\\) är dränerad`));
+  rowed.health[ROW_ENDPOINT] = health({ running: 1 });
+  const warmRow = await run(['--raise', 'maud', '--to', '60'], rowed);
+  assert.equal(warmRow.report.exitCode, 1, 'radens endpoint är den som ska vara dränerad');
+  assert.match(warmRow.text, new RegExp(`${ROW_ENDPOINT} \\(dealerns rad i projektet\\) är inte dränerad: running 1`));
+
+  // (2) Vera har ingen rad i samma projekt: variabelns profil.
+  const second = await run(['--raise', 'vera-v1', '--to', '60'], rowed);
+  assert.equal(second.report.exitCode, 0, second.text);
+  assert.deepEqual(placeOf(second.report), { endpoint: '1pt07624s5iqfg', source: 'env', health: [['1pt07624s5iqfg', ['driftprofilen', 'journalens senaste försök']]] });
+
+  // (3) Mauds rad går inte att använda: ingen endpoint alls, inte variabelns bo8xu23swg5cmr.
+  const broken = world();
+  broken.project = project([['maud', { endpointId: ROW_ENDPOINT }]]);
+  const third = await run(['--raise', 'maud', '--to', '60'], broken);
+  assert.equal(third.report.evidence.provider.profileEndpoint, null);
+  assert.equal(third.report.evidence.provider.profileSource, null);
+  assert.deepEqual(placeOf(third.report).health, [['bo8xu23swg5cmr', ['journalens senaste försök']]], 'bara journalens endpoint, aldrig som driftprofil');
+  assert.deepEqual(statusOf(third.report, 'endpoint'), ['INFO']);
+  assert.match(third.text, /Dealerns GPU-plats i projektets rad används inte \(moving_speech_endpoint_invalid\), så dealern har ingen endpoint/);
+});
+
+test('GPU-platsen: ett projekt som inte går att läsa ger OLÄST, aldrig variabelns endpoint; andra miljöer läser inget projekt', async () => {
+  const state = world();
+  state.projectFails = true;
+  const { report, text } = await run(['--raise', 'maud', '--to', '60'], state);
+  assert.equal(report.status, 'error');
+  assert.equal(report.exitCode, 2);
+  readOnly(state);
+  assert.ok(statusOf(report, 'worker').includes('OLÄST'));
+  assert.match(text, /Dealerns GPU-plats \(raden i projektet, annars driftprofilen på croupier-v3\) kunde inte läsas \(projektet kunde inte läsas ur Neon\), så endpointen är inte säkert känd/);
+  assert.equal(report.evidence.provider.profileEndpoint, null);
+  assert.deepEqual(placeOf(report).health, [['bo8xu23swg5cmr', ['journalens senaste försök']]]);
+  assert.doesNotMatch(text, /42501|permission denied/, 'databasens feltext skrivs inte ut');
+
+  const elsewhere = world();
+  elsewhere.projectFails = true;
+  const other = await run(['--raise', 'maud', '--to', '60', '--environment', 'staging'], elsewhere);
+  assert.ok(!elsewhere.sql.some(text => text.includes('tal-budget:project')), 'GPU-platsen gäller produktionens projekt');
+  assert.deepEqual(statusOf(other.report, 'endpoint'), ['INFO']);
 });
 
 // Den riktiga journalen och verktygets SQL på PostgreSQL (PGlite, i processen): tillägget som verktyget bygger godtas av
