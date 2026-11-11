@@ -496,3 +496,23 @@ test('the worker\'s question: no yes while the row still has the endpoint, for a
   const post = await h.routes.worker(new Request(`${origin}/admin-app/api/jobs/${bortId}/talplats`, { method: 'POST', headers: { authorization: `Bearer ${WORKER}`, 'content-type': 'application/json' }, body: JSON.stringify(endpoint) }), bortId);
   assert.equal(post.status, 405);
 });
+
+// 11 Nov 2026, Pamela (Dealer V2.0): Sätt upp tal with klipp 'vila' plans the talbank of the rest alone, so the sentence never
+// asks for deal clips; the rest is still required, and without the choice nothing changes.
+test('uppsattPlan with klipp vila needs the rest but no deal clips; without it a dealer without deal clips is refused as before', () => {
+  const VOICE = { provider: 'elevenlabs', voiceId: 'LinneaVoice0000000001', modelId: 'eleven_multilingual_v2' }, VILA = '00000000-0000-4000-8000-000000000001';
+  const video = { id: VILA, dealer: DEALER, sha256: 'a'.repeat(64), bytes: 10, contentType: 'video/mp4', storage: 'private-blob', available: true, integrity: 'verified',
+    classification: { dealerId: DEALER, eventId: 'idle.ready', kind: 'idle', role: 'standard', situation: '', label: 'idle.ready', notes: '', playback: 'once', compositing: { mode: 'green-screen', threshold: .23, softness: .15, despill: 0 } } };
+  const projectOf = (idle = true) => {
+    const project = addDealer(createSeedProject(), DEALER, 'Linnea');
+    if (idle) { const line = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready'); line.variants.find(row => row.id === line.baselineVariantId).videoGenerationId = VILA; }
+    project.dealers = project.dealers.map(row => (row.id === DEALER ? { ...row, speechProfile: { schemaVersion: 2, state: 'preparation', voice: VOICE, reference: null } } : row));
+    return validateProject(project);
+  };
+  const plan = (options = {}) => uppsattPlan({ project: projectOf(options.idle), inventory: { videos: [video] }, configuration: { profiles: [profile('maud', 'endpointmaud01')] }, dealerId: DEALER, motor: ENGINE, ...options.args });
+  const rest = plan({ args: { klipp: 'vila' } });
+  assert.equal(rest.ok, true, JSON.stringify(rest));
+  assert.deepEqual([rest.bank.clips.map(clip => clip.videoId), rest.bank.rest], [[VILA], { videoId: VILA, frame: 0 }]);
+  assert.deepEqual([plan({ idle: false, args: { klipp: 'vila' } }).code, plan({ idle: false, args: { klipp: 'vila' } }).text], ['underlag', 'Dealern saknar en publicerad vila. Lägg till vilan först.']);
+  for (const args of [{}, { klipp: 'alla' }]) assert.deepEqual([plan({ args }).code, plan({ args }).text], ['underlag', 'Dealern saknar publicerade givklipp. Lägg till givklippen först.']);
+});

@@ -1,7 +1,9 @@
 // Dealerns tal i Admin, byggt som Jobb: GPU-platsen (jobbtypen talplats), talbanken (rörlig läppsynk, jobbtypen talbank) och de
 // inspelade replikerna (talfackens talklipp, jobbtypen repliker, services/studio-worker/kinds/repliker.mjs) från en knapp.
 //
-//   POST /admin-app/api/jobs/tal/<dealer>      Admin-sessionen, JSON {"omfang": "allt" | "repliker"}.
+//   POST /admin-app/api/jobs/tal/<dealer>      Admin-sessionen, JSON {"omfang": "allt" | "repliker"} och med allt valfritt
+//                                              "klipp": "alla" (förvalet) | "vila" (talbanken av bara vilan, utan givklipp och
+//                                              skon: en dealer som bara talar över vilan, talbank-sources.mjs).
 //                                              allt: talbanken (samma plan som Bygg talbank) och sedan replikerna, som väntar
 //                                              på talbanken (payload.efter, köns egen ordning). Har dealern ingen GPU-plats
 //                                              (Sätt upp tal) köas platsen först i samma anrop och talbanken väntar på den;
@@ -36,7 +38,7 @@ import { logStudioServerFailure } from './studio-error-log.mjs';
 import { measureMediaTiming } from './studio-media-api.mjs';
 import { TALBANK_NO_PLACE, talbankEndpoint, talbankRuntime } from './talbank-route.mjs';
 import { TALPLATS_KIND, uppsattPlan } from './talplats-route.mjs';
-import { talbankPayload, talbankPlan } from './dealers/talbank-sources.mjs';
+import { TALBANK_KLIPP, talbankPayload, talbankPlan } from './dealers/talbank-sources.mjs';
 import { createReplikerIntake } from './dealers/repliker-intake.mjs';
 import { createRorligtTal } from './dealers/rorligt-tal.mjs';
 
@@ -50,6 +52,7 @@ const refusal = (error, status, detail = null) => answer({ error, ...(detail ? {
 /** Varför talet inte kan byggas, som en mening knappen kan visa (inga tekniska ord). Rösten: RECORDED_VOICE_PROBLEMS. */
 export const TAL_PROBLEMS = Object.freeze({
   omfang: 'Välj om allt eller bara replikerna ska byggas.',
+  klipp: 'Välj alla klipp eller bara vilan, och bara när allt ska byggas.',
   talbank_saknas: 'Dealern har ingen talbank. Bygg allt i stället.',
   talbank_av: 'Dealerns talbank är avstängd. Slå på den eller bygg allt.',
   upptagen: 'Dealerns tal byggs redan. Vänta tills det är klart.',
@@ -80,7 +83,11 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
   }
 
   async function queue(dealerId, body, actor) {
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'omfang' || !TAL_SCOPES.includes(body.omfang)) return deny(422, 'omfang');
+    const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+    if (!keys.includes('omfang') || keys.some(key => key !== 'omfang' && key !== 'klipp') || !TAL_SCOPES.includes(body.omfang)) return deny(422, 'omfang');
+    // Talbankens klipp: alla som förval, eller bara vilan som ett uttryckligt val; bara när talbanken byggs (allt).
+    const klipp = body.klipp ?? 'alla';
+    if (keys.includes('klipp') && (body.omfang !== 'allt' || !TALBANK_KLIPP.includes(body.klipp))) return deny(422, 'klipp');
     // GPU-platsens tak: jobben läses före projektet, som i platsens egen kö (talplats-route.mjs queue).
     const activeDealers = body.omfang === 'allt' ? await jobs.activeDealers([TALPLATS_KIND]) : [];
     const project = await runtime.loadProject();
@@ -93,7 +100,7 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     let efter = null, plats = null;
     if (body.omfang === 'allt') {
       if (endpointId) {
-        const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
+        const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId, klipp });
         if (!plan.ok) return deny(422, 'underlag', plan.text);
         efter = newId();
         entries.push({ id: efter, request: validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, endpointId) }) });
@@ -101,7 +108,7 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
         // Sätt upp tal: GPU-platsen först, sedan talbanken (efter platsen) och replikerna (efter talbanken), i en kö-transaktion.
         let configuration = null;
         try { configuration = movingDriftConfiguration(env); } catch { configuration = null; }
-        const setup = uppsattPlan({ project, inventory: await runtime.inventory(), configuration, dealerId, activeDealers,
+        const setup = uppsattPlan({ project, inventory: await runtime.inventory(), configuration, dealerId, activeDealers, klipp,
           motor: studioTalplatsMotor(env.CROUPIER_BACKEND_ORIGIN?.trim() ?? '') });
         if (!setup.ok) return deny(setup.status, setup.code, setup.text);
         plats = newId(); efter = newId();

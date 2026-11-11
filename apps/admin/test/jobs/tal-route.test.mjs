@@ -317,3 +317,48 @@ test('a language\'s standards never mix voices: a partial run leaves the old sta
   const held = await other.call(`${JOB}/repliker`, { method: 'POST', body: { rost: { provider: 'elevenlabs', voiceId: OLD.voiceId, modelId: OLD.modelId }, tagningar: [delivered('win')] }, headers: other.worker });
   assert.deepEqual([held.body.tagningar[0].standard, other.saves.length, other.standard('win')], ['hålls', 0, null]);
 });
+
+// 11 Nov 2026, Pamela (Dealer V2.0): talk over the rest alone, with recorded lines and moving speech Av, for a dealer with no
+// deal clips. {"klipp": "vila"} with allt builds the talbank of the rest alone; without klipp everything is as before.
+test('allt with klipp vila queues a talbank of the rest alone, with or without a GPU-plats; the default still needs deal clips', async () => {
+  const send = (f, body) => f.call(`tal/${DEALER}`, { method: 'POST', body, headers: f.session });
+  const withPlace = fixture(); withPlace.media.delete(GIV);
+  const all = await send(withPlace, { omfang: 'allt', klipp: 'vila' });
+  assert.equal(all.status, 202, JSON.stringify(all.body));
+  assert.deepEqual(all.body.jobs.map(job => job.kind), ['talbank', 'repliker']);
+  const [bank, lines] = withPlace.queued[0].entries;
+  assert.deepEqual(bank.request.payload, { dealerId: DEALER, clips: [VILA], rest: { videoId: VILA, frame: 0 }, endpointId: OWN });
+  assert.deepEqual(lines.request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: OWN, efter: bank.id });
+  // Sätt upp tal (no GPU-plats): the place, then the talbank of the rest alone, then the lines.
+  const homeless = fixture({ env: gpu([MAUD]) }); homeless.media.delete(GIV);
+  const setup = await send(homeless, { klipp: 'vila', omfang: 'allt' });
+  assert.equal(setup.status, 202, JSON.stringify(setup.body));
+  assert.deepEqual(setup.body.jobs.map(job => job.kind), ['talplats', 'talbank', 'repliker']);
+  const [plats, restBank] = homeless.queued[0].entries;
+  assert.deepEqual([restBank.request.payload.clips, restBank.request.payload.efter, restBank.request.payload.endpointId], [[VILA], plats.id, null]);
+  // Deal clips and shoe transitions published: the choice still takes the rest alone.
+  const full = fixture({ shoe: true });
+  assert.equal((await send(full, { omfang: 'allt', klipp: 'vila' })).status, 202);
+  assert.deepEqual(full.queued[0].entries[0].request.payload.clips, [VILA]);
+  // The rest is still required, and the sentence names the rest, not the deal clips.
+  for (const env of [GPU, gpu([MAUD])]) {
+    const noRest = fixture({ env }); noRest.media.delete(VILA); noRest.media.delete(GIV);
+    assert.deepEqual((await send(noRest, { omfang: 'allt', klipp: 'vila' })).body, { error: 'studio_tal_underlag', text: 'Dealern saknar en publicerad vila. Lägg till vilan först.' });
+    assert.equal(noRest.queued.length, 0);
+  }
+  // Without klipp, or with alla, a dealer without deal clips is refused as before.
+  for (const body of [{ omfang: 'allt' }, { omfang: 'allt', klipp: 'alla' }]) {
+    for (const env of [GPU, gpu([MAUD])]) {
+      const bare = fixture({ env }); bare.media.delete(GIV);
+      assert.deepEqual((await send(bare, body)).body, { error: 'studio_tal_underlag', text: 'Dealern saknar publicerade givklipp. Lägg till givklippen först.' });
+    }
+  }
+  // klipp is only for allt and only alla or vila; another key is still refused as before.
+  const f = fixture({ bank: bankOf() });
+  for (const body of [{ omfang: 'repliker', klipp: 'vila' }, { omfang: 'allt', klipp: 'giv' }, { omfang: 'allt', klipp: null }, { omfang: 'allt', klipp: ['vila'] }]) {
+    const refused = await send(f, body);
+    assert.deepEqual([refused.status, refused.body], [422, { error: 'studio_tal_klipp', text: 'Välj alla klipp eller bara vilan, och bara när allt ska byggas.' }], JSON.stringify(body));
+  }
+  for (const body of [{ klipp: 'vila' }, { omfang: 'allt', klipp: 'vila', rost: 'x' }]) assert.equal((await send(f, body)).body.error, 'studio_tal_omfang', JSON.stringify(body));
+  assert.equal(f.queued.length, 0);
+});

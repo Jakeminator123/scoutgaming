@@ -2566,7 +2566,7 @@
           "evidence": [
             {
               "path": "apps/admin/lib/tal-route.mjs",
-              "match": "const setup = uppsattPlan({ project, inventory: await runtime.inventory(), configuration, dealerId, activeDealers,"
+              "match": "const setup = uppsattPlan({ project, inventory: await runtime.inventory(), configuration, dealerId, activeDealers, klipp,"
             },
             {
               "path": "apps/admin/lib/talplats-route.mjs",
@@ -2643,7 +2643,7 @@
             },
             {
               "path": "apps/admin/lib/dealers/talbank-sources.mjs",
-              "match": "export function talbankPlan({ project, inventory, dealerId } = {}) {"
+              "match": "export function talbankPlan({ project, inventory, dealerId, klipp = 'alla' } = {}) {"
             }
           ]
         },
