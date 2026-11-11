@@ -2542,7 +2542,7 @@
           "target": "ko",
           "kind": "HTTP",
           "label": "Ett klick: POST /admin-app/api/jobs/tal/<dealer> med omfang allt",
-          "explanation": "En dealer utan GPU-plats har knappen Sätt upp tal: ett klick, ingen dialog. Knappen är avstängd med serverns mening (hinder ur GET /admin-app/api/jobs/talplats/<dealer>) när rösten, klippen, taket eller förlagan saknas.",
+          "explanation": "En dealer utan GPU-plats har knappen Sätt upp tal: ett klick, ingen dialog. Knappen är avstängd med serverns mening (hinder ur GET /admin-app/api/jobs/talplats/<dealer>) när rösten, klippen eller taket saknas.",
           "conditional": false,
           "evidence": [
             {
@@ -2561,7 +2561,7 @@
           "target": "talplats",
           "kind": "SQL",
           "label": "Tre jobb i en transaktion i studio_jobs",
-          "explanation": "Servern prövar förkraven med samma regel som kortet visar (uppsattPlan: rösten, klippen, ägarens tak på fyra dealers och förlagan) och köar talplats, talbank och repliker i en transaktion. Ett taljobb åt gången per dealer och ett talplats-jobb åt gången i miljön (exclusiveKinds).",
+          "explanation": "Servern prövar förkraven med samma regel som kortet visar (uppsattPlan: rösten, klippen och ägarens tak på fyra dealers) och köar talplats, talbank och repliker i en transaktion. Ett taljobb åt gången per dealer och ett talplats-jobb åt gången i miljön (exclusiveKinds).",
           "conditional": false,
           "evidence": [
             {
@@ -2583,13 +2583,13 @@
           "source": "talplats",
           "target": "endpoint",
           "kind": "Provideranrop",
-          "label": "RunPod API v2: kopia av Mauds plats",
-          "explanation": "Jobbet läser förlagan (TALPLATS_REFERENCE_DEALER, Mauds plats) och skapar scoutgaming-moving-<dealer> med den image som docs/operations/images.json bokför för workerns release och 0 workers i vila. Det läser tillbaka endpointen och hälsan innan platsen lämnas till Admin.",
+          "label": "RunPod API v2: ur repots mall",
+          "explanation": "Jobbet skapar scoutgaming-moving-<dealer> ur repots mall (services/moving-gpu-worker/endpoint.json) med den image som docs/operations/images.json bokför för workerns release och 0 workers i vila. Det läser tillbaka endpointen och hälsan innan platsen lämnas till Admin.",
           "conditional": false,
           "evidence": [
             {
-              "path": "apps/admin/lib/talplats-route.mjs",
-              "match": "export const TALPLATS_REFERENCE_DEALER = 'maud';"
+              "path": "services/studio-worker/kinds/talplats.mjs",
+              "match": "export const TALPLATS_TEMPLATE_FILE = 'services/moving-gpu-worker/endpoint.json';"
             },
             {
               "path": "services/studio-worker/kinds/talplats.mjs",
