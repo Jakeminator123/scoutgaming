@@ -46,12 +46,12 @@ export function callPlans(ready, { line, langs, tempos = TEMPOS, seats = ['1', '
  * rorlig: RorligLipsync with the cache; lager: lapp-lager.mjs; quiet(dealer): no table of hers has played for a while.
  * Runs on its own (a check every few seconds) until every call is kept; status() for /api/lipsync-status.
  */
-export function createForvarm({ rorlig, lager, dealer, ready, langs, quiet, log = console.log, every = 4000 }) {
+export function createForvarm({ rorlig, lager, dealer, ready, langs, tempos = TEMPOS, quiet, log = console.log, every = 4000 }) {
   let plans = null, at = 0, done = 0, running = false, stopped = false, last = 0;
   const step = async () => {
     if (running || stopped || !ready?.frames) return;
     if (!rorlig.ready(dealer) || rorlig.busy(dealer) || !quiet(dealer)) return;
-    plans ??= callPlans(ready, { line: (u, l) => rorlig.line(dealer, u, l), langs, announced: rorlig.idleTakes?.(dealer) ?? null });
+    plans ??= callPlans(ready, { line: (u, l) => rorlig.line(dealer, u, l), langs, tempos, announced: rorlig.idleTakes?.(dealer) ?? null });
     while (at < plans.length && lager.has(rorlig.cacheKey(dealer, plans[at].talk, plans[at].karta) ?? '')) { at++; done++; }
     if (at >= plans.length) { stopped = true; log(`läppsynk förvärmning [${dealer}]: klar, ${plans.length} utrop i lagret`); return; }
     const { talk, karta } = plans[at++];

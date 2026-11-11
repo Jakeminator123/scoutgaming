@@ -108,6 +108,8 @@ test('Astrid and Paow idle on their idle-v3 takes: wait pieces, calm takes and h
   assert.equal(a.label, 'Astrid');   // Emil 14 Oct: shown as Astrid
   assert.deepEqual(a.lines, ['en']);   // Emil 10 Nov: Astrid speaks English only
   assert.ok(a.sharedChat && a.calmTalk);
+  // Emil 11 Nov: Paow's calls as Astrid's: the shared chat's page rules (her voice never without her mouth) and calm talk
+  assert.ok(DEALERS.paow.sharedChat && DEALERS.paow.calmTalk);
   for (const line of ['greeting_1', 'goodluck_1', 'win_1', 'greet_guest', 'greet_emil', 'banter_1', 'table_cash_1'])
     assert.ok(existsSync(new URL(`../public${a.linesDir}en/${line}.mp4`, import.meta.url)), line);
   for (const f of [a.keyed.still, a.face, '/studio/assets/astrid2.jpg', '/studio/assets/cut-astrid2.png', '/studio/assets/felt-mask-astrid2-v2.png'])

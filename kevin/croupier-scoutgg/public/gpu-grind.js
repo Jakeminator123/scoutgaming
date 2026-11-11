@@ -25,7 +25,7 @@ const STYLE = `
 #gpuGrind [hidden]{display:none!important}
 @keyframes gpuSnurr{to{transform:rotate(360deg)}}`;
 
-export function startGpuGrind({ dealerId, dealerName = "", session = "" }) {
+export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKlar = () => true }) {
   if (new URLSearchParams(location.search).get("grind") === "0") return;
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
@@ -36,12 +36,13 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "" }) {
   document.body.append(el);
   const bar = el.querySelector(".stapel i"), txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
   let lage = "laddar", vantaFran = performance.now(), borta = null, senast = Date.now(), timer = null, fraga = null;
-  const INAKTIV_MS = 5 * 60_000, BORTA_MS = 4000;
+  const INAKTIV_MS = 5 * 60_000, BORTA_MS = 4000, MEDIA_MS = 20_000;
+  let redoVid = 0;   // when the GPU was approved while the screen still waited for the clips
   for (const ev of ["pointerdown", "keydown", "touchstart"]) document.addEventListener(ev, () => { senast = Date.now(); }, { passive: true, capture: true });
 
   const visa = (nytt) => {
     lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar");
-    if (nytt === "laddar") { vantaFran = performance.now(); txt.textContent = "Loading"; over.textContent = "Live blackjack · AI dealer"; knapp.hidden = true; }
+    if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = "Loading"; over.textContent = "Live blackjack · AI dealer"; knapp.hidden = true; }
     else { txt.textContent = "The game was closed due to inactivity"; over.textContent = "Session closed"; knapp.hidden = false; bar.style.width = "0"; }
   };
   const stang = () => { lage = "spel"; el.classList.add("klar"); borta = null; };
@@ -67,7 +68,9 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "" }) {
       const g = await r.json();
       if (g.av) return av();
       if (g.redo) {
-        if (lage === "laddar") { bar.style.width = "100%"; setTimeout(stang, 250); }
+        // Emil 11 Nov: all preloading while the screen is up: the table's clips too, at most MEDIA_MS after the GPU is ready
+        redoVid ||= Date.now();
+        if (lage === "laddar" && (mediaKlar() || Date.now() - redoVid > MEDIA_MS)) { bar.style.width = "100%"; setTimeout(stang, 250); }
         borta = null;
       } else if (lage === "spel") {
         // gone at the table: back to the screen after BORTA_MS, as "closed" when the player has done nothing for 5 min

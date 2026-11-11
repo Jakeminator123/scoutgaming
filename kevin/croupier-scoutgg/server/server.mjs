@@ -26,7 +26,7 @@ import { dealerTalk } from './dealer-chat.mjs';
 import { createDealerMemory } from './dealer-memory.mjs';
 import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
 import { createSharedTable, sessionName } from "./shared-table.mjs";
-import { createStudioTables, LOGO_MAX, DEALER_LANGS } from "./studio-tables.mjs";
+import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
 import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
@@ -163,13 +163,19 @@ const makeRorlig = apiKey => new RorligLipsync({
 });
 // the key Paow's voice already uses (local QA disables only Astrid's); given later on /studio/lipsync.html it starts then
 let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
-// the warm-up of Astrid's calls starts once her lip sync is on (a key given later on /studio/lipsync.html too)
-let forvarm = null;
+// The warm-up of the dealers' calls (Emil 6 Nov Astrid, 11 Nov Paow too: her "Too many" and "21" came without her mouth
+// while Astrid's were kept): every chat dealer's calls after a hit made ahead, only in the languages she has in the game
+// (DEALER_LANGS: Astrid English, Paow Swedish and English) and at the tempos a table can have (Normal 1.5x, Fast 2x).
+// It starts once the lip sync is on (a key given later on /studio/lipsync.html too) and works only while no table of a
+// chat dealer has played for 20 s (they share the GPU), one call at a time per dealer.
+const forvarm = new Map();
 setInterval(() => {
-  if (forvarm || !rorlig || !rorligOn()) return;
-  const d = CHAT_DEALERS.find(x => READY_TAKES[x]);
-  if (d) forvarm = createForvarm({ rorlig, lager: lappLager, dealer: d, ready: READY_TAKES[d], langs: Object.keys(READY_TAKES[d].texts ?? {}).length ? Object.keys(READY_TAKES[d].texts) : ["en"],
-    quiet: x => Date.now() - (lastLive.get(x) ?? 0) > 20_000 });
+  if (!rorlig || !rorligOn()) return;
+  for (const d of CHAT_DEALERS) {
+    if (forvarm.has(d) || !READY_TAKES[d] || !rorlig.dealers.includes(d)) continue;
+    forvarm.set(d, createForvarm({ rorlig, lager: lappLager, dealer: d, ready: READY_TAKES[d], langs: DEALER_LANGS[d] ?? ["en"], tempos: TABLE_TEMPOS,
+      quiet: () => CHAT_DEALERS.every(x => Date.now() - (lastLive.get(x) ?? 0) > 20_000) }));
+  }
 }, 30_000).unref?.();
 const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
@@ -654,7 +660,7 @@ async function api(req, res, route) {
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "private, max-age=600" });
     return res.end(piece.bytes);
   }
-  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: forvarm?.status() ?? null } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
+  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
   if (req.method === "GET" && route === "health") {
     return json(res, 200, { ok: true, demo: true });
   }

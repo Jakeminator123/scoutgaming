@@ -86,6 +86,12 @@ export const DEALERS = {
     clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261014i', idles: PAOW_IDLES, handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
     // Emil 11 Nov: under her talk only her calm takes (lugn*), the head and the wait pieces never, like Astrid
     calmTalk: true,
+    // Emil 11 Nov: her calls ("Too many", "21", "Blackjack") as Astrid's: the page plays the shared chat's rules for her
+    // too (sharedChat, she is in the server's CHAT_DEALERS since 10 Nov): her voice never without her mouth (mouthFirst: a
+    // call whose mouth is not here in time is shown, not heard; her calls are kept and warmed so it is), no still before or
+    // after her talk (the talk holds her idles itself), her idles again once a round is paid out, the wait pieces on until
+    // the hit's take, and the slow-internet levels for her mouth and voice
+    sharedChat: true,
     // Emil 10 Nov: Paow deals at the table's tempo too (Normal 1.5x, Fast 2x), like Astrid: her hit takes loaded before the
     // table opens, and her mouth places (lapprutor.json from her avatar paow, metodik lapprutor.py) for the lip sync
     preloadHits: true, lipPlaces: '/media/dealers/paow/lapprutor.json' + V3 },

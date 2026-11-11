@@ -26,7 +26,8 @@ import { createDealerLayer } from "./dealer-layer.js";
 import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
-startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession });
+// Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
+startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady });
 
 const $ = (s) => document.querySelector(s);
 const A = $("#va"), B = $("#vb");
