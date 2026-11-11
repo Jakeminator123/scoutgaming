@@ -22,6 +22,7 @@ import { replikMediaId, replikMediaPath, validateReplikerDelivery } from '../../
 import { RECORDED_LINE_IDS, RECORDED_LINE_TEXTS, recordedLines } from '../../../packages/presentation/contracts/recorded-line-texts.mjs';
 import { NATIVE_ROOM_SPEECH_SLOTS } from '../../../packages/presentation/contracts/native-room-game-budget.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
+import { BUDGET_LINE_ID, BUDGET_LINE_TEXTS } from '../../../packages/presentation/contracts/budget-line.mjs';
 import { fixtureDatabaseUrl } from '../../../test/fixtures/database-url.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -407,8 +408,11 @@ test('the line texts have one source: Swedish equals Dealer Factory\'s SWEDISH_L
   const block = /^SWEDISH_LINES = \{\n([\s\S]*?)^\}/m.exec(source)[1];
   const swedish = Object.fromEntries([...block.matchAll(/^\s*"([a-z0-9]+)":\s*("(?:\\.|[^"\\])*"),\s*$/gm)].map(([, id, text]) => [id, JSON.parse(text)]));
   assert.equal(Object.keys(swedish).length, 17, 'every line of speech.py is read');
-  assert.deepEqual({ ...RECORDED_LINE_TEXTS.sv }, swedish);
-  assert.deepEqual({ ...RECORDED_LINE_TEXTS.en }, { ...SPEECH_LINES });
+  // The line for a spent speech budget is the shared table's own (budget-line.mjs): Dealer Factory never makes it.
+  const { [BUDGET_LINE_ID]: sv, ...catalogueSv } = RECORDED_LINE_TEXTS.sv, { [BUDGET_LINE_ID]: en, ...catalogueEn } = RECORDED_LINE_TEXTS.en;
+  assert.deepEqual(catalogueSv, swedish);
+  assert.deepEqual(catalogueEn, { ...SPEECH_LINES });
+  assert.deepEqual([sv, en], [BUDGET_LINE_TEXTS.sv, BUDGET_LINE_TEXTS.en]);
   const required = JSON.parse(/^REQUIRED_SPEECH_LINES = (\[[\s\S]*?\])/m.exec(source)[1]);
   assert.deepEqual([...RECORDED_LINE_IDS].sort(), required.sort());
   assert.deepEqual(RECORDED_LINE_IDS, NATIVE_ROOM_SPEECH_SLOTS);

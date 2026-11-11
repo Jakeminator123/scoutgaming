@@ -5,6 +5,7 @@
 // English is speech-lines.mjs, which Dealer Factory reads directly (speech_series.line_texts). Pure data, no I/O.
 import { NATIVE_ROOM_SPEECH_SLOTS } from './native-room-game-budget.mjs';
 import { SPEECH_LINES } from './speech-lines.mjs';
+import { BUDGET_LINE_ID, BUDGET_LINE_TEXTS } from './budget-line.mjs';
 
 const SWEDISH = Object.freeze({
   greeting: 'Välkommen till Privé Blackjack. Slå dig ner, jag är din dealer i kväll.',
@@ -26,8 +27,10 @@ const SWEDISH = Object.freeze({
   double: 'Du dubblar. Ett kort, nu gör vi det bästa av det.',
 });
 
-/** Every line's text per language (all speech slots, as Dealer Factory has them). */
-export const RECORDED_LINE_TEXTS = Object.freeze({ sv: SWEDISH, en: Object.freeze({ ...SPEECH_LINES }) });
+/** Every line's text per language (all speech slots: Dealer Factory's catalogue, and the shared table's line for a spent
+ * speech budget, budget-line.mjs, which Dealer Factory does not make). */
+export const RECORDED_LINE_TEXTS = Object.freeze({ sv: Object.freeze({ ...SWEDISH, [BUDGET_LINE_ID]: BUDGET_LINE_TEXTS.sv }),
+  en: Object.freeze({ ...SPEECH_LINES, [BUDGET_LINE_ID]: BUDGET_LINE_TEXTS.en }) });
 export const RECORDED_LINE_LANGUAGES = Object.freeze(Object.keys(RECORDED_LINE_TEXTS));
 /** The ten lines a shared table needs (NATIVE_ROOM_SPEECH_SLOTS): what one repliker job bakes. */
 export const RECORDED_LINE_IDS = NATIVE_ROOM_SPEECH_SLOTS;

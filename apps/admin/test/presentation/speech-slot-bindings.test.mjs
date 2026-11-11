@@ -17,13 +17,13 @@ const video = (situation = 'greeting', n = 1) => ({ id: id(n), dealer: 'dragan',
     label: situation, notes: '', playback: 'once', compositing: { mode: 'opaque' }, recordedSpeech: recording(situation) } });
 const rejected = error => error.code === 'invalid_speech_slot_binding';
 
-test('all 17 exact slots round-trip in the same project rows with 14 reserved standards and four normal alternatives', () => {
-  assert.equal(SPEECH_SLOT_IDS.length, 17); assert.equal(OTHER_SPEECH_SLOT_IDS.length, 14);
+test('all 18 exact slots (the catalogue and the line for a spent speech budget) round-trip in the same project rows with 15 reserved standards and four normal alternatives', () => {
+  assert.equal(SPEECH_SLOT_IDS.length, 18); assert.equal(OTHER_SPEECH_SLOT_IDS.length, 15); assert.equal(SPEECH_SLOT_IDS.at(-1), 'nofunds');
   for (const situation of SPEECH_SLOT_IDS) assert.ok(contract.events.find(event => event.id === speechSlotEventId(situation)).situations.includes(situation));
   const original = project(); let saved = original;
   for (const [index, situation] of SPEECH_SLOT_IDS.entries()) saved = bindSpeechSlotStandard(saved, { ...slot(situation), videoId: id(index + 1) });
   for (let index = 0; index < 4; index++) saved = addVariant(saved, 'dragan', 'speak.other');
-  assert.equal(saved.lines.find(line => line.eventId === 'speak.other').variants.length, 19);
+  assert.equal(saved.lines.find(line => line.eventId === 'speak.other').variants.length, 20);
   assert.throws(() => addVariant(saved, 'dragan', 'speak.other'), /fyra/);
   assert.deepEqual(normalizeProject(JSON.parse(JSON.stringify(saved))), saved);
   for (const [index, situation] of SPEECH_SLOT_IDS.entries()) {

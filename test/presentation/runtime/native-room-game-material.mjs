@@ -223,10 +223,15 @@ test('actual betting-window instructions are bounded to one placebets and idle',
 test('additional approved Admin speech slots stay frozen and bounded alongside the runtime core',()=>{
   const core=resolve(nativeRoomMaterialFixture()),full=nativeRoomMaterialFixture({allSpeechSlots:true});
   const material=resolve(full);
-  assert.equal(material.media.length,53);assert.equal(material.leadMs,core.leadMs);
+  assert.equal(material.media.length,54);assert.equal(material.leadMs,core.leadMs);
   assert.equal(material.cardMs,core.cardMs);assert.notEqual(material.revision,core.revision);
   const greeting=full.records.find(row=>row.classification.situation==='greeting');
   assert.ok(material.media.some(row=>row.id===greeting.id&&row.sha256===greeting.sha256));
+  // Smet slut: the line for a spent speech budget is listed, and a longer take of it never widens a plan's reserve.
+  const nofunds=full.records.find(row=>row.classification.situation==='nofunds');
+  assert.ok(material.media.some(row=>row.id===nofunds.id&&row.sha256===nofunds.sha256));
+  nofunds.classification.recordedSpeech.frameCount=480;rebindSpeech(nofunds);measuredFixtureRecord(nofunds,{frames:480,audioEndUs:19900000});
+  full.recapture();assert.equal(resolve(full).leadMs,core.leadMs);
   greeting.classification.recordedSpeech.review={status:'pending'};full.recapture();
   assert.throws(()=>resolve(full),denied('native_material_speech_unbound'));
 });

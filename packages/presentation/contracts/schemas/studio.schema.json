@@ -3192,7 +3192,7 @@
         "then": {"properties": {"variants": {"maxItems": 16}}},
           "else": {
             "if": {"properties": {"eventId": {"const": "speak.other"}}},
-            "then": {"properties": {"variants": {"maxItems": 19}}},
+            "then": {"properties": {"variants": {"maxItems": 20}}},
             "else": {
               "if": {"properties": {"eventId": {"const": "idle.ready"}}},
               "then": {"properties": {"variants": {"maxItems": 31}}},

@@ -54,6 +54,23 @@ test('reaction frames reach only opted-in sockets in the room and are never repl
   assert.throws(()=>h.channel.emitReaction('room-b',reaction));
 });
 
+test('Smet slut: a recorded-line frame reaches only sockets that asked for it, is never replayed, and carries only a known line',async t=>{
+  // One binding per room for all its sockets (setup's own authorize renews expiresAt per socket, which revokes the older ones).
+  const fixed=new Map(),bound=roomId=>{if(!fixed.has(roomId))fixed.set(roomId,binding(roomId));return fixed.get(roomId);};
+  const h=setup(t,{authorize:async(_,{roomId})=>bound(roomId),revalidate:async b=>bound(b.roomId)}),old=await h.attach(),other=await h.attach('room-b');
+  const attach=async search=>{const socket=new Socket();(await h.channel.prepare(new Request(origin+'/shared-room/room-a'+search,{headers:{origin}}))).attach(socket);return socket;};
+  const opening=await attach('?chat-reactions=1&opening-speech=1'),active=await attach('?chat-reactions=1&opening-speech=1&recorded-lines=1');
+  for(const socket of [old,other,opening,active]){await until(()=>socket.frames.length||socket.closed.length);assert.deepEqual(socket.closed,[]);}
+  const value={line:'nofunds',configVersion:'config-a',speechTake:{id:'20000000-0000-4000-8000-000000000003',sha256:'3'.repeat(64)}};
+  assert.equal(h.channel.emitRecordedLine('room-a',value),1);
+  assert.deepEqual(active.frames.filter(row=>row.type==='shared-room-recorded-line'),[{type:'shared-room-recorded-line',roomId:'room-a',...value}]);
+  for(const socket of [old,other,opening])assert.equal(socket.frames.some(row=>row.type==='shared-room-recorded-line'),false);
+  const reconnected=await attach('?chat-reactions=1&opening-speech=1&recorded-lines=1');await until(()=>reconnected.frames.length);
+  assert.equal(reconnected.frames.some(row=>row.type==='shared-room-recorded-line'),false);
+  for(const bad of [{...value,line:'win'},{...value,line:'greeting'},{...value,speechTake:{id:value.speechTake.id}},{...value,configVersion:'bad config'}])
+    assert.throws(()=>h.channel.emitRecordedLine('room-a',bad),/shared_room_request_rejected/);
+});
+
 test('actor wallet hints cross rooms for inactive members without waking another actor or retaining closed sockets',async t=>{
   let available=100;const reads=[];
   const h=setup(t,{
