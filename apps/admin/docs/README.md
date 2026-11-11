@@ -443,20 +443,33 @@ tidigare står under **Arkiverade** och kan bara tas bort.
 
 Bolagets sida visar spelborden som kort, med dealer, spel och **Öppet** eller **Pausat**. På kortet:
 
-- **Bakgrund**, **Bord**, **Nivå** och **Språk** som de är publicerade. **Ändra bakgrund, bord, nivå och språk** öppnar
+- **Bakgrund**, **Bord**, **Nivå** och **Språk** som de är publicerade (ett roulettebord har bara **Bakgrund** och
+  **Bord**: nivå och språk finns bara för blackjack). **Ändra bakgrund, bord, nivå och språk** öppnar
   valen: bakgrunder och bord bland det bolaget får använda (Får använda), nivåer och språk med bolagets markerade. Ett
   val som inte går står kvar med orsaken i stället för att försvinna, till exempel *Inte uppmätt för Göran.* för ett
   bord som inte är uppmätt för dealerns plats, *Liten bild, under 1920 × 1080.* eller *Bolaget har inte nivån. Bocka i
-  den under Får använda.* Gäller ett sparat val inte längre säger kortet vad spelarna ser i stället. Raden längst ned
-  säger vad som ändrats (*Ändrat: bordet från början (Bord A → Natt).*), och **Spara och publicera** publicerar det i
-  ett steg för bara det spelbordet: nivå och språk först (dealerns material för språket prövas), sedan bakgrund och
-  bord. Bolagets publicerade scener står kvar, och andra spelbord får inget nytt. Har bolaget opublicerade val i
-  Partnerportalen stoppar kortet innan något skickas. Spelaren ser ändringen efter pågående runda och kan själv byta
-  bakgrund och bord i spelet. Ett pausat spelbord visar valen men ändras först när det öppnats.
+  den under Får använda.* Raden längst ned säger vad som ändrats (*Ändrat: bordet från början (Bord A → Natt).*), och
+  **Spara och publicera** publicerar det i ett steg för bara det spelbordet: nivå och språk först (dealerns material
+  för språket prövas), sedan bakgrund och bord. Bolagets publicerade scener står kvar, och andra spelbord får inget
+  nytt. Har bolaget opublicerade val i Partnerportalen stoppar kortet innan något skickas. Spelaren ser ändringen
+  efter pågående runda och kan själv byta bakgrund och bord i spelet. Ett pausat spelbord visar valen men ändras först
+  när det öppnats.
+  - Nekar dealerns material nivån eller språket (*Inget publicerades: Vera saknar godkänt tal på engelska.*) sparas
+    det publicerade tillbaka, så att inget nekat val ligger kvar och stoppar spelbordets **Publicera**. Ett val som
+    sparats men aldrig publicerats (till exempel i den tidigare rutan Spelinställningar) står på kortet som *Sparat
+    men inte publicerat: språket Engelska.* med **Ta bort**.
+  - Gäller ett sparat val inte längre (scenen erbjuder det inte) säger kortet vad spelarna ser i stället och vad du
+    gör: *Valet Natt gäller inte här: Inte uppmätt för Göran. Spelarna ser Bord A. Välj ett annat bord eller ta bort
+    det gamla valet, och publicera.* Ett sådant val stoppar varje publicering av bakgrund och bord, också vid andra
+    spelbord, tills det är borta; **Ta bort det gamla valet** låter spelbordet följa Bolagets standard. Ligger valet
+    vid ett annat spelbord eller under Bolagets standard säger kortet var.
+  - Har spelbordet egen panel och egna marker (sparade tidigare) visas de under **Panel och marker** och gäller i
+    stället för Bolagets standard; **Ta bort dem** gör att spelbordet följer Bolagets standard efter publicering.
 - **Publicera** gäller ändringar gjorda på annat håll (dealerns klipp, scenen): den jämför med det publicerade och
   visar vad som blir synligt för spelare. Knappen syns alltid och är gråad med orsaken (**Inget skiljer från det
   publicerade.**, **Åtgärda hindret först.**).
-- **Pausa** döljer spelbordet från lobbyn; **Öppna** öppnar det för spelare igen.
+- **Pausa** döljer spelbordet från lobbyn; **Öppna** öppnar det för spelare igen. Ett roulettebords bakgrund och bord
+  publiceras med kortet som förut i Partnerportalen (hela bolagets utkast, som bara har det spelbordets val).
 - **Öppna i Partnerportalen** och **Ta bort** (bolaget publiceras igen utan spelbordet).
 
 Spelbord som arkiverades före Ta bort står under **Arkiverade spelbord**, märkta **Arkiverat**. Ingen spelar på dem, men
@@ -505,7 +518,7 @@ Att spara ändrar bara utkastet; spelaren ser ändringen först efter publicerin
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
 | **Spara och publicera** | Dealerns flikar, överst | Alla öppna, publicerade blackjackbord som använder dealern ([Spara och publicera](#spara-och-publicera)) |
-| **Spara och publicera** | Spelbordets kort på bolagets sida | Spelbordets bakgrund, bord, nivå och språk; bara det spelbordet, de publicerade scenerna står kvar |
+| **Spara och publicera** | Spelbordets kort på bolagets sida | Spelbordets bakgrund, bord, nivå och språk (roulette: bakgrund och bord), egen panel och egna marker som tas bort; bara det spelbordet, de publicerade scenerna står kvar |
 | **Publicera** | Spelbordets kort på bolagets sida | Allt annat som skiljer sig från det publicerade för det spelbordet |
 | **Spara och publicera** | Bolaget › Får använda | Bolagets listor och det bolaget får ändra själv; de publicerade scenerna får bara listornas bakgrunder och bord, och en nyss ibockad dealers scen kommer till |
 
@@ -524,13 +537,17 @@ Menyn i bolagsvyn: **Översikt** · **Spelbord** · **Dealers** · **Spelare** �
   (på telefon listan eller kortet), samma kort som i Admin. Kortet visar förhandsvisningen, dealern med **Be om en
   dealer**, vad bolaget styr och vad Scoutgaming sköter, och fälten bolaget får ändra: **Bakgrund från början** och
   **Bord från början** bland bolagets bakgrunder och bord, **Nivå** och **Språk** bland det Scoutgaming gett, och
-  dealern när bolaget får byta den. Det Scoutgaming väljer står som en rad med orsaken (*Scoutgaming väljer
-  bakgrunden.*), och ett val som inte går står kvar med orsaken. **Pausa spelbordet** och **Öppna spelbordet** finns
-  när bolaget får pausa; ett spelbord som Scoutgaming pausat öppnas av Scoutgaming. Raden längst ned säger vad som
-  ändrats, och **Publicera** publicerar det för bara det spelbordet; spelarna ser det efter pågående runda. Ett
-  spelbords osparade val följer inte med till ett annat spelbord. Under listan öppnar **Bolagets standard** bolagets
-  egna förval, **Spelkonsol** (bottenpanelens tema och markernas utseende för alla spelbord; bara utseende) och
-  publiceringshistoriken, med utkast och granskning som förut. Där visar fliken **Dealer** scenens publicerade
+  dealern när bolaget får byta den (ett roulettebord har inte nivå och språk). Det Scoutgaming väljer står som en rad
+  med orsaken (*Scoutgaming väljer bakgrunden.*), och ett val som inte går står kvar med orsaken. Ett gammalt val som
+  scenen inte längre erbjuder, ett val som sparats men inte publicerats och spelbordets egen panel och egna marker
+  visas och kan tas bort som i Admin (se [Ett bolag](#ett-bolag)). **Pausa spelbordet** och **Öppna spelbordet**
+  finns när bolaget får pausa och spelbordet har publicerade spelinställningar (utan dem kan bolaget inte öppna det
+  igen); ett spelbord som Scoutgaming pausat öppnas av Scoutgaming. Raden längst ned säger vad som ändrats, och
+  **Publicera** publicerar det för bara det spelbordet; spelarna ser det efter pågående runda. Ett spelbords osparade
+  val följer inte med till ett annat spelbord. Under listan öppnar **Bolagets standard** bolagets egna förval,
+  **Spelkonsol** (bottenpanelens tema och markernas utseende för alla spelbord som inte har egna; bara utseende) och
+  publiceringshistoriken, med utkast och granskning som förut. Flikarna **Spelinställningar** och **Tillgänglighet**
+  säger att nivå, språk och öppet eller pausat ändras på spelbordets kort. Fliken **Dealer** visar scenens publicerade
   klippval för Scoutgamings personal. Spelbordets namn ändras av Scoutgaming.
 - **Dealers**: dealerna bolaget har och vid vilka spelbord de står. **Begär annan dealer** öppnar Hjälp och kontakt.
 - **Spelare**: ett tomläge tills spelare kopplats till bolaget.

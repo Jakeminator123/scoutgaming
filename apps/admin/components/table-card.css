@@ -15,7 +15,8 @@
 .partner-portal .tcard-fixed .tcard-why{grid-column:1/-1}
 .partner-portal .tcard-value{font-size:14px;font-weight:600}
 .partner-portal .tcard-why{font-size:12.5px;line-height:1.35;color:var(--sg-muted)}
-.partner-portal .tcard-lost{margin:0;padding:8px 10px;border-radius:8px;background:var(--sg-warn-bg);color:var(--sg-warn-text);font-size:13px}
+.partner-portal .tcard-lost{display:grid;gap:6px;justify-items:start;margin:0;padding:8px 10px;border-radius:8px;background:var(--sg-warn-bg);color:var(--sg-warn-text);font-size:13px}
+.partner-portal .tcard-lost p{margin:0}
 .partner-portal .tcard-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile-min,128px),1fr));gap:10px}
 .partner-portal .tcard-tiles[data-kind="table"]{--tile-min:150px}
 .partner-portal .tcard-tiles[data-kind="dealer"]{--tile-min:104px}

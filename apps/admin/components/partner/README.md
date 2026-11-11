@@ -36,7 +36,9 @@ kontroller och behåller sin lilla höjd.
   sina lokala CSS-moduler.
 - `partner-team-loader.mjs`: kopplar teamvyn till det behörighetskontrollerade
   team-API:t och de delade utseende- och journaladaptrarna.
-- `views/`: `overview.jsx`, `rooms.jsx` (kort + `components/partner-appearance.tsx` i flikar),
+- `views/`: `overview.jsx`, `rooms.jsx` (spelborden i en lista och det valda spelbordets kort,
+  `components/table-card.tsx`, samma kort som i Admin; Bolagets standard öppnar
+  `components/partner-appearance.tsx` med bolagets förval, panel och marker och historiken i flikar),
   `dealers.jsx` (läsvy över tilldelade dealers och spelborden de står vid),
   `players.jsx` (tomläge till steg F), `reports.jsx` (Rapporter: aggregat ur `lib/partner-game-readout.mjs`),
   `team.jsx`, `integration.jsx`, `help.jsx` och sifferhjälpare i `report-figures.mjs`.

@@ -511,14 +511,7 @@ async function partnerBranding(prepared, config) {
     }),options);
   };
   // Bolagets eget material: read before SQL for the negotiated candidate, then again under the lock.
-  // Spelbordens publicerade spelinställningar (exakt bunden version) avgör vilka dealers "Publicera materialval" kan byta till.
-  const roomGameConfigs=config.store?undefined:async entries=>{
-    const result=await config.pool.query('/* partner-branding:room-configs */ SELECT room_id,version,body FROM croupier_game.shared_table_configs WHERE room_id=ANY($1::text[])',
-      [entries.map(([id])=>id)]);
-    return new Map((result?.rows??[]).filter(row=>entries.some(([id,version])=>id===row.room_id&&version===row.version))
-      .map(row=>[row.room_id,typeof row.body==='string'?JSON.parse(row.body):row.body]));
-  };
-  const api = createPartnerBrandingApi({store,readAdministration,withWriteContext,roomGameConfigs,
+  const api = createPartnerBrandingApi({store,readAdministration,withWriteContext,
     materials:config.store?undefined:createOperatorMaterialStore({sql:config.pool,scope:config.scope,now:config.now}),
     readProject:typeof config.readProject==='function'?config.readProject:defaultReadProject});
   const decided = await decidedPartnerContext(found);

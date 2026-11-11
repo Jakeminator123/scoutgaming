@@ -51,11 +51,6 @@ export function changeAppearance(value, { roomId = null, key, selection }) {
   if (roomId === null && key === 'lane' && selection !== value?.lane) for (const field of LANE_KEYS) delete result[field];
   return appearanceBranding(result);
 }
-export function resetAppearanceRoom(value, roomId) {
-  const result = appearanceBranding(value);
-  if (result.roomOverrides) delete result.roomOverrides[roomId];
-  return appearanceBranding(result);
-}
 
 // How many values differ between two brandings (company fields and every room
 // override field). The primary action shows it: "Publicera · 2 ändringar".

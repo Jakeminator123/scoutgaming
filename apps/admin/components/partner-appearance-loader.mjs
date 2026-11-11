@@ -8,7 +8,8 @@ export function brandingApiBase(apiBase) {
 }
 
 /** @param {Omit<Parameters<typeof import('./partner-appearance').PartnerAppearance>[0], 'initial'> & {operatorId?: string}} props */
-export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onSaved, language = 'sv', roomId, onRoomChange = undefined, onDirtyChange, active = true, roomState = undefined, settings = undefined, history = undefined, header = undefined, onNotice = undefined, sceneLinks = false }) {
+// Bolagets standard i Partnerportalen (components/partner/views/rooms.jsx); spelborden har egna kort (components/table-card.tsx).
+export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onSaved, language = 'sv', onDirtyChange, active = true, history = undefined, header = undefined, onNotice = undefined, sceneLinks = false }) {
   const [state, setState] = React.useState({ status: 'loading' });
   const base = brandingApiBase(apiBase);
   const identity = `${base}:${operatorId || ''}:${operatorSlug}`;
@@ -62,9 +63,8 @@ export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onS
   if (current.status === 'legacy') return state_('status', en ? 'The choices open once Scoutgaming has published the table with separate material.' : 'Valen öppnas när Scoutgaming har publicerat spelbordet med separat material.');
   if (current.status === 'loading') return state_('status', en ? 'Loading material choices…' : 'Hämtar materialval…');
   if (current.status === 'none') return state_('status', en ? 'Nothing is published yet. Scoutgaming publishes your tables first.' : 'Inget är publicerat än. Scoutgaming publicerar era spelbord först.');
-  if (roomId && !current.initial.rooms?.some(room => room.id === roomId)) return state_('alert', en ? 'This table is not published. Reload the page.' : 'Spelbordet är inte publicerat. Ladda om sidan.');
   return React.createElement('section', { className: 'partner-appearance-panel', 'aria-label': en ? 'Material choices and publishing' : 'Materialval och publicering' },
-    React.createElement(current.Panel, { key: identity, initial: current.initial, apiBase: base, operatorSlug, language, active, roomId, onRoomChange, onDirtyChange, roomState, settings, history, header, onNotice, sceneLinks, onSaved: saved => {
+    React.createElement(current.Panel, { key: identity, initial: current.initial, apiBase: base, operatorSlug, language, active, onDirtyChange, history, header, onNotice, sceneLinks, onSaved: saved => {
       if (activeIdentity.current !== identity || saved.operatorId !== current.initial.operatorId) return;
       setState(previous => previous.status === 'ready' && previous.identity === identity && previous.initial.operatorId === saved.operatorId ? { ...previous, initial: saved } : previous);
       onSaved?.(saved);

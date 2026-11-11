@@ -5,14 +5,18 @@
 // spelinställningar och bolagets frysta presentation står kvar:
 // 1. Nivå och språk: spelbordets utkast och publicering (room-game-config-api.mjs; Admin på sin väg, bolaget på
 //    partnerns room-settings). Först, eftersom det är steget som kan nekas av dealerns material (talet på språket).
-// 2. Bakgrund och bord (och för bolaget dealer): bolagets materialval med bara spelbordets egna val ändrade, sparat,
-//    granskat och publicerat (partner-branding-api.mjs). Admin publicerar med `publish-room-material`, som servern bara
-//    godtar när utkastets enda ändring är det spelbordets materialval (branding.mjs isRoomMaterialChange); bolaget med
-//    `publish`, som det alltid gjort, och kortet skickar bara ett utkast med det spelbordets val.
-// Ett öppet utkast med annat än det här spelbordets materialval skrivs aldrig över. Varje steg läser färska revisioner.
+//    Nekar dealerns material valet sparas det publicerade tillbaka, så att inget nekat val ligger kvar: spelbordets
+//    publicering i Admin (room-release.mjs) använder utkastet och skulle annars stoppa på det.
+// 2. Bakgrund och bord (och för bolaget dealer, och spelbordets egen panel och egna marker som tas bort): bolagets
+//    materialval med bara spelbordets egna val ändrade, sparat, granskat och publicerat (partner-branding-api.mjs). Admin
+//    publicerar ett blackjackbord med `publish-room-material`, som servern bara godtar när utkastets enda ändring är det
+//    spelbordets materialval (branding.mjs isRoomMaterialChange); annars, och för bolaget, med `publish`, som förut (Admin
+//    publicerade så i Partnerportalen), och kortet skickar bara ett utkast med det spelbordets val.
+// Ett öppet utkast med annat än det här spelbordets val skrivs aldrig över. Varje steg läser färska revisioner.
+import { isRoomMaterialChange } from '../../../packages/operators/contracts/branding.mjs';
 import { appearanceReceipt, appearanceReview, sameAppearance } from './partner-appearance-state.mjs';
 import { createPartnerRoomSettingsClient, createRoomGameConfigClient } from '../lib/rooms/room-game-config-client.mjs';
-import { reviewOnlyRoom, roomMaterialDraft, tableCardChangeText, tableCardChanges, tableCardModel, tableCardPlan } from '../lib/rooms/table-card.mjs';
+import { LOOK_REMOVED, TABLE_CARD_FIELDS, reviewOnlyRoom, roomMaterialDraft, tableCardChangeText, tableCardChanges, tableCardModel, tableCardPlan } from '../lib/rooms/table-card.mjs';
 
 export const PARTNER_API = '/admin-app/api/partner';
 const object = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -20,13 +24,20 @@ const READ_FAILED = 'Spelbordet kunde inte läsas. Läs in igen.';
 const PUBLISHED = 'Publicerat. Syns för spelarna efter pågående runda.';
 const SPEECH = ['native_material_speech_slot_missing', 'native_material_speech_unbound', 'native_material_take_unrecognized'];
 const LANGUAGE_WORD = Object.freeze({ sv: 'svenska', en: 'engelska' });
+const MATERIAL_WORDS = Object.freeze({ background: 'bakgrunden', table: 'bordet', dealer: 'dealern', console: 'panel och marker', chips: 'panel och marker' });
+/** "bakgrunden och bordet", "dealern": det materialsteget publicerar. */
+export function materialWords(material) {
+  const words = [...new Set(Object.keys(material ?? {}).map(key => MATERIAL_WORDS[key]).filter(Boolean))];
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} och ${words.at(-1)}` : words[0] ?? 'materialvalen';
+}
 
 function brandingProblem(status, body) {
   if (status === 409) return 'Bolaget har ändrats sedan sidan lästes. Läs in igen; dina val finns kvar.';
   if (status === 401 || status === 403) return 'Du saknar rätt att ändra spelbordet.';
   if (status === 404) return 'Spelbordet finns inte längre hos bolaget.';
   if (status === 413) return 'Valen ryms inte i bolagets publicering.';
-  if (status === 422) return ({ 'not-allowed': 'Scoutgaming väljer det här.', 'not-assigned': 'Valet är inte bland bolagets.', 'not-offered': 'Valet erbjuds inte vid spelbordet.' })[body?.reason]
+  if (status === 422) return ({ 'not-allowed': 'Scoutgaming väljer det här.', 'not-assigned': 'Valet är inte bland bolagets.',
+    'not-offered': 'Ett val som scenen inte längre erbjuder ligger kvar, här eller vid ett annat spelbord. Läs in igen; kortet visar var det ligger.' })[body?.reason]
     ?? 'Valet godtogs inte.';
   return 'Svaret kunde inte bekräftas. Läs in igen innan du försöker på nytt.';
 }
@@ -95,12 +106,25 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
   const listeners = new Set();
   const set = next => { state = Object.freeze({ ...state, ...next }); for (const listener of listeners) listener(); };
   const modelOf = data => tableCardModel({ state: data.state, detail: data.detail, room, admin });
-  // Ett val som redan är det publicerade (eller inte längre finns) faller bort när läget läses om.
-  const keptPicks = (model, picks) => Object.fromEntries(Object.entries(picks).filter(([key, id]) => model.fields[key] && model.fields[key].value !== id));
+  // Ett val som redan är det publicerade (eller inte längre finns) faller bort när läget läses om. Ett gammalt val som ska
+  // bytas eller tas bort står kvar tills det är borta, och borttagningen av egen panel och egna marker tills de är borta.
+  const keptPicks = (model, picks) => Object.fromEntries(Object.entries(picks).filter(([key, id]) => {
+    if (key === 'look') return Boolean(model.look);
+    const field = model.fields[key];
+    return Boolean(field) && (id === null ? Boolean(field.lost && !field.lost.inherited) : field.value !== id || Boolean(field.lost));
+  }));
   const take = data => { const model = modelOf(data); set({ status: 'ready', data, model, picks: keptPicks(model, state.picks) }); return model; };
   const freshRoom = data => data?.detail?.rooms?.find(row => row.id === room.id) ?? null;
   // Ett svar som inte kom fram (eller inte kunde bekräftas) kan ändå ha publicerats: läget som läses efteråt avgör.
-  const landed = (data, values) => Boolean(data && values) && Object.entries(values).every(([key, id]) => modelOf(data).fields[key]?.value === id);
+  const landed = (data, values) => {
+    if (!data || !values) return false;
+    const model = modelOf(data);
+    return Object.entries(values).every(([key, id]) => {
+      if (!TABLE_CARD_FIELDS.includes(key)) return !model.look?.keys.includes(key);
+      const field = model.fields[key];
+      return Boolean(field) && !field.lost && (id === null || field.value === id);
+    });
+  };
   let stop = () => {};
 
   async function command(action, body) {
@@ -115,17 +139,20 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
   }
 
   // Bakgrund, bord och dealer: utkastet med bara spelbordets val, granskningen och publiceringen.
-  async function publishMaterial(material) {
+  async function publishMaterial(material, game) {
     const { state: live } = await source.load({ fresh: true });
     const draft = roomMaterialDraft(live, room.id, material, { admin });
     if (draft.problem) throw new Error(draft.problem);
+    // Admins smala väg finns bara för blackjack och bara för materialval; annat publiceras som förut, med hela utkastet
+    // (som bara har det här spelbordets val, och granskningen nedan prövar det).
+    const narrow = admin && game === 'blackjack' && isRoomMaterialChange(live.branding, draft.branding, room.id, { dealers: true });
     const saved = await command('save-draft', { expectedDraftRevision: live.draftRevision, expectedPackageRevision: live.packageRevision, branding: draft.branding });
     if (!appearanceReceipt(saved, operatorId) || !saved.draft || saved.packageRevision !== live.packageRevision || !sameAppearance(saved.draft.branding, draft.branding))
       throw new Error(brandingProblem(0));
     const review = await command('review', { expectedDraftRevision: saved.draftRevision, expectedPackageRevision: saved.packageRevision });
     if (!appearanceReview(review, { draftRevision: saved.draftRevision, packageRevision: saved.packageRevision, branding: draft.branding })) throw new Error(brandingProblem(0));
     if (!reviewOnlyRoom(review, room.id)) throw new Error('Publiceringen skulle ändra mer än det här spelbordet, så inget publicerades. Läs in igen.');
-    const published = await command(admin ? 'publish-room-material' : 'publish', { ...(admin ? { roomId: room.id } : {}), reviewToken: review.reviewToken,
+    const published = await command(narrow ? 'publish-room-material' : 'publish', { ...(narrow ? { roomId: room.id } : {}), reviewToken: review.reviewToken,
       expectedDraftRevision: saved.draftRevision, expectedPackageRevision: saved.packageRevision });
     if (!appearanceReceipt(published, operatorId) || published.draft !== null || published.packageRevision !== saved.packageRevision + 1) throw new Error(brandingProblem(0));
     return published;
@@ -136,13 +163,22 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
     const previous = admin ? await settings.read(context)
       : { packageRevision: data.detail.revisions?.package ?? data.state.packageRevision, draft: model.settingsDraft ?? null };
     const saved = await settings.save(context, previous, gameConfig);
-    if (!saved.publication.ready) throw Object.assign(new Error(settingsNotReadyText(saved.publication, { dealer: model.dealer?.name, language: gameConfig.language })), { refused: true });
+    if (!saved.publication.ready) {
+      await restoreSettings(saved, saved.published?.gameConfig ?? previous.draft?.gameConfig ?? null);
+      throw Object.assign(new Error(settingsNotReadyText(saved.publication, { dealer: model.dealer?.name, language: gameConfig.language })), { refused: true });
+    }
     return settings.publish(context, saved);
+  }
+  // Ett nekat val får inte ligga kvar sparat: det publicerade (eller utkastet som fanns, när inget är publicerat) sparas
+  // tillbaka. Går det inte visar kortet utkastet efter läsningen (settingsPending), så att det kan tas bort.
+  async function restoreSettings(saved, gameConfig) {
+    if (!gameConfig) return;
+    try { await settings.save(context, saved, gameConfig); } catch { /* kortet visar det som ligger kvar */ }
   }
 
   /** Raden längst ned: vad som ändrats, eller varför inget går. */
   function view() {
-    const model = state.model, changes = model ? tableCardChanges(model, state.picks) : [], plan = model ? tableCardPlan(model, state.picks) : null;
+    const model = state.model, changes = model ? tableCardChanges(model, state.picks) : [], plan = model ? tableCardPlan(model, state.picks, { admin }) : null;
     const dirty = changes.length > 0, problem = dirty ? plan?.problem ?? '' : '';
     return { changes, dirty, problem, text: state.saving ? state.step || 'Publicerar…' : problem || tableCardChangeText(changes),
       canSave: Boolean(model && dirty && !problem && !state.saving && state.status === 'ready') };
@@ -163,13 +199,43 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
       try { take(await source.refresh()); } catch (error) { set({ status: state.model ? 'ready' : 'error', error: error.message || READ_FAILED }); }
     },
     close() { stop(); stop = () => {}; },
-    /** Ett val i ett fält. Det publicerade valet tar bort ändringen. */
+    /** Ett val i ett fält. Det publicerade valet tar bort ändringen (utom när det ersätter ett gammalt val). */
     pick(key, id) {
       const field = state.model?.fields?.[key];
       if (state.saving || !field?.editable || !field.options.some(option => option.id === id && option.available)) return;
       const picks = { ...state.picks };
-      if (id === field.value) delete picks[key]; else picks[key] = id;
+      if (id === field.value && !field.lost) delete picks[key]; else picks[key] = id;
       set({ picks, error: '', notice: '' });
+    },
+    /** Tar bort spelbordets eget gamla val som scenen inte längre erbjuder; spelbordet följer då Bolagets standard. */
+    release(key) {
+      const field = state.model?.fields?.[key];
+      if (state.saving || !field?.editable || !field.lost || field.lost.inherited) return;
+      set({ picks: { ...state.picks, [key]: null }, error: '', notice: '' });
+    },
+    /** Tar bort (eller behåller) spelbordets egen panel och egna marker vid nästa publicering. */
+    removeLook(remove = true) {
+      if (state.saving || !state.model?.look?.editable) return;
+      const picks = { ...state.picks };
+      if (remove) picks.look = LOOK_REMOVED; else delete picks.look;
+      set({ picks, error: '', notice: '' });
+    },
+    /** Tar bort ett sparat men inte publicerat val av nivå och språk: det publicerade sparas tillbaka. */
+    async dropSettingsDraft() {
+      if (state.saving || !state.model?.settingsPending?.editable) return;
+      set({ saving: true, step: 'Tar bort…', error: '', notice: '' });
+      let error = '';
+      try {
+        const data = await source.load({ fresh: true }), model = modelOf(data);
+        if (model.settingsPending?.editable) {
+          const previous = admin ? await settings.read(context)
+            : { packageRevision: data.detail.revisions?.package ?? data.state.packageRevision, draft: model.settingsDraft ?? null };
+          await settings.save(context, previous, model.settings);
+        }
+      } catch (problem) { error = problem?.message || READ_FAILED; }
+      const after = await source.refresh().catch(() => null);
+      if (after) take(after);
+      set({ saving: false, step: '', error, notice: error ? '' : 'Det opublicerade valet är borttaget.' });
     },
     undo() { if (!state.saving) set({ picks: {}, error: '', notice: '' }); },
     view,
@@ -180,7 +246,7 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
       let data;
       try { data = await source.load({ fresh: true }); }
       catch (error) { set({ saving: false, step: '', error: error.message || READ_FAILED }); return; }
-      const model = modelOf(data), plan = tableCardPlan(model, picks);
+      const model = modelOf(data), plan = tableCardPlan(model, picks, { admin });
       const fail = (text, extra = {}) => { set({ saving: false, step: '', error: text, ...extra }); };
       if (plan.problem || !plan.material && !plan.settings) { take(data); fail(plan.problem || 'Inget att publicera.'); return; }
       // Ett utkast som inte får skrivas över stoppar innan något skickas.
@@ -201,14 +267,14 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
       }
       let published = null;
       if (plan.material) {
-        set({ step: 'Publicerar bakgrund och bord…' });
-        try { published = await publishMaterial(plan.material); }
+        set({ step: `Publicerar ${materialWords(plan.material)}…` });
+        try { published = await publishMaterial(plan.material, model.game); }
         catch (error) {
           const after = await source.refresh().catch(() => null);
           if (after) take(after);
           if (!landed(after, plan.material)) {
             if (settingsDone) onPublished(null, freshRoom(after));
-            fail(settingsDone ? `Nivå och språk är publicerade, men bakgrund och bord publicerades inte: ${error.message}` : `Inget publicerades: ${error.message}`);
+            fail(settingsDone ? `Nivå och språk är publicerade, men ${materialWords(plan.material)} publicerades inte: ${error.message}` : `Inget publicerades: ${error.message}`);
             return;
           }
         }

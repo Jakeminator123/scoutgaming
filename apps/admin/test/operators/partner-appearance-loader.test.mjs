@@ -47,27 +47,19 @@ test('late read from previous company cannot replace a newer scoped package',asy
 test('loader rejects a foreign operator response instead of mounting controls',async()=>{
  const h=loaderHarness(async()=>ok(receipt('op-foreign'))),props={apiBase:'/api/partner',operatorId:'op-a',operatorSlug:'alpha'};h.render(props);await h.flush();const view=h.render(props);assert.equal(view.props.role,'alert');
 });
-test('an explicit room missing from the fresh package never mounts company-default controls',async()=>{
- const data={...receipt('op-a'),rooms:[{id:'available-room'}]},h=loaderHarness(async()=>ok(data));
- const props={apiBase:'/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'withdrawn-room'};
- h.render(props);await h.flush();const unavailable=h.render(props);assert.equal(unavailable.props.role,'alert');assert.match(unavailable.props.children,/Spelbordet är inte publicerat/);
- const valid=h.render({...props,roomId:'available-room'});assert.equal(valid.props.children.props.roomId,'available-room');
- assert.equal(valid.props.children.props.initial.operatorId,'op-a');
-});
-
-
-test('the loader forwards the exact room and the dirty callback without changing the operator',async()=>{
+// Bolagets standard: spelborden har egna kort, så laddaren skickar inget spelbord vidare.
+test('the loader forwards the company package and the dirty callback without changing the operator',async()=>{
  const data={...receipt('op-a'),rooms:[{id:'room-a',game:'roulette'},{id:'room-b',game:'blackjack'}]},h=loaderHarness(async()=>ok(data));
- const dirty=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',onDirtyChange:dirty};
+ const dirty=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',onDirtyChange:dirty};
  h.render(props);await h.flush();const panel=h.render(props).props.children.props;
- assert.equal(panel.roomId,'room-a');assert.equal(panel.initial.operatorId,'op-a');
+ assert.equal(Object.hasOwn(panel,'roomId'),false);assert.equal(panel.initial.operatorId,'op-a');
  assert.deepEqual(panel.initial.rooms,data.rooms);assert.equal(panel.onDirtyChange,dirty);
 });
 
 test('loader rejects unknown room games but accepts older responses without game',async()=>{
  for(const game of ['poker',null,undefined]){
   const data={...receipt('op-a'),rooms:[{id:'room-a',...(game===undefined?{}:{game})}]};
-  const h=loaderHarness(async()=>ok(data)),props={apiBase:'/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a'};
+  const h=loaderHarness(async()=>ok(data)),props={apiBase:'/api/partner',operatorId:'op-a',operatorSlug:'alpha'};
   h.render(props);await h.flush();const view=h.render(props);
   if(game===undefined)assert.equal(view.props.children.props.initial.rooms[0].game,undefined);
   else assert.equal(view.props.role,'alert');

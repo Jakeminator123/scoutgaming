@@ -23,10 +23,6 @@
 .headText { flex:1 1 320px; min-width:0; }
 .title { display:flex; align-items:center; gap:10px; min-width:0; margin-top:6px !important; font-size:26px; font-weight:700; line-height:1.15; letter-spacing:-.02em; }
 .titleText { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.stateChip { display:inline-flex; flex:none; align-items:center; gap:6px; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; letter-spacing:0; }
-.stateChip > span { width:7px; height:7px; border-radius:50%; background:currentColor; }
-.stateChip[data-state=open] { background:var(--sg-ok-bg,var(--sg-surface-2)); color:var(--sg-ok-text,var(--sg-text)); }
-.stateChip[data-state=paused] { background:var(--sg-warn-bg,var(--sg-surface-2)); color:var(--sg-warn-text,var(--sg-text)); }
 .statusLine { margin-top:6px !important; font-size:13.5px; color:var(--sg-muted); }
 
 /* Flikar (Radix Tabs). */

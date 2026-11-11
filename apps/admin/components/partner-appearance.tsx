@@ -12,17 +12,17 @@ import {PartnerAppearancePreview} from './partner-appearance-preview';
 import {effectivePartnerAdjustments, partnerLayerChoices} from '../lib/partner-package-view.mjs';
 import {compositionLabel} from '../../../packages/navigation/control-flow.mjs';
 import {partnerRoomTabs} from '../../../packages/navigation/partner-navigation.mjs';
-import {ROOM_LIMIT_PRESETS} from '../../../packages/presentation/contracts/room-game-config.mjs';
 import {CHIP_SKINS, CONSOLE_THEMES, DEFAULT_CHIP_SKIN, DEFAULT_CONSOLE_THEME} from '../../../packages/presentation/contracts/table-look.mjs';
 import {displayLabel, loadPreviewMedia, previewChoiceMedia} from './partner-preview-media.mjs';
 import {sceneHref} from './admin/admin-menu.mjs';
 import {clipChoiceLabel, clipChoiceOf} from './admin/scene-clip-choice-words.mjs';
-import {appearanceBranding, appearanceChangeCount, appearanceDraftBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, changeAppearance, resetAppearanceRoom, sameAppearance} from './partner-appearance-state.mjs';
+import {appearanceBranding, appearanceChangeCount, appearanceDraftBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, changeAppearance, sameAppearance} from './partner-appearance-state.mjs';
 import type {AppearanceReview, EditableBranding, PartnerAppearanceInitial} from './partner-appearance-state.mjs';
 export type {PartnerAppearanceInitial} from './partner-appearance-state.mjs';
 
-// Published game settings shown as a quiet line in Partnerportalen (the partner API has no writer for them).
-export type AppearanceRoomSettings = {language: string; limitPreset: string};
+// Bolagets standard i Partnerportalen (components/partner/views/rooms.jsx): bolagets förval för bakgrund, bord och dealer
+// på bolagets scen, panel och marker för alla spelbord, och historiken. Varje spelbord har sitt eget kort
+// (components/table-card.tsx) med bakgrund, bord, nivå, språk och spelbordets egen panel och egna marker.
 // Partnerportalen's page heading: the editor owns the single header row (name, status, version and actions).
 export type AppearanceHeader = {title: ReactNode; crumbs?: ReactNode; playHref?: string|null};
 
@@ -30,7 +30,7 @@ export type AppearanceHeader = {title: ReactNode; crumbs?: ReactNode; playHref?:
 const LAYERS = ['dealer', 'background', 'table'] as const;
 type Action = 'save-draft'|'review'|'publish'|'restore'|'discard-draft';
 type LayerKey = typeof LAYERS[number];
-// Partnerportalens flikar: samma id:n som Admins rumsflikar (partnerRoomTabs), så att Admins förhandsvisning landar rätt.
+// Flikarna har partnerRoomTabs id:n (adressens ?flik=, kan vara bokmärkta).
 type Tab = 'utseende'|'dealer'|'spel'|'tillganglighet'|'historik';
 const TAB_EN: Record<Tab, string> = {utseende:'Material choices', dealer:'Dealer', spel:'Game settings', tillganglighet:'Availability', historik:'History'};
 // Lagren per flik: Materialval (id `utseende`) är scenen runt dealern, Dealer är dealern själv.
@@ -39,7 +39,6 @@ const HISTORY_SHOWN = 5;
 const ordered = (value:unknown):unknown => Array.isArray(value) ? value.map(ordered) : value&&typeof value==='object'
   ? Object.fromEntries(Object.entries(value).sort(([left],[right])=>left.localeCompare(right)).map(([key,item])=>[key,ordered(item)])) : value;
 const sameValue = (left:unknown,right:unknown) => JSON.stringify(ordered(left))===JSON.stringify(ordered(right));
-const PRESET_NAMES: Record<string, string> = {casual: 'Casual', prive: 'Privé', high: 'High'};
 // Spelkonsolen (table-look.mjs): bottenpanelens tema och markernas utseende. Rent kosmetiska och inte lagerbundna.
 type LookKey = 'console'|'chips';
 const LOOK_ROWS: readonly {key: LookKey; choices: readonly {id: string; label: string; about: string; swatch?: readonly string[]}[]; fallback: string}[] = [
@@ -48,22 +47,21 @@ const LOOK_ROWS: readonly {key: LookKey; choices: readonly {id: string; label: s
 ];
 const lookLabel = (key: string, value: string|null) => value === null ? null : LOOK_ROWS.find(row => row.key === key)?.choices.find(choice => choice.id === value)?.label ?? null;
 
-export function PartnerAppearance({initial, apiBase, operatorSlug, language = 'sv', onSaved, roomId, onRoomChange, onDirtyChange, onNotice, active: visible = true, roomState, settings, history, header, sceneLinks = false}: {
+export function PartnerAppearance({initial, apiBase, operatorSlug, language = 'sv', onSaved, onDirtyChange, onNotice, active: visible = true, history, header, sceneLinks = false}: {
   initial: PartnerAppearanceInitial; apiBase: string; operatorSlug: string; language?: string;
   onSaved?: (saved: PartnerAppearanceInitial) => void;
   /** Scoutgamings personal: Dealer shows the scene's published clip choice with a link to the scene page in Admin. */
   sceneLinks?: boolean;
   // Partnerportalen shows the result of an action as a toast; without it the status line says it.
   onNotice?: (text: string) => void;
-  // Partnerportalen: the room's state and game settings (read-only), the company journal and the page heading.
-  roomState?: string|null; settings?: AppearanceRoomSettings|null; history?: ReactNode; header?: AppearanceHeader;
-  active?: boolean; roomId?: string; onRoomChange?: (roomId: string) => void; onDirtyChange?: (dirty: boolean) => void;
+  // Partnerportalen: the company journal and the page heading.
+  history?: ReactNode; header?: AppearanceHeader;
+  active?: boolean; onDirtyChange?: (dirty: boolean) => void;
 }) {
   const en = language === 'en';
   const t = (sv: string, english: string) => en ? english : sv;
   const [server, setServer] = useState(initial);
   const [branding, setBranding] = useState<EditableBranding>(() => appearanceDraftBranding(initial));
-  const [scope, setScope] = useState('');
   const [review, setReview] = useState<AppearanceReview|null>(null);
   const [latest, setLatest] = useState<PartnerAppearanceInitial|null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -88,14 +86,13 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   const draftRevision = appearanceDraftRevision(server);
   const dirty = !sameAppearance(branding, appearanceDraftBranding(server));
   const stale = Boolean(server.draft && server.draft.basePackageRevision !== server.packageRevision);
-  const room = server.rooms?.find(row => row.id === (roomId ?? scope));
-  const laneId = room?.presentationLaneId ?? branding.lane ?? server.presentation?.lanes[0]?.id ?? '';
+  // Bolagets scen: bolagets förval gäller spelbord på den scenen som inte har egna val.
+  const laneId = branding.lane ?? server.presentation?.lanes[0]?.id ?? '';
   const lane = server.presentation?.lanes.find(row => row.id === laneId);
   const allowed = new Set<string>(lane ? effectivePartnerAdjustments(lane) : []);
-  const dealerChoices = (room ? server.roomDealerChoices?.[room.id] : server.dealerChoices?.[laneId]) ?? [];
+  const dealerChoices = server.dealerChoices?.[laneId] ?? [];
   if (!dealerChoices.length) allowed.delete('dealer');
-  const selected = room ? branding.roomOverrides?.[room.id] ?? {} : branding;
-  const inherited = room && laneId === (branding.lane ?? server.presentation?.lanes[0]?.id) ? branding : {};
+  const selected = branding;
   const unsaved=dirty;
   useEffect(() => { onDirtyChange?.(unsaved); return () => onDirtyChange?.(false); }, [unsaved, branding, onDirtyChange]);
   const labels: Record<string, string> = {lane:t('Scen','Scene'),table:t('Bordsgrafik','Table graphics'),background:t('Bakgrund','Background'),dealer:'Dealer',color:t('Bordsfärg','Table colour'),console:'Panel',chips:t('Marker','Chips')};
@@ -120,7 +117,7 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
 
   function reportBusy(value: boolean) { busyRef.current = value; setBusy(value); }
   // Dealer cards show a still from each dealer's idle clip: the same frozen preview reading, one per dealer.
-  const thumbRoom = room ?? server.rooms?.find(row => row.presentationLaneId === laneId);
+  const thumbRoom = server.rooms?.find(row => row.presentationLaneId === laneId);
   const dealerKey = [operatorSlug, thumbRoom?.id ?? '', server.packageRevision, visible, ...dealerChoices].join(':');
   useEffect(() => {
     if (!visible || !thumbRoom) return;
@@ -134,12 +131,8 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   function announce(text: string) { if (onNotice) { onNotice(text); setNotice(''); } else setNotice(text); }
   function change(key: string, selection: string) {
     if (!editable || busyRef.current ) return;
-    setBranding(current => changeAppearance(current, {roomId: room?.id ?? null, key, selection}));
+    setBranding(current => changeAppearance(current, {roomId: null, key, selection}));
     setReview(null); setNotice('');
-  }
-  function resetRoom() {
-    if (!editable || busyRef.current  || !room) return;
-    setBranding(current => resetAppearanceRoom(current, room.id)); setReview(null); setNotice('');
   }
   async function command(action: Action, sourcePackageRevision?: number) {
     const publishes = action === 'publish';
@@ -216,10 +209,10 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
   }
 
   const preview = <div data-appearance-preview="frozen-composition" className={styles.previewBox}><PartnerAppearancePreview onMedia={setPreviewMedia} compact initiallyEnabled active={visible && Boolean(TAB_LAYERS[tab])} server={server} branding={branding}
-    scope={room?.id ?? ''} operatorSlug={operatorSlug} language={language} onStale={() => {setReview(null);setReviewOpen(false);setBlocked(true);setProblem(t('Spelbordet har ändrats. Din redigering finns kvar. Hämta senaste läget och granska på nytt.','The table has changed. Your edits remain here. Fetch the latest state and review again.'));}}/></div>;
+    scope="" operatorSlug={operatorSlug} language={language} onStale={() => {setReview(null);setReviewOpen(false);setBlocked(true);setProblem(t('Spelbordet har ändrats. Din redigering finns kvar. Hämta senaste läget och granska på nytt.','The table has changed. Your edits remain here. Fetch the latest state and review again.'));}}/></div>;
   // One card grid per unlocked layer; a layer the company may not change is a quiet line, never a card.
   const anyPayload = previewMedia ?? Object.values(dealerMedia).find(Boolean) ?? null;
-  const effectiveOf = (key: LayerKey) => selected[key] ?? inherited[key] ?? lane?.layers[key]?.default ?? undefined;
+  const effectiveOf = (key: LayerKey) => selected[key] ?? lane?.layers[key]?.default ?? undefined;
   const lockedText = (key: LayerKey) => key === 'background' && lane?.layers.background.mode === 'baked' ? t('inbakad i dealerfilmen', 'part of the dealer video')
     : key === 'dealer' && !dealerChoices.length ? t('ingen dealer kan användas i det här spelet', 'no dealer can be used in this game')
     : t('låst av Scoutgaming', 'locked by Scoutgaming');
@@ -230,29 +223,20 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     return ids.map(id => ({id, label: labelOf(id), ...(previewChoiceMedia(key === 'dealer' ? dealerMedia[id] : anyPayload, key, id) ?? {})}));
   };
   const choiceFields = unlocked.map(key => <AppearanceChoices key={key} kind={key} label={labels[key]} language={language} value={selected[key] ?? ''} effective={effectiveOf(key)} choices={layerChoices(key)} onChange={id => change(key, id)}/>);
-  const settingsLines: [string, string][] = [];
-  if (settings) {
-    const preset = ROOM_LIMIT_PRESETS[settings.limitPreset as keyof typeof ROOM_LIMIT_PRESETS];
-    const amount = (value: number) => new Intl.NumberFormat(en ? 'en-GB' : 'sv-SE').format(value);
-    settingsLines.push([t('Bordsspråk','Table language'), settings.language === 'sv' ? t('Svenska','Swedish') : settings.language === 'en' ? t('Engelska','English') : settings.language]);
-    settingsLines.push([t('Insatsprofil','Limit preset'), (PRESET_NAMES[settings.limitPreset] ?? settings.limitPreset) + (preset ? ` · ${amount(preset.min)}–${amount(preset.max)}` : '')]);
-  }
-  // Låsta lager och publicerade inställningar är lugna rader, aldrig val ("Låst av Scoutgaming", Admins ord).
-  const quietList = (keys: readonly LayerKey[], lines: [string, string][]) => {
+  // Låsta lager är lugna rader, aldrig val ("Låst av Scoutgaming", Admins ord).
+  const quietList = (keys: readonly LayerKey[]) => {
     const rows = locked.filter(key => keys.includes(key));
-    return rows.length || lines.length ? <dl className={styles.quiet} data-quiet="" aria-label={t('Låst av Scoutgaming','Locked by Scoutgaming')}>
+    return rows.length ? <dl className={styles.quiet} data-quiet="" aria-label={t('Låst av Scoutgaming','Locked by Scoutgaming')}>
       {rows.map(key => { const value = effectiveOf(key); return <div key={key} data-locked={key}><dt>{labels[key]}</dt><dd><span title={value ? labelOf(value) : undefined}>{value ? labelOf(value) : t('inget valt','none selected')}</span><small>{lockedText(key)}</small></dd></div>; })}
-      {lines.map(([key, value]) => <div key={key}><dt>{key}</dt><dd><span>{value}</span><small>{t('låst av Scoutgaming','locked by Scoutgaming')}</small></dd></div>)}
     </dl> : null;
   };
-  // Spelkonsolen: bolagets val ärvs av varje spelbord (oavsett miljö) tills spelbordet väljer eget.
-  const lookInherited = (key: LookKey, fallback: string) => (room ? branding[key] : undefined) ?? fallback;
-  // Det ärvda värdet tar bort det egna valet, så att spelbordet följer bolaget (och bolaget förvalet).
-  const pickLook = (key: LookKey, id: string, fallback: string) => change(key, id === lookInherited(key, fallback) ? '' : id);
+  // Spelkonsolen: bolagets val ärvs av varje spelbord (oavsett miljö) tills spelbordet har eget (det visas på spelbordets kort).
+  // Förvalet tar bort bolagets val, så att bolaget följer förvalet.
+  const pickLook = (key: LookKey, id: string, fallback: string) => change(key, id === fallback ? '' : id);
   const lookSection = <fieldset className={styles.look} disabled={!editable || busy} data-field="spelkonsol">
     <legend>{t('Spelkonsol','Game console')}</legend>
     {LOOK_ROWS.map(({key, choices, fallback}) => {
-      const current = selected[key] ?? lookInherited(key, fallback);
+      const current = selected[key] ?? fallback;
       return <div key={key} className={styles.lookRow} role="group" aria-label={labels[key]}>
         <span className={styles.lookName} aria-hidden="true">{labels[key]}</span>
         <div className={styles.lookChoices}>{choices.map(choice => <button key={choice.id} type="button" className={styles.lookChoice} data-look={key} data-value={choice.id}
@@ -264,7 +248,6 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     })}
     <p className={styles.hint}>{t('Syns i spelet efter publicering, från nästa runda.','Shows in the game after publishing, from the next round.')}</p>
   </fieldset>;
-  const resetLink = room && branding.roomOverrides?.[room.id] ? <button type="button" className={styles.linkButton} data-action="reset-room" disabled={!editable || busy} onClick={resetRoom}><RotateCcw size={13} aria-hidden="true"/>{t('Återställ spelbordet till bolagets standard','Reset the table to the company default')}</button> : null;
   // Klippvalet hör till scenen, inte spelbordet: en lugn rad med det publicerade valet och vägen dit det ändras.
   const clipChoiceLine = sceneLinks && lane ? <dl className={styles.quiet} data-clip-choice=""><div><dt>{t('Klippval','Clip choice')}</dt><dd>
     <span>{clipChoiceLabel(clipChoiceOf(lane))}</span><small>{t('gäller alla spelbord med scenen','applies to every table with the scene')}</small>
@@ -275,12 +258,10 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
       <legend className={styles.srOnly}>{t('Spelbordets val','Table choices')}</legend>
       {keys.includes('background') && lane && !lane.composition ? <p className={styles.hint}>{t('Scenen är en enda film; bakgrund och bordsgrafik ingår i den. Be Scoutgaming om separat material om ni vill kunna byta dem.','The scene is a single video; background and table graphics are part of it. Ask Scoutgaming for separate material if you want to change them.')}</p> : null}
       {fields}
-      {!fields.length ? <p className={styles.hint}>{t('Scoutgaming har inte låst upp något val för det här spelbordet. Vill ni byta något: Hjälp och kontakt.','Scoutgaming has not unlocked any choice for this table. To change something: Help and contact.')}</p> : null}
-      {quietList(keys, [])}
+      {!fields.length ? <p className={styles.hint}>{t('Scoutgaming har inte låst upp något val här. Vill ni byta något: Hjälp och kontakt.','Scoutgaming has not unlocked any choice here. To change something: Help and contact.')}</p> : null}
+      {quietList(keys)}
     </fieldset>;
   };
-  // Väljaren "Gäller för" visas både i Admins rumsläge och i portalens flikar; en definition.
-  const scopeSelect = roomId === undefined ? <label className={styles.row}>{t('Gäller för','Applies to')}<select aria-label={t('Gäller för','Applies to')} data-field="scope" value={room?.id ?? ''} disabled={busy} onChange={event => { if (!busyRef.current) { setScope(event.target.value); onRoomChange?.(event.target.value); } }}><option value="">{t('Bolagets standard','Company default')}</option>{server.rooms?.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label> : null;
   const shownHistory = allHistory ? server.history ?? [] : (server.history ?? []).slice(0, HISTORY_SHOWN);
   const historyList = <div className={styles.historyList}>
     <p className={styles.hint}>{t('Återställning skapar ett utkast; det publicerade ändras först när du publicerar. Spara egna ändringar först.','Restoring creates a draft; what is published changes only when you publish. Save your own edits first.')}</p>
@@ -349,43 +330,38 @@ export function PartnerAppearance({initial, apiBase, operatorSlug, language = 's
     </aside> : null}
   </>;
 
-  // Spelinställningar och Tillgänglighet: läsvyer tills partner-API:t kan ändra dem (steg C).
-  const lockedNote = (text: string) => <p className={styles.hint}><strong>{t('Låst av Scoutgaming.','Locked by Scoutgaming.')}</strong> {text}</p>;
+  // Spelinställningar och Tillgänglighet gäller per spelbord: de ändras på spelbordets kort, där också det ni själva får
+  // ändra syns. Flikarna står kvar (bokmärkta adresser) och säger var.
+  const perTable = (text: string) => <p className={styles.hint}>{text}</p>;
   const gamePanel = <section className={styles.historyBox} data-readonly="spel"><h2>{t('Spelinställningar','Game settings')}</h2>
-    {lockedNote(t('Bordsspråk och insatsprofil sätts av Scoutgaming. Vill ni ändra dem: Hjälp och kontakt.','Table language and limit preset are set by Scoutgaming. To change them: Help and contact.'))}
-    {settingsLines.length ? quietList([], settingsLines) : <p className={styles.hint}>{room ? t('Det finns inga publicerade spelinställningar för spelbordet ännu.','The table has no published game settings yet.') : t('Spelinställningarna gäller per spelbord. Välj ett spelbord i listan.','Game settings apply per table. Choose a table in the list.')}</p>}
+    {perTable(t('Nivå och språk gäller per spelbord. De visas och ändras på spelbordets kort under Spelbord, där det också står vad ni själva kan ändra.','Level and language apply per table. They are shown and changed on the table card under Tables, which also says what you may change yourselves.'))}
   </section>;
-  const open = roomState === 'live';
   const availabilityPanel = <section className={styles.historyBox} data-readonly="tillganglighet"><h2>{t('Tillgänglighet','Availability')}</h2>
-    {lockedNote(t('Att pausa eller öppna spelbordet begärs från Scoutgaming under Hjälp och kontakt.','Pausing or opening the table is requested from Scoutgaming under Help and contact.'))}
-    {roomState ? <dl className={styles.quiet} aria-label={t('Låst av Scoutgaming','Locked by Scoutgaming')}><div data-availability={open ? 'open' : 'paused'}><dt>{t('Läge','State')}</dt><dd><span>{open ? t('Öppet för spelare','Open to players') : t('Pausat: syns inte i lobbyn','Paused: hidden from the lobby')}</span><small>{t('låst av Scoutgaming','locked by Scoutgaming')}</small></dd></div></dl>
-      : <p className={styles.hint}>{t('Tillgängligheten gäller per spelbord. Välj ett spelbord i listan.','Availability applies per table. Choose a table in the list.')}</p>}
+    {perTable(t('Öppet eller pausat gäller per spelbord. Det visas på spelbordets kort under Spelbord, och där pausar och öppnar ni spelbordet när Scoutgaming gett er rätten.','Open or paused applies per table. It is shown on the table card under Tables, where you pause and open the table when Scoutgaming has given you the right.'))}
   </section>;
 
   // Partnerportalen: one heading row, the scene beside the choices, history in its own tab.
   // Both panels stay mounted (hidden) so the draft, review and history survive a tab switch.
-  const title = header?.title ?? (room ? room.label : t('Bolagets standard','Company default'));
-  return <section ref={root} className={styles.panel} aria-label={t('Spelbordets materialval och publicering','Table material choices and publishing')}>
+  const title = header?.title ?? t('Bolagets standard','Company default');
+  return <section ref={root} className={styles.panel} aria-label={t('Bolagets standard och publicering','Company default and publishing')}>
     <header className={styles.head}>
       <div className={styles.headText}>
         {header?.crumbs}
-        <h1 className={styles.title} tabIndex={-1}><span className={styles.titleText} title={typeof title === 'string' ? title : undefined}>{title}</span>{roomState ? <span className={styles.stateChip} data-state={roomState === 'live' ? 'open' : 'paused'} title={roomState === 'live' ? t('Öppet för spelare. Pausa begärs från Scoutgaming.','Open to players. Pausing is requested from Scoutgaming.') : t('Pausat: syns inte i lobbyn. Öppning begärs från Scoutgaming.','Paused: hidden from the lobby. Opening is requested from Scoutgaming.')}><span aria-hidden="true"/>{roomState === 'live' ? t('öppet','open') : t('pausat','paused')}</span> : null}</h1>
+        <h1 className={styles.title} tabIndex={-1}><span className={styles.titleText} title={typeof title === 'string' ? title : undefined}>{title}</span></h1>
         <p className={styles.statusLine} role="status" aria-live="polite">{statusText}</p>
       </div>
       {actions}
     </header>
     {alerts}
     <Tabs.Root value={tab} onValueChange={value => setTab(value as Tab)} activationMode="manual">
-      <Tabs.List className={styles.tabs} aria-label={t('Spelbordets inställningar','Table settings')}>
+      <Tabs.List className={styles.tabs} aria-label={t('Bolagets standard','Company default')}>
         {partnerRoomTabs.map(item => <Tabs.Trigger key={item.id} value={item.id}>{en ? TAB_EN[item.id as Tab] : item.label}</Tabs.Trigger>)}
       </Tabs.List>
       {/* Materialval och Dealer delar scenen till höger; valen byts med fliken. */}
       <div className={styles.tabPanel} hidden={!TAB_LAYERS[tab]}>
         <div className={styles.workbench}><div className={styles.workChoices}>
-          {scopeSelect}
           <Tabs.Content forceMount value="utseende" hidden={tab !== 'utseende'}><div className={styles.editor}>{editorFor(TAB_LAYERS.utseende!)}{lookSection}</div></Tabs.Content>
           <Tabs.Content forceMount value="dealer" hidden={tab !== 'dealer'}>{editorFor(TAB_LAYERS.dealer!)}{clipChoiceLine}</Tabs.Content>
-          {resetLink}
         </div><aside className={styles.workPreview}>{preview}</aside></div>
       </div>
       <Tabs.Content forceMount value="spel" hidden={tab !== 'spel'} className={styles.tabPanel}>{gamePanel}</Tabs.Content>

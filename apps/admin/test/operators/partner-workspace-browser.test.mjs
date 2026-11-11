@@ -10,8 +10,9 @@ import {defaultPresentationLane} from '../../../../packages/presentation/contrac
 import {defaultCompositionSettings} from '../../../../packages/presentation/contracts/composition-settings.mjs';
 
 // Partnerportalens riktiga skal och spelbordskortet i Chrome, och samma kort i Admin: listan och kortet, valen med
-// tangentbordet, raden längst ned och Publicera, och ⌘K-paletten. Allt nätverk går till en isolerad fixtur; nivå och
-// språk publiceras före bakgrund och bord, och materialvalet är spara → granska → publicera.
+// tangentbordet, raden längst ned och Publicera, och ⌘K-paletten. Bolagets standard (partner-appearance.tsx) med
+// tangentbordet: Radix-flikar, kortval, granskningsdialogen och åtgärdsmenyn. Allt nätverk går till en isolerad fixtur;
+// nivå och språk publiceras före bakgrund och bord, och materialvalet är spara → granska → publicera.
 const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 
 test('partner styles leave surrounding content unchanged and load no external resource',{skip:!browserModule},()=>withBrowser(async browser=>{
@@ -54,7 +55,7 @@ function fixtureState(){
     presentation:{schemaVersion:3,projectRevision:'r7',assets:[image('bg-green','background','Grön'),image('bg-blue','background','Blå'),image('tbl-a','table','Bord A'),image('tbl-night','table','Natt')],
       lanes:[lane],playback:{},registeredDealers:[{id:'astrid',label:'Astrid',idle:null}]},
     draft:null,draftRevision:0,history:[{revision:7,publishedAt:Date.UTC(2026,9,20),branding}],
-    rooms:[{id:'room-main',label:'Main',presentationLaneId:lane.id,game:'blackjack',materialPublishable:true},{id:'room-vip',label:'VIP',presentationLaneId:lane.id,game:'blackjack',materialPublishable:true}]};
+    rooms:[{id:'room-main',label:'Main',presentationLaneId:lane.id,game:'blackjack'},{id:'room-vip',label:'VIP',presentationLaneId:lane.id,game:'blackjack'}]};
   const settings={language:'sv',limitPreset:'casual'};
   const detail={operator:{id:'north',slug:'north',name:'North'},packageRevision:7,revisions:{package:7,brandingDraft:0},canConfigure:{presentations:true,tables:true},
     assignment:{dealers:[{id:'astrid',label:'Astrid'}],backgrounds:[{id:'bg-green',label:'Grön'},{id:'bg-blue',label:'Blå'}],tables:[{id:'tbl-a',label:'Bord A'},{id:'tbl-night',label:'Natt'}],
@@ -69,8 +70,10 @@ function fixtureState(){
   return {initial,detail,snapshot};
 }
 
-async function fixture(browser,path,{admin=false}={}){
+// adjust: ändrar fixturens bolag före första läsningen ({initial, detail, snapshot}).
+async function fixture(browser,path,{admin=false,adjust=null}={}){
   const {initial,detail:firstDetail,snapshot}=fixtureState();
+  adjust?.({initial,detail:firstDetail,snapshot});
   let server=structuredClone(initial),detail=structuredClone(firstDetail),settingsDraft=null;
   const context=await browser.newContext(),failures=[],writes=[];
   await context.addInitScript(studioHistoryBootstrap);
@@ -95,7 +98,8 @@ async function fixture(browser,path,{admin=false}={}){
     if(url.pathname==='/admin-app/api/partner/room-settings'||url.pathname==='/api/admin/room-game-config'){
       if(method==='GET')return route.fulfill({json:settingsReceipt()});
       const body=JSON.parse(request.postData());writes.push({route:'settings',...body});
-      if(body.action==='save-draft'){settingsDraft={revision:'room-config-11111111-1111-1111-1111-111111111111',gameConfig:body.gameConfig};return route.fulfill({json:settingsReceipt()});}
+      if(body.action==='save-draft'){settingsDraft={revision:'room-config-11111111-1111-1111-1111-111111111111',gameConfig:body.gameConfig};
+        detail={...detail,rooms:detail.rooms.map(row=>row.id==='room-vip'?{...row,settings:{...row.settings,draft:settingsDraft}}:row)};return route.fulfill({json:settingsReceipt()});}
       const config=settingsDraft.gameConfig;settingsDraft=null;server={...server,packageRevision:server.packageRevision+1};
       detail={...detail,revisions:{...detail.revisions,package:server.packageRevision},rooms:detail.rooms.map(row=>row.id==='room-vip'?{...row,settings:{published:config,draft:null}}:row)};
       return route.fulfill({json:{...settingsReceipt(),...(admin?{administrationRevision:'admin-3'}:{})}});
@@ -104,7 +108,8 @@ async function fixture(browser,path,{admin=false}={}){
     if(url.pathname.startsWith('/admin-app/api/')||url.pathname.startsWith('/api/'))return route.fulfill({status:404,json:{}});
     assert.equal(method,'GET');
     const props=admin?{admin:{operatorId:'north',operatorSlug:'north',room:{id:'room-vip',name:'VIP',state:'live',laneId:initial.presentation.lanes[0].id}}}
-      :{surface:'partner',user:'north-admin',apiBase:'/admin-app/api/partner/snapshot',initialSnapshot:snapshot,initialView:'rooms',initialRoomId:new URL(path,origin).searchParams.get('room')};
+      :{surface:'partner',user:'north-admin',apiBase:'/admin-app/api/partner/snapshot',initialSnapshot:snapshot,initialView:'rooms',
+        initialRoomId:new URL(path,origin).searchParams.get('room')??undefined,initialRoomScope:new URL(path,origin).searchParams.get('scope')??undefined};
     return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html lang="sv"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script>window.__PROPS__=${JSON.stringify(props)}</script><script src="/fixture.js"></script></body></html>`});
   }catch(error){failures.push(error);await route.fulfill({status:500,body:'Isolated fixture failed'});}});
   // Bundle before navigating so a busy machine never turns the build into a navigation timeout.
@@ -119,6 +124,11 @@ async function withBrowser(run){const {chromium}=await import(pathToFileURL(brow
 const FIRST_RENDER=30000;
 const onScreen=async(page,locator,width,what)=>{const rect=await locator.boundingBox(),viewport=await page.evaluate(()=>document.documentElement.clientWidth);
   assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=viewport+1,`${width}px: ${what} stays on screen`);};
+// Radix moves roving focus in a timeout after the key press; wait for it instead of sampling at once.
+const focusOn=(page,check)=>page.waitForFunction(check);
+const focused=page=>page.evaluate(()=>({role:document.activeElement?.getAttribute('role'),inDialog:Boolean(document.activeElement?.closest('[role="dialog"]'))}));
+// Radix returns focus to the trigger after its close animation; poll briefly instead of sampling at once.
+async function hasFocus(locator,message){for(let i=0;i<100;i++){if(await locator.evaluate(element=>element===document.activeElement))return;await new Promise(resolve=>setTimeout(resolve,20));}assert.fail(message);}
 
 test('Admin: the table card publishes level and language, then only this table background, in desktop and mobile Chrome',{skip:!browserModule},()=>withBrowser(async browser=>{
   for(const width of [390,1280]){
@@ -187,4 +197,113 @@ test('the ⌘K palette finds a table by name and opens its card; the list opens 
     await page.getByRole('button',{name:'Öppna VIP'}).click();await page.getByRole('heading',{level:2,name:'VIP'}).waitFor();
     assert.deepEqual(f.writes,[]);
   }finally{await f.close();}
+}));
+
+// Bolagets standard (bolagets förval, panel och marker, historiken) finns kvar som redigerare med flikar: samma prov med
+// tangentbordet som redigeraren hade, och att den ryms på en telefon.
+test('Bolagets standard works with the keyboard: tabs, card choices, review dialog, actions menu; save → review → publish keep their order',{skip:!browserModule},()=>withBrowser(async browser=>{
+  const f=await fixture(browser,'/partner/north/rooms?scope=company');const {page}=f;
+  try{
+    await page.getByRole('heading',{level:1,name:'Bolagets standard'}).waitFor({timeout:FIRST_RENDER});
+    const tabs=page.getByRole('tablist',{name:'Bolagets standard'});await tabs.waitFor({timeout:FIRST_RENDER});
+    assert.deepEqual((await tabs.getByRole('tab').allTextContents()).map(text=>text.trim()),['Materialval','Dealer','Spelinställningar','Tillgänglighet','Historik']);
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:900});
+      const bounds=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
+      assert.ok(bounds.content<=bounds.viewport+1,`${width}px: page must not scroll sideways (${JSON.stringify(bounds)})`);
+      for(const action of ['save-draft','review'])await onScreen(page,page.locator(`[data-action="${action}"]`),width,action);
+      // Only the tab strip may scroll. Keyboard navigation must reveal the last tab.
+      await page.getByRole('tab',{name:'Materialval'}).focus();await page.keyboard.press('End');
+      await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Historik');
+      await onScreen(page,page.getByRole('tab',{name:'Historik'}),width,'the last tab');
+    }
+    // Tabs (Radix, manual activation): arrows move focus, Enter opens the panel.
+    await page.getByRole('tab',{name:'Materialval'}).focus();await page.keyboard.press('ArrowRight');
+    await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Dealer');await page.keyboard.press('Enter');
+    await page.locator('[data-locked="dealer"]').waitFor();
+    await page.keyboard.press('End');await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Historik');await page.keyboard.press('Enter');
+    await page.getByRole('heading',{name:'Publiceringshistorik'}).waitFor();
+    // Level, language and open or paused are per table: the tabs say where they are changed.
+    await page.getByRole('tab',{name:'Spelinställningar'}).click();
+    await page.getByText('De visas och ändras på spelbordets kort under Spelbord',{exact:false}).waitFor();
+    await page.getByRole('tab',{name:'Spelinställningar'}).focus();await page.keyboard.press('Home');
+    await focusOn(page,()=>document.activeElement?.textContent?.trim()==='Materialval');await page.keyboard.press('Enter');
+    // Card choices (Radix RadioGroup): the current choice first, one tab stop, arrows choose, the status line follows.
+    const backgrounds=page.getByRole('radiogroup',{name:'Bakgrund'}),disclosure=page.locator('fieldset[data-kind="background"] summary');
+    await disclosure.waitFor();assert.equal(await backgrounds.isVisible(),false,'current choice is shown before alternatives');
+    await disclosure.focus();await page.keyboard.press('Enter');await backgrounds.waitFor();
+    await page.getByRole('radio',{name:'Bakgrund: Grön'}).focus();assert.equal(await page.getByRole('radio',{name:'Bakgrund: Grön'}).getAttribute('aria-checked'),'true');
+    // Radix checks the radio that receives arrow focus while the key is held, as a person presses it.
+    await page.keyboard.down('ArrowRight');
+    await focusOn(page,()=>document.activeElement?.getAttribute('aria-label')==='Bakgrund: Blå');await page.keyboard.up('ArrowRight');
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Bakgrund: Blå"]')?.getAttribute('aria-checked')==='true');
+    await page.getByRole('status').filter({hasText:'osparade ändringar'}).waitFor();
+    assert.equal(await page.locator('[data-action="review"]').isDisabled(),true,'unsaved edits are saved before review');
+    await page.locator('[data-action="save-draft"]').click();
+    await page.getByRole('status').filter({hasText:'utkast sparat'}).waitFor();
+    const review=page.locator('[data-action="review"]');assert.equal((await review.textContent()).trim(),'Publicera · 1 ändring');
+    // Review dialog (Radix Dialog): focus moves in and is trapped, Esc closes and returns focus.
+    await review.click();const dialog=page.getByRole('dialog',{name:'Granska och publicera'});await dialog.waitFor();
+    assert.equal((await focused(page)).inDialog,true);
+    for(let i=0;i<6;i++){await page.keyboard.press('Tab');assert.equal((await focused(page)).inDialog,true,'focus stays in the dialog');}
+    await dialog.getByText('Utkastet är gemensamt för bolagets spelbord',{exact:false}).waitFor();
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await hasFocus(review,'focus returns to the publish button');
+    // Actions menu (Radix DropdownMenu): Enter opens, arrows move, Esc closes back to the trigger.
+    const more=page.getByRole('button',{name:'Fler åtgärder'});await more.focus();await page.keyboard.press('Enter');
+    const menu=page.getByRole('menu');await menu.waitFor();await page.keyboard.press('ArrowDown');
+    await focusOn(page,()=>document.activeElement?.getAttribute('role')==='menuitem');
+    await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});await hasFocus(more,'focus returns to the actions button');
+    // Publish from the dialog: the receipt replaces the step.
+    await review.click();await dialog.waitFor();await page.locator('[data-action="publish"]').click();
+    await page.getByRole('dialog',{name:'Publicering 8 är klar'}).waitFor();
+    // Reopening the dialog reviews again; the order is always save → review → publish and publish carries the last review.
+    assert.deepEqual(f.writes.map(row=>`${row.route}:${row.action}`),['branding:save-draft','branding:review','branding:review','branding:publish']);
+    assert.deepEqual(f.writes[0].branding,{lane:fixtureState().initial.presentation.lanes[0].id,background:'bg-blue'});
+    assert.deepEqual(f.writes.map(row=>[row.expectedDraftRevision,row.expectedPackageRevision]),[[0,7],[1,7],[1,7],[1,7]]);
+    assert.equal(f.writes[3].reviewToken,'fixture-review');
+  }finally{await f.close();}
+}));
+
+// Det kortet behöver visa och låta användaren göra något åt: ett gammalt bord som scenen inte längre erbjuder (det stoppar
+// varje publicering av materialvalen), ett sparat men aldrig publicerat språk, och spelbordets egen panel och egna marker.
+const leftovers=({initial,detail})=>{
+  initial.branding={...initial.branding,roomOverrides:{'room-vip':{table:'tbl-night',console:'smaragd',chips:'lyx'}}};
+  detail.rooms[1].settings={...detail.rooms[1].settings,draft:{revision:'room-config-22222222-2222-2222-2222-222222222222',gameConfig:{language:'en',limitPreset:'casual'}}};
+};
+test('the table card shows an old choice, an unpublished choice and its own panel and chips, and lets each go, in 390 and 1280 px',{skip:!browserModule},()=>withBrowser(async browser=>{
+  for(const width of [390,1280]){
+    const f=await fixture(browser,'/partner/north/rooms?room=room-vip',{adjust:leftovers});const {page}=f;
+    try{
+      await page.setViewportSize({width,height:900});
+      await page.getByRole('heading',{level:2,name:'VIP'}).waitFor({timeout:FIRST_RENDER});
+      const lost=page.locator('[data-lost="table"]');
+      await lost.getByText('Valet Natt gäller inte här: Inte uppmätt för Astrid. Spelarna ser Bord A. Välj ett annat bord eller ta bort det gamla valet, och publicera.').waitFor();
+      await page.getByText('Panel Smaragd och marker Lyx').waitFor();
+      await page.getByText('Panel och marker: spelbordet har egna, som visas nedan.',{exact:false}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,`${width}px: the card stays inside the viewport`);
+      // Det opublicerade språket tas bort: det publicerade sparas tillbaka.
+      const pending=page.locator('[data-pending="settings"]');
+      await pending.getByText('Sparat men inte publicerat: språket Engelska.').waitFor();
+      await onScreen(page,pending.getByRole('button',{name:'Ta bort'}),width,'Ta bort');
+      await pending.getByRole('button',{name:'Ta bort'}).click();
+      await pending.waitFor({state:'detached'});
+      assert.deepEqual(f.writes.at(-1),{route:'settings',action:'save-draft',roomId:'room-vip',expectedPackageRevision:7,
+        expectedDraftRevision:'room-config-22222222-2222-2222-2222-222222222222',gameConfig:{language:'sv',limitPreset:'casual'}});
+      // En annan ändring ensam går inte: kortet säger varför innan något skickas.
+      await page.locator('label.tcard-tile').filter({hasText:'Blå'}).click();
+      await page.getByRole('status').filter({hasText:'Bordet Natt erbjuds inte längre här. Välj ett bord också, så tas det gamla valet bort.'}).waitFor();
+      assert.equal(await page.locator('[data-action="table-card-save"]').isDisabled(),true);
+      await onScreen(page,lost.getByRole('button',{name:'Ta bort det gamla valet'}),width,'Ta bort det gamla valet');
+      await lost.getByRole('button',{name:'Ta bort det gamla valet'}).click();
+      await page.locator('[data-field="look"]').getByRole('button',{name:'Ta bort dem'}).click();
+      await page.getByRole('status').filter({hasText:'Ändrat: bakgrunden från början (Grön → Blå), bordet från början (Natt → Bolagets standard) och panel och marker (egna → Bolagets standard).'}).waitFor();
+      const writes=f.writes.length;
+      await page.locator('[data-action="table-card-save"]').click();
+      await page.getByRole('status').filter({hasText:'Publicerat.'}).waitFor();
+      assert.deepEqual(f.writes.slice(writes).map(row=>`${row.route}:${row.action}`),['branding:save-draft','branding:review','branding:publish']);
+      assert.deepEqual(f.writes[writes].branding,{lane:fixtureState().initial.presentation.lanes[0].id,roomOverrides:{'room-vip':{background:'bg-blue'}}});
+      await lost.waitFor({state:'detached'});
+    }finally{await f.close();}
+  }
 }));

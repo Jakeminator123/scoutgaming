@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { defaultCompositionSettings } from '../../../../packages/presentation/contracts/composition-settings.mjs';
 import { isRoomMaterialChange } from '../../../../packages/operators/contracts/branding.mjs';
 import { layerRights } from '../../lib/partner-package-view.mjs';
-import { reviewOnlyRoom, roomMaterialDraft, tableCardChangeText, tableCardChanges, tableCardModel, tableCardPlan, tableCardScope } from '../../lib/rooms/table-card.mjs';
-import { createCompanySource, createTableCardFlow, settingsNotReadyText } from '../../components/table-card-flow.mjs';
+import { reviewOnlyRoom, roomMaterialDraft, tableCardChangeText, tableCardChanges, tableCardModel, tableCardPlan, tableCardScope, tableCardWords } from '../../lib/rooms/table-card.mjs';
+import { createCompanySource, createTableCardFlow, materialWords, settingsNotReadyText } from '../../components/table-card-flow.mjs';
 
 // Spelbordskortet: en plats avgör valen och varför ett val inte går (lib/rooms/table-card.mjs), och publiceringen går
 // genom de smala vägar som redan finns (components/table-card-flow.mjs). Allt nätverk är en fixtur här.
@@ -17,7 +17,7 @@ function lane(id, { dealer = 'goran', backgrounds = ['bg-hall', 'bg-roof'], tabl
 const ASSETS = [image('bg-hall', 'background', 'Kasinohallen'), image('bg-roof', 'background', 'Takvåningen'), image('bg-small', 'background', 'Loungen', 1280, 720),
   image('tbl-a', 'table', 'Bord A (V3)'), image('tbl-night', 'table', 'Natt')];
 function fixture({ branding = {}, draft = null, allow = {}, explicit = true, lanes = [lane('scene-goran')], rooms = null, settings = { language: 'sv', limitPreset: 'casual' }, roomState = 'live' } = {}) {
-  const roomRows = rooms ?? [{ id: 'goran-bord', label: 'Göran', presentationLaneId: lanes[0].id, game: 'blackjack', materialPublishable: true }];
+  const roomRows = rooms ?? [{ id: 'goran-bord', label: 'Göran', presentationLaneId: lanes[0].id, game: 'blackjack' }];
   const state = { operatorId: 'north', packageRevision: 7, lanes: lanes.map(row => row.id), adjustable: [], canConfigure: true, branding: { lane: lanes[0].id, ...branding },
     draft, draftRevision: draft?.revision ?? 3, history: [], rooms: roomState === 'live' ? roomRows : [],
     presentation: { schemaVersion: 3, assets: ASSETS, lanes, registeredDealers: [{ id: 'goran', label: 'Göran' }, { id: 'orbit', label: 'Orbit' }], playback: {} } };
@@ -27,7 +27,7 @@ function fixture({ branding = {}, draft = null, allow = {}, explicit = true, lan
       tables: [{ id: 'tbl-a', label: 'Bord A (V3)' }, { id: 'tbl-night', label: 'Natt' }], limitPresets: ['casual', 'prive'], languages: ['sv', 'en'],
       allow: { dealer: false, background: true, tableAsset: true, limit: true, language: true, pause: true, ...allow },
       source: { dealers: explicit ? 'explicit' : 'derived', backgrounds: explicit ? 'explicit' : 'derived', tables: explicit ? 'explicit' : 'derived', limitPresets: 'explicit' } },
-    rooms: roomRows.map(row => ({ id: row.id, name: row.label, game: 'blackjack', state: roomState, dealer: { id: 'goran', label: 'Göran' },
+    rooms: roomRows.map(row => ({ id: row.id, name: row.label, game: row.game ?? 'blackjack', state: roomState, dealer: { id: 'goran', label: 'Göran' },
       settings: { published: settings, draft: null } })) };
   return { state, detail, room: { id: 'goran-bord', name: 'Göran', state: roomState, laneId: lanes[0].id } };
 }
@@ -206,9 +206,18 @@ test('a refused level or language publishes nothing, and another open draft stop
   const notReady = await flowFor(fixture(), { admin: true, ready: false });
   notReady.flow.pick('language', 'en'); notReady.flow.pick('background', 'bg-roof');
   await notReady.flow.save();
-  assert.deepEqual(notReady.s.writes(), ['room-game-config:save-draft']);
+  // Det nekade valet ligger inte kvar sparat: det publicerade sparas tillbaka (Admins spelbordspublicering använder utkastet).
+  assert.deepEqual(notReady.s.writes(), ['room-game-config:save-draft', 'room-game-config:save-draft']);
+  assert.deepEqual(notReady.s.calls.filter(call => call.method === 'POST')[1].body.gameConfig, { language: 'sv', limitPreset: 'casual' });
   assert.equal(notReady.flow.getState().error, 'Inget publicerades: Göran har inte allt material som valet behöver.');
   assert.deepEqual(notReady.flow.getState().picks, { language: 'en', background: 'bg-roof' }, 'valen finns kvar');
+  // Bolagets väg: samma sak, med det nekade utkastets revision.
+  const company = await flowFor(fixture(), { ready: false });
+  company.flow.pick('limitPreset', 'prive');
+  await company.flow.save();
+  const back = company.s.calls.filter(call => call.method === 'POST');
+  assert.deepEqual(company.s.writes(), ['room-settings:save-draft', 'room-settings:save-draft']);
+  assert.deepEqual([back[1].body.expectedDraftRevision, back[1].body.gameConfig], ['room-config-11111111-1111-1111-1111-111111111111', { language: 'sv', limitPreset: 'casual' }]);
   assert.equal(settingsNotReadyText({ materialReason: 'native_material_speech_unbound' }, { dealer: 'Göran', language: 'sv' }), 'Göran saknar godkänt tal på svenska.');
   const foreign = await flowFor(fixture({ draft: { revision: 4, basePackageRevision: 7, branding: { lane: 'scene-goran', console: 'gold' } } }), { admin: true });
   foreign.flow.pick('background', 'bg-roof'); foreign.flow.pick('language', 'en');
@@ -226,7 +235,7 @@ test('a review that reaches another table publishes nothing, and a later refusal
   const partial = await flowFor(fixture(), { failMaterial: 'not-offered' });
   partial.flow.pick('background', 'bg-roof'); partial.flow.pick('language', 'en');
   await partial.flow.save();
-  assert.equal(partial.flow.getState().error, 'Nivå och språk är publicerade, men bakgrund och bord publicerades inte: Valet erbjuds inte vid spelbordet.');
+  assert.equal(partial.flow.getState().error, 'Nivå och språk är publicerade, men bakgrunden publicerades inte: Ett val som scenen inte längre erbjuder ligger kvar, här eller vid ett annat spelbord. Läs in igen; kortet visar var det ligger.');
   assert.deepEqual(partial.flow.getState().picks, { background: 'bg-roof' }, 'det som gick ut faller bort ur ändringarna');
   assert.deepEqual(partial.published, [null]);
 });
@@ -274,4 +283,90 @@ test('one read per company is shared by its cards and a foreign or unreadable an
   await assert.rejects(foreign.load(), /kunde inte läsas/);
   const denied = createCompanySource({ operatorSlug: 'north', operatorId: 'north', fetchImpl: async () => Response.json({}, { status: 403 }) });
   await assert.rejects(denied.load(), /saknar åtkomst/);
+});
+
+test('an old choice the scene no longer offers: the card says what to do, lets it go and publishes that', async () => {
+  const input = fixture({ branding: { roomOverrides: { 'goran-bord': { table: 'tbl-night' } } } });
+  const card = model(input, true);
+  // Servern nekar varje publicering av materialvalen med valet kvar, så en annan ändring ensam går inte.
+  assert.equal(tableCardPlan(card, { background: 'bg-roof' }).problem, 'Bordet Natt erbjuds inte längre här. Välj ett bord också, så tas det gamla valet bort.');
+  // Att välja det som visas (förvalet) ersätter det gamla valet; att ta bort det gör att spelbordet följer Bolagets standard.
+  assert.equal(tableCardChangeText(tableCardChanges(card, { table: 'tbl-a' })), 'Ändrat: bordet från början (Natt → Bord A).');
+  const plan = tableCardPlan(card, { table: null, background: 'bg-roof' });
+  assert.equal(plan.problem, '');
+  assert.deepEqual(plan.material, { background: 'bg-roof', table: null });
+  assert.equal(tableCardChangeText(plan.changes), 'Ändrat: bakgrunden från början (Kasinohallen → Takvåningen) och bordet från början (Natt → Bolagets standard).');
+  assert.deepEqual(roomMaterialDraft(input.state, 'goran-bord', { table: null }).branding.roomOverrides, {});
+  const { flow, s } = await flowFor(input, { admin: true });
+  flow.pick('background', 'bg-roof');
+  assert.equal(flow.view().canSave, false);
+  assert.match(flow.view().text, /^Bordet Natt erbjuds inte längre här/);
+  flow.release('table');
+  assert.equal(flow.view().canSave, true);
+  await flow.save();
+  assert.equal(flow.getState().error, '');
+  assert.deepEqual(s.writes(), ['branding:save-draft', 'branding:review', 'branding:publish-room-material']);
+  assert.deepEqual(s.calls.find(call => call.body?.action === 'save-draft').body.branding.roomOverrides, { 'goran-bord': { background: 'bg-roof' } });
+  assert.equal(flow.getState().model.fields.table.lost, undefined);
+  assert.deepEqual(flow.getState().picks, {});
+});
+
+test('an old choice under Bolagets standard or at another open table is named before anything is sent', () => {
+  const company = model(fixture({ branding: { table: 'tbl-night' } }));
+  assert.equal(company.fields.table.lost.inherited, true, 'valet är bolagets förval, inte spelbordets');
+  assert.equal(tableCardPlan(company, { background: 'bg-roof' }).problem, 'Bolagets standard har ett val som scenen inte längre erbjuder. Byt det under Bolagets standard först.');
+  assert.match(tableCardPlan(company, { background: 'bg-roof' }, { admin: true }).problem, /under Bolagets standard i Partnerportalen först\.$/);
+  const rooms = [{ id: 'goran-bord', label: 'Göran', presentationLaneId: 'scene-goran', game: 'blackjack' }, { id: 'vip', label: 'VIP · vip-20261104', presentationLaneId: 'scene-goran', game: 'blackjack' }];
+  const other = model(fixture({ rooms, branding: { roomOverrides: { vip: { table: 'tbl-night' } } } }));
+  assert.equal(other.fields.table.lost, undefined);
+  assert.equal(tableCardPlan(other, { background: 'bg-roof' }).problem, 'Spelbordet VIP har ett val som scenen inte längre erbjuder. Byt det där först.');
+  assert.equal(tableCardPlan(other, { language: 'en' }).problem, '', 'nivå och språk går ut ändå');
+});
+
+test('a roulette table gets background and table without level and language, on the way that worked before', async () => {
+  const input = fixture({ rooms: [{ id: 'goran-bord', label: 'Göran', presentationLaneId: 'scene-goran', game: 'roulette' }], settings: null });
+  const card = model(input, true);
+  assert.deepEqual(Object.keys(card.fields), ['background', 'table']);
+  assert.equal(card.settingsMissing, false);
+  assert.equal(tableCardWords(card), 'bakgrund och bord');
+  assert.equal(tableCardWords(model(fixture())), 'bakgrund, bord, nivå och språk');
+  assert.deepEqual(tableCardPlan(card, { background: 'bg-roof' }), { changes: tableCardChanges(card, { background: 'bg-roof' }), material: { background: 'bg-roof' }, settings: null, problem: '' });
+  // Admin publicerar hela utkastet (som bara har det här spelbordets val), som förut i Partnerportalen: den smala vägen är bara blackjack.
+  const { flow, s } = await flowFor(input, { admin: true });
+  flow.pick('background', 'bg-roof');
+  await flow.save();
+  assert.equal(flow.getState().error, '');
+  assert.deepEqual(s.writes(), ['branding:save-draft', 'branding:review', 'branding:publish']);
+  assert.equal(Object.hasOwn(s.calls.filter(call => call.method === 'POST').at(-1).body, 'roomId'), false);
+  // Ett spelbord utan publicerade spelinställningar kan bolaget inte öppna igen, så kortet pausar det inte heller.
+  assert.equal(model(input).pause.can, false);
+  assert.match(tableCardScope(model(input)).own, /^Bakgrund och bord från början, och panel och marker/);
+});
+
+test('a table with its own panel and chips keeps them, shows them and can let them go', async () => {
+  const input = fixture({ branding: { console: 'noir', roomOverrides: { 'goran-bord': { console: 'smaragd', chips: 'lyx', background: 'bg-roof' } } } });
+  const card = model(input, true);
+  assert.deepEqual(card.look, { keys: ['console', 'chips'], label: 'panel Smaragd och marker Lyx', editable: true, reason: '' });
+  assert.match(tableCardScope(card).own, /Panel och marker: spelbordet har egna, som visas nedan\.$/);
+  assert.match(tableCardScope(model()).own, /och panel och marker under Bolagets standard\.$/);
+  const { flow, s } = await flowFor(input, { admin: true });
+  flow.removeLook();
+  assert.equal(flow.view().text, 'Ändrat: panel och marker (egna → Bolagets standard).');
+  await flow.save();
+  assert.equal(flow.getState().error, '');
+  // Inget materialval: Admin publicerar som förut, inte på den smala vägen som bara tar bakgrund, bord och dealer.
+  assert.deepEqual(s.writes(), ['branding:save-draft', 'branding:review', 'branding:publish']);
+  assert.deepEqual(s.calls.find(call => call.body?.action === 'save-draft').body.branding, { lane: 'scene-goran', console: 'noir', roomOverrides: { 'goran-bord': { background: 'bg-roof' } } });
+  assert.equal(flow.getState().model.look, null);
+});
+
+test('a refusal after level and language says which material did not go out, also for the dealer', async () => {
+  const input = fixture({ allow: { dealer: true }, lanes: [lane('scene-goran', { adjustable: ['background', 'table', 'dealer'] })] });
+  input.state.roomDealerChoices = { 'goran-bord': ['goran', 'orbit'] };
+  const { flow } = await flowFor(input, { failMaterial: 'not-allowed' });
+  flow.pick('dealer', 'orbit'); flow.pick('language', 'en');
+  await flow.save();
+  assert.equal(flow.getState().error, 'Nivå och språk är publicerade, men dealern publicerades inte: Scoutgaming väljer det här.');
+  assert.equal(materialWords({ background: 'bg-roof', table: 'tbl-a' }), 'bakgrunden och bordet');
+  assert.equal(materialWords({ console: null, chips: null }), 'panel och marker');
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {appearanceBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, changeAppearance, resetAppearanceRoom, sameAppearance} from '../../components/partner-appearance-state.mjs';
+import {appearanceBranding, appearanceDraftRevision, appearanceReceipt, appearanceReview, changeAppearance, sameAppearance} from '../../components/partner-appearance-state.mjs';
 test('editable projection excludes N1 metadata and unused branding, preserves independent rooms',()=>{
   assert.deepEqual(appearanceBranding({lane:'main',logo:'never-live',composition:{secret:true},roomOverrides:{vip:{dealer:'vera',lane:'foreign',logo:'no'},main:{table:'table-a'}}}),{lane:'main',roomOverrides:{main:{table:'table-a'},vip:{dealer:'vera'}}});
   assert.equal(sameAppearance({color:'#112233',dealer:'vera'},{dealer:'vera',color:'#112233'}),true);
@@ -9,9 +9,8 @@ test('tombstone draft revision remains monotonic after publish and controls the 
   assert.equal(appearanceDraftRevision({draft:null,draftRevision:8}),8);
   assert.equal(appearanceDraftRevision({draft:{revision:9},draftRevision:9}),9);
 });
-test('room reset removes only its own override without mutating the source',()=>{
+test('a room never changes the company scene',()=>{
   const input={color:'#112233',roomOverrides:{main:{color:'#445566'},vip:{dealer:'vera'}}};
-  assert.deepEqual(resetAppearanceRoom(input,'main'),{color:'#112233',roomOverrides:{vip:{dealer:'vera'}}});assert.equal(input.roomOverrides.main.color,'#445566');
   assert.deepEqual(changeAppearance(input,{roomId:'vip',key:'lane',selection:'forbidden'}),input);
 });
 test('global lane change clears mismatched layer choices but preserves room overrides',()=>{

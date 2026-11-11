@@ -43,8 +43,7 @@ function walk(tree,predicate) {
   return [...(predicate(tree)?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(child=>walk(child,predicate))];
 }
 const byAction=(tree,name)=>walk(tree,node=>node.props?.['data-action']===name)[0];
-// The room scope selector and review are found by their data hook or class, never by their words.
-const scope=tree=>walk(tree,node=>node.type==='select'&&node.props?.['data-field']==='scope')[0];
+// The review is found by its class, never by its words.
 const selects=tree=>walk(tree,node=>node.type==='select');
 // The layer choices are card groups (AppearanceChoices) with the same value/onChange contract as the old selects.
 const KINDS={Bakgrund:'background',Background:'background',Dealer:'dealer',Bordsgrafik:'table'};
@@ -77,12 +76,11 @@ test('saved draft is loaded separately from the live version with SV and EN work
   assert.doesNotMatch(sv,/#445566/);
   assert.doesNotMatch(sv,/<input[^>]+(?:name|logo|primary)|type="range"/);
 });
-test('read-only and pre-draft backends fail closed but can inspect room scope',async()=>{
+test('read-only and pre-draft backends fail closed',async()=>{
   for(const initial of [initialState({canConfigure:false}),initialState({draftRevision:undefined})]){
     const {render}=stateful(initial,()=>assert.fail('unauthorized write'));
     assert.equal(byAction(render(),'save-draft').props.disabled,true);
     await byAction(render(),'save-draft').props.onClick();
-    assert.equal(scope(render()).props.disabled,false);
   }
   assert.match(html(initialState({canConfigure:false})),/<fieldset[^>]*disabled=""/);
 });
@@ -96,33 +94,27 @@ test('legacy scene templates explain the baked layers and the partner editor nev
   assert.deepEqual(walk(fullTree,node=>node.type===AppearanceChoices).map(node=>node.props.kind).sort(),['background','dealer','table'],'no table colour or scene template choice');
   assert.equal(picker(fullTree,'background').props.effective,'bg-one');
 });
-test('locked layers and settings are quiet lines locked by Scoutgaming, five tabs, and the review names every table',()=>{
+test('locked layers are quiet lines locked by Scoutgaming, five tabs point to the table cards, and the review names every table',()=>{
   const initial=initialState();initial.presentation.lanes[0].operatorAdjustable=['dealer','branding'];
   initial.presentation.assets=[{id:'bg-one',role:'background',label:'Salong'},{id:'table-one',role:'table',label:'Grön filt'}];
-  const options={roomId:'north-main',roomState:'pending',settings:{language:'sv',limitPreset:'prive'}};
-  const locked=html(initial,options),lockedTree=stateful(initial,()=>assert.fail('render only'),options).render();
-  // Materialval: de två låsta lagren som lugna rader; Spelinställningar: de två publicerade inställningarna, låsta.
-  const [layersQuiet,quiet]=walk(lockedTree,node=>node.props?.['data-quiet']!==undefined);
+  const locked=html(initial),lockedTree=stateful(initial,()=>assert.fail('render only')).render();
+  // Materialval: de två låsta lagren som lugna rader.
+  const [layersQuiet]=walk(lockedTree,node=>node.props?.['data-quiet']!==undefined);
   assert.equal(walk(layersQuiet,node=>node.type==='div').length,2,'two locked layers');
   assert.match(textOf(walk(layersQuiet,node=>node.props?.['data-locked']==='background')[0]),/Salong/);assert.match(textOf(walk(layersQuiet,node=>node.props?.['data-locked']==='table')[0]),/Grön filt/);
-  const game=walk(lockedTree,node=>node.props?.['data-readonly']==='spel')[0];
-  assert.ok(walk(game,node=>node===quiet).length,'the settings sit in the read-only game settings tab');
-  assert.equal(walk(quiet,node=>node.type==='div').length,2,'two read-only settings');assert.match(textOf(game),/Låst av Scoutgaming/);
-  assert.match(textOf(walk(lockedTree,node=>node.props?.['data-readonly']==='tillganglighet')[0]),/Låst av Scoutgaming[\s\S]*Pausat/);
+  // Nivå, språk och läge gäller per spelbord och ändras på spelbordets kort: flikarna säger var, inte att Scoutgaming sätter dem.
+  for(const id of ['spel','tillganglighet']){
+    const text=textOf(walk(lockedTree,node=>node.props?.['data-readonly']===id)[0]);
+    assert.match(text,/på spelbordets kort under Spelbord/,id);assert.doesNotMatch(text,/Låst av Scoutgaming|sätts av Scoutgaming|begärs från Scoutgaming/,id);
+  }
   assert.deepEqual(walk(lockedTree,node=>node.type===AppearanceChoices).map(node=>node.props.kind),['dealer'],'only the unlocked dealer can be chosen');
-  assert.deepEqual([...locked.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match=>match[1]),['Materialval','Dealer','Spelinställningar','Tillgänglighet','Historik'],'the room tabs of Admin without Bolagets val');
+  assert.deepEqual([...locked.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match=>match[1]),['Materialval','Dealer','Spelinställningar','Tillgänglighet','Historik'],'the tab addresses stay');
   assert.doesNotMatch(locked,/bestäms av Scoutgaming/i,'Admin’s word: Låst av Scoutgaming');
-  const preset=ROOM_LIMIT_PRESETS.prive,amount=value=>new Intl.NumberFormat('sv-SE').format(value);
-  assert.ok(textOf(quiet).includes(`${amount(preset.min)}–${amount(preset.max)}`),'the read-only limit preset shows its published amounts');
-  assert.match(locked,/data-state="paused"/);
-  const {render}=stateful(initial,()=>assert.fail('inspection does not write'),{roomId:'north-main',roomState:'pending'});
-  assert.match(textOf(reviewSection(render())),/\(Huvudrum, VIP\)/,'the shared draft names every company table');
-  const open=html(initialState(),{roomId:'north-main',roomState:'live'});
-  assert.match(open,/data-state="open"/);assert.doesNotMatch(open,/data-quiet/,'no settings shown without published settings');
-  assert.doesNotMatch(open,/data-locked=/);
-  const companyTree=stateful(initialState(),()=>assert.fail('render only'),{roomId:''}).render();
-  assert.equal(selects(companyTree).length,0,'the company never chooses a scene template');
-  assert.doesNotMatch(textOf(walk(companyTree,node=>node.type==='h1')[0]),/Huvudrum|VIP/,'the company default is not a table');
+  assert.doesNotMatch(locked,/data-state="(?:open|paused)"/,'the company default has no table state');
+  assert.match(textOf(reviewSection(lockedTree)),/\(Huvudrum, VIP\)/,'the shared draft names every company table');
+  assert.equal(selects(lockedTree).length,0,'no table selector and no scene template');
+  assert.match(textOf(walk(lockedTree,node=>node.type==='h1')[0]),/Bolagets standard/);
+  assert.doesNotMatch(textOf(walk(lockedTree,node=>node.type==='h1')[0]),/Huvudrum|VIP/,'the company default is not a table');
 });
 test('save creates a draft with full supported state, preserves hidden choices and never reports a live publication',async()=>{
   const initial=initialState({branding:{color:'#112233',dealer:'vera',roomOverrides:{'north-vip':{table:'table-two'}},name:'unused'}}),calls=[],published=[];
@@ -244,13 +236,6 @@ test('discard sends one mutation while pending and ignores a completion after un
   const pending=action();await action();assert.equal(calls,1);
   unmount();finish(response({...initial,draft:null,draftRevision:3}));await pending;assert.equal(saved.length,0);
 });
-test('room reset removes only that override and room presentation remains server-owned',async()=>{
-  const initial=initialState({branding:{color:'#112233',roomOverrides:{'north-main':{color:'#445566'},'north-vip':{table:'table-two'}}}}),calls=[];
-  const {render}=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);calls.push(body);return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});});
-  scope(render()).props.onChange({target:{value:'north-main'}});assert.equal(selects(render()).length,1,'only the scope selector, no scene template');
-  byAction(render(),'reset-room').props.onClick();await byAction(render(),'save-draft').props.onClick();
-  assert.deepEqual(calls[0].branding,{color:'#112233',roomOverrides:{'north-vip':{table:'table-two'}}});
-});
 test('synchronous lock ignores double clicks, freezes input and suppresses completion after unmount',async()=>{
   let finish;const initial=withDraft(),calls=[],published=[];
   const {render,unmount}=stateful(initial,(_url,request)=>{calls.push(JSON.parse(request.body));return new Promise(resolve=>{finish=resolve;});},{onSaved:value=>published.push(value)});
@@ -298,11 +283,10 @@ test('a review without changes or hidden table changes cannot publish; tables sh
   const text=textOf(reviewSection(render()));
   assert.match(text,/Inga ändringar att publicera\./);assert.match(text,/Berörda spelbord: inga befintliga spelbord/);
 });
-test('room dealers use room-specific choices and frozen schema3 labels',()=>{
+test('company dealers use the frozen schema3 labels',()=>{
   const initial=initialState();initial.presentation={...initial.presentation,schemaVersion:3,registeredDealers:[{id:'astrid',label:'Frozen Astrid',idle:null},{id:'vera',label:'Frozen Vera',idle:null}],playback:{}};
-  const {render}=stateful(initial,()=>assert.fail('no request'));scope(render()).props.onChange({target:{value:'north-vip'}});
-  const options=choice(render(),'Dealer').props.choices;
-  assert.equal(options.some(row=>row.id==='vera'),false);assert.equal(options.find(row=>row.id==='astrid').label,'Frozen Astrid');
+  const {render}=stateful(initial,()=>assert.fail('no request'));
+  assert.deepEqual(choice(render(),'Dealer').props.choices.map(row=>row.label),['Frozen Astrid','Frozen Vera']);
 });
 
 test('oversized packages explain how to reduce scope and preserve the draft for another save',async()=>{
@@ -318,14 +302,11 @@ test('oversized packages explain how to reduce scope and preserve the draft for 
   assert.notEqual(alerts.sv,alerts.en);
 });
 
-test('parent receives real dirty state and room switches preserve all unsaved room choices',async()=>{
-  const changes=[],initial=initialState(),options={roomId:'north-main',onDirtyChange:dirty=>changes.push(dirty)};
+test('parent receives real dirty state',async()=>{
+  const changes=[],initial=initialState(),options={onDirtyChange:dirty=>changes.push(dirty)};
   const {render,unmount}=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});},options);
   render();assert.equal(changes.at(-1),false);
-  choice(render(),'Dealer').props.onChange('vera');render();assert.equal(changes.at(-1),true);
-  options.roomId='north-vip';assert.equal(choice(render(),'Dealer').props.value,'');
-  options.roomId='north-main';assert.equal(choice(render(),'Dealer').props.value,'vera');
-  assert.equal(scope(render()),undefined,'controlled room selector is not duplicated');
+  choice(render(),'Dealer').props.onChange('vera');render();assert.equal(changes.at(-1),true);assert.equal(choice(render(),'Dealer').props.value,'vera');
   await byAction(render(),'save-draft').props.onClick();render();assert.equal(changes.at(-1),false);
   unmount();assert.equal(changes.at(-1),false);
 });
@@ -341,7 +322,7 @@ test('legacy published composition labels are translated in review, and the port
     initial.lanes=initial.presentation.lanes.map(row=>row.id);
     const before=JSON.stringify(initial);
     const {render}=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);assert.equal(body.action,'review');return response(reviewed(initial,{changes:[{roomId:null,key:'lane',before:'mobile-phone',after:'layer-preview'}]}));},{language});
-    assert.equal(selects(render()).length,1,'only the scope selector, no scene template');
+    assert.equal(selects(render()).length,0,'no scene template');
     const standard=compositionLabel('Mobile Phone Lane',language),layers=compositionLabel('Layer Preview Lane',language);
     await byAction(render(),'review').props.onClick();
     const text=textOf(reviewSection(render()));
@@ -352,7 +333,7 @@ test('legacy published composition labels are translated in review, and the port
 });
 
 
-test('Spelkonsol: five panel and five chip buttons, the default pressed, a room inherits the company look until it picks its own',async()=>{
+test('Spelkonsol: five panel and five chip buttons, the default pressed, and the default removes the company choice',async()=>{
   const calls=[],initial=initialState({branding:{color:'#112233',console:'noir'}});
   const looks=(tree,key)=>walk(tree,node=>node.type==='button'&&node.props?.['data-look']===key);
   const pressed=(tree,key)=>looks(tree,key).filter(node=>node.props['aria-pressed']===true).map(node=>node.props['data-value']);
@@ -363,21 +344,15 @@ test('Spelkonsol: five panel and five chip buttons, the default pressed, a room 
   looks(company.render(),'console').find(node=>node.props['data-value']==='scout').props.onClick();// the default removes the company choice
   await byAction(company.render(),'save-draft').props.onClick();
   assert.deepEqual(calls[0].branding,{color:'#112233',chips:'lyx'});
-  const room=stateful(initial,()=>assert.fail('render only'),{roomId:'north-main'});
-  assert.deepEqual(pressed(room.render(),'console'),['noir'],'the room inherits the company panel');
-  looks(room.render(),'console').find(node=>node.props['data-value']==='midnatt').props.onClick();
-  assert.deepEqual(pressed(room.render(),'console'),['midnatt']);
-  looks(room.render(),'console').find(node=>node.props['data-value']==='noir').props.onClick();
-  assert.deepEqual(pressed(room.render(),'console'),['noir']);assert.equal(byAction(room.render(),'save-draft').props.disabled,true,'picking the inherited look again leaves no own choice');
   assert.match(html(initialState({canConfigure:false})),/<fieldset[^>]*data-field="spelkonsol"[^>]*disabled|<fieldset[^>]*disabled[^>]*data-field="spelkonsol"/);
 });
 
 test('Dealer shows the scene clip choice to Scoutgaming staff with a link to the scene page, and nothing to a company',()=>{
-  const staff=html(initialState(),{roomId:'north-main',sceneLinks:true}),lane=initialState().presentation.lanes[0];
+  const staff=html(initialState(),{sceneLinks:true}),lane=initialState().presentation.lanes[0];
   const line=staff.slice(staff.indexOf('data-clip-choice'));
   assert.match(line,/Klippval[\s\S]*OpenClaw styr[\s\S]*gäller alla spelbord med scenen/,'the published choice of a new scene');
   assert.match(line,new RegExp(`href="/admin/scenes/${encodeURIComponent(lane.id)}"`));
   const mixed=initialState();mixed.presentation.lanes[0].openclaw={...lane.openclaw,deal:'rules'};
-  assert.match(html(mixed,{roomId:'north-main',sceneLinks:true}),/data-clip-choice[\s\S]*Blandat/);
-  assert.doesNotMatch(html(initialState(),{roomId:'north-main'}),/data-clip-choice|\/admin\/scenes\//,'a company sees no Admin link');
+  assert.match(html(mixed,{sceneLinks:true}),/data-clip-choice[\s\S]*Blandat/);
+  assert.doesNotMatch(html(initialState()),/data-clip-choice|\/admin\/scenes\//,'a company sees no Admin link');
 });

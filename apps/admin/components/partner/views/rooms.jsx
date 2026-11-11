@@ -92,7 +92,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
   const company = !unavailable && roomId === '';
   const back = <Crumbs items={[{ label: copy.rooms, href: listHref }, { label: company ? t('Bolagets standard', 'Company default') : selectedRoom?.name ?? '' }]} />;
   // Bolagets panel, marker och förval för bolagets scen; spelborden har sina egna kort.
-  const companyEditor = company ? <PartnerAppearanceLoader apiBase={apiBase} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} language={language} active={active} roomId=""
+  const companyEditor = company ? <PartnerAppearanceLoader apiBase={apiBase} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} language={language} active={active}
     onDirtyChange={reportDirty} onSaved={onSaved} onNotice={notify} header={{ title: t('Bolagets standard', 'Company default'), crumbs: <span className="rooms-back">{back}</span> }} history={journal}
     sceneLinks={snapshot.accessClass === 'internal-admin'} /> : null;
   const card = selectedRoom && !company ? <PartnerTableCard key={selectedRoom.id} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} apiBase={base} language={language}
