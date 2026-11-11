@@ -257,7 +257,8 @@ sparning och ett svar som inte kom fram stoppar resten: läs in igen innan du f�
   försöka igen från det steget. Raden **Rörligt tal** säger **På**, **Av**, **Slås på …**, **Väntar på talbanken** eller
   **Dealern har ingen GPU-plats än**, med **Slå på** eller **Stäng av**. Har någon tryckt **Stäng av** slås det bara
   på med **Slå på**. **Ta bort GPU-plats** (liten länk, med bekräftelse) tar bort dealerns plats och stänger av rörligt
-  tal; talbanken och replikerna finns kvar, och bekräftelsen säger om platsen raderas eller lämnas kvar.
+  tal; talbanken och replikerna finns kvar, och bekräftelsen säger om platsen raderas eller lämnas kvar. En plats som
+  lämnas kvar, eller som inte gick att radera, måste raderas för hand innan **Sätt upp tal** fungerar igen för dealern.
 - **Inspelat tal** leder till **Klipp**, steget **Tal**. Talkedjans tagningar är **Klar** direkt och blir standard
   i sitt talfack. Tryck på en replik, spela tagningen med ljud och **Underkänn** den om den inte ska spelas, eller
   välj en annan med **Sätt som standard i facket**. **Godkänn tal** finns för en tagning som väntar och kräver en
