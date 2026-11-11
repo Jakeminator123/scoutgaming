@@ -2929,6 +2929,37 @@ test('the sound toggle changes only the playing line\'s video.muted: it never st
   assert.equal(elements[1].muted, true, 'an idle film stays silent');
 });
 
+// Smet slut (Jakob 11 Nov 2026): the server's recorded line outside every plan plays the exact take it named, with sound,
+// and gives the dealer back to the idle film, also when an answer took the dealer from it.
+test('playRecordedLine plays only the named approved take of the line, with sound and without select, and always releases the stage', async t => {
+  const elements = [], plays = [];
+  const nofunds = speechRow('nofunds', '3'), lose = speechRow('lose', '2'), ownIdle = { id: 'paow-idle', fileName: 'idle.mp4', sha256: 'b'.repeat(64), src: '/api/presentation/room-idle/north/room-a/7/paow' };
+  const player = { playLocalClip(take, options) {
+    const video = { muted: options.muted, sha256: take.media.sha256 }; elements.push(video); options.onVideo?.(video); plays.push(options);
+    return new Promise((resolve, reject) => { player.finish = () => resolve({ completed: true });
+      options.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }); }); } };
+  const f = await controllerFixture(t, { player, dealerId: 'paow', ownIdle, idlePolicy: false, entry: roomEntry, configExtra: speechRoom, openclaw: speechModes,
+    idleConfigRead: false, customInventory: { videos: [nofunds, lose], families: [] }, muted: () => false });
+  const ref = row => ({ id: row.id, sha256: row.sha256 });
+  for (const [label, line, value] of [['an unknown clip', 'nofunds', { id: nofunds.id, sha256: '9'.repeat(64) }], ['another line\'s take', 'nofunds', ref(lose)], ['no take', 'nofunds', null]])
+    assert.equal(await f.controller.playRecordedLine(line, value), false, label);
+  assert.equal(elements.length, 0, 'nothing played');
+  const played = f.controller.playRecordedLine('nofunds', ref(nofunds)); await settle(); await settle();
+  assert.deepEqual(elements.map(row => [row.sha256, row.muted]), [[nofunds.sha256, false]], 'the named take, heard');
+  assert.equal(await f.controller.playRecordedLine('nofunds', ref(nofunds)), false, 'one at a time');
+  player.finish(); assert.equal(await played, true); await settle(); await settle();
+  assert.equal(elements.at(-1).sha256, ownIdle.sha256, 'the dealer rests in its idle film after the line');
+  assert.deepEqual(selectsOf(f), [], 'no select round trip');
+  // An answer takes the dealer at once; when it ends the idle returns, never a stage the line still held.
+  const cut = f.controller.playRecordedLine('nofunds', ref(nofunds)); await settle(); await settle();
+  assert.equal(elements.at(-1).sha256, nofunds.sha256);
+  f.controller.state({ speech: true }); assert.equal(plays.at(-1).signal.aborted, true, 'the answer takes the dealer'); assert.equal(await cut, false);
+  const before = elements.length; f.controller.state({ speech: false }); await settle(); await settle();
+  assert.equal(elements.length, before + 1); assert.equal(elements.at(-1).sha256, ownIdle.sha256, 'the idle returns after the answer');
+  f.controller.state({ action: true });
+  assert.equal(await f.controller.playRecordedLine('nofunds', ref(nofunds)), false, 'never over a step');
+});
+
 // A silent gesture (capability v45) in a speech slot: the dealer gestures. Nothing waits for sound or a click.
 const gestureRow = (lineId, hex, id = `${lineId}-gesture`) => ({ id, sha256: hex.repeat(64), fileName: id + '.mp4',
   src: `/api/presentation/room-video/north/room-a/7/paow/${id}`, available: true, contentType: 'video/mp4', bytes: 90000, silentGesture: true });

@@ -450,6 +450,14 @@ export function createSharedRoomService({
   function emitChat(roomId, entry) { requireReady(); channel.emitChat(roomId, entry); }
   function emitSpeech(roomId, entry, issue) { requireReady(); channel.emitSpeech(roomId, entry, issue); }
   function emitReaction(roomId, reaction) { requireReady(); channel.emitReaction(roomId, reaction); }
+  // Smet slut (11 Nov 2026): the room's own standard take of a recorded line (the config version's frozen package) to the
+  // sockets that asked for such frames. A config without that clip sends nothing. Resolves how many sockets got it.
+  async function emitRecordedLine(roomId, { line, configVersion } = {}) {
+    requireReady();
+    const speechTake = typeof filmedSteps.lineClip === 'function' ? await filmedSteps.lineClip(roomId, configVersion, line) : null;
+    if (!speechTake || state !== 'running') return 0;
+    return channel.emitRecordedLine(roomId, { line, configVersion, speechTake });
+  }
   function release() {
     if (cleanup) return cleanup;
     lifetime.abort(stopped());
@@ -500,7 +508,7 @@ export function createSharedRoomService({
     });
     return closing;
   }
-  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, speechPublication, speechPublicationCurrent, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
+  return Object.freeze({ start, close, stop: close, health, command, chatMember, chatContext, speechPublication, speechPublicationCurrent, acknowledgeDealerPlayback, emitChat, emitSpeech, emitReaction, emitRecordedLine, withSharedCommittedReceipt, withActiveRoomPresentation, withRoomMedia, withRoomMedia,
     handleUpgrade: (request, socket, head) => upgrade.handleUpgrade(request, socket, head) });
 }
 

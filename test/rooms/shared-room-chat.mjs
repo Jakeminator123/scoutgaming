@@ -41,7 +41,7 @@ const binding = { actorId: 'player-a', sessionId: 'player-' + 'f'.repeat(64), op
 
 const roomContext = Object.freeze({ operatorSlug: 'kasino', roomId: 'room-a', packageRevision: 2, dealerId: 'paow' });
 async function fixture(t, { settings = { speechUrl: 'https://director.invalid', speechToken: 'token' }, read = () => snapshot(), decide, now, speech = null, react = null, reactionWaitMs, onTiming, others = {}, contextOverride = () => ({}), acknowledgeDealerPlayback, memory = null, playerName = null, onMemoryProblem = null, who = binding, speak = null, poolPressure = null } = {}) {
-  const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [];
+  const emitted = [], decided = [], contexts = [], members = [], spoken = [], reactions = [], recorded = [];
   let engineOrigin, clock = 1000;
   // who: the asker's binding, or a function giving it per read (a replaced session, another company, a revoked one).
   const asker = () => typeof who === 'function' ? who() : who;
@@ -65,6 +65,8 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
     },
     emitChat: (roomId, entry) => emitted.push({ roomId, ...entry }),
     emitReaction: (roomId, reaction) => reactions.push({ roomId, reaction }),
+    // Smet slut: the room's recorded line (shared-room-service.mjs emitRecordedLine); the service finds the clip.
+    emitRecordedLine: async (roomId, value) => { recorded.push({ roomId, ...value }); return 1; },
     // Every room socket: the asker's own and one per other member, as shared-room-channel.mjs emitSpeech does.
     emitSpeech: (roomId, entry, issue) => {
       for (const member of [binding, ...Object.values(others)]) {
@@ -88,7 +90,7 @@ async function fixture(t, { settings = { speechUrl: 'https://director.invalid', 
   const post = (body, { headers = {}, method = 'POST', room = 'room-a', signal } = {}) => fetch(`${engineOrigin}/api/shared-room/${room}/chat`, {
     method, headers: { origin, cookie, 'content-type': 'application/json', ...headers }, signal,
     ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
-  return { post, emitted, decided, contexts, members, spoken, reactions, close: () => chat.close(), tick: ms => { clock += ms; } };
+  return { post, emitted, decided, contexts, members, spoken, reactions, recorded, close: () => chat.close(), tick: ms => { clock += ms; } };
 }
 const ask = (over = {}) => ({ requestId: 'chat-1', message: '  Vad har jag?  ', roundRevision: 'shared-room-a-round-4', acceptsSpeechStream: false, ...over });
 const frames = async response => (await response.text()).trim().split('\n').map(line => JSON.parse(line));
@@ -345,6 +347,31 @@ test('speech never fails the text: busy, no profile and no lane answer text-only
     assert.equal(h.emitted.length, 2, 'question and answer still reach the room');
   }
   assert.equal(busy.calls.prepare.length, 1);
+});
+
+// Smet slut (Jakob 11 Nov 2026): speech the budget refused has the room play the dealer's recorded line, once per table
+// and five minutes; any other speech failure does not, and the text answer is the same either way.
+test('a spent speech budget plays the recorded line once per table and five minutes; other failures never do', async t => {
+  const refusing = code => speechPorts({ prepare: () => { throw Object.assign(Error(code), { code, statusCode: 429 }); } });
+  const total = refusing('generated_speech_total_budget_exhausted'), h = await fixture(t, { speech: total.speech });
+  const result = (await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1);
+  assert.deepEqual([result.speech, result.reason, result.decision.exactText], ['text-only', 'generated_speech_total_budget_exhausted', 'Du har sexton, jag skulle stanna.']);
+  await pause(0);
+  assert.deepEqual(h.recorded, [{ roomId: 'room-a', line: 'nofunds', configVersion: 'config-a' }]);
+  // More questions within the five minutes: the text as before, no second line.
+  for (const n of [2, 3]) { h.tick(10000); await frames(await h.post(ask({ requestId: `chat-${n}`, acceptsSpeechStream: true }))); }
+  await pause(0); assert.equal(h.recorded.length, 1);
+  h.tick(5 * 60 * 1000); await frames(await h.post(ask({ requestId: 'chat-4', acceptsSpeechStream: true })));
+  await pause(0); assert.equal(h.recorded.length, 2, 'after five minutes the line may play again');
+  // The day's ceiling counts too; a busy, cancelled or unknown failure never does.
+  const daily = await fixture(t, { speech: refusing('generated_speech_daily_budget_exhausted').speech });
+  await frames(await daily.post(ask({ acceptsSpeechStream: true }))); await pause(0);
+  assert.deepEqual(daily.recorded.map(row => row.line), ['nofunds']);
+  for (const code of ['generated_speech_session_busy', 'generated_speech_budget_policy_missing', 'moving_runpod_unavailable', 'provider_private']) {
+    const other = await fixture(t, { speech: refusing(code).speech });
+    await frames(await other.post(ask({ acceptsSpeechStream: true }))); await pause(0);
+    assert.deepEqual(other.recorded, [], code);
+  }
 });
 
 test('without a moving lane the still-image stream is used; without acceptsSpeechStream nothing is prepared', async t => {

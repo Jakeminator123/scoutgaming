@@ -1,5 +1,6 @@
 import { CHAT_REACTION_QUERY, validChatReaction } from '../../../packages/presentation/contracts/shared-room-chat-reaction.mjs';
 import { OPENING_SPEECH_QUERY } from '../public/shared-room-opening-speech.mjs';
+import { RECORDED_LINE_QUERY, readRecordedLine } from '../public/shared-room-recorded-line.mjs';
 /** Read-only transport adapter, not a WebSocket listener. Ports must return the reviewed
  * coordinator snapshot / K04 current projection, never raw room, audit or shoe state.
  * authorize(request,{roomId}) and revalidate(binding,{signal}) return the same fixed
@@ -162,8 +163,10 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     const roomId=url.pathname.slice('/shared-room/'.length);
     // The browser Origin can differ from the engine host. The listener owns its
     // transport host; this adapter owns the exact browser origin and room path.
-    // PR E: a socket that asks for opening-line frames (OPENING_SPEECH_QUERY) also takes reactions.
-    const openingFrames = url.search === OPENING_SPEECH_QUERY, reactions = openingFrames || url.search === CHAT_REACTION_QUERY;
+    // PR E: a socket that asks for opening-line frames (OPENING_SPEECH_QUERY) also takes reactions. Smet slut: one that asks
+    // for recorded-line frames (RECORDED_LINE_QUERY) also takes both.
+    const recordedFrames = url.search === RECORDED_LINE_QUERY, openingFrames = recordedFrames || url.search === OPENING_SPEECH_QUERY,
+      reactions = openingFrames || url.search === CHAT_REACTION_QUERY;
     if(url.username||url.password||url.search&&!reactions||url.hash||!url.pathname.startsWith('/shared-room/')
       ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId+url.search)fail('shared_room_request_rejected',403);
     const binding=bind(await bounded(signal=>authorize(request,{roomId,signal}),new AbortController(),readTimeoutMs),roomId,now);
@@ -295,7 +298,14 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
         socket.send(data,error=>{if(error)broken();});
         return true;
       };
-      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening,openingFrames,get closed(){return closed;}};
+      const recorded=data=>{
+        if(closed||!recordedFrames)return false;
+        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
+          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return false;}
+        socket.send(data,error=>{if(error)broken();});
+        return true;
+      };
+      const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening,recorded,openingFrames,get closed(){return closed;}};
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
       socket.on('message',inbound);socket.on('close',cleanup);socket.on('error',broken);
@@ -357,6 +367,17 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       if(stopped||!id(roomId))return false;
       for(const connection of rooms.get(roomId)??[])if(connection.openingFrames&&!connection.closed)return true;
       return false;
+    },
+    // Smet slut (11 Nov 2026): a recorded line of the room's own config outside every plan (shared-room-recorded-line.mjs),
+    // only to sockets that asked for such frames. Transient: no history or reconnect replay. Returns how many sockets got it.
+    emitRecordedLine(roomId,{line,configVersion,speechTake}={}){
+      if(stopped)return 0;
+      const frame={type:'shared-room-recorded-line',roomId,line,configVersion,speechTake};
+      let known=null;try{known=readRecordedLine(frame,roomId);}catch{known=null;}
+      if(!id(roomId)||!known)fail('shared_room_request_rejected',400);
+      const data=JSON.stringify(frame);let sent=0;
+      for(const connection of rooms.get(roomId)??[])if(connection.recorded(data)===true)sent++;
+      return sent;
     },
     // Transient: no history/reconnect replay, and never sent to an older client.
     emitReaction(roomId,reaction){

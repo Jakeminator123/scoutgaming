@@ -791,7 +791,7 @@ test('native publication of all measured filmed takes requires v29 and installed
     }else{
       const saved=await publish(),stored=JSON.parse(pool.snapshot().packages[0].branding);
       assert.equal(stored._scoutPresentation.format,'croupier-lanes-v2');
-      assert.equal(saved.presentation.playback.media.length,53);
+      assert.equal(saved.presentation.playback.media.length,54);
       assert.deepEqual(readPackagePresentation({branding:stored,lanes:saved.lanes}),saved.presentation);
       assert.equal(saved.presentation.playback.media.every(row=>Boolean(row.mediaTiming)),true);
     }
