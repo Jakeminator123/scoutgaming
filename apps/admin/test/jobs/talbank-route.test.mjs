@@ -17,6 +17,10 @@ const config = { scope, apiBase: '/admin-app/api/admin', authBase: '/admin-app/a
 const TOKEN = 't'.repeat(48), JOB = '6f1c2b3a-4d5e-4f60-8a71-000000000801', DEALER = 'linnea';
 const VILA = '00000000-0000-4000-8000-000000000001', GIV1 = '00000000-0000-4000-8000-000000000002', GIV2 = '00000000-0000-4000-8000-000000000003';
 const bytesOf = id => Buffer.from(`clip-${id}`);
+// The dealer's GPU-plats in the drift variable (a row would do the same; talplats-route.test.mjs).
+const OWN = 'endpointlinnea0';
+const GPU = { CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify([{ id: DEALER, label: DEALER, dealerId: DEALER, endpointId: OWN, releaseDigest: 'e'.repeat(64), bankHash: 'document' }]) };
+const NO_PLACE = 'Dealern har ingen GPU-plats. Tryck Sätt upp tal på kortet Tal.';
 
 function media(id, eventId, kind) {
   const bytes = bytesOf(id);
@@ -140,13 +144,17 @@ test('with a filmed profile the bank holds every take of the boxes, the dealer, 
 });
 
 test('the session sees the state and queues the job; the server chooses the clips and the endpoint', async () => {
-  const f = fixture();
+  const f = fixture({ env: GPU });
   const status = await f.call(`talbank/${DEALER}`);
   assert.equal(status.status, 200);
   assert.deepEqual([status.body.state, status.body.plan], ['saknas', { ok: true, clips: 3, deals: 2 }]);
   const queued = await f.call(`talbank/${DEALER}`, { method: 'POST', body: { clips: ['ignored'] }, headers: f.session });
   assert.equal(queued.status, 201, JSON.stringify(queued.body));
-  assert.deepEqual(f.queued[0].payload, { clips: [VILA, GIV1, GIV2].sort(), dealerId: DEALER, endpointId: null, rest: { frame: 0, videoId: VILA } });
+  assert.deepEqual(f.queued[0].payload, { clips: [VILA, GIV1, GIV2].sort(), dealerId: DEALER, endpointId: OWN, rest: { frame: 0, videoId: VILA } });
+  // Without a GPU-plats no bank is queued (it would be built on another dealer's place): Sätt upp tal creates the place first.
+  const homeless = fixture();
+  const none = await homeless.call(`talbank/${DEALER}`, { method: 'POST', body: {}, headers: homeless.session });
+  assert.deepEqual([none.status, none.body.error, none.body.message, homeless.queued.length], [422, 'studio_talbank_refused', NO_PLACE, 0]);
   assert.deepEqual([f.queued[0].actor, f.queued[0].dealerId], ['Personal', DEALER]);
   assert.equal((await f.call(`talbank/${DEALER}`)).body.state, 'byggs');
   // Cross-site and unknown dealers are refused; a dealer without deal clips gets the reason in words.
@@ -157,16 +165,24 @@ test('the session sees the state and queues the job; the server chooses the clip
   assert.deepEqual([refused.status, refused.body.error, refused.body.message], [422, 'studio_talbank_refused', 'Dealern saknar publicerade givklipp. Lägg till givklippen först.']);
 });
 
-test('only the job service gets the clip paths, and only for a running talbank job', async () => {
-  const f = fixture();
+test('only the job service gets the clip paths and the dealer\'s GPU-plats as it is now, and only for a running talbank job', async () => {
+  const f = fixture({ env: GPU });
   for (const headers of [{}, { authorization: `Bearer ${'x'.repeat(48)}` }, f.session]) assert.equal((await f.call(`${JOB}/talbank`, { headers })).status, 401);
   const answer = await f.call(`${JOB}/talbank`, { headers: f.worker });
   assert.equal(answer.status, 200);
   assert.deepEqual(answer.body.sources.map(row => [row.videoId, row.pathname]), [VILA, GIV1, GIV2].sort().map(id => [id, records.find(row => row.id === id).pathname]));
-  const cancelled = fixture({ job: { cancelRequestedAt: '2026-11-09T05:01:00.000Z' } });
+  // The place is looked up when the job runs, not when it was queued: a job queued without one (Sätt upp tal) gets the place
+  // that exists now, and a dealer without one gets a sentence, never another dealer's place.
+  assert.equal(answer.body.endpointId, OWN);
+  assert.equal((await fixture({ env: GPU, job: { payload: { ...f.jobRow.payload, endpointId: 'endpointqueued1' } } }).call(`${JOB}/talbank`, { headers: f.worker })).body.endpointId, OWN);
+  const homeless = await fixture({ env: { CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify([{ id: 'maud', label: 'Maud', dealerId: 'maud', endpointId: 'endpointmaud01', releaseDigest: 'e'.repeat(64), bankHash: 'document' }]) } })
+    .call(`${JOB}/talbank`, { headers: f.worker });
+  assert.deepEqual([homeless.status, homeless.body], [409, { error: 'studio_talbank_ingen_plats', detail: NO_PLACE }]);
+  const cancelled = fixture({ env: GPU, job: { cancelRequestedAt: '2026-11-09T05:01:00.000Z' } });
   assert.equal((await cancelled.call(`${JOB}/talbank`, { headers: cancelled.worker })).status, 409);
   const archived = structuredClone(records); archived[2].classification.archived = true;
-  assert.equal((await fixture({ rows: archived }).call(`${JOB}/talbank`, { headers: f.worker })).status, 409);
+  const gone = await fixture({ env: GPU, rows: archived }).call(`${JOB}/talbank`, { headers: f.worker });
+  assert.deepEqual([gone.status, gone.body.error], [409, 'studio_talbank_source_unpublished']);
 });
 
 test('the finished bank is checked against the store before one save writes dealers[].movingSpeech; the same bank twice saves once', async () => {

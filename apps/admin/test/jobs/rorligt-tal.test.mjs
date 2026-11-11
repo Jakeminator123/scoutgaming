@@ -27,7 +27,7 @@ const bankOf = (jobId = BANK_JOB, bankHash = 'a'.repeat(64)) => ({ schemaVersion
   record: { provider: 'vercel-blob', pathname: `croupier/media/dealers/${DEALER}/runtime/moving-bank/11111111-1111-4111-8111-111111111111/${'c'.repeat(64)}.json`, contentType: 'application/json', size: 900, sha256: 'c'.repeat(64) } });
 // Dealerns GPU-plats: en driftprofil vars talbank kommer ur projektet.
 const gpuEnv = dealers => ({ CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify(dealers.map((dealerId, n) => ({
-  id: `p-${dealerId}`, label: dealerId, dealerId, endpointId: `endpoint-${n + 1}`, releaseDigest: 'e'.repeat(64), bankHash: 'document' }))) });
+  id: `p-${dealerId}`, label: dealerId, dealerId, endpointId: `endpointenv0${n + 1}`, releaseDigest: 'e'.repeat(64), bankHash: 'document' }))) });
 const session = { origin, 'sec-fetch-site': 'same-origin' };
 
 // envDealers: the dealers with a profile in the variable; place: an endpoint in Linnea's row (dealers[].movingEndpoint).
@@ -84,6 +84,10 @@ function fixture({ gpu = true, bank = true, voice = VOICE, restCompositing = gre
       const controller = controllers.get(DEALER), claim = await controller.claimExecution({ holderId: 'engine-1', profileId });
       await controller.observe({ execution: { holderId: 'engine-1', fence: claim.fence }, revision: claim.revision, operationId: claim.operationId,
         observedAtMs: now, busyJobs: 0, queuedJobs: 0, workers: [], observedProfileIds: [profileId] });
+    },
+    // Platsen flyttas in i dealerns rad med samma endpoint (som Maud och Vera 11 november): profilen heter då som dealern.
+    moveIntoRow(endpointId) {
+      project = validateProject({ ...project, dealers: project.dealers.map(row => (row.id === DEALER ? { ...row, movingEndpoint: { schemaVersion: 1, endpointId, templateId: null, jobId: null, createdAtMs: 2 } } : row)) });
     },
     // En ny talbank sparas för dealern (talbank-route.mjs gör det): nya klipp, ny vila, ny hash.
     newBank() {
@@ -231,6 +235,13 @@ test('the state and the reference by rule', () => {
   assert.equal(rorligtLage({ plats: true, tjanas: true, drift: drift(0), problem: 'rost' }), 'av');
   assert.equal(rorligtLage({ plats: true, tjanas: true, drift: drift(3) }), 'av', 'switched off by someone');
   assert.equal(rorligtLage({ plats: true, tjanas: true, drift: drift(3, 'saving') }), 'av', 'the profile is not on');
+  // 11 Nov 2026 (Vera): on, but for a profile that is no longer the dealer's. Never På; nobody switched it off, so it is
+  // turned on again with the current profile (Slås på …), unless something stands in the way.
+  const renamed = { revision: 4, desired: { mode: 'saving', profileId: 'vera' }, profiles: [{ id: 'vera-v1', label: 'vera-v1' }] };
+  assert.equal(rorligtLage({ plats: true, tjanas: true, drift: renamed, profilPa: true }), 'slas-pa');
+  assert.equal(rorligtLage({ plats: true, tjanas: true, drift: renamed, profilPa: true, problem: 'rost' }), 'av');
+  assert.equal(rorligtLage({ plats: true, tjanas: true, drift: { ...renamed, desired: { mode: 'saving', profileId: 'vera-v1' } }, profilPa: true }), 'pa');
+  assert.equal(rorligtLage({ plats: true, tjanas: true, drift: { ...renamed, desired: { mode: 'off', profileId: 'vera' } }, profilPa: true }), 'av', 'Av stays Av');
   // The current reference stays when it is in the bank; otherwise the bank's rest clip; without the job, the dealer's rest now.
   const project = { dealers: [{ id: DEALER, speechProfile: { reference: { kind: 'motion-video', videoId: GIV, sha256: sha(`clip-${GIV}`), offsetMs: 40 } } }] };
   const inventory = { videos: [video(VILA, 'idle.ready', 'idle'), video(GIV, 'deal.dealer', 'action'), video(NY_VILA, 'idle.ready', 'idle')] };
@@ -240,4 +251,32 @@ test('the state and the reference by rule', () => {
   inventory.videos[2].classification.compositing = { mode: 'alpha' };
   assert.deepEqual(rorligReferens({ project, inventory, dealerId: DEALER, sources: { clips: [VILA, NY_VILA], rest: { videoId: NY_VILA, frame: 0 } } }), { problem: 'vila' });
   assert.deepEqual(rorligReferens({ project: { dealers: [{ id: DEALER }] }, inventory, dealerId: DEALER }), { problem: 'vila' }, 'no published rest clip');
+});
+
+// 11 Nov 2026, production: Vera's place moved from the variable into her row, and her profile's name changed with it. The drift
+// still said Sparläge for the old profile, the engine refused every attempt (drift_profile_unavailable), and the card said På.
+test('Sparläge for a profile that is no longer the dealer\'s is never På: Slå på and the automatic step write it again for the current one', async () => {
+  const f = fixture({ envDealers: [DEALER] });
+  await f.connect();
+  assert.deepEqual((await f.set('auto')).body, state('pa'));
+  assert.deepEqual([f.driftRow().desired.mode, f.driftRow().desired.profileId], ['saving', `p-${DEALER}`]);
+  // The same endpoint moves into her row: the profile is now named after the dealer, the drift row still names the old one.
+  f.moveIntoRow('endpointenv01');
+  assert.deepEqual((await f.read()).body, state('slas-pa', { laddas: true }), 'not På, and the engine has not loaded the new lane yet');
+  assert.deepEqual((await f.set('pa')).status, 409, 'Slå på waits for the game, as after a new bank');
+  await f.connect();
+  assert.deepEqual((await f.read()).body, state('slas-pa'));
+  const before = f.driftRow().revision;
+  assert.deepEqual((await f.set('pa')).body, state('pa'));
+  assert.deepEqual([f.driftRow().revision, f.driftRow().desired.mode, f.driftRow().desired.profileId], [before + 1, 'saving', DEALER], 'written again for the current profile');
+  assert.deepEqual((await f.set('pa')).body, state('pa'));
+  assert.equal(f.driftRow().revision, before + 1, 'then nothing more');
+  // The automatic step does the same when nobody switched her off (the card asks while the state is Slås på …).
+  const g = fixture({ envDealers: [DEALER] });
+  await g.connect();
+  await g.set('auto');
+  g.moveIntoRow('endpointenv01');
+  await g.connect();
+  assert.deepEqual((await g.set('auto')).body, state('pa'));
+  assert.equal(g.driftRow().desired.profileId, DEALER);
 });

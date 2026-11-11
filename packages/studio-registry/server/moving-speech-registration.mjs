@@ -151,3 +151,16 @@ export function withDealerMovingEndpoint(project, dealerId, value) {
   next.dealers[index] = { ...next.dealers[index], movingEndpoint: structuredClone(checked) };
   return next;
 }
+
+/**
+ * Projektet utan dealerns GPU-plats (Ta bort GPU-plats, serverns enda väg att ta bort fältet; talplats-route.mjs). Dealern
+ * faller då tillbaka på sin profil i miljövariabeln, om hon har en. Kastar 404 studio_dealer_not_found utan aktiv dealer.
+ */
+export function withoutDealerMovingEndpoint(project, dealerId) {
+  const index = (project?.dealers ?? []).findIndex(row => row?.id === dealerId);
+  if (index < 0) throw new MovingSpeechRegistrationError('studio_dealer_not_found', 404);
+  const next = structuredClone(project);
+  const { movingEndpoint: _removed, ...rest } = next.dealers[index];
+  next.dealers[index] = rest;
+  return next;
+}

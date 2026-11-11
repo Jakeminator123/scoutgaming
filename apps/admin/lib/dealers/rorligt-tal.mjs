@@ -17,10 +17,12 @@
 // REGELN OM AV: automatiken slår bara på en dealer vars driftläge aldrig har ställts (revision 0; en ny dealer står på Av
 // från början). När driftläget väl har ställts, av Slå på, Stäng av eller någon annan, slår automatiken aldrig på
 // driftläget eller talprofilen igen; då gäller bara knapparna. Ett undantag håller en dealer som redan talar igång: står
-// driftläget på och finns talprofilens referens inte i en ny talbank, flyttas referensen till bankens vila.
+// driftläget på och finns talprofilens referens inte i en ny talbank, flyttas referensen till bankens vila. Står driftläget
+// på för en profil som inte längre är dealerns (namnet byttes när platsen flyttades mellan raden och miljövariabeln, Vera 11
+// november) är läget aldrig På: ingen har stängt av, så Slå på och det automatiska steget skriver om det för den nuvarande.
 //
-// En dealer utan GPU-plats (varken i dealerns rad eller i miljövariabeln; samma uppslag som talbankens bygge, talbankEndpoint) rörs aldrig: talbanken
-// och replikerna byggs som förut, och kortet säger att rörligt tal väntar på en GPU-plats.
+// En dealer utan GPU-plats (varken i dealerns rad eller i miljövariabeln; samma uppslag som talbankens bygge, talbankEndpoint) rörs aldrig, och
+// kortet säger att hon saknar en GPU-plats; Sätt upp tal (tal-route.mjs) skapar platsen före talbanken.
 import { randomUUID } from 'node:crypto';
 import { applyStudioSpeechProfile } from '../../../../packages/presentation/contracts/studio-speech.mjs';
 import { dealerSpeechReferenceCheck, movingSpeechBanksAllowed } from '../../../../packages/presentation/contracts/dealer-speech-profile.mjs';
@@ -55,6 +57,16 @@ export function harGpuPlats(env, dealerId, project) { return talbankEndpoint(env
 /** Driften tar emot Sparläge: motorn har läst in dealerns talbank och driften är ansluten. */
 export const driftAnsluten = status => Boolean(status?.capabilities?.allowedModes?.includes?.('saving'));
 
+/**
+ * Driftläget står på (Sparläge) men för en annan profil än dealerns nuvarande: profilen bytte namn när platsen flyttades
+ * mellan dealerns rad och miljövariabeln (Vera: vera i variabeln, vera-v1 i raden). Motorn tar då inte emot tal
+ * (drift_profile_unavailable) fast läget säger på; det skrivs om med den nuvarande profilen (11 november 2026, Veras flytt).
+ */
+export function driftAnnanProfil(status) {
+  const profiles = Array.isArray(status?.profiles) ? status.profiles : [];
+  return DRIFT_ON.has(status?.desired?.mode) && profiles.length === 1 && typeof profiles[0]?.id === 'string' && status.desired.profileId !== profiles[0].id;
+}
+
 /** Klippen och vilan i dealerns talbank, ur jobbet som byggde den; null när jobbet inte går att läsa. */
 async function bankSources(jobs, dealer) {
   const jobId = dealer?.movingSpeech?.jobId;
@@ -87,12 +99,18 @@ export function rorligReferens({ project, inventory, dealerId, sources = null })
   return { reference: { kind: 'motion-video', videoId: video.id, sha256: video.sha256, offsetMs: Math.ceil(rest.frame * 1000 / 24) }, same: false };
 }
 
-/** Läget i ett ord ur det servern läst. drift: driftens publika läge, null när det inte gick att läsa. Ren funktion. */
+/**
+ * Läget i ett ord ur det servern läst. drift: driftens publika läge, null när det inte gick att läsa. Ren funktion.
+ * På kräver att driftläget står på för dealerns nuvarande profil: står det på för en annan (driftAnnanProfil) har ingen
+ * stängt av, så läget är Slås på … och det automatiska steget skriver om det.
+ */
 export function rorligtLage({ plats, tjanas, drift = null, profilPa = false, problem = '' }) {
   if (!plats) return 'ingen-plats';
   if (!tjanas) return 'vantar-talbank';
   if (!drift) return 'okant';
-  if (DRIFT_ON.has(drift.desired?.mode) && profilPa) return 'pa';
+  const annan = driftAnnanProfil(drift);
+  if (DRIFT_ON.has(drift.desired?.mode) && profilPa && !annan) return 'pa';
+  if (annan && !problem) return 'slas-pa';
   // Regeln om Av: bara ett driftläge som aldrig har ställts slås på av sig självt.
   if (drift.revision === 0 && !problem) return 'slas-pa';
   return 'av';
@@ -165,7 +183,8 @@ export function createRorligtTal({ runtime, jobs, env = process.env, newId = ran
       if (s.lage === 'vantar-talbank') throw refused(422, 'talbank');
       if (s.problem) throw refused(422, s.problem);
     }
-    const off = !DRIFT_ON.has(s.drift.desired?.mode), ansluten = driftAnsluten(s.drift);
+    // off: driftläget behöver skrivas, för att det står på Av eller för att det står på en annan profil än dealerns nuvarande.
+    const off = !DRIFT_ON.has(s.drift.desired?.mode) || driftAnnanProfil(s.drift), ansluten = driftAnsluten(s.drift);
     // Slå på för en dealer som någon stängt av: utan motorns talbank ändras ingenting, och kortet säger varför.
     if (wanted === 'pa' && off && !ansluten && s.drift.revision > 0) throw refused(409, 'laddas');
     let changed = false;

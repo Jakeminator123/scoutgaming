@@ -4,11 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
-import { TALPLATS_MAX_DEALERS, TALPLATS_PROBLEMS, talplatsCheck, talplatsPlan, talplatsProfileNotice, talplatsState } from '../../lib/talplats-route.mjs';
+import { TALPLATS_MAX_DEALERS, TALPLATS_PROBLEMS, createTalplatsRoutes, talplatsRemoval, uppsattPlan, talplatsCheck, talplatsPlan, talplatsProfileNotice, talplatsState } from '../../lib/talplats-route.mjs';
 import { talbankEndpoint } from '../../lib/talbank-route.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { MOVING_DRIFT_MAX_PROFILES } from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
-import { STUDIO_JOB_KINDS, STUDIO_TALBANK_ENDPOINT } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { STUDIO_JOB_KINDS, STUDIO_TALBANK_ENDPOINT, STUDIO_TALPLATS_SKYDDADE, validateStudioJobRequest } from '../../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { MOVING_ENDPOINT_ID } from '../../../../packages/studio-registry/server/moving-speech-registration.mjs';
 
 const origin = 'https://studio.example.invalid', scope = { environment: 'jobs-test', workspaceId: 'isolated' };
@@ -194,7 +194,8 @@ function queueFixture({ profiles = [profile('maud', 'endpointmaud01'), profile('
   };
   const env = { ...envOf(profiles), ...(backend === null ? {} : { CROUPIER_BACKEND_ORIGIN: backend }) };
   const api = createStudioJobsApi({ authorize: async () => (role ? { user: 'Personal', role, scope } : null), config, store, blob: { get: async () => null }, env,
-    talbank: { loadProject: async () => { const value = structuredClone(project); onLoad?.(active); return value; }, saveProject: async () => { throw new Error('the queue never saves'); } } });
+    talbank: { loadProject: async () => { const value = structuredClone(project); onLoad?.(active); return value; }, inventory: async () => ({ videos: [] }),
+      saveProject: async () => { throw new Error('the queue never saves'); } } });
   const call = async (dealer, { method = 'POST', headers = { origin, 'sec-fetch-site': 'same-origin' } } = {}) => {
     const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/talplats/${dealer}`, { method, headers }));
     return { status: response.status, body: await response.json().catch(() => null) };
@@ -280,14 +281,21 @@ test('a dealer with a place, a missing reference, drift or engine origin, or a b
 
 test('the card reads the place: missing, in the variable, being created, done or failed', async () => {
   const read = async (options, dealer = DEALER) => (await queueFixture(options).call(dealer, { method: 'GET', headers: {} })).body;
-  assert.deepEqual(await read({}), { dealerId: DEALER, state: 'saknas', plats: null, job: null });
+  // Without a place the read says why Sätt upp tal cannot be pressed (here: no voice), the same check the queue makes.
+  assert.deepEqual(await read({}), { dealerId: DEALER, state: 'saknas', hinder: 'Dealern har ingen röst. Välj en röst för dealern först.', borttagning: null, plats: null, job: null });
   const vera = await read({}, 'vera-v1');
   assert.deepEqual([vera.state, vera.plats], ['variabel', { endpointId: 'endpointvera01', source: 'variabel' }]);
   const job = status => ({ id: JOB, kind: 'talplats', status, payload: { dealerId: DEALER }, createdAt: '2026-11-11T12:00:00.000Z', finishedAt: null, lastError: null });
   assert.equal((await read({ jobs: [job('running')] })).state, 'skapas');
   assert.equal((await read({ jobs: [job('failed')] })).state, 'misslyckades');
   const done = await read({ rows: { [DEALER]: row('endpointmine01', { createdAtMs: 5 }) }, jobs: [job('succeeded')] });
-  assert.deepEqual([done.state, done.plats, done.job.status], ['klar', { endpointId: 'endpointmine01', source: 'rad', createdAtMs: 5 }, 'succeeded']);
+  assert.deepEqual([done.state, done.plats, done.job.status, done.hinder, done.borttagning], ['klar', { endpointId: 'endpointmine01', source: 'rad', createdAtMs: 5 }, 'succeeded', '', { radera: false, reserv: false }]);
+  // Maud and Vera in the variable: no reason to set up, and nothing to remove (the leader moves them by hand).
+  assert.deepEqual([vera.hinder, vera.borttagning], ['', null]);
+  // A removal running for the dealer: tas-bort, and Sätt upp tal waits for it.
+  const removing = await read({ jobs: [{ ...job('running'), payload: { dealerId: DEALER, endpointId: 'endpointmine01', bort: JOB } }] });
+  assert.deepEqual([removing.state, removing.hinder, removing.job.bort], ['tas-bort', TALPLATS_PROBLEMS.tas_bort, true]);
+  assert.equal((await read({ jobs: [{ ...job('succeeded'), payload: { dealerId: DEALER, endpointId: 'endpointmine01', bort: JOB } }] })).state, 'saknas', 'a finished removal is not a failed place');
   assert.equal(talplatsState({ row: null, envProfile: { endpointId: 'x' }, jobs: [] }), 'variabel');
 });
 
@@ -317,4 +325,174 @@ test('Vera: taking over an endpoint whose drift profile has another name says th
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.match(saved.body.notice, /heter linnea-gammal i miljövariabeln men linnea i dealerns rad/);
   assert.equal((await g.deliver(endpoint)).body.notice, saved.body.notice, 'the same answer when the reply was lost');
+});
+
+// --- Sätt upp tal: what stands in the way, in the queue's own order ----------------------------------------------------------
+
+test('uppsattPlan checks the voice, then the clips for the talbank, then the place, and gives a sentence for each', () => {
+  const VOICE = { provider: 'elevenlabs', voiceId: 'LinneaVoice0000000001', modelId: 'eleven_multilingual_v2' };
+  const VILA = '00000000-0000-4000-8000-000000000001', GIV = '00000000-0000-4000-8000-000000000002';
+  const video = (id, eventId, kind) => ({ id, dealer: DEALER, sha256: id.replace(/-/g, '').padEnd(64, 'a').slice(0, 64), bytes: 10, contentType: 'video/mp4', storage: 'private-blob', available: true, integrity: 'verified',
+    classification: { dealerId: DEALER, eventId, kind, role: 'standard', situation: '', label: eventId, notes: '', playback: 'once', compositing: { mode: 'green-screen', threshold: .23, softness: .15, despill: 0 } } });
+  const projectOf = ({ voice = VOICE, idle = true, dealers = [] } = {}) => {
+    let project = addDealer(createSeedProject(), DEALER, 'Linnea');
+    for (const id of dealers) project = addDealer(project, id, id);
+    if (idle) { const line = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready'); line.variants.find(row => row.id === line.baselineVariantId).videoGenerationId = VILA; }
+    project.dealers = project.dealers.map(row => (row.id === DEALER && voice ? { ...row, speechProfile: { schemaVersion: 2, state: 'preparation', voice, reference: null } } : row));
+    return validateProject(project);
+  };
+  const inventory = { videos: [video(VILA, 'idle.ready', 'idle'), video(GIV, 'deal.dealer', 'action')] };
+  const configuration = { profiles: [profile('maud', 'endpointmaud01')] }, motor = ENGINE;
+  const plan = uppsattPlan({ project: projectOf(), inventory, configuration, dealerId: DEALER, motor });
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.plats.payload, { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE });
+  const text = options => { const result = uppsattPlan({ project: projectOf(options.project), inventory: options.inventory ?? inventory, configuration: options.configuration ?? configuration, dealerId: DEALER, activeDealers: options.active ?? [], motor }); return [result.ok, result.code, result.text]; };
+  assert.deepEqual(text({ project: { voice: null } }), [false, 'rost_saknas', 'Dealern har ingen röst. Välj en röst för dealern först.']);
+  assert.deepEqual(text({ project: { voice: { provider: 'cartesia', voiceId: 'abc', modelId: 'sonic' } } }), [false, 'rost_leverantor', 'Dealerns röst kan inte användas för inspelade repliker. Välj en annan röst för dealern.']);
+  assert.deepEqual(text({ project: { idle: false } }), [false, 'underlag', 'Dealern saknar en publicerad vila. Lägg till vilan först.']);
+  assert.deepEqual(text({ inventory: { videos: [video(VILA, 'idle.ready', 'idle')] } }), [false, 'underlag', 'Dealern saknar publicerade givklipp. Lägg till givklippen först.']);
+  const four = { profiles: ['maud', 'vera-v1', 'nora', 'olle'].map(id => profile(id, `endpoint${id.replace('-', '')}01`)) };
+  assert.deepEqual(text({ configuration: four }), [false, 'plats_limit', 'Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.']);
+  assert.deepEqual(text({ configuration: { profiles: four.profiles.slice(0, 3) }, active: ['olle'] }), [false, 'plats_limit', 'Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.']);
+  assert.deepEqual(text({ configuration: { profiles: [profile('vera-v1', 'endpointvera01')] } }).slice(0, 2), [false, 'plats_reference_missing']);
+  assert.equal(uppsattPlan({ project: projectOf(), inventory, configuration: null, dealerId: DEALER, motor }).code, 'plats_unconfigured');
+});
+
+// --- Ta bort GPU-plats ------------------------------------------------------------------------------------------------------
+// The leader, 11 November 2026: an endpoint is deleted at RunPod only when the row's jobId points at a finished talplats job
+// that itself created exactly that endpoint; Maud's, Vera's and two hand-made endpoints with the job's name pattern
+// (photo-2b6f3f97bacb, kevin-v3) can never be deleted. In every other case only the field leaves the row.
+const CREATOR = '6f1c2b3a-4d5e-4f60-8a71-000000000902', MINE = 'endpointmine01';
+const PROTECTED = ['bo8xu23swg5cmr', '1pt07624s5iqfg', 'xdtgzndix4mcyb', '7rc53e1qr8cefa'];
+const creatorJob = (endpointId = MINE, overrides = {}, payload = {}) => ({ id: CREATOR, kind: 'talplats', status: 'succeeded',
+  payload: { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE, ...payload },
+  progress: { steps: ['image', 'referens', 'namn', 'skapa', `skapad.${endpointId}`, 'kontroll', 'admin'].map(id => ({ id, label: id, status: 'done' })) }, ...overrides });
+
+function removalFixture({ profiles = [profile('maud', 'endpointmaud01')], endpointId = MINE, creator = creatorJob(endpointId), rowJobId = CREATOR, extraRows = {}, activeTal = [], busy = null, stangAv = 'ok' } = {}) {
+  let project = createSeedProject();
+  for (const id of [DEALER, 'maud', 'nora']) project = addDealer(project, id, id);
+  project.dealers.find(dealer => dealer.id === DEALER).movingEndpoint = row(endpointId, { jobId: rowJobId });
+  for (const [id, value] of Object.entries(extraRows)) project.dealers.find(dealer => dealer.id === id).movingEndpoint = value;
+  project = validateProject(project);
+  const queued = [], saves = [], stopped = [];
+  let bortJob = null;
+  const jobs = {
+    async ready() { return true; },
+    async get(id) { if (bortJob && id === bortJob.id) return structuredClone(bortJob); return creator && id === creator.id ? structuredClone(creator) : null; },
+    async activeDealers(kinds) { return kinds.length > 1 ? [...activeTal] : []; },
+    async listForDealer() { return []; },
+    async enqueueDealerJobs(entries, options) {
+      queued.push({ entries, options });
+      if (busy) throw Object.assign(new Error(busy), { code: busy, statusCode: 409 });
+      return entries.map(({ id, request }) => ({ id, kind: request.kind, status: 'queued', payload: request.payload, createdAt: '2026-11-11T12:00:00.000Z' }));
+    },
+  };
+  const runtime = { loadProject: async () => structuredClone(project), inventory: async () => ({ videos: [] }),
+    async saveProject(next, { expectedRevision, actor }) { assert.equal(expectedRevision, project.revision); saves.push({ next, actor }); project = validateProject({ ...next, revision: `${next.revision}-x` }); } };
+  const routes = createTalplatsRoutes({ jobs, runtime, env: { ...envOf(profiles), CROUPIER_BACKEND_ORIGIN: ENGINE },
+    stangAv: stangAv === null ? null : async (dealerId, actor) => { stopped.push([dealerId, actor]); if (stangAv === 'fails') throw new Error('drift down'); } });
+  const remove = async () => { const response = await routes.session({ parts: [DEALER, 'bort'], read: false, actor: 'Personal' }); return { status: response.status, body: await response.json() }; };
+  // The worker's question before it deletes: GET /admin-app/api/jobs/<id>/talplats for the running removal job.
+  const ask = async (payload = queued.at(-1)?.entries[0].request.payload) => {
+    bortJob = { id: '6f1c2b3a-4d5e-4f60-8a71-000000000903', kind: 'talplats', status: 'running', cancelRequestedAt: null, createdBy: 'Personal', payload };
+    const response = await routes.worker(new Request(`${origin}/admin-app/api/jobs/${bortJob.id}/talplats`, { method: 'GET', headers: { authorization: `Bearer ${WORKER}` } }), bortJob.id);
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  return { remove, ask, queued, saves, stopped, project: () => project, routes };
+}
+const hasRow = f => Object.hasOwn(f.project().dealers.find(dealer => dealer.id === DEALER), 'movingEndpoint');
+
+test('Ta bort GPU-plats: a place the job created is removed from the row and queued for deletion; the worker gets Admin\'s yes only after that', async () => {
+  const f = removalFixture();
+  const removed = await f.remove();
+  assert.equal(removed.status, 200, JSON.stringify(removed.body));
+  assert.deepEqual([removed.body.state, removed.body.radera, removed.body.job.status], ['tas-bort', true, 'queued']);
+  assert.equal(hasRow(f), false, 'the field has left the row');
+  assert.deepEqual([f.saves.length, f.saves[0].actor, f.stopped], [1, 'Personal', []], 'no profile in the variable: no drift change, she has no place to talk from');
+  const [{ entries: [entry], options }] = f.queued;
+  assert.deepEqual(entry.request.payload, { dealerId: DEALER, endpointId: MINE, bort: CREATOR });
+  assert.deepEqual(options, { actor: 'Personal', dealerId: DEALER, busyKinds: ['repliker', 'talbank', 'talplats'] });
+  const yes = await f.ask();
+  assert.deepEqual([yes.status, yes.body], [200, { dealerId: DEALER, endpointId: MINE, radera: true, namn: 'scoutgaming-moving-linnea' }]);
+});
+
+test('Ta bort GPU-plats never deletes the four protected endpoints, whatever the row and the job say', async () => {
+  assert.deepEqual([...STUDIO_TALPLATS_SKYDDADE].sort(), [...PROTECTED].sort());
+  for (const id of PROTECTED) {
+    // A perfect creating job for the protected id: still only the field leaves the row.
+    const f = removalFixture({ profiles: [profile('maud', 'endpointmaud01')], endpointId: id });
+    const removed = await f.remove();
+    assert.deepEqual([removed.status, removed.body.radera, removed.body.job, f.queued.length, hasRow(f)], [200, false, null, 0, false], id);
+    assert.deepEqual(talplatsRemoval({ project: { dealers: [] }, configuration: { profiles: [] }, dealerId: DEALER, endpointId: id, jobId: CREATOR, creator: creatorJob(id) }),
+      { radera: false, skal: 'endpointen är skyddad' }, id);
+    assert.throws(() => validateStudioJobRequest({ kind: 'talplats', payload: { dealerId: DEALER, endpointId: id, bort: CREATOR } }), error => error.code === 'studio_job_invalid', id);
+    // A forged removal job reaching Admin is refused too.
+    const asked = await f.ask({ dealerId: DEALER, endpointId: id, bort: CREATOR });
+    assert.deepEqual([asked.status, asked.body.error], [409, 'studio_talplats_radering_nekad'], id);
+  }
+});
+
+test('Ta bort GPU-plats leaves the endpoint at RunPod unless the row\'s job itself created exactly it', async () => {
+  const kept = async (options, why) => {
+    const f = removalFixture(options);
+    const removed = await f.remove();
+    assert.deepEqual([removed.status, removed.body.radera, f.queued.length, hasRow(f)], [200, false, 0, false], why);
+  };
+  await kept({ creator: creatorJob(MINE, {}, { endpointId: 'endpointmine01', referens: null }) }, 'taken over from the variable');
+  await kept({ creator: creatorJob('endpointother1') }, 'the job created another endpoint');
+  await kept({ creator: { ...creatorJob(), progress: { steps: [{ id: 'skapa', label: 'skapa', status: 'done' }] } } }, 'no booking of the created id');
+  await kept({ creator: { ...creatorJob(), progress: { steps: creatorJob().progress.steps.map(step => (step.id === 'skapa' ? { ...step, status: 'failed' } : step)) } } }, 'the create step did not finish');
+  await kept({ creator: creatorJob(MINE, { status: 'failed' }) }, 'a failed job');
+  await kept({ creator: creatorJob(MINE, { kind: 'talbank' }) }, 'another kind');
+  await kept({ creator: creatorJob(MINE, {}, { dealerId: 'nora' }) }, 'another dealer\'s job');
+  await kept({ creator: creatorJob(MINE, {}, { referens: MINE }) }, 'the reference itself');
+  await kept({ creator: null }, 'no job behind the row');
+  await kept({ rowJobId: null }, 'a row written without a job');
+  await kept({ profiles: [profile('maud', 'endpointmaud01'), profile('vera-v1', MINE)] }, 'the variable has it');
+  await kept({ extraRows: { nora: row(MINE) } }, 'another dealer\'s row has it');
+});
+
+test('Ta bort GPU-plats: Maud or Vera moved into the row fall back on the variable with talk off; busy or no row changes nothing', async () => {
+  // The variable has the same endpoint (moved in by hand): Stäng av first, then the row goes; RunPod is never asked.
+  const moved = removalFixture({ profiles: [profile('maud', 'endpointmaud01'), profile(DEALER, MINE)] });
+  const removed = await moved.remove();
+  assert.deepEqual([removed.body.state, removed.body.radera, moved.stopped, moved.queued.length, hasRow(moved)], ['variabel', false, [[DEALER, 'Personal']], 0, false]);
+  // Talk cannot be turned off: the row stays.
+  const failing = removalFixture({ profiles: [profile('maud', 'endpointmaud01'), profile(DEALER, MINE)], stangAv: 'fails' });
+  const refused = await failing.remove();
+  assert.deepEqual([refused.status, refused.body.error, refused.body.text, failing.saves.length, hasRow(failing)], [503, 'studio_talplats_av', TALPLATS_PROBLEMS.av, 0, true]);
+  // A talbank or lines job for the dealer is running: nothing changes.
+  const busy = removalFixture({ activeTal: [DEALER] });
+  const waiting = await busy.remove();
+  assert.deepEqual([waiting.status, waiting.body.error, busy.saves.length, busy.queued.length, hasRow(busy)], [409, 'studio_talplats_busy', 0, 0, true]);
+  // The queue refuses after the row is gone: the endpoint stays at RunPod (0 workers cost nothing) and the answer says so.
+  const lost = removalFixture({ busy: 'studio_job_busy' });
+  const left = await lost.remove();
+  assert.deepEqual([left.status, left.body.radera, left.body.kvar, hasRow(lost)], [200, false, true, false]);
+  // No row: nothing to remove.
+  const none = removalFixture();
+  await none.remove();
+  const again = await none.remove();
+  assert.deepEqual([again.status, again.body.error], [409, 'studio_talplats_ingen_rad']);
+});
+
+test('the worker\'s question: no yes while the row still has the endpoint, for another dealer\'s endpoint or without the creating job', async () => {
+  const payload = { dealerId: DEALER, endpointId: MINE, bort: CREATOR };
+  // The row still has it (Admin has not saved the removal yet): try again, never a yes.
+  const early = await removalFixture().ask(payload);
+  assert.deepEqual([early.status, early.body.error], [503, 'studio_talplats_retry']);
+  const f = removalFixture(); await f.remove();
+  assert.equal((await f.ask(payload)).status, 200);
+  for (const [options, why] of [[{ creator: null }, 'no creating job'], [{ creator: creatorJob('endpointother1') }, 'another endpoint'],
+    [{ extraRows: { nora: row(MINE) } }, 'nora has it']]) {
+    const g = removalFixture(options); await g.remove();
+    const asked = await g.ask(payload);
+    assert.deepEqual([asked.status, asked.body.error], [409, 'studio_talplats_radering_nekad'], why);
+  }
+  // A removal job never delivers a place; a place job never asks.
+  const h = removalFixture(); await h.remove();
+  const bortId = '6f1c2b3a-4d5e-4f60-8a71-000000000903';
+  await h.ask(payload);
+  const post = await h.routes.worker(new Request(`${origin}/admin-app/api/jobs/${bortId}/talplats`, { method: 'POST', headers: { authorization: `Bearer ${WORKER}`, 'content-type': 'application/json' }, body: JSON.stringify(endpoint) }), bortId);
+  assert.equal(post.status, 405);
 });

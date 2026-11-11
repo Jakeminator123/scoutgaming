@@ -319,6 +319,46 @@ test('Studio queues one GPU place job in the whole environment, and none while t
   assert.deepEqual((await store.listForDealer('talplats', 'olle')).map(row => row.id), [olle.id]);
 });
 
+// 11 Nov 2026, Sätt upp tal (apps/admin/lib/tal-route.mjs): the place, the talbank and the lines in one transaction. The talbank
+// is never claimed before the place has succeeded, the lines never before the talbank; a failed place cancels both.
+test('Sätt upp tal: the place, then the talbank, then the lines, in one transaction; a failed place cancels the rest', async () => {
+  const env = await database(), scope = { environment: 'qa_jobs_uppsatt', workspaceId: 'integration' };
+  const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
+  const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-uppsatt-worker' });
+  const busyKinds = ['repliker', 'talbank', 'talplats'], exclusiveKinds = ['talplats'], kinds = ['talplats', 'talbank', 'repliker'];
+  const chain = (dealerId, n) => {
+    const ids = [1, 2, 3].map(step => `00000000-0000-4000-8000-0000000008${n}${step}`);
+    return [
+      { id: ids[0], request: validateStudioJobRequest({ kind: 'talplats', payload: { dealerId, endpointId: null, referens: 'referensmaud01', motor: 'https://engine.example.invalid' } }) },
+      { id: ids[1], request: validateStudioJobRequest({ kind: 'talbank', payload: { dealerId, clips: ['00000000-0000-4000-8000-000000000001'],
+        rest: { videoId: '00000000-0000-4000-8000-000000000001', frame: 0 }, endpointId: null, efter: ids[0] } }) },
+      { id: ids[2], request: validateStudioJobRequest({ kind: 'repliker', payload: { dealerId, sprak: 'sv', endpointId: null, efter: ids[1] } }) },
+    ];
+  };
+  const anna = await store.enqueueDealerJobs(chain('anna', 1), { actor: 'admin-qa', dealerId: 'anna', busyKinds, exclusiveKinds });
+  assert.deepEqual(anna.map(job => [job.kind, job.payload.efter ?? null]), [['talplats', null], ['talbank', anna[0].id], ['repliker', anna[1].id]]);
+  const place = await queue.claim(kinds);
+  assert.equal(place.id, anna[0].id);
+  assert.equal(await queue.claim(kinds), null, 'the talbank waits for the place');
+  await queue.finish(place, { status: 'succeeded' });
+  const bank = await queue.claim(kinds);
+  assert.equal(bank.id, anna[1].id);
+  assert.equal(await queue.claim(kinds), null, 'the lines wait for the talbank');
+  await queue.finish(bank, { status: 'succeeded' });
+  const lines = await queue.claim(kinds);
+  assert.equal(lines.id, anna[2].id);
+  await queue.finish(lines, { status: 'succeeded' });
+  // A place that fails: the talbank and the lines are cancelled without ever running.
+  const vera = await store.enqueueDealerJobs(chain('vera', 2), { actor: 'admin-qa', dealerId: 'vera', busyKinds, exclusiveKinds });
+  const failing = await queue.claim(kinds);
+  assert.equal(failing.id, vera[0].id);
+  await queue.finish(failing, { status: 'failed', code: 'talplats_namn_finns', detail: 'ledaren får avgöra' });
+  const cleaned = await queue.maintain();
+  assert.deepEqual([...cleaned.cancelled].sort(), [vera[1].id, vera[2].id].sort());
+  assert.equal(await queue.claim(kinds), null);
+  assert.deepEqual([(await store.get(vera[1].id)).status, (await store.get(vera[2].id)).status], ['cancelled', 'cancelled']);
+});
+
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });

@@ -46,7 +46,15 @@ function oldTake(line, voice, n) {
 const TO = '00000000-0000-4000-8000-000000000000', FROM = '00000000-0000-4000-8000-0000000000f0';
 const shoeClip = (id, situation) => { const row = clip(id, 'transition.shoe', 'action'); row.classification.situation = situation; return row; };
 
-function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false, shoe = false, env = {}, row = null } = {}) {
+// The dealer's GPU-plats: Maud's place (the reference for a new one) and the dealer's own in the variable, as in production
+// before a row exists. ENGINE is the engine's origin that a new place calls back to.
+const ENGINE = 'https://engine.example.invalid';
+const profile = (dealerId, endpointId) => ({ id: dealerId, label: dealerId, dealerId, endpointId, releaseDigest: 'e'.repeat(64), bankHash: 'document' });
+const gpu = profiles => ({ CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify(profiles), CROUPIER_BACKEND_ORIGIN: ENGINE });
+const MAUD = profile('maud', 'endpointmaud01'), OWN = 'endpointlinnea0';
+const GPU = gpu([MAUD, profile(DEALER, OWN)]);
+
+function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false, shoe = false, env = GPU, row = null, active = [] } = {}) {
   let project = addDealer(createSeedProject(), DEALER, 'Linnea');
   const idle = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready');
   idle.variants.find(row => row.id === idle.baselineVariantId).videoGenerationId = VILA;
@@ -66,8 +74,9 @@ function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false,
   const store = {
     async ready() { return true; },
     async get(id) { return id === JOB ? { ...structuredClone(jobRow), status: running ? jobRow.status : 'cancelled' } : null; },
+    async activeDealers(kinds) { assert.deepEqual(kinds, ['talplats']); return [...active]; },
     async enqueueDealerJobs(entries, options) {
-      if (busy) throw new StudioStorageError('studio_job_busy', 409);
+      if (busy) throw new StudioStorageError(busy === true ? 'studio_job_busy' : busy, 409);
       queued.push({ entries: structuredClone(entries), options });
       return entries.map(entry => ({ id: entry.id, kind: entry.request.kind, status: 'queued' }));
     },
@@ -122,7 +131,8 @@ test('allt queues the talbank and then the lines, which wait for it; repliker qu
   assert.deepEqual([options.actor, options.dealerId, [...options.busyKinds].sort()], ['Personal', DEALER, ['repliker', 'talbank', 'talplats']]);
   assert.deepEqual(entries[0].request.payload.clips, [VILA, GIV].sort());
   // The lines wait for exactly the talbank queued with them, carry the language of the voice and never a voice.
-  assert.deepEqual(entries[1].request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: null, efter: entries[0].id });
+  assert.deepEqual(entries[1].request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: OWN, efter: entries[0].id });
+  assert.equal(options.exclusiveKinds, undefined, 'a dealer with a place queues no place job');
   assert.deepEqual([entries[1].request.maxAttempts, all.body.jobs[1].id], [1, entries[1].id]);
   // Bara replikerna: ingen talbank, en avstängd talbank och en som är på.
   const none = await fixture().post('repliker');
@@ -131,14 +141,50 @@ test('allt queues the talbank and then the lines, which wait for it; repliker qu
   assert.deepEqual([off.status, off.body.error], [422, 'studio_tal_talbank_av']);
   const on = fixture({ bank: bankOf(), voice: { ...VOICE, language: 'en' } }), alone = await on.post('repliker');
   assert.deepEqual([alone.status, alone.body.jobs.map(job => job.kind)], [202, ['repliker']]);
-  assert.deepEqual(on.queued[0].entries[0].request.payload, { dealerId: DEALER, sprak: 'en', endpointId: null, efter: null });
+  assert.deepEqual(on.queued[0].entries[0].request.payload, { dealerId: DEALER, sprak: 'en', endpointId: OWN, efter: null });
+  // Bara replikerna bakas på dealerns GPU-plats: utan plats köas inget.
+  const noPlace = await fixture({ bank: bankOf(), env: gpu([MAUD]) }).post('repliker');
+  assert.deepEqual([noPlace.status, noPlace.body], [422, { error: 'studio_tal_plats', text: 'Dealern har ingen GPU-plats. Tryck Sätt upp tal.' }]);
+});
+
+// 11 Nov 2026, Sätt upp tal: for a dealer without a GPU-plats, allt queues the place, the talbank and the lines in one
+// transaction. The talbank waits for the place (efter), the lines for the talbank; the place is a copy of Maud's.
+test('allt for a dealer without a GPU-plats queues the place first, then the talbank and the lines, in one call', async () => {
+  const f = fixture({ env: gpu([MAUD, profile('vera-v1', 'endpointvera01')]) });
+  const all = await f.post('allt');
+  assert.equal(all.status, 202, JSON.stringify(all.body));
+  assert.deepEqual(all.body.jobs.map(job => job.kind), ['talplats', 'talbank', 'repliker']);
+  const [{ entries: [plats, bank, lines], options }] = f.queued;
+  assert.deepEqual(plats.request.payload, { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE });
+  assert.deepEqual([bank.request.payload.efter, bank.request.payload.endpointId, bank.request.payload.clips], [plats.id, null, [VILA, GIV].sort()]);
+  assert.deepEqual(lines.request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: null, efter: bank.id });
+  // One speech job per dealer and one place job in the whole environment, in the same lock as the place's own queue.
+  assert.deepEqual([[...options.busyKinds].sort(), options.exclusiveKinds], [['repliker', 'talbank', 'talplats'], ['talplats']]);
+  // Another dealer's place being created or removed (the same job kind): nothing is queued, in words.
+  const other = await fixture({ env: gpu([MAUD]), busy: 'studio_job_busy_environment' }).post('allt');
+  assert.deepEqual([other.status, other.body.error, other.body.text], [409, 'studio_tal_plats_upptagen', 'En annan dealers GPU-plats skapas eller tas bort just nu. Försök igen när det är klart.']);
+});
+
+test('Sätt upp tal says what is missing before anything is queued: the voice, the clips or the owner\'s four places', async () => {
+  const refused = async options => { const f = fixture(options), answer = await f.post('allt'); return [answer.status, answer.body.error, answer.body.text, f.queued.length]; };
+  const noVoice = await refused({ voice: null, env: gpu([MAUD]) });
+  assert.deepEqual(noVoice, [422, 'studio_tal_rost_saknas', 'Dealern har ingen röst. Välj en röst för dealern först.', 0]);
+  const bare = fixture({ env: gpu([MAUD]) }); bare.media.delete(GIV);
+  assert.deepEqual((await bare.post('allt')).body, { error: 'studio_tal_underlag', text: 'Dealern saknar publicerade givklipp. Lägg till givklippen först.' });
+  // Four dealers already have a place (Maud, Vera and two more): the fifth is refused before anything is written.
+  const four = gpu([MAUD, profile('vera-v1', 'endpointvera01'), profile('nora', 'endpointnora01'), profile('olle', 'endpointolle01')]);
+  assert.deepEqual(await refused({ env: four }), [409, 'studio_tal_plats_limit', 'Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.', 0]);
+  assert.deepEqual(await refused({ env: gpu([MAUD, profile('vera-v1', 'endpointvera01'), profile('nora', 'endpointnora01')]), active: ['olle'] }),
+    [409, 'studio_tal_plats_limit', 'Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.', 0]);
+  // No drift steering or no engine origin in Admin: a sentence, nothing queued.
+  assert.deepEqual((await refused({ env: {} })).slice(0, 2), [503, 'studio_tal_plats_unconfigured']);
+  const { CROUPIER_BACKEND_ORIGIN: _engine, ...withoutEngine } = gpu([MAUD]);
+  assert.deepEqual((await refused({ env: withoutEngine })).slice(0, 2), [503, 'studio_tal_plats_motor_missing']);
 });
 
 // 11 Nov 2026: the dealer's GPU-plats may stand only in its row (dealers[].movingEndpoint). Bygg tal builds the bank and the
 // lines on that endpoint, never on the worker's default (Maud's); the variable is the reserve for a dealer without a row.
 test('allt builds on the endpoint in the dealer\'s row before the variable, and on the variable\'s for a dealer without a row', async () => {
-  const profile = (dealerId, endpointId) => ({ id: dealerId, label: dealerId, dealerId, endpointId, releaseDigest: 'e'.repeat(64), bankHash: 'document' });
-  const gpu = profiles => ({ CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify(profiles) });
   const endpoints = async options => {
     const f = fixture(options), all = await f.post('allt');
     assert.equal(all.status, 202, JSON.stringify(all.body));
@@ -149,8 +195,8 @@ test('allt builds on the endpoint in the dealer\'s row before the variable, and 
   assert.deepEqual(await endpoints({ env: gpu([]), row: 'endpointlinnea1' }), ['endpointlinnea1', 'endpointlinnea1'], 'an empty variable');
   assert.deepEqual(await endpoints({ env: gpu([...maudVera, profile(DEALER, 'endpointlinnea2')]), row: 'endpointlinnea1' }), ['endpointlinnea1', 'endpointlinnea1'], 'the row before the variable');
   assert.deepEqual(await endpoints({ env: gpu([...maudVera, profile(DEALER, 'endpointlinnea2')]) }), ['endpointlinnea2', 'endpointlinnea2'], 'the variable without a row, as before');
-  assert.deepEqual(await endpoints({ env: gpu(maudVera) }), [null, null], 'no GPU-plats: the worker\'s default, as before');
-  assert.deepEqual(await endpoints({ row: 'endpointlinnea1' }), [null, null], 'no drift API: the row is not read');
+  // Without a GPU-plats the bank is never built on another dealer's place: Sätt upp tal queues the place first (above).
+  assert.deepEqual(await endpoints({ env: gpu(maudVera) }), [null, null, null], 'no GPU-plats: the place, then the bank and the lines without an endpoint yet');
 });
 
 // 10 Nov 2026: the bank also holds the dealer's saved shoe transitions (the opening line is said over the table's own
@@ -173,7 +219,7 @@ test('nothing is queued without the dealer\'s own voice, while the dealer\'s spe
       assert.match(refused.body.text, /^[A-ZÅÄÖ][^{}_]+\.$/, 'a plain sentence');
     }
   }
-  const f = fixture({ bank: bankOf() });
+  const f = fixture({ bank: bankOf(), env: {} });
   assert.deepEqual([(await f.post('talbank')).body.error, (await f.call(`tal/${DEALER}`, { method: 'POST', body: { omfang: 'allt', rost: 'x' }, headers: f.session })).status], ['studio_tal_omfang', 422]);
   assert.deepEqual((await f.call('tal/nobody', { method: 'POST', body: { omfang: 'allt' }, headers: f.session })).body, { error: 'studio_tal_dealer', text: 'Dealern finns inte i Admin.' });
   assert.equal((await f.post('allt', { origin: 'https://evil.invalid', 'sec-fetch-site': 'cross-site' })).status, 403);
@@ -193,6 +239,9 @@ test('only the job service gets the brief: the voice from the speech profile, th
   const brief = await f.call(`${JOB}/repliker`, { headers: f.worker });
   assert.equal(brief.status, 200, JSON.stringify(brief.body));
   assert.deepEqual([brief.body.dealerId, brief.body.sprak, brief.body.rost, brief.body.repliker, brief.body.bank.bankHash], [DEALER, 'sv', VOICE, [...RECORDED_LINE_IDS, 'nofunds'], 'a'.repeat(64)]);
+  // The dealer's GPU-plats as it is now, read when the job runs: the row before the variable, and none refuses in words.
+  assert.equal(brief.body.endpointId, OWN);
+  assert.equal((await fixture({ bank: bankOf(), row: 'endpointlinnea1' }).call(`${JOB}/repliker`, { headers: f.worker })).body.endpointId, 'endpointlinnea1');
   const refusedOf = async options => { const g = fixture(options); return (await g.call(`${JOB}/repliker`, { headers: g.worker })); };
   assert.deepEqual([(await refusedOf({ voice: null, bank: bankOf() })).status, (await refusedOf({ voice: null, bank: bankOf() })).body], [409, { error: 'studio_repliker_nekad', detail: 'Dealern har ingen röst. Välj en röst för dealern först.' }]);
   assert.equal((await refusedOf({})).body.detail, 'Dealern har ingen talbank. Bygg allt i stället.');
@@ -202,6 +251,7 @@ test('only the job service gets the brief: the voice from the speech profile, th
   assert.equal((await refusedOf({ ...after, bank: bankOf(BANK_JOB) })).status, 200);
   assert.match((await refusedOf({ ...after, bank: bankOf() })).body.detail, /inte längre dealerns talbank/);
   assert.equal((await refusedOf({ bank: bankOf(), job: { status: 'succeeded' } })).status, 409);
+  assert.deepEqual((await refusedOf({ bank: bankOf(), env: gpu([MAUD]) })).body, { error: 'studio_repliker_nekad', detail: 'Dealern har ingen GPU-plats. Tryck Sätt upp tal på kortet Tal.' });
   // Ett fack utanför de tio vars standard har en annan röst görs om också, så att språket kan få en röst. Repliken för slut
   // budget står redan i listan och kommer aldrig två gånger.
   const extra = await refusedOf({ bank: bankOf(), old: [oldTake('greeting', OLD, 1), oldTake('farewell', VOICE, 2), oldTake('nofunds', OLD, 3)] });
