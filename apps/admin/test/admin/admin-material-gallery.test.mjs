@@ -363,3 +363,34 @@ test('Ta bort allt som inte används tar också dealernas sparade material och d
   assert.deepEqual(outcome.removed.map(row => row.name), ['Svarta bordet (sparad hos Orbit)', 'Sparat för ghost (dealern finns inte)']);
   assert.equal(bulkRemovalNotice(outcome), '2 filer har tagits bort.');
 });
+
+// Granskningen av radering del 2: ett eget bord i biblioteket tar med sig dealermaterialet som bara bär dess plats
+// (affects.archive med materialId). Samma dealermaterial står också i Ta bort allt; det är då redan borta och får inte
+// stoppa resten med "Materialet finns inte längre".
+test('Ta bort allt: ett dealermaterial som ett borttaget bord redan tog med sig räknas som borttaget, och resten fortsätter', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push(url.replace(/^\/admin-app\/api\//, ''));
+    if (url.endsWith('layer-assets/delete-check')) return { ok: true, status: 200, json: async () => checkReply(body, { affects: { ...checkReply(body).affects,
+      archive: [{ dealerId: 'robot', dealerName: 'Orbit', revision: 3, versionId: null, materialId: 'm-svart', name: 'Svarta bordet', action: 'remove' }] } }) };
+    if (url.endsWith('layer-assets/delete')) return { ok: true, status: 200, json: async () => ({ deleted: true, id: body.id }) };
+    if (url.includes('/materials/m-svart/')) return { ok: false, status: 404, json: async () => ({ error: 'studio_forge_material_missing', message: 'Materialet finns inte längre.' }) };
+    const check = url.endsWith('/delete-check');
+    return { ok: true, status: 200, json: async () => check ? { dealerId: 'ghost', revision: 3, materials: 1, versions: 0, requires: [], archive: [], token: 'f'.repeat(64) } : { removed: 'ghost' } };
+  };
+  const client = createDeletionClient({ fetchImpl });
+  const shown = [entry('svart', 'Svarta bordet'),
+    { key: 'robot:m-svart', name: 'Svarta bordet (sparad hos Orbit)', kind: 'dealer-material', target: { dealerId: 'robot', materialId: 'm-svart' } },
+    { key: 'forge:ghost', name: 'Sparat för ghost (dealern finns inte)', kind: 'dealer-profile', target: { dealerId: 'ghost' } }];
+  // Kontrollen före Bekräfta: dealermaterialet finns ännu och är godkänt.
+  const rows = shown.map(row => ({ ...row, error: '', check: row.kind === 'dealer-material'
+    ? { kind: 'dealer-material', id: 'm-svart', name: 'Svarta bordet', allowed: true, requires: [], keeps: [], token: 'd'.repeat(64), affects: { archive: [] } } : null }));
+  rows[0].check = await client.check('material', rows[0].target);
+  rows[2].check = await client.check('dealer-profile', rows[2].target);
+  calls.length = 0;
+  const outcome = await removeMaterials(client, rows, { readRevision: async () => 'rev-2' });
+  assert.deepEqual(calls, ['layer-assets/delete', 'forge/ghost/studio/profile/delete-check', 'forge/ghost/studio/profile/delete'], 'dealermaterialet prövas inte igen');
+  assert.deepEqual([outcome.removed.map(row => row.name), outcome.stopped], [shown.map(row => row.name), null]);
+  assert.equal(bulkRemovalNotice(outcome), '3 filer har tagits bort.');
+});

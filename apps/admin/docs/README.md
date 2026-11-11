@@ -401,8 +401,9 @@ kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
 tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
-**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)), och kortet följer samma regel som servern:
-det visar **Ta bort** exakt när servern tillåter det, och annars vad som hindrar. Material som ett publicerat spelbord
+**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)), och kortet följer samma regel som servern för
+spelborden och lobbyn, och annars säger det vad som hindrar. Det som bara servern kan pröva (att ett öppet spelbords
+spelinställningar kan byggas om, och att bolagets nya publicering godtas) säger dialogen. Material som ett publicerat spelbord
 visar har ingen **Ta bort**: kortet säger **Visas på spelbordet … Ersätt den först**. Visar gör spelbordet bolagets eller
 spelbordets eget val, scenens förval för bakgrund eller bord, ett händelseklipp, scenens detaljer, lobbybild och
 rörelse, och i andra spel än blackjack allt scenen har. Lobbymedia som en dealer visar (också en dealer i den gamla

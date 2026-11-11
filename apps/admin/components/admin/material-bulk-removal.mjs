@@ -33,6 +33,9 @@ const ids = rows => list(rows).map(row => `${row?.id}:${row?.published === true}
 // En sparad scen i Arkivet: vilken scen hos vilken dealer och vad som händer med den. Profilens revision ingår inte: den
 // höjs när en tidigare fil i samma bekräftelse tar bort eller ändrar samma dealers sparade scener.
 const scene = row => `${row?.dealerId ?? ''}:${row?.versionId ?? ''}`;
+// Ett dealermaterial som ett eget bord tog med sig (affects.archive med materialId): samma post längre ned i Ta bort allt
+// är redan borta och ska inte stoppa resten med "Materialet finns inte längre".
+const material = (dealerId, materialId) => `material:${dealerId ?? ''}:${materialId ?? ''}`;
 /**
  * Nyckeln för det som påverkas och stoppar. `gone` är de sparade scener (scene-nycklar) som en tidigare fil i samma
  * bekräftelse redan tog bort: de syns inte i en ny kontroll och räknas därför inte i den som visades.
@@ -83,6 +86,10 @@ export async function removeMaterials(client, rows, { readRevision, onProgress =
     try {
       let { target, check } = row;
       const own = row.kind ?? kind;
+      if (own === 'dealer-material' && gone.has(material(target.dealerId, target.materialId))) {
+        removed.push({ name: row.name, cleanupPending: false });
+        continue;
+      }
       if (index > 0) {
         // Projektets revision binder bibliotekets och dealerns kontroll; dealermaterialets binder sig till dealerns profil.
         if (!['dealer-material', 'dealer-profile'].includes(own)) target = { ...target, expectedRevision: await readRevision() };
@@ -91,7 +98,10 @@ export async function removeMaterials(client, rows, { readRevision, onProgress =
           return { removed, stopped: { name: row.name, text: `Något har ändrats för ${row.name} sedan kontrollen. Kontrollera igen innan du tar bort resten.` }, rest: rows.slice(index).map(item => item.name) };
       }
       const receipt = await client.remove(own, target, check);
-      for (const use of list(check?.affects?.archive)) if (use?.action === 'remove') gone.add(scene(use));
+      for (const use of list(check?.affects?.archive)) if (use?.action === 'remove') {
+        gone.add(scene(use));
+        if (use.materialId) gone.add(material(use.dealerId, use.materialId));
+      }
       removed.push({ name: row.name, cleanupPending: receipt?.cleanupPending === true || check?.cleanupPending === true });
     } catch (error) {
       return { removed, stopped: { name: row.name, text: message(error) }, rest: rows.slice(index).map(item => item.name) };
