@@ -47,7 +47,7 @@
        {"label": "Kvittomall för bankkörning", "path": "docs/media/PAOW-BANK-ACCEPTANCE.template.json"},
        {"label": "Rörlig talworker (RunPod)", "path": "services/moving-gpu-worker/README.md"}
      ]},
-    {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw).",
+    {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw). En dealer får tal med Bygg tal i Admin; vad som fortfarande görs för hand står i sidan Tal: så får en dealer tal, och en källa per sak.",
      "links": [
        {"label": "AI och OpenClaw", "path": "docs/AI/README.md"},
        {"label": "OpenClaw-guiden", "path": "docs/AI/openclaw/README.md"},
@@ -56,7 +56,7 @@
        {"label": "Talkedjan", "path": "docs/plans/TALKEDJA.md"},
        {"label": "Talkedjan och RunPod", "path": "docs/media/TALKEDJA-RUNPOD.md"},
        {"label": "Rörligt tal: så fungerar det och felsökning", "path": "docs/media/RORLIGT-TAL-FELSOKNING.md"},
-       {"label": "Tal: en källa per sak", "path": "docs/media/TAL-KALLOR.md"}
+       {"label": "Tal: så får en dealer tal, och en källa per sak", "path": "docs/media/TAL-KALLOR.md"}
      ]},
     {"id": "presentation", "label": "Presentation", "summary": "packages/presentation väljer klipp, vila och scen; samma kod används av Admin och spelmotorn. Mediebytes ligger i Blob.",
      "links": [
