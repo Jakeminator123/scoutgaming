@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
-import { TALPLATS_MAX_DEALERS, TALPLATS_PROBLEMS, talplatsCheck, talplatsPlan, talplatsState } from '../../lib/talplats-route.mjs';
+import { TALPLATS_MAX_DEALERS, TALPLATS_PROBLEMS, talplatsCheck, talplatsPlan, talplatsProfileNotice, talplatsState } from '../../lib/talplats-route.mjs';
 import { talbankEndpoint } from '../../lib/talbank-route.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { MOVING_DRIFT_MAX_PROFILES } from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
@@ -175,7 +175,7 @@ test('a save refused by the engine\'s capability or a concurrent save is reporte
 
 const ENGINE = 'https://engine.example.invalid';
 function queueFixture({ profiles = [profile('maud', 'endpointmaud01'), profile('vera-v1', 'endpointvera01')], dealers = [DEALER, 'maud', 'vera-v1', 'nora', 'olle'],
-  rows = {}, active = [], busy = null, backend = ENGINE, role = 'admin', jobs = [] } = {}) {
+  rows = {}, active = [], busy = null, backend = ENGINE, role = 'admin', jobs = [], onLoad = null } = {}) {
   let project = createSeedProject();
   for (const id of dealers) project = addDealer(project, id, id);
   for (const [id, value] of Object.entries(rows)) project.dealers.find(dealer => dealer.id === id).movingEndpoint = value;
@@ -194,7 +194,7 @@ function queueFixture({ profiles = [profile('maud', 'endpointmaud01'), profile('
   };
   const env = { ...envOf(profiles), ...(backend === null ? {} : { CROUPIER_BACKEND_ORIGIN: backend }) };
   const api = createStudioJobsApi({ authorize: async () => (role ? { user: 'Personal', role, scope } : null), config, store, blob: { get: async () => null }, env,
-    talbank: { loadProject: async () => structuredClone(project), saveProject: async () => { throw new Error('the queue never saves'); } } });
+    talbank: { loadProject: async () => { const value = structuredClone(project); onLoad?.(active); return value; }, saveProject: async () => { throw new Error('the queue never saves'); } } });
   const call = async (dealer, { method = 'POST', headers = { origin, 'sec-fetch-site': 'same-origin' } } = {}) => {
     const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/talplats/${dealer}`, { method, headers }));
     return { status: response.status, body: await response.json().catch(() => null) };
@@ -289,4 +289,29 @@ test('the card reads the place: missing, in the variable, being created, done or
   const done = await read({ rows: { [DEALER]: row('endpointmine01', { createdAtMs: 5 }) }, jobs: [job('succeeded')] });
   assert.deepEqual([done.state, done.plats, done.job.status], ['klar', { endpointId: 'endpointmine01', source: 'rad', createdAtMs: 5 }, 'succeeded']);
   assert.equal(talplatsState({ row: null, envProfile: { endpointId: 'x' }, jobs: [] }), 'variabel');
+});
+
+test('a place job that finishes between the two reads of the queue still counts against the ceiling (jobs are read before the project)', async () => {
+  // Maud and Vera (the variable) and nora (a row) have places; olle's job is running. Reading the project hands olle's job its
+  // finish (it saved its row in Admin and left running), so a queue that read the project first and the jobs after would see olle nowhere.
+  const f = queueFixture({ rows: { nora: row('endpointnora01') }, active: ['olle'], onLoad: active => active.splice(0) });
+  const refused = await f.call(DEALER);
+  assert.deepEqual([refused.status, refused.body.error], [409, 'studio_talplats_limit']);
+  assert.equal(f.queued.length, 0);
+});
+
+test('Vera: taking over an endpoint whose drift profile has another name says that the drift mode must be set again', async () => {
+  const vera = { ...profile('vera-v1', 'endpointvera01'), id: 'vera', label: 'vera' };
+  const f = queueFixture({ profiles: [profile('maud', 'endpointmaud01'), vera] });
+  const taken = await f.call('vera-v1');
+  assert.deepEqual([taken.status, taken.body.mode], [202, 'overta']);
+  assert.match(taken.body.notice, /heter vera i miljövariabeln men vera-v1 i dealerns rad.*Av tills Sparläge sätts igen/);
+  assert.equal(Object.hasOwn((await queueFixture().call('maud')).body, 'notice'), false, 'Maud keeps her profile name');
+  assert.equal(talplatsProfileNotice(profile('maud', 'endpointmaud01'), 'maud'), null);
+  // The delivery says it as well, so the job's summary carries it.
+  const g = fixture({ profiles: [profile('maud', 'endpointmaud01'), { ...profile(DEALER, endpoint.endpointId), id: 'linnea-gammal' }] });
+  const saved = await g.deliver(endpoint);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.match(saved.body.notice, /heter linnea-gammal i miljövariabeln men linnea i dealerns rad/);
+  assert.equal((await g.deliver(endpoint)).body.notice, saved.body.notice, 'the same answer when the reply was lost');
 });

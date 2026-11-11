@@ -174,6 +174,11 @@ test('Maud and Vera: the endpoint in the variable is checked and handed over, no
   assert.deepEqual(f.journal.steps, ['image', 'kontroll', 'admin']);
   assert.deepEqual([f.writes(), f.sent], [[], [{ endpointId: VERA, templateId: null }]]);
   assert.match(result.summary, /övertagen ur miljövariabeln/);
+  assert.doesNotMatch(result.summary, /Driftprofilen/);
+  // Admin's sentence about a renamed drift profile (Vera: "vera" in the variable, "vera-v1" in the row) ends the summary.
+  const notice = 'Driftprofilen heter vera i miljövariabeln men vera-v1 i dealerns rad, och driftläget följer inte med.';
+  const renamed = fixture({ admin: [[200, { dealerId: 'vera', done: true, endpointId: VERA, createdAtMs: 1, notice }]] });
+  assert.ok((await renamed.run(overta)).summary.endsWith(` ${notice}`));
   // A kept-warm worker (min 1) is what the engine allows too.
   assert.equal((await fixture().run({ ...overta, endpointId: MAUD, dealerId: 'maud' })).summary.includes(MAUD), true);
   for (const overrides of [{ image: OTHER }, { workers: { idleTimeout: 60, max: 2, min: 0 } }, { workers: { idleTimeout: 120, max: 1, min: 0 } }, { timeout: 300000 },

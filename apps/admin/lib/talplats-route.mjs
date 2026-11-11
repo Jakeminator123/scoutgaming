@@ -23,7 +23,7 @@ import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, isStudioJo
 import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { MOVING_ENDPOINT_ID, movingEndpointRegistration, withDealerMovingEndpoint } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
 import { MOVING_DRIFT_MAX_PROFILES, movingDriftConfiguration } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
-import { movingSpeechDocumentEndpoints, movingSpeechEndpointId, movingSpeechProfiles } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
+import { movingEndpointProfile, movingSpeechDocumentEndpoints, movingSpeechEndpointId, movingSpeechProfiles } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
 
@@ -57,7 +57,8 @@ const drift = env => { try { return movingDriftConfiguration(env); } catch { ret
  *   project        det sparade projektet; configuration movingDriftConfiguration(env) eller null
  *   activeDealers  dealerna med ett köat eller körande talplats-jobb (räknas mot taket)
  *   motor          spelmotorns ursprung (studioTalplatsMotor(CROUPIER_BACKEND_ORIGIN)) eller null
- * Ger { ok: true, mode: 'overta' | 'skapa', payload } eller { ok: false, code } (en nyckel i TALPLATS_PROBLEMS, eller dealer_not_found).
+ * Ger { ok: true, mode: 'overta' | 'skapa', payload, notice? } eller { ok: false, code } (en nyckel i TALPLATS_PROBLEMS, eller
+ * dealer_not_found). notice: en mening när övertagandet byter driftprofilens namn (talplatsProfileNotice).
  */
 export function talplatsPlan({ project, configuration, dealerId, activeDealers = [], motor }) {
   const no = code => ({ ok: false, code });
@@ -70,7 +71,10 @@ export function talplatsPlan({ project, configuration, dealerId, activeDealers =
   if (dealer.movingEndpoint !== undefined && dealer.movingEndpoint !== null) return no('exists');
   const own = configuration.profiles.find(profile => profile.dealerId === dealerId);
   // Maud och Vera: endpointen i miljövariabeln tas över utan att något skapas (dealern räknas redan mot taket).
-  if (own) return { ok: true, mode: 'overta', payload: { dealerId, endpointId: own.endpointId, referens: null, motor } };
+  if (own) {
+    const notice = talplatsProfileNotice(own, dealerId);
+    return { ok: true, mode: 'overta', payload: { dealerId, endpointId: own.endpointId, referens: null, motor }, ...(notice ? { notice } : {}) };
+  }
   // Varje dealer som har eller får en plats: profilerna i variabeln, raderna (också en som inte går att använda) och jobben.
   const rows = movingSpeechDocumentEndpoints(project);
   const used = new Set([...configuration.profiles.map(profile => profile.dealerId), ...rows.endpoints.keys(), ...rows.invalid, ...activeDealers]);
@@ -78,6 +82,17 @@ export function talplatsPlan({ project, configuration, dealerId, activeDealers =
   const referens = movingSpeechEndpointId({ configuration, project, dealerId: TALPLATS_REFERENCE_DEALER });
   if (!referens) return no('reference_missing');
   return { ok: true, mode: 'skapa', payload: { dealerId, endpointId: null, referens, motor } };
+}
+
+/**
+ * En mening när dealerns driftprofil i miljövariabeln inte heter som profilen ur raden (movingEndpointProfile: dealerns id),
+ * annars null. Driftläget (Sparläge, Av) hör till profilen och följer inte med när platsen flyttas in i raden: Vera
+ * ("vera" i variabeln, "vera-v1" i raden) står på Av tills det sätts igen.
+ */
+export function talplatsProfileNotice(envProfile, dealerId) {
+  const rowProfile = movingEndpointProfile(dealerId, envProfile.endpointId).id;
+  return envProfile.id === rowProfile ? null : `Driftprofilen heter ${envProfile.id} i miljövariabeln men ${rowProfile} i dealerns rad, och driftläget följer inte med: `
+    + 'rörligt tal står på Av tills Sparläge sätts igen (Slå på på kortet Tal) direkt efter att platsen sparats.';
 }
 
 /** Kortets läge ur raden, miljövariabeln och dealerns senaste talplats-jobb. */
@@ -143,8 +158,11 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
   }
 
   async function queue(dealerId, actor) {
+    // Jobben läses före projektet. Ett talplats-jobb sparar raden innan det lämnar running, så ett jobb som blir klart mellan
+    // läsningarna räknas ändå (i jobben eller i raden); i omvänd ordning kunde det falla mellan dem och taket överskridas.
+    const activeDealers = await jobs.activeDealers([TALPLATS_KIND]);
     const project = await runtime.loadProject();
-    const plan = talplatsPlan({ project, configuration: drift(env), dealerId, activeDealers: await jobs.activeDealers([TALPLATS_KIND]),
+    const plan = talplatsPlan({ project, configuration: drift(env), dealerId, activeDealers,
       motor: studioTalplatsMotor(env.CROUPIER_BACKEND_ORIGIN?.trim() ?? '') });
     if (!plan.ok) {
       if (plan.code === 'dealer_not_found') throw new StudioStorageError('studio_dealer_not_found', 404);
@@ -160,7 +178,8 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
       if (error?.code === 'studio_job_busy_environment') return deny('busy_environment');
       throw error;
     }
-    return answer({ dealerId, state: 'skapas', mode: plan.mode, job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null } }, 202);
+    return answer({ dealerId, state: 'skapas', mode: plan.mode, job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null },
+      ...(plan.notice ? { notice: plan.notice } : {}) }, 202);
   }
 
   const workerToken = request => {
@@ -182,13 +201,17 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
       const project = await runtime.loadProject();
       const checked = talplatsCheck({ project, configuration, dealerId, endpointId: body.endpointId, templateId: body.templateId });
       if (!checked.ok) return refusal(checked.error, checked.status, checked.detail);
+      // Flyttas variabelns endpoint in under ett annat profilnamn (Vera) säger svaret det; jobbet skriver det i sin sammanfattning.
+      const envProfile = configuration.profiles.find(profile => profile.dealerId === dealerId && profile.endpointId === body.endpointId);
+      const notice = envProfile ? talplatsProfileNotice(envProfile, dealerId) : null;
+      const done = (endpointId, createdAtMs) => answer({ dealerId, done: true, endpointId, createdAtMs, ...(notice ? { notice } : {}) });
       // Samma endpoint igen (workern fick inget svar förra gången, eller platsen stod redan i raden): inget skrivs.
-      if (checked.saved) return answer({ dealerId, done: true, endpointId: checked.saved.endpointId, createdAtMs: checked.saved.createdAtMs });
+      if (checked.saved) return done(checked.saved.endpointId, checked.saved.createdAtMs);
       // Före skrivningen: jobbet körs fortfarande och ingen har bett om avbrytning.
       if (!running(await jobs.get(job.id))) return refusal('studio_talplats_not_running', 409, 'Jobbet avbröts.');
       const value = movingEndpointRegistration({ endpointId: body.endpointId, templateId: body.templateId, jobId: job.id, createdAtMs: now() });
       await runtime.saveProject(withDealerMovingEndpoint(project, dealerId, value), { expectedRevision: project.revision, actor: job.createdBy });
-      return answer({ dealerId, done: true, endpointId: value.endpointId, createdAtMs: value.createdAtMs });
+      return done(value.endpointId, value.createdAtMs);
     } catch (error) {
       // Samma indelning som talbankens mottagning: en samtidig sparning eller ett lås går över av sig självt (503
       // studio_talplats_retry, workern försöker igen); annat visas med sin kod. En spelmotor som inte läser fältet ännu

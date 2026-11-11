@@ -235,7 +235,9 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       const saved = await journal.step('admin', 'Till dealern i Admin', () => callAdmin({ endpointId, templateId: null }));
       if (saved?.done !== true || saved.endpointId !== endpointId) { adminUncertain = true; throw failure('talplats_admin_misslyckades', 'Admin svarade utan done för endpointen'); }
       const how = mode === 'overta' ? 'övertagen ur miljövariabeln' : `skapad som kopia av ${p.referens}`;
-      return { summary: `GPU-platsen för ${p.dealerId} är klar: endpointen ${endpointId} (${checked.name ?? name}), ${how}. 0 workers i vila kostar inget; GPU-tid betalas per jobb.` };
+      // Admins mening när driftprofilen bytt namn i flytten (Vera): driftläget måste sättas igen.
+      const notice = typeof saved.notice === 'string' ? ` ${saved.notice.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 400)}` : '';
+      return { summary: `GPU-platsen för ${p.dealerId} är klar: endpointen ${endpointId} (${checked.name ?? name}), ${how}. 0 workers i vila kostar inget; GPU-tid betalas per jobb.${notice}` };
     } catch (error) {
       // Ett osäkert skapande: en ny endpoint med namnet (som inte fanns före) är den här körningens (ett talplats-jobb åt gången i miljön).
       if (!created && createUncertain) {
