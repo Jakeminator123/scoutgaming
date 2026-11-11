@@ -29,7 +29,11 @@ export const GALLERY_FILTERS = Object.freeze([
  * dealerna från gamla Dealer Studio. Filtret står kvar så att de syns.
  */
 export const CHAIR_NOTE = 'Stolar laddas inte upp. En scen har dealer, bakgrund, bord och detaljer, ingen stol. Stolarna här är sparade hos dealerna.';
-const SECTIONS = Object.freeze(['bakgrund', 'bord', 'stol', 'detaljer', 'lobby']);
+// Delarna: en per sort, och sist rader i forge_dealers vars dealer inte finns längre (ingen egen filterknapp).
+const ROLE_SECTIONS = Object.freeze(['bakgrund', 'bord', 'stol', 'detaljer', 'lobby']);
+const SECTIONS = Object.freeze([...ROLE_SECTIONS, 'utan-dealer']);
+const SECTION_LABELS = Object.freeze({ 'utan-dealer': 'Sparat för borttagna dealers' });
+const sectionLabel = id => SECTION_LABELS[id] ?? GALLERY_FILTERS.find(row => row.id === id).label;
 const ROLE_SECTION = Object.freeze({ background: 'bakgrund', 'background-audio': 'bakgrund', table: 'bord', chair: 'stol', detail: 'detaljer', portrait: 'lobby', illustration: 'lobby' });
 
 /** Filtret i adressen; okänt eller saknat värde ger Allt. Gamla Admins ord leder till sitt filter. */
@@ -116,18 +120,29 @@ function archiveUses({ states, dealers, project, administration }) {
 }
 
 /**
- * Visar scenen materialet: förval för bakgrund eller bord, lobbybild, detalj eller rörelse. Ett material som bara är ett
- * tillåtet val visas inte; Ta bort släpper det ur scenerna och publicerar om bolagen (lib/layer-asset-deletion.mjs).
+ * Det som stoppar Ta bort på en biblioteksfil, i serverns ordning (lib/layer-asset-deletion.mjs materialRequires) och
+ * med serverns regel för spelborden: katalogen ger varje publicerat spelbord `shownMaterials` och `pausedMaterials`
+ * (lib/material-shown.mjs). En dealer som visar filen i lobbyn, ett publicerat spelbord som visar den (bolagets eller
+ * spelbordets val, scenens förval, ett händelseklipp, lobbybild, detalj, rörelse, eller allt i ett annat spel än
+ * blackjack) och ett pausat spelbord med publicerade spelinställningar vars scen har den. Ett tillåtet val som inget
+ * visar stoppar inte: Ta bort släpper det ur scenerna och publicerar om bolagen. Det som bara servern kan pröva (att
+ * ett spelbords inställningar kan byggas om) säger dialogen.
  */
-const shownIn = (lane, id) => ['background', 'table'].some(role => lane.layers?.[role]?.default === id) || lane.illustration === id
-  || detailAssetIds(lane.composition).includes(id) || backgroundExperienceAssetIds(lane.backgroundExperience).includes(id);
+function removalBlock({ id, lobbyDealers, rooms, archiveBlocked }) {
+  if (lobbyDealers.length) return 'Kan inte tas bort medan dealern visar den i lobbyn.';
+  const shown = rooms.filter(room => room.published && (room.shownMaterials ?? []).includes(id)).map(room => room.name);
+  if (shown.length) return `Visas på ${shown.length > 2 ? plural(shown.length, 'publicerat spelbord', 'publicerade spelbord') : `${shown.length === 1 ? 'spelbordet' : 'spelborden'} ${listed(shown)}`}. Ersätt den först.`;
+  const paused = rooms.filter(room => room.published && (room.pausedMaterials ?? []).includes(id)).map(room => room.name);
+  if (paused.length) return `${paused.length === 1 ? 'Spelbordet' : 'Spelborden'} ${few(paused)} är ${paused.length === 1 ? 'pausat' : 'pausade'} med publicerade spelinställningar. Öppna eller ta bort ${paused.length === 1 ? 'det' : 'dem'} först.`;
+  return archiveBlocked;
+}
 
 /**
- * Hela galleriets innehåll. `rooms` är katalogens (readAdminCatalog): ett spelbord visar en scen (`compositionId`).
- * Material som är förval på ett publicerat spelbord kan inte tas bort här utan att det först ersätts: spelbordet skulle
- * annars tappa det i tysthet. Servern prövar samma sak mot bolagets publicering, och dialogen säger varför om den nekar.
+ * Hela galleriets innehåll. `rooms` är katalogens (readAdminCatalog): ett spelbord visar en scen (`compositionId`), och
+ * ett publicerat spelbord säger vilka material det visar och håller (removalBlock ovan). Det som visas på ett publicerat
+ * spelbord kan inte tas bort här utan att det först ersätts: spelbordet skulle annars tappa det i tysthet.
  */
-export function galleryModel({ project, states = [], rooms = [], administration = { rooms } }) {
+export function galleryModel({ project, states = [], rooms = [], administration = { rooms }, orphans = [] }) {
   const assets = project.layerAssets ?? [], lanes = project.lanes ?? [], dealers = project.dealers ?? [];
   const archiveOf = archiveUses({ states, dealers, project, administration });
   const sceneIds = new Map(lanes.map(lane => [lane.id, sceneMaterialIds(lane)]));
@@ -141,7 +156,9 @@ export function galleryModel({ project, states = [], rooms = [], administration 
   }
   const open = rooms.filter(room => room.state !== 'archived');
   const lobby = new Map();
-  for (const dealer of dealers) for (const id of lobbyMediaAssetIds(dealer.lobby)) lobby.set(id, [...(lobby.get(id) ?? []), dealer.label ?? dealer.id]);
+  // Också en dealer i den gamla papperskorgen visar sin lobbybild tills den tas bort (då följer lobbymedian med).
+  for (const dealer of [...dealers, ...(project.dealerTrash ?? []).map(entry => entry.dealer).filter(Boolean)])
+    for (const id of lobbyMediaAssetIds(dealer.lobby)) lobby.set(id, [...(lobby.get(id) ?? []), dealer.label ?? dealer.id]);
   // Ett recept ur ett dealermaterial med samma bytes säger hur biblioteksfilen gjordes (Svarta bordet: Målad på bord A).
   const recipes = new Map();
   for (const state of states) for (const row of state.materials ?? []) if (row.manifest?.provenance?.recipeId && !recipes.has(row.sha256)) recipes.set(row.sha256, row.manifest.provenance.recipeId);
@@ -150,17 +167,17 @@ export function galleryModel({ project, states = [], rooms = [], administration 
   const library = assets.filter(row => ROLE_SECTION[row.role] && !(attached.has(row.id) && isClipOnly(lanes, row.id)))
     .map(row => {
       const scenes = lanes.filter(lane => sceneIds.get(lane.id).has(row.id)), tables = open.filter(room => scenes.some(lane => lane.id === room.compositionId)).map(room => room.name);
-      const onShow = open.filter(room => room.published && scenes.some(lane => lane.id === room.compositionId && shownIn(lane, row.id))).map(room => room.name);
       const shownBy = lobby.get(row.id) ?? [];
       const state = standardState(row), name = galleryName(row.label), clips = motion.get(row.id)?.size ?? 0, archive = archiveOf(row);
-      const blocked = shownBy.length ? 'Kan inte tas bort medan dealern visar den.'
-        : onShow.length ? `Visas på ${onShow.length > 2 ? plural(onShow.length, 'publicerat spelbord', 'publicerade spelbord') : `${onShow.length === 1 ? 'spelbordet' : 'spelborden'} ${listed(onShow)}`}. Ersätt den först.` : archive.blocked;
+      const blocked = removalBlock({ id: row.id, lobbyDealers: shownBy, rooms, archiveBlocked: archive.blocked });
+      // Lobbymedia som ingen dealer visar, och vars namn ("<Dealer> · lobbybild") inte är en dealer i projektet: dealern finns inte.
+      const orphanLobby = row.role === 'portrait' && !shownBy.length && !dealers.some(dealer => (dealer.label ?? dealer.id) === String(row.label ?? '').split(' · ')[0]);
       // Sparade scener i Arkivet räknas inte som användning: de tas bort med filen, och dialogen säger det.
       const uses = { scenes: scenes.map(lane => displayName(lane.label, lane.id)), tables, dealers: shownBy, archive: archive.count };
       return { key: row.id, source: 'library', role: row.role, section: ROLE_SECTION[row.role], kind: kindLabel(row), name, sha256: row.sha256,
         image: isImage(row) ? layerAssetImage(row.id) : null, size: measure(row), made: shownBy.length || row.role === 'portrait' ? 'Gjord ur dealerns film' : madeText(recipes.get(row.sha256), 'Uppladdad'),
-        where: 'Admins bibliotek', ...uses, uses: usesText(uses), used: Boolean(scenes.length || shownBy.length), sceneCount: scenes.length,
-        motion: clips, badges: state.badges, line: state.line, deviation: state.deviation, blocked, dealer: null, archived: false, dealerRemove: null,
+        where: orphanLobby ? 'Dealern finns inte' : 'Admins bibliotek', ...uses, uses: usesText(uses), used: Boolean(scenes.length || shownBy.length), sceneCount: scenes.length,
+        motion: clips, badges: [...state.badges, ...(orphanLobby ? [{ label: 'Dealern finns inte', tone: '' }] : [])], line: state.line, deviation: state.deviation, blocked, dealer: null, archived: false, dealerRemove: null,
         remove: blocked ? null : { id: row.id, pathname: row.pathname, sha256: row.sha256, size: row.size },
         replace: ['background', 'table'].includes(row.role) ? { id: row.id, name, role: row.role } : null };
     });
@@ -184,7 +201,13 @@ export function galleryModel({ project, states = [], rooms = [], administration 
       // Ta bort går via dealerns adress (POST /api/forge/<dealer>/studio/materials/<id>/delete-check); sparade scener följer med.
       blocked: null, remove: null, dealerRemove: { dealerId: state.dealer.id, materialId: row.id }, replace: null };
   }));
-  const items = [...library, ...archivedFiles, ...measured];
+  // En rad i forge_dealers vars dealer inte finns (dealers/dealer-remains.mjs): ett kort, och Ta bort tömmer raden.
+  const leftovers = orphans.map(row => ({ key: `forge:${row.dealerId}`, source: 'dealer', role: 'profile', section: 'utan-dealer', kind: 'Sparat för en dealer',
+    name: row.dealerId, sha256: `forge:${row.dealerId}`, image: null, size: [plural(row.materials, 'dealermaterial', 'dealermaterial'), plural(row.versions, 'sparad scen', 'sparade scener')].join(' · '),
+    made: 'Ur gamla Dealer Studio', where: 'Dealern finns inte', scenes: [], tables: [], dealers: [], archive: row.versions, uses: 'Dealern finns inte längre', used: false,
+    sceneCount: 0, motion: 0, badges: [{ label: 'Dealern finns inte', tone: '' }], line: null, deviation: null, blocked: null, dealer: row.dealerId, archived: false,
+    dealerRemove: null, profileRemove: { dealerId: row.dealerId }, remove: null, replace: null }));
+  const items = [...library, ...archivedFiles, ...measured, ...leftovers];
   const copies = new Map();
   for (const item of items) copies.set(item.sha256, (copies.get(item.sha256) ?? 0) + 1);
   for (const item of items) item.copies = copies.get(item.sha256);
@@ -262,28 +285,38 @@ export function filmBanks(project) {
  * Ett kort i en grupp står bara i gruppen.
  */
 export function galleryView(model, filter) {
-  if (filter.id === 'oanvant') return SECTIONS.map(id => ({ id, label: GALLERY_FILTERS.find(row => row.id === id).label, groups: [],
+  if (filter.id === 'oanvant') return SECTIONS.map(id => ({ id, label: sectionLabel(id), groups: [],
     singles: model.items.filter(item => item.section === id && isUnused(item)).sort((a, b) => (a.source === b.source ? 0 : a.source === 'library' ? -1 : 1) || byName(a, b)) }))
     .filter(section => section.singles.length);
   const ids = filter.id === 'alla' ? SECTIONS : SECTIONS.includes(filter.id) ? [filter.id] : [];
   return ids.map(id => {
     const groups = model.groups.filter(group => group.section === id), grouped = new Set(groups.flatMap(group => group.items.map(item => item.key)));
     const singles = model.items.filter(item => item.section === id && !grouped.has(item.key)).sort((a, b) => (a.source === b.source ? 0 : a.source === 'library' ? -1 : 1) || byName(a, b));
-    return { id, label: GALLERY_FILTERS.find(row => row.id === id).label, groups, singles };
+    return { id, label: sectionLabel(id), groups, singles };
   }).filter(section => filter.id !== 'alla' || section.groups.length || section.singles.length);
 }
 
 /** Antalet kort per filter, för filterknapparna ("Bord 17"). */
 export function filterCounts(model) {
-  return Object.fromEntries(SECTIONS.map(id => [id, model.items.filter(item => item.section === id).length])
+  return Object.fromEntries(ROLE_SECTIONS.map(id => [id, model.items.filter(item => item.section === id).length])
     .concat([['alla', model.items.length], ['oanvant', model.items.filter(isUnused).length]]));
 }
 
 /**
  * Används inte: ingen scen, inget spelbord och ingen dealers lobby använder det, och det går att ta bort. Hit hör lösa
- * rörelseklipp, lobbymedia vars dealer är borttagen, arkiverat material och det som bara sparade scener i Arkivet pekar på.
+ * rörelseklipp, lobbymedia vars dealer är borttagen, arkiverat material, det som bara sparade scener i Arkivet pekar på,
+ * dealernas sparade material och det som är sparat för en dealer som inte finns.
  */
-export const isUnused = item => !item.used && Boolean(item.remove || item.dealerRemove);
+export const isUnused = item => !item.used && Boolean(item.remove || item.dealerRemove || item.profileRemove);
 
-/** Ta bort allt som inte används: biblioteksfilerna i Används inte (dealernas sparade material tas bort ett i taget). */
+/**
+ * Ta bort allt som inte används, i den ordning det tas bort: biblioteksfilerna först (de kan ta med sig sparade scener),
+ * sedan dealernas sparade material och sist raderna vars dealer inte finns. Varje rad prövas med sin egen kontroll.
+ */
+export function unusedEntries(items, revision) {
+  const loose = items.filter(isUnused);
+  return [...loose.filter(item => item.remove).map(item => ({ key: item.key, name: item.name, kind: 'material', target: { ...item.remove, expectedRevision: revision } })),
+    ...loose.filter(item => item.dealerRemove).map(item => ({ key: item.key, name: `${item.name} (sparad hos ${item.dealer})`, kind: 'dealer-material', target: { ...item.dealerRemove } })),
+    ...loose.filter(item => item.profileRemove).map(item => ({ key: item.key, name: `Sparat för ${item.name} (dealern finns inte)`, kind: 'dealer-profile', target: { ...item.profileRemove } }))];
+}
 export const unusedLibrary = model => model.items.filter(item => isUnused(item) && item.remove);
