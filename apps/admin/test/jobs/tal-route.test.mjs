@@ -46,8 +46,8 @@ function oldTake(line, voice, n) {
 const TO = '00000000-0000-4000-8000-000000000000', FROM = '00000000-0000-4000-8000-0000000000f0';
 const shoeClip = (id, situation) => { const row = clip(id, 'transition.shoe', 'action'); row.classification.situation = situation; return row; };
 
-// The dealer's GPU-plats: Maud's place (the reference for a new one) and the dealer's own in the variable, as in production
-// before a row exists. ENGINE is the engine's origin that a new place calls back to.
+// The dealer's GPU-plats: Maud's place and the dealer's own in the variable, as in production before a row exists. A new
+// place is made from the repository's template, not from Maud's. ENGINE is the engine's origin that a new place calls back to.
 const ENGINE = 'https://engine.example.invalid';
 const profile = (dealerId, endpointId) => ({ id: dealerId, label: dealerId, dealerId, endpointId, releaseDigest: 'e'.repeat(64), bankHash: 'document' });
 const gpu = profiles => ({ CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify(profiles), CROUPIER_BACKEND_ORIGIN: ENGINE });
@@ -148,14 +148,15 @@ test('allt queues the talbank and then the lines, which wait for it; repliker qu
 });
 
 // 11 Nov 2026, Sätt upp tal: for a dealer without a GPU-plats, allt queues the place, the talbank and the lines in one
-// transaction. The talbank waits for the place (efter), the lines for the talbank; the place is a copy of Maud's.
+// transaction. The talbank waits for the place (efter), the lines for the talbank; the place is made from the repository's
+// template (services/moving-gpu-worker/endpoint.json), with no other dealer's endpoint in the payload.
 test('allt for a dealer without a GPU-plats queues the place first, then the talbank and the lines, in one call', async () => {
   const f = fixture({ env: gpu([MAUD, profile('vera-v1', 'endpointvera01')]) });
   const all = await f.post('allt');
   assert.equal(all.status, 202, JSON.stringify(all.body));
   assert.deepEqual(all.body.jobs.map(job => job.kind), ['talplats', 'talbank', 'repliker']);
   const [{ entries: [plats, bank, lines], options }] = f.queued;
-  assert.deepEqual(plats.request.payload, { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE });
+  assert.deepEqual(plats.request.payload, { dealerId: DEALER, endpointId: null, motor: ENGINE });
   assert.deepEqual([bank.request.payload.efter, bank.request.payload.endpointId, bank.request.payload.clips], [plats.id, null, [VILA, GIV].sort()]);
   assert.deepEqual(lines.request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: null, efter: bank.id });
   // One speech job per dealer and one place job in the whole environment, in the same lock as the place's own queue.

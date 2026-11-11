@@ -217,13 +217,14 @@ test('the queue needs an Admin session from Admin\'s own origin', async () => {
   assert.equal(f.queued.length, 0);
 });
 
-test('a new dealer gets a copy of Maud\'s place; Maud and Vera take over their endpoint in the variable without creating anything', async () => {
+test('a new dealer gets a place made from the repository\'s template; Maud and Vera take over their endpoint in the variable without creating anything', async () => {
   const f = queueFixture({ backend: `${ENGINE}/` });
   const created = await f.call(DEALER);
   assert.equal(created.status, 202, JSON.stringify(created.body));
   assert.deepEqual([created.body.dealerId, created.body.state, created.body.mode, created.body.job.status], [DEALER, 'skapas', 'skapa', 'queued']);
   const [{ entries: [entry], options }] = f.queued;
-  assert.deepEqual(entry.request.payload, { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE });
+  // No other dealer's endpoint in the payload: the worker makes the place from the template and the image in the repository.
+  assert.deepEqual(entry.request.payload, { dealerId: DEALER, endpointId: null, motor: ENGINE });
   assert.deepEqual([entry.request.kind, entry.request.maxAttempts], ['talplats', 1]);
   assert.equal(entry.id, created.body.job.id);
   // One speech job per dealer (the bank and the lines too) and one place job in the whole environment.
@@ -232,12 +233,14 @@ test('a new dealer gets a copy of Maud\'s place; Maud and Vera take over their e
     const g = queueFixture();
     const taken = await g.call(dealer);
     assert.deepEqual([taken.status, taken.body.mode], [202, 'overta']);
-    assert.deepEqual(g.queued[0].entries[0].request.payload, { dealerId: dealer, endpointId, referens: null, motor: ENGINE });
+    assert.deepEqual(g.queued[0].entries[0].request.payload, { dealerId: dealer, endpointId, motor: ENGINE });
   }
-  // A place in Maud's row is the reference as well.
-  const rowed = queueFixture({ profiles: [], rows: { maud: row('endpointmaudrow1') } });
-  assert.equal((await rowed.call(DEALER)).status, 202);
-  assert.equal(rowed.queued[0].entries[0].request.payload.referens, 'endpointmaudrow1');
+  // Without Maud's place anywhere (no profile, no row) a new dealer is queued the same way: the template is in the repository.
+  for (const options of [{ profiles: [] }, { profiles: [profile('vera-v1', 'endpointvera01')] }, { profiles: [], rows: { maud: row('endpointmaudrow1') } }]) {
+    const g = queueFixture(options);
+    assert.equal((await g.call(DEALER)).status, 202, JSON.stringify(options));
+    assert.deepEqual(g.queued[0].entries[0].request.payload, { dealerId: DEALER, endpointId: null, motor: ENGINE }, JSON.stringify(options));
+  }
 });
 
 test('the owner\'s ceiling of four counts rows, the variable and running place jobs; a dealer already counted is never refused by it', async () => {
@@ -258,7 +261,7 @@ test('the owner\'s ceiling of four counts rows, the variable and running place j
   assert.deepEqual(talplatsPlan({ project, configuration: { profiles: [] }, dealerId: DEALER, motor: ENGINE }), { ok: false, code: 'limit' });
 });
 
-test('a dealer with a place, a missing reference, drift or engine origin, or a busy queue gets a sentence and nothing is queued', async () => {
+test('a dealer with a place, missing drift or engine origin, or a busy queue gets a sentence and nothing is queued', async () => {
   const refused = async (options, dealer = DEALER) => {
     const f = queueFixture(options);
     const answer = await f.call(dealer);
@@ -267,7 +270,8 @@ test('a dealer with a place, a missing reference, drift or engine origin, or a b
   assert.deepEqual(await refused({ rows: { [DEALER]: row('endpointmine01') } }), [409, 'studio_talplats_exists', TALPLATS_PROBLEMS.exists, 0]);
   // Maud already has her row: she is not queued again (the row is never swapped here).
   assert.deepEqual(await refused({ rows: { maud: row('endpointmaud01') } }, 'maud'), [409, 'studio_talplats_exists', TALPLATS_PROBLEMS.exists, 0]);
-  assert.deepEqual(await refused({ profiles: [profile('vera-v1', 'endpointvera01')] }), [422, 'studio_talplats_reference_missing', TALPLATS_PROBLEMS.reference_missing, 0]);
+  // There is no model place to miss any more (the template is in the repository).
+  assert.equal(Object.hasOwn(TALPLATS_PROBLEMS, 'reference_missing'), false);
   assert.deepEqual(await refused({ profiles: null }), [503, 'studio_talplats_unconfigured', TALPLATS_PROBLEMS.unconfigured, 0]);
   for (const backend of [null, 'http://engine.example.invalid', 'https://engine.example.invalid/path']) {
     assert.deepEqual(await refused({ backend }), [503, 'studio_talplats_motor_missing', TALPLATS_PROBLEMS.motor_missing, 0], String(backend));
@@ -345,7 +349,7 @@ test('uppsattPlan checks the voice, then the clips for the talbank, then the pla
   const configuration = { profiles: [profile('maud', 'endpointmaud01')] }, motor = ENGINE;
   const plan = uppsattPlan({ project: projectOf(), inventory, configuration, dealerId: DEALER, motor });
   assert.equal(plan.ok, true);
-  assert.deepEqual(plan.plats.payload, { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE });
+  assert.deepEqual(plan.plats.payload, { dealerId: DEALER, endpointId: null, motor: ENGINE });
   const text = options => { const result = uppsattPlan({ project: projectOf(options.project), inventory: options.inventory ?? inventory, configuration: options.configuration ?? configuration, dealerId: DEALER, activeDealers: options.active ?? [], motor }); return [result.ok, result.code, result.text]; };
   assert.deepEqual(text({ project: { voice: null } }), [false, 'rost_saknas', 'Dealern har ingen röst. Välj en röst för dealern först.']);
   assert.deepEqual(text({ project: { voice: { provider: 'cartesia', voiceId: 'abc', modelId: 'sonic' } } }), [false, 'rost_leverantor', 'Dealerns röst kan inte användas för inspelade repliker. Välj en annan röst för dealern.']);
@@ -354,7 +358,8 @@ test('uppsattPlan checks the voice, then the clips for the talbank, then the pla
   const four = { profiles: ['maud', 'vera-v1', 'nora', 'olle'].map(id => profile(id, `endpoint${id.replace('-', '')}01`)) };
   assert.deepEqual(text({ configuration: four }), [false, 'plats_limit', 'Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.']);
   assert.deepEqual(text({ configuration: { profiles: four.profiles.slice(0, 3) }, active: ['olle'] }), [false, 'plats_limit', 'Fyra dealers har redan GPU-plats. Ta bort en annan dealers plats först.']);
-  assert.deepEqual(text({ configuration: { profiles: [profile('vera-v1', 'endpointvera01')] } }).slice(0, 2), [false, 'plats_reference_missing']);
+  // Maud's place is not needed for a new one.
+  assert.deepEqual(text({ configuration: { profiles: [profile('vera-v1', 'endpointvera01')] } }), [true, undefined, undefined]);
   assert.equal(uppsattPlan({ project: projectOf(), inventory, configuration: null, dealerId: DEALER, motor }).code, 'plats_unconfigured');
 });
 
@@ -365,8 +370,11 @@ test('uppsattPlan checks the voice, then the clips for the talbank, then the pla
 const CREATOR = '6f1c2b3a-4d5e-4f60-8a71-000000000902', MINE = 'endpointmine01';
 const PROTECTED = ['bo8xu23swg5cmr', '1pt07624s5iqfg', 'xdtgzndix4mcyb', '7rc53e1qr8cefa'];
 const creatorJob = (endpointId = MINE, overrides = {}, payload = {}) => ({ id: CREATOR, kind: 'talplats', status: 'succeeded',
-  payload: { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE, ...payload },
-  progress: { steps: ['image', 'referens', 'namn', 'skapa', `skapad.${endpointId}`, 'kontroll', 'admin'].map(id => ({ id, label: id, status: 'done' })) }, ...overrides });
+  payload: { dealerId: DEALER, endpointId: null, motor: ENGINE, ...payload },
+  progress: { steps: ['image', 'mall', 'namn', 'skapa', `skapad.${endpointId}`, 'kontroll', 'admin'].map(id => ({ id, label: id, status: 'done' })) }, ...overrides });
+// A place made before the template (Blankurius, 11 November 2026): the job carried Maud's endpoint as referens and had the step referens.
+const legacyCreatorJob = (endpointId = MINE) => ({ ...creatorJob(endpointId, {}, { referens: 'endpointmaud01' }),
+  progress: { steps: ['image', 'referens', 'namn', 'skapa', `skapad.${endpointId}`, 'kontroll', 'admin'].map(id => ({ id, label: id, status: 'done' })) } });
 
 function removalFixture({ profiles = [profile('maud', 'endpointmaud01')], endpointId = MINE, creator = creatorJob(endpointId), rowJobId = CREATOR, extraRows = {}, activeTal = [], busy = null, stangAv = 'ok' } = {}) {
   let project = createSeedProject();
@@ -414,6 +422,11 @@ test('Ta bort GPU-plats: a place the job created is removed from the row and que
   assert.deepEqual(options, { actor: 'Personal', dealerId: DEALER, busyKinds: ['repliker', 'talbank', 'talplats'] });
   const yes = await f.ask();
   assert.deepEqual([yes.status, yes.body], [200, { dealerId: DEALER, endpointId: MINE, radera: true, namn: 'scoutgaming-moving-linnea' }]);
+  // A place made before the template (the job carried Maud's endpoint as referens) is the dealer's own just the same.
+  const legacy = removalFixture({ creator: legacyCreatorJob() });
+  assert.deepEqual([(await legacy.remove()).body.radera, (await legacy.ask()).status], [true, 200]);
+  assert.deepEqual(talplatsRemoval({ project: { dealers: [] }, configuration: { profiles: [] }, dealerId: DEALER, endpointId: MINE, jobId: CREATOR, creator: legacyCreatorJob() }),
+    { radera: true });
 });
 
 test('Ta bort GPU-plats never deletes the four protected endpoints, whatever the row and the job say', async () => {
@@ -438,14 +451,16 @@ test('Ta bort GPU-plats leaves the endpoint at RunPod unless the row\'s job itse
     const removed = await f.remove();
     assert.deepEqual([removed.status, removed.body.radera, f.queued.length, hasRow(f)], [200, false, 0, false], why);
   };
-  await kept({ creator: creatorJob(MINE, {}, { endpointId: 'endpointmine01', referens: null }) }, 'taken over from the variable');
+  await kept({ creator: creatorJob(MINE, {}, { endpointId: 'endpointmine01' }) }, 'taken over from the variable');
+  await kept({ creator: creatorJob(MINE, {}, { endpointId: 'endpointmine01', referens: null }) }, 'taken over from the variable before the template');
   await kept({ creator: creatorJob('endpointother1') }, 'the job created another endpoint');
   await kept({ creator: { ...creatorJob(), progress: { steps: [{ id: 'skapa', label: 'skapa', status: 'done' }] } } }, 'no booking of the created id');
   await kept({ creator: { ...creatorJob(), progress: { steps: creatorJob().progress.steps.map(step => (step.id === 'skapa' ? { ...step, status: 'failed' } : step)) } } }, 'the create step did not finish');
   await kept({ creator: creatorJob(MINE, { status: 'failed' }) }, 'a failed job');
   await kept({ creator: creatorJob(MINE, { kind: 'talbank' }) }, 'another kind');
   await kept({ creator: creatorJob(MINE, {}, { dealerId: 'nora' }) }, 'another dealer\'s job');
-  await kept({ creator: creatorJob(MINE, {}, { referens: MINE }) }, 'the reference itself');
+  await kept({ creator: creatorJob(MINE, {}, { referens: MINE }) }, 'the reference itself (a job from before the template)');
+  await kept({ creator: creatorJob(MINE, {}, { referens: null }) }, 'a malformed old payload');
   await kept({ creator: null }, 'no job behind the row');
   await kept({ rowJobId: null }, 'a row written without a job');
   await kept({ profiles: [profile('maud', 'endpointmaud01'), profile('vera-v1', MINE)] }, 'the variable has it');

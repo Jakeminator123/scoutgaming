@@ -2,9 +2,12 @@
 // (POST /admin-app/api/jobs/talplats/<dealer>, apps/admin/lib/talplats-route.mjs) och väljer sättet i payload:
 //
 //   overta  endpointId: dealerns endpoint i miljövariabeln CROUPIER_STUDIO_MOVING_DRIFT_PROFILES (Maud, Vera). Inget skapas.
-//   skapa   referens: endpointen vars inställningar kopieras (Mauds). Jobbet skapar scoutgaming-moving-<dealer> med
-//           produktionens image (den enda versionen i docs/operations/images.json som är bokförd för repots release,
+//   skapa   endpointId null. Jobbet skapar scoutgaming-moving-<dealer> ur repots mall (services/moving-gpu-worker/endpoint.json:
+//           GPU-pooler, datacenter, tomgång, tidsgräns, skalning, flashboot, disk, portar och registry-inloggningens namn)
+//           med produktionens image (den enda versionen i docs/operations/images.json som är bokförd för repots release,
 //           services/moving-gpu-worker/release.json) och motorns adress i MOVING_CALLBACK_ORIGIN; 0 workers i vila, högst 1.
+//           Ingen annan endpoint är förlaga. Imagen är privat på GHCR, så endpointen behöver kontots registry-inloggning:
+//           mallen anger dess namn och jobbet läser id:t hos RunPod (GET /v2/registries), som aldrig står i repot.
 //           Finns redan en endpoint med det namnet (också med ett tillägg efter ett blanksteg, som " -fb") faller jobbet
 //           innan något skapas och rör den inte: den står varken i raden eller variabeln (ett labbs, eller en rest av ett
 //           tidigare försök), och ledaren avgör. Så skapar en omkörning aldrig en dubblett och tar aldrig tyst över något.
@@ -15,12 +18,13 @@
 // (POST /admin-app/api/jobs/<id>/talplats), som prövar den mot projektet och sparar raden.
 //
 // RunPods management-API v2 (https://api.runpod.io/v2, docs.runpod.io/api-reference-v2): POST /serverless skapar,
-// GET /serverless och /serverless/{id} läser, GET /serverless/{id}/workers listar workers, DELETE /serverless/{id} raderar;
-// hälsan är GET https://api.runpod.ai/v2/{id}/health. REST v1 (rest.runpod.io) pensioneras 15 november 2026 och används inte.
+// GET /serverless och /serverless/{id} läser, GET /serverless/{id}/workers listar workers, DELETE /serverless/{id} raderar,
+// GET /registries listar registry-inloggningarna ({id, name}); hälsan är GET https://api.runpod.ai/v2/{id}/health. REST v1
+// (rest.runpod.io) pensioneras 15 november 2026 och används inte.
 //
 // Radering: bara en endpoint som det här försöket självt skapade, och bara när den inte uppfyller kraven, när jobbet faller
 // innan Admin anropats, eller när Admin slutligt nekat platsen och inget tidigare svar kan ha sparat den. Aldrig en endpoint
-// som fanns i kontots lista före skapandet, referensen eller en övertagen (ur miljövariabeln), och aldrig en som Admin säger
+// som fanns i kontots lista före skapandet eller en övertagen (ur miljövariabeln), och aldrig en som Admin säger
 // hör till en annan dealer. Är Admins utfall okänt lämnas den skapade endpointen och står i journalen; en omkörning stannar
 // vid namnet tills ledaren avgjort. När jobbet skapat endpointen bokför det det i sin progress (steget skapad.<endpointId>,
 // studioTalplatsCreatedStep).
@@ -44,12 +48,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 /** Repots filer som jobbet läser med sökväg (Dockerfilen kopierar dem; test/image.test.mjs jämför). */
 export const TALPLATS_REPO_FILES = Object.freeze(['docs/operations/images.json', 'services/moving-gpu-worker/release.json']);
+/** Mallen för en ny GPU-plats, läst med sökväg på samma sätt (Dockerfilen kopierar den; test/image.test.mjs jämför). */
+export const TALPLATS_TEMPLATE_FILE = 'services/moving-gpu-worker/endpoint.json';
 export const RUNPOD_MANAGEMENT = 'https://api.runpod.io/v2';
 export const RUNPOD_SERVERLESS = 'https://api.runpod.ai/v2';
 export const TALPLATS_IMAGE_PACKAGE = 'ghcr.io/jakeminator123/moving-gpu-worker';
-/** Talworkerns miljövariabler (docs/environment-variables.json, runpod-gpu-worker) som en kopia får bära; inga hemligheter. */
+/** Talworkerns miljövariabler (docs/environment-variables.json, runpod-gpu-worker) som en ny plats får bära; inga hemligheter.
+ * Den första, motorns adress, sätter jobbet; mallen får bära de andra. */
 export const TALPLATS_WORKER_ENV = Object.freeze(['MOVING_CALLBACK_ORIGIN', 'NVIDIA_DRIVER_CAPABILITIES', 'MOVING_BANK_STORE']);
-const ENDPOINT = /^[a-z0-9]{8,40}$/, DIGEST = /^sha256:[a-f0-9]{64}$/, SHA = /^[a-f0-9]{64}$/;
+const ENDPOINT = /^[a-z0-9]{8,40}$/, REGISTRY = /^[a-z0-9]{8,40}$/, DIGEST = /^sha256:[a-f0-9]{64}$/, SHA = /^[a-f0-9]{64}$/;
 const ADMIN_CALL_MS = 60_000, ADMIN_RETRIES = 5, RUNPOD_CALL_MS = 30_000, RUNPOD_TRIES = 3, HEALTH_TRIES = 12, HEALTH_WAIT_MS = 5_000;
 /**
  * Ta bort GPU-plats väntar så här länge efter Admins ja innan endpointen ens prövas för radering. Motorn läser projektet var
@@ -99,6 +106,56 @@ export function talplatsRepoImage(root = ROOT) {
   return talplatsImage({ ledger, releaseSha256 });
 }
 
+// --- Mallen ------------------------------------------------------------------------------------------------------------------
+
+const TEMPLATE_KEYS = Object.freeze(['schemaVersion', 'gpu', 'dataCenterIds', 'workers', 'timeout', 'scaling', 'flashboot', 'disk', 'ports', 'registryName', 'env']);
+// Ett ord hos RunPod: GPU-pool, datacenter, CUDA-version, skalningstyp, flashboot eller registry-inloggningens namn.
+const WORD = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+const words = list => Array.isArray(list) && list.length > 0 && list.length <= 32 && new Set(list).size === list.length
+  && list.every(item => typeof item === 'string' && WORD.test(item));
+
+/**
+ * Repots mall (TALPLATS_TEMPLATE_FILE) prövad till formen: bara kända fält, med RunPods namn och enheter (tidsgränsen i ms,
+ * tomgången i s). Namnet, imagen, motorns adress och workers min/max står inte i mallen; dem sätter jobbet. Det motorn kräver
+ * (EU-datacenter, tomgång och tidsgräns inom gränserna, en GPU) prövas på kroppen (talplatsShortcomings). Ger mallen, annars
+ * talplats_mall_ogiltig.
+ */
+export function talplatsTemplate(value) {
+  const bad = what => failure('talplats_mall_ogiltig', `${TALPLATS_TEMPLATE_FILE}: ${what}`);
+  if (!isRecord(value) || value.schemaVersion !== 1) throw bad('schemaVersion 1 saknas');
+  const unknown = Object.keys(value).filter(key => !TEMPLATE_KEYS.includes(key)).sort();
+  if (unknown.length) throw bad(`okända fält: ${unknown.join(', ')}`);
+  const { gpu, workers, scaling, env = {} } = value;
+  if (!isRecord(gpu) || Object.keys(gpu).some(key => !['pools', 'minCudaVersion'].includes(key)) || !words(gpu.pools)
+    || (gpu.minCudaVersion !== undefined && !(typeof gpu.minCudaVersion === 'string' && WORD.test(gpu.minCudaVersion)))) throw bad('gpu (pools och eventuellt minCudaVersion)');
+  if (!words(value.dataCenterIds)) throw bad('dataCenterIds');
+  // RunPod godtar tomgång 1–3600 s vid skapandet; motorns gräns prövas på kroppen.
+  if (!isRecord(workers) || Object.keys(workers).join() !== 'idleTimeout' || !Number.isInteger(workers.idleTimeout) || workers.idleTimeout < 1) {
+    throw bad('workers ska bara ha idleTimeout (s, minst 1); min och max sätter jobbet');
+  }
+  if (!Number.isInteger(value.timeout)) throw bad('timeout (ms)');
+  if (!isRecord(scaling) || typeof scaling.type !== 'string' || !WORD.test(scaling.type)
+    || Object.entries(scaling).some(([key, item]) => key !== 'type' && !(Number.isInteger(item) && item >= 0))) throw bad('scaling (type och heltal)');
+  if (value.flashboot !== undefined && !(typeof value.flashboot === 'string' && WORD.test(value.flashboot))) throw bad('flashboot');
+  if (value.disk !== undefined && !(Number.isInteger(value.disk) && value.disk > 0 && value.disk <= 500)) throw bad('disk (GB)');
+  if (value.ports !== undefined && !(Array.isArray(value.ports) && value.ports.length <= 8
+    && value.ports.every(port => typeof port === 'string' && /^\d{1,5}\/(?:http|tcp|udp)$/.test(port)))) throw bad('ports');
+  if (value.registryName !== undefined && !(typeof value.registryName === 'string' && WORD.test(value.registryName))) throw bad('registryName');
+  // Talworkerns kända namn utom motorns adress, som korta texter; värdena skrivs aldrig i felet.
+  const carried = TALPLATS_WORKER_ENV.slice(1);
+  if (!isRecord(env)) throw bad('env');
+  const refused = Object.keys(env).filter(key => !carried.includes(key) || typeof env[key] !== 'string' || !env[key] || env[key].length > 200
+    || /[\u0000-\u001f\u007f]/.test(env[key])).sort();
+  if (refused.length) throw bad(`env får bara bära ${carried.join(' och ')} som korta texter (inte ${refused.join(', ')})`);
+  return value;
+}
+
+/** Mallen ur filen i workerns image, läst som images.json; talplatsCreateBody prövar den. */
+export function talplatsRepoTemplate(root = ROOT) {
+  try { return JSON.parse(readFileSync(join(root, TALPLATS_TEMPLATE_FILE), 'utf8')); }
+  catch { throw failure('talplats_mall_saknas', `${TALPLATS_TEMPLATE_FILE} går inte att läsa`); }
+}
+
 // --- Kraven ------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -125,37 +182,25 @@ export function talplatsShortcomings(value, { endpointId = null, name = null, im
   return out;
 }
 
-/** Kroppen till POST /v2/serverless: referensens inställningar med jobbets namn, image, motor och 0 workers i vila. */
-export function talplatsCreateBody(reference, { dealerId, image, motor }) {
-  const variables = reference.env ?? {};
-  const unknown = Object.keys(variables).filter(key => !TALPLATS_WORKER_ENV.includes(key)).sort();
-  if (unknown.length) throw failure('talplats_referens_ogiltig', `referensen har miljövariabler som en kopia inte bär: ${unknown.join(', ')}`);
-  const idle = reference.workers?.idleTimeout;
-  // RunPod godtar tomgång 1–3600 s vid skapandet; motorn högst 60.
-  if (!Number.isInteger(idle) || idle < 1 || idle * 1000 > MOVING_SPEECH_LIMITS.providerIdleMs) throw failure('talplats_referens_ogiltig', `referensens tomgång ${idle} s (krävs 1–${MOVING_SPEECH_LIMITS.providerIdleMs / 1000})`);
-  if (!isRecord(reference.scaling) || typeof reference.scaling.type !== 'string') throw failure('talplats_referens_ogiltig', 'referensen saknar skalning');
-  const gpu = reference.gpu;
-  const args = typeof reference.args === 'string' && !['', '{}'].includes(reference.args.trim()) ? reference.args : null;
-  // Endpointens egna variabler hos RunPod (talworkerns miljö), inte workerns: referensens kända namn och motorns adress.
-  const endpointVariables = Object.fromEntries([...Object.entries(variables).filter(([key]) => TALPLATS_WORKER_ENV.includes(key)), [TALPLATS_WORKER_ENV[0], motor]]);
+/**
+ * Kroppen till POST /v2/serverless: mallens inställningar (prövade med talplatsTemplate) med jobbets namn, image, motor och
+ * 0 workers i vila, högst 1. registry: registry-inloggningens id hos RunPod för mallens registryName, eller null.
+ */
+export function talplatsCreateBody(template, { dealerId, image, motor, registry = null }) {
+  const { gpu, workers, scaling, env = {} } = talplatsTemplate(template);
   return {
     name: talplatsName(dealerId), type: 'QUEUE', image,
-    gpu: { pools: [...gpu.pools], count: 1,
-      ...(Array.isArray(gpu.excludedTypes) && gpu.excludedTypes.length ? { excludedTypes: [...gpu.excludedTypes] } : {}),
-      ...(Array.isArray(gpu.allowedCudaVersions) && gpu.allowedCudaVersions.length ? { allowedCudaVersions: [...gpu.allowedCudaVersions] }
-        : typeof gpu.minCudaVersion === 'string' ? { minCudaVersion: gpu.minCudaVersion } : {}) },
-    workers: { min: 0, max: 1, idleTimeout: idle },
-    scaling: { ...reference.scaling },
-    timeout: reference.timeout,
-    flashboot: reference.flashboot ?? 'OFF',
-    dataCenterIds: [...reference.dataCenterIds],
-    env: endpointVariables,
-    ...(Number.isInteger(reference.disk) && reference.disk > 0 ? { disk: reference.disk } : {}),
-    ...(typeof reference.registry === 'string' && reference.registry ? { registry: reference.registry } : {}),
-    ...(Array.isArray(reference.ports) && reference.ports.length ? { ports: [...reference.ports] } : {}),
-    ...(args ? { args } : {}),
-    ...(Array.isArray(reference.cmd) && reference.cmd.length ? { cmd: [...reference.cmd] } : {}),
-    ...(Array.isArray(reference.entrypoint) && reference.entrypoint.length ? { entrypoint: [...reference.entrypoint] } : {}),
+    gpu: { pools: [...gpu.pools], count: 1, ...(gpu.minCudaVersion === undefined ? {} : { minCudaVersion: gpu.minCudaVersion }) },
+    workers: { min: 0, max: 1, idleTimeout: workers.idleTimeout },
+    scaling: { ...scaling },
+    timeout: template.timeout,
+    flashboot: template.flashboot ?? 'OFF',
+    dataCenterIds: [...template.dataCenterIds],
+    // Endpointens egna variabler hos RunPod (talworkerns miljö), inte workerns: mallens kända namn och motorns adress.
+    env: { ...env, [TALPLATS_WORKER_ENV[0]]: motor },
+    ...(template.disk === undefined ? {} : { disk: template.disk }),
+    ...(registry ? { registry } : {}),
+    ...(template.ports?.length ? { ports: [...template.ports] } : {}),
   };
 }
 
@@ -187,9 +232,9 @@ export function talplatsHealth(value) {
 
 // --- Jobbtypen ---------------------------------------------------------------------------------------------------------------
 
-/** Proven byter ut nätet (fetchImpl), filerna (image) och väntan (sleep). */
-export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImage, sleep = wait, retryMs = 15_000, healthWaitMs = HEALTH_WAIT_MS,
-  removeSettleMs = TALPLATS_REMOVE_SETTLE_MS, drainWaitMs = DRAIN_WAIT_MS } = {}) {
+/** Proven byter ut nätet (fetchImpl), filerna (image, template) och väntan (sleep). */
+export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImage, template = talplatsRepoTemplate, sleep = wait, retryMs = 15_000,
+  healthWaitMs = HEALTH_WAIT_MS, removeSettleMs = TALPLATS_REMOVE_SETTLE_MS, drainWaitMs = DRAIN_WAIT_MS } = {}) {
   return async function runTalplats({ job, journal, signal, env = {} }) {
     const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, adminToken = env.STUDIO_WORKER_ADMIN_TOKEN, key = env.STUDIO_WORKER_RUNPOD_API_KEY;
     const missing = [!origin || !adminToken ? 'Admin (STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN)' : null, !key ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null].filter(Boolean);
@@ -200,8 +245,9 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
     let created = null, createUncertain = false, adminReached = false, adminUncertain = false, adminFinal = null, body = null, before = null;
     // Ta bort GPU-plats (payload.bort): ett eget förlopp som aldrig skapar något.
     if (p.bort !== undefined) return removePlace();
-    if ((p.endpointId === null) === (p.referens === null) || ![p.endpointId, p.referens].filter(Boolean).every(id => ENDPOINT.test(id))) throw failure('talplats_payload_ogiltig', 'endpointId eller referens');
-    const untouchable = new Set([p.referens, p.endpointId].filter(Boolean));
+    // endpointId: dealerns endpoint i miljövariabeln (ta över), eller null (skapa ur mallen).
+    if (p.endpointId !== null && !ENDPOINT.test(p.endpointId ?? '')) throw failure('talplats_payload_ogiltig', 'endpointId');
+    const untouchable = new Set([p.endpointId].filter(Boolean));
     // Endpoints med platsens namn som inte fanns före skapandet: bara de kan vara det här försökets.
     const fresh = list => list.filter(item => talplatsSameName(item?.name, name) && ENDPOINT.test(item.id ?? '') && !before?.has(item.id) && !untouchable.has(item.id));
 
@@ -212,13 +258,14 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
         // Övertagande: dealerns endpoint i miljövariabeln, oförändrad hos RunPod.
         endpointId = p.endpointId; mode = 'overta';
       } else {
-        const reference = await journal.step('referens', 'Förlagan för den nya platsen', async () => {
-          const value = await runpod('GET', `${RUNPOD_MANAGEMENT}/serverless/${p.referens}`);
-          const gaps = talplatsShortcomings(value, { endpointId: p.referens, image: bound, motor: p.motor, eu: true });
-          if (gaps.length) throw failure('talplats_referens_ogiltig', `referensen ${p.referens} uppfyller inte kraven: ${gaps.join(', ')}`);
-          return value;
+        // Repots mall, prövad som kropp mot det motorn kräver innan något hos RunPod läses eller skapas.
+        body = await journal.step('mall', 'Mallen för den nya platsen', async () => {
+          const value = await template();
+          const draft = talplatsCreateBody(value, { dealerId: p.dealerId, image: bound, motor: p.motor });
+          const gaps = talplatsShortcomings(draft, { name, image: bound, motor: p.motor, workersMin: [0], eu: true });
+          if (gaps.length) throw failure('talplats_mall_ogiltig', `${TALPLATS_TEMPLATE_FILE} uppfyller inte det motorn kräver: ${gaps.join(', ')}`);
+          return value.registryName === undefined ? draft : { ...draft, registry: await registryId(value.registryName) };
         });
-        body = talplatsCreateBody(reference, { dealerId: p.dealerId, image: bound, motor: p.motor });
         const listed = await journal.step('namn', `Finns ${name} redan?`, () => listEndpoints());
         // En endpoint med namnet som varken står i raden eller variabeln (Admin köade ett skapande) tas aldrig över, ändras
         // eller raderas: ett labbs endpoint eller en rest av ett tidigare försök ser likadana ut härifrån.
@@ -235,7 +282,7 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
         await journal.paid({ step: 'skapa', model: 'runpod-serverless', credits: 0, taskId: endpointId, note: 'USD: skapandet kostar 0; 0 workers i vila' });
         // Bokföringen i jobbets progress att just den här endpointen skapades av jobbet: bara då får Ta bort GPU-plats radera den.
         await journal.step(studioTalplatsCreatedStep(endpointId), `Skapad: ${name}`, async () => endpointId);
-        await journal.note(`Endpointen ${endpointId} (${name}) är skapad som kopia av ${p.referens}.`);
+        await journal.note(`Endpointen ${endpointId} (${name}) är skapad ur repots mall (${TALPLATS_TEMPLATE_FILE}).`);
       }
 
       // Läs tillbaka: konfigurationen, workerlistan och hälsan, som motorn läser dem.
@@ -255,7 +302,7 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       // Admin prövar platsen mot projektet och sparar raden.
       const saved = await journal.step('admin', 'Till dealern i Admin', () => callAdmin({ endpointId, templateId: null }));
       if (saved?.done !== true || saved.endpointId !== endpointId) { adminUncertain = true; throw failure('talplats_admin_misslyckades', 'Admin svarade utan done för endpointen'); }
-      const how = mode === 'overta' ? 'övertagen ur miljövariabeln' : `skapad som kopia av ${p.referens}`;
+      const how = mode === 'overta' ? 'övertagen ur miljövariabeln' : 'skapad ur repots mall';
       // Admins mening när driftprofilen bytt namn i flytten (Vera): driftläget måste sättas igen.
       const notice = typeof saved.notice === 'string' ? ` ${saved.notice.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 400)}` : '';
       return { summary: `GPU-platsen för ${p.dealerId} är klar: endpointen ${endpointId} (${checked.name ?? name}), ${how}. 0 workers i vila kostar inget; GPU-tid betalas per jobb.${notice}` };
@@ -361,18 +408,30 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
     }
 
     // Kontots endpoints (GET /v2/serverless, sida för sida): {id, name, …} för var och en.
-    async function listEndpoints(abort = null) {
+    function listEndpoints(abort = null) { return listAll(`${RUNPOD_MANAGEMENT}/serverless?limit=1000`, 'endpoints', 'endpoints', abort); }
+
+    // Registry-inloggningens id för mallens namn (GET /v2/registries): exakt en med namnet. Id:t skickas bara i kroppen till
+    // RunPod, aldrig i journalen.
+    async function registryId(registryName) {
+      const found = (await listAll(`${RUNPOD_MANAGEMENT}/registries`, 'registries', 'registry-inloggningar')).filter(item => item.name === registryName);
+      if (found.length !== 1) throw failure('talplats_registry_saknas', `RunPod har ${found.length} registry-inloggningar med namnet ${registryName} som mallen anger (exakt en krävs)`);
+      if (!REGISTRY.test(found[0].id)) throw failure('talplats_registry_saknas', `registry-inloggningen ${registryName} har ett id som inte går att läsa`);
+      return found[0].id;
+    }
+
+    // En lista hos RunPod (sida för sida): svarets fält field, med {id, …} för var och en.
+    async function listAll(url, field, label, abort = null) {
       const found = [];
       let cursor = null;
       for (let page = 0; page < 10; page += 1) {
-        const value = await runpod('GET', `${RUNPOD_MANAGEMENT}/serverless?limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, abort ? { abort } : {});
-        const list = Array.isArray(value?.endpoints) ? value.endpoints : null;
-        if (!list || list.some(item => !isRecord(item) || typeof item.id !== 'string')) throw failure('talplats_runpod_osakert', 'listan över endpoints går inte att läsa');
+        const value = await runpod('GET', cursor ? `${url}${url.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : url, abort ? { abort } : {});
+        const list = Array.isArray(value?.[field]) ? value[field] : null;
+        if (!list || list.some(item => !isRecord(item) || typeof item.id !== 'string')) throw failure('talplats_runpod_osakert', `listan över ${label} går inte att läsa`);
         found.push(...list);
         cursor = value.pagination?.hasNextPage === true && typeof value.pagination.nextCursor === 'string' ? value.pagination.nextCursor : null;
         if (!cursor) return found;
       }
-      throw failure('talplats_runpod_osakert', 'listan över endpoints är längre än väntat');
+      throw failure('talplats_runpod_osakert', `listan över ${label} är längre än väntat`);
     }
 
     // En läsning eller radering hos RunPod. 429 och 5xx försöks igen; missingOk ger null för 404.

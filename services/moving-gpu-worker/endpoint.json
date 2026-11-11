@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "gpu": { "pools": ["ADA_24", "AMPERE_48"], "minCudaVersion": "12.0" },
+  "dataCenterIds": ["EU-RO-1", "EU-SE-1", "EU-CZ-1", "EU-NL-1", "EU-FR-1", "EUR-IS-1", "EUR-IS-2", "EUR-IS-3", "EUR-NO-1"],
+  "workers": { "idleTimeout": 60 },
+  "timeout": 180000,
+  "scaling": { "type": "QUEUE_DELAY", "queueDelay": 4 },
+  "flashboot": "FLASHBOOT",
+  "disk": 30,
+  "ports": ["8888/http", "22/tcp"],
+  "registryName": "ghcr-astrid-read"
+}

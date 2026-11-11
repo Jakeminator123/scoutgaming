@@ -42,4 +42,5 @@
 !services/game/storage/blob-media.mjs
 !tools/build-moving-speech-bank.py
 !services/moving-gpu-worker/release.json
+!services/moving-gpu-worker/endpoint.json
 !docs/operations/images.json

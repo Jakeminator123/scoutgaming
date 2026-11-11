@@ -3,7 +3,8 @@
 // talbank, driftprofil, workerns release och image, i repot, Render, Vercel, RunPod, ElevenLabs och Neon, med en
 // kontroll per sak som OK eller AVVIKER. Dealerns GPU-plats (endpoint) läses som motorn läser den: dealerns rad i
 // projektet (dealers[].movingEndpoint) först, miljövariabeln CROUPIER_STUDIO_MOVING_DRIFT_PROFILES som reserv; en rad
-// och en variabel som säger olika saker visas som AVVIKER.
+// och en variabel som säger olika saker visas som AVVIKER. Dealerns endpoint jämförs också med repots mall för en ny plats
+// (services/moving-gpu-worker/endpoint.json): GPU-pooler, datacenter, tomgång och tidsgräns.
 //
 //   node tools/tal-status.mjs [--dealer <id>] [--json] [--env-file <fil>]
 //
@@ -23,6 +24,7 @@ import { movingSpeechDocumentEndpoints, movingSpeechProfiles } from '../packages
 import { publicMovingDriftStatus } from '../packages/presentation/contracts/moving-drift/moving-drift-admin.mjs';
 import { createMovingDriftController } from '../services/game/speech/moving/moving-drift-controller.mjs';
 import { notesVoice } from '../services/studio-worker/tools/tal-upload.mjs';
+import { TALPLATS_TEMPLATE_FILE, talplatsTemplate } from '../services/studio-worker/kinds/talplats.mjs';
 
 const toolRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const TIMEOUT_MS = 20_000;
@@ -93,6 +95,22 @@ export function effectiveProfiles({ envProfiles, project, release }) {
   return movingSpeechProfiles({ configuration: Array.isArray(envProfiles) ? { profiles: envProfiles } : null, project, releaseDigest: release });
 }
 
+/**
+ * Det en endpoint (readRunpodEndpoints) har annorlunda än repots mall (readRepo: template), som korta texter; tom lista =
+ * samma GPU-pooler, datacenter, tomgång och tidsgräns. Ordningen i listorna spelar ingen roll.
+ */
+export function templateDifferences(endpoint, template) {
+  const set = list => (Array.isArray(list) ? [...new Set(list)].sort() : []);
+  const [pools, wantedPools, centers, wantedCenters] = [endpoint.pools, template.pools, endpoint.dataCenterIds, template.dataCenterIds].map(set);
+  const outside = centers.filter(id => !wantedCenters.includes(id)).length, missing = wantedCenters.filter(id => !centers.includes(id)).length;
+  return [
+    pools.join() === wantedPools.join() ? null : `GPU-pooler ${pools.join(', ') || 'inga'} (mallen ${wantedPools.join(', ')})`,
+    outside || missing ? `datacenter: ${outside} utanför mallen, ${missing} av mallens ${wantedCenters.length} saknas` : null,
+    endpoint.idle === template.idleTimeout ? null : `tomgång ${endpoint.idle ?? '?'} s (mallen ${template.idleTimeout} s)`,
+    endpoint.timeout === template.timeout ? null : `tidsgräns ${Number.isFinite(endpoint.timeout) ? endpoint.timeout / 1000 : '?'} s (mallen ${template.timeout / 1000} s)`,
+  ].filter(Boolean);
+}
+
 /** dealers[].movingSpeech i projektet: { bankHash, enabled, builtAtMs } eller null. */
 export function documentBank(project, dealerId) {
   const bank = (Array.isArray(project?.dealers) ? project.dealers : []).find(d => d?.id === dealerId)?.movingSpeech;
@@ -103,10 +121,11 @@ export function documentBank(project, dealerId) {
 
 /**
  * Rapporten ur redan lästa data. Varje källa är data eller { error: '<varför>' }:
- *   repo         { releaseSha256, images: [{ digest, release, created, status }], factoryWorkerImage, errors: [] }
+ *   repo         { releaseSha256, images: [{ digest, release, created, status }], factoryWorkerImage, template, errors: [] }
+ *                (template: repots mall { pools, dataCenterIds, idleTimeout, timeout }, eller saknas: då görs ingen jämförelse)
  *   renderEngine { image, release, profilesJson, bankRecordsJson }   (värdet eller null när variabeln saknas)
  *   vercel       { profilesJson }
- *   runpod       { endpoints: [{ id, name, image, min, max, idle }] }
+ *   runpod       { endpoints: [{ id, name, image, min, max, idle, pools, dataCenterIds, timeout }] }
  *   runpodBalance{ balance }
  *   elevenlabs   { voices: { <voiceId>: { name, category } | null } }   (null = finns inte)
  *   neon         { project, takes: [{ id, classification }] }
@@ -142,6 +161,7 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
   const renderImage = src.renderEngine ? imageDigest(src.renderEngine.image) : null;
   const renderRelease = src.renderEngine && HEX64.test(src.renderEngine.release ?? '') ? src.renderEngine.release : null;
   const endpoints = src.runpod?.endpoints ?? null;
+  const template = plain(src.repo?.template) ? src.repo.template : null;
   const project = src.neon?.project ?? null;
   const takes = src.neon?.takes ?? null;
   const voices = src.elevenlabs?.voices ?? null;
@@ -310,6 +330,13 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
       else if (!releaseImage) check(entry.checks, 'image', 'OLÄST', `Endpointen ${profile.endpointId} kör ${entry.facts.endpoint.image}; images.json har ingen image för releasen att jämföra med.`);
       else if (imageDigest(endpoint.image) === releaseImage) check(entry.checks, 'image', 'OK', `Endpointen ${profile.endpointId} kör imagen ${short(releaseImage)}, som images.json anger för releasen.`);
       else check(entry.checks, 'image', 'AVVIKER', `Endpointen ${profile.endpointId} kör ${entry.facts.endpoint.image}, men images.json anger ${short(releaseImage)} för releasen.`);
+      // Kontroll 11: endpointen följer repots mall, som en ny plats skapas ur (Sätt upp tal).
+      if (template && endpoint) {
+        const differs = templateDifferences(endpoint, template);
+        check(entry.checks, 'mall', differs.length ? 'AVVIKER' : 'OK', differs.length
+          ? `Endpointen ${profile.endpointId} avviker från repots mall (${TALPLATS_TEMPLATE_FILE}): ${differs.join('; ')}.`
+          : `Endpointen ${profile.endpointId} följer repots mall: samma GPU-pooler, datacenter, tomgång och tidsgräns.`);
+      }
     }
 
     // Kontroll 6: driftläge och antagning.
@@ -426,10 +453,12 @@ export async function readVercelVariable({ fetchImpl = fetch, token, team, proje
   return one.data.value;
 }
 
-/** RunPods serverless-endpoints (v2, samma lista som tools/image-inventory.mjs): bara id, namn, image och workers. */
+/** RunPods serverless-endpoints (v2, samma lista som tools/image-inventory.mjs): bara id, namn, image, workers, GPU-pooler,
+ * datacenter och tidsgräns (ms). */
 export async function readRunpodEndpoints({ fetchImpl = fetch, key }) {
   if (!key) throw new ReadError('RUNPOD_API_KEY_JAKOB_PRIVAT saknas');
   const endpoints = [];
+  const names = list => (Array.isArray(list) ? list.filter(item => typeof item === 'string').map(cleanText) : null);
   let cursor = null;
   for (let page = 0; page < 20; page++) {
     const res = await getJson(fetchImpl, `https://api.runpod.io/v2/serverless${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { headers: bearer(key) });
@@ -438,7 +467,8 @@ export async function readRunpodEndpoints({ fetchImpl = fetch, key }) {
       if (!RUNPOD_ID.test(e?.id ?? '')) continue;
       endpoints.push({ id: e.id, name: cleanText(e.name), image: typeof e.image === 'string' ? e.image : null,
         min: Number.isFinite(e.workers?.min) ? e.workers.min : null, max: Number.isFinite(e.workers?.max) ? e.workers.max : null,
-        idle: Number.isFinite(e.workers?.idleTimeout) ? e.workers.idleTimeout : null });
+        idle: Number.isFinite(e.workers?.idleTimeout) ? e.workers.idleTimeout : null,
+        pools: names(e.gpu?.pools), dataCenterIds: names(e.dataCenterIds), timeout: Number.isFinite(e.timeout) ? e.timeout : null });
     }
     if (!res.data.pagination?.hasNextPage) return { endpoints };
     if (!res.data.pagination.nextCursor || res.data.pagination.nextCursor === cursor) throw new ReadError('sidindelningen kunde inte följas');
@@ -516,11 +546,16 @@ export async function driftStatuses({ profiles, project, row, nowMs }) {
   return result;
 }
 
-/** Repot: release.json, images.json (releasen per image ur release.json i imagens commit) och Dealer Factorys lås. */
+/** Repot: release.json, images.json (releasen per image ur release.json i imagens commit), mallen för en ny plats och Dealer Factorys lås. */
 export function readRepo(root = toolRoot, { read = path => readFileSync(resolve(root, path), 'utf8'), gitShow = defaultGitShow(root) } = {}) {
-  const out = { releaseSha256: null, images: null, factoryWorkerImage: null, errors: [] };
+  const out = { releaseSha256: null, images: null, factoryWorkerImage: null, template: null, errors: [] };
   try { const value = JSON.parse(read('services/moving-gpu-worker/release.json')).releaseSha256; out.releaseSha256 = HEX64.test(value ?? '') ? value : null; }
   catch { out.errors.push('services/moving-gpu-worker/release.json kunde inte läsas'); }
+  // Mallen prövas som workern prövar den (kinds/talplats.mjs talplatsTemplate).
+  try {
+    const value = talplatsTemplate(JSON.parse(read(TALPLATS_TEMPLATE_FILE)));
+    out.template = { pools: [...value.gpu.pools].sort(), dataCenterIds: [...value.dataCenterIds].sort(), idleTimeout: value.workers.idleTimeout, timeout: value.timeout };
+  } catch { out.errors.push(`${TALPLATS_TEMPLATE_FILE} kunde inte läsas`); }
   try {
     const ledger = JSON.parse(read('docs/operations/images.json'));
     out.images = (ledger.versions ?? []).map(v => {

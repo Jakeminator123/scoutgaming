@@ -8,7 +8,8 @@
 //   POST /admin-app/api/jobs/talplats/<dealer>  Admin-sessionen (samma behörighet som Bygg tal), ingen kropp: köar jobbet
 //                                               talplats (services/studio-worker/kinds/talplats.mjs). Servern väljer sättet:
 //                                               har dealern en endpoint i miljövariabeln tas den över utan att något skapas
-//                                               (Maud och Vera), annars skapas en ny som kopia av referensen (Mauds plats).
+//                                               (Maud och Vera), annars skapar workern en ny ur repots mall
+//                                               (services/moving-gpu-worker/endpoint.json), utan någon annan dealers plats.
 //                                               202 {dealerId, state: "skapas", mode: "skapa" | "overta", job}
 //                                               404, 409, 422 eller 503 {error: "studio_talplats_<kod>", text: "<en svensk mening>"}
 //                                               Sätt upp tal (platsen, talbanken och replikerna i ett klick) köas av tal-route.mjs.
@@ -34,7 +35,7 @@ import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, STUDIO_TAL
 import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { MOVING_ENDPOINT_ID, movingEndpointRegistration, withDealerMovingEndpoint, withoutDealerMovingEndpoint } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
 import { MOVING_DRIFT_MAX_PROFILES, movingDriftConfiguration } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
-import { movingEndpointProfile, movingSpeechDocumentEndpoints, movingSpeechEndpointId, movingSpeechProfiles } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
+import { movingEndpointProfile, movingSpeechDocumentEndpoints, movingSpeechProfiles } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import { dealerRecordedVoice } from '../../../packages/presentation/contracts/recorded-take-voice.mjs';
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
@@ -48,15 +49,12 @@ const ANTAL = Object.freeze(['Inga', 'En', 'Två', 'Tre', 'Fyra', 'Fem', 'Sex', 
  * och dealers med ett köat eller körande talplats-jobb. Maud och Vera räknas in. Bara kön prövar det; mottagningen håller motorns
  * eget tak (MOVING_DRIFT_MAX_PROFILES), så ett höjt tak här är en ändring på den här raden. */
 export const TALPLATS_MAX_DEALERS = 4;
-/** Referensen: dealern vars GPU-plats (raden, annars miljövariabeln) en ny plats kopierar inställningarna från. */
-export const TALPLATS_REFERENCE_DEALER = 'maud';
 /** Varför platsen inte kan köas, som en mening kortet Tal kan visa. */
 export const TALPLATS_PROBLEMS = Object.freeze({
   exists: 'Dealern har redan en GPU-plats.',
   limit: `${ANTAL[TALPLATS_MAX_DEALERS] ?? TALPLATS_MAX_DEALERS} dealers har redan GPU-plats. Ta bort en annan dealers plats först.`,
   unconfigured: 'Rörligt tal är inte påslaget i den här miljön.',
   motor_missing: 'Spelmotorns adress saknas i Admins inställningar.',
-  reference_missing: 'Förlagan för en ny GPU-plats (Mauds plats) saknas.',
   busy: 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.',
   // Också när en annan dealers plats tas bort: borttagningen är samma jobbtyp och räknas av miljöns lås.
   busy_environment: 'En annan dealers GPU-plats skapas eller tas bort just nu. Försök igen när det är klart.',
@@ -64,7 +62,7 @@ export const TALPLATS_PROBLEMS = Object.freeze({
   tas_bort: 'GPU-platsen tas bort. Vänta tills det är klart.',
   av: 'Talet gick inte att stänga av. Försök igen.',
 });
-const STATUS = Object.freeze({ exists: 409, limit: 409, unconfigured: 503, motor_missing: 503, reference_missing: 422, busy: 409, busy_environment: 409,
+const STATUS = Object.freeze({ exists: 409, limit: 409, unconfigured: 503, motor_missing: 503, busy: 409, busy_environment: 409,
   ingen_rad: 409, tas_bort: 409, av: 503 });
 const DEALER = /^[a-z][a-z0-9-]{0,39}$/;
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -94,15 +92,14 @@ export function talplatsPlan({ project, configuration, dealerId, activeDealers =
   // Maud och Vera: endpointen i miljövariabeln tas över utan att något skapas (dealern räknas redan mot taket).
   if (own) {
     const notice = talplatsProfileNotice(own, dealerId);
-    return { ok: true, mode: 'overta', payload: { dealerId, endpointId: own.endpointId, referens: null, motor }, ...(notice ? { notice } : {}) };
+    return { ok: true, mode: 'overta', payload: { dealerId, endpointId: own.endpointId, motor }, ...(notice ? { notice } : {}) };
   }
   // Varje dealer som har eller får en plats: profilerna i variabeln, raderna (också en som inte går att använda) och jobben.
   const rows = movingSpeechDocumentEndpoints(project);
   const used = new Set([...configuration.profiles.map(profile => profile.dealerId), ...rows.endpoints.keys(), ...rows.invalid, ...activeDealers]);
   if (!used.has(dealerId) && used.size >= TALPLATS_MAX_DEALERS) return no('limit');
-  const referens = movingSpeechEndpointId({ configuration, project, dealerId: TALPLATS_REFERENCE_DEALER });
-  if (!referens) return no('reference_missing');
-  return { ok: true, mode: 'skapa', payload: { dealerId, endpointId: null, referens, motor } };
+  // En ny plats skapas ur repots mall och image (kinds/talplats.mjs); ingen annan dealers plats behövs.
+  return { ok: true, mode: 'skapa', payload: { dealerId, endpointId: null, motor } };
 }
 
 /**
@@ -130,7 +127,7 @@ export function talplatsState({ row = null, envProfile = null, jobs = [] } = {})
  * Sätt upp tal för en dealer utan GPU-plats: det som hindrar, prövat i samma ordning som kön gör (tal-route.mjs, omfang allt).
  *   1. Rösten: talprofilens röst, från ElevenLabs, på svenska eller engelska (dealerRecordedVoice; replikerna kräver den).
  *   2. Klippen till talbanken: dealerns publicerade vila och minst ett givklipp (talbankPlan).
- *   3. GPU-platsen: driftstyrningen, motorns adress, ägarens tak (TALPLATS_MAX_DEALERS) och förlagan (talplatsPlan).
+ *   3. GPU-platsen: driftstyrningen, motorns adress och ägarens tak (TALPLATS_MAX_DEALERS) (talplatsPlan).
  * Ren funktion. Ger { ok: true, voice, bank, plats } eller { ok: false, status, code, text } (text är en mening för kortet).
  */
 export function uppsattPlan({ project, inventory, configuration, dealerId, activeDealers = [], motor }) {
@@ -149,9 +146,10 @@ export function uppsattPlan({ project, inventory, configuration, dealerId, activ
  * bort ur raden och endpointen lämnas orörd hos RunPod:
  *   - endpointen är inte skyddad (STUDIO_TALPLATS_SKYDDADE: Maud, Vera och två endpoints som gjordes för hand),
  *   - ingen profil i miljövariabeln och ingen annan dealers rad (aktiv eller i papperskorgen) har den,
- *   - creator är jobbet som radens jobId pekar på: ett lyckat talplats-jobb för samma dealer, köat för att skapa (referens,
- *     ingen endpointId), vars progress visar att det självt skapade just den endpointen (stegen skapa och
- *     skapad.<endpointId>, klara). Ett jobb som tog över en endpoint, ur variabeln eller med samma namn, har inga sådana steg.
+ *   - creator är jobbet som radens jobId pekar på: ett lyckat talplats-jobb för samma dealer, köat för att skapa (endpointId
+ *     null; ett jobb köat före mallen bar också referens, aldrig lika med endpointen), vars progress visar att det självt skapade
+ *     just den endpointen (stegen skapa och skapad.<endpointId>, klara). Ett jobb som tog över en endpoint, ur variabeln eller
+ *     med samma namn, har inga sådana steg.
  * Namnet hos RunPod, exakt scoutgaming-moving-<dealer>, prövar workern innan den raderar. Ren funktion.
  * Ger { radera: true } eller { radera: false, skal } (skal: varför endpointen lämnas, för journalen och kortet).
  */
@@ -166,8 +164,9 @@ export function talplatsRemoval({ project, configuration, dealerId, endpointId, 
   const done = id => steps.some(step => step?.id === id && step.status === 'done');
   const payload = creator?.payload ?? {};
   const made = isStudioJobId(jobId ?? '') && creator?.id === jobId && creator.kind === TALPLATS_KIND && creator.status === 'succeeded'
-    && payload.dealerId === dealerId && payload.bort === undefined && payload.endpointId === null && typeof payload.referens === 'string'
-    && payload.referens !== endpointId && done('skapa') && done(studioTalplatsCreatedStep(endpointId));
+    && payload.dealerId === dealerId && payload.bort === undefined && payload.endpointId === null
+    && (payload.referens === undefined || (typeof payload.referens === 'string' && payload.referens !== endpointId))
+    && done('skapa') && done(studioTalplatsCreatedStep(endpointId));
   return made ? { radera: true } : keep('platsen skapades inte av ett jobb som självt skapade endpointen');
 }
 

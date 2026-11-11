@@ -9,10 +9,10 @@ import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtinModules } from 'node:module';
 import { TALBANK_REPO_FILES } from '../kinds/talbank.mjs';
-import { TALPLATS_REPO_FILES } from '../kinds/talplats.mjs';
+import { TALPLATS_REPO_FILES, TALPLATS_TEMPLATE_FILE } from '../kinds/talplats.mjs';
 
-// Repots filer som jobbtyperna läser med sökväg (talbankens byggare och release, GPU-platsens images.json), utanför importerna.
-const REPO_FILES = [...new Set([...TALBANK_REPO_FILES, ...TALPLATS_REPO_FILES])];
+// Repots filer som jobbtyperna läser med sökväg (talbankens byggare och release, GPU-platsens images.json och mall), utanför importerna.
+const REPO_FILES = [...new Set([...TALBANK_REPO_FILES, ...TALPLATS_REPO_FILES, TALPLATS_TEMPLATE_FILE])];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = path => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');

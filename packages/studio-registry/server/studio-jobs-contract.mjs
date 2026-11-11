@@ -247,8 +247,9 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   }),
   // GPU-platsen: dealerns egen serverless-endpoint hos RunPod (dealers[].movingEndpoint). Köas bara av Admins väg
   // (POST /admin-app/api/jobs/talplats/<dealer>, apps/admin/lib/talplats-route.mjs), som väljer sättet: endpointId är
-  // dealerns endpoint i miljövariabeln som tas över utan att något skapas (Maud och Vera), annars null och referens är
-  // endpointen vars inställningar den nya kopierar. motor är spelmotorns adress (MOVING_CALLBACK_ORIGIN). Render-workern
+  // dealerns endpoint i miljövariabeln som tas över utan att något skapas (Maud och Vera), annars null och workern skapar
+  // en ny ur repots mall (services/moving-gpu-worker/endpoint.json); ingen annan endpoint är förlaga. Jobb köade före mallen
+  // (11 november 2026) bar också referens, Mauds endpoint. motor är spelmotorns adress (MOVING_CALLBACK_ORIGIN). Render-workern
   // (kinds/talplats.mjs) skapar eller tar över endpointen, läser tillbaka den och lämnar den till Admin
   // (POST /admin-app/api/jobs/<id>/talplats). Ett försök, aldrig automatisk omstart: en endpoint med okänt utfall skapas aldrig
   // en gång till av sig själv (en endpoint med dealerns namn stoppar en omkörning tills ledaren avgjort). Betalt konto, men en endpoint med 0 workers i vila
@@ -272,13 +273,13 @@ export const STUDIO_JOB_KINDS = Object.freeze({
         if (!isStudioJobId(payload.bort)) invalid('bort ska vara jobbet som skapade endpointen.');
         return { dealerId: payload.dealerId, endpointId: payload.endpointId, bort: payload.bort };
       }
-      if (!exactKeys(payload, ['dealerId', 'endpointId', 'referens', 'motor'])) invalid('GPU-platsen tar dealerId, endpointId, referens och motor.');
+      if (!exactKeys(payload, ['dealerId', 'endpointId', 'motor'])) invalid('GPU-platsen tar dealerId, endpointId och motor.');
       if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
-      const endpoint = value => value === null || (typeof value === 'string' && STUDIO_TALBANK_ENDPOINT.test(value));
-      if (!endpoint(payload.endpointId) || !endpoint(payload.referens)) invalid('endpointId och referens ska vara endpoints eller null.');
-      if ((payload.endpointId === null) === (payload.referens === null)) invalid('Ange endpointId (ta över) eller referens (skapa), inte båda.');
+      if (!(payload.endpointId === null || (typeof payload.endpointId === 'string' && STUDIO_TALBANK_ENDPOINT.test(payload.endpointId)))) {
+        invalid('endpointId ska vara en endpoint (ta över) eller null (skapa ur repots mall).');
+      }
       if (studioTalplatsMotor(payload.motor) !== payload.motor) invalid('motor ska vara spelmotorns https-ursprung.');
-      return { dealerId: payload.dealerId, endpointId: payload.endpointId, referens: payload.referens, motor: payload.motor };
+      return { dealerId: payload.dealerId, endpointId: payload.endpointId, motor: payload.motor };
     },
   }),
 });

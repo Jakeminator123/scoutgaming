@@ -38,7 +38,9 @@ COPY services/game/speech/moving/moving-speech-bank.mjs services/game/speech/mov
 COPY services/game/storage/blob-media.mjs services/game/storage/
 COPY tools/build-moving-speech-bank.py tools/
 COPY services/moving-gpu-worker/release.json services/moving-gpu-worker/
-# GPU-platsen (kinds/talplats.mjs): bokföringen av workerns images, där den enda versionen för releasen ovan är den en ny endpoint får.
+# GPU-platsen (kinds/talplats.mjs): mallen för en ny endpoint och bokföringen av workerns images, där den enda versionen för
+# releasen ovan är den en ny endpoint får.
+COPY services/moving-gpu-worker/endpoint.json services/moving-gpu-worker/
 COPY docs/operations/images.json docs/operations/
 # Workern. test/image.test.mjs kontrollerar listan mot importerna.
 COPY services/studio-worker/main.mjs services/studio-worker/entrypoint.sh services/studio-worker/

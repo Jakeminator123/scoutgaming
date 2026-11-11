@@ -1,18 +1,25 @@
-// Jobbtypen talplats (kinds/talplats.mjs) mot en falsk RunPod (management-API v2 och hälsan) och en falsk Admin: skapandet som
-// kopia av referensen, övertagandet ur miljövariabeln, en endpoint med namnet som aldrig rörs, kraven på endpointen och raderingen när Admin
+// Jobbtypen talplats (kinds/talplats.mjs) mot en falsk RunPod (management-API v2 och hälsan) och en falsk Admin: skapandet ur
+// repots mall, övertagandet ur miljövariabeln, en endpoint med namnet som aldrig rörs, kraven på endpointen och raderingen när Admin
 // slutligt nekar. Inget nät och ingen riktig nyckel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTalplatsKind, talplatsCreateBody, talplatsImage, talplatsName, talplatsShortcomings, TALPLATS_REMOVE_SETTLE_MS, TALPLATS_REPO_FILES } from '../kinds/talplats.mjs';
+import { createTalplatsKind, talplatsCreateBody, talplatsImage, talplatsName, talplatsRepoTemplate, talplatsShortcomings, talplatsTemplate,
+  TALPLATS_REMOVE_SETTLE_MS, TALPLATS_REPO_FILES, TALPLATS_TEMPLATE_FILE } from '../kinds/talplats.mjs';
 import { createWorkerKinds } from '../kinds/index.mjs';
 import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, STUDIO_JOB_KINDS, STUDIO_TALPLATS_SKYDDADE, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { MOVING_SPEECH_LIMITS } from '../../game/speech/moving/moving-speech-limits.mjs';
 
 const KEY = ['rp', 'fixture', 'nyckel'].join('_'), ADMIN = 'k'.repeat(40);
 const env = { STUDIO_WORKER_ADMIN_TOKEN: ADMIN, CROUPIER_PUBLIC_ORIGIN: 'https://admin.example.invalid', STUDIO_WORKER_RUNPOD_API_KEY: KEY };
 const JOB = '6f1c2b3a-4d5e-4f60-8a71-000000000a01', DEALER = 'linnea', MOTOR = 'https://engine.example.invalid';
 const IMAGE = `ghcr.io/jakeminator123/moving-gpu-worker@sha256:${'a'.repeat(64)}`, OTHER = `ghcr.io/jakeminator123/moving-gpu-worker@sha256:${'b'.repeat(64)}`;
-const MAUD = 'referensmaud01', VERA = 'variabelvera01';
-const MANAGEMENT = 'https://api.runpod.io/v2/serverless';
+const MAUD = 'endpointmaud01', VERA = 'variabelvera01';
+const MANAGEMENT = 'https://api.runpod.io/v2/serverless', REGISTRIES = 'https://api.runpod.io/v2/registries';
+// Repots mall i proven (services/moving-gpu-worker/endpoint.json har samma form) och kontots registry-inloggning, som attrapper.
+const REGISTRY = 'registryfixture01';
+const TEMPLATE = Object.freeze({ schemaVersion: 1, gpu: { pools: ['ADA_24', 'AMPERE_48'], minCudaVersion: '12.0' }, dataCenterIds: ['EU-RO-1', 'EU-SE-1', 'EUR-IS-1'],
+  workers: { idleTimeout: 60 }, timeout: 180000, scaling: { type: 'QUEUE_DELAY', queueDelay: 4 }, flashboot: 'FLASHBOOT', disk: 30, ports: ['8888/http', '22/tcp'],
+  registryName: 'ghcr-fixture-read' });
 
 // Mauds endpoint som v2 visar den (läst 11 november 2026, värdena utbytta mot attrapper).
 const endpoint = (id, name, overrides = {}) => ({
@@ -24,7 +31,8 @@ const endpoint = (id, name, overrides = {}) => ({
 const health = { jobs: { completed: 0, failed: 0, inProgress: 0, inQueue: 0, retried: 0 }, workers: { idle: 0, initializing: 0, ready: 0, running: 0, throttled: 0, unhealthy: 0 } };
 
 function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpoint(VERA, 'scoutgaming-moving-vera-v1', { workers: { idleTimeout: 60, max: 1, min: 0 } })],
-  admin = [], create = 'ok', stored = body => body, healthAfter = 0, healths = [], hidden = [] } = {}) {
+  admin = [], create = 'ok', stored = body => body, healthAfter = 0, healths = [], hidden = [], template = TEMPLATE,
+  registries = [{ id: REGISTRY, name: 'ghcr-fixture-read' }] } = {}) {
   const state = new Map(endpoints.map(item => [item.id, structuredClone(item)]));
   const calls = [], sent = [], adminReplies = [...admin];
   // healths: the health answers in order before the empty one (Ta bort GPU-plats waits for an empty endpoint); sleeps: every wait asked for.
@@ -51,6 +59,10 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
       if (!state.has(health_[1])) return Response.json({ title: 'Not Found' }, { status: 404 });
       return healthReads > healthAfter ? Response.json(healthQueue.shift() ?? health) : Response.json({ title: 'Not Found' }, { status: 404 });
     }
+    // registries: the account's registry logins ({id, name}), or an HTTP status that refuses the list.
+    if (method === 'GET' && url === REGISTRIES) {
+      return Number.isInteger(registries) ? Response.json({ title: 'Forbidden' }, { status: registries }) : Response.json({ registries: structuredClone(registries) });
+    }
     if (method === 'GET' && url.startsWith(`${MANAGEMENT}?`)) {
       // hidden: endpoints that exist but are missing from the account list (a list that is not complete).
       return Response.json({ endpoints: [...state.values()].filter(item => !hidden.includes(item.id)).map(item => structuredClone(item)), pagination: { nextCursor: null, hasNextPage: false } });
@@ -63,7 +75,7 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
       state.set(id, { ...stored(structuredClone(body)), id, createdAt: '2026-11-11T12:00:00Z', mounts: { global: [], network: [] }, networkVolumes: [], tags: [] });
       if (create === 'lost') return new Response('upstream', { status: 502 });
       if (create === 'lost-nothing') { state.delete(id); throw new TypeError('fetch failed'); }
-      // RunPod answers with an endpoint that existed before (the reference): nothing of it is the job's.
+      // RunPod answers with an endpoint that existed before (Maud's): nothing of it is the job's.
       // RunPod answers with an endpoint that exists but was missing from the list before (hidden): never the job's to delete.
       if (create === 'echo-hidden') { state.delete(id); return Response.json(structuredClone(state.get(hidden[0])), { status: 201 }); }
       if (create === 'echo-reference') { state.delete(id); return Response.json(structuredClone(state.get(MAUD)), { status: 201 }); }
@@ -78,7 +90,7 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
     }
     throw Error(`unexpected ${method} ${url}`);
   };
-  const kind = createTalplatsKind({ fetchImpl, image: () => IMAGE, sleep: async ms => { sleeps.push(ms); }, retryMs: 0, healthWaitMs: 0 });
+  const kind = createTalplatsKind({ fetchImpl, image: () => IMAGE, template: () => structuredClone(template), sleep: async ms => { sleeps.push(ms); }, retryMs: 0, healthWaitMs: 0 });
   const journal = { entries: [], steps: [],
     async step(id, label, work) { this.steps.push(id); return work(); },
     async plan(entry) { this.entries.push(['PLAN', entry]); }, async paid(entry) { this.entries.push(['BETALT', entry]); }, async note(text) { this.entries.push(['NOTE', text]); } };
@@ -87,15 +99,17 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
   const writes = () => calls.filter(([method, url]) => method !== 'GET' && !url.startsWith('https://admin.'));
   return { state, calls, sent, journal, run, writes, sleeps };
 }
-const skapa = { dealerId: DEALER, endpointId: null, referens: MAUD, motor: MOTOR };
-const overta = { dealerId: 'vera', endpointId: VERA, referens: null, motor: MOTOR };
+const skapa = { dealerId: DEALER, endpointId: null, motor: MOTOR };
+const overta = { dealerId: 'vera', endpointId: VERA, motor: MOTOR };
 const noSecrets = f => { const text = JSON.stringify(f.journal.entries); assert.ok(!text.includes(KEY) && !text.includes(ADMIN) && !/Bearer/.test(text), text); };
 
-test('the contract: a dealer, exactly one of a takeover endpoint and a reference, the engine origin; one attempt, not direct, one per dealer and environment', () => {
+test('the contract: a dealer, a takeover endpoint or null (made from the template), the engine origin; one attempt, not direct, one per dealer and environment', () => {
   assert.deepEqual(validateStudioJobRequest({ kind: 'talplats', payload: skapa }), { kind: 'talplats', payload: skapa, maxAttempts: 1, leaseSeconds: 900 });
-  for (const payload of [{ ...skapa, referens: null }, { ...skapa, endpointId: VERA }, { ...skapa, referens: 'Bad id' }, { ...skapa, dealerId: 'Linnea' },
+  assert.deepEqual(validateStudioJobRequest({ kind: 'talplats', payload: overta }).payload, overta);
+  // No reference any more: a new place is made from the repository's template, never from another dealer's endpoint.
+  for (const payload of [{ ...skapa, referens: MAUD }, { ...skapa, referens: null }, { ...skapa, endpointId: 'Bad id' }, { ...skapa, endpointId: undefined }, { ...skapa, dealerId: 'Linnea' },
     { ...skapa, motor: 'http://engine.example.invalid' }, { ...skapa, motor: `${MOTOR}/` }, { ...skapa, motor: `${MOTOR}/path` }, { ...skapa, motor: 'https://user@engine.example.invalid' },
-    { ...skapa, extra: 1 }, { dealerId: DEALER, endpointId: null, referens: MAUD }]) {
+    { ...skapa, extra: 1 }, { dealerId: DEALER, endpointId: null }]) {
     assert.throws(() => validateStudioJobRequest({ kind: 'talplats', payload }), error => error.code === 'studio_job_invalid', JSON.stringify(payload));
   }
   assert.deepEqual([STUDIO_JOB_KINDS.talplats.direct, STUDIO_JOB_KINDS.talplats.paid, STUDIO_JOB_KINDS.talplats.maxAttempts], [false, true, 1]);
@@ -103,6 +117,21 @@ test('the contract: a dealer, exactly one of a takeover endpoint and a reference
   assert.deepEqual([...STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS], ['talplats']);
   assert.equal(typeof createWorkerKinds().talplats, 'function');
   assert.deepEqual([...TALPLATS_REPO_FILES], ['docs/operations/images.json', 'services/moving-gpu-worker/release.json']);
+  assert.equal(TALPLATS_TEMPLATE_FILE, 'services/moving-gpu-worker/endpoint.json');
+});
+
+test('the repository\'s template is a whole place in the EU within the engine\'s limits, and names the registry login, never its id', () => {
+  const template = talplatsTemplate(talplatsRepoTemplate());
+  const body = talplatsCreateBody(template, { dealerId: DEALER, image: IMAGE, motor: MOTOR, registry: REGISTRY });
+  assert.deepEqual(talplatsShortcomings(body, { name: talplatsName(DEALER), image: IMAGE, motor: MOTOR, workersMin: [0], eu: true }), []);
+  assert.deepEqual([body.workers.min, body.workers.max, body.gpu.count, body.type, body.env], [0, 1, 1, 'QUEUE', { MOVING_CALLBACK_ORIGIN: MOTOR }]);
+  assert.ok(body.workers.idleTimeout * 1000 <= MOVING_SPEECH_LIMITS.providerIdleMs && body.timeout <= MOVING_SPEECH_LIMITS.executionMs);
+  assert.ok(body.dataCenterIds.every(id => /^EUR?-/.test(id)), body.dataCenterIds.join());
+  // The image is private on GHCR: the template names the account's registry login, which the job looks up at RunPod.
+  assert.equal(typeof template.registryName, 'string');
+  assert.equal(Object.hasOwn(template, 'registry'), false);
+  // Without the file the job stops before anything at RunPod.
+  assert.throws(() => talplatsRepoTemplate('/no/such/checkout'), error => error.code === 'talplats_mall_saknas');
 });
 
 test('the image is the one version booked for the repository release, never another one', () => {
@@ -118,28 +147,41 @@ test('the image is the one version booked for the repository release, never anot
   assert.throws(() => talplatsImage({ ledger: { ...ledger([version('a', { releaseSha256: release })]), package: 'ghcr.io/other/image' }, releaseSha256: release }), error => error.code === 'talplats_image_saknas');
 });
 
-test('a new place is created as a copy of the reference, read back, checked and handed to Admin; creating costs 0 at rest', async () => {
-  const f = fixture();
-  const result = await f.run(skapa);
-  // The step skapad.<id> books in the job's progress that the job itself created exactly this endpoint (Ta bort GPU-plats reads it).
-  assert.deepEqual(f.journal.steps, ['image', 'referens', 'namn', 'skapa', 'skapad.skapad0000001', 'kontroll', 'admin']);
-  const created = f.calls.find(([method, url]) => method === 'POST' && url === MANAGEMENT)[2];
-  // The reference's settings, with the job's own name, image, engine origin and 0 workers at rest.
-  assert.deepEqual(created, { name: talplatsName(DEALER), type: 'QUEUE', image: IMAGE, gpu: { pools: ['ADA_24', 'AMPERE_48'], count: 1, minCudaVersion: '12.0' },
-    workers: { min: 0, max: 1, idleTimeout: 60 }, scaling: { queueDelay: 4, type: 'QUEUE_DELAY' }, timeout: 180000, flashboot: 'FLASHBOOT',
-    dataCenterIds: ['EU-RO-1', 'EU-SE-1', 'EUR-IS-1'], env: { MOVING_CALLBACK_ORIGIN: MOTOR }, disk: 30, registry: 'registryfixture01', ports: ['8888/http', '22/tcp'] });
-  assert.equal(created.name, 'scoutgaming-moving-linnea');
-  const id = [...f.state.values()].find(item => item.name === created.name).id;
-  assert.deepEqual(f.sent, [{ endpointId: id, templateId: null }]);
-  assert.match(result.summary, new RegExp(`endpointen ${id} \\(scoutgaming-moving-linnea\\), skapad som kopia av ${MAUD}`));
-  // Read back: the configuration, the worker list and the health on the serverless address.
-  for (const url of [`${MANAGEMENT}/${id}`, `${MANAGEMENT}/${id}/workers`, `https://api.runpod.ai/v2/${id}/health`]) assert.ok(f.calls.some(([method, u]) => method === 'GET' && u === url), url);
-  const money = f.journal.entries.filter(([type]) => type !== 'NOTE').map(([type, entry]) => [type, entry.step, entry.model, entry.credits]);
-  assert.deepEqual(money, [['PLAN', 'skapa', 'runpod-serverless', 0], ['BETALT', 'skapa', 'runpod-serverless', 0]]);
-  assert.match(f.journal.entries.find(([type]) => type === 'PLAN')[1].note, /0 workers i vila .* kostar inget/);
-  // The reference and the other endpoints are untouched; only one write, the creation.
-  assert.deepEqual(f.writes().map(([method, url]) => [method, url]), [['POST', MANAGEMENT]]);
-  noSecrets(f);
+test('a new place is made from the repository\'s template, read back, checked and handed to Admin; creating costs 0 at rest', async () => {
+  // No other dealer's endpoint is needed: an account without Maud's place (or any place) gets the same new one.
+  for (const endpoints of [undefined, []]) {
+    const f = fixture(endpoints ? { endpoints } : {});
+    const result = await f.run(skapa);
+    // The step skapad.<id> books in the job's progress that the job itself created exactly this endpoint (Ta bort GPU-plats reads it).
+    assert.deepEqual(f.journal.steps, ['image', 'mall', 'namn', 'skapa', 'skapad.skapad0000001', 'kontroll', 'admin']);
+    const created = f.calls.find(([method, url]) => method === 'POST' && url === MANAGEMENT)[2];
+    // The template's settings, with the job's own name, image, engine origin, 0 workers at rest and the registry login's id.
+    assert.deepEqual(created, { name: talplatsName(DEALER), type: 'QUEUE', image: IMAGE, gpu: { pools: ['ADA_24', 'AMPERE_48'], count: 1, minCudaVersion: '12.0' },
+      workers: { min: 0, max: 1, idleTimeout: 60 }, scaling: { queueDelay: 4, type: 'QUEUE_DELAY' }, timeout: 180000, flashboot: 'FLASHBOOT',
+      dataCenterIds: ['EU-RO-1', 'EU-SE-1', 'EUR-IS-1'], env: { MOVING_CALLBACK_ORIGIN: MOTOR }, disk: 30, registry: REGISTRY, ports: ['8888/http', '22/tcp'] });
+    assert.equal(created.name, 'scoutgaming-moving-linnea');
+    const id = [...f.state.values()].find(item => item.name === created.name).id;
+    assert.deepEqual(f.sent, [{ endpointId: id, templateId: null }]);
+    assert.match(result.summary, new RegExp(`endpointen ${id} \\(scoutgaming-moving-linnea\\), skapad ur repots mall`));
+    // No endpoint is read as a model; the registry login is looked up by its name.
+    assert.ok(!f.calls.some(([method, url]) => method === 'GET' && url === `${MANAGEMENT}/${MAUD}`), 'Maud\'s endpoint is never read');
+    assert.ok(f.calls.some(([method, url]) => method === 'GET' && url === REGISTRIES));
+    // Read back: the configuration, the worker list and the health on the serverless address.
+    for (const url of [`${MANAGEMENT}/${id}`, `${MANAGEMENT}/${id}/workers`, `https://api.runpod.ai/v2/${id}/health`]) assert.ok(f.calls.some(([method, u]) => method === 'GET' && u === url), url);
+    const money = f.journal.entries.filter(([type]) => type !== 'NOTE').map(([type, entry]) => [type, entry.step, entry.model, entry.credits]);
+    assert.deepEqual(money, [['PLAN', 'skapa', 'runpod-serverless', 0], ['BETALT', 'skapa', 'runpod-serverless', 0]]);
+    assert.match(f.journal.entries.find(([type]) => type === 'PLAN')[1].note, /0 workers i vila .* kostar inget/);
+    assert.ok(f.journal.entries.some(([type, text]) => type === 'NOTE' && text.includes('services/moving-gpu-worker/endpoint.json')));
+    // The other endpoints are untouched; only one write, the creation. The registry login's id stays out of the journal.
+    assert.deepEqual(f.writes().map(([method, url]) => [method, url]), [['POST', MANAGEMENT]]);
+    assert.ok(!JSON.stringify(f.journal.entries).includes(REGISTRY));
+    noSecrets(f);
+  }
+  // A template without a registry login (a public image) sends none and asks RunPod for none.
+  const open = fixture({ template: Object.fromEntries(Object.entries(TEMPLATE).filter(([key]) => key !== 'registryName')) });
+  await open.run(skapa);
+  assert.equal(Object.hasOwn(open.calls.find(([method, url]) => method === 'POST' && url === MANAGEMENT)[2], 'registry'), false);
+  assert.ok(!open.calls.some(([, url]) => url === REGISTRIES));
 });
 
 test('an endpoint that already has the dealer\'s name is never taken over, changed or deleted: the job stops and the leader decides', async () => {
@@ -195,12 +237,35 @@ test('Maud and Vera: the endpoint in the variable is checked and handed over, no
   }
 });
 
-test('a reference that does not meet the demands creates nothing', async () => {
-  for (const overrides of [{ image: OTHER }, { env: { MOVING_CALLBACK_ORIGIN: 'https://preview-engine.example.invalid' } }, { dataCenterIds: [] }, { dataCenterIds: ['EU-RO-1', 'US-KS-2'] },
-    { env: { MOVING_CALLBACK_ORIGIN: MOTOR, SOME_TOKEN: 'x' } }, { workers: { idleTimeout: 0, max: 1, min: 0 } }]) {
-    const f = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud', overrides)] });
-    await assert.rejects(f.run(skapa), error => error.code === 'talplats_referens_ogiltig', JSON.stringify(overrides));
-    assert.deepEqual([f.writes(), f.sent], [[], []]);
+test('a template that does not meet the demands, or a registry login that is not exactly one, creates nothing', async () => {
+  // The template's form and the engine's demands are checked before anything at RunPod is read or written.
+  for (const overrides of [{ schemaVersion: 2 }, { dataCenterIds: [] }, { dataCenterIds: ['EU-RO-1', 'US-KS-2'] }, { dataCenterIds: ['EU-RO-1', 'EU-RO-1'] },
+    { workers: { idleTimeout: 0 } }, { workers: { idleTimeout: 120 } }, { workers: { idleTimeout: 60, min: 1 } }, { workers: { idleTimeout: 60, max: 2 } },
+    { timeout: 300000 }, { timeout: '180000' }, { gpu: { pools: [] } }, { gpu: { pools: ['ADA_24'], count: 2 } }, { scaling: { queueDelay: 4 } },
+    { env: { SOME_TOKEN: 'x' } }, { env: { MOVING_CALLBACK_ORIGIN: 'https://preview-engine.example.invalid' } }, { env: { MOVING_BANK_STORE: 'a\nb' } },
+    { image: OTHER }, { name: 'scoutgaming-moving-other' }, { registry: REGISTRY }, { ports: ['8888'] }, { disk: 0 }, { registryName: 'two words' }]) {
+    const f = fixture({ template: { ...TEMPLATE, ...overrides } });
+    // The reason names the file and the field, never a value from it.
+    await assert.rejects(f.run(skapa), error => error.code === 'talplats_mall_ogiltig' && error.detail.includes('endpoint.json') && !error.detail.includes('preview-engine'),
+      JSON.stringify(overrides));
+    assert.deepEqual([f.writes(), f.sent, f.calls.filter(([, url]) => url.startsWith('https://api.runpod.'))], [[], [], []], JSON.stringify(overrides));
+  }
+  // A template with env carries only the worker's own names; the engine's address is always the job's.
+  const carried = fixture({ template: { ...TEMPLATE, env: { MOVING_BANK_STORE: '/banks' } } });
+  await carried.run(skapa);
+  assert.deepEqual(carried.calls.find(([method, url]) => method === 'POST' && url === MANAGEMENT)[2].env, { MOVING_BANK_STORE: '/banks', MOVING_CALLBACK_ORIGIN: MOTOR });
+  // Without the template (not in the image) nothing is called at RunPod.
+  const unreadable = createTalplatsKind({ fetchImpl: async () => { throw new Error('no call'); }, image: () => IMAGE, template: () => talplatsRepoTemplate('/no/such/checkout'), sleep: async () => {} });
+  await assert.rejects(unreadable({ job: { id: JOB, kind: 'talplats', payload: skapa }, journal: fixture().journal, signal: new AbortController().signal, env }),
+    error => error.code === 'talplats_mall_saknas');
+  // The registry login: none or two with the template's name, or a list RunPod refuses to show; nothing is created.
+  for (const [registries, code] of [[[], 'talplats_registry_saknas'], [[{ id: 'registryother01', name: 'ghcr-other' }], 'talplats_registry_saknas'],
+    [[{ id: REGISTRY, name: 'ghcr-fixture-read' }, { id: 'registrysecond1', name: 'ghcr-fixture-read' }], 'talplats_registry_saknas'],
+    [[{ id: 'Not An Id', name: 'ghcr-fixture-read' }], 'talplats_registry_saknas'], [403, 'talplats_runpod_nekade']]) {
+    const f = fixture({ registries });
+    await assert.rejects(f.run(skapa), error => error.code === code, JSON.stringify(registries));
+    assert.deepEqual([f.writes(), f.sent], [[], []], JSON.stringify(registries));
+    assert.equal(f.journal.entries.some(([type]) => type === 'PLAN' || type === 'BETALT'), false);
   }
   // RunPod refuses the creation (400): nothing to delete, the reason without addresses or keys.
   const refused = fixture({ create: 'refused' });
@@ -269,14 +334,14 @@ test('Admin refusing for good deletes the endpoint the job created; an unknown a
 test('an uncertain creation is settled by the name list, never by creating again', async () => {
   // 502 after RunPod created it: the endpoint with the name is this job's, checked and handed over.
   const lost = fixture({ create: 'lost' });
-  assert.match((await lost.run(skapa)).summary, /skapad som kopia/);
+  assert.match((await lost.run(skapa)).summary, /skapad ur repots mall/);
   assert.equal(lost.writes().filter(([method]) => method === 'POST').length, 1);
   // No answer and nothing created: the job stops and says so; nothing to delete.
   const nothing = fixture({ create: 'lost-nothing' });
   await assert.rejects(nothing.run(skapa), error => error.code === 'talplats_runpod_osakert');
   assert.deepEqual(nothing.writes().map(([method]) => method), ['POST']);
   assert.ok(nothing.journal.entries.some(([type, text]) => type === 'NOTE' && /stoppar nästa körning/.test(text)));
-  // An answer naming an endpoint that was on the account before (here the reference) is never deleted as the job's own.
+  // An answer naming an endpoint that was on the account before (here Maud's) is never deleted as the job's own.
   const echo = fixture({ create: 'echo-reference' });
   await assert.rejects(echo.run(skapa), error => error.code === 'talplats_runpod_osakert');
   assert.deepEqual(echo.writes().map(([method]) => method), ['POST']);
@@ -305,8 +370,13 @@ test('the pure demands match the engine\'s reading of a v2 endpoint', () => {
   assert.deepEqual(talplatsShortcomings(ok, { image: IMAGE, motor: MOTOR, eu: true }), []);
   assert.deepEqual(talplatsShortcomings({ ...ok, workers: { idleTimeout: 60, max: 1, min: 1 } }, { image: IMAGE, motor: MOTOR, workersMin: [0] }), ['workers (min 0, max 1)']);
   assert.deepEqual(talplatsShortcomings({ ...ok, type: undefined }, { image: IMAGE, motor: MOTOR }), [], 'v2 may omit type for a queue endpoint');
-  assert.throws(() => talplatsCreateBody({ ...ok, env: { MOVING_CALLBACK_ORIGIN: MOTOR, OTHER_KEY: 'x' } }, { dealerId: DEALER, image: IMAGE, motor: MOTOR }),
-    error => error.code === 'talplats_referens_ogiltig' && /OTHER_KEY/.test(error.detail) && !/'x'/.test(error.detail));
+  // The body is the template's, so it passes the same demands the created endpoint is read back against.
+  assert.deepEqual(talplatsShortcomings(talplatsCreateBody(TEMPLATE, { dealerId: DEALER, image: IMAGE, motor: MOTOR, registry: REGISTRY }),
+    { name: talplatsName(DEALER), image: IMAGE, motor: MOTOR, workersMin: [0], eu: true }), []);
+  assert.throws(() => talplatsCreateBody({ ...TEMPLATE, env: { OTHER_KEY: 'secret-looking-value' } }, { dealerId: DEALER, image: IMAGE, motor: MOTOR }),
+    error => error.code === 'talplats_mall_ogiltig' && /OTHER_KEY/.test(error.detail) && !error.detail.includes('secret-looking-value'));
+  // A template is never an endpoint: one read from RunPod (with id, name, image, min and max) is refused as it stands.
+  assert.throws(() => talplatsTemplate({ schemaVersion: 1, ...ok }), error => error.code === 'talplats_mall_ogiltig' && /okända fält/.test(error.detail));
 });
 
 // --- Ta bort GPU-plats (payload.bort) -------------------------------------------------------------------------------------

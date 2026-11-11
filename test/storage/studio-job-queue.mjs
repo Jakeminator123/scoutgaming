@@ -293,7 +293,7 @@ test('Studio queues one GPU place job in the whole environment, and none while t
   const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
   const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-talplats-worker' });
   const busyKinds = ['repliker', 'talbank', 'talplats'], exclusiveKinds = ['talplats'];
-  const place = dealerId => validateStudioJobRequest({ kind: 'talplats', payload: { dealerId, endpointId: null, referens: 'referensmaud01', motor: 'https://engine.example.invalid' } });
+  const place = dealerId => validateStudioJobRequest({ kind: 'talplats', payload: { dealerId, endpointId: null, motor: 'https://engine.example.invalid' } });
   const talbank = dealerId => validateStudioJobRequest({ kind: 'talbank', payload: { dealerId, clips: ['00000000-0000-4000-8000-000000000001'],
     rest: { videoId: '00000000-0000-4000-8000-000000000001', frame: 0 }, endpointId: null } });
   const entry = (n, request) => [{ id: `00000000-0000-4000-8000-0000000007${String(n).padStart(2, '0')}`, request }];
@@ -329,7 +329,7 @@ test('Sätt upp tal: the place, then the talbank, then the lines, in one transac
   const chain = (dealerId, n) => {
     const ids = [1, 2, 3].map(step => `00000000-0000-4000-8000-0000000008${n}${step}`);
     return [
-      { id: ids[0], request: validateStudioJobRequest({ kind: 'talplats', payload: { dealerId, endpointId: null, referens: 'referensmaud01', motor: 'https://engine.example.invalid' } }) },
+      { id: ids[0], request: validateStudioJobRequest({ kind: 'talplats', payload: { dealerId, endpointId: null, motor: 'https://engine.example.invalid' } }) },
       { id: ids[1], request: validateStudioJobRequest({ kind: 'talbank', payload: { dealerId, clips: ['00000000-0000-4000-8000-000000000001'],
         rest: { videoId: '00000000-0000-4000-8000-000000000001', frame: 0 }, endpointId: null, efter: ids[0] } }) },
       { id: ids[2], request: validateStudioJobRequest({ kind: 'repliker', payload: { dealerId, sprak: 'sv', endpointId: null, efter: ids[1] } }) },

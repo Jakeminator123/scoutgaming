@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENGINE_VARIABLES, buildTalStatus, driftStatuses, effectiveProfiles, imageDigest,parseArgs, readNeon, readRenderVariables, readVercelVariable, renderText, runTalStatus, short } from '../../tools/tal-status.mjs';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ENGINE_VARIABLES, buildTalStatus, driftStatuses, effectiveProfiles, imageDigest,parseArgs, readNeon, readRenderVariables, readRepo, readRunpodEndpoints, readVercelVariable, renderText,
+  runTalStatus, short, templateDifferences } from '../../tools/tal-status.mjs';
 import { takeNotes } from '../../services/studio-worker/tools/tal-upload.mjs';
 
 // Påhittade värden. Inget nät och ingen databas: källorna är attrapper.
@@ -228,6 +231,48 @@ test('driftläget räknas för radens profil med motorns release, och profilerna
   const statuses = await driftStatuses({ profiles: resolved.configuration.profiles, project, row: null, nowMs: 1_800_000_000_000 });
   assert.equal(statuses.maud.desired.mode, 'off');
   assert.deepEqual(statuses['vera-v1'], { error: 'ingen talbank som är på' });
+});
+
+// Repots mall för en ny GPU-plats (services/moving-gpu-worker/endpoint.json, 11 nov 2026): varje dealers endpoint jämförs med den.
+const TEMPLATE = { pools: ['ADA_24', 'AMPERE_48'], dataCenterIds: ['EU-RO-1', 'EU-SE-1', 'EUR-IS-1'], idleTimeout: 60, timeout: 180000 };
+const withTemplate = (endpoint = {}) => {
+  const inputs = base(); inputs.repo.template = TEMPLATE;
+  Object.assign(inputs.runpod.endpoints[0], { pools: ['AMPERE_48', 'ADA_24'], dataCenterIds: ['EUR-IS-1', 'EU-SE-1', 'EU-RO-1'], timeout: 180000 }, endpoint);
+  return inputs;
+};
+
+test('kontroll 11: dealerns endpoint följer repots mall (GPU-pooler, datacenter, tomgång, tidsgräns), annars en avvikelse', () => {
+  const same = buildTalStatus(withTemplate());
+  assert.deepEqual([statusOf(same, 'mall').status, same.exitCode], ['OK', 0], JSON.stringify(same.warnings));
+  assert.match(statusOf(same, 'mall').text, /Endpointen bo8xu23swg5cmr följer repots mall/);
+  for (const [endpoint, text] of [[{ pools: ['ADA_24'] }, /GPU-pooler ADA_24 \(mallen ADA_24, AMPERE_48\)/], [{ pools: null }, /GPU-pooler inga/],
+    [{ dataCenterIds: ['EU-RO-1', 'EU-SE-1', 'US-KS-2'] }, /datacenter: 1 utanför mallen, 1 av mallens 3 saknas/], [{ dataCenterIds: [] }, /0 utanför mallen, 3 av mallens 3 saknas/],
+    [{ idle: 5 }, /tomgång 5 s \(mallen 60 s\)/], [{ timeout: 300000 }, /tidsgräns 300 s \(mallen 180 s\)/]]) {
+    const report = buildTalStatus(withTemplate(endpoint));
+    assert.deepEqual([statusOf(report, 'mall').status, report.exitCode], ['AVVIKER', 1], JSON.stringify(endpoint));
+    assert.match(statusOf(report, 'mall').text, text);
+    assert.match(statusOf(report, 'mall').text, /services\/moving-gpu-worker\/endpoint\.json/);
+  }
+  assert.deepEqual(templateDifferences({ pools: ['A', 'A'], dataCenterIds: ['EU-1'], idle: 1, timeout: 2 }, { pools: ['A'], dataCenterIds: ['EU-1'], idleTimeout: 1, timeout: 2 }), []);
+  // Without the template (not read) nothing is compared; without the endpoint the image check already says it.
+  assert.equal(statusOf(buildTalStatus(base()), 'mall'), undefined);
+  const gone = withTemplate(); gone.runpod.endpoints.shift();
+  assert.equal(statusOf(buildTalStatus(gone), 'mall'), undefined);
+});
+
+test('repots mall läses som workern prövar den, och endpointlistan bär pooler, datacenter och tidsgräns', async () => {
+  const root = resolve(import.meta.dirname, '../..');
+  const files = path => readFileSync(resolve(root, path), 'utf8');
+  const repo = readRepo(root, { read: files, gitShow: () => { throw new Error('ingen git'); } });
+  assert.ok(repo.template && repo.template.dataCenterIds.every(id => /^EUR?-/.test(id)), JSON.stringify(repo.template));
+  assert.deepEqual(repo.template.pools, [...repo.template.pools].sort());
+  // A template the worker would refuse is not compared with: the repository source counts as unreadable.
+  const broken = readRepo(root, { read: path => (path.endsWith('endpoint.json') ? JSON.stringify({ schemaVersion: 1, registry: 'x' }) : files(path)), gitShow: () => '{}' });
+  assert.deepEqual([broken.template, broken.errors], [null, ['services/moving-gpu-worker/endpoint.json kunde inte läsas']]);
+  const fetchImpl = async () => Response.json({ endpoints: [{ id: 'bo8xu23swg5cmr', name: 'scoutgaming-moving-maud', image: ref(IMG), env: { KEY: SECRETS[0] }, registry: 'registryfixture01',
+    gpu: { pools: ['ADA_24', 'AMPERE_48'] }, dataCenterIds: ['EU-RO-1'], timeout: 180000, workers: { min: 0, max: 1, idleTimeout: 60 } }], pagination: { hasNextPage: false } });
+  const { endpoints: [read] } = await readRunpodEndpoints({ fetchImpl, key: SECRETS[0] });
+  assert.deepEqual(read, { id: 'bo8xu23swg5cmr', name: 'scoutgaming-moving-maud', image: ref(IMG), min: 0, max: 1, idle: 60, pools: ['ADA_24', 'AMPERE_48'], dataCenterIds: ['EU-RO-1'], timeout: 180000 });
 });
 
 test('en källa som inte kan läsas fäller inte de andra och ger avslutskod 2', () => {
