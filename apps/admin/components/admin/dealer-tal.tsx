@@ -1,9 +1,10 @@
 'use client';
 
-// The card Tal on the dealer's page Röst och persona: three rows (voice, moving speech, takes) computed from the page's
-// own data, and the one button Bygg tal. The button opens a dialog that asks what to build; the server binds the build to
-// the dealer's saved voice. While it builds, the card follows each started job by its id and reads the rows again when
-// every job has ended. View logic: dealer-tal-view.mjs.
+// The card Tal on the dealer's page Röst och persona: the rows (voice, bank, moving speech, takes) from the page's own
+// data and the server, and the one button Bygg tal. The button opens a dialog that asks what to build; the server binds
+// the build to the dealer's saved voice. While it builds, the card follows each started job by its id and reads the rows
+// again when every job has ended. The row Rörligt tal says on or off with one button; while it is being turned on, the
+// card asks the server to take the last step every poll. View logic: dealer-tal-view.mjs.
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { Badge, Btn, Card, KV, Note } from '../portal/ui';
@@ -11,8 +12,8 @@ import { Button, cn } from './kit/kit';
 import { Dialog } from './kit/dialog';
 import { ToolSurface } from './tool-surface';
 import type { Workspace } from './lib/admin-client.mjs';
-import { TAL_START_FAILED, jobHref, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsKey, talJobsToStore, talJobsView, talStartError,
-  talStartedJobs, talStatus, talbankHref, talbankNotes, type TalChoiceId, type TalJob } from './dealer-tal-view.mjs';
+import { RORLIGT_FAILED, TAL_START_FAILED, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsKey,
+  talJobsToStore, talJobsView, talStartError, talStartedJobs, talStatus, talbankHref, talbankNotes, type RorligtWanted, type TalChoiceId, type TalJob } from './dealer-tal-view.mjs';
 import './admin-overview.css';
 
 const POLL_MS = 15_000;
@@ -42,6 +43,35 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
   }, [dealerId]);
   useEffect(() => { void loadBank(); return () => reading.current?.abort(); }, [loadBank]);
   const notes = talbankNotes(bank);
+
+  // Moving speech on or off: the server's state, the switch, and the last step while it is being turned on. Only the
+  // newest answer is shown (an automatic step in flight never overwrites a switch made after it).
+  const [rorligt, setRorligt] = useState<unknown>(null), [switching, setSwitching] = useState(false), [switchError, setSwitchError] = useState('');
+  const movingNote = useId(), latestMoving = useRef(0);
+  const askMoving = useCallback(async (wanted?: RorligtWanted) => {
+    const mine = ++latestMoving.current;
+    const response = await fetch(talHref(dealerId), wanted ? { ...request, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rorligt: wanted }) } : request);
+    const body = await response.json().catch(() => null);
+    if (mine === latestMoving.current && response.ok && body?.rorligt) setRorligt(body);
+    return { ok: response.ok && Boolean(body?.rorligt), status: response.status, body };
+  }, [dealerId]);
+  const loadMoving = useCallback(async () => { try { await askMoving(); } catch { /* the row says it is being read */ } }, [askMoving]);
+  useEffect(() => { void loadMoving(); }, [loadMoving]);
+  const movingView = rorligtView(rorligt, { busy: switching });
+  useEffect(() => {
+    if (!movingView.auto) return undefined;
+    const tick = async () => { try { await askMoving('auto'); } catch { /* the next poll asks again */ } };
+    void tick();
+    const timer = setInterval(() => void tick(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [movingView.auto, askMoving]);
+  async function toggle(wanted: 'pa' | 'av') {
+    if (switching) return;
+    setSwitching(true); setSwitchError('');
+    try { const answer = await askMoving(wanted); if (!answer.ok) setSwitchError(rorligtError(answer.body, answer.status)); }
+    catch { setSwitchError(RORLIGT_FAILED); }
+    finally { setSwitching(false); }
+  }
 
   // Jobs started from this tab survive a reload; otherwise a build of moving speech already under way is followed.
   useEffect(() => {
@@ -80,8 +110,8 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
     if (!following.current) return;
     following.current = false;
     remember(dealerId, []);
-    void latest.current.onRefresh(); void loadBank();
-  }, [view.open, dealerId, loadBank]);
+    void latest.current.onRefresh(); void loadBank(); void loadMoving();
+  }, [view.open, dealerId, loadBank, loadMoving]);
 
   const building = view.open || notes.building;
   const button = talButton(status, { building, voiceChanging });
@@ -105,8 +135,19 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
 
   const takes = <span data-field="tal-takes" className={status.takes.warn ? 'tal-warn' : undefined}>
     {status.takes.warn ? <TriangleAlert aria-hidden="true" size={15} /> : null}{status.takes.text}</span>;
+  const movingButton = movingView.button;
+  const moving = <span className="tal-moving-cell">
+    <span className="tal-moving" data-field="tal-moving" data-state={movingView.state ?? undefined}>
+      <span>{movingView.text}</span>
+      {movingButton ? <Btn small data-action={`rorligt-${movingButton.wanted}`} disabled={movingButton.disabled}
+        aria-describedby={movingView.note ? movingNote : undefined} onClick={() => void toggle(movingButton.wanted)}>{movingButton.label}</Btn> : null}
+    </span>
+    {movingView.note ? <span id={movingNote} className="small muted" role="status" data-field="tal-moving-note">{movingView.note}</span> : null}
+  </span>;
   return <Card title="Tal" aside={building ? <Badge tone="info" dot>Byggs…</Badge> : undefined} data-card="tal">
-    <KV items={[['Röst', <span key="voice" data-field="tal-voice">{status.voice.text}</span>], ['Rörligt tal', <span key="moving" data-field="tal-moving">{status.moving.text}</span>], ['Repliker', takes]]} />
+    <KV items={[['Röst', <span key="voice" data-field="tal-voice">{status.voice.text}</span>], ['Talbank', <span key="bank" data-field="tal-bank">{status.moving.text}</span>],
+      ['Rörligt tal', moving], ['Repliker', takes]]} />
+    {switchError ? <Note tone="warn" role="alert">{switchError}</Note> : null}
     {notes.includes ? <p className="small muted tal-includes" data-field="talbank-includes">{notes.includes}</p> : null}
     {notes.problem ? <Note tone="warn" role="status">{notes.problem}</Note> : null}
     {notes.failed && !jobs.length ? <Note tone="warn" role="status">{notes.failed}</Note> : null}

@@ -109,6 +109,19 @@ export function assertNativeStudioRequest(request, config) {
 }
 
 
+/**
+ * Taldriften per dealer utan HTTP, för rörligt tal på kortet Tal (dealers/rorligt-tal.mjs): samma handlers, scope och
+ * produktlås som GET och POST /admin-app/api/admin/moving-drift. drift: createMovingDriftAdminApi; null utan konfiguration.
+ */
+export function movingDriftControl({drift,scope,mutationTransaction}) {
+  const path='/admin-app/api/admin/moving-drift',get=drift?.handlers?.get(`GET ${path}`),post=drift?.handlers?.get(`POST ${path}`);
+  if(!drift?.configured||typeof get!=='function'||typeof post!=='function'||typeof mutationTransaction!=='function') return null;
+  return Object.freeze({
+    status:dealerId=>get({scope,request:{url:`https://admin.invalid${path}?dealerId=${encodeURIComponent(dealerId)}`}}),
+    command:(dealerId,command)=>mutationTransaction(()=>post({scope,body:{...command,dealerId}})),
+  });
+}
+
 export function createNativePresentationMutationTransaction({repository,boDb,pool,scope}) {
   return async (work, options = {}) => {
     const descriptors = options.presentationMutation === undefined ? [] : structuredClone(Array.isArray(options.presentationMutation) ? options.presentationMutation : [options.presentationMutation]);
@@ -266,6 +279,8 @@ export async function createStudioNativeRuntime(config, { poolFactory, storeFact
       movingSpeechDealers: project => movingSpeechServedDealerIds(env, project),
       // Server-only read for the dealer page's bank card: {[dealerId]: {bankHash, builtAtMs, clipCount, enabled, source}}.
       movingSpeechBanks: createMovingSpeechBankReader({ env, readProject: () => repository.readDocument('project') }),
+      // Server-only: the dealer's drift state and commands for moving speech on the card Tal (tal-route.mjs).
+      movingDrift: movingDriftControl({ drift, scope: config.scope, mutationTransaction }),
       listLaneOperators: lanePackages.listOperators,
       listOperatorDirectory: operatorAdmin.listOperatorDirectory,
       mutationTransaction, ...media,

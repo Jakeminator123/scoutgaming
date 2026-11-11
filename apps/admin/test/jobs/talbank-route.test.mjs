@@ -48,8 +48,10 @@ function bankIn(objects, payloadClips = [VILA, GIV1, GIV2]) {
   return { record: file(manifest, 'json', 'application/json'), bankHash: sha(archive), sourceSetSha256: sourceSet.sourceSetSha256 };
 }
 
-function fixture({ rows = records, job = {} } = {}) {
+// drift: rörligt tals taldrift (studio-native-runtime.mjs, movingDriftControl); med den får banken talets runtime och kroken efter sparningen.
+function fixture({ rows = records, job = {}, env = {}, drift = null, voice = null } = {}) {
   let project = projectWithIdle();
+  if (voice) project = validateProject({ ...project, dealers: project.dealers.map(row => (row.id === DEALER ? { ...row, speechProfile: { schemaVersion: 2, state: 'preparation', voice, reference: null } } : row)) });
   const objects = new Map(), saves = [], queued = [];
   const jobRow = { id: JOB, kind: 'talbank', status: 'running', cancelRequestedAt: null, createdBy: 'Personal', createdAt: '2026-11-09T05:00:00.000Z', finishedAt: null,
     payload: { dealerId: DEALER, clips: [VILA, GIV1, GIV2].sort(), rest: { videoId: VILA, frame: 0 }, endpointId: null }, ...job };
@@ -67,7 +69,8 @@ function fixture({ rows = records, job = {} } = {}) {
     readers: () => ({ read: async pathname => objects.get(pathname) ?? Buffer.alloc(0), digest: async pathname => ({ size: objects.get(pathname)?.length ?? 0, sha256: sha(objects.get(pathname) ?? Buffer.alloc(0)) }) }),
   };
   const authorize = async () => ({ user: 'Personal', role: 'admin', scope });
-  const api = createStudioJobsApi({ authorize, config, store, blob: { get: async () => null }, env: { STUDIO_WORKER_ADMIN_TOKEN: TOKEN }, talbank: runtime });
+  const api = createStudioJobsApi({ authorize, config, store, blob: { get: async () => null }, env: { STUDIO_WORKER_ADMIN_TOKEN: TOKEN, ...env }, talbank: runtime,
+    ...(drift ? { tal: { loadProject: runtime.loadProject, inventory: runtime.inventory, saveProject: runtime.saveProject, movingDrift: drift } } : {}) });
   const call = async (path, { method = 'GET', body, headers = {} } = {}) => {
     const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/${path}`, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
@@ -196,4 +199,27 @@ test('a forged or changed bank, or one from other clips, is refused and the deal
     assert.equal(f.saves.length, 0);
     assert.equal(Object.hasOwn(f.project().dealers.find(row => row.id === DEALER), 'movingSpeech'), false);
   }
+});
+
+// 11 Nov 2026: a saved bank turns moving speech on by itself for a dealer with a GPU-plats (dealers/rorligt-tal.mjs): the
+// speech profile at once, Sparläge once the game has loaded the bank. A dealer without one is not touched.
+test('a saved bank turns the speech profile on for a dealer with a GPU-plats, and touches nothing for a dealer without one', async () => {
+  const VOICE = { provider: 'elevenlabs', voiceId: 'LinneaVoice0000000001', modelId: 'eleven_multilingual_v2' }, asked = [];
+  const drift = { async status(dealerId) { asked.push(dealerId); return { revision: 0, desired: { mode: 'off' }, profiles: [{ id: 'p-linnea', label: 'Linnea' }], capabilities: { allowedModes: ['off'] } }; },
+    async command() { assert.fail('Sparläge waits until the game has loaded the bank'); } };
+  const gpu = { CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify([{ id: 'p-linnea', label: 'Linnea', dealerId: DEALER, endpointId: 'endpoint-1', releaseDigest: 'e'.repeat(64), bankHash: 'document' }]) };
+  const f = fixture({ env: gpu, drift, voice: VOICE });
+  const bound = await f.call(`${JOB}/talbank`, { method: 'POST', body: bankIn(f.objects), headers: f.worker });
+  assert.equal(bound.status, 200, JSON.stringify(bound.body));
+  assert.deepEqual([f.saves.length, f.saves[1].actor, asked], [2, 'Personal', [DEALER, DEALER]], 'the bank, then the speech profile');
+  assert.deepEqual(f.project().dealers.find(row => row.id === DEALER).speechProfile,
+    { schemaVersion: 2, state: 'enabled', voice: VOICE, reference: { kind: 'motion-video', videoId: VILA, sha256: records[0].sha256, offsetMs: 0 } });
+  // The drift cannot be read: the bank is saved and nothing else (the card takes the step again).
+  const failing = fixture({ env: gpu, drift: { status: async () => { throw new Error('drift down'); }, command: async () => {} }, voice: VOICE });
+  assert.equal((await failing.call(`${JOB}/talbank`, { method: 'POST', body: bankIn(failing.objects), headers: failing.worker })).status, 200);
+  assert.equal(failing.saves.length, 1);
+  asked.length = 0;
+  const plain = fixture({ drift, voice: VOICE });
+  assert.equal((await plain.call(`${JOB}/talbank`, { method: 'POST', body: bankIn(plain.objects), headers: plain.worker })).status, 200);
+  assert.deepEqual([plain.saves.length, asked, plain.project().dealers.find(row => row.id === DEALER).speechProfile.state], [1, [], 'preparation']);
 });
