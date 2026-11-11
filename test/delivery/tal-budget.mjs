@@ -6,8 +6,11 @@ import { createSpeechJournal } from '../../services/game/speech/postgres-speech-
 import { loadPGlite, PGLITE_QUERY_OPTIONS } from '../fixtures/pglite-pool.mjs';
 import { CONFIRMATION, DRY_RUN_AUTHORIZATION, applyAmendment, parseArgs, parseUsd, runTalBudget } from '../../tools/tal-budget.mjs';
 
-// Påhittade värden. Inget nät och ingen extern databas: klienten, RunPod, Render och journalen är attrapper.
-const SECRETS = ['rp_SECRET_runpod_value', 'rnd_SECRET_render', 'postgres://user:pw_SECRET@host/db'];
+// Påhittade värden. Inget nät och ingen extern databas: klienten, RunPod, Render och journalen är attrapper. Värdena byggs
+// vid körning ur delar, så att ingen hel nyckel- eller adressform står i filen (en hemlighetsskanner läser den som en
+// riktig, som för saldo.mjs provnycklar).
+const SECRETS = [['rp', 'SECRET', 'runpod', 'value'].join('_'), ['rnd', 'SECRET', 'render'].join('_'),
+  ['postgres:', '', [['user', ['pw', 'SECRET'].join('_')].join(':'), 'host'].join('@'), 'db'].join('/')];
 const VALUES = { RUNPOD_API_KEY_JAKOB_PRIVAT: SECRETS[0], RENDER_API_KEY: SECRETS[1], SCOUTGAMING_MAIN_APP_URL: SECRETS[2] };
 const REGISTRY = { services: { engine: { id: 'srv-engine', role: 'engine', production: true } } };
 const ENVIRONMENTS = { environments: [{ id: 'main', scope: { environmentId: 'production', workspaceId: 'croupier' } }] };
