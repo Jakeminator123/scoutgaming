@@ -120,7 +120,8 @@ test('the material draft changes only this table and never overwrites another op
 });
 
 // En isolerad server för flödet: bolagets två läsningar, materialvalens tre steg, spelinställningarna och paus.
-function server(input = fixture(), { admin = false, ready = true, failMaterial = null, reviewRooms = null } = {}) {
+// lostReply: 'settings' eller 'material' publicerar på servern men svaret når aldrig fram (502).
+function server(input = fixture(), { admin = false, ready = true, failMaterial = null, reviewRooms = null, lostReply = null } = {}) {
   let { state, detail } = structuredClone(input);
   let settingsDraft = null, adminRevision = 'admin-1';
   const calls = [];
@@ -141,7 +142,7 @@ function server(input = fixture(), { admin = false, ready = true, failMaterial =
       if (failMaterial) return json({ error: 'no', reason: failMaterial }, 422);
       state = { ...state, packageRevision: state.packageRevision + 1, branding: state.draft.branding, draft: null, draftRevision: state.draftRevision + 1 };
       detail = { ...detail, revisions: { ...detail.revisions, package: state.packageRevision } };
-      return json(state);
+      return lostReply === 'material' ? json({ error: 'gateway' }, 502) : json(state);
     }
     if (path === '/api/admin/room-game-config' && !body) return json(receipt());
     if (path === '/api/admin/room-game-config' || path === '/api/partner/room-settings') {
@@ -150,7 +151,7 @@ function server(input = fixture(), { admin = false, ready = true, failMaterial =
       const config = settingsDraft.gameConfig; settingsDraft = null; adminRevision = 'admin-3';
       state = { ...state, packageRevision: state.packageRevision + 1, draftRevision: state.draft ? state.draftRevision + 1 : state.draftRevision };
       detail = { ...detail, revisions: { ...detail.revisions, package: state.packageRevision }, rooms: detail.rooms.map(row => ({ ...row, settings: { published: config, draft: null } })) };
-      return json(receipt());
+      return lostReply === 'settings' ? json({ error: 'gateway' }, 502) : json(receipt());
     }
     if (path === '/api/partner/room-state') {
       if (body.expectedState === 'live' && body.state === 'live') return json({ error: 'bad' }, 400);
@@ -228,6 +229,27 @@ test('a review that reaches another table publishes nothing, and a later refusal
   assert.equal(partial.flow.getState().error, 'Nivå och språk är publicerade, men bakgrund och bord publicerades inte: Valet erbjuds inte vid spelbordet.');
   assert.deepEqual(partial.flow.getState().picks, { background: 'bg-roof' }, 'det som gick ut faller bort ur ändringarna');
   assert.deepEqual(partial.published, [null]);
+});
+
+test('an answer lost after the server published: the card reads again and says what went out, never Inget publicerades', async () => {
+  const settings = await flowFor(fixture(), { admin: true, lostReply: 'settings' });
+  settings.flow.pick('language', 'en'); settings.flow.pick('background', 'bg-roof');
+  await settings.flow.save();
+  assert.deepEqual(settings.s.writes(), ['room-game-config:save-draft', 'room-game-config:publish', 'branding:save-draft', 'branding:review', 'branding:publish-room-material'],
+    'läsningen efteråt visar nivå och språk publicerade, så bakgrunden går ut som planerat');
+  assert.equal(settings.flow.getState().error, '');
+  assert.equal(settings.flow.getState().notice, 'Publicerat. Syns för spelarna efter pågående runda.');
+  const material = await flowFor(fixture(), { lostReply: 'material' });
+  material.flow.pick('background', 'bg-roof');
+  await material.flow.save();
+  assert.equal(material.flow.getState().error, '');
+  assert.equal(material.flow.getState().notice, 'Publicerat. Syns för spelarna efter pågående runda.');
+  assert.equal(material.flow.getState().model.fields.background.value, 'bg-roof');
+  // Utan publicering på servern står felet kvar som förut.
+  const refused = await flowFor(fixture(), { admin: true, ready: false });
+  refused.flow.pick('language', 'en');
+  await refused.flow.save();
+  assert.match(refused.flow.getState().error, /^Inget publicerades: /);
 });
 
 test('the company pauses and opens its own table; a pause Scoutgaming set is explained', async () => {

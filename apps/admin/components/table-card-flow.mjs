@@ -99,6 +99,8 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
   const keptPicks = (model, picks) => Object.fromEntries(Object.entries(picks).filter(([key, id]) => model.fields[key] && model.fields[key].value !== id));
   const take = data => { const model = modelOf(data); set({ status: 'ready', data, model, picks: keptPicks(model, state.picks) }); return model; };
   const freshRoom = data => data?.detail?.rooms?.find(row => row.id === room.id) ?? null;
+  // Ett svar som inte kom fram (eller inte kunde bekräftas) kan ändå ha publicerats: läget som läses efteråt avgör.
+  const landed = (data, values) => Boolean(data && values) && Object.entries(values).every(([key, id]) => modelOf(data).fields[key]?.value === id);
   let stop = () => {};
 
   async function command(action, body) {
@@ -193,8 +195,8 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
         catch (error) {
           const after = await source.refresh().catch(() => null);
           if (after) take(after);
-          fail(`Inget publicerades: ${error.message || 'nivå och språk godtogs inte.'}`);
-          return;
+          if (!landed(after, plan.settings)) { fail(`Inget publicerades: ${error.message || 'nivå och språk godtogs inte.'}`); return; }
+          settingsDone = true;
         }
       }
       let published = null;
@@ -204,9 +206,11 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
         catch (error) {
           const after = await source.refresh().catch(() => null);
           if (after) take(after);
-          if (settingsDone) onPublished(null, freshRoom(after));
-          fail(settingsDone ? `Nivå och språk är publicerade, men bakgrund och bord publicerades inte: ${error.message}` : `Inget publicerades: ${error.message}`);
-          return;
+          if (!landed(after, plan.material)) {
+            if (settingsDone) onPublished(null, freshRoom(after));
+            fail(settingsDone ? `Nivå och språk är publicerade, men bakgrund och bord publicerades inte: ${error.message}` : `Inget publicerades: ${error.message}`);
+            return;
+          }
         }
       }
       set({ picks: {}, saving: false, step: '', notice: PUBLISHED });
