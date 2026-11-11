@@ -121,7 +121,8 @@ export function createSharedRoomUpgrade({engineOrigin,origin,channel,WebSocketSe
         const broken=()=>ws.terminate();
         clients.add(ws);ws.on('error',broken);ws.once('close',()=>{clients.delete(ws);ws.off('error',broken);});
         try {
-          admission.attach(ws);
+          // The channel names this socket's nonce on its close and slow-read lines (never another id).
+          admission.attach(ws,{socketNonce:identity.socketNonce});
           // Only successfully attached sockets get a correlation log. Failed logging
           // leaves provenance unavailable; it must not break an authorized game socket.
           try {onSocketIdentity(Object.freeze({...identity,at:Date.now()}));}catch {}

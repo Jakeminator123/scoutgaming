@@ -44,7 +44,9 @@ const untilAborted = (work, signal) => !signal ? work : new Promise((resolve, re
 });
 
 export async function createLocalPresentation({ player, host, dealerId, version, receipt, onIdle, onBusy, onError = () => {}, onRecovered = () => {}, onGestureWait = () => {}, muted, composition = null, entry = null, transport = null, idlePhase = () => 'bets', idleConfigRead = true,
-  connection = globalThis.navigator?.connection ?? null, idleServerRetryMs = [250, 1000], arriving = false }) {
+  connection = globalThis.navigator?.connection ?? null, idleServerRetryMs = [250, 1000], arriving = false,
+  // A film step that failed ({kind, code, status, mediaId, shown}); a shared table reports it to the engine's log (11 Nov 2026).
+  onFilmFailed = null }) {
   if (!Array.isArray(idleServerRetryMs) || idleServerRetryMs.length > 4 || !idleServerRetryMs.every(ms => Number.isSafeInteger(ms) && ms >= 0 && ms <= 5000))
     throw new TypeError('Invalid idle retry policy');
   if (!isActiveDealerId(dealerId)) throw new Error('Invalid presentation dealer');
@@ -740,6 +742,10 @@ export async function createLocalPresentation({ player, host, dealerId, version,
           if (event.state === 'presented') onFrame?.(); onEvent?.(event); },
       });
       onProgress?.({phase:'complete'}); completed = true;
+    } catch (error) {
+      // The failed step names the clip that failed (a transition or the standard take is not the step's own video).
+      if (error && typeof error === 'object' && error.mediaId === undefined) try { error.mediaId = video.id; } catch {}
+      throw error;
     } finally { settle(completed); signal?.removeEventListener('abort', abort); releaseGestureWait(own); if (active === own) active = null; if (playing?.own === own) playing = null; if (soundRetry?.own === own) soundRetry = null; }
   }
   // A rule (idleRule) or OpenClaw's reaction to the game event (idleAdvice), bound to this
@@ -988,6 +994,7 @@ export async function createLocalPresentation({ player, host, dealerId, version,
       let cardShown = false;
       if (error.code === 'local_film_stalled' && kind !== 'speech') { try { cardShown = shown?.() === true; } catch {} }
       if (!soundBlocked && !cardShown) showFailure(kind === 'speech' ? SPEECH_FAILED : FILM_FAILED);
+      if (!soundBlocked) try { onFilmFailed?.({ kind, code: error.code, status: error.status, mediaId: error.mediaId ?? result?.video?.id, shown: !cardShown }); } catch {}
       const missing = unavailableMedia(error);
       receipt({ event: kind, state: kind === 'speech' ? 'failed' : 'fallback', sourceEvent: event, reason: error.message,
         ...(error.code ? { code: error.code } : {}), ...(Number.isInteger(error.status) ? { status: error.status } : {}), ...(error.serverCode ? { serverCode: error.serverCode } : {}),

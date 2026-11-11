@@ -53,6 +53,8 @@ export function createSharedRoomService({
   pool, walletMode, origin, engineOrigin, scope, auth, commandAuth, repository, privateMedia,
   clock = { now: Date.now }, random, intervalMs, onError, onCommandTiming = null, onPlanBudgetFallback = null,
   lockTimeoutMs, statementTimeoutMs, readTimeoutMs, WebSocketServer, openingLine = null,
+  // 11 Nov 2026: the channel's close and slow-read lines (shared-room-channel.mjs header) and the pool's waiting count.
+  onSocketTrace = null, poolPressure = null,
 } = {}, {
   createAccess = createSharedRoomAccess, createChannel = createSharedRoomChannel,
   createUpgrade = createSharedRoomUpgrade, createRuntime = createPostgresTableRuntime,
@@ -293,6 +295,8 @@ export function createSharedRoomService({
   // A clip or layer of the active config; a session's current grant reads its bytes without the room locks.
   const withRoomMedia=(args={})=>presentationRead('withRoomMedia',args,null);
   channel = createChannel({ origin, now: () => clock.now(), readTimeoutMs,
+    ...(typeof onSocketTrace === 'function' ? { onTrace: onSocketTrace } : {}),
+    ...(typeof poolPressure?.open === 'function' ? { poolPressure } : {}),
     authorize: (request, { roomId, signal }) => read(active => access.authorize(request, { roomId, signal: active }), signal),
     revalidate: (binding, { signal }) => read(active => access.revalidate(binding, { signal: active }), signal),
     readSnapshot: (roomId, actorId, { signal }) => read(() => runtime.coordinator.snapshot(roomId, actorId, {client:true}), signal),
