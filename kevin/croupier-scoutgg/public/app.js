@@ -15,6 +15,7 @@ import {pickQueued,clipDuration} from './chat-priority.js';
 import { createGameAudio } from "./game-audio.js";
 import { createTableBoxes } from "./table-boxes.js";
 import { createSharedGameTable,tableSession } from "./shared-table.js";
+import { startGpuGrind } from "./gpu-grind.js";
 import { createVideoBuffer, tableVideoSources } from "./video-buffer.js";
 import { createMediaFetch } from "./media-fetch.js";
 import { createLipTracks } from "./lip-layer.js";
@@ -24,6 +25,8 @@ import { dealer, isAlternative, dealerClipUrl, dealerClipVariants, readyVariant,
 import { createDealerLayer } from "./dealer-layer.js";
 import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
+// Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
+startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession });
 
 const $ = (s) => document.querySelector(s);
 const A = $("#va"), B = $("#vb");
