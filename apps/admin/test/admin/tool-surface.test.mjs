@@ -41,7 +41,8 @@ test('the tool stylesheet reaches nothing outside the tool surface except its ow
       assert.ok(variables || /^(?:\.|:where\(\.)/.test(selector) || selector.startsWith(':where(.admin-tool)'), `${selector} reaches the whole document`);
     }
   });
-  assert.ok(rules > 1000, 'the stylesheet was compiled');
+  // Tailwinds förflygning och verktygens klasser ger ungefär 800 väljare sedan död CSS raderats ur admin.css.
+  assert.ok(rules > 500, 'the stylesheet was compiled');
   root.walkDecls(decl => assert.doesNotMatch(decl.value, /^Preview(?:Inter|Display|Mono)$/, `${decl.prop} would replace the page's real fonts`));
 });
 
