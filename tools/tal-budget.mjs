@@ -432,16 +432,20 @@ export async function applyAmendment({ client, journalFactory = createSpeechJour
     result = await journal.authorizeMovingBudgetAmendment({ scope: { environment: plan.environmentId, workspaceId: plan.workspaceId },
       amendment: plan.amendment, workerState: plan.workerState, confirmation: CONFIRMATION });
   } catch (error) { code = typeof error?.code === 'string' && /^[a-z0-9_]{1,100}$/.test(error.code) ? error.code : 'okänt_fel'; }
-  const after = (await readJournal(client, { environmentId: plan.environmentId })).budgets.find(item => item.budgetId === plan.budgetId) ?? null;
-  const written = after?.amendments.some(item => item.amendmentId === plan.amendment.amendmentId) === true;
+  // The journal may already have written: a read-back that fails is reported as unverified, never as "nothing written".
+  let after = null, readBackError = null;
+  try { after = (await readJournal(client, { environmentId: plan.environmentId })).budgets.find(item => item.budgetId === plan.budgetId) ?? null; }
+  catch (error) { readBackError = reason(error); }
+  const written = readBackError ? null : after?.amendments.some(item => item.amendmentId === plan.amendment.amendmentId) === true;
   const exitCode = written && after.ceiling === plan.targetMicroUsd ? 0 : code && Object.hasOwn(REFUSALS, code) ? 1 : 2;
   const readBack = after && { ceilingMicroUsd: after.ceiling, ceilingSource: after.ceilingSource, usedMicroUsd: after.used, count: after.count };
   const text = [code
     ? `Journalen svarade ${code}${REFUSALS[code] ? `: ${REFUSALS[code]}` : ''}.${written ? ' Tillägget finns ändå i tabellen.' : ''}`
     : `Skrivet: tillägget ${result.amendmentId}, taket ${usd(result.totalBudgetMicroUsd)} USD${result.alreadyApplied ? ' (alreadyApplied)' : ''}.`,
-  readBack ? `Tillbakaläst: taket ${usd(readBack.ceilingMicroUsd)} USD (${readBack.ceilingSource === 'amendment' ? 'tillägg' : 'bindningarnas tak'}), använt ${usd(readBack.usedMicroUsd)} USD i ${readBack.count} försök.`
-    : 'Tillbakaläst: budgeten hittades inte.'].join('\n');
-  return { result, code, written, readBack, exitCode, text };
+  readBackError ? `Tillbakaläsningen misslyckades (${readBackError}): tillägget kan vara skrivet. Kör node tools/tal-budget.mjs --environment ${plan.environmentId} och se taket innan något körs igen.`
+    : readBack ? `Tillbakaläst: taket ${usd(readBack.ceilingMicroUsd)} USD (${readBack.ceilingSource === 'amendment' ? 'tillägg' : 'bindningarnas tak'}), använt ${usd(readBack.usedMicroUsd)} USD i ${readBack.count} försök.`
+      : 'Tillbakaläst: budgeten hittades inte.'].join('\n');
+  return { result, code, written, readBack, readBackError, exitCode, text };
 }
 
 // ---- Körning --------------------------------------------------------------------------------------------------------
@@ -480,7 +484,7 @@ export async function runTalBudget(argv, { values: given, fetchImpl = fetch, con
     const text = formatRaise(plan, { apply: options.apply, command });
     if (!options.apply || plan.status !== 'ready') return emit({ schemaVersion: 1, mode: 'raise', apply: options.apply, ...plan }, text);
     const outcome = await applyAmendment({ client, journalFactory, plan });
-    return emit({ schemaVersion: 1, mode: 'raise', apply: true, ...plan, status: outcome.exitCode === 0 ? 'applied' : 'refused', exitCode: outcome.exitCode,
+    return emit({ schemaVersion: 1, mode: 'raise', apply: true, ...plan, status: outcome.exitCode === 0 ? 'applied' : outcome.readBackError && !outcome.code ? 'unverified' : 'refused', exitCode: outcome.exitCode,
       journal: { result: outcome.result, code: outcome.code, written: outcome.written }, readBack: outcome.readBack }, `${text}\n${outcome.text}`);
   } catch (error) {
     if (error?.usage) throw error;

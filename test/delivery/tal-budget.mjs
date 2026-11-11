@@ -49,7 +49,12 @@ function fakeClient(state) {
       default: return [];
     }
   };
-  return { query: async (text, values) => { state.sql.push(text); return { rows: answer(text, values) }; }, end: async () => { state.ended = true; } };
+  return { query: async (text, values) => {
+    state.sql.push(text);
+    // readBackFails: the connection breaks after the journal has been called (the read-back).
+    if (state.readBackFails && state.calls.length && text.includes('tal-budget:budgets')) throw Object.assign(new Error('Connection terminated'), { code: 'ECONNRESET' });
+    return { rows: answer(text, values) };
+  }, end: async () => { state.ended = true; } };
 }
 
 function fakeFetch(state) {
@@ -223,6 +228,18 @@ test('journalen nekar efter läsningen: avslutskod 1 och taket läses tillbaka o
   assert.equal(state.calls.length, 1);
   assert.match(refused.text, /Journalen svarade generated_speech_budget_amendment_conflict: budgeten ändrades efter läsningen/);
   assert.match(refused.text, /Tillbakaläst: taket 13\.20 USD \(bindningarnas tak\)/);
+
+  // The journal wrote, then the read-back failed: never "nothing written", and the plan is still printed.
+  const broken = world();
+  broken.readBackFails = true;
+  const unverified = await run(['--raise', 'maud', '--to', '60', '--apply', '--environment', 'production', '--authorization', 'jakob-x'], broken);
+  assert.equal(broken.calls.length, 1);
+  assert.equal(unverified.report.exitCode, 2);
+  assert.equal(unverified.report.status, 'unverified');
+  assert.doesNotMatch(unverified.text, /Inget skrevs/);
+  assert.match(unverified.text, /Tillägget fält för fält/);
+  assert.match(unverified.text, /Skrivet: tillägget 11111111-1111-4111-8111-111111111111, taket 60\.00 USD\./);
+  assert.match(unverified.text, /Tillbakaläsningen misslyckades \(läsningen avbröts\): tillägget kan vara skrivet\. Kör node tools\/tal-budget\.mjs --environment production/);
 
   const unreadable = world();
   unreadable.spendStatus = 503;
