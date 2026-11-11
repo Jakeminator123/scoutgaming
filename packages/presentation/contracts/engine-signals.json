@@ -103,7 +103,7 @@
     { "eventId": "speak.double", "sourceType": "speak", "situations": ["double"], "emitted": true, "clipChoice": "speech-slot-standard" },
     {
       "eventId": "speak.other", "sourceType": "speak",
-      "situations": ["placebets", "dealerblackjack", "blackjack", "dealerbust", "win", "push", "lose", "greeting", "peek", "bust", "sidebet", "chatter1", "chatter2", "farewell"],
+      "situations": ["placebets", "dealerblackjack", "blackjack", "dealerbust", "win", "push", "lose", "greeting", "peek", "bust", "sidebet", "chatter1", "chatter2", "farewell", "nofunds"],
       "emitted": true,
       "emittedSituations": ["placebets", "dealerblackjack", "blackjack", "dealerbust", "win", "push", "lose", "greeting", "bust", "sidebet"],
       "clipChoice": "speech-slot-standard"
@@ -122,7 +122,9 @@
       "description": "Varje talfack har ett uttryckligt standardval per dealer i det frysta paketets projekt; ingen sökning i biblioteket. Motorn bär valet som speechTake {id, sha256} på repliken.",
       "field": "speechTake",
       "variantId": "<dealerId>.<eventId>.standard för speak.goodluck/insurance/double; <dealerId>.speak.other.slot-<line> för övriga repliker",
-      "allLines": ["greeting", "placebets", "goodluck", "insurance", "peek", "blackjack", "bust", "dealerbust", "win", "lose", "push", "dealerblackjack", "sidebet", "chatter1", "chatter2", "farewell", "double"],
+      "allLines": ["greeting", "placebets", "goodluck", "insurance", "peek", "blackjack", "bust", "dealerbust", "win", "lose", "push", "dealerblackjack", "sidebet", "chatter1", "chatter2", "farewell", "double", "nofunds"],
+      "outsidePlans": ["nofunds"],
+      "outsidePlansRule": "repliken för slut talbudget (budget-line.mjs) spelas aldrig av en plan och aldrig i repetitionen: motorn skickar rummets standardtagning som en egen ram (shared-room-recorded-line.mjs) när ett svars tal nekas av budgeten, högst en gång per bord och fem minuter",
       "emittedLines": ["blackjack", "bust", "dealerblackjack", "dealerbust", "double", "goodluck", "greeting", "insurance", "lose", "placebets", "push", "sidebet", "win"],
       "requires": "recordedSpeech för exakt dealerId, lineId (= situation) och rummets språk; godkänd AV-granskning för ordinarie uppspelning",
       "languages": ["en", "sv"],

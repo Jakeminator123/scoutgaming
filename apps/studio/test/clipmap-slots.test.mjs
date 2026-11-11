@@ -13,7 +13,7 @@ test('facken är kontraktets händelser utan turn och settle, som eventId/situat
   const expected = contract.events.filter(event => !['turn', 'settle'].includes(event.sourceType))
     .flatMap(event => (event.situations.length ? event.situations : ['']).map(situation => `${event.id}/${situation}`));
   assert.deepEqual([...SLOT_IDS].sort(), expected.sort());
-  assert.equal(SLOTS.length, 32);
+  assert.equal(SLOTS.length, 33);
   assert.equal(new Set(SLOT_IDS).size, SLOT_IDS.length);
   assert.equal(CLIPMAP_FPS, 24);
   assert.ok(isKnownSlot('idle.ready/'));

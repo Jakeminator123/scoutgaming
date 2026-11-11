@@ -2,6 +2,7 @@
 // advice: it can propose an exact slot, a pose chain, a language and a take
 // number, but it never creates slots, approves content or selects playback.
 import { SPEECH_LINES } from './speech-lines.mjs';
+import { BUDGET_LINE_ID } from './budget-line.mjs';
 
 // Kevin's take suffixes describe where the hands are when a clip starts and
 // ends. REDO is the hand at the shoe, VILA is the resting pose. A deal chain
@@ -17,6 +18,8 @@ export const CLIP_POSE_VARIANTS = Object.freeze({
 export const CLIP_LANGUAGES = Object.freeze(['sv', 'en', 'es', 'no', 'da', 'fi', 'de', 'fr', 'ko', 'pt']);
 export const SPEECH_LINE_IDS = Object.freeze(Object.keys(SPEECH_LINES));
 const DEDICATED_SPEECH = new Set(['goodluck', 'insurance', 'double']);
+// The table's lines plus the budget line (Smet slut, budget-line.mjs): a speech slot of its own, importable by name too.
+const NAMED_SPEECH_LINE_IDS = Object.freeze([...SPEECH_LINE_IDS, BUDGET_LINE_ID]);
 const REACTION_PREFIX = /^(?:settle|reaktion|reaction|resultat)$/;
 const IDLE_TOKENS = new Set(['idle', 'grundloop', 'vila', 'andning', 'breath', 'breathing', 'blink', 'blinkning', 'smile', 'leende', 'glance', 'blick', 'yawn', 'gaspning', 'cheek', 'insulted']);
 // Kevin's silent behaviour takes are named after the movement plus a take
@@ -133,7 +136,7 @@ export function parseClipFilename(name, { type = 'video/mp4', path = '' } = {}) 
   if (reaction || !reveal && has(joined, 'turn|tur|spelarens-tur|player-turn')) candidates.add('idle.ready/');
   // Speech: <line>[-<lang>][-<take>], for example goodluck-sv-1 or greet-jakob.
   if (!reaction) {
-    for (const line of SPEECH_LINE_IDS) {
+    for (const line of NAMED_SPEECH_LINE_IDS) {
       if (has(joined, line) || line === 'greeting' && has(joined, 'greet|valkommen|halsning')) {
         candidates.add(`${DEDICATED_SPEECH.has(line) ? `speak.${line}` : 'speak.other'}/${line}`);
       }
@@ -176,7 +179,7 @@ export function clipNamingGuide() {
     { slotId: 'deal.dealer/dealer-up', pattern: '<dealer>_posdealer[-i|-iv|-v]', example: 'dragan_posdealer.mp4', note: 'Öppet dealerkort, även tredje kort och senare. Samma suffix som spelarplatserna.' },
     { slotId: 'deal.dealer/dealer-hole', pattern: '<dealer>_hole[-i]', example: 'dragan_hole-i.mp4', note: 'Dolt kort läggs och handen går till VILA. -i när klippet även börjar i VILA.' },
     { slotId: 'reveal.dealer/dealer-hole', pattern: '<dealer>_flip', example: 'dragan_flip.mp4', note: 'Vänd dolt kort. VILA → VILA.' },
-    ...SPEECH_LINE_IDS.map(line => ({ slotId: `${DEDICATED_SPEECH.has(line) ? `speak.${line}` : 'speak.other'}/${line}`, pattern: `<dealer>_${line}_<språk>_<nr>`, example: `dragan_${line}_sv_1.mp4`,
+    ...NAMED_SPEECH_LINE_IDS.map(line => ({ slotId: `${DEDICATED_SPEECH.has(line) ? `speak.${line}` : 'speak.other'}/${line}`, pattern: `<dealer>_${line}_<språk>_<nr>`, example: `dragan_${line}_sv_1.mp4`,
       note: 'Inspelad replik med inbakad mun. Språk och tagningsnummer följer med som notering; manus, ljudhash och granskning sätts separat.' })),
     { slotId: 'pose/vila', pattern: '<dealer>_vila.png', example: 'dragan_vila.png', note: 'Referensbild, sparas inte i klippbanken.' },
     { slotId: 'pose/redo', pattern: '<dealer>_redo.png', example: 'dragan_redo.png', note: 'Referensbild, sparas inte i klippbanken.' },

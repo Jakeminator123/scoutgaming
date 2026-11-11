@@ -1105,7 +1105,7 @@ test('measured and embedded AV rooms accept cumulative capabilities and require 
     }else{
       const saved=await f.create(body),branding=JSON.parse(f.pool.snapshot().packages[0].branding),presentation=readPackagePresentation({branding,lanes:[lane]});
       assert.equal(saved.packageRevision,1);assert.equal(branding._scoutPresentation.format,'croupier-lanes-v2');
-      assert.equal(presentation.playback.media.length,53);assert.equal(presentation.playback.media.every(row=>Boolean(row.mediaTiming)),true);
+      assert.equal(presentation.playback.media.length,54);assert.equal(presentation.playback.media.every(row=>Boolean(row.mediaTiming)),true);
       for(const media of presentation.playback.media){
         const original=source.records.find(row=>row.id===media.id);
         assert.equal(media.sha256,original.sha256);assert.equal(media.size,original.size);

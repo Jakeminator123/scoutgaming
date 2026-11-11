@@ -7,10 +7,11 @@ import { mediaBlobPath } from './private-media-contract.mjs';
 
 const DEALER = /^[a-z][a-z0-9-]{0,39}$/, SHA = /^[a-f0-9]{64}$/, LINE = /^[a-z][a-z0-9]{1,29}$/;
 /**
- * Högst så många tagningar i en leverans: de tio replikerna och de övriga talfack som görs om för röstregeln (alla 17
- * talfack, packages/presentation/contracts/speech-lines.mjs). Klippets största storlek är endpointens tak (bake.py).
+ * Högst så många tagningar i en leverans: de tio replikerna, repliken för slut budget och de övriga talfack som görs om för
+ * röstregeln (alla 18 talfack, SPEECH_SLOT_IDS i packages/presentation/contracts/speech-slot-bindings.mjs). Klippets största
+ * storlek är endpointens tak (bake.py).
  */
-export const REPLIKER_MAX_TAKES = 17;
+export const REPLIKER_MAX_TAKES = 18;
 export const REPLIKER_MAX_BYTES = 10 * 1024 * 1024;
 const invalid = () => { throw Object.assign(new Error('studio_repliker_invalid'), { code: 'studio_repliker_invalid', statusCode: 422 }); };
 

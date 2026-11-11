@@ -20,6 +20,7 @@ import { StudioStorageError } from '../../../packages/studio-registry/server/doc
 import { validateReplikerDelivery } from '../../../packages/studio-registry/server/repliker-contract.mjs';
 import { movingSpeechDocumentBank } from '../../../packages/presentation/server/moving-speech-bank-record.mjs';
 import { RECORDED_LINE_IDS, RECORDED_LINE_TEXTS } from '../../../packages/presentation/contracts/recorded-line-texts.mjs';
+import { BUDGET_LINE_ID } from '../../../packages/presentation/contracts/budget-line.mjs';
 import { dealerRecordedVoice, standardsWithOtherVoice } from '../../../packages/presentation/contracts/recorded-take-voice.mjs';
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
@@ -95,12 +96,14 @@ export function createTalRoutes({ jobs, runtime, env = process.env, newId = rand
     if (!bank) return nekad(TAL_PROBLEMS.talbank_saknas);
     // Köat efter en talbank: replikerna bakas bara på just den bankens kropp.
     if (efter && bank.jobId !== efter) return nekad('Talbanken som byggdes före replikerna är inte längre dealerns talbank. Bygg allt igen.');
-    // De tio replikerna, och dessutom varje annat talfack vars standard redan är en inspelad tagning på språket med en annan
-    // röst: annars kunde språkets standarder aldrig få en och samma röst (mixedVoiceStandards), och de nya stod aldrig som standard.
+    // De tio replikerna och repliken för slut budget (budget-line.mjs), och dessutom varje annat talfack vars standard redan är
+    // en inspelad tagning på språket med en annan röst: annars kunde språkets standarder aldrig få en och samma röst
+    // (mixedVoiceStandards), och de nya stod aldrig som standard.
+    const base = [...RECORDED_LINE_IDS, BUDGET_LINE_ID];
     const videos = ((await runtime.inventory())?.videos ?? []).filter(row => row && !row.deletion && !row.classification?.archived);
     const extra = standardsWithOtherVoice({ dealerId, project, videos, language: sprak, rost: voice.voice }).map(row => row.replik)
-      .filter(id => !RECORDED_LINE_IDS.includes(id) && typeof RECORDED_LINE_TEXTS[sprak]?.[id] === 'string');
-    return answer({ dealerId, namn: dealer.label ?? dealerId, sprak, rost: voice.voice, repliker: [...RECORDED_LINE_IDS, ...extra],
+      .filter(id => !base.includes(id) && typeof RECORDED_LINE_TEXTS[sprak]?.[id] === 'string');
+    return answer({ dealerId, namn: dealer.label ?? dealerId, sprak, rost: voice.voice, repliker: [...base, ...extra],
       bank: { record: bank.record, bankHash: bank.bankHash, sourceSetSha256: bank.sourceSetSha256 } });
   }
 

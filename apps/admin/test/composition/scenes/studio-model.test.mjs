@@ -41,10 +41,10 @@ test('JSON schema agrees with model variant limits and allowed predicate fields/
   assert.equal(schema.$defs.line.properties.variants.maxItems, 31);
   const variantLimits = schema.$defs.line.allOf[0];
   assert.equal(variantLimits.then.properties.variants.maxItems, 16);
-  assert.equal(variantLimits.else.then.properties.variants.maxItems, 19);
+  assert.equal(variantLimits.else.then.properties.variants.maxItems, 20);
   assert.equal(variantLimits.else.else.then.properties.variants.maxItems, 31);
   assert.equal(variantLimits.else.else.else.properties.variants.maxItems, 5);
-  for (const event of seedDocument.events) assert.equal(maxVariantsForEvent(event.id), variantLimits.if.properties.eventId.enum.includes(event.id) ? 16 : event.id === variantLimits.else.if.properties.eventId.const ? 19 : event.id==='idle.ready'?31:5);
+  for (const event of seedDocument.events) assert.equal(maxVariantsForEvent(event.id), variantLimits.if.properties.eventId.enum.includes(event.id) ? 16 : event.id === variantLimits.else.if.properties.eventId.const ? 20 : event.id==='idle.ready'?31:5);
   assert.equal(schema.$defs.variant.properties.triggerIds.maxItems, 16);
   assert.equal(schema.properties.triggers.maxItems, 128);
   assert.equal(schema.properties.lines.minItems, 0);

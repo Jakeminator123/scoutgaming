@@ -86,6 +86,24 @@ test('an older proxy can reject reaction negotiation without breaking the authen
   denied.sockets[1].ended(1008);await until(()=>denied.errors.length===1);assert.equal(denied.errors[0].code,'shared_room_unauthorized');
 });
 
+test('Smet slut: recorded-line frames are asked for after opening frames, reach onRecordedLine read exactly, and an older server only downgrades', async t => {
+  const base = 'wss://game.invalid/shared-room/room-a', seen = [];
+  const h = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine: value => seen.push(value) }); h.client.start();
+  assert.deepEqual(h.sockets[0].args, [base + '?chat-reactions=1&opening-speech=1&recorded-lines=1']);
+  h.sockets[0].message(frame()); await until(() => h.calls.length === 2);
+  const speechTake = { id: '20000000-0000-4000-8000-000000000003', sha256: '3'.repeat(64) };
+  h.sockets[0].message({ type: 'shared-room-recorded-line', roomId: 'room-a', line: 'nofunds', configVersion: 'config-a', speechTake });
+  // A line this client does not know (a later server's) is left out, never a broken table.
+  h.sockets[0].message({ type: 'shared-room-recorded-line', roomId: 'room-a', line: 'laterline', configVersion: 'config-a', speechTake }); await turn();
+  assert.deepEqual(seen, [{ line: 'nofunds', configVersion: 'config-a', speechTake }]); assert.equal(h.calls.length, 2); assert.equal(h.errors.length, 0);
+  // A malformed frame is refused like any other.
+  h.sockets[0].message({ type: 'shared-room-recorded-line', roomId: 'room-a', line: 'nofunds', configVersion: 'config-a', speechTake, extra: 1 });
+  await until(() => h.errors.length === 1); assert.equal(h.errors[0].code, 'shared_room_invalid_state');
+  const old = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine() {}, initialReadyState: 0 }); old.client.start(); old.sockets[0].ended(1006);
+  await until(() => old.sockets.length === 2); assert.deepEqual(old.sockets[1].args, [base + '?chat-reactions=1&opening-speech=1']);
+  assert.throws(() => createSharedRoomClient({ roomId: 'room-a', browserOrigin, WebSocket: class {}, restoreSnapshot() {}, present() {}, onReaction() {}, onRecordedLine() {} }));
+});
+
 test('invalid or foreign origin, encoded/credential room paths and unbounded options fail before connection', t => {
   const valid = { roomId: 'room-a', browserOrigin, WebSocket: class {}, restoreSnapshot() {}, present() {} };
   for (const roomId of ['', '.', '..', 'room/a', '%72oom-a', 'room?a=b', 'room#token', 'a'.repeat(129)]) {
