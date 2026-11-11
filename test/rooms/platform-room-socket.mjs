@@ -32,8 +32,9 @@ class Raw extends EventEmitter {
   destroy() { if (!this.destroyed) { this.destroyed = true; this.emit('close'); } }
 }
 class Peer extends EventEmitter {
-  readyState = 0; bufferedAmount = 0; protocol = ''; sent = []; closes = [];
+  readyState = 0; bufferedAmount = 0; protocol = ''; sent = []; closes = []; pings = 0;
   send(data, options, callback) { this.sent.push({ data, options }); callback?.(); }
+  ping() { this.pings++; }
   close(code = 1000) { if (this.readyState === 3) return; this.closes.push(code); this.readyState = 3; this.emit('close', code); }
   terminate() { this.close(1006); }
 }
@@ -154,6 +155,29 @@ test('bounded room frames pass through; backend close, backpressure and service 
   h.service.emit('close'); await turn();
   assert.equal(h.upstreams[2].readyState, 3); assert.equal(h.frontends[2].readyState, 3);
   assert.ok(h.servers.every(server => server.closed)); assert.equal(h.service.listening, false);
+});
+
+// 11 Nov 2026 (production): every table's socket was closed after 292 s, by this bridge's own 290 s lifetime, and the
+// reconnect cut the dealer's speech. Room sockets are served only by the speech service, whose function may run 600 s.
+test('a room socket lives 590 s, within the speech service\'s own limit, and both legs are pinged meanwhile', async t => {
+  const deployment = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
+  const limitMs = deployment.services.speech.functions['server.mjs'].maxDuration * 1000;
+  assert.ok(590000 <= limitMs - 10000, 'the bridge closes with a close frame before the function is cut');
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setup(t), raw = h.upgrade(); h.upstreams[0].open(); await until(() => raw.upgraded);
+  const upstream = h.upstreams[0], frontend = h.frontends[0];
+  t.mock.timers.tick(24999); assert.deepEqual([frontend.pings, upstream.pings], [0, 0]);
+  t.mock.timers.tick(1); assert.deepEqual([frontend.pings, upstream.pings], [1, 1], 'a silent table still has traffic on both legs');
+  t.mock.timers.tick(292000 - 25000); assert.deepEqual([frontend.closes, upstream.closes], [[], []], 'the 290 s lifetime is gone');
+  t.mock.timers.tick(590000 - 292000 - 1); assert.deepEqual([frontend.closes, upstream.closes], [[], []]);
+  t.mock.timers.tick(1); assert.deepEqual([frontend.closes, upstream.closes], [[1001], [1001]], 'a planned end: the browser reconnects');
+  const pinged = [frontend.pings, upstream.pings]; assert.deepEqual(pinged, [23, 23]);
+  t.mock.timers.tick(60000); assert.deepEqual([frontend.pings, upstream.pings], pinged, 'no ping after the end');
+  // The speech stream's own socket keeps its bounds and is not pinged.
+  const stream = h.upgrade(req('/moving-speech-stream', { 'sec-websocket-protocol': 'moving-v1, ticket.e30.' + 'x'.repeat(43) }));
+  h.upstreams[1].protocol = 'moving-v1'; h.upstreams[1].open(); await until(() => stream.upgraded);
+  t.mock.timers.tick(179999); assert.deepEqual(h.upstreams[1].closes, []); assert.equal(h.upstreams[1].pings, 0);
+  t.mock.timers.tick(1); assert.deepEqual(h.upstreams[1].closes, [1001]);
 });
 
 test('existing speech tickets, moving capabilities and worker bearer gates still reject invalid admission', async t => {
