@@ -110,3 +110,31 @@ test('a sequence that starts with the shoe transition lands each covered card wh
   assert.deepEqual(h.presented, [], 'neither goodluck, the shoe transition nor the covered takes went to the media path');
   assert.deepEqual(h.shown, [1, 2, 3, 4]);
 });
+
+// 11 Nov 2026 (production, Maud's table): the line's ticket comes with the start, so its stream is opened only then and
+// its voice arrived 1.2 s later, where the fixed 1.2 s bound had just cancelled it (five rounds of five). The start
+// now waits for the line as long as goodluck's own time allows (at most OPENING_START_MAX_MS, 4.5 s).
+test('a line whose stream needs two seconds after the start still replaces goodluck; one that never starts gives way after the bound', async () => {
+  const late = harness({ playSpeech: async (_value, options) => {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    options.onSequenceReady(sequence); await options.beforeStart(); options.onStart(text);
+    for (let k = 0; k < 40; k++) { options.onSequenceFrame(sequence, k); if (k % 10 === 0) await turn(); }
+    options.onSequenceEnd();
+  } });
+  late.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  await late.ports.present(plan, { signal: late.signal });
+  assert.deepEqual(late.presented, [], 'goodluck did not take the place of a line that started within its time');
+  assert.deepEqual(late.shown, [1, 2, 3, 4]);
+  // Never starts: the player only ends when the start cancels it.
+  let cancelled = null;
+  const never = harness({ playSpeech: (_value, options) => new Promise((_resolve, reject) =>
+    options.signal.addEventListener('abort', () => { cancelled = options.signal.reason?.message ?? 'aborted'; reject(options.signal.reason); }, { once: true })) });
+  never.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  const startedAt = Date.now();
+  await never.ports.present(plan, { signal: never.signal });
+  const waited = Date.now() - startedAt;
+  assert.ok(waited >= 4400 && waited < 6500, 'waited ' + waited + ' ms');
+  assert.equal(cancelled, 'Opening line late');
+  assert.equal(never.presented[0]?.line, 'goodluck');
+  assert.deepEqual(never.presented.slice(1).map(event => event.shoeDraw), [1, 2, 3, 4], 'the media path deals as always');
+});
