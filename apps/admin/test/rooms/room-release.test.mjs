@@ -27,7 +27,7 @@ import {createStudioAdminApi} from '../../lib/studio-admin-api.mjs';
 import {createNativePresentationMutationTransaction} from '../../lib/studio-native-runtime.mjs';
 import {isPresentationRoomReadQuery} from '../../lib/studio-admin-contract.mjs';
 import {StudioStorageError} from '../../../../packages/studio-registry/server/document-contract.mjs';
-import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices,packageChangeDetail,roomReleaseErrorBody,ROOM_RELEASE_CODES} from '../../lib/rooms/room-release.mjs';
+import {draftReviewSurfaces,isDraftValidationFailure,lostDraftChoices,packageChangeDetail,roomReleaseErrorBody,ROOM_RELEASE_CODES,samePresentation} from '../../lib/rooms/room-release.mjs';
 import {PRESENTATION_PACKAGE_TOO_LARGE,presentationPackageSize} from '../../../../packages/presentation/contracts/presentation-package-size.mjs';
 import {withNativeFilmedPlanningReadiness} from '../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
 import {publicEditableBranding} from '../../../../packages/operators/contracts/branding.mjs';
@@ -1151,6 +1151,30 @@ test('a presentation change outside every scene and dealer is reported as other'
   assert.deepEqual(packageChangeDetail(base(),{...base(),projectRevision:'p-2'}),{lanes:[],dealers:[]},'the project revision is not content');
   assert.deepEqual(packageChangeDetail(base(),{...base(),assets:[{id:'loose',role:'background',label:'Ny'}]}),{lanes:[],dealers:[],other:true});
   assert.deepEqual(packageChangeDetail(base(),{...base(),playback:{...base().playback,triggers:[{id:'t-1'}]}}),{lanes:[],dealers:[],other:true});
+});
+
+// Produktionen 11 nov: Kalles Bolags fyra spelbordskort visade "1 ändring väntar på publicering" medan Översikten sa att
+// inget väntade. Enda skillnaden var ordningen i scenernas bakgrundslistor: en ny infångning lägger Får använda-listan i
+// listans ordning, den frysta scenen har kvar sin. Samma val i en annan ordning är ingen ändring (appearance-options.mjs
+// sameOptions); ett nytt val, ett borttaget eller en annan standard är det fortfarande.
+test('the same background and table options in another order are no change; another option or default still is',()=>{
+  const lane=(backgrounds,tables=['t-1','t-2'],background=backgrounds[0])=>({id:'scene',label:'Scen',
+    layers:{background:{enabled:true,mode:'image',default:background,allowed:backgrounds},table:{enabled:true,default:'t-1',allowed:tables},
+      dealer:{enabled:true,default:'d-1',allowed:['d-1','d-2']}}});
+  const presentation=(...args)=>({schemaVersion:3,projectRevision:'p-1',lanes:[lane(...args)],registeredDealers:[],assets:[],
+    playback:{lines:[],media:[],assets:[],triggers:[],dealerIdlePolicies:[]}});
+  const live=presentation(['bg-a','bg-b','bg-c','bg-d']);
+  const reordered={...presentation(['bg-a','bg-d','bg-c','bg-b'],['t-2','t-1'],'bg-a'),projectRevision:'p-2'};
+  assert.equal(samePresentation(live,reordered),true,'only the order differs');
+  assert.deepEqual(packageChangeDetail(live,reordered),{lanes:[],dealers:[]});
+  const added=presentation(['bg-a','bg-b','bg-c','bg-d','bg-e']);
+  assert.equal(samePresentation(live,added),false,'a new background is a change');
+  assert.deepEqual(packageChangeDetail(live,added),{lanes:[{id:'scene',label:'Scen',parts:['background']}],dealers:[]});
+  const otherDefault=presentation(['bg-a','bg-b','bg-c','bg-d'],['t-1','t-2'],'bg-b');
+  assert.equal(samePresentation(live,otherDefault),false,'another standard background is a change');
+  const dealers={...live,lanes:[{...live.lanes[0],layers:{...live.lanes[0].layers,dealer:{enabled:true,default:'d-1',allowed:['d-2','d-1']}}}]};
+  assert.equal(samePresentation(live,dealers),false,'the dealer list keeps its order: only background and table options are lists of choices');
+  assert.deepEqual(live.lanes[0].layers.background.allowed,['bg-a','bg-b','bg-c','bg-d'],'the comparison changes no presentation');
 });
 
 // Mergarens granskning av #1185 (fynd 3): J08 prövar bara bundna spelbord som paketet behåller i tables. En bindning
