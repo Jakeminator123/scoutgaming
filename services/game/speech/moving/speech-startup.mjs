@@ -1,7 +1,8 @@
 import {StudioError} from '../../../../packages/shared/studio-error.mjs';
 import {exactPlatformOrigin} from '../../../../packages/navigation/server/platform-routing.mjs';
-import {movingDriftConfiguration, movingDriftConfigurationWithBank, movingDriftDealerProfile, MOVING_DRIFT_DEALER_ID} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {movingDriftConfiguration, movingDriftConfigurationWithBank, movingDriftDealerProfile, MOVING_DRIFT_DEALER_ID, MOVING_DRIFT_MAX_PROFILES} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 import {movingBankRecord} from '../../../../packages/presentation/server/moving-speech-bank-record.mjs';
+import {movingSpeechProfiles} from '../../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import {createMovingSpeechRegistry, MOVING_SPEECH_REGISTRY_INTERVAL_MS} from './moving-speech-registry.mjs';
 
 // One budget for the cheap part of the optional bank set (manifest + receipt,
@@ -142,7 +143,12 @@ function verifyArchives({banks, verifyFile, timer, timeoutMs, onBank}) {
  * readProjectRevision({signal})), startVerification() also starts reading the project document's
  * dealers[].movingSpeech every registryIntervalMs; see moving-speech-registry.mjs. A drift profile without an
  * env bank (no 64-hex bankHash) is that dealer's endpoint slot for a document bank. Without readProject
- * only the env banks get lanes, as before. */
+ * only the env banks get lanes, as before.
+ * Endpoints in the document (11 Nov 2026): a dealer's drift profile comes from its row in the same project
+ * (dealers[].movingEndpoint) before the env profile, decided on every registry read by movingSpeechProfiles
+ * (packages/presentation/server/moving-speech-endpoints.mjs). A row profile carries this engine's own release,
+ * so a new worker release changes no row; the env list may then be empty. createLane also receives
+ * foreignEndpointIds(): the other dealers' endpoints as of the latest read, not as of the lane's creation. */
 export async function startMovingSpeech({env, loadBank, verifyFile, createLane, createService, onRecovery = () => {},
   onBank = () => {}, bankTimeoutMs = BANK_PREFLIGHT_MS, archiveTimeoutMs = BANK_ARCHIVE_VERIFY_MS, timer = realTimer,
   readProject, readProjectRevision, registryIntervalMs = MOVING_SPEECH_REGISTRY_INTERVAL_MS}) {
@@ -159,10 +165,11 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
       configuration=movingDriftConfiguration(env);
       records=JSON.parse(env.CROUPIER_MOVING_SPEECH_BANK_RECORDS ?? 'null');
       // Release 1 of the transition (docs/media/TALKEDJA-RUNPOD.md): no env bank at all ({}) when the registry
-      // reads the document and at least one profile is a document bank's endpoint slot (no 64-hex bankHash).
-      const documentOnly=readProject!==undefined && Boolean(configuration?.profiles.some(profile=>!SHA.test(profile.bankHash??'')));
+      // reads the document and no profile names an env bank (64-hex bankHash): every profile, if any, is then a
+      // document bank's endpoint slot, and further slots come from the document itself (dealers[].movingEndpoint).
+      const documentOnly=readProject!==undefined && Boolean(configuration) && !configuration.profiles.some(profile=>SHA.test(profile.bankHash??''));
       if (!configuration || !records || typeof records!=='object' || Array.isArray(records)
-        || Object.keys(records).length<(documentOnly?0:1) || Object.keys(records).length>8
+        || Object.keys(records).length<(documentOnly?0:1) || Object.keys(records).length>MOVING_DRIFT_MAX_PROFILES
         || Object.keys(records).some(id=>!MOVING_DRIFT_DEALER_ID.test(id))) unavailable();
       // The same prefix rule as a document bank: the manifest lies in its own dealer's moving-bank folder.
       records=Object.fromEntries(Object.entries(records).map(([dealerId,record])=>[dealerId,movingBankRecord(dealerId,record)]));
@@ -178,6 +185,9 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
     const lanes=[], documentLanes=new Map(), laned=new Set(verified.map(({dealerId})=>dealerId));
     const closing=new AbortController();
     let service, archives=null, closed=false, registry=null;
+    // Every dealer's effective profile as of the latest registry read (env profiles until the first one).
+    let effectiveProfiles=configuration.profiles;
+    const foreignEndpointIds=dealerId=>()=>effectiveProfiles.filter(profile=>profile.dealerId!==dealerId).map(profile=>profile.endpointId);
     // With the registry, an env bank also waits for the first document read and is off while it conflicts.
     const envAllowed=dealerId=>readProject===undefined || registry?.envAllowed(dealerId)===true;
     // No archive byte is read inside the readiness window: the server calls this
@@ -202,17 +212,18 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
     // A document bank: the same checks as the start (5 s for manifest, profile and receipt), then its archive;
     // only then a lane, so the dealer is ready as soon as it is added. A changed bank replaces the dealer's
     // earlier lane: new questions use the new bank, attempts already under way finish on the old one.
-    const activate=async(dealerId,entry)=>{
+    const activate=async(dealerId,entry,{configuration:resolved=configuration}={})=>{
       if (closed) throw new SpeechUnavailable('closed');
       if (!documentLanes.has(dealerId) && lanes.length+documentLanes.size>=MAX_LANES) throw new SpeechUnavailable('moving_speech_lane_limit');
-      const effective=movingDriftConfigurationWithBank(configuration,dealerId,entry.bankHash);
+      // resolved: the effective profiles of this registry read (the dealer's row before its env profile).
+      const effective=movingDriftConfigurationWithBank(resolved,dealerId,entry.bankHash);
       if (!effective) unavailable();
       const {bank,profile}=await withDeadline(signal=>preflightBank({dealerId,record:entry.record,configuration:effective,env,loadBank,verifyFile},signal),
         bankTimeoutMs,timer,closing.signal,'bank_preflight_timeout');
       if (bank.sourceSet.sourceSetSha256!==entry.sourceSetSha256) unavailable();
       await withDeadline(signal=>artifact(()=>verifyFile(bank.archive,{signal})),archiveTimeoutMs,timer,closing.signal,'bank_verification_timeout');
       if (closed) throw new SpeechUnavailable('closed');
-      const driftRuntime=await createLane({dealerId,bank,profile,configuration:effective,workerOrigin});
+      const driftRuntime=await createLane({dealerId,bank,profile,configuration:effective,workerOrigin,foreignEndpointIds:foreignEndpointIds(dealerId)});
       try {
         // Recovery only for a dealer this process never ran: a live lane's own sessions own its journal rows.
         if (!laned.has(dealerId)) {
@@ -237,7 +248,7 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
     };
     try {
       for (const lane of verified) {
-        const driftRuntime=await createLane({...lane,configuration,workerOrigin});
+        const driftRuntime=await createLane({...lane,configuration,workerOrigin,foreignEndpointIds:foreignEndpointIds(lane.dealerId)});
         lanes.push({...lane,driftRuntime,ready:()=>archives?.ready(lane.dealerId)===true&&envAllowed(lane.dealerId)});
       }
       // Readiness of all journals precedes recovery and executor/provider work.
@@ -251,7 +262,12 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
         if (typeof service?.addLane!=='function' || typeof service.removeLane!=='function') throw new TypeError('moving_speech_registry_requires_lanes');
         const bounded=read=>withDeadline(signal=>read({signal}),bankTimeoutMs,timer,closing.signal,'registry_read_timeout');
         registry=createMovingSpeechRegistry({envBanks:new Map(verified.map(({dealerId,bank})=>[dealerId,bank.archive.sha256])),
-          hasProfile:dealerId=>Boolean(movingDriftDealerProfile(configuration,dealerId)),
+          envEndpoints:new Map(verified.map(({dealerId,profile})=>[dealerId,profile.endpointId])),
+          resolveProfiles:project=>{
+            const resolved=movingSpeechProfiles({configuration,project,releaseDigest:env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256});
+            effectiveProfiles=resolved.configuration.profiles;
+            return resolved;
+          },
           readProject:()=>bounded(readProject),readRevision:readProjectRevision&&(()=>bounded(readProjectRevision)),
           activate,deactivate,cancelDealer:dealerId=>service.cancelDealer(dealerId),
           isRejection:error=>error instanceof SpeechUnavailable,

@@ -1,7 +1,7 @@
-import {driftError,MOVING_DRIFT_DEALER_ID} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {driftError,MOVING_DRIFT_DEALER_ID,MOVING_DRIFT_MAX_PROFILES} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 
-// The configuration admits at most eight profiles, one per dealer.
-export const MOVING_DRIFT_MAX_DEALERS=8;
+// One state slot per dealer with a drift profile (env profiles and document endpoints together).
+export const MOVING_DRIFT_MAX_DEALERS=MOVING_DRIFT_MAX_PROFILES;
 // Migration 016 refuses octet_length(state::text) above 32768. The store stops
 // at 28 KiB, and each dealer slot ({"<id>": state}) gets an equal share, so a
 // full slot fails only its own dealer's write and never blocks another dealer:

@@ -14,7 +14,8 @@
 import { STUDIO_DEALER_TAL_KINDS, STUDIO_JOB_KINDS, validateStudioJobRequest, isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { movingSpeechRegistration, withDealerMovingSpeech } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
-import { movingDriftConfiguration, movingDriftDealerProfile } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingDriftConfiguration } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingSpeechEndpointId } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import { assertMovingSpeechSource } from '../../../services/game/speech/moving/moving-speech-bank.mjs';
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
@@ -35,9 +36,14 @@ export const TALBANK_MESSAGES = Object.freeze({
   studio_dealer_not_found: 'Dealern finns inte i Admin.',
 });
 
-/** Endpointen för dealerns bankjobb: dealerns egen driftprofil, annars null (workerns förval). Läser bara miljön. */
-export function talbankEndpoint(env, dealerId) {
-  try { return movingDriftDealerProfile(movingDriftConfiguration(env), dealerId)?.endpointId ?? null; } catch { return null; }
+/**
+ * Endpointen för dealerns bankjobb, annars null (workerns förval). Med project (det sparade projektet) gäller dealerns rad
+ * först (dealers[].movingEndpoint) och miljövariabeln CROUPIER_STUDIO_MOVING_DRIFT_PROFILES som reserv, med samma regel
+ * som motorn (moving-speech-endpoints.mjs): en rad som inte går att använda ger ingen endpoint. Utan project läses bara
+ * miljövariabeln, som förut.
+ */
+export function talbankEndpoint(env, dealerId, project = null) {
+  try { return movingSpeechEndpointId({ configuration: movingDriftConfiguration(env), project, dealerId }); } catch { return null; }
 }
 
 /** Kortets läge ur det sparade fältet och dealerns senaste jobb. */
@@ -139,7 +145,7 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
     if (!(project?.dealers ?? []).some(row => row.id === dealerId)) fail('studio_dealer_not_found', 404);
     const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
     if (!plan.ok) return answer({ error: 'studio_talbank_refused', message: plan.text }, 422);
-    const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, talbankEndpoint(env, dealerId)) });
+    const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, talbankEndpoint(env, dealerId, project)) });
     // Upptaget också medan dealerns repliker byggs (de bakas på banken som finns när de startar).
     const job = await jobs.enqueueExclusive(request, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] });
     return answer({ dealerId, state: 'byggs', job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null } }, 201);
