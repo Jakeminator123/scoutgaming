@@ -9,6 +9,7 @@ import {cloudPresentationFixture} from '../fixtures/cloud-presentation.mjs';
 import {captureFrozenPresentation} from '../../../../packages/presentation/server/frozen-presentation-capture.mjs';
 import {canonicalStudioJson} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {assignedLists,companyAssignment,validateAdminAssignment,PARTNER_ASSIGNMENT_KEY} from '../../lib/partner-assignment.mjs';
+import {removeMaterialBranding,replaceMaterialBranding} from '../../lib/material-replacement.mjs';
 
 // Utseende (Jakob 2026-11-07): a spelbord offers the company's standard backgrounds and tables; the publication carries them.
 const OLIVE='22222222-2222-4222-8222-222222222222',NORDIC='44444444-4444-4444-8444-444444444444';
@@ -170,4 +171,29 @@ test('another company\'s own material cannot be assigned or offered',()=>{
     {allow,limitPresets:[],languages:[],backgrounds:[SMALL,HALL]},'a library background is assigned, in Admin\'s order');
   const {notOffered}=companyAppearance(value,['salong'],{backgrounds:[foreign.id]});
   assert.deepEqual(notOffered,[{role:'background',id:foreign.id,laneId:'salong',dealerId:'orbit',reason:'missing'}]);
+});
+
+// Ta bort och Ersätt (material-replacement.mjs) publicerar bolaget igen med samma branding: Admins listor följer materialet,
+// så att listan aldrig pekar på borttaget material och nästa publicering erbjuder ersättaren där originalet erbjöds.
+test('Ta bort and Ersätt keep Admin\'s lists on material that exists',()=>{
+  const value=project(),asset=id=>value.layerAssets.find(row=>row.id===id);
+  const allow={dealer:false,tableAsset:true,background:true,language:false,limit:false,pause:false};
+  const branding={background:HALL,roomOverrides:{'bord-1':{background:TERRACE}},[PARTNER_ASSIGNMENT_KEY]:{allow,limitPresets:[],languages:['sv'],backgrounds:[HALL,TERRACE,FRAME],tables:[OLIVE]}};
+  const before=structuredClone(branding);
+  const replaced=replaceMaterialBranding(branding,asset(TERRACE),asset(PANORAMA));
+  assert.deepEqual(replaced[PARTNER_ASSIGNMENT_KEY].backgrounds,[HALL,PANORAMA,FRAME],'the replacement takes the original\'s place');
+  assert.deepEqual([replaced[PARTNER_ASSIGNMENT_KEY].tables,replaced.roomOverrides['bord-1'].background],[[OLIVE],PANORAMA]);
+  assert.deepEqual(replaceMaterialBranding(branding,asset(TERRACE),asset(HALL))[PARTNER_ASSIGNMENT_KEY].backgrounds,[HALL,FRAME],'never listed twice');
+  assert.deepEqual(removeMaterialBranding(branding,asset(FRAME))[PARTNER_ASSIGNMENT_KEY].backgrounds,[HALL,TERRACE],'a removed material leaves the list');
+  assert.deepEqual(removeMaterialBranding(branding,asset(OLIVE))[PARTNER_ASSIGNMENT_KEY],{...before[PARTNER_ASSIGNMENT_KEY],tables:[]});
+  assert.deepEqual(branding,before,'the published branding is not changed in place');
+  // Without lists the assignment is untouched, as before.
+  const plain={background:HALL,[PARTNER_ASSIGNMENT_KEY]:{allow,limitPresets:[],languages:['sv']}};
+  assert.deepEqual(removeMaterialBranding(plain,asset(HALL)),{[PARTNER_ASSIGNMENT_KEY]:plain[PARTNER_ASSIGNMENT_KEY]});
+  assert.deepEqual(replaceMaterialBranding(plain,asset(HALL),asset(TERRACE)),{...plain,background:TERRACE});
+  // The next publication offers the replacement; a list still naming the original would not.
+  const gone={...value,layerAssets:value.layerAssets.filter(row=>row.id!==TERRACE),lanes:value.lanes.filter(row=>row.id!=='terrass')};
+  assert.deepEqual(lane(companyAppearance(gone,['salong'],replaced[PARTNER_ASSIGNMENT_KEY]).project,'salong').layers.background.allowed,[HALL,PANORAMA,FRAME]);
+  const stale=companyAppearance(gone,['salong'],before[PARTNER_ASSIGNMENT_KEY]);
+  assert.deepEqual([lane(stale.project,'salong').layers.background.allowed,stale.notOffered.map(row=>row.reason)],[[HALL,FRAME],['missing']]);
 });

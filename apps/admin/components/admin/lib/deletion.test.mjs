@@ -94,7 +94,7 @@ test('a requirement blocks Bekräfta until a replacement is chosen, and the dele
   assert.equal(standard.ready,true);assert.equal(standard.replacement.retainedWindows,2);assert.match(standard.sections[0].note,/standarden för nya spel/);
   // Requirements without a replacement say where to act and keep Bekräfta off.
   const assigned=deletionView('composition',{...used,requires:[{code:'composition_assigned',items:[{id:'nordic',name:'Nordic'}]}]},{target:lane});
-  assert.equal(assigned.ready,false);assert.equal(assigned.replacement,null);assert.match(assigned.requires[0].text,/bolagets Dealers och scener/);
+  assert.equal(assigned.ready,false);assert.equal(assigned.replacement,null);assert.match(assigned.requires[0].text,/bolagets Får använda/);
 });
 
 test('server errors reach the dialog as plain words, never provider text',async()=>{
