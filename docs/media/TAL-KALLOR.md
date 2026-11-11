@@ -43,7 +43,7 @@ Fältet `dealers[].movingEndpoint` säger vilken endpoint som är dealerns: `end
 
 ## Dealerna i dag
 
-Jakobs besked 11 november 2026: inga fler dealers kopplas in nu; Maud, Vera och Blankurius räcker, och Blankurius publiceras inte utan hans ord. Alla nedan har klipp nog för en talbank (38: vilan, två skoövergångar och 35 givklipp). Läget just nu ger `tal-status`.
+Jakobs besked 11 november 2026: inga fler dealers kopplas in nu; Maud, Vera och Blankurius räcker, och Blankurius publiceras inte utan hans ord. Samma dag satte han ändå upp Pamela (Dealer V2.0) med talet Av. Alla utom Pamela har klipp nog för en full talbank (38: vilan, två skoövergångar och 35 givklipp); Pamelas bank är byggd på bara vilan. Läget just nu ger `tal-status`.
 
 | Dealer | Inspelade repliker | Rörligt tal | Saknas |
 |---|---|---|---|
@@ -51,6 +51,7 @@ Jakobs besked 11 november 2026: inga fler dealers kopplas in nu; Maud, Vera och 
 | Vera (`vera-v1`) | 10 med hennes röst | Talbank, plats `1pt07624s5iqfg` i raden, Sparläge | Smet slut |
 | Blankurius (`blankurius`) | 11 med hennes röst, Smet slut inräknad, inte publicerade | Talbank, plats `aitw3igocyrcf4` skapad av `talplats`, Sparläge | Publicering. Öppningsrepliken avbryts i klienten 1,2 s efter givens start, troligen för att bordets `goodluck` är tyst tills hon publicerats med replikerna |
 | `kevin-v3`, `photo-2b6f3f97bacb` | Gamla, ingen spelas | Ingen talbank. Endpoints med deras namn finns utanför produktionen: `7rc53e1qr8cefa` (Jakobs beslut) och `xdtgzndix4mcyb` (ett labbs, rörs aldrig) | Sätt upp tal stannar vid namnet |
+| Pamela (`pamela-v2`) | 11 med rösten Lily, inte publicerade | Talbank av bara vilan, plats `52zzvr5p1nbi6h` (plats 4 av 4), **Av**: hon svarar bara i text | Publicering (Jakobs ja). Rörligt tal ska förbli Av |
 | `robot`, `astrid-6`, `arga-clownen` | Inga | Inget | Sätt upp tal (inte nu). `astrid-6` behöver en röst från ElevenLabs; Arga Clownens sparade röst finns inte där |
 
 ## Vilka klipp talet ligger över
