@@ -99,7 +99,7 @@ Menyn har **Översikt** och två grupper: **Studio** (Dealers, Scener, Material)
 
 | Menyval | Adress | Sidor |
 | --- | --- | --- |
-| Översikt | `/admin` | Siffrorna och det som väntar |
+| Översikt | `/admin` | Genvägarna, siffrorna, det som väntar och alla spelbord |
 | Dealers | `/admin/dealers`, en dealer `/admin/dealers/{dealer}` | Dealerns flikar **Klipp**, **Röst och persona** (`/rost`), **Scener** och **Används av** (`/anvands`) |
 | Scener | `/admin/scenes`, en scen `/admin/scenes/{scen}` | Scenens sida och **Bordets plats** (`/plats`) |
 | Material | `/admin/material?filter=…` | Filtren Allt, Bakgrunder, Bord, Stolar, Detaljer, Lobbymedia, Används inte och Standarder |
@@ -110,9 +110,19 @@ Menyn har **Översikt** och två grupper: **Studio** (Dealers, Scener, Material)
 Ny dealer från foto görs i Studio (`/snabb`, se [Studios guide](../../studio/README.md)); knappen **Ny dealer** på
 Dealers leder dit.
 
+**Sök** överst i menyn, eller Ctrl+K (⌘K på Mac), öppnar sökrutan i både Admin och Partnerportalen: sidorna,
+genvägarna, bolag, spelbord, dealers, scener och material, med bild där en finns. Sökningen tål å/ä/ö och ett skrivfel.
+Pilarna väljer, Enter öppnar och Skift+Enter kopierar ett öppet spelbords länk i spelet. Sökrutan läser bolag, spelbord
+och material först när den öppnas, med samma behörighet som sidorna. I Partnerportalen visar den bara bolagets egna
+spelbord och dealers. På telefonen öppnas den med förstoringsglaset överst.
+
 ## Översikt
 
-Fyra siffror (bolag, spelbord med antalet öppna, dealers med antalet som saknar klipp, spelare) och listan
+Överst tre genvägar: **Ny dealer** (Studio), **Nytt spelbord** (bolagets sida; med flera bolag väljer man bolaget på
+kortet) och **Ladda upp bakgrund** (Material, Bakgrunder). Under dem fyra siffror (bolag, spelbord med antalet öppna,
+dealers med antalet som saknar klipp, spelare) och alla spelbord som bildkort per bolag: scenens bild, namnet, spelet
+och dealern, **Öppet** eller **Pausat**, och **Spela** som öppnar ett öppet spelbord i spelet. Kortet leder till
+bolagets sida. Bredvid står listan
 **Väntar**, viktigast först: spelbord som saknar spelinställningar (spelare kan inte sätta sig), spelbord vars
 material inte stämmer, opublicerade spelbord och dealers där klipp saknas. Varje rad leder dit det åtgärdas: ett
 spelbord till bolagets sida, en dealer till dealerns sida. **Inget väntar** visas bara när allt gick att läsa.

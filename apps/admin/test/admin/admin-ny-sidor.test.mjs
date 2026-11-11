@@ -181,7 +181,7 @@ test('portalens komponenter är en klientmodul, så att Admins server-sidor kan 
 const FORBIDDEN = /\b(?:miljö\w*|lane\w*|rum(?:met)?|operatör\w*|tilldelning\w*|paket\w*|version\w*|utkast\w*)\b/iu;
 test('sidornas text håller sig till de fasta orden', () => {
   const pages = ['app/admin/page.tsx', 'app/admin/accounts/page.tsx', 'app/admin/accounts/personal/page.tsx', 'app/admin/system/page.tsx',
-    'components/admin/admin-overview.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs',
+    'components/admin/admin-overview.mjs', 'components/admin/admin-overview-board.mjs', 'components/admin/admin-accounts.mjs', 'components/admin/admin-system.mjs',
     'components/admin/dealer-page.mjs', 'components/admin/dealer-clip-overview.tsx', 'components/admin/dealer-slot-panel.tsx', 'components/admin/dealer-slot.mjs',
     'components/admin/dealer-voice-tool.tsx', 'components/admin/dealer-voice.mjs', 'components/admin/dealer-tal-view.mjs', 'components/admin/dealer-tal.tsx',
     'app/admin/dealers/not-found.tsx', 'app/admin/dealers/error.tsx'];
