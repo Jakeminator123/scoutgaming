@@ -89,7 +89,22 @@ console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)
 const SOLO = INSPELNING || Q.has("solo") || Q.has("mal");
 // laddningsskärmen väntar på en godkänd GPU för läppsynken (Emil 6 nov, js/grind.mjs); en arbetare beställs redan nu.
 // Spelet öppnas av sig självt när den är godkänd, och då hälsar Astrid välkommen
-const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () => valkommen() });
+// Inget ljud från spelet medan skärmen syns (Emil 11 nov): ljudmotorn dämpas och rösterna (repliker, nummerrop, "No more
+// bets") som börjar då är stumma; går skärmen upp igen (inaktivitet, ny laddning) tystnar det som låter.
+let skarmUppe = true;
+const horbara = new Set();
+function horbar(a) {
+  a.muted = skarmUppe; horbara.add(a);
+  const bort = () => horbara.delete(a);
+  a.addEventListener("ended", bort, { once: true }); a.addEventListener("pause", bort, { once: true }); a.addEventListener("error", bort, { once: true });
+  return a;
+}
+function skarmTyst(ja) {
+  skarmUppe = ja;
+  try { ljud.dampa(ja); } catch {}                                    // (ljudmotorn skapas längre ner; den börjar dämpad)
+  if (ja) for (const a of horbara) a.muted = true;                     // (det som började bakom skärmen förblir stumt: inget mitt i en mening)
+}
+const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () => valkommen(), tyst: skarmTyst });
 const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => { grind.lage(s.gpu); nyttLage(s); },
   vantar: () => grind.vantar,
   styck: () => { try { return lips?.styck() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
@@ -295,6 +310,7 @@ laddText.textContent = "Table";
 const ROT = document.getElementById("ui");
 if (Q.get("ren") === "1") ROT.style.visibility = "hidden";             // ?ren=1: bara rum, hjul och dealer (studions förhandsbilder)
 const ljud = skapaLjud({ inspelning: INSPELNING, klocka });
+ljud.dampa(skarmUppe);
 const pjasBild = renderaPjas(THREE, { rum: H.rumS1 });                  // guldpjäsen renderas en gång till en bild
 let chatt = null;                                                      // chatten (nedan) äger spelarens namn
 const LAGE0 = await bordetKlart, DELAD = !!LAGE0;
@@ -322,7 +338,7 @@ if (lips && BORD.dealer.lapprutor) fetch(BORD.dealer.lapprutor).then((r) => (r.o
 let talNu = null, varmVid = 0, foljId = null;
 const tal = new Map();                                                  // id -> talk (de kända, tills de är över)
 // "No more bets" vid stängningen (Emil 3 nov), med munnen inbakad i förväg (js/utrop.mjs)
-const utrop = DELAD && !INSPELNING ? skapaUtrop({ cfg: BORD.dealer.utrop, niva: () => lips?.niva() ?? 0, volym: () => (ljud?.pa === false ? 0 : Math.min(1, ljud?.volym ?? 0.7)) }) : null;
+const utrop = DELAD && !INSPELNING ? skapaUtrop({ cfg: BORD.dealer.utrop, niva: () => lips?.niva() ?? 0, volym: () => (ljud?.pa === false ? 0 : Math.min(1, ljud?.volym ?? 0.7)), horbar }) : null;
 let utropU = null, utropOk = false;                                     // rundan vars stängning utropet hör till; dess klipp visas
 const varm = () => { if (!DELAD || performance.now() - varmVid < 60000) return; varmVid = performance.now(); fetch("/api/roulette/lip/warm", { method: "POST" }).catch(() => {}); };
 const foljKedja = (k) => vila.folj(k.map((x) => ({ fil: x.fil, start: bordet.lokalt(x.startAt), slut: bordet.lokalt(x.endAt) })));
@@ -424,7 +440,7 @@ async function medTal(j, visa) {
   rap.sen = Math.round(sen * 1000);
   if (j.skickad) rap.svarstid = Math.round(performance.now() - j.skickad);   // från frågan till rösten
   rost.addEventListener("playing", () => { rap.rostVid ??= Math.round(bordet.nu() - t.startAt); }, { once: true });   // ms efter startAt (ljudfilen sen?)
-  rost.play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
+  horbar(rost).play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
   rapNu = { t, rap };
   visa();
   await vanta(bordet.lokalt(t.endAt) - performance.now() + 1500);
@@ -603,7 +619,7 @@ function forladdaRop(n) {
 function ropa(a) {
   if (!a || ljud.pa === false) return;
   a.volume = Math.min(1, ljud.volym ?? 0.7);
-  a.play().catch((e) => console.warn("numret ropas inte:", e.message));
+  horbar(a).play().catch((e) => console.warn("numret ropas inte:", e.message));
 }
 
 async function starta(insatser) {

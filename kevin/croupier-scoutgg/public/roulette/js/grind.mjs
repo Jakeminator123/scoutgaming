@@ -9,7 +9,9 @@
 //     och knappen Restart, som leder till samma laddning som i början. Försvinner arbetaren av annat skäl (den byts) i
 //     mer än 4 s visas laddningen igen tills en ny är godkänd.
 //   - Inget gpu-fält (läppsynken av, lokalt utan arbetare) eller ?grind=0: som förut, spelet öppnas när allt laddats.
-export function skapaGrind({ av = false, steg = () => {}, sitt = () => {} } = {}) {
+//   - Inget ljud från spelet medan skärmen syns (Emil 11 nov: rundorna går bakom den, nummerrop och "No more bets"
+//     hördes under laddningen): tyst(true) när den visas, tyst(false) när den går bort, före välkomsten.
+export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst = () => {} } = {}) {
   const el = document.getElementById("laddar");
   const txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
   const overText = over?.textContent ?? "";
@@ -39,7 +41,7 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {} } = {}
   }
 
   function oppna(nytt) {
-    uppe = true; lage = nytt;
+    uppe = true; lage = nytt; tyst(true);
     el.classList.remove("klar");
     el.classList.toggle("paus", nytt === "inaktiv");
     if (nytt === "laddar") {
@@ -57,7 +59,7 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {} } = {}
   function stang() {
     uppe = false; clearInterval(timer); timer = null;
     el.classList.add("klar"); el.classList.remove("paus");
-    sittande = true;
+    sittande = true; tyst(false);
     if (!halsad) { halsad = true; sitt(); }                           // välkomsten en gång, när spelet öppnas första gången
   }
   // utan GPU-väntan (läppsynken av, solo, ?grind=0): som förut, spelet öppnas och hon hälsar
@@ -89,5 +91,7 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {} } = {}
     },
     /** sidan väntar bakom skärmen (pollen säger det till servern: vakten provar arbetaren direkt) */
     get vantar() { return !av && uppe && lage === "laddar" && !redo(); },
+    /** skärmen syns (laddning eller inaktivitet): spelet ska vara tyst */
+    get uppe() { return uppe; },
   };
 }

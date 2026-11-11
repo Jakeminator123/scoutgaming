@@ -162,8 +162,11 @@ const ENGANG = {
 export function skapaLjud({ inspelning = false, klocka } = {}) {
   const inst = { pa: true, volym: 0.7, ...las() };
   let G = null;
+  // dämpat medan laddningsskärmen syns (Emil 11 nov: inget ljud från spelet bakom den, js/grind.mjs); börjar dämpat
+  // eftersom skärmen är uppe när sidan öppnas. Inga engångsljud alls då (de skulle annars hopa sig), rullningen på noll.
+  let dampad = true;
   const logg = []; let loggT0 = null;
-  const masterNiva = () => (inst.pa ? MASTER * inst.volym : 0);
+  const masterNiva = () => (inst.pa && !dampad ? MASTER * inst.volym : 0);
   function vakna() {                                                  // först vid användarens första klick (autoplay-regeln)
     if (G || inspelning) return;
     try { const c = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" }); G = bygg(c); G.master.gain.value = masterNiva(); c.resume(); } catch {}
@@ -177,7 +180,10 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
       if (pa !== undefined) inst.pa = pa; if (volym !== undefined) inst.volym = volym;
       spara(inst); if (G) G.master.gain.setTargetAtTime(masterNiva(), G.c.currentTime, 0.05);
     },
-    spela(typ, data = {}) { logga(typ, data); if (G && inst.pa) ENGANG[typ](G, nuG() + Math.max(0, data.om ?? 0), data); },
+    spela(typ, data = {}) { logga(typ, data); if (G && inst.pa && !dampad) ENGANG[typ](G, nuG() + Math.max(0, data.om ?? 0), data); },
+    /** laddningsskärmen uppe (true) eller borta (false) */
+    dampa(ja) { dampad = Boolean(ja); if (G) G.master.gain.setTargetAtTime(masterNiva(), G.c.currentTime, 0.05); },
+    get dampad() { return dampad; },
     // varje bildruta: rotorns fart (°/s), kulans fart (enheter/s) och hur mycket den rullar (0..1)
     ram(rotorFart, kulFart, rull) {
       logga("ram", [rotorFart, kulFart, rull]);

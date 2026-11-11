@@ -16,7 +16,7 @@ export function talSpann(meta, fps = 24) {
   return r.length ? [Math.round((Math.min(...r) * 1000) / fps), Math.round(((Math.max(...r) + 1) * 1000) / fps)] : null;
 }
 
-export function skapaUtrop({ cfg, niva = () => 0, volym = () => 1 }) {
+export function skapaUtrop({ cfg, niva = () => 0, volym = () => 1, horbar = (a) => a }) {
   if (!cfg?.nomorebets?.length || !lipsSupported()) return null;
   const take = cfg.klipp.replace(/\.mp4$/, "");
   let aktiv = null;                     // { id, nr, meta, rutor: Map(ruta -> {bitmap, rect}), ljud, spelad, klar }
@@ -67,7 +67,7 @@ export function skapaUtrop({ cfg, niva = () => 0, volym = () => 1 }) {
       if (tid - fore > 0.25) { console.warn("No more bets: klippet kom för sent, ingen röst"); return false; }
       a.ljud.volume = Math.min(1, volym());
       a.ljud.currentTime = Math.max(0, tid - fore);
-      a.ljud.play().catch((e) => console.warn("No more bets spelas inte:", e.message));
+      horbar(a.ljud).play().catch((e) => console.warn("No more bets spelas inte:", e.message));
       return true;
     },
     /** Rösten är slut (eller startade aldrig): kastet får börja. */
