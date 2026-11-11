@@ -12,6 +12,11 @@ import { defaultCompositionSettings, sceneForComposition } from '../../packages/
 
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE, channel = process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL;
 const skip = !browserModule && 'Browser layout NOT RUN: set CROUPIER_BROWSER_FIXTURE_MODULE to installed Playwright.';
+// Undantag (Jakob 11 november 2026): panoreringsprovet för Bakgrundens djup körs inte i CI. CI:s Chrome ritar utan grafikkort,
+// cirka 1,5 bildrutor i sekunden, och provet föll där tre gånger på sin egen väntan (senast page.focus på filmens canvas, 7 s)
+// medan det går igenom lokalt med grafikkort, med SwiftShader och utan WebGL. Kör det lokalt före en ändring i panoreringen.
+// Följd: återskapa i en miljö som CI:s och ta bort undantaget.
+const panSkipInCi = process.env.CI ? 'Panoreringsprovet körs inte i CI (ingen GPU); se kommentaren vid panSkipInCi.' : false;
 // 1280x720 (G8): a wide window of modest height keeps the bottom controls below the seat row. 1280x960 and 2602x1734:
 // windows taller than 16:9, where the console stays below the scene (Jakob 8 Nov 2026).
 const viewports = [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 720 },
@@ -713,7 +718,7 @@ const pressPoint = page => page.evaluate(async () => {
 const panReady = page => page.waitForFunction(() => { const { film, ramps } = window.fixture.probe(); return film.felt?.count > 500 && ramps?.red.b > .02; },
   null, { polling: 250, timeout: 30000 });
 
-test('Chrome Panorering with Bakgrundens djup: keys, a drag and its spring home move the enlarged background over its added width, the table plane as far per look as without it, and never show the picture\'s edge', { skip, timeout: 360000 }, async t => {
+test('Chrome Panorering with Bakgrundens djup: keys, a drag and its spring home move the enlarged background over its added width, the table plane as far per look as without it, and never show the picture\'s edge', { skip: skip || panSkipInCi, timeout: 360000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   const pan = SCENE_STANDARD.pan, close = (a, b, slack, message) => assert.ok(Math.abs(a - b) <= slack, `${message}: ${a} against ${b}`);
