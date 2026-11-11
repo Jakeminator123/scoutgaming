@@ -34,7 +34,9 @@ Mätt 2026-11-11: 6 versioner i GHCR, varav 5 i bruk, 40,8 GB sammanlagt (lager 
 
 1. Workflowet `moving-gpu-publish.yml` (eller `moving-gpu-prep-publish.yml` för bankförberedelsen) körs för hand i GitHub Actions från `main` ([workerns README](../../services/moving-gpu-worker/README.md#privat-publicering)). Det bygger, provar och lägger en ny version i GHCR.
 2. Den nya digesten (`sha256:…`) sätts där den ska användas: RunPod-endpoints och mallar, Render (`CROUPIER_MOVING_SPEECH_IMAGE` och `_RELEASE_SHA256`) och i koden där den är låst.
-3. Bokför: `node tools/image-inventory.mjs --live --write`, skriv vad versionen är till för under `role` i [images.json](images.json) och committa datafilen och den här sidan, gärna i samma PR som kodbytet.
+3. Bokför: `node tools/image-inventory.mjs --live --write`, skriv vad versionen är till för under `role` i [images.json](images.json) och, för en talworkerversion, `releaseSha256`: releasen i `services/moving-gpu-worker/release.json` vid versionens `commit` (`git show <commit>:services/moving-gpu-worker/release.json`). Committa datafilen och den här sidan, gärna i samma PR som kodbytet.
+
+**`releaseSha256` styr nya GPU-platser.** Jobbet som skapar en dealers endpoint ([`kinds/talplats.mjs`](../../services/studio-worker/kinds/talplats.mjs)) ger den den enda versionen som inte är raderad och vars `releaseSha256` är repots release; ingen eller två sådana versioner stoppar jobbet innan något skapas, och kontrollen nekar två versioner som inte är raderade med samma release. Fältet skrivs för hand och behålls av `--write`. Byts releasen i repot innan den nya versionen är bokförd stoppas nya platser, och referensens endpoint (Mauds) ska ha samma image innan jobbet skapar något.
 
 Pre-commit och CI kör `node tools/image-inventory.mjs --check` (utan nät) när en fil som låser en image, datafilen, sidan eller verktyget ändras. Kontrollen nekar en commit där koden låser en version som inte är bokförd, där en bokförd fil inte längre låser sin version eller där tabellen inte stämmer. RunPod syns bara när någon kör `--live`.
 

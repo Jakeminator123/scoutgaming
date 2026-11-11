@@ -45,7 +45,8 @@
        {"label": "Registret och jobbkontraktet", "path": "packages/studio-registry/README.md"},
        {"label": "Paows bank och GPU-körning", "path": "docs/media/PAOW-BANK-KORNING.md"},
        {"label": "Kvittomall för bankkörning", "path": "docs/media/PAOW-BANK-ACCEPTANCE.template.json"},
-       {"label": "Rörlig talworker (RunPod)", "path": "services/moving-gpu-worker/README.md"}
+       {"label": "Rörlig talworker (RunPod)", "path": "services/moving-gpu-worker/README.md"},
+       {"label": "Workerns images och GPU-platsens image", "path": "docs/operations/IMAGES.md"}
      ]},
     {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw). En dealer får tal med Bygg tal i Admin; vad som fortfarande görs för hand står i sidan Tal: så får en dealer tal, och en källa per sak.",
      "links": [
