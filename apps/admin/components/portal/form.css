@@ -1,0 +1,176 @@
+/* Portalens dialoger och formulärdelar (form.tsx): kitets beteende med portalens utseende. Allt ligger under
+   .partner-portal och läser --sg-* ur packages/ui/tokens.css. Regler som också gäller inne i gamla Admins
+   verktygsyta (.admin-tool, där Tailwinds förflygning nollställer element) sätter sina egna marginaler och typsnitt. */
+
+/* Dialogen: den inbyggda <dialog> i toppskiktet. */
+.partner-portal .fm-dialog{margin:auto;max-height:calc(100dvh - 32px);width:min(520px,calc(100vw - 32px));overflow:visible;padding:0;border:1px solid var(--sg-border);border-radius:14px;background:var(--sg-surface);color:var(--sg-text);box-shadow:0 30px 80px -30px rgba(0,0,0,.6);font:400 14px/1.5 var(--sg-font-body);text-align:left}
+.partner-portal .fm-dialog.lg{width:min(760px,calc(100vw - 32px))}
+.partner-portal .fm-dialog.xl{width:min(1080px,calc(100vw - 32px))}
+.partner-portal .fm-dialog[open]{animation:fm-in .15s ease-out}
+.partner-portal .fm-dialog::backdrop{background:var(--sg-overlay);backdrop-filter:blur(2px)}
+.partner-portal .fm-dialog-frame{position:relative;display:flex;flex-direction:column;max-height:calc(100dvh - 34px)}
+.partner-portal .fm-dialog-head{min-width:0;padding:20px 56px 8px 24px}
+.partner-portal .fm-dialog-title{margin:0;font-family:var(--sg-font-display);font-size:19px;font-weight:700;line-height:1.25;letter-spacing:.005em}
+.partner-portal .fm-dialog-description{margin:4px 0 0;font-size:13.5px;color:var(--sg-muted)}
+.partner-portal .fm-dialog-body{min-height:0;flex:1;overflow-y:auto;padding:12px 24px;font-size:14px}
+.partner-portal .fm-dialog-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:14px 24px;border-top:1px solid var(--sg-line-2);border-radius:0 0 14px 14px;background:var(--sg-surface-2)}
+.partner-portal .fm-dialog-close{position:absolute;top:14px;right:12px}
+
+/* Bekräftelsen: titel, rullande innehåll, fel och knappar. */
+.partner-portal .fm-confirm{display:flex;flex-direction:column;max-height:calc(100dvh - 34px);padding:20px 24px}
+.partner-portal .fm-confirm>*{flex-shrink:0}
+/* Den negativa marginalen hindrar att en fokusring vid kanten klipps av den rullande rutan. */
+.partner-portal .fm-confirm-body{display:grid;align-content:start;gap:12px;min-height:0;flex:1 1 auto;overflow-y:auto;margin:8px -4px 0;padding:0 4px;font-size:14px;color:var(--sg-muted)}
+.partner-portal .fm-confirm-body p{margin:0}
+.partner-portal .fm-consequences{display:grid;gap:6px;margin:0;padding:12px 16px 12px 32px;border-radius:10px;background:var(--sg-surface-2);color:var(--sg-text);font-size:13.5px;list-style:disc}
+.partner-portal .fm-consequences li::marker{color:var(--sg-faint)}
+.partner-portal .fm-checking{display:flex;align-items:center;gap:10px}
+.partner-portal .fm-spinner{width:16px;height:16px;flex:none;border:2px solid var(--sg-border);border-top-color:var(--sg-text);border-radius:50%;animation:fm-spin .8s linear infinite}
+.partner-portal .fm-error{margin:12px 0 0;padding:8px 12px;border-radius:8px;background:var(--sg-danger-bg);color:var(--sg-danger-text);font-size:13.5px}
+.partner-portal .fm-confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:20px}
+
+/* Knappar utöver portal.css: en länk som knapp och en större knapp. */
+.partner-portal .btn.fm-link{min-height:0;padding:0;border:0;background:none;color:var(--sg-accent-text);text-underline-offset:4px}
+.partner-portal .btn.fm-link:hover{text-decoration:underline}
+.partner-portal .btn.fm-large{min-height:44px;padding:9px 20px;font-size:14px}
+.partner-portal .btn svg{width:16px;height:16px;flex:none}
+.partner-portal .fm-dialog .btn{margin:0;font-family:inherit;line-height:1.4}
+
+/* Fält: etikett, kryssruta och filterval. */
+.partner-portal .fm-label{font-size:13px;font-weight:500;color:var(--sg-text)}
+.partner-portal .fm-checkbox{display:grid;place-items:center;width:16px;height:16px;flex:none;margin:0;padding:0;border:1px solid var(--sg-faint);border-radius:4px;background:var(--sg-field);color:var(--sg-on-accent);cursor:pointer}
+.partner-portal .fm-checkbox[data-state=checked]{border-color:transparent;background:var(--sg-lime)}
+.partner-portal .fm-checkbox:disabled{cursor:not-allowed;opacity:.5}
+.partner-portal .fm-checkbox-mark{display:grid;place-items:center}
+/* Filterval är 40 px höga, som flikar och nivåväxlare (docs/design/README.md, R2). */
+.partner-portal .fm-choice{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:0;padding:0 12px;border:1px solid var(--sg-border);border-radius:999px;background:transparent;color:var(--sg-muted);font:500 12.5px/1 var(--sg-font-body);cursor:pointer;transition:border-color .12s,color .12s}
+.partner-portal .fm-choice:hover{border-color:var(--sg-strong);color:var(--sg-text)}
+.partner-portal .fm-choice.selected{border-color:transparent;background:var(--sg-text);color:var(--sg-bg)}
+.partner-portal .fm-choice:disabled{cursor:not-allowed;opacity:.5}
+/* Portalens fokusring (portal.css) gäller inte inne i gamla Admins verktygsyta; dialogerna och knapparna får den här. */
+.partner-portal .fm-dialog :focus-visible,.partner-portal .admin-tool :is(.btn,.input):focus-visible,.partner-portal :is(.fm-choice,.fm-checkbox):focus-visible{outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .fm-choices{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+/* Innehåll i dialogerna: staplar, rader, listor och korta texter. Egna marginaler, så att de ser likadana ut
+   inne i verktygsytan och utanför den. */
+.partner-portal .fm-stack{display:grid;gap:12px;min-width:0}
+.partner-portal .fm-stack.loose{gap:16px}
+.partner-portal .fm-group{display:grid;gap:6px;min-width:0}
+.partner-portal .fm-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+.partner-portal .fm-row.top{align-items:flex-start;gap:12px}
+.partner-portal .fm-row.end{justify-content:flex-end}
+.partner-portal :is(.fm-stack,.fm-group,.fm-row,.fm-dialog-body)>p{margin:0}
+.partner-portal .fm-text{margin:0;font-size:13.5px}
+.partner-portal .fm-hint{margin:0;font-size:12.5px;color:var(--sg-muted)}
+.partner-portal .fm-muted{color:var(--sg-muted)}
+.partner-portal .fm-warn-text{color:var(--sg-warn-text)}
+.partner-portal .fm-ok-text{color:var(--sg-ok)}
+.partner-portal .fm-danger-text{color:var(--sg-danger-text)}
+.partner-portal .fm-section-label{margin:0;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--sg-muted)}
+.partner-portal .fm-list{display:grid;gap:4px;margin:0;padding:10px 16px 10px 32px;border-radius:8px;background:var(--sg-surface-2);color:var(--sg-text);font-size:13.5px;list-style:disc}
+.partner-portal .fm-bullets{display:grid;gap:2px;margin:4px 0 0;padding:0 0 0 18px;list-style:disc}
+.partner-portal .fm-requires{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.partner-portal .fm-requires>li{padding:8px 12px;border-radius:8px;background:var(--sg-warn-bg);color:var(--sg-text);font-size:13.5px}
+.partner-portal .fm-requires>li>p{margin:4px 0 0}
+.partner-portal .fm-field{display:grid;gap:6px;min-width:0;font-size:13.5px;font-weight:600;color:var(--sg-text)}
+.partner-portal .fm-field :is(select,input,textarea){font-weight:400}
+.partner-portal .fm-check{display:flex;align-items:flex-start;gap:10px;min-height:40px;font-size:13.5px;color:var(--sg-text);cursor:pointer}
+.partner-portal .fm-check input[type=checkbox]{width:16px;height:16px;flex:none;margin:2px 0 0;padding:0;accent-color:var(--sg-lime)}
+.partner-portal .fm-box{margin:0;padding:12px;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface-2)}
+.partner-portal .fm-alert{margin:0;padding:8px 12px;border-radius:8px;background:var(--sg-danger-bg);color:var(--sg-danger-text)}
+.partner-portal .fm-dialog code.fm-mono,.partner-portal code.fm-mono{font-family:var(--sg-font-mono);font-size:12px;padding:1px 5px;border-radius:4px;background:var(--sg-surface-2);overflow-wrap:anywhere}
+
+/* Förhandsvisningen av ett AI-förslag på miljön (ai-proposal-preview.tsx): dator och mobil sida vid sida. */
+.partner-portal .fm-preview-pair{display:grid;align-items:start;gap:12px}
+.partner-portal .fm-preview-figure{display:grid;align-content:start;gap:6px;min-width:0;margin:0}
+.partner-portal .fm-preview-frame{position:relative;width:100%;overflow:hidden;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface-2)}
+.partner-portal .fm-preview-layer{position:absolute;max-width:none;pointer-events:none;user-select:none}
+.partner-portal .fm-preview-mark{position:absolute;border:2px solid var(--sg-warn-text);border-radius:6px;pointer-events:none}
+.partner-portal .fm-preview-badge{width:fit-content;white-space:normal}
+
+/* Spara och publicera: förloppet med en prick per steg, ett kort per bolag med dess spelbord och länkarna till
+   spelborden. Färgklasserna (fm-muted, fm-danger-text …) läggs bredvid, så att reglerna här inte sätter färg. */
+.partner-portal .fm-dp-foot-note{margin-right:auto}
+.partner-portal .fm-dp-steps{display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:13.5px}
+.partner-portal .fm-dp-steps>li{display:flex;align-items:flex-start;gap:8px}
+.partner-portal .fm-dp-dot{width:8px;height:8px;flex-shrink:0;margin-top:7px;border:1px solid var(--sg-faint);border-radius:50%}
+.partner-portal .fm-dp-dot.ok{border:0;background:var(--sg-ok)}
+.partner-portal .fm-dp-dot.danger{border:0;background:var(--sg-danger-text)}
+.partner-portal .fm-dp-dot.warn{border:0;background:var(--sg-warn-text)}
+.partner-portal .fm-dp-operator{display:grid;gap:8px;min-width:0;padding:16px;border:1px solid var(--sg-border);border-radius:10px}
+.partner-portal .fm-dp-operator-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+/* Bolagets namn är en liten rubrik i brödtextens typsnitt, som förut; portalens rubriktypsnitt är för smalt i 14 px. */
+.partner-portal .fm-dp-operator-name{margin:0;font-family:var(--sg-font-body);font-size:14px;font-weight:600}
+.partner-portal .fm-dp-num{font-variant-numeric:tabular-nums}
+.partner-portal .fm-dp-rooms{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.partner-portal .fm-dp-strong{font-weight:600}
+.partner-portal .fm-dp-line{margin:0;font-size:13px}
+.partner-portal .fm-dp-skipped-title{margin:0;font-family:var(--sg-font-body);font-size:13px;font-weight:600;color:var(--sg-muted)}
+.partner-portal .fm-dp-skipped{display:grid;gap:4px;margin:0;padding:0;list-style:none;font-size:13px}
+.partner-portal .fm-dp-skipped>li{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+.partner-portal .fm-dp-areas{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 20px;margin:0;font-size:13px}
+.partner-portal .fm-dp-areas>div{display:contents}
+.partner-portal .fm-dp-areas dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.partner-portal .fm-dp-area-rows{display:grid;gap:2px;margin:0;padding:0 0 0 16px;list-style:none}
+.partner-portal .fm-dp-blockers{display:grid;gap:4px;margin:0;padding:0 0 0 16px;list-style:none;font-size:13px}
+.partner-portal .fm-dp-link{display:inline-flex;align-items:center;gap:2px;border-radius:4px;font-weight:600;color:var(--sg-accent-text);text-decoration:none}
+.partner-portal .fm-dp-link:hover{text-decoration:underline}
+@media (max-width:767px){.partner-portal .fm-dp-areas{grid-template-columns:1fr}}
+
+/* Skapa med AI: knappen med bekräftelsen under, formuläret, förslagen och inspirationsbilden. Marginaler, listor och
+   knappar sätts här, så att dialogen ser likadan ut i verktygsytan (Tailwinds förflygning) som utanför den. */
+.partner-portal .fm-ai-trigger{display:inline-flex;flex-direction:column;align-items:center;gap:4px}
+.partner-portal .fm-ai-confirmation{margin:0;max-width:40ch;text-align:center;font-size:12px}
+.partner-portal .fm-ai-heading{margin:0;font-weight:500}
+.partner-portal .fm-ai-small{margin:0;font-size:12px}
+.partner-portal .fm-ai-fit{width:fit-content}
+.partner-portal .fm-ai-below{margin-top:12px}
+.partner-portal .fm-ai-between{justify-content:space-between}
+.partner-portal .input.fm-ai-field{min-width:0;margin:0;font-size:13.5px}
+.partner-portal .input.fm-ai-field.fm-ai-compact{width:auto;min-height:0;padding:4px 10px;font-size:12px}
+.partner-portal .fm-ai-fieldset{min-width:0;margin:0;padding:0;border:0}
+.partner-portal .fm-ai-legend{margin:0 0 4px;padding:0}
+.partner-portal .fm-ai-panel{margin:0;padding:12px;border:1px solid var(--sg-border);border-radius:8px}
+.partner-portal .fm-ai-drop{border-style:dashed}
+.partner-portal .fm-ai-summary{cursor:pointer;font-size:14px;font-weight:500}
+.partner-portal .fm-ai-summary.fm-ai-roomy{padding:8px 0}
+.partner-portal .fm-ai-check-row{display:flex;align-items:flex-start;gap:8px}
+.partner-portal .fm-checkbox.fm-ai-nudge{margin-top:2px}
+.partner-portal .fm-ai-check-text{display:grid;gap:2px}
+/* Förslagen två i bredd; det valda får markeringsfärgen och en bock i hörnet. */
+.partner-portal .fm-ai-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.partner-portal .fm-ai-proposal{position:relative;display:block;margin:0;padding:0;overflow:hidden;border:2px solid var(--sg-border);border-radius:8px;background:var(--sg-surface-2);color:inherit;font:inherit;cursor:pointer}
+.partner-portal .fm-ai-proposal.selected{border-color:var(--sg-mark)}
+.partner-portal .fm-ai-proposal:disabled{cursor:default}
+.partner-portal .fm-ai-proposal-img{display:block;width:100%;height:auto}
+.partner-portal .fm-ai-tick{position:absolute;top:8px;right:8px;display:flex;padding:4px;border-radius:999px;background:var(--sg-lime);color:var(--sg-on-accent)}
+.partner-portal .fm-ai-tick svg{display:block;width:14px;height:14px}
+.partner-portal .fm-ai-badge{position:absolute;bottom:8px;left:8px;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .fm-ai-skeleton{border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface-2);animation:fm-ai-pulse 2s cubic-bezier(.4,0,.6,1) infinite}
+@media (prefers-reduced-motion:reduce){.partner-portal .fm-ai-skeleton{animation:none}}
+@keyframes fm-ai-pulse{50%{opacity:.5}}
+/* Inspirationsbilden: vald bild med namn, filväljaren som knapp och biblioteket i ett rullande rutnät. */
+.partner-portal .fm-ai-reference{display:flex;align-items:center;gap:12px}
+.partner-portal .fm-ai-thumb{display:block;width:96px;height:64px;border:1px solid var(--sg-border);border-radius:6px;object-fit:cover}
+.partner-portal .fm-ai-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.partner-portal .btn.fm-ai-file{width:fit-content}
+.partner-portal .btn.fm-ai-file:focus-within{outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .fm-ai-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:224px;overflow-y:auto}
+@media (min-width:640px){.partner-portal .fm-ai-library{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.partner-portal .fm-ai-material{display:grid;gap:4px;margin:0;padding:8px;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface-2);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.partner-portal .fm-ai-material:disabled{opacity:.5;cursor:default}
+.partner-portal .fm-ai-material-img{display:block;width:100%;aspect-ratio:16/9;border-radius:4px;object-fit:contain}
+.partner-portal .fm-ai :is(button,select,textarea,summary):focus-visible{outline:2px solid var(--sg-mark);outline-offset:2px}
+
+/* Skapa bakgrundsloop (ai-background-loop-dialog.tsx). Ett läge utan beställning (av, ingen modell, ingen nyckel, gräns): streckad ruta med rubrik och förklaring. */
+.partner-portal .fm-loop-state{display:grid;gap:8px;margin:0;padding:16px;border:1px dashed var(--sg-border);border-radius:8px}
+.partner-portal .fm-loop-state-title{font-size:15px;font-weight:700}
+/* Zonens utsnitt ur bakgrunden; bilden flyttas med inline-läge så att bara zonen syns. */
+.partner-portal .fm-loop-zone{position:relative;width:160px;flex:none;overflow:hidden;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface-2)}
+.partner-portal .fm-loop-zone-image{position:absolute;max-width:none}
+.partner-portal .fm-loop-reference{display:grid;gap:4px;min-width:0;flex:1;font-size:13px}
+.partner-portal .fm-loop-problem{display:grid;gap:8px}
+.partner-portal .fm-loop-plain{color:var(--sg-text)}
+
+@keyframes fm-in{from{opacity:0;transform:scale(.97)}}
+@keyframes fm-spin{to{transform:rotate(360deg)}}

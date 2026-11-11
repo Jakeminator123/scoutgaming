@@ -132,6 +132,8 @@ function loadTs(fileUrl) {
   const output=transformSync(readFileSync(fileUrl,'utf8'),{filename:fileURLToPath(fileUrl),jsc:{parser:{syntax:'typescript',tsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}});
   const module={exports:{}},localRequire=createRequire(fileUrl);
   vm.runInNewContext(output.code,{module,exports:module.exports,require:name=>{
+    // Portalens form.tsx importerar sin stilmall; den laddas av Next, inte här.
+    if (name.endsWith('.css')) return {};
     if (name.startsWith('./')||name.startsWith('../')) for (const suffix of ['','.tsx','.ts','.mjs','.js']) {
       const path=fileURLToPath(new URL(name+suffix,fileUrl));if(!existsSync(path))continue;
       return /\.(mjs|js|json)$/.test(path)?localRequire(path):loadTs(pathToFileURL(path)).exports;
@@ -145,7 +147,7 @@ test('the exported dialog renders its trigger and stays closed until opened',()=
   const {createElement}=localRequire('react'),{renderToStaticMarkup}=localRequire('react-dom/server');
   const html=props=>renderToStaticMarkup(createElement(AiBackgroundDialog,{onRegistered:()=>assert.fail('closed dialog cannot register'),...props}));
   const closed=html({});
-  // One trigger, "Skapa med AI", in the Admin kit; the kit's native dialog renders nothing until opened.
+  // One trigger, "Skapa med AI", in the portal's form parts; their native dialog renders nothing until opened.
   assert.match(closed,/Skapa med AI<\/button>/);assert.doesNotMatch(closed,/Beskriv bakgrunden|Skapa bakgrund med AI|role="dialog"/);assert.doesNotMatch(closed,/disabled=""/);
   assert.match(closed,/<dialog[^>]*><\/dialog>/,'the closed dialog has no content');
   for (const id of ['dragan','astrid']) assert.doesNotMatch(html({role:'table',dealers:[{id,label:id}]}),/<button[^>]*disabled=""/,id);

@@ -4,16 +4,13 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {AI_LOOP_POLL_MS, AI_LOOP_PROMPT_MAX, AiLoopError, aiLoopAvailability, aiLoopErrorMessage, aiLoopKey, aiLoopZoneSize, forgetAiLoop, pollAiLoop,
   readAiLoopStatus, recallAiLoop, rememberAiLoop, startAiLoop, type AiLoopCollected, type AiLoopOrder, type AiLoopStatus} from '../lib/ai-background-loop.mjs';
 import {formatUsd} from '../lib/ai-background.mjs';
-import {Dialog} from '../kit/dialog';
-import {KV} from '../kit/hub';
-import {Button} from '../kit/kit';
+import {Button, Dialog} from '../../portal/form';
+import {KV} from '../../portal/ui';
 
 export type AiLoopBackground = {id: string; label: string; sha256: string; width: number; height: number; url: string};
 export type AiLoopZone = {id: string; label: string; rect: readonly number[]};
 type Phase = 'form' | 'starting' | 'waiting' | 'filling' | 'done' | 'problem';
-const field = 'min-w-0 w-full rounded-lg border border-sg-border bg-sg-surface px-3 py-2 text-[13.5px] text-sg-text';
-const box = 'grid gap-2 rounded-lg border border-dashed border-sg-border p-4';
-const mono = 'font-mono text-[12.5px]';
+const mono = 'fm-mono';
 // Codes the person can act on in the form (another zone or description, a new login); everything else is a state.
 const FIXABLE = new Set(['ai_motion_zone_aspect', 'ai_motion_rejected', 'ai_motion_invalid_request', 'ai_motion_background_missing', 'refused']);
 // A fill that can never succeed (the effect, its zone or its background changed) ends the order like a final code.
@@ -112,14 +109,14 @@ export function AiBackgroundLoopView({open, background, zone, replaces = false, 
     : phase === 'form' && availability === 'ready'
       ? <><Button onClick={onClose}>Avbryt</Button><Button variant="primary" onClick={onStart}><Film aria-hidden="true" />Beställ loop</Button></>
       : <>{phase === 'problem' && retry ? <Button onClick={onRetry}><RefreshCw aria-hidden="true" />Hämta igen</Button> : null}<Button onClick={onClose}>Stäng</Button></>;
-  const state = (title: string, text: ReactNode) => <div role="status" className={box}><strong className="text-[15px]">{title}</strong><span className="text-sg-muted">{text}</span></div>;
+  const state = (title: string, text: ReactNode) => <div role="status" className="fm-loop-state"><strong className="fm-loop-state-title">{title}</strong><span className="fm-muted">{text}</span></div>;
 
   return <Dialog open={open} size="lg" busy={phase === 'starting' || phase === 'filling'} ariaBusy={busy} onClose={onClose} footer={footer} title="Skapa bakgrundsloop"
     description="Ett tyst klipp på några sekunder ur bakgrundens zon, registrerat som rörelseklipp för effekten. Inget beställs förrän du klickar Beställ loop.">
-    <div className="grid gap-4">
+    <div className="fm-stack loose">
       {phase === 'form' ? <>
-        {availability === 'checking' && !statusError ? <p role="status" className="m-0 text-sg-muted">Kontrollerar bakgrundsloopen…</p> : null}
-        {statusError ? <p role="alert" className="m-0 text-sg-danger">{statusError}</p> : null}
+        {availability === 'checking' && !statusError ? <p role="status" className="fm-muted">Kontrollerar bakgrundsloopen…</p> : null}
+        {statusError ? <p role="alert" className="fm-danger-text">{statusError}</p> : null}
         {availability === 'off' ? state('Bakgrundsloopen är avstängd på den här servern', <>Servern svarar att funktionen är av. Den slås på med <code className={mono}>CROUPIER_AI_MOTION_ENABLED=1</code> och en vald modell i <code className={mono}>CROUPIER_AI_MOTION_MODEL</code>.</>) : null}
         {availability === 'missing_model' ? state('Ingen modell är vald', <>Servern svarar <code className={mono}>missing_model</code>. Loopen beställs först när <code className={mono}>CROUPIER_AI_MOTION_MODEL</code> är satt (Kling 3.0, Veo 3.1, gen4.5 eller gen4_turbo). Modellen väljs av den som driftar Scoutgaming.</>) : null}
         {availability === 'missing_key' ? state('Inte anslutet', <>Servern svarar <code className={mono}>missing_key</code>: Runway-nyckeln saknas, så ingen loop kan beställas här. Importera ett eget klipp fungerar som vanligt.</>) : null}
@@ -127,44 +124,44 @@ export function AiBackgroundLoopView({open, background, zone, replaces = false, 
         {availability === 'limit' ? state('Dagens gräns är nådd', `0 av ${status?.dailyLimit ?? 0} loopar kvar i dag på den här servern. Försök igen i morgon.`) : null}
         {availability === 'ready' && offer ? <>
           <KV items={[['Bakgrund', `${background.label} · zon ${zone.label}`], ['Modell (från servern)', <code className={mono}>{offer.model}</code>]]} />
-          {replaces ? <p role="status" className="m-0 rounded-lg border border-sg-border bg-sg-surface-2 p-3"><strong>Effekten har redan ett klipp.</strong> Det nya klippet ersätter det i utkastet när det är klart; det gamla finns kvar i biblioteket.</p> : null}
-          <label className="grid gap-1">
-            <span className="font-medium">Beskrivning · valfri</span>
-            <textarea className={field} rows={3} maxLength={AI_LOOP_PROMPT_MAX} value={prompt} placeholder="T.ex. lampans ljus andas mjukt och damm driver i strålen, allt annat stilla" onChange={event => onPrompt(event.target.value)} />
-            <span className="text-xs text-sg-muted">Högst {AI_LOOP_PROMPT_MAX} tecken. Texten styr bara stämningen: kameran står still och klippet ska börja och sluta på samma bild.</span>
+          {replaces ? <p role="status" className="fm-box"><strong>Effekten har redan ett klipp.</strong> Det nya klippet ersätter det i utkastet när det är klart; det gamla finns kvar i biblioteket.</p> : null}
+          <label className="fm-group">
+            <span className="fm-label">Beskrivning · valfri</span>
+            <textarea className="input" rows={3} maxLength={AI_LOOP_PROMPT_MAX} value={prompt} placeholder="T.ex. lampans ljus andas mjukt och damm driver i strålen, allt annat stilla" onChange={event => onPrompt(event.target.value)} />
+            <span className="fm-hint">Högst {AI_LOOP_PROMPT_MAX} tecken. Texten styr bara stämningen: kameran står still och klippet ska börja och sluta på samma bild.</span>
           </label>
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="relative w-40 shrink-0 overflow-hidden rounded-lg border border-sg-border bg-sg-surface-2" style={{aspectRatio: `${size.width}/${size.height}`}}>
-              <img src={background.url} alt={`Zonen ${zone.label} i ${background.label}`} className="absolute max-w-none"
+          <div className="fm-row top">
+            <div className="fm-loop-zone" style={{aspectRatio: `${size.width}/${size.height}`}}>
+              <img src={background.url} alt={`Zonen ${zone.label} i ${background.label}`} className="fm-loop-zone-image"
                 style={{width: `${100 / width}%`, height: `${100 / height}%`, left: `${-x / width * 100}%`, top: `${-y / height * 100}%`}} />
             </div>
-            <div className="grid min-w-0 flex-1 gap-1 text-[13px]">
-              <span className="font-medium">Referens · zon {size.width} × {size.height} px</span>
-              <span className="text-sg-muted">{offer.loop === 'first-last'
+            <div className="fm-loop-reference">
+              <span className="fm-label">Referens · zon {size.width} × {size.height} px</span>
+              <span className="fm-muted">{offer.loop === 'first-last'
                 ? 'Bara zonen skickas. Första och sista bildruta är samma bild, så att loopen sluter.'
                 : 'Bara zonen skickas. Modellen tar bara första bildrutan; loopen vilar på beskrivningen och kan få en synlig skarv.'}</span>
             </div>
           </div>
-          <div className="rounded-lg border border-sg-border bg-sg-surface-2 p-3">
+          <div className="fm-box">
             <KV items={[['Pris (från servern)', `${formatUsd(offer.usd)} · ${offer.seconds} s (${offer.credits} krediter)`],
               ['Resultat', 'Tyst rörelseklipp (motion-clip) som fyller effektens klipp'],
               ['Dagens gräns', `${status?.remaining ?? 0} av ${status?.dailyLimit ?? 0} kvar i dag på den här servern`]]} />
           </div>
-          {formError ? <p role="alert" className="m-0 rounded-lg bg-sg-danger-bg px-3 py-2 text-sg-danger">{formError}</p> : null}
+          {formError ? <p role="alert" className="fm-alert">{formError}</p> : null}
         </> : null}
       </> : null}
 
-      {phase === 'starting' ? <p role="status" className="m-0">Beställer hos Runway… Stäng inte sidan.</p> : null}
-      {phase === 'waiting' ? <div role="status" className="grid gap-1">
+      {phase === 'starting' ? <p role="status">Beställer hos Runway… Stäng inte sidan.</p> : null}
+      {phase === 'waiting' ? <div role="status" className="fm-group">
         <strong>Runway skapar klippet{progress !== null ? ` · ${Math.round(progress * 100)} %` : ''}</strong>
-        {taskId ? <span className="text-sg-muted">Jobb <code className={mono}>{taskId}</code></span> : null}
-        <span className="text-xs text-sg-muted">Det tar oftast några minuter. Du kan stänga rutan: jobbet fortsätter hos Runway och hämtas när du öppnar Skapa bakgrundsloop på samma zon igen (inte efter att sidan laddats om).</span>
+        {taskId ? <span className="fm-muted">Jobb <code className={mono}>{taskId}</code></span> : null}
+        <span className="fm-hint">Det tar oftast några minuter. Du kan stänga rutan: jobbet fortsätter hos Runway och hämtas när du öppnar Skapa bakgrundsloop på samma zon igen (inte efter att sidan laddats om).</span>
       </div> : null}
-      {phase === 'filling' ? <p role="status" className="m-0">Klippet är klart. Registrerar det och fyller effekten…</p> : null}
-      {phase === 'done' ? <p role="status" className="m-0 text-sg-ok">Klippet är registrerat i biblioteket och ifyllt i effekten. Klicka Använd i miljöutkast för att spara det i miljön.</p> : null}
-      {phase === 'problem' && problem ? <div role="alert" className="grid gap-2 rounded-lg bg-sg-danger-bg px-3 py-2 text-sg-danger">
+      {phase === 'filling' ? <p role="status">Klippet är klart. Registrerar det och fyller effekten…</p> : null}
+      {phase === 'done' ? <p role="status" className="fm-ok-text">Klippet är registrerat i biblioteket och ifyllt i effekten. Klicka Använd i miljöutkast för att spara det i miljön.</p> : null}
+      {phase === 'problem' && problem ? <div role="alert" className="fm-loop-problem fm-alert">
         <span>{problem.message}{known && !['network', 'unknown', 'timeout', 'refused'].includes(known.code) ? <> <code className={mono}>{known.code}</code></> : null}</span>
-        {portal ? <span className="text-sg-text">{taskId ? <>Jobb <code className={mono}>{taskId}</code> kan synas i Runway-portalen.</> : 'Jobbet kan synas i Runway-portalen.'}{known?.step === 'start' && known.uncertain ? ' Beställ inte igen innan du har kontrollerat där.' : ''}</span> : null}
+        {portal ? <span className="fm-loop-plain">{taskId ? <>Jobb <code className={mono}>{taskId}</code> kan synas i Runway-portalen.</> : 'Jobbet kan synas i Runway-portalen.'}{known?.step === 'start' && known.uncertain ? ' Beställ inte igen innan du har kontrollerat där.' : ''}</span> : null}
       </div> : null}
     </div>
   </Dialog>;

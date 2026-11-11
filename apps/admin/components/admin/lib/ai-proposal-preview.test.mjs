@@ -9,13 +9,13 @@ import {filmedTableTemplate} from '../../../lib/filmed-table-template.mjs';
 import {useScenePreviewMedia} from './scenes/scene-preview-media.mjs';
 import * as preview from './ai-proposal-preview.mjs';
 
-// The real AiProposalPreview (ai-proposal-preview.tsx) with the real geometry and scene media; only the kit's
+// The real AiProposalPreview (ai-proposal-preview.tsx) with the real geometry and scene media; only the portal's
 // Badge is a leaf that shows its tone and text.
 const require=createRequire(import.meta.url),React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{transformSync}=require('esbuild');
 const compiled=transformSync(readFileSync(new URL('../tools/ai-proposal-preview.tsx',import.meta.url),'utf8'),{loader:'tsx',format:'cjs',jsx:'automatic'}).code;
 const h=React.createElement;
 const leaves={
-  '../kit/kit':{Badge:({tone,children,title})=>h('span',{'data-badge':tone,title},children)},
+  '../../portal/ui':{Badge:({tone,children,title})=>h('span',{'data-badge':tone,title},children)},
   '../lib/ai-proposal-preview.mjs':preview,
   '../lib/scenes/scene-preview-media.mjs':{useScenePreviewMedia},
 };

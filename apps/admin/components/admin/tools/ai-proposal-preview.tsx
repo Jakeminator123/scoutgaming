@@ -5,7 +5,7 @@ import type {VideoInventory} from '../lib/admin-client.mjs';
 import type {AiProposal} from '../lib/ai-background.mjs';
 import {AI_PREVIEW_LAYOUTS, aiLandingWarning, aiPreviewLayout, type AiPreviewLayout, type AiPreviewMedia} from '../lib/ai-proposal-preview.mjs';
 import {useScenePreviewMedia} from '../lib/scenes/scene-preview-media.mjs';
-import {Badge} from '../kit/kit';
+import {Badge} from '../../portal/ui';
 
 export type AiProposalPreviewProps = {
   role: 'background' | 'table';
@@ -23,7 +23,7 @@ export type AiProposalPreviewProps = {
 };
 
 const box = (rect: readonly number[]): CSSProperties => ({left: rect[0] + '%', top: rect[1] + '%', width: rect[2] + '%', height: rect[3] + '%'});
-const media = 'pointer-events-none absolute max-w-none select-none';
+const media = 'fm-preview-layer';
 const isVideo = (contentType: string | undefined) => !/^image\//.test(contentType ?? 'image/');
 
 /** The landing check's warning as a yellow badge: "Korten kan bli svårlästa: box 4". */
@@ -33,14 +33,14 @@ export function AiLandingBadge({role, proposal, className}: {role: 'background' 
 }
 
 function Frame({layout, label}: {layout: AiPreviewLayout; label: string}) {
-  return <figure className="m-0 grid min-w-0 content-start gap-1.5">
-    <div role="img" aria-label={label} data-layout={layout.layout} className="relative w-full overflow-hidden rounded-lg border border-sg-border bg-sg-surface-2" style={{aspectRatio: String(layout.aspect)}}>
+  return <figure className="fm-preview-figure">
+    <div role="img" aria-label={label} data-layout={layout.layout} className="fm-preview-frame" style={{aspectRatio: String(layout.aspect)}}>
       {layout.layers.map(layer => layer.video
         ? <video key={layer.kind} data-layer={layer.kind} src={layer.url + '#t=1'} muted playsInline preload="metadata" aria-hidden="true" className={media} style={box(layer.rect)} />
         : <img key={layer.kind} data-layer={layer.kind} src={layer.url} alt="" draggable={false} className={media} style={box(layer.rect)} />)}
-      {layout.marks.map(mark => <span key={mark.zone} data-mark={mark.zone} aria-hidden="true" className="pointer-events-none absolute rounded-md border-2 border-sg-warn" style={box(mark.rect)} />)}
+      {layout.marks.map(mark => <span key={mark.zone} data-mark={mark.zone} aria-hidden="true" className="fm-preview-mark" style={box(mark.rect)} />)}
     </div>
-    <figcaption className="text-xs text-sg-muted">{label}</figcaption>
+    <figcaption className="fm-hint">{label}</figcaption>
   </figure>;
 }
 
@@ -64,18 +64,18 @@ export function AiProposalPreview({role, proposal, companion = null, project = n
   try {
     layouts = AI_PREVIEW_LAYOUTS.map(layout => aiPreviewLayout({layout, settings, background, table, dealer, dealerId: scene.dealerId || dealerId, warned, proposalRole: role, project}));
   } catch { layouts = []; }
-  if (!layouts.length) return <p role="status" className="m-0 text-xs text-sg-muted">Förhandsvisningen kunde inte ritas för den här miljön.</p>;
+  if (!layouts.length) return <p role="status" className="fm-hint">Förhandsvisningen kunde inte ritas för den här miljön.</p>;
   const missing = [
     !dealer ? (scene.dealer ? 'dealern (grön skärm visas bara i spelbilden)' : 'dealern (inget viloklipp)') : '',
     role === 'table' && !background ? 'bakgrund' : '',
     role === 'background' && !table ? 'bordsgrafik' : '',
   ].filter(Boolean);
-  return <div className="grid gap-2" data-ai-proposal-preview={proposal.id}>
-    <div className="grid items-start gap-3" style={{gridTemplateColumns: '16fr 5.0625fr'}}>
+  return <div className="fm-group" data-ai-proposal-preview={proposal.id}>
+    <div className="fm-preview-pair" style={{gridTemplateColumns: '16fr 5.0625fr'}}>
       <Frame layout={layouts[0]} label="Dator · 16:9" />
       <Frame layout={layouts[1]} label={role === 'table' ? 'Mobil · 9:16 · 3 av 7 platser' : 'Mobil · 9:16 · mittremsan'} />
     </div>
-    <AiLandingBadge role={role} proposal={proposal} className="w-fit whitespace-normal" />
-    {missing.length ? <p className="m-0 text-xs text-sg-muted">Visas inte här: {missing.join(', ')}.</p> : null}
+    <AiLandingBadge role={role} proposal={proposal} className="fm-preview-badge" />
+    {missing.length ? <p className="fm-hint">Visas inte här: {missing.join(', ')}.</p> : null}
   </div>;
 }
