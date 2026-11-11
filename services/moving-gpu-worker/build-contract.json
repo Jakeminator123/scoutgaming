@@ -12,7 +12,7 @@
     "environment": [
       "MOVING_CALLBACK_ORIGIN=https://approved-exact-engine-origin"
     ],
-    "protocol": "Existing pong/start/PCM/end/lapp/done plus mandatory pong.attestation and exact bind acknowledgement and per-chunk id/del ack (15s bound)",
+    "protocol": "Existing pong/start/PCM/end/lapp/done plus mandatory pong.attestation and exact bind acknowledgement and per-chunk id/del ack (15s bound). avbryt in place of start (without an id, or with one) ends a bound session in order: done aborted, outcome cancelled. An abort acknowledgement the already closed channel no longer takes does not fail the job",
     "rendering": "24fps, 220ms leading and 530ms trailing silence, 12-frame chunks; one utterance/job",
     "engineReuse": "Serverless keeps one engine per (release, dealer, avatar, profile, bank archive, bank receipt, source set). It is spawned only after this process verified that bank and the models, and loads them once; a job with the same key reuses that verification. After each finished or aborted job the engine measures the fixed synthetic plan in the background; the next job reuses it within 300 s after a CUDA and pool liveness probe, otherwise measures again. A session abort or callback loss stops the render at its next chunk and drains it (3 s bound) before the abort is acknowledged and keeps the engine; engine faults, provider cancel and the job deadline stop the process",
     "bake": "Job input op=bake (bake.py): bank binding, exact plan over bank takes starting and ending on the rest frame, 24kHz mono s16le PCM; result one MP4 (H.264 1080x1920 24fps track 1, AAC 48kHz mono track 2, audio exactly the video length) as base64 with an attestation. Bank from MOVING_BANK_STORE or the optional bankDownload: one presigned private-Blob GET each for exactly the bound archive and receipt under croupier/media/dealers/<dealerId>/runtime/moving-bank/, fetched and verified like a session's bank within the job's ttl; no callback, upload or TTS. Serverless handler routes it; stdin wrapper: python bake.py",
@@ -48,6 +48,9 @@
       "maximumReceiptBytes": 131072,
       "maximumTtlSeconds": 1800,
       "ioTimeoutSeconds": 30,
+      "uploadAnswerTimeoutSeconds": 180,
+      "uploadAttempts": 3,
+      "uploadRetry": "No answer, a broken connection or the store's 5xx/429 repeats the PUT with the same signed URL within the job's ttl; after such an attempt the store's refusal to overwrite counts as stored (the caller verifies sha256 and size of both files). The job's timeout or cancel is never retried. The receipt goes only after the archive",
       "sources": "prep-sources.lock.json: byte copies of tools/build-moving-speech-bank.py and the prep helper",
       "credentials": "Only job-bound presigned URLs for one pool read and two exact writes; no general Blob or provider key"
     }

@@ -398,6 +398,55 @@ class AbortKeepsEngine(unittest.IsolatedAsyncioTestCase):
                 await cache.close()
         self.assertIsNone(cache.engine)
 
+    async def test_abort_before_start_is_a_cancelled_job_and_the_next_job_hits_the_loaded_engine(self):
+        # 11 Nov 2026: a preload that ends in order sends {"t":"avbryt"} to a bound worker waiting for start, and
+        # closes the channel at once. Before, that was invalid_start: the engine was kept but the job failed.
+        from test_session import Socket, START, TAKE
+        mapping={"takes":{TAKE:list(range(42))}}
+        sockets=[]
+        def connect(*args,**kwargs):
+            socket=sockets[-1]
+            class Connection:
+                async def __aenter__(self): return socket
+                async def __aexit__(self,*args): return False
+            return Connection()
+        class ClosedAfterAbort(Socket):
+            async def send(self,value):
+                if isinstance(value,str) and json.loads(value).get("aborted"):
+                    raise ConnectionError("received 1000 (OK)")
+                await Socket.send(self,value)
+        cache=EngineCache()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(entrypoint,"verify_release",return_value=H))
+            stack.enter_context(patch.object(entrypoint,"verify_bank",return_value=mapping))
+            stack.enter_context(patch.object(entrypoint,"verify_models"))
+            stack.enter_context(patch.object(engine,"worker",stream_worker))
+            stack.enter_context(patch.dict(sys.modules,{"websockets":SimpleNamespace(connect=connect)}))
+            try:
+                attestation=lambda job_id:{**job()["binding"],"jobId":job_id}
+                sockets.append(ClosedAfterAbort([{"t":"bind","attestation":attestation("job-1")},{"t":"avbryt"}]))
+                with diag.collect() as first:
+                    self.assertEqual(await asyncio.wait_for(entrypoint.run({"id":"job-1","input":job()},"/unused",
+                        "https://engine.example",cache),10),"cancelled")
+                    first=first.snapshot()
+                self.assertEqual(first["engineAfterJob"],"kept")
+                self.assertIsNone(first["firstFailedPhase"])
+                pid=cache.engine.process.pid
+                self.assertIsNone(cache.active)
+
+                pcm=bytes(48000)
+                sockets.append(Socket([{"t":"bind","attestation":attestation("job-2")},START,pcm[:24000],pcm[24000:],
+                                       {"t":"end","id":START["id"]}]))
+                with diag.collect() as second:
+                    self.assertEqual(await asyncio.wait_for(entrypoint.run({"id":"job-2","input":job()},"/unused",
+                        "https://engine.example",cache),10),"complete")
+                    second=second.snapshot()
+                self.assertEqual(cache.engine.process.pid,pid)
+                self.assertEqual(second["modelCache"],"hit")
+            finally:
+                await cache.close()
+        self.assertIsNone(cache.engine)
+
 
 class HandlerDiagnostics(unittest.TestCase):
     def test_cli_failure_reports_fixed_code_and_safe_partial_timings(self):
