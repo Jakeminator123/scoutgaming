@@ -739,13 +739,15 @@ test('Chrome scene stands still: the bets, a command on its way, the deal, the d
 // Utseende and Musik open as panels over the felt above the console. A panel left open when the betting window ends
 // would cover the round's cards, spots and totals of the boxes on its side: the round closes it, and focus inside it
 // goes to its own button.
-test('Chrome console panels: an open Musik panel closes when the betting window ends, so it covers no card', { skip, timeout: 120000 }, async t => {
+test('Chrome console panels: an open Musik panel closes when the betting window ends, so it covers no card, also in a phone\'s Mer', { skip, timeout: 120000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+  // A phone's panel opens in Mer, down over the table.
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 390, height: 844 }]) {
     const { page, context, show } = await fixture.open(viewport, { plane: 'v2' });
     const where = `${viewport.width}x${viewport.height}`, own = [5, 6], bets = { 5: { main: 25 }, 6: { main: 25 } };
     await show(tableSnapshot({ version: 2, own, bets }));
+    if (viewport.width < 861) await page.getByLabel('Fler bordskontroller', { exact: true }).click();
     await page.locator('#table-music > summary').click();
     await page.locator('#table-music .tc-music-tracks button').nth(2).focus();
     assert.equal(await page.evaluate(() => document.getElementById('table-music').open), true, `${where}: Musik is open in the betting window`);

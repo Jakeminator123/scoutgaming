@@ -687,9 +687,10 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       // Side bets and Lämna act only in the betting window; during a round the seat keeps its circle and main stake,
       // so its controls stay clear of the cards that are dealt above them.
       const betting=s.phase==='bets';
-      // An open Utseende or Musik panel lies over the felt above the console (table-console.css .tc-popover). The betting
-      // window's end closes it, so it never covers the round's cards and spots; focus inside it goes to its button.
-      if(!betting&&scene.dataset.sharedPhase==='bets')for(const open of hud?.querySelectorAll?.('.tc-settings > details[open]')??[]){
+      // An open Utseende or Musik panel lies over the felt: above the console on a computer (table-console.css .tc-popover),
+      // in Mer down over the table on a phone. The betting window's end closes it, so it never covers the round's cards
+      // and spots; focus inside it goes to its button.
+      if(!betting&&scene.dataset.sharedPhase==='bets')for(const open of document.querySelectorAll?.('.tc-settings > details[open]')??[]){
         const inside=open.contains?.(document.activeElement);open.open=false;if(inside)open.querySelector?.('summary')?.focus?.({preventScroll:true});}
       // The chips and table buttons belong to the betting window, as on the native table (body.in-round).
       scene.dataset.sharedPhase=s.phase;
