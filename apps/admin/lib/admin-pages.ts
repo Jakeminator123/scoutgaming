@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { dealerStudioStates } from '../components/admin/admin-list-view.mjs';
 import { validateProfile } from './dealers/dealer-forge-catalog.mjs';
 import { createDealerForgeStore } from './dealers/dealer-forge-store.mjs';
+import { profileHoldsSomething, profileSummary } from './dealers/dealer-remains.mjs';
 import { STANDARD_OPERATOR_ROLES } from './operator-admin-api.mjs';
 import { authorizedUiSession } from './ui-server';
 
@@ -14,7 +15,9 @@ export type CompanyChoicesView = { allow: Record<string, boolean>; adjustable: R
 export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[]; assignment?: CompanyChoicesView | null;
   archivedRooms?: { id: string; name: string; archivedAt: string | null }[] };
 export type AdminRoom = { id: string; name: string; operatorId: string; game: string; state: string; compositionId: string; published: boolean; playable: boolean;
-  dealers: { id: string; name: string }[]; playUrl: string | null; settingsMissing?: boolean; materialWarning?: string };
+  dealers: { id: string; name: string }[]; playUrl: string | null; settingsMissing?: boolean; materialWarning?: string;
+  /** Material det publicerade spelbordet visar och håller (lib/material-shown.mjs roomMaterialLists): Ta bort på kortet följer dem. */
+  shownMaterials?: string[]; pausedMaterials?: string[] };
 export type AdminDealer = { id: string; name: string; archived: boolean };
 export type AdminComposition = { id: string; name: string; dealerIds?: string[] };
 export type AdminCatalog = { administration: { revisions: { project: string; administration: string }; operators: AdminOperator[]; rooms: AdminRoom[]; dealers: AdminDealer[]; compositions: AdminComposition[] } };
@@ -48,15 +51,21 @@ export const readAdminVideos = cache(async () => {
 });
 
 /** Dealernas uppmätta scener och material: samma poster som GET /api/forge/<dealer>/studio, men i en läsning och
- *  utan att läsa om projektet per dealer. Går lagret inte att läsa står alla dealers i `failed` och sidan visar det. */
+ *  utan att läsa om projektet per dealer. Går lagret inte att läsa står alla dealers i `failed` och sidan visar det.
+ *  `orphans` är rader som bär något för en dealer som inte finns i projektet (inte heller i den gamla papperskorgen):
+ *  Material visar dem under Används inte, och Ta bort tömmer dem (lib/dealers/dealer-remains.mjs). */
 export const readAdminDealerStudios = cache(async () => {
   const { native } = await adminSession();
-  const dealers: { id: string; label: string }[] = (await readAdminSaved()).project.dealers;
+  const project = (await readAdminSaved()).project as { dealers: { id: string; label: string }[]; dealerTrash?: { dealer?: { id: string } }[] };
+  const dealers = project.dealers, known = new Set([...dealers.map(row => row.id), ...(project.dealerTrash ?? []).flatMap(entry => entry.dealer ? [entry.dealer.id] : [])]);
   try {
     const store = createDealerForgeStore({ repository: native.repository, scope: native.config.scope });
-    return dealerStudioStates(dealers, await store.listProfiles(), validateProfile);
+    const profiles = await store.listProfiles() as { dealerId: string; profile: Record<string, unknown>; revision?: number }[];
+    const orphans = profiles.filter(row => !known.has(row.dealerId) && profileHoldsSomething(row.profile)).map(row => ({ dealerId: row.dealerId, ...profileSummary(row) }))
+      .sort((a, b) => a.dealerId.localeCompare(b.dealerId));
+    return { ...dealerStudioStates(dealers, profiles, validateProfile), orphans };
   } catch (error) {
     console.warn('admin_dealer_studios_unavailable', { code: (error as { code?: string })?.code });
-    return { states: [], failed: dealers.map(({ id, label }) => ({ id, label })) };
+    return { states: [], failed: dealers.map(({ id, label }) => ({ id, label })), orphans: [] };
   }
 });

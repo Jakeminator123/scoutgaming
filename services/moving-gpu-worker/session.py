@@ -10,6 +10,23 @@ MAX_CHUNK_BYTES = 2 * 1024 * 1024
 # from descriptor creation), and authorizes the first transfer (15s).
 # This phase stays inside entrypoint.run's existing total job deadline.
 START_WAIT_SECONDS = 30 + 15 + 15
+MAX_UTTERANCE_ID = 240  # validate_start's own limit for an utterance id
+
+
+def early_abort(message):
+    """avbryt instead of start: the id it names, or None. False for anything else.
+
+    11 Nov 2026: the game ends a bound session that never started (a preload that ends in order, an answer
+    cancelled before its first PCM message) with {"t":"avbryt"} (moving-speech-transport.mjs cancel). An avbryt
+    that names an id here has no start to be compared with either, so it ends the session the same way."""
+    if not isinstance(message, dict) or message.get("t") != "avbryt" or not set(message) <= {"t", "id"}:
+        return False
+    utterance = message.get("id")
+    if utterance is None and "id" not in message:
+        return None
+    if isinstance(utterance, str) and 0 < len(utterance) <= MAX_UTTERANCE_ID:
+        return utterance
+    return False
 
 
 def control(value):
@@ -88,6 +105,20 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
         ended = True
         diag.record(engineAfterJob="kept")
 
+    async def aborted(utterance):
+        """The game's avbryt: the render stops (a healthy retained engine stays loaded) before it is acknowledged.
+
+        The game closes the channel right after avbryt and reads nothing more from it (moving-transport.mjs hangUp:
+        a close frame follows at once), so an acknowledgement that no longer reaches it leaves the ordered end
+        an ordered end. A cancelled job (provider cancel, the job's deadline) is never swallowed here."""
+        await release()
+        message = {"t": "done", "aborted": True} if utterance is None else {"t": "done", "id": utterance, "aborted": True}
+        try:
+            await send(message)
+        except Exception:
+            pass
+        return "cancelled"
+
     pcm = bytearray()
     output = incoming = final_send = None
     render_started = None
@@ -117,6 +148,9 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
             attest_ack(control(await receive()), attestation)
         with diag.phase("startWaitMs"):
             start = control(await receive(start_seconds))
+        utterance = early_abort(start)
+        if utterance is not False:
+            return await aborted(utterance)
         frames = validate_start(start, mapping)
         plan = resolve_plan(mapping, start["karta"], frames)
         while True:
@@ -129,9 +163,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                 continue
             message = control(item)
             if message == {"t": "avbryt", "id": start["id"]}:
-                await release()
-                await send({"t": "done", "id": start["id"], "aborted": True})
-                return "cancelled"
+                return await aborted(start["id"])
             if message != {"t": "end", "id": start["id"]}:
                 fail("invalid_end")
             break
@@ -161,9 +193,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                 message = control(incoming.result())
                 if message != {"t": "avbryt", "id": start["id"]}:
                     fail("unexpected_input_during_render")
-                await release()
-                await send({"t": "done", "id": start["id"], "aborted": True})
-                return "cancelled"
+                return await aborted(start["id"])
             try:
                 meta, data = output.result()
             except BaseException:
@@ -186,9 +216,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
                     message = control(incoming.result())  # Also propagates recv failure.
                     if message != {"t": "avbryt", "id": start["id"]}:
                         fail("unexpected_input_during_render")
-                    await release()
-                    await send({"t": "done", "id": start["id"], "aborted": True})
-                    return "cancelled"
+                    return await aborted(start["id"])
                 await asyncio.wait((final_send, incoming), return_when=asyncio.FIRST_COMPLETED)
                 if incoming.done():
                     return await final_input()
@@ -229,9 +257,7 @@ async def serve(socket, engine, attestation, mapping, idle_seconds=15,
             with diag.phase("chunkAckWaitMs"):
                 message = control(await asyncio.wait_for(incoming, idle_seconds))
             if message == {"t": "avbryt", "id": start["id"]}:
-                await release()
-                await send({"t": "done", "id": start["id"], "aborted": True})
-                return "cancelled"
+                return await aborted(start["id"])
             if (message != {"t": "ack", "id": start["id"], "del": next_chunk}
                     or type(message.get("del")) is not int):
                 fail("invalid_chunk_ack")

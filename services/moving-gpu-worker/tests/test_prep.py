@@ -18,12 +18,14 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import diagnostics as diag
 import prep
 import serverless
 from contracts import digest
@@ -240,6 +242,16 @@ class PrepJob(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[args.index("--expected-receipt-sha256") + 1], "a" * 64)
         self.assertTrue(captured["kwargs"]["start_new_session"])
 
+    async def test_the_receipt_is_never_uploaded_when_the_archive_is_not_stored(self):
+        def put(target, store_id, path, *, abort=None):
+            self.uploads.append((target["pathname"], b""))
+            prep.fail("prep_upload_unanswered")
+        with patch.object(prep, "verify_release", return_value=H), patch.object(prep, "verify_models", return_value=1):
+            with self.assertRaisesRegex(ValueError, "prep_upload_unanswered"):
+                await prep.run({"id": "runpod-job-1", "input": self.job_input()},
+                               fetch=self.fetch, put=put, builder=self.builder_writing())
+        self.assertEqual([name.rsplit("/", 1)[1] for name, _ in self.uploads], ["archive.bin"])
+
     async def test_serverless_routes_prep_and_closes_a_retained_stream_engine(self):
         calls = []
 
@@ -318,6 +330,148 @@ class PrepTransfer(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["method"], "PUT")
         self.assertEqual((sent["headers"]["Content-Length"], sent["headers"]["x-content-length"]), ("1234", "1234"))
         self.assertEqual(len(sent["body"]), 1234)
+
+
+ALREADY_EXISTS = (400, {"error": {"code": "bad_request", "message": "Vercel Blob: This blob already exists, use "
+                                  "`allowOverwrite: true` if you want to overwrite it."}})
+STORED = (200, {"pathname": "a/b.bin"})
+
+
+class FakeStore:
+    """vercel.com/api/blob/ for http_put_file: one scripted outcome per attempt (status and JSON, or an exception
+    raised while the answer is awaited, or a callable run then)."""
+
+    def __init__(self, *outcomes):
+        self.outcomes = list(outcomes)
+        self.attempts = []
+
+    def connection(self, url, abort=None):
+        store, outcome = self, self.outcomes.pop(0)
+
+        class Sock:
+            def settimeout(self, seconds):
+                store.attempts[-1]["answerWait"] = seconds
+
+        class Connection:
+            sock = Sock()
+
+            def request(self, method, target, body=None, headers=None):
+                store.attempts.append({"method": method, "target": target, "bytes": len(body.read()), "answerWait": None})
+
+            def getresponse(self):
+                answer = outcome() if callable(outcome) else outcome
+                if isinstance(answer, BaseException):
+                    raise answer
+                raw = json.dumps(answer[1]).encode()
+                return types.SimpleNamespace(status=answer[0], read=lambda n: raw[:n])
+
+            def close(self):
+                pass
+        return Connection()
+
+
+class PrepUpload(unittest.TestCase):
+    """11 Nov 2026: two of ten bank builds were lost after a finished build, the store's answer to the archive came
+    after more than 30 s (bankUploadMs 34.8 s and 40.5 s). A slow answer is waited for; an unsettled attempt is
+    repeated with the same signed address; the job's own end is not."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "archive.bin"
+        self.path.write_bytes(b"x" * 4096)
+        self.target = {"url": put_url("a/b.bin"), "pathname": "a/b.bin", "contentType": "application/octet-stream"}
+        pauses = patch.object(prep, "UPLOAD_PAUSE_SECONDS", (0, 0))
+        pauses.start()
+        self.addCleanup(pauses.stop)
+        self.addCleanup(self.temp.cleanup)
+
+    def put(self, store, abort=None):
+        with patch.object(prep, "_connection", store.connection), diag.collect() as collector:
+            try:
+                prep.http_put_file(self.target, STORE, self.path, abort=abort)
+            finally:
+                self.diagnostics = collector.snapshot()
+
+    def test_the_answer_to_a_whole_body_gets_its_own_wait(self):
+        store = FakeStore(STORED)
+        self.put(store)
+        self.assertEqual([(a["method"], a["bytes"], a["answerWait"]) for a in store.attempts],
+                         [("PUT", 4096, prep.UPLOAD_ANSWER_SECONDS)])
+        self.assertGreater(prep.UPLOAD_ANSWER_SECONDS, 3 * 40.5)
+        self.assertEqual(prep.IO_SECONDS, 30, "connect and every block sent keep the short limit")
+        self.assertEqual(self.diagnostics["bankUploadAttempts"], 1)
+
+    def test_an_unanswered_or_broken_attempt_is_repeated_with_the_same_signed_address(self):
+        for failure in (TimeoutError("timed out"), ConnectionResetError(104, "reset"),
+                        prep.http.client.RemoteDisconnected("closed"), (502, {"error": {"code": "unknown_error"}}),
+                        (503, {}), (429, {})):
+            with self.subTest(failure=failure):
+                store = FakeStore(failure, STORED)
+                self.put(store)
+                self.assertEqual(len(store.attempts), 2)
+                self.assertEqual(store.attempts[0]["target"], store.attempts[1]["target"])
+                self.assertEqual([a["bytes"] for a in store.attempts], [4096, 4096])
+                self.assertEqual(self.diagnostics["bankUploadAttempts"], 2)
+
+    def test_after_an_unsettled_attempt_the_refusal_to_overwrite_means_it_was_stored(self):
+        store = FakeStore(TimeoutError("timed out"), ALREADY_EXISTS)
+        self.put(store)
+        self.assertEqual(len(store.attempts), 2)
+        store = FakeStore((503, {}), TimeoutError("timed out"), (409, {"error": {"code": "already_exists"}}))
+        self.put(store)
+        self.assertEqual(len(store.attempts), 3)
+
+    def test_the_refusal_to_overwrite_without_an_earlier_attempt_is_a_rejection(self):
+        store = FakeStore(ALREADY_EXISTS)
+        with self.assertRaisesRegex(ValueError, "prep_upload_rejected"):
+            self.put(store)
+        self.assertEqual(len(store.attempts), 1)
+
+    def test_other_rejections_are_final_at_once(self):
+        for outcome in ((403, {"error": {"code": "forbidden"}}), (400, {"error": {"code": "bad_request"}}),
+                        (400, "not json"), (200, {"pathname": "a/other.bin"}), (200, {})):
+            with self.subTest(outcome=outcome):
+                store = FakeStore(TimeoutError("timed out"), outcome, STORED)
+                with self.assertRaisesRegex(ValueError, "prep_upload_rejected"):
+                    self.put(store)
+                self.assertEqual(len(store.attempts), 2)
+
+    def test_the_attempts_are_bounded(self):
+        store = FakeStore(*[TimeoutError("timed out")] * prep.UPLOAD_ATTEMPTS)
+        with self.assertRaisesRegex(ValueError, "prep_upload_unanswered"):
+            self.put(store)
+        self.assertEqual(len(store.attempts), prep.UPLOAD_ATTEMPTS)
+        self.assertEqual(self.diagnostics["bankUploadAttempts"], prep.UPLOAD_ATTEMPTS)
+        store = FakeStore(*[(500, {})] * prep.UPLOAD_ATTEMPTS)
+        with self.assertRaisesRegex(ValueError, "prep_upload_rejected"):
+            self.put(store)
+        self.assertEqual(len(store.attempts), prep.UPLOAD_ATTEMPTS)
+
+    def test_the_job_s_end_during_the_answer_is_never_repeated(self):
+        abort = prep.Abort()
+
+        def shut():
+            abort()  # what in_thread does on the job's timeout or cancel: the socket is shut, the read fails
+            return OSError(107, "not connected")
+        store = FakeStore(shut, STORED)
+        with self.assertRaisesRegex(TimeoutError, "moving_worker_timeout"):
+            self.put(store, abort)
+        self.assertEqual(len(store.attempts), 1)
+
+    def test_the_job_s_end_cuts_the_pause_between_attempts_short(self):
+        abort = prep.Abort()
+        store = FakeStore(TimeoutError("timed out"), STORED)
+        timer = threading.Timer(0.05, abort)
+        began = time.monotonic()
+        with patch.object(prep, "UPLOAD_PAUSE_SECONDS", (30, 30)):
+            timer.start()
+            try:
+                with self.assertRaisesRegex(TimeoutError, "moving_worker_timeout"):
+                    self.put(store, abort)
+            finally:
+                timer.cancel()
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(len(store.attempts), 1)
 
 
 class PrepReadme(unittest.TestCase):

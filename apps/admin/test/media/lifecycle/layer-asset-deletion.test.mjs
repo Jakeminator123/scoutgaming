@@ -21,6 +21,11 @@ import {runtimeCatalogJson,runtimeCatalogRevision} from '../../../../../packages
 import {prepareRuntimeMediaImport,planRuntimeMediaImport,applyRuntimeMediaImport} from '../../../../../ops/neon-studio/runtime-media-import.mjs';
 import {fileURLToPath} from 'node:url';
 import {runLayerAssetLockOrderChecks} from '../../../../../test/fixtures/layer-lock-sql-checks.mjs';
+import {createResourceLifecycleApi} from '../../../lib/resource-lifecycle-api.mjs';
+import {resolveNativeRoomGameMaterial} from '../../../../../packages/presentation/server/native-room-game-material.mjs';
+import {withNativeFilmedPlanningReadiness} from '../../../../../packages/presentation/server/native-filmed-readiness-context.mjs';
+import {registeredDesignCatalog} from '../../../lib/design-preview-catalog.mjs';
+import {galleryModel} from '../../../components/admin/material-gallery.mjs';
 
 const origin='https://layer.fixture.invalid',actor='layer-admin';
 const env={BLOB_READ_WRITE_TOKEN:'synthetic-private-blob'};
@@ -363,4 +368,125 @@ test('Ta bort: a material that is only an allowed choice is released and its com
  assert.deepEqual(stopped.requires.map(row=>row.code),['studio_material_published']);assert.deepEqual(stopped.affects.republish,[]);
  await assert.rejects(f.service.remove({...body,planHash:stopped.planHash},{stillAuthorized:async()=>actor}),{code:'studio_material_published'});
  assert.deepEqual(await f.direct.getCurrentPackage('north'),after);
+});
+
+// Andra delen av Ta bort som fungerar (granskningens fynd 2–4): kontrollen och Bekräfta säger samma sak, en ändrad
+// administration är en konflikt, och kortet i Material följer serverns regel (lib/material-shown.mjs).
+async function offerOnly(f){
+ const keep=asset('eb000000-0000-4000-8000-000000000007',{sha256:'c'.repeat(64),label:'Kept background'}),saved=await f.raw.readDocument('project');
+ await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...saved.value.layerAssets,keep]},expectedRevision:saved.revision,actor,layerMeasurementAuthority});
+ const before=await f.direct.getCurrentPackage('north'),offered=withAsset(readPackagePresentation(before),keep);
+ offered.assets.push(f.target);offered.lanes[0].layers.background.allowed.push(f.target.id);
+ await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:before.revision,lanes:before.lanes,games:before.games,tables:before.tables,
+  branding:withPackagePresentation(before.branding,offered,{allowExtended:true})});
+ return {keep,published:await f.direct.getCurrentPackage('north')};
+}
+// Admins väg för spelbordets läge (room-state), genom samma nativa grind som i partner-table-actions.test.mjs.
+function roomState(f){
+ const lifecycle=createResourceLifecycleApi({repository:f.repository,scope:f.scope,now:f.config.now});
+ return async(roomId,state)=>{
+  const body={operatorId:'north',roomId,state,expectedAdministrationRevision:(await f.raw.readDocument('administration')).revision,expectedPackageRevision:(await f.direct.getCurrentPackage('north')).revision};
+  return f.config.presentationTransaction(()=>lifecycle.handlers.get('POST /admin-app/api/admin/room-state')({actor:f.admin,scope:f.scope,body}),
+   {presentationDocuments:['project','administration'],presentationOperatorIds:['north'],presentationMutation:{kind:'resource-lifecycle',value:{}}});
+ };
+}
+async function publishSettings(f,roomId){
+ const current=await f.direct.getCurrentPackage('north'),room=current.rooms.find(row=>row.id===roomId);
+ const material=resolveNativeRoomGameMaterial({package:current,room,language:'sv'});
+ return withNativeFilmedPlanningReadiness(true,()=>f.direct.publishRoomGameConfig({actor,operatorId:'north',expectedRevision:current.revision,lanes:current.lanes,games:current.games,
+  tables:current.tables,rooms:current.rooms,branding:current.branding},{roomId,gameConfig:{language:'sv',limitPreset:'prive'},material}));
+}
+// Kortet i Material för filen, ur samma katalog som Admins sida läser (design-preview-catalog.mjs).
+async function card(f,id=f.target.id){
+ const policy={readSaved:async()=>{const project=await f.raw.readDocument('project'),administration=await f.raw.readDocument('administration');
+  return {project:project.value,administration:administration.value,projectRevision:project.revision,administrationRevision:administration.revision};}};
+ const catalog=await registeredDesignCatalog({store:f.direct,policy}),project=(await f.raw.readDocument('project')).value;
+ return galleryModel({project,rooms:catalog.administration.rooms}).items.find(row=>row.key===id);
+}
+
+test('Ta bort: a paused table with published game settings stops the check and Bekräfta alike, nothing is written; opened again it goes through',async t=>{
+ const f=await fixture(t,{active:true}),tableA=f.id('north-a');await offerOnly(f);
+ await publishSettings(f,tableA);
+ const state=roomState(f);await state(tableA,'pending');
+ const before={pack:await f.direct.getCurrentPackage('north'),project:await f.raw.readDocument('project')};
+ const check=await f.service.check(await f.body());
+ assert.equal(check.allowed,false);
+ assert.deepEqual(check.requires.map(row=>[row.code,row.items.map(item=>item.id)]),[['studio_material_table_paused',[tableA]]]);
+ assert.deepEqual(check.affects.settings,[{id:tableA,name:tableA,paused:true,operatorId:'north'}]);
+ await assert.rejects(f.service.remove({...await f.body(),planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_material_table_paused'});
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),before.pack,'no publication');
+ assert.deepEqual(await f.raw.readDocument('project'),before.project,'nothing removed halfway');
+ // The card says the same, with the table's name.
+ const paused=await card(f);
+ assert.equal(paused.remove,null);assert.match(paused.blocked,new RegExp(`^Spelbordet ${tableA} är pausat`));
+ await state(tableA,'live');
+ const open=await f.service.check(await f.body());
+ assert.equal(open.allowed,true,JSON.stringify(open.requires));assert.ok((await card(f)).remove,'the card offers Ta bort again');
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true});
+ const after=await f.direct.getCurrentPackage('north');
+ assert.equal(readPackagePresentation(after).lanes[0].layers.background.allowed.includes(f.target.id),false);
+ assert.equal(typeof after.branding.roomGameConfigVersions[tableA],'string','the open table keeps published settings');
+});
+
+test('Ta bort: an archived material, and one no current publication has, is removed without any new publication',async t=>{
+ const f=await fixture(t,{active:true}),{published}=await offerOnly(f),south=await f.direct.getCurrentPackage('south');
+ const loose=asset('eb000000-0000-4000-8000-000000000008',{sha256:'d'.repeat(64),label:'Loose background'});
+ let saved=await f.raw.readDocument('project');
+ await f.raw.saveDocument('project',{value:{...saved.value,layerAssets:[...saved.value.layerAssets,loose]},expectedRevision:saved.revision,actor,layerMeasurementAuthority});
+ const body=async row=>({id:row.id,pathname:row.pathname,sha256:row.sha256,size:row.size,expectedRevision:(await f.raw.readDocument('project')).revision});
+ const nowhere=await f.service.check(await body(loose));
+ assert.deepEqual([nowhere.allowed,nowhere.affects.operators,nowhere.affects.republish],[true,[],[]]);
+ await f.service.remove({...await body(loose),planHash:nowhere.planHash},{stillAuthorized:async()=>actor});
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),published,'no company is published for a material it does not have');
+ // The target is offered in north's publication, then archived (the old trash): Ta bort publishes nothing.
+ saved=await f.raw.readDocument('project');
+ await f.raw.saveDealerLifecycle(changeMaterialTrash(saved.value,{id:f.target.id,archived:true,now:()=>f.config.now()}),{expectedRevision:saved.revision,actor});
+ const archived=await f.service.check(await f.body());
+ assert.deepEqual([archived.allowed,archived.state,archived.affects.operators.map(row=>row.id),archived.affects.republish],[true,'archived',['north'],[]]);
+ await f.service.remove({...await f.body(),planHash:archived.planHash},{stillAuthorized:async()=>actor});
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),published,'the archived material leaves no new publication');
+ assert.deepEqual(await f.direct.getCurrentPackage('south'),south,'another company is not touched');
+ assert.equal((await f.raw.readDocument('project')).value.layerAssetDeletions.find(row=>row.asset.id===f.target.id).state,'pending');
+ // The company's next publication of the same version still goes through: the retained choice blocks nothing.
+ const next=await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:published.revision,lanes:published.lanes,games:published.games,tables:published.tables,rooms:published.rooms,branding:published.branding});
+ assert.equal(next.revision,published.revision+1);
+});
+
+test('Ta bort: a changed administration between the check and Bekräfta is a conflict, and nothing is published',async t=>{
+ const f=await fixture(t,{active:true}),{published}=await offerOnly(f);
+ const input=await f.body(),check=await f.service.check(input);assert.equal(check.allowed,true);
+ const administration=await f.raw.readDocument('administration');
+ await f.raw.saveDocument('administration',{value:{...administration.value,gameLanes:administration.value.gameLanes.map(row=>({...row,label:row.label+' ändrad'}))},
+  expectedRevision:administration.revision,actor});
+ await assert.rejects(f.service.remove({...input,planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_conflict'});
+ assert.deepEqual(await f.direct.getCurrentPackage('north'),published);
+ assert.ok((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===f.target.id));
+ assert.deepEqual(await f.apply(),{deleted:true,id:f.target.id,cleanupPending:true},'a fresh check goes through');
+});
+
+test('Ta bort: the card offers Ta bort exactly when the server allows it, for an allowed choice and the company\'s and a table\'s own choice',async t=>{
+ const f=await fixture(t,{active:true}),{published}=await offerOnly(f),tableB=f.id('north-b');
+ const agree=async label=>{const server=await f.service.check(await f.body()),item=await card(f);
+  assert.equal(Boolean(item.remove),server.allowed,`${label}: ${item.blocked} / ${JSON.stringify(server.requires)}`);return {server,item};};
+ assert.equal((await agree('an allowed choice')).server.allowed,true);
+ const choose=async branding=>{const current=await f.direct.getCurrentPackage('north');
+  await f.direct.publishPackage({actor,operatorId:'north',expectedRevision:current.revision,lanes:current.lanes,games:current.games,tables:current.tables,branding});};
+ await choose({...published.branding,background:f.target.id});
+ const company=await agree('the company\'s own choice');
+ assert.deepEqual(company.server.requires.map(row=>row.code),['studio_material_published']);assert.match(company.item.blocked,/Ersätt den först/);
+ await choose({...published.branding,roomOverrides:{...published.branding.roomOverrides,[tableB]:{...published.branding.roomOverrides?.[tableB],background:f.target.id}}});
+ const table=await agree('a table\'s own choice');
+ assert.deepEqual(table.server.requires[0].items.map(row=>row.id),[tableB]);assert.equal(table.item.blocked,`Visas på spelbordet ${tableB}. Ersätt den först.`);
+});
+
+test('Ta bort: lobby media a dealer shows stops the check, Bekräfta and the card alike',async t=>{
+ const target=asset('eb000000-0000-4000-8000-000000000009',{role:'portrait',contentType:'image/jpeg',width:720,height:720,label:'Dragan · lobbybild v1'});
+ const f=await fixture(t,{active:true,target}),saved=await f.raw.readDocument('project');
+ const value=structuredClone(saved.value);value.dealers.find(row=>row.id==='dragan').lobby={still:target.id,loop:null,source:{id:'ed000000-0000-4000-8000-000000000009',sha256:'e'.repeat(64)}};
+ await f.raw.saveDocument('project',{value,expectedRevision:saved.revision,actor});
+ const check=await f.service.check(await f.body());
+ assert.deepEqual(check.requires.map(row=>[row.code,row.items.map(item=>item.id)]),[['studio_material_in_dealer_lobby',['dragan']]]);
+ const item=await card(f);assert.equal(item.remove,null);assert.match(item.blocked,/visar den i lobbyn/);
+ await assert.rejects(f.service.remove({...await f.body(),planHash:check.planHash},{stillAuthorized:async()=>actor}),{code:'studio_material_in_dealer_lobby'});
+ assert.ok((await f.raw.readDocument('project')).value.layerAssets.some(row=>row.id===target.id));
 });

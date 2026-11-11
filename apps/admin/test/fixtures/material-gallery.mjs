@@ -39,5 +39,8 @@ export const states = [{ dealer: { id: 'robot', label: 'Orbit' }, versions: [], 
   // En biblioteksfil som dealerns svar också listar är inte dealerns sparade material.
   { ...assets[4] },
 ] }];
-export const rooms = [{ id: 'r1', name: 'Bord 1', compositionId: 'vera-hall', state: 'live', published: true }, { id: 'r2', name: 'Gammalt', compositionId: 'astrid-svart', state: 'archived' }];
+// Katalogens listor för det publicerade spelbordet (lib/material-shown.mjs): förvalen, skon och rörelseklippet visas.
+export const SHOWN = Object.freeze(['bordA', 'gardin', 'hall', 'sko']);
+export const rooms = [{ id: 'r1', name: 'Bord 1', compositionId: 'vera-hall', state: 'live', published: true, shownMaterials: [...SHOWN], pausedMaterials: [] },
+  { id: 'r2', name: 'Gammalt', compositionId: 'astrid-svart', state: 'archived' }];
 export const operators = [{ id: 'o', name: 'Bolaget', archivedAt: null, packageLanes: ['vera-hall'] }, { id: 'stängt', archivedAt: 5, packageLanes: ['astrid-svart'] }];

@@ -376,8 +376,12 @@ om det ensamt bär Standardbordets uppmätta plats. Arkiverat material (till exe
 **Arkiverad** och kan alltid tas bort.
 
 Filtret **Används inte** samlar det som ingen scen, inget spelbord och ingen dealers lobby använder: lösa rörelseklipp,
-lobbymedia vars dealer är borttagen, arkiverat material och det som bara sparade scener i Arkivet pekar på. **Ta bort
-allt som inte används** tar biblioteksfilerna i listan i en dialog.
+lobbymedia vars dealer är borttagen (märkt **Dealern finns inte**), arkiverat material, det som bara sparade scener i
+Arkivet pekar på, material sparat hos en dealer och, sist under **Sparat för borttagna dealers**, det som finns kvar för
+en dealer som inte finns längre (sparade scener och dealermaterial). **Ta bort allt som inte används** tar allt det i en
+dialog: biblioteksfilerna först, sedan dealernas sparade material och sist det som är sparat för borttagna dealers, var
+och en med sin egen kontroll. Dialogen säger hur många som tas bort och under **Kan inte tas bort än** vilka som blir
+kvar och varför (till exempel ett dealermaterial som ensamt bär Standardbordets uppmätta plats).
 
 Samma sak i flera versioner (samma fil eller samma namn, till exempel bord A i biblioteket och hos två dealers) står
 samlad i en ram med antalet versioner och hur många som används i scener. **Ta bort de oanvända** tar bort
@@ -397,11 +401,18 @@ kalibrering där sådan finns. Händelsestyrda klipp som använder originalet
 tas bort från de nya valen; de ersätts inte med andra filmer. Arkiverade
 dealerutkast behålls.
 
-**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)). Material som ett publicerat spelbord visar
-(förval för bakgrund eller bord, detalj, lobbybild eller rörelse), och lobbymedia som en dealer visar, har ingen **Ta
-bort**: kortet säger **Visas på spelbordet … Ersätt den först**, och servern stoppar borttagningen. Material som bara är
-ett tillåtet val i en scen tas bort direkt: dialogen säger **Publiceras igen** med bolagen, och i samma steg släpps
-materialet ur scenernas val och bolagen publiceras igen utan det. Inget spelbord byter utseende. Använder bara sparade
+**Ta bort** på kortet visar serverns kontroll (se [Ta bort](#ta-bort)), och kortet följer samma regel som servern för
+spelborden och lobbyn, och annars säger det vad som hindrar. Det som bara servern kan pröva (att ett öppet spelbords
+spelinställningar kan byggas om, och att bolagets nya publicering godtas) säger dialogen. Material som ett publicerat spelbord
+visar har ingen **Ta bort**: kortet säger **Visas på spelbordet … Ersätt den först**. Visar gör spelbordet bolagets eller
+spelbordets eget val, scenens förval för bakgrund eller bord, ett händelseklipp, scenens detaljer, lobbybild och
+rörelse, och i andra spel än blackjack allt scenen har. Lobbymedia som en dealer visar (också en dealer i den gamla
+papperskorgen) har ingen **Ta bort** förrän dealern tas bort eller får en ny lobbybild. Ett pausat spelbord med
+publicerade spelinställningar vars scen har materialet säger **Spelbordet … är pausat med publicerade
+spelinställningar. Öppna eller ta bort det först.**: inställningarna får inte ändras medan spelbordet är pausat. Material
+som bara är ett tillåtet val i en scen tas bort direkt: dialogen säger **Publiceras igen** med bolagen, och i samma steg
+släpps materialet ur scenernas val och bolagen publiceras igen utan det. Bara bolag vars senaste publicering har
+materialet publiceras igen; arkiverat material tas bort utan någon ny publicering. Inget spelbord byter utseende. Använder bara sparade
 scener i Arkivet materialet säger kortet **Används i … sparade scener i Arkivet**; dialogen listar dem, och de tas bort
 tillsammans med materialet (en sparad scen som ensam bär Standardbordets uppmätta plats blir i stället kvar utan
 materialet). Ett eget bord tar dessutom med sig dealernas sparade material som bara bär dess uppmätta plats (**Dealernas
@@ -548,7 +559,8 @@ välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting.
 
 | Vad | Var |
 | --- | --- |
-| Dealer | Dealern › Används av › **Ta bort dealern**; tidigare undanlagda under Dealers › **Papperskorgen** |
+| Dealer | Dealern › Används av › **Ta bort dealern**; tidigare undanlagda under Dealers › **Papperskorgen**. Dealerns lobbymedia och det som är sparat för den (sparade scener och dealermaterial) följer med |
+| Sparat för en borttagen dealer | Material › Används inte › **Sparat för borttagna dealers**: **Ta bort** på kortet eller **Ta bort allt som inte används** |
 | Klipp | **Ta bort** på den valda tagningen i facket på dealerns sida Klipp |
 | Material | **Ta bort** på kortet, eller kryssa i flera och **Ta bort valda** (se [Material](#material)) |
 | Scen | Scenens sida › Mer › **Ta bort** |
