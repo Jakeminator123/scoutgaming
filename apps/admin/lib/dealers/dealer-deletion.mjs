@@ -14,6 +14,7 @@ import {lifecycleProject,changeDealerLifecycle} from './dealer-lifecycle.mjs';
 import {dealerRetirementPlan,dealerReplacementNeed,retireDealer} from './dealer-retirement.mjs';
 import {withoutDealerTrash} from '../studio-media-deletion.mjs';
 import {deletionKeeps} from '../deletion-contract.mjs';
+import {dealerRemains,remainsToken} from './dealer-remains.mjs';
 
 const fail=(code,status=409)=>{throw new StudioStorageError(code,status);};
 const dealerId=value=>typeof value==='string'&&(/^[a-z0-9-]{1,40}$/).test(value);
@@ -70,29 +71,38 @@ async function activePlan({repository,inventory,dealerId,expectedRevision,replac
  return {dealer,impact,requires,replacements,removedCompositions};
 }
 
-function publicCheck(value,plan){
+// Det som är dealerns följer med (dealer-remains.mjs): lobbymedia och raden i forge_dealers. Dialogen säger det.
+const remainsAffects=remains=>({lobbyMedia:remains.lobby.map(row=>({id:row.id,name:row.label})),
+ ...(remains.profile?{saved:{materials:remains.profile.materials,versions:remains.profile.versions}}:{})});
+
+function publicCheck(value,plan,remains){
  const {impact}=plan;
  return {kind:'dealer',id:value.dealerId,name:plan.dealer.label,allowed:plan.requires.length===0,requires:plan.requires,
   replacementDealerId:value.replacementDealerId,replacements:plan.replacements,
   affects:{rooms:impact.rooms??[],operators:impact.operators??[],versions:[],restoreRooms:impact.restoreRooms??[],
-   compositions:(impact.compositions??[]).map(({id,label})=>({id,name:compositionLabel(label)})),clips:impact.mediaCount??0},
-  removes:{dealer:true,clips:impact.mediaCount??0,compositions:plan.removedCompositions},
-  keeps:deletionKeeps(),cleanupPending:(impact.mediaCount??0)>0,token:impact.token};
+   compositions:(impact.compositions??[]).map(({id,label})=>({id,name:compositionLabel(label)})),clips:impact.mediaCount??0,...remainsAffects(remains)},
+  removes:{dealer:true,clips:impact.mediaCount??0,compositions:plan.removedCompositions,lobbyMedia:remains.lobby.length,savedProfile:Boolean(remains.profile)},
+  keeps:deletionKeeps(),cleanupPending:(impact.mediaCount??0)+remains.lobby.length>0,
+  // The token also binds what goes with the dealer: its lobby files and its Forge profile's revision.
+  token:remainsToken(impact.token,remains)};
 }
 
 export async function checkDealerDeletion({repository,videoRegistry,mediaDeletion,body}){
  const value=input(body,false);
  const project=await repository.readDocument('project');
  if(!project||project.revision!==value.expectedRevision)fail('studio_conflict');
+ const remains=await dealerRemains(repository,project.value,value.dealerId);
  if(!project.value.dealers.some(row=>row.id===value.dealerId)){
-  // The old trash and an interrupted deletion: only the catalogue entry and the clips remain.
+  // The old trash and an interrupted deletion: the catalogue entry, the clips and what is the dealer's remain.
   if(value.replacementDealerId)fail('studio_invalid_request',400);
   const entry=project.value.dealerTrash?.find(row=>row.dealer.id===value.dealerId);
   const result=await mediaDeletion.checkDealer({dealerId:value.dealerId,expectedRevision:value.expectedRevision});
   return {...result,kind:'dealer',id:value.dealerId,name:entry?.dealer.label??value.dealerId,requires:result.allowed?[]:[{code:result.reason,items:[]}],
-   affects:{rooms:[],operators:[],versions:[],restoreRooms:[],compositions:[],clips:result.count},removes:{dealer:true,clips:result.count,compositions:[]},keeps:deletionKeeps()};
+   affects:{rooms:[],operators:[],versions:[],restoreRooms:[],compositions:[],clips:result.count,...remainsAffects(remains)},
+   removes:{dealer:true,clips:result.count,compositions:[],lobbyMedia:remains.lobby.length,savedProfile:Boolean(remains.profile)},
+   ...(remains.lobby.length?{cleanupPending:true}:{}),keeps:deletionKeeps()};
  }
- return publicCheck(value,await activePlan({repository,inventory:await videoRegistry(),...value}));
+ return publicCheck(value,await activePlan({repository,inventory:await videoRegistry(),...value}),remains);
 }
 
 export async function deleteDealer({repository,videoRegistry,mediaDeletion,mutationTransaction,stillAuthorized,body}){
@@ -108,12 +118,14 @@ export async function deleteDealer({repository,videoRegistry,mediaDeletion,mutat
  if(!value.impactToken)fail('studio_invalid_request',400);
  if(typeof mutationTransaction!=='function')fail('studio_mutation_transaction_required',503);
  const inventory=await videoRegistry(),plan=await activePlan({repository,inventory,...value,includeReplacements:false});
- if(plan.impact.token!==value.impactToken)fail('studio_conflict');
+ const remains=await dealerRemains(repository,project.value,value.dealerId);
+ if(remainsToken(plan.impact.token,remains)!==value.impactToken)fail('studio_conflict');
  if(plan.requires.length)fail(plan.requires[0].code);
- // Step one is today's audited lifecycle writer; each rechecks the token inside its own transaction.
+ // Step one is today's audited lifecycle writer; each rechecks its own token inside its own transaction.
  const archived=value.replacementDealerId
   ?(await retireDealer({repository,videoRegistry,mutationTransaction,stillAuthorized,
-   body:{...target,replacementDealerId:value.replacementDealerId,impactToken:value.impactToken,discardRestore:true}})).project
-  :await changeDealerLifecycle({repository,mutationTransaction,stillAuthorized,body:{...target,archived:true,impactToken:value.impactToken}});
- return mediaDeletion.removeDealer({dealerId:value.dealerId,expectedRevision:archived.revision},{stillAuthorized});
+   body:{...target,replacementDealerId:value.replacementDealerId,impactToken:plan.impact.token,discardRestore:true}})).project
+  :await changeDealerLifecycle({repository,mutationTransaction,stillAuthorized,body:{...target,archived:true,impactToken:plan.impact.token}});
+ // Step two removes the catalogue entry with what is the dealer's; the profile must still be what the check showed.
+ return mediaDeletion.removeDealer({dealerId:value.dealerId,expectedRevision:archived.revision},{stillAuthorized,profileRevision:remains.profile?.revision??null});
 }

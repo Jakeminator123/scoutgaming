@@ -1,7 +1,8 @@
 import type { DeletionCheck, DeletionKind, DeletionReceipt, DeletionTarget } from './lib/deletion.mjs';
 
-export type BulkTarget = DeletionTarget & { expectedRevision: string };
-export type BulkEntry = { key: string; name: string; target: BulkTarget };
+export type BulkTarget = DeletionTarget & { expectedRevision?: string };
+/** `kind`: the entry's own check (Ta bort allt: 'dealer-material' and 'dealer-profile' next to the library's 'material'). */
+export type BulkEntry = { key: string; name: string; target: BulkTarget; kind?: DeletionKind };
 export type BulkRow = BulkEntry & { check: DeletionCheck | null; error: string };
 export type BulkClient = {
   check(kind: DeletionKind, target: BulkTarget): Promise<DeletionCheck>;

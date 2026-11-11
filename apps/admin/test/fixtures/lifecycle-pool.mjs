@@ -14,7 +14,7 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
   const pool = { trace, active: 0, setExtendedPresentationReady(value) { assert.equal(typeof value,'boolean'); extendedPresentationReady=value; }, setMedia(record, revision = 'media-1') { state.media.set(record.id, { environment_id: scope.environment, workspace_id: scope.workspaceId, id: record.id, revision, record: clone(record), updated_at: '2026-10-09T00:00:00.000Z' }); }, snapshot: () => clone(state), fail: marker => faults.add(marker), async connect() {
     const id = ++clientId; let working, unlock, readOnly = false;
     return { async query(sql, values = []) {
-      const marker = /\/\* (?:studio|operator-store|presentation-room|standard-appearance):([a-z-]+) \*\//.exec(sql)?.[1] ?? sql.split(/\s/)[0];
+      const marker = /\/\* (?:studio|operator-store|presentation-room|standard-appearance|forge):([a-z-]+) \*\//.exec(sql)?.[1] ?? sql.split(/\s/)[0];
       trace.push({ client: id, marker, values: clone(values) });
       if (faults.delete(marker)) throw Error('private forced failure');
       if (sql.startsWith('BEGIN')) { pool.active++; readOnly = sql.includes('READ ONLY'); working = readOnly ? clone(state) : undefined; return result([], 'BEGIN'); }
@@ -28,6 +28,8 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
       }
       assert.ok(working, 'all domain queries use the repository transaction');
       if(marker==='runtime-retirements')return result([]);
+      // Ingen Forge-migrering (008) i denna fixtur: Ta bort på en dealer har ingen rad i forge_dealers att tömma (dealer-remains.mjs).
+      if(marker==='ready'&&sql.includes('forge_dealers'))return result([{ready:false}]);
       if(marker==='layer-tombstones')return result([...working.documents.values()].filter(row=>row.kind==='project'&&row.value.layerAssetDeletions)
         .map(row=>({environment_id:row.environment_id,workspace_id:row.workspace_id,deletions:row.value.layerAssetDeletions})).slice(0,101));
       if (marker === 'extended-presentation-ready') return result(extendedPresentationReady === 'large'
@@ -87,6 +89,8 @@ export function combinedPool(scope,{extendedPresentationReady=false}={}) {
         working.packages.push(row); return result([row]);
       }
       if (marker === 'list-media') return result([...working.media.values()].filter(row => sameScope(row, values)));
+      // Admins städning läser bara de väntande raderna (repository.mjs listPendingMediaDeletions).
+      if (marker === 'list-pending-media-deletions') return result([...working.media.values()].filter(row => sameScope(row, values) && row.record?.deletion?.state === 'pending'));
       if (marker === 'classify-media') {
         const previous=working.media.get(values[2]);if(!previous||!sameScope(previous,values)||previous.revision!==values[5])return result();
         const row={...previous,revision:values[3],record:JSON.parse(values[4]),updated_at:new Date(1700000000000 + ++tick).toISOString()};
