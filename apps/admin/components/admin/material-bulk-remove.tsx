@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ConfirmDialog, Note } from '../portal/ui';
 import { createDeletionClient } from './lib/deletion.mjs';
+import { holdCleanup } from './lib/pending-deletions.mjs';
 import { requestJson } from '../studio-types';
 import { bulkRemovalNotice, bulkRemovalView, checkMaterials, removeMaterials } from './material-bulk-removal.mjs';
 
@@ -40,6 +41,8 @@ export function MaterialBulkRemove({ open, title, entries, blocked, remaining, o
     // En ny uppsättning är en ny dialog; kontrollen körs en gång per öppning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, key]);
+  // Ingen städkörning startar medan dialogen är öppen; Ta bort går före (lib/pending-deletions.mjs).
+  useEffect(() => open ? holdCleanup() : undefined, [open]);
   const view = rows ? bulkRemovalView(rows, { blocked, remaining, kind, noun }) : open && !entries.length ? bulkRemovalView([], { blocked, remaining, kind, noun }) : null;
   const confirm = async () => {
     if (!view?.ready.length || busy) return;

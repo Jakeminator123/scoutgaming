@@ -5,8 +5,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 // serves each room socket from that buffer with the same credit protocol as moving-speech-runtime stream(), each
 // under its own single-use ticket. A listener that stops, lags or breaks the protocol never stops the others.
 // recipient: {owner, playerId, signal?, check?(req)}: owner is the session the ticket is bound to (resolveOwner of
-// the redeeming request must equal it), signal aborts with the room socket that got the ticket, check is the
-// recipient's own (unlocked) freshness read. data is what the rest download needs (the runtime's evidence).
+// the redeeming request must equal it), signal aborts when that session no longer listens at the table (refused, or
+// its last room socket closed and none came back within the channel's grace: shared-room-channel.mjs; a socket that
+// is only exchanged keeps the ticket and the stream), check is the recipient's own (unlocked) freshness read. data is
+// what the rest download needs (the runtime's evidence).
 // PR E (tal under given): a line said over the opening deal is bound to that deal's plan. planKey names the plan
 // (room, round and take key) and planCurrent() says whether the table still deals it; once it does not, the broadcast
 // closes, no ticket is issued or redeemed and no further packet reaches any listener (late packets are dropped, never

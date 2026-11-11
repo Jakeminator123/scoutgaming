@@ -3,10 +3,12 @@ import {Trash2} from 'lucide-react';
 import {ConfirmDialog} from '../kit/dialog';
 import {Button,cn,focusRing} from '../kit/kit';
 import {createDeletionClient,deletionView,type DeletionCheck,type DeletionChoice,type DeletionKind,type DeletionReceipt,type DeletionTarget} from '../lib/deletion.mjs';
+import {holdCleanup} from '../lib/pending-deletions.mjs';
 
 // Ta bort (Jakobs beslut Q7): one button, one dialog, one confirmation for all six kinds. The dialog shows the
 // server's `delete-check` (what is affected, what stops it, what is never deleted, whether the files go later)
 // and Bekräfta sends that check's token. A replacement (dealer, scen) runs the check again with the choice.
+// While it is open no cleanup run starts (holdCleanup): Ta bort goes first (Jakob 11 November 2026).
 const defaultClient=createDeletionClient();
 type DeletionClient=ReturnType<typeof createDeletionClient>;
 
@@ -88,6 +90,7 @@ export function DeleteDialog({open,kind,name,target,disabled=false,client=defaul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[open,key]);
   useEffect(()=>()=>{++sequence.current;if(lock.current)callbacks.current.onBusyChange?.(false);},[]);
+  useEffect(()=>open?holdCleanup():undefined,[open]);
   async function confirm() {
     const {check:value,choice,request}=state;
     if(lock.current||disabled||!value||!deletionView(kind,value,{choice,target}).ready||request!==sequence.current)return;

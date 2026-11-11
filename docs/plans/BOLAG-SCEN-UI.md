@@ -28,16 +28,18 @@ bordet, till exempel hur många dealers det passar). Bolagsisolering, behörighe
 
 | Våg | Innehåll | Läge |
 | --- | --- | --- |
-| 1 | Tilldelningen kan bära listor (tolerant: en publicering utan listor beter sig som förut, motorn ändras inte). Ta bort som fungerar: raderingar som fastnat, dödläget kring bordens plats, arkiverade spelbord | Klar. Kvar av raderingen: pausat spelbord, dealermaterial i *Ta bort allt*, en borttagen dealers profil och lobbymedia |
+| 1 | Tilldelningen kan bära listor (tolerant: en publicering utan listor beter sig som förut, motorn ändras inte). Ta bort som fungerar: raderingar som fastnat, dödläget kring bordens plats, arkiverade spelbord, pausat spelbord, dealermaterial i *Ta bort allt*, en borttagen dealers profil och lobbymedia, en lång dialog som rullar, och städkörningen som inte längre fäller en samtidig borttagning | Klar |
 | 2 | Bolagets sida **Får använda** med de fyra listorna ersätter *Dealers och scener*. Första sparningen skriver listorna, och en ibockad dealer tar med sin scen | Klar |
-| 3 | Spelbordskortet får bakgrund, bord, nivå och språk (spelbordets materialval), med Spara och publicera i ett steg. Partnerportalen får samma kort, begränsat till det bolaget styr själv: namn, öppet eller pausat, bakgrund och bord från början, nivå och språk bland det Scoutgaming gett. Bolagets förval lossas från den utpekade scenen; kräver motordeploy | |
+| 3A | Spelbordskortet får bakgrund, bord, nivå och språk (spelbordets materialval), med Spara och publicera i ett steg. Partnerportalen får samma kort, begränsat till det bolaget styr själv: namn, öppet eller pausat, bakgrund och bord från början, nivå och språk bland det Scoutgaming gett | Byggs |
+| 3B | Bolagets förval lossas från den utpekade scenen; kräver motordeploy. Inget bolag har förval på bolagsnivå 11 november, så inget spelbord byter bild | |
 | 4 | Nytt spelbord väljer dealer och förval. En scen per dealer blir dold bärare av bordets plats; dagens scener slås ihop och spelborden får uttryckliga val så att deras utseende bevaras | |
 | 5 | Scener ur menyn. Miljöversionerna, V3-arkivet och *Standard för nya spel* raderas ur koden. Registret städas genom Admins Ta bort | |
 
-Registret i produktionen 10 november, att städa i våg 5 med Jakobs ja per slag: 23 arkiverade material (10 bord),
-35 V3-material sparade hos dealers (27 bord, 8 stolar) och 11 miljöversioner, 8 raderingar som stått väntande sedan
-6–8 november, lobbymedia och en dealerprofil för dealers som inte finns, tre scener utan spelbord och två borttagna
-spelbord som ligger kvar i motorns tabeller.
+Registret i produktionen städades 11 november genom Admins egen Ta bort: de arkiverade materialen, dealernas sparade
+material och scener utom dem som bär Bord A:s och Natts uppmätta plats, de väntande raderingarna och det som låg kvar
+efter borttagna dealers. Biblioteket har tre bord (Bord A, Natt och Gröna bordet) och tio bakgrunder. Kvar till våg 5:
+Gröna bordet (enda bordet i en scen och förval i en annan, där Bord A inte är uppmätt), två sparade scener hos en
+dealer, scener utan spelbord och två borttagna spelbord som ligger kvar i motorns tabeller.
 
 ## Vågor: spelets gränssnitt
 
@@ -48,8 +50,8 @@ filmen ruta för ruta och flyttas inte.
 
 | Våg | Innehåll | Läge |
 | --- | --- | --- |
-| K1 | Enkla förbättringar i den befintliga koden (Jakob 11 november): knappar visas bara när de gör något, konsolen blir en rad på dator och kortare på telefon, frostat glas med scenen i fönstrets underkant, och på stående telefon ligger insatsringarna närmare spelaren, bakom korten | Byggs |
-| K2 | Bakgrunden förstoras, flyttas upp så att tak och lampor hamnar utanför bilden och suddas, som förval; därefter rörelse i sidled | Skiss visad |
+| K1 | Enkla förbättringar i den befintliga koden (Jakob 11 november): knappar visas bara när de gör något, konsolen blir en rad på dator och kortare på telefon, frostat glas med scenen i fönstrets underkant, och på stående telefon ligger insatsringarna närmare spelaren, bakom korten | Klar. Inte provad på riktig telefon |
+| K2 | Bakgrunden förstoras, flyttas upp så att tak och lampor hamnar utanför bilden och suddas, som förval; därefter rörelse i sidled | Byggs |
 | U0 | Typer för bordets tillstånd, vymodell, handlingar och rutornas rektanglar. Layouten returnerar rektanglar i stället för att skriva i sidan. `apps/web/` läggs till i de vägar som kräver webbläsarjobbet ([ci-changes](../../tools/ci-changes.mjs)) | |
 | U1 | Byggväg för en React-bunt i `apps/web` | |
 | U2 | Hela delade bordets vy i React: rutor, marker, konsol, beslut, försäkring, meny och paus. Den gamla vyn och dess stilmall raderas i samma PR | |

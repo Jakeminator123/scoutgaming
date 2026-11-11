@@ -5,16 +5,19 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Btn, Card, Note } from '../portal/ui';
-import { CLEANUP_EVENT, CLEANUP_INTERVAL_MS, pendingCount, pendingSummary, runCleanup, waitingText, type CleanupReport, type PendingMaterial } from './lib/pending-deletions.mjs';
+import { CLEANUP_EVENT, CLEANUP_INTERVAL_MS, cleanupHeld, pendingCount, pendingSummary, runCleanup, waitingText, type CleanupReport, type PendingMaterial } from './lib/pending-deletions.mjs';
 
-/** Körs när en Admin-sida öppnas och sedan varje minut medan något väntar och fliken syns. */
+/**
+ * Körs när en Admin-sida öppnas och sedan varje minut medan något väntar och fliken syns. Medan en Ta bort-dialog är
+ * öppen eller en borttagning pågår hoppar den över sin tur (holdCleanup i lib/pending-deletions.mjs): Ta bort går före.
+ */
 export function CleanupRunner() {
   const router = useRouter(), last = useRef<number | null>(null);
   useEffect(() => {
     let stopped = false, timer: ReturnType<typeof setTimeout> | null = null, running = false;
     const tick = async () => {
       if (stopped || running) return;
-      if (document.visibilityState !== 'visible') { timer = setTimeout(tick, CLEANUP_INTERVAL_MS); return; }
+      if (document.visibilityState !== 'visible' || cleanupHeld()) { timer = setTimeout(tick, CLEANUP_INTERVAL_MS); return; }
       running = true;
       try {
         const report = await runCleanup();
