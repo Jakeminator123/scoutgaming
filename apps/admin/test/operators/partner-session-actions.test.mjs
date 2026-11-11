@@ -104,7 +104,10 @@ function loadComponent(relative, { hooks = React, context = {}, dependencies = {
 
 test('both live directory identities expose explicit localized auth buttons', () => {
   const actions = loadComponent('../../components/partner/partner-session-actions.tsx');
-  const ui = loadComponent('../../components/portal/ui.tsx'), shell = loadComponent('../../components/portal/portal-shell.tsx', { dependencies: { './ui': ui } });
+  // Skalets delar som provet inte gäller (⌘K-paletten, rörelsen och kvittona) ersätts med tomma ställföreträdare.
+  const shellParts = { './command-palette': { CommandPalette: () => null }, './motion': { usePageMotion: () => React.createRef() },
+    './portal-toaster': { PortalToaster: () => null } };
+  const ui = loadComponent('../../components/portal/ui.tsx'), shell = loadComponent('../../components/portal/portal-shell.tsx', { dependencies: { './ui': ui, ...shellParts } });
   for (const language of ['sv', 'en']) {
     const preferences = { usePartnerPreferences: () => ({ language, theme: 'dark', copy: partnerCopy(language), setLanguage() {}, setTheme() {} }) };
     const { PartnerWorkspace } = loadComponent('../../components/partner/partner-workspace.tsx', { dependencies: {
