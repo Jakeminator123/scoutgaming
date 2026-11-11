@@ -152,6 +152,35 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
     result.admission={allowed:true,reasonCode:null};
     return result;
   }
+  // Why admission is closed, for the engine log (11 Nov 2026): drift_not_admitting said nothing, and production showed
+  // it for 2.5 minutes after a granted warm hold. One fixed code from this exact state and view, never an id and never
+  // part of the public status. busy_jobs is refined by the drift runtime (a session open in the journal, a lost
+  // reply waiting for its release, or a job at the provider).
+  const OBSERVED_REFUSALS=Object.freeze({drift_observation_missing:'observation_missing',drift_observation_stale:'observation_stale',
+    drift_catalogue_changed:'catalogue_changed',drift_capacity_exceeded:'capacity_exceeded',drift_worker_unknown:'worker_unknown',
+    drift_release_mismatch:'release_mismatch',drift_runtime_unavailable:'runtime_unavailable',drift_warm_unavailable:'warm_unavailable',
+    drift_profile_mismatch:'profile_mismatch',drift_warm_coverage_missing:'warm_coverage_missing'});
+  function admissionRefusal(state,status,profileId) {
+    if(state.desired.mode==='off') return 'off';
+    if(profileId!==state.desired.profileId) return 'profile_changed';
+    if(state.drainRequired===true) return 'draining';
+    const reason=status.observed.reasonCode;
+    if(reason!==null&&Object.hasOwn(OBSERVED_REFUSALS,reason)) return OBSERVED_REFUSALS[reason];
+    // The observation does not show this operation applied yet (a command, or workers still stopping).
+    if(status.observed.status==='stopping') return 'applying';
+    const obs=state.observation;
+    if(status.admission.reasonCode==='drift_busy'&&obs) {
+      if(obs.busyJobs>0) return 'busy_jobs';
+      if(obs.queuedJobs>0) return 'queued_jobs';
+      // The endpoint's own worker is starting without any job: the kept-warm worker after workersMin 1 was written.
+      return 'worker_starting';
+    }
+    return 'not_admitting';
+  }
+  const refused=(error,reason)=>{
+    try {Object.defineProperty(error,'driftReason',{value:reason,configurable:true});} catch {}
+    return error;
+  };
   function warmCost(cmd,now) {
     const duration=cmd.durationSeconds;
     const grant=typeof caps.warmBudget==='function'?caps.warmBudget(cmd,now):caps.warmBudget,endsAtMs=now+duration*1000;
@@ -281,6 +310,8 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
       const profile=catalogue.get(state.desired.profileId);
       const reject=reason=>{
         const error=driftError('drift_not_admitting');
+        // The sub-reason for the engine log: the guard's own reason, and for a closed admission what closes it.
+        try {refused(error,reason==='reserve_busy'?admissionRefusal(state,view(state,now),admission?.profileId):reason);} catch {}
         // Pure projection of this exact locked state and DB clock. Never read
         // status again, log under the lock, or attach identities/raw state.
         try {
@@ -333,7 +364,9 @@ export function createMovingDriftController({store,profiles,capabilities={}}={})
     authorizeAdmission:async ({revision,profileId}={})=>transact((state,now)=>{
       if(revision!==state.revision) fail('drift_revision_conflict');
       const status=view(state,now);
-      if(profileId!==state.desired.profileId||!status.admission.allowed) fail('drift_not_admitting');
+      if(profileId!==state.desired.profileId||!status.admission.allowed) {
+        throw refused(driftError('drift_not_admitting'),admissionRefusal(state,status,profileId));
+      }
       return {revision:state.revision,operationId:state.operationId,profileId,
         endpointId:catalogue.get(profileId).endpointId,endsAtMs:state.desired.endsAtMs,
         catalogueFingerprint,executionFence:state.execution?.fence??null};

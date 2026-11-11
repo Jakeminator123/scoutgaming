@@ -39,9 +39,12 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
   // The endpoint id is configuration, not log content: the dealer names the lane.
   const report=event=>{try {log(Object.freeze({event:'moving_speech_warm',dealerId,...event}));} catch {}};
 
-  function wanted(execution) {
+  function wanted(execution,suspended) {
     const at=execution.serverNowMs,desired=execution.desired;
     if(execution.drainRequired) return {workersMin:0,reason:'drain'};
+    // A lost POST reply waits for its release on this endpoint (the executor): nothing can be spoken through the
+    // lane, and the release needs the endpoint seen empty. No worker is kept and no warm time reserved until then.
+    if(suspended&&desired.mode!=='off') return {workersMin:0,reason:'submission_pending'};
     if(desired.mode==='warm') return desired.endsAtMs>at?{workersMin:1,untilMs:desired.endsAtMs,reason:'admin'}:{workersMin:0,reason:'deadline'};
     if(desired.mode==='saving'&&integer(execution.autoWarm?.untilMs)&&execution.autoWarm.untilMs>at) {
       return {workersMin:1,untilMs:execution.autoWarm.untilMs,reason:'auto'};
@@ -100,12 +103,13 @@ export function createMovingDriftWarm({provider,journal,dealerId,endpointId,sett
     /** One executor tick: decide, journal, write when the endpoint differs. The
      * returned coverage goes into the controller observation; reason is the
      * decision's own ('auto', 'admin', 'idle', ...), for the executor's
-     * onWarmStarted. */
-    async apply(execution,observedMin) {
+     * onWarmStarted. suspended (11 Nov 2026): a lost POST reply waits for its
+     * release on this endpoint, so no worker is kept warm in this tick. */
+    async apply(execution,observedMin,{suspended=false}={}) {
       if(!integer(execution?.serverNowMs)||!execution.desired) throw driftError('drift_invalid_state',503);
       if(observedMin===0||observedMin===1) knownMin=observedMin;
       const at=execution.serverNowMs;
-      let want=wanted(execution),providerDeadlineMs=null,budgetCoveredUntilMs=null,estimatedMicroUsd=0;
+      let want=wanted(execution,suspended===true),providerDeadlineMs=null,budgetCoveredUntilMs=null,estimatedMicroUsd=0;
       if(want.workersMin===1) {
         const {coveredUntilMs,code}=await cover(at,want.untilMs+settings.shutdownTailMs);
         const deadline=Math.min(want.untilMs,coveredUntilMs-settings.shutdownTailMs);
