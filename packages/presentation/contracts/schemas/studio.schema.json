@@ -1361,7 +1361,21 @@
           "pattern": "\\S"
         },
         "speechProfile": { "$ref": "#/$defs/dealerSpeechProfile" },
-        "movingSpeech": { "$ref": "#/$defs/dealerMovingSpeech" }
+        "movingSpeech": { "$ref": "#/$defs/dealerMovingSpeech" },
+        "movingEndpoint": { "$ref": "#/$defs/dealerMovingEndpoint" }
+      }
+    },
+    "dealerMovingEndpoint": {
+      "description": "GPU-platsen för rörligt tal (serverägd): dealerns egen serverless-endpoint, skriven bara av Admins jobbrutt och aldrig publicerad (packages/studio-registry/server/moving-speech-registration.mjs).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "endpointId", "templateId", "jobId", "createdAtMs"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "endpointId": { "type": "string", "pattern": "^[a-z0-9]{8,40}$" },
+        "templateId": { "type": ["string", "null"], "pattern": "^[a-z0-9]{8,40}$" },
+        "jobId": { "type": ["string", "null"], "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$" },
+        "createdAtMs": { "type": "integer", "minimum": 0 }
       }
     },
     "dealerMovingSpeech": {

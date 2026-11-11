@@ -9,7 +9,8 @@ import {MOVING_SPEECH_REGISTRY_INTERVAL_MS} from '../../../services/game/speech/
 import {loadMovingBankArtifacts,movingBankStorageOptions} from '../../../services/game/speech/moving/moving-speech-bank-artifacts.mjs';
 import {withVerifiedPrivateMediaFile} from '../../../services/game/storage/blob-media.mjs';
 import {createMovingSpeechSourceSet} from '../../../services/game/speech/moving/moving-speech-bank.mjs';
-import {movingDriftConfiguration,movingDriftConfigurationWithBank} from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {movingDriftConfiguration,movingDriftConfigurationWithBank,MOVING_DRIFT_MAX_PROFILES} from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {movingEndpointProfile,movingSpeechDocumentEndpoints,movingSpeechEndpointId,movingSpeechProfiles} from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import {movingBankRecord,movingSpeechDocumentBanks,movingSpeechBankSummaries} from '../../../packages/presentation/server/moving-speech-bank-record.mjs';
 import {main as migrate,planMovingBankMigration} from '../../../tools/moving-bank-migrate.mjs';
 
@@ -300,6 +301,166 @@ test('the shared record contract: the same prefix rule for env and document bank
   assert.deepEqual(disabled.get('dragan'),{bankHash:hash('env'),builtAtMs:null,enabled:true,source:'env'});
   const unprofiled=movingSpeechBankSummaries({configuration:{profiles:[]},project:{dealers:[{id:'vera-v1',movingSpeech:field}]}});
   assert.equal(unprofiled.get('vera-v1').enabled,false);
+});
+
+// ---- The dealer's endpoint in its own row (dealers[].movingEndpoint, 11 Nov 2026) ----
+const endpointRow=(endpointId,overrides={})=>({schemaVersion:1,endpointId,templateId:null,jobId:null,createdAtMs:1_700_000_000_000,...overrides});
+const setRow=(f,id,value,revision)=>{
+  let dealer=f.doc.value.dealers.find(row=>row.id===id);
+  if(!dealer){dealer={id,label:id};f.doc.value.dealers.push(dealer);}
+  if(value===undefined)delete dealer.movingEndpoint;else dealer.movingEndpoint=value;
+  f.doc.revision=revision;
+};
+const capture=f=>{const seen=[],create=f.input.createLane;f.input.createLane=async lane=>{seen.push(lane);return create(lane);};return seen;};
+
+test('a dealer\'s endpoint row gives its bank a lane without any env profile, with the engine\'s own release; a row wins over the env profile',async t=>{
+  const f=await fixture(t),seen=capture(f),astrid=f.bank('astrid6'),paow=f.bank('paow');
+  setRow(f,'astrid6',endpointRow('rowastrid6'),'r1');f.setDoc('astrid6',f.field(astrid),'r1');
+  const result=await startMovingSpeech(f.input);await result.startVerification();
+  await until(()=>result.registryStatus().live.includes('astrid6'));
+  const lane=seen.find(l=>l.dealerId==='astrid6');
+  assert.deepEqual(lane.profile,{id:'astrid6',label:'astrid6',dealerId:'astrid6',endpointId:'rowastrid6',releaseDigest:hash('release'),bankHash:astrid.archive.sha256});
+  assert.deepEqual(lane.configuration.profiles.map(p=>p.dealerId),['dragan','paow','astrid6'],'env profiles first, then rows');
+  assert.equal(ofEvent(f.statuses,'moving_speech_bank_no_endpoint').length,0);
+  assert.deepEqual(lane.foreignEndpointIds(),['endpointdragan','endpointpaow']);
+  // The same dealer in the row and in the variable, with different endpoints: the row is used, and it is said once.
+  setRow(f,'paow',endpointRow('rowpaow1'),'r2');f.setDoc('paow',f.field(paow),'r2');f.clock.tick();
+  await until(()=>result.registryStatus().live.includes('paow'));
+  assert.equal(seen.find(l=>l.dealerId==='paow').profile.endpointId,'rowpaow1');
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_endpoint_differs'),[{event:'moving_speech_endpoint_differs',dealerId:'paow',source:'document'}]);
+  // The other dealers' endpoints are read when they are used, not fixed when the lane was created.
+  assert.deepEqual(lane.foreignEndpointIds(),['endpointdragan','rowpaow1']);
+  f.doc.revision='r3';f.clock.tick();await until(()=>f.events.filter(e=>e==='read:project').length===3);await settle();
+  assert.equal(ofEvent(f.statuses,'moving_speech_endpoint_differs').length,1,'one log line, not one per interval');
+  assert.equal(seen.filter(l=>l.dealerId==='paow').length,1,'an unchanged row builds no new lane');
+  await result.close();
+});
+
+test('a changed endpoint replaces the lane; a row that cannot be used turns the dealer off instead of falling back to the variable',async t=>{
+  const f=await fixture(t),seen=capture(f),paow=f.bank('paow'),astrid=f.bank('astrid6');
+  f.setDoc('paow',f.field(paow),'r1');
+  const result=await startMovingSpeech(f.input);await result.startVerification();
+  await until(()=>f.events.includes('start:paow#2'));
+  assert.equal(seen.find(l=>l.dealerId==='paow').profile.endpointId,'endpointpaow','no row: the variable is the reserve, as before');
+  setRow(f,'paow',endpointRow('rowpaow1'),'r2');f.clock.tick();
+  await until(()=>f.events.includes('start:paow#3'));
+  assert.deepEqual(f.events.filter(e=>/paow/.test(e)).slice(-4),['create:paow#3','add:paow','close:paow#2','start:paow#3'],'the old lane is closed (its endpoint cooled) before the new loop starts');
+  assert.equal(seen.filter(l=>l.dealerId==='paow').at(-1).profile.endpointId,'rowpaow1');
+  // A row that does not validate: no lane and no fallback to the env profile.
+  setRow(f,'paow',{...endpointRow('rowpaow1'),extra:true},'r3');f.clock.tick();
+  await until(()=>f.events.includes('remove:paow'));
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_endpoint_rejected').map(s=>[s.dealerId,s.reason,s.state]),[['paow','moving_speech_endpoint_invalid','unavailable']]);
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_bank_no_endpoint').map(s=>s.dealerId),['paow']);
+  assert.deepEqual(result.registryStatus().live,[]);
+  // A row that names another dealer's endpoint is not used; the dealer who has it in the variable is untouched.
+  setRow(f,'paow',undefined,'r4');setRow(f,'astrid6',endpointRow('endpointpaow'),'r4');f.setDoc('astrid6',f.field(astrid),'r4');f.clock.tick();
+  await until(()=>result.registryStatus().live.includes('paow'));
+  assert.equal(seen.filter(l=>l.dealerId==='paow').at(-1).profile.endpointId,'endpointpaow');
+  assert.deepEqual(ofEvent(f.statuses,'moving_speech_endpoint_rejected').map(s=>[s.dealerId,s.reason]).at(-1),['astrid6','moving_speech_endpoint_shared']);
+  assert.equal(f.events.some(e=>e.includes('astrid6')),false);
+  assert.equal(result.lanes[0].ready(),true,'the env dealer is untouched');
+  await result.close();
+});
+
+test('moving the env endpoint into the row keeps the lane when the profile is the same, and rebuilds it at once when the env profile had another id',async t=>{
+  const f=await fixture(t,{slots:['paow','vera-v1']}),seen=capture(f),paow=f.bank('paow'),vera=f.bank('vera-v1');
+  // Vera's env profile is named by hand ("vera"), as in production; Paow's is named after the dealer.
+  f.profiles.find(p=>p.dealerId==='vera-v1').id='vera';f.input.env.CROUPIER_STUDIO_MOVING_DRIFT_PROFILES=JSON.stringify(f.profiles);
+  f.setDoc('paow',f.field(paow),'r1');f.setDoc('vera-v1',f.field(vera),'r1');
+  const result=await startMovingSpeech(f.input);await result.startVerification();
+  await until(()=>result.registryStatus().live.length===2);
+  setRow(f,'paow',endpointRow('endpointpaow'),'r2');setRow(f,'vera-v1',endpointRow('endpointverav1'),'r2');f.clock.tick();
+  await until(()=>f.events.filter(e=>e.startsWith('start:vera-v1#')).length===2);
+  assert.equal(seen.filter(l=>l.dealerId==='paow').length,1,'the same profile (id, endpoint, release): the lane is kept');
+  assert.deepEqual(seen.filter(l=>l.dealerId==='vera-v1').map(l=>[l.profile.id,l.profile.endpointId]),[['vera','endpointverav1'],['vera-v1','endpointverav1']]);
+  assert.equal(ofEvent(f.statuses,'moving_speech_endpoint_differs').length,0,'the same endpoint is no difference');
+  await result.close();
+});
+
+test('an env bank keeps its env endpoint: a row with another endpoint for that dealer is a conflict until they agree',async t=>{
+  const f=await fixture(t);
+  setRow(f,'dragan',endpointRow('rowdragan1'),'r1');
+  const result=await startMovingSpeech(f.input);await result.startVerification();
+  await until(()=>result.registryStatus().conflicts.length===1);
+  assert.equal(result.lanes[0].ready(),false);
+  setRow(f,'dragan',endpointRow('endpointdragan'),'r2');f.clock.tick();
+  await until(()=>result.registryStatus().conflicts.length===0);
+  assert.equal(result.lanes[0].ready(),true);
+  await result.close();
+});
+
+test('an empty env profile list starts with the registry and the rows carry every dealer; without the registry it stays unavailable',async t=>{
+  const f=await fixture(t,{envDealers:[],slots:[]}),seen=capture(f),maud=f.bank('maud');
+  assert.equal(f.env.CROUPIER_STUDIO_MOVING_DRIFT_PROFILES,'[]');assert.equal(f.env.CROUPIER_MOVING_SPEECH_BANK_RECORDS,'{}');
+  setRow(f,'maud',endpointRow('rowmaud01',{templateId:'tplmaud01'}),'r1');f.setDoc('maud',f.field(maud),'r1');
+  const result=await startMovingSpeech(f.input);
+  assert.equal(result.status,'ready');assert.deepEqual(result.lanes,[]);
+  await result.startVerification();
+  await until(()=>result.registryStatus().live.includes('maud'));
+  assert.equal(seen[0].profile.endpointId,'rowmaud01');assert.deepEqual(seen[0].foreignEndpointIds(),[]);
+  await result.close();
+  const g=await fixture(t,{envDealers:[],slots:[]});delete g.input.readProject;
+  assert.equal((await startMovingSpeech(g.input)).status,'unavailable');
+  // A row never turns moving speech on by itself: without the drift API the engine has no moving speech.
+  const h=await fixture(t,{envDealers:[],slots:[]});delete h.input.env.CROUPIER_STUDIO_MOVING_DRIFT_API;
+  assert.equal((await startMovingSpeech(h.input)).status,'unavailable');
+});
+
+test('the endpoint contract: the row first and whole, the variable only for a dealer without a row, one endpoint per dealer, one ceiling for the sum',()=>{
+  const release=hash('release'),env=(dealerId,endpointId=`env0${dealerId.replace(/-/g,'')}`)=>({id:dealerId,label:dealerId,dealerId,endpointId,releaseDigest:release,bankHash:'document'});
+  const configuration={profiles:[env('maud'),env('vera-v1')]};
+  // An empty row set: exactly the variable's profiles, in their own order (the tolerant reader).
+  const none=movingSpeechProfiles({configuration,project:{dealers:[{id:'maud'},{id:'vera-v1'},{id:'paow'}]},releaseDigest:release});
+  assert.deepEqual(none.configuration.profiles,configuration.profiles);assert.deepEqual([...none.sources],[['maud','env'],['vera-v1','env']]);
+  assert.deepEqual([none.issues,none.differs],[[],[]]);
+  assert.deepEqual(movingSpeechProfiles({configuration,project:null,releaseDigest:release}).configuration.profiles,configuration.profiles);
+  // Without the drift API (configuration null) a row gives nothing.
+  assert.deepEqual(movingSpeechProfiles({configuration:null,project:{dealers:[{id:'paow',movingEndpoint:endpointRow('rowpaow1')}]},releaseDigest:release}).configuration.profiles,[]);
+  // A row for a new dealer, a row equal to the variable (moved in) and a row that differs from it.
+  const project={dealers:[{id:'maud',movingEndpoint:endpointRow('env0maud')},{id:'vera-v1',movingEndpoint:endpointRow('rowvera1',{createdAtMs:5})},
+    {id:'paow',movingEndpoint:endpointRow('rowpaow1',{createdAtMs:9})},{id:'kevin-v3'}],dealerTrash:[{dealer:{id:'old',movingEndpoint:endpointRow('rowold01')}}]};
+  const mixed=movingSpeechProfiles({configuration,project,releaseDigest:release});
+  assert.deepEqual(mixed.configuration.profiles.map(p=>[p.dealerId,p.endpointId,p.id,p.releaseDigest,p.bankHash]),
+    [['vera-v1','rowvera1','vera-v1',release,'document'],['paow','rowpaow1','paow',release,'document'],['maud','env0maud','maud',release,'document']]);
+  assert.deepEqual([...mixed.sources.values()],['document','document','document']);
+  assert.deepEqual(mixed.differs,[{dealerId:'vera-v1',documentEndpointId:'rowvera1',envEndpointId:'env0verav1'}]);
+  assert.equal(new Set(mixed.configuration.profiles.map(p=>p.dealerId)).size,3,'never two profiles for one dealer');
+  assert.deepEqual(movingSpeechDocumentEndpoints(project).endpoints.get('paow'),{dealerId:'paow',endpointId:'rowpaow1',templateId:null,jobId:null,createdAtMs:9});
+  assert.equal(movingSpeechEndpointId({configuration,project,dealerId:'vera-v1'}),'rowvera1');
+  assert.equal(movingSpeechEndpointId({configuration,project:null,dealerId:'vera-v1'}),'env0verav1');
+  assert.equal(movingSpeechEndpointId({configuration,project,dealerId:'kevin-v3'}),null);
+  // Without the engine's release a row profile is a lookup only: it names no release.
+  assert.equal(movingSpeechProfiles({configuration,project}).configuration.profiles[0].releaseDigest,null);
+  // A long dealer id keeps a valid profile id.
+  assert.equal(movingEndpointProfile('a'.repeat(40),'rowlong01',release).id,'a'.repeat(32));
+  // Rows that cannot be used give their dealer no profile; the variable is not a fallback for them.
+  for (const bad of [{...endpointRow('rowmaud01'),extra:1},{...endpointRow('rowmaud01'),schemaVersion:2},endpointRow('Row-Maud'),endpointRow('rowmaud01',{templateId:'x'}),
+    endpointRow('rowmaud01',{jobId:'x'}),endpointRow('rowmaud01',{createdAtMs:-1}),'rowmaud01',[]]) {
+    const broken=movingSpeechProfiles({configuration,project:{dealers:[{id:'maud',movingEndpoint:bad}]},releaseDigest:release});
+    assert.deepEqual(broken.configuration.profiles.map(p=>p.dealerId),['vera-v1']);
+    assert.deepEqual(broken.issues,[{dealerId:'maud',reason:'moving_speech_endpoint_invalid'}]);
+  }
+  const shared=movingSpeechProfiles({configuration,project:{dealers:[{id:'paow',movingEndpoint:endpointRow('env0maud')},{id:'kevin-v3',movingEndpoint:endpointRow('rowsame01')},
+    {id:'robot',movingEndpoint:endpointRow('rowsame01')}]},releaseDigest:release});
+  assert.deepEqual(shared.configuration.profiles.map(p=>p.dealerId),['maud','vera-v1'],'the dealer who has the endpoint in the variable keeps it; two rows both lose it');
+  assert.deepEqual(shared.issues.map(i=>[i.dealerId,i.reason]),[['kevin-v3','moving_speech_endpoint_shared'],['paow','moving_speech_endpoint_shared'],['robot','moving_speech_endpoint_shared']]);
+  // The ceiling is the sum: env profiles and older rows first.
+  const many={profiles:Array.from({length:MOVING_DRIFT_MAX_PROFILES-1},(_,index)=>env(`d${index}`))};
+  const full=movingSpeechProfiles({configuration:many,project:{dealers:[{id:'new-b',movingEndpoint:endpointRow('rownewb1',{createdAtMs:2})},
+    {id:'new-a',movingEndpoint:endpointRow('rownewa1',{createdAtMs:3})}]},releaseDigest:release});
+  assert.equal(full.configuration.profiles.length,MOVING_DRIFT_MAX_PROFILES);assert.equal(full.configuration.profiles.at(-1).dealerId,'new-b');
+  assert.deepEqual(full.issues,[{dealerId:'new-a',reason:'moving_speech_endpoint_limit'}]);
+  // The env parser shares the ceiling and takes an empty list.
+  const parse=profiles=>movingDriftConfiguration({CROUPIER_STUDIO_MOVING_DRIFT_API:'1',CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:JSON.stringify(profiles)});
+  assert.deepEqual(parse([]),{profiles:[]});
+  assert.equal(parse(Array.from({length:MOVING_DRIFT_MAX_PROFILES},(_,index)=>env(`d${index}`))).profiles.length,MOVING_DRIFT_MAX_PROFILES);
+  assert.throws(()=>parse(Array.from({length:MOVING_DRIFT_MAX_PROFILES+1},(_,index)=>env(`d${index}`))),/drift_invalid_configuration/);
+  // Admin's view of what the engine serves follows the same profiles: a row is enough for a document bank.
+  const sha=hash('x'),record={provider:'vercel-blob',pathname:`croupier/media/dealers/paow/runtime/moving-bank/${randomUUID()}/${sha}.json`,sha256:sha,size:10,contentType:'application/json'};
+  const bankField={schemaVersion:1,record,bankHash:sha,sourceSetSha256:sha,enabled:true,jobId:null,builtAtMs:1};
+  assert.equal(movingSpeechBankSummaries({configuration,project:{dealers:[{id:'paow',movingSpeech:bankField,movingEndpoint:endpointRow('rowpaow1')}]}}).get('paow').enabled,true);
+  assert.equal(movingSpeechBankSummaries({configuration,project:{dealers:[{id:'paow',movingSpeech:bankField}]}}).get('paow').enabled,false);
+  assert.equal(movingSpeechBankSummaries({configuration,project:{dealers:[{id:'paow',movingSpeech:bankField,movingEndpoint:endpointRow('env0maud')}]}}).get('paow').enabled,false);
 });
 
 test('migration script: dry run by default prints the document field for Vera and Maud; --apply needs an https url and the Admin token',async t=>{

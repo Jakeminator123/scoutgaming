@@ -31,7 +31,7 @@ test('configuration is explicit, bounded and cannot enable runtime/provider capa
   assert.equal(movingDriftAdminConfiguration({}),null);
   assert.equal(movingDriftAdminConfiguration({...enabled,CROUPIER_STUDIO_MOVING_DRIFT_API:'true'}),null);
   const {dealerId:_dealer,...withoutDealer}=profiles[0],second={...profiles[0],id:'paow',dealerId:'paow',endpointId:'private-endpoint-2'};
-  for(const raw of [undefined,'{}','[]','null','invalid',' '.repeat(8193),
+  for(const raw of [undefined,'{}','null','invalid',' '.repeat(8193),
     JSON.stringify(Array(9).fill(profiles[0])),JSON.stringify([{...profiles[0],url:'private'}]),
     // Every profile names exactly one dealer, and dealers never share a profile ID or endpoint.
     JSON.stringify([withoutDealer]),JSON.stringify([{...profiles[0],dealerId:'Dragan'}]),JSON.stringify([{...profiles[0],dealerId:null}]),
@@ -39,6 +39,10 @@ test('configuration is explicit, bounded and cannot enable runtime/provider capa
     JSON.stringify([profiles[0],{...second,id:profiles[0].id}])]) {
     assert.throws(()=>movingDriftAdminConfiguration({...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:raw}),e=>e.code==='drift_invalid_configuration');
   }
+  // An empty list is valid (11 Nov 2026: every endpoint may stand in the project document, dealers[].movingEndpoint);
+  // this API still offers only the variable's dealers, so it is then unconfigured.
+  assert.deepEqual(movingDriftAdminConfiguration({...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'}),{profiles:[]});
+  assert.equal(createMovingDriftAdminApi({scope,env:{...enabled,CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:'[]'}}).configured,false);
   let borrowed=0;
   const pool={connect(){borrowed++;throw Error('no network');}};
   const service=createMovingDriftAdminApi({pool,scope,env:enabled});
