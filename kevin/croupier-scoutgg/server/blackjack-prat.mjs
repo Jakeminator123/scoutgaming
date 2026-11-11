@@ -28,7 +28,7 @@ export const avtryck = (v) => v?.phase !== 'round' ? `mellan:${v?.roundId ?? ''}
 export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = () => 'en', dealer = () => 'astrid2', log = console.log, random = Math.random, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!chat?.prat) return null;
   const bord = new Map();
-  const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, igang: false, halsade: new Map() }).get(room);
+  const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, igang: false, halsade: new Map(), valkomnar: 0 }).get(room);
   const aktiva = (B, t = now()) => [...B.sedda.entries()].filter(([, v]) => t - v.at < SEDD_MS && t - (v.aktiv ?? 0) < AKTIV_MS);
 
   async function sag(room, kind, facts, farsk = () => true) {
@@ -65,12 +65,20 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
       this.aktiv(room, guest, namn);
       if (t - (B.halsade.get(guest) ?? 0) < 600_000) return;
       B.halsade.set(guest, t);
-      for (let i = 0; i < 50 && !worker(room); i++) await sleep(2000);
-      const da = B.sedda.get(guest);
-      if (!worker(room) || !da || now() - da.at > 15_000) return;               // no worker, or the player left
-      for (let i = 0; i < 40 && (B.igang || ledig(room) > now() + 4000); i++) await sleep(300);
-      await sag(room, 'valkommen', { namn: da.namn, fraga: da.namn, fragaGast: guest });
-      B.nasta = Math.max(B.nasta, now() + 45_000);                                // no small talk right on top of a welcome
+      // Beta report sv2-770 (11 Nov, only with the voice): "the dealer greets twice when you sit down". The welcome waits up
+      // to 100 s for a worker (a cold GPU); meanwhile her small talk could ask the new player something ("Hi Lina, what
+      // brings you here tonight?") and then the welcome came too. While a welcome is on its way she makes no small talk.
+      B.valkomnar++;
+      try {
+        for (let i = 0; i < 50 && !worker(room); i++) await sleep(2000);
+        const da = B.sedda.get(guest);
+        if (!worker(room) || !da || now() - da.at > 15_000) return;               // no worker, or the player left
+        for (let i = 0; i < 40 && (B.igang || ledig(room) > now() + 4000); i++) await sleep(300);
+        await sag(room, 'valkommen', { namn: da.namn, fraga: da.namn, fragaGast: guest });
+      } finally {
+        B.valkomnar--;
+        B.nasta = Math.max(B.nasta, now() + 45_000);                              // no small talk right on top of a welcome
+      }
     },
     /** On every state poll: small talk when the table is quiet. */
     tick(room) {
@@ -78,7 +86,7 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
       if (!B) return;
       for (const [g, v] of B.sedda) if (t - v.at > 60_000 && t - (v.aktiv ?? 0) > AKTIV_MS) B.sedda.delete(g);
       const har = aktiva(B, t);
-      if (!har.length || B.igang || t < B.nasta || t - B.chatt < TYST_EFTER_CHATT || ledig(room) > t || !worker(room)) return;
+      if (!har.length || B.igang || B.valkomnar > 0 || t < B.nasta || t - B.chatt < TYST_EFTER_CHATT || ledig(room) > t || !worker(room)) return;
       let v = null;
       try { v = view(room); } catch { return; }
       if (v?.plan && v.plan.endAt > t) return;                                     // she is dealing

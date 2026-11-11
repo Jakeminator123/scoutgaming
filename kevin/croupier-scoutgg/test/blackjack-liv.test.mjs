@@ -116,6 +116,28 @@ test('a player who sits down is welcomed by name once, from her memory, as soon 
   assert.equal(x.asked.length, 1, 'a reload or a new box is not a new guest');
 });
 
+// Beta report sv2-770 (11 Nov): the dealer greeted twice when you sat down (only with the voice): her small talk asked the
+// new player something while the welcome still waited for a cold worker, then the welcome came too.
+test('while a welcome waits for the worker she makes no small talk, and none for 45 s after it', async () => {
+  const g = 'k'.repeat(64);
+  let worker = false, now = 1_000_000, wake = null;
+  const said = [], asked = [];
+  const p = createBlackjackPrat({ now: () => now, random: () => 0.1, sleep: () => new Promise((r) => { wake = r; }),
+    chat: { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; } },
+    speak: async (room, text) => { said.push(text); return { id: 'x' }; }, worker: () => worker, ledig: () => 0,
+    view: () => ({ phase: 'bets', plan: null, round: null, players: [{ id: 'p', name: 'Lina' }], owners: [] }) });
+  p.sedd('t', g);
+  const v = p.valkommen('t', g, 'Lina');           // waits for a worker (cold GPU)
+  now += 31_000; worker = true; p.sedd('t', g); p.tick('t'); await settle();
+  assert.equal(asked.length, 0, 'no small talk while her welcome is on its way');
+  now += 2000; wake(); await v; await settle();
+  assert.deepEqual(asked.map((a) => a.kind), ['valkommen'], 'one greeting');
+  now += 30_000; p.sedd('t', g); p.tick('t'); await settle();
+  assert.equal(asked.length, 1, 'no small talk right on top of it');
+  now += 20_000; p.sedd('t', g); p.tick('t'); await settle();
+  assert.deepEqual(asked.map((a) => a.kind), ['valkommen', 'smaprat'], 'then her small talk again');
+});
+
 test('an answer starts late enough for the slowest page (lead), never before the table\'s own lead', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lead-'));
   const s = createSharedTable(join(dir, 't.sqlite'), { manifest: { deal: [], repliker: [], idle: [] }, now: () => 100_000 });
