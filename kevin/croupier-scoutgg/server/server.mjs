@@ -637,7 +637,8 @@ async function api(req, res, route) {
   if (req.method === "GET" && route === "lip/gpu") {
     const q = new URL(req.url, "http://x").searchParams, d = String(q.get("dealer") ?? "");
     if (!rorlig || !rorligOn() || !READY_TAKES[d] || !rorlig.dealers.includes(d)) return json(res, 200, { redo: true, av: true });
-    if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); live(d); }
+    // (not live(d): a page waiting is no table played, and the warm-up of her calls goes on meanwhile, 11 Nov)
+    if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
     const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
     const redo = rorlig.ready(d) && kanner;
     return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr" });

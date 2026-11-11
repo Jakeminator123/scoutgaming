@@ -46,7 +46,7 @@ export function callPlans(ready, { line, langs, tempos = TEMPOS, seats = ['1', '
  * rorlig: RorligLipsync with the cache; lager: lapp-lager.mjs; quiet(dealer): no table of hers has played for a while.
  * Runs on its own (a check every few seconds) until every call is kept; status() for /api/lipsync-status.
  */
-export function createForvarm({ rorlig, lager, dealer, ready, langs, tempos = TEMPOS, quiet, log = console.log, every = 4000 }) {
+export function createForvarm({ rorlig, lager, dealer, ready, langs, tempos = TEMPOS, quiet, log = console.log, every = 1000 }) {   // (11 Nov: 4 s between calls left the GPU idle most of the time)
   let plans = null, at = 0, done = 0, running = false, stopped = false, last = 0;
   const step = async () => {
     if (running || stopped || !ready?.frames) return;
