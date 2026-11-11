@@ -333,11 +333,20 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             // Still 'reserved' in the journal proves no POST; the journal refuses
             // submission_started, which may have reached the provider. (A submit that failed before its POST has
             // released the session itself, releaseUnsent in submit; this release then answers as its own.)
+            // Review of #1306: once that release is in (unsentClosed), its outcome is this one. Asking the journal
+            // again would need currentLease(), and with the lease already dropped that acquires a new one: the
+            // journal refuses its fence (stale fence) and nobody releases it, so every other holder would be refused
+            // generated_speech_lease_busy for GPU_RESERVATION_WINDOW_MS. Checked in the same synchronous step as the
+            // lease read below, and again after a refusal (the release may have landed meanwhile).
+            const unsentResult = async () => await unsentClosed
+              ? { released: true, reason: 'not_submitted' } : { released: false, reason: 'lease_release_unverified' };
             if (session && !observedJob) {
+              if (unsentClosed) return unsentResult();
               try {
                 await journal.releaseUnsubmittedMovingSession({ sessionId: binding.sessionId, lease: await currentLease() });
-              } catch { return { released: false, reason: 'submission_unresolved' }; }
-              return await closeUnsent() ? { released: true, reason: 'not_submitted' } : { released: false, reason: 'lease_release_unverified' };
+              } catch { return unsentClosed ? unsentResult() : { released: false, reason: 'submission_unresolved' }; }
+              closeUnsent();
+              return unsentResult();
             }
             return { released: false, reason: session ? 'submission_unresolved' : 'not_reserved' };
           }

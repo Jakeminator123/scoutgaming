@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createMovingSpeechSession, EXPIRED_HEALTH_MS } from '../../../services/game/speech/moving/moving-speech-session.mjs';
-import { GPU_RESERVATION_WINDOW_MS } from '../../../services/game/speech/postgres-speech-journal.mjs';
+import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, speechRequestKey } from '../../../services/game/speech/postgres-speech-journal.mjs';
+import { loadPGlite, PGLITE_QUERY_OPTIONS } from '../../fixtures/pglite-pool.mjs';
 import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { movingTrialBudget } from '../../../services/game/speech/moving/moving-speech-budget.mjs';
@@ -1086,6 +1088,69 @@ test('never sent: a request cancelled, or checks out of time, between the mark a
   assert.equal(timeout?.code,'generated_speech_moving_admission_timeout');assert.equal(timeout.submissionMarked,undefined);
   assert.equal(slow.state.state,'terminal');assert.equal(slow.events.includes('provider-submit'),false);
   assert.deepEqual(await timed.closed,{released:true,reason:'not_submitted'});
+});
+
+// Review of #1306: the never-sent release has dropped the stream-session lease before the transport's finalizer runs.
+// The finalizer then asked the journal again under currentLease(), which acquired a new lease (a new fence): the real
+// journal refuses that fence (generated_speech_stale_fence), the attempt closed as 'submission_unresolved', and the new
+// lease was never released, so every other holder (another dealer's lane, the next process after a deploy) was refused
+// generated_speech_lease_busy for GPU_RESERVATION_WINDOW_MS. The fixture's journal above does not check fences; this one is
+// the real journal on PostgreSQL (PGlite), with only the admission rows written directly.
+test('never sent on PostgreSQL: the finalizer takes no new lease, and another holder may take the lane at once',async t=>{
+  const db=await (await loadPGlite()).create();
+  t.after(()=>db.close());
+  await db.exec('CREATE SCHEMA croupier_studio;');
+  for(const file of ['002-generation-journals.sql','004-fullfile-reservations.sql','013-moving-speech-admission.sql'])
+    await db.exec(await readFile(new URL(`../../../ops/neon-studio/${file}`,import.meta.url),'utf8'));
+  const client={query:(sql,values=[])=>db.query(sql,values.map(value=>value===null||value===undefined||typeof value==='string'?value??null:String(value)),PGLITE_QUERY_OPTIONS)};
+  const real=await createSpeechJournal({pool:client,environmentId:'qa_moving'});
+  await real.initializeBudgetPolicy({dailyBudgetMicroUsd:5000000,confirmation:'verified-new-empty-cost-journal'});
+  const leases=[];
+  const journal={...real,
+    async acquireLease(input){const lease=await real.acquireLease(input);leases.push(lease.fence);return lease;},
+    // The rows reserveMovingSession writes, under the caller's lease (its own checks are tested in the journal's tests).
+    async reserveMovingSession({ownerHash,requestId,fingerprint,sessionId,endpointId,lease,reserveMicroUsd}){
+      const key=speechRequestKey(ownerHash,requestId),time=Date.now();
+      await db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id,session_id,endpoint_id,worker_id,holder_id,lease_fence,state,created_at_ms)
+        VALUES ('qa_moving',$1,$2,$3,$4,$5,'reserved',$6)`,[sessionId,endpointId,`croupier-${sessionId}`,lease.holderId,lease.fence,time]);
+      await db.query(`INSERT INTO croupier_studio.gpu_reservations VALUES ('qa_moving',$1,$2::date,$3)`,[sessionId,new Date(time).toISOString().slice(0,10),reserveMicroUsd]);
+      await db.query(`INSERT INTO croupier_studio.speech_requests (environment_id,request_key,owner_hash,request_id,fingerprint,capability,state,lease_resource,holder_id,lease_fence,created_at_ms,updated_at_ms)
+        VALUES ('qa_moving',$1,$2,$3,$4,'stream','reserved','stream-session',$5,$6,$7,$7)`,[key,ownerHash,requestId,fingerprint,lease.holderId,lease.fence,time]);
+      await db.query(`INSERT INTO croupier_studio.moving_speech_bindings (environment_id,workspace_id,session_id,request_key,project_revision,binding,media_references,budget_id,budget_limit_micro_usd,reserved_micro_usd,created_at_ms)
+        VALUES ('qa_moving','fixture',$1,$2,'project-fixture','{}','[{}]','same-authorized-run',5000000,$3,$4)`,[sessionId,key,reserveMicroUsd,time]);
+      return {key,workerId:`croupier-${sessionId}`};
+    },
+    async assertMovingSession(){return {};}};
+  const posts=[];
+  const create=createMovingSpeechSession({journal,scope:{environment:'qa_moving',workspaceId:'fixture'},origin:'https://fixture.example',
+    endpointId:'endpointfixture',release:async()=>receipt(),budgetId:'same-authorized-run',totalBudgetMicroUsd:5000000,reserveMicroUsd:250000,
+    currentDailyBudgetMicroUsd:5000000,workerState:async()=>({workers:0,busy:0,available:0}),cleanupMs:30,pollMs:1,log:()=>{},
+    provider:{async submit(){posts.push('post');return {id:'accepted-job'};},async cancel(){},async status(){return {status:'COMPLETED'};}},
+    connectionFactory:async options=>{
+      await options.authorize({phase:'prepare',signal:options.signal});
+      let finish,finalization;const closed=new Promise(resolve=>{finish=resolve;});
+      const finalize=reason=>finalization??=(async()=>{const result=await options.finalize({reason});finish(result);return result;})();
+      return {callbackUrl:'wss://fixture.example/private',handleUpgrade:()=>true,closed,cancel:()=>finalize('cancelled'),
+        async ready(){},async dispatch(){}};
+    }});
+  // The asker's own check fails the second time it runs for 'submit': after the journal's mark, before the POST.
+  let checks=0;
+  const attempt=await create.admit({ownerHash:sha('1'),userId:'owner',requestId:'request-1',fingerprint:sha('2'),binding,
+    mediaReferences:[{id:'fixture'}],projectRevision:'project-fixture',
+    beforeCostly:async({phase})=>{if(phase==='submit'&&++checks===2)throw Object.assign(Error('stale_round_revision'),{code:'stale_round_revision'});}});
+  const error=await attempt.submit().then(()=>null,value=>value);
+  assert.equal(error?.code,'stale_round_revision');assert.equal(posts.length,0);
+  const {rows:[session]}=await db.query('SELECT state,released_at_ms FROM croupier_studio.gpu_sessions');
+  assert.equal(session.state,'terminal');assert.notEqual(session.released_at_ms,null);
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
+  assert.equal(leases.length,1,'the finalizer never acquires a lease for a session the submit has already released');
+  // Settled once, as never submitted: the minimum charge on the binding and on the day.
+  const {rows:[amounts]}=await db.query(`SELECT b.reserved_micro_usd::int AS binding,r.reserved_micro_usd::int AS day,q.safe_error FROM croupier_studio.moving_speech_bindings b
+    JOIN croupier_studio.gpu_reservations r USING (environment_id,session_id) JOIN croupier_studio.speech_requests q USING (environment_id,request_key)`);
+  assert.deepEqual({...amounts},{binding:50000,day:50000,safe_error:'generated_speech_moving_not_submitted'});
+  // The lane is free for every holder at once, not only for this process's next attempt.
+  const other=await real.acquireLease({resource:'stream-session',holderId:'runtime-b',ttlMs:GPU_RESERVATION_WINDOW_MS});
+  assert.equal(other.recoveryOnly,false);
 });
 
 test('runpod: a refused request carries its status code and nothing else of the answer',async()=>{
