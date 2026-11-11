@@ -1,6 +1,79 @@
 # Tal: en källa per sak
 
-Sidan säger var varje del av dealerns tal bestäms, vilka kopior som finns och vad en ändring kräver. Hur talet fungerar och hur man felsöker det står i [Rörligt tal](RORLIGT-TAL-FELSOKNING.md). Läget just nu ger `node tools/tal-status.mjs`. Verktyget läser bara. Det jämför kopiorna med källan och skriver OK eller AVVIKER för varje sak. Talbudgeten per dealer ger `node tools/tal-budget.mjs`.
+Sidan säger hur en dealer får tal, var varje del av talet bestäms, vilka kopior som finns och vad en ändring kräver. Hur talet fungerar och hur man felsöker det står i [Rörligt tal](RORLIGT-TAL-FELSOKNING.md). Läget just nu ger `node tools/tal-status.mjs`. Verktyget läser bara. Det jämför kopiorna med källan och skriver OK eller AVVIKER för varje sak. Talbudgeten per dealer ger `node tools/tal-budget.mjs`.
+
+## Två sorters tal och talbanken
+
+Dealern talar på två sätt. **Inspelade repliker** är färdiga klipp där ljudet och munnen redan är inbakade: tio fasta repliker per dealer och "Smet slut". **Rörligt tal** är svaren i chatten och öppningsrepliken under given: texten kommer från språkmodellen, rösten från ElevenLabs, och GPU:n på RunPod ritar munnen över det klipp dealern spelar just då.
+
+**Talbanken** är dealerns förberedelse för båda: ansiktet i varje bildruta av vilan, skoövergångarna och givklippen. Rörligt tal behöver den varje gång, och replikerna bakas på den när de görs.
+
+| | Inspelade repliker | Rörligt tal | Talbanken |
+|---|---|---|---|
+| Vad det är | Ett färdigt klipp med ljud och mun | Ett svar som sägs i stunden, med munnen över dealerns klipp | Ansiktsdata per bildruta för dealerns klipp, ett arkiv på cirka 350 MB i Blob |
+| När det görs | En gång, med Bygg tal | Vid varje fråga och vid rundans första insats | En gång, med Bygg tal, och igen när klippen ändras |
+| Vad det kostar | Ungefär 4 kr för alla när de görs (tecken hos ElevenLabs och cirka 60 s GPU per replik). Inget när de spelas | GPU-tid per svar (minst 0,05 USD) och varmhållning, cirka 1,2 USD i timmen per dealer medan bordet används | Ungefär 10 kr tillsammans med replikerna |
+| Hur snabbt | Spelas direkt | 6–15 s från fråga till ljud med varm worker, 50–120 s kallt (mätt 10–11 november 2026) | Bygget tar 9–19 minuter (mätt 9–11 november 2026) |
+| Vad det kräver | En röst från ElevenLabs i talprofilen, en talbank, publicering | Talbank, egen endpoint och driftprofil, påslagen talprofil, driftläget Sparläge, publicering | Publicerad vila och givklipp |
+
+## Så får en dealer tal
+
+Gäller en dealer som redan finns och en ny dealer på samma sätt. En ny dealer görs först klar i Ny dealer (`/snabb`) och publiceras med sin vila och sina givklipp; sedan följer den samma steg.
+
+**Inspelade repliker** (det knappen klarar själv, utom rösten och publiceringen):
+
+1. **Röst.** Admin › dealern › Röst och persona › Röst: välj en röst från ElevenLabs och tryck Spara rösten. Bygg tal nekar en röst från Cartesia. En röst som inte finns hos ElevenLabs ger inga repliker: jobbet stannar vid den första. Replikerna finns på svenska och engelska.
+2. **Klipp.** Dealern behöver en vila och givklipp, 1080×1920, 24 bilder/s och högst 600 rutor per klipp; skoövergångarna tas med när de finns. Servern väljer klippen själv (`apps/admin/lib/dealers/talbank-sources.mjs`). Kortet Tal visar hur många klipp banken får, eller vad som saknas.
+3. **Bygg tal.** Kortet Tal › Bygg tal › Rörligt tal och repliker. Jobbmotorn bygger talbanken på RunPod (`services/studio-worker/kinds/talbank.mjs`), sparar den i dealerns rad i projektet och bakar sedan replikerna med dealerns röst (`kinds/repliker.mjs`). Replikerna blir standard i talfacken. Bara repliker går först när dealern har en talbank. Ett bygge per dealer åt gången.
+4. **Publicera.** Spara och publicera dealerns spelbord. Replikerna hörs först då.
+
+**Rörligt tal** kräver dessutom fyra steg som i dag görs för hand. Gör steg 5 och 6 före Bygg tal: annars byggs banken på Mauds endpoint, och medan det pågår kan Maud inte tala.
+
+5. **Endpoint.** En egen serverless-endpoint för dealern på Jakobs RunPod-konto, skapad i RunPods konsol med en egen mall: workerns image enligt [IMAGES](../operations/IMAGES.md), `MOVING_CALLBACK_ORIGIN` till motorns adress, min 0, max 1, idle 60 s och samma GPU-val som Mauds. Kontots kvot på workers sätter taket; den går inte att läsa i RunPods API och syns i konsolen.
+6. **Driftprofil.** En rad i `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` med dealerns id, endpointen, workerns release och `"bankHash":"document"`, skriven för hand på Render `croupier-v3` (startar en deploy) och i Vercel `scoutgaming` (gäller efter nästa deploy). Högst åtta profiler (`packages/presentation/contracts/moving-drift/moving-drift.mjs`). Utan profil har dealern inget rörligt tal, även med en talbank.
+7. **Talprofilen påslagen.** Motorn talar bara när dealerns talprofil är påslagen med vilan som rörlig referens (`services/game/speech/dealer-speech-runtime.mjs`). Admin har ingen knapp för det i dag. Det görs med en sparning av projektet (`PUT /admin-app/api/project`), som nekas tills motorn tjänar dealerns talbank.
+8. **Driftläge.** En ny dealer står på Av, som nekar allt tal. Sidan Taldrift är borttagen; Sparläge sätts med `POST /admin-app/api/admin/moving-drift` (`apps/admin/lib/moving-drift-admin.mjs`).
+
+Talbudgeten (13,20 USD) skapas av sig själv första gången dealern talar och höjs med `node tools/tal-budget.mjs`.
+
+| Sak | Görs av | Var det står |
+|---|---|---|
+| Talbankens klipp, bygget och sparningen i projektet | Bygg tal | `dealers[].movingSpeech` i projektet, arkivet i Blob |
+| Replikerna med dealerns röst och standard i talfacken | Bygg tal | Mediaposterna i Neon och filerna i Blob |
+| Rösten | För hand, Spara rösten | `dealers[].speechProfile.voice` |
+| Publiceringen | För hand, Spara och publicera | Spelbordets paket |
+| Endpoint och mall | För hand, RunPods konsol | RunPod, Jakobs konto |
+| Driftprofilen | För hand, två ställen | `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render och i Vercel |
+| Talprofilen påslagen | För hand, projektets API | `dealers[].speechProfile.state` och referensen |
+| Driftläget | För hand, Admins API | `moving_drift_control` i Neon |
+
+**Så ser du att det blev rätt:** `node tools/tal-status.mjs --dealer <id>` ska ge OK för rösten, "Alla 10 repliker som spelas är gjorda med talprofilens röst", "Har driftprofil … och en talbank som är på" och "Sparläge: motorn tar emot tal". Prova sedan talet på dealerns sida (Röst och persona › Prova talet) och läs utfallet med `node tools/tal-logg.mjs --minutes 30 --dealer <id>`.
+
+## Dealerna i dag
+
+Ur `tal-status` och Admins talbankläge 11 november 2026 02:10Z; vad som är bevisat vid bordet står i [NEXT-AGENT](../NEXT-AGENT.md), "Läget 11 november (natt)". Alla åtta har klipp nog för en talbank: Admin räknar 38 klipp för var och en (vilan, två skoövergångar och 35 givklipp).
+
+| Dealer | Inspelade repliker | Rörligt tal | Saknas |
+|---|---|---|---|
+| Maud (`maud`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november), driftprofil och endpoint, Sparläge | "Smet slut" (Bara repliker). Öppningsrepliken över given är bevisad vid bordet 11 november 02:13Z; förladdningen är det inte |
+| Vera (`vera-v1`) | 10 spelas, alla med hennes röst | Talbank med 33 klipp (10 november, före skoövergångarna), driftprofil och endpoint, Sparläge | En ny talbank (senaste bygget föll på uppladdningen), så att öppningsrepliken kan sägas. "Smet slut" |
+| `kevin-v3` | 10 gamla tagningar, ingen spelas | Ingen talbank. Talprofilen är påslagen. En endpoint med äldre image finns på Jakobs konto men utanför produktionen | Bygg tal och publicering. För rörligt tal: endpointen med dagens image, driftprofil, Sparläge |
+| `photo-2b6f3f97bacb` | 10 gamla tagningar, ingen spelas | Som `kevin-v3` | Som `kevin-v3` |
+| `blankurius` | Inga | Inget | Bygg tal och publicering. För rörligt tal: steg 5–8 |
+| `robot` | Inga | Inget | Som `blankurius` |
+| `arga-clownen` | Inga | Inget | En röst som finns hos ElevenLabs (den sparade finns inte där), sedan som `blankurius` |
+| `astrid-6` | Inga | Inget | En röst från ElevenLabs (Bygg tal tar inte Cartesia), sedan som `blankurius` |
+
+## Vilka klipp talet ligger över
+
+- **Svar i chatten:** över vilan, dealerns grundloop, så många varv som svaret behöver (`services/game/speech/moving/moving-speech-idle-plan.mjs`). Vilans andra inslag står över medan hon talar. Svaret börjar först när ingen giv spelas eller väntar; börjar en giv mitt i ett svar landar korten utan film.
+- **Öppningsrepliken vid delat bord:** över rundans första giv, det vill säga rörelsen mot skon, givklippen till rutorna och dealerns dolda kort (`moving-speech-deal-plan.mjs`). Planen kräver att dealerns kort ligger dolt och att inget vänds.
+- **Solobordet:** samma sak över frågarens egen första giv.
+- **Inspelade repliker:** bakade över vilan, som spelas fram och tillbaka så länge repliken räcker (`services/studio-worker/lib/talbas.mjs`).
+
+Talet ligger **inte** över reaktionsklipp (vinst, förlust, blackjack), gester och vilans andra inslag, kort som delas efter den första given, dealerns vändning och dragningar, blandning eller andra repliker. Talbanken innehåller vändningen och rörelsen från skon, men inget planerar tal över vändningen ännu.
+
+GPU-workern ritar redan munnen över vilken följd av bankens klipp som helst. Tal över fler sorters klipp kräver tre saker: klippen i talbanken (`talbank-sources.mjs`; högst 128 klipp och 1 GiB per bank), en plan i motorn för varje sorts klipp, och att bordet låter talet gå över dem.
 
 ## Källan för varje sak
 
@@ -11,7 +84,8 @@ Sidan säger var varje del av dealerns tal bestäms, vilka kopior som finns och 
 | Talbanken (läppsynk) | `dealers[].movingSpeech` i projektet, arkivet i Blob | Inga | Bygg talbank i Admin. Jobbet körs av Render-workern på RunPod | Betald GPU-tid. Ingen build och ingen deploy |
 | Vilken endpoint en dealer har | `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES` på Render `croupier-v3` | Samma JSON i Vercel, där Admin läser den | Skrivs för hand på båda ställena | En motordeploy och en ny deploy i Vercel |
 | Workerns release och image | `services/moving-gpu-worker/release.json` och `docs/operations/images.json` | Renders `CROUPIER_MOVING_SPEECH_IMAGE` och `CROUPIER_MOVING_SPEECH_RELEASE_SHA256`, profilernas `releaseDigest` (Render och Vercel), imagen på dealerns RunPod-endpoint och låset i Dealer Factory | Workflowen `moving-gpu-publish.yml` bygger imagen. Den startas för hand från `main`. Sedan förs den nya digesten in i varje kopia | En build bara när `services/moving-gpu-worker/` ändras |
-| Driftläge (Av, Sparläge) | `moving_drift_control` i Neon, en rad per dealer | Inga | Admin, Taldrift | Inget |
+| Talprofilen påslagen (rörligt tal på för dealern) | `dealers[].speechProfile.state` och referensen i projektet | Inga | En sparning av projektet (`PUT /admin-app/api/project`); Admin har ingen knapp | Att motorn redan tjänar dealerns talbank |
+| Driftläge (Av, Sparläge) | `moving_drift_control` i Neon, en rad per dealer; en ny dealer står på Av | Inga | `POST /admin-app/api/admin/moving-drift` (sidan Taldrift är borttagen) | Inget |
 | Dealerns talbudget (tak för rörligt tal) | Journalen i Neon: bindningarna och tilläggen per `<dealer>-test-20261017` | Inga | `node tools/tal-budget.mjs --raise <dealer> --to <usd>` visar tillägget och villkoren; med `--apply` skrivs det ([provbudgeten](TALKEDJA-RUNPOD.md#provbudgeten-reservation-och-avräkning)) | Ingen deploy. När det skrivs får ingen GPU-session vara öppen och dealerns worker ska vara stängd |
 | Texten dealern säger | OpenClaw via Director (Render) | Inga | Admin, Roller | Inget |
 
@@ -28,13 +102,15 @@ Den behövs inte för ett röstbyte, nya repliker, en ny talbank eller ändrad k
 
 ## Det som inte hänger ihop i dag
 
-Ur verktygets kontroller 10 november 2026:
+Ur verktygets kontroller 10 november 2026 och koden 11 november:
 
 - Mauds och Veras repliker som spelas saknar uppgift om vilken röst de gjordes med. Kontrollen räknar dem som avvikelser tills de görs om.
 - Driftprofilerna står på två ställen, Render och Vercel, och skrivs för hand på båda.
 - Workerns digest står på flera ställen: images.json, Render, profilerna, RunPod och Dealer Factory. Varje utrullning ändrar alla.
 - En talbank för en dealer utan driftprofil byggs på workerns förval, som är Mauds endpoint. Medan en sådan talbank byggs kan Maud inte tala.
 - Rösten i arga-clownens talprofil finns inte hos ElevenLabs.
+- Endpoint, mall, driftprofil, påslagen talprofil och driftläge görs för hand för varje ny dealer med rörligt tal ([Så får en dealer tal](#så-får-en-dealer-tal)).
+- Journalen tillåter en GPU-session åt gången i hela miljön (`services/game/speech/postgres-speech-journal.mjs`): talar en dealer får en annan dealers svar bara text, hur många endpoints som än finns.
 
 Kör `node tools/tal-status.mjs` för läget just nu.
 

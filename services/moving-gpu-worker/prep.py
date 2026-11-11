@@ -46,7 +46,13 @@ MAX_TTL_SECONDS = 1800
 MAX_POOL_BYTES = 1024 ** 3
 MAX_ARCHIVE_BYTES = 1024 ** 3          # the same ceiling as bankDownload
 MAX_RECEIPT_BYTES = 128 * 1024         # the engine's manifest limit for the receipt
-IO_SECONDS = 30
+IO_SECONDS = 30                        # connect, each block sent, each block of the pool read
+# 11 Nov 2026: after the last byte of a ~350 MB archive the store answered only after more than 30 s, and two of
+# ten bank builds were lost with the bank already built (bankUploadMs 34.8 s and 40.5 s). The answer to a whole
+# body gets its own wait; the job's ttlSeconds (asyncio.timeout in run) still bounds every attempt and pause.
+UPLOAD_ANSWER_SECONDS = 180
+UPLOAD_ATTEMPTS = 3
+UPLOAD_PAUSE_SECONDS = (5, 15)         # before the second and the third attempt
 SEND_BLOCK_BYTES = 1 << 20             # http.client sends a file body in blocks of this size (default 8 KiB)
 POOL_FILES = ("pool.mp4", "takes.json", "sources.json")
 POOL_HOST = re.compile(r"[a-z0-9]{1,64}\.private\.blob\.vercel-storage\.com")
@@ -58,6 +64,7 @@ FAILURE_CODES = frozenset({
     "invalid_prep_pool", "invalid_prep_upload", "prep_pool_http_rejected", "prep_pool_length_mismatch",
     "prep_pool_bytes_changed", "invalid_prep_pool_archive", "prep_pool_receipt_mismatch",
     "prep_builder_failed", "prep_output_invalid", "prep_output_too_large", "prep_upload_rejected",
+    "prep_upload_unanswered",
     "model_missing_or_changed", "model_hash_mismatch", "invalid_model_lock",
     "bank_not_prepared", "bank_bytes_changed", "bank_binding_mismatch", "invalid_bank_archive",
     "bank_file_changed", "bank_sources_changed", "bank_geometry_mismatch", "invalid_bank_file_hash",
@@ -163,6 +170,7 @@ class Abort:
     def __init__(self):
         self._lock = threading.Lock()
         self._connections = []
+        self._stopped = threading.Event()
         self.aborted = False
 
     def attach(self, connection):
@@ -174,9 +182,15 @@ class Abort:
         if self.aborted:
             raise TimeoutError("moving_worker_timeout")
 
+    def pause(self, seconds):
+        """A wait between attempts that the job's end cuts short."""
+        self._stopped.wait(seconds)
+        self.check()
+
     def __call__(self):
         with self._lock:
             self.aborted = True
+            self._stopped.set()
             connections = list(self._connections)
         for connection in connections:
             sock = connection.sock
@@ -246,14 +260,9 @@ def http_get_to_file(url_text, destination, sha256, size, *, abort=None):
         connection.close()
 
 
-def http_put_file(target, store_id, path, *, abort=None):
-    """One presigned PUT of an exact local file; the store's answer must name the same pathname.
-
-    A single request, like @vercel/blob 2.8.0's own put() without ``multipart`` (the SDK has no client-side size cap
-    for it; the signed token caps the archive at 1 GiB). ``x-content-length`` is what the SDK sends with upload
-    progress, so the store knows the size before the body."""
+def _put_once(target, store_id, path, size, abort):
+    """One PUT of the whole file → (status, answer as a dict or None). Transport failures raise."""
     url = urlsplit(target["url"])
-    size = Path(path).stat().st_size
     connection = _connection(url, abort)
     try:
         with Path(path).open("rb") as body:
@@ -263,18 +272,67 @@ def http_put_file(target, store_id, path, *, abort=None):
                 "x-vercel-blob-store-id": store_id})
         if abort is not None:
             abort.check()
+        # The whole body is out; the store writes it before it answers, which can take longer than one block.
+        if connection.sock is not None:
+            connection.sock.settimeout(UPLOAD_ANSWER_SECONDS)
         response = connection.getresponse()
         raw = response.read(65537)
-        if response.status != 200 or len(raw) > 65536:
-            fail("prep_upload_rejected")
-        try:
-            answer = json.loads(raw)
-        except (ValueError, UnicodeError):
-            fail("prep_upload_rejected")
-        if not isinstance(answer, dict) or answer.get("pathname") != target["pathname"]:
-            fail("prep_upload_rejected")
     finally:
         connection.close()
+    try:
+        answer = json.loads(raw) if len(raw) <= 65536 else None
+    except (ValueError, UnicodeError):
+        answer = None
+    return response.status, answer if isinstance(answer, dict) else None
+
+
+def _already_stored(status, answer):
+    """The store's refusal to overwrite this exact pathname (``vercel-blob-allow-overwrite=false``).
+
+    The pathname is new for every bank job (moving-bank-blob.mjs stage: a fresh uuid folder) and only this job holds
+    its PUT capability, so after an earlier attempt of this same PUT the refusal means that attempt's body was stored
+    and only its answer was lost. A single PUT is stored whole or not at all, and the caller never trusts the worker's
+    word for it: moving-bank-blob.mjs finish reads both files back and compares sha256 and size before any manifest.
+    An answer this test does not recognize stays a rejection (the bank is lost as before, never kept half)."""
+    error = answer.get("error") if answer else None
+    if not 400 <= status < 500 or not isinstance(error, dict):
+        return False
+    message = error.get("message")
+    return error.get("code") == "already_exists" or (isinstance(message, str) and "already exists" in message.lower())
+
+
+def http_put_file(target, store_id, path, *, abort=None):
+    """Presigned PUT of an exact local file; the store's answer must name the same pathname.
+
+    Each attempt is a single request, like @vercel/blob 2.8.0's own put() without ``multipart`` (the SDK has no
+    client-side size cap for it; the signed token caps the archive at 1 GiB). ``x-content-length`` is what the SDK
+    sends with upload progress, so the store knows the size before the body. The store's answer to a whole body
+    gets UPLOAD_ANSWER_SECONDS. No answer, a broken connection or the store's own 5xx/429 is tried again with the
+    same signed address (the SDK's requestApi repeats the same request up to ten times; the capability is valid
+    for ttl + 1 h and names one pathname), at most UPLOAD_ATTEMPTS times. The job's end (timeout, cancel) is never
+    retried: the shut socket and the cut pause raise moving_worker_timeout at once."""
+    size = Path(path).stat().st_size
+    code = "prep_upload_unanswered"
+    for attempt in range(UPLOAD_ATTEMPTS):
+        if attempt:
+            (abort or Abort()).pause(UPLOAD_PAUSE_SECONDS[attempt - 1])
+        diag.add("bankUploadAttempts", 1)
+        try:
+            status, answer = _put_once(target, store_id, path, size, abort)
+        except (OSError, http.client.HTTPException):
+            if abort is not None:
+                abort.check()
+            code = "prep_upload_unanswered"
+            continue
+        if status == 200 and answer is not None and answer.get("pathname") == target["pathname"]:
+            return
+        if attempt and _already_stored(status, answer):
+            return
+        if status >= 500 or status == 429:
+            code = "prep_upload_rejected"
+            continue
+        fail("prep_upload_rejected")
+    fail(code)
 
 
 # ---------------------------------------------------------------------- pool ---
