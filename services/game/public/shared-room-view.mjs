@@ -1,16 +1,29 @@
 // Existing table DOM; all visible money, seats and controls come from a server snapshot.
 import { BLACKJACK_COMPACT_QUERY } from '../../../packages/presentation/runtime/game-overlay-layout.mjs';
-import { LEAVING_TEXT, SEAT_BOXES, availableBettingSeat, bettingSeat, boxOutcomes, chipStack, outcomeShown, payoutStack, primarySeat, sideOutcomes, sideShown, tableProfileName } from './shared-room-layout.mjs';
+import { LEAVING_TEXT, SEAT_BOXES, availableBettingSeat, bettingOptions, bettingSeat, boxOutcomes, chipStack, dealerShowsText, handTotalText, outcomeShown, payoutStack, phoneRingReach, primarySeat, sideOutcomes, sideShown, tableProfileName } from './shared-room-layout.mjs';
 import { installDecisionShortcuts } from './shared-room-shortcuts.mjs';
 import { applyTableLook, documentBranding } from './table-look-client.mjs';
+import { createConsoleGlass } from './table-console-glass.mjs';
 const number = value => new Intl.NumberFormat('sv-SE',{maximumFractionDigits:2}).format(value);
 const money = (value,currency) => `${number(value)} ${typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)?currency:'· valuta saknas'}`;
 const $ = (document,id) => document.getElementById(id);
 // The side bets in the player's words; the payouts are the rules' own (services/game/games/blackjack/round.mjs).
+// `words` are a side bet's name and odds as [what a narrow console leaves out, what it keeps]: "Perfekta par, upp till
+// 25:1" is "par, 25:1" there.
 const SIDE_BETS = Object.freeze({
-  pp: { label:'Perfekta par', odds:'upp till 25:1', about:'Sidoinsats: dina två första kort blir ett par. Betalar 6:1, 12:1 eller 25:1.' },
-  tp: { label:'21+3', odds:'upp till 100:1', about:'Sidoinsats: dina två första kort och dealerns öppna kort bildar en pokerhand. Betalar upp till 100:1.' },
+  pp: { label:'Perfekta par', words:{ label:['Perfekta ','par'], odds:['upp till ','25:1'] }, about:'Sidoinsats: dina två första kort blir ett par. Betalar 6:1, 12:1 eller 25:1.' },
+  tp: { label:'21+3', words:{ label:['','21+3'], odds:['upp till ','100:1'] }, about:'Sidoinsats: dina två första kort och dealerns öppna kort bildar en pokerhand. Betalar upp till 100:1.' },
 });
+// The console's icons (24 px grid, drawn in the button's colour). A button carries its icon and its word; the stylesheet
+// shows the one the console has room for, and the word stays the button's name either way (aria-label).
+const ICONS = Object.freeze({
+  undo:'<path d="M8 8h7a4.5 4.5 0 0 1 0 9H9"/><path d="M11 5 8 8l3 3"/>',
+  clear:'<path d="M5 7h14"/><path d="M10 7V5h4v2"/><path d="m7 7 1 12h8l1-12"/>',
+  allSeats:'<rect x="4" y="9" width="11" height="10" rx="2"/><path d="M9 5h9a2 2 0 0 1 2 2v8"/>',
+  repeat:'<path d="M5 11a7 7 0 0 1 12-4l2 2"/><path d="M19 5v4h-4"/><path d="M19 13a7 7 0 0 1-12 4l-2-2"/><path d="M5 19v-4h4"/>',
+  leave:'<path d="M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4"/><path d="M4 12h10"/><path d="m10 8 4 4-4 4"/>',
+});
+const svg = paths => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 function button(document,text,action) {
   const node=document.createElement('button'); node.type='button'; node.textContent=text;
   node.addEventListener('click',action); return node;
@@ -21,8 +34,16 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   if(required.some(id=>!$(document,id)))throw new Error('shared_room_dom_unavailable');
   let actions,model,joining=null,closed=false;
   const cleanups=[],listen=(node,handler)=>{if(!node)return;node.addEventListener('click',handler);cleanups.push(()=>node.removeEventListener('click',handler));};
-  const scene=$(document,'scene'),seatsHost=$(document,'seats'),chipHost=$(document,'chips'),hud=$(document,'hud-bottom');
+  const scene=$(document,'scene'),seatsHost=$(document,'seats'),chipHost=$(document,'chips'),hud=$(document,'hud-bottom'),wallet=$(document,'wallet');
   const view=document.defaultView,compact=()=>Boolean(view?.matchMedia?.(BLACKJACK_COMPACT_QUERY).matches);
+  // A standing phone has its own console (three rows in a sheet) and its betting spots nearer the player; a lying phone
+  // and a computer share the docked row over the scene (table-console.css uses the same query).
+  const standing=()=>Boolean(view?.matchMedia?.(`${BLACKJACK_COMPACT_QUERY} and (orientation: portrait)`).matches);
+  const make=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
+  // A button's face: its icon and its word.
+  const face=(node,icon,word)=>{const picture=make('span','tc-ico');picture.setAttribute('aria-hidden','true');
+    if(Object.hasOwn(ICONS,icon))picture.innerHTML=svg(ICONS[icon]);else picture.textContent=icon;
+    node.replaceChildren(picture,make('span','tc-word',word));};
   // Spelkonsolen (Jakob 7 Nov 2026): the company's panel theme and chip look from the page's published branding, before
   // the first paint; the presentation applies its binding's own branding again (shared-room-presentation.mjs).
   applyTableLook(document,documentBranding(document));
@@ -60,30 +81,61 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   // here. Unplaced, it showed at the top left beside the main panel. Only #actions-top decides at a shared table.
   // `hidden` alone loses to stylesheet display rules (for example `#chat { display:flex }`), so the display is forced too.
   for(const id of ['chat','table-pick','cashier','gate','autobet','sign-out','actions']){const node=$(document,id);if(node){node.hidden=true;node.inert=true;node.style.display='none';}}
-  // One action zone above the wallet and chips: status line, Redo, Nästa runda, insurance and the decision panel.
-  // It is part of the bottom grid, so neither the wallet nor the chips can cover it, and it never covers a card.
-  // The chosen own seat's bets dock beside it on desktop and above it on a phone.
+  // Spelkonsolen (Jakob 11 Nov 2026): one row along the screen's lower edge on a computer, three rows in a sheet on a
+  // standing phone (table-console.css). In order: the wallet, the chips with Ångra, the betting window's buttons, the chosen
+  // box's side bets (the dock) and the action zone: the hint, Redo, Nästa runda, insurance and the decision.
   const zone=document.createElement('div');zone.id='shared-room-actions';zone.className='shared-room-actions';
-  const timer=document.createElement('span');timer.id='shared-room-timer';timer.className='shared-room-timer';timer.hidden=true;zone.append(timer);
+  // The decision's head: the deciding box's number in a ring that runs down with the decision time, the hand against
+  // the dealer's card, and what is left of the time in words (the ring alone would say it by colour and shape only).
+  const timer=make('div','shared-room-timer tc-turn');timer.id='shared-room-timer';timer.hidden=true;
+  const badge=make('span','tc-box'),badgeNumber=make('b','tc-box-number');badge.append(make('span','tc-sr','Ruta '),badgeNumber);
+  const turnName=make('span','tc-turn-name'),turnLeft=make('span','tc-turn-left'),turnSub=make('span','tc-turn-sub');
+  const turnTitle=make('span','tc-turn-title');turnTitle.append(turnName,turnLeft);
+  const turnText=make('span','tc-turn-text');turnText.append(turnTitle,turnSub);timer.append(badge,turnText);zone.append(timer);
   const dock=document.createElement('div');dock.id='shared-room-dock';dock.className='shared-room-dock';dock.hidden=true;dock.setAttribute('role','group');
   // G7: the main bet is placed on the table; a free chosen box has no side bets yet, so the dock says where the chip goes.
   const dockHint=document.createElement('p');dockHint.className='shared-room-dock-hint';dockHint.textContent='Lägg marken i den valda rutan på bordet.';dockHint.hidden=true;dock.append(dockHint);
-  // The dock is the chosen box's own console in the betting window: its number leads, then its side bets and Släpp ruta.
-  // The group's label already names the box for a screen reader, so the visible title is not read twice.
-  const dockTitle=document.createElement('p');dockTitle.className='tc-dock-title';dockTitle.setAttribute('aria-hidden','true');dock.prepend(dockTitle);
-  if(hud){hud.prepend(dock,zone);zone.append(...['banner','deal-now'].map(id=>$(document,id)),next,...['insurance','actions-top'].map(id=>$(document,id)).filter(Boolean));}
+  if(hud){hud.append(dock,zone);zone.append(...['banner','deal-now'].map(id=>$(document,id)),next,...['insurance','actions-top'].map(id=>$(document,id)).filter(Boolean));}
   else scene.append(next);
+  // The chosen box's own stake stands beside the balance on a phone, where the wallet has room for one figure only.
+  const boxStake=make('div','tc-box-stake');boxStake.hidden=true;
+  const boxStakeLabel=make('label'),boxStakeValue=make('span');boxStake.append(boxStakeLabel,boxStakeValue);
+  const totalCell=$(document,'total-bet')?.parentElement;
+  if(totalCell?.classList){totalCell.classList.add?.('tc-total');totalCell.after?.(boxStake);}
   // K06 O1: until the first snapshot names the room's stake profile, the heading names no profile at all.
   const profile=$(document,'table-profile');if(profile)profile.textContent='Blackjack';
   // The wallet speaks the shared table's language; index.html keeps the native table's labels.
   for(const [id,text] of [['balance','Saldo'],['total-bet','Insats'],['last-win','Senaste utbetalning']]){
     const label=$(document,id)?.parentElement?.querySelector?.('label');if(label)label.textContent=text;}
+  // The chips stand still through the betting window, so the wallet before them keeps one width on a computer: the
+  // balance and the total stake each hold the width of the widest amount the window's money can write, the balance and
+  // the own stakes together, in an unseen copy under the value (table-console.css .tc-held).
+  const held=Object.fromEntries(['balance','total-bet'].map(id=>{const cell=$(document,id)?.parentElement;if(typeof cell?.append!=='function')return[id,null];
+    const node=make('span','tc-reserve');node.setAttribute('aria-hidden','true');cell.append(node);cell.classList?.add?.('tc-held');return[id,node];}));
+  // A screen reader hears when the console's actions change (R10): the console's own polite line, said only when the set
+  // of actions it shows changes, never at the first render.
+  const said=make('span','tc-sr');said.id='shared-room-console-said';said.setAttribute('role','status');said.setAttribute('aria-live','polite');said.setAttribute('aria-atomic','true');
+  hud?.append?.(said);
+  let saidKey=null;
+  const listed=words=>{try{return new Intl.ListFormat('sv',{type:'conjunction'}).format(words);}catch{return words.join(', ');}};
+  function announce(words){
+    const key=words.join('|');if(key===saidKey)return;
+    const first=saidKey===null;saidKey=key;if(!first)said.textContent=words.length?`I konsolen: ${listed(words)}.`:'';
+  }
   const labels={ 'undo-btn':['Ångra','undo'], 'clear-btn':['Rensa','clear'], 'double-btn':['Dubbla','doubleBets'],
     'max-btn':['Upprepa','repeat'], 'all-sides':['Alla egna','allSeats'], 'add-funds':['Fyll på demosaldo','refill'],
     'pitboss':['Ta paus i 24 timmar','pause'], 'deal-now':['Redo','ready'] };
   // The 24-hour pause asks first (confirmPause); every other control acts at once.
-  for(const [id,[label,op]] of Object.entries(labels)){const node=$(document,id);if(!node)continue;node.textContent=label;node.setAttribute('aria-label',op==='allSeats'?'Alla egna insatsrutor':label);
+  const faces={undo:'undo',clear:'clear',doubleBets:'2×',repeat:'repeat',allSeats:'allSeats'};
+  // The betting window's actions in the order of their places (table-console.css), as a screen reader hears them.
+  const ACTION_WORDS=Object.freeze({undo:'Ångra',doubleBets:'Dubbla',repeat:'Upprepa',allSeats:'Alla egna',clear:'Rensa',ready:'Redo'});
+  for(const [id,[label,op]] of Object.entries(labels)){const node=$(document,id);if(!node)continue;
+    if(Object.hasOwn(faces,op)){face(node,faces[op],label);node.title=label;}else node.textContent=label;
+    node.setAttribute('aria-label',op==='allSeats'?'Alla egna insatsrutor':label);
     if(op==='allSeats')node.title='Lägg huvudinsats på alla egna rutor';listen(node,()=>op==='pause'?confirmPause():actions?.dispatch(op));}
+  // Redo carries what is left of the betting window (the server's deadline, which starts with the first main bet).
+  const redo=$(document,'deal-now'),redoCount=make('span','tc-count');redoCount.setAttribute('aria-hidden','true');redoCount.hidden=true;
+  redo.replaceChildren(make('span','tc-word','Redo'),redoCount);
   // The 24-hour pause is responsible gaming and the server takes it in every phase, also mid-round: it sits with the
   // seat controls, outside the betting-window buttons that a round hides. A phone shows "Ta paus"; its name keeps 24 h.
   // Not "Spelpaus": that is the national self-exclusion register (spelpaus.se), which this pause must not be mistaken for.
@@ -111,18 +163,29 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const menuToggle=document.createElement('summary');menuToggle.id='shared-room-menu-toggle';menuToggle.className='shared-room-button shared-room-menu-toggle';
   menuToggle.textContent='Mer';menuToggle.setAttribute('aria-label','Fler bordskontroller');
   const menuPanel=document.createElement('div');menuPanel.className='shared-room-menu-panel';menu.append(menuToggle,menuPanel);extra.append(menu);
-  const secondary=[lobby,leave,pause].filter(Boolean);let menuCompact=false,menuNarrow=false;
+  // A phone's top bar is one row: sound, music, chat and Mer. Everything else lives in Mer: the lobby, leaving, the
+  // pause, the demo top-up and Utseende and Musik, which a computer keeps as two icon buttons at the console's end.
+  const refill=$(document,'add-funds');
+  const secondary=[lobby,leave,pause].filter(Boolean);let menuCompact=false;
   function syncMenu(){
-    const phone=compact(),narrow=phone&&Boolean(view?.matchMedia?.('(max-width: 360px)').matches);
-    if(phone===menuCompact&&narrow===menuNarrow)return;
-    menuCompact=phone;menuNarrow=narrow;menu.open=false;menu.hidden=!phone;
-    if(sound)extra.insertBefore(sound,menu);
-    if(phone){menuPanel.append(...secondary);if(narrow&&sound)menuPanel.append(sound);}
-    else{if(lobby)extra.prepend(lobby);for(const node of [leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);}
+    const phone=compact();
+    if(phone!==menuCompact){
+      menuCompact=phone;menu.open=false;menu.hidden=!phone;
+      if(phone){menuPanel.append(...secondary);if(refill&&wallet)menuPanel.append(refill);}
+      else{if(lobby)extra.prepend(lobby);for(const node of [leave,pause].filter(Boolean))extra.insertBefore(node,sound??menu);if(refill&&wallet)wallet.append(refill);}
+    }
+    placeSettings();
+  }
+  // Utseende and Musik are mounted by the presentation after the view (table-music-choices.mjs), so their place is
+  // settled on every render: the console's end on a computer, Mer on a phone.
+  function placeSettings(){
+    const group=document.querySelector?.('.tc-settings');if(!group||!hud)return;
+    const home=menuCompact?menuPanel:hud;if(group.parentElement!==home)home.append?.(group);
   }
   function closeMenu(returnFocus=false){if(!menuCompact||!menu.open)return;menu.open=false;if(returnFocus)menuToggle.focus?.();}
   const menuKey=event=>{if(event.key==='Escape'&&!event.defaultPrevented&&menu.open){event.preventDefault();event.stopPropagation();closeMenu(true);}};
-  const menuAction=event=>{if(!ask.open&&(event.type==='change'||event.target.closest?.('button,a')))closeMenu(true);};
+  // A choice in Utseende or Musik keeps Mer open: its panel is read and changed in place.
+  const menuAction=event=>{if(!ask.open&&!event.target.closest?.('.tc-settings')&&(event.type==='change'||event.target.closest?.('button,a')))closeMenu(true);};
   const menuOutside=event=>{if(!ask.open&&!menu.contains?.(event.target))closeMenu();};
   for(const [node,type,handler] of [[menu,'keydown',menuKey],[menuPanel,'click',menuAction],[menuPanel,'change',menuAction],[document,'pointerdown',menuOutside]]){
     node.addEventListener?.(type,handler);cleanups.push(()=>node.removeEventListener?.(type,handler));
@@ -130,18 +193,18 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   syncMenu();
   const decisions=[...document.querySelectorAll('[data-act]')].filter(node=>!node.closest?.('#actions'));
   for(const node of decisions)listen(node,()=>actions?.dispatch('act',{action:node.dataset.act}));
-  // The decision panel is the deciding box's console (Jakob 7 Nov 2026): a badge with the box's number leads it, and its
-  // ring runs down with the decision time (table-console.css). The actions keep their buttons and carry Swedish words.
-  const DECISION_WORDS={double:'Dubbla',hit:'Ta kort',stand:'Stanna',split:'Dela'};
+  // The decision panel: the actions the server allows, as buttons with Swedish words, Ta kort last as the primary
+  // one. The order on screen is the order in the document, so Tab follows what the player sees.
+  const DECISION_WORDS={stand:'Stanna',double:'Dubbla',split:'Dela',hit:'Ta kort'};
   for(const node of decisions){const word=DECISION_WORDS[node.dataset.act];if(!word)continue;node.setAttribute('aria-label',word);
     const em=node.querySelector?.('em');if(em)em.textContent=word;}
-  const badge=document.createElement('span');badge.className='tc-box';badge.setAttribute('aria-hidden','true');
-  const badgeNumber=document.createElement('b');badgeNumber.className='tc-box-number';badge.append(badgeNumber);
-  $(document,'actions-top')?.prepend?.(badge);
+  const decisionPanel=$(document,'actions-top');
+  if(typeof decisionPanel?.contains==='function')decisionPanel.append(...Object.keys(DECISION_WORDS).flatMap(act=>decisions.filter(node=>node.dataset.act===act&&decisionPanel.contains(node))));
   // H/S/D/P while a decision button has focus (shared-room-shortcuts.mjs); a key clicks the same button.
   cleanups.push(installDecisionShortcuts($(document,'actions-top'),decisions));
   listen($(document,'ins-yes'),()=>actions?.dispatch('insurance',{take:true}));listen($(document,'ins-no'),()=>actions?.dispatch('insurance',{take:false}));
   $(document,'ins-yes').textContent='Ja';$(document,'ins-no').textContent='Nej';
+  const insuranceWord=$(document,'insurance').querySelector?.('span');if(insuranceWord)insuranceWord.textContent='Försäkring?';
   const claimsByBet=index=>Boolean(model?.snapshot?.phase==='bets'&&model.snapshot.me.active&&availableBettingSeat(model.snapshot,index));
   // G7: the betting spot of the chosen box takes the chosen chip as its main bet (an own box, or a free one, which the
   // server claims with that bet). On any other box it chooses the box.
@@ -168,7 +231,8 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       const control=button(document,label,()=>actions?.dispatch('bet',{seat:index,field}));
       control.className='seat-shared-bet seat-shared-bet-side seat-shared-bet-'+field;bets.append(control);return[field,control];
     }));
-    const leaveSeat=button(document,'Släpp ruta',()=>actions?.dispatch('join',{seat:index}));leaveSeat.className='seat-shared-leave';leaveSeat.hidden=true;leaveSeat.style.display='none';inside.append(leaveSeat);
+    const leaveSeat=button(document,'',()=>actions?.dispatch('join',{seat:index}));face(leaveSeat,'leave','Släpp ruta');leaveSeat.title='Släpp rutan';
+    leaveSeat.className='seat-shared-leave';leaveSeat.hidden=true;leaveSeat.style.display='none';inside.append(leaveSeat);
     return {root,inside,join,amount,payout,sides,state,bets,fields,leaveSeat,stake:'',payoutKey:'',sideKeys:{pp:'',tp:''}};
   });
   seatsHost.replaceChildren(...slots.map(slot=>slot.root));
@@ -180,7 +244,7 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     const previous=docked===null?null:slots[docked];
     if(previous)previous.inside.append(previous.bets,previous.leaveSeat);
     docked=index;dock.hidden=index===null;
-    if(index!==null){const slot=slots[index];dock.setAttribute('aria-label',`Insatser för satsningsruta ${index+1}`);dockTitle.textContent=`Ruta ${index+1}`;dock.append(slot.bets,slot.leaveSeat);}
+    if(index!==null){const slot=slots[index];dock.setAttribute('aria-label',`Insatser för satsningsruta ${index+1}`);dock.append(slot.bets,slot.leaveSeat);}
   }
   // A stake on the felt is a stack of the rack's chips (shared-room-layout.mjs chipStack) in the rack's colours
   // (styles.css .cN), the amount on the top chip. Rebuilt only when the stack changes, so a render keeps its nodes.
@@ -273,23 +337,33 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const focused=event=>{if(scene.contains?.(event.target)){lastFocus=event.target;moved=false;}};
   const pressed=()=>{moved=true;};
   for(const [type,handler] of [['focusin',focused],['pointerdown',pressed]]){document.addEventListener?.(type,handler,true);cleanups.push(()=>document.removeEventListener?.(type,handler,true));}
-  const usable=node=>Boolean(node&&!node.disabled&&node.isConnected!==false&&(node.checkVisibility?.()??true));
+  // A control is on screen when it is connected, not hidden and visible: a betting action without anything to do keeps its
+  // place unseen (visibility, table-console.css), and focus never stays on it or goes to it.
+  const present=node=>Boolean(node)&&node.isConnected!==false&&!node.hidden&&(node.checkVisibility?.({visibilityProperty:true})??true);
+  const usable=node=>Boolean(node&&!node.disabled&&present(node));
+  // A console button that left because it has nothing to do (Rensa after the last chip, Redo once pressed) hands focus
+  // to the chosen chip: the next key there chooses a chip and never moves money by itself.
   function substitute(node){
     const slot=slots.find(item=>item.leaveSeat===node||Object.values(item.fields).includes(node)||item.join===node);
     const field=slot&&Object.entries(slot.fields).find(([,control])=>control===node)?.[0];
     const current=docked===null?null:slots[docked];
+    const rack=[...(chipHost.children??[])],chosen=rack.find(chip=>chip.classList?.contains?.('sel'));
     return [current&&field?current.fields[field]:null,current&&slot?.leaveSeat===node?current.leaveSeat:null,slot?.join,
-      ...(zone.querySelectorAll?.('button')??[])].find(usable)??null;
+      ...(slot?[]:[chosen,...rack]),...(zone.querySelectorAll?.('button')??[])].find(usable)??null;
   }
-  // A decision button closed by the new turn (Double after a hit) hands focus to the panel's first open button, so
-  // H/S/D/P keep working (shared-room-shortcuts.mjs). The panel closed as a whole (a pending command) opens again
-  // with the same button, which then keeps its claim.
+  // A decision button closed or removed by the new turn (Double after a hit) hands focus to the panel's primary button
+  // (Ta kort), else its first open one, so H/S/D/P keep working (shared-room-shortcuts.mjs). The panel closed as a
+  // whole (a pending command) opens again with the same button, which then keeps its claim.
   const panel=$(document,'actions-top');
-  const sibling=node=>node&&panel?.contains?.(node)&&!usable(node)?[...panel.querySelectorAll?.('button')??[]].find(usable)??null:null;
+  const sibling=node=>{
+    if(!node||!panel?.contains?.(node)||usable(node))return null;
+    const open=[...panel.querySelectorAll?.('button')??[]].filter(usable);
+    return open.find(button=>button.dataset?.act==='hit')??open[0]??null;
+  };
   function keepFocus(){
     if(closed||!lastFocus||moved)return;
-    const active=document.activeElement,shown=lastFocus.isConnected!==false&&(lastFocus.checkVisibility?.()??true);
-    const next=shown?sibling(lastFocus):null;
+    const active=document.activeElement,shown=present(lastFocus);
+    const next=sibling(lastFocus);
     // Focus elsewhere is the player's; the control that still holds it on screen needs nothing.
     if(active&&active!==document.body&&(active!==lastFocus||(shown&&!next)))return;
     // A control that is only closed for a moment keeps its claim; one that left the screen hands it on.
@@ -300,6 +374,32 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   const keepFocusSoon=()=>{keepFocus();view?.requestAnimationFrame?.(keepFocus);};
   const rect=node=>typeof node?.getBoundingClientRect==='function'?node.getBoundingClientRect():null;
   const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+  // No touch target changes under the finger (Jakob 11 Nov 2026). In the betting window every action keeps its own place
+  // (table-console.css); where the console still changes, a button that comes to a place where another button stood
+  // takes no pointer press for its first 400 ms, so a second tap meant for the old one never presses the new one: the
+  // betting window gives way to the decision, the outcome to the next window. The keyboard is not held back: its focus
+  // never moves under a key by itself (keepFocus).
+  const SETTLE_MS=400,settling=new Map();
+  function places(){
+    const out=new Map();if(typeof hud?.querySelectorAll!=='function')return out;
+    for(const node of hud.querySelectorAll('button, summary')){if(!present(node))continue;const r=rect(node);if(r?.width>0&&r.height>0)out.set(node,r);}
+    return out;
+  }
+  function settle(before){
+    if(!before?.size||closed)return;
+    for(const [node,r] of places()){
+      const was=before.get(node);
+      if(was&&['left','top','width','height'].every(key=>Math.abs(was[key]-r[key])<1))continue;
+      for(const [other,o] of before)if(other!==node&&!other.contains?.(node)&&!node.contains?.(other)&&overlap(o,r)){hold(node);break;}
+    }
+  }
+  function release(node){settling.delete(node);delete node.dataset.settling;node.style.removeProperty?.('pointer-events');}
+  function hold(node){
+    if(settling.has(node))view?.clearTimeout?.(settling.get(node));
+    node.dataset.settling='';node.style.setProperty?.('pointer-events','none');
+    settling.set(node,view?.setTimeout?.(()=>release(node),SETTLE_MS));
+  }
+  cleanups.push(()=>{for(const [node,timer] of settling){view?.clearTimeout?.(timer);release(node);}});
   // Settle the dock before presentation measures the reserved control area.
   function arrange(){
     const s=model.snapshot,phone=compact(),visible=[...SEAT_BOXES];
@@ -322,99 +422,110 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(closed||!model?.snapshot)return;
     dockField();
     atRest(()=>{fitScreen();});
+    frost();
+  }
+  // The console's glass (table-console-glass.mjs): a blurred still of the scene behind it, taken again when the
+  // console or the scene has another size or place, and when the scene's pictures change (the observer below).
+  const glass=createConsoleGlass({document,view,scene,host:hud});let glassKey='';
+  function frost(){
+    const a=rect(hud),b=rect(scene);if(!a||!b)return;
+    const key=[a.top,a.width,a.height,b.width,b.height].map(Math.round).join();
+    if(key!==glassKey){glassKey=key;glass.refresh();}
   }
   // depth: the console's passes within one measurement (fitConsole), so a changed scene is measured again at once.
   function fitScreen(depth=0){
-    const {phone,primary}=arrange();
+    const {primary}=arrange(),tall=standing();
     for(const [i,slot] of slots.entries())slot.root.classList.toggle('primary',i===primary);
     // Keep the controls below the actual cards/totals, including split hands. Never lift
     // a seat into its total to make room for a betting row: the row has its own dock.
     const totals=[...document.querySelectorAll('#local-card-overlay .card-totals [data-seat]')];
-    const seatRects=[];
+    const edge=rect(scene),reached=parseFloat(seatsHost.style?.getPropertyValue?.('--seat-reach'))||0;
+    // The spots at rest: where the layout put them, without the phone's reach towards the player.
+    const resting=[];
     for(const slot of slots){
       if(slot.root.hidden)continue;
       slot.root.style.removeProperty('--seat-clearance');slot.root.classList?.remove?.('seat-shared-covered');
-      const circle=shown(slot.join);if(!circle)continue;
-      const obstacles=totals.map(shown).filter(r=>r&&r.right>circle.left&&r.left<circle.right);
-      const below=Math.max(circle.top,...obstacles.map(r=>r.bottom+8));
-      slot.root.style.setProperty('--seat-clearance',`${Math.max(0,below-circle.top)}px`);
-      // The side bets' small stacks below the spot are part of the row: no control or console may cover them. A stack is
-      // measured once, by its lowest chip (the first; the others stand on it), without walking its ancestors again.
-      seatRects.push(shown(slot.join),shown(slot.state),...[slot.sides.pp,slot.sides.tp].map(side=>side.hidden?null:rect(side.children?.[0])).filter(r=>r?.width>0));
+      const circle=shown(slot.join);if(circle)resting.push({slot,circle,top:circle.top-reached});
     }
+    // A standing phone: the betting spots move towards the player, the cards stay on the film's landings between the
+    // dealer and the spots (shared-room-layout.mjs phoneRingReach). The row keeps the console's clearance below its
+    // lowest spot, measured against the tallest sheet seen at this size (dockField), so it stands still between phases.
+    const lowest=Math.max(-Infinity,...resting.map(({circle,top})=>top+circle.height));
+    const reach=tall&&edge&&Number.isFinite(lowest)?phoneRingReach(edge.width,(view?.innerHeight??edge.bottom)-dockMax-CONSOLE_CLEAR-PHONE_BELOW-lowest):0;
+    if(reach!==reached){if(reach)seatsHost.style.setProperty('--seat-reach',`${reach}px`);else seatsHost.style.removeProperty?.('--seat-reach');}
+    // A spot never stands on its own cards' total: it steps below it where the row (and the reach) left it there.
+    for(const {slot,circle,top} of resting){
+      const obstacles=totals.map(shown).filter(r=>r&&r.right>circle.left&&r.left<circle.right);
+      slot.root.style.setProperty('--seat-clearance',`${Math.max(0,Math.max(top+reach,...obstacles.map(r=>r.bottom+8))-top-reach)}px`);
+    }
+    // The side bets' small stacks below the spot are part of the row: no control or console may cover them. A stack is
+    // measured once, by its lowest chip (the first; the others stand on it), without walking its ancestors again.
+    const seatRects=slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.state),
+      ...[slot.sides.pp,slot.sides.tp].map(side=>side.hidden?null:rect(side.children?.[0])).filter(r=>r?.width>0)]);
     seatKey=placementKey();
     if(!hud)return;
-    hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');hud.classList?.remove?.('shared-sheet-slim');
-    const edge=rect(scene);let floor=rect(hud);if(!edge||!floor)return;
+    const floor=rect(hud);if(!edge||!floor)return;
     const cards=[...totals,...document.querySelectorAll('#local-card-overlay .playing-card')].map(shown).filter(Boolean);
     const bottom=Math.max(edge.top+80,...seatRects.filter(Boolean).map(r=>r.bottom),...cards.map(r=>r.bottom));
-    if(phone){
+    if(tall){
       leaveConsole();
       // With no cards on the table, short phones can move only their touch row
-      // above the dock. Filmed cards and totals never move with these controls.
-      if(model.snapshot.phase==='bets')liftRow(bottom,floor);
-      else{
-        // A round keeps the bottom controls in place, so a betting spot pushed below the cards can land under the
-        // decision panel or the status line (mobile play test 2026-11-06). It steps aside instead of showing
-        // through them (styles.css .seat-shared-covered); the wallet keeps the stake and the timer names the box.
-        // The deciding box's own spot is never hidden (Jakob 8 Nov 2026). Reaching into the sheet, it first rises towards
-        // 6 px above the sheet's edge as far as its own cards and total leave room. Still covered, the sheet leaves its
-        // wallet row for this round (styles.css .shared-sheet-slim; the decision line names the box and its stake) and
-        // the spot rises the rest of the way, over its total if it must: a short landscape phone has no other room.
-        // The other boxes' covered spots step aside.
-        const rise=(slot,toCards)=>{
-          const circle=shown(slot.join),edge=rect(hud);if(!circle||!edge||Math.min(circle.right,edge.right)-Math.max(circle.left,edge.left)<=1)return;
-          const above=toCards?cards.filter(r=>r.right>circle.left&&r.left<circle.right&&r.top<circle.top).map(r=>r.bottom+4):[];
-          const lift=Math.min(circle.bottom-(edge.top-6),circle.top-Math.max(-Infinity,...above));
-          if(lift>0)slot.root.style.setProperty('--seat-clearance',`${(parseFloat(slot.root.style.getPropertyValue?.('--seat-clearance'))||0)-lift}px`);
-        };
-        const reaches=slot=>{const circle=shown(slot.join),edge=rect(hud);return Boolean(circle&&edge&&circle.bottom>edge.top-6+.5&&Math.min(circle.right,edge.right)-Math.max(circle.left,edge.left)>1);};
-        const own=primary!==null&&slots[primary]&&!slots[primary].root.hidden?slots[primary]:null;
-        if(own&&reaches(own)){rise(own,true);if(reaches(own)){hud.classList?.add?.('shared-sheet-slim');if(reaches(own))rise(own,false);}}
-        const bars=[...(hud.children??[])].map(shown).filter(Boolean);
-        for(const slot of slots){if(slot===own||slot.root.hidden)continue;const circle=shown(slot.join);if(circle&&bars.some(bar=>overlap(circle,bar)))slot.root.classList?.add?.('seat-shared-covered');}
+      // above the sheet. Filmed cards and totals never move with these controls.
+      if(model.snapshot.phase==='bets'){liftRow(bottom,floor);return;}
+      // A round keeps the sheet in place, so on a table whose boxes sit low a betting spot pushed below its cards can
+      // reach the sheet (mobile play test 2026-11-06). It then rises to the console's clearance above the sheet as far
+      // as its own cards and total leave room. The deciding box's own spot is never hidden (Jakob 8 Nov 2026): it rises
+      // the rest of the way, over its total if it must. Another box's spot that the sheet would still cover steps aside
+      // (styles.css .seat-shared-covered); the decision's head names the box and its stake.
+      // A spot's lowest part: the spot itself, its word (Vinst, Lika, Förlust) and its side bets' chips.
+      const low=slot=>Math.max(-Infinity,...[shown(slot.join),shown(slot.state),...[slot.sides.pp,slot.sides.tp].map(side=>side.hidden?null:rect(side.children?.[0]))].filter(r=>r?.width>0).map(r=>r.bottom));
+      const rise=(slot,toCards)=>{
+        const circle=shown(slot.join);if(!circle)return;
+        const above=toCards?cards.filter(r=>r.right>circle.left&&r.left<circle.right&&r.top<circle.top).map(r=>r.bottom+4):[];
+        const lift=Math.min(low(slot)-(floor.top-CONSOLE_CLEAR),circle.top-Math.max(-Infinity,...above));
+        if(lift>0)slot.root.style.setProperty('--seat-clearance',`${(parseFloat(slot.root.style.getPropertyValue?.('--seat-clearance'))||0)-lift}px`);
+      };
+      const reaches=(slot,clear)=>shown(slot.join)!==null&&low(slot)>floor.top-clear+.5;
+      const own=primary!==null&&slots[primary]&&!slots[primary].root.hidden?slots[primary]:null;
+      for(const slot of slots){
+        if(slot.root.hidden||!reaches(slot,CONSOLE_CLEAR))continue;
+        rise(slot,true);if(!reaches(slot,0))continue;
+        if(slot===own)rise(slot,false);else slot.root.classList?.add?.('seat-shared-covered');
       }
       return;
     }
     // A changed scene is laid out at once (the presentation answers the resize synchronously) and measured again in
-    // this pass, so the steps below (beside, reserve, lift) always run on the final scene and nothing waits a frame.
+    // this pass, so the steps below (reserve, lift) always run on the final scene and nothing waits a frame.
     const circles=slots.filter(slot=>!slot.root.hidden).map(slot=>shown(slot.join)).filter(Boolean);
-    if(fitConsole(edge,floor,[...seatRects.filter(Boolean),...cards],circles,depth>=CONSOLE_PASSES))return fitScreen(depth+1);
-    // The tray stays at the screen's edge (styles.css), the same place in every round, while the seat row clears it.
-    if(bottom+16<=floor.top)return;
-    // A table whose boxes sit low leaves no room below them (production play test 2026-11-05: Kevin V3 at 1440x900,
-    // box 4's betting spot under Alla egna). The controls then stay at the bottom and step aside to both sides of the
-    // seat row (styles.css .shared-hud-beside), so none covers a betting spot, card or total.
-    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.state)]),...cards].filter(Boolean);
-    const covers=row.some(r=>Math.min(r.right,floor.right)-Math.max(r.left,floor.left)>1&&Math.min(r.bottom,floor.bottom)-Math.max(r.top,floor.top)>1);
-    if(!covers)return;
-    const middle=floor.left+floor.width/2,reach=Math.max(...row.map(r=>Math.max(middle-r.left,r.right-middle)));
-    hud.style.setProperty?.('--shared-seat-span',`${Math.ceil(2*reach+24)}px`);hud.classList?.add?.('shared-hud-beside');
-    // Review of #1046 (finding 1): a row too wide to step aside from squeezes the side columns until the controls leave
-    // the screen or cover the row. They then stay whole at the bottom, and the presentation reserves their height after
-    // all, so the layout says the row does not fit (shared-room-presentation.mjs layout) instead of covering it in silence.
-    const controls=[...(hud.querySelectorAll?.('button,select,summary')??[]),...['banner','wallet','shared-room-timer'].map(id=>$(document,id))].map(shown).filter(Boolean);
-    const outside=r=>r.left<edge.left-.5||r.right>edge.right+.5||r.top<edge.top-.5||r.bottom>edge.bottom+.5;
-    if(!controls.some(r=>outside(r)||row.some(box=>overlap(r,box))))return;
-    hud.classList?.remove?.('shared-hud-beside');hud.style.removeProperty('--shared-seat-span');
-    reserveFloor(edge,floor.height);
-    // The betting window has no cards on the table, so its touch row steps above the controls as on a phone.
+    // One pass more than the estimates: the last estimate may put the scene above the console, and that is measured too.
+    if(depth>CONSOLE_PASSES)consoleOver(edge,floor);
+    else if(fitConsole(edge,floor,[...seatRects.filter(Boolean),...cards],circles,depth>=CONSOLE_PASSES))return fitScreen(depth+1);
+    // The console stays at the screen's edge (styles.css), the same place in every round, while the seat row clears it.
+    if(bottom+CONSOLE_CLEAR<=floor.top)return;
+    // A table whose boxes sit so low that the row reaches the console even with the scene ending at the console's top
+    // (production play test 2026-11-05: Kevin V3 at 1440x900, box 4's betting spot under Alla egna). The betting window
+    // has no cards on the table, so its touch row steps above the console as on a phone.
     if(model.snapshot.phase==='bets')liftRow(bottom,floor);
+    // Review of #1046 (finding 1): a row the console would still cover is never covered in silence. The presentation
+    // reserves the console's height, so the layout says the row does not fit (shared-room-presentation.mjs layout).
+    const row=[...slots.filter(slot=>!slot.root.hidden).flatMap(slot=>[shown(slot.join),shown(slot.state)]),...cards].filter(Boolean);
+    if(row.some(r=>overlap(r,floor)))reserveFloor(edge,floor.height);
   }
-  // Spelkonsolen ovanpå scenen (Jakob 8 Nov 2026, styles.css): the scene reaches in under the console as far as a 16:9
-  // picture needs, and the console then lies over the felt (data-shared-console="over", table-console.css). It never
-  // covers the seat row: the betting spots with room for their side bets' chips and outcome below them (SEAT_BELOW), the
-  // cards and the totals end at least CONSOLE_CLEAR px above it. A lower row caps the scene (--shared-scene-cap) at the
-  // height that keeps that clearance, down to the console's top, where the scene ends above the console as before and
-  // the controls step aside instead (below). The picture fills the scene's height there, so the row's position grows
-  // with it, except the spot's own pixels below its card (the presentation's SEAT_HALF_PX + 6 and what lies below the
-  // spot's centre): one step solves the cap and the next corrects what the estimate missed. A row that moves up again
-  // (another placement, a later table image) gives the scene its height back, only so often per window size, so the
-  // two directions cannot take turns.
+  // Spelkonsolen som glas över scenen (Jakob 11 Nov 2026, styles.css): on a computer and a lying phone the scene fills
+  // the window's whole height and the console lies over its lower edge, the floor and the table's legs
+  // (data-shared-console="over", table-console.css). It never covers the seat row: the betting spots with room for
+  // their side bets' chips and outcome below them (SEAT_BELOW), the cards and the totals end at least CONSOLE_CLEAR px
+  // above it. A lower row caps the scene (--shared-scene-cap) at the height that keeps that clearance, down to the
+  // console's top, where the scene ends above the console. How far the row moves with the scene's height depends on
+  // the picture (a taller scene gives it headroom, a wider one scales it), so the first step assumes the picture fills
+  // the height and every later one reads the slope from what the last step did. A row that moves up again (another
+  // placement, a later table image) gives the scene its height back, only so often per window size, so the two
+  // directions cannot take turns.
   // CONSOLE_PASSES: estimates within one measurement; the last pass that still finds the row too low puts the scene
   // above the console. CONSOLE_SHRINKS bounds the steps per window size the same way, so the scene never creeps.
-  const CONSOLE_CLEAR=16,SEAT_BELOW=34,SEAT_FIXED=28,CONSOLE_GROWTHS=8,CONSOLE_LEAST=24,CONSOLE_PASSES=3,CONSOLE_SHRINKS=8;
-  let consoleSize='',consoleGrowths=0,consoleShrinks=0;
+  // PHONE_BELOW: what a phone's spot shows below itself (the chosen box's word, the side bets' chips).
+  const CONSOLE_CLEAR=16,SEAT_BELOW=34,SEAT_FIXED=28,PHONE_BELOW=16,CONSOLE_GROWTHS=8,CONSOLE_LEAST=24,CONSOLE_PASSES=3,CONSOLE_SHRINKS=8;
+  let consoleSize='',consoleGrowths=0,consoleShrinks=0,consoleStep=null;
   function setSceneCap(value){
     const root=document.documentElement;if(!root?.style)return;
     if(value===null)root.style.removeProperty?.('--shared-scene-cap');else root.style.setProperty('--shared-scene-cap',`${Math.max(0,Math.floor(value))}px`);
@@ -425,34 +536,43 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
     if(root.dataset)delete root.dataset.sharedConsole;
     if(root.style.getPropertyValue?.('--shared-scene-cap'))root.style.removeProperty('--shared-scene-cap');
   }
+  // Whether the scene reaches in under the console; the stylesheet paints the console as glass there (table-console.css).
+  function consoleOver(edge,floor){
+    const over=edge.bottom>floor.top+.5,root=document.documentElement;
+    if(root?.dataset)root.dataset.sharedConsole=over?'over':'under';
+    return over;
+  }
   function fitConsole(edge,floor,rows,circles,last=false){
     const root=document.documentElement;if(!root?.style)return false;
     const width=view?.innerWidth??edge.width,height=view?.innerHeight??edge.bottom,size=`${Math.round(width)}x${Math.round(height)}`;
-    if(size!==consoleSize){consoleSize=size;consoleGrowths=0;consoleShrinks=0;}
-    const over=edge.bottom>floor.top+.5;if(root.dataset)root.dataset.sharedConsole=over?'over':'under';
+    if(size!==consoleSize){consoleSize=size;consoleGrowths=0;consoleShrinks=0;consoleStep=null;}
+    const over=consoleOver(edge,floor);
     const capped=Boolean(root.style.getPropertyValue?.('--shared-scene-cap'));
     if(!circles.length||!(edge.height>0))return false;
     const lowest=circles.reduce((low,circle)=>circle.bottom>low.bottom?circle:low);
     const reach=Math.max(...rows.map(r=>r.bottom),...circles.map(r=>r.bottom+SEAT_BELOW));
     const fixed=Math.max(0,reach-(lowest.top+lowest.height/2))+SEAT_FIXED;
     const row=reach-edge.top,room=floor.top-CONSOLE_CLEAR-edge.top;
-    const wanted=row>fixed?edge.height*(room-fixed)/(row-fixed):Infinity;
+    // Px the row moves per px of scene height: measured from the last step, else as if the picture filled the height.
+    const measured=consoleStep&&Math.abs(consoleStep.height-edge.height)>1?(consoleStep.row-row)/(consoleStep.height-edge.height):NaN;
+    const slope=measured>.2&&measured<2?measured:row>fixed?(row-fixed)/edge.height:NaN;
+    const wanted=Number.isFinite(slope)?edge.height+(room-row)/slope:Infinity;
     // A scene that would reach only a few pixels in under the console ends at its top instead.
     const under=height-(floor.height||0),least=under+CONSOLE_LEAST;
     if(row<=room){
-      // Clear of the console. A capped scene grows back towards the 16:9 picture when the row leaves room for it.
+      // Clear of the console. A capped scene grows back towards the window's height when the row leaves room for it.
       if(last||!capped||!(wanted>edge.height+2)||wanted-2<least||row>room-4||consoleGrowths>=CONSOLE_GROWTHS)return false;
-      consoleGrowths++;
-      const target=Math.max(under,Math.min(height,width*9/16));
-      setSceneCap(wanted-2>=target?null:wanted-2);return true;
+      consoleGrowths++;consoleStep={height:edge.height,row};
+      setSceneCap(wanted-2>=height?null:wanted-2);return true;
     }
-    // The console stands below the scene already: the controls give way below (shared-hud-beside).
+    // The console stands below the scene already: the row gives way below (liftRow, reserveFloor).
     if(!over)return false;
     const next=Number.isFinite(wanted)?Math.min(edge.height-1,wanted):0;
+    consoleStep={height:edge.height,row};
     setSceneCap(last||++consoleShrinks>CONSOLE_SHRINKS||next<least?0:next);return true;
   }
   function liftRow(bottom,floor){
-    const lift=Math.max(0,bottom-(floor.top-12));
+    const lift=Math.max(0,bottom-(floor.top-CONSOLE_CLEAR));
     if(lift)for(const slot of slots)if(!slot.root.hidden)slot.root.style.setProperty('--seat-clearance',`${-lift}px`);
   }
   // The bottom controls' height that the presentation reserves at this scene size once they could not give way. It only
@@ -495,14 +615,36 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
   if(typeof Observer==='function'){
     let overlay=null;
     const follow=()=>{const node=$(document,'local-card-overlay');if(node&&node!==overlay){overlay=node;watch.observe(node,{subtree:true,childList:true});}};
+    // A new background, table or film canvas in the scene, and the end of a drag that moved it, renew the glass.
+    const picture=node=>Boolean(node.classList?.contains?.('presentation-plane')||node.classList?.contains?.('presentation-composed-film'));
     const watch=new Observer(records=>{follow();
-      if(placementKey()!==seatKey||records.some(record=>record.target?.closest?.('#local-card-overlay')||[...(record.addedNodes??[]),...(record.removedNodes??[])].some(node=>node.id==='local-card-overlay')))remeasure();});
+      if(placementKey()!==seatKey||records.some(record=>record.target?.closest?.('#local-card-overlay')||[...(record.addedNodes??[]),...(record.removedNodes??[])].some(node=>node.id==='local-card-overlay')))remeasure();
+      if(records.some(record=>record.target===scene&&(record.type==='attributes'||[...(record.addedNodes??[]),...(record.removedNodes??[])].some(picture))))glass.refresh();});
     watch.observe(seatsHost,{subtree:true,attributes:true,attributeFilter:['style','hidden']});
-    watch.observe(scene,{childList:true});follow();
+    watch.observe(scene,{childList:true,attributes:true,attributeFilter:['data-background-panning']});follow();
     cleanups.push(()=>watch.disconnect());
   }
+  // A picture that finishes loading shows a frame later; load does not bubble, so the listener captures it.
+  const loaded=event=>{if(event.target?.classList?.contains?.('presentation-plane'))glass.refresh();};
+  if(typeof scene.addEventListener==='function'){scene.addEventListener('load',loaded,true);cleanups.push(()=>scene.removeEventListener('load',loaded,true));}
+  // Redo counts the betting window down between snapshots, against the server's clock as the last render knew it.
+  let betClock=null,betTick=null;
+  function paintCount(){
+    const left=betClock?Math.ceil((betClock.deadline-(betClock.server+(Date.now()-betClock.local)))/1000):0;
+    redoCount.hidden=!(left>0);redoCount.textContent=left>0?String(left):'';
+    if(!(left>0)&&betTick!==null){view?.clearInterval?.(betTick);betTick=null;}
+  }
+  function countDown(deadline,serverNow){
+    betClock=Number.isFinite(deadline)&&Number.isFinite(serverNow)?{deadline,server:serverNow,local:Date.now()}:null;
+    paintCount();
+    if(betClock&&!redoCount.hidden&&betTick===null&&typeof view?.setInterval==='function')betTick=view.setInterval(paintCount,250);
+  }
+  cleanups.push(()=>{if(betTick!==null)view?.clearInterval?.(betTick);betTick=null;});
   let chipKey='';
   const table={render(value){
+      // Where the console's buttons stood before this render (settle, below); before the first table state the console
+      // is still being put together (Utseende and Musik move to a phone's Mer), which no finger is aiming at.
+      const before=model?.snapshot?places():null;
       model=value;const s=value.snapshot,can=value.can,hints=value.hints??{};
       if(!value.busy||s?.me.active)joining=null;
       // An empty status box stays away: it overlays the table beside the first seat.
@@ -512,29 +654,48 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       signText.textContent=value.offline?'Anslutningen till bordet bröts. Bordet visar senaste läget.':'Återansluter till bordet…';
       sign.dataset.state=value.offline?'offline':'reconnecting';
       leave.disabled=!can.leave;leave.hidden=!s?.me.active;next.hidden=s?.phase!=='settled';next.disabled=!can.next;
-      for(const [id,[,op]] of Object.entries(labels)){const node=$(document,id);if(!node)continue;node.disabled=!can[op];
+      // A button shows only when it would do something (bettingOptions reads the snapshot, so a button does not blink
+      // while a command is on its way); `can` says whether it takes a press this instant.
+      const options=bettingOptions(s,value.serverNow??s?.serverNow);
+      for(const [id,[label,op]] of Object.entries(labels)){const node=$(document,id);if(!node)continue;node.disabled=!can[op];
+        if(Object.hasOwn(options,op))node.hidden=!options[op];
         // Redo waits for a main bet and Upprepa for a previous round; the tooltip names the reason.
-        if(op==='ready'||op==='repeat')node.title=hints[op]??'';}
-      // Redo belongs to a seated player's betting window; outside it the action zone shows the next step instead.
-      $(document,'deal-now').hidden=!(s?.phase==='bets'&&s.me.seats.length);
-      for(const node of decisions)node.disabled=!can.act.includes(node.dataset.act);
+        if(op==='ready')node.title=hints[op]??'';
+        if(op==='repeat')node.title=hints[op]||label;}
+      countDown(options.ready?s.deadline:null,value.serverNow??s?.serverNow);
+      // A phone's third row ends with Redo, else with the hint (table-console.css); a seated player's row keeps the
+      // actions' places, a viewer's gives them to the hint.
+      hud?.classList?.toggle?.('tc-redo',options.ready);hud?.classList?.toggle?.('tc-seated',Boolean(s?.me?.active));
       const activeBox=s?.round?.hands?.[s.round.active]?.box;
       // G6: a leaving player's hands stand on the server (coordinator.mjs); he gets no decision, countdown or insurance.
       const leavingRound=Boolean(s?.phase==='round'&&s.players?.find(p=>p.id===s.me.id)?.leaving===true);
       const ownDecision=!leavingRound&&s?.phase==='round'&&s.round?.phase==='decisions'&&s.me.seats.includes(activeBox);
       // Without a plan the decision opened actionMs before its deadline (coordinator.mjs), so the ring is not drawn empty.
       const serverNow=value.serverNow??s?.serverNow,deadline=s?.actionDeadline,opens=s?.plan?.turnAt??(Number.isFinite(deadline)?deadline-(s.settings?.actionMs??15000):0);
-      timer.hidden=!ownDecision;
-      if(ownDecision)timer.textContent=`Ruta ${activeBox+1} · `+(serverNow<opens?`Beslut om ${Math.ceil((opens-serverNow)/1000)} s`
-        :Number.isFinite(deadline)?deadline>serverNow?`${Math.ceil((deadline-serverNow)/1000)} s kvar`:'Tiden är slut':'Din tur');
+      timer.hidden=!ownDecision;hud?.classList?.toggle?.('tc-deciding',Boolean(ownDecision));
       if($(document,'actions-top'))$(document,'actions-top').hidden=!ownDecision;
-      // The console's badge: the deciding box's number, and a ring that is full until the decision opens and then runs
-      // down to the server's deadline (the countdown's own clock; the ring never extends it). The last 5 s turn it warm.
+      // The decision shows the actions the server allows for this hand; one that is not allowed is not there (G6). A
+      // snapshot without the list (an older engine) falls back to what the controller lets through. A paused player may
+      // only stand (the server's rule, shared-room-controller.mjs available), so the other actions are not there.
+      const pausedNow=Boolean(s&&s.me.pausedUntil>serverNow);
+      const legal=ownDecision?(Array.isArray(s.round.legalActions)?s.round.legalActions:can.act).filter(act=>!pausedNow||act==='stand'):[];
+      for(const node of decisions){node.disabled=!can.act.includes(node.dataset.act);node.hidden=!(legal.includes(node.dataset.act)||can.act.includes(node.dataset.act));}
+      announce([...Object.entries(ACTION_WORDS).filter(([op])=>options[op]).map(([,word])=>word),
+        ...Object.entries(DECISION_WORDS).filter(([act])=>ownDecision&&(legal.includes(act)||can.act.includes(act))).map(([,word])=>word)]);
+      // The decision's head: the deciding box's number in a ring that is full until the decision opens and then runs
+      // down to the server's deadline (the countdown's own clock; the ring never extends it); the last 5 s turn it
+      // warm. Beside it the hand against the dealer's card, once the decision is open: before that the film has not
+      // dealt every card yet, and the head must not tell what the table does not show.
       if(ownDecision){
         const left=Number.isFinite(deadline)?Math.max(0,deadline-serverNow):null,span=Number.isFinite(deadline)?Math.max(1,deadline-Math.max(opens,0)):1;
-        const open=serverNow>=opens;badgeNumber.textContent=String(activeBox+1);
+        const open=serverNow>=opens,hand=s.round.hands[s.round.active];badgeNumber.textContent=String(activeBox+1);
         badge.style.setProperty('--tc-ring',(!open||left===null?1:Math.min(1,left/span)).toFixed(3));
         badge.classList?.toggle?.('tc-urgent',open&&left!==null&&left<=5000);
+        const total=open?handTotalText(hand?.cards):'',shows=open?dealerShowsText(s.round.dealer):'';
+        turnName.textContent=open?total?`Din tur · ${total}`:'Din tur':`Ruta ${activeBox+1}`;
+        turnLeft.textContent=!open?`Beslut om ${Math.ceil((opens-serverNow)/1000)} s`:Number.isFinite(deadline)?deadline>serverNow?`${Math.ceil((deadline-serverNow)/1000)} s kvar`:'Tiden är slut':'';
+        const stake=Number.isFinite(hand?.stake)?hand.stake:s.bets[activeBox]?.main;
+        turnSub.textContent=[shows?`mot dealerns ${shows}`:'',stake>0?`insats ${money(stake,s.me.currency)}`:''].filter(Boolean).join(' · ');
       }
       // The insurance question shows from turnAt, when every card of its plan shows (K04 review of #481). At the
       // start of the plan it would tell the player of the dealer's ace before the up card was dealt on screen.
@@ -542,21 +703,34 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       $(document,'banner').hidden=Boolean(ownDecision||!$(document,'insurance').hidden);
       $(document,'ins-yes').disabled=!can.insurance||Boolean(s&&s.me.pausedUntil>(value.serverNow??s.serverNow));$(document,'ins-no').disabled=!can.insurance;
       const limits=$(document,'limits');
-      if(!s){$(document,'banner').textContent='Ansluter…';$(document,'balance').textContent='–';$(document,'total-bet').textContent='–';if(limits)limits.textContent='–';dockSeat(null);keepFocusSoon();return;}
+      if(!s){$(document,'banner').textContent='Ansluter…';$(document,'balance').textContent='–';$(document,'total-bet').textContent='–';if(limits)limits.textContent='–';boxStake.hidden=true;dockSeat(null);placeSettings();keepFocusSoon();return;}
       $(document,'balance').textContent=money(s.me.available,s.me.currency)+' demo';
-      if(limits)limits.textContent=`${number(s.settings.limits.min)} – ${money(s.settings.limits.max,s.me.currency)} · demo`;
+      // A phone's title has room for the limits only; " · demo" is its own span (styles.css hides it there).
+      if(limits)limits.replaceChildren(make('span','',`${number(s.settings.limits.min)} – ${money(s.settings.limits.max,s.me.currency)}`),make('span','shared-room-long',' · demo'));
       // K06 O1: the heading names the room's stake profile instead of a fixed "Privé".
       if(profile)profile.textContent=tableProfileName(s.settings);
       // Settled bets stay on screen after wallet changes; an old receipt must not inherit the new currency.
       const betCurrency=s.phase==='settled'?s.me.lastSettlement?.currency:s.me.currency;
-      $(document,'total-bet').textContent=money(s.me.seats.reduce((sum,i)=>sum+s.bets[i].main+s.bets[i].pp+s.bets[i].tp,0),betCurrency);
-      // A phone's sheet without its wallet row (.shared-sheet-slim) shows the stake in the decision line (styles.css).
-      timer.dataset.stake=$(document,'total-bet').textContent;
+      const staked=s.me.seats.reduce((sum,i)=>sum+s.bets[i].main+s.bets[i].pp+s.bets[i].tp,0);
+      $(document,'total-bet').textContent=money(staked,betCurrency);
+      // The window's money moves between the balance and the stakes; neither is ever more than the two together.
+      if(held.balance)held.balance.textContent=money(s.me.available+staked,s.me.currency)+' demo';
+      if(held['total-bet'])held['total-bet'].textContent=money(s.me.available+staked,betCurrency);
       $(document,'last-win').textContent=s.me.lastSettlement?money(s.me.lastSettlement.returned,s.me.lastSettlement.currency):'–';
-      $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?(s.me.active?'Tryck på en ruta, lägg marker':'Tryck på en ruta för att ta plats'):s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
-      // A narrow phone clamps the status line to two lines (styles.css); its full text stays in the title.
-      $(document,'banner').title=$(document,'banner').textContent;
       const selected=bettingSeat(s,value.betSeat);
+      // A phone's wallet names the chosen box and its own stake; a computer's keeps the total (table-console.css).
+      const boxed=s.phase==='bets'&&selected!==null;
+      boxStake.hidden=!boxed;wallet?.classList?.toggle?.('tc-wallet-box',boxed);
+      if(boxed){boxStakeLabel.textContent=`Ruta ${selected+1}`;boxStakeValue.textContent=money(s.bets[selected].main+s.bets[selected].pp+s.bets[selected].tp,s.me.currency);}
+      // The hint beside Redo: the next step in the player's words. A ready player waits for the others.
+      const ready=s.phase==='bets'&&s.players?.find(p=>p.id===s.me.id)?.ready===true;
+      const hint=!s.me.active?'Tryck på en ruta för att ta plats':ready?'Du är redo. Rundan börjar strax.'
+        :selected!==null&&s.owners[selected]===s.me.id&&s.bets[selected].main>0?`Ruta ${selected+1} är din. Fler rutor: tryck på bordet.`:'Tryck på en ruta, lägg marker';
+      $(document,'banner').textContent=value.notice||(s.me.pausedUntil>(value.serverNow??s.serverNow)?'Pausen är aktiv':leavingRound?LEAVING_TEXT:s.phase==='bets'?hint:s.phase==='settled'?'Rundan är avslutad':can.act.length?'Din tur':'Rundan pågår');
+      // The console leaves the hint out where it has no room for it (table-console.css); a notice is always shown.
+      $(document,'banner').dataset.kind=value.notice?'notice':'hint';
+      // The console clamps the status line to two lines (table-console.css); its full text stays in the title.
+      $(document,'banner').title=$(document,'banner').textContent;
       const key=JSON.stringify([s.me.currency,s.settings.chips]);
       // K6: a viewer without a seat at a full table waits for one (shared-room-waiting.mjs renews the wait). The
       // status line's title follows its final text.
@@ -569,6 +743,11 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
       // Side bets and Lämna act only in the betting window; during a round the seat keeps its circle and main stake,
       // so its controls stay clear of the cards that are dealt above them.
       const betting=s.phase==='bets';
+      // An open Utseende or Musik panel lies over the felt: above the console on a computer (table-console.css .tc-popover),
+      // in Mer down over the table on a phone. The betting window's end closes it, so it never covers the round's cards
+      // and spots; focus inside it goes to its button.
+      if(!betting&&scene.dataset.sharedPhase==='bets')for(const open of document.querySelectorAll?.('.tc-settings > details[open]')??[]){
+        const inside=open.contains?.(document.activeElement);open.open=false;if(inside)open.querySelector?.('summary')?.focus?.({preventScroll:true});}
       // The chips and table buttons belong to the betting window, as on the native table (body.in-round).
       scene.dataset.sharedPhase=s.phase;
       const results=resultsFor(s,serverNow??s.serverNow),moves=flights(s,value.chip);
@@ -621,20 +800,23 @@ export function createSharedRoomView({ document, onLayout = () => {}, signInHref
           node.hidden=!betting||closedSide;node.style.display=node.hidden?'none':'';
           node.disabled=!can.bet||!own||closedSide;node.title=closedSide?hints.side??'':`${side.about} Lägg till ${money(value.chip,s.me.currency)}.`;
           node.classList.toggle('staked',stake>0);
-          const label=document.createElement('span');label.className='seat-shared-bet-label';label.textContent=side.label;
-          const amount=document.createElement('span');amount.className=stake>0?'seat-shared-bet-value':'seat-shared-bet-odds';amount.textContent=stake>0?number(stake):side.odds;node.replaceChildren(label,amount);
+          // The words a narrow console leaves out are their own spans (table-console.css .tc-long).
+          const words=(className,[long,short])=>{const line=make('span',className);if(long)line.append(make('span','tc-long',long));line.append(make('span','',short));return line;};
+          node.replaceChildren(words('seat-shared-bet-label',side.words.label),stake>0?make('span','seat-shared-bet-value',number(stake)):words('seat-shared-bet-odds',side.words.odds));
           node.setAttribute('aria-label',`Satsningsruta ${i+1}, ${field==='pp'?'par':'21 plus 3'}, ${money(s.bets[i][field],betCurrency)}`);}
       }
-      arrange();
+      arrange();placeSettings();
       dockHint.hidden=docked===null||s.owners[docked]===s.me.id;
+      // The chosen box shows its side bets: the console then has no room for the hint beside Redo (table-console.css).
+      hud?.classList?.toggle?.('tc-sides',docked!==null&&s.owners[docked]===s.me.id&&s.bets[docked].main>0);
       laidOut={snapshot:s,focusSeat:value.focusSeat,seats:slots.map(slot=>slot.root)};onLayout(reserve?{...laidOut,reserve}:laidOut);
       // The frame's measurement is the one the card overlay's own changes for this snapshot would ask for (remeasure).
-      onScreen();if(typeof view?.requestAnimationFrame==='function')remeasure();keepFocusSoon();
+      onScreen();if(typeof view?.requestAnimationFrame==='function')remeasure();keepFocusSoon();settle(before);
   }};
   return Object.freeze({
     bind(value){actions=value;},
     render(value){try{table.render(value);}finally{try{onRender(value);}catch{/* A listener never stops the table. */}}},
     get snapshot(){return model?.snapshot;},
-    close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());actions=null;document.documentElement?.style?.removeProperty?.('--shared-dock-h');leaveConsole();},
+    close(){if(closed)return;closeAsk();closed=true;cleanups.forEach(fn=>fn());glass.close();actions=null;document.documentElement?.style?.removeProperty?.('--shared-dock-h');leaveConsole();},
   });
 }
