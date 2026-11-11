@@ -22,9 +22,12 @@ if(link&&log){
       }catch{location.href=link.href;return;}   // fall back to the page itself
     }
     panel.hidden=!open;log.hidden=open;link.setAttribute('aria-expanded',String(open));
-    if(open)close.focus();
+    if(open)close.focus({preventScroll:true});
   };
-  link.addEventListener('click',e=>{e.preventDefault();show(panel.hidden);});
+  // SV2-769: one side panel at a time. Opening Table settings closes Demo information, and the reverse.
+  const settings=document.querySelector('details.audio-settings');
+  settings?.addEventListener('toggle',()=>{if(settings.open&&!panel.hidden)show(false);});
+  link.addEventListener('click',e=>{e.preventDefault();if(panel.hidden&&settings?.open)settings.open=false;show(panel.hidden);});
   close.addEventListener('click',()=>{show(false);link.focus();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)show(false);});
 }

@@ -94,15 +94,19 @@ export function createTableBoxes(svg, manifest, onSelect) {
     while(group.firstChild)main.append(group.firstChild);
     group.append(main);
     group.append(svgNode('text',{class:'seat-owner','text-anchor':'middle',y:77}));
+    // SV2-770: once the cards are out they cover the PP / 21+3 spots, so the box's side bets are also written under it
+    const sideTag=svgNode('g',{class:'side-tag',display:'none',transform:'translate(0 50)'});
+    sideTag.append(svgNode('rect',{x:-60,y:-18,width:120,height:34,rx:17}),svgNode('text',{'text-anchor':'middle',y:7}));
+    group.append(sideTag);
     const select = () => { if (group.getAttribute('aria-disabled') !== 'true') onSelect(deal.id, 'main'); };
     main.addEventListener('click', select);
     main.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } });
-    for(const [field,label,x] of [['pp','PP',-40],['tp','21+3',40]]) {
-      const side=svgNode('g',{class:'side-bet',role:'button',tabindex:'0','aria-label':`${field==='pp'?'Perfect Pairs':label} on box ${label}`,'data-field':field,transform:`translate(${x} -38)`});
+    for(const [field,name,x] of [['pp','PP',-40],['tp','21+3',40]]) {
+      const side=svgNode('g',{class:'side-bet',role:'button',tabindex:'0','aria-label':`${field==='pp'?'Perfect Pairs':name} on box ${label}`,'data-field':field,transform:`translate(${x} -38)`});
       // Separate felt circles above-left and above-right; each owns its hit area.
       side.append(svgNode('ellipse',{class:'side-hit',rx:30,ry:22}),
         svgNode('ellipse',{class:'side-outline',rx:27,ry:18}),
-        svgNode('text',{class:'side-label','text-anchor':'middle',y:6},label));
+        svgNode('text',{class:'side-label','text-anchor':'middle',y:6},name));
       const wager=createWagerStack('side-chip',23,15,3.5,8);
       const profit=svgNode('g',{class:'side-profit',display:'none',transform:`translate(${field==='pp'?-12:12} 155)`});
       profit.append(svgNode('rect',{x:-47,y:-18,width:94,height:29,rx:8}),svgNode('text',{'text-anchor':'middle',y:3}));
@@ -113,6 +117,8 @@ export function createTableBoxes(svg, manifest, onSelect) {
     }
     svg.append(group); targets.set(deal.id, group);
   }
+  const COMPACT = Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+  let dealt = new Set();   // SV2-770: boxes with cards on the felt (shared-table.js drawCards)
   return {
     setChipValues(values) { CHIP_VALUES=[...values].sort((a,b)=>b-a); },
     setSelection(choosing,selected) {
@@ -166,8 +172,14 @@ export function createTableBoxes(svg, manifest, onSelect) {
       if(JSON.stringify([...next])===JSON.stringify([...mains]))return;
       mains=next;this.setBets(lastBets,lastActive);
     },
+    // SV2-770: the boxes whose cards are on the felt now; only a change redraws (drawCards calls this every frame)
+    setDealt(boxes) {
+      const next=new Set(boxes);
+      if(next.size===dealt.size&&[...next].every(b=>dealt.has(b)))return;
+      dealt=next;if(lastBets)this.setBets(lastBets,lastActive);
+    },
     setBets(bets, activeSeat = -1) {
-      lastBets=bets;lastActive=activeSeat;
+      lastBets=bets;lastActive=activeSeat;const tagged=[];
       for (const [id, group] of targets) {
         const index = Number(id.slice(-1)) - 1, bet = bets[index] ?? {};
         group.classList.toggle('is-turn', index === activeSeat);
@@ -176,6 +188,21 @@ export function createTableBoxes(svg, manifest, onSelect) {
         group.classList.toggle('main-win',mainWon);group.classList.toggle('main-loss',mainLost);
         group.classList.toggle('no-chip-motion',verdict?.animate===false);
         stacks.get(id).main.set(mainWon?verdict.returned:bet.main||0,mainWon?verdict:null);
+        tagged[index]=dealt.has(index)&&(bet.pp>0||bet.tp>0);
+      }
+      // SV2-770: each dealt box with side bets says them under it ("PP $5 · 21+3 $5"). Boxes are 144 apart: alone a tag
+      // stays inside the neighbour's ring (186 wide at most), beside another tag both keep to 138; a longer text is squeezed.
+      for (const [id, group] of targets) {
+        const index = Number(id.slice(-1)) - 1, bet = bets[index] ?? {}, tag=group.querySelector('.side-tag');
+        tag.setAttribute('display',tagged[index]?'inline':'none');group.querySelector('.seat-number').setAttribute('visibility',tagged[index]?'hidden':'visible');
+        if(tagged[index]){
+          const text=[['pp','PP'],['tp','21+3']].filter(([f])=>bet[f]>0).map(([f,n])=>`${n} $${COMPACT.format(bet[f])}`).join(' · ');
+          const label=tag.querySelector('text');label.textContent=text;label.removeAttribute('textLength');label.removeAttribute('lengthAdjust');
+          // the text's own width once drawn (a guess per character squeezed even "PP $5 · 21+3 $5"); squeezed only past the room
+          const room=tagged[index-1]||tagged[index+1]?138:186,natural=Math.ceil(label.getComputedTextLength?.()||text.length*11.5)+24,w=Math.min(natural,room);
+          if(natural>room){label.setAttribute('textLength',w-24);label.setAttribute('lengthAdjust','spacingAndGlyphs');}
+          const rect=tag.querySelector('rect');rect.setAttribute('x',-w/2);rect.setAttribute('width',w);
+        }
         for(const side of group.querySelectorAll('.side-bet')) {
           const award=awards.get(`${index}:${side.dataset.field}`),won=award?.profit>0,lost=award?.returned===0,value=won?award.returned:bet[side.dataset.field]??0;
           side.classList.toggle('side-win',won);side.classList.toggle('side-loss',lost);

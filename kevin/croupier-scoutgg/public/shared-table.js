@@ -1,6 +1,6 @@
 import {chainClipAt,waitClipAt,upcomingChainAt,LEAD} from './idle-chain.js';
 import {presentationState,themeChips,chipLabel} from './game-presentation.js';
-import { boxResults,createWinTracker,currentReceipt,mainResults,mainWin,showWinToast,visibleSideResults } from './win-feedback.js';
+import { betResults,createWinTracker,currentReceipt,mainResults,mainWin,showWinToast,visibleSideResults } from './win-feedback.js';
 import { createGameCards } from './game-cards.js';
 import { cardsIn,total } from './game-events.js';
 import { createWinStreak,tableTalkFor } from './dealer-remarks.js';
@@ -13,6 +13,8 @@ const $=s=>document.querySelector(s);
 // in this at 2.5x, app.js settleIdleBy)
 const HOLD_LEAD=1300;
 const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+// SV2-770: one format for a signed amount everywhere: +$25.00 / −$35.00 (a true minus sign, before the dollar).
+const signed=n=>(n>0?'+':n<0?'−':'')+money(Math.abs(n));
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
 export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
@@ -151,11 +153,17 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   const seatsToJoin=()=>selected.size?[...selected].sort():freeSeat();
   const guestName=()=>`Guest ${100+Math.floor(Math.random()*900)}`;
   const studioTableLink=new URLSearchParams(location.search).has('table');
+  // SV2-772: hearts and diamonds in the hand log are red, as on the cards (the row's light text made ♥ read as white).
+  // Text nodes only, so a player's name is never parsed as markup; U+FE0E asks for the text glyph, not an emoji.
+  function suitColours(row){
+    const parts=row.textContent.split(/([♥♦])/);if(parts.length<2)return;
+    row.replaceChildren(...parts.map(t=>{if(t!=='♥'&&t!=='♦')return document.createTextNode(t);const s=document.createElement('span');s.className='suit-red';s.textContent=t+'\uFE0E';return s;}));
+  }
   function renderSeats() {
     for(const i of selected)if(state?.owners[i]&&state.owners[i]!==state?.me?.id)selected.delete(i);
     $('#gate').dataset.step=entryStep===1?'boxes':'name';
     const seats=seatsToJoin();
-    $('#selectedBoxes').textContent=selected.size?`Your boxes: ${[...selected].map(boxLabel).sort((a,b)=>a-b).join(', ')}`:seats.length?`You sit at box ${boxLabel(seats[0])}`:'The table is full';
+    $('#selectedBoxes').textContent=selected.size?`Your boxes: ${[...selected].map(boxLabel).sort((a,b)=>a-b).join(', ')}`:seats.length?`You'll sit at box ${boxLabel(seats[0])}`:'The table is full';
     $('#entryBoxes').hidden=entryStep!==1;$('#entryName').hidden=entryStep!==2;
     $('#entryBack').hidden=entryStep!==2;$('#changeName').hidden=entryStep!==1;$('#changeName').textContent=savedNick()?'Change nickname':'Choose nickname';
     $('#enter').textContent=sending?'Joining...':entryStep===1?(savedNick()?`Play as ${savedNick()}`:'Play'):'Join table';
@@ -189,6 +197,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
         if(elapsed>=firstFaceTime(s.track??s.seat))visible.add(s.shoeDraw);
       }
     }
+    boxes.setDealt?.((round?.hands??[]).filter(h=>h.cards.some(c=>visible.has(c.shoeDraw))).map(h=>h.box));   // SV2-770: the side-bet tag under a dealt box
     trackWins(state,visible,entered);boxes.setSideAwards?.(visibleSideResults(state,visible).map(r=>({...r,animate:entered})));
     boxes.setMainResults?.(round?.phase==='settled'&&!(plan&&now<plan.endAt)?mainResults(round,state.roundId).map(r=>({...r,animate:entered})):[]);
     if(sideSoundPending){sideSoundPending=false;audio?.play('bigwin');}
@@ -245,17 +254,17 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     for(const btn of document.querySelectorAll('[data-chip]'))btn.disabled=sending||ready;
     $('#changeSeats').disabled=sending;   // mid-round changes are queued for the next round (feedback #7)
     const list=$('#handList');list.replaceChildren();
-    if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;list.append(row);});
+    if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;suitColours(row);list.append(row);});
     const receipt=currentReceipt(state);
     $('#roundResult').hidden=state.phase!=='settled'||!receipt||b;
-    if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=(receipt.net>0?'+':'')+money(receipt.net);$('#roundReturn').textContent=`Returned ${money(receipt.returned)} · staked ${money(receipt.staked)}`;
-      const word={win:'Win',push:'Push',bust:'Bust',lose:'Lose'};
-      $('#roundBoxes').replaceChildren(...boxResults(receipt).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;
-        li.textContent=`Box ${boxLabel(r.box)} · ${word[r.outcome]} · ${r.outcome==='push'?'stake back':(r.net>0?'+':'−')+money(Math.abs(r.net))}`;return li;}));}
+    if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=`Returned ${money(receipt.returned)} · staked ${money(receipt.staked)}`;
+      const word={win:'Win',push:'Push',bust:'Bust',lose:'Lose'},bet={main:'Main',pp:'Perfect Pairs',tp:'21+3'};
+      $('#roundBoxes').replaceChildren(...betResults(receipt).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;li.dataset.bet=r.bet;
+        li.textContent=`Box ${boxLabel(r.box)} · ${r.bet!=='main'||r.withSide?bet[r.bet]+' · ':''}${word[r.outcome]} · ${r.outcome==='push'?'stake back':signed(r.net)}`;return li;}));}
 
-    {const last=me?.lastSettlement;$('#lastReturn').title=last?`Last completed round: staked ${money(last.staked)}, returned ${money(last.returned)} including stakes, net ${money(last.net)}`:'Last completed round, including returned stakes';}
+    {const last=me?.lastSettlement;$('#lastReturn').title=last?`Last completed round: staked ${money(last.staked)}, returned ${money(last.returned)} including stakes, net ${signed(last.net)}`:'Last completed round, including returned stakes';}
     if(receipt&&state.phase==='settled'){
-      const row=document.createElement('div');row.className='hand-summary';row.textContent=`Your round: staked ${money(receipt.staked)} · returned ${money(receipt.returned)} · net ${money(receipt.net)}`;list.append(row);
+      const row=document.createElement('div');row.className='hand-summary';row.textContent=`Your round: staked ${money(receipt.staked)} · returned ${money(receipt.returned)} · net ${signed(receipt.net)}`;list.append(row);
     }
     drawCards();updateClock();onBusy?.(b||sending);
   }

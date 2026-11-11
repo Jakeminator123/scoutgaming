@@ -9,10 +9,11 @@ export function total(cards) {
   return value;
 }
 
-// What the table counter shows: while an ace still counts as 11 the hand reads both ways ("7/17").
-export function totalLabel(cards) {
+// What the table counter shows: while an ace still counts as 11 the hand reads both ways ("7/17"). A finished hand
+// (SV2-770: the round is settled and all its cards are on the table) reads as its final total only.
+export function totalLabel(cards, final = false) {
   const value = total(cards), hard = total(cards.map(c => c.r === "A" ? { r: "1" } : c));
-  return value < 21 && hard + 10 === value ? `${hard}/${value}` : String(value);
+  return !final && value < 21 && hard + 10 === value ? `${hard}/${value}` : String(value);
 }
 
 export function cardsIn(round) {

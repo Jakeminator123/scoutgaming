@@ -266,7 +266,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       const dealer = hand.seat === 'dealer';
       if (fixed) {
         // full-size totals for every hand, split or not; placeBadges puts them where the layout has room
-        const shown = hand.cards.filter(c => c.r), value = total(shown), label = totalLabel(shown), text = `${label}${value > 21 ? ' ×' : ''}`;
+        const shown = hand.cards.filter(c => c.r), value = total(shown), label = totalLabel(shown, hand.final), text = `${label}${value > 21 ? ' ×' : ''}`;
         // a split hand's total: the same type and height, its width fitted to the number so the totals fit side by side
         const w = hand.splitCount > 1 ? Math.max(58, Math.ceil(text.length * 34 * .6) + 20) : Math.max(76, Math.ceil(text.length * 34 * .6) + 28);
         const node = svgNode('g', { 'data-hand': hand.index ?? 'dealer', 'data-active': Boolean(hand.active),
@@ -284,7 +284,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       const x = dealer ? cx + dealerFanOffset(0, hand.cards.length).x - 73 : cx;
       const split = hand.splitCount > 1;
       const y = dealer ? cy : cy + (split && hand.splitCount > 2 ? 32 : 60);
-      const shown = hand.cards.filter(c => c.r), value = total(shown), label = totalLabel(shown);
+      const shown = hand.cards.filter(c => c.r), value = total(shown), label = totalLabel(shown, hand.final);
       const text = `${split ? `${hand.number} · ` : ''}${label}${value > 21 ? ' ×' : ''}`;
       // A soft total ("7/17") is wider than a plain one: grow the pill to fit (mono glyph ≈ 0.6 em); the dealer's grows leftwards, away from its fan.
       const width = Math.max(split ? 72 : 76, Math.ceil(text.length * (split ? 20 : 34) * .6) + (split ? 20 : 28)), grow = width - (split ? 72 : 76);
@@ -330,7 +330,10 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       }
       const dealerCards = round.dealer.filter(c => visible.has(c.shoeDraw) && (c.shoeDraw !== round.holeDraw || revealed));
       if (visible.has(round.holeDraw) && !revealed) dealerCards.push({ shoeDraw: round.holeDraw });
-      hands.push({ cards: dealerCards, draws: new Set([...round.dealer.map(c=>c.shoeDraw),round.holeDraw]), seat: 'dealer', anchor: positions.get('dealer'), splitCount:1 });
+      // SV2-770: once the round is settled and every card of a hand is on the table, its total is final ("19", not "9/19").
+      const settled = round.phase === 'settled';
+      hands.push({ cards: dealerCards, draws: new Set([...round.dealer.map(c=>c.shoeDraw),round.holeDraw]), seat: 'dealer', anchor: positions.get('dealer'), splitCount:1,
+        final: settled && revealed && round.dealer.every(c => visible.has(c.shoeDraw)) });
       for (let seat = 0; seat < 7; seat++) {
         const indices = round.hands.map((h,i) => h.box === seat ? i : -1).filter(i => i >= 0);
         const chosen = indices.includes(focusHand) ? focusHand : indices.includes(round.active) ? round.active : indices.at(-1);
@@ -341,7 +344,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
           hands.push({ cards: h.cards.filter(c => visible.has(c.shoeDraw)), draws: new Set(h.cards.map(c=>c.shoeDraw)),
             seat: seatId, index, number:number+1, splitCount:indices.length,
             anchor:fixed?positions.get(seatId):splitHandAnchor(positions.get(seatId),slots.indexOf(index)),
-            active:index === round.active && round.phase === 'decisions' });
+            active:index === round.active && round.phase === 'decisions', final: settled && h.cards.every(c => visible.has(c.shoeDraw)) });
         }
       }
       sync();

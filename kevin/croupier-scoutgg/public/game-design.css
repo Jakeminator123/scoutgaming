@@ -25,6 +25,8 @@ body{font-family:var(--design-font)}
 .caption{top:22%;left:10%;right:10%;bottom:auto;background:color-mix(in srgb,var(--design-surface) 85%,transparent);border:0;border-radius:8px;font:400 12px/1.4 var(--design-font);text-shadow:none}.status{display:none}
 .chip-stack-layer{--chip-color:var(--design-surface);--chip-shade:var(--design-surface);--chip-rim:var(--design-text);--chip-ink:var(--design-text)}.chip-stack-layer .chip-edge{fill:var(--chip-color);stroke:#0a0b0d80}.chip-stack-layer .chip-body{fill:var(--chip-color);stroke:#0a0b0d59}.chip-stack-layer .chip-stitch{stroke:var(--chip-rim);stroke-dasharray:8 7;stroke-opacity:.5}.chip-inner-ring{stroke:var(--chip-rim);stroke-opacity:.45}.wager-chip>.chip-value,.side-chip>.chip-value{fill:var(--stack-ink,var(--design-text));font:700 24px var(--design-font);stroke:none}.side-chip>.chip-value{font-size:20px}.chip-contact-shadow{filter:none}
 .bet-ring,.side-outline{stroke:var(--design-text);stroke-opacity:.45}.table-box.is-turn .bet-ring{stroke:var(--design-primary);stroke-width:3.5;stroke-opacity:1;fill:var(--design-primary);fill-opacity:.12}.seat-number{fill:var(--design-text);font:600 19px var(--design-font)}.side-label{fill:var(--design-text);font:600 16px var(--design-font)}.side-bet[data-field=tp] .side-label{font-size:14px}.seat-person{stroke:var(--design-text);opacity:.45}.card-totals rect{fill:var(--design-surface);fill-opacity:.85}.card-totals text{fill:var(--design-text)}.card-totals [data-active=true] rect{fill:var(--design-primary);fill-opacity:1}.card-totals [data-active=true] text{fill:var(--design-on-primary)}.side-profit,.side-win .side-chip{filter:none}
+/* SV2-770: a dealt box's side bets, written under it (its cards cover the PP / 21+3 spots) */
+.side-tag rect{fill:var(--design-surface);fill-opacity:.88;stroke:var(--design-text);stroke-opacity:.35}.side-tag text{fill:var(--design-text);font:600 20px var(--design-font);pointer-events:none;paint-order:stroke;stroke:#0b0c0ed9;stroke-width:4px;stroke-linejoin:round}
 .gate[data-step=boxes]{padding-top:min(68.4dvh,121.6vw);align-items:flex-start}.gate[data-step=boxes] .gate-card{max-width:none;width:95%;box-sizing:border-box}.table-style-open{display:none!important}.game-dock:has(#gameControls[hidden]){visibility:hidden}
 @container(max-width:390px){.game-dock .chip-picker{gap:7px}.game-dock .chip-picker button{width:40px;height:44px}.game-dock .game-buttons{padding:10px 10px 0;gap:5px}.game-dock button{font-size:11px;padding:0 8px}.game-dock .wallet{gap:4px}.game-dock .action-rail button span{width:44px;height:44px}.dock-status{padding:8px 10px 10px}}
 @media(max-height:760px){.game-dock .chip-picker{padding-top:8px}.game-dock .game-buttons,.game-dock .action-rail,.settled-actions{padding-top:8px}.game-dock .table-wallet{padding:6px 10px}.game-dock .wallet small{font-size:9px}.game-dock .action-rail button span{width:44px;height:44px}.game-dock #roundNet{font-size:23px}.game-dock .insurance-panel p{font-size:11px}}
@@ -53,3 +55,19 @@ body{font-family:var(--design-font)}
 /* John 12 Oct: Repeat sat under Deal. Hidden (not applicable) buttons leave the row, the rest get room and wrap rather than crowd */
 .game-dock #betActions{flex-wrap:wrap;gap:10px}
 .game-dock #betActions>button[hidden]{display:none}
+
+/* SV2-784: on a phone the Round complete block made the dock's content taller than the dock, so Balance / Your bet /
+   Last return were cut off below it. The wallet row no longer scrolls with the rest: the controls above it take the
+   room that is left and scroll inside themselves if a long result needs it, so the wallet is always fully visible and
+   nothing is drawn under it. The result is also tighter (net and "Returned … · staked …" share a row when they fit),
+   so a normal round fits whole, Next round included. */
+html:not(.desk) .game-dock{overflow:hidden}
+html:not(.desk) .game-dock #gameControls{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin}
+html:not(.desk) .game-dock .table-wallet{flex:none}
+html:not(.desk) .game-dock #roundResult{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;padding-top:0}
+html:not(.desk) .game-dock #roundNet{font-size:22px}
+html:not(.desk) .game-dock #roundReturn{margin:0}
+html:not(.desk) .game-dock #roundBoxes{flex-basis:100%;margin-top:2px}
+html:not(.desk) .game-dock:has(#roundResult:not([hidden])) .dock-status{padding-bottom:2px}
+html:not(.desk) .game-dock:has(#roundResult:not([hidden])) .settled-actions{padding-top:6px}
+@container(max-width:380px){html:not(.desk) .game-dock #roundNet{font-size:19px}html:not(.desk) .game-dock #roundReturn{font-size:11px}html:not(.desk) .game-dock #roundResult{column-gap:8px}}

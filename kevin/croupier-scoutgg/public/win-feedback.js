@@ -33,6 +33,15 @@ export function boxResults(receipt) {
   }
   return [...by.values()].sort((a,b)=>a.box-b.box).map(({box,net,bust})=>({box,net,outcome:net>0?'win':net===0?'push':bust?'bust':'lose'}));
 }
+// SV2-770: every bet of the round (main, Perfect Pairs, 21+3) with its outcome, so the lines add up to the receipt's
+// net. The main bet's net includes insurance, as before; side bets use the server's own sideResults (split hands
+// carry none, so nothing is counted twice).
+export function betResults(receipt) {
+  const side=new Map();
+  for(const h of receipt?.hands??[])for(const field of ['pp','tp']){const s=h.sideResults?.[field];
+    if(s?.stake>0)side.set(h.box,[...(side.get(h.box)??[]),{box:h.box,bet:field,net:s.profit,outcome:s.profit>0?'win':'lose'}]);}
+  return boxResults(receipt).flatMap(r=>[{...r,bet:'main',withSide:side.has(r.box)},...(side.get(r.box)??[])]);
+}
 // The server keeps each player's LAST settlement; a player who sat a round out
 // still has the previous one. Only a receipt for the round on the table is shown.
 export function currentReceipt(state) {

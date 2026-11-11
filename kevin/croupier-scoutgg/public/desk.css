@@ -126,3 +126,16 @@ html.desk-one .audio-settings .settings-popover { right: var(--gut); top: calc(v
 html.desk .game-dock .chip-picker { gap: clamp(4px, 2cqw, 9px); padding-inline: 8px; }
 html.desk .game-dock .chip-picker button { min-width: 0; min-height: 0; width: min(44px, calc((100cqw - 16px - 5 * clamp(4px, 2cqw, 9px)) / 6)); height: min(44px, calc((100cqw - 16px - 5 * clamp(4px, 2cqw, 9px)) / 6)); }
 html.desk .game-dock .game-buttons { flex-wrap: wrap; }
+
+/* SV2-769 (Oleh 9 Nov): Demo information on the desktop table. The side-head's dark pill background above overrode the
+   lime of the open link while its text stayed dark; the open link keeps the lime. The panel takes the chat's place and
+   height (over the room, above the game panel) and scrolls inside itself: .side's children are flex: none above. */
+html.desk .side .side-head .ghost[aria-expanded="true"] { background: var(--sp-lime); color: var(--sp-ink); border-color: var(--sp-lime); }
+html.desk .side .demo-info { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 14px; border-radius: 12px; background: var(--panel-bg); backdrop-filter: blur(8px); }
+html.desk .side:has(.demo-info:not([hidden])) { height: min(46dvh, calc(100dvh - var(--chat-top) - var(--dock-h, 300px) - 2 * var(--gut) - 12px)); }
+
+/* SV2-771 (Oleh 9 Nov), desktop table. The chat icon is the way back to the chat, and the chat stays on screen after
+   Leave table: the icon stays too (on phones the chat leaves with the seat). The nickname field fits a long name. */
+html.desk .app:not(.seated) .chat-icon { display: inline-flex; }
+html.desk #who { flex: 0 0 124px; }
