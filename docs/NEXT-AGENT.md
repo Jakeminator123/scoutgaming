@@ -234,7 +234,9 @@ Skrivet av ledaren för uppdrag B (`scoutgaming-ce`). Plan: `docs/plans/BOLAG-SC
 - Radering del 3 (#1309, 11 november 06:34Z): en lång Ta bort-dialog rullar inne i dialogen; Admins städkörning letar referenser utan skrivlås och fäller inte längre en samtidig Ta bort, kontroll eller inloggning; efter ett fel går nästa kort att ta bort utan att läsa om sidan. Inte provat i produktionen mot Neon. Följd: städkörningens sökning ser databasen som den var när sökningen började, så en talsession som startar under de sekunderna syns inte (godtaget av talsessionen 06:10Z); Ta bort på ett klipp svarar fortfarande fel om filen inte kan raderas efter att borttagningen sparats.
 - Våg 3A (#1311, 11 november 07:48Z): spelbordets kort i Admin och Partnerportalen har bakgrund, bord, nivå och språk och en knapp; ett val som inte går säger varför; publiceringen går i två steg genom de smala vägar som fanns (nivå och språk, sedan spelbordets materialval) och den frysta presentationen står kvar. Två oberoende granskningar. Inte provat: en riktig publicering från kortet i produktionen. Följder: Partnerportalens breda publicering slår ihop bolagets eget material (inget extra går ut i dag); en dealer som scenen inte längre erbjuder pekas inte ut på kortet; länken Provspela finns inte på kortet; kortet bara på svenska.
 
-- K2 (#1312, bakgrundens djup vid delat bord) var öppen och inte mergad 09:25Z: panoreringsprovet i webbläsaren faller i CI:s Chrome utan grafikkort och går igenom lokalt; läget står i återställningsmappen 2026-11-11 (uppdrag-b, HANDOFF-uppdrag-b.md).
+- K2 (#1312, 11 november 09:32Z): vid delat bord ritas en stillbildsbakgrund förstorad 1,3, suddad och 10 % mörkare (`SCENE_STANDARD.backdrop`); utan canvasfilter (Safari) förstorad men skarp, på Jakobs ord. Dealer, bord, kort och rutor på samma pixlar. Provad i produktionen 09:37Z i 390 × 844 och 1440 × 900. Inte provat: riktig iPhone. Undantag: panoreringsprovet i webbläsaren körs inte i CI (`panSkipInCi` i `test/rooms/shared-room-layout-browser.mjs`; föll tre gånger i CI:s Chrome utan grafikkort, går igenom lokalt); följd att återskapa felet och ta bort undantaget. Övriga följder: en rörelseeffekt i en bakgrund ritas skarp ovanpå den suddade bilden (misstänkt); inramningen är ett värde för alla bakgrunder. Ingen motordeploy behövs.
+
+Från 11 november 09:41Z leds uppdrag B av Claude-sessionen `scoutgaming-3b` (efter `scoutgaming-ce`).
 
 **Bevisat i produktionen:**
 1. *Får använda*: Spara och publicera på Kalles Bolag 03:51Z gav publicering 26 med uttryckliga listor; `lanes`, `rooms`, `roomGameConfigVersions` och presentationens sha256 var identiska med 25.
@@ -248,7 +250,7 @@ Skrivet av ledaren för uppdrag B (`scoutgaming-ce`). Plan: `docs/plans/BOLAG-SC
 3. *Får använda*: att bocka ur en dealer eller ett material och publicera (läst, inte gjort), och Partnerportalens vy efter listorna.
 4. Ersätt på ett material (det enda försöket nekades, se Gröna bordet nedan).
 
-**Kvar, i ordning:** våg 3A (spelbordets kort i Admin och Partnerportalen får bakgrund, bord, nivå, språk och en knapp; byggs på `jakob/claude-spelbordskort-1111`), K2 (bakgrundens djup: förstorad, uppflyttad, suddad; byggs på `jakob/claude-bakgrund-djup-1111` och visas för Jakob som bild före merge), våg 3B (bolagets förval lossas från `branding.lane`; kräver motordeploy och samordnas med talsessionen), våg 4 och 5. U0–U5 (spelvyn i React) väntar på Jakobs dolda gren.
+**Kvar, i ordning:** våg 3B (bolagets förval lossas från `branding.lane`; kräver motordeploy och samordnas med talsessionen), våg 4 och 5. U0–U5 (spelvyn i React) väntar på Jakobs dolda gren.
 
 **Jakobs besked 11 november (via talsessionen):** bordet Natt står kvar tills vidare; bakgrundens variant och om förstoringen blir förval väljer ledaren för uppdrag B, och Jakob ser bilden före merge; den dolda grenen med plats- och insatsöverlägget väntar.
 
