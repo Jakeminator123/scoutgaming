@@ -3,7 +3,7 @@
 // slutligt nekar. Inget nät och ingen riktig nyckel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTalplatsKind, talplatsCreateBody, talplatsImage, talplatsName, talplatsShortcomings, TALPLATS_REPO_FILES } from '../kinds/talplats.mjs';
+import { createTalplatsKind, talplatsCreateBody, talplatsImage, talplatsName, talplatsShortcomings, TALPLATS_REMOVE_SETTLE_MS, TALPLATS_REPO_FILES } from '../kinds/talplats.mjs';
 import { createWorkerKinds } from '../kinds/index.mjs';
 import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, STUDIO_JOB_KINDS, STUDIO_TALPLATS_SKYDDADE, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 
@@ -24,9 +24,11 @@ const endpoint = (id, name, overrides = {}) => ({
 const health = { jobs: { completed: 0, failed: 0, inProgress: 0, inQueue: 0, retried: 0 }, workers: { idle: 0, initializing: 0, ready: 0, running: 0, throttled: 0, unhealthy: 0 } };
 
 function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpoint(VERA, 'scoutgaming-moving-vera-v1', { workers: { idleTimeout: 60, max: 1, min: 0 } })],
-  admin = [], create = 'ok', stored = body => body, healthAfter = 0 } = {}) {
+  admin = [], create = 'ok', stored = body => body, healthAfter = 0, healths = [] } = {}) {
   const state = new Map(endpoints.map(item => [item.id, structuredClone(item)]));
   const calls = [], sent = [], adminReplies = [...admin];
+  // healths: the health answers in order before the empty one (Ta bort GPU-plats waits for an empty endpoint); sleeps: every wait asked for.
+  const healthQueue = [...healths], sleeps = [];
   let healthReads = 0, next = 1;
   const fetchImpl = async (url, init = {}) => {
     const method = init.method ?? 'GET';
@@ -47,7 +49,7 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
     if (health_) {
       healthReads += 1;
       if (!state.has(health_[1])) return Response.json({ title: 'Not Found' }, { status: 404 });
-      return healthReads > healthAfter ? Response.json(health) : Response.json({ title: 'Not Found' }, { status: 404 });
+      return healthReads > healthAfter ? Response.json(healthQueue.shift() ?? health) : Response.json({ title: 'Not Found' }, { status: 404 });
     }
     if (method === 'GET' && url.startsWith(`${MANAGEMENT}?`)) {
       return Response.json({ endpoints: [...state.values()].map(item => structuredClone(item)), pagination: { nextCursor: null, hasNextPage: false } });
@@ -73,14 +75,14 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
     }
     throw Error(`unexpected ${method} ${url}`);
   };
-  const kind = createTalplatsKind({ fetchImpl, image: () => IMAGE, sleep: async () => {}, retryMs: 0, healthWaitMs: 0 });
+  const kind = createTalplatsKind({ fetchImpl, image: () => IMAGE, sleep: async ms => { sleeps.push(ms); }, retryMs: 0, healthWaitMs: 0 });
   const journal = { entries: [], steps: [],
     async step(id, label, work) { this.steps.push(id); return work(); },
     async plan(entry) { this.entries.push(['PLAN', entry]); }, async paid(entry) { this.entries.push(['BETALT', entry]); }, async note(text) { this.entries.push(['NOTE', text]); } };
   const run = (payload, overrides = {}) => kind({ job: { id: JOB, kind: 'talplats', payload: validateStudioJobRequest({ kind: 'talplats', payload }).payload },
     journal, signal: new AbortController().signal, workDir: null, env: { ...env, ...overrides } });
   const writes = () => calls.filter(([method, url]) => method !== 'GET' && !url.startsWith('https://admin.'));
-  return { state, calls, sent, journal, run, writes };
+  return { state, calls, sent, journal, run, writes, sleeps };
 }
 const skapa = { dealerId: DEALER, endpointId: null, referens: MAUD, motor: MOTOR };
 const overta = { dealerId: 'vera', endpointId: VERA, referens: null, motor: MOTOR };
@@ -318,9 +320,16 @@ test('the removal contract: never a protected endpoint, always the creating job;
 test('Ta bort GPU-plats deletes the dealer\'s own endpoint only after Admin confirms and RunPod shows exactly its id and name', async () => {
   const f = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud'), endpoint(OWN, talplatsName(DEALER))], admin: [confirmed()] });
   const result = await f.run(bort());
-  assert.deepEqual(f.journal.steps, ['admin', 'lasa', 'radera']);
+  assert.deepEqual(f.journal.steps, ['admin', 'lasa', 'tom', 'radera']);
   assert.deepEqual(f.sent, [['GET']], 'Admin is asked, never told');
   assert.deepEqual(f.writes(), [['DELETE', `${MANAGEMENT}/${OWN}`]]);
+  // The engine gets its 30 s read of the project and closes her lane before the endpoint is even looked at for deletion,
+  // and the health is read (empty) between Admin's yes and the deletion.
+  assert.equal(f.sleeps[0], TALPLATS_REMOVE_SETTLE_MS);
+  assert.ok(TALPLATS_REMOVE_SETTLE_MS >= 3 * 30_000);
+  const order = f.calls.map(([method, url]) => `${method} ${url}`);
+  assert.ok(order.indexOf(`GET https://api.runpod.ai/v2/${OWN}/health`) > order.indexOf(`GET https://admin.example.invalid/admin-app/api/jobs/${JOB}/talplats`));
+  assert.ok(order.indexOf(`GET https://api.runpod.ai/v2/${OWN}/health`) < order.indexOf(`DELETE ${MANAGEMENT}/${OWN}`));
   assert.equal(f.state.has(OWN), false); assert.equal(f.state.has(MAUD), true);
   assert.match(result.summary, /raderad hos RunPod/);
   assert.ok(f.journal.entries.some(([type, text]) => type === 'NOTE' && text.includes(OWN) && text.includes(CREATOR)), 'a journal line names the endpoint and the job that created it');
@@ -329,6 +338,28 @@ test('Ta bort GPU-plats deletes the dealer\'s own endpoint only after Admin conf
   const gone = fixture({ admin: [confirmed()] });
   await gone.run(bort());
   assert.deepEqual([gone.journal.steps, gone.writes()], [['admin', 'lasa'], []]);
+});
+
+test('Ta bort GPU-plats never deletes an endpoint with a job or a working worker on it: it waits, and leaves it when it stays busy', async () => {
+  const busy = (jobs, workers) => ({ jobs: { ...health.jobs, ...jobs }, workers: { ...health.workers, ...workers } });
+  const mine = () => [endpoint(OWN, talplatsName(DEALER))];
+  // A speech attempt still running when the place was removed: deleted only once the endpoint is empty, never under it.
+  const draining = fixture({ endpoints: mine(), admin: [confirmed()], healths: [busy({ inProgress: 1 }, { running: 1 }), busy({ inQueue: 1 }, {})] });
+  await draining.run(bort());
+  const order = draining.calls.map(([method, url]) => `${method} ${url}`);
+  assert.equal(order.filter(line => line.endsWith('/health')).length, 3);
+  assert.equal(order.at(-1), `DELETE ${MANAGEMENT}/${OWN}`);
+  assert.deepEqual(draining.sleeps, [TALPLATS_REMOVE_SETTLE_MS, 15_000, 15_000]);
+  // An idle worker (no job) does not hold the deletion up.
+  const idle = fixture({ endpoints: mine(), admin: [confirmed()], healths: [busy({}, { idle: 1, ready: 1 })] });
+  await idle.run(bort());
+  assert.equal(idle.state.has(OWN), false);
+  // Never empty: nothing is deleted, the job falls with the reason, and the endpoint stays as it was.
+  const stuck = fixture({ endpoints: mine(), admin: [confirmed()], healths: Array.from({ length: 20 }, () => busy({ inProgress: 1 }, { running: 1 })) });
+  await assert.rejects(stuck.run(bort()), error => error.code === 'talplats_radering_upptagen' && /inte tom/.test(error.detail) && /lämnas orörd/.test(error.detail));
+  assert.deepEqual([stuck.writes(), stuck.state.has(OWN)], [[], true]);
+  assert.equal(stuck.calls.filter(([, url]) => url.endsWith('/health')).length, 12);
+  noSecrets(stuck);
 });
 
 test('Ta bort GPU-plats never deletes a protected endpoint, one Admin does not confirm, or one whose name is not exactly the dealer\'s', async () => {

@@ -27,8 +27,8 @@
 //
 // Ta bort GPU-plats (payload {dealerId, endpointId, bort}, köat av Admins POST /admin-app/api/jobs/talplats/<dealer>/bort):
 // raderar dealerns endpoint hos RunPod bara när den inte är skyddad, Admin bekräftar att ingen rad eller profil har den och
-// att jobbet i bort skapade just den (GET /admin-app/api/jobs/<id>/talplats), och RunPod svarar med exakt det id:t och namnet
-// scoutgaming-moving-<dealer> (removePlace nedan).
+// att jobbet i bort skapade just den (GET /admin-app/api/jobs/<id>/talplats), RunPod svarar med exakt det id:t och namnet
+// scoutgaming-moving-<dealer>, och endpointen är tom sedan motorn hunnit släppa den (removePlace nedan).
 //
 // Kostnad: att skapa en endpoint med 0 workers kostar inget; GPU-tid betalas först när ett jobb körs på den. PLAN och BETALT
 // skrivs ändå (0 USD) för skapandet. Nyckeln, signerade adresser och miljövariablernas värden skrivs aldrig i journal, logg
@@ -51,6 +51,15 @@ export const TALPLATS_IMAGE_PACKAGE = 'ghcr.io/jakeminator123/moving-gpu-worker'
 export const TALPLATS_WORKER_ENV = Object.freeze(['MOVING_CALLBACK_ORIGIN', 'NVIDIA_DRIVER_CAPABILITIES', 'MOVING_BANK_STORE']);
 const ENDPOINT = /^[a-z0-9]{8,40}$/, DIGEST = /^sha256:[a-f0-9]{64}$/, SHA = /^[a-f0-9]{64}$/;
 const ADMIN_CALL_MS = 60_000, ADMIN_RETRIES = 5, RUNPOD_CALL_MS = 30_000, RUNPOD_TRIES = 3, HEALTH_TRIES = 12, HEALTH_WAIT_MS = 5_000;
+/**
+ * Ta bort GPU-plats väntar så här länge efter Admins ja innan endpointen ens prövas för radering. Motorn läser projektet var
+ * 30:e sekund (MOVING_SPEECH_REGISTRY_INTERVAL_MS i services/game/speech/moving/moving-speech-registry.mjs) och stänger då
+ * dealerns bana: hennes försök avbryts och den varma workern sätts till 0. Raderas endpointen före det kan ett öppet försök
+ * på den aldrig släppas i talets journal (en öppen GPU-session i miljön stoppar allt rörligt tal, postgres-speech-journal.mjs).
+ */
+export const TALPLATS_REMOVE_SETTLE_MS = 90_000;
+/** Sedan ska endpointen vara tom (inga jobb i kö eller pågående, ingen arbetande worker): så många läsningar med väntan emellan. */
+const DRAIN_TRIES = 12, DRAIN_WAIT_MS = 15_000;
 // Admins svar som räknats ut ur det sparade projektet: platsen står inte i raden, oavsett vad tidigare försök fick för svar.
 const PROJECT_CHECKED = new Set(['studio_talplats_invalid', 'studio_talplats_exists', 'studio_talplats_env_differs',
   'studio_talplats_limit', 'studio_dealer_not_found']);
@@ -179,7 +188,8 @@ export function talplatsHealth(value) {
 // --- Jobbtypen ---------------------------------------------------------------------------------------------------------------
 
 /** Proven byter ut nätet (fetchImpl), filerna (image) och väntan (sleep). */
-export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImage, sleep = wait, retryMs = 15_000, healthWaitMs = HEALTH_WAIT_MS } = {}) {
+export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImage, sleep = wait, retryMs = 15_000, healthWaitMs = HEALTH_WAIT_MS,
+  removeSettleMs = TALPLATS_REMOVE_SETTLE_MS, drainWaitMs = DRAIN_WAIT_MS } = {}) {
   return async function runTalplats({ job, journal, signal, env = {} }) {
     const p = job.payload, origin = env.CROUPIER_PUBLIC_ORIGIN, adminToken = env.STUDIO_WORKER_ADMIN_TOKEN, key = env.STUDIO_WORKER_RUNPOD_API_KEY;
     const missing = [!origin || !adminToken ? 'Admin (STUDIO_WORKER_ADMIN_TOKEN och CROUPIER_PUBLIC_ORIGIN)' : null, !key ? 'RunPod-nyckeln (STUDIO_WORKER_RUNPOD_API_KEY)' : null].filter(Boolean);
@@ -259,10 +269,12 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       throw error;
     }
 
-    // Ta bort GPU-plats. Admin har redan tagit bort platsen ur dealerns rad. Endpointen raderas bara när alla tre håller:
+    // Ta bort GPU-plats. Admin har redan tagit bort platsen ur dealerns rad. Endpointen raderas bara när alla fyra håller:
     //   1. den är inte skyddad (STUDIO_TALPLATS_SKYDDADE: Maud, Vera och två endpoints som gjordes för hand),
     //   2. Admin bekräftar nu att ingen rad eller profil har den och att jobbet i payload.bort självt skapade just den,
-    //   3. RunPod svarar med exakt det id:t och exakt namnet scoutgaming-moving-<dealer> (inte talplatsSameName: inget tillägg).
+    //   3. RunPod svarar med exakt det id:t och exakt namnet scoutgaming-moving-<dealer> (inte talplatsSameName: inget tillägg),
+    //   4. motorn har hunnit släppa den (TALPLATS_REMOVE_SETTLE_MS) och hälsan visar den tom: inga jobb i kö eller pågående och
+    //      ingen arbetande worker. Ett försök som pågår när platsen tas bort får alltså avslutas på den.
     // Annars raderas ingenting och jobbet faller med orsaken i journalen. Ingen endpoint skapas eller ändras här.
     async function removePlace() {
       const endpointId = p.endpointId;
@@ -281,6 +293,18 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       if (!isRecord(value) || value.id !== endpointId || value.name !== name) {
         throw failure('talplats_radering_nekad', `endpointen ${endpointId} heter inte ${name} hos RunPod; den lämnas orörd`);
       }
+      await journal.step('tom', 'Vänta tills platsen är tom', async () => {
+        await sleep(removeSettleMs, undefined, { signal });
+        for (let attempt = 1; ; attempt += 1) {
+          const { jobs, workers } = await readHealth(endpointId);
+          if (jobs.inQueue + jobs.inProgress + workers.running === 0) return;
+          if (attempt >= DRAIN_TRIES) {
+            throw failure('talplats_radering_upptagen', `endpointen ${endpointId} är inte tom (${jobs.inQueue} jobb i kö, ${jobs.inProgress} pågår, `
+              + `${workers.running} arbetande workers); den lämnas orörd`);
+          }
+          await sleep(drainWaitMs, undefined, { signal });
+        }
+      });
       await journal.step('radera', `Radera ${name} hos RunPod`, () => runpod('DELETE', `${RUNPOD_MANAGEMENT}/serverless/${endpointId}`, { missingOk: true, tries: 1 }));
       await journal.note(`Endpointen ${endpointId} (${name}) är raderad hos RunPod. Jobbet ${p.bort} skapade den.`);
       return { summary: `GPU-platsen för ${p.dealerId} är borttagen och endpointen ${endpointId} (${name}) raderad hos RunPod.` };
