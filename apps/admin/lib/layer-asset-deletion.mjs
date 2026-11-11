@@ -337,6 +337,8 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
     return {deleted:true,id:body.id,...(finished?.state==='deleted'?{}:{cleanupPending:true})};
    }catch(error){
     if(error?.statusCode===403)throw error;
+    // Not shown to the user (the removal is done), so the server log is the only place this failure is seen.
+    console.warn('layer_asset_purge_deferred',{id:body.id,code:typeof error?.code==='string'?error.code:null,statusCode:Number.isInteger(error?.statusCode)?error.statusCode:null});
     return {deleted:true,id:body.id,cleanupPending:true};
    }
   },
