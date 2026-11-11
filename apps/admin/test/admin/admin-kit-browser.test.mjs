@@ -42,7 +42,9 @@ createRoot(document.getElementById('root')).render(<App/>);`,resolveDir:admin,lo
   define:{'process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_LAB_BASE_PATH':'""','process.env.NEXT_PUBLIC_ADMIN_WORKSPACE':'"1"'},
   alias:{react:fileURLToPath(new URL('../../node_modules/react',import.meta.url)),'react-dom':fileURLToPath(new URL('../../node_modules/react-dom',import.meta.url))}}).then(result=>result.outputFiles[0].text);
 async function withPage(run,{styles=false,viewport}={}){
-  await fixtureSource();
+  // Build the stylesheet before the page loads: compiled inside page.goto it counted against the page's 7 s and timed out
+  // on a busy machine.
+  await fixtureSource();if(styles)await fixtureStyles();
   const {chromium}=await import(pathToFileURL(browserModule).href);
   const browser=await chromium.launch({headless:true,...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL?{channel:process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL}:{})});
   try{

@@ -573,9 +573,10 @@ kör serverns kontroll och visar:
   **Väntar på att raderas** med orsaken och **Försök igen**.
 
 **Bekräfta** skickar exakt den kontroll du såg. Har något ändrats sedan dess nekar servern och dialogen säger det;
-välj **Kontrollera igen**, som gör en ny kontroll mot läget just nu. Sidan behöver inte läsas om, och nästa kort går att
-ta bort direkt efter ett fel. När borttagningen väl är gjord säger dialogen det även om filerna inte hann raderas; de
-raderas senare. **Avbryt** eller Esc ändrar ingenting. En lång lista rullar inne i dialogen; rubriken,
+välj **Kontrollera igen**. För material gör den en ny kontroll mot läget just nu, så sidan behöver inte läsas om och
+nästa kort går att ta bort direkt efter ett fel; när materialet väl är borttaget säger dialogen det även om filerna inte
+hann raderas, och de raderas senare. För en dealer eller ett klipp kan sidan behöva läsas om först. **Avbryt** eller Esc
+ändrar ingenting. En lång lista rullar inne i dialogen; rubriken,
 ett felmeddelande och knapparna står alltid kvar i fönstret.
 
 | Vad | Var |
