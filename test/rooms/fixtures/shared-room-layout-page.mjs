@@ -60,7 +60,8 @@ const pageScript = `
   root.dataset.sharedRoom='1';
   const selection=${JSON.stringify(selection)};
   // sendDelay: milliseconds before a command's reply, so a test sees the pending state (every control closed) in frames.
-  let restore,sendDelay=0,replyVersion=0;const connection=new AbortController(),sent=[];
+  // cardOverlay: the table's card overlay, so a test can lay a round's cards as the film leaves them (window.fixture.cards).
+  let restore,sendDelay=0,replyVersion=0,cardOverlay=null;const connection=new AbortController(),sent=[];
   class Player{dispose(){}}
   // ?plane=film: a composition plane without table geometry, the film contain-fitted to the scene (no Admin boxes).
   const mode=new URLSearchParams(location.search).get('plane'),plane=mode==='film';
@@ -105,10 +106,10 @@ const pageScript = `
     createCommands:()=>({state:'idle',async send(intent){if(sendDelay>0)await new Promise(done=>setTimeout(done,sendDelay));sent.push(intent);return{status:'ok',result:{op:intent.op,version:replyVersion,...(intent.op==='pause'?{pausedUntil:0}:{})}};},retry(){},stop(){this.state='stopped';}}),
     createSocket:options=>{restore=options.restoreSnapshot;return{start(){},stop(){},reconnect(){},status:()=>({state:'running'})};},
     createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:()=>composition,
-      loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay:(...args)=>{const overlay=createLocalCardOverlay(...args);
+      loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay:(...args)=>{const overlay=createLocalCardOverlay(...args);cardOverlay=overlay;
         // The last layout the presentation handed the cards (geometryWarning, filmed projection) for the tests.
         return {...overlay,setProjection(projection,...rest){if(window.fixture)window.fixture.projection=projection;return overlay.setProjection(projection,...rest);}};}}]})});
-  window.fixture={app,sent,stage,referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
+  window.fixture={app,sent,stage,cards:round=>cardOverlay?.restore(round),referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {

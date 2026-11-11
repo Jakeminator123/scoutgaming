@@ -681,6 +681,61 @@ test('Chrome console over the scene: placement v2 and a low row at six window si
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 
+// G8: the scene stands still between the phases. Production preview of the console (11 Nov 2026, 1440x900): a full
+// betting row and a command's notice ("Väntar på bordets bekräftelse…") broke the console into two lines, 90 → 135 px;
+// the view keeps the tallest console per window size, so the decision kept 135 px and the dealer and the table moved
+// about 35 px up. Here a full row (two own boxes, Alla egna, the side bets, Redo with its countdown, six chips, a long
+// balance) presses Redo and waits for the table's confirmation, then the deal, the decision and the outcome follow with
+// their cards on the table. The scene, the dealer plane, the console (and a phone's ring reach) stay where they were.
+test('Chrome scene stands still: the bets, a command on its way, the deal, the decision and the outcome at 1440, 1920, 1366 and 390 px', { skip, timeout: 240000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const own = [2, 3], stakes = { 2: { main: 1 }, 3: { main: 1 } }, settings = { chips: [1, 5, 10, 25, 50, 100], limits: { min: 1, max: 500, sideMax: 100 } };
+  const hands = own.map((box, i) => ({ box, stake: 1, cards: [{ r: '10', s: 'S', shoeDraw: 2 + i }, { r: '6', s: 'H', shoeDraw: 5 + i }] })), dealer = [{ r: '10', s: 'D', shoeDraw: 4 }];
+  const round = (phase, extra = {}) => ({ id: 'round-a', phase, active: 1, holeDraw: 20, hands, dealer, legalActions: phase === 'decisions' ? ['hit', 'stand', 'double'] : [], ...extra });
+  const snapshot = (version, values) => { const s = tableSnapshot({ version, own, bets: stakes, settings, ...values }); s.me.available = 985.5; return s; };
+  const findings = [];
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+    const { page, context, show, delay, replyVersion } = await fixture.open(viewport, { plane: 'v2' });
+    const where = `${viewport.width}x${viewport.height}`, phone = viewport.width < 861;
+    // The scene may give way (a resize each); it settles within a few frames.
+    const settle = () => page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); });
+    const place = () => page.evaluate(() => {
+      const r = node => { const b = document.querySelector(node).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(value => Math.round(value * 2) / 2); };
+      const plane = window.fixture.referencePlane(), dealer = plane.dealerPlane;
+      return { scene: r('#scene'), dealer: [dealer.x, dealer.y, dealer.scale * 1000].map(value => Math.round(value * 2) / 2), console: r('#hud-bottom'),
+        reach: parseFloat(document.getElementById('seats').style.getPropertyValue('--seat-reach')) || 0 };
+    });
+    const seen = [];
+    const record = async (label, cards) => { if (cards !== undefined) await page.evaluate(value => window.fixture.cards(value), cards); await settle(); seen.push([label, await place()]); };
+    const s = snapshot(2, {}); s.deadline = Date.now() + 20000; await show(s); await record('insats');
+    // Redo is sent and confirmed; the table's snapshot has not come yet, so the notice stands in the console.
+    await replyVersion(3); await delay(0);
+    await page.locator('#deal-now').click();
+    await page.waitForFunction(() => /bekräftelse/.test(document.getElementById('shared-room-status').textContent));
+    await record('kommando på väg');
+    await show(snapshot(3, { phase: 'round', plan: { turnAt: Date.now() + 60000, endAt: Date.now() + 60000 }, round: round('dealing') }));
+    await record('given', round('dealing'));
+    const turn = snapshot(4, { phase: 'round', plan: { turnAt: Date.now() - 1000, endAt: Date.now() - 500 }, round: round('decisions') }); turn.actionDeadline = Date.now() + 18000;
+    await show(turn); await record('beslut', turn.round);
+    assert.equal(await page.locator('#actions-top [data-act="hit"]').isVisible(), true, `${where}: the decision is on screen`);
+    const outcome = snapshot(5, { phase: 'settled', plan: { turnAt: Date.now() - 3000, endAt: Date.now() - 1000 },
+      lastSettlement: { roundId: 'round-a', returned: 2, currency: 'USD', hands: own.map(box => ({ box })) }, round: round('settled', { dealer: [...dealer, { r: '7', s: 'C', shoeDraw: 20 }] }) });
+    await show(outcome); await record('utfall', outcome.round);
+    assert.ok(await page.locator('#local-card-overlay .playing-card').count() >= 5, `${where}: the cards lie on the table`);
+    const [[, first]] = seen;
+    for (const [label, at] of seen.slice(1)) {
+      for (const key of ['scene', 'dealer', 'reach']) if (JSON.stringify(at[key]) !== JSON.stringify(first[key])) findings.push(`${where} ${label}: ${key} ${JSON.stringify(first[key])} → ${JSON.stringify(at[key])}`);
+      // A computer's console keeps one height in every phase; a phone's sheet is shorter in a round and never taller.
+      if (phone ? at.console[3] > first.console[3] : at.console[3] !== first.console[3]) findings.push(`${where} ${label}: konsolen ${first.console[3]} → ${at.console[3]} px`);
+    }
+    if (!phone && first.console[3] > 96) findings.push(`${where}: konsolen är ${first.console[3]} px, inte en rad`);
+    await context.close();
+  }
+  assert.deepEqual(findings, []);
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
 // Review of #1225 (findings 1 and 3): on a phone whose boxes reach into the sheet during a round, the deciding box's spot
 // rises above the sheet, 16 px clear of it, and stays visible; the other covered spots step aside, and the stake stays
 // on screen in the decision's head.

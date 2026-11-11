@@ -215,9 +215,23 @@ html[data-shared-room="1"] #hud-bottom #actions-top button[data-act="hit"] { min
 html[data-shared-room="1"] #hud-bottom #actions-top button[data-act="hit"] em { text-transform: uppercase; }
 html[data-shared-room="1"] #hud-bottom #actions-top button[data-act="hit"]:not(:disabled):hover { background: var(--tc-accent); }
 html[data-shared-room="1"] #hud-bottom #actions-top button[data-act="hit"]:disabled { background: var(--tc-accent-soft); color: var(--tc-muted); box-shadow: none; }
-/* A round has no chips in the row: the decision (or the status line) stands in its middle. */
+/* The status line (the hint or a notice) takes only the room the row has left, so it never breaks the row into a second
+   line: a command's notice ("Väntar på bordets bekräftelse…") on a full betting row once made the console 135 px high,
+   the view kept that height for the window size and the scene gave way, so it moved between the phases (G8). Its whole
+   text stays in its title and in the table's status (#shared-room-status, role="status").
+   The betting window: the status line fills the free space between the betting buttons and the chosen box's side bets
+   (it counts nothing towards the row's width, flex-basis 0), its text against the side bets, so a notice that comes and
+   goes moves no button; the side bets, Redo and the settings stay at the row's end.
+   A round has no chips in the row: the decision (or the status line, up to 230 px wide, and width 0 for the same reason)
+   stands in its middle. */
 @media (min-width: 861px), (orientation: landscape) {
-  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom .shared-room-actions { margin-inline: auto; justify-content: center; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom .shared-room-actions { display: contents; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom #shared-room-actions > #banner { order: 1; flex: 1 1 0; max-width: none; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom .shared-room-dock { order: 2; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom #shared-room-actions > :not(#banner) { order: 3; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom > :is(.tc-settings, .appearance-controls) { order: 4; }
+  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom .shared-room-actions { flex: 1 1 auto; margin-inline: auto; justify-content: center; }
+  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom #shared-room-actions > #banner { flex: 1 1 auto; width: 0; text-align: center; }
 }
 
 /* ---------- Utseende and Musik: two icon buttons at the console's end, each opening as a panel above it ----------
@@ -265,12 +279,13 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
   html[data-shared-room="1"] #hud-bottom #all-sides { width: auto; padding: 0 14px; }
   html[data-shared-room="1"] #hud-bottom #all-sides .tc-word { display: inline; }
 }
-/* Narrower still, the hint gives Redo its place: the row stays one line with every button of a full betting window. */
+/* Narrower still, the hint gives Redo its place: the row stays one line with every button of a full betting window.
+   On a computer the left-out hint keeps its (empty) place, which holds the row's free space. */
 @media (max-width: 1439px) and (min-width: 861px), (max-width: 1439px) and (orientation: landscape) {
-  html[data-shared-room="1"] #hud-bottom.tc-redo #shared-room-actions > #banner[data-kind="hint"] { display: none; }
+  html[data-shared-room="1"] #hud-bottom.tc-redo #shared-room-actions > #banner[data-kind="hint"] { visibility: hidden; }
 }
 @media (max-width: 1679px) {
-  html[data-shared-room="1"] #hud-bottom.tc-sides #shared-room-actions > #banner[data-kind="hint"] { display: none; }
+  html[data-shared-room="1"] #hud-bottom.tc-sides #shared-room-actions > #banner[data-kind="hint"] { visibility: hidden; }
   html[data-shared-room="1"] #hud-bottom .tc-long { display: none; }
   html[data-shared-room="1"] #hud-bottom .seat-shared-bet-label { text-transform: capitalize; }
 }
@@ -312,7 +327,9 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
   /* The action zone's parts are the sheet's own items: the hint or Redo closes the third row. */
   html[data-shared-room="1"] #hud-bottom .shared-room-actions { display: contents; }
   html[data-shared-room="1"] #hud-bottom #shared-room-actions > #banner { order: 3; flex: 1 1 120px; min-width: 120px; display: flex; align-items: center; justify-content: center; min-height: 44px; max-width: none; text-align: center; font-size: 13px; }
-  html[data-shared-room="1"] #hud-bottom.tc-redo #shared-room-actions > #banner[data-kind="hint"] { display: none; }
+  /* Beside Redo the third row has no room for the status line: a notice there would add a fourth row while a command is
+     on its way. The table's status (#shared-room-status) shows it instead. */
+  html[data-shared-room="1"] #hud-bottom.tc-redo #shared-room-actions > #banner, html[data-shared-room="1"] #hud-bottom.tc-sides #shared-room-actions > #banner[data-kind="hint"] { display: none; }
   html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now, html[data-shared-room="1"] #hud-bottom .shared-room-next { order: 3; flex: 1 1 0; height: 52px; min-height: 52px; padding: 0 14px; font-size: 19px; }
   html[data-shared-room="1"] #hud-bottom #shared-room-actions > #insurance { order: 3; flex: 1 0 100%; justify-content: center; min-height: 52px; }
   html[data-shared-room="1"] #hud-bottom .tc-turn { order: 0; flex: 1 1 0; }
