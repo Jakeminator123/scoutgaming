@@ -166,7 +166,7 @@ export function validateCloudConfig(env) {
     if (workerOrigin !== httpsOrigin(env.RENDER_EXTERNAL_URL, 'RENDER_EXTERNAL_URL')
       || workerOrigin !== vercelIngress.transportOrigin) speechFail(prefix + 'WORKER_ORIGIN');
     // One private, hash-bound bank manifest per dealer: {"<dealerId>": <record>}. Empty ({}) only when every bank is
-    // in the project document (checked with the profiles below; docs/media/TALKEDJA-RUNPOD.md, release 1).
+    // in the project document (checked with the profiles below; docs/media/RORLIGT-TAL-FELSOKNING.md#talbanken-i-projektet).
     const banksName = prefix + 'BANK_RECORDS', banksJson = env[banksName];
     let bankRecords;
     try {

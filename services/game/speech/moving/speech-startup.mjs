@@ -164,7 +164,7 @@ export async function startMovingSpeech({env, loadBank, verifyFile, createLane, 
       workerOrigin=exactPlatformOrigin(env.CROUPIER_MOVING_SPEECH_WORKER_ORIGIN, 'CROUPIER_MOVING_SPEECH_WORKER_ORIGIN');
       configuration=movingDriftConfiguration(env);
       records=JSON.parse(env.CROUPIER_MOVING_SPEECH_BANK_RECORDS ?? 'null');
-      // Release 1 of the transition (docs/media/TALKEDJA-RUNPOD.md): no env bank at all ({}) when the registry
+      // Release 1 of the transition (docs/media/RORLIGT-TAL-FELSOKNING.md#talbanken-i-projektet): no env bank at all ({}) when the registry
       // reads the document and no profile names an env bank (64-hex bankHash): every profile, if any, is then a
       // document bank's endpoint slot, and further slots come from the document itself (dealers[].movingEndpoint).
       const documentOnly=readProject!==undefined && Boolean(configuration) && !configuration.profiles.some(profile=>SHA.test(profile.bankHash??''));

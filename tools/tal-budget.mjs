@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Talbudget: varje dealers kumulativa budget för rörligt tal (`<dealer>-test-20261017`) och ett bevakat tillägg som
-// höjer dess tak (docs/media/TALKEDJA-RUNPOD.md#provbudgeten-reservation-och-avräkning).
+// höjer dess tak (docs/media/RORLIGT-TAL-FELSOKNING.md#talbudgeten-reservation-och-avräkning).
 //
 //   node tools/tal-budget.mjs [--environment <id>] [--json]
 //       En rad per dealerbudget: använt, tak, kvar, sessioner, senast och tillägg hittills. Bara läsning.
