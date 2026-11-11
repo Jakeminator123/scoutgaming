@@ -5,6 +5,7 @@ import {operatorMemoryPool, usersDb} from '../../apps/admin/test/fixtures/operat
 import {cloudPresentationFixture} from '../../apps/admin/test/fixtures/cloud-presentation.mjs';
 import {defaultPresentationLane} from '../../packages/presentation/contracts/studio-model.mjs';
 import {defaultCompositionSettings} from '../../packages/presentation/contracts/composition-settings.mjs';
+import {layerAssetPath} from '../../packages/presentation/contracts/presentation-layers.mjs';
 import {createStudioRepository} from '../../packages/studio-registry/server/document-repository.mjs';
 import {createOperatorStore} from '../../packages/operators/server/operator-store.mjs';
 import {createOperatorPackageReader} from '../../services/game/storage/operator-package-reader.mjs';
@@ -96,7 +97,16 @@ async function publicResponse(handler, request) {
   return new Response(body, {status, headers});
 }
 
-export async function createPublicationChain(origin = fixtureOrigin, {roomAppearance = false} = {}) {
+// Two background images in the saved project for the opt-in roomBackgrounds lane: the scene's own and one more.
+const background = (id, label, seed) => {
+  const asset = {schemaVersion: 1, id, role: 'background', label, contentType: 'image/png',
+    sha256: createHash('sha256').update('c6-background:' + seed).digest('hex'), size: 4096, width: 1920, height: 1080};
+  return {...asset, pathname: layerAssetPath(asset)};
+};
+export const chainBackgrounds = Object.freeze([background('c6000000-0000-4000-8000-000000000001', 'C6 Salong', 'salong'),
+  background('c6000000-0000-4000-8000-000000000002', 'C6 Terrass', 'terrass')]);
+
+export async function createPublicationChain(origin = fixtureOrigin, {roomAppearance = false, roomBackgrounds = false} = {}) {
   const studio = createStudioMemoryPool(), operators = operatorMemoryPool();
   studio.seedRuntimeCatalog(scope,readRuntimeCatalogFixture());
   const repository = createStudioRepository({pool: publicationPool(studio, operators), scope});
@@ -118,7 +128,13 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
     lane.composition = defaultCompositionSettings();
     lane.layers.table.colors = ['#112233', '#445566'];
   }
-  const cloud = cloudPresentationFixture({lanes: [lane]});
+  // A new room needs a fixed environment: the scene has one background. The second is saved material that
+  // Admin's Får använda can give the company, which the table card then offers next to the scene's own.
+  if (roomBackgrounds) {
+    lane.composition ??= defaultCompositionSettings();
+    lane.layers.background = {enabled: true, mode: 'image', default: chainBackgrounds[0].id, allowed: [chainBackgrounds[0].id]};
+  }
+  const cloud = cloudPresentationFixture({lanes: [lane], ...(roomBackgrounds ? {assets: chainBackgrounds} : {})});
   const saved = await repository.initializeDocument('project', {value: cloud.project, actor: 'fixture-seed'});
   await repository.initializeDocument('administration', {actor: 'fixture-seed', value: {
     gameLane: 'mobile-phone', gameLanes: [{schemaVersion: 1, id: 'mobile-phone', label: 'Fixture portrait',
@@ -151,7 +167,7 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
     packages: createOperatorPackageReader({sql: operators, scope, ttlMs: 0, now, log: () => {}}), log: () => {}});
   const publicRooms = createPublicOperatorRooms({store, policy});
   const directory = createPublicOperatorDirectory({store, readRooms: publicRooms.read, ttlMs: 0, now});
-  const publications = [], brandingCommands = [];
+  const publications = [], partnerCommands = [];
   async function handle(request) {
     const url = new URL(request.url);
     if (url.origin !== origin) throw Error('C6 request outside fixture origin');
@@ -162,10 +178,12 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
         site: request.headers.get('sec-fetch-site'), result: await response.clone().json()});
       return response;
     }
-    if (['/admin-app/api/partner/snapshot', '/admin-app/api/partner/branding'].includes(url.pathname)) {
+    // Like the Next route (app/api/partner/[...action]), every partner path reaches the same handler; every
+    // partner write is recorded with its path.
+    if (url.pathname.startsWith('/admin-app/api/partner/')) {
       const body = request.method === 'POST' ? await request.clone().json() : null;
       const response = await handlePartnerAuth(request, config);
-      if (body) brandingCommands.push({body, status: response.status, origin: request.headers.get('origin'),
+      if (body) partnerCommands.push({path: url.pathname, body, status: response.status, origin: request.headers.get('origin'),
         site: request.headers.get('sec-fetch-site')});
       return response;
     }
@@ -201,7 +219,7 @@ export async function createPublicationChain(origin = fixtureOrigin, {roomAppear
       ...(body ? {origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json'} : {})},
     ...(body ? {body: JSON.stringify(body)} : {})}));
   }
-  return {origin, repository, store, studio, operators, auth, config, handle, request, select, publicRooms, publications, brandingCommands, partnerPageProps,
+  return {origin, repository, store, studio, operators, auth, config, handle, request, select, publicRooms, publications, partnerCommands, partnerPageProps,
     props: {operator: company, presentation: {id: compositionId, label: lane.label},
       projectRevision: saved.revision, projectSaved: true, storeAvailable: true}};
 }

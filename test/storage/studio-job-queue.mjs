@@ -288,6 +288,37 @@ test('Studio queues a dealer\'s talbank and lines together, one speech build per
   assert.equal(await queue.finish(take, { status: 'succeeded' }), 'succeeded');
 });
 
+test('Studio queues one GPU place job in the whole environment, and none while the dealer\'s speech is being built', async () => {
+  const env = await database(), scope = { environment: 'qa_jobs_talplats', workspaceId: 'integration' };
+  const store = createStudioJobStore({ repository: createStudioRepository({ pool: env.app, scope }), scope });
+  const queue = createStudioJobQueue({ pool: env.worker, scope, workerId: 'qa-talplats-worker' });
+  const busyKinds = ['repliker', 'talbank', 'talplats'], exclusiveKinds = ['talplats'];
+  const place = dealerId => validateStudioJobRequest({ kind: 'talplats', payload: { dealerId, endpointId: null, referens: 'referensmaud01', motor: 'https://engine.example.invalid' } });
+  const talbank = dealerId => validateStudioJobRequest({ kind: 'talbank', payload: { dealerId, clips: ['00000000-0000-4000-8000-000000000001'],
+    rest: { videoId: '00000000-0000-4000-8000-000000000001', frame: 0 }, endpointId: null } });
+  const entry = (n, request) => [{ id: `00000000-0000-4000-8000-0000000007${String(n).padStart(2, '0')}`, request }];
+  const [anna] = await store.enqueueDealerJobs(entry(1, place('anna')), { actor: 'admin-qa', dealerId: 'anna', busyKinds, exclusiveKinds });
+  assert.deepEqual([anna.kind, anna.status, anna.maxAttempts], ['talplats', 'queued', 1]);
+  assert.deepEqual(await store.activeDealers(['talplats']), ['anna']);
+  // Another dealer's place waits for this one; the same dealer is busy (also for its talbank, which the place job blocks).
+  await assert.rejects(store.enqueueDealerJobs(entry(2, place('vera')), { actor: 'admin-qa', dealerId: 'vera', busyKinds, exclusiveKinds }),
+    error => error.code === 'studio_job_busy_environment' && error.statusCode === 409);
+  await assert.rejects(store.enqueueDealerJobs(entry(3, place('anna')), { actor: 'admin-qa', dealerId: 'anna', busyKinds, exclusiveKinds }), error => error.code === 'studio_job_busy');
+  await assert.rejects(store.enqueueExclusive(talbank('anna'), { actor: 'admin-qa', dealerId: 'anna', busyKinds }), error => error.code === 'studio_job_busy');
+  // Another dealer's talbank is not held up by a place job; an exclusive kind outside busyKinds is refused as a request.
+  assert.equal((await store.enqueueExclusive(talbank('vera'), { actor: 'admin-qa', dealerId: 'vera', busyKinds })).kind, 'talbank');
+  await assert.rejects(store.enqueueDealerJobs(entry(4, place('olle')), { actor: 'admin-qa', dealerId: 'olle', busyKinds: ['talbank'], exclusiveKinds }), error => error.code === 'studio_invalid_request');
+  for (const id of ['00000000-0000-4000-8000-000000000702', '00000000-0000-4000-8000-000000000703']) assert.equal(await store.get(id), null);
+  // Once the place job has finished, the next dealer's place can be queued.
+  const job = await queue.claim(['talplats']);
+  assert.equal(job.id, anna.id);
+  assert.deepEqual(await store.activeDealers(['talplats']), ['anna'], 'a running job still counts');
+  assert.equal(await queue.finish(job, { status: 'succeeded' }), 'succeeded');
+  assert.deepEqual(await store.activeDealers(['talplats']), []);
+  const [olle] = await store.enqueueDealerJobs(entry(5, place('olle')), { actor: 'admin-qa', dealerId: 'olle', busyKinds, exclusiveKinds });
+  assert.deepEqual((await store.listForDealer('talplats', 'olle')).map(row => row.id), [olle.id]);
+});
+
 test('queue semantics on PostgreSQL: claim order, retries, stale running jobs, cancellation, chains and the attempt fence', async () => {
   const env = await database();
   const { checks } = await runStudioJobQueueSqlChecks({ pool: env.migrator });

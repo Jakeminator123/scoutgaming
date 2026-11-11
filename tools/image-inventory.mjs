@@ -83,7 +83,7 @@ export function validateLedger(ledger) {
   if (ledger?.schemaVersion !== 1 || ledger.package !== IMAGE || !Array.isArray(ledger.versions)) {
     return [`${LEDGER}: ogiltig datafil (schemaVersion 1, package ${IMAGE} och versions krävs).`];
   }
-  const errors = [], ids = new Set(), digests = new Set();
+  const errors = [], ids = new Set(), digests = new Set(), releases = new Map();
   for (const entry of ledger.versions) {
     const name = `${LEDGER}: version ${entry?.versionId}`;
     if (!Number.isSafeInteger(entry?.versionId) || ids.has(entry.versionId)) errors.push(`${name}: versionId saknas eller förekommer två gånger.`);
@@ -93,6 +93,13 @@ export function validateLedger(ledger) {
     if (!Array.isArray(entry?.usedBy) || entry.usedBy.some(item => typeof item !== 'string' || !item.trim())) errors.push(`${name}: usedBy ska vara en lista med strängar.`);
     if (entry?.status === 'raderad' && !/^\d{4}-\d{2}-\d{2}$/.test(entry.deletedAt ?? '')) errors.push(`${name}: raderad kräver deletedAt (ÅÅÅÅ-MM-DD).`);
     if (typeof entry?.role !== 'string' || !entry.role.trim()) errors.push(`${name}: role saknas.`);
+    // releaseSha256 (valfri, skrivs för hand): talworkerns release (services/moving-gpu-worker/release.json) som versionen är byggd av.
+    // GPU-platsens jobb (services/studio-worker/kinds/talplats.mjs) ger en ny endpoint den enda versionen med repots release.
+    if (entry?.releaseSha256 !== undefined && !/^[0-9a-f]{64}$/.test(entry.releaseSha256)) errors.push(`${name}: releaseSha256 ska vara 64 hex.`);
+    else if (entry?.releaseSha256 !== undefined && entry.status !== 'raderad') {
+      if (releases.has(entry.releaseSha256)) errors.push(`${name}: releaseSha256 står redan på version ${releases.get(entry.releaseSha256)}; en release har en version som inte är raderad.`);
+      releases.set(entry.releaseSha256, entry.versionId);
+    }
   }
   return errors;
 }
@@ -125,8 +132,8 @@ export function writeTable(page, ledger) {
 const sortVersions = versions => [...versions].sort((a, b) => String(b.created).localeCompare(String(a.created)) || b.versionId - a.versionId);
 
 function normalizeEntry(entry) {
-  const { versionId, digest, created, tags = [], commit = null, sizeBytes = null, role, usedBy, status, deletedAt } = entry;
-  return { versionId, digest, created, tags, commit, sizeBytes, role, usedBy, status, ...(status === 'raderad' ? { deletedAt } : {}) };
+  const { versionId, digest, created, tags = [], commit = null, releaseSha256, sizeBytes = null, role, usedBy, status, deletedAt } = entry;
+  return { versionId, digest, created, tags, commit, ...(releaseSha256 === undefined ? {} : { releaseSha256 }), sizeBytes, role, usedBy, status, ...(status === 'raderad' ? { deletedAt } : {}) };
 }
 
 // ---- Kontrollen -------------------------------------------------------------------------------------

@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoomGameConfigClient,createRoomGameConfigController} from '../../lib/rooms/room-game-config-client.mjs';
+import {createPartnerRoomSettingsClient,createRoomGameConfigClient} from '../../lib/rooms/room-game-config-client.mjs';
 const context={operatorId:'operator-one',roomId:'room-123'};
 const fields={language:'sv',limitPreset:'prive'};
 const result=(extra={})=>({ok:true,...context,administrationRevision:'admin-1',packageRevision:4,draft:null,published:null,publication:{ready:false},...extra});
 const draft=(extra={})=>result({administrationRevision:'admin-2',draft:{revision:'draft-2',gameConfig:fields},publication:{ready:true},...extra});
 const published=()=>result({administrationRevision:'admin-3',packageRevision:5,published:{configVersion:'config-3',packageRevision:5,gameConfig:fields,betMs:20000,actionMs:15000}});
-const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
 test('read is scoped, credentialed, uncached and rejects a different room receipt',async()=>{
  const calls=[];const client=createRoomGameConfigClient({fetchImpl:async(url,init)=>{calls.push({url,init});return Response.json(result());}});
@@ -37,32 +36,26 @@ test('publication refers only to saved draft and verifies version and package to
  await assert.rejects(bad.publish(context,draft()),/verifieras/);
 });
 
-test('conflict preserves entered fields and requires readback then save before publish',async()=>{
- let saves=0,publishes=0;
- const controller=createRoomGameConfigController({client:{read:async()=>draft(),save:async(c,p,f)=>{saves++;if(saves===1)throw Error('Konflikt');return draft({draft:{revision:'draft-3',gameConfig:f}});},publish:async()=>{publishes++;return published();}}});
- await controller.configure(context);controller.edit('limitPreset','high');
- await controller.save();assert.equal(controller.getSnapshot().stale,true);assert.equal(controller.getSnapshot().fields.limitPreset,'high');
- await controller.publish();assert.equal(publishes,0);
- await controller.refresh();assert.equal(controller.getSnapshot().fields.limitPreset,'high');assert.equal(controller.dirty(),true);
- await controller.publish();assert.equal(publishes,0);
- await controller.save();assert.equal(controller.dirty(),false);await controller.publish();assert.equal(publishes,1);
+// Bolagets väg (Partnerportalens spelbordskort): samma utkast och publicering, utan administrationens revision.
+const partnerReceipt=(extra={})=>{const {administrationRevision:_hidden,...rest}=result(extra);return rest;};
+test('the company saves and publishes on its own route with the read draft revision and no administration revision',async()=>{
+ const calls=[];const client=createPartnerRoomSettingsClient({operatorSlug:'north',fetchImpl:async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});
+  return Response.json(calls.length===1?partnerReceipt({draft:{revision:'draft-2',gameConfig:fields},publication:{ready:true}})
+   :partnerReceipt({packageRevision:5,published:{configVersion:'config-3',packageRevision:5,gameConfig:fields,betMs:20000,actionMs:15000}}));}});
+ const saved=await client.save(context,{packageRevision:4,draft:{revision:'draft-1',gameConfig:{language:'en',limitPreset:'prive'}}},fields);
+ assert.equal(calls[0].url,'/admin-app/api/partner/room-settings?operator=north');
+ assert.deepEqual(calls[0].body,{action:'save-draft',roomId:context.roomId,expectedPackageRevision:4,expectedDraftRevision:'draft-1',gameConfig:fields});
+ await client.publish(context,saved);
+ assert.deepEqual(calls[1].body,{action:'publish',roomId:context.roomId,expectedPackageRevision:4,expectedDraftRevision:'draft-2'});
+ const first=createPartnerRoomSettingsClient({operatorSlug:'north',fetchImpl:async(url,init)=>{calls.push({body:JSON.parse(init.body)});return Response.json(partnerReceipt({draft:{revision:'draft-2',gameConfig:fields}}));}});
+ await first.save(context,{packageRevision:4,draft:null},fields);assert.equal(calls.at(-1).body.expectedDraftRevision,null,'utan utkast skickas null');
 });
 
-test('late reads from a previous room cannot replace current room or its draft',async()=>{
- let resolveOld;const controller=createRoomGameConfigController({client:{read:async(c)=>c.roomId===context.roomId?await new Promise(resolve=>resolveOld=resolve):result({...c}),save:async()=>draft(),publish:async()=>published()}});
- const old=controller.configure(context);await controller.configure({...context,roomId:'room-new'});
- resolveOld(draft());await old;assert.equal(controller.getSnapshot().context.roomId,'room-new');assert.equal(controller.getSnapshot().receipt.roomId,'room-new');
- controller.cancel();
-});
-
-test('concurrent save clicks produce one request; cancellation discards a late write receipt',async()=>{
- let finish,saves=0;const controller=createRoomGameConfigController({client:{read:async()=>result(),save:async()=>{saves++;return await new Promise(resolve=>finish=resolve);},publish:async()=>published()}});
- await controller.configure(context);const first=controller.save();await controller.save();assert.equal(saves,1);
- controller.cancel();finish(draft());await first;await flush();assert.equal(controller.getSnapshot().receipt.administrationRevision,'admin-1');
-});
-
-
-test('revoked access clears previously read room settings and cannot publish stale data',async()=>{
- let count=0,publishes=0;const controller=createRoomGameConfigController({client:{read:async()=>{if(count++===0)return draft();throw Object.assign(Error('Åtkomst nekad'),{status:403});},save:async()=>draft(),publish:async()=>{publishes++;return published();}}});
- await controller.configure(context);await controller.refresh();assert.equal(controller.getSnapshot().receipt,null);await controller.publish();assert.equal(publishes,0);
+test('a company receipt carrying the administration revision, or for another room, is refused',async()=>{
+ const leaky=createPartnerRoomSettingsClient({operatorSlug:'north',fetchImpl:async()=>Response.json(draft())});
+ await assert.rejects(leaky.save(context,{packageRevision:4,draft:null},fields),/kvitto/);
+ const other=createPartnerRoomSettingsClient({operatorSlug:'north',fetchImpl:async()=>Response.json(partnerReceipt({roomId:'other',draft:{revision:'draft-2',gameConfig:fields}}))});
+ await assert.rejects(other.save(context,{packageRevision:4,draft:null},fields),/kvitto/);
+ const refused=createPartnerRoomSettingsClient({operatorSlug:'north',fetchImpl:async()=>Response.json({error:'x',reason:'not-allowed'},{status:422})});
+ await assert.rejects(refused.save(context,{packageRevision:4,draft:null},fields),error=>error.status===422);
 });

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStudioJobsApi } from '../../lib/studio-jobs-api.mjs';
-import { talplatsCheck } from '../../lib/talplats-route.mjs';
+import { TALPLATS_MAX_DEALERS, TALPLATS_PROBLEMS, talplatsCheck, talplatsPlan, talplatsProfileNotice, talplatsState } from '../../lib/talplats-route.mjs';
 import { talbankEndpoint } from '../../lib/talbank-route.mjs';
 import { addDealer, createSeedProject, validateProject } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { MOVING_DRIFT_MAX_PROFILES } from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
@@ -70,8 +70,8 @@ test('only the job service delivers a place, and only for a running talplats job
   const unconfigured = createStudioJobsApi({ authorize: async () => null, config, store: { ready: async () => true, get: async () => null }, blob: { get: async () => null }, env: {} });
   const response = await unconfigured.handle(new Request(`${origin}/admin-app/api/jobs/${JOB}/talplats`, { method: 'POST', headers: f.worker, body: '{}' }));
   assert.equal(response.status, 503);
-  // The job kind is not in the job contract yet (step 2 adds it with the job that creates the endpoint), so no such job can be queued today.
-  assert.equal(Object.hasOwn(STUDIO_JOB_KINDS, 'talplats'), false);
+  // The job kind is in the contract, queued only by its own route (POST /admin-app/api/jobs/talplats/<dealer>), never by the general one.
+  assert.deepEqual([STUDIO_JOB_KINDS.talplats.direct, STUDIO_JOB_KINDS.talplats.maxAttempts], [false, 1]);
 });
 
 test('a delivered place is checked and saved once in the dealer\'s row; the same endpoint again saves nothing', async () => {
@@ -169,4 +169,152 @@ test('a save refused by the engine\'s capability or a concurrent save is reporte
   const second = await busy.deliver(endpoint);
   assert.deepEqual([second.status, second.body.error], [503, 'studio_talplats_retry']);
   for (const f of [outdated, busy]) assert.equal(Object.hasOwn(f.project().dealers.find(dealer => dealer.id === DEALER), 'movingEndpoint'), false);
+});
+
+// --- The queue: POST /admin-app/api/jobs/talplats/<dealer> (the Admin session, as Bygg tal) ---------------------------------
+
+const ENGINE = 'https://engine.example.invalid';
+function queueFixture({ profiles = [profile('maud', 'endpointmaud01'), profile('vera-v1', 'endpointvera01')], dealers = [DEALER, 'maud', 'vera-v1', 'nora', 'olle'],
+  rows = {}, active = [], busy = null, backend = ENGINE, role = 'admin', jobs = [], onLoad = null } = {}) {
+  let project = createSeedProject();
+  for (const id of dealers) project = addDealer(project, id, id);
+  for (const [id, value] of Object.entries(rows)) project.dealers.find(dealer => dealer.id === id).movingEndpoint = value;
+  project = validateProject(project);
+  const queued = [];
+  const store = {
+    async ready() { return true; },
+    async get() { return null; },
+    async activeDealers(kinds) { assert.deepEqual(kinds, ['talplats']); return [...active]; },
+    async listForDealer(kind, dealerId) { assert.equal(kind, 'talplats'); return jobs.filter(job => job.payload.dealerId === dealerId); },
+    async enqueueDealerJobs(entries, options) {
+      queued.push({ entries, options });
+      if (busy) throw Object.assign(new Error(busy), { code: busy, statusCode: 409 });
+      return entries.map(({ id, request }) => ({ id, kind: request.kind, status: 'queued', payload: request.payload, createdAt: '2026-11-11T12:00:00.000Z' }));
+    },
+  };
+  const env = { ...envOf(profiles), ...(backend === null ? {} : { CROUPIER_BACKEND_ORIGIN: backend }) };
+  const api = createStudioJobsApi({ authorize: async () => (role ? { user: 'Personal', role, scope } : null), config, store, blob: { get: async () => null }, env,
+    talbank: { loadProject: async () => { const value = structuredClone(project); onLoad?.(active); return value; }, saveProject: async () => { throw new Error('the queue never saves'); } } });
+  const call = async (dealer, { method = 'POST', headers = { origin, 'sec-fetch-site': 'same-origin' } } = {}) => {
+    const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/talplats/${dealer}`, { method, headers }));
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  return { call, queued };
+}
+
+test('the queue needs an Admin session from Admin\'s own origin', async () => {
+  for (const [options, headers] of [[{ role: null }, undefined], [{ role: 'viewer' }, undefined], [{}, { origin: 'https://other.example.invalid', 'sec-fetch-site': 'cross-site' }],
+    [{}, { origin, 'sec-fetch-site': 'cross-site' }]]) {
+    const f = queueFixture(options);
+    const refused = await f.call(DEALER, headers ? { headers } : {});
+    assert.deepEqual([refused.status, refused.body.error], [403, 'studio_request_rejected'], JSON.stringify(options));
+    assert.equal(f.queued.length, 0);
+  }
+  const f = queueFixture();
+  assert.equal((await f.call(DEALER, { method: 'PUT' })).status, 405);
+  assert.equal((await f.call(`${DEALER}/extra`)).status, 404);
+  assert.equal(f.queued.length, 0);
+});
+
+test('a new dealer gets a copy of Maud\'s place; Maud and Vera take over their endpoint in the variable without creating anything', async () => {
+  const f = queueFixture({ backend: `${ENGINE}/` });
+  const created = await f.call(DEALER);
+  assert.equal(created.status, 202, JSON.stringify(created.body));
+  assert.deepEqual([created.body.dealerId, created.body.state, created.body.mode, created.body.job.status], [DEALER, 'skapas', 'skapa', 'queued']);
+  const [{ entries: [entry], options }] = f.queued;
+  assert.deepEqual(entry.request.payload, { dealerId: DEALER, endpointId: null, referens: 'endpointmaud01', motor: ENGINE });
+  assert.deepEqual([entry.request.kind, entry.request.maxAttempts], ['talplats', 1]);
+  assert.equal(entry.id, created.body.job.id);
+  // One speech job per dealer (the bank and the lines too) and one place job in the whole environment.
+  assert.deepEqual(options, { actor: 'Personal', dealerId: DEALER, busyKinds: ['repliker', 'talbank', 'talplats'], exclusiveKinds: ['talplats'] });
+  for (const [dealer, endpointId] of [['maud', 'endpointmaud01'], ['vera-v1', 'endpointvera01']]) {
+    const g = queueFixture();
+    const taken = await g.call(dealer);
+    assert.deepEqual([taken.status, taken.body.mode], [202, 'overta']);
+    assert.deepEqual(g.queued[0].entries[0].request.payload, { dealerId: dealer, endpointId, referens: null, motor: ENGINE });
+  }
+  // A place in Maud's row is the reference as well.
+  const rowed = queueFixture({ profiles: [], rows: { maud: row('endpointmaudrow1') } });
+  assert.equal((await rowed.call(DEALER)).status, 202);
+  assert.equal(rowed.queued[0].entries[0].request.payload.referens, 'endpointmaudrow1');
+});
+
+test('the owner\'s ceiling of four counts rows, the variable and running place jobs; a dealer already counted is never refused by it', async () => {
+  assert.equal(TALPLATS_MAX_DEALERS, 4);
+  const full = { rows: { nora: row('endpointnora01'), olle: row('endpointolle01') } };
+  const limit = await queueFixture(full).call(DEALER);
+  assert.deepEqual([limit.status, limit.body.error, limit.body.text], [409, 'studio_talplats_limit', TALPLATS_PROBLEMS.limit]);
+  // Three places and a job creating the fourth: full as well.
+  const running = await queueFixture({ rows: { nora: row('endpointnora01') }, active: ['olle'] }).call(DEALER);
+  assert.deepEqual([running.status, running.body.error], [409, 'studio_talplats_limit']);
+  // Three places: the fourth fits.
+  assert.equal((await queueFixture({ rows: { nora: row('endpointnora01') } }).call(DEALER)).status, 202);
+  // Vera is already counted (the variable): taking her endpoint over is never over the ceiling.
+  const vera = queueFixture(full);
+  assert.deepEqual([(await vera.call('vera-v1')).status, vera.queued[0].entries[0].request.payload.endpointId], [202, 'endpointvera01']);
+  // The pure plan, for the card: the same answer without a request.
+  const project = { dealers: ['a', 'b', 'c', 'd', DEALER].map(id => ({ id, ...(id === DEALER ? {} : { movingEndpoint: row(`endpoint${id}00001`) }) })) };
+  assert.deepEqual(talplatsPlan({ project, configuration: { profiles: [] }, dealerId: DEALER, motor: ENGINE }), { ok: false, code: 'limit' });
+});
+
+test('a dealer with a place, a missing reference, drift or engine origin, or a busy queue gets a sentence and nothing is queued', async () => {
+  const refused = async (options, dealer = DEALER) => {
+    const f = queueFixture(options);
+    const answer = await f.call(dealer);
+    return [answer.status, answer.body.error, answer.body.text ?? answer.body.message, f.queued.length];
+  };
+  assert.deepEqual(await refused({ rows: { [DEALER]: row('endpointmine01') } }), [409, 'studio_talplats_exists', TALPLATS_PROBLEMS.exists, 0]);
+  // Maud already has her row: she is not queued again (the row is never swapped here).
+  assert.deepEqual(await refused({ rows: { maud: row('endpointmaud01') } }, 'maud'), [409, 'studio_talplats_exists', TALPLATS_PROBLEMS.exists, 0]);
+  assert.deepEqual(await refused({ profiles: [profile('vera-v1', 'endpointvera01')] }), [422, 'studio_talplats_reference_missing', TALPLATS_PROBLEMS.reference_missing, 0]);
+  assert.deepEqual(await refused({ profiles: null }), [503, 'studio_talplats_unconfigured', TALPLATS_PROBLEMS.unconfigured, 0]);
+  for (const backend of [null, 'http://engine.example.invalid', 'https://engine.example.invalid/path']) {
+    assert.deepEqual(await refused({ backend }), [503, 'studio_talplats_motor_missing', TALPLATS_PROBLEMS.motor_missing, 0], String(backend));
+  }
+  // The store's own lock refuses: the attempt is the only one, nothing else is written.
+  assert.deepEqual(await refused({ busy: 'studio_job_busy' }), [409, 'studio_talplats_busy', TALPLATS_PROBLEMS.busy, 1]);
+  assert.deepEqual(await refused({ busy: 'studio_job_busy_environment' }), [409, 'studio_talplats_busy_environment', TALPLATS_PROBLEMS.busy_environment, 1]);
+  const gone = await queueFixture().call('nobody');
+  assert.deepEqual([gone.status, gone.body.error], [404, 'studio_dealer_not_found']);
+});
+
+test('the card reads the place: missing, in the variable, being created, done or failed', async () => {
+  const read = async (options, dealer = DEALER) => (await queueFixture(options).call(dealer, { method: 'GET', headers: {} })).body;
+  assert.deepEqual(await read({}), { dealerId: DEALER, state: 'saknas', plats: null, job: null });
+  const vera = await read({}, 'vera-v1');
+  assert.deepEqual([vera.state, vera.plats], ['variabel', { endpointId: 'endpointvera01', source: 'variabel' }]);
+  const job = status => ({ id: JOB, kind: 'talplats', status, payload: { dealerId: DEALER }, createdAt: '2026-11-11T12:00:00.000Z', finishedAt: null, lastError: null });
+  assert.equal((await read({ jobs: [job('running')] })).state, 'skapas');
+  assert.equal((await read({ jobs: [job('failed')] })).state, 'misslyckades');
+  const done = await read({ rows: { [DEALER]: row('endpointmine01', { createdAtMs: 5 }) }, jobs: [job('succeeded')] });
+  assert.deepEqual([done.state, done.plats, done.job.status], ['klar', { endpointId: 'endpointmine01', source: 'rad', createdAtMs: 5 }, 'succeeded']);
+  assert.equal(talplatsState({ row: null, envProfile: { endpointId: 'x' }, jobs: [] }), 'variabel');
+});
+
+test('a place job that finishes between the two reads of the queue still counts against the ceiling (jobs are read before the project)', async () => {
+  // Maud and Vera (the variable) and nora (a row) have places; olle's job is running. Reading the project hands olle's job its
+  // finish (it saved its row in Admin and left running), so a queue that read the project first and the jobs after would see olle nowhere.
+  const f = queueFixture({ rows: { nora: row('endpointnora01') }, active: ['olle'], onLoad: active => active.splice(0) });
+  const refused = await f.call(DEALER);
+  assert.deepEqual([refused.status, refused.body.error], [409, 'studio_talplats_limit']);
+  assert.equal(f.queued.length, 0);
+});
+
+test('Vera: taking over an endpoint whose drift profile has another name says that the drift mode must be set again', async () => {
+  const vera = { ...profile('vera-v1', 'endpointvera01'), id: 'vera', label: 'vera' };
+  const f = queueFixture({ profiles: [profile('maud', 'endpointmaud01'), vera] });
+  // The card's read says it before anything is queued; Maud's does not.
+  assert.match((await f.call('vera-v1', { method: 'GET', headers: {} })).body.notice, /Av tills Sparläge sätts igen/);
+  assert.equal(Object.hasOwn((await f.call('maud', { method: 'GET', headers: {} })).body, 'notice'), false);
+  const taken = await f.call('vera-v1');
+  assert.deepEqual([taken.status, taken.body.mode], [202, 'overta']);
+  assert.match(taken.body.notice, /heter vera i miljövariabeln men vera-v1 i dealerns rad.*Av tills Sparläge sätts igen/);
+  assert.equal(Object.hasOwn((await queueFixture().call('maud')).body, 'notice'), false, 'Maud keeps her profile name');
+  assert.equal(talplatsProfileNotice(profile('maud', 'endpointmaud01'), 'maud'), null);
+  // The delivery says it as well, so the job's summary carries it.
+  const g = fixture({ profiles: [profile('maud', 'endpointmaud01'), { ...profile(DEALER, endpoint.endpointId), id: 'linnea-gammal' }] });
+  const saved = await g.deliver(endpoint);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.match(saved.body.notice, /heter linnea-gammal i miljövariabeln men linnea i dealerns rad/);
+  assert.equal((await g.deliver(endpoint)).body.notice, saved.body.notice, 'the same answer when the reply was lost');
 });
