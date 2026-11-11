@@ -1,9 +1,10 @@
 import { normalizeRecordedSpeech, RECORDED_SPEECH_AUTO_REVIEWER, recordedSpeechForVideo, recordedSpeechIdentity, recordedSpeechSourceVerified } from '../../../packages/presentation/contracts/recorded-speech.mjs';
 import { SPEECH_LINES } from '../../../packages/presentation/contracts/speech-lines.mjs';
 import { normalizeDealerSpeechProfile, validateDealerSpeechReference } from '../../../packages/presentation/contracts/dealer-speech-profile.mjs';
+import { BUDGET_LINE_ID } from '../../../packages/presentation/contracts/budget-line.mjs';
 
-const labels = {greeting:'Välkommen',placebets:'Lägg insatser',goodluck:'Lycka till',insurance:'Försäkring',peek:'Kontrollera handen',blackjack:'Blackjack',bust:'Över 21',dealerbust:'Dealern över 21',win:'Vinst',lose:'Förlust',push:'Lika',dealerblackjack:'Dealerns blackjack',sidebet:'Sidospel',chatter1:'Småprat 1',chatter2:'Småprat 2',farewell:'Tack för spelet',double:'Dubbling'};
-const speechLines=Object.freeze(Object.keys(SPEECH_LINES).map(id=>Object.freeze({id,label:labels[id]})));
+const labels = {greeting:'Välkommen',placebets:'Lägg insatser',goodluck:'Lycka till',insurance:'Försäkring',peek:'Kontrollera handen',blackjack:'Blackjack',bust:'Över 21',dealerbust:'Dealern över 21',win:'Vinst',lose:'Förlust',push:'Lika',dealerblackjack:'Dealerns blackjack',sidebet:'Sidospel',chatter1:'Småprat 1',chatter2:'Småprat 2',farewell:'Tack för spelet',double:'Dubbling',[BUDGET_LINE_ID]:'Smet slut'};
+const speechLines=Object.freeze([...Object.keys(SPEECH_LINES),BUDGET_LINE_ID].map(id=>Object.freeze({id,label:labels[id]})));
 const neutralLineIds=Object.freeze(['placebets','goodluck','chatter2','farewell']);
 export function applyStudioSpeechProfile(project,inventory,dealerId,input) {
   if(!project.dealers.some(row=>row.id===dealerId))throw Error('studio_speech_dealer_missing');

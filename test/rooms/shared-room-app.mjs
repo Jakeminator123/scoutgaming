@@ -283,9 +283,22 @@ async function bindingHarness(t,{fetchImpl=async url=>bindingResponse(url),creat
     createPresentation:async options=>{mounts.push(options);return createPresentation?createPresentation(options):
       (options.onReady(options.selection.dealer),{restoreSnapshot(){},present(){},close(){}});}});
   t.after(app.close);
-  return{...app,document,window,nodes,writes,mounts,renders,commands,get stops(){return stops;},
+  return{...app,document,window,nodes,writes,mounts,renders,commands,get stops(){return stops;},get socketOptions(){return socketOptions;},
     restore:(value,signal=new AbortController().signal)=>socketOptions.restoreSnapshot(value,{signal})};
 }
+
+// Smet slut (Jakob 11 Nov 2026): the socket's recorded-line frame (shared-room-client.mjs onRecordedLine) reaches the
+// confirmed binding's dealer (shared-room-presentation.mjs recordedLine), and nothing plays before the binding is confirmed.
+test('a recorded line from the socket reaches the confirmed binding\'s presentation, never before it',async t=>{
+  const lines=[],value={line:'nofunds',configVersion:'cfg-1',speechTake:{id:'20000000-0000-4000-8000-000000000003',sha256:'3'.repeat(64)}};
+  const h=await bindingHarness(t,{createPresentation:options=>{options.onReady(options.selection.dealer);
+    return{restoreSnapshot(){},present(){},recordedLine:async line=>{lines.push(line);return true;},close(){}};}});
+  h.socketOptions.onRecordedLine(value);await turn();
+  assert.deepEqual(lines,[],'no confirmed binding yet');
+  await h.restore(seated(1));
+  h.socketOptions.onRecordedLine(value);await turn();
+  assert.deepEqual(lines,[value]);
+});
 
 function withoutTimeout(t){
   const descriptor=Object.getOwnPropertyDescriptor(AbortSignal,'timeout');

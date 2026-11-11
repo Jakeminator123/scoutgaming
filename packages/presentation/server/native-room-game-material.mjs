@@ -17,6 +17,7 @@ import { NATIVE_ROOM_MATERIAL_V2_PREFIX, nativeRoomFilmedPlanning } from '../con
 import { FILMED_OPEN_LEAD_MS, FILMED_TAKE_GAP_MS, FILMED_HANDOVER_FRAMES } from '../runtime/filmed-deal-timeline.mjs';
 import { validateRoomGameMaterial } from '../contracts/room-game-config.mjs';
 import { NATIVE_ROOM_MATERIAL_PREFIX, NATIVE_ROOM_PRESENTATION_CONTRACT, NATIVE_ROOM_SPEECH_SLOTS } from '../contracts/native-room-game-budget.mjs';
+import { BUDGET_LINE_ID } from '../contracts/budget-line.mjs';
 
 export { NATIVE_ROOM_MATERIAL_PREFIX } from '../contracts/native-room-game-budget.mjs';
 const requiredSpeechSlots = NATIVE_ROOM_SPEECH_SLOTS;
@@ -161,7 +162,8 @@ export function resolveNativeRoomGameMaterial({package:pack, room, language} = {
     const transitionUs = Object.values(transitions).reduce((sum,row) => sum + (row ? durations.get(row.id) : 0),0);
     const dealUs = max(records.filter(row => takeByHash.has(row.sha256) && takeByHash.get(row.sha256).target !== 'flip').map(row => durations.get(row.id)));
     const revealUs = max(records.filter(row => takeByHash.get(row.sha256)?.target === 'flip').map(row => durations.get(row.id)));
-    const speechUs = max([...speeches.keys()].map(id => durations.get(id)));
+    // The line for a spent speech budget (budget-line.mjs) plays outside every plan: it never widens a plan's reserve.
+    const speechUs = max([...speeches].filter(([,speech]) => speech.lineId !== BUDGET_LINE_ID).map(([id]) => durations.get(id)));
     const placebetsUs = max([...speeches].filter(([,speech]) => speech.lineId === 'placebets').map(([id]) => durations.get(id)));
     // At most two spoken lines and one reveal per committed plan in v1.
     // Include a whole preceding window's placebets because the browser serializes

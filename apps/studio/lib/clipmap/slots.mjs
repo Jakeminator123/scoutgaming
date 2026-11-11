@@ -25,7 +25,7 @@ const SPEECH_LABELS = Object.freeze({
   goodluck: 'Lycka till', insurance: 'Försäkring', double: 'Dubbling', placebets: 'Lägg insatser',
   dealerblackjack: 'Dealerns blackjack', blackjack: 'Blackjack', dealerbust: 'Dealern över 21', win: 'Vinst',
   push: 'Lika', lose: 'Förlust', greeting: 'Välkomsthälsning', peek: 'Titt', bust: 'Över 21', sidebet: 'Sidospel',
-  chatter1: 'Prat 1', chatter2: 'Prat 2', farewell: 'Avsked',
+  chatter1: 'Prat 1', chatter2: 'Prat 2', farewell: 'Avsked', nofunds: 'Smet slut',
 });
 const SCENE_LABELS = Object.freeze({ enter: 'Dealer kommer in', exit: 'Dealer går ut' });
 // Klippkartans ordning (README §5): vila, skon, givar plats 1–7, dealerns kort, vändning, tal, helscen.

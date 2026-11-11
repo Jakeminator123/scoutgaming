@@ -50,6 +50,9 @@ const OPENING_START_MS = 1200;
 // window too short for it); then it ends as text. The margin keeps the line clear of the deal that follows the window.
 // The poll follows the table clock while it waits (the window's deadline comes closer).
 const ANSWER_WAIT_MS = 30000, ANSWER_DEADLINE_MARGIN_MS = 1500, ANSWER_POLL_MS = 250;
+// Smet slut: the room's recorded line for a spent speech budget is about four seconds; a betting window that closes sooner
+// than this (plus the answers' margin) leaves it out.
+const RECORDED_LINE_MS = 6000;
 const stepLate = () => Object.assign(new DOMException('Step time is over', 'AbortError'), { late: true });
 const DEALER_LOADING = 'Dealern laddas…', DEALER_UNAVAILABLE = 'Dealern kunde inte visas.';
 // The room's configuration is read once per mount, and without it the dealer cannot be shown. Production 5 Nov
@@ -565,6 +568,16 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
     },
     // PR E: this socket's ticket for a start's opening line (shared-room-client.mjs onOpeningSpeech).
     openingSpeech(value){if(!closed&&Number.isSafeInteger(value?.ver)&&value.speech)openingTickets.offer(value);},
+    // Smet slut (Jakob 11 Nov 2026): the server's recorded line outside every plan (shared-room-client.mjs onRecordedLine),
+    // played as the dealer's own clip (local-presentation.mjs playRecordedLine) only in a pause: sound on, the same config,
+    // no answer that speaks or waits, no presentation that plays or waits and no betting window that closes within it.
+    // Otherwise it is left out without text. An answer or a presentation that comes meanwhile takes the dealer at once
+    // (their media.state stops it), as for the idle film. Resolves true when it played.
+    async recordedLine(value){
+      if(closed||!state||muted()||value?.configVersion!==state.configVersion||speechLive()||answers.length||presentationPending()
+        ||deadlineTooClose(RECORDED_LINE_MS)||typeof media.playRecordedLine!=='function')return false;
+      try{return await media.playRecordedLine(value.line,value.speechTake)===true;}catch{return false;}
+    },
     close(){if(closed)return;closed=true;openingTickets.clear();for(const answer of [...answers])answer.stop('closed');previousSignal?.removeEventListener('abort',abortMedia);cancelCurrentClip?.();media.close();cards.close();composition?.close();},
   });
 }
@@ -759,6 +772,7 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     async speak(...args){try{return await ports.speak(...args);}finally{reactions.flush();}},
     react:reactions.receive,
     openingSpeech:value=>ports.openingSpeech(value),
+    recordedLine:value=>ports.recordedLine(value),
     // The chat's "Slå på ljud" for a text-only answer: the same toggle as the sound button.
     enableSound(){if(!closed&&muted)onSound();},
     close,

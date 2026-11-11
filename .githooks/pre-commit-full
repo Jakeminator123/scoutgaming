@@ -78,6 +78,8 @@ run_node_tests contracts blob-mirror test/delivery/blob-mirror.mjs
 run_node_tests contracts env-ping test/delivery/env-ping.mjs
 run_node_tests contracts tal-logg test/delivery/tal-logg.mjs
 run_node_tests contracts tal-status test/delivery/tal-status.mjs
+# Talbudgetens tillägg (tools/tal-budget.mjs): attrapper för Neon, RunPod och Render, och den riktiga journalen på PGlite.
+run_node_tests contracts tal-budget test/delivery/tal-budget.mjs
 run_node_tests contracts saldo test/delivery/saldo.mjs
 run_node_tests contracts clean-worktrees test/delivery/clean-worktrees.mjs test/delivery/auto-clean.mjs
 # Hookarnas liggare, sökvägsvakter och huvudcheckouten (tools/precommit-checks.mjs, tools/main-checkout.mjs) och beroenden i worktrees.
