@@ -22,6 +22,17 @@ import { RECORDED_LINE_QUERY, readRecordedLine } from '../public/shared-room-rec
  * is refused (1008 shared_room_unauthorized) or the service stops, and otherwise listenerGraceMs after the session's
  * last socket in the room closed, unless the session has attached a new socket there by then. The grace is the
  * browser's reconnect budget (public/shared-room-client.mjs reconnectBudgetMs).
+ * Diagnostics (11 Nov 2026, production: Maud's table lost its socket about 4 s after a round's first bet, twice in twelve
+ * rounds, and nothing in the log said why). onTrace gets one shared_room_socket_closed line per socket: who closed it
+ * (engine or peer, the peer being the browser or the public proxy), the close code, the engine's cause, the socket's age,
+ * its last read and how many state frames it got; and a shared_room_read_timing line for a refresh read that took
+ * slowReadMs or more, failed, or ended the socket (ms per step, the step a failed read was in, the most queries waiting
+ * for a connection of the engine's pool). The socket nonce of the upgrade's shared_room_socket_identity line is the only
+ * identifier; never an actor, a session or a cookie.
+ * A refresh read is bounded by refreshTimeoutMs (two revalidations and both reads; one revalidation may wait up to the
+ * repository's 3 s lock_timeout for the Studio scope lock). A read that timed out or whose port failed is read once
+ * more, readRetryMs later, before the socket closes: a reconnect would repeat the same reads plus an authorization. A
+ * refusal (403) and a pair the projection refuses still close at once. Never a loop: one retry until a frame is sent.
  * origin is the allowed browser/UI origin. The future listener must validate its own
  * configured engine host and ingress before prepare; forwarded-host headers are not trusted.
  */
@@ -134,12 +145,20 @@ function bind(value,roomId,now) {
     ||!Number.isSafeInteger(value.packageRevision)||value.packageRevision<1||!Number.isSafeInteger(value.expiresAt)||value.expiresAt<=now())fail('shared_room_unauthorized',403);
   return Object.freeze(Object.fromEntries(bindingKeys.map(key=>[key,value[key]])));
 }
+// The socket nonce the upgrade logs (shared-room-upgrade.mjs, crypto.randomUUID): the one id a close or timing line carries.
+const NONCE=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+// A peer's close reason only as our own code; the public proxy's default ('Transport closed', socket-core.mjs) by name.
+function peerReason(value) {
+  const text=Buffer.isBuffer(value)?value.toString():typeof value==='string'?value:'';
+  return /^[a-z][a-z0-9_]{0,63}$/.test(text)?{reason:text}:text==='Transport closed'?{reason:'transport_closed'}:{};
+}
 function bounded(work,controller,timeoutMs) {
-  let cancel,timer;
+  let cancel,timer,expired=false;
   const aborted=new Promise((_,reject)=>{
-    cancel=()=>reject(Object.assign(Error('shared_room_read_cancelled'),{code:'shared_room_read_cancelled'}));
+    // timedOut: this bound's own timer ended the work, not a close or a stop.
+    cancel=()=>reject(Object.assign(Error('shared_room_read_cancelled'),{code:'shared_room_read_cancelled',timedOut:expired}));
     controller.signal.addEventListener('abort',cancel,{once:true});
-    timer=setTimeout(()=>controller.abort(),timeoutMs);
+    timer=setTimeout(()=>{expired=true;controller.abort();},timeoutMs);
     if(controller.signal.aborted)cancel();
   });
   const task=Promise.resolve().then(()=>{if(controller.signal.aborted)fail();return work(controller.signal);});
@@ -147,12 +166,16 @@ function bounded(work,controller,timeoutMs) {
   return Promise.race([task,aborted]).finally(()=>{clearTimeout(timer);controller.signal.removeEventListener('abort',cancel);});
 }
 export function createSharedRoomChannel({origin,authorize,revalidate,readSnapshot,readPresentation,touch,now=Date.now,
-  readTimeoutMs=2000,maxBufferedBytes=256*1024,maxReadAttempts=3,maxConnections=128,consistencyTimeoutMs=10000,
-  presenceIntervalMs=10000,observeRetryMs=1000,chatLimit=30,listenerGraceMs=60000}={}) {
+  readTimeoutMs=2000,refreshTimeoutMs=4000,readRetryMs=250,slowReadMs=1000,maxBufferedBytes=256*1024,maxReadAttempts=3,maxConnections=128,consistencyTimeoutMs=10000,
+  presenceIntervalMs=10000,observeRetryMs=1000,chatLimit=30,listenerGraceMs=60000,onTrace,poolPressure}={}) {
   let parsed;try{parsed=new URL(origin);}catch{fail();}
   if(parsed.origin!==origin||!['https:','http:'].includes(parsed.protocol)
     ||![authorize,revalidate,readSnapshot,readPresentation,now].every(port=>typeof port==='function')
     ||!Number.isSafeInteger(readTimeoutMs)||readTimeoutMs<1||readTimeoutMs>30000
+    ||!Number.isSafeInteger(refreshTimeoutMs)||refreshTimeoutMs<1||refreshTimeoutMs>30000
+    ||!Number.isSafeInteger(readRetryMs)||readRetryMs<0||readRetryMs>5000
+    ||!Number.isSafeInteger(slowReadMs)||slowReadMs<0||slowReadMs>60000
+    ||onTrace!==undefined&&typeof onTrace!=='function'||poolPressure!==undefined&&typeof poolPressure?.open!=='function'
     ||!Number.isSafeInteger(consistencyTimeoutMs)||consistencyTimeoutMs<1||consistencyTimeoutMs>30000
     ||!Number.isSafeInteger(maxBufferedBytes)||maxBufferedBytes<256||maxBufferedBytes>1024*1024
     ||!Number.isSafeInteger(maxReadAttempts)||maxReadAttempts<1||maxReadAttempts>5
@@ -163,6 +186,10 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     ||!Number.isSafeInteger(chatLimit)||chatLimit<1||chatLimit>200
     ||!Number.isSafeInteger(listenerGraceMs)||listenerGraceMs<0||listenerGraceMs>600000)fail();
   const rooms=new Map(),actors=new Map(),connections=new Set(),chats=new Map(),listeners=new Map();let stopped=false;
+  // Diagnostics never change a socket's outcome (see the header).
+  const trace=entry=>{if(onTrace)try{onTrace(Object.freeze(entry));}catch{}};
+  const poolWindow=()=>{try{return poolPressure?.open()??null;}catch{return null;}};
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   // One speech listener per session and room (see the header). leave(true) ends it at once, also for another socket
   // of the same session that still holds it (that socket is refused by its own next revalidation).
   function listen(binding) {
@@ -194,11 +221,16 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       ||!id(roomId)||request.url!==url.origin+'/shared-room/'+roomId+url.search)fail('shared_room_request_rejected',403);
     const binding=bind(await bounded(signal=>authorize(request,{roomId,signal}),new AbortController(),readTimeoutMs),roomId,now);
     let used=false;
-    return Object.freeze({attach(socket) {
+    return Object.freeze({attach(socket,options) {
       if(used||stopped)fail();used=true;
       if(!socket||!['on','off','send','close'].every(key=>typeof socket[key]==='function')||socket.readyState!==1)fail();
-      if(binding.expiresAt<=now()){socket.close(1008,'shared_room_unauthorized');fail('shared_room_unauthorized',403);}
-      if(connections.size>=maxConnections){socket.close(1013,'shared_room_capacity');fail();}
+      // Diagnostics (see the header): the upgrade's socket nonce, the socket's age, its last read and its state frames.
+      const nonce=typeof options?.socketNonce==='string'&&NONCE.test(options.socketNonce)?options.socketNonce:null,openedAt=performance.now();
+      let frames=0,lastReadMs=null;
+      const report=(event,fields)=>trace({event,...(nonce?{socketNonce:nonce}:{}),...fields});
+      const ended=(by,code,fields)=>report('shared_room_socket_closed',{by,code,...fields,ageMs:Math.round(performance.now()-openedAt),lastReadMs,frames});
+      if(binding.expiresAt<=now()){socket.close(1008,'shared_room_unauthorized');ended('engine',1008,{reason:'shared_room_unauthorized',cause:'expired'});fail('shared_room_unauthorized',403);}
+      if(connections.size>=maxConnections){socket.close(1013,'shared_room_capacity');ended('engine',1013,{reason:'shared_room_capacity',cause:'capacity'});fail();}
       let closed=false,refused=false,running=false,dirty=false,generation=0,expiryTimer,operation,consistencyTimer,presenceTimer,presence;
       // The session's speech listener at this table: a ticket issued to this socket can be redeemed and keeps streaming
       // while the session's socket is exchanged, and no longer once the listener has ended (PR 4, see the header).
@@ -207,46 +239,94 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       const cleanup=()=>{
         if(closed)return;closed=true;clearTimeout(expiryTimer);clearTimeout(consistencyTimer);clearTimeout(presenceTimer);
         operation?.abort();presence?.abort();listener.leave(refused||stopped);
-        socket.off('message',inbound);socket.off('close',cleanup);socket.off('error',broken);
+        socket.off('message',inbound);socket.off('close',lost);socket.off('error',broken);
         connections.delete(connection);const group=rooms.get(roomId);group?.delete(connection);
         // The last socket out takes the room's chat with it: the next company starts empty.
         if(!group?.size){rooms.delete(roomId);chats.delete(roomId);}
         const own=actors.get(binding.actorId);own?.delete(connection);if(!own?.size)actors.delete(binding.actorId);
       };
-      const close=(code=1000,reason='shared_room_closed')=>{if(closed)return;refused=reason==='shared_room_unauthorized';cleanup();try{socket.close(code,reason);}catch{}};
-      const inbound=()=>close(1008,'shared_room_read_only'),broken=()=>close(1011,'shared_room_unavailable');
-      const expire=()=>{if(binding.expiresAt<=now())close(1008,'shared_room_unauthorized');
+      // cause: why the engine closed it (read_timeout, read_failed, read_behind, inconsistent, invalid_state, unauthorized,
+      // expired, backpressure, send_failed, socket_error, read_only, restart, internal; closed for a caller's own close).
+      const close=(code=1000,reason='shared_room_closed',cause='closed')=>{if(closed)return;refused=reason==='shared_room_unauthorized';cleanup();
+        ended('engine',code,{reason,cause});try{socket.close(code,reason);}catch{}};
+      // Closed by the browser or the public proxy (its lifetime 1001, socket-core.mjs), or the connection was lost.
+      const lost=(code,reason)=>{if(closed)return;cleanup();ended('peer',Number.isInteger(code)?code:null,peerReason(reason));};
+      const inbound=()=>close(1008,'shared_room_read_only','read_only'),broken=()=>close(1011,'shared_room_unavailable','socket_error');
+      const unsent=error=>{if(error)close(1011,'shared_room_unavailable','send_failed');};
+      // Every frame of this socket: a full send buffer closes it (1013) instead of queueing without bound.
+      const deliver=data=>{
+        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
+          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure','backpressure');return false;}
+        socket.send(data,unsent);return true;
+      };
+      const expire=()=>{if(binding.expiresAt<=now())close(1008,'shared_room_unauthorized','expired');
         else {expiryTimer=setTimeout(expire,Math.min(2147483647,binding.expiresAt-now()));expiryTimer.unref?.();}};
       const check=async signal=>{
         const current=bind(await revalidate(binding,{signal}),roomId,now);
         if(!bindingKeys.every(key=>current[key]===binding[key]))fail('shared_room_unauthorized',403);
       };
+      // One bounded read of the pair: revalidate, both reads side by side, project, revalidate again. ms per step;
+      // pending is the step a failed or timed-out read was in. Never throws.
+      async function readPair() {
+        const steps={},startedAt=performance.now(),closeWindow=poolWindow();let pending='check';
+        const timed=async(key,work)=>{const at=performance.now();try{return await work();}finally{steps[key]=Math.round(performance.now()-at);}};
+        operation=new AbortController();
+        try {
+          const pair=await bounded(async signal=>{
+            await timed('checkMs',()=>check(signal));
+            if(closed||signal.aborted)fail();
+            pending='read';
+            const [snapshot,presentation]=await Promise.all([timed('snapshotMs',()=>readSnapshot(roomId,binding.actorId,{signal})),
+              timed('presentationMs',()=>readPresentation(roomId,{signal}))]);
+            if(closed||signal.aborted)fail();
+            pending='project';
+            let projected;try{projected=publicPair(snapshot,presentation,binding);}catch(error){throw Object.assign(error,{invalidState:true});}
+            pending='recheck';
+            await timed('recheckMs',()=>check(signal));return projected;
+          },operation,refreshTimeoutMs);
+          return {pair,steps};
+        } catch(error) {return {error,steps,pending};}
+        finally {
+          operation=null;lastReadMs=Math.round(performance.now()-startedAt);
+          let waiting=null;try{waiting=closeWindow?.()??null;}catch{}
+          steps.totalMs=lastReadMs;if(Number.isSafeInteger(waiting)&&waiting>=0)steps.poolWaitingMax=waiting;
+        }
+      }
+      // A slow, failed or final read gets a timing line; a quick ordinary one does not.
+      const timing=(read,outcome,cause,retry)=>{
+        if(!read.error&&outcome!=='closed'&&lastReadMs<slowReadMs)return;
+        report('shared_room_read_timing',{outcome,...(cause?{cause}:{}),retry,timeoutMs:refreshTimeoutMs,...read.steps,
+          ...(read.error?{pending:read.pending}:{})});
+      };
       async function refresh() {
-        if(closed||running)return;running=true;let mismatches=0;
+        if(closed||running)return;running=true;let mismatches=0,retried=false;
         try {
           while(dirty&&!closed) {
-            dirty=false;const observed=generation;operation=new AbortController();
-            const pair=await bounded(async signal=>{
-              await check(signal);
-              if(closed||signal.aborted)fail();
-              const [snapshot,presentation]=await Promise.all([readSnapshot(roomId,binding.actorId,{signal}),readPresentation(roomId,{signal})]);
-              if(closed||signal.aborted)fail();
-              const projected=publicPair(snapshot,presentation,binding);
-              await check(signal);return projected;
-            },operation,readTimeoutMs);
-            operation=null;if(closed)return;
-            if(observed!==generation){dirty=true;continue;}
+            dirty=false;const observed=generation,retry=retried,read=await readPair();
+            if(closed)return;
+            if(read.error) {
+              const error=read.error,cause=error?.statusCode===403?'unauthorized':error?.invalidState?'invalid_state':error?.timedOut?'read_timeout':'read_failed';
+              // One more read of a slow or failed pair; a refusal or a refused projection closes at once.
+              const again=!retried&&(cause==='read_timeout'||cause==='read_failed');
+              timing(read,again?'retry':'closed',cause,retry);
+              if(!again){close(cause==='unauthorized'?1008:1011,cause==='unauthorized'?'shared_room_unauthorized':'shared_room_unavailable',cause);return;}
+              retried=true;dirty=true;await pause(readRetryMs);continue;
+            }
+            const pair=read.pair;
+            if(observed!==generation){timing(read,'reread',null,retry);dirty=true;continue;}
             if(pair.snapshot.version<sentVersion||pair.snapshot.presentationVer<sentPresentation) {
-              if(++mismatches>=maxReadAttempts)fail();dirty=true;continue;
+              if(++mismatches>=maxReadAttempts){timing(read,'closed','read_behind',retry);close(1011,'shared_room_unavailable','read_behind');return;}
+              timing(read,'behind',null,retry);dirty=true;continue;
             }
             if(!pair.consistent) {
+              timing(read,'inconsistent',null,retry);
               if(++mismatches>=maxReadAttempts) {
                 // Game state can commit before its outbox reaches the receiver.
                 // Wait for that receiver's next hint (or, from another instance, the
                 // runtime's next observation, observeRetryMs), with one bounded timer;
                 // never poll SQL in a loop or send a mixed-version frame.
                 if(!consistencyTimer) {
-                  consistencyTimer=setTimeout(()=>close(1011,'shared_room_unavailable'),consistencyTimeoutMs);
+                  consistencyTimer=setTimeout(()=>close(1011,'shared_room_unavailable','inconsistent'),consistencyTimeoutMs);
                   consistencyTimer.unref?.();
                 }
                 break;
@@ -254,14 +334,13 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
               dirty=true;continue;
             }
             clearTimeout(consistencyTimer);consistencyTimer=undefined;
-            if(binding.expiresAt<=now())fail('shared_room_unauthorized',403);
+            if(binding.expiresAt<=now()){close(1008,'shared_room_unauthorized','expired');return;}
             const data=JSON.stringify({type:'shared-room-state',roomId,snapshot:pair.snapshot,presentation:pair.presentation});
-            if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
-              ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
-            socket.send(data,error=>{if(error)broken();});
-            sentVersion=pair.snapshot.version;sentPresentation=pair.snapshot.presentationVer;mismatches=0;
+            if(!deliver(data))return;
+            frames++;sentVersion=pair.snapshot.version;sentPresentation=pair.snapshot.presentationVer;mismatches=0;retried=false;
+            timing(read,'sent',null,retry);
           }
-        } catch(error) {if(!closed)close(error?.statusCode===403?1008:1011,error?.statusCode===403?'shared_room_unauthorized':'shared_room_unavailable');}
+        } catch {if(!closed)close(1011,'shared_room_unavailable','internal');}
         finally {running=false;operation=null;}
       }
       const requestRefresh=()=>{if(closed)return;generation++;dirty=true;if(!running)queueMicrotask(refresh);};
@@ -283,18 +362,15 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
           await bounded(async signal=>{await check(signal);if(closed||signal.aborted)fail();await touch(binding,{signal});},presence,readTimeoutMs);
         } catch(error) {
           // A revoked session closes like a read; a missed touch only ages presence.
-          if(!closed&&error?.statusCode===403){close(1008,'shared_room_unauthorized');return;}
+          if(!closed&&error?.statusCode===403){close(1008,'shared_room_unauthorized','unauthorized');return;}
         } finally {presence=null;}
         if(!closed){presenceTimer=setTimeout(beat,presenceIntervalMs);presenceTimer.unref?.();}
       }
       // Chat (PR 1): server -> client only. who is per socket; the actor id never leaves the server.
       const chat=(entry,speech)=>{
         if(closed)return;
-        const data=JSON.stringify({type:'shared-room-chat',roomId,lineId:entry.lineId,requestId:entry.requestId,
-          who:entry.actorId===null?'dealer':entry.actorId===binding.actorId?'you':'player',seat:entry.seat,text:entry.text,at:entry.at,...(speech?{speech}:{})});
-        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
-          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
-        socket.send(data,error=>{if(error)broken();});
+        deliver(JSON.stringify({type:'shared-room-chat',roomId,lineId:entry.lineId,requestId:entry.requestId,
+          who:entry.actorId===null?'dealer':entry.actorId===binding.actorId?'you':'player',seat:entry.seat,text:entry.text,at:entry.at,...(speech?{speech}:{})}));
       };
       // PR 4: the dealer's spoken answer for this socket only. issue gets this socket's session and its listener signal and
       // returns a descriptor with a ticket of its own, or null (this socket keeps the text it already has).
@@ -306,33 +382,23 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       };
       const react=reaction=>{
         if(closed||!reactions)return;
-        const data=JSON.stringify({type:'shared-room-reaction',roomId,reaction});
-        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
-          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
-        socket.send(data,error=>{if(error)broken();});
+        deliver(JSON.stringify({type:'shared-room-reaction',roomId,reaction}));
       };
       const opening=(ver,speechId,issue)=>{
         if(closed||!openingFrames)return false;
         let speech=null;
         try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:listener.signal}));}catch{}
         if(!speech)return false;
-        const data=JSON.stringify({type:'shared-room-opening-speech',roomId,ver,speechId,speech});
-        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
-          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return false;}
-        socket.send(data,error=>{if(error)broken();});
-        return true;
+        return deliver(JSON.stringify({type:'shared-room-opening-speech',roomId,ver,speechId,speech}));
       };
       const recorded=data=>{
         if(closed||!recordedFrames)return false;
-        if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
-          ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return false;}
-        socket.send(data,error=>{if(error)broken();});
-        return true;
+        return deliver(data);
       };
       const connection={close,requestRefresh,observe,roomId,chat,speak,react,opening,recorded,openingFrames,get closed(){return closed;}};
       connections.add(connection);if(!rooms.has(roomId))rooms.set(roomId,new Set());rooms.get(roomId).add(connection);
       if(!actors.has(binding.actorId))actors.set(binding.actorId,new Set());actors.get(binding.actorId).add(connection);
-      socket.on('message',inbound);socket.on('close',cleanup);socket.on('error',broken);
+      socket.on('message',inbound);socket.on('close',lost);socket.on('error',broken);
       expire();requestRefresh();void beat();for(const entry of chats.get(roomId)??[])chat(entry);return Object.freeze({close});
     }});
   }
@@ -413,7 +479,7 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     // B2: the service closes only on shutdown/restart (SIGTERM). 1012 tells the client to
     // reconnect with a fresh authenticated snapshot; 1000 would stop it for good.
     // No speech listener outlives the service: one that waited for its session's next socket ends now.
-    close(){if(stopped)return;stopped=true;chats.clear();for(const connection of [...connections])connection.close(1012,'shared_room_restart');
+    close(){if(stopped)return;stopped=true;chats.clear();for(const connection of [...connections])connection.close(1012,'shared_room_restart','restart');
       for(const entry of [...listeners.values()]){clearTimeout(entry.timer);entry.controller.abort();}listeners.clear();}
   });
 }

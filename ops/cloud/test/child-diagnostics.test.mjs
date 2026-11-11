@@ -440,3 +440,31 @@ test('the cold-start lines forward closed modes, classes and our own codes only'
   assert.deepEqual([chat.speechReason, chat.speechDetail], ['drift_not_admitting', 'worker_starting']);
   assert.equal(Object.hasOwn(line({ event: 'shared_room_chat_timing', totalMs: 1, speechReason: 'Jakob asked: why?' }), 'speechReason'), false);
 });
+
+// 11 Nov 2026 (Maud's table): a room socket closed about 4 s after a bet and nothing in the log said why.
+test('a room socket\'s close and slow-read lines forward the socket nonce, codes, causes and milliseconds only', () => {
+  const read = value => { const line = safeChildDiagnosticLine(JSON.stringify(value)); return line === null ? null : JSON.parse(line); };
+  const nonce = socketIdentity.socketNonce, secrets = { actorId: 'private-actor', sessionId: 'private-session', roomId: 'private-room', cookie: 'private-cookie' };
+  const closed = { event: 'shared_room_socket_closed', socketNonce: nonce, by: 'engine', code: 1011, reason: 'shared_room_unavailable',
+    cause: 'read_timeout', ageMs: 90600, lastReadMs: 4001, frames: 12 };
+  assert.deepEqual(read({ ...closed, ...secrets }), { ...closed, source: 'game' });
+  const peer = { event: 'shared_room_socket_closed', by: 'peer', code: null, reason: 'transport_closed', ageMs: 590001, lastReadMs: null, frames: 0 };
+  assert.deepEqual(read(peer), { ...peer, source: 'game' });
+  const unsafe = read({ ...closed, reason: 'Jakob <private>', cause: 'something_else', socketNonce: 'player-a', frames: -1 });
+  assert.deepEqual(unsafe, { event: 'shared_room_socket_closed', source: 'game', by: 'engine', code: 1011, ageMs: 90600, lastReadMs: 4001 });
+  for (const bad of [{ ...closed, by: 'client' }, { ...closed, code: 999 }, { ...closed, code: '1011' }, { ...closed, ageMs: -1 }])
+    assert.equal(read(bad), null);
+  const timing = { event: 'shared_room_read_timing', socketNonce: nonce, outcome: 'retry', cause: 'read_timeout', retry: false, timeoutMs: 4000,
+    checkMs: 3100, snapshotMs: 400, presentationMs: 380, totalMs: 4001, pending: 'recheck', poolWaitingMax: 5 };
+  assert.deepEqual(read({ ...timing, ...secrets }), { ...timing, source: 'game' });
+  assert.equal(read({ ...timing, outcome: 'other' }), null);
+  assert.equal(Object.hasOwn(read({ ...timing, pending: 'sql text' }), 'pending'), false);
+  const command = { event: 'shared_room_command_timing', op: 'doubleBets', authorizeMs: 310, transactionMs: 820, replay: false };
+  assert.deepEqual(read({ ...command, ...secrets }), { ...command, source: 'game' });
+  assert.equal(read({ ...command, op: 'bet; drop' }), null);
+  const film = { event: 'shared_room_film_failed', code: 'local_film_no_presented_frame', device: 'phone', os: 'ios', kind: 'deal',
+    clipId: '20000000-0000-4000-8000-000000000002', hidden: false, shown: true };
+  assert.deepEqual(read({ ...film, ...secrets, userAgent: 'private-agent' }), { ...film, source: 'game' });
+  assert.equal(read({ ...film, code: 'local_film_custom' }), null);
+  assert.equal(Object.hasOwn(read({ ...film, clipId: 'jakob@example.invalid' }), 'clipId'), false);
+});

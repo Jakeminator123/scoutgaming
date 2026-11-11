@@ -228,17 +228,80 @@ test('expiry, capacity, buffer bounds and socket errors close and remove subscri
   const xs=await exp.attach();await delay(40);assert.equal(xs.closed[0].code,1008);clean(xs);
 });
 
+async function waitFor(check) {for(let n=0;n<200;n++){if(check())return;await delay(2);}assert.fail('Expected channel event did not arrive');}
+
 test('read timeout and cancellation release listeners; late auth/read completion cannot send or start more reads',async t=>{
-  const never=deferred();let signal;
-  const h=setup(t,{readTimeoutMs:15,readSnapshot:async(_room,_actor,options)=>{signal=options.signal;return never.promise;}});
-  const s=await h.attach();await delay(30);assert.equal(s.closed[0].code,1011);assert.equal(signal.aborted,true);clean(s);
+  // 11 Nov 2026: a slow pair is read once more before the socket closes; both reads are bounded and cancelled.
+  const never=deferred(),signals=[];
+  const h=setup(t,{refreshTimeoutMs:15,readRetryMs:0,readSnapshot:async(_room,_actor,options)=>{signals.push(options.signal);return never.promise;}});
+  const s=await h.attach();await waitFor(()=>s.closed.length);
+  assert.deepEqual(s.closed,[{code:1011,reason:'shared_room_unavailable'}]);assert.equal(signals.length,2,'one retry, never a loop');
+  assert.ok(signals.every(signal=>signal.aborted));clean(s);
   never.resolve(snapshot());await turn();assert.equal(s.frames.length,0);
   const held=deferred(),started=deferred();let reads=0;
   const cancel=setup(t,{revalidate:async b=>{started.resolve();await held.promise;return b;},readSnapshot:async room=>{reads++;return snapshot(room);}});
   const cs=await cancel.attach();await started.promise;cancel.channel.close();held.resolve();await turn();await turn();
   assert.equal(reads,0);assert.equal(cs.frames.length,0);clean(cs);
-  const throwing=setup(t,{readPresentation:async()=>{throw new Error('database password private');}});
-  const ts=await throwing.attach();await until(()=>ts.closed.length);assert.deepEqual(ts.closed,[{code:1011,reason:'shared_room_unavailable'}]);assert.equal(ts.frames.length,0);
+  let failures=0;
+  const throwing=setup(t,{readRetryMs:0,readPresentation:async()=>{failures++;throw new Error('database password private');}});
+  const ts=await throwing.attach();await waitFor(()=>ts.closed.length);assert.deepEqual(ts.closed,[{code:1011,reason:'shared_room_unavailable'}]);
+  assert.equal(ts.frames.length,0);assert.equal(failures,2);
+});
+
+test('a slow or failed read is read once more: the socket stays open and gets its frame when the second read answers',async t=>{
+  const traces=[];let reads=0;
+  const h=setup(t,{refreshTimeoutMs:20,readRetryMs:1,onTrace:entry=>traces.push(entry),
+    readSnapshot:async(room,_actor,{signal})=>++reads===1?new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason))):snapshot(room)});
+  const socket=new Socket(),nonce='62fe0cc0-912f-4a4d-8a56-819794c8b2c1';
+  (await h.channel.prepare(request())).attach(socket,{socketNonce:nonce});
+  await waitFor(()=>socket.frames.length);assert.deepEqual(socket.closed,[]);assert.equal(reads,2);
+  const timings=traces.filter(row=>row.event==='shared_room_read_timing');
+  assert.equal(timings[0].outcome,'retry');assert.equal(timings[0].cause,'read_timeout');assert.equal(timings[0].pending,'read');
+  assert.equal(timings[0].retry,false);assert.equal(timings[0].timeoutMs,20);assert.ok(timings[0].totalMs>=15);
+  assert.equal(typeof timings[0].checkMs,'number');assert.equal(timings[0].socketNonce,nonce);
+  // The next read failure after a frame gets its own single retry; a second failure in a row closes.
+  let failing=0;const failed=setup(t,{readRetryMs:1,onTrace:entry=>traces.push(entry),
+    readPresentation:async room=>{if(failing>0){failing--;throw Object.assign(Error('pool timeout'),{statusCode:503});}return presentation(room);}});
+  const again=await failed.attach();await waitFor(()=>again.frames.length===1);
+  failing=1;failed.channel.emitCommitted('room-a');await waitFor(()=>again.frames.length===2);assert.deepEqual(again.closed,[]);
+  failing=2;failed.channel.emitCommitted('room-a');await waitFor(()=>again.closed.length);
+  assert.deepEqual(again.closed,[{code:1011,reason:'shared_room_unavailable'}]);assert.equal(again.frames.length,2);
+  // A refusal is never retried.
+  let checks=0;const refused=setup(t,{readRetryMs:1,revalidate:async b=>{checks++;return null;}});
+  const rs=await refused.attach();await waitFor(()=>rs.closed.length);
+  assert.deepEqual(rs.closed,[{code:1008,reason:'shared_room_unauthorized'}]);assert.equal(checks,1);
+});
+
+test('every close says who closed the socket and why; a timing line names slow reads only; never an actor, session or cookie',async t=>{
+  const traces=[],nonce='62fe0cc0-912f-4a4d-8a56-819794c8b2c1';let slow=false,waiting=0;
+  const pool={open:()=>{waiting=3;return ()=>waiting;}};
+  const h=setup(t,{slowReadMs:10,onTrace:entry=>traces.push(entry),poolPressure:pool,
+    readSnapshot:async room=>{if(slow)await delay(20);return snapshot(room);}});
+  const attach=async()=>{const socket=new Socket();(await h.channel.prepare(request())).attach(socket,{socketNonce:nonce});await until(()=>socket.frames.length);return socket;};
+  const quick=await attach();
+  assert.equal(traces.filter(row=>row.event==='shared_room_read_timing').length,0,'a quick read is not logged');
+  slow=true;h.channel.emitCommitted('room-a');await waitFor(()=>quick.frames.length===2);
+  const [timing]=traces.filter(row=>row.event==='shared_room_read_timing');slow=false;
+  assert.equal(timing.outcome,'sent');assert.ok(timing.snapshotMs>=10);assert.equal(timing.poolWaitingMax,3);assert.equal(timing.socketNonce,nonce);
+  // The browser or the proxy closes: by peer, its code and a known reason only.
+  quick.emit('close',1001,Buffer.from('Transport closed'));
+  const peer=traces.find(row=>row.event==='shared_room_socket_closed');
+  assert.deepEqual(Object.keys(peer).sort(),['ageMs','by','code','frames','lastReadMs','reason','socketNonce','event'].sort());
+  assert.equal(peer.by,'peer');assert.equal(peer.code,1001);assert.equal(peer.reason,'transport_closed');assert.equal(peer.frames,2);
+  assert.ok(Number.isSafeInteger(peer.ageMs)&&Number.isSafeInteger(peer.lastReadMs));clean(quick);
+  const other=await attach();other.emit('close',1000,Buffer.from('Jakob <private>'));
+  assert.equal(Object.hasOwn(traces.filter(row=>row.event==='shared_room_socket_closed').at(-1),'reason'),false,'an unknown peer reason is left out');
+  // The engine closes: its code, reason and cause.
+  const engine=await attach();engine.emit('message','{}');
+  assert.deepEqual(traces.filter(row=>row.event==='shared_room_socket_closed').at(-1),{event:'shared_room_socket_closed',socketNonce:nonce,by:'engine',
+    code:1008,reason:'shared_room_read_only',cause:'read_only',ageMs:traces.at(-1).ageMs,lastReadMs:traces.at(-1).lastReadMs,frames:1});
+  const restarted=await attach();h.channel.close();
+  assert.equal(traces.at(-1).cause,'restart');assert.equal(traces.at(-1).code,1012);clean(restarted);
+  // No socket nonce from the upgrade: the line has none. A thrown observer never changes the socket.
+  const bare=setup(t,{onTrace:()=>{throw Error('broken log');}}),plain=await bare.attach();await until(()=>plain.frames.length);plain.emit('message','{}');
+  assert.deepEqual(plain.closed,[{code:1008,reason:'shared_room_read_only'}]);
+  const text=JSON.stringify(traces);
+  for(const secret of ['player-a','session-a','operator-a','room-a','private'])assert.equal(text.includes(secret),false,secret);
 });
 
 test('committed game state waits for delayed receiver without sending mixed versions or closing a healthy channel',async t=>{

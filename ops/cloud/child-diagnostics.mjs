@@ -114,12 +114,49 @@ const microUsd = candidate => Number.isSafeInteger(candidate) && candidate >= 0 
 const openingLine = value => optional(value, { dealerId: matches(DEALER), sinceMs: duration, renders: count, ver: count,
   reason: candidate => typeof candidate === 'string' && CAUSE.test(candidate), detail });
 
+// A room socket's end and a slow refresh read (shared-room-channel.mjs, 11 Nov 2026). The socket nonce of the identity line
+// above is the only id; the close code, the channel's own reason and cause, and milliseconds. Never a room or a player.
+const SOCKET_CLOSE_CAUSES = new Set(['read_timeout', 'read_failed', 'read_behind', 'inconsistent', 'invalid_state', 'unauthorized',
+  'expired', 'backpressure', 'send_failed', 'socket_error', 'read_only', 'restart', 'capacity', 'internal', 'closed']);
+const READ_OUTCOMES = new Set(['sent', 'retry', 'closed', 'reread', 'behind', 'inconsistent']);
+const READ_STEPS = new Set(['check', 'read', 'project', 'recheck']);
+const closeCode = candidate => candidate === null || Number.isInteger(candidate) && candidate >= 1000 && candidate <= 4999;
+const socketNonce = matches(SOCKET_UUID);
+const socketClosed = value => {
+  const output = pick(value, { by: oneOf(new Set(['engine', 'peer'])), code: closeCode, ageMs: duration });
+  return output && { ...output, ...optional(value, { socketNonce, reason: code, cause: oneOf(SOCKET_CLOSE_CAUSES), lastReadMs: millis, frames: count }) };
+};
+const readTiming = value => {
+  const output = pick(value, { outcome: oneOf(READ_OUTCOMES), totalMs: duration });
+  return output && { ...output, ...optional(value, { socketNonce, cause: oneOf(SOCKET_CLOSE_CAUSES), retry: flag, pending: oneOf(READ_STEPS),
+    timeoutMs: duration, checkMs: duration, snapshotMs: duration, presentationMs: duration, recheckMs: duration, poolWaitingMax: count }) };
+};
+// A table command's time to authorize and to commit (shared-room-service.mjs onCommandTiming): its op and milliseconds only.
+const commandTiming = value => {
+  const output = pick(value, { op: matches(/^[a-z][A-Za-z]{0,23}$/), authorizeMs: duration, transactionMs: duration });
+  return output && { ...output, ...optional(value, { replay: flag }) };
+};
+// A film the shared table's player could not play (shared-room-film-report.mjs): our own code, the clip's UUID, the step's
+// kind and a coarse device class. Never the room, the player, a user agent or a URL.
+const FILM_FAILURE_CODES = new Set(['local_film_no_presented_frame', 'local_film_incomplete', 'local_film_stalled',
+  'local_film_download_stalled', 'local_film_unavailable', 'local_film_failed']);
+const filmFailed = value => {
+  const output = pick(value, { code: oneOf(FILM_FAILURE_CODES), device: oneOf(new Set(['phone', 'tablet', 'desktop', 'unknown'])),
+    os: oneOf(new Set(['ios', 'android', 'other'])) });
+  return output && { ...output, ...optional(value, { kind: matches(/^[a-z][a-z-]{0,23}$/), clipId: matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+    status: candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599, hidden: flag, shown: flag }) };
+};
+
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   shared_room_socket_identity: value => pick(value, {
     processId: candidate => typeof candidate === 'string' && SOCKET_UUID.test(candidate),
     socketNonce: candidate => typeof candidate === 'string' && SOCKET_UUID.test(candidate),
     at: candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 8640000000000000,
   }),
+  shared_room_socket_closed: socketClosed,
+  shared_room_read_timing: readTiming,
+  shared_room_command_timing: commandTiming,
+  shared_room_film_failed: filmFailed,
   speech_startup_unavailable: value => pick(value, {state:oneOf(new Set(['unavailable'])),
     reason:oneOf(new Set(['configuration_invalid','configuration_or_bank_invalid','bank_preflight_timeout']))}),
   moving_drift_guard_rejected: value => { const { event: _event, ...rest } = value; return sanitizeDriftGuardDiagnostic(rest); },
@@ -244,7 +281,9 @@ export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_strea
   moving_speech_submission_expired_released: 100,
   moving_speech_submission_expired_kept: 100, moving_speech_recovery_lease_unverified: 100,
   opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_used: 200,
-  opening_line_dropped: 200, opening_line_unheard: 200 });
+  opening_line_dropped: 200, opening_line_unheard: 200,
+  // Every room socket ends (the proxy's lifetime alone ends one per player about every ten minutes): its own cap.
+  shared_room_socket_closed: 600, shared_room_read_timing: 300, shared_room_command_timing: 300, shared_room_film_failed: 200 });
 /** The caps count per hour (10 Nov 2026): the lines are the follow-up of every spoken answer, so a process that has
  * run for days must still log them. A looping child is still bounded: at most `limit` lines an hour. */
 export const CHILD_DIAGNOSTIC_WINDOW_MS = 3600000;

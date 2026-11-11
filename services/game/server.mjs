@@ -1125,6 +1125,9 @@ if (sharedRoomsEnabled) {
     origin:roomOrigins.origin,
     onError:()=>console.warn(JSON.stringify({event:'shared_room_runtime_unavailable'})),
     onCommandTiming:entry=>console.info(JSON.stringify({event:'shared_room_command_timing',...entry})),
+    // 11 Nov 2026: shared_room_socket_closed (who closed a room socket, code, cause, age, last read) and shared_room_read_timing
+    // (a slow or failed refresh read: ms per step, the pool's waiting count); fields in shared-room-channel.mjs.
+    onSocketTrace:entry=>console.info(JSON.stringify(entry)), poolPressure:storagePoolPressure,
     // A plan timed without its lines' measured lengths: code unmeasured_lines or frozen_reserve, the room, lines and budget.
     onPlanBudgetFallback:({code,roomId,configVersion,lines,budgetMs})=>console.warn(JSON.stringify({event:'shared_room_plan_budget_fallback',
       code,roomId,configVersion,lines,budgetMs})),
