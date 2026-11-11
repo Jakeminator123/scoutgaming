@@ -107,9 +107,10 @@ test('Chrome panning: the seats and cards follow the table, and a betting spot s
 
 // Review of #1255 (finding 2): a short landscape iPhone shows the 16:9 table small, so the seven desktop boxes stand
 // 12–25 px apart. Each betting spot must still be a finger (44 × 44 px) that takes a press at its centre and at its
-// edges, no two may overlap, the row stays inside the 16:9 picture and the sheet stands below the scene; a round is
-// played with real taps: box, chip, box, deal, stand, settled.
-test('Chrome lying phone: 44 px betting spots on the small 16:9 table, inside the picture, above the sheet, through a round', { skip, timeout: 180000 }, async t => {
+// edges, no two may overlap, the row stays inside the 16:9 picture and at least 16 px above the console, which lies
+// over the scene's lower edge as on a computer (Jakob 11 Nov 2026); a round is played with real taps: box, chip, box,
+// deal, stand, settled.
+test('Chrome lying phone: 44 px betting spots on the small 16:9 table, inside the picture, above the console, through a round', { skip, timeout: 180000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
   const pastPlan = () => { const now = Date.now(); return { turnAt: now - 3000, endAt: now - 1000 }; };
@@ -129,7 +130,7 @@ test('Chrome lying phone: 44 px betting spots on the small 16:9 table, inside th
       const fit = Math.min(scene.width / 1920, scene.height / 1080), picture = { left: scene.left + (scene.width - 1920 * fit) / 2, right: scene.left + (scene.width + 1920 * fit) / 2 };
       const spots = [...document.querySelectorAll('#seats .seat-shared-join')].filter(node => node.checkVisibility()).map(node => {
         const r = node.getBoundingClientRect(), own = (x, y) => { const hit = document.elementFromPoint(x, y); return hit === node || node.contains(hit); };
-        return { label: node.getAttribute('aria-label'), width: r.width, height: r.height, left: r.left, right: r.right, centre: r.left + r.width / 2,
+        return { label: node.getAttribute('aria-label'), width: r.width, height: r.height, left: r.left, right: r.right, bottom: r.bottom, centre: r.left + r.width / 2,
           hits: [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2]].map(([x, y]) => own(x, y)) };
       }).sort((a, b) => a.left - b.left);
       return { TOUCH_ROW_PITCH_PX, MIN_TOUCH_PX, scene: { top: scene.top, bottom: scene.bottom, width: scene.width, height: scene.height }, hud: { top: hud.top }, picture, spots };
@@ -144,7 +145,8 @@ test('Chrome lying phone: 44 px betting spots on the small 16:9 table, inside th
       assert.ok(spot.centre - geometry.spots[i].centre >= geometry.TOUCH_ROW_PITCH_PX - .5, `${where}: ${geometry.spots[i].label} and ${spot.label} a finger apart`);
       assert.ok(spot.left >= geometry.spots[i].right - .5, `${where}: ${geometry.spots[i].label} and ${spot.label} do not overlap`);
     });
-    assert.ok(geometry.scene.bottom <= geometry.hud.top + .5, `${where}: the sheet (top ${Math.round(geometry.hud.top)}) stands below the scene (bottom ${Math.round(geometry.scene.bottom)})`);
+    for (const spot of geometry.spots) assert.ok(spot.bottom <= geometry.hud.top - 16 + .5, `${where} ${spot.label}: ends ${Math.round(geometry.hud.top - spot.bottom)} px above the console`);
+    assert.ok(geometry.scene.bottom >= geometry.hud.top - .5, `${where}: the scene (bottom ${Math.round(geometry.scene.bottom)}) never ends above the console's top (${Math.round(geometry.hud.top)})`);
     assert.ok(geometry.scene.height >= 200, `${where}: the scene keeps ${Math.round(geometry.scene.height)} px for the table`);
     assert.deepEqual(await page.evaluate(measureLayout), [], `${where}: no control covers another, every table control a finger`);
     // The round, with taps where a finger lands: the box, a chip, the box again, Redo, Stanna.

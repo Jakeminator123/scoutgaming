@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { calibration } from '../../packages/presentation/contracts/calibration.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../packages/presentation/contracts/room-game-config.mjs';
 import { INHERITED_FILM_BANK_ID, registeredFilmedProfileById } from '../../packages/presentation/contracts/filmed-profiles/registry.mjs';
-import { LEAVING_TEXT, PAYOUT_LAYERS, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingSeat, boxOutcomes, chipStack, fallbackSeatLayout, outcomeShown, payoutStack, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
+import { LEAVING_TEXT, PAYOUT_LAYERS, PHONE_RING_REACH, SEAT_HALF_PX, SEAT_SPOT_WIDTH, STACK_LAYERS, bettingOptions, bettingSeat, boxOutcomes, chipStack, dealerShowsText, fallbackSeatLayout, handTotalText, outcomeShown, payoutStack, phoneRingReach, primarySeat, SEAT_BOXES, seatSpotWidth, sideOutcomes, sideShown, tableProfileName } from '../../services/game/public/shared-room-layout.mjs';
+import { glassTone } from '../../services/game/public/table-console-glass.mjs';
 import { compositionAnchorFrames, projectAnchorRects } from '../../packages/presentation/runtime/composition-anchors.mjs';
 import { projectTableGamePlane, TOUCH_ROW_PITCH_PX } from '../../packages/presentation/runtime/game-overlay-layout.mjs';
 import { defaultBlackjackAutoScale, defaultBlackjackTableGeometry, defaultCompositionSettings } from '../../packages/presentation/contracts/composition-settings.mjs';
@@ -525,15 +526,16 @@ test('the decision panel shows server time and remains present while commands ar
   const render = serverNow => view.render({ snapshot: s, can: everything, notice: '', connected: true, serverNow });
   const zone = nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-actions');
   const timer = zone.children.find(node => node.id === 'shared-room-timer');
-  render(1000);assert.equal(timer.textContent, 'Ruta 5 · Beslut om 1 s');
+  // The decision's head: the box's number in the ring, then the turn and what is left of the time in words.
+  const [badge, words] = timer.children, [title] = words.children, [name, left] = title.children;
+  render(1000);assert.deepEqual([badge.textContent, name.textContent, left.textContent], ['Ruta 5', 'Ruta 5', 'Beslut om 1 s']);
   assert.equal(nodes.get('actions-top').hidden, false, 'a future decision is visible but disabled');
-  render(2500);assert.equal(timer.textContent, 'Ruta 5 · 15 s kvar');
+  render(2500);assert.deepEqual([name.textContent, left.textContent], ['Din tur', '15 s kvar']);
   assert.ok(nodes.get('actions-top').children.filter(node => node.dataset.act).every(node => node.disabled), 'only can.act may enable a decision');
-  // Spelkonsolen: the panel's badge names the deciding box, and its ring runs down with the server's time.
-  const badge = nodes.get('actions-top').children[0];
-  assert.equal(badge.className, 'tc-box'); assert.equal(badge.textContent, '5');
+  // Spelkonsolen: the head's badge names the deciding box, and its ring runs down with the server's time.
+  assert.equal(badge.className, 'tc-box');
   assert.equal(badge.style.getPropertyValue('--tc-ring'), '0.967', '14.5 of the 15 s left'); assert.equal(badge.classes.has('tc-urgent'), false);
-  render(17000);assert.equal(timer.textContent, 'Ruta 5 · Tiden är slut');
+  render(17000);assert.equal(left.textContent, 'Tiden är slut');
   assert.equal(badge.style.getPropertyValue('--tc-ring'), '0.000'); assert.equal(badge.classes.has('tc-urgent'), true, 'the last seconds turn the ring warm');
   s.round.active = 1;s.round.hands.push({ box: 2, cards: [] });
   render(18000);assert.equal(timer.hidden, true);assert.equal(nodes.get('actions-top').hidden, true, 'another player owns the next decision');
@@ -548,11 +550,97 @@ test('the badge ring without a plan runs over the decision window instead of sta
   const s = seatedAt([4], { phase: 'round', actionDeadline: deadline, plan: null,
     round: { phase: 'decisions', active: 0, hands: [{ box: 4, cards: [] }] } });
   view.render({ snapshot: s, can: everything, notice: '', connected: true, serverNow: deadline - 14500 });
-  const badge = nodes.get('actions-top').children[0];
   const timer = nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-actions').children.find(node => node.id === 'shared-room-timer');
-  assert.equal(timer.textContent, 'Ruta 5 · 15 s kvar');
+  const [badge, words] = timer.children;
+  assert.equal(words.children[0].textContent, 'Din tur15 s kvar');
   assert.equal(badge.style.getPropertyValue('--tc-ring'), '0.967', '14.5 of the 15 s left');
   view.close();
+});
+
+// Jakob 11 Nov 2026: a button of the betting window shows only when it would do something. What it would do is read
+// from the snapshot alone, so a button never blinks while a command is on its way (`can` then closes it for a moment).
+test('the betting window shows a button only when it does something: Ångra, Dubbla and Rensa need a stake, Alla egna a second box, Upprepa a previous round', () => {
+  const none = { undo: false, clear: false, doubleBets: false, allSeats: false, repeat: false, ready: false };
+  assert.deepEqual(bettingOptions(null), none); assert.deepEqual(bettingOptions(snapshot()), none, 'a viewer has no betting buttons');
+  assert.deepEqual(bettingOptions(seatedAt([3])), none, 'one own box without a stake and without a previous round');
+  const staked = seatedAt([3]); staked.bets[3].main = 25;
+  assert.deepEqual(bettingOptions(staked), { ...none, undo: true, clear: true, doubleBets: true, ready: true });
+  const side = seatedAt([3]); side.bets[3].pp = 5;
+  assert.deepEqual(bettingOptions(side), { ...none, undo: true, clear: true, doubleBets: true }, 'Redo waits for a main bet');
+  assert.equal(bettingOptions(seatedAt([2, 3])).allSeats, true); assert.equal(bettingOptions(seatedAt([3])).allSeats, false);
+  const before = seatedAt([3]); before.me.lastSettlement = { roundId: 'r0', returned: 0, hands: [{ box: 3 }] };
+  assert.equal(bettingOptions(before).repeat, true, 'a previous round on a box still owned');
+  assert.equal(bettingOptions({ ...before, me: { ...before.me, lastSettlement: { roundId: 'r0', returned: 0, hands: [{ box: 5 }] } } }).repeat, false, 'a box since left has nothing to repeat');
+  const again = structuredClone(before); again.bets[3].main = 5;
+  assert.equal(bettingOptions(again).repeat, false, 'Upprepa belongs to the empty window');
+  // A ready player keeps only Rensa (it withdraws ready on the server); a leaving or paused one and a round keep none.
+  const ready = structuredClone(staked); ready.players[0].ready = true;
+  assert.deepEqual(bettingOptions(ready), { ...none, clear: true });
+  const leaving = structuredClone(staked); leaving.players[0].leaving = true; assert.deepEqual(bettingOptions(leaving), none);
+  const paused = structuredClone(staked); paused.me.pausedUntil = 5000;
+  assert.deepEqual(bettingOptions(paused, 1000), { ...none, clear: true }); assert.equal(bettingOptions(paused, 6000).ready, true, 'the pause has run out');
+  assert.deepEqual(bettingOptions({ ...staked, phase: 'round' }), none);
+});
+
+test('the console hides what has nothing to do and keeps a shown button in place while a command is on its way', () => {
+  const { document, nodes, top } = viewDocument();
+  for (const id of ['undo-btn', 'double-btn', 'max-btn', 'all-sides', 'clear-btn']) { const node = new Element('button'); node.id = id; nodes.set(id, node); }
+  const view = createSharedRoomView({ document }); view.bind({ dispatch() {}, selectBetSeat() {} });
+  const hidden = () => Object.fromEntries(['undo-btn', 'double-btn', 'max-btn', 'all-sides', 'clear-btn', 'deal-now'].map(id => [id, nodes.get(id).hidden]));
+  view.render({ snapshot: seatedAt([3]), can: everything, notice: '', connected: true });
+  assert.deepEqual(hidden(), { 'undo-btn': true, 'double-btn': true, 'max-btn': true, 'all-sides': true, 'clear-btn': true, 'deal-now': true }, 'nothing laid, nothing to undo');
+  assert.equal(nodes.get('banner').textContent, 'Tryck på en ruta, lägg marker'); assert.equal(nodes.get('banner').dataset.kind, 'hint');
+  const staked = seatedAt([2, 3]); staked.bets[3].main = 25;
+  view.render({ snapshot: staked, betSeat: 3, can: everything, notice: '', connected: true });
+  assert.deepEqual(hidden(), { 'undo-btn': false, 'double-btn': false, 'max-btn': true, 'all-sides': false, 'clear-btn': false, 'deal-now': false });
+  assert.equal(nodes.get('banner').textContent, 'Ruta 4 är din. Fler rutor: tryck på bordet.');
+  // A pending command closes every control for a moment; the buttons stay where they are.
+  view.render({ snapshot: staked, betSeat: 3, can: { ...everything, undo: false, clear: false, doubleBets: false, allSeats: false, ready: false, bet: false }, busy: true, notice: 'Skickar…', connected: true });
+  assert.deepEqual(hidden(), { 'undo-btn': false, 'double-btn': false, 'max-btn': true, 'all-sides': false, 'clear-btn': false, 'deal-now': false });
+  assert.equal(nodes.get('undo-btn').disabled, true); assert.equal(nodes.get('banner').dataset.kind, 'notice');
+  // The decision shows the actions the server allows for the hand, Ta kort among them; the others are not there.
+  const round = { phase: 'decisions', active: 0, legalActions: ['hit', 'stand'], dealer: [{ r: 'K', s: '♠' }], hands: [{ box: 3, stake: 25, cards: [{ r: 'A', s: '♥' }, { r: '6', s: '♣' }] }] };
+  const deciding = seatedAt([3], { phase: 'round', roundId: 'r1', round, plan: { turnAt: 500 }, actionDeadline: 16000, bets: staked.bets });
+  view.render({ snapshot: deciding, can: { ...everything, act: ['hit', 'stand'] }, notice: '', connected: true, serverNow: 1000 });
+  assert.deepEqual(top.map(node => [node.dataset.act, node.hidden, node.disabled]), [['hit', false, false], ['stand', false, false], ['double', true, true], ['split', true, true]]);
+  const timer = nodes.get('hud-bottom').children.find(node => node.id === 'shared-room-actions').children.find(node => node.id === 'shared-room-timer');
+  assert.equal(timer.children[1].textContent, 'Din tur · 7/1715 s kvarmot dealerns 10 · insats 25 USD', 'the hand against the dealer s card');
+  // Before the decision opens the film has not dealt every card: the head names the box only.
+  view.render({ snapshot: { ...deciding, plan: { turnAt: 5000 } }, can: { ...everything, act: [] }, notice: '', connected: true, serverNow: 1000 });
+  assert.equal(timer.children[1].textContent, 'Ruta 4Beslut om 4 sinsats 25 USD');
+  assert.deepEqual(top.map(node => [node.hidden, node.disabled]), [[false, true], [false, true], [true, true], [true, true]], 'the allowed actions wait, closed');
+  view.close();
+});
+
+test('the decision s head reads a hand as the table does: soft totals as 7/17, a ten or a face card as 10, an ace as ess', () => {
+  const cards = (...ranks) => ranks.map(r => ({ r, s: '♠' }));
+  assert.equal(handTotalText(cards('9', '5')), '14'); assert.equal(handTotalText(cards('A', '6')), '7/17'); assert.equal(handTotalText(cards('A', 'K')), '21');
+  assert.equal(handTotalText(cards('A', '6', '9')), '16', 'the ace counts one once eleven would break the hand');
+  assert.equal(handTotalText(cards('A', 'A', '9')), '21'); assert.equal(handTotalText(cards('K', 'Q', '5')), '25');
+  assert.equal(handTotalText([]), ''); assert.equal(handTotalText(null), ''); assert.equal(handTotalText([{ r: '?' }]), '', 'an unknown card gives no total');
+  assert.equal(dealerShowsText(cards('10', '4')), '10'); assert.equal(dealerShowsText(cards('J')), '10'); assert.equal(dealerShowsText(cards('A')), 'ess');
+  assert.equal(dealerShowsText(cards('7')), '7'); assert.equal(dealerShowsText([]), ''); assert.equal(dealerShowsText(undefined), '');
+});
+
+// Jakob 11 Nov 2026: on a standing phone the betting spots lie nearer the player, behind the cards.
+test('a standing phone moves its betting spots towards the player in proportion to its width, never past the console s room', () => {
+  assert.equal(phoneRingReach(390, 400), 80); assert.equal(phoneRingReach(360, 400), 74); assert.equal(phoneRingReach(320, 400), 66);
+  assert.equal(phoneRingReach(390, 51.9), 51, 'the room above the console decides'); assert.equal(phoneRingReach(390, -20), 0, 'no room, no move');
+  assert.ok(Math.abs(PHONE_RING_REACH * 390 - 80) < 1e-9);
+});
+
+// The console s glass: the tone over the blurred still follows the still s brightest parts, so text keeps its contrast.
+test('the glass is darker over a light floor than over a dark room, and a still that shows nothing gives no glass', () => {
+  const still = (r, g, b, a = 255, n = 64) => Uint8ClampedArray.from({ length: n * 4 }, (_, i) => [r, g, b, a][i % 4]);
+  const dark = glassTone(still(40, 34, 30)), light = glassTone(still(235, 225, 210));
+  assert.ok(dark >= .3 && dark < .4, `a dark room keeps the lightest tone (${dark})`); assert.ok(light > dark + .15 && light <= .82, `a light floor is toned down (${light})`);
+  // What the text stands on, after the console s tint (25 %) and the tone: never brighter than a third of white.
+  for (const level of [30, 90, 150, 210, 255]) { const tone = glassTone(still(level, level, level));
+    assert.ok(level / 255 * (1 - .25) * (1 - tone) <= .345, `level ${level}: backdrop ${(level / 255 * .75 * (1 - tone)).toFixed(3)}`); }
+  assert.equal(glassTone(still(0, 0, 0)), null, 'the black of a cleared drawing buffer');
+  assert.equal(glassTone(still(200, 200, 200, 0)), null, 'a transparent still');
+  const mixed = Uint8ClampedArray.from([...still(20, 20, 20, 255, 60), ...still(250, 250, 250, 255, 4)]);
+  assert.ok(glassTone(mixed) < light, 'a few bright pixels (a lamp) do not darken the whole console');
 });
 
 test('the countdown redraws against server time without extending the decision deadline', async t => {

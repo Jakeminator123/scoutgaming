@@ -218,10 +218,11 @@ html[data-presentation-standard="three-layer"] .seat-inner { transform:scale(var
    The root is a real 44 px box centred on the layout point (Safari misses overflowing children of a 0×0 origin), and
    that box is the button's own: the root takes no press the button did not take before, so a finger on the bare felt
    beside it still pans the scene (background-pan.mjs PAN_CONTROLS). Pan (--scene-pan-x/y) is on the seat itself so
-   #seats can stay pointer-transparent for the felt. */
+   #seats can stay pointer-transparent for the felt. --seat-clearance is the seat's own step below its cards' total;
+   --seat-reach (on #seats) is a standing phone's move of the whole row towards the player (shared-room-view.mjs fitScreen). */
 .seat.seat-shared { --seat-spot: var(--seat-spot-w, 64px); --seat-chip-w: max(42px, calc(var(--seat-spot) * .78));
   width: var(--seat-spot); min-width: var(--seat-spot); height: 44px; pointer-events: auto;
-  transform: translate(-50%, calc(-50% + var(--seat-clearance, 0px))) translate3d(var(--scene-pan-x, 0px), var(--scene-pan-y, 0px), 0); }
+  transform: translate(-50%, calc(-50% + var(--seat-clearance, 0px) + var(--seat-reach, 0px))) translate3d(var(--scene-pan-x, 0px), var(--scene-pan-y, 0px), 0); }
 .seat-shared .seat-shared-inner { left: 0; top: 0; width: 100%; height: 100%; translate: none; pointer-events: auto; }
 html[data-presentation-standard="three-layer"] .seat-shared .seat-shared-inner { transform: none; }
 .seat-shared .seat-shared-join, .seat-shared-bet, .seat-shared-leave { pointer-events: auto; }
@@ -1096,43 +1097,10 @@ html[data-table-color] #felt-brand { color: var(--table-felt); }
 #scene[data-presentation-clip-mode="green-screen"] .local-presentation-still,
 #scene[data-presentation-clip-mode="full-scene"] .local-presentation-still {visibility:hidden;}
 
-/* ---------- shared table: bottom controls, seat controls and connection sign ---------- */
-/* The bottom grid holds, top to bottom: a phone's docked seat bets, the action zone (status line, Redo,
-   Nästa runda, insurance, the decision panel) and the wallet, chips and table buttons. Each has its own row,
-   so none covers another (K04 F12, F13), and the decision panel never covers the dealer's cards (F15). */
-html[data-shared-room="1"] #hud-bottom { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); grid-template-areas: "dock dock dock" "status status status" "wallet chips right"; }
-/* Long currency labels wrap inside the wallet instead of covering the chip controls. */
-html[data-shared-room="1"] #wallet { flex-wrap: wrap; }
-@media (max-width: 1280px) and (min-width: 861px) {
-  html[data-shared-room="1"] #add-funds { margin-left: 0; padding: 0; width: 44px; height: 44px; flex: 0 0 44px; font-size: 0; }
-  html[data-shared-room="1"] #add-funds::before { content: '+'; font-size: 22px; }
-}
-html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-bottom select { pointer-events: auto; }
-.shared-room-dock { grid-area: dock; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: 100%; }
-.shared-room-dock[hidden] { display: none; }
-.shared-room-dock-hint { margin: 0; max-width: 260px; font: 500 12px/1.4 'Space Grotesk', sans-serif; color: #dce9e3; text-align: center; }
-.shared-room-dock-hint[hidden] { display: none; }
-.shared-room-actions { grid-area: status; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-  gap: 8px 12px; min-height: 64px; max-width: 100%; }
-/* The moved native nodes keep their ids; id selectors here outrank their absolute placement above. */
-#shared-room-actions > #banner, #shared-room-actions > #deal-now, #shared-room-actions > #insurance, #shared-room-actions > #actions-top,
-#shared-room-actions > .shared-room-next { position: static; transform: none; inset: auto; margin: 0; }
-#shared-room-actions > [hidden], #shared-room-actions > #deal-now[hidden], #shared-room-actions > #actions-top[hidden], #shared-room-actions > #insurance[hidden] { display: none; }
-#shared-room-actions > #banner { max-width: min(100%, 520px); white-space: normal; text-align: center; padding: 8px 18px; font-size: 13px; }
-/* Redo and Nästa runda are the table's primary pill (Redo's own look); a closed Redo stays visible with its reason. */
-#shared-room-actions > #deal-now, .shared-room-next {
-  min-height: 44px; padding: 0 32px; border: none; border-radius: 26px; background: #D6FF3A; color: #0A0B0D; cursor: pointer;
-  font: 700 14px 'Space Grotesk', sans-serif; letter-spacing: .12em; text-transform: uppercase; box-shadow: 0 6px 22px rgba(0,0,0,.45), 0 0 30px rgba(214,255,58,.3); }
-#shared-room-actions > #deal-now:disabled, .shared-room-next:disabled { opacity: .4; box-shadow: none; cursor: default; pointer-events: auto; }
-.shared-room-next:not(:disabled):hover { background: #e2ff66; }
-#shared-room-actions > #insurance { padding: 6px 14px; }
-#shared-room-actions > #insurance button { min-height: 44px; }
-/* The decision panel keeps its glass look, sized to the zone: 44 px round buttons with their word below. */
-#shared-room-actions > #actions-top { padding: 4px 14px 3px; gap: 12px; border-radius: 18px; max-width: 100%; }
-#shared-room-actions > #actions-top button { min-width: 44px; min-height: 44px; padding: 0; }
-#shared-room-actions > #actions-top button i { width: 44px; height: 44px; font-size: 18px; margin: 0 auto; }
-#shared-room-actions > #actions-top button em { margin-top: 2px; font-size: 8px; letter-spacing: .14em; }
-
+/* ---------- shared table: the top bar's controls, the connection sign, the chat and the menu ----------
+   The bottom controls are the console: its layout and look are table-console.css's. This part keeps what stands
+   around it: the seat controls in the top bar, the lost-connection sign, the pause dialog, the chat and Mer. */
+html[data-shared-room="1"] #dealer-picker { display: none; }
 /* Seat controls in the top bar beside the sound button: the table's pill buttons, 44 px tall. "Visa platser" only on a phone. */
 .shared-room-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-width: 0; pointer-events: none; }
 .shared-room-controls > * { pointer-events: auto; }
@@ -1161,65 +1129,17 @@ html[data-shared-room="1"] #hud-bottom button, html[data-shared-room="1"] #hud-b
 .shared-room-connection[hidden] { display: none; }
 .shared-room-connection strong { font: 600 15px/1.4 'Space Grotesk', sans-serif; }
 .shared-room-connection[data-state="reconnecting"] { border-color: rgba(214,255,58,.4); }
-
-@media (max-width: 860px) {
-  html[data-shared-room="1"] #hud-bottom { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "dock dock" "status status" "wallet right" "chips chips"; gap: 6px; }
-  html[data-shared-room="1"] #wallet { flex-wrap: nowrap; }
-  .shared-room-actions { min-height: 52px; gap: 6px 10px; }
-  #shared-room-actions > #banner { font-size: 11px; padding: 6px 12px; }
-  #shared-room-actions > #deal-now, .shared-room-next { padding: 0 22px; font-size: 13px; }
-  #shared-room-actions > #actions-top { padding: 3px 8px; gap: 6px; justify-content: center; }
-  #shared-room-actions > #actions-top button { width: 48px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  #shared-room-actions > #actions-top button i { width: 30px; height: 30px; font-size: 15px; }
-  #shared-room-actions > #actions-top button em { margin-top: 1px; font-size: 7px; letter-spacing: .04em; }
-  /* The seat controls share the sound button's row below the title and wrap as needed. */
-  .shared-room-controls { flex: 1 1 auto; gap: 6px; }
-  .shared-room-button, .shared-room-select { padding: 0 12px; letter-spacing: .04em; text-transform: none; font-size: 12px; }
-  .shared-room-select { padding-right: 28px; background-position: right 10px center; }
-}
-@media (max-height: 560px) and (orientation: landscape) {
-  html[data-shared-room="1"] #hud-bottom { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); grid-template-areas: "dock dock dock" "status status status" "wallet chips right"; }
-  /* Short landscape: dock the sheet below the scene so the 16:9 table is not covered (desktop dock is min-width 861px). */
-  html[data-shared-room="1"] #scene { height: max(120px, calc(100svh - var(--shared-dock-h, 0px)));
-    height: max(120px, calc(100dvh - var(--shared-dock-h, 0px))); width: 100%; }
-  html[data-shared-room="1"] #hud-bottom, html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { position: fixed; left: 0; right: 0; bottom: 0; top: auto;
-    translate: none; width: auto; max-width: none; min-height: var(--shared-dock-h, 0px); box-sizing: border-box; }
-}
-/* The shared table has no dealer choice: its rail goes, the lobby link sits with the seat controls and the
-   bottom controls reach the screen edge. */
-html[data-shared-room="1"] #dealer-picker { display: none; }
-html[data-shared-room="1"] #hud-bottom { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 .shared-room-controls .shared-room-lobby { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 999px; font-size: 12px; }
-/* Chips, Ångra, Dubbla, Upprepa, Alla platser and Rensa act in the betting window only (the native table's body.in-round). */
-html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #chip-row,
-html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #bottom-right { display: none; }
-/* Ångra and Dubbla carry words at a shared table: pills, not the native icon circles. */
-html[data-shared-room="1"] #bottom-right button { width: auto; }
-html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn { width: auto; min-width: 40px; padding: 0 12px; border-radius: 999px; font: 600 12px 'Space Grotesk', sans-serif; }
-@media (max-width: 860px) {
-  html[data-shared-room="1"] #hud-bottom { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
-  .shared-room-controls .shared-room-lobby { padding: 0 12px; font-size: 12px; }
-  html[data-shared-room="1"] #bottom-right button { padding: 0 12px; letter-spacing: .06em; }
-}
-/* A narrow phone: the chips take their own line above Ångra, Dubbla and Upprepa instead of scrolling. */
-@media (max-width: 480px) {
-  html[data-shared-room="1"] #chip-row { flex-wrap: wrap; justify-content: center; overflow: visible; row-gap: 6px; }
-  html[data-shared-room="1"] #chips { order: -1; flex: 1 0 100%; }
-}
-/* The sound button is one of the seat controls' pills; on a wide screen it closes the row. */
-.shared-room-controls #sound-btn { min-width: 44px; min-height: 44px; border-radius: 999px; order: 3; }
-@media (max-width: 860px) {
-  /* Two whole rows on a phone: lobby, seat choice and sound, then leaving. */
-  .shared-room-controls #sound-btn { order: 0; }
-  .shared-room-controls > .shared-room-button { order: 1; }
-}
-/* A narrow phone keeps the status line and the four decisions on one line: 44 px buttons, tighter glass. */
-@media (max-width: 400px) {
-  #shared-room-actions > #actions-top { padding: 3px 6px; gap: 4px; }
-  #shared-room-actions > #actions-top button { width: 44px; height: 44px; }
-  #shared-room-actions > #banner { padding: 6px 10px; }
-  .shared-room-actions { gap: 6px 8px; }
-}
+/* The sound button is one of the seat controls' pills: a speaker, crossed out while the dealer's sound is off. The
+   presentation writes an emoji and aria-pressed (shared-room-presentation.mjs); the icon here follows aria-pressed. */
+.shared-room-controls #sound-btn { position: relative; min-width: 44px; min-height: 44px; padding: 0; border-radius: 999px; order: 3; font-size: 0; cursor: pointer;
+  border: 1px solid rgba(242,241,237,.16); background: var(--hud-plate, rgba(10,11,13,.84)); color: var(--hud-text, #e6e7eb); }
+.shared-room-controls #sound-btn::before { content: ''; display: block; width: 20px; height: 20px; margin: auto; background: currentColor;
+  -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.5h3.5L12 6v12l-4.5-3.5H4z'/%3E%3Cpath d='M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4'/%3E%3C/svg%3E");
+  mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.5h3.5L12 6v12l-4.5-3.5H4z'/%3E%3Cpath d='M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4'/%3E%3C/svg%3E"); }
+.shared-room-controls #sound-btn[aria-pressed="false"]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 2px; border-radius: 1px;
+  background: currentColor; box-shadow: 0 0 0 1.5px var(--hud-plate, rgba(10,11,13,.84)); translate: -50% -50%; rotate: -45deg; }
+.shared-room-controls #sound-btn[aria-pressed="false"] { color: var(--hud-text-off, #9a9ea6); }
 /* Ta paus i 24 timmar is responsible gaming: one of the seat controls, reachable in every phase, confirmed in a dialog. */
 html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex; align-items: center; justify-content: center; gap: .45em; width: auto; height: auto; }
 .seat-shared.active .seat-shared-join[aria-disabled="true"] { cursor: default; }
@@ -1232,17 +1152,6 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
 .shared-room-dialog p { margin: 0 0 16px; color: #c9cbd2; }
 .shared-room-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .shared-room-dialog[hidden] { display: none; }
-/* Keep long/unknown currencies and both betting actions inside their columns on a narrow phone. */
-@media (max-width: 400px) {
-  html[data-shared-room="1"] #wallet { gap: 4px; padding: 7px 6px; }
-  html[data-shared-room="1"] #wallet span { font-size: 12px; line-height: 1.15; }
-  html[data-shared-room="1"] #bottom-right { gap: 4px; }
-  html[data-shared-room="1"] #bottom-right button { width: 44px; min-width: 44px; max-width: 44px; white-space: normal; font-size: 11px; padding: 0; letter-spacing: 0; }
-}
-/* A narrow phone keeps the status line to two lines; the full text stays in its title and for screen readers. */
-@media (max-width: 400px) {
-  #shared-room-actions > #banner { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-}
 
 /* ---------- Shared table chat (PR 1b): Scout dark glass, folds to one pill ---------- */
 .room-chat { position: fixed; top: var(--room-chat-top, calc(env(safe-area-inset-top, 0px) + 64px)); right: 12px; z-index: 46; display: flex; flex-direction: column;
@@ -1317,130 +1226,74 @@ html[data-shared-room="1"] .shared-room-controls #pitboss { display: inline-flex
 .shared-room-menu:not([open]) .shared-room-menu-panel { display: none; }
 .shared-room-menu-panel > [hidden] { display: none; }
 .shared-room-menu-panel > * { min-width: 0; width: 100%; box-sizing: border-box; }
-.shared-room-menu-panel #sound-btn { order: 0; }
+/* Utseende and Musik live in Mer on a phone (shared-room-view.mjs placeSettings): two disclosures across the menu,
+   each opening in place. */
+.shared-room-menu-panel { max-height: max(220px, calc(100vh - 280px)); max-height: max(220px, calc(100dvh - 280px)); overflow-y: auto; overscroll-behavior: contain; }
+.shared-room-menu-panel > .tc-settings { grid-column: 1 / -1; }
+/* The demo top-up carries its words in the menu (the console shows it as a plus beside the balance). */
+.shared-room-menu-panel > #add-funds { flex: none; width: 100%; height: auto; min-height: 44px; margin: 0; padding: 0 12px; border-radius: 999px;
+  border: 1px solid rgba(242,241,237,.16); background: var(--hud-plate, rgba(10,11,13,.84)); color: var(--hud-text, #e6e7eb);
+  font: 700 12px 'Space Grotesk', sans-serif; letter-spacing: .04em; }
+.shared-room-menu-panel > #add-funds::before { content: none; }
+
+/* A phone's top bar is one row (Jakob 11 Nov 2026): the mark, the table's name with its limits and the AI DEALER
+   badge below it, and four round buttons: sound, music, chat and Mer. The row holds at 360 px: the name and the limits
+   shorten before a button does, and each button keeps a 44 px touch height (40 px wide on the narrowest phones, R2). */
 @media (max-width: 860px) {
-  .shared-room-controls { flex-wrap: nowrap; width: 100%; }
+  /* #scene in the selectors: local-presentation.css wraps the solo table's top bar with the same weight, later in the page. */
+  html[data-shared-room="1"] #scene #hud-top { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 10px; }
+  html[data-shared-room="1"] #scene #game-title { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; max-width: none; }
+  html[data-shared-room="1"] #game-title .scout-word { display: none; }
+  html[data-shared-room="1"] #game-title .scout-mark { width: 26px; height: 26px; }
+  /* The line's separators are text nodes: they take no room at font-size 0, and each part sets its own size. */
+  html[data-shared-room="1"] #game-title .sub { display: flex; flex-wrap: wrap; align-items: center; flex: 1 1 0; min-width: 0; margin: 0; font-size: 0; letter-spacing: 0; white-space: nowrap; }
+  html[data-shared-room="1"] #game-title .sub > #table-profile { flex: 0 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    color: #F2F1ED; font: 800 16px/1.1 var(--sg-font-display, 'Space Grotesk', sans-serif); letter-spacing: .05em; }
+  html[data-shared-room="1"] #game-title .sub > .ai-badge { order: 1; flex: none; margin: 3px 5px 0 0; padding: 2px 4px; font: 600 8px/1 'JetBrains Mono', monospace; letter-spacing: .1em; }
+  html[data-shared-room="1"] #game-title .sub > #limits { order: 2; flex: 1 1 0; min-width: 0; margin-top: 3px; overflow: hidden; text-overflow: ellipsis;
+    font: 500 9px/1.2 'JetBrains Mono', monospace; letter-spacing: .08em; }
+  html[data-shared-room="1"] #game-title .sub > #clock { display: none; }
+  html[data-shared-room="1"] #limits .shared-room-long { display: none; }
+  html[data-shared-room="1"] #scene #top-right { flex: 0 0 auto; }
+  .shared-room-controls { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
+  .shared-room-button, .shared-room-select { padding: 0 12px; letter-spacing: .04em; text-transform: none; font-size: 12px; }
+  .shared-room-select { padding-right: 28px; background-position: right 10px center; }
+  .shared-room-controls .shared-room-lobby { padding: 0 12px; font-size: 12px; }
+  .shared-room-controls .shared-room-long { display: none; }
   .shared-room-controls #sound-btn { flex: 0 0 44px; order: 1; }
   .shared-room-controls .room-chat { flex: 0 0 auto; order: 2; }
-  .shared-room-controls .shared-room-menu { flex: 0 0 48px; order: 3; }
-  .shared-room-menu-toggle { padding: 0 8px; }
+  .shared-room-controls .shared-room-menu { flex: 0 0 44px; order: 3; }
+  /* Chat and Mer are round icon buttons; their words stay their names for a screen reader. */
+  .shared-room-controls .room-chat-toggle { position: relative; width: 44px; padding: 0; font-size: 0; }
+  .shared-room-controls .room-chat-toggle::before { content: ''; display: block; width: 20px; height: 20px; margin: auto; background: currentColor;
+    -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M5 6.5h14v9H11l-4 3.2v-3.2H5z'/%3E%3C/svg%3E"); mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M5 6.5h14v9H11l-4 3.2v-3.2H5z'/%3E%3C/svg%3E"); }
+  .shared-room-controls .room-chat-unread { position: absolute; top: -4px; right: -4px; }
+  .shared-room-menu-toggle { width: 44px; padding: 0; font-size: 0; }
+  .shared-room-menu-toggle::before { content: ''; display: block; width: 20px; height: 20px; background: currentColor;
+    -webkit-mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='12' r='1.8'/%3E%3Ccircle cx='12' cy='12' r='1.8'/%3E%3Ccircle cx='19' cy='12' r='1.8'/%3E%3C/svg%3E");
+    mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='12' r='1.8'/%3E%3Ccircle cx='12' cy='12' r='1.8'/%3E%3Ccircle cx='19' cy='12' r='1.8'/%3E%3C/svg%3E"); }
 }
-@media (max-width: 360px) {
-  .shared-room-controls .room-chat-toggle { width: 44px; padding: 0; font-size: 0; }
-  .shared-room-controls .room-chat-toggle::before { content: ''; display: block; width: 20px; height: 20px; margin: auto;
-    background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d6ff3a' stroke-width='1.8'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
-  /* The title's line under the wordmark keeps one row, so the seat controls below it end above a seat row that the
-     bottom controls lift high (320x568 with a wallet without currency: Mer stood 5 px into box 7). The limits shorten
-     (the wallet repeats the currency), a long stake profile stops at half the row, and AI DEALER stays whole. */
-  html[data-shared-room="1"] #game-title .sub { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; overflow: hidden; }
-  html[data-shared-room="1"] #game-title .sub > * { flex: none; }
-  html[data-shared-room="1"] #game-title .sub > :is(#table-profile, #limits) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  html[data-shared-room="1"] #game-title .sub > #table-profile { max-width: 50%; }
-  html[data-shared-room="1"] #game-title .sub > #limits { flex: 0 1 auto; }
-}
-
-@media (min-width: 861px) {
-  html[data-shared-room="1"] #hud-bottom { grid-template-columns: auto auto; justify-content: center;
-    grid-template-areas: "dock status" "chips chips" "right right" "wallet wallet"; gap: 10px 16px; }
-  html[data-shared-room="1"] #wallet, html[data-shared-room="1"] #bottom-right { justify-self: center; }
-  .shared-room-dock { padding: 6px 12px; border-radius: 16px; background: rgba(10,11,13,.85); }
-}
-/* G8: a wide window of modest height keeps the bottom controls in two rows (wallet, side bets and status line;
-   then the chip row and the table buttons), so they stay below the seat row instead of rising over it. */
-@media (min-width: 861px) and (max-height: 800px) {
-  html[data-shared-room="1"] #hud-bottom { grid-template-columns: auto auto auto; grid-template-areas: "wallet dock status" "chips chips right";
-    gap: 8px 14px; align-items: center; }
-  html[data-shared-room="1"] #wallet { justify-self: end; }
-  html[data-shared-room="1"] #bottom-right { justify-self: start; }
-  .shared-room-actions { min-height: 52px; }
-}
-/* A table whose boxes sit low reaches into the bottom controls (production play test 2026-11-05: at 1440x900 Alla egna
-   covered box 4's betting spot). shared-room-view.mjs fitScreen then measures the seat row (betting spots, cards and
-   totals) as --shared-seat-span, and the controls step aside to both sides of it. The middle
-   column stays empty, so every betting spot takes its own click. */
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside { grid-template-columns: minmax(0,1fr) var(--shared-seat-span, 0px) minmax(0,1fr);
-  grid-template-areas: "dock . status" "chips . right" "wallet . right"; justify-content: stretch; align-items: end; gap: 8px 0; }
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > * { min-width: 0; max-width: 100%; }
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #wallet, html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #chip-row,
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .shared-room-dock { justify-self: end; }
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #bottom-right,
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .shared-room-actions { justify-self: start; justify-content: flex-start; }
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > #chip-row, html[data-shared-room="1"] #hud-bottom.shared-hud-beside #chips {
-  flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
-/* The chip row and the table buttons take clicks on their own buttons only; a gap between two buttons lets the
-   click through to the table below. */
-html[data-shared-room="1"] #chip-row, html[data-shared-room="1"] #bottom-right { pointer-events: none; }
-html[data-shared-room="1"] #chips, html[data-shared-room="1"] #chips .chip { pointer-events: auto; }
-
-html[data-shared-room="1"] #chips .chip { --chip-size: 46px; font-size: 12px; touch-action: manipulation; }
-html[data-shared-room="1"] #chips .chip.sel { transform: translateY(-4px); box-shadow: 0 2px 0 var(--chip-d, #333), 0 0 0 2px #101618, 0 0 0 4px #d6ff3a, 0 7px 12px rgba(0,0,0,.5); }
-html[data-shared-room="1"] #chips .chip:focus-visible { outline: 2px solid #f2f1ed; outline-offset: 5px; }
-html[data-shared-room="1"] #chips .chip:disabled { opacity: .5; cursor: default; }
-html[data-shared-room="1"] #undo-btn, html[data-shared-room="1"] #double-btn, html[data-shared-room="1"] #max-btn { min-height: 44px; }
-/* A phone's demo top-up keeps a 44 px touch target (the native 32 px circle measured 32 px at 390 px width). */
-@media (max-width: 860px) {
-  html[data-shared-room="1"] #add-funds { width: 44px; height: 44px; flex: 0 0 44px; }
+@media (max-width: 380px) {
+  html[data-shared-room="1"] #scene #hud-top { gap: 6px; padding: 8px 8px; }
+  html[data-shared-room="1"] #scene #game-title { gap: 6px; }
+  html[data-shared-room="1"] #game-title .scout-mark { width: 24px; height: 24px; }
+  html[data-shared-room="1"] #game-title .sub > #table-profile { font-size: 15px; }
+  .shared-room-controls { gap: 4px; }
+  .shared-room-controls :is(#sound-btn, .tc-music-toggle, .shared-room-menu) { flex-basis: 40px; }
+  .shared-room-controls :is(#sound-btn, .tc-music-toggle, .room-chat-toggle, .shared-room-menu-toggle) { min-width: 40px; width: 40px; }
 }
 
-/* Utseende (packages/presentation/runtime/player-choices.mjs mountAppearanceChoices: the player's background and table,
-   and the background's effects and sound) is a disclosure
-   appended to the bottom grid without an area. Unplaced, it took whichever row was free (above the status line, or
-   below the chips once the dock showed), unstyled, and the HUD's pass-through let taps on it fall to the seats. It
-   now takes the grid's last row, takes its own taps and, like the chips, shows in the betting window only. */
-html[data-shared-room="1"] .appearance-controls { grid-column: 1 / -1; grid-row: -1; justify-self: center; max-width: 100%;
-  pointer-events: auto; color: #c9cbd2; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
-html[data-shared-room="1"] #hud-bottom.shared-hud-beside > .appearance-controls { grid-column: 1; justify-self: end; }
-html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) .appearance-controls { display: none; }
-html[data-shared-room="1"] .appearance-controls > summary { display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 0 14px; border-radius: 999px; list-style: none; cursor: pointer; }
-html[data-shared-room="1"] .appearance-controls > summary::-webkit-details-marker { display: none; }
-html[data-shared-room="1"] .appearance-controls > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.6px solid #D6FF3A;
-  border-bottom: 1.6px solid #D6FF3A; transform: translateY(-2px) rotate(45deg); }
-html[data-shared-room="1"] .appearance-controls[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-html[data-shared-room="1"] .appearance-controls > summary:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
-html[data-shared-room="1"] .appearance-controls .choice-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; padding-bottom: 4px; }
-html[data-shared-room="1"] .appearance-controls .choice-label { flex-basis: 100%; text-align: center; color: #9a9ca4; font-size: 10px; letter-spacing: .12em; }
-html[data-shared-room="1"] .appearance-controls .choice-row button { min-height: 44px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 14px; border-radius: 999px; cursor: pointer;
-  border: 1px solid rgba(242,241,237,.16); background: rgba(10,11,13,.78); color: #F2F1ED; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .04em; }
-html[data-shared-room="1"] .appearance-controls .choice-row button[aria-pressed="true"] { border-color: #D6FF3A; }
-html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible { outline: 2px solid #D6FF3A; outline-offset: 2px; }
-/* A phone keeps its bottom controls in place during a round while the betting spots sit below the cards and totals,
-   so a low table can put a spot under the decision panel or the status line (shared-room-view.mjs fitScreen). A covered
-   spot steps aside; the wallet keeps the stake and the timer names the box. */
+/* A phone keeps its sheet in place during a round while the betting spots sit below the cards and totals, so a low
+   table can put a spot under the sheet (shared-room-view.mjs fitScreen). Such a spot of another box steps aside; the
+   deciding box's own spot rises above the sheet instead. */
 .seat-shared.seat-shared-covered .seat-shared-join { visibility: hidden; }
-/* The deciding box's own spot is never hidden: it rises above the sheet, which leaves its wallet row for the round when
-   nothing else makes room (shared-room-view.mjs fitScreen); the decision line names the box and its stake then. */
-@media (max-width: 860px) {
-  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom.shared-sheet-slim #wallet { display: none; }
-  html[data-shared-room="1"] #hud-bottom.shared-sheet-slim .shared-room-timer[data-stake]::after { content: ' · Insats ' attr(data-stake); }
-}
-
-.shared-room-timer { font: 700 13px 'Space Grotesk', sans-serif; color: #f2f1ed; font-variant-numeric: tabular-nums; }
-.shared-room-timer[hidden] { display: none; }
-
-#shared-room-actions > #banner[hidden] { display: none; }
-
-/* A short landscape window uses its width for the wallet and decisions instead
-   of stacking another row across the cards. */
-@media (max-height: 560px) and (orientation: landscape) and (max-width: 860px) {
-  /* The betting window leaves the wallet a narrow column beside the chips: saldo and insats take a line each
-     instead of breaking "1 003,5 USD demo" over three lines. */
-  html[data-shared-room="1"] #wallet { flex-wrap: wrap; row-gap: 2px; }
-  /* A short window has no height for another row: the background disclosure takes the free left end of the status
-     row (the status line and Redo stay centred), so the seats are not lifted further into the dealer. */
-  html[data-shared-room="1"] .appearance-controls { grid-row: 2; grid-column: 1; justify-self: start; align-self: center; }
-  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom {
-    grid-template-columns: auto minmax(0,1fr); grid-template-areas: "status wallet"; align-items: end; }
-  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #wallet { justify-self: end; flex-wrap: wrap; }
-  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) .shared-room-actions { max-width: 248px; }
-}
 
 /* ---------- Shared table: the edge controls read on any scene (Vera · Nordisk, 6 Nov 2026) ----------
-   A light room (sky, curtains, a pale floor) showed through the top row and the bottom buttons: the title floated on
-   the sky and a disabled button faded with its own plate. Every edge control now stands on its own dark plate, and a
-   disabled one keeps that plate while its text dims and its edge turns dashed. Plates add no size: the title's plate
-   is a pseudo element inside the top bar's padding, the buttons keep their measures. Text on a plate holds WCAG AA
-   (4.5:1) also over a white scene. Class-only targets sit in :where(), so later class rules keep their weight. */
+   A light room (sky, curtains, a pale floor) showed through the top row: the title floated on the sky and a disabled
+   button faded with its own plate. Every control of the top bar stands on its own dark plate, and a disabled one keeps
+   that plate while its text dims and its edge turns dashed. Plates add no size: the title's plate is a pseudo element
+   inside the top bar's padding, the buttons keep their measures. Text on a plate holds WCAG AA (4.5:1) also over a
+   white scene. Class-only targets sit in :where(), so later class rules keep their weight. */
 html[data-shared-room="1"] { --hud-plate: rgba(10,11,13,.84); --hud-plate-hover: #1c2113; --hud-text: #e6e7eb; --hud-text-off: #9a9ea6; }
 html[data-shared-room="1"] #game-title { position: relative; isolation: isolate; }
 html[data-shared-room="1"] #game-title::before { content: ''; position: absolute; inset: -6px -10px -6px -8px; z-index: -1; pointer-events: none;
@@ -1448,127 +1301,12 @@ html[data-shared-room="1"] #game-title::before { content: ''; position: absolute
 html[data-shared-room="1"] #game-title .sub { color: #c9cbd2; }
 html[data-shared-room="1"] .shared-room-controls .shared-room-lobby { background: var(--hud-plate); border-color: rgba(214,255,58,.45);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-html[data-shared-room="1"] .appearance-controls > summary { background: var(--hud-plate); border: 1px solid rgba(242,241,237,.16); color: #dfe1e6; }
-/* Upprepa keeps its lime tint, laid over the same dark plate. */
-html[data-shared-room="1"] #max-btn { background: linear-gradient(rgba(214,255,58,.12), rgba(214,255,58,.12)), var(--hud-plate); }
-html[data-shared-room="1"] #all-sides.on { background: linear-gradient(rgba(214,255,58,.1), rgba(214,255,58,.1)), var(--hud-plate); }
-html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn),
 html[data-shared-room="1"] :where(.shared-room-button:not(.shared-room-primary), .shared-room-select) { background-color: var(--hud-plate); }
-html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn):not(:disabled),
 html[data-shared-room="1"] :where(.shared-room-button:not(.shared-room-primary), .shared-room-select):not(:disabled) { color: var(--hud-text); }
-html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn):not(:disabled):hover,
 html[data-shared-room="1"] :where(.shared-room-button:not(.shared-room-primary), .shared-room-select):not(:disabled):hover { background-color: var(--hud-plate-hover); color: #F2F1ED; }
 /* Disabled: the plate stays, the text dims (#9a9ea6 on the plate is 4.8:1 over white) and the edge turns dashed. */
-html[data-shared-room="1"] :is(#bottom-right button, #undo-btn, #double-btn, #max-btn):disabled,
 html[data-shared-room="1"] :where(.shared-room-button:not(.shared-room-primary), .shared-room-select):disabled {
   opacity: 1; color: var(--hud-text-off); border: 1px dashed rgba(242,241,237,.24); background: var(--hud-plate); box-shadow: none; }
-/* Alla egna, still switched on when it closes, dims too (its on-state forces lime with !important). */
-html[data-shared-room="1"] #all-sides.on:disabled { color: var(--hud-text-off) !important; border-color: rgba(242,241,237,.24) !important; }
-
-/* ---------- Shared table: one tray for the bottom controls (Jakob 6 Nov 2026) ----------
-   The status line, the chips, the table buttons and the wallet stand on one dark plate at the screen's edge instead of
-   as loose pills on the table. Inside the tray nothing needs a plate of its own: buttons are outlines and only Redo is
-   filled (R1). shared-hud-beside (a seat row too low for the tray) keeps the plates above, as its halves stand alone. */
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { background: rgba(10,11,13,.86); border: 1px solid rgba(242,241,237,.12);
-  box-shadow: 0 10px 34px rgba(0,0,0,.42); backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15); }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) :is(#bottom-right button, #undo-btn, #double-btn, #max-btn) { min-height: 44px; height: 44px; padding: 0 14px; border-radius: 12px;
-  border: 1px solid rgba(242,241,237,.2); background: none; color: var(--hud-text); backdrop-filter: none; -webkit-backdrop-filter: none;
-  font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .02em; text-transform: none; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) :is(#bottom-right button, #undo-btn, #double-btn, #max-btn):not(:disabled):hover { border-color: rgba(214,255,58,.6); background: rgba(214,255,58,.08); color: #F2F1ED; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) :is(#bottom-right button, #undo-btn, #double-btn, #max-btn):disabled { border: 1px solid rgba(242,241,237,.1); background: none; color: var(--hud-text-off); }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet { padding: 0; border: 0; border-radius: 0; background: none; align-items: center; gap: 8px 22px; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet label { font-size: 9px; letter-spacing: .08em; color: #a3a7af; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet span { font-size: 15px; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds { border: 1px solid rgba(242,241,237,.2); background: none; color: var(--hud-text); }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds:not(:disabled):hover { border-color: rgba(214,255,58,.6); background: rgba(214,255,58,.08); }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-dock { padding: 0; border-radius: 0; background: none; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .seat-shared-bet-side { background: none; border-color: rgba(242,241,237,.2); min-height: 44px; padding: 2px 10px; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .seat-shared-bet-side.staked { border-color: rgba(214,255,58,.7); }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { min-height: 44px; justify-content: flex-end; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #banner { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
-  color: var(--hud-text); font: 500 13px/1.3 'Space Grotesk', sans-serif; letter-spacing: .01em; text-align: right; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #deal-now { min-height: 44px; padding: 0 28px; border-radius: 12px; box-shadow: none; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #deal-now:disabled { opacity: 1; background: rgba(214,255,58,.16); color: #cfd6a8; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls > summary { min-height: 44px; border-radius: 10px; background: none; border-color: rgba(242,241,237,.2);
-  letter-spacing: .02em; text-transform: none; font-size: 12px; }
-html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: bg; justify-self: end; letter-spacing: .02em; text-transform: none; }
-@media (min-width: 861px) {
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { left: 50%; right: auto; bottom: 10px; translate: -50% 0; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
-    padding: 10px 16px; border-radius: 20px; grid-template-columns: auto auto; justify-content: stretch; align-items: center; gap: 8px 22px;
-    grid-template-areas: "dock status" "chips right" "wallet wallet"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "status status" "chips right" "wallet wallet"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(.appearance-controls) { grid-template-areas: "dock status" "chips right" "wallet bg"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]):has(.appearance-controls) { grid-template-areas: "status status" "chips right" "wallet bg"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-dock { justify-self: start; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { justify-self: end; max-width: none; flex-wrap: nowrap; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { justify-self: start; gap: 8px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 8px; margin: 0 6px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #bottom-right { justify-self: end; gap: 8px; flex-wrap: nowrap; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet { justify-self: stretch; flex-wrap: nowrap; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds { margin-left: auto; }
-  /* A viewer has no dock: the status line stands alone in its row. */
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) .shared-room-actions { justify-self: center; justify-content: center; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) #shared-room-actions > #banner { text-align: center; }
-  /* A round leaves the wallet and the decisions: one row. */
-  html[data-shared-room="1"] #scene:not([data-shared-phase="bets"]) #hud-bottom:not(.shared-hud-beside) { grid-template-areas: "wallet status"; }
-}
-@media (min-width: 1281px) {
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds { min-height: 44px; padding: 0 12px; border-radius: 10px; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .02em; }
-}
-/* G8: a wide window of modest height keeps the tray in two rows, so it stays below the seat row. */
-@media (min-width: 861px) and (max-height: 800px) {
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside),
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-columns: auto auto auto auto; gap: 6px 18px; padding: 8px 14px;
-    grid-template-areas: "wallet dock status status" "chips chips right bg"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet { justify-self: start; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #add-funds { margin-left: 0; }
-}
-/* A phone: the tray is a sheet across the screen's bottom edge. */
-@media (max-width: 860px) {
-  html[data-shared-room="1"] #hud-bottom { pointer-events: auto; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { border-width: 1px 0 0; border-radius: 18px 18px 0 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { justify-content: center; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #shared-room-actions > #banner { text-align: center; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet { justify-self: start; gap: 4px 14px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: auto; grid-column: 1 / -1; grid-row: -1; justify-self: center; }
-}
-/* A phone on its side has no height to spare: two rows, smaller chips and the buttons on one line, so the seats stay on
-   the felt. The background disclosure takes the free place beside the dock. */
-@media (max-height: 560px) and (orientation: landscape) and (max-width: 860px) {
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { grid-template-columns: auto auto minmax(0,1fr) auto; gap: 4px 8px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
-    grid-template-areas: "dock bg status status" "chips chips chips chips" "wallet wallet right right"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside):has(#shared-room-dock[hidden]) { grid-template-areas: "bg status status status" "chips chips chips chips" "wallet wallet right right"; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .appearance-controls { grid-area: bg; justify-self: start; align-self: center; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips .chip { --chip-size: 44px; font-size: 11px; }
-  /* One line: Ångra, the six chips and Dubbla/Upprepa fit a 667 px row, so the sheet stays three rows and the scene above keeps its height. */
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chips { gap: 4px; justify-content: center; flex: 0 1 auto; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #chip-row { gap: 4px; flex-wrap: nowrap; overflow: visible; justify-self: stretch; justify-content: center; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #bottom-right { gap: 4px; flex-wrap: nowrap; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) :is(#bottom-right button, #undo-btn, #double-btn, #max-btn) { min-height: 40px; height: 40px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) .shared-room-actions { min-height: 40px; justify-content: flex-end; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet span { font-size: 12px; }
-  html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) #wallet .wallet-lastwin { display: none; }
-}
-
-/* ---------- Shared table: the bottom field is docked (Jakob 7 Nov 2026) ----------
-   The field lies along the screen's lower edge. Its height is measured (shared-room-view.mjs dockField, --shared-dock-h)
-   and kept per window size, so the scene does not move between phases; the field fills that height. The scene's pan
-   (--scene-pan-x/y) moves the seats and cards inside the scene only, so the field never moves with it.
-   Spelkonsolen ovanpå scenen (Jakob 8 Nov 2026): the scene reaches in under the field as far as a 16:9 picture needs,
-   height max(window − field, min(window, width · 9/16)), so the dealer grows where the height limits the picture; where
-   the width limits it (a window taller than 16:9 plus the field) the field stays below the scene as before. The scene
-   never reaches over the boxes: shared-room-view.mjs fitConsole caps it (--shared-scene-cap) so the seat row, its chips
-   and the cards end at least 16 px above the field, down to the field's own top, where the scene ends above it again.
-   A standing phone keeps its sheet over the scene's lower edge: its portrait scene has room there, and a scene cut
-   short by the sheet would turn wide and lose the seven boxes' width (the presentation reserves the sheet's height).
-   A landscape phone is the desktop scene (G2); its field docks below the scene like the computer, so the boxes stay on the table. */
-@media (min-width: 861px) {
-  html[data-shared-room="1"] #scene { height: max(calc(100vh - var(--shared-dock-h, 0px)), min(100vh, 56.25vw, var(--shared-scene-cap, 100vh)));
-    height: max(calc(100dvh - var(--shared-dock-h, 0px)), min(100dvh, 56.25vw, var(--shared-scene-cap, 100dvh))); }
-  html[data-shared-room="1"] #hud-bottom, html[data-shared-room="1"] #hud-bottom:not(.shared-hud-beside) { position: fixed; left: 0; right: 0; bottom: 0; top: auto;
-    translate: none; width: auto; max-width: none; min-height: var(--shared-dock-h, 0px); box-sizing: border-box; border-radius: 0; border-width: 1px 0 0;
-    justify-content: center; align-content: center; }
-}
 
 /* ---------- Shared table: own boxes, the outcome on the felt and chips in flight (Jakob 7 Nov 2026) ----------
    An own box has a lime edge and a dot at its top: the player finds his boxes also without colour. */
