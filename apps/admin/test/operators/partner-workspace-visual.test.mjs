@@ -10,6 +10,7 @@ import { partnerNavigationItems, partnerRoomTabs } from '../../../../packages/na
 import { STANDARD_OPERATOR_ROLES } from '../../lib/operator-admin-api.mjs';
 import { defaultPresentationLane } from '../../../../packages/presentation/contracts/studio-model.mjs';
 import { jsxRequire } from '../fixtures/jsx-require.mjs';
+import { reportChange, reportDay, reportDays, reportWidth } from '../../components/partner/views/report-figures.mjs';
 
 const sourceUrl = new URL('../../components/partner/partner-operator-workspace.jsx', import.meta.url);
 const actions = jsxRequire(sourceUrl)('./partner-session-actions.tsx');
@@ -160,6 +161,33 @@ test('the overview shows real figures from the game journal and says Inte anslut
   assert.doesNotMatch(withoutRight, /rundor senaste 7 dagarna|reports\.read/);
 });
 
+test('the overview offers 30 days only when the aggregate has them, and shows change only against a real period before', () => {
+  const html = render({});
+  // The fixture carries 30 days: the period choice, the trend in the tiles and the day chart with the latest played day.
+  assert.match(html, /<div class="seg" role="group" aria-label="Period">/); assert.match(html, />30 dagar</);
+  assert.match(html, /class="ov-spark"/); assert.match(html, /aria-label="Rundor och netto per dag senaste 7 dagarna"/);
+  assert.match(html, /<h3 aria-live="polite">onsdag 28 oktober<\/h3>/, 'the latest day with rounds is chosen');
+  assert.match(html, /class="link ov-room-row"/); assert.match(html, /<td class="name-cell"><div class="ov-room"><div class="scene-thumb"/);
+  // The rounds of the fixture all fall in the last 7 days: the 7 days before are zero, so no percentage is invented.
+  assert.doesNotMatch(html, /class="ov-delta"/);
+  const reports = realSnapshot().reports;
+  assert.equal(reportWidth(reports), 30); assert.equal(reportWidth({ status: 'not-connected' }), 0);
+  assert.deepEqual(reportChange(reports, 7, 'USD'), { rounds: null, staked: null, net: null });
+  assert.equal(reportChange(reports, 30, 'USD'), null, 'two periods of 30 days are not in a 30-day aggregate');
+  // 14 rounds now against 7 before: +100 %. Stakes and net follow the money in the chosen currency.
+  const grown = { ...reports, rooms: [{ ...reports.rooms[0], days: days([1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2]) }] };
+  assert.deepEqual(reportChange(grown, 7, 'USD'), { rounds: 100, staked: 100, net: 100 });
+  const withDelta = render({ initialSnapshot: realSnapshot({ reports: grown }) });
+  assert.match(withDelta, /class="ov-delta" data-direction="up" title="mot 7 dagar före"/); assert.match(withDelta, /<b>\+100 %<\/b>/);
+  // One day: totals and the tables that played it, most rounds first; staked joins rounds and net per day.
+  const key = reports.rooms[0].days.at(-1).day;
+  assert.deepEqual(reportDay(reports, key, 'USD'), { day: key, rounds: 1, staked: 50, net: 5, rooms: [{ roomId: 'room-john', rounds: 1, staked: 50, net: 5 }] });
+  assert.equal(reportDays(reports, 7, 'USD').at(-1).staked, 50);
+  // Without the aggregate there is no period choice and no chart.
+  const unconnected = render({ initialSnapshot: realSnapshot({ reports: { status: 'not-connected', reason: 'table-missing' } }) });
+  assert.doesNotMatch(unconnected, /aria-label="Period"|class="ov-chart"|class="ov-spark"/);
+});
+
 test('Spelare, Rapporter, Integration and Hjälp render honest content without invented numbers', () => {
   const players = render({ initialView: 'players' });
   assert.match(players, /<h1>Spelare<\/h1>/); assert.match(players, /Era spelare visas här när de kopplats till er\./); assert.doesNotMatch(players.slice(players.indexOf('<main')).replace(/<svg[\s\S]*?<\/svg>/g, ''), /<td|preview-area|\d+ USD|\d{4,}|steg F|O03|Det här kommer att visas/);
@@ -245,7 +273,7 @@ test('Dealers lists the assigned dealers with the tables they stand at, and says
   const presentation = (role = 'portrait') => ({ schemaVersion: 3, lanes: [], assets: [{ id: still, role, label: 'Lobbybild', contentType: 'image/png' }],
     registeredDealers: [{ id: 'paow', label: 'PAOW', lobby: { still, loop: null, source: { id: '00000000-0000-4000-8000-000000000000', sha256: 'a'.repeat(64) } } }] });
   const pictured = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation() }) });
-  assert.ok(pictured.includes(portraitSrc), 'the lobby still is on the card'); assert.match(pictured, /class="scene-thumb dealer-portrait"/);
+  assert.ok(pictured.includes(portraitSrc), 'the lobby still is on the card'); assert.match(pictured, /class="scene-thumb dealer-portrait dealer-media"/);
   assert.ok(!render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation(), tables: [] }) }).includes('/api/presentation/layers/'), 'no open table: no picture request');
   assert.ok(!render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation(), tables: [realSnapshot().tables[1]] }) }).includes('/api/presentation/layers/'), 'a paused table does not offer the dealer in the lobby');
   assert.ok(!render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation('background') }) }).includes('/api/presentation/layers/'), 'only a lobby still, never another material');
@@ -255,6 +283,39 @@ test('Dealers lists the assigned dealers with the tables they stand at, and says
   const refused = render({ initialView: 'dealers', denied, initialSnapshot: realSnapshot({ role: denied.role, permissions: ['overview.read'], view: 'dealers', denied, assignment: undefined }) });
   assert.match(refused, />403</); assert.doesNotMatch(refused, /aria-label="PAOW"/);
   assert.deepEqual(menuOf(refused), hrefs('overview', 'help'));
+});
+
+test('the dealer card asks for the lobby loop only under the still\'s conditions, and only on hover', () => {
+  const { partnerDealerMedia } = jsxRequire(sourceUrl)('./views/dealers.jsx');
+  const still = '11111111-2222-4333-8444-555555555555', loop = '22222222-3333-4444-8555-666666666666';
+  const snapshot = ({ stillRole = 'portrait', loopRole = 'portrait', loopType = 'video/mp4', lobbyLoop = loop, slug = 'johnsspelbolag' } = {}) => ({
+    operator: { slug }, presentation: { assets: [{ id: still, role: stillRole, contentType: 'image/png' }, { id: loop, role: loopRole, contentType: loopType }],
+      registeredDealers: [{ id: 'paow', lobby: { still, loop: lobbyLoop, source: { id: '00000000-0000-4000-8000-000000000000', sha256: 'a'.repeat(64) } } }] } });
+  const layer = id => `/api/presentation/layers/johnsspelbolag/${id}`;
+  // At an open table: the still and the silent lobby loop, both at the lobby's public address.
+  assert.deepEqual(partnerDealerMedia(snapshot(), 'paow', true), { still: layer(still), loop: layer(loop) });
+  // No open table, no still or a still that is not a lobby picture: neither the still nor the loop.
+  assert.equal(partnerDealerMedia(snapshot(), 'paow', false), null);
+  assert.equal(partnerDealerMedia(snapshot({ stillRole: 'background' }), 'paow', true), null);
+  assert.equal(partnerDealerMedia(snapshot({ slug: '' }), 'paow', true), null);
+  assert.equal(partnerDealerMedia(snapshot(), 'someone-else', true), null);
+  // A loop that is not a lobby clip, or none at all: the still alone.
+  for (const options of [{ loopRole: 'background' }, { loopType: 'image/png' }, { lobbyLoop: null }])
+    assert.deepEqual(partnerDealerMedia(snapshot(options), 'paow', true), { still: layer(still), loop: null }, JSON.stringify(options));
+  // The page never requests the loop on load: the video exists only after the pointer rests on the card.
+  const html = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: { schemaVersion: 3, lanes: [], ...snapshot().presentation } }) });
+  assert.ok(html.includes(layer(still))); assert.ok(!html.includes(loop), 'no loop address in the first markup'); assert.doesNotMatch(html, /<video/);
+});
+
+test('the dealer loop plays only with a fine pointer that can hover, never with reduced motion or saved data', () => {
+  const { dealerLoopAllowed } = jsxRequire(new URL('../../components/portal/dealer-media.tsx', import.meta.url))('./dealer-media.tsx');
+  const view = ({ pointer = true, calm = false, saveData = false } = {}) => ({ navigator: { connection: { saveData } },
+    matchMedia: query => ({ matches: query.includes('reduced-motion') ? calm : pointer }) });
+  assert.equal(dealerLoopAllowed(view()), true);
+  assert.equal(dealerLoopAllowed(view({ pointer: false })), false, 'a phone gets the still');
+  assert.equal(dealerLoopAllowed(view({ calm: true })), false, 'reduced motion gets the still');
+  assert.equal(dealerLoopAllowed(view({ saveData: true })), false, 'saved data gets the still');
+  assert.equal(dealerLoopAllowed(undefined), false, 'no window (server rendering): nothing plays');
 });
 
 test('Hjälp opens with the request another view asked for, and the table tabs say Materialval', () => {

@@ -14,6 +14,7 @@ import { partnerLaneState } from '../../../lib/partner-package-view.mjs';
 import { resolveRoomBranding } from '../../../../../packages/operators/contracts/branding.mjs';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
 import { Btn, Badge, Crumbs, Empty, Note, Page, Tip } from '../../portal/ui.tsx';
+import './partner-views.css';
 
 const PRESETS = { casual: 'Casual', prive: 'Privé', high: 'High' };
 const languageWord = (value, en) => value === 'sv' ? (en ? 'Swedish' : 'svenska') : value === 'en' ? (en ? 'English' : 'engelska') : value;
@@ -81,10 +82,10 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
   const details = room => [room?.settings?.limitPreset ? PRESETS[room.settings.limitPreset] ?? room.settings.limitPreset : null, room?.settings?.language ? languageWord(room.settings.language, en) : null].filter(Boolean).join(' · ');
   const row = room => {
     const open = room.state === 'live' || room.status === 'active', current = !list && !unavailable && room.id === roomId;
-    return <button type="button" className="room-row" aria-current={current ? 'true' : undefined} onClick={() => setRoomId(room.id)} aria-label={t(`Öppna ${room.name}`, `Open ${room.name}`)}>
+    return <button type="button" className="room-row room-pick" data-open={open ? 'true' : undefined} aria-current={current ? 'true' : undefined} onClick={() => setRoomId(room.id)} aria-label={t(`Öppna ${room.name}`, `Open ${room.name}`)}>
       <SceneThumb snapshot={snapshot} room={room} />
-      <span className="room-row-text"><Tip content={room.name}><span className="strong ellipsis">{room.name}</span></Tip><span className="small muted ellipsis">{details(room) || displayLabel(room.dealer?.label ?? '') || '—'}</span></span>
-      <Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('Öppet', 'Open') : t('Pausat', 'Paused')}</Badge>
+      <span className="room-row-text"><Tip content={room.name}><span className="strong ellipsis">{room.name}</span></Tip><span className="small muted ellipsis">{details(room) || displayLabel(room.dealer?.label ?? '') || '—'}</span>
+        <Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('Öppet', 'Open') : t('Pausat', 'Paused')}</Badge></span>
     </button>;
   };
   const journal = canJournal && /^(?:\/admin-app)?\/api\/partner$/.test(base)
@@ -98,6 +99,10 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
   const card = selectedRoom && !company ? <PartnerTableCard key={selectedRoom.id} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} apiBase={base} language={language}
     room={{ id: selectedRoom.id, name: selectedRoom.name, state: selectedRoom.state ?? (selectedRoom.status === 'active' ? 'live' : selectedRoom.status), laneId: selectedRoom.presentationId }} helpHref={helpHref} crumbs={<span className="rooms-back">{back}</span>}
     onDirtyChange={reportDirty} onPublished={(receipt, fresh) => { if (receipt) onSaved?.(receipt); if (fresh) onTableChange?.(fresh); }} /> : null;
+  // Förhandsvisningen tonar mjukt vid byte mellan Dator och Mobil: ett klick på dess val startar om övergången
+  // (rooms-transition i partner-views.css). Bara utseende; valet och kortet är orörda.
+  const [flip, setFlip] = React.useState('a');
+  const onPreviewClick = event => { if (event.target instanceof Element && event.target.closest('.tcard-preview [role="group"] button:not([aria-pressed="true"])')) setFlip(value => value === 'a' ? 'b' : 'a'); };
   return <Page title={copy.rooms} intro={t('Välj ett spelbord för att ändra bakgrund, bord, nivå och språk. Publicera, så syns det för spelarna efter pågående runda.', 'Choose a table to change background, table, level and language. Publish, and players see it after the round in play.')}
     actions={<Btn href={helpHref + '?begar=room'}><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
     <div className="rooms-split" data-view={list ? 'list' : 'room'}>
@@ -107,7 +112,7 @@ export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase,
         {rooms.length ? <div className="room-default"><button type="button" className="link-quiet" aria-current={company ? 'true' : undefined} onClick={() => setRoomId('')}>{t('Bolagets standard', 'Company default')}<ChevronRight size={14} aria-hidden="true" /></button>
           <span className="small muted">{t('Panel och marker för alla spelbord, och bolagets förval.', 'Panel and chips for every table, and the company defaults.')}</span></div> : null}
       </div>
-      <div className="rooms-detail">
+      <div className="rooms-detail" data-flip={flip} onClickCapture={onPreviewClick}>
         {unavailable ? <><Crumbs items={[{ label: copy.rooms, href: listHref }, { label: t('Inte tillgängligt', 'Not available') }]} />
           <Note tone="danger" role="alert">{t('Det begärda spelbordet är inte tillgängligt för bolaget. Välj ett spelbord i listan.', 'The requested table is not available for the company. Choose a table from the list.')}</Note>
           <div><Btn href={listHref}>{t('Till spelborden', 'To the tables')}</Btn></div></> : null}
