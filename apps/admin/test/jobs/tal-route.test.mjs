@@ -118,7 +118,8 @@ test('allt queues the talbank and then the lines, which wait for it; repliker qu
   assert.equal(all.status, 202, JSON.stringify(all.body));
   assert.deepEqual(all.body.jobs.map(job => job.kind), ['talbank', 'repliker']);
   const [{ entries, options }] = f.queued;
-  assert.deepEqual([options.actor, options.dealerId, [...options.busyKinds].sort()], ['Personal', DEALER, ['repliker', 'talbank']]);
+  // Busy while any speech job for the dealer is queued or running, also the one creating its GPU place.
+  assert.deepEqual([options.actor, options.dealerId, [...options.busyKinds].sort()], ['Personal', DEALER, ['repliker', 'talbank', 'talplats']]);
   assert.deepEqual(entries[0].request.payload.clips, [VILA, GIV].sort());
   // The lines wait for exactly the talbank queued with them, carry the language of the voice and never a voice.
   assert.deepEqual(entries[1].request.payload, { dealerId: DEALER, sprak: 'sv', endpointId: null, efter: entries[0].id });

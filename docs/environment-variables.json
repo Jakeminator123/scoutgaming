@@ -239,7 +239,8 @@
         "services/studio-worker/pipelines/snabblage/step.mjs",
         "services/studio-worker/kinds/snabb.mjs",
         "services/studio-worker/kinds/talbank.mjs",
-        "services/studio-worker/kinds/repliker.mjs"
+        "services/studio-worker/kinds/repliker.mjs",
+        "services/studio-worker/kinds/talplats.mjs"
       ],
       "blueprint": {
         "path": "services/studio-worker/render.yaml",

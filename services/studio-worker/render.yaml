@@ -73,6 +73,7 @@ services:
         - services/game/storage/blob-media.mjs
         - tools/build-moving-speech-bank.py
         - services/moving-gpu-worker/release.json
+        - docs/operations/images.json
       ignoredPaths:
         - services/studio-worker/test/**
         - services/studio-worker/README.md

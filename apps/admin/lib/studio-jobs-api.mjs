@@ -15,6 +15,7 @@
 //   POST /admin-app/api/jobs/tal/<dealer>            dealerns tal från en knapp: {omfang: allt | repliker} → 202 {jobs} (tal-route.mjs)
 //   GET|POST /admin-app/api/jobs/tal/<dealer>        rörligt tal på eller av: läget och {rorligt: pa | av | auto} (dealers/rorligt-tal.mjs)
 //   GET|POST /admin-app/api/jobs/<id>/repliker       bara jobbtjänsten, med servernyckeln: replikjobbets underlag och färdiga klipp
+//   GET|POST /admin-app/api/jobs/talplats/<dealer>   dealerns GPU-plats: läget och köningen av jobbet som skapar eller tar över den (talplats-route.mjs)
 //   POST /admin-app/api/jobs/<id>/talplats           bara jobbtjänsten, med servernyckeln: dealerns skapade GPU-plats (talplats-route.mjs)
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
@@ -120,7 +121,7 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
       // Talbankjobbets klipp och färdiga bank: samma servernyckel, prövas i talbank-route.mjs.
       if (parts.length === 2 && parts[1] === 'talbank' && parts[0] !== 'talbank') return await talbankRoutes.worker(request, parts[0]);
       // Jobbets skapade GPU-plats: samma servernyckel, prövas i talplats-route.mjs.
-      if (parts.length === 2 && parts[1] === 'talplats') return await talplatsRoutes.worker(request, parts[0]);
+      if (parts.length === 2 && parts[1] === 'talplats' && parts[0] !== 'talplats') return await talplatsRoutes.worker(request, parts[0]);
       // Replikjobbets underlag och färdiga klipp: samma servernyckel, prövas i tal-route.mjs.
       if (parts.length === 2 && parts[1] === 'repliker' && parts[0] !== 'tal') return await talRoutes.worker(request, parts[0]);
       const first = await principal(request);
@@ -155,6 +156,15 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
           if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
         }
         return await talbankRoutes.session({ parts: parts.slice(1), read, actor: first.actor });
+      }
+      if (parts[0] === 'talplats') {
+        await requireReady();
+        // Samma behörighet som Bygg tal: sessionen prövas igen precis före köningen.
+        if (!read) {
+          const current = await principal(request);
+          if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);
+        }
+        return await talplatsRoutes.session({ parts: parts.slice(1), read, actor: first.actor });
       }
       if (parts[0] === 'tal') {
         await requireReady();
