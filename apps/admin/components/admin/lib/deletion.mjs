@@ -24,8 +24,14 @@ export function deletionCheckRequest(kind,target,choice={}){
   if(kind==='clip')return {path:API+'videos/delete-check',body:{id:target.id,sha256:target.sha256,expectedRevision:target.expectedRevision}};
   if(kind==='composition'||kind==='operator'||kind==='room')return {path:API+'admin/resource-delete-check',body:{kind,id:target.id,
     ...(kind==='room'?{operatorId:target.operatorId}:{}),...(kind==='composition'&&choice.useStandard?{useStandard:true}:{})}};
+  // Material sparat hos en dealer, och en rad i forge_dealers vars dealer inte finns: dealerns egen kontroll
+  // (lib/dealers/dealer-studio-service.mjs, lib/dealers/dealer-remains.mjs), så att Ta bort allt prövar dem som ett kort gör.
+  if(kind==='dealer-material')return {path:`${API}forge/${encodeURIComponent(target.dealerId)}/studio/materials/${encodeURIComponent(target.materialId)}/delete-check`,body:{}};
+  if(kind==='dealer-profile')return {path:`${API}forge/${encodeURIComponent(target.dealerId)}/studio/profile/delete-check`,body:{}};
   return fail('studio_invalid_request');
 }
+const DEALER_KINDS=new Set(['dealer-material','dealer-profile']);
+const targetId=(kind,target)=>kind==='dealer'||kind==='dealer-profile'?target.dealerId:kind==='dealer-material'?target.materialId:target.id;
 
 /** The token the check bound itself to. A clip is bound by its revision and hash; an old trash dealer has none. */
 export function deletionToken(kind,check){
@@ -34,7 +40,7 @@ export function deletionToken(kind,check){
   return hash(check?.token)?check.token:null;
 }
 // An active dealer's delete needs the check's token; an old trash entry (`active: false`) is deleted without one.
-const tokenRequired=(kind,target)=>kind==='material'||kind==='composition'||kind==='operator'||kind==='room'||kind==='dealer'&&target.active===true;
+const tokenRequired=(kind,target)=>kind==='material'||kind==='composition'||kind==='operator'||kind==='room'||DEALER_KINDS.has(kind)||kind==='dealer'&&target.active===true;
 
 /** Bekräfta: the same request as the check plus its token. Never sent without the token the check gave. */
 export function deletionApplyRequest(kind,target,check,choice={}){
@@ -46,6 +52,17 @@ export function deletionApplyRequest(kind,target,check,choice={}){
   if(kind==='clip')return {path,body:request.body};
   return {path,body:{...request.body,token}};
 }
+/**
+ * Dealerns egna svar ({requires: [{code, text}], archive, token}) i samma form som övriga kontroller, så att dialogen
+ * och Ta bort allt läser dem som allt annat. Serverns text för varje krav följer med.
+ */
+function dealerCheck(kind,target,value){
+  if(!value||typeof value!=='object'||!Array.isArray(value.requires)||!hash(value.token))fail('studio_deletion_response_invalid');
+  const requires=value.requires.map(row=>({code:text(row?.code)?row.code:'studio_forge_reference_conflict',items:[],...(text(row?.text)?{text:row.text}:{})}));
+  return {kind,id:targetId(kind,target),name:value.material?.label??target.dealerId,allowed:requires.length===0,requires,keeps:[],token:value.token,
+    affects:{archive:list(value.archive).map(row=>({dealerId:target.dealerId,versionId:row?.versionId??null,name:row?.name??'',action:row?.action})),
+      ...(kind==='dealer-profile'?{saved:{materials:Number(value.materials)||0,versions:Number(value.versions)||0}}:{})}};
+}
 
 const items=value=>list(value).every(row=>row&&text(row.code)&&list(row.items).every(item=>item&&typeof item.id==='string'));
 // The standard replacement names the rooms that get the standard and the locked games that keep their picture.
@@ -54,10 +71,10 @@ const replacementShape=value=>Boolean(value&&Array.isArray(value.rooms)&&value.r
 const standardOf=(kind,choice)=>kind==='composition'&&choice?.useStandard===true;
 export function validDeletionCheck(kind,target,value,choice={}){
   if(!value||typeof value!=='object'||typeof value.allowed!=='boolean'||!Array.isArray(value.requires)||!items(value.requires)||!Array.isArray(value.keeps))return false;
-  const id=kind==='dealer'?target.dealerId:target.id;
-  if(value.id!==id||value.kind!==undefined&&value.kind!==kind)return false;
+  if(value.id!==targetId(kind,target)||value.kind!==undefined&&value.kind!==kind)return false;
   if(value.allowed!==(value.requires.length===0))return false;
   if(kind==='material')return hash(value.planHash);
+  if(DEALER_KINDS.has(kind))return hash(value.token);
   if(standardOf(kind,choice)&&!replacementShape(value.replacement))return false;
   if(kind==='composition'||kind==='operator'||kind==='room')return hash(value.token);
   return kind!=='dealer'||(target.active===true?hash(value.token)||value.requires.length>0:value.token===undefined||value.token===null);
@@ -69,6 +86,7 @@ export function validDeletionReceipt(kind,target,value,choice={}){
   if(kind==='dealer')return value.deleted?.id===target.dealerId&&Array.isArray(value.project?.dealers)
     &&!value.project.dealers.some(row=>row.id===target.dealerId)&&!list(value.project.dealerTrash).some(row=>row.dealer?.id===target.dealerId);
   if(kind==='material')return value.deleted===true&&value.id===target.id;
+  if(DEALER_KINDS.has(kind))return value.removed===targetId(kind,target);
   if(kind==='clip')return Array.isArray(value.inventory?.videos)&&!value.inventory.videos.some(row=>row.id===target.id&&!row.deletion);
   return value.ok===true&&value.deleted?.kind===kind&&value.deleted.id===target.id;
 }
@@ -126,13 +144,18 @@ const REQUIREMENTS={
   studio_dealer_delete_pending:'Borttagningen av dealern pågår redan. Läs om listan.',
   studio_material_published:'Ett publicerat spelbord använder materialet. Byt det med Ersätt först:',
   studio_material_in_archived_scene:'En sparad scen i Arkivet kan inte släppa materialet:',
+  studio_material_in_dealer_lobby:'En dealer visar filen i lobbyn. Ta bort dealern eller ge den en ny lobbybild först:',
+  studio_material_table_paused:'Ett pausat spelbord har publicerade spelinställningar som inte får ändras medan det är pausat. Öppna eller ta bort spelbordet först:',
+  studio_material_table_settings:'Ett spelbords publicerade spelinställningar kan inte följa med när bolaget publiceras igen utan materialet. Publicera spelbordets inställningar på nytt först:',
+  studio_forge_profile_in_use:'Projektet eller ett spelbord pekar på något som är sparat i raden.',
 };
 export const requirementText=code=>REQUIREMENTS[code]??lifecycleMessage(code);
 
 const KEEPS={journal:'journalen',ledger:'ledgern (saldon och spelomgångar)',publicationHistory:'publiceringshistoriken'};
 const joined=values=>values.length<2?values.join(''):values.slice(0,-1).join(', ')+' och '+values.at(-1);
 const ROOM_STATE={live:'öppet',pending:'pausat',archived:'arkiverat'};
-const SUBJECT={dealer:'Dealern',material:'Materialet',composition:'Scenen',operator:'Bolaget',room:'Spelbordet',clip:'Klippet'};
+const SUBJECT={dealer:'Dealern',material:'Materialet',composition:'Scenen',operator:'Bolaget',room:'Spelbordet',clip:'Klippet',
+  'dealer-material':'Materialet','dealer-profile':'Det som är sparat för dealern'};
 // A removed room or company gets a new version; for everything else the listed versions are history.
 const VERSION_NOTE={room:'Bolaget publiceras igen utan spelbordet.',operator:''};
 
@@ -175,6 +198,12 @@ export function deletionView(kind,check,{choice={},target={}}={}){
   add('Sparade scener som blir kvar',archive('strip'),'Blir kvar utan materialet, eftersom de bär Standardbordets uppmätta plats.');
   if(kind==='clip'){add('Klippval',list(affects.lines).map(row=>row.name));add('Urvalsregler',list(affects.families).map(row=>row.name));}
   if(kind==='dealer'&&Number.isSafeInteger(affects.clips)&&affects.clips)add('Klipp',[plural(affects.clips,'klipp','klipp')+' tas bort med dealern']);
+  // Det som är dealerns följer med (lib/dealers/dealer-remains.mjs): lobbymedia och det som är sparat hos dealern.
+  if(kind==='dealer')add('Lobbymedia',list(affects.lobbyMedia).map(row=>row?.name),'Tas bort med dealern. Filerna raderas när inget annat pekar på dem.');
+  if((kind==='dealer'||kind==='dealer-profile')&&affects.saved){
+    const saved=affects.saved,rows=[saved.materials?plural(saved.materials,'dealermaterial','dealermaterial'):'',saved.versions?plural(saved.versions,'sparad scen','sparade scener'):''].filter(Boolean);
+    add('Sparat hos dealern',rows.length?rows:['Dealerns inställningar'],kind==='dealer'?'Tas bort med dealern.':'Dealern finns inte längre; raden töms.');
+  }
   if(kind==='operator'){
     const rows=[];
     if(Number.isSafeInteger(affects.publishedVersions))rows.push(plural(affects.publishedVersions,'publicering','publiceringar'));
@@ -183,7 +212,8 @@ export function deletionView(kind,check,{choice={},target={}}={}){
     if(Number.isSafeInteger(affects.materials)&&affects.materials>0)rows.push(plural(affects.materials,'eget material','egna material'));
     add('Finns kvar som historik',rows,'Bolagsraden, publiceringarna, spelarna och nycklarna raderas inte; id och adress återanvänds aldrig.');
   }
-  const requires=list(check?.requires).map(row=>({code:row.code,text:requirementText(row.code),items:list(row.items).map(item=>item.name??item.id),
+  // Dealerns egna kontroller säger själva varför (dealerCheck nedan); övriga krav har sin mening här.
+  const requires=list(check?.requires).map(row=>({code:row.code,text:DEALER_KINDS.has(kind)&&text(row.text)?row.text:requirementText(row.code),items:list(row.items).map(item=>item.name??item.id),
     replaceable:REPLACEABLE_REQUIREMENTS[kind]===row.code,unavailable:typeof row.replacementsUnavailable==='string'?lifecycleMessage(row.replacementsUnavailable):''}));
   const keeps=list(check?.keeps).map(code=>KEEPS[code]).filter(Boolean);
   const replaceable=requires.some(row=>row.replaceable)||Boolean(kind==='dealer'&&choice.replacementDealerId)||Boolean(kind==='composition'&&choice.useStandard);
@@ -214,7 +244,9 @@ async function post(fetchImpl,path,body){
   const value=await response.json().catch(()=>null);
   if(!response.ok){
     const code=typeof value?.code==='string'?value.code:typeof value?.error==='string'&&value.error.startsWith('studio_')?value.error:null;
-    throw Object.assign(new Error(deletionMessage(code,response.status)),{code:code??'studio_deletion_failed',statusCode:response.status});
+    // Dealerns adress svarar med en läsbar mening (lib/dealers/dealer-forge-api.mjs); den säger mer än koden.
+    const message=typeof code==='string'&&code.startsWith('studio_forge_')&&text(value?.message)?value.message:deletionMessage(code,response.status);
+    throw Object.assign(new Error(message),{code:code??'studio_deletion_failed',statusCode:response.status});
   }
   if(!value||typeof value!=='object')fail('studio_deletion_response_invalid');
   return value;
@@ -226,7 +258,8 @@ export function createDeletionClient({fetchImpl=(input,init)=>fetch(input,init)}
   return {
     async check(kind,target,choice={}){
       const request=deletionCheckRequest(kind,target,choice);
-      const value=await post(fetchImpl,request.path,request.body);
+      let value=await post(fetchImpl,request.path,request.body);
+      if(DEALER_KINDS.has(kind))value=dealerCheck(kind,target,value);
       if(!validDeletionCheck(kind,target,value,choice))fail('studio_deletion_response_invalid');
       return value;
     },

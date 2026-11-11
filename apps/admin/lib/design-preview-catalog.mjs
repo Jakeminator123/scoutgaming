@@ -8,6 +8,7 @@ import { readPackagePresentation, runWithPresentationMemo } from '../../../packa
 import { readOperatorLifecycle, isDeletedOperatorLifecycle } from '../../../packages/operators/server/operator-lifecycle.mjs';
 import { createOperatorStore } from '../../../packages/operators/server/operator-store.mjs';
 import { designPreviewHeaders } from './design-preview.mjs';
+import { roomMaterialLists } from './material-shown.mjs';
 import { adminAssignmentView, publishedRoomDealer } from './partner-assignment.mjs';
 import { cleanBrandingDraft } from './partner-branding-api.mjs';
 
@@ -120,6 +121,9 @@ async function readRegisteredCatalog({ store, policy, now }) {
       ...(composition?.illustration ? { illustration: composition.illustration } : {}),
       playUrl: playable?.playUrl ?? null,
       ...(publication&&!publication.materialsCompatible?{materialWarning:'catalog_game_material_mismatch'}:{}),
+      // Vad det publicerade spelbordet visar och håller av materialen (material-shown.mjs, samma regel som Ta bort på servern).
+      ...(published&&frozen?roomMaterialLists(pack,frozen,(pack.rooms??[]).find(item=>item.id===row.id)??row,
+        {paused:row.state==='pending',companyActive:operator?.status==='active'}):{}),
       // The shared table admits a blackjack seat only with the package's game settings binding and its published
       // head (services/game/shared-room/shared-room-access.mjs room_config_missing); Admin warns until they are published.
       ...(published&&roomGame(row)==='blackjack'&&roomSettingsMissing(pack,row.id,heads.get(row.operatorId)??null)?{settingsMissing:true}:{}) };
