@@ -5,7 +5,7 @@
 //      motorn läser den i services/game/speech/dealer-speech-runtime.mjs). Samma spärrar som projektets sparning: rösten
 //      ska finnas, vilan ska gå att tala över (dealerSpeechReferenceCheck) och motorn ska tjäna banken
 //      (movingSpeechBanksAllowed), och sparningen går genom Admins egna kontroller (talbankRuntime.saveProject).
-//   2. Driftläget Sparläge (moving_drift_control i Neon, en rad per dealer) genom samma handlers, scope och produktlås som
+//   2. Driftläget Sparläge (moving_drift_control i Neon: en rad per miljö med ett fack per dealer) genom samma handlers, scope och produktlås som
 //      POST /admin-app/api/admin/moving-drift (runtime.movingDrift). Sparläge tas emot först när motorn läst in dealerns
 //      talbank (driften är då ansluten med bankens fingeravtryck, inom någon minut efter sparningen); till dess väntar läget.
 //
