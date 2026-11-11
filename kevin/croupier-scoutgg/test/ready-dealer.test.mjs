@@ -75,64 +75,62 @@ test('every card he deals or turns follows its planar track from face-up until i
   }
 });
 
-test('Astrid 2.0 plays like Paow: her own takes, rest-to-rest idles and recorded lines in English, under her own name', () => {
+// Emil 11 Nov (idle-v3): every idle of Astrid and Paow is new (H3, rest to rest, chosen by Emil into three buckets):
+// the 1 s wait pieces (vanta*, fas decide), the calm takes (lugn*) and the head takes (huvud*), in idle-v2/ with all
+// three formats; the old ones are in the tag arkiv/idle-fore-v3-2026-11-11.
+const V3_COUNT = { astrid2: { vanta: 15, lugn: 8, huvud: 6 }, paow: { vanta: 12, lugn: 8, huvud: 6 } };
+test('Astrid and Paow idle on their idle-v3 takes: wait pieces, calm takes and head takes, every file in every format', () => {
+  for (const [id, n] of Object.entries(V3_COUNT)) {
+    const idles = DEALERS[id].idles, of = re => idles.filter(i => re.test(i.id));
+    assert.equal(idles.length, n.vanta + n.lugn + n.huvud, id);
+    assert.equal(of(/^vanta(stilla|blink|ror)\d$/).length, n.vanta, id);
+    assert.equal(of(/^lugn\d$/).length, n.lugn, id);
+    assert.equal(of(/^huvud\d$/).length, n.huvud, id);
+    for (const i of idles) {
+      assert.ok(i.url.startsWith(`/media/dealers/${id}/idle-v2/`), i.url);
+      assert.ok(i.calm, `${id} ${i.id} calm`);
+      assert.ok(i.dur > 0 && i.dur < 5, `${id} ${i.id} dur`);
+      for (const dir of ['idle-v2', 'idle-v2-av1', 'idle-v2-hevc', 'idle-v2-h264'])
+        assert.ok(existsSync(new URL(`../public/media/dealers/${id}/${dir}/${i.id}.mp4`, import.meta.url)), `${id} ${dir} ${i.id}`);
+    }
+    // the wait pieces: only while the player decides, 22 frames (the server plays takes of <= 26 frames there), never the head
+    for (const i of of(/^vanta/)) { assert.equal(i.fas, 'decide', i.id); assert.equal(Math.round(i.dur * 24), 22, i.id); assert.ok(!i.head, i.id); }
+    // the calm ones: no phase, head still; the head ones: no phase, marked head (rarer, never under her talk)
+    for (const i of of(/^lugn/)) { assert.ok(!i.fas && !i.head, i.id); }
+    for (const i of of(/^huvud/)) { assert.ok(!i.fas && i.head, i.id); }
+    // the nearly still pieces weigh most in the wait (they are laid in a chain)
+    const w = re => of(re).reduce((s, i) => s + i.vikt, 0);
+    assert.ok(w(/^vantastilla/) > w(/^vantablink/) && w(/^vantastilla/) > w(/^vantaror/), id);
+    assert.ok(DEALERS[id].calmTalk, `${id} talks over her calm takes only`);
+  }
   const a = DEALERS.astrid2;
   assert.equal(a.name, 'Astrid');
   assert.equal(a.label, 'Astrid');   // Emil 14 Oct: shown as Astrid
   assert.deepEqual(a.lines, ['en']);   // Emil 10 Nov: Astrid speaks English only
-  for (const idle of a.idles) assert.ok(existsSync(new URL(`../public${idle.url.split('?')[0]}`, import.meta.url)), idle.id);
-  // Emil 6 Nov: all nine of her idles between rounds (Kevin had left six out on 23 Oct), all calm, the head ones rarer
-  const plain = a.idles.filter(i => !i.fas);
-  assert.deepEqual(plain.map(i => i.id).sort(), ['andas', 'andasb', 'blickhoger', 'blickhogerb', 'blickvanster', 'djupandetag', 'fingrar', 'huvud', 'huvudb']);
-  assert.ok(plain.every(i => i.calm));
-  const head = plain.filter(i => i.head).reduce((n, i) => n + i.vikt, 0), all = plain.reduce((n, i) => n + i.vikt, 0);
-  assert.ok(Math.abs(head / all - .2) < .01, 'the head and the glances are a fifth of her picks');
   assert.ok(a.sharedChat && a.calmTalk);
-  // Emil 6 Nov: her 1 s wait pieces play only while the player decides
-  assert.deepEqual(a.idles.filter(i => i.fas).map(i => [i.id, i.fas, Math.round(i.dur * 24)]), [['vantahuvudb', 'decide', 25], ['vantadjupandetag', 'decide', 25], ['vantahuvud', 'decide', 25]]);
-  for (const f of ['av1', 'hevc', 'h264']) for (const k of ['vantahuvudb', 'vantadjupandetag', 'vantahuvud'])
-    assert.ok(existsSync(new URL(`../public/media/dealers/astrid2/idle-v2-${f}/${k}.mp4`, import.meta.url)), `${f} ${k}`);
   for (const line of ['greeting_1', 'goodluck_1', 'win_1', 'greet_guest', 'greet_emil', 'banter_1', 'table_cash_1'])
     assert.ok(existsSync(new URL(`../public${a.linesDir}en/${line}.mp4`, import.meta.url)), line);
   for (const f of [a.keyed.still, a.face, '/studio/assets/astrid2.jpg', '/studio/assets/cut-astrid2.png', '/studio/assets/felt-mask-astrid2-v2.png'])
     assert.ok(existsSync(new URL(`../public${f.split('?')[0]}`, import.meta.url)), f);
 });
 
-// the takes without a phase (the H3 v2 ones of 23 Oct have fas bets/decide and their own test)
+// the takes without a phase: between rounds (and the calm ones under her talk)
 const plainIdles = id => DEALERS[id].idles.filter(i => !i.fas);
-test('Paow idles on her seven H3 takes in v2/ (the two glances to the right derailed and are left out), weighted like the others', () => {
-  const d = { ...DEALERS.paow, idles: plainIdles('paow') };
-  assert.deepEqual(d.idles.slice(0, 7).map(i => i.id), ['andas', 'andasb', 'djupandetag', 'blickvanster', 'huvud', 'huvudb', 'fingrar']);
-  assert.deepEqual(d.idles.slice(7).map(i => i.id), ['rakrygg6101', 'vikt6103', 'vikt6105', 'vridhoger6101', 'vridvanster6101', 'vridvanster6105'], 'the new takes she kept (Kevin 23 Oct)');
-  //ridvanster6105'], 'plus the sixteen Kevin picked (21 Oct), axlar6105 included');
-  for (const idle of d.idles.slice(7).filter(i => i.calm)) assert.equal(idle.vikt, 6, idle.id);
-  for (const idle of d.idles) { assert.ok(idle.url.startsWith('/media/dealers/paow/v2/'), idle.id); assert.equal(idle.dur, 1.625); assert.ok(existsSync(new URL(`../public${idle.url.split('?')[0]}`, import.meta.url)), idle.id); }
-  assert.equal(d.idles.find(i => i.id === 'andas').vikt, 20);
-});
 
-test('the calm takes are marked for the wait while the player decides (Kevin 21 Oct): breathing, shoulders, back, weight, fingers; not turns, glances, nods or leaning', () => {
-  const calmOf = d => plainIdles(d).filter(i => i.calm).map(i => i.id), livelyOf = d => plainIdles(d).filter(i => !i.calm).map(i => i.id);
-  assert.deepEqual(calmOf('paow'), ['andas', 'andasb', 'djupandetag', 'fingrar', 'rakrygg6101', 'vikt6103', 'vikt6105']);
-  assert.deepEqual(livelyOf('paow'), ['blickvanster', 'huvud', 'huvudb', 'vridhoger6101', 'vridvanster6101', 'vridvanster6105']);
-  // Emil 6 Nov: all nine of Astrid's play between rounds (calm); she waits for a decision on her 1 s pieces (fas decide)
-  assert.deepEqual(calmOf('astrid2').sort(), ['andas', 'andasb', 'blickhoger', 'blickhogerb', 'blickvanster', 'djupandetag', 'fingrar', 'huvud', 'huvudb']);
-});
-
-// Kevin 23 Oct (clip studio on staging): 27 rejected idles are out of every rotation; their files stay on disk.
-// Emil 6 Nov: Astrid's six are back in her rotation (her test above); Paow's ten stay out (Dragan's 13 went with him to the
-// tag arkiv/blackjack-alla-dealers-2026-11-10, Emil 10 Nov)
-test('the 10 idles Kevin rejected for Paow never play, and their files are kept', () => {
-  const rejected = {
-    paow: ['v2/axlar6101', 'v2/axlar6103', 'v2/axlar6104', 'v2/axlar6105', 'v2/lutfram6103', 'v2/nick6101', 'v2/nick6103', 'v2/nick6105', 'v2/rakrygg6105', 'v2/vikt6101'] };
-  assert.equal(Object.values(rejected).flat().length, 10);
-  for (const [dealer, takes] of Object.entries(rejected)) {
-    const played = new Set(DEALERS[dealer].idles.map(i => i.url.split('?')[0]));
+test('the old idles are out of every rotation and out of the game (archived in the tag arkiv/idle-fore-v3-2026-11-11)', () => {
+  const old = {
+    astrid2: ['andas', 'andasb', 'blickhoger', 'blickhogerb', 'blickvanster', 'djupandetag', 'fingrar', 'huvud', 'huvudb', 'vantadjupandetag', 'vantahuvud', 'vantahuvudb'].map(k => `idle-v2/${k}`),
+    paow: ['andas', 'andasb', 'axlar6101', 'blickvanster', 'djupandetag', 'fingrar', 'huvud', 'huvudb', 'knappin5101', 'knapput5101', 'plattandas5101', 'lutfram6103', 'nick6101', 'rakrygg6101', 'vikt6103', 'vridvanster6105'].map(k => `v2/${k}`)
+      .concat(['idle-v2/breath', 'idle-v2/glance', 'idle-v2/smile']),
+  };
+  for (const [id, takes] of Object.entries(old)) {
+    const played = new Set(DEALERS[id].idles.map(i => i.url.split('?')[0]));
     for (const take of takes) {
-      const url = `/media/dealers/${dealer}/${take}.mp4`;
+      const url = `/media/dealers/${id}/${take}.mp4`;
       assert.ok(!played.has(url), `${url} still in the rotation`);
-      assert.ok(existsSync(new URL(`../public${url}`, import.meta.url)), `${url} file kept`);
+      for (const f of ['', '-av1', '-hevc', '-h264'])
+        assert.ok(!existsSync(new URL(`../public${url.replace(/\/(v2|idle-v2)\//, `/$1${f}/`)}`, import.meta.url)), `${url} (${f || 'source'}) archived`);
     }
-    assert.ok(DEALERS[dealer].idles.length >= 3 && DEALERS[dealer].idles.some(i => i.calm), `${dealer} keeps idles and a calm one for the wait`);
   }
 });
 
@@ -157,7 +155,7 @@ test('head takes are a fifth of the weight, never two in a row and at least four
       last = c.id;
     }
   }
-  assert.equal(DEALERS.paow.idles.find(i => i.id === 'andas').vikt, 20, 'calm weights unchanged');
+  assert.equal(DEALERS.paow.idles.find(i => i.id === 'lugn1').vikt, 6, 'calm weights unchanged');
 });
 
 // Emil 10 Nov: the game has two dealers; Mårten (out of prod since Kevin 16 Oct), Dragan, Adebayor and the classic Astrid

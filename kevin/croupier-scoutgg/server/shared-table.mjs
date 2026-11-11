@@ -55,7 +55,8 @@ const MAX_BOXES_WHEN_WAITING=3,WAITING_MS=30000;
 // connected lip-sync worker can map (null/empty: all of his). → [{take, frames, vikt}], empty when he waits on his still.
 export function waitTakesFor(ready,announced,tempo=1){
   const known=announced?.length?(ready?.idle??[]).filter(i=>announced.includes(i.take)):(ready?.idle??[]);
-  const calm=known.filter(i=>i.calm&&!i.fas),decide=(ready?.idle??[]).filter(i=>i.fas==='decide');
+  // Emil 11 Nov (idle-v3): a head take never plays while the player decides, however short (huvud1 is 22 frames)
+  const calm=known.filter(i=>i.calm&&!i.fas&&!i.head),decide=(ready?.idle??[]).filter(i=>i.fas==='decide');
   const pool=calm.length||decide.length?phasePool([...calm,...decide],'decide'):(ready?.idle??[]).filter(i=>i.take==='andas');
   const short=pool.filter(i=>i.frames<=26),waitPool=short.length?short:tempo===1?pool:[];
   return waitPool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}));

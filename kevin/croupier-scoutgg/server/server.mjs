@@ -140,9 +140,11 @@ const makeRorlig = apiKey => new RorligLipsync({
   endpointId: process.env.RORLIG_ENDPOINT_ID ?? "mq7eiwanda72fg",
   // Emil 7 Nov (kevin-staging): Astrid on the roulette's serverless endpoint (4090/5090, the GPUs the game will run on),
   // workers shared with the roulette (its template carries both her avatars): one session per table in play, three per
-  // worker. Kevin's pod still dials for her; it is kept connected and not used (noPods). Paow as before.
-  endpoints: { astrid2: process.env.RORLIG_ASTRID_ENDPOINT_ID ?? "h3f2ss0wdbu7wp" },
-  noPods: (process.env.RORLIG_NO_PODS ?? "astrid2").split(",").map(s => s.trim()).filter(Boolean),
+  // worker. Kevin's pod still dials for her; it is kept connected and not used (noPods).
+  // Emil 11 Nov (idle-v3): Paow on the same endpoint and workers: her new idles and their mouths are only in the avatar
+  // the endpoint's image carries (Kevin's pod e2e has her old takes), so his pod is kept connected and not used for her either.
+  endpoints: { astrid2: process.env.RORLIG_ASTRID_ENDPOINT_ID ?? "h3f2ss0wdbu7wp", paow: process.env.RORLIG_PAOW_ENDPOINT_ID ?? "h3f2ss0wdbu7wp" },
+  noPods: (process.env.RORLIG_NO_PODS ?? "astrid2,paow").split(",").map(s => s.trim()).filter(Boolean),
   apiKey,
   publicBase: () => publicOrigin,
   publicDir: PUBLIC,
