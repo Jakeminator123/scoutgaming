@@ -43,9 +43,15 @@ function roomColor(document,color){
 // whoever needs the same bytes next, and after turnAt the rest of the plan shows its cards without film.
 // A part that already shows frames plays on; its own take clock ends it.
 const MAX_STEP_WAIT_MS = 5000, MAX_TIMER_MS = 2147483647;
-// PR E: how long the start waits for its opening line to begin before goodluck takes its place (its ticket and first
-// frames are already buffered when the start arrives, so this is only a bound).
-const OPENING_START_MS = 1200;
+// PR E: how long the start waits for its opening line to begin before goodluck takes its place.
+// 11 Nov 2026 (production, Maud's table, five rounds of five): the line's ticket comes with the start, so nothing is
+// buffered before it. The stream opened 0.8 s after the start and its voice arrived at 1.2 s, where the fixed 1.2 s bound
+// had just cancelled the line (the engine logged opening_line_used, the player "Speech cancelled received=0") and goodluck
+// played instead. The plan already holds goodluck's time before the first covered card and the line replaces goodluck,
+// so the line may begin as late as that card's planned start (openingStartWait): the deal then ends no later than
+// planned. OPENING_START_MS is the least the line always gets, OPENING_START_MAX_MS the most and the bound without a
+// timeline; a decision's turnAt always ends the wait.
+const OPENING_START_MS = 1200, OPENING_START_MAX_MS = 4500;
 // A chat answer that is ready waits at most this long for its turn (a presentation, an earlier answer, a betting
 // window too short for it); then it ends as text. The margin keeps the line clear of the deal that follows the window.
 // The poll follows the table clock while it waits (the window's deadline comes closer).
@@ -301,12 +307,23 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       playing=true;
       // PR E: the opening line over the deal, or null (goodluck plays as before).
       const opening=presentation.kind==='plan'?openingRun(presentation,{signal,commit,isCommitted:index=>committed.has(index)}):null;
+      // How long the start waits for the line (see OPENING_START_MS): until the first covered card's planned start on
+      // the table clock, within the two bounds, and never past a decision's turnAt. The timeline times only the film (its
+      // first take at the opening lead); goodluck's time is the window's room beyond the film (deviationMs below 0, none
+      // when fitted), so that card's planned start after goodluck is its film start plus that room.
+      const openingStartWait=run=>{
+        const first=presentation.events.findIndex((_event,index)=>run.covers(index)),step=first<0?null:timeline?.eventIndex.get(first)??null;
+        const placed=step?(fitted&&step.fit?step.fit:step):null,room=Math.max(0,-(timeline?.deviationMs??0));
+        const untilCard=placed?presentation.startAt+(placed.playbackStartMs??placed.startMs)+room-tableNow():OPENING_START_MAX_MS;
+        const bound=Math.max(OPENING_START_MS,Math.min(OPENING_START_MAX_MS,Number.isFinite(untilCard)?untilCard:OPENING_START_MAX_MS));
+        return Math.max(0,Math.min(bound,turnAt===null?Infinity:turnAt-tableNow()));
+      };
       try {
         for(const [index,event] of presentation.events.entries()){
           signal?.throwIfAborted();if(closed)return;cursor=index;
           if(opening){
             // The line replaces goodluck only once it really started; else goodluck plays in its own place, no gap.
-            if(index===opening.index&&await opening.waitStart(OPENING_START_MS)){layerEvents(event);continue;}
+            if(index===opening.index&&await opening.waitStart(openingStartWait(opening))){layerEvents(event);continue;}
             if(opening.covers(index)&&!committed.has(index)){
               await opening.waitCard(index,turnAt===null?MAX_STEP_WAIT_MS:Math.max(0,turnAt-tableNow()));
               signal?.throwIfAborted();if(closed)return;

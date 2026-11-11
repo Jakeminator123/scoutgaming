@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { createSharedRoomPresentationPorts } from '../../services/game/public/shared-room-presentation.mjs';
 import { readOpeningSpeech, openingSpeechStep, openingSequenceMatches, createOpeningSpeechStore, OPENING_SPEECH_QUERY } from '../../services/game/public/shared-room-opening-speech.mjs';
+import { planFilmedTimeline } from '../../packages/presentation/runtime/filmed-deal-timeline.mjs';
+import { DRAGAN_KEVIN_PROFILE as dragan } from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 
 const roomId = 'room-a', actor = 'alice', speechId = 'a'.repeat(32), text = 'Lycka till, Jakob!';
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
@@ -21,12 +23,12 @@ const plan = { roomId, ver: 2, kind: 'plan', talkId: 'talk', startAt: 1000, endA
 const sequence = { version: 2, steps: events.slice(1, 5).map((event, i) => ({ first: i * 10, end: i * 10 + 10, event: { to: event.to, box: event.box, faceDown: event.faceDown, shoeDraw: i + 1 } })) };
 const descriptor = { schemaVersion: 1, kind: 'moving-speech-stream', id: speechId, requestId: 'opening-1', dealerId: 'paow', exactText: text, presentationVersion: 2 };
 
-function harness({ playSpeech, muted = () => false } = {}) {
+function harness({ playSpeech, muted = () => false, filmedProfile = null, clock = () => 1000 } = {}) {
   const shown = [], presented = [], states = [], captions = [];
   const media = { state: patch => states.push(patch), present: event => { presented.push(event); return Promise.resolve(true); }, close() {} };
   const cards = { restore() {}, sync() {}, clear() {}, show: draw => shown.push(draw), reveal() {}, close() {} };
   const composition = { prepareClip() {}, renderFrame: () => true, setMovingSpeechLayer() {}, close() {} };
-  const ports = createSharedRoomPresentationPorts({ media, cards, composition, clock: () => 1000, dealerId: 'paow', host: { id: 'scene' }, muted,
+  const ports = createSharedRoomPresentationPorts({ media, cards, composition, clock, filmedProfile, dealerId: 'paow', host: { id: 'scene' }, muted,
     caption: { show: value => captions.push(value) }, playSpeech });
   const signal = new AbortController().signal;
   // A mount first, then the start as a new state on the same connection.
@@ -109,4 +111,66 @@ test('a sequence that starts with the shoe transition lands each covered card wh
   assert.deepEqual(landed, [[23, 0], [33, 0], [34, 1], [63, 3]]);
   assert.deepEqual(h.presented, [], 'neither goodluck, the shoe transition nor the covered takes went to the media path');
   assert.deepEqual(h.shown, [1, 2, 3, 4]);
+});
+
+// 11 Nov 2026 (production, Maud's table): the line's ticket comes with the start, so its stream is opened only then and
+// its voice arrived 1.2 s later, where the fixed 1.2 s bound had just cancelled it (five rounds of five). The start
+// now waits for the line as long as goodluck's own time allows (at most OPENING_START_MAX_MS, 4.5 s).
+test('a line whose stream needs two seconds after the start still replaces goodluck; one that never starts gives way after the bound', async () => {
+  const late = harness({ playSpeech: async (_value, options) => {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    options.onSequenceReady(sequence); await options.beforeStart(); options.onStart(text);
+    for (let k = 0; k < 40; k++) { options.onSequenceFrame(sequence, k); if (k % 10 === 0) await turn(); }
+    options.onSequenceEnd();
+  } });
+  late.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  await late.ports.present(plan, { signal: late.signal });
+  assert.deepEqual(late.presented, [], 'goodluck did not take the place of a line that started within its time');
+  assert.deepEqual(late.shown, [1, 2, 3, 4]);
+  // Never starts: the player only ends when the start cancels it.
+  let cancelled = null;
+  const never = harness({ playSpeech: (_value, options) => new Promise((_resolve, reject) =>
+    options.signal.addEventListener('abort', () => { cancelled = options.signal.reason?.message ?? 'aborted'; reject(options.signal.reason); }, { once: true })) });
+  never.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  const startedAt = Date.now();
+  await never.ports.present(plan, { signal: never.signal });
+  const waited = Date.now() - startedAt;
+  assert.ok(waited >= 4400 && waited < 6500, 'waited ' + waited + ' ms');
+  assert.equal(cancelled, 'Opening line late');
+  assert.equal(never.presented[0]?.line, 'goodluck');
+  assert.deepEqual(never.presented.slice(1).map(event => event.shoeDraw), [1, 2, 3, 4], 'the media path deals as always');
+});
+
+// Review of #1297: a filmed dealer (production) has a timeline, and it times only the film: its first take starts at the
+// opening lead (700 ms) whatever goodluck's length. Goodluck's time is the window's room beyond the film (deviationMs
+// below 0), so the first covered card's planned start counted without it kept the bound at 1.2 s and the line late.
+test('with a filmed timeline the line may begin within the plan\'s room for goodluck, and without room it gives way at 1.2 s', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const settle = async () => { for (let i = 0; i < 4; i++) await turn(); };
+  const filmMs = Math.ceil(planFilmedTimeline({ profile: dragan, dealerId: 'paow', events, startAt: 0 }).realEndMs);
+  for (const [roomMs, gaveWay] of [[4500, false], [0, true]]) {
+    let startedAt = null, cancelledAt = null;
+    const h = harness({ filmedProfile: dragan, clock: Date.now, playSpeech: async (_value, options) => {
+      options.signal.addEventListener('abort', () => { if (options.signal.reason?.message === 'Opening line late') cancelledAt = Date.now() - begin; }, { once: true });
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      options.onSequenceReady(sequence); await options.beforeStart(); options.onStart(text); startedAt = Date.now() - begin;
+      for (let k = 0; k < 40; k++) { options.onSequenceFrame(sequence, k); if (k % 10 === 0) await turn(); }
+      options.onSequenceEnd();
+    } });
+    h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+    const begin = Date.now();let done = false;
+    const presenting = h.ports.present({ ...plan, startAt: begin, endAt: begin + filmMs + roomMs }, { signal: h.signal }).finally(() => { done = true; });
+    for (let i = 0; i < 2000 && !done; i++) { t.mock.timers.tick(25); await settle(); }
+    await presenting;
+    if (gaveWay) {
+      assert.ok(cancelledAt >= 1200 && cancelledAt < 1300, 'a window without room for speech waits only the least bound: ' + cancelledAt);
+      assert.equal(h.presented[0]?.line, 'goodluck');
+      assert.deepEqual(h.presented.slice(1).map(event => event.shoeDraw), [1, 2, 3, 4]);
+    } else {
+      assert.equal(cancelledAt, null, 'the line was not cancelled at 1.2 s');
+      assert.ok(startedAt >= 2000 && startedAt < 2100, 'started at ' + startedAt);
+      assert.deepEqual(h.presented, [], 'goodluck did not take the place of a line that started within the plan\'s room');
+    }
+    assert.deepEqual(h.shown, [1, 2, 3, 4]);
+  }
 });
