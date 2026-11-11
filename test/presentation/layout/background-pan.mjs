@@ -378,9 +378,9 @@ test('with the backdrop a drag moves the enlarged background as far as the finge
     }finally{c.close();}
   };
   const plain=await run(false),deep=await run(true);
-  assert.equal(plain.rest.backdrop,undefined);assert.deepEqual(deep.rest.backdrop,{zoom:1.5,anchorX:.5,anchorY:1,sweep:1});
-  // The fitted picture travels 105.6 px at a full look; the zoom adds a quarter of the width on each side, times the pan's 1.14.
-  close(plain.look,.5,'52.8 px of 105.6');close(deep.look,52.8/(105.6+480*1.14),'52.8 px of the longer travel');
+  assert.equal(plain.rest.backdrop,undefined);assert.deepEqual(deep.rest.backdrop,{zoom:1.3,anchorX:.5,anchorY:.75,sweep:1});
+  // The fitted picture travels 105.6 px at a full look; the zoom adds 0.15 of the width (288 px) on each side, times the pan's 1.14.
+  close(plain.look,.5,'52.8 px of 105.6');close(deep.look,52.8/(105.6+288*1.14),'52.8 px of the longer travel');
   close(plain.moved,52.8,'the background goes with the finger');close(deep.moved,52.8,'and so does the enlarged one');
   close(deep.shift,-deep.look*105.6,'the table plane: the same look-around as without the backdrop');close(deep.seats,deep.shift,'the seats and cards with it');
   close(plain.seats,-52.8,'without the backdrop as before');

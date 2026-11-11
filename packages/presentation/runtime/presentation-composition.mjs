@@ -111,7 +111,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   let backgroundPan=null,panControl=null;
   // Clickable zones (trigger toggle/once) over the same background rect, so they follow the pan.
   let zoneButtons=null,zoneScene=null,zoneSampler=null;
-  // Bakgrundens djup (Jakob 11 Nov 2026): a still background is drawn enlarged, so the ceiling is outside the picture
+  // Bakgrundens djup (Jakob 11 Nov 2026): a still background is drawn enlarged, so most of the ceiling is outside the picture
   // (geometry.js backdropRect through scene.backdrop), from a softened and darkened copy made once per picture
   // (background-backdrop.mjs); nothing is blurred per frame. The reference plane and every measured place never read it.
   // Drawn exactly as without it: a background film, a scene with living background clips (a film takes the still's place

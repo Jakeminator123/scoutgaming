@@ -50,8 +50,9 @@ export function panoramaExcess([,,width,height]){const [bw,bh]=sceneBand('deskto
 // Bakgrundens djup (Jakob 11 Nov 2026, about Takvåningen: "förstora bilden mycket samtidigt som man blurrar bakgrunden",
 // "vinkla upp bakgrunden så att varken taket eller ljusen syns"): scene.backdrop {zoom, anchorX, anchorY, sweep} enlarges
 // the fitted background about a point of the picture itself (anchorX, anchorY: fractions of its width and height; the
-// standard's 0.5 and 1 keep its bottom edge and its middle where they were, so the ceiling leaves at the top and the
-// sides). The enlarged picture covers everything the fitted one covered. Only the background's rect changes: the stage,
+// standard's 0.5 and 0.75 keep its middle and the row three quarters down where they were, so most of the ceiling leaves
+// at the top, a strip of the floor at the bottom and a little of each side). With an anchor inside the picture the
+// enlarged picture covers everything the fitted one covered. Only the background's rect changes: the stage,
 // the table, the dealer, the details and every measured place never read it. The picture's softness and darkness are
 // not geometry (runtime/background-backdrop.mjs). The values are the scene standard's (scene-standard.mjs
 // SCENE_STANDARD.backdrop); the scene carries them, since this file has no imports. A contained background and a scene
