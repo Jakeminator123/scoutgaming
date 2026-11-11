@@ -241,10 +241,45 @@ export const STUDIO_JOB_KINDS = Object.freeze({
       return { dealerId: payload.dealerId, sprak: payload.sprak, endpointId: payload.endpointId, efter: payload.efter };
     },
   }),
+  // GPU-platsen: dealerns egen serverless-endpoint hos RunPod (dealers[].movingEndpoint). Köas bara av Admins väg
+  // (POST /admin-app/api/jobs/talplats/<dealer>, apps/admin/lib/talplats-route.mjs), som väljer sättet: endpointId är
+  // dealerns endpoint i miljövariabeln som tas över utan att något skapas (Maud och Vera), annars null och referens är
+  // endpointen vars inställningar den nya kopierar. motor är spelmotorns adress (MOVING_CALLBACK_ORIGIN). Render-workern
+  // (kinds/talplats.mjs) skapar eller tar över endpointen, läser tillbaka den och lämnar den till Admin
+  // (POST /admin-app/api/jobs/<id>/talplats). Ett försök, aldrig automatisk omstart: en endpoint med okänt utfall skapas aldrig
+  // en gång till av sig själv (en omkörning tar över den med samma namn). Betalt konto, men en endpoint med 0 workers i vila
+  // kostar inget.
+  talplats: Object.freeze({
+    label: 'GPU-plats',
+    direct: false,
+    maxAttempts: 1,
+    leaseSeconds: 900,
+    timeoutSeconds: 1800,
+    paid: true,
+    validate(payload) {
+      if (!exactKeys(payload, ['dealerId', 'endpointId', 'referens', 'motor'])) invalid('GPU-platsen tar dealerId, endpointId, referens och motor.');
+      if (typeof payload.dealerId !== 'string' || !TALBANK_DEALER.test(payload.dealerId)) invalid('dealerId ska vara dealerns id.');
+      const endpoint = value => value === null || (typeof value === 'string' && STUDIO_TALBANK_ENDPOINT.test(value));
+      if (!endpoint(payload.endpointId) || !endpoint(payload.referens)) invalid('endpointId och referens ska vara endpoints eller null.');
+      if ((payload.endpointId === null) === (payload.referens === null)) invalid('Ange endpointId (ta över) eller referens (skapa), inte båda.');
+      if (studioTalplatsMotor(payload.motor) !== payload.motor) invalid('motor ska vara spelmotorns https-ursprung.');
+      return { dealerId: payload.dealerId, endpointId: payload.endpointId, referens: payload.referens, motor: payload.motor };
+    },
+  }),
 });
 
 /** Jobbtyperna som bygger en dealers tal: högst ett köat eller körande jobb av dem per dealer (studio-jobs-store.mjs). */
-export const STUDIO_DEALER_TAL_KINDS = Object.freeze(['repliker', 'talbank']);
+export const STUDIO_DEALER_TAL_KINDS = Object.freeze(['repliker', 'talbank', 'talplats']);
+/** Jobbtyperna där högst ett jobb är köat eller körs i hela miljön (studio-jobs-store.mjs exclusiveKinds): en GPU-plats åt gången. */
+export const STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS = Object.freeze(['talplats']);
+
+/** Spelmotorns ursprung (https, ingen sökväg, fråga eller inloggning) som det ska stå i MOVING_CALLBACK_ORIGIN, annars null. */
+export function studioTalplatsMotor(value) {
+  if (typeof value !== 'string' || value.length > 200) return null;
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && ['', '/'].includes(url.pathname) && !url.port ? url.origin : null;
+}
 
 /** Talbankens gränser: högst 128 klipp (motorns källmängd, createMovingSpeechSourceSet) och endpointens id-form. */
 export const STUDIO_TALBANK_MAX_CLIPS = 128;

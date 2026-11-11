@@ -36,6 +36,22 @@ test('the check finds a locked digest that is not booked, a stale user and a tab
   assert.match(checkInventory({ ledger, locks: new Map([[A, ['services/x/Dockerfile']]]), page: '# utan markeringar\n' })[0], /saknar markeringarna/);
 });
 
+test('a version\'s release (releaseSha256, written by hand) is kept by --write and is never on two versions in use', () => {
+  const release = 'e'.repeat(64);
+  const ledger = ledgerOf([entry(1, A, { releaseSha256: release }), entry(2, B)]);
+  assert.deepEqual(checkInventory({ ledger, locks: new Map(), page: pageOf(ledger) }), []);
+  const { ledger: next } = mergeLedger(ledger, { locks: new Map(), today: '2026-11-11',
+    ghcr: [{ versionId: 1, digest: A, created: '2026-11-01T10:00:00Z', tags: [] }, { versionId: 2, digest: B, created: '2026-11-02T10:00:00Z', tags: [] }] });
+  assert.deepEqual(next.versions.map(item => item.releaseSha256), [undefined, release], 'newest first; only the booked one carries it');
+  const twice = ledgerOf([entry(1, A, { releaseSha256: release }), entry(2, B, { releaseSha256: release })]);
+  assert.match(checkInventory({ ledger: twice, locks: new Map(), page: pageOf(twice) }).join('\n'), /releaseSha256 står redan på version 1/);
+  // A deleted version may share the release; a malformed one is refused.
+  const deleted = ledgerOf([entry(1, A, { releaseSha256: release }), entry(2, B, { releaseSha256: release, status: 'raderad', deletedAt: '2026-11-11' })]);
+  assert.deepEqual(checkInventory({ ledger: deleted, locks: new Map(), page: pageOf(deleted) }), []);
+  const malformed = ledgerOf([entry(1, A, { releaseSha256: 'E'.repeat(64) })]);
+  assert.match(checkInventory({ ledger: malformed, locks: new Map(), page: pageOf(malformed) })[0], /releaseSha256 ska vara 64 hex/);
+});
+
 test('the check passes for the ledger and code on this branch', () => {
   const result = spawnSync(process.execPath, ['tools/image-inventory.mjs', '--check'], { cwd: repository, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);

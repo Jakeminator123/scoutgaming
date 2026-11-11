@@ -137,7 +137,7 @@ test('the contract takes dealerId, one language, an endpoint or null and the job
   }
   const kind = STUDIO_JOB_KINDS.repliker;
   assert.deepEqual([kind.direct, kind.paid, kind.maxAttempts, kind.gpu], [false, true, 1, undefined]);
-  assert.deepEqual([...STUDIO_DEALER_TAL_KINDS].sort(), ['repliker', 'talbank']);
+  assert.deepEqual([...STUDIO_DEALER_TAL_KINDS].sort(), ['repliker', 'talbank', 'talplats']);
   // Leveransens form: en tagning per replik, aldrig en sökväg, en annan leverantör eller ett klipp över endpointens tak.
   const take = { replik: 'win', text: 'Bra spelat! Njut av din vinst.', sha256: 'a'.repeat(64), size: 4096, rutor: 72 };
   assert.deepEqual(validateReplikerDelivery({ rost: { provider: 'elevenlabs', voiceId: VOICE.voiceId, modelId: VOICE.modelId }, tagningar: [take] }).tagningar, [take]);

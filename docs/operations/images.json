@@ -13,6 +13,7 @@
         "sha-5428c0593667066fafc2d339793d789f357b190d"
       ],
       "commit": "5428c0593667066fafc2d339793d789f357b190d",
+      "releaseSha256": "8b1386c2cd4a3b5ff3edb3cece09c15cc0c88a9ed72614d84733d210d628e43c",
       "sizeBytes": 8210794380,
       "role": "Produktionens image sedan 11 november 2026 (release 8b1386c2…): bankens uppladdning tål ett långsamt svar och görs om, avbryt före start är ett ordnat avslut.",
       "usedBy": [
@@ -32,6 +33,7 @@
         "sha-648365cad8025a909fcfb3beaeaecea96dd85083"
       ],
       "commit": "648365cad8025a909fcfb3beaeaecea96dd85083",
+      "releaseSha256": "747dad8352dbbba306738955dd0624c2735ada884f12434a201b76d8013121dd",
       "sizeBytes": 8210824887,
       "role": "Förra produktionsimagen (release 747dad83…, 10 till 11 november 2026) och återgångsvägen sedan 11 november: varmt jobb utan omkontroller, motorn hålls vid liv vid avbrott, bake kan hämta banken.",
       "usedBy": [],
@@ -45,6 +47,7 @@
         "sha-e4ea896a197d3b6c006d18d1d7b224419094e51e"
       ],
       "commit": "e4ea896a197d3b6c006d18d1d7b224419094e51e",
+      "releaseSha256": "ff4c815129d8d1a72063da05a66a48bb31a6d159001aac6af97fc34e148e7da9",
       "sizeBytes": 8210794134,
       "role": "Förra produktionsimagen (release ff4c8151…, 9 till 10 november 2026) och återgångsvägen om den nya releasen måste backas.",
       "usedBy": [

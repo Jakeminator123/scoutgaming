@@ -1,26 +1,94 @@
-// Dealerns GPU-plats i Admin: mottagningen av en skapad endpoint, som sparas i dealerns rad (dealers[].movingEndpoint).
+// Dealerns GPU-plats i Admin: kön för jobbet som skapar eller tar över platsen, och mottagningen av den, som sparas i dealerns
+// rad (dealers[].movingEndpoint).
 //
-//   POST /admin-app/api/jobs/<id>/talplats   bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN) för ett körande jobb av
-//                                            typen talplats: {endpointId, templateId}. Admin kontrollerar platsen mot
-//                                            projektet och miljövariabeln och sparar den i en sparning; samma endpoint
-//                                            två gånger (ett tappat svar) sparar inget nytt
+//   GET  /admin-app/api/jobs/talplats/<dealer>  Admin-sessionen: läget (saknas, variabel, skapas, klar, misslyckades), platsen
+//                                               och senaste jobbet, för kortet Tal
+//   POST /admin-app/api/jobs/talplats/<dealer>  Admin-sessionen (samma behörighet som Bygg tal), ingen kropp: köar jobbet
+//                                               talplats (services/studio-worker/kinds/talplats.mjs). Servern väljer sättet:
+//                                               har dealern en endpoint i miljövariabeln tas den över utan att något skapas
+//                                               (Maud och Vera), annars skapas en ny som kopia av referensen (Mauds plats).
+//                                               202 {dealerId, state: "skapas", mode: "skapa" | "overta", job}
+//                                               404, 409, 422 eller 503 {error: "studio_talplats_<kod>", text: "<en svensk mening>"}
+//   POST /admin-app/api/jobs/<id>/talplats      bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN) för ett körande jobb av
+//                                               typen talplats: {endpointId, templateId}. Admin kontrollerar platsen mot
+//                                               projektet och miljövariabeln och sparar den i en sparning; samma endpoint
+//                                               två gånger (ett tappat svar) sparar inget nytt
 //
-// Detta är fältets enda skrivväg (serverägt som talbanken, moving-speech-registration.mjs). Jobbtypen talplats, som skapar
-// endpointen hos RunPod, och knappen som köar den finns inte ännu: tills typen står i jobbkontraktet kan inget sådant jobb
-// köas, så rutten svarar 404 för varje jobb som finns. Rutten skapar aldrig en oenighet: den byter inte en dealers endpoint
-// (varken radens eller miljövariabelns), tar inte en endpoint som en annan dealer har och går inte över taket.
-import { isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+// Kön nekar en dealer som redan har en plats i raden, håller ägarens tak (TALPLATS_MAX_DEALERS) och köar högst ett talplats-
+// jobb åt gången i hela miljön och inget medan dealerns tal byggs (STUDIO_DEALER_TAL_KINDS). Mottagningen är fältets enda
+// skrivväg (serverägt som talbanken, moving-speech-registration.mjs) och skapar aldrig en oenighet: den byter inte en dealers
+// endpoint (varken radens eller miljövariabelns), tar inte en endpoint som en annan dealer har och går inte över motorns tak.
+import { randomUUID } from 'node:crypto';
+import { STUDIO_DEALER_TAL_KINDS, STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS, isStudioJobId, studioTalplatsMotor, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
+import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { MOVING_ENDPOINT_ID, movingEndpointRegistration, withDealerMovingEndpoint } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
 import { MOVING_DRIFT_MAX_PROFILES, movingDriftConfiguration } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
-import { movingSpeechDocumentEndpoints, movingSpeechProfiles } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
+import { movingSpeechDocumentEndpoints, movingSpeechEndpointId, movingSpeechProfiles } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
 
 export const TALPLATS_KIND = 'talplats';
+/** Ägarens tak (Jakob 11 november 2026): högst så många dealers med GPU-plats i miljön, räknat som rader, profiler i miljövariabeln
+ * och dealers med ett köat eller körande talplats-jobb. Maud och Vera räknas in. Bara kön prövar det; mottagningen håller motorns
+ * eget tak (MOVING_DRIFT_MAX_PROFILES), så ett höjt tak här är en ändring på den här raden. */
+export const TALPLATS_MAX_DEALERS = 4;
+/** Referensen: dealern vars GPU-plats (raden, annars miljövariabeln) en ny plats kopierar inställningarna från. */
+export const TALPLATS_REFERENCE_DEALER = 'maud';
+/** Varför platsen inte kan köas, som en mening kortet Tal kan visa. */
+export const TALPLATS_PROBLEMS = Object.freeze({
+  exists: 'Dealern har redan en GPU-plats.',
+  limit: `Högst ${TALPLATS_MAX_DEALERS} dealers kan ha rörligt tal. Ta bort en annan dealers GPU-plats först.`,
+  unconfigured: 'Rörligt tal är inte påslaget i den här miljön.',
+  motor_missing: 'Spelmotorns adress saknas i Admins inställningar.',
+  reference_missing: 'Förlagan för en ny GPU-plats (Mauds plats) saknas.',
+  busy: 'Dealerns tal eller GPU-plats byggs redan. Vänta tills det är klart.',
+  busy_environment: 'En annan dealers GPU-plats skapas just nu. Försök igen när den är klar.',
+});
+const STATUS = Object.freeze({ exists: 409, limit: 409, unconfigured: 503, motor_missing: 503, reference_missing: 422, busy: 409, busy_environment: 409 });
 const DEALER = /^[a-z][a-z0-9-]{0,39}$/;
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const answer = (value, status = 200) => Response.json(value, { status, headers });
 const refusal = (error, status, detail = null) => answer({ error, ...(detail ? { detail } : {}) }, status);
+const deny = code => answer({ error: `studio_talplats_${code}`, text: TALPLATS_PROBLEMS[code] }, STATUS[code]);
+const drift = env => { try { return movingDriftConfiguration(env); } catch { return null; } };
+
+/**
+ * Vad kön gör för dealern. Ren funktion.
+ *   project        det sparade projektet; configuration movingDriftConfiguration(env) eller null
+ *   activeDealers  dealerna med ett köat eller körande talplats-jobb (räknas mot taket)
+ *   motor          spelmotorns ursprung (studioTalplatsMotor(CROUPIER_BACKEND_ORIGIN)) eller null
+ * Ger { ok: true, mode: 'overta' | 'skapa', payload } eller { ok: false, code } (en nyckel i TALPLATS_PROBLEMS, eller dealer_not_found).
+ */
+export function talplatsPlan({ project, configuration, dealerId, activeDealers = [], motor }) {
+  const no = code => ({ ok: false, code });
+  const dealer = (project?.dealers ?? []).find(row => row?.id === dealerId);
+  if (!dealer) return no('dealer_not_found');
+  // Utan driftstyrning läser varken motorn eller Admin raden, och mottagningen skulle neka platsen.
+  if (!configuration) return no('unconfigured');
+  if (!motor) return no('motor_missing');
+  // Raden byts inte här: en dealer med en plats (också en som inte går att använda) behåller den tills den tas bort.
+  if (dealer.movingEndpoint !== undefined && dealer.movingEndpoint !== null) return no('exists');
+  const own = configuration.profiles.find(profile => profile.dealerId === dealerId);
+  // Maud och Vera: endpointen i miljövariabeln tas över utan att något skapas (dealern räknas redan mot taket).
+  if (own) return { ok: true, mode: 'overta', payload: { dealerId, endpointId: own.endpointId, referens: null, motor } };
+  // Varje dealer som har eller får en plats: profilerna i variabeln, raderna (också en som inte går att använda) och jobben.
+  const rows = movingSpeechDocumentEndpoints(project);
+  const used = new Set([...configuration.profiles.map(profile => profile.dealerId), ...rows.endpoints.keys(), ...rows.invalid, ...activeDealers]);
+  if (!used.has(dealerId) && used.size >= TALPLATS_MAX_DEALERS) return no('limit');
+  const referens = movingSpeechEndpointId({ configuration, project, dealerId: TALPLATS_REFERENCE_DEALER });
+  if (!referens) return no('reference_missing');
+  return { ok: true, mode: 'skapa', payload: { dealerId, endpointId: null, referens, motor } };
+}
+
+/** Kortets läge ur raden, miljövariabeln och dealerns senaste talplats-jobb. */
+export function talplatsState({ row = null, envProfile = null, jobs = [] } = {}) {
+  const latest = jobs[0] ?? null;
+  if (latest && ['queued', 'running'].includes(latest.status)) return 'skapas';
+  if (row) return 'klar';
+  if (latest && ['failed', 'cancelled'].includes(latest.status)) return 'misslyckades';
+  if (envProfile) return 'variabel';
+  return 'saknas';
+}
 
 /**
  * Prövar en plats mot det sparade projektet och miljövariabelns profiler. Ren funktion.
@@ -61,7 +129,40 @@ export function talplatsCheck({ project, configuration, dealerId, endpointId, te
  *   loadProject() → projektet, saveProject(next, {expectedRevision, actor}) sparar med Admins egna kontroller
  *   (också spelmotorns kapabilitet: fältet sparas först när motorn läser det, v59).
  */
-export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = Date.now } = {}) {
+export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = Date.now, newId = randomUUID } = {}) {
+  async function status(dealerId) {
+    const project = await runtime.loadProject();
+    if (!(project?.dealers ?? []).some(row => row?.id === dealerId)) throw new StudioStorageError('studio_dealer_not_found', 404);
+    const row = movingSpeechDocumentEndpoints(project).endpoints.get(dealerId) ?? null;
+    const envProfile = drift(env)?.profiles.find(profile => profile.dealerId === dealerId) ?? null;
+    const recent = await jobs.listForDealer(TALPLATS_KIND, dealerId, 5);
+    const latest = recent[0] ?? null;
+    return answer({ dealerId, state: talplatsState({ row, envProfile, jobs: recent }),
+      plats: row ? { endpointId: row.endpointId, source: 'rad', createdAtMs: row.createdAtMs } : envProfile ? { endpointId: envProfile.endpointId, source: 'variabel' } : null,
+      job: latest ? { id: latest.id, status: latest.status, createdAt: latest.createdAt, finishedAt: latest.finishedAt, lastError: latest.lastError } : null });
+  }
+
+  async function queue(dealerId, actor) {
+    const project = await runtime.loadProject();
+    const plan = talplatsPlan({ project, configuration: drift(env), dealerId, activeDealers: await jobs.activeDealers([TALPLATS_KIND]),
+      motor: studioTalplatsMotor(env.CROUPIER_BACKEND_ORIGIN?.trim() ?? '') });
+    if (!plan.ok) {
+      if (plan.code === 'dealer_not_found') throw new StudioStorageError('studio_dealer_not_found', 404);
+      return deny(plan.code);
+    }
+    const request = validateStudioJobRequest({ kind: TALPLATS_KIND, payload: plan.payload });
+    let job;
+    try {
+      [job] = await jobs.enqueueDealerJobs([{ id: newId(), request }], { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS],
+        exclusiveKinds: [...STUDIO_ENVIRONMENT_EXCLUSIVE_KINDS] });
+    } catch (error) {
+      if (error?.code === 'studio_job_busy') return deny('busy');
+      if (error?.code === 'studio_job_busy_environment') return deny('busy_environment');
+      throw error;
+    }
+    return answer({ dealerId, state: 'skapas', mode: plan.mode, job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null } }, 202);
+  }
+
   const workerToken = request => {
     const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';
     if (expected.length < 32) return refusal('studio_talplats_unconfigured', 503, 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.');
@@ -114,6 +215,12 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
       if (!running(job)) return refusal('studio_talplats_not_running', 409, 'Jobbet körs inte (avslutat eller avbrutet).');
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
       return bind(request, job);
+    },
+    /** Admin-sessionens vägar: GET och POST /admin-app/api/jobs/talplats/<dealer> (studio-jobs-api.mjs prövar sessionen). */
+    async session({ parts, read, actor }) {
+      const dealerId = parts[0];
+      if (parts.length !== 1 || !DEALER.test(dealerId ?? '')) throw new StudioStorageError('studio_job_not_found', 404);
+      return read ? status(dealerId) : queue(dealerId, actor);
     },
   });
 }
