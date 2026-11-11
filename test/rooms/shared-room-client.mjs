@@ -89,7 +89,7 @@ test('an older proxy can reject reaction negotiation without breaking the authen
 
 test('Smet slut: recorded-line frames are asked for after opening frames, reach onRecordedLine read exactly, and an older server only downgrades', async t => {
   const base = 'wss://game.invalid/shared-room/room-a', seen = [];
-  const h = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine: value => seen.push(value) }); h.client.start();
+  const h = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine: value => seen.push(value), openingBuffer: false }); h.client.start();
   assert.deepEqual(h.sockets[0].args, [base + '?chat-reactions=1&opening-speech=1&recorded-lines=1']);
   h.sockets[0].message(frame()); await until(() => h.calls.length === 2);
   const speechTake = { id: '20000000-0000-4000-8000-000000000003', sha256: '3'.repeat(64) };
@@ -100,9 +100,46 @@ test('Smet slut: recorded-line frames are asked for after opening frames, reach 
   // A malformed frame is refused like any other.
   h.sockets[0].message({ type: 'shared-room-recorded-line', roomId: 'room-a', line: 'nofunds', configVersion: 'config-a', speechTake, extra: 1 });
   await until(() => h.errors.length === 1); assert.equal(h.errors[0].code, 'shared_room_invalid_state');
-  const old = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine() {}, initialReadyState: 0 }); old.client.start(); old.sockets[0].ended(1006);
+  const old = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine() {}, openingBuffer: false, initialReadyState: 0 }); old.client.start(); old.sockets[0].ended(1006);
   await until(() => old.sockets.length === 2); assert.deepEqual(old.sockets[1].args, [base + '?chat-reactions=1&opening-speech=1']);
   assert.throws(() => createSharedRoomClient({ roomId: 'room-a', browserOrigin, WebSocket: class {}, restoreSnapshot() {}, present() {}, onReaction() {}, onRecordedLine() {} }));
+});
+
+// Förbuffring (11 Nov 2026): the opening line's ticket before its start. The flag is the last in the chain; the frame
+// reaches onOpeningSpeech marked {buffer: true}, so the table's wiring is unchanged.
+test('förbuffring: the opening-buffer flag is asked for last, its frame reaches onOpeningSpeech marked buffer, and an older server only downgrades', async t => {
+  const base = 'wss://game.invalid/shared-room/room-a', recorded = '?chat-reactions=1&opening-speech=1&recorded-lines=1', seen = [];
+  const speechId = 'b'.repeat(32), speech = { kind: 'moving-speech-stream', id: speechId, ticket: 'early' };
+  const h = setup(t, { onReaction() {}, onOpeningSpeech: value => seen.push(value), onRecordedLine() {} }); h.client.start();
+  assert.deepEqual(h.sockets[0].args, [base + recorded + '&opening-buffer=1']);
+  // Before any state: the line may be rendered while this socket is still new.
+  h.sockets[0].message({ type: 'shared-room-opening-buffer', roomId: 'room-a', speechId, speech }); await turn();
+  h.sockets[0].message(frame()); await until(() => h.calls.length === 2);
+  h.sockets[0].message({ type: 'shared-room-opening-speech', roomId: 'room-a', ver: 2, speechId, speech: { ...speech, ticket: 'start' } }); await turn();
+  assert.deepEqual(seen, [{ buffer: true, speechId, speech }, { ver: 2, speechId, speech: { ...speech, ticket: 'start' } }]);
+  assert.equal(h.calls.length, 2, 'neither frame is a state'); assert.equal(h.errors.length, 0);
+  // A malformed frame is refused like any other.
+  for (const bad of [{ type: 'shared-room-opening-buffer', roomId: 'room-a', speechId, speech, ver: 2 }, { type: 'shared-room-opening-buffer', roomId: 'room-b', speechId, speech },
+    { type: 'shared-room-opening-buffer', roomId: 'room-a', speechId, speech: { ...speech, id: 'c'.repeat(32) } }]) {
+    const broken = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine() {} }); broken.client.start();
+    broken.sockets[0].message(bad); await until(() => broken.errors.length === 1); assert.equal(broken.errors[0].code, 'shared_room_invalid_state');
+  }
+  // An older engine or proxy refuses the query before 101: one step down at a time, the table still opens.
+  const old = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine() {}, initialReadyState: 0 }); old.client.start(); old.sockets[0].ended(1006);
+  await until(() => old.sockets.length === 2); assert.deepEqual(old.sockets[1].args, [base + recorded]);
+  old.sockets[1].opened(); old.sockets[1].message(frame()); await until(() => old.calls.length === 2); assert.equal(old.errors.length, 0);
+  // A socket that did not ask (the downgraded one, or a client told not to) refuses the frame: the server never sends it there.
+  old.sockets[1].message({ type: 'shared-room-opening-buffer', roomId: 'room-a', speechId, speech });
+  await until(() => old.errors.length === 1); assert.equal(old.errors[0].code, 'shared_room_invalid_state');
+  // A reconnect keeps the level the server accepted.
+  const kept = setup(t, { onReaction() {}, onOpeningSpeech() {}, onRecordedLine() {}, initialReadyState: 0 }); kept.client.start();
+  kept.sockets[0].opened(); kept.sockets[0].message(frame()); await until(() => kept.calls.length === 2);
+  kept.sockets[0].ended(1001); await until(() => kept.sockets.length === 2);
+  assert.deepEqual(kept.sockets[1].args, [base + recorded + '&opening-buffer=1']);
+  assert.throws(() => createSharedRoomClient({ roomId: 'room-a', browserOrigin, WebSocket: class {}, restoreSnapshot() {}, present() {}, openingBuffer: 'yes' }));
+  // Without recorded-line frames the flag cannot be asked for (it is the last in the chain).
+  const opening = setup(t, { onReaction() {}, onOpeningSpeech() {} }); opening.client.start();
+  assert.deepEqual(opening.sockets[0].args, [base + '?chat-reactions=1&opening-speech=1']);
 });
 
 test('invalid or foreign origin, encoded/credential room paths and unbounded options fail before connection', t => {

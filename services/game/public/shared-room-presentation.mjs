@@ -52,6 +52,9 @@ const MAX_STEP_WAIT_MS = 5000, MAX_TIMER_MS = 2147483647;
 // so the line may begin as late as that card's planned start (openingStartWait): the deal then ends no later than
 // planned. OPENING_START_MS is the least the line always gets, OPENING_START_MAX_MS the most and the bound without a
 // timeline; a decision's turnAt always ends the wait.
+// Later the same day (a dealer whose goodluck is a silent gesture): her plan has no goodluck time, so the wait was the
+// least bound and the stream could not make it. A line whose ticket came before the start is buffered by then
+// (openingSession) and begins within the first frames of the start; these bounds remain for a line that is not.
 const OPENING_START_MS = 1200, OPENING_START_MAX_MS = 4500;
 // A chat answer that is ready waits at most this long for its turn (a presentation, an earlier answer, a betting
 // window too short for it); then it ends as text. The margin keeps the line clear of the deal that follows the window.
@@ -114,12 +117,15 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   // layerOwner: whose mouth layer the composition holds (an answer, an opening line or none), so an answer that ends
   // late clears only its own.
   // openingLive: the opening line that belongs to the presentation that plays (openingRun), until it ends or leaves it.
-  let speaking = null, presentedThrough = 0, quietWake = null, layerOwner = null, openingLive = null;const answers = [], gateWaiters = new Set();
-  const stopSpeech = reason => { for (const answer of [...answers]) answer.stop(reason); };
+  // openingBuffered: the opening line whose ticket came before its start (förbuffring), buffering until a start takes it.
+  let speaking = null, presentedThrough = 0, quietWake = null, layerOwner = null, openingLive = null, openingBuffered = null;const answers = [], gateWaiters = new Set();
+  // A buffered line that no start has taken ends with whatever ends the table's speech, and with a start that leaves it.
+  const dropBuffered = reason => { const kept = openingBuffered; openingBuffered = null; kept?.drop(reason); };
+  const stopSpeech = reason => { dropBuffered(reason); for (const answer of [...answers]) answer.stop(reason); };
   const wakeGate = () => { for (const wake of [...gateWaiters]) wake(); };
   // PR E: tickets for the starts' opening lines (shared-room-opening-speech.mjs), taken by the start that plays.
   const openingTickets = createOpeningSpeechStore();
-  // PR E (tal under given): the start's opening line, said over the opening deal by the speech player. The player
+  // PR E (tal under given), openingRun: the start's opening line, said over the opening deal by the speech player. The player
   // renders the deal's own takes (its sequence) with the mouth over them and places each covered card as its take ends;
   // the media path does not play those takes meanwhile. Null (goodluck as before) without a ticket, a speech player,
   // sound or this dealer's line. waitStart: whether it started in time; waitCard: until a covered card is placed or the
@@ -129,14 +135,93 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
   // meanwhile and answers wait for it. It places no more cards (the next socket's state restores them) and neither
   // waitStart, waitCard nor done holds the presentation any longer. A line that had not begun still gets what was
   // left of its start bound, then it is left out as before.
+  // Förbuffring (11 Nov 2026). Production, the first dealer whose goodluck is a silent gesture: her plan has no time
+  // before the first card, so the start waited the least bound (OPENING_START_MS, 1.2 s) for a stream that was opened only
+  // at the start and needed 1.5-2.5 s to its first mouth frames; all three lines were cancelled ("Speech cancelled
+  // received=0"). The line no longer depends on how soon the first card comes: a socket that asked for it gets the
+  // line's ticket as soon as the line is rendered, typically 10-15 s before the start, and openingSession redeems it
+  // at once.
+  // openingSession is the line's stream and player from its ticket until it has ended. Unbound (a ticket before the
+  // start) it only buffers: the player takes the sound and the mouth frames, nothing it prepares or draws reaches the
+  // composition, and its last check before the sound (the one that carries the line's length) waits for the start.
+  // bind() hands it the start's handlers (openingRun); the kept preparation and mouth layer then reach the composition,
+  // in that order, before its first frame. A session bound from the beginning (the start's own ticket) draws at once,
+  // as it always did. A buffered line that no start takes is dropped (dropBuffered) and its stream is closed; the
+  // server ends a line that gets no start by itself, and the player's own transport bound (45 s) ends one that waits longer.
+  function openingSession(descriptor) {
+    const controller = new AbortController(), roomId = state.roomId;
+    let bound = null, shown = false, prepare = null, layer = null, sequence = null, settled = false, take;
+    const taken = new Promise(resolve => { take = resolve; });
+    const aborted = new Promise((_resolve, reject) => controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true }));
+    aborted.catch(() => {});
+    const current = () => {
+      controller.signal.throwIfAborted();
+      if (closed || state.roomId !== roomId) throw new Error('shared_room_speech_stale');
+      if (muted()) throw new Error('shared_room_speech_muted');
+    };
+    const prepareClip = (compositing, framing, sourceFit) => sourceFit ? composition?.prepareClip(compositing ?? undefined, framing, { sourceFit }) : composition?.prepareClip(compositing ?? undefined, framing);
+    // The sequence the line was rendered over must be the start's: its version and exactly its covered cards.
+    const verify = () => { if (sequence && bound && bound.matches(sequence) !== true) throw new Error('shared_room_opening_sequence'); };
+    const done = Promise.resolve().then(() => playSpeech(descriptor, { exactText: descriptor.exactText, dealerId, requestId: descriptor.requestId,
+      mount: host, signal: controller.signal, assertCurrent: current,
+      beforeStart: async options => {
+        current();
+        if (!options || !Object.hasOwn(options, 'durationMs')) return;
+        // The line's turn is its start. A session that is already bound passes at once.
+        await Promise.race([taken, aborted]); current(); verify();
+        if (shown) return;
+        const args = prepare; prepare = null;
+        if (args) await prepareClip(...args);
+        current();
+        const kept = layer; layer = null; shown = true;
+        if (kept) { layerOwner = controller; composition?.setMovingSpeechLayer(kept); }
+      },
+      prepareRendering: (...args) => { if (!shown) { prepare = args; return undefined; } return prepareClip(...args); },
+      renderFrame: (video, presented, mediaTime) => !shown || ((mediaTime === undefined ? composition?.renderFrame(video, presented) : composition?.renderFrame(video, presented, mediaTime)) ?? false),
+      setMovingSpeechLayer: value => { if (!shown) { layer = value; return; } layerOwner = value ? controller : null; composition?.setMovingSpeechLayer(value); },
+      onSequenceReady: value => { current(); sequence = value; verify(); },
+      // A frame after a take means that take has landed its card (a shoe transition step lands none).
+      onSequenceFrame: (value, k) => bound?.frame(value, k),
+      onSequenceEnd: () => bound?.end(),
+      onStart: text => bound?.start(text) }));
+    done.then(() => { settled = true; }, () => { settled = true; });
+    return Object.freeze({ descriptor, controller, done,
+      // Its stream is still open and nothing has ended it.
+      get alive() { return !settled && !controller.signal.aborted; },
+      // immediate: bound before the player began (the start's own ticket), so it draws as soon as it has something.
+      bind(handlers, { immediate = false } = {}) { if (bound) return; bound = handlers; if (immediate) shown = true; take(); },
+      drop(reason) { if (!controller.signal.aborted) controller.abort(new DOMException('Opening line ' + reason, 'AbortError')); } });
+  }
+  // A rendered line's ticket before its start (shared-room-opening-speech.mjs readOpeningBuffer). One line at a time: a
+  // line rendered again for other seats replaces the earlier one. Sound off, no speech player or another dealer's line:
+  // nothing is buffered and the start decides as before.
+  function bufferOpening(value) {
+    const speech = value.speech;
+    if (!playSpeech || !state || muted() || !PLAYABLE_SPEECH_KINDS.has(speech.kind) || !dealerId || speech.dealerId !== dealerId) return;
+    if (openingBuffered?.descriptor.id === speech.id && openingBuffered.alive || openingLive?.speechId === speech.id) return;
+    dropBuffered('replaced');
+    const session = openingSession(speech);
+    openingBuffered = session;
+    session.done.then(() => {}, () => {}).finally(() => { if (openingBuffered === session) openingBuffered = null; });
+  }
+  // The start is here (or a later plan): a buffered line rendered for it that it did not take is ended, and its stream
+  // closed. A plan before the line's own start (another round still finishing in this browser) leaves it.
+  const unusedOpening = presentation => {
+    if (openingBuffered && presentation.kind === 'plan' && presentation.ver >= (openingBuffered.descriptor.presentationVersion ?? 0)) dropBuffered('unused');
+  };
   function openingRun(presentation, { signal, commit, isCommitted }) {
     const step = openingSpeechStep(presentation);
     // A chat answer that speaks keeps the dealer: goodluck and the deal's cards go on without the line.
     if (!step || !playSpeech || muted() || closed || !state || speechLive()) return null;
-    const descriptor = openingTickets.take(presentation.ver, step.moving.speechId);
+    const ticket = openingTickets.take(presentation.ver, step.moving.speechId);
+    // The line this start names may already be buffered. It is taken while its stream is alive; else the start's own
+    // ticket opens a stream now, as before.
+    const kept = openingBuffered?.descriptor.id === step.moving.speechId && openingBuffered.alive ? openingBuffered : null;
+    const descriptor = kept?.descriptor ?? ticket;
     if (!descriptor || !PLAYABLE_SPEECH_KINDS.has(descriptor.kind) || !dealerId || descriptor.dealerId !== dealerId
       || descriptor.exactText !== step.moving.text) return null;
-    const controller = new AbortController(), roomId = state.roomId, waiters = new Set();
+    if (kept) openingBuffered = null;
+    const line = kept ?? openingSession(descriptor), controller = line.controller, waiters = new Set();
     let started = false, failed = false, ended = false, placed = 0, owner = null, startBy = null, lateTimer, leave;
     const left = new Promise(resolve => { leave = resolve; });
     const late = () => controller.abort(new DOMException('Opening line late', 'AbortError'));
@@ -149,11 +234,6 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       waiters.add(check);
     });
     const place = through => { for (; placed < Math.min(through, step.covered.length); placed++) if (!owner) commit(step.covered[placed]); wake(); };
-    const current = () => {
-      controller.signal.throwIfAborted();
-      if (closed || state.roomId !== roomId) throw new Error('shared_room_speech_stale');
-      if (muted()) throw new Error('shared_room_speech_muted');
-    };
     const detach = () => {
       if (owner || ended || failed || closed || controller.signal.aborted) return false;
       owner = { controller, live: true, reason: null, leaveGate: null, gating: false, endTail: null, tailEnded: false, prepare: null, layer: null,
@@ -176,18 +256,14 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       if (!closed && !owner.reason && !playing && !speechLive()) media.state({ speech: false, ready: readyOf(state) });
       quietWake?.();
     };
-    const done = Promise.resolve().then(() => playSpeech(descriptor, { exactText: descriptor.exactText, dealerId, requestId: descriptor.requestId,
-      mount: host, signal: controller.signal, beforeStart: async () => current(), assertCurrent: current,
-      prepareRendering: (compositing, framing, sourceFit) => sourceFit ? composition?.prepareClip(compositing ?? undefined, framing, { sourceFit }) : composition?.prepareClip(compositing ?? undefined, framing),
-      renderFrame: (video, presented, mediaTime) => (mediaTime === undefined ? composition?.renderFrame(video, presented) : composition?.renderFrame(video, presented, mediaTime)) ?? false,
-      setMovingSpeechLayer: layer => { layerOwner = layer ? controller : null; composition?.setMovingSpeechLayer(layer); },
-      onSequenceReady: sequence => { current(); if (sequence.version !== presentation.ver || !openingSequenceMatches(sequence, presentation.events, step.covered)) throw new Error('shared_room_opening_sequence'); },
-      // A frame after a take means that take has landed its card (a shoe transition step lands none).
-      onSequenceFrame: (sequence, k) => { const landed = openingCardsLanded(sequence, k); if (landed > placed) place(landed); },
-      onSequenceEnd: () => place(step.covered.length),
+    line.bind({
+      matches: sequence => sequence.version === presentation.ver && openingSequenceMatches(sequence, presentation.events, step.covered),
+      frame: (sequence, k) => { const landed = openingCardsLanded(sequence, k); if (landed > placed) place(landed); },
+      end: () => place(step.covered.length),
       // A line that left its presentation already holds the dealer's speech (abortMedia, restoreSnapshot).
-      onStart: text => { started = true; clearTimeout(lateTimer); if (!owner) media.state({ action: true, speech: true }); caption?.show(text); wake(); } }))
-      .catch(() => { failed = true; })
+      start: text => { started = true; clearTimeout(lateTimer); if (!owner) media.state({ action: true, speech: true }); caption?.show(text); wake(); } },
+      { immediate: !kept });
+    const done = line.done.catch(() => { failed = true; })
       .finally(() => {
         ended = true; clearTimeout(lateTimer); signal?.removeEventListener('abort', relay);
         if (placed < step.covered.length) failed = true;
@@ -195,7 +271,7 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         wake();
         if (owner) release();
       });
-    const run = Object.freeze({ index: step.index, covers: index => step.covered.includes(index),
+    const run = Object.freeze({ index: step.index, speechId: descriptor.id, covers: index => step.covered.includes(index),
       // Until the line has ended or left this presentation.
       done: Promise.race([done, left]), detach,
       waitStart: async ms => { startBy = clock() + ms; await until(() => started, ms); if (owner) return false; if (!started) { late(); return false; } return !failed; },
@@ -290,11 +366,11 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       const windowOpen=presentation.kind==='window'&&mountWindow?.ver===presentation.ver&&mountWindow.windowId===presentation.windowId
         &&state.phase==='bets'&&state.windowId===presentation.windowId&&(!Number.isFinite(state.deadline)||state.deadline>clock()+offset);
       mountWindow=null;
-      if(presentation.ver<=restoredThrough&&!windowOpen){wakeGate();return;}
+      if(presentation.ver<=restoredThrough&&!windowOpen){unusedOpening(presentation);wakeGate();return;}
       // The replayed line competes with the dealer's first idle file, and the controls wait for the presentation: it
       // may not hold the table longer than any step waits for its media. Not shown by then, it is left without text.
       const replayDueAt=presentation.ver<=restoredThrough?clock()+offset+MAX_STEP_WAIT_MS:Infinity;
-      if(presentation.kind==='plan'&&presentation.endAt<=clock()+offset){cards.restore(state.round);restoredThrough=presentation.ver;wakeGate();return;}
+      if(presentation.kind==='plan'&&presentation.endAt<=clock()+offset){unusedOpening(presentation);cards.restore(state.round);restoredThrough=presentation.ver;wakeGate();return;}
       const timeline=timelineFor(presentation),fitted=Boolean(timeline?.fit);
       const tableNow=()=>clock()+offset,elapsed=()=>tableNow()-presentation.startAt;
       // The server opens the player's decision at turnAt and refuses it before (NOT_YOUR_TURN).
@@ -362,6 +438,8 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
       playing=true;
       // PR E: the opening line over the deal, or null (goodluck plays as before).
       const opening=presentation.kind==='plan'?openingRun(presentation,{signal,commit,isCommitted:index=>committed.has(index)}):null;
+      // A line buffered for this start that it did not take (sound off, an answer that speaks, another line) ends here.
+      unusedOpening(presentation);
       // How long the start waits for the line (see OPENING_START_MS): until the first covered card's planned start on
       // the table clock, within the two bounds, and never past a decision's turnAt. The timeline times only the film (its
       // first take at the opening lead); goodluck's time is the window's room beyond the film (deviationMs below 0, none
@@ -645,8 +723,13 @@ export function createSharedRoomPresentationPorts({ media, cards, composition = 
         if(owner.live)quietWake?.();
       }
     },
-    // PR E: this socket's ticket for a start's opening line (shared-room-client.mjs onOpeningSpeech).
-    openingSpeech(value){if(!closed&&Number.isSafeInteger(value?.ver)&&value.speech)openingTickets.offer(value);},
+    // PR E: this socket's ticket for a start's opening line (shared-room-client.mjs onOpeningSpeech). Förbuffring: a
+    // ticket marked buffer came before the start; its line is buffered now (bufferOpening).
+    openingSpeech(value){
+      if(closed||!value?.speech)return;
+      if(value.buffer===true)bufferOpening(value);
+      else if(Number.isSafeInteger(value.ver))openingTickets.offer(value);
+    },
     // Smet slut (Jakob 11 Nov 2026): the server's recorded line outside every plan (shared-room-client.mjs onRecordedLine),
     // played as the dealer's own clip (local-presentation.mjs playRecordedLine) only in a pause: sound on, the same config,
     // no answer that speaks or waits, no presentation that plays or waits and no betting window that closes within it.
