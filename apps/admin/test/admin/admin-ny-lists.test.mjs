@@ -30,11 +30,21 @@ test('Dealers visar bara de som inte är arkiverade, sorterade, med sina öppna 
   assert.equal(rows[0].tables, 'Vid 1 spelbord');
   assert.equal(rows[1].tables, 'Vid 2 spelbord');
   assert.equal(rows[1].image, '/admin-app/api/layer-assets/still-1/preview');
+  assert.equal(rows[1].loop, null, 'without a lobby loop the card keeps the still');
   assert.equal(rows[0].image, null, 'en borttagen lobbybild ger initialerna');
   assert.equal(rows[1].initials, 'NB');
   assert.equal(rows[1].href, '/admin/dealers/nora');
   assert.equal(rows[0].clips, null, 'en täckning som inte kan räknas ger inget märke');
   assert.equal(rows[1].clips.label, 'Klipp klara');
+});
+
+test('Dealers ger kortet lobbyns loop bara när den är ett lobbyklipp i materialbiblioteket', () => {
+  const asset = (id, role, contentType) => ({ id, role, contentType });
+  const rows = loop => dealerRows({ dealers: [{ id: 'nora', name: 'Nora', archived: false }], rooms: [], coverageOf: null,
+    project: { dealers: [{ id: 'nora', lobby: { still: 'still-1', loop } }], layerAssets: [image('still-1', 'portrait'), asset('loop-1', 'portrait', 'video/mp4'), asset('bg-1', 'background', 'video/mp4')] } });
+  assert.equal(rows('loop-1')[0].loop, '/admin-app/api/layer-assets/loop-1');
+  assert.equal(rows('bg-1')[0].loop, null, 'another material is never played as the loop');
+  assert.equal(rows('borta')[0].loop, null, 'a removed loop leaves the still');
 });
 
 test('klippmärket skiljer klart, delvis och inga klipp', () => {

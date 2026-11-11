@@ -2,6 +2,7 @@
 // kortet säger namnet, och en bild som inte går att läsa lämnar bara ramen kvar.
 import type { CSSProperties, ReactNode } from 'react';
 import { DealerRestLayer, type DealerRestSource } from './dealer-rest';
+import { DealerMedia } from '../portal/dealer-media';
 import './admin-pages.css';
 
 export function CardGrid({ label, children }: { label: string; children: ReactNode }) {
@@ -30,11 +31,10 @@ export function ListCard({ href, thumb, title, lines, badge, foot, version }: { 
 const Picture = ({ src, className, style }: { src: string; className?: string; style?: CSSProperties }) =>
   <img src={src} alt="" loading="lazy" decoding="async" className={className} style={style} />;
 
-/** Dealerns lobbybild (vit bakgrund), annars initialerna. */
-export function DealerThumb({ image, initials }: { image: string | null; initials: string }) {
-  return <div className={image ? 'scene-thumb admin-portrait' : 'scene-thumb'} aria-hidden="true">
-    {image ? <Picture src={image} className="layer whole" /> : <span className="plate">{initials}</span>}
-  </div>;
+/** Dealerns lobbybild (vit bakgrund), annars initialerna. Med en loop spelar kortet den när pekaren vilar på det (dealer-media.tsx). */
+export function DealerThumb({ image, initials, loop = null }: { image: string | null; initials: string; loop?: string | null }) {
+  if (image) return <DealerMedia className="scene-thumb admin-portrait" mediaClassName="layer whole" still={image} loop={loop} />;
+  return <div className="scene-thumb" aria-hidden="true"><span className="plate">{initials}</span></div>;
 }
 
 export function MaterialThumb({ image }: { image: string | null }) {

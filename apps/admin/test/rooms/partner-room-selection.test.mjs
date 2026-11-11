@@ -46,7 +46,7 @@ test('unavailable room links render no default preview or appearance controls',(
 test('the exact room is selected in server markup before client hydration',()=>{
   const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'vip-room',apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(html,/<h2 class="tcard-title"[^>]*><span>VIP<\/span><span class="chip ok"/);assert.match(html,/aria-current="page">VIP</);
-  assert.match(html,/<button type="button" class="room-row" aria-current="true" aria-label="Öppna VIP"/,'the list marks the open table');
+  assert.match(html,/<button type="button" class="room-row room-pick" data-open="true" aria-current="true" aria-label="Öppna VIP"/,'the list marks the open table');
   assert.doesNotMatch(html,/Foreign|Archived|spelbordet är inte tillgängligt|Hämtar materialval/i);
   assert.match(html,/Läser spelbordet/);
   // The list (no room requested) shows the company's open and paused tables, the paused one marked, never foreign or archived rooms.

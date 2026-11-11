@@ -1,0 +1,38 @@
+/* Partnerportalens Spelbord och Dealers (rooms.jsx, dealers.jsx): bildkort med hovring, och en mjuk övergång i
+   förhandsvisningen "Så ser spelaren det" när spelbordet eller Dator/Mobil byts. Bara utseende. */
+
+/* Spelbordslistan: varje spelbord är ett bildkort, scenens bild till vänster och namn, nivå och läge till höger. */
+.partner-portal .room-rows{gap:8px}
+.partner-portal .room-row.room-pick{position:relative;grid-template-columns:116px minmax(0,1fr);gap:12px;min-height:0;padding:7px;border:1px solid var(--sg-border);border-radius:14px;background:var(--sg-surface);box-shadow:var(--sg-shadow);transition:border-color .16s,box-shadow .16s,transform .16s,background-color .16s}
+.partner-portal .room-row.room-pick .scene-thumb{border-radius:9px;transition:transform .35s cubic-bezier(.2,.7,.2,1),filter .2s}
+.partner-portal .room-row.room-pick:not([data-open]) .scene-thumb{filter:grayscale(.7);opacity:.8}
+.partner-portal .room-row.room-pick .room-row-text{align-content:center;gap:3px}
+.partner-portal .room-row.room-pick .room-row-text .strong{font-size:14.5px}
+.partner-portal .room-row.room-pick .room-row-text .chip{justify-self:start;margin-top:3px}
+.partner-portal .room-row.room-pick::before{content:"";position:absolute;left:-1px;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--sg-lime);opacity:0;transform:scaleY(.4);transition:opacity .18s,transform .18s}
+.partner-portal .room-row.room-pick[aria-current="true"]{border-color:var(--sg-accent-line);background:color-mix(in srgb,var(--sg-surface) 88%,var(--sg-lime))}
+.partner-portal .room-row.room-pick[aria-current="true"]::before{opacity:1;transform:none}
+@media (hover:hover){
+  .partner-portal .room-row.room-pick:hover{border-color:var(--sg-accent-line);box-shadow:var(--sg-shadow-pop);transform:translateY(-1px);background:var(--sg-surface)}
+  .partner-portal .room-row.room-pick[aria-current="true"]:hover{background:color-mix(in srgb,var(--sg-surface) 88%,var(--sg-lime))}
+  .partner-portal .room-row.room-pick:hover .scene-thumb{transform:scale(1.05)}
+}
+.partner-portal .room-row.room-pick:focus-visible{outline:2px solid var(--sg-accent-line);outline-offset:2px}
+
+/* Byte av spelbord: kortet byggs om för det nya spelbordet och tonar in (utan transform, så att kortets fasta fot står kvar). */
+.partner-portal .rooms-detail .tcard-panel{animation:rooms-card-in .32s cubic-bezier(.2,.7,.2,1) both}
+/* Förhandsvisningens bild tonar in när den är klar, och ramen glider mellan Dator (16:9) och Mobil (9:16). */
+.partner-portal .rooms-detail .tcard-preview canvas{object-fit:contain;animation:rooms-fade .45s ease both}
+.partner-portal .rooms-detail .tcard-preview div:has(>canvas){transition:width .38s cubic-bezier(.2,.7,.2,1),height .38s cubic-bezier(.2,.7,.2,1)}
+.partner-portal .rooms-detail[data-flip="a"] .tcard-preview div:has(>canvas){animation:rooms-flip-a .45s ease}
+.partner-portal .rooms-detail[data-flip="b"] .tcard-preview div:has(>canvas){animation:rooms-flip-b .45s ease}
+@keyframes rooms-card-in{from{opacity:0}}
+@keyframes rooms-fade{from{opacity:0}}
+@keyframes rooms-flip-a{from{opacity:.25}}
+@keyframes rooms-flip-b{from{opacity:.25}}
+
+/* Dealers: kortet lyfts när pekaren vilar på det (då spelar bilden dealerns loop, dealer-media.tsx). */
+.partner-portal .dealer-card{transition:border-color .16s,box-shadow .16s,transform .16s}
+@media (hover:hover){.partner-portal .dealer-card:hover{border-color:var(--sg-accent-line);box-shadow:var(--sg-shadow-pop);transform:translateY(-2px)}}
+
+@media (max-width:980px){.partner-portal .room-row.room-pick{grid-template-columns:104px minmax(0,1fr)}}
