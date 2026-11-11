@@ -949,8 +949,8 @@ bakade `goodluck` före korten.
   Är rörligt tal av saknas porten och funktionen är av. Saknar dealern bana eller aktiv röstprofil ställs ingen
   modellfråga och inget jobb startar. I båda fallen spelas `goodluck` som förut. Klientens `opening-speech=1` släpps
   igenom av motorns och plattformens socketvägar (`shared-room-upgrade.mjs`, `server-transport/paths.mjs`) bara efter
-  `chat-reactions=1`. En äldre server som vägrar frågan ger först ett försök utan repliken, sedan utan reaktioner. Se
-  [TALKEDJA T5](../plans/TALKEDJA.md#t5-rörligt-tal-bank-och-acceptans-återstår).
+  `chat-reactions=1`. En äldre server som vägrar frågan ger först ett försök utan repliken, sedan utan reaktioner. Felsökning:
+  [Öppningsrepliken](RORLIGT-TAL-FELSOKNING.md#öppningsrepliken-tal-medan-hon-delar-ut).
 
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
 

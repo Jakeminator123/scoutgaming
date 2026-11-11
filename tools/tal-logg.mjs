@@ -5,7 +5,7 @@
 //   node tools/tal-logg.mjs [--minutes 60] [--from <ISO> --to <ISO>] [--dealer maud] [--json]
 //
 // RENDER_API_KEY läses ur processmiljön eller ur .env.local (denna checkout eller huvudcheckouten) och
-// skrivs aldrig ut. Händelserna förklaras i docs/media/TALKEDJA-RUNPOD.md#följa-upp-talet.
+// skrivs aldrig ut. Händelserna förklaras i docs/media/RORLIGT-TAL-FELSOKNING.md#följa-upp.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

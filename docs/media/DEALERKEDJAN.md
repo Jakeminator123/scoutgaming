@@ -17,7 +17,7 @@ Mer detaljer: [jobbmotorns guide](../../services/studio-worker/README.md) (avsni
 7. Efterarbetet (gratis) gör det gröna jämnt, klipper blocken till 38 givklipp och mäter varje klipp. Ett klipp som glider rättas upp till 24 px. Varje godkänt klipp börjar och slutar sedan exakt i dealerns *ankarbild* för sin pose **(gren)**.
 8. **wan3** gör resten ur dealerns vilobild: grundloopen (andas), vilovarianter, den tysta gesten, tal-kroppen, väntbitar **(gren)** och till och från bord, som visar hela dealerns figur och låses i ett helfigur-ankare (**gpt_image_2_5_flare**, dealern stående) **(gren)**.
 9. Leveransen mäts mot spelets regler och läggs i Admin som en ny dealer med klippkarta, Landningar och lobbymedia.
-10. Talet görs separat: **ElevenLabs** ger rösten, **MuseTalk** lägger munnen på tal-kroppen på Jakobs GPU. Varje tagning godkänns automatiskt och blir standard i sitt talfack.
+10. Talet görs efteråt med **Sätt upp tal** i Admin: dealerns egen GPU-plats hos RunPod, talbanken och replikerna, där **ElevenLabs** ger rösten och **MuseTalk** munnen. Varje tagning godkänns automatiskt och blir standard i sitt talfack.
 11. **Sätt vid bord** i Admin gör scenen med standardbordet och spelbordet. Publicering är alltid ett eget steg.
 
 En dealer tar 40–75 minuter (`SNABB_TID` i `services/studio-worker/kinds/snabb.mjs:46`) och kostar högst cirka 3 500 credits med Utökad och cirka 2 000 med Grund, alltså cirka 35 respektive 20 USD (se [Vad kostar en dealer](#vad-kostar-en-dealer)). En Grund-dealer fylls på till Utökad i efterhand för högst 900.
@@ -171,13 +171,13 @@ Klippkartan byggs, och varje vilo-, hand- och gestklipp mäts mot grundloopen me
 
 Admin gör i ordning: dealern, klippen, speltiden, kopplingarna (givbanken, skons övergångar, talfackens tysta gest), passningen, lobbymedia och till och från bord (`SNABB_IMPORT_PHASES`, `apps/admin/lib/dealers/snabb-import.mjs:51`). Dealern får en kopia av bankens Landningar (`kind: copy`). Inget publiceras.
 
-### 12. Tal (ElevenLabs och MuseTalk)
+### 12. Tal (Sätt upp tal i Admin)
 
-Talet är ett eget jobb (`tal`) som köas för en klar dealer och bara körs av **talköraren** på en dator med NVIDIA-GPU (Jakobs RTX 3060), aldrig av jobbmotorn på Render ([Tal](../../services/studio-worker/README.md#tal)):
+Talet görs när dealern är klar, med **Sätt upp tal** på kortet Tal (Admin › dealern › Röst och persona): ett klick köar dealerns egen GPU-plats hos RunPod, talbanken (läppsynken) och replikerna, för ungefär 10 kr och 40 minuter. **ElevenLabs** läser replikerna med dealerns sparade röst, och **MuseTalk** (`services/moving-gpu-worker`) lägger munnen på vilan på dealerns GPU-plats; bara munnen ändras. Varje tagning godkänns automatiskt (granskaren *Talkedjan*, i Admin **Klar**) och blir standard i sitt talfack. Underkänn eller byt tagning i Admin (dealerns Klipp → talfacket).
 
-1. **ElevenLabs** läser varje replik med dealerns röst: jobbets `rost` om den är angiven, annars dealerns sparade röst i Admin (`dealers[].speechProfile.voice`: röst, modell, språk och inställningar, samma som det rörliga talet), och bara när dealern saknar sparad röst talkörarens förval (`--rost` eller `ELEVENLABS_VOICE_ID`) (`talRost` i `services/studio-worker/tools/tal-jobb.mjs`, `dealer_factory/voice.py`; modellens förval `eleven_multilingual_v2`). En röst hos en annan leverantör stoppar jobbet. Snabbkedjan sparar ingen röst själv: Admin föreslår en (sparad, katalogens eller en slumpad, `dealerVoiceProfileView`), men förslaget gäller först när det sparats.
-2. **MuseTalk** (`services/moving-gpu-worker`, lokalt i Docker) lägger munnen på tal-kroppen: VILA-rutan, fram och tillbaka över tal-kroppen, VILA-rutan. Bara munnen ändras. Gratis.
-3. Varje tagning laddas upp som ett eget klipp med granskning *pending*; Admin godkänner den när Mät speltid verifierar källan (granskaren *Talkedjan*, i Admin **Klar**), och talköraren gör den till standard i talfacket enligt talkedjans regel ([Tal](../../services/studio-worker/README.md#tal)). Underkänn eller byt tagning i Admin (dealerns Klipp → talfacket).
+Snabbkedjan sparar ingen röst själv: Admin föreslår en (sparad, katalogens eller en slumpad, `dealerVoiceProfileView`), men förslaget gäller först när det sparats, och utan en sparad röst från ElevenLabs går Sätt upp tal inte att trycka. Stegen, vad knappen kräver och var varje sak bestäms står i [Tal: så får en dealer tal, och en källa per sak](TAL-KALLOR.md#så-får-en-dealer-tal).
+
+Den äldre vägen finns kvar: jobbet `tal`, som **talköraren** kör på en dator med NVIDIA-GPU och som lägger munnen på tal-kroppen ([Tal](../../services/studio-worker/README.md#tal)).
 
 **Varför inte Runways Characters/avatars.** Den gamla talvägen (`dealer_factory/speech.py`, prövad på palma-man 29 oktober) gjorde en Runway-avatar av VILA-bilden, ett liggande talhuvud (`avatar_videos`) och klistrade sedan ansiktet på vilan med Act-Two. Det är två betalda Runway-modeller per replik som ritar om hela ansiktet, alltså ännu ett utseende. Forge i Admin (`apps/admin/lib/dealers/dealer-forge-service.mjs`) använder fortfarande `avatar_videos`. Snabbkedjan använder ingen av dem: MuseTalk på egen GPU ändrar bara munnen och kostar inget per replik.
 
@@ -191,7 +191,7 @@ Talet är ett eget jobb (`tal`) som köas för en klar dealer och bara körs av 
 
 ### 14. Publicering
 
-Importen lägger allt som utkast. Det som når spelarna är det som publiceras: Sätt vid bord publicerar spelbordet, och ändringar i en dealer som redan står vid ett spelbord når spelarna först när bolaget publicerar igen. Taltagningar är godkända och kopplade när talköraren är klar och behöver bara publiceringen.
+Importen lägger allt som utkast. Det som når spelarna är det som publiceras: Sätt vid bord publicerar spelbordet, och ändringar i en dealer som redan står vid ett spelbord når spelarna först när bolaget publicerar igen. Taltagningar är godkända och kopplade när Sätt upp tal (eller talköraren) är klar och behöver bara publiceringen.
 
 ## Modellerna och varför
 
@@ -202,7 +202,7 @@ Importen lägger allt som utkast. Det som når spelarna är det som publiceras: 
 | aleph2 | blocken: givklippen | 28 credits/s | den enda som flyttar ett utseende in i en *befintlig* rörelse. Korten, händerna och tiderna blir bankens, så Landningarna gäller utan ny mätning |
 | wan3 | grundloop, vilor, gest, tal-kropp, väntbitar, till och från bord (en del per riktning) | 20 credits/s | gör klipp ur en start- och slutbild utan källvideo. Behövs där banken inte har någon rörelse att låna |
 | ElevenLabs | rösten | per tecken (cirka 434 tecken för tio svenska repliker) | röstkvalitet och svenska |
-| MuseTalk | läppsynk på tal-kroppen | gratis (egen GPU) | ändrar bara munnen |
+| MuseTalk | läppsynk: talbanken och replikerna | GPU-tid på dealerns GPU-plats (ungefär 10 kr med Sätt upp tal); gratis med talköraren på egen GPU | ändrar bara munnen |
 | Runway avatars/Act-Two | gamla talvägen och Forge, inte snabbkedjan | – | se steg 12 |
 
 **Två utseenden.** Givklippen är aleph2:s tolkning av referensbilden. Vilorna, gesten och tal-kroppen är wan3:s tolkning av VILA-bilden (som i sin tur är aleph2:s första ruta). Två modeller ger två lite olika tolkningar av samma person, till exempel tröjans stickning och nyans. Tal-klippen lägger till MuseTalks mun.
@@ -382,6 +382,7 @@ De sämsta skarvarna efteråt (0,9–1,1, IoU 0,965) är REDO-skarvar där det g
 | Tal-kropp, till och från bord | `lib/talkropp.mjs`, `lib/tillbord.mjs` |
 | Leverans och passning | `lib/leverans.mjs`, `lib/passning.mjs` |
 | Importen | `apps/admin/lib/dealers/snabb-import.mjs`, `snabb-import-plan.mjs` |
-| Talköraren | `services/studio-worker/tools/tal-korare.mjs`, `tal-jobb.mjs`, `tal-upload.mjs` |
+| Tal: Sätt upp tal och Bygg tal | `apps/admin/lib/tal-route.mjs`, `talplats-route.mjs`, `services/studio-worker/kinds/talplats.mjs`, `kinds/talbank.mjs`, `kinds/repliker.mjs` ([TAL-KALLOR](TAL-KALLOR.md)) |
+| Talköraren (den äldre vägen) | `services/studio-worker/tools/tal-korare.mjs`, `tal-jobb.mjs`, `tal-upload.mjs` |
 | Filmbanker, scen och bord | `packages/presentation/contracts/filmed-profiles/registry.mjs`, `scene-standard.mjs`, `table-standard.mjs` |
 | Sätt vid bord | `apps/admin/components/admin/dealer-table-flow.mjs` |
