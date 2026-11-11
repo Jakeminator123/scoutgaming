@@ -247,8 +247,11 @@ export function tableCardPlan(model, picks = {}, { admin = false } = {}) {
   const settings = settingsChanged ? { language: picks.language ?? model.fields.language.value, limitPreset: picks.limitPreset ?? model.fields.limitPreset.value } : null;
   if (settings && (!settings.language || !settings.limitPreset)) return fail('Välj både nivå och språk.');
   const hasMaterial = Object.keys(material).length > 0;
-  // Materialvalet publiceras med spelbordets spelinställningar; ett spelbord utan sådana får dem i samma steg.
-  if (hasMaterial && model.settingsMissing && !settings) return fail('Spelbordet har ingen nivå och inget språk än. Välj dem också.');
+  // Materialvalet publiceras med spelbordets spelinställningar; ett spelbord utan sådana får dem i samma steg, av den som
+  // kan välja dem. Admins smala väg (publish-room-material) kräver dem. Bolagets publicering gör det inte, så ett bolag som
+  // inte får välja nivå och språk (Scoutgaming väljer dem) publicerar bakgrund och bord ändå i stället för att stoppas här.
+  const settable = admin || SETTINGS_FIELDS.every(key => model.fields[key]?.editable);
+  if (hasMaterial && model.settingsMissing && !settings && settable) return fail('Spelbordet har ingen nivå och inget språk än. Välj dem också.');
   const lost = hasMaterial ? tableCardLostProblem(model, picks, { admin }) : '';
   if (lost) return fail(lost);
   return { changes, material: hasMaterial ? material : null, settings, problem: '' };

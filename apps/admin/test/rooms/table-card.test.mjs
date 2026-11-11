@@ -101,6 +101,12 @@ test('the plan, the changed line and the problems that stop before anything is s
   assert.equal(tableCardPlan(missing, { background: 'bg-roof' }).problem, 'Spelbordet har ingen nivå och inget språk än. Välj dem också.');
   assert.equal(tableCardPlan(missing, { language: 'sv' }).problem, 'Välj både nivå och språk.');
   assert.equal(tableCardPlan(missing, { language: 'sv', limitPreset: 'prive', background: 'bg-roof' }).problem, '');
+  // Bolaget som får välja nivå och språk väljer dem i samma steg. Ett bolag som inte får det (Scoutgaming väljer dem)
+  // stoppas inte: dess publicering kräver dem inte, och kortet ber inte om ett val som inte går att göra.
+  assert.equal(tableCardPlan(model(fixture({ settings: null })), { background: 'bg-roof' }).problem, 'Spelbordet har ingen nivå och inget språk än. Välj dem också.');
+  const company = model(fixture({ settings: null, allow: { limit: false, language: false } }));
+  assert.equal(company.fields.language.reason, 'Scoutgaming väljer språket.');
+  assert.deepEqual(tableCardPlan(company, { background: 'bg-roof' }), { changes: tableCardChanges(company, { background: 'bg-roof' }), material: { background: 'bg-roof' }, settings: null, problem: '' });
 });
 
 test('the material draft changes only this table and never overwrites another open draft', () => {
