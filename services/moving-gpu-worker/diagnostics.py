@@ -35,6 +35,8 @@ NUMBERS = {
     "receivedFirstChunkMs": 3_600_000, "audioFeaturesMs": 3_600_000,
     "composeWaitMs": 3_600_000, "encodeMs": 3_600_000,
     "renderFrames": 600, "sentFrames": 600, "sentChunks": 600, "encodedBytes": 1_200 * 1024 * 1024,
+    # 11 Nov 2026: PUT attempts of a bank job, archive and receipt together (2 = no attempt was repeated).
+    "bankUploadAttempts": 10,
     "launcherPeakRssBytes": 1024 ** 4, "enginePeakRssBytes": 1024 ** 4,
     "gpuTotalBytes": 1024 ** 4, "gpuPeakAllocatedBytes": 1024 ** 4, "gpuPeakReservedBytes": 1024 ** 4,
     "gpuCapabilityMajor": 99, "gpuCapabilityMinor": 99,
