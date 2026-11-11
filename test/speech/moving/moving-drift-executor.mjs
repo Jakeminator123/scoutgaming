@@ -204,6 +204,23 @@ test('a second dealer gets its own profile, row slot and endpoint, and only its 
     assert.equal(seen.row.observation.busyJobs,2);
     await runtime.close();
   }
+  // Dealers get endpoints from the project document while the engine runs (11 Nov 2026): with foreignEndpointIds the
+  // other dealers' endpoints are read when they are used, so a lane created before a new dealer still leaves that
+  // dealer's sessions alone. The dealer's own endpoint is never foreign.
+  const f=fixture(),seen={},live=[];
+  const runtime=await createMovingDriftRuntime({pool:{},scope,configuration:{profiles:[profile]},dealerId:profile.dealerId,endpointId:profile.endpointId,
+    releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,provider:{release(){},workerState(){}},foreignEndpointIds:()=>live,
+    journalFactory:async()=>({listMovingSessions:async()=>open}),
+    sessionFactory:args=>{seen.sessions=args;return f.sessions;},observerFactory:()=>f.observer,
+    storeFactory:()=>({transact:work=>Promise.resolve().then(()=>{
+      const next=work(structuredClone(seen.row??null),1800000000000);seen.row=structuredClone(next.state);return next.value;})})});
+  await runtime.tick();assert.equal(seen.row.observation.busyJobs,3,'no other dealer known yet: every open session counts');
+  live.push(paow.endpointId,profile.endpointId);
+  await runtime.tick();assert.equal(seen.row.observation.busyJobs,2);
+  assert.deepEqual(seen.sessions.foreignEndpointIds(),[paow.endpointId]);
+  await runtime.close();
+  await assert.rejects(createMovingDriftRuntime({pool:{},scope,configuration:{profiles:[profile]},dealerId:profile.dealerId,endpointId:profile.endpointId,
+    releaseDigest:profile.releaseDigest,bankHash:profile.bankHash,provider:{release(){},workerState(){}},foreignEndpointIds:[paow.endpointId]}),rejects('drift_invalid_configuration'));
 });
 
 test('connected expires with the provider observation even when the SQL heartbeat is newer',async()=>{

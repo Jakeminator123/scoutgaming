@@ -8,7 +8,7 @@ import { addDealer, createSeedProject } from '../../../../packages/presentation/
 import { SPEECH_SLOT_IDS, bindSpeechSlotStandard, speechSlotEventId } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { DEALER_VOICE_POOL } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import { standardsWithOtherVoice, takeNotes } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
-import { TAL_COST_KR, jobFailureText, jobHref, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsToStore, talJobsView,
+import { RORLIGT_UNREAD, TAL_COST_KR, jobFailureText, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsToStore, talJobsView,
   talStartError, talStartedJobs, talStatus, talbankHref, talbankNotes } from '../../components/admin/dealer-tal-view.mjs';
 
 const pooled = DEALER_VOICE_POOL[0];
@@ -42,10 +42,10 @@ test('the card counts another voice exactly as the server holds the standards: a
   assert.equal(held.length, status.takes.other);
 });
 
-test('the three rows: the saved voice, the moving speech and how many takes have the dealer\'s voice', () => {
+test('the rows from the page: the saved voice, the bank and how many takes have the dealer\'s voice', () => {
   const all = talStatus(fixture());
   assert.equal(all.voice.text, pooled.label);
-  assert.match(all.moving.text, /^Talbank byggd 9 nov\.? 2026$/);
+  assert.match(all.moving.text, /^Byggd 9 nov\.? 2026$/);
   assert.deepEqual([all.takes.text, all.takes.warn], ['10 av 10 har dealerns röst', false]);
   // Unknown counts as another voice.
   const seven = talStatus(fixture({ voices: [dealerVoice, dealerVoice, dealerVoice, otherVoice, otherVoice, otherVoice, otherVoice, otherVoice, null, null] }));
@@ -133,6 +133,28 @@ test('the moving speech\'s own state adds building, the last failure and what it
   assert.equal(talbankNotes({ state: 'saknas', plan: { ok: false, text: 'Dealern saknar en publicerad vila. Lägg till vilan först.' } }).problem, 'Dealern saknar en publicerad vila. Lägg till vilan först.');
 });
 
+// 11 Nov 2026: the row Rörligt tal in plain words from the server's state (apps/admin/lib/dealers/rorligt-tal.mjs), with at
+// most one button; while it is being turned on the card asks the server to take the last step.
+test('Rörligt tal: one line per state, at most one button, and what stands in the way under it', () => {
+  const view = (lage, extra = {}, options) => rorligtView({ rorligt: { lage, hinder: '', laddas: false, ...extra } }, options);
+  const row = v => [v.text, v.button && [v.button.label, v.button.wanted, v.button.disabled], v.note, v.auto];
+  assert.deepEqual(row(view('pa')), ['På', ['Stäng av', 'av', false], '', false]);
+  assert.deepEqual(row(view('av')), ['Av', ['Slå på', 'pa', false], '', false]);
+  assert.deepEqual(row(view('vantar-talbank')), ['Väntar på talbanken', null, '', false]);
+  assert.deepEqual(row(view('ingen-plats')), ['Dealern har ingen GPU-plats än', null, '', false]);
+  assert.deepEqual(row(view('slas-pa', { laddas: true })), ['Slås på …', ['Stäng av', 'av', false], 'Väntar på att talbanken laddas. Det tar någon minut.', true]);
+  assert.deepEqual(row(view('slas-pa')), ['Slås på …', ['Stäng av', 'av', false], '', true]);
+  assert.deepEqual(row(view('okant')), ['Läget gick inte att läsa', null, '', false]);
+  // Something in the way: Slå på is off and the reason stands under the row.
+  assert.deepEqual(row(view('av', { hinder: 'Spara dealerns röst först.' })), ['Av', ['Slå på', 'pa', true], 'Spara dealerns röst först.', false]);
+  assert.equal(view('pa', {}, { busy: true }).button.disabled, true, 'one switch at a time');
+  for (const body of [null, {}, { rorligt: { lage: 'saving' } }]) assert.deepEqual(row(rorligtView(body)), ['Läses …', null, '', false]);
+  // A read that failed (the card sets RORLIGT_UNREAD) is a read error, never Av and never "Läses …".
+  assert.deepEqual(row(rorligtView(RORLIGT_UNREAD)), ['Läget gick inte att läsa', null, '', false]);
+  assert.equal(rorligtError({ error: 'studio_tal_laddas', text: 'Talbanken laddas fortfarande. Försök igen om en minut.' }, 409), 'Talbanken laddas fortfarande. Försök igen om en minut.');
+  for (const [body, status] of [[null, 500], [{ text: 'x' }, 403], [{}, 422]]) assert.equal(rorligtError(body, status), 'Det gick inte att ändra. Försök igen.');
+});
+
 test('jobs started from the tab survive a reload for six hours', () => {
   const now = Date.UTC(2026, 10, 10, 12);
   const text = talJobsToStore([{ id: JOB_A, kind: 'talbank', job: null }, { id: JOB_B, kind: 'repliker', job: { status: 'queued' } }], now);
@@ -145,8 +167,12 @@ test('no technical words reach the card, and it sits on the voice page with the 
   const words = [readFileSync(new URL('../../components/admin/dealer-tal-view.mjs', import.meta.url), 'utf8'), readFileSync(new URL('../../components/admin/dealer-tal.tsx', import.meta.url), 'utf8')]
     .map(source => source.replace(/^\s*(?:\/\/|\/\*|\*).*$/gmu, '')).join('\n').match(/'[^'\n]*'|`[^`\n]*`|>[^<{}\n]+</g).join(' ')
     .replace(/\/admin-app\/api\/jobs\/[^'`\s]*/g, '').replace(/scoutgaming\.tal\.\$\{dealerId\}/, '');
-  for (const word of ['worker', 'hash', 'endpoint', 'manifest', 'RunPod', 'GPU', 'Blob', 'jobb', 'job-id', 'bank-id', 'omfang', 'lipsync']) {
-    assert.equal(new RegExp(`\\b${word}\\b`, 'i').test(words.replace(/\b(?:allt|repliker|talbank|succeeded|failed|cancelled|queued|running|waiting|done)\b/g, '')), false, word);
+  // GPU-plats is the card's own word for where a dealer's moving speech runs (11 Nov 2026); GPU alone, the drift's words
+  // and the API's state names are not shown.
+  const shown = words.replace(/GPU-plats/g, '').replace(/'(?:ingen-plats|vantar-talbank|slas-pa|okant|pa|av|auto)'/g, '')
+    .replace(/\b(?:allt|repliker|talbank|succeeded|failed|cancelled|queued|running|waiting|done|rorligt)\b/g, '');
+  for (const word of ['worker', 'hash', 'endpoint', 'manifest', 'RunPod', 'GPU', 'Blob', 'jobb', 'job-id', 'bank-id', 'omfang', 'lipsync', 'Sparläge', 'driftprofil', 'driftläge', 'saving']) {
+    assert.equal(new RegExp(`(?<![\\p{L}\\d_-])${word}(?![\\p{L}\\d_-])`, 'iu').test(shown), false, word);
   }
   assert.match(readFileSync(new URL('../../components/admin/dealer-voice-tool.tsx', import.meta.url), 'utf8'),
     /<DealerTal key=\{`tal-\$\{dealer\.id\}`\} workspace=\{workspace\} dealerId=\{dealer\.id\} voiceChanging=\{voiceDirty \|\| voiceBusy\} onRefresh=\{load\} \/>/);

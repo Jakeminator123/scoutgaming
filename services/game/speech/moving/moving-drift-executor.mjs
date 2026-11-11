@@ -284,9 +284,12 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
  * the SQL drift guard. Runtime hashes bind this dealer's configured immutable bank.
  * Sessions on another configured dealer's endpoint are that dealer's paid jobs:
  * they neither keep this dealer busy nor hold its Off drain.
+ * foreignEndpointIds (optional): () => the other dealers' endpoints now. Dealers get endpoints from the
+ * project document while the engine runs (speech-startup.mjs), so the set is read when it is used; without
+ * it the other profiles of `configuration` are used, as before.
  */
 export async function createMovingDriftRuntime({pool,scope,configuration,dealerId,endpointId,releaseDigest,bankHash,
-  provider,sessionOptions={},holderId=randomUUID(),journalFactory=createSpeechJournal,
+  foreignEndpointIds,provider,sessionOptions={},holderId=randomUUID(),journalFactory=createSpeechJournal,
   sessionFactory=createMovingSpeechSession,storeFactory=createPostgresMovingDriftStore,
   observerFactory=createMovingDriftObserver,now=Date.now,env=process.env,warmPolicy=movingSpeechWarmPolicy,
   warmFactory=createMovingDriftWarm}={}) {
@@ -298,7 +301,14 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
   const profiles=[profile],warmSettings=movingSpeechWarmSettings(env);
   // The warm capability is added below once the journal exists; make() reads caps when called.
   let caps={connected:true,requireExecutor:true};
-  const foreignEndpoints=new Set(configuration.profiles.filter(other=>other!==profile).map(other=>other.endpointId));
+  if(foreignEndpointIds!==undefined&&typeof foreignEndpointIds!=='function') throw driftError('drift_invalid_configuration',422);
+  const configured=configuration.profiles.filter(other=>other!==profile).map(other=>other.endpointId);
+  // This dealer's own endpoint is never foreign, whatever the caller's list says.
+  const foreignNow=()=>{
+    let ids=configured;
+    if(foreignEndpointIds) try {const read=foreignEndpointIds();if(Array.isArray(read)) ids=read;} catch {}
+    return ids.filter(id=>typeof id==='string'&&id&&id!==endpointId);
+  };
   const make=store=>createMovingDriftController({store,profiles,capabilities:caps});
   // A failed or slow scheduled observation can leave admission without fresh
   // evidence. In saving/warm one on-demand observation per profile and 15 s
@@ -367,7 +377,7 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
     }
   }:null;
   const controller=make(storeFactory({pool,environmentId:scope.environment,dealerId}));
-  const sessions=sessionFactory({...sessionOptions,journal,scope,endpointId,provider,foreignEndpointIds:[...foreignEndpoints],
+  const sessions=sessionFactory({...sessionOptions,journal,scope,endpointId,provider,foreignEndpointIds:foreignEndpointIds?foreignNow:foreignNow(),
     release:provider.release,workerState:provider.workerState,driftControl:{pin}});
   let cancelActive=async()=>{};
   const intervalMs=movingDriftObservationIntervalMs();
@@ -380,7 +390,8 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
     observer:observerFactory({profile,provider}),cancelActive:()=>cancelActive(),
     readOpenSessions:async()=>{
       const open=await journal.listMovingSessions({scope});
-      return Array.isArray(open)?open.filter(session=>!foreignEndpoints.has(session?.endpointId)):open;
+      const foreign=new Set(foreignNow());
+      return Array.isArray(open)?open.filter(session=>!foreign.has(session?.endpointId)):open;
     },
     onReadback:({phase,result,durationClass})=>console.warn(JSON.stringify({event:'moving_drift_readback_timing',phase,result,durationClass})),
     onError:error=>console.warn(JSON.stringify({event:'moving_drift_readback_failed',

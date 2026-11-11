@@ -13,7 +13,9 @@
 //   GET|POST /admin-app/api/jobs/talbank/<dealer>    dealerns talbank: läget och Bygg talbank (talbank-route.mjs)
 //   GET|POST /admin-app/api/jobs/<id>/talbank        bara jobbtjänsten, med servernyckeln: klippen och den färdiga banken
 //   POST /admin-app/api/jobs/tal/<dealer>            dealerns tal från en knapp: {omfang: allt | repliker} → 202 {jobs} (tal-route.mjs)
+//   GET|POST /admin-app/api/jobs/tal/<dealer>        rörligt tal på eller av: läget och {rorligt: pa | av | auto} (dealers/rorligt-tal.mjs)
 //   GET|POST /admin-app/api/jobs/<id>/repliker       bara jobbtjänsten, med servernyckeln: replikjobbets underlag och färdiga klipp
+//   POST /admin-app/api/jobs/<id>/talplats           bara jobbtjänsten, med servernyckeln: dealerns skapade GPU-plats (talplats-route.mjs)
 import { canonicalStudioJson, StudioStorageError, validateActor, validateStudioScope } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { STUDIO_JOB_KINDS, StudioJobError, isStudioJobFileName, isStudioJobId, studioJobBlobKey, validateStudioJobRequest } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { createStudioJobBlob } from '../../../packages/studio-registry/server/studio-job-blob.mjs';
@@ -25,6 +27,7 @@ import { SNABB_MESSAGES, createSnabbApi } from './snabb-api.mjs';
 import { createSnabbImportRoute } from './snabb-import-route.mjs';
 import { TALBANK_MESSAGES, createTalbankRoutes, talbankRuntime } from './talbank-route.mjs';
 import { createTalRoutes, talRuntime } from './tal-route.mjs';
+import { createTalplatsRoutes } from './talplats-route.mjs';
 
 const headers = Object.freeze({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
 const json = (value, status = 200) => Response.json(value, { status, headers });
@@ -75,11 +78,14 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
     importer: importer ?? (() => { throw Object.assign(new Error('studio_snabb_import_unavailable'), { code: 'studio_snabb_import_unavailable', statusCode: 503 }); }) });
   // Talbanken: runtime ger projektet, katalogen och sparningen (talbankRuntime); utan den svarar vägarna 503.
   const unavailable = () => fail('studio_native_unavailable', 503);
-  const talbankRoutes = createTalbankRoutes({ jobs, env, runtime: talbank
-    ?? { loadProject: unavailable, inventory: unavailable, mediaRecords: unavailable, saveProject: unavailable, readers: unavailable } });
-  // Talet (talbanken och replikerna från en knapp): utan runtime svarar vägarna 503.
+  // GPU-platsen: samma runtime som talbanken (projektet och sparningen).
+  const talplatsRoutes = createTalplatsRoutes({ jobs, env, runtime: talbank ?? { loadProject: unavailable, saveProject: unavailable } });
+  // Talet (talbanken och replikerna från en knapp, och rörligt tal på eller av): utan runtime svarar vägarna 503.
   const talRoutes = createTalRoutes({ jobs, env, runtime: tal
-    ?? { loadProject: unavailable, inventory: unavailable, saveProject: unavailable, getMedia: unavailable, registerStored: unavailable, measure: unavailable } });
+    ?? { loadProject: unavailable, inventory: unavailable, saveProject: unavailable, getMedia: unavailable, registerStored: unavailable, measure: unavailable, movingDrift: null } });
+  // En sparad talbank slår på rörligt tal när regeln tillåter (dealers/rorligt-tal.mjs); bara med talets runtime.
+  const talbankRoutes = createTalbankRoutes({ jobs, env, ...(tal ? { afterBank: talRoutes.afterBank } : {}), runtime: talbank
+    ?? { loadProject: unavailable, inventory: unavailable, mediaRecords: unavailable, saveProject: unavailable, readers: unavailable } });
   async function principal(request) {
     const session = await authorize(request);
     if (!session || !['admin', 'superadmin'].includes(session.role)
@@ -113,6 +119,8 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
       if (request.method === 'POST' && parts.length === 2 && parts[1] === 'import') return await snabbImport.handle(request, parts[0]);
       // Talbankjobbets klipp och färdiga bank: samma servernyckel, prövas i talbank-route.mjs.
       if (parts.length === 2 && parts[1] === 'talbank' && parts[0] !== 'talbank') return await talbankRoutes.worker(request, parts[0]);
+      // Jobbets skapade GPU-plats: samma servernyckel, prövas i talplats-route.mjs.
+      if (parts.length === 2 && parts[1] === 'talplats') return await talplatsRoutes.worker(request, parts[0]);
       // Replikjobbets underlag och färdiga klipp: samma servernyckel, prövas i tal-route.mjs.
       if (parts.length === 2 && parts[1] === 'repliker' && parts[0] !== 'tal') return await talRoutes.worker(request, parts[0]);
       const first = await principal(request);
@@ -149,8 +157,9 @@ export function createStudioJobsApi({ authorize, config, repository, store, blob
         return await talbankRoutes.session({ parts: parts.slice(1), read, actor: first.actor });
       }
       if (parts[0] === 'tal') {
-        if (read) fail('studio_job_not_found', 404);
         await requireReady();
+        // Läsningen är rörligt tals läge för kortet Tal; den skriver ingenting.
+        if (read) return await talRoutes.session({ parts: parts.slice(1), read: true, actor: first.actor });
         const body = await readStudioDocumentJson(request);
         const current = await principal(request);
         if (current.actor !== first.actor || current.role !== first.role) fail('studio_request_rejected', 403);

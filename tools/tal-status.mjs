@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Tal: en källa per sak (docs/media/TAL-KALLOR.md). Läsande lägesbild över dealerns tal: röst, inspelade repliker,
 // talbank, driftprofil, workerns release och image, i repot, Render, Vercel, RunPod, ElevenLabs och Neon, med en
-// kontroll per sak som OK eller AVVIKER.
+// kontroll per sak som OK eller AVVIKER. Dealerns GPU-plats (endpoint) läses som motorn läser den: dealerns rad i
+// projektet (dealers[].movingEndpoint) först, miljövariabeln CROUPIER_STUDIO_MOVING_DRIFT_PROFILES som reserv; en rad
+// och en variabel som säger olika saker visas som AVVIKER.
 //
 //   node tools/tal-status.mjs [--dealer <id>] [--json] [--env-file <fil>]
 //
@@ -16,7 +18,8 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { MOVING_DRIFT_DEALER_ID, movingDriftConfiguration, movingDriftConfigurationWithBank, movingDriftDealerProfile } from '../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { MOVING_DRIFT_DEALER_ID, MOVING_DRIFT_MAX_PROFILES, movingDriftConfiguration, movingDriftConfigurationWithBank, movingDriftDealerProfile } from '../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingSpeechDocumentEndpoints, movingSpeechProfiles } from '../packages/presentation/server/moving-speech-endpoints.mjs';
 import { publicMovingDriftStatus } from '../packages/presentation/contracts/moving-drift/moving-drift-admin.mjs';
 import { createMovingDriftController } from '../services/game/speech/moving/moving-drift-controller.mjs';
 import { notesVoice } from '../services/studio-worker/tools/tal-upload.mjs';
@@ -76,6 +79,21 @@ export function parseProfiles(json) {
   catch { return { error: 'driftprofilerna går inte att tolka' }; }
 }
 
+const PLACE_ISSUES = {
+  moving_speech_endpoint_invalid: 'GPU-platsen i dealerns rad går inte att tolka, så dealern har ingen driftprofil (miljövariabeln används inte för en dealer med rad).',
+  moving_speech_endpoint_shared: 'GPU-platsen i dealerns rad pekar på en endpoint som en annan dealer också har, så dealern har ingen driftprofil.',
+  moving_speech_endpoint_limit: `Fler än ${MOVING_DRIFT_MAX_PROFILES} dealers har en GPU-plats, så den här dealerns plats används inte.`,
+};
+
+/**
+ * Dealernas driftprofiler som motorn läser dem: raden i projektet först, Renders miljövariabel som reserv
+ * (packages/presentation/server/moving-speech-endpoints.mjs). envProfiles: Renders tolkade profiler, eller null när
+ * variabeln saknas (motorn har då ingen driftstyrning och läser inga rader). Radens profil får motorns release.
+ */
+export function effectiveProfiles({ envProfiles, project, release }) {
+  return movingSpeechProfiles({ configuration: Array.isArray(envProfiles) ? { profiles: envProfiles } : null, project, releaseDigest: release });
+}
+
 /** dealers[].movingSpeech i projektet: { bankHash, enabled, builtAtMs } eller null. */
 export function documentBank(project, dealerId) {
   const bank = (Array.isArray(project?.dealers) ? project.dealers : []).find(d => d?.id === dealerId)?.movingSpeech;
@@ -108,11 +126,11 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
   }
   for (const reason of src.repo?.errors ?? []) unreadable.push({ source: 'Repot', reason });
 
-  // Driftprofilerna: motorns (Render) är de som gäller; Vercels jämförs med dem.
-  let profiles = null;
+  // Driftprofilerna i miljövariabeln: motorns (Render) är reserven som gäller; Vercels jämförs med dem.
+  let envProfiles = null;
   const parsedRender = src.renderEngine ? parseProfiles(src.renderEngine.profilesJson) : undefined;
   if (parsedRender?.error) unreadable.push({ source: 'Render croupier-v3', reason: `CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: ${parsedRender.error}` });
-  else if (src.renderEngine) profiles = parsedRender ?? [];
+  else if (src.renderEngine) envProfiles = parsedRender ?? [];
   let bankRecords = null;
   if (src.renderEngine?.bankRecordsJson) {
     try { const parsed = JSON.parse(src.renderEngine.bankRecordsJson); bankRecords = plain(parsed) ? Object.keys(parsed).filter(id => DEALER_ID.test(id)).sort() : null; }
@@ -129,6 +147,12 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
   const project = src.neon?.project ?? null;
   const takes = src.neon?.takes ?? null;
   const voices = src.elevenlabs?.voices ?? null;
+  // De profiler som gäller: dealerns rad i projektet först, miljövariabeln som reserv. Utan Neon syns bara variabeln.
+  const rows = project ? movingSpeechDocumentEndpoints(project) : null;
+  const resolved = envProfiles !== null && project
+    ? effectiveProfiles({ envProfiles: Array.isArray(parsedRender) ? parsedRender : null, project, release: renderRelease }) : null;
+  const profiles = resolved ? resolved.configuration.profiles : envProfiles;
+  const placeIssues = new Map((resolved?.issues ?? []).map(issue => [issue.dealerId, issue.reason]));
 
   const global = { facts: {}, checks: [] };
   const check = (list, id, status, text) => list.push({ check: id, status, text });
@@ -136,7 +160,9 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
   // Fakta, globalt.
   global.facts.repo = src.repo ? { release: short(release), releaseImage: short(releaseImage), factoryWorkerImage: short(src.repo.factoryWorkerImage) } : null;
   global.facts.render = src.renderEngine ? { image: short(renderImage) ?? (src.renderEngine.image ? 'inte workerns image' : null), release: short(renderRelease),
-    profiles: profiles?.length ?? null, bankRecords } : null;
+    profiles: envProfiles?.length ?? null, bankRecords } : null;
+  global.facts.places = resolved ? { rows: [...resolved.sources.values()].filter(source => source === 'document').length,
+    env: [...resolved.sources.values()].filter(source => source === 'env').length, limit: MOVING_DRIFT_MAX_PROFILES } : null;
   global.facts.worker = src.renderWorker ? { prepEndpointId: RUNPOD_ID.test(src.renderWorker.prepEndpointId ?? '') ? src.renderWorker.prepEndpointId : null } : null;
   const vercelProfiles = src.vercel ? parseProfiles(src.vercel.profilesJson) : undefined;
   global.facts.vercel = src.vercel ? { profiles: vercelProfiles?.error ? 'går inte att tolka' : vercelProfiles?.length ?? 0 } : null;
@@ -168,10 +194,15 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
   }
 
   // Kontroll 5: Vercels profiler = Renders.
-  if (!src.vercel || profiles === null) check(global.checks, 'profiler', 'OLÄST', `Profilerna kunde inte jämföras: ${!src.vercel ? 'Vercel' : 'Render'} kunde inte läsas.`);
+  if (!src.vercel || envProfiles === null) check(global.checks, 'profiler', 'OLÄST', `Profilerna kunde inte jämföras: ${!src.vercel ? 'Vercel' : 'Render'} kunde inte läsas.`);
   else if (vercelProfiles?.error) check(global.checks, 'profiler', 'AVVIKER', 'Vercels driftprofiler går inte att tolka, så Admin ser inga profiler.');
-  else if (canonical(vercelProfiles ?? []) === canonical(profiles)) check(global.checks, 'profiler', 'OK', `Vercel och Render har samma driftprofiler (${profiles.length}).`);
-  else check(global.checks, 'profiler', 'AVVIKER', `Vercel och Render har olika driftprofiler (${vercelProfiles?.length ?? 0} mot ${profiles.length}), så Admin och motorn ser olika endpoints.`);
+  else if (canonical(vercelProfiles ?? []) === canonical(envProfiles)) check(global.checks, 'profiler', 'OK', `Vercel och Render har samma driftprofiler i miljövariabeln (${envProfiles.length}).`);
+  else check(global.checks, 'profiler', 'AVVIKER', `Vercel och Render har olika driftprofiler i miljövariabeln (${vercelProfiles?.length ?? 0} mot ${envProfiles.length}), så Admin och motorn ser olika endpoints för en dealer utan plats i sin rad.`);
+
+  // Kontroll 9: platserna i dealernas rader kräver att motorn har driftstyrningen på (variabeln får vara tom, []).
+  if (rows && src.renderEngine && !parsedRender?.error && (rows.endpoints.size || rows.invalid.length) && !Array.isArray(parsedRender)) {
+    check(global.checks, 'platser', 'AVVIKER', 'Dealers har en GPU-plats i sin rad, men Render saknar CROUPIER_STUDIO_MOVING_DRIFT_PROFILES, så motorn läser inga platser. Sätt variabeln till [] när inga profiler ska stå där.');
+  }
 
   // Kontroll 7: endpoints med workerns image utanför profilerna.
   if (endpoints && profiles) {
@@ -196,7 +227,7 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
   // ---- Per dealer ----
   const dealers = [];
   const projectDealers = Array.isArray(project?.dealers) ? project.dealers.filter(d => typeof d?.id === 'string' && DEALER_ID.test(d.id)) : [];
-  const ids = new Set([...projectDealers.map(d => d.id), ...(profiles ?? []).map(p => p.dealerId), ...(takes ?? []).map(t => t.classification?.dealerId).filter(id => DEALER_ID.test(id ?? ''))]);
+  const ids = new Set([...projectDealers.map(d => d.id), ...(profiles ?? []).map(p => p.dealerId), ...(envProfiles ?? []).map(p => p.dealerId), ...(takes ?? []).map(t => t.classification?.dealerId).filter(id => DEALER_ID.test(id ?? ''))]);
   const lines = Array.isArray(project?.lines) ? project.lines : [];
   for (const id of [...ids].sort()) {
     if (only && id !== only) continue;
@@ -204,9 +235,14 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
     const voice = plain(doc?.speechProfile?.voice) && typeof doc.speechProfile.voice.voiceId === 'string' ? doc.speechProfile.voice : null;
     const bank = documentBank(project, id);
     const profile = profiles?.find(p => p.dealerId === id) ?? null;
+    // Platsen: raden i projektet, Renders och Vercels rad i miljövariabeln för samma dealer.
+    const row = rows?.endpoints.get(id) ?? null, rowIssue = placeIssues.get(id) ?? null;
+    const envProfile = envProfiles?.find(p => p.dealerId === id) ?? null;
+    const vercelProfile = Array.isArray(vercelProfiles) ? vercelProfiles.find(p => p.dealerId === id) ?? null : null;
+    const fromRow = resolved?.sources.get(id) === 'document';
     const own = (takes ?? []).filter(t => t.classification?.dealerId === id);
     const kept = own.filter(t => t.classification?.archived !== true);
-    if (!voice && !bank && !profile && !kept.length) {
+    if (!voice && !bank && !profile && !kept.length && !row && !rowIssue && !envProfile) {
       if (id === only) dealers.push({ id, facts: {}, checks: [{ check: 'tal', status: 'INFO', text: 'Ingen röst, talbank, driftprofil eller repliker.' }] });
       continue;
     }
@@ -225,7 +261,8 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
       state: doc.speechProfile.state === 'enabled' ? 'påslagen' : 'förberedelse' } : null;
     entry.facts.bank = bank ? { bankHash: short(bank.bankHash), enabled: bank.enabled, built: bank.builtAtMs ? day(bank.builtAtMs) : null } : null;
     entry.facts.envBank = bankRecords ? bankRecords.includes(id) : null;
-    entry.facts.profile = profile ? { id: profile.id, endpointId: profile.endpointId, release: short(profile.releaseDigest), bank: envBank ? short(profile.bankHash) : 'projektet' } : null;
+    entry.facts.profile = profile ? { id: profile.id, endpointId: profile.endpointId, release: short(profile.releaseDigest), bank: envBank ? short(profile.bankHash) : 'projektet',
+      source: fromRow ? 'dealerns rad' : 'miljövariabeln' } : null;
     entry.facts.endpoint = endpoint ? { name: cleanText(endpoint.name), image: short(imageDigest(endpoint.image)) ?? (isWorkerImage(endpoint.image) ? 'utan digest' : 'inte workerns image'),
       min: endpoint.min ?? null, max: endpoint.max ?? null, idleS: endpoint.idle ?? null } : null;
     entry.facts.takes = takes ? { total: kept.length, played: played.length, byVoice: Object.entries(byVoice).sort((a, b) => b[1] - a[1])
@@ -263,9 +300,23 @@ export function buildTalStatus(inputs, { dealer: only = null, generatedAt = null
     } else if (bank) check(entry.checks, 'talbank', 'AVVIKER', 'Har en talbank men ingen driftprofil, så dealern kan inte tala med läppsynk.');
     else check(entry.checks, 'talbank', 'INFO', 'Ingen talbank och ingen driftprofil: dealern har inget rörligt tal.');
 
-    // Kontroll 4: profilens release och endpointens image.
+    // Kontroll 10: var dealerns GPU-plats står, och att raden och miljövariabeln inte säger olika saker.
+    if (rowIssue) check(entry.checks, 'plats', 'AVVIKER', PLACE_ISSUES[rowIssue] ?? 'GPU-platsen i dealerns rad används inte.');
+    else if (row) {
+      const other = envProfile && envProfile.endpointId !== row.endpointId ? ['Renders', envProfile.endpointId]
+        : vercelProfile && vercelProfile.endpointId !== row.endpointId ? ['Vercels', vercelProfile.endpointId] : null;
+      if (other) check(entry.checks, 'plats', 'AVVIKER', `Dealerns rad anger endpoint ${row.endpointId}, men ${other[0]} miljövariabel anger ${other[1]}. Raden gäller; ta bort dealern ur variabeln.`);
+      else check(entry.checks, 'plats', 'OK', `GPU-platsen står i dealerns rad (endpoint ${row.endpointId})${envProfile || vercelProfile ? '; miljövariabeln har samma endpoint och behövs inte längre för dealern' : ''}.`);
+    } else if (envProfile) check(entry.checks, 'plats', 'INFO', `GPU-platsen står bara i miljövariabeln (endpoint ${envProfile.endpointId}), inte i dealerns rad.${envProfile.id === id.slice(0, 32) ? ''
+      : ` Variabelns profil heter ${cleanText(envProfile.id)}; i raden heter profilen som dealern, så driftläget måste sättas igen när platsen flyttas in i raden.`}`);
+
+    // Kontroll 4: profilens release och endpointens image. En plats i raden bär ingen release: motorns egen gäller.
     if (profile) {
-      if (!release) check(entry.checks, 'release', 'OLÄST', 'Profilens release kunde inte jämföras: release.json kunde inte läsas.');
+      if (fromRow && !renderRelease) check(entry.checks, 'release', 'AVVIKER', 'Platsen står i dealerns rad och följer motorns release, men Render saknar CROUPIER_MOVING_SPEECH_RELEASE_SHA256.');
+      else if (!release) check(entry.checks, 'release', 'OLÄST', 'Profilens release kunde inte jämföras: release.json kunde inte läsas.');
+      else if (fromRow) check(entry.checks, 'release', profile.releaseDigest === release ? 'OK' : 'AVVIKER', profile.releaseDigest === release
+        ? `Platsen i raden följer motorns release, samma som release.json (${short(release)}).`
+        : `Platsen i raden följer motorns release ${short(profile.releaseDigest)}, men release.json har ${short(release)}.`);
       else if (profile.releaseDigest === release) check(entry.checks, 'release', 'OK', `Profilen har samma release som release.json (${short(release)}).`);
       else check(entry.checks, 'release', 'AVVIKER', `Profilen har release ${short(profile.releaseDigest) ?? 'utan digest'}, men release.json har ${short(release)}.`);
       if (!endpoints) check(entry.checks, 'image', 'OLÄST', `Endpointen ${profile.endpointId} kunde inte kontrolleras: RunPod kunde inte läsas.`);
@@ -315,6 +366,7 @@ export function renderText(report) {
   if (f.repo) lines.push(`  Repot: release.json ${f.repo.release ?? '?'}; images.json ${f.repo.releaseImage ? `har imagen ${f.repo.releaseImage} för releasen` : 'har ingen image för releasen'}; Dealer Factory låser ${f.repo.factoryWorkerImage ?? 'ingen image'}`);
   if (f.render) lines.push(`  Render croupier-v3: image ${f.render.image ?? 'saknas'}, release ${f.render.release ?? 'saknas'}, ${count(f.render.profiles ?? 0, 'driftprofil', 'driftprofiler')}, bankkarta ${f.render.bankRecords === null ? 'saknas' : f.render.bankRecords.length ? f.render.bankRecords.join(', ') : 'tom (talbankerna kommer från projektet)'}`);
   if (f.worker) lines.push(`  Render scoutgaming-studio-worker: förval för talbanksbyggen ${f.worker.prepEndpointId ?? 'saknas'}`);
+  if (f.places) lines.push(`  GPU-platser: ${f.places.rows} i dealernas rader, ${f.places.env} bara i miljövariabeln (högst ${f.places.limit})`);
   if (f.vercel) lines.push(`  Vercel scoutgaming: ${typeof f.vercel.profiles === 'number' ? count(f.vercel.profiles, 'driftprofil', 'driftprofiler') : `driftprofilerna ${f.vercel.profiles}`}`);
   if (f.runpod) {
     lines.push(`  RunPod: saldo ${f.runpod.balanceUsd === null ? 'okänt' : `${fmtNum(f.runpod.balanceUsd.toFixed(2))} USD`}, ${count(f.runpod.endpoints.length, 'endpoint', 'endpoints')} med workerns image`);
@@ -330,7 +382,7 @@ export function renderText(report) {
     const b = d.facts.bank;
     lines.push(`  Talbank: ${b ? `${b.bankHash} byggd ${b.built ?? '?'}, ${b.enabled ? 'på' : 'av'}` : 'ingen i projektet'}${d.facts.envBank ? '; finns också i Renders bankkarta' : ''}`);
     const p = d.facts.profile;
-    lines.push(`  Driftprofil: ${p ? `${p.id}, endpoint ${p.endpointId}, release ${p.release ?? '?'}, talbank ur ${p.bank === 'projektet' ? 'projektet' : `Render (${p.bank})`}` : 'ingen'}`);
+    lines.push(`  Driftprofil: ${p ? `${p.id}, endpoint ${p.endpointId}, release ${p.release ?? '?'}, talbank ur ${p.bank === 'projektet' ? 'projektet' : `Render (${p.bank})`}, plats ur ${p.source}` : 'ingen'}`);
     const e = d.facts.endpoint;
     if (e) lines.push(`  Endpoint: ${e.name}, image ${e.image}, min ${fmtNum(e.min)} max ${fmtNum(e.max)} idle ${fmtNum(e.idleS)} s`);
     const t = d.facts.takes;
@@ -592,8 +644,11 @@ export async function runTalStatus(argv, { fetchImpl = fetch, values: given, con
   const voiceIds = (Array.isArray(inputs.neon?.project?.dealers) ? inputs.neon.project.dealers : [])
     .map(d => d?.speechProfile?.voice).filter(v => v?.provider === 'elevenlabs' && typeof v.voiceId === 'string').map(v => v.voiceId);
   inputs.elevenlabs = missingFile ?? await guard(() => readElevenLabsVoices({ fetchImpl, key: keys.elevenlabs, voiceIds }));
-  const profiles = inputs.renderEngine.error ? null : parseProfiles(inputs.renderEngine.profilesJson);
-  inputs.drift = !inputs.neon.error && Array.isArray(profiles)
+  // Driftläget räknas för de profiler som gäller (raden först), med motorns release för en plats i raden.
+  const envProfiles = inputs.renderEngine.error ? null : parseProfiles(inputs.renderEngine.profilesJson);
+  const profiles = inputs.neon.error || envProfiles?.error ? null : effectiveProfiles({ envProfiles, project: inputs.neon.project,
+    release: inputs.renderEngine.release }).configuration.profiles;
+  inputs.drift = Array.isArray(profiles)
     ? await driftStatuses({ profiles, project: inputs.neon.project, row: inputs.neon.driftRow, nowMs: inputs.neon.nowMs }) : {};
 
   const report = buildTalStatus(inputs, { dealer: options.dealer, generatedAt: now().toISOString() });

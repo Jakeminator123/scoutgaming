@@ -248,7 +248,10 @@ sparning och ett svar som inte kom fram stoppar resten: läs in igen innan du f�
   som har dealerns röst; en replik vars röst inte går att läsa räknas som en annan röst. **Bygg tal** (kräver en
   sparad röst) frågar **Vad ska byggas?**: **Rörligt tal och repliker** (förval, omkring 35 minuter, ungefär 10 kr)
   eller **Bara repliker** (omkring 10 minuter, ungefär 4 kr, kräver rörligt tal); båda görs med dealerns sparade röst.
-  Medan det byggs visar kortet varje del för sig och läser om raderna när allt är klart.
+  Medan det byggs visar kortet varje del för sig och läser om raderna när allt är klart. Raden **Rörligt tal** säger
+  **På**, **Av**, **Slås på …**, **Väntar på talbanken** eller **Dealern har ingen GPU-plats än**, med **Slå på** eller
+  **Stäng av**. En dealer med GPU-plats får rörligt tal påslaget av sig självt när talbanken är byggd; har någon tryckt
+  **Stäng av** slås det bara på med **Slå på**.
 - **Inspelat tal** leder till **Klipp**, steget **Tal**. Talkedjans tagningar är **Klar** direkt och blir standard
   i sitt talfack. Tryck på en replik, spela tagningen med ljud och **Underkänn** den om den inte ska spelas, eller
   välj en annan med **Sätt som standard i facket**. **Godkänn tal** finns för en tagning som väntar och kräver en

@@ -46,7 +46,7 @@ function oldTake(line, voice, n) {
 const TO = '00000000-0000-4000-8000-000000000000', FROM = '00000000-0000-4000-8000-0000000000f0';
 const shoeClip = (id, situation) => { const row = clip(id, 'transition.shoe', 'action'); row.classification.situation = situation; return row; };
 
-function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false, shoe = false } = {}) {
+function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false, shoe = false, env = {}, row = null } = {}) {
   let project = addDealer(createSeedProject(), DEALER, 'Linnea');
   const idle = project.lines.find(row => row.dealerId === DEALER && row.eventId === 'idle.ready');
   idle.variants.find(row => row.id === idle.baselineVariantId).videoGenerationId = VILA;
@@ -56,7 +56,8 @@ function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false,
     for (const [situation, id] of [['to-shoe', TO], ['from-shoe', FROM]]) line.variants.push({ ...structuredClone(line.variants[0]), id: `${DEALER}.transition.shoe.slot.${situation}`, videoGenerationId: id });
   }
   for (const row of old) project = bindSpeechSlotStandard(project, { dealerId: DEALER, eventId: row.classification.eventId, situation: row.classification.situation, videoId: row.id });
-  const dealerPatch = { ...(voice ? { speechProfile: { schemaVersion: 2, state: 'preparation', voice, reference: null } } : {}), ...(bank ? { movingSpeech: bank } : {}) };
+  const dealerPatch = { ...(voice ? { speechProfile: { schemaVersion: 2, state: 'preparation', voice, reference: null } } : {}), ...(bank ? { movingSpeech: bank } : {}),
+    ...(row ? { movingEndpoint: { schemaVersion: 1, endpointId: row, templateId: null, jobId: null, createdAtMs: 1 } } : {}) };
   project.dealers = project.dealers.map(row => (row.id === DEALER ? { ...row, ...dealerPatch } : row));
   project = validateProject(project);
   const objects = new Map(), saves = [], queued = [], measured = [];
@@ -97,7 +98,7 @@ function fixture({ voice = VOICE, bank = null, job = {}, old = [], busy = false,
     },
   };
   const authorize = async () => ({ user: 'Personal', role: 'admin', scope });
-  const api = createStudioJobsApi({ authorize, config, store, blob: { get: async () => null }, env: { STUDIO_WORKER_ADMIN_TOKEN: TOKEN }, tal: runtime,
+  const api = createStudioJobsApi({ authorize, config, store, blob: { get: async () => null }, env: { STUDIO_WORKER_ADMIN_TOKEN: TOKEN, ...env }, tal: runtime,
     talbank: { loadProject: runtime.loadProject, inventory: runtime.inventory, mediaRecords: async () => [], saveProject: runtime.saveProject, readers: () => ({}) } });
   const call = async (path, { method = 'GET', body, headers = {} } = {}) => {
     const response = await api.handle(new Request(`${origin}/admin-app/api/jobs/${path}`, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
@@ -132,6 +133,25 @@ test('allt queues the talbank and then the lines, which wait for it; repliker qu
   assert.deepEqual(on.queued[0].entries[0].request.payload, { dealerId: DEALER, sprak: 'en', endpointId: null, efter: null });
 });
 
+// 11 Nov 2026: the dealer's GPU-plats may stand only in its row (dealers[].movingEndpoint). Bygg tal builds the bank and the
+// lines on that endpoint, never on the worker's default (Maud's); the variable is the reserve for a dealer without a row.
+test('allt builds on the endpoint in the dealer\'s row before the variable, and on the variable\'s for a dealer without a row', async () => {
+  const profile = (dealerId, endpointId) => ({ id: dealerId, label: dealerId, dealerId, endpointId, releaseDigest: 'e'.repeat(64), bankHash: 'document' });
+  const gpu = profiles => ({ CROUPIER_STUDIO_MOVING_DRIFT_API: '1', CROUPIER_STUDIO_MOVING_DRIFT_PROFILES: JSON.stringify(profiles) });
+  const endpoints = async options => {
+    const f = fixture(options), all = await f.post('allt');
+    assert.equal(all.status, 202, JSON.stringify(all.body));
+    return f.queued[0].entries.map(entry => entry.request.payload.endpointId);
+  };
+  const maudVera = [profile('maud', 'endpointmaud01'), profile('vera-v1', 'endpointvera01')];
+  assert.deepEqual(await endpoints({ env: gpu(maudVera), row: 'endpointlinnea1' }), ['endpointlinnea1', 'endpointlinnea1'], 'only in the row');
+  assert.deepEqual(await endpoints({ env: gpu([]), row: 'endpointlinnea1' }), ['endpointlinnea1', 'endpointlinnea1'], 'an empty variable');
+  assert.deepEqual(await endpoints({ env: gpu([...maudVera, profile(DEALER, 'endpointlinnea2')]), row: 'endpointlinnea1' }), ['endpointlinnea1', 'endpointlinnea1'], 'the row before the variable');
+  assert.deepEqual(await endpoints({ env: gpu([...maudVera, profile(DEALER, 'endpointlinnea2')]) }), ['endpointlinnea2', 'endpointlinnea2'], 'the variable without a row, as before');
+  assert.deepEqual(await endpoints({ env: gpu(maudVera) }), [null, null], 'no GPU-plats: the worker\'s default, as before');
+  assert.deepEqual(await endpoints({ row: 'endpointlinnea1' }), [null, null], 'no drift API: the row is not read');
+});
+
 // 10 Nov 2026: the bank also holds the dealer's saved shoe transitions (the opening line is said over the table's own
 // opening, which begins with the reach for the shoe). The rest clip the lines are baked on stays the dealer's idle, named
 // by id: never the first clip of the job's sorted list.
@@ -156,7 +176,8 @@ test('nothing is queued without the dealer\'s own voice, while the dealer\'s spe
   assert.deepEqual([(await f.post('talbank')).body.error, (await f.call(`tal/${DEALER}`, { method: 'POST', body: { omfang: 'allt', rost: 'x' }, headers: f.session })).status], ['studio_tal_omfang', 422]);
   assert.deepEqual((await f.call('tal/nobody', { method: 'POST', body: { omfang: 'allt' }, headers: f.session })).body, { error: 'studio_tal_dealer', text: 'Dealern finns inte i Admin.' });
   assert.equal((await f.post('allt', { origin: 'https://evil.invalid', 'sec-fetch-site': 'cross-site' })).status, 403);
-  assert.equal((await f.call(`tal/${DEALER}`)).status, 404, 'no read on the button route');
+  // The read on the button route is moving speech on or off (rorligt-tal.test.mjs); without a GPU-plats it says so and writes nothing.
+  assert.deepEqual((await f.call(`tal/${DEALER}`)).body, { rorligt: { lage: 'ingen-plats', hinder: '', laddas: false } });
   assert.equal(f.queued.length, 0);
   const busy = await fixture({ busy: true }).post('allt');
   assert.deepEqual([busy.status, busy.body], [409, { error: 'studio_tal_upptagen', text: 'Dealerns tal byggs redan. Vänta tills det är klart.' }]);

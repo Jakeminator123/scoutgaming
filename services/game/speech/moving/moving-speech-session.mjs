@@ -1,6 +1,7 @@
 import { MOVING_BUDGET_MAX_MICRO_USD, movingSpeechCostPolicy, verifyMovingCostPolicy } from './moving-speech-budget.mjs';
 import { MOVING_SPEECH_LIMITS } from './moving-speech-limits.mjs';
 import { GPU_RESERVATION_WINDOW_MS } from '../../../../packages/presentation/contracts/speech-journal-constants.mjs';
+import { MOVING_DRIFT_MAX_PROFILES } from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createSpeechJournalLease } from '../../../../packages/presentation/server/speech-journal-lease.mjs';
@@ -50,8 +51,8 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
     || !provider || ['submit', 'cancel', 'status'].some(name => typeof provider[name] !== 'function')
     || typeof release !== 'function' || typeof workerState !== 'function'
     || driftControl !== undefined && (!driftControl || typeof driftControl.pin !== 'function')
-    || !Array.isArray(foreignEndpointIds) || foreignEndpointIds.length > 8
-    || foreignEndpointIds.some(id => typeof id !== 'string' || !id || id === endpointId)
+    || typeof foreignEndpointIds !== 'function' && (!Array.isArray(foreignEndpointIds) || foreignEndpointIds.length > MOVING_DRIFT_MAX_PROFILES
+      || foreignEndpointIds.some(id => typeof id !== 'string' || !id || id === endpointId))
     || !positive(totalBudgetMicroUsd, MOVING_BUDGET_MAX_MICRO_USD) || !positive(reserveMicroUsd, Math.min(totalBudgetMicroUsd,5000000))
     || !positive(initialBudgetMicroUsd, totalBudgetMicroUsd) || !positive(warmReserveMicroUsd, reserveMicroUsd)
     || !positive(currentDailyBudgetMicroUsd, 80000000) || !positive(lifetimeMs, MOVING_SPEECH_LIMITS.lifetimeMs)
@@ -98,8 +99,11 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   }
   const ownership = createSpeechJournalLease({ journal, resource: 'stream-session', holderId });
   // Another configured dealer's endpoint belongs to that dealer's own recovery.
-  // Any other endpoint (retired, unknown) still stays unresolved here.
-  const foreign = new Set(foreignEndpointIds);
+  // Any other endpoint (retired, unknown) still stays unresolved here. A function is read at each recovery:
+  // dealers get endpoints from the project document while the engine runs (speech-startup.mjs).
+  const foreignNow = typeof foreignEndpointIds === 'function'
+    ? () => { try { const ids = foreignEndpointIds(); return new Set(Array.isArray(ids) ? ids.filter(id => id !== endpointId) : []); } catch { return new Set(); } }
+    : (fixed => () => fixed)(new Set(foreignEndpointIds));
   let active = null, deferred = null;
   // Settlement after a release (PR F): the reservation follows the estimated
   // cost. Optional journal operation; a failure (for example an app role without
@@ -186,6 +190,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
       const recovered = [], unresolved = [], later = [];
       let handedOff = false;
       try {
+        const foreign = foreignNow();
         for (const saved of await journal.listMovingSessions({ scope })) {
           if (saved.endpointId !== endpointId && foreign.has(saved.endpointId)) continue;
           if (!saved.jobId && saved.state === 'reserved' && saved.endpointId === endpointId) {
