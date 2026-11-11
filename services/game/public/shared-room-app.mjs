@@ -9,6 +9,7 @@ import { mountSharedRoomPresentation } from './shared-room-presentation.mjs';
 import { createSharedRoomWaiting } from './shared-room-waiting.mjs';
 import { createSharedRoomChatPanel } from './shared-room-chat.mjs';
 import { canonicalGameDestination } from '../../../packages/navigation/game-entry.mjs';
+import { createLayerComposition } from '../../../packages/presentation/runtime/presentation-composition.mjs';
 
 // The player's sign-in for this table (as auth-modal.mjs): /player-login with the table's own game query,
 // so blackjack-entry.mjs returns the player here after signing in. Never a launch token.
@@ -63,6 +64,11 @@ function checkedBinding(value,snapshot,roomId){
 // Conflicts that a fresh socket can resolve (shared-room-client.mjs rereads the room within its outage budget).
 const recoverable=new Set(['shared_room_presentation_stale','shared_room_presentation_binding_unavailable']);
 const canonical=value=>JSON.stringify(value,(_key,item)=>object(item)?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
+// Bakgrundens djup (Jakob 11 Nov 2026) is the shared table's default: the background is drawn enlarged, softened and a
+// little darker behind the dealer and the table (scene-standard.mjs SCENE_STANDARD.backdrop). Other users of the
+// compositor (Admin's previews and placement tools, the video studio) do not ask for it.
+const tableComposition=(document,composition)=>createLayerComposition(document,composition,{backdrop:true});
+
 // A snapshot is the only input to this lazy owner. Controls become usable once
 // the presentation adapter is mounted and the server confirms the same binding
 // again after loading it. The dealer's film is not part of that gate: on a slow
@@ -174,6 +180,7 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
         const mismatch=()=>{if(owned.mismatch)throw owned.mismatch;};
         abortMount=()=>dispose(owned);active.addEventListener('abort',abortMount,{once:true});
         const port=await createPresentation({document,window,selection:structuredClone(binding.selection),signal:mountSignal,transport,...(leaving?{arriving:true}:{}),
+          createComposition:tableComposition,
           // A frame of any other dealer is refused: before the binding is
           // confirmed it fails this restore, afterwards it closes the media.
           onReady:dealer=>{if(owned.closed||mountSignal.aborted||dealer===binding.selection.dealer)return;

@@ -47,44 +47,74 @@ export const clampLook=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,valu
 const zoomed=([x,y,width,height],dims,zoom)=>[dims[0]/2+(x-dims[0]/2)*zoom,dims[1]/2+(y-dims[1]/2)*zoom,width*zoom,height*zoom];
 /** Scene units a background rect is wider than the 16:9 picture of its height, on each side: 0 for 16:9 and 4:3. */
 export function panoramaExcess([,,width,height]){const [bw,bh]=sceneBand('desktop');return Math.max(0,(width-height*bw/bh)/2);}
-/** Scene units the background may move at |look| = 1, for its fitted rect (without view) and an enabled pan:
+// Bakgrundens djup (Jakob 11 Nov 2026, about Takvåningen: "förstora bilden mycket samtidigt som man blurrar bakgrunden",
+// "vinkla upp bakgrunden så att varken taket eller ljusen syns"): scene.backdrop {zoom, anchorX, anchorY, sweep} enlarges
+// the fitted background about a point of the picture itself (anchorX, anchorY: fractions of its width and height; the
+// standard's 0.5 and 1 keep its bottom edge and its middle where they were, so the ceiling leaves at the top and the
+// sides). The enlarged picture covers everything the fitted one covered. Only the background's rect changes: the stage,
+// the table, the dealer, the details and every measured place never read it. The picture's softness and darkness are
+// not geometry (runtime/background-backdrop.mjs). The values are the scene standard's (scene-standard.mjs
+// SCENE_STANDARD.backdrop); the scene carries them, since this file has no imports. A contained background and a scene
+// without backdrop are exactly as before.
+const share=(value,fallback)=>Number.isFinite(value)?Math.max(0,Math.min(1,value)):fallback;
+const backdropOf=scene=>scene?.backgroundFit!=='contain'&&scene?.backdrop?.zoom>1?scene.backdrop:null;
+/** A fitted background rect as a backdrop shows it: enlarged by its zoom about its own anchor. The same rect without one. */
+export function backdropRect(rect,backdrop) {
+  if(!(backdrop?.zoom>1))return rect;
+  const [x,y,width,height]=rect,grow=backdrop.zoom-1;
+  return [x-share(backdrop.anchorX,.5)*width*grow,y-share(backdrop.anchorY,1)*height*grow,width*backdrop.zoom,height*backdrop.zoom];
+}
+/** Scene units the background may move at |look| = 1, for its fitted rect (without view and backdrop) and an enabled pan:
  * x sideways with a panorama's whole extra width, y within the vertical limit, lookAround the pan's share of the
- * width alone (what a 16:9 picture moves, and what the table plane follows). */
-export function backgroundTravel(rect,dims,layout,pan) {
+ * width alone (what a 16:9 picture moves, and what the table plane follows).
+ * backdrop (scene.backdrop): the width its zoom adds on each side is the background's alone too, by its sweep (1: all of
+ * it, 0: none), like a panorama's. lookAround and y stay those of the fitted picture, so the table plane moves as before. */
+export function backgroundTravel(rect,dims,layout,pan,backdrop=null) {
   if(!pan?.enabled)return {x:0,y:0,lookAround:0};
   const picture=zoomed(rect,dims,pan.zoom),[x,y,width,height]=picture;
   const room=(start,size,stage)=>Math.max(0,Math.min(-start,start+size-stage)-stage*.01);
   const lookAround=Math.min(room(x,width,dims[0]),dims[0]*(layout==='mobile'?pan.rangeMobile:pan.rangeDesktop));
-  return {x:Math.min(room(x,width,dims[0]),lookAround+panoramaExcess(picture)),y:Math.min(room(y,height,dims[1]),dims[1]*BACKGROUND_PAN_VERTICAL),lookAround};
+  const travel={x:Math.min(room(x,width,dims[0]),lookAround+panoramaExcess(picture)),y:Math.min(room(y,height,dims[1]),dims[1]*BACKGROUND_PAN_VERTICAL),lookAround};
+  const deep=backdropRect(rect,backdrop);if(deep===rect)return travel;
+  const [deepX,,deepWidth]=zoomed(deep,dims,pan.zoom),side=share(backdrop.anchorX,.5);
+  return {...travel,x:Math.min(room(deepX,deepWidth,dims[0]),travel.x+share(backdrop.sweep,1)*Math.min(side,1-side)*(deepWidth-width))};
+}
+
+// The background as it is fitted to the scene: without view (the pan) and without backdrop.
+function fittedBackground(scene,asset,dims) {
+  const t=scene.backgroundTransform?.[scene.layout]||{scale:1,x:0,y:0};
+  if(framedBackground(asset)&&scene.backgroundFit!=='contain'){
+    // The background's own band (its bottom 16:9) centred on the scene's band, which stands at the bottom of dims.
+    const [,bh]=sceneBand(scene.layout),top=dims[1]-bh,k=framedScale(asset,scene.layout)*t.scale,width=asset.width*k,height=asset.height*k;
+    return [(dims[0]-width)/2+t.x*dims[0],top+bh/2-(asset.height-asset.width*9/32)*k+t.y*bh,width,height];
+  }
+  const fit=scene.backgroundFit==='contain'?Math.min:Math.max;
+  const s=fit(dims[0]/asset.width,dims[1]/asset.height)*t.scale;
+  const width=asset.width*s,height=asset.height*s;
+  return [(dims[0]-width)/2+t.x*dims[0],(dims[1]-height)/2+t.y*dims[1],width,height];
+}
+/** The travel (backgroundTravel) of this scene's background for a pan, its backdrop included. */
+export function sceneTravel(scene,asset,dims,pan) {
+  return backgroundTravel(fittedBackground(scene,asset,dims),dims,scene.layout,pan,backdropOf(scene));
 }
 
 /** view: {lookX, lookY, pan} or null. A look to the right (lookX > 0) moves the picture left. */
 export function backgroundRect(scene,asset,dims,view=scene.backgroundView) {
-  const t=scene.backgroundTransform?.[scene.layout]||{scale:1,x:0,y:0};
-  let rect;
-  if(framedBackground(asset)&&scene.backgroundFit!=='contain'){
-    // The background's own band (its bottom 16:9) centred on the scene's band, which stands at the bottom of dims.
-    const [,bh]=sceneBand(scene.layout),top=dims[1]-bh,k=framedScale(asset,scene.layout)*t.scale,width=asset.width*k,height=asset.height*k;
-    rect=[(dims[0]-width)/2+t.x*dims[0],top+bh/2-(asset.height-asset.width*9/32)*k+t.y*bh,width,height];
-  }else{
-    const fit=scene.backgroundFit==='contain'?Math.min:Math.max;
-    const s=fit(dims[0]/asset.width,dims[1]/asset.height)*t.scale;
-    const width=asset.width*s,height=asset.height*s;
-    rect=[(dims[0]-width)/2+t.x*dims[0],(dims[1]-height)/2+t.y*dims[1],width,height];
-  }
+  const fitted=fittedBackground(scene,asset,dims),backdrop=backdropOf(scene),rect=backdropRect(fitted,backdrop);
   if(!view?.pan?.enabled)return rect;
-  const travel=backgroundTravel(rect,dims,scene.layout,view.pan),[x,y,w,h]=zoomed(rect,dims,view.pan.zoom);
+  const travel=backgroundTravel(fitted,dims,scene.layout,view.pan,backdrop),[x,y,w,h]=zoomed(rect,dims,view.pan.zoom);
   return [x-clampLook(view.lookX)*travel.x,y-clampLook(view.lookY)*travel.y,w,h];
 }
 
 /** The share of the background's movement the table plane follows: the pan's depth, 1 without one. */
 export const panDepth=pan=>Number.isFinite(pan?.depth)?Math.max(0,Math.min(1,pan.depth)):1;
 // Jakob 6 Nov 2026: "allt ska ju med i draget, dealer och även bordet". Jakob 7 Nov 2026: bättre i 2.5D, so the table
-// plane follows by its depth (parallax against the background). A panorama's extra width is the background's alone.
+// plane follows by its depth (parallax against the background). A panorama's extra width is the background's alone, and
+// so is a backdrop's.
 /** [x, y] scene units the table, dealer and cards stand beside their reference plane for a view: the background's look-around times the depth. */
 export function sceneShift(scene,asset,dims,view=scene.backgroundView) {
   if(!view?.pan?.enabled||!asset)return [0,0];
-  const travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,view.pan),depth=panDepth(view.pan);
+  const travel=backgroundTravel(fittedBackground(scene,asset,dims),dims,scene.layout,view.pan),depth=panDepth(view.pan);
   return [-clampLook(view.lookX)*travel.lookAround*depth||0,-clampLook(view.lookY)*travel.y*depth||0];
 }
 

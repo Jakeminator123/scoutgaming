@@ -6,6 +6,7 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, sep, extname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { deflateSync, crc32 } from 'node:zlib';
 import { build } from '../../../apps/web/tools/player-ui-build.mjs';
 import { decorateGameEntryHtml } from '../../../services/game/public/game-entry-contract.mjs';
 import { withSharedRoomEntry } from '../../../services/game/shared-room/shared-room-entry.mjs';
@@ -48,6 +49,27 @@ const v2Geometry = { tableId: tableGeometry.tableId,
 export const placementGeometries = { j1h: placedRow(...PLACEMENT.j1h), j3: tableGeometry, wide: placedRow(-.8, 1.8, .8, .03), spread: spreadGeometry, v2: v2Geometry, phonelow: v2Geometry };
 const dealerTransforms = { j3: { scale: 1.1, x: 0, y: .105256 }, spread: { scale: 1.1, x: 0, y: .105256 }, v2: { scale: 1.1, x: 0, y: .103381 } };
 const phoneTransforms = { v2: { scale: 1, x: 0, y: -.007194 }, phonelow: { scale: 1, x: 0, y: .3 } };
+
+// ?plane=room: the app's own composition (shared-room-app.mjs asks for Bakgrundens djup), drawn by the real compositor
+// from synthetic pictures: a 1920 × 1440 room whose upper third is the ceiling (red), a wall with thin light stripes
+// (the blur's measure) and a floor; an opaque table; and a keyed dealer frame the page paints (a block on key green).
+const roomBackgroundId = '00000000-0000-4000-8000-0000000000ac', roomTableId = '00000000-0000-4000-8000-0000000000ab';
+const roomGeometry = { ...tableGeometry, tableId: roomTableId };
+function png(width, height, colourAt) {
+  const raw = Buffer.alloc((4 * width + 1) * height);
+  for (let y = 0, at = 0; y < height; y++) { at++; for (let x = 0; x < width; x++, at += 4) { const [r, g, b] = colourAt(x, y); raw[at] = r; raw[at + 1] = g; raw[at + 2] = b; raw[at + 3] = 255; } }
+  const chunk = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const roomPictures = new Map();
+function roomPicture(id) {
+  if (!roomPictures.has(id)) roomPictures.set(id, id === roomBackgroundId
+    ? png(1920, 1440, (x, y) => y < 480 ? [200, 30, 30] : y >= 1200 ? [90, 60, 40] : x % 64 < 24 ? [120, 140, 200] : [40, 60, 120])
+    : png(1024, 464, () => [31, 122, 77]));
+  return roomPictures.get(id);
+}
 
 export const roomId = 'layout-room', actorId = 'layout-alice';
 const selection = { lane: 'layout-lane', dealer: 'paow', localDealer: 'paow', presentation: 'local', operator: 'fixture',
@@ -99,17 +121,53 @@ const pageScript = `
     const frame=document.createElement('canvas');frame.width=1080;frame.height=1920;frame.videoWidth=1080;frame.videoHeight=1920;
     composition.renderFrame(frame);
   }
+  // ?plane=room: the published scene carries a still background and a table, and the app makes the composition itself.
+  let room=null;
+  if(mode==='room'){
+    const {defaultCompositionSettings}=await import('/packages/presentation/contracts/composition-settings.mjs');
+    const settings=defaultCompositionSettings();settings.blackjackTables=[${JSON.stringify(roomGeometry)}];
+    const layer=(id,role,label)=>({id,role,label,contentType:'image/png',src:'/api/presentation/layers/fixture/'+id});
+    selection.composition={schemaVersion:1,settings,dealer:{enabled:true,compatibility:'per-clip'},
+      background:{enabled:true,mode:'image',default:'${roomBackgroundId}',allowed:['${roomBackgroundId}']},table:{enabled:true,default:'${roomTableId}',allowed:['${roomTableId}']},
+      assets:[layer('${roomBackgroundId}','background','Synthetic room'),layer('${roomTableId}','table','Synthetic table')]};
+  }
+  // The dealer's film for ?plane=room: one keyed frame, a block where the dealer stands on key green.
+  const film=async()=>{
+    const frame=document.createElement('canvas');frame.width=1920;frame.height=1080;frame.videoWidth=1920;frame.videoHeight=1080;
+    const paint=frame.getContext('2d');paint.fillStyle='rgb(0,177,64)';paint.fillRect(0,0,1920,1080);paint.fillStyle='rgb(230,40,180)';paint.fillRect(760,180,400,820);
+    await room.prepareClip({mode:'green-screen',threshold:.23,softness:.15,despill:0},undefined,{kind:'idle'});room.renderFrame(frame);
+  };
+  // What the scene shows, read from the composed film in the frame it was drawn in: where the table's felt, the dealer's
+  // block and the ceiling are (boxes in canvas px, and how many px), on the film and on the dealer's front canvas, and
+  // the wall at the scene's left side just below the table picture, clear of the dealer (mean of twelve rows per
+  // column): its darkest tone and its sharpest step between neighbouring columns.
+  const probe=()=>{
+    room.hold();
+    const read=canvas=>{if(!canvas||!canvas.width||!canvas.height)return null;const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;
+      const context=copy.getContext('2d',{willReadFrequently:true});context.drawImage(canvas,0,0);return {width:copy.width,height:copy.height,data:context.getImageData(0,0,copy.width,copy.height).data};};
+    const kinds={felt:(r,g,b)=>g>90&&r<80&&g-r>45&&g-b>20,dealer:(r,g,b)=>r>120&&b>90&&g<r*.5,ceiling:(r,g,b)=>r>130&&g<90&&b<90};
+    const boxes=image=>{const out={};if(!image)return out;for(const name in kinds)out[name]={count:0,x0:image.width,y0:image.height,x1:-1,y1:-1};
+      for(let y=0,i=0;y<image.height;y++)for(let x=0;x<image.width;x++,i+=4){if(image.data[i+3]<200)continue;const r=image.data[i],g=image.data[i+1],b=image.data[i+2];
+        for(const name in kinds)if(kinds[name](r,g,b)){const box=out[name];box.count++;if(x<box.x0)box.x0=x;if(x>box.x1)box.x1=x;if(y<box.y0)box.y0=y;if(y>box.y1)box.y1=y;}}
+      return out;};
+    const image=read(document.querySelector('canvas.presentation-composed-film')),front=read(document.querySelector('canvas.presentation-dealer-front'));
+    const wall={dark:255,step:0},found=boxes(image);
+    if(image&&found.felt.count){const top=Math.min(image.height-12,found.felt.y1+24),from=Math.round(image.width*.02),to=Math.round(image.width*.14);let last=null;
+      for(let x=from;x<to;x++){let sum=0;for(let y=top;y<top+12;y++)sum+=image.data[4*(y*image.width+x)+2];const value=sum/12;
+        wall.dark=Math.min(wall.dark,value);if(last!==null)wall.step=Math.max(wall.step,Math.abs(value-last));last=value;}}
+    return {size:image?[image.width,image.height]:null,film:found,front:boxes(front),wall};
+  };
   const app=await mountSharedRoomApp({
     fetchImpl:async url=>{const query=new URL(url,location.origin).searchParams;
       return Response.json({owner:'web',roomId:selection.roomId,configVersion:query.get('configVersion'),windowId:query.get('windowId'),
         presentationContext:{operatorSlug:selection.operator,roomId:selection.roomId,packageRevision:selection.packageRevision,dealerId:selection.dealer},selection});},
     createCommands:()=>({state:'idle',async send(intent){if(sendDelay>0)await new Promise(done=>setTimeout(done,sendDelay));sent.push(intent);return{status:'ok',result:{op:intent.op,version:replyVersion,...(intent.op==='pause'?{pausedUntil:0}:{})}};},retry(){},stop(){this.state='stopped';}}),
     createSocket:options=>{restore=options.restoreSnapshot;return{start(){},stop(){},reconnect(){},status:()=>({state:'running'})};},
-    createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:()=>composition,
+    createPresentation:async options=>mountSharedRoomPresentation({...options,createComposition:mode==='room'?(...args)=>(room=options.createComposition(...args)):()=>composition,
       loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay:(...args)=>{const overlay=createLocalCardOverlay(...args);cardOverlay=overlay;
         // The last layout the presentation handed the cards (geometryWarning, filmed projection) for the tests.
         return {...overlay,setProjection(projection,...rest){if(window.fixture)window.fixture.projection=projection;return overlay.setProjection(projection,...rest);}};}}]})});
-  window.fixture={app,sent,stage,cards:round=>cardOverlay?.restore(round),referencePlane:()=>composition?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
+  window.fixture={app,sent,stage,film,probe,backdrop:value=>room.setBackdrop(value),cards:round=>cardOverlay?.restore(round),referencePlane:()=>(room??composition)?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {
@@ -151,6 +209,11 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
       if (pathname === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); return; }
       if (pathname === '/fixture.mjs') { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(pageScript); return; }
       if (/\.(?:png|jpg|webp)$/.test(pathname)||pathname===`/api/presentation/layers/fixture/${tableGeometry.tableId}`) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64')); return; }
+      // ?plane=room: the real compositor (as services/game/presentation/composition-runtime.mjs serves it) and its pictures.
+      const runtime = /^\/composition-runtime\/(compositor|geometry)\.js$/.exec(pathname);
+      if (runtime) { res.writeHead(200, { 'content-type': 'text/javascript' }); res.end(await readFile(new URL(`../../../packages/presentation/compositor/${runtime[1]}.js`, import.meta.url))); return; }
+      const picture = [roomBackgroundId, roomTableId].find(id => pathname === `/api/presentation/layers/fixture/${id}`);
+      if (picture) { res.writeHead(200, { 'content-type': 'image/png' }); res.end(roomPicture(picture)); return; }
       const file = resolve(outputRoot, '.' + pathname);
       if (!file.startsWith(outputRoot + sep)) throw Error('Outside temporary layout fixture');
       const content = await readFile(file);

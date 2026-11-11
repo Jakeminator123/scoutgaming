@@ -13,7 +13,8 @@ import {createBackgroundExperience} from '../../../packages/presentation/runtime
 import {activeBackgroundPan} from '../../../packages/presentation/contracts/background-pan.mjs';
 import {createBackgroundPan} from '../../../packages/presentation/runtime/background-pan.mjs';
 import {mountBackgroundZones} from '../../../packages/presentation/runtime/background-zones.mjs';
-import {backgroundRect,backgroundTravel,sceneHeadroom,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {backgroundRect,sceneTravel,sceneHeadroom,sceneShift,tableRect} from '../../../packages/presentation/compositor/geometry.js';
+import {createBackdropStill,backdropGeometry} from '../../../packages/presentation/runtime/background-backdrop.mjs';
 import {contactShadowStandard} from '../../../packages/presentation/contracts/scene-standard.mjs';
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // K04 (rerun 4 and the production measure, 28 Oct 2026): a film waits at most LAYER_WAIT_MS for its background and
@@ -86,8 +87,9 @@ export function clipCompositing(value) {
 // Nora compositor only changes pixels; card, speech and clip selection stay owned.
 // dealerFront: her hands (the dealer pass drawn in front of the table) go on their own canvas above the game's cards
 // (.presentation-dealer-front, compositor.js render's front), so a dealt card lies under her fingers until she lets go.
+// backdrop: Bakgrundens djup (scene-standard.mjs SCENE_STANDARD.backdrop), off unless asked for; the shared table asks.
 export function createLayerComposition(document, initial, {loadRuntime=()=>import(/* webpackIgnore: true */ '/composition-runtime/compositor.js'),backgroundPlaybackOptions={},
-  connection=globalThis.navigator?.connection??null,dealerFront=true}={}) {
+  connection=globalThis.navigator?.connection??null,dealerFront=true,backdrop=false}={}) {
   const host=document.querySelector('#scene');if(!host)return null;
   document.documentElement.dataset.presentationStandard='three-layer';
   let current=initial?validateComposition(initial):null,compositor=null,runtime=null,key=null,framing=null,sourceFit=null,framePresented=false,frameNumber=0,preparation=0,raf=null,closed=false;
@@ -109,6 +111,17 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   let backgroundPan=null,panControl=null;
   // Clickable zones (trigger toggle/once) over the same background rect, so they follow the pan.
   let zoneButtons=null,zoneScene=null,zoneSampler=null;
+  // Bakgrundens djup (Jakob 11 Nov 2026): a still background is drawn enlarged, so the ceiling is outside the picture
+  // (geometry.js backdropRect through scene.backdrop), from a softened and darkened copy made once per picture
+  // (background-backdrop.mjs); nothing is blurred per frame. The reference plane and every measured place never read it.
+  // Drawn exactly as without it: a background film, a scene with living background clips (a film takes the still's place
+  // for a while and cannot be softened once), a whole baked scene (no background layer) and a picture whose copy cannot be made.
+  let backdropOn=Boolean(backdrop);
+  const backdropStill=createBackdropStill(document,{onRelease:canvas=>compositor?.release?.(canvas)});
+  function backdropPicture(){
+    if(!backdropOn||!key||fullScene||!current?.background.enabled||current.backgroundPlayback?.rules.length)return null;
+    return backdropStill.picture(mountedAsset('background'));
+  }
   const view=document.defaultView??globalThis;
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
   const geometryListeners=new Set(),tableListeners=new Set();
@@ -150,6 +163,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     // The dealer's grade toward the room (compositor.js roomGrade) and the felt's colour (feltTone) are paint only.
     scene.roomMatch=current?.colourMatch!==false&&colourMatch;
     if(feltColour)scene.feltTone=feltColour;
+    // The copy is the background's softness: the compositor's own djupskärpa (scene.depth) is not added to it.
+    if(scene.show.background&&backdropPicture()){scene.backdrop=backdropGeometry();scene.depth=false;}
     // The view moves the painted scene; referencePlane() and every measured card, seat and table rect ignore it.
     if(presented&&panControl&&scene.show.background&&panApplies())scene.backgroundView={...panControl.view(),pan:backgroundPan};
     return scene;
@@ -162,7 +177,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // is the share a 16:9 picture moves sideways; a panorama's longer travel slows its spring by the ratio (background-pan.mjs).
   function panTravelPixels(){
     const asset=mountedAsset('background');if(!compositor?.geometry||!asset||!backgroundPan)return {x:0,y:0,lookAround:0};
-    const scene=compositionScene(),{dims}=compositor.geometry(scene),travel=backgroundTravel(backgroundRect(scene,asset,dims,null),dims,scene.layout,backgroundPan);
+    const scene=compositionScene(),{dims}=compositor.geometry(scene),travel=sceneTravel(scene,asset,dims,backgroundPan);
     const scale=Math.min(host.clientWidth/dims[0],host.clientHeight/dims[1]);
     return Number.isFinite(scale)&&scale>0?{x:travel.x*scale,y:travel.y*scale,lookAround:travel.lookAround*scale}:{x:0,y:0,lookAround:0};
   }
@@ -257,6 +272,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   function assets() {
     const map=new Map();
     for(const role of mounts.keys()){const asset=mountedAsset(role);if(asset)map.set(role,asset);}
+    // The backdrop's copy stands in for the still, under the experience's effects (painted into the picture's pixels).
+    const soft=backdropPicture();if(soft&&map.has('background'))map.set('background',soft);
     if(experiencePlayer){
       const active=backgroundVisible&&experienceEnabled&&selected.get('background')===experiencePlayer.backgroundId&&!events.has('background');
       experiencePlayer.setRunning(active);
@@ -512,8 +529,10 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     setTableTone(value){feltColour=/^#[0-9a-f]{6}$/i.test(value??'')?value:null;paintHeld();},
     setColourMatch(value){colourMatch=value!==false;markColourMatch();paintHeld();},
     setBackgroundExperienceEnabled(value){experienceEnabled=Boolean(value);if(!experienceEnabled)experiencePlayer?.setRunning(false);paintHeld();},
+    // Bakgrundens djup on or off (the option `backdrop`), from the next painted frame.
+    setBackdrop(value){backdropOn=Boolean(value);repaintPan();},
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},
     close(){if(closed)return;closed=true;clearTimeout(deferredTimer);deferredTimer=undefined;setMovingSpeechLayer(null);geometryListeners.clear();tableListeners.clear();closePlayers();++preparation;stopAnimation();
-      experiencePlayer?.close();experiencePlayer=null;panControl?.close();panControl=null;zoneButtons?.close();zoneButtons=null;for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();front?.remove();front=null;}};
+      experiencePlayer?.close();experiencePlayer=null;panControl?.close();panControl=null;zoneButtons?.close();zoneButtons=null;backdropStill.close();for(const role of [...mounts.keys()])releaseLayer(role);compositor?.dispose();compositor?.canvas.remove();front?.remove();front=null;}};
 }

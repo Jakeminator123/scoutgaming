@@ -549,6 +549,63 @@ test('Chrome seat markers: one marker per box stands on the seat point, and a fr
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
 
+// Bakgrundens djup (Jakob 11 Nov 2026; scene-standard.mjs backdrop): the shared table draws the background enlarged with
+// the ceiling outside the picture, softened and a little darker. Nothing else may move. The app's own composition and
+// the real compositor draw a synthetic room, table and dealer (?plane=room), with the backdrop as the app asks for it
+// and without it, on a computer and on a standing phone: the boxes, the cards, the console and the film stand on the
+// same rectangles, the reference plane is the same, and in the drawn picture the table's felt and the dealer stand on
+// the same pixels, while the ceiling is gone and the wall is softer and darker.
+test('Chrome Bakgrundens djup: the background is enlarged, softened and darker with the ceiling outside; the table, the dealer, the boxes and the cards stay where they were', { skip, timeout: 180000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'room' });
+    const where = `${viewport.width}x${viewport.height}`;
+    await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
+    const turn = decision([3], 3);
+    await show(turn); await page.evaluate(round => window.fixture.cards(round), turn.round);
+    await page.evaluate(() => window.fixture.film());
+    // The pictures have loaded and the film is drawn when the table's felt and the dealer's block are in it.
+    await page.waitForFunction(() => { const { film, front } = window.fixture.probe(); return film.felt?.count > 500 && (film.dealer?.count > 500 || front.dealer?.count > 500) && document.querySelector('.playing-card'); });
+    const measure = async on => {
+      await page.evaluate(value => window.fixture.backdrop(value), on);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      return page.evaluate(() => {
+        const rect = node => { const r = node.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+        const rects = selector => [...document.querySelectorAll(selector)].map(rect);
+        return { picture: window.fixture.probe(), plane: JSON.stringify(window.fixture.referencePlane()),
+          places: { scene: rects('#scene'), film: rects('canvas.presentation-composed-film'), front: rects('canvas.presentation-dealer-front'), console: rects('#hud-bottom'),
+            seats: rects('#seats .seat:not([hidden])'), spots: rects('#seats .seat:not([hidden]) .seat-shared-join'), cards: rects('.playing-card') } };
+      });
+    };
+    const deep = await measure(true), plain = await measure(false), again = await measure(true);
+    // The same rectangles, to the last decimal: boxes, betting spots, cards, console, film.
+    assert.equal(deep.places.seats.length, 7, `${where}: seven boxes`); assert.ok(deep.places.cards.length >= 3, `${where}: the round's cards lie on the table`);
+    assert.deepEqual(deep.places, plain.places, `${where}: every box, card and the console on the same rectangle`);
+    assert.equal(deep.plane, plain.plane, `${where}: the reference plane`); assert.deepEqual(again.places, deep.places); assert.equal(again.plane, deep.plane);
+    // The same pixels in the drawn picture (a px of slack, and a few px in a hundred of its area: the edge of a layer
+    // blends with what is behind it). Without WebGL the compositor's CPU fallback draws the dealer on the film itself.
+    assert.deepEqual(deep.picture.size, plain.picture.size, `${where}: the film has the same size`);
+    for (const [name, layer, kind] of [['the table on the film', 'film', 'felt'], ['the dealer on the film', 'film', 'dealer'], ['the dealer in front of the cards', 'front', 'dealer']]) {
+      const a = deep.picture[layer][kind], b = plain.picture[layer][kind];
+      if (!a?.count && !b?.count) continue;
+      for (const edge of ['x0', 'y0', 'x1', 'y1']) assert.ok(Math.abs(a[edge] - b[edge]) <= 1, `${where}: ${name}, ${edge} ${a[edge]} against ${b[edge]}`);
+      assert.ok(Math.abs(a.count - b.count) <= .04 * b.count, `${where}: ${name} covers as much (${a.count} against ${b.count} px)`);
+    }
+    assert.ok(deep.picture.film.felt.count > 500, `${where}: the table is drawn`);
+    assert.ok((deep.picture.film.dealer.count || 0) + (deep.picture.front.dealer?.count || 0) > 500, `${where}: the dealer is drawn`);
+    // Only the background differs: without the backdrop the ceiling shows at the top; with it none of it is in the picture.
+    assert.ok(plain.picture.film.ceiling.count > 1000, `${where}: without the backdrop the ceiling shows (${plain.picture.film.ceiling.count} px)`);
+    assert.equal(deep.picture.film.ceiling.count, 0, `${where}: with it the ceiling is outside the picture`);
+    assert.ok(plain.picture.wall.step > 35, `${where}: the wall's stripes are sharp without it (${plain.picture.wall.step})`);
+    assert.ok(deep.picture.wall.step < plain.picture.wall.step / 2.5, `${where}: and soft with it (${deep.picture.wall.step} against ${plain.picture.wall.step})`);
+    assert.ok(deep.picture.wall.dark < plain.picture.wall.dark - 4, `${where}: the wall is a little darker (${deep.picture.wall.dark} against ${plain.picture.wall.dark})`);
+    assert.deepEqual(await page.evaluate(measureLayout), [], `${where}: the layout holds`);
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
 // Production 6 Nov 2026 (Vera · Nordisk, placement J1h, 1920x1080): a viewer's status line and Nästa runda stood on
 // box 4's chips after the round. The bottom controls must keep clear of every visible part of a box (spot, number,
 // cards, totals) in every phase, for a seated player and a viewer, at two placements (J1h and the larger

@@ -23,6 +23,18 @@
 //   fractions of the plane's height below the rail; opacity of its darkest part. enabled false turns it off everywhere.
 //   Off by default (the lead's decision, 7 Nov 2026): turning it on changes every published scene at the next deploy, so it
 //   stays off until someone has looked at it in the game.
+// - backdrop: Bakgrundens djup (Jakob 11 Nov 2026: "förstora bilden mycket samtidigt som man blurrar bakgrunden", "vinkla
+//   upp bakgrunden så att varken taket eller ljusen syns"). A still background is drawn enlarged by `zoom` about a point
+//   of the picture itself (anchorX, anchorY: fractions of its width and height; 0.5 and 1 keep its middle and its bottom
+//   edge in place, so of the 1920 × 1440 frame the middle two thirds of the width and the lower two thirds of the height
+//   show, and the ceiling and its lamps are outside), softened by `blur` and darkened by `dim` (the share of a near-black
+//   tone laid over it), so the dealer and the table stand sharp in front of a room with depth. blur is a Gaussian sigma
+//   in px of the enlarged picture as the computer scene draws it (6 px across a 1920 px wide scene; a phone draws the
+//   same picture softened alike). sweep: the share of the width the zoom adds on each side that a pan may look into (1:
+//   all of it; the table plane moves as before). Nothing else moves: only the background's rect and pixels read these
+//   (compositor/geometry.js backdropRect, runtime/background-backdrop.mjs). The standard holds the values; a user of the
+//   compositor asks for the backdrop (the shared table does, shared-room-app.mjs). Admin's previews, its placement
+//   tools and the video studio draw backgrounds as before.
 const freeze = Object.freeze;
 export const SCENE_STANDARD = freeze({
   frame: freeze({ width: 1920, height: 1440, band: freeze({ width: 1920, height: 1080, anchor: 'bottom' }) }),
@@ -31,6 +43,7 @@ export const SCENE_STANDARD = freeze({
   depth: freeze({ background: 1, booth: .8, table: .6, dealer: .6, details: .6, cards: .6 }),
   pan: freeze({ enabled: true, rangeDesktop: .09, rangeMobile: .72, recenterMs: 6000, zoom: 1.2, depth: .6 }),
   contactShadow: freeze({ enabled: false, opacity: .32, from: .26, to: .74, offset: .002, thickness: .024, blur: .012 }),
+  backdrop: freeze({ zoom: 1.5, anchorX: .5, anchorY: 1, blur: 6, dim: .1, sweep: 1 }),
   table: 'TABLE_STANDARD (table-standard.mjs)',
 });
 /** Frame px above the band: 360 for the standard frame. */
