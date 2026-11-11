@@ -696,8 +696,13 @@ precision mediump float;
     if(scene.roomMatch===false||!scene.show.background||!background?.el||!scene.key.enabled)return {grade:null,behind:null,edge};
     const width=actor?.videoWidth||actor?.naturalWidth||actor?.width||0,height=actor?.videoHeight||actor?.naturalHeight||actor?.height||0;
     if(actor&&width&&height&&!pictureUnready(actor))this.skinTone(actor,width,height,scene.key);
-    const tableEl=scene.show.table?table?.el??null:null,view=toneView(place);
-    const room=this.roomGrade(background.el),tone=this.sceneTone(background.el,tableEl,view,view?viewSkip(view,place,this.dealerMatte,scene.key):null);
+    // Bakgrundens djup (scene.backdrop, runtime/background-backdrop.mjs) draws the background enlarged, from a softened and
+    // darker copy that carries the picture itself (background.original). Her grade is read as without it: from that picture,
+    // on the part of it the scene shows without the enlargement, so the darker room does not darken her too. The colour
+    // behind her edge (under) stays the drawn picture's.
+    const toneSource=background.original?.el??background.el,tonePlace=scene.backdrop&&place?.background?{...place,background:backgroundRect({...scene,backdrop:null},background,place.dims)}:place;
+    const tableEl=scene.show.table?table?.el??null:null,view=toneView(tonePlace);
+    const room=this.roomGrade(toneSource),tone=this.sceneTone(toneSource,tableEl,view,view?viewSkip(view,tonePlace,this.dealerMatte,scene.key):null);
     if(!room&&!tone)return {grade:null,behind:null,edge};
     const gain=toneGain(tone,this.dealerTone),grade=softenContrast({lift:room?.lift??[0,0,0],gain},(this.dealerTone?.light??0)*luma(gain),dimContrast(gain));
     // data-room-grade (presentation-composition.mjs) publishes the grade she gets (shown), contrast included; gain stays

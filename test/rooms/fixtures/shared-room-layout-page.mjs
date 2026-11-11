@@ -188,6 +188,12 @@ const pageScript = `
     const boxes=image=>{const out={};if(!image)return out;for(const name in kinds)out[name]={count:0,x0:image.width,y0:image.height,x1:-1,y1:-1};
       for(let y=0,i=0;y<image.height;y++)for(let x=0;x<image.width;x++,i+=4){if(image.data[i+3]<200)continue;const r=image.data[i],g=image.data[i+1],b=image.data[i+2];
         for(const name in kinds)if(kinds[name](r,g,b)){const box=out[name];box.count++;if(x<box.x0)box.x0=x;if(x>box.x1)box.x1=x;if(y<box.y0)box.y0=y;if(y>box.y1)box.y1=y;}}
+      // The dealer's colour as she is graded: the mean of her block's middle (a quarter in from each side of its box, away
+      // from her edge, which takes the colour of the room behind it).
+      const dealer=out.dealer;
+      if(dealer?.count){const sum=[0,0,0],x0=dealer.x0+(dealer.x1-dealer.x0)/4,x1=dealer.x1-(dealer.x1-dealer.x0)/4,y0=dealer.y0+(dealer.y1-dealer.y0)/4,y1=dealer.y1-(dealer.y1-dealer.y0)/4;let n=0;
+        for(let y=Math.ceil(y0);y<=y1;y++)for(let x=Math.ceil(x0);x<=x1;x++){const i=4*(y*image.width+x);if(image.data[i+3]<200||!kinds.dealer(image.data[i],image.data[i+1],image.data[i+2]))continue;n++;for(let k=0;k<3;k++)sum[k]+=image.data[i+k];}
+        dealer.colour=n?sum.map(v=>v/n):null;}
       return out;};
     const image=read(document.querySelector('canvas.presentation-composed-film')),front=read(document.querySelector('canvas.presentation-dealer-front'));
     const wall={dark:255,step:0},found=boxes(image);
@@ -284,11 +290,13 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
   const browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}),
     args: ['--disable-background-networking', '--disable-component-update', '--disable-domain-reliability'] });
   const pageErrors = [];
-  // params: more of the page's query (?recenter=ms for ?plane=pan); reducedMotion: 'reduce' for prefers-reduced-motion.
-  async function open(viewport, { plane = null, params = {}, reducedMotion = null } = {}) {
+  // params: more of the page's query (?recenter=ms for ?plane=pan); reducedMotion: 'reduce' for prefers-reduced-motion;
+  // canvasFilter false: the page's 2D contexts have no `filter`, as Safari's (the backdrop's copy is then computed).
+  async function open(viewport, { plane = null, params = {}, reducedMotion = null, canvasFilter = true } = {}) {
     const context = await browser.newContext({ viewport, isMobile: viewport.width < 860, hasTouch: viewport.width < 860, serviceWorkers: 'block',
       ...(reducedMotion ? { reducedMotion } : {}) });
     context.setDefaultTimeout(7000);
+    if (!canvasFilter) await context.addInitScript(() => { delete CanvasRenderingContext2D.prototype.filter; });
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue()
       : (unexpected.push({ external: route.request().url() }), route.abort('blockedbyclient')));
     const page = await context.newPage();

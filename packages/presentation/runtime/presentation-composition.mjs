@@ -116,8 +116,10 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // (background-backdrop.mjs); nothing is blurred per frame. The reference plane and every measured place never read it.
   // Drawn exactly as without it: a background film, a scene with living background clips (a film takes the still's place
   // for a while and cannot be softened once), a whole baked scene (no background layer) and a picture whose copy cannot be made.
+  // Without the canvas filter (Safari) the copy comes a few frames later: until then the picture itself is drawn enlarged in
+  // its place, and the held frame is painted again when it comes (onReady).
   let backdropOn=Boolean(backdrop);
-  const backdropStill=createBackdropStill(document,{onRelease:canvas=>compositor?.release?.(canvas)});
+  const backdropStill=createBackdropStill(document,{onRelease:canvas=>compositor?.release?.(canvas),onReady:()=>{if(raf===null)paintHeld();}});
   function backdropPicture(){
     if(!backdropOn||!key||fullScene||!current?.background.enabled||current.backgroundPlayback?.rules.length)return null;
     return backdropStill.picture(mountedAsset('background'));
@@ -273,7 +275,7 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const map=new Map();
     for(const role of mounts.keys()){const asset=mountedAsset(role);if(asset)map.set(role,asset);}
     // The backdrop's copy stands in for the still, under the experience's effects (painted into the picture's pixels).
-    const soft=backdropPicture();if(soft&&map.has('background'))map.set('background',soft);
+    const still=map.get('background'),soft=still?backdropPicture():null;if(soft)map.set('background',soft);
     if(experiencePlayer){
       const active=backgroundVisible&&experienceEnabled&&selected.get('background')===experiencePlayer.backgroundId&&!events.has('background');
       experiencePlayer.setRunning(active);
@@ -282,6 +284,9 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
           {active,reducedMotion:view.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false}));
       }
     }
+    // The picture itself goes with the copy (original): the compositor reads the dealer's grade from it, so she looks as she
+    // does without the backdrop and the darker room stays darker than she is (compositor.js look).
+    if(soft)map.set('background',{...map.get('background'),original:still});
     for(const [role,event]of events)if(event.loaded){const node=event.node;if(node.videoWidth&&node.videoHeight)map.set(role,{el:node,width:node.videoWidth,height:node.videoHeight});}
     return map;
   }

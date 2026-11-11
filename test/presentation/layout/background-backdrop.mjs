@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {backdropRect,backgroundRect,backgroundTravel,sceneHeadroom,sceneShift,sceneTravel,stageGeometry,tableRect} from '../../../packages/presentation/compositor/geometry.js';
 import {SCENE_STANDARD} from '../../../packages/presentation/contracts/scene-standard.mjs';
-import {BACKDROP,backdropGeometry,backdropSigma,blurPixels,boxWidths,createBackdropStill} from '../../../packages/presentation/runtime/background-backdrop.mjs';
+import {BACKDROP,backdropGeometry,backdropSigma,blurPixels,boxWidths,createBackdropStill,fallbackBlur} from '../../../packages/presentation/runtime/background-backdrop.mjs';
 import {createLayerComposition} from '../../../packages/presentation/runtime/presentation-composition.mjs';
 import {defaultBlackjackTableGeometry,defaultCompositionSettings,sceneForComposition} from '../../../packages/presentation/contracts/composition-settings.mjs';
 
@@ -171,19 +171,43 @@ test('the fallback blur: three box passes are a Gaussian of the asked sigma, the
   assert.equal(blurPixels(flat,8,6,0),flat,'no sigma, no work');
 });
 
-// A canvas and an <img> as the copy reads them. filter: whether the 2D context has the canvas filter.
-function fakeDocument({filter=true,context=true}={}){
+// The fallback's copy is small (its softness 1.25 of its own px, a quarter of a 1920 px picture's side) and the compositor
+// enlarges it. In one dimension: a bright point at each of the four places within a block of four px is averaged into
+// the copy's px (the halvings), blurred by fallbackBlur and read back at every px by linear interpolation (the compositor's
+// enlargement). Together they spread it as a Gaussian of the asked softness, as the filter's copy does.
+test('the fallback’s small copy, its blur and the compositor’s enlargement together are the asked softness',()=>{
+  const soft=1.25,f=4,size=64;close(fallbackBlur(soft),Math.sqrt(soft*soft-.25),'a quarter of a px² comes off');assert.equal(fallbackBlur(.3),0);
+  for(let phase=0;phase<f;phase++){
+    const point=size*f/2+phase,copy=new Float32Array(4*size);copy[4*Math.floor(point/f)]=1/f;
+    blurPixels(copy,size,1,fallbackBlur(soft));
+    let mass=0,mean=0,square=0;
+    for(let x=0;x<size*f;x++){const u=Math.max(0,Math.min(size-1,(x+.5)/f-.5)),i=Math.min(size-2,Math.floor(u)),t=u-i,v=copy[4*i]*(1-t)+copy[4*(i+1)]*t;mass+=v;mean+=v*x;square+=v*x*x;}
+    mean/=mass;close(Math.sqrt(square/mass-mean*mean)/f,soft,`a point ${phase} px into its block`,.06);
+  }
+});
+
+// A canvas and an <img> as the copy reads them. filter: whether the 2D context has the canvas filter; unreadable: its
+// pixels cannot be read back (another origin).
+function fakeDocument({filter=true,context=true,unreadable=false}={}){
   const canvases=[];
   const createElement=tag=>{
     if(tag!=='canvas')return {tagName:tag.toUpperCase()};
     const calls=[],pixels={data:new Uint8ClampedArray(0)};
     const ctx={calls,fillStyle:'',drawImage(...args){calls.push(['drawImage',ctx.filter,...args]);},fillRect(...args){calls.push(['fillRect',ctx.fillStyle,...args]);},
-      getImageData(x,y,width,height){calls.push(['getImageData',width,height]);pixels.data=new Uint8ClampedArray(4*width*height).fill(120);return pixels;},
-      putImageData(image){calls.push(['putImageData',image.data.length]);}};
+      getImageData(x,y,width,height){if(unreadable)throw Error('SecurityError');calls.push(['getImageData',width,height]);
+        pixels.data=new Uint8ClampedArray(4*width*height);for(let i=0;i<pixels.data.length;i+=4)pixels.data.set([120,120,120,255],i);return pixels;},
+      putImageData(image){calls.push(['putImageData',image.data.length,[...image.data.slice(0,4)]]);}};
     if(filter)ctx.filter='none';
-    const canvas={tagName:'CANVAS',width:300,height:150,calls,getContext:()=>context?ctx:null};canvases.push(canvas);return canvas;
+    // options: what each getContext asked for (willReadFrequently: a canvas kept in memory).
+    const canvas={tagName:'CANVAS',width:300,height:150,calls,options:[],getContext:(_kind,options)=>{canvas.options.push(options??null);return context?ctx:null;}};canvases.push(canvas);return canvas;
   };
   return {createElement,canvases};
+}
+// Runs the fallback's scheduled slices (and the decode before them) until none is left; how many ran.
+async function runSlices(tasks){
+  let ran=0;
+  for(let rounds=0;rounds<1000;rounds++){await new Promise(done=>setImmediate(done));if(!tasks.length)return ran;while(tasks.length){tasks.shift()();ran++;}}
+  throw Error('the slices never end');
 }
 const image=(src,width=1920,height=1440)=>({el:{tagName:'IMG',complete:true,naturalWidth:width,naturalHeight:height,src},width,height});
 
@@ -206,27 +230,79 @@ test('the copy is made once per picture: softened through the canvas filter at t
   still.close();still.close();assert.deepEqual(released,[copy.el,other.el]);assert.equal(still.picture(room),null,'closed');
 });
 
-test('no copy of a film or of a picture that has not loaded; without the canvas filter the blur is computed, and a failed copy is not tried again',()=>{
+test('no copy of a film or of a picture that has not loaded, and a failed copy is not tried again',()=>{
   const still=createBackdropStill(fakeDocument());
   assert.equal(still.picture(null),null);assert.equal(still.picture({el:{tagName:'VIDEO',videoWidth:1920,videoHeight:1080,src:'/film'},width:1920,height:1080}),null,'a film');
   assert.equal(still.picture({el:{tagName:'IMG',complete:false,naturalWidth:1920,naturalHeight:1440,src:'/a'},width:1920,height:1440}),null,'still loading');
   assert.equal(still.picture({el:{tagName:'IMG',complete:true,naturalWidth:0,naturalHeight:0,src:'/a'},width:0,height:0}),null,'broken');
-  const plain=fakeDocument({filter:false}),computed=createBackdropStill(plain).picture(image('/a'));
-  // Sigma 4.6 px of the picture, 2 px of the copy: 0.43 of its size.
-  assert.deepEqual([computed.el.width,computed.el.height],[832,624]);
-  assert.deepEqual(computed.el.calls.map(call=>call[0]),['drawImage','getImageData','putImageData','fillRect']);assert.equal(plain.canvases.length,1);
   const none=fakeDocument({context:false}),missing=createBackdropStill(none);
   assert.equal(missing.picture(image('/a')),null);assert.equal(missing.picture(image('/a')),null);assert.equal(none.canvases.length,1,'not tried again for the same picture');
   const sharp=createBackdropStill(fakeDocument(),{backdrop:{...BACKDROP,blur:0,dim:0}}).picture(image('/a'));
   assert.deepEqual(sharp.el.calls.map(call=>call[0]),['drawImage'],'no blur and no dim: the picture as it is');assert.equal(sharp.el.width,1920);
 });
 
+// Fynd 1 of the review (11 Nov 2026): computed at once, the fallback's blur held the main thread 128–350 ms in Chrome, on
+// every iPhone (Safari has no canvas filter) whenever the player chose another background in Utseende or it loaded late,
+// and the film and the dealer's speech stuttered. It is now computed on a quarter-size copy in short slices between frames.
+test('without the canvas filter the copy is computed in short slices on a small copy, and until it is ready the picture itself stands in its place',async()=>{
+  const plain=fakeDocument({filter:false}),tasks=[],ready=[];let clock=0;
+  // Every reading of the clock is a ms later: each step of the copy costs one, and a slice may take two.
+  const still=createBackdropStill(plain,{schedule:task=>tasks.push(task),onReady:()=>ready.push(clock),now:()=>clock++,sliceMs:2});
+  const room=image('/a');
+  assert.equal(still.picture(room),room,'at once: the picture itself, drawn where its copy will stand');
+  assert.equal(still.picture(room),room,'asked again while the copy is made: the same, and no second copy');
+  const ran=await runSlices(tasks);
+  assert.equal(ready.length,1,'one word when the copy is ready');
+  const copy=still.picture(room);assert.equal(copy.el.tagName,'CANVAS');assert.deepEqual([copy.width,copy.height],[1920,1440],'the scene still reads the picture’s size');
+  // Sigma 6 / 1.3 ≈ 4.6 px of the picture, 1.25 px of the copy: 0.27 of its size (0.43 before, 0.65 with the filter).
+  assert.deepEqual([copy.el.width,copy.el.height,copy.el.naturalWidth,copy.el.naturalHeight],[520,390,520,390]);assert.match(copy.el.src,/^background-backdrop-\d+$/);
+  // The copy and its halving are canvases in memory, whose draws and reads do not wait on the GPU; the first canvas only asked for the filter.
+  const [probe,made,half]=plain.canvases;assert.equal(made,copy.el);assert.equal(probe.width,0,'the canvas that asked for the filter is given back');
+  assert.deepEqual([made.options,half.options],[[{willReadFrequently:true}],[{willReadFrequently:true}]]);
+  assert.deepEqual(half.calls[0].slice(2),[room.el,0,0,960,720],'halved once from the picture');assert.equal(half.width,0,'and given back');
+  assert.deepEqual(made.calls.map(call=>call[0]),['drawImage','getImageData','putImageData'],'drawn at its size, read, blurred and written back');
+  // A tenth darker in its pixels, exactly (120 × 0.9 + the near-black's tenth), instead of a fillRect rounded on the canvas.
+  assert.deepEqual(made.calls[2][2],[109,109,109,255]);
+  // 127 steps (two draws, a read, four box passes of 16 lines, seven of the dim and the write), at most two in a slice.
+  assert.ok(ran>=64,`the work is spread over many slices (${ran})`);
+  assert.equal(still.picture(room),copy,'made once');
+  still.close();assert.equal(copy.el.width,0);assert.equal(still.picture(room),null,'closed');
+});
+
+test('a slow copy gives way: a new picture, close() and a picture that cannot be read back',async()=>{
+  const plain=fakeDocument({filter:false}),tasks=[],ready=[];
+  const still=createBackdropStill(plain,{schedule:task=>tasks.push(task),onReady:()=>ready.push(1)});
+  const first=image('/a'),second=image('/b',3840,1080);
+  assert.equal(still.picture(first),first);
+  // The player chooses another background before the first copy is ready: that copy is dropped, the new one made.
+  assert.equal(still.picture(second),second,'the new picture itself at once');
+  await runSlices(tasks);
+  assert.equal(ready.length,1,'only the new copy is announced');assert.equal(plain.canvases[1].width,0,'the first copy is given back');
+  const wide=still.picture(second);assert.deepEqual([wide.el.width,wide.el.height],[1040,293],'a panorama at its height: sigma 4.6 px, the same share');
+  // Its <img> released while the copy is made (another background chosen; presentation-composition.mjs takes the old
+  // picture's src away): the copy ends without a failure, and the same background mounted again gets its copy.
+  const released=createBackdropStill(fakeDocument({filter:false}),{schedule:task=>tasks.push(task),onReady:()=>ready.push(4)}),gone=image('/c');
+  assert.equal(released.picture(gone),gone);gone.el.naturalWidth=gone.el.naturalHeight=0;await runSlices(tasks);
+  assert.deepEqual(ready,[1],'nothing to announce');const back=image('/c');assert.equal(released.picture(back),back,'mounted again: made again, not a failure');
+  await runSlices(tasks);assert.deepEqual(ready,[1,4]);assert.equal(released.picture(back).el.tagName,'CANVAS');ready.pop();
+  // Closed while a copy is made: nothing more is done or announced.
+  const closing=createBackdropStill(fakeDocument({filter:false}),{schedule:task=>tasks.push(task),onReady:()=>ready.push(2)});
+  closing.picture(first);closing.close();await runSlices(tasks);assert.deepEqual(ready,[1]);assert.equal(closing.picture(first),null);
+  // A picture of another origin cannot be read back: drawn as before (no copy, no enlargement) and not tried again.
+  const tainted=fakeDocument({filter:false,unreadable:true}),failing=createBackdropStill(tainted,{schedule:task=>tasks.push(task),onReady:()=>ready.push(3)});
+  assert.equal(failing.picture(first),first);await runSlices(tasks);
+  assert.deepEqual(ready,[1,3],'the failure is announced, so the scene is drawn as before');assert.equal(failing.picture(first),null);
+  const count=tainted.canvases.length;assert.equal(failing.picture(first),null);assert.equal(tainted.canvases.length,count,'not tried again');
+});
+
 // The game's scene host with a still background, as background-pan.mjs draws it; film: the background is a film.
-function gameHost({width=1440,height=900,picture=framed}={}){
+// filter false: a 2D context without the canvas filter (Safari), whose pixels the copy reads and writes.
+function gameHost({width=1440,height=900,picture=framed,filter=true}={}){
   const host={dataset:{},style:{setProperty(){},removeProperty(){}},clientWidth:width,clientHeight:height,append(){},getBoundingClientRect:()=>({left:0,top:0,width,height}),
     addEventListener(){},removeEventListener(){}};
   const element=tag=>{
-    const ctx={filter:'none',fillStyle:'',clearRect(){},drawImage(){},fillRect(){},setTransform(){}};
+    const ctx={fillStyle:'',clearRect(){},drawImage(){},fillRect(){},setTransform(){},getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(4*w*h).fill(255)}),putImageData(){}};
+    if(filter)ctx.filter='none';
     return {tagName:tag.toUpperCase(),dataset:{},style:{setProperty(){}},complete:true,naturalWidth:picture.width,naturalHeight:picture.height,videoWidth:tag==='video'?1920:0,videoHeight:tag==='video'?1080:0,
       width:0,height:0,readyState:4,setAttribute(){},removeAttribute(){},remove(){},addEventListener(){},removeEventListener(){},load(){},pause(){},play:async()=>{},getContext:()=>ctx};
   };
@@ -261,15 +337,18 @@ test('the shared table asks for the backdrop: the compositor gets the enlarged s
       const deep=r.renders.at(-1),plane=JSON.stringify(c.referencePlane());
       assert.deepEqual(deep.scene.backdrop,backdropGeometry(),where);assert.equal(deep.scene.depth,false,`${where}: the copy is the softness, the compositor adds none`);
       assert.equal(deep.background.el.tagName,'CANVAS',`${where}: the softened copy is drawn`);assert.deepEqual([deep.background.width,deep.background.height],[1920,1440]);
+      // The picture itself goes with it: the compositor reads the dealer's grade there (Fynd 2 of the review).
+      assert.equal(deep.background.original.el.tagName,'IMG',`${where}: the copy carries the picture it stands in for`);
       c.setBackdrop(false);c.hold();
       const plain=r.renders.at(-1);
       assert.equal(plain.scene.backdrop,undefined,where);assert.equal(plain.scene.depth,undefined);assert.equal(plain.background.el.tagName,'IMG',`${where}: the picture itself`);
+      assert.equal(plain.background.original,undefined,`${where}: and nothing extra without the backdrop`);assert.equal(plain.background.el,deep.background.original.el);
       assert.equal(JSON.stringify(c.referencePlane()),plane,`${where}: cards, seats and boxes keep their plane`);
       const {backdrop:_backdrop,depth:_depth,...rest}=deep.scene;assert.deepEqual(rest,plain.scene,`${where}: nothing else in the scene differs`);
       const table={width:1920,height:1440},a=stageGeometry(deep.scene),b=stageGeometry(plain.scene);
       assert.deepEqual(a,b,`${where}: the stage`);assert.deepEqual(tableRect(deep.scene,table,a),tableRect(plain.scene,table,b),`${where}: the table`);
       assert.notDeepEqual(backgroundRect(deep.scene,framed,a.dims),backgroundRect(plain.scene,framed,b.dims),`${where}: only the background`);
-      c.setBackdrop(true);c.hold();assert.equal(r.renders.at(-1).background,deep.background,`${where}: the copy is made once`);
+      c.setBackdrop(true);c.hold();assert.equal(r.renders.at(-1).background.el,deep.background.el,`${where}: the copy is made once`);
       // Dealer kommer in / går ut is a whole scene: no background layer, no backdrop.
       await c.prepareClip(KEY,undefined,{kind:'scene'});c.renderFrame(FRAME);
       assert.equal(r.renders.at(-1).scene.backdrop,undefined,`${where}: a full-scene clip`);assert.equal(r.renders.at(-1).scene.show.background,false);
@@ -288,6 +367,27 @@ test('drawn as before: a compositor user that does not ask, a background film an
       const {scene:painted,background}=r.renders.at(-1);
       assert.equal(painted.show.background,true,name);assert.equal(painted.backdrop,undefined,name);assert.equal(painted.depth,undefined,name);
       assert.notEqual(background.el.tagName,'CANVAS',`${name}: the mounted picture or film itself`);
+    }finally{c.close();}
+  }
+});
+
+test('without the canvas filter the scene never waits for the copy: the picture itself is drawn enlarged until it comes, and nothing moves when it does',async()=>{
+  for(const [width,height] of [[1440,900],[390,844]]){
+    const g=gameHost({width,height,filter:false}),r=recorder(),where=`${width}x${height}`;
+    const c=createLayerComposition(g.document,composition(),{loadRuntime:r.loadRuntime,backdrop:true});
+    try{
+      await c.prepareClip(KEY,undefined,{kind:'idle'});c.renderFrame(FRAME);
+      const waiting=r.renders.at(-1),plane=JSON.stringify(c.referencePlane());
+      assert.equal(waiting.background.el.tagName,'IMG',`${where}: the first frame draws the picture itself, not an empty room`);
+      assert.deepEqual(waiting.scene.backdrop,backdropGeometry(),`${where}: already enlarged where the copy will stand`);assert.equal(waiting.scene.depth,false);
+      assert.equal(waiting.background.original.el,waiting.background.el,`${where}: the dealer's grade from the same picture`);
+      // The held frame is painted again when the copy is ready (no animation frames here).
+      for(let wait=0;wait<200&&r.renders.at(-1).background.el.tagName!=='CANVAS';wait++)await new Promise(done=>setTimeout(done,5));
+      const ready=r.renders.at(-1);
+      assert.equal(ready.background.el.tagName,'CANVAS',`${where}: the copy comes`);assert.equal(ready.background.original.el,waiting.background.el);
+      assert.deepEqual(ready.scene,waiting.scene,`${where}: the same scene, so the same rectangles: nothing moves`);
+      assert.deepEqual([ready.background.width,ready.background.height],[waiting.background.width,waiting.background.height]);
+      assert.equal(JSON.stringify(c.referencePlane()),plane,`${where}: the cards' plane`);
     }finally{c.close();}
   }
 });

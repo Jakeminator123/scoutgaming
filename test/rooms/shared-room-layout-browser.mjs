@@ -569,20 +569,25 @@ function sharedScene([width, height], filmWidth, backdrop) {
 // Nothing else may move. The app's own composition and the real compositor draw a synthetic room (its upper third the
 // ceiling), table and dealer (?plane=room), with the backdrop as the app asks for it and without it, on a computer and on
 // a standing phone: the boxes, the cards, the console and the film stand on the same rectangles, the reference plane is
-// the same, and in the drawn picture the table's felt and the dealer stand on the same pixels, while the film shows the
-// window of the picture the geometry gives (only a strip of the ceiling) and the wall is softer and darker.
-test('Chrome Bakgrundens djup: the background is enlarged, softened and darker with most of the ceiling outside; the table, the dealer, the boxes and the cards stay where they were', { skip, timeout: 180000 }, async t => {
+// the same, and in the drawn picture the table's felt and the dealer stand on the same pixels in the same colour (her
+// grade is read from the picture itself, not from the darker copy: Fynd 2 of the review), while the film shows the window
+// of the picture the geometry gives (only a strip of the ceiling) and the wall is softer and darker. Once more on the
+// computer without the canvas filter (Safari), where the copy is computed in slices and comes a few frames later.
+test('Chrome Bakgrundens djup: the background is enlarged, softened and darker with most of the ceiling outside; the table, the dealer and her colour, the boxes and the cards stay as they were', { skip, timeout: 240000 }, async t => {
   const fixture = await openLayoutFixture(browserModule, { channel });
   t.after(() => fixture.close());
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-    const { page, context, show } = await fixture.open(viewport, { plane: 'room' });
-    const where = `${viewport.width}x${viewport.height}`;
+  for (const [viewport, canvasFilter] of [[{ width: 1440, height: 900 }, true], [{ width: 390, height: 844 }, true], [{ width: 1440, height: 900 }, false]]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'room', canvasFilter });
+    const where = `${viewport.width}x${viewport.height}${canvasFilter ? '' : ' without the canvas filter'}`;
+    assert.equal(await page.evaluate(() => 'filter' in document.createElement('canvas').getContext('2d')), canvasFilter, where);
     await show(tableSnapshot({ version: 2, own: [3], others: { 5: 'bob' }, bets: { 3: { main: 25 }, 5: { main: 25 } } }));
     const turn = decision([3], 3);
     await show(turn); await page.evaluate(round => window.fixture.cards(round), turn.round);
     await page.evaluate(() => window.fixture.film());
-    // The pictures have loaded and the film is drawn when the table's felt and the dealer's block are in it.
+    // The pictures have loaded and the film is drawn when the table's felt and the dealer's block are in it, and the
+    // softened copy is drawn when the wall's stripes are soft (without the filter it comes a few frames later).
     await page.waitForFunction(() => { const { film, front } = window.fixture.probe(); return film.felt?.count > 500 && (film.dealer?.count > 500 || front.dealer?.count > 500) && document.querySelector('.playing-card'); });
+    await page.waitForFunction(() => window.fixture.probe().wall.step < 14);
     const measure = async on => {
       await page.evaluate(value => window.fixture.backdrop(value), on);
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -610,6 +615,11 @@ test('Chrome Bakgrundens djup: the background is enlarged, softened and darker w
     }
     assert.ok(deep.picture.film.felt.count > 500, `${where}: the table is drawn`);
     assert.ok((deep.picture.film.dealer.count || 0) + (deep.picture.front.dealer?.count || 0) > 500, `${where}: the dealer is drawn`);
+    // The dealer in the same colour, to about a level (the film grain moves): read from the darker copy her green went
+    // from 90 to 80 here and her black point moved.
+    const colours = ['film', 'front'].flatMap(layer => deep.picture[layer].dealer?.colour && plain.picture[layer].dealer?.colour ? [[layer, deep.picture[layer].dealer.colour, plain.picture[layer].dealer.colour]] : []);
+    assert.ok(colours.length > 0, `${where}: her colour is read`);
+    for (const [layer, a, b] of colours) assert.ok(a.every((v, k) => Math.abs(v - b[k]) <= 1.5), `${where}: the dealer on the ${layer} has her colour (${a.map(v => v.toFixed(1))} against ${b.map(v => v.toFixed(1))})`);
     // Only the background differs. The ceiling (the picture's upper third) is a strip at the top of the film that ends where
     // the geometry puts the picture's row 480, or where a table as wide as the film begins (the phone's, 21 % down): with
     // the backdrop 5 % down the film at 1440 × 900 and 13 % on the phone, without it 20 % and 27 % (a few px of slack:
