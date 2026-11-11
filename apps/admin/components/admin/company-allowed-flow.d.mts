@@ -33,7 +33,7 @@ export type AllowedFlow = {
 export const CARD_LISTS: readonly ('dealers' | 'backgrounds' | 'tables')[];
 export const FIRST_SAVE: string;
 export function listsChanged(state: Pick<AllowedState, 'draft' | 'baseline'>): boolean;
-export function onlyAssignment(state: AllowedState, plan: { lanes: string[]; create: string[] }): boolean;
+export function onlyAssignment(state: AllowedState): boolean;
 export function previewKey(state: AllowedState, model: AllowedModel): string;
 export function impactText(preview: Pick<AllowedPreview, 'rooms' | 'paused'> | null): string;
 export const LANGUAGES: readonly (readonly [string, string])[];

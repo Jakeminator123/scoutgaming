@@ -243,6 +243,26 @@ test('only rights, levels or languages: the assignment alone is published, no sc
   assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
 });
 
+test('rights alone touch no scene even when the project has saved but unpublished scene changes', async () => {
+  // Terrassen är publicerad med Orbit; i projektet har den sedan sparats med Nova (inte publicerat). Scenplanen läser
+  // projektet och skulle släppa Terrassen, men en ändring av bara rättigheter publicerar ingen scen.
+  const explicit = { current: { dealers: ['orbit'], backgrounds: [HALL], tables: [OLIVE] }, source: { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' } };
+  const saved = project(), terrass = saved.lanes.find(lane => lane.id === 'terrass');
+  Object.assign(terrass, { dealers: ['nova'], layers: { ...terrass.layers, dealer: { ...terrass.layers.dealer, default: 'nova', allowed: ['nova'] } } });
+  const administration = catalog(saved, { operator: { assignment: view(explicit), packageLanes: ['salong', 'terrass'] } }).administration;
+  const model = allowedModel({ administration, project: saved, company: administration.operators[0] }), slice = sliceOf(administration, 'north');
+  assert.deepEqual(planLanes({ slice, model, draft: { dealers: ['orbit'] } }).lanes, ['salong'], 'the plan, read from the project, would drop Terrassen');
+  const fake = server({ posts: [body => json({ ok: true, operatorId: 'north', packageRevision: 4, assignment: { allow: body.assignment.allow, limitPresets: body.assignment.limitPresets, languages: body.assignment.languages } })],
+    reads: [() => json(catalog(saved, { operator: { packageRevision: 4, assignment: view(explicit), packageLanes: ['salong', 'terrass'] } }))] });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  flow.toggleAllow('language', true);
+  await flow.preview();
+  assert.equal(fake.sent.length, 0, 'no preview: no scene is touched');
+  await flow.save();
+  assert.deepEqual(fake.posts().map(row => [row.body.action, row.body.lanes]), [['publish-assignment', undefined]]);
+  assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
+});
+
 test('before the save the page says how many open tables get changed choices, and nothing when none does', async () => {
   const { model, slice, saved } = setup({ rooms: [{ id: 'norr-a', name: 'Norr A', operatorId: 'north', compositionId: 'salong', dealerId: 'orbit', state: 'live', published: true },
     { id: 'norr-b', name: 'Norr B', operatorId: 'north', compositionId: 'salong', dealerId: 'orbit', state: 'pending', published: true }] });

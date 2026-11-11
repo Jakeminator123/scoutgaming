@@ -104,12 +104,13 @@ const sameList = (a, b) => a.length === b.length && a.every((id, n) => id === b[
 /** Dealers, bakgrunder eller bord skiljer sig från det publicerade. */
 export const listsChanged = state => CARD_LISTS.some(list => !sameList(state.draft[list], state.baseline[list]));
 /**
- * Spara och publicera rör ingen scen: listorna är redan bolagets egna och oförändrade, och ingen scen kommer till eller går.
- * Då skrivs bara tilldelningen (rättigheter, nivåer, språk), och ett pausat spelbord stoppar den aldrig.
+ * Spara och publicera rör ingen scen: listorna är redan bolagets egna och oförändrade. Då skrivs bara tilldelningen
+ * (rättigheter, nivåer, språk), och ett pausat spelbord stoppar den aldrig. Scenplanen (planLanes) frågas inte: den läser
+ * projektets scener, och en sparad men opublicerad ändring där (en scens dealer, en borttagen scen) får inte göra en ändring
+ * av bara rättigheter till en scenpublicering. Servern prövar dealerlistan mot de publicerade scenerna.
  */
-export function onlyAssignment(state, plan) {
-  return explicitLists(state.slice) && state.slice.revision !== null && !listsChanged(state) && !plan.create.length
-    && plan.lanes.length === state.slice.lanes.length && plan.lanes.every(id => state.slice.lanes.includes(id));
+export function onlyAssignment(state) {
+  return explicitLists(state.slice) && state.slice.revision !== null && !listsChanged(state);
 }
 /** Det förhandsvisningen gäller: revisionen, scenerna och listorna (rättigheter, nivåer och språk ändrar ingen scen). */
 export function previewKey(state, model) {
@@ -367,7 +368,7 @@ export function createCompanyAllowed({ operatorId, model, slice, fetchImpl = (in
       };
       const plan = planLanes({ slice: state.slice, model, draft }), lanes = [...plan.lanes];
       // Bara rättigheter, nivåer eller språk: tilldelningen skrivs, ingen scen rörs.
-      if (onlyAssignment(state, plan)) {
+      if (onlyAssignment(state)) {
         set({ step: 'Sparar och publicerar…' });
         const result = await publishAssignment({ endpoint: ENDPOINT, operatorId, revision: state.slice.revision, draft: draftBody(draft), fetchImpl });
         if (!result.ok) return stop(refusalText(result, { model, slice: state.slice }), { needsRefresh: result.needsRefresh });
