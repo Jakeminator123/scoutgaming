@@ -65,21 +65,27 @@ export function platformSocketRequest(request, configuration) {
     }
     if (origin) headers.origin = origin;
   }
+  // The bridge ends a socket (1001) shortly before the function's maxDuration would cut it without a close frame. Room
+  // sockets are served only by the speech service (root vercel.json: /shared-room/* -> speech, server.mjs maxDuration
+  // 600), so a table's socket lives 590 s. It was 290 s (11 Nov 2026, production: every table reconnected after
+  // 292 s, and the reconnect cut the dealer's speech); the browser still reconnects by itself when it ends.
+  // pingMs: a table where nobody plays sends no frame for minutes (137 s seen in production), and a layer between the
+  // browser, this function and the engine may close a silent connection; the bridge pings both legs meanwhile.
   return {url: configuration.backendOrigin.replace('https:', 'wss:') + path + url.search, headers, protocols,
     maxPayload: room ? 256 * 1024 : moving ? 2 * 1024 * 1024 : path === CLIENT_PATH ? 1024 * 1024 : 4 * 1024 * 1024,
-    ...(room ? {room: true, lifetimeMs: 290000, maxBufferedBytes: 256 * 1024} : {}),
+    ...(room ? {room: true, lifetimeMs: 590000, pingMs: 25000, maxBufferedBytes: 256 * 1024} : {}),
     ...(moving ? {moving: true, lifetimeMs: 180000, maxBufferedBytes: 4 * 1024 * 1024} : {})};
 }
 
-export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED, maxMessages = MAX_MESSAGES, lifetimeMs = 290000, attachTimeoutMs = 10000, closeTimeoutMs = 2000} = {}) {
+export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED, maxMessages = MAX_MESSAGES, lifetimeMs = 290000, attachTimeoutMs = 10000, closeTimeoutMs = 2000, pingMs = 0} = {}) {
   let frontend, terminal, queuedBytes = 0, finished = false, closing = false, cancelled = false;
   const queue = [];
   let resolveDone;
   const done = new Promise(resolve => {resolveDone = resolve;});
-  let closeTimer;
+  let closeTimer, pingTimer;
   const finish = () => {
     if (finished) return;
-    finished = true; clearTimeout(attachTimer); clearTimeout(lifetimeTimer); clearTimeout(closeTimer);
+    finished = true; clearTimeout(attachTimer); clearTimeout(lifetimeTimer); clearTimeout(closeTimer); clearInterval(pingTimer);
     queue.length = 0; queuedBytes = 0; resolveDone();
   };
   const closePeer = socket => {
@@ -113,6 +119,14 @@ export function bridgePlatformSocket(upstream, {maxBufferedBytes = MAX_BUFFERED,
   const attachTimer = setTimeout(() => shut(1011), attachTimeoutMs);
   const lifetimeTimer = setTimeout(() => shut(1001), lifetimeMs);
   attachTimer.unref?.(); lifetimeTimer.unref?.();
+  // A WebSocket ping on each open leg (the peers answer by themselves; it is never a message). Only where asked for.
+  if (Number.isSafeInteger(pingMs) && pingMs > 0) {
+    pingTimer = setInterval(() => {
+      if (finished || closing) return;
+      for (const socket of [frontend, upstream]) if (socket?.readyState === WebSocket.OPEN) { try { socket.ping?.(); } catch { /* Its close or error event ends the bridge. */ } }
+    }, pingMs);
+    pingTimer.unref?.();
+  }
   upstream.on('message', (data, binary) => {
     if (finished || closing || terminal) return;
     if (frontend) {send(frontend, data, binary); return;}

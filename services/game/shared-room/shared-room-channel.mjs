@@ -15,6 +15,13 @@ import { RECORDED_LINE_QUERY, readRecordedLine } from '../public/shared-room-rec
  * in the bound room when a socket attaches and then once per presenceIntervalMs while it
  * stays open, after the same revalidation as a read. It is never a game or wallet
  * command; one touch at a time per socket, no touch after close.
+ * Speech (PR 4) is bound to a session's place at the table, not to one socket (11 Nov 2026). Production: the public
+ * proxy ends every room socket after its lifetime (packages/server-transport/socket-core.mjs) and the browser opens
+ * the next one within a second; the closed socket took the playing answer and the opening line with it. The sockets
+ * of one session in one room share one listener signal for their speech tickets. It aborts at once when the session
+ * is refused (1008 shared_room_unauthorized) or the service stops, and otherwise listenerGraceMs after the session's
+ * last socket in the room closed, unless the session has attached a new socket there by then. The grace is the
+ * browser's reconnect budget (public/shared-room-client.mjs reconnectBudgetMs).
  * origin is the allowed browser/UI origin. The future listener must validate its own
  * configured engine host and ingress before prepare; forwarded-host headers are not trusted.
  */
@@ -141,7 +148,7 @@ function bounded(work,controller,timeoutMs) {
 }
 export function createSharedRoomChannel({origin,authorize,revalidate,readSnapshot,readPresentation,touch,now=Date.now,
   readTimeoutMs=2000,maxBufferedBytes=256*1024,maxReadAttempts=3,maxConnections=128,consistencyTimeoutMs=10000,
-  presenceIntervalMs=10000,observeRetryMs=1000,chatLimit=30}={}) {
+  presenceIntervalMs=10000,observeRetryMs=1000,chatLimit=30,listenerGraceMs=60000}={}) {
   let parsed;try{parsed=new URL(origin);}catch{fail();}
   if(parsed.origin!==origin||!['https:','http:'].includes(parsed.protocol)
     ||![authorize,revalidate,readSnapshot,readPresentation,now].every(port=>typeof port==='function')
@@ -153,8 +160,24 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     ||touch!==undefined&&typeof touch!=='function'
     ||!Number.isSafeInteger(presenceIntervalMs)||presenceIntervalMs<1||presenceIntervalMs>60000
     ||!Number.isSafeInteger(observeRetryMs)||observeRetryMs<1||observeRetryMs>30000
-    ||!Number.isSafeInteger(chatLimit)||chatLimit<1||chatLimit>200)fail();
-  const rooms=new Map(),actors=new Map(),connections=new Set(),chats=new Map();let stopped=false;
+    ||!Number.isSafeInteger(chatLimit)||chatLimit<1||chatLimit>200
+    ||!Number.isSafeInteger(listenerGraceMs)||listenerGraceMs<0||listenerGraceMs>600000)fail();
+  const rooms=new Map(),actors=new Map(),connections=new Set(),chats=new Map(),listeners=new Map();let stopped=false;
+  // One speech listener per session and room (see the header). leave(true) ends it at once, also for another socket
+  // of the same session that still holds it (that socket is refused by its own next revalidation).
+  function listen(binding) {
+    const key=[binding.roomId,binding.operatorId,binding.sessionId,binding.actorId].join(' ');
+    let entry=listeners.get(key);
+    if(!entry){entry={controller:new AbortController(),sockets:0,timer:undefined};listeners.set(key,entry);}
+    clearTimeout(entry.timer);entry.timer=undefined;entry.sockets++;
+    const end=()=>{clearTimeout(entry.timer);entry.timer=undefined;if(listeners.get(key)===entry)listeners.delete(key);entry.controller.abort();};
+    let left=false;
+    return {signal:entry.controller.signal,leave(atOnce) {
+      if(left)return;left=true;entry.sockets--;
+      if(atOnce||entry.controller.signal.aborted)end();
+      else if(entry.sockets<=0){entry.timer=setTimeout(end,listenerGraceMs);entry.timer.unref?.();}
+    }};
+  }
   async function prepare(request) {
     if(stopped)fail();
     const header=request?.headers?.get?.bind(request.headers);
@@ -176,20 +199,21 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       if(!socket||!['on','off','send','close'].every(key=>typeof socket[key]==='function')||socket.readyState!==1)fail();
       if(binding.expiresAt<=now()){socket.close(1008,'shared_room_unauthorized');fail('shared_room_unauthorized',403);}
       if(connections.size>=maxConnections){socket.close(1013,'shared_room_capacity');fail();}
-      let closed=false,running=false,dirty=false,generation=0,expiryTimer,operation,consistencyTimer,presenceTimer,presence;
-      // Aborts with this socket: a speech ticket issued to it can no longer be redeemed or keep streaming (PR 4).
-      const lifetime=new AbortController();
+      let closed=false,refused=false,running=false,dirty=false,generation=0,expiryTimer,operation,consistencyTimer,presenceTimer,presence;
+      // The session's speech listener at this table: a ticket issued to this socket can be redeemed and keeps streaming
+      // while the session's socket is exchanged, and no longer once the listener has ended (PR 4, see the header).
+      const listener=listen(binding);
       let sentVersion=-1,sentPresentation=-1,observed=null;
       const cleanup=()=>{
         if(closed)return;closed=true;clearTimeout(expiryTimer);clearTimeout(consistencyTimer);clearTimeout(presenceTimer);
-        operation?.abort();presence?.abort();lifetime.abort();
+        operation?.abort();presence?.abort();listener.leave(refused||stopped);
         socket.off('message',inbound);socket.off('close',cleanup);socket.off('error',broken);
         connections.delete(connection);const group=rooms.get(roomId);group?.delete(connection);
         // The last socket out takes the room's chat with it: the next company starts empty.
         if(!group?.size){rooms.delete(roomId);chats.delete(roomId);}
         const own=actors.get(binding.actorId);own?.delete(connection);if(!own?.size)actors.delete(binding.actorId);
       };
-      const close=(code=1000,reason='shared_room_closed')=>{if(closed)return;cleanup();try{socket.close(code,reason);}catch{}};
+      const close=(code=1000,reason='shared_room_closed')=>{if(closed)return;refused=reason==='shared_room_unauthorized';cleanup();try{socket.close(code,reason);}catch{}};
       const inbound=()=>close(1008,'shared_room_read_only'),broken=()=>close(1011,'shared_room_unavailable');
       const expire=()=>{if(binding.expiresAt<=now())close(1008,'shared_room_unauthorized');
         else {expiryTimer=setTimeout(expire,Math.min(2147483647,binding.expiresAt-now()));expiryTimer.unref?.();}};
@@ -272,12 +296,12 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
           ||socket.bufferedAmount+Buffer.byteLength(data)>maxBufferedBytes){close(1013,'shared_room_backpressure');return;}
         socket.send(data,error=>{if(error)broken();});
       };
-      // PR 4: the dealer's spoken answer for this socket only. issue gets this socket's session and lifetime and
+      // PR 4: the dealer's spoken answer for this socket only. issue gets this socket's session and its listener signal and
       // returns a descriptor with a ticket of its own, or null (this socket keeps the text it already has).
       const speak=(entry,issue)=>{
         if(closed)return;
         let speech=null;
-        try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:lifetime.signal}));}catch{}
+        try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:listener.signal}));}catch{}
         if(speech)chat(entry,speech);
       };
       const react=reaction=>{
@@ -290,7 +314,7 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
       const opening=(ver,speechId,issue)=>{
         if(closed||!openingFrames)return false;
         let speech=null;
-        try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:lifetime.signal}));}catch{}
+        try{speech=issue(Object.freeze({owner:binding.sessionId,playerId:binding.actorId,signal:listener.signal}));}catch{}
         if(!speech)return false;
         const data=JSON.stringify({type:'shared-room-opening-speech',roomId,ver,speechId,speech});
         if(socket.readyState!==1||!Number.isFinite(socket.bufferedAmount)||socket.bufferedAmount<0
@@ -388,6 +412,8 @@ export function createSharedRoomChannel({origin,authorize,revalidate,readSnapsho
     },
     // B2: the service closes only on shutdown/restart (SIGTERM). 1012 tells the client to
     // reconnect with a fresh authenticated snapshot; 1000 would stop it for good.
-    close(){if(stopped)return;stopped=true;chats.clear();for(const connection of [...connections])connection.close(1012,'shared_room_restart');}
+    // No speech listener outlives the service: one that waited for its session's next socket ends now.
+    close(){if(stopped)return;stopped=true;chats.clear();for(const connection of [...connections])connection.close(1012,'shared_room_restart');
+      for(const entry of [...listeners.values()]){clearTimeout(entry.timer);entry.controller.abort();}listeners.clear();}
   });
 }

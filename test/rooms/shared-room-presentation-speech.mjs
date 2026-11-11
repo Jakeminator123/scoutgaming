@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { createSharedRoomPresentationPorts } from '../../services/game/public/shared-room-presentation.mjs';
 import { mountSharedRoomApp } from '../../services/game/public/shared-room-app.mjs';
+import { createSharedRoomClient } from '../../services/game/public/shared-room-client.mjs';
 import { DRAGAN_KEVIN_PROFILE as dragan } from '../../packages/presentation/contracts/filmed-profiles/kevin-dragan-f15b2af1.mjs';
 
 const roomId = 'room-a', actor = 'alice';
@@ -296,18 +297,79 @@ test('an answer that waits 30 s for its turn ends as text', async t => {
   h.ports.close();
 });
 
-test('a disconnect stops both the live answer and the one that waits', async () => {
-  const h = harness({ playSpeech: speaking(new Promise(() => {})) });
+// 11 Nov 2026 (production): the public proxy ended every room socket after 290 s and the browser opened the next one
+// within a second; the closed socket cut the answer that was said. The table's socket is not the speech.
+const twoAnswers = () => {
+  const ends = [deferred(), deferred()]; let n = 0;
+  const h = harness({ playSpeech: (descriptor, options) => speaking(ends[n++].promise)(descriptor, options) });
   const connection = new AbortController();
   h.ports.restoreSnapshot(snapshot(1), { signal: connection.signal, receivedAt: 1000 });
+  return { h, ends, connection };
+};
+
+test('a socket that is only exchanged cuts nothing: the live answer plays on and the one that waits keeps its turn', async () => {
+  const { h, ends, connection } = twoAnswers();
   const live = h.ports.speak(speechStream()); await settle();
   const waiting = h.ports.speak(speechStream({ requestId: 'req-2' })); await settle();
   connection.abort();
+  assert.ok(h.played.every(row => !row.options.signal.aborted), 'neither stream is stopped');
+  h.played[0].options.assertCurrent();
+  assert.deepEqual(h.states.at(-1), { action: true, speech: true, command: 'shared-disconnect' }, 'the film ends, the idle film stays paused under the answer');
+  // The next socket of the same room and configuration: the answer still holds the dealer.
+  const next = new AbortController();
+  h.ports.restoreSnapshot(snapshot(1), { signal: next.signal, receivedAt: 1000 });
+  assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: true });
+  h.played[0].options.assertCurrent();
+  ends[0].resolve(); assert.deepEqual(await live, { speech: 'played' });
+  await settle(); h.played[1].options.assertCurrent();
+  ends[1].resolve(); assert.deepEqual(await waiting, { speech: 'played' });
+  assert.deepEqual(h.states.at(-1), { speech: false, ready: false }, 'the idle film resumes after the last answer');
+  h.ports.close();
+});
+
+test('an answer that ends while no socket is open leaves the dealer to the next socket', async () => {
+  const { h, ends, connection } = twoAnswers();
+  const live = h.ports.speak(speechStream()); await settle();
+  connection.abort();
+  ends[0].resolve(); assert.deepEqual(await live, { speech: 'played' });
+  // The idle film is not restarted by itself here: the disconnect holds the table (action) until the next state.
+  assert.deepEqual(h.states.slice(-2), [{ action: true, speech: true, command: 'shared-disconnect' }, { speech: false, ready: false }]);
+  h.ports.restoreSnapshot(snapshot(1), { signal: new AbortController().signal, receivedAt: 1000 });
+  assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: false });
+  h.ports.close();
+});
+
+test('a reconnect that gave up stops both the live answer and the one that waits', async () => {
+  const { h, connection } = twoAnswers();
+  const live = h.ports.speak(speechStream()); await settle();
+  const waiting = h.ports.speak(speechStream({ requestId: 'req-2' })); await settle();
+  connection.abort();
+  assert.ok(h.played.every(row => !row.options.signal.aborted));
+  h.ports.connectionLost();
   assert.ok(h.played.every(row => row.options.signal.aborted));
   assert.deepEqual(await live, { speech: 'cancelled', reason: 'disconnect' });
   assert.deepEqual(await waiting, { speech: 'cancelled', reason: 'disconnect' });
-  assert.deepEqual(h.states.at(-1), { action: true, speech: false, command: 'shared-disconnect' });
+  assert.deepEqual(h.states.at(-1), { action: true, speech: true, command: 'shared-disconnect' }, 'no idle film while the table is offline');
+  h.ports.restoreSnapshot(snapshot(1), { signal: new AbortController().signal, receivedAt: 1000 });
+  assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: false }, 'Återanslut hands the dealer back');
   h.ports.close();
+});
+
+test('the next socket naming another configuration or room stops the speech; a leaving dealer stops it too', async () => {
+  for (const [change, reason] of [[{ configVersion: 'cfg-2' }, 'disconnect'], [{ roomId: 'room-b' }, 'disconnect'], [null, 'dealer']]) {
+    const { h, connection } = twoAnswers();
+    const live = h.ports.speak(speechStream()); await settle();
+    const waiting = h.ports.speak(speechStream({ requestId: 'req-2' })); await settle();
+    connection.abort();
+    assert.ok(h.played.every(row => !row.options.signal.aborted));
+    if (change) h.ports.restoreSnapshot(snapshot(1, change), { signal: new AbortController().signal, receivedAt: 1000 });
+    else h.ports.stopSpeech('dealer');
+    assert.ok(h.played.every(row => row.options.signal.aborted), JSON.stringify(change));
+    assert.deepEqual(await live, { speech: 'cancelled', reason });
+    assert.deepEqual(await waiting, { speech: 'cancelled', reason });
+    if (change) assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: false }, 'the new state has the dealer');
+    h.ports.close();
+  }
 });
 
 test('a descriptor of another dealer is refused, and a closed table makes the playing answer stale', async () => {
@@ -379,16 +441,79 @@ test('generated-speech-stream is shown as text until its stream path takes asser
   assert.deepEqual(h.captions, ['Lycka till vid bordet.']); h.ports.close();
 });
 
-test('a disconnect stops the speech and hands the dealer to the reconnect', async () => {
-  const h = harness({ playSpeech: (_descriptor, options) => aborted(options.signal) });
+test('a plan that the next socket brings lands its cards without film under the answer that played over the exchange', async () => {
+  const end = deferred();
+  const h = harness({ playSpeech: speaking(end.promise) });
   const connection = new AbortController();
   h.ports.restoreSnapshot(snapshot(1), { signal: connection.signal, receivedAt: 1000 });
-  const speaking = h.ports.speak(speechStream()); await turn();
+  const answer = h.ports.speak(speechStream()); await settle();
   connection.abort();
-  assert.ok(h.played[0].options.signal.aborted, 'the disconnect stops the line');
-  assert.deepEqual(await speaking, { speech: 'cancelled', reason: 'disconnect' });
-  assert.deepEqual(h.states.at(-1), { action: true, speech: false, command: 'shared-disconnect' });
+  const next = new AbortController();
+  h.ports.restoreSnapshot(snapshot(1), { signal: next.signal, receivedAt: 1000 });
+  h.ports.restoreSnapshot(snapshot(2), { signal: next.signal, receivedAt: 1000 });
+  await h.ports.present(plan(2), { signal: next.signal });
+  assert.equal(h.film.length, 0, 'no film takes the dealer from the answer'); assert.deepEqual(h.shown, [1]);
+  assert.equal(h.played[0].options.signal.aborted, false);
+  end.resolve(); assert.deepEqual(await answer, { speech: 'played' });
   h.ports.close();
+});
+
+// The real room client's own signals: the proxy's planned end (1001) is a socket exchange, a spent budget is not.
+test('with the real room client an answer plays through the proxy closing the socket, and ends when the reconnect gave up', async t => {
+  const sockets = [], errors = [];
+  class Socket extends EventTarget {
+    readyState = 1;
+    constructor(url) { super(); this.url = url; sockets.push(this); }
+    message(value) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(value) })); }
+    ended(code) { this.readyState = 3; this.dispatchEvent(Object.assign(new Event('close'), { code })); }
+    close() { this.readyState = 3; }
+  }
+  const until = async check => { for (let i = 0; i < 500 && !check(); i++) await after(2); assert.ok(check(), 'expected client observation'); };
+  const frame = version => ({ type: 'shared-room-state', roomId, snapshot: snapshot(0, { version }), presentation: null });
+  const h = harness({ playSpeech: speaking(new Promise(() => {})) });
+  const client = createSharedRoomClient({ roomId, browserOrigin: 'https://game.invalid', WebSocket: Socket, reconnectDelayMs: 5, maxReconnectAttempts: 2,
+    callbackTimeoutMs: 500, network: null, page: null,
+    restoreSnapshot: (value, context) => h.ports.restoreSnapshot(value, context), present: (value, context) => h.ports.present(value, context),
+    // As shared-room-app.mjs: only the offline socket ends the kept speech.
+    onError: error => { errors.push(error.code); if (client.status().state === 'offline') h.ports.connectionLost(); } });
+  t.after(() => { client.stop(); h.ports.close(); });
+  client.start(); sockets[0].message(frame(1)); await until(() => client.status().snapshotVersion === 1);
+  const answer = h.ports.speak(speechStream()); await settle();
+  sockets[0].ended(1001); await until(() => sockets.length === 2);
+  assert.equal(h.played[0].options.signal.aborted, false, 'the closed socket does not stop the answer');
+  assert.deepEqual(h.states.at(-1), { action: true, speech: true, command: 'shared-disconnect' });
+  sockets[1].message(frame(2)); await until(() => client.status().snapshotVersion === 2);
+  assert.equal(h.played[0].options.signal.aborted, false, 'nor does the next socket of the same room and configuration');
+  h.played[0].options.assertCurrent();
+  assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: true });
+  // No socket opens any more: the budget (two attempts here) is spent and the client goes offline.
+  for (let i = 1; !errors.length; i++) { await until(() => sockets.length > i || errors.length > 0); if (!errors.length) sockets[i].ended(1006); }
+  assert.deepEqual(errors, ['shared_room_reconnect_exhausted']);
+  assert.deepEqual(await answer, { speech: 'cancelled', reason: 'disconnect' });
+});
+
+// The socket's budget is spent (shared-room-client.mjs reports it while offline): the app tells the presentation, which
+// ends the speech it kept. Any other socket error closes the table as before.
+test('the shared room app ends kept speech only when the reconnect gave up', async t => {
+  const dataset = { sharedRoom: '1', gameLane: 'saved', gameDealer: 'paow', gameLocalDealer: 'paow', gamePresentation: 'local', gameOperator: 'north',
+    gameRegisteredDealers: JSON.stringify([{ id: 'paow', label: 'Paow' }]), gamePackageRevision: '1', gameBranding: '{}', gameRoomId: roomId };
+  const document = { documentElement: { dataset, style: {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({}) };
+  const window = new EventTarget(); window.location = { origin: 'https://game.invalid', href: 'https://game.invalid/game?room=room-a' };
+  const binding = { owner: 'web', roomId, configVersion: 'cfg-1', windowId: 'window-1', presentationContext: { operatorSlug: 'north', roomId, packageRevision: 1, dealerId: 'paow' },
+    selection: { lane: 'saved', dealer: 'paow', presentation: 'local', localDealer: 'paow', registeredDealers: [{ id: 'paow', label: 'Paow' }], operator: 'north', roomId, packageRevision: 1, branding: {} } };
+  let socket, socketState = 'running', lost = 0, closedPorts = 0;
+  const app = await mountSharedRoomApp({ document, window, fetchImpl: async () => Response.json(binding),
+    createCommands: () => ({ state: 'idle', send: async () => ({ status: 'ok' }), stop() {} }),
+    createView: () => ({ bind() {}, render() {}, close() {} }),
+    createSocket: options => { socket = options; return { start() {}, stop() {}, status: () => ({ state: socketState }) }; },
+    createPresentation: async options => { options.onReady('paow'); return { restoreSnapshot() {}, present() {}, close() { closedPorts++; },
+      speak: async () => ({ speech: 'played' }), connectionLost() { lost++; } }; } });
+  t.after(app.close);
+  await socket.restoreSnapshot(snapshot(1), { signal: new AbortController().signal });
+  socketState = 'offline'; socket.onError({ code: 'shared_room_reconnect_exhausted' });
+  assert.equal(lost, 1, 'the offline table ends the kept speech'); assert.equal(closedPorts, 0, 'and keeps its last state');
+  socketState = 'failed'; socket.onError({ code: 'shared_room_invalid_state' });
+  assert.equal(lost, 1); assert.equal(closedPorts, 1, 'a terminal error closes the table and its speech');
 });
 
 test('a new table configuration makes the playing answer stale', async () => {
