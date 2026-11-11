@@ -32,8 +32,11 @@ async function readCompanies(store) {
     packages.set(row.id, pack);
     // Bolagets öppna utseendeutkast (samma bedömning som publiceringen): Nytt spelbord startar inte då.
     const appearanceDraft = Boolean(pack && await cleanBrandingDraft(draft, pack, store));
+    const lifecycle = readOperatorLifecycle(pack?.branding);
     operators.push({ id: row.id, slug: row.slug, name: row.name, status: row.status, packageRevision: pack?.revision ?? null,
-      archivedAt: readOperatorLifecycle(pack?.branding).operator?.archivedAt ?? null, assignment: assignmentOf(pack), appearanceDraft,
+      archivedAt: lifecycle.operator?.archivedAt ?? null, assignment: assignmentOf(pack), appearanceDraft,
+      // Spelbord som arkiverades före Ta bort: inget visar dem, men de håller sin scen. Bolagets sida visar dem med Ta bort.
+      archivedRooms: lifecycle.rooms.map(entry => ({ id: entry.room.id, name: entry.room.name, archivedAt: entry.archivedAt ?? null })),
       // Miljöerna i tilldelningen: Nytt spelbord kopierar en miljö som ett annat bolag har i stället för att låsa den.
       packageLanes: pack ? [...pack.lanes] : [] });
   }

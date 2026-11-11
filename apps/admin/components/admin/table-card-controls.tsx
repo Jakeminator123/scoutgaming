@@ -61,8 +61,9 @@ function TableState({ operatorId, roomId, roomName, open }: { operatorId: string
   </>;
 }
 
-/** Ta bort spelbordet: gamla Admins dialog med serverns kontroll först. En ny version publiceras utan spelbordet. */
-function TableRemove({ operatorId, roomId, roomName }: { operatorId: string; roomId: string; roomName: string }) {
+/** Ta bort spelbordet: dialogen med serverns kontroll först. Bolaget publiceras igen utan spelbordet; ett arkiverat
+ *  spelbord (bolagets sida, Arkiverade spelbord) tas bort ur bolagets livscykel på samma sätt. */
+export function TableRemove({ operatorId, roomId, roomName }: { operatorId: string; roomId: string; roomName: string }) {
   const router = useRouter();
   return <ToolSurface><DeleteButton kind="room" name={roomName} target={{ id: roomId, operatorId }} onDeleted={() => router.refresh()} /></ToolSurface>;
 }

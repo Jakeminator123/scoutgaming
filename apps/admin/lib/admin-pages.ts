@@ -11,7 +11,8 @@ import { authorizedUiSession } from './ui-server';
 // sig, så en sida får aldrig lita på att layouten redan kontrollerat. cache() gäller bara den pågående begäran.
 /** Det bolaget får ändra själv (partner-assignment.mjs adminAssignmentView). */
 export type CompanyChoicesView = { allow: Record<string, boolean>; adjustable: Record<string, boolean>; limitPresets: string[]; languages: string[]; options: { limitPresets: string[]; languages: string[] } };
-export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[]; assignment?: CompanyChoicesView | null };
+export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[]; assignment?: CompanyChoicesView | null;
+  archivedRooms?: { id: string; name: string; archivedAt: string | null }[] };
 export type AdminRoom = { id: string; name: string; operatorId: string; game: string; state: string; compositionId: string; published: boolean; playable: boolean;
   dealers: { id: string; name: string }[]; playUrl: string | null; settingsMissing?: boolean; materialWarning?: string };
 export type AdminDealer = { id: string; name: string; archived: boolean };

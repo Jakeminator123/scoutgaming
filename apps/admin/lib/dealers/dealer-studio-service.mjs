@@ -91,7 +91,7 @@ export function createDealerStudioService({repository,profileOf,saveProfile,proj
     const requires=[...(named(saved.value,materialId)?[{code:'material_in_project',text:'Projektet pekar på materialet.'}]:[]),
       ...(named(administration?.value,materialId)?[{code:'material_in_administration',text:'Ett spelbord pekar på materialet.'}]:[]),
       ...(holdsPlacementAlone(material.manifest,tables)
-        ?[{code:'material_holds_placement',text:'Materialet är ensamt om bordets uppmätta plats, som standardbordet behöver.'}]:[]),
+        ?[{code:'material_holds_placement',text:'Materialet är ensamt om Standardbordets uppmätta plats, som nya scener behöver.'}]:[]),
       ...blocked.map(row=>({code:'material_in_archived_scene',text:row.versionId?`Den sparade scenen ${row.name} kan inte släppa materialet: ${row.text}`:row.text}))];
     return {material:{id:material.id,label:material.label,role:material.role},requires,
       archive:uses.filter(row=>row.action!=='blocked').map(({versionId,name,action})=>({versionId,name,action})),

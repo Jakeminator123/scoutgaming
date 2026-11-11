@@ -216,13 +216,14 @@ Frysta importkällor i `apps/admin/lib/dealers/dealer-import-sources.mjs` använ
 | --- | --- | --- |
 | Dealer | `POST /admin-app/api/dealers/delete-check`, `delete` | `apps/admin/lib/dealers/dealer-deletion.mjs` |
 | Material | `POST /admin-app/api/layer-assets/delete-check`, `delete` | `apps/admin/lib/layer-asset-deletion.mjs` |
+| Väntande filer (återupptas) | `POST /admin-app/api/layer-assets/cleanup` (`{}` eller `{id}`) | samma, `drain`; klipp i `apps/admin/lib/studio-media-deletion.mjs` |
 | Miljö, bolag, spelbord | `POST /admin-app/api/admin/resource-delete-check`, `resource-delete` | `apps/admin/lib/permanent-deletion-api.mjs` |
 | Klipp | `POST /admin-app/api/videos/delete-check`, `delete` | `apps/admin/lib/studio-media-deletion.mjs` |
 | Sparad scen (Arkivet) | `POST /admin-app/api/forge/<dealer>/studio/<version>/delete-check`, `delete` | `apps/admin/lib/dealers/dealer-studio-service.mjs` |
 | Töm arkivet | `POST /admin-app/api/forge/studio/archive/delete-check`, `delete` | samma, regler i `apps/admin/lib/dealers/dealer-archive.mjs` |
 | Material sparat hos en dealer | `POST /admin-app/api/forge/<dealer>/studio/materials/<id>/delete-check`, `delete` | samma |
 
-Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, sin scen och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Ett aktivt material som ett publicerat spelbord visar ger `studio_material_published` (Ersätt först, Jakob 7 november 2026). Dealernas sparade scener (Forge-profilernas `studioVersions`) som pekar på materialet listas i `affects.archive` och tas bort i samma transaktion som materialets `pending`; en sparad scen som ensam bär bordets uppmätta plats behålls i stället utan materialet, och kan den varken tas bort eller släppa materialet ger det `studio_material_in_archived_scene`. Därefter håller ingen Forge-profil kvar filens bytes, och profilen kan sparas igen. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens arkivering och återställning är borttagna (grenarna `dealers/archive`, `dealers/retire` och `videos/archive` och Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle`, 8 november 2026); det som redan är arkiverat kan bara tas bort. Ta bort använder dealerns arkivering och avveckling internt (`changeDealerLifecycle`, `retireDealer`).
+Kontrollen svarar med `affects` (spelbord, bolag, versioner, miljöer, klipp), `requires`, `keeps` (`journal`, `ledger`, `publicationHistory`) och en token över allt den läste; en ändring efter kontrollen ger `studio_conflict`. `requires` stoppar bara när servern annars skulle peka på något som inte finns: ett publicerat spelbord som visar dealern eller miljön behöver dagens ersättare, standardmaterialvalet behöver sitt spelbord, sin scen och sitt bolag, och ett klipp som fortfarande är bundet eller publicerat behåller dagens regel. Ett aktivt material som ett publicerat spelbord visar (dess val eller scenens förval, detalj, lobbybild eller rörelse) ger `studio_material_published` (Ersätt först, Jakob 7 november 2026). Ett material som bara är ett tillåtet val i ett aktivt bolags publicering släpps i stället: bolaget publiceras igen utan det i samma transaktion som materialets `pending` (`affects.republish`, Jakob 11 november 2026), med journalpost och ny paketversion; de nya presentationerna förhandlas med runtime innan transaktionen öppnas. Dealernas sparade scener (Forge-profilernas `studioVersions`) som pekar på materialet listas i `affects.archive` och tas bort i samma transaktion som materialets `pending`; en sparad scen som ensam bär Standardbordets uppmätta plats (filmbankens sha256) behålls i stället utan materialet; ett annat bords plats skyddar ingenting, och ett eget bord tar med sig de sparade scener och dealermaterial (`studioMaterials`) som bara bär dess plats, och kan den varken tas bort eller släppa materialet ger det `studio_material_in_archived_scene`. Därefter håller ingen Forge-profil kvar filens bytes, och profilen kan sparas igen. Papperskorgsläge, spelare, saldo, nycklar och publicerade versioner stoppar aldrig. Ledger, journal och publiceringshistorik raderas aldrig: ett borttaget spelbord lämnar en ny paketversion och en journalpost, ett borttaget bolag stängs och får `deletedAt` i livscykeln medan bolagsraden, journalen, paketen, spelarna och nycklarna blir kvar, och id återanvänds aldrig. Ett borttaget bolag kan inte återställas och visas inte i Admins listor. Mediebytes raderas bara genom referensgrinden nedan, när inget annat refererar dem. Papperskorgens arkivering och återställning är borttagna (grenarna `dealers/archive`, `dealers/retire` och `videos/archive` och Admin-ändpunkterna `material-trash`, `operator-lifecycle` och `room-lifecycle`, 8 november 2026); det som redan är arkiverat kan bara tas bort. Ta bort använder dealerns arkivering och avveckling internt (`changeDealerLifecycle`, `retireDealer`).
 
 Uttryckligt beställd avveckling av original, som Astrid, följer [avvecklingsordningen nedan](#avveckling-av-produktdata-och-original) och uppdragets bevaringsgränser. Skydden som finns i koden ska återanvändas, inte byggas om:
 
@@ -299,12 +300,18 @@ SQL-transaktion: exakt fysisk delete görs först efter ny behörighets- och
 ägarprövning, därefter sätts `deleted`. Tombstonen hindrar återimport och
 förfalskad återställning med samma ID, sökväg, hash och storlek.
 
-Admins dealer- och materialbibliotek kör befintlig `POST /admin-app/api/videos/rescan`
-varje minut när det finns väntande filer och sidan är synlig och ledig. Varje
-körning återprövar högst två objekt per kö, med roterande urval och aktuell
-administratörsbehörighet. Nästa öppnade bibliotek återupptar beständiga pending-
-poster. Ingen manuell upplåsning behövs. Stängd Admin betyder att fysisk
-städning väntar tills biblioteket öppnas igen.
+Admins skal kör `POST /admin-app/api/layer-assets/cleanup` när en Admin-sida öppnas och
+sedan varje minut medan något väntar och fliken syns (`CleanupRunner` i
+`apps/admin/components/admin/pending-deletions.tsx`). Varje körning återprövar
+högst två objekt per kö (material och klipp), med roterande urval och aktuell
+administratörsbehörighet, och svarar med varje väntande material och, för de
+prövade, vad som håller filen (`waitingFor`, `holders`). Material visar listan
+**Väntar på att raderas** med orsaken och **Försök igen** (`{id}` prövar just den
+filen). Ingen manuell upplåsning behövs. Stängd Admin betyder att fysisk städning
+väntar tills en Admin-sida öppnas igen. Före 11 november gjorde inget detta: gamla
+Admins bibliotek var de enda som anropade `rescan`, och de raderades 6 november,
+så varje Ta bort på aktivt material (som alltid väntar en kvart) blev stående
+`pending`. `POST …/videos/rescan` finns kvar för äldre flikar.
 
 Uppladdningsgrants dräneras i 15 minuter innan bytes tas bort. Andra scopes,
 mediaalias, bolagsmaterial, runtimekataloger och pågående Forge-/talägare kan
@@ -335,7 +342,7 @@ och tar sedan bort katalogposten och skriver pending på dess filer atomiskt.
 Kontrollen prövar det andra steget innan det första skrivs. Avbryts raderingen
 mellan stegen står dealern kvar som katalogpost utan uppspelning, och nästa Ta
 bort fortsätter därifrån. En dealer i den gamla papperskorgen tas bort på samma
-sätt. Samma automatiska rescan städar filerna;
+sätt. Samma automatiska städning (cleanup ovan) raderar filerna;
 providerfel återför inte dealern till valen. Andra dealers och främmande
 byteägare behålls. Exakt oförändrad aktuell presentation kan följa med senare
 rumsarkivering eller `branding` utan att de pensionerade filerna återaktiveras.
