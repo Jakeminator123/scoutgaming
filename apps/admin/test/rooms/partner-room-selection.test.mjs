@@ -18,19 +18,20 @@ const snapshot={operator,tables:[
   {id:'archived-room',name:'Archived',operatorId:'north',status:'archived'},
   {id:'foreign-room',name:'Foreign',operatorId:'south',status:'active'},
 ]};
-test('room deep links resolve exact registered ownership and active status without fallback',()=>{
-  assert.deepEqual(availablePartnerRooms(snapshot).map(room=>room.id),['main-room','vip-room']);
+test('room deep links resolve the company own open and paused tables without fallback',()=>{
+  assert.deepEqual(availablePartnerRooms(snapshot).map(room=>room.id),['main-room','vip-room','paused-room']);
   assert.deepEqual(initialPartnerRoomSelection(snapshot,'vip-room'),{roomId:'vip-room',unavailable:false});
+  assert.deepEqual(initialPartnerRoomSelection(snapshot,'paused-room'),{roomId:'paused-room',unavailable:false},'a paused table opens its card, where it can be opened again');
   assert.deepEqual(initialPartnerRoomSelection(snapshot),{roomId:'main-room',unavailable:false});
-  for(const room of ['foreign-room','paused-room','archived-room','missing','', '../main-room',['main-room','vip-room']])
+  for(const room of ['foreign-room','archived-room','missing','', '../main-room',['main-room','vip-room']])
     assert.deepEqual(initialPartnerRoomSelection(snapshot,room),{roomId:'',unavailable:true});
 });
-// Spelbordets Historik läser publiceringarna (GET /journal?kind=publications) med reports.read,
+// Historiken (under Bolagets standard) läser publiceringarna (GET /journal?kind=publications) med reports.read,
 // inte med team.roles.assign: läsaren får historiken, en roll utan reports.read får den inte.
-test('the table history reads the publications with reports.read, not team.roles.assign',()=>{
+test('the company history reads the publications with reports.read, not team.roles.assign',()=>{
   const seen=[];const loader=require('../../components/partner-appearance-loader.mjs');
   const {PartnerRoomWorkspace:Rooms}=jsxRequire(import.meta.url,{'../../partner-appearance-loader.mjs':{...loader,PartnerAppearanceLoader:props=>{seen.push(props);return null;}}})('../../components/partner/views/rooms.jsx');
-  const history=permissions=>{seen.length=0;renderToStaticMarkup(React.createElement(Rooms,{snapshot:{...snapshot,permissions},copy:partnerCopy('sv'),language:'sv',initialRoomId:'main-room',apiBase:'/admin-app/api/partner/snapshot'}));return seen.at(-1).history;};
+  const history=permissions=>{seen.length=0;renderToStaticMarkup(React.createElement(Rooms,{snapshot:{...snapshot,permissions},copy:partnerCopy('sv'),language:'sv',initialRoomScope:'company',apiBase:'/admin-app/api/partner/snapshot'}));return seen.at(-1).history;};
   const journal=history(['overview.read','tables.read','reports.read']);
   assert.equal(journal.props.kind,'publications');assert.equal(journal.props.operatorId,'north');assert.equal(journal.props.base,'/admin-app/api/partner');
   assert.equal(history(['overview.read','tables.read','team.read','team.roles.assign']),null);
@@ -44,19 +45,21 @@ test('unavailable room links render no default preview or appearance controls',(
 });
 test('the exact room is selected in server markup before client hydration',()=>{
   const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'vip-room',apiBase:'/admin-app/api/partner/snapshot'}));
-  assert.match(html,/<h1>VIP<\/h1>/);assert.match(html,/aria-current="page">VIP</);
-  assert.doesNotMatch(html,/Foreign|Archived|Main|spelbordet är inte tillgängligt/i);
-  assert.match(html,/Hämtar materialval/);
-  // The list (no room requested) shows the company's rooms as cards, the paused one marked, never foreign or archived rooms.
+  assert.match(html,/<h2 class="tcard-title"[^>]*><span>VIP<\/span><span class="chip ok"/);assert.match(html,/aria-current="page">VIP</);
+  assert.match(html,/<button type="button" class="room-row" aria-current="true" aria-label="Öppna VIP"/,'the list marks the open table');
+  assert.doesNotMatch(html,/Foreign|Archived|spelbordet är inte tillgängligt|Hämtar materialval/i);
+  assert.match(html,/Läser spelbordet/);
+  // The list (no room requested) shows the company's open and paused tables, the paused one marked, never foreign or archived rooms.
   const list=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',list:true,apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(list,/aria-label="Öppna Main"/);assert.match(list,/aria-label="Öppna VIP"/);
-  assert.match(list,/Paused[\s\S]*pausat/);assert.doesNotMatch(list,/aria-label="Öppna Paused"|Foreign|Archived/);
+  assert.match(list,/aria-label="Öppna Paused"[\s\S]*Pausat/);assert.doesNotMatch(list,/Foreign|Archived/);
+  assert.match(list,/data-view="list"/);assert.doesNotMatch(list,/aria-current="true"/,'nothing is marked open in the list view');
   assert.match(list,/Bolagets standard/);
 });
 
 test('controlled room selection renders the current scope instead of its original room',()=>{
   const html=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',initialRoomId:'main-room',selection:{roomId:'vip-room',unavailable:false},onSelectionChange(){},apiBase:'/admin-app/api/partner/snapshot'}));
-  assert.match(html,/<h1>VIP<\/h1>/);assert.doesNotMatch(html,/<h1>Main<\/h1>/);
+  assert.match(html,/<span>VIP<\/span><span class="chip/);assert.doesNotMatch(html,/<span>Main<\/span><span class="chip/);
   const company=renderToStaticMarkup(React.createElement(PartnerRoomWorkspace,{snapshot,copy:partnerCopy('sv'),language:'sv',selection:{roomId:'',unavailable:false},onSelectionChange(){},apiBase:'/admin-app/api/partner/snapshot'}));
   assert.match(company,/<h1>Bolagets standard<\/h1>/);
 });
@@ -144,9 +147,11 @@ test('staff lobby follows current room through menu changes, reload and back/for
 });
 
 test('staff lobby rejects invalid scope, keeps company defaults explicit and never appears for members',()=>{
-  for(const room of ['foreign-room','paused-room','archived-room','missing',['main-room','vip-room']]){
+  for(const room of ['foreign-room','archived-room','missing',['main-room','vip-room']]){
     const h=sessionHarness({initialRoomId:room});assert.equal(h.lobby(),undefined,String(room));
   }
+  // The lobby shows only open tables: a paused one opens the company's lobby.
+  assert.equal(sessionHarness({initialRoomId:'paused-room',path:'/partner/north-casino/rooms?room=paused-room'}).lobby().props.href,'/lobby?operator=north-casino');
   const h=sessionHarness();h.choose('');assert.equal(h.lobby().props.href,'/lobby?operator=north-casino');
   h.choose('foreign-room');assert.equal(h.lobby(),undefined);
   assert.equal(sessionHarness({accessClass:'partner'}).lobby(),undefined);
@@ -197,60 +202,36 @@ test('cancelled cross-company history restores the selected room and dirty edito
 });
 
 
-// Render the real room wrapper and actual draft panel with persistent hook state.
-// Only the already-fetched package and media-preview boundary are fixtures.
-function AppearanceChoices(){return null;}
-function actualAppearance(session) {
-  const {transformSync}=require('next/dist/build/swc'),{defaultPresentationLane}=require('../../../../packages/presentation/contracts/studio-model.mjs');
-  const lane=defaultPresentationLane('astrid');lane.operatorAdjustable=['dealer'];lane.layers.dealer={enabled:true,default:'astrid',allowed:['astrid','elin']};
-  const initial={operatorId:'north',packageRevision:7,lanes:[lane.id],branding:{},adjustable:['dealer'],canConfigure:true,
-    dealerChoices:{[lane.id]:['astrid','elin']},roomDealerChoices:{'main-room':['astrid','elin'],'vip-room':['astrid','elin']},
-    presentation:{schemaVersion:1,projectRevision:'r1',assets:[],lanes:[lane]},draft:null,draftRevision:0,history:[],
-    rooms:['main-room','vip-room'].map(id=>({id,label:id,presentationLaneId:lane.id}))};
-  const mount=(relative,name)=>{
-    const file=new URL(relative,import.meta.url),slots=[];let cursor=0;
-    const hooks={...React,useState(value){const i=cursor++;if(!(i in slots))slots[i]=typeof value==='function'?value():value;return [slots[i],next=>slots[i]=typeof next==='function'?next(slots[i]):next];},
-      useRef(value){return slots[cursor++]??={current:value};},
-      useEffect(callback,deps){const i=cursor++,old=slots[i];if(!old||deps.some((value,j)=>value!==old.deps[j])){old?.cleanup?.();slots[i]={effect:true,deps,cleanup:callback()};}}};
-    const code=transformSync(require('node:fs').readFileSync(file,'utf8'),{filename:file.pathname,jsc:{parser:{syntax:name==='PartnerAppearance'?'typescript':'ecmascript',tsx:name==='PartnerAppearance',jsx:name!=='PartnerAppearance'},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code;
-    const local=createRequire(file),module={exports:{}};
-    require('node:vm').runInNewContext(code,{module,exports:module.exports,fetch:()=>assert.fail('No server write belongs in a navigation test'),
-      require:key=>key==='react'?hooks:key.endsWith('.css')?{__esModule:true,default:{}}:key==='./appearance-choices'?{AppearanceChoices}:key==='./partner-appearance-preview'?{PartnerAppearancePreview:()=>null}:key.endsWith('.jsx')||key.endsWith('.tsx')&&key.startsWith('.')||key.endsWith('.mjs')&&key.startsWith('./')?jsxRequire(file,{react:hooks})(key):local(key)});
-    return {render(props){cursor=0;return module.exports[name](props);},unmount(){for(const slot of slots)if(slot?.effect)slot.cleanup?.();}};
-  };
-  const wrapper=mount('../../components/partner/views/rooms.jsx','PartnerRoomWorkspace');let panel=null,mounts=0;
-  const walk=tree=>!tree||typeof tree!=='object'?[]:[tree,...[tree.props?.children].flat(Infinity).flatMap(walk)];
-  const render=()=>{
-    const props=session.view().props;
-    const tree=wrapper.render({snapshot:props.runtime.snapshot,copy:props.copy,language:'sv',apiBase:props.apiBase,
-      selection:props.roomSelection,onSelectionChange:props.onRoomSelectionChange,onDirtyChange:props.onAppearanceDirty});
-    const loader=walk(tree).find(node=>node.type?.name==='PartnerAppearanceLoader');
-    if(!loader){panel?.unmount();panel=null;return tree;}
-    if(!panel){panel=mount('../../components/partner-appearance.tsx','PartnerAppearance');mounts++;}
-    return panel.render({...loader.props,initial});
-  };
-  const dealer=()=>walk(render()).find(node=>node.type===AppearanceChoices&&node.props.kind==='dealer');
-  return {render,dealer,get mounts(){return mounts;}};
-}
-
-test('Back to an invalid room cannot unmount a real unsaved appearance draft after cancellation',()=>{
+test('Back to an invalid room asks first while a table card has unsaved choices',()=>{
   const h=sessionHarness({initialRoomId:'missing',path:'/partner/north-casino/rooms?room=missing'});h.settle();
-  const panel=actualAppearance(h);assert.equal(panel.dealer(),undefined);
-  h.choose('main-room');panel.dealer().props.onChange('elin');assert.equal(panel.dealer().props.value,'elin');
+  h.choose('main-room');h.view().props.onAppearanceDirty(true);
   let prompts=0;h.window.confirm=()=>{prompts++;return false;};
   const length=h.history.length;h.history.go(-1);
-  assert.equal(panel.dealer()?.props.value,'elin','cancelled history must retain the actual unsaved room override');
-  assert.equal(h.window.location.search,'?room=main-room');assert.equal(h.history.length,length);assert.equal(panel.mounts,1);assert.equal(prompts,1);
-  h.history.go(-1);assert.equal(panel.dealer().props.value,'elin');assert.equal(h.history.length,length);assert.equal(prompts,2);
-  h.choose('missing');assert.equal(h.window.location.search,'?room=main-room');assert.equal(panel.dealer().props.value,'elin');assert.equal(prompts,3);
-  h.window.confirm=()=>true;h.history.go(-1);assert.equal(h.window.location.search,'?room=missing');assert.equal(panel.dealer(),undefined);
-  h.choose('main-room');assert.equal(panel.dealer().props.value,'');assert.equal(panel.mounts,2,'only an approved departure may discard the mounted draft');
+  assert.equal(h.window.location.search,'?room=main-room');assert.equal(h.history.length,length);assert.equal(prompts,1);assert.equal(h.selection().roomId,'main-room');
+  h.window.confirm=()=>true;h.history.go(-1);assert.equal(h.window.location.search,'?room=missing');
 });
 
-test('valid room and company switches retain the real draft across Back without discard prompts',()=>{
-  const h=sessionHarness();h.settle();const panel=actualAppearance(h);
-  panel.dealer().props.onChange('elin');assert.equal(panel.dealer().props.value,'elin');
-  h.window.confirm=()=>assert.fail('All room overrides stay in the same mounted draft');
-  h.choose('vip-room');assert.equal(panel.dealer().props.value,'');h.history.go(-1);assert.equal(panel.dealer().props.value,'elin');
-  h.choose('');assert.equal(panel.dealer().props.value,'');h.history.go(-1);assert.equal(panel.dealer().props.value,'elin');assert.equal(panel.mounts,1);
+// Ett spelbords osparade val följer inte med till ett annat spelbord: listan frågar först, och bara då.
+test('another table opens only after a confirm while the card has unsaved choices; nothing is asked otherwise',()=>{
+  const slots=[];let cursor=0;
+  const hooks={...React,useState(value){const i=cursor++;if(!(i in slots))slots[i]=typeof value==='function'?value():value;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
+    useRef(value){return slots[cursor++]??={current:value};},useEffect(){},useCallback:fn=>fn};
+  const {PartnerRoomWorkspace:Rooms}=jsxRequire(import.meta.url,{react:hooks,'../../table-card.tsx':{PartnerTableCard:()=>null}})('../../components/partner/views/rooms.jsx');
+  const chosen=[],dirty=[];
+  const props={snapshot,copy:partnerCopy('sv'),language:'sv',selection:{roomId:'main-room',unavailable:false},onSelectionChange:value=>chosen.push(value.roomId),
+    apiBase:'/admin-app/api/partner/snapshot',onDirtyChange:value=>dirty.push(value)};
+  const walk=tree=>!tree||typeof tree!=='object'?[]:[tree,...React.Children.toArray(tree.props?.children).flatMap(walk)];
+  const nodes=()=>{cursor=0;return walk(Rooms(props));};
+  const card=()=>nodes().find(node=>node.props?.room&&node.props.onDirtyChange);
+  const row=name=>nodes().find(node=>node.props?.['aria-label']===`Öppna ${name}`);
+  const previous=globalThis.window;let asked=0,answer=false;globalThis.window={confirm:()=>{asked++;return answer;}};
+  try{
+    assert.equal(card().props.room.state,'live','a table without state reads its status');
+    assert.equal(card().props.onDirtyChange,card().props.onDirtyChange,'the dirty report keeps its identity');
+    row('VIP').props.onClick();assert.deepEqual(chosen,['vip-room']);assert.equal(asked,0,'nothing unsaved: no question');
+    card().props.onDirtyChange(true);assert.deepEqual(dirty,[true]);
+    row('VIP').props.onClick();assert.equal(asked,1);assert.deepEqual(chosen,['vip-room'],'a cancelled question keeps the table');
+    row('Main').props.onClick();assert.equal(asked,1,'the open table itself never asks');assert.deepEqual(chosen,['vip-room','main-room']);
+    answer=true;row('Paused').props.onClick();assert.equal(asked,2);assert.deepEqual(chosen,['vip-room','main-room','paused-room']);
+  }finally{globalThis.window=previous;}
 });

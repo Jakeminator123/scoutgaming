@@ -69,13 +69,18 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
   copyRef.current=copy;
   if(!leaveGuard.current)leaveGuard.current=createPartnerLeaveGuard({isDirty:()=>dirtyRef.current,confirmLeave:()=>window.confirm(copyRef.current.unsavedLeave)});
   const onAppearanceDirty=React.useCallback(dirty=>{dirtyRef.current=dirty;setAppearanceDirty(dirty);leaveGuard.current.reset();},[]);
+  // Spelbordskortet publicerade nivå, språk eller läge: listans rad följer med utan att översikten läses om.
+  const onTableChange=React.useCallback(row=>setSnapshot(current=>({...current,tables:(current.tables??[]).map(table=>table.id!==row?.id?table:{...table,state:row.state,
+    status:row.state==='live'?'active':row.state,...(row.state==='live'?{}:{playUrl:null}),...(row.settings?.published?{settings:{language:row.settings.published.language,limitPreset:row.settings.published.limitPreset}}:{})})})),[]);
   const runtime=React.useMemo(()=>createPartnerWorkspaceContext(snapshot,{surface:'partner',user,notify,teamView:partnerTeamView(apiBase,TeamView)}),[snapshot,user,notify,apiBase]);
   const admin=snapshot.accessClass==='internal-admin';
   const navigation=partnerNavigation(language,snapshot.permissions);
   const allowed=id=>navigation.some(item=>item.id===id);
   const viewPath=(id,request=roomRequest)=>{const path=workspaceSurfacePath('partner',id,snapshot.operator.slug);return path?path+partnerRoomQuery(request):null;};
   const lobbyQuery=new URLSearchParams({operator:snapshot.operator.slug});
-  if(roomSelection.roomId)lobbyQuery.set('room',roomSelection.roomId);
+  // Lobbyn visar bara öppna spelbord: ett pausat spelbord öppnar bolagets lobby.
+  const lobbyRoom=(snapshot.tables??[]).find(row=>row.id===roomSelection.roomId);
+  if(lobbyRoom&&(lobbyRoom.state==='live'||lobbyRoom.status==='active'))lobbyQuery.set('room',roomSelection.roomId);
   const lobbyHref=roomSelection.unavailable?null:'/lobby?'+lobbyQuery;
 
   React.useEffect(()=>{
@@ -176,7 +181,7 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
     </>}>
     {appearanceDirty&&view!=='rooms'&&<div className="page" style={{marginBottom:16}}><div className="note warn" role="status"><a href={viewPath('rooms')} style={{textDecoration:'underline'}}>{copy.draftKept} →</a></div></div>}
     {deniedHere?<DeniedView denied={deniedHere} copy={copy} language={language} href={viewPath('overview')}/>
-      :<ViewBoundary key={`workspace:${snapshot.operator.id}:${snapshot.generatedAt}`}><PartnerOperatorView roomSelection={roomSelection} roomRequested={roomRequested} onRoomSelectionChange={onRoomSelectionChange} runtime={runtime} view={view} requestKind={requestKind} copy={copy} language={language} notify={notify} apiBase={apiBase} user={user} onAppearanceDirty={onAppearanceDirty} onAppearanceSaved={saved=>setSnapshot(current=>{
+      :<ViewBoundary key={`workspace:${snapshot.operator.id}:${snapshot.generatedAt}`}><PartnerOperatorView roomSelection={roomSelection} roomRequested={roomRequested} onRoomSelectionChange={onRoomSelectionChange} runtime={runtime} view={view} requestKind={requestKind} copy={copy} language={language} notify={notify} apiBase={apiBase} user={user} onAppearanceDirty={onAppearanceDirty} onTableChange={onTableChange} onAppearanceSaved={saved=>setSnapshot(current=>{
         if(current?.preview!==false||current.operator.id!==saved.operatorId||!saved.presentation)return current;
         const previous=Number(current.packageRevision??current.operator.packageRevision);
         const previousDraft=Math.max(current.draft?.revision??0,current.draftRevision??0);
@@ -202,12 +207,12 @@ function DeniedView({denied,copy,language,href}) {
   </Card></div>;
 }
 
-export function PartnerOperatorView({runtime,view,requestKind=null,copy,language,notify,apiBase,user,initialRoomId,roomSelection,roomRequested=true,onRoomSelectionChange,onAppearanceSaved,onAppearanceDirty}) {
+export function PartnerOperatorView({runtime,view,requestKind=null,copy,language,notify,apiBase,user,initialRoomId,roomSelection,roomRequested=true,onRoomSelectionChange,onAppearanceSaved,onAppearanceDirty,onTableChange}) {
   const [roomsVisited,setRoomsVisited]=React.useState(view==='rooms');
   React.useEffect(()=>{if(view==='rooms')setRoomsVisited(true);},[view]);
   const Team=runtime.teamView,snapshot=runtime.snapshot;
   return <>
-    {(roomsVisited||view==='rooms')&&<div hidden={view!=='rooms'}><PartnerRoomWorkspace initialRoomId={initialRoomId} selection={roomSelection} list={!roomRequested} onSelectionChange={onRoomSelectionChange} active={view==='rooms'} snapshot={snapshot} copy={copy} language={language} apiBase={apiBase} onSaved={onAppearanceSaved} onDirtyChange={onAppearanceDirty} notify={notify}/></div>}
+    {(roomsVisited||view==='rooms')&&<div hidden={view!=='rooms'}><PartnerRoomWorkspace initialRoomId={initialRoomId} selection={roomSelection} list={!roomRequested} onSelectionChange={onRoomSelectionChange} active={view==='rooms'} snapshot={snapshot} copy={copy} language={language} apiBase={apiBase} onSaved={onAppearanceSaved} onDirtyChange={onAppearanceDirty} onTableChange={onTableChange} notify={notify}/></div>}
     {view==='overview'?<PartnerOverview snapshot={snapshot} copy={copy} language={language}/>
       :view==='dealers'?<PartnerDealers snapshot={snapshot} copy={copy} language={language}/>
       :view==='team'&&typeof Team==='function'?<Team snapshot={snapshot} runtime={runtime} surface={runtime.surface} toast={notify} language={language} copy={copy}/>

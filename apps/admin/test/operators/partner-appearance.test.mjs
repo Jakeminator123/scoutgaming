@@ -43,8 +43,7 @@ function walk(tree,predicate) {
   return [...(predicate(tree)?[tree]:[]),...[tree.props?.children].flat(Infinity).flatMap(child=>walk(child,predicate))];
 }
 const byAction=(tree,name)=>walk(tree,node=>node.props?.['data-action']===name)[0];
-// The room scope selector and review are found by their data hook or class, never by their words.
-const scope=tree=>walk(tree,node=>node.type==='select'&&node.props?.['data-field']==='scope')[0];
+// The review is found by its class, never by its words.
 const selects=tree=>walk(tree,node=>node.type==='select');
 // The layer choices are card groups (AppearanceChoices) with the same value/onChange contract as the old selects.
 const KINDS={Bakgrund:'background',Background:'background',Dealer:'dealer',Bordsgrafik:'table'};
@@ -65,6 +64,7 @@ function stateful(initial,fetcher,options={}) {
 }
 function html(initial,options={}) {return renderToStaticMarkup(React.createElement(Panel,{initial,apiBase:'/api/partner',operatorSlug:'north',...options}));}
 
+const picker=(tree,kind)=>walk(tree,node=>node.type===AppearanceChoices&&node.props.kind===kind)[0];
 test('saved draft is loaded separately from the live version with SV and EN workflow labels',()=>{
   const sv=html(withDraft()),en=html(withDraft(),{language:'en'});
   const tree=language=>stateful(withDraft(),()=>assert.fail('render only'),{language}).render();
@@ -76,12 +76,11 @@ test('saved draft is loaded separately from the live version with SV and EN work
   assert.doesNotMatch(sv,/#445566/);
   assert.doesNotMatch(sv,/<input[^>]+(?:name|logo|primary)|type="range"/);
 });
-test('read-only and pre-draft backends fail closed but can inspect room scope',async()=>{
+test('read-only and pre-draft backends fail closed',async()=>{
   for(const initial of [initialState({canConfigure:false}),initialState({draftRevision:undefined})]){
     const {render}=stateful(initial,()=>assert.fail('unauthorized write'));
     assert.equal(byAction(render(),'save-draft').props.disabled,true);
     await byAction(render(),'save-draft').props.onClick();
-    assert.equal(scope(render()).props.disabled,false);
   }
   assert.match(html(initialState({canConfigure:false})),/<fieldset[^>]*disabled=""/);
 });
@@ -95,33 +94,27 @@ test('legacy scene templates explain the baked layers and the partner editor nev
   assert.deepEqual(walk(fullTree,node=>node.type===AppearanceChoices).map(node=>node.props.kind).sort(),['background','dealer','table'],'no table colour or scene template choice');
   assert.equal(picker(fullTree,'background').props.effective,'bg-one');
 });
-test('locked layers and settings are quiet lines locked by Scoutgaming, five tabs, and the review names every table',()=>{
+test('locked layers are quiet lines locked by Scoutgaming, five tabs point to the table cards, and the review names every table',()=>{
   const initial=initialState();initial.presentation.lanes[0].operatorAdjustable=['dealer','branding'];
   initial.presentation.assets=[{id:'bg-one',role:'background',label:'Salong'},{id:'table-one',role:'table',label:'Grön filt'}];
-  const options={roomId:'north-main',roomState:'pending',settings:{language:'sv',limitPreset:'prive'}};
-  const locked=html(initial,options),lockedTree=stateful(initial,()=>assert.fail('render only'),options).render();
-  // Materialval: de två låsta lagren som lugna rader; Spelinställningar: de två publicerade inställningarna, låsta.
-  const [layersQuiet,quiet]=walk(lockedTree,node=>node.props?.['data-quiet']!==undefined);
+  const locked=html(initial),lockedTree=stateful(initial,()=>assert.fail('render only')).render();
+  // Materialval: de två låsta lagren som lugna rader.
+  const [layersQuiet]=walk(lockedTree,node=>node.props?.['data-quiet']!==undefined);
   assert.equal(walk(layersQuiet,node=>node.type==='div').length,2,'two locked layers');
   assert.match(textOf(walk(layersQuiet,node=>node.props?.['data-locked']==='background')[0]),/Salong/);assert.match(textOf(walk(layersQuiet,node=>node.props?.['data-locked']==='table')[0]),/Grön filt/);
-  const game=walk(lockedTree,node=>node.props?.['data-readonly']==='spel')[0];
-  assert.ok(walk(game,node=>node===quiet).length,'the settings sit in the read-only game settings tab');
-  assert.equal(walk(quiet,node=>node.type==='div').length,2,'two read-only settings');assert.match(textOf(game),/Låst av Scoutgaming/);
-  assert.match(textOf(walk(lockedTree,node=>node.props?.['data-readonly']==='tillganglighet')[0]),/Låst av Scoutgaming[\s\S]*Pausat/);
+  // Nivå, språk och läge gäller per spelbord och ändras på spelbordets kort: flikarna säger var, inte att Scoutgaming sätter dem.
+  for(const id of ['spel','tillganglighet']){
+    const text=textOf(walk(lockedTree,node=>node.props?.['data-readonly']===id)[0]);
+    assert.match(text,/på spelbordets kort under Spelbord/,id);assert.doesNotMatch(text,/Låst av Scoutgaming|sätts av Scoutgaming|begärs från Scoutgaming/,id);
+  }
   assert.deepEqual(walk(lockedTree,node=>node.type===AppearanceChoices).map(node=>node.props.kind),['dealer'],'only the unlocked dealer can be chosen');
-  assert.deepEqual([...locked.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match=>match[1]),['Materialval','Dealer','Spelinställningar','Tillgänglighet','Historik'],'the room tabs of Admin without Bolagets val');
+  assert.deepEqual([...locked.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(match=>match[1]),['Materialval','Dealer','Spelinställningar','Tillgänglighet','Historik'],'the tab addresses stay');
   assert.doesNotMatch(locked,/bestäms av Scoutgaming/i,'Admin’s word: Låst av Scoutgaming');
-  const preset=ROOM_LIMIT_PRESETS.prive,amount=value=>new Intl.NumberFormat('sv-SE').format(value);
-  assert.ok(textOf(quiet).includes(`${amount(preset.min)}–${amount(preset.max)}`),'the read-only limit preset shows its published amounts');
-  assert.match(locked,/data-state="paused"/);
-  const {render}=stateful(initial,()=>assert.fail('inspection does not write'),{roomId:'north-main',roomState:'pending'});
-  assert.match(textOf(reviewSection(render())),/\(Huvudrum, VIP\)/,'the shared draft names every company table');
-  const open=html(initialState(),{roomId:'north-main',roomState:'live'});
-  assert.match(open,/data-state="open"/);assert.doesNotMatch(open,/data-quiet/,'no settings shown without published settings');
-  assert.doesNotMatch(open,/data-locked=/);
-  const companyTree=stateful(initialState(),()=>assert.fail('render only'),{roomId:''}).render();
-  assert.equal(selects(companyTree).length,0,'the company never chooses a scene template');
-  assert.doesNotMatch(textOf(walk(companyTree,node=>node.type==='h1')[0]),/Huvudrum|VIP/,'the company default is not a table');
+  assert.doesNotMatch(locked,/data-state="(?:open|paused)"/,'the company default has no table state');
+  assert.match(textOf(reviewSection(lockedTree)),/\(Huvudrum, VIP\)/,'the shared draft names every company table');
+  assert.equal(selects(lockedTree).length,0,'no table selector and no scene template');
+  assert.match(textOf(walk(lockedTree,node=>node.type==='h1')[0]),/Bolagets standard/);
+  assert.doesNotMatch(textOf(walk(lockedTree,node=>node.type==='h1')[0]),/Huvudrum|VIP/,'the company default is not a table');
 });
 test('save creates a draft with full supported state, preserves hidden choices and never reports a live publication',async()=>{
   const initial=initialState({branding:{color:'#112233',dealer:'vera',roomOverrides:{'north-vip':{table:'table-two'}},name:'unused'}}),calls=[],published=[];
@@ -243,13 +236,6 @@ test('discard sends one mutation while pending and ignores a completion after un
   const pending=action();await action();assert.equal(calls,1);
   unmount();finish(response({...initial,draft:null,draftRevision:3}));await pending;assert.equal(saved.length,0);
 });
-test('room reset removes only that override and room presentation remains server-owned',async()=>{
-  const initial=initialState({branding:{color:'#112233',roomOverrides:{'north-main':{color:'#445566'},'north-vip':{table:'table-two'}}}}),calls=[];
-  const {render}=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);calls.push(body);return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});});
-  scope(render()).props.onChange({target:{value:'north-main'}});assert.equal(selects(render()).length,1,'only the scope selector, no scene template');
-  byAction(render(),'reset-room').props.onClick();await byAction(render(),'save-draft').props.onClick();
-  assert.deepEqual(calls[0].branding,{color:'#112233',roomOverrides:{'north-vip':{table:'table-two'}}});
-});
 test('synchronous lock ignores double clicks, freezes input and suppresses completion after unmount',async()=>{
   let finish;const initial=withDraft(),calls=[],published=[];
   const {render,unmount}=stateful(initial,(_url,request)=>{calls.push(JSON.parse(request.body));return new Promise(resolve=>{finish=resolve;});},{onSaved:value=>published.push(value)});
@@ -297,11 +283,10 @@ test('a review without changes or hidden table changes cannot publish; tables sh
   const text=textOf(reviewSection(render()));
   assert.match(text,/Inga ändringar att publicera\./);assert.match(text,/Berörda spelbord: inga befintliga spelbord/);
 });
-test('room dealers use room-specific choices and frozen schema3 labels',()=>{
+test('company dealers use the frozen schema3 labels',()=>{
   const initial=initialState();initial.presentation={...initial.presentation,schemaVersion:3,registeredDealers:[{id:'astrid',label:'Frozen Astrid',idle:null},{id:'vera',label:'Frozen Vera',idle:null}],playback:{}};
-  const {render}=stateful(initial,()=>assert.fail('no request'));scope(render()).props.onChange({target:{value:'north-vip'}});
-  const options=choice(render(),'Dealer').props.choices;
-  assert.equal(options.some(row=>row.id==='vera'),false);assert.equal(options.find(row=>row.id==='astrid').label,'Frozen Astrid');
+  const {render}=stateful(initial,()=>assert.fail('no request'));
+  assert.deepEqual(choice(render(),'Dealer').props.choices.map(row=>row.label),['Frozen Astrid','Frozen Vera']);
 });
 
 test('oversized packages explain how to reduce scope and preserve the draft for another save',async()=>{
@@ -317,14 +302,11 @@ test('oversized packages explain how to reduce scope and preserve the draft for 
   assert.notEqual(alerts.sv,alerts.en);
 });
 
-test('parent receives real dirty state and room switches preserve all unsaved room choices',async()=>{
-  const changes=[],initial=initialState(),options={roomId:'north-main',onDirtyChange:dirty=>changes.push(dirty)};
+test('parent receives real dirty state',async()=>{
+  const changes=[],initial=initialState(),options={onDirtyChange:dirty=>changes.push(dirty)};
   const {render,unmount}=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});},options);
   render();assert.equal(changes.at(-1),false);
-  choice(render(),'Dealer').props.onChange('vera');render();assert.equal(changes.at(-1),true);
-  options.roomId='north-vip';assert.equal(choice(render(),'Dealer').props.value,'');
-  options.roomId='north-main';assert.equal(choice(render(),'Dealer').props.value,'vera');
-  assert.equal(scope(render()),undefined,'controlled room selector is not duplicated');
+  choice(render(),'Dealer').props.onChange('vera');render();assert.equal(changes.at(-1),true);assert.equal(choice(render(),'Dealer').props.value,'vera');
   await byAction(render(),'save-draft').props.onClick();render();assert.equal(changes.at(-1),false);
   unmount();assert.equal(changes.at(-1),false);
 });
@@ -340,7 +322,7 @@ test('legacy published composition labels are translated in review, and the port
     initial.lanes=initial.presentation.lanes.map(row=>row.id);
     const before=JSON.stringify(initial);
     const {render}=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);assert.equal(body.action,'review');return response(reviewed(initial,{changes:[{roomId:null,key:'lane',before:'mobile-phone',after:'layer-preview'}]}));},{language});
-    assert.equal(selects(render()).length,1,'only the scope selector, no scene template');
+    assert.equal(selects(render()).length,0,'no scene template');
     const standard=compositionLabel('Mobile Phone Lane',language),layers=compositionLabel('Layer Preview Lane',language);
     await byAction(render(),'review').props.onClick();
     const text=textOf(reviewSection(render()));
@@ -351,203 +333,7 @@ test('legacy published composition labels are translated in review, and the port
 });
 
 
-test('Admin room layout shows one frozen preview and exact locked choices without opening template writes',()=>{
-  const initial=initialState();initial.presentation.lanes[0].operatorAdjustable=['table.color'];
-  initial.presentation.assets=[{id:'bg-one',label:'Salong'},{id:'table-one',label:'Grön filt'}];
-  const content=html(initial,{roomId:'north-main',roomLayout:true});
-  assert.match(content,/data-locked="background"[\s\S]*?Salong/);assert.match(content,/data-locked="table"[\s\S]*?Grön filt/);
-  assert.doesNotMatch(content,/<select/,'no scope or composition selector in the room layout');
-  assert.equal((content.match(/data-appearance-preview=/g)||[]).length,1);
-});
-
-test('Admin room layout saves only its room override and reports busy for the entire existing writer operation',async()=>{
-  const initial=initialState({branding:{roomOverrides:{'north-vip':{background:'bg-two'}}}}),busy=[];let finish,body;
-  const h=stateful(initial,async(_url,request)=>{body=JSON.parse(request.body);return new Promise(resolve=>{finish=resolve;});},{roomId:'north-main',roomLayout:true,onBusyChange:value=>busy.push(value)});
-  choice(h.render(),'Bakgrund').props.onChange('bg-two');
-  const saving=byAction(h.render(),'save-draft').props.onClick();
-  assert.equal(busy.at(-1),true);assert.equal(byAction(h.render(),'save-draft').props.disabled,true);
-  assert.deepEqual(body.branding.roomOverrides,{'north-main':{background:'bg-two'},'north-vip':{background:'bg-two'}});
-  finish(response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}}));await saving;
-  assert.equal(busy.at(-1),false);assert.equal(byAction(h.render(),'review').props.disabled,false);
-});
-
-test('a mixed appearance draft keeps scoped saving and uses the central room publication',async()=>{
-  const initial=initialState({branding:{roomOverrides:{'north-vip':{background:'bg-one'}}}}),calls=[],dirty=[],busy=[];
-  const h=stateful(initial,async(_url,request)=>{
-    const body=JSON.parse(request.body);calls.push(body);
-    assert.equal(body.action,'save-draft');
-    return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});
-  },{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room',onDirtyChange:value=>dirty.push(value),onBusyChange:value=>busy.push(value)});
-  assert.equal(byAction(h.render(),'review'),undefined);
-  choice(h.render(),'Bakgrund').props.onChange('bg-two');h.render();assert.equal(dirty.at(-1),true);
-  await byAction(h.render(),'save-draft').props.onClick();h.render();
-  assert.equal(calls.length,1);assert.equal(calls[0].expectedPackageRevision,7);assert.equal(calls[0].expectedDraftRevision,0);
-  assert.deepEqual(calls[0].branding.roomOverrides,{'north-main':{background:'bg-two'},'north-vip':{background:'bg-one'}});
-  assert.equal(dirty.at(-1),false);assert.equal(busy.at(-1),false);
-  assert.equal(byAction(h.render(),'review'),undefined);assert.equal(byAction(h.render(),'publish'),undefined);
-});
-
-test('another Studio operation blocks room edits without changing its saved draft or issuing writes',async()=>{
-  const h=stateful(initialState(),()=>assert.fail('blocked room write'),{roomId:'north-main',roomLayout:true,disabled:true});
-  choice(h.render(),'Bakgrund').props.onChange('bg-two');
-  assert.equal(byAction(h.render(),'save-draft').props.disabled,true);await byAction(h.render(),'save-draft').props.onClick();
-});
-
-test('Admin room publication review stays hidden until a room draft is saved and preserves exact review and publish contracts',async()=>{
-  const initial=initialState({branding:{color:'#112233',roomOverrides:{'north-vip':{background:'bg-one'}}}}),calls=[],published=[];
-  let saved;
-  const h=stateful(initial,async(url,request)=>{
-    const body=JSON.parse(request.body);calls.push({url,body,credentials:request.credentials,method:request.method});
-    if(body.action==='save-draft'){
-      saved={...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}};
-      return response(saved);
-    }
-    if(body.action==='review')return response(reviewed(saved,{changes:[{roomId:'north-main',key:'roomOverrides.background',before:'bg-one',after:'bg-two'}]}));
-    assert.equal(body.action,'publish');
-    return response({...saved,packageRevision:8,branding:saved.draft.branding,draft:null,draftRevision:2});
-  },{roomId:'north-main',roomLayout:true,onSaved:value=>published.push(value)});
-  assert.equal(dialog(h.render()).props.open,false);
-  await byAction(h.render(),'publish').props.onClick();assert.equal(calls.length,0);
-  choice(h.render(),'Bakgrund').props.onChange('bg-two');
-  assert.equal(dialog(h.render()).props.open,false);assert.equal(byAction(h.render(),'review').props.disabled,true,'unsaved edits are saved before review');
-  await byAction(h.render(),'save-draft').props.onClick();
-  assert.equal(dialog(h.render()).props.open,false,'saving never opens the publish dialog');
-  assert.equal(byAction(h.render(),'review').props.disabled,false);assert.equal(byAction(h.render(),'publish').props.disabled,true);
-  assert.equal(published.length,0);
-  await byAction(h.render(),'review').props.onClick();
-  assert.equal(dialog(h.render()).props.open,true);assert.equal(byAction(h.render(),'publish').props.disabled,false);
-  await byAction(h.render(),'publish').props.onClick();
-  assert.deepEqual(calls.map(call=>call.body),[
-    {action:'save-draft',expectedDraftRevision:0,expectedPackageRevision:7,branding:{color:'#112233',roomOverrides:{'north-main':{background:'bg-two'},'north-vip':{background:'bg-one'}}}},
-    {action:'review',expectedDraftRevision:1,expectedPackageRevision:7},
-    {action:'publish',expectedDraftRevision:1,expectedPackageRevision:7,reviewToken:'a-valid-review-token'},
-  ]);
-  for(const call of calls){assert.equal(call.url,'/admin-app/api/partner/branding?operator=north');assert.equal(call.credentials,'same-origin');assert.equal(call.method,'POST');}
-  assert.equal(published.length,1);assert.equal(published[0].packageRevision,8);
-  assert.match(textOf(walk(h.render(),node=>node.type===RadixDialog.Title)),/\b8\b/,'the receipt names the new live version');
-  assert.equal(byAction(h.render(),'publish'),undefined,'the receipt replaces the publish step');
-});
-
-
-const picker=(tree,kind)=>walk(tree,node=>node.type===AppearanceChoices&&node.props.kind===kind)[0];
-const lockedLine=(tree,kind)=>walk(tree,node=>node.props?.['data-locked']===kind)[0];
-test('Admin layer choices preserve composition and room allowlists while partners stay locked',()=>{
-  const initial=initialState();initial.presentation.lanes[0].operatorAdjustable=['table.color'];
-  const partner=stateful(initial,()=>assert.fail('read only'),{roomId:'north-main',roomLayout:true});
-  assert.equal(picker(partner.render(),'background'),undefined);assert.ok(lockedLine(partner.render(),'background'));
-  const admin=stateful(initial,()=>assert.fail('read only'),{roomId:'north-main',roomLayout:true,adminChoices:true});
-  for(const [kind,ids] of Object.entries({background:['bg-one','bg-two'],table:['table-one','table-two'],dealer:['astrid','vera']})){
-    assert.deepEqual(Array.from(picker(admin.render(),kind).props.choices,row=>row.id),ids);
-  }
-  const baked=initialState();baked.presentation.lanes[0].layers.background={enabled:true,mode:'baked',default:null,allowed:[]};
-  const fixed=stateful(baked,()=>assert.fail('read only'),{roomId:'north-main',roomLayout:true,adminChoices:true});
-  assert.equal(picker(fixed.render(),'background'),undefined);assert.ok(lockedLine(fixed.render(),'background'));
-  assert.notEqual(textOf(lockedLine(fixed.render(),'background')),textOf(lockedLine(partner.render(),'background')),'a baked background explains why it is locked');
-  const vip=stateful(initialState({roomDealerChoices:{'north-main':['astrid','vera'],'north-vip':[]}}),()=>assert.fail('read only'),{roomId:'north-vip',roomLayout:true,adminChoices:true});
-  assert.equal(picker(vip.render(),'dealer'),undefined);assert.ok(lockedLine(vip.render(),'dealer'),'a table without assigned dealers explains it instead of offering a choice');
-});
-
-test('Admin room overrides save the unlocked layers through the same draft contract and report the live status to the header',async()=>{
-  const initial=initialState({branding:{lane:'mobile-phone',background:'bg-one'}});initial.presentation.lanes[0].operatorAdjustable=['table.color'];
-  initial.presentation.assets=[{id:'bg-one',label:'Salong'},{id:'bg-two',label:'Terrass'},{id:'table-one',label:'Grön filt'}];
-  const statuses=[],calls=[];
-  const h=stateful(initial,async(_url,request)=>{const body=JSON.parse(request.body);calls.push(body);return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:body.branding}});},
-    {roomId:'north-main',roomLayout:true,adminChoices:true,onStatus:value=>statuses.push(value)});
-  h.render();
-  assert.deepEqual(JSON.parse(JSON.stringify(statuses.at(-1))),{roomId:'north-main',laneId:'mobile-phone',packageRevision:7,draftRevision:0,draft:false,live:{background:'bg-one',dealer:'astrid',table:'table-one'},labels:{background:'Salong',dealer:'astrid',table:'Grön filt'}});
-  picker(h.render(),'background').props.onChange('bg-two');picker(h.render(),'dealer').props.onChange('vera');
-  assert.equal(statuses.at(-1).live.background,'bg-one','unsaved choices are not what the player meets');
-  await byAction(h.render(),'save-draft').props.onClick();
-  assert.deepEqual(calls[0].branding,{lane:'mobile-phone',background:'bg-one',roomOverrides:{'north-main':{background:'bg-two',dealer:'vera'}}});
-  h.render();
-  assert.equal(statuses.at(-1).draft,true);assert.equal(statuses.at(-1).draftRevision,1);assert.equal(statuses.at(-1).live.background,'bg-one','a saved draft is not live until published');
-  h.unmount();assert.equal(statuses.at(-1),null);
-});
-
-test('changing a visual background preserves the chosen dealer, table, other rooms and company defaults',async()=>{
-  const branding={lane:'mobile-phone',background:'bg-one',dealer:'astrid',table:'table-one',roomOverrides:{'north-main':{dealer:'vera',table:'table-two'},'north-vip':{background:'bg-one',dealer:'astrid'}}};
-  const initial=initialState({branding}),calls=[];
-  const h=stateful(initial,async(_url,request)=>{calls.push(JSON.parse(request.body));return response({...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:calls[0].branding}});},{roomId:'north-main',roomLayout:true,adminChoices:true});
-  picker(h.render(),'background').props.onChange('bg-two');
-  assert.equal(picker(h.render(),'dealer').props.effective,'vera');assert.equal(picker(h.render(),'table').props.effective,'table-two');
-  await byAction(h.render(),'save-draft').props.onClick();
-  assert.deepEqual(calls[0].branding,{...branding,roomOverrides:{...branding.roomOverrides,'north-main':{dealer:'vera',table:'table-two',background:'bg-two'}}});
-  assert.equal(calls[0].expectedPackageRevision,7);assert.equal(calls[0].expectedDraftRevision,0);
-  assert.equal(initial.branding.roomOverrides['north-main'].background,undefined,'the read snapshot is not mutated');
-});
-
-test('Admin room appearance links to Studio without a separate geometry writer',()=>{
- const h=stateful(initialState(),()=>assert.fail('no write'),{roomId:'north-main',roomLayout:true,adminChoices:true});
- const links=walk(h.render(),node=>node.type==='a'&&node.props.href?.startsWith('/admin/scenes?'));
- assert.equal(links.length,1);const query=new URL(links[0].props.href,'https://test.invalid').searchParams;
- assert.equal(query.get('operator'),'op-1');assert.equal(query.get('table'),'north-main');
- assert.equal(byAction(h.render(),'open-scene-layout'),undefined);
-});
-
-test('Admin reviews and publishes only the selected room material with the saved revisions',async()=>{
-  const initial=initialState();initial.rooms[0].materialPublishable=true;
-  const branding={...initial.branding,roomOverrides:{'north-main':{background:'bg-two',table:'table-two'}}};
-  Object.assign(initial,{draftRevision:1,draft:{revision:1,basePackageRevision:7,branding}});
-  const calls=[],saved=[];
-  const h=stateful(initial,async(_url,request)=>{
-    const body=JSON.parse(request.body);calls.push(body);
-    return response(body.action==='review'?reviewed(initial,{changes:[{roomId:'north-main',key:'background',before:null,after:'bg-two'}]})
-      :{...initial,packageRevision:8,branding,draft:null,draftRevision:2});
-  },{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room',onSaved:state=>saved.push(state)});
-  assert.equal(textOf(byAction(h.render(),'review')),'Publicera materialval');
-  await byAction(h.render(),'review').props.onClick();
-  assert.equal(byAction(h.render(),'publish').props.disabled,false);
-  await byAction(h.render(),'publish').props.onClick();
-  assert.deepEqual(calls,[{action:'review',expectedDraftRevision:1,expectedPackageRevision:7},
-    {action:'publish-room-material',expectedDraftRevision:1,expectedPackageRevision:7,reviewToken:'a-valid-review-token',roomId:'north-main'}]);
-  assert.equal(saved.length,1);assert.equal(saved[0].packageRevision,8);
-});
-
-test('Admin never offers material publication for mixed drafts, another room or a room without settings',()=>{
-  const initial=initialState();initial.rooms[0].materialPublishable=true;
-  const onlyMaterial={...initial.branding,roomOverrides:{'north-main':{background:'bg-two'}}};
-  // The room's own dealer publishes alone only for a dealer the server found J08 can switch to (materialDealers);
-  // otherwise the full publication, with the reason. The company's dealer and another room's never do.
-  const ownDealer={...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:{...onlyMaterial,roomOverrides:{'north-main':{background:'bg-two',dealer:'vera'}}}}};
-  const roomOptions={roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room'};
-  const unknown=stateful(ownDealer,()=>assert.fail('render only'),roomOptions).render();
-  assert.equal(byAction(unknown,'review'),undefined);
-  assert.match(textOf(unknown),/Den nya dealern publiceras med spelbordets fullständiga publicering/);
-  const elsewhere={...ownDealer,rooms:ownDealer.rooms.map((room,index)=>index===0?{...room,materialDealers:['orbit']}:room)};
-  assert.equal(byAction(stateful(elsewhere,()=>assert.fail('render only'),roomOptions).render(),'review'),undefined);
-  const known={...ownDealer,rooms:ownDealer.rooms.map((room,index)=>index===0?{...room,materialDealers:['vera']}:room)};
-  assert.equal(textOf(byAction(stateful(known,()=>assert.fail('render only'),roomOptions).render(),'review')),'Publicera materialval');
-  for(const branding of [{...onlyMaterial,dealer:'vera'},
-    {...onlyMaterial,roomOverrides:{...onlyMaterial.roomOverrides,'north-vip':{dealer:'vera'}}},
-    {...onlyMaterial,roomOverrides:{...onlyMaterial.roomOverrides,'north-vip':{}}},
-    {...onlyMaterial,roomOverrides:{...onlyMaterial.roomOverrides,'north-vip':{table:'table-two'}}}]){
-    const view={...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding}};
-    const h=stateful(view,()=>assert.fail('mixed draft cannot publish'),{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room'});
-    assert.equal(byAction(h.render(),'review'),undefined);
-  }
-  for(const options of [{roomId:'north-vip',adminChoices:true},{roomId:'north-main',adminChoices:false}]){
-    const view={...initial,draftRevision:1,draft:{revision:1,basePackageRevision:7,branding:onlyMaterial}};
-    assert.equal(byAction(stateful(view,()=>assert.fail('no publish'),{publication:'room',...options}).render(),'review'),undefined);
-  }
-});
-
-// R1 (docs/design/README.md): in Admin's open blackjack room the room's Publicera (RoomRelease) is the one primary, so
-// the editor's own buttons stay secondary; Partnerportalen and Admin's inline publisher keep their own primary.
-test('Admin room publication leaves the one primary to the room; Partnerportalen and the inline publisher keep theirs',()=>{
-  const primary=(tree,action)=>/sg-btn-primary/.test(byAction(tree,action)?.props.className??'');
-  const editing=stateful(withDraft(),()=>assert.fail('render only'),{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'room'});
-  const room=editing.render();
-  assert.equal(primary(room,'save-draft'),false);assert.equal(primary(room,'review'),false);
-  // Unsaved edits hide the room's Publicera ("Kan inte publiceras än"), so saving is the view's primary meanwhile.
-  choice(room,'background').props.onChange('bg-one');
-  assert.equal(primary(editing.render(),'save-draft'),true,'the save is the next step while edits are unsaved');
-  assert.ok(walk(room,node=>node.type==='a'&&textOf(node)==='Placera')[0],'Placera opens the environment the room binds');
-  const inline=stateful(withDraft(),()=>assert.fail('render only'),{roomId:'north-main',roomLayout:true,adminChoices:true,publication:'inline'}).render();
-  assert.equal(primary(inline,'review'),true,'an inline publisher (roulette, paused) keeps its primary');
-  const portal=stateful(withDraft(),()=>assert.fail('render only'),{}).render();
-  assert.equal(primary(portal,'review'),true,'Partnerportalen keeps its own primary');
-});
-test('Spelkonsol: five panel and five chip buttons, the default pressed, a room inherits the company look until it picks its own',async()=>{
+test('Spelkonsol: five panel and five chip buttons, the default pressed, and the default removes the company choice',async()=>{
   const calls=[],initial=initialState({branding:{color:'#112233',console:'noir'}});
   const looks=(tree,key)=>walk(tree,node=>node.type==='button'&&node.props?.['data-look']===key);
   const pressed=(tree,key)=>looks(tree,key).filter(node=>node.props['aria-pressed']===true).map(node=>node.props['data-value']);
@@ -558,21 +344,15 @@ test('Spelkonsol: five panel and five chip buttons, the default pressed, a room 
   looks(company.render(),'console').find(node=>node.props['data-value']==='scout').props.onClick();// the default removes the company choice
   await byAction(company.render(),'save-draft').props.onClick();
   assert.deepEqual(calls[0].branding,{color:'#112233',chips:'lyx'});
-  const room=stateful(initial,()=>assert.fail('render only'),{roomId:'north-main'});
-  assert.deepEqual(pressed(room.render(),'console'),['noir'],'the room inherits the company panel');
-  looks(room.render(),'console').find(node=>node.props['data-value']==='midnatt').props.onClick();
-  assert.deepEqual(pressed(room.render(),'console'),['midnatt']);
-  looks(room.render(),'console').find(node=>node.props['data-value']==='noir').props.onClick();
-  assert.deepEqual(pressed(room.render(),'console'),['noir']);assert.equal(byAction(room.render(),'save-draft').props.disabled,true,'picking the inherited look again leaves no own choice');
   assert.match(html(initialState({canConfigure:false})),/<fieldset[^>]*data-field="spelkonsol"[^>]*disabled|<fieldset[^>]*disabled[^>]*data-field="spelkonsol"/);
 });
 
 test('Dealer shows the scene clip choice to Scoutgaming staff with a link to the scene page, and nothing to a company',()=>{
-  const staff=html(initialState(),{roomId:'north-main',sceneLinks:true}),lane=initialState().presentation.lanes[0];
+  const staff=html(initialState(),{sceneLinks:true}),lane=initialState().presentation.lanes[0];
   const line=staff.slice(staff.indexOf('data-clip-choice'));
   assert.match(line,/Klippval[\s\S]*OpenClaw styr[\s\S]*gäller alla spelbord med scenen/,'the published choice of a new scene');
   assert.match(line,new RegExp(`href="/admin/scenes/${encodeURIComponent(lane.id)}"`));
   const mixed=initialState();mixed.presentation.lanes[0].openclaw={...lane.openclaw,deal:'rules'};
-  assert.match(html(mixed,{roomId:'north-main',sceneLinks:true}),/data-clip-choice[\s\S]*Blandat/);
-  assert.doesNotMatch(html(initialState(),{roomId:'north-main'}),/data-clip-choice|\/admin\/scenes\//,'a company sees no Admin link');
+  assert.match(html(mixed,{sceneLinks:true}),/data-clip-choice[\s\S]*Blandat/);
+  assert.doesNotMatch(html(initialState()),/data-clip-choice|\/admin\/scenes\//,'a company sees no Admin link');
 });

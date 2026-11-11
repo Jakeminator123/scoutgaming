@@ -41,6 +41,8 @@ import {canonicalStudioJson} from '../../../../packages/studio-registry/server/d
 import {fullBackgroundExperienceFixture} from '../../../../test/fixtures/background-experience-full.mjs';
 import {resolveNativeRoomGameMaterial} from '../../../../packages/presentation/server/native-room-game-material.mjs';
 import {incompressibleTake,incompressibleText} from '../fixtures/large-package.mjs';
+import {createTableCardFlow} from '../../components/table-card-flow.mjs';
+import {createRoomGameConfigClient} from '../../lib/rooms/room-game-config-client.mjs';
 
 // Utan konto-id: en betrodd adapter utan rätt att publicera utseende (som före andra versionen).
 const actor={user:'release-admin',role:'admin'};
@@ -1065,23 +1067,6 @@ test('a dealer change publishes narrowly: rooms with another dealer keep their c
     assert.deepEqual([config.material.dealerId,config.language,config.limitPreset,config.packageRevision],['paow','sv','casual',after.revision]);
     assert.deepEqual((await f.persisted()).heads.filter(row=>row.room_id!==a),before.heads.filter(row=>row.room_id!==a));
   });
-
-  // "Publicera materialval" offers a dealer only where J08 can switch the room to it (d): the server's state names them.
-  await t.test('the state names the dealers a room can switch to narrowly, only with its settings and native material',async()=>{
-    const readAdministration=()=>f.raw.readDocument('administration');
-    const roomGameConfigs=async entries=>new Map((await f.rows('SELECT room_id,version,body FROM croupier_game.shared_table_configs WHERE room_id=ANY($1::text[])',[entries.map(([id])=>id)]))
-      .filter(row=>entries.some(([id,version])=>id===row.room_id&&version===row.version)).map(row=>[row.room_id,JSON.parse(row.body)]));
-    const dealersOf=async port=>Object.fromEntries((await createPartnerBrandingApi({store:f.direct,readAdministration,readProject:()=>assert.fail('frozen'),
-      ...(port?{roomGameConfigs:port}:{})}).readState({operatorId:'north'})).rooms.map(room=>[room.id,room.materialDealers?[...room.materialDealers].sort():null]));
-    assert.deepEqual(await dealersOf(null),{[a]:null,[b]:null},'without the settings reader no dealer is offered');
-    assert.deepEqual(await dealersOf(roomGameConfigs),{[a]:['dragan','paow'],[b]:['dragan','paow']});
-    // Non-native material: J08 refuses a dealer change (422), so that room offers none.
-    const version=(await bindings())[a],[{body}]=await f.rows('SELECT body FROM croupier_game.shared_table_configs WHERE room_id=$1 AND version=$2',[a,version]);
-    const legacy=JSON.parse(body);legacy.material.revision='legacy-room-material';delete legacy.material.film;
-    await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[a,version,JSON.stringify(legacy)]);
-    try { assert.deepEqual(await dealersOf(roomGameConfigs),{[a]:null,[b]:['dragan','paow']}); }
-    finally { await f.pool.query('UPDATE croupier_game.shared_table_configs SET body=$3 WHERE room_id=$1 AND version=$2',[a,version,body]); }
-  });
 });
 
 // Mergarens granskning av #1181: förhandsvisningen använder J08:s egen regel (retainedRoomGameMaterial), så den
@@ -1185,4 +1170,61 @@ test('a binding to a room outside the package is no blocker, as J08 drops it',as
   assert.deepEqual(view.affectedRooms.map(row=>[row.id,row.bound,row.rebinds]).sort(),[[b,true,false],[gone,true,false]].sort());
   await f.publish(view);
   assert.equal(Object.hasOwn((await f.direct.getCurrentPackage('north')).branding.roomGameConfigVersions,gone),false,'J08 publishes and drops it');
+});
+
+// Spelbordskortet (components/table-card-flow.mjs) mot den riktiga servern: Admins väg för nivå och språk
+// (room-game-config-api.mjs med dealerns material) och spelbordets publicering (room-release.mjs, som använder utkastet).
+// Ett språk som dealerns material nekar får aldrig ligga kvar som ett osynligt utkast som spärrar spelbordets Publicera.
+test('the table card: a language the dealer material refuses leaves no draft behind that blocks the room publication',async t=>{
+  const f=await releaseFixture(t),roomId=f.id('north-a');
+  await f.saveDraft('north-a',{language:'sv',limitPreset:'prive'});await f.publish(await f.read());
+  const configs=createRoomGameConfigApi({repository:f.raw,scope:f.scope,resolveMaterial:input=>resolveNativeRoomGameMaterial(input,{version:2})});
+  const GET_CONFIG='GET /admin-app/api/admin/room-game-config',POST_CONFIG='POST /admin-app/api/admin/room-game-config';
+  const readConfig=id=>configs.handlers.get(GET_CONFIG)({actor,scope:f.scope,request:new Request(`https://studio.invalid/admin-app/api/admin/room-game-config?operatorId=north&roomId=${id}`)});
+  // Admins klient mot handlarna: samma svar och fel som routen.
+  const settingsClient=createRoomGameConfigClient({fetchImpl:async(url,init={})=>{
+    try{
+      const body=init.body?JSON.parse(init.body):null,query=new URL(url,'https://studio.invalid').searchParams;
+      return Response.json(body?await configs.handlers.get(POST_CONFIG)({actor,scope:f.scope,body}):await readConfig(query.get('roomId')));
+    }catch(error){
+      if(!Number.isInteger(error?.statusCode))throw error;
+      return Response.json({error:error.code,...(error.materialReason?{materialReason:error.materialReason}:{})},{status:error.statusCode});
+    }
+  }});
+  // Bolagets två läsningar som kortet gör dem: materialvalen ur bolagets paket och spelborden med sina inställningar.
+  const branding=createPartnerBrandingApi({store:f.direct,readAdministration:()=>f.raw.readDocument('administration'),readProject:()=>assert.fail('frozen')});
+  const read=async()=>{
+    const state={...await branding.readState({operatorId:'north'}),canConfigure:true};
+    const rooms=await Promise.all(state.rooms.map(async room=>{const receipt=await readConfig(room.id);
+      return {id:room.id,name:room.label,game:room.game,state:'live',settings:{published:receipt.published?.gameConfig??null,draft:receipt.draft}};}));
+    return Object.freeze({state,detail:{operator:{id:'north',slug:'north',name:'north'},revisions:{package:state.packageRevision},canConfigure:{presentations:true,tables:true},
+      assignment:{dealers:[],backgrounds:[],tables:[],limitPresets:['casual','prive','high'],languages:['sv','en'],allow:{},source:{}},rooms}});
+  };
+  const source={load:read,refresh:read,subscribe:()=>()=>{}};
+  const flow=createTableCardFlow({admin:true,operatorId:'north',operatorSlug:'north',room:{id:roomId,name:roomId,state:'live',laneId:f.lane},source,settingsClient,
+    fetchImpl:()=>assert.fail('only level and language are published')});
+  await flow.load();
+  assert.equal(flow.getState().model.fields.language.value,'sv');
+  flow.pick('language','en');
+  await flow.save();
+  assert.match(flow.getState().error,/^Inget publicerades: .*saknar godkänt tal på engelska\.$/);
+  // Spelbordets publicering i Admin: inget nekat språk väntar, och det publicerade står kvar.
+  const view=await f.read();
+  assert.deepEqual(view.blockers.filter(row=>row.area==='speech'),[],'the refused language does not block the room publication');
+  assert.deepEqual(view.changes,[],'nothing of the refused choice is waiting');
+  assert.deepEqual(view.live.settings,{language:'sv',limitPreset:'prive'});
+  const left=(await f.raw.readDocument('administration')).value.roomGameConfigs.filter(row=>row.roomId===roomId);
+  assert.deepEqual(left.map(row=>row.gameConfig).filter(config=>config.language!=='sv'||config.limitPreset!=='prive'),[],'no saved choice differs from the published one');
+  // Kortet visar inget sparat som väntar.
+  assert.equal(flow.getState().model.settingsPending,null);
+  // Ett utkast som redan ligger kvar (sparat i den gamla rutan Spelinställningar) syns på kortet och kan tas bort.
+  await f.saveDraft('north-a',{language:'en',limitPreset:'prive'});
+  await flow.reload();
+  assert.deepEqual(flow.getState().model.settingsPending,{label:'språket Engelska',editable:true,reason:''});
+  assert.deepEqual((await f.read()).blockers.filter(row=>row.area==='speech').length,1,'the old draft blocks the room publication');
+  await flow.dropSettingsDraft();
+  assert.equal(flow.getState().error,'');
+  assert.equal(flow.getState().model.settingsPending,null);
+  const cleared=await f.read();
+  assert.deepEqual([cleared.blockers.filter(row=>row.area==='speech'),cleared.changes],[[],[]]);
 });

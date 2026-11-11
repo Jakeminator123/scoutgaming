@@ -856,7 +856,7 @@
       "title": "Ett spelbords materialbyte",
       "note": "Handgranskad avgränsad väg för Admin. Fryst presentation, bara spelbordets bakgrund och bordsgrafik; ingen projektinfångning eller materialmerge. Kodankarna är inte driftacceptans.",
       "nodes": [
-        {"id": "appearance", "label": "Materialval", "place": "PartnerAppearance i Admin", "col": 0, "row": 0},
+        {"id": "appearance", "label": "Materialval", "place": "Spelbordets kort i Admin", "col": 0, "row": 0},
         {"id": "branding", "label": "Branding-API", "place": "Session, scope, CAS och utkastgräns", "col": 1, "row": 0},
         {"id": "store", "label": "Bolagslagring", "place": "Publicering och journal i samma SQL-transaktion", "col": 2, "row": 0},
         {"id": "config", "label": "Spelinställningar", "place": "Nytt materialval för A, fryst B", "col": 2, "row": 1}
@@ -867,7 +867,7 @@
           "label": "Publicera materialval", "conditional": true,
           "explanation": "Spara och granska går via befintlig branding-route. Admin skickar roomId och de granskade revisionerna för publish-room-material; routen avvisar extra fält och bestämmer actor/scope från sessionen.",
           "evidence": [
-            {"path": "apps/admin/components/partner-appearance.tsx", "match": "...(action === 'publish-room-material' ? {roomId} : {}),"},
+            {"path": "apps/admin/components/table-card-flow.mjs", "match": "const published = await command(narrow ? 'publish-room-material' : 'publish', { ...(narrow ? { roomId: room.id } : {}), reviewToken: review.reviewToken,"},
             {"path": "apps/admin/lib/partner-session.mjs", "match": "'publish-room-material':['action','roomId','expectedDraftRevision','expectedPackageRevision','reviewToken'],"}
           ]
         },

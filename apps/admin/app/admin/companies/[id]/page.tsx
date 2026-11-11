@@ -28,7 +28,7 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
       </div>
       <div className="table-card-foot">
         {table.warnings.map(warning => <Note tone="warn" key={warning}>{warning}</Note>)}
-        <TableCardControls table={table} operatorId={company.id} dealerNames={dealerNames} rooms={rooms} />
+        <TableCardControls table={table} operatorId={company.id} operatorSlug={company.slug} dealerNames={dealerNames} rooms={rooms} />
       </div>
     </article></div>)}</div> : <Empty title="Inga spelbord än" text="Spelbord som skapas syns här." />}
     {archived.length ? <Card title="Arkiverade spelbord"><p className="small muted">Arkiverade före Ta bort. Ingen spelar på dem, men de håller kvar sin scen. De kan bara tas bort.</p>

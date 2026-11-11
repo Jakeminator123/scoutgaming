@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {createPublicationChain, company, otherCompany, compositionId} from '../fixtures/admin-publication-chain.mjs';
+import {createPublicationChain, company, otherCompany, compositionId, chainBackgrounds} from '../fixtures/admin-publication-chain.mjs';
 import {createPresentationRoomClient, createPresentationRoomController} from '../../apps/admin/lib/rooms/presentation-room-client.mjs';
 import {readPackagePresentation} from '../../packages/presentation/server/presentation-package.mjs';
 import {loadLobbyCatalog, lobbySelection, playUrlFor} from '../../apps/admin/client/runtime/public-lobby-catalog.mjs';
@@ -13,7 +13,8 @@ import {resolvePlayerSelection} from '../../packages/presentation/runtime/player
 import {createStudioNativeAuth} from '../../packages/studio-access/studio-native-auth.mjs';
 import {createStudioDocumentApi} from '../../apps/admin/lib/studio-document-api.mjs';
 import {createStudioAdminApi} from '../../apps/admin/lib/studio-admin-api.mjs';
-import {createOperatorPackageApi} from '../../apps/admin/lib/operator-package-api.mjs';
+import {COMPANY_ASSIGNMENT_ACTION, createOperatorPackageApi} from '../../apps/admin/lib/operator-package-api.mjs';
+import {adminAssignmentView} from '../../apps/admin/lib/partner-assignment.mjs';
 import {validateProject} from '../../packages/presentation/contracts/studio-model.mjs';
 
 // One package crosses actual N1/N2/public/game selectors. Only storage, account
@@ -77,6 +78,31 @@ async function publishWithExistingController(f, {operator = company, name = 'C6 
     if (previousBase === undefined) delete process.env.NEXT_PUBLIC_LAB_BASE_PATH;
     else process.env.NEXT_PUBLIC_LAB_BASE_PATH = previousBase;
   }
+}
+
+// N1 Bolag › Får använda through the real Admin package API: the company may choose the listed backgrounds at its
+// tables, and the publication lays them on the company's frozen scene. Only provider metadata is synthetic.
+async function allowCompanyBackgrounds(f, backgrounds) {
+  const videoRegistry = {async loadCaptured(snapshot) {return {videos: snapshot.mediaRows.map(row => ({id: row.id,
+    dealer: row.classification.dealerId, sha256: row.sha256, bytes: row.size, classification: row.classification,
+    available: true, integrity: 'verified'})), families: [], summary: {readable: true, snapshotReadable: true}};}, async verifyCapturedMedia() {}};
+  const packages = createOperatorPackageApi({pool: f.operators, scope: f.config.scope, repository: f.repository, videoRegistry,
+    storeFactory: async () => f.store, now: f.config.now});
+  const admin = createStudioAdminApi({authorize: createStudioNativeAuth(f.config), allowedOrigins: f.config.allowedOrigins, publicHosts: f.config.publicHosts,
+    handlers: new Map([...packages.handlers]), preparations: packages.preparations, mutationTransaction: work => f.repository.transaction(work)});
+  const before = await f.store.getCurrentPackage(company.id), south = await f.store.getCurrentPackage(otherCompany.id);
+  const view = adminAssignmentView(before, readPackagePresentation(before));
+  assert.equal(view.allow.background, false, 'the company chooses no background before Får använda');
+  const response = await admin.handle(new Request(f.origin + '/admin-app/api/admin/operator-package', {method: 'POST',
+    headers: {cookie: f.auth.admin, origin: f.origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json'},
+    body: JSON.stringify({action: COMPANY_ASSIGNMENT_ACTION, operatorId: company.id, expectedPackageRevision: before.revision, lanes: before.lanes,
+      assignment: {allow: {...view.allow, background: true}, limitPresets: view.limitPresets, languages: view.languages, ...view.current, backgrounds}})}));
+  assert.equal(response.status, 200, await response.clone().text());
+  const granted = await f.store.getCurrentPackage(company.id);
+  assert.equal(granted.revision, before.revision + 1);
+  assert.deepEqual(readPackagePresentation(granted).lanes.find(lane => lane.id === compositionId).layers.background.allowed, backgrounds);
+  assert.deepEqual(await f.store.getCurrentPackage(otherCompany.id), south, 'Får använda for North leaves South alone');
+  return granted;
 }
 
 function decodeEntry(html) {
@@ -219,8 +245,9 @@ test('C6 N2 publication shares the current registry and rolls back package, audi
   assert.deepEqual(readPackagePresentation(await f.store.getCurrentPackage(company.id)), initial.presentation);
 });
 
-// Admin skapar spelbordet med Nytt spelbord (room-quick-create.mjs); här samma POST genom den befintliga
-// kontrollern, och därefter N2 i webbläsaren.
+// Admin skapar spelbordet med Nytt spelbord (room-quick-create.mjs); här samma POST genom den befintliga kontrollern,
+// utan spelinställningar, och Får använda ger bolaget en andra bakgrund. Därefter N2 i webbläsaren: spelbordets kort
+// (components/table-card.tsx) sparar utkastet, granskar och publicerar med en knapp.
 test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the public lobby and game entry',
   {skip: browserModule ? false : 'Set CROUPIER_BROWSER_FIXTURE_MODULE to run the isolated C6 browser chain', timeout: 60_000}, async t => {
     const {chromium} = await import(pathToFileURL(browserModule).href);
@@ -258,7 +285,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
       }
     });
     await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
-    origin = 'http://127.0.0.1:' + server.address().port; f = await createPublicationChain(origin, {roomAppearance: true});
+    origin = 'http://127.0.0.1:' + server.address().port; f = await createPublicationChain(origin, {roomBackgrounds: true});
     const context = await browser.newContext({viewport: {width: 1280, height: 900}, serviceWorkers: 'block'});
     context.setDefaultTimeout(10_000);
     await context.route('**/*', route => {
@@ -276,12 +303,16 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
       if (path.startsWith('/admin-app/api/') && response.status() >= 400) errors.push('Unexpected API response ' + response.status() + ' ' + path);
     });
     const receipt = await publishWithExistingController(f), chain = await assertPublishedChain(f, receipt);
+    // N1 gives the company a second background under Får använda; the room keeps the scene's own as published.
+    const [salong, terrass] = chainBackgrounds;
+    const granted = await allowCompanyBackgrounds(f, [salong.id, terrass.id]), grantedPresentation = readPackagePresentation(granted);
+    assert.deepEqual(granted.tables, chain.pack.tables, 'Får använda keeps the room');
     await useCookie(f.auth.north);
     // The page has not opened anything yet; read the partner snapshot through the same handler the server forwards to.
     const partnerResponse = await f.handle(new Request(origin + partnerPath(company.slug), {headers: {cookie: f.auth.north}}));
     const partner = {status: partnerResponse.status, body: await partnerResponse.json()};
-    assert.equal(partner.status, 200); assert.deepEqual(partner.body.presentation, chain.partner.presentation);
-    assert.equal(partner.body.packageRevision, String(receipt.packageRevision));
+    assert.equal(partner.status, 200); assert.deepEqual(partner.body.presentation, grantedPresentation);
+    assert.equal(partner.body.packageRevision, String(granted.revision));
     // Unlike an API-only receipt, this mounts the complete N2 workspace from
     // authenticated production page data and follows its actual navigation.
     const overview = '/partner/' + company.slug, rooms = overview + '/rooms';
@@ -289,46 +320,63 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     const beforePartner = structuredClone(f.operators.tables.operator_packages);
     const beforeAdministration = await f.repository.readDocument('administration');
     assert.equal((await page.goto(origin + overview + roomQuery)).status(), 200);
-    const workspace = page.locator('[data-surface="partner"]');
+    // The shell's root; the table card inside it carries the same data-surface for its own styles.
+    const workspace = page.locator('.partner-portal[data-surface="partner"]');
     await workspace.getByRole('heading', {name: 'Översikt', exact: true}).waitFor();
     // The shell: company, "Dealers och scener · Publicering N" and the role word (TERMINOLOGI).
-    assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + receipt.packageRevision);
+    assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + granted.revision);
     assert.equal(await workspace.locator('.side .foot .who .small').textContent(), 'administratör');
     const staffLinks = () => workspace.locator('a[href="/admin"], a[href^="/lobby"]');
     assert.equal(await staffLinks().count(), 0, 'ordinary N2 never receives staff portal links');
     // A menu entry may carry a count after its label (tables, pending items).
     const nav = workspace.getByRole('navigation', {name: 'Meny', exact: true});
     const menu = label => nav.getByRole('link', {name: new RegExp('^' + label + '\\s*\\d*$')});
-    const brandingRead = page.waitForResponse(response => new URL(response.url()).pathname === '/admin-app/api/partner/branding');
+    // The table card reads the company's appearance and its assignment (Får använda) through the partner API.
+    const read = path => page.waitForResponse(response => new URL(response.url()).pathname === '/admin-app/api/partner/' + path
+      && response.request().method() === 'GET');
+    const brandingRead = read('branding'), assignmentRead = read('assignment');
     await menu('Spelbord').click();
     const brandingResponse = await brandingRead;
     assert.equal(brandingResponse.status(), 200);
     const branding = await brandingResponse.json();
-    assert.equal(branding.operatorId, company.id); assert.equal(branding.packageRevision, receipt.packageRevision);
-    assert.equal(branding.canConfigure, true); assert.deepEqual(branding.presentation, chain.partner.presentation);
+    assert.equal(branding.operatorId, company.id); assert.equal(branding.packageRevision, granted.revision);
+    assert.equal(branding.canConfigure, true); assert.deepEqual(branding.presentation, grantedPresentation);
     assert.equal(branding.rooms.find(room => room.id === receipt.room.id)?.presentationLaneId, compositionId, 'the room shows the published scene template');
+    const assignmentResponse = await assignmentRead;
+    assert.equal(assignmentResponse.status(), 200);
+    const assignment = await assignmentResponse.json();
+    assert.equal(assignment.operator.id, company.id); assert.equal(assignment.revisions.package, granted.revision);
+    assert.equal(assignment.assignment.allow.background, true);
+    assert.deepEqual(assignment.assignment.backgrounds.map(row => row.id), [salong.id, terrass.id], 'the company has the backgrounds Får använda gave');
+    assert.deepEqual(assignment.rooms.map(room => [room.id, room.state, room.settings.published]), [[receipt.room.id, 'live', null]],
+      'the new room is the company\'s only table and has no published game settings yet');
     await page.waitForURL(origin + rooms + roomQuery);
-    // Spelbord: a selected room opens its editor with one heading row (the room name and its
-    // state), the published version in the status line and a play-test link. The breadcrumb
-    // "Spelbord" opens the list of room cards; the company default is its own scope.
-    const appearance = workspace.getByRole('region', {name: 'Spelbordets materialval och publicering', exact: true});
+    // Spelbord: a selected room opens its card, a region named after the room with its name and state as the heading,
+    // marked in the list of rooms; the shell shows the published version and the card that nothing waits. On a
+    // computer the list stands beside the card; on a phone they alternate and the breadcrumb "Spelbord" leads back
+    // to the list. The company default is its own scope.
+    const card = workspace.getByRole('region', {name: receipt.room.name, exact: true});
     const roomName = new RegExp('^' + receipt.room.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const assertRoom = async (packageRevision = receipt.packageRevision) => {
-      await appearance.getByRole('heading', {level: 1, name: roomName}).waitFor();
-      assert.match(await appearance.getByRole('heading', {level: 1}).textContent(), /öppet$/, 'the live room is marked open');
-      await appearance.getByRole('status').filter({hasText: 'Publicering ' + packageRevision}).waitFor();
-      const play = appearance.getByRole('link', {name: 'Provspela', exact: true});
-      const url = new URL(await play.getAttribute('href'), origin);
-      assert.equal(url.searchParams.get('operator'), company.slug); assert.equal(url.searchParams.get('table'), receipt.room.id);
+    // includeHidden: on a phone the list is hidden while the card is shown.
+    const roomButton = () => workspace.getByRole('list', {name: 'Spelbord', exact: true, includeHidden: true})
+      .getByRole('button', {name: 'Öppna ' + receipt.room.name, exact: true, includeHidden: true});
+    const backgrounds = card.getByRole('group', {name: 'Bakgrund från början', exact: true});
+    const background = asset => backgrounds.getByRole('radio', {name: asset.label, exact: true});
+    const assertRoom = async ({packageRevision = granted.revision, published = salong} = {}) => {
+      await card.getByRole('heading', {level: 2, name: roomName}).waitFor();
+      assert.match(await card.getByRole('heading', {level: 2}).textContent(), /Öppet$/, 'the live room is marked open');
+      assert.equal(await roomButton().getAttribute('aria-current'), 'true', 'the list marks the room the card shows');
+      await workspace.locator('.side .context b').filter({hasText: new RegExp('^Publicering ' + packageRevision + '$')}).waitFor({state: 'attached'});
+      await card.getByRole('status').filter({hasText: /^Allt är publicerat\.$/}).waitFor();
+      assert.equal(await background(published).isChecked(), true, 'the published background is the chosen one');
       assert.equal(await staffLinks().count(), 0);
     };
-    const crumbs = () => workspace.getByRole('navigation', {name: 'Brödsmulor', exact: true});
-    const roomCard = async () => {
+    const crumbs = () => card.getByRole('navigation', {name: 'Brödsmulor', exact: true});
+    const listedRoom = async () => {
       await workspace.getByRole('heading', {level: 1, name: 'Spelbord', exact: true}).waitFor();
-      const card = workspace.getByRole('list', {name: 'Spelbord', exact: true}).getByRole('button', {name: 'Öppna ' + receipt.room.name, exact: true});
-      await card.waitFor(); return card;
+      await roomButton().waitFor(); return roomButton();
     };
-    const companyHeading = () => appearance.getByRole('heading', {level: 1, name: 'Bolagets standard', exact: true});
+    const companyHeading = () => workspace.getByRole('heading', {level: 1, name: 'Bolagets standard', exact: true});
     await assertRoom();
     await page.reload(); await assertRoom();
     await menu('Översikt').click();
@@ -338,16 +386,19 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     await page.goForward(); await page.waitForURL(origin + overview + roomQuery);
     await workspace.getByRole('heading', {name: 'Översikt', exact: true}).waitFor();
     await menu('Spelbord').click(); await page.waitForURL(origin + rooms + roomQuery); await assertRoom();
+    assert.equal(await crumbs().count(), 0, 'on a computer the list stands beside the card, without a way back');
+    await page.setViewportSize({width: 390, height: 844}); await assertRoom();
     await crumbs().getByRole('link', {name: 'Spelbord', exact: true}).click();
     await page.waitForURL(origin + rooms);
-    assert.match(await (await roomCard()).textContent(), /öppet/);
+    assert.match(await (await listedRoom()).textContent(), /Öppet/);
     await workspace.getByRole('button', {name: 'Bolagets standard', exact: true}).click();
     await page.waitForURL(origin + rooms + '?scope=company'); await companyHeading().waitFor();
     await page.reload(); await companyHeading().waitFor();
-    await page.goBack(); await page.waitForURL(origin + rooms); await roomCard();
+    await page.goBack(); await page.waitForURL(origin + rooms); await listedRoom();
     await page.goBack(); await page.waitForURL(origin + rooms + roomQuery); await assertRoom();
-    await page.goForward(); await page.waitForURL(origin + rooms); await roomCard();
+    await page.goForward(); await page.waitForURL(origin + rooms); await listedRoom();
     await page.goForward(); await page.waitForURL(origin + rooms + '?scope=company'); await companyHeading().waitFor();
+    await page.setViewportSize({width: 1280, height: 900});
     assert.equal((await page.goto(origin + '/partner/' + otherCompany.slug + '/rooms' + roomQuery)).status(), 403);
     assert.equal(await page.locator('[data-surface="partner"]').count(), 0, 'foreign page never renders a workspace');
     // The same real loader distinguishes N1 from membership-bound N2; the
@@ -358,123 +409,127 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     assert.equal(await workspace.getByRole('link', {name: 'Spelarlobby ↗', exact: true}).getAttribute('href'), '/lobby?operator=' + company.slug + '&room=' + receipt.room.id);
     assert.deepEqual(f.operators.tables.operator_packages, beforePartner, 'workspace visits never republish');
     assert.deepEqual(await f.repository.readDocument('administration'), beforeAdministration, 'workspace visits never change room ownership');
-    // Write through the real N2 workspace and HTTP handler. The selected room
-    // owns the override; the frozen composition and company defaults stay intact.
-    // Table colour is no longer a partner choice (Jakob 2026-10-28) and this lane
-    // grants the company nothing else, so the editor shows every layer locked and the
-    // room draft is saved with the same command the editor sends; review and
-    // publication are then clicked in the editor and its review dialog.
+    // Write through the real N2 workspace and HTTP handler. The selected room owns the override; the frozen
+    // composition and company defaults stay intact. Table colour is no longer a partner choice (Jakob 2026-10-28):
+    // the card offers the backgrounds Får använda gave and shows the table, level, language and dealer as
+    // Scoutgaming's, with the reason. Publicera saves the room's draft, reviews it and publishes it, with the same
+    // three commands the editor sent; each is held at the handler until the step before it has been checked.
     await useCookie(f.auth.north);
     await page.goto(origin + rooms + roomQuery); await assertRoom();
-    assert.equal(await appearance.getByRole('combobox', {name: 'Bordsfärg', exact: true}).count(), 0, 'no table colour control for partners');
-    assert.deepEqual(await appearance.getByRole('tab').allTextContents(), ['Materialval', 'Dealer', 'Spelinställningar', 'Tillgänglighet', 'Historik']);
-    const locked = await appearance.locator('[data-locked]').evaluateAll(rows => rows.map(row => row.dataset.locked).sort());
-    assert.deepEqual(locked, ['background', 'dealer', 'table'], 'background, table graphics and dealer are shown as locked, not hidden');
-    assert.match(await appearance.locator('[data-locked="dealer"]').textContent(), /låst av Scoutgaming/);
-    const color = '#445566', endpointPath = '/admin-app/api/partner/branding?operator=' + company.slug, endpoint = origin + endpointPath;
-    const expectedBranding = {...branding.branding, roomOverrides: {[receipt.room.id]: {color}}};
+    assert.equal(await card.getByRole('combobox', {name: 'Bordsfärg', exact: true}).count(), 0, 'no table colour control for partners');
+    assert.deepEqual(await backgrounds.getByRole('radio').evaluateAll(inputs => inputs.map(input => [input.value, input.checked, input.disabled])),
+      [[salong.id, true, false], [terrass.id, false, false]], 'the scene background is chosen and Får använda adds the other');
+    assert.equal(await card.getByRole('radio').count(), 2, 'only the background can be chosen');
+    for (const [key, reason] of [['table', 'Scoutgaming väljer bordet.'], ['limitPreset', 'Scoutgaming väljer nivån.'], ['language', 'Scoutgaming väljer språket.']])
+      assert.ok((await card.locator(`[data-field="${key}"]`).textContent()).includes(reason), `${key} is shown as Scoutgaming's choice, not hidden`);
+    await card.getByText('Dealer: Astrid', {exact: true}).waitFor();
+    await card.getByText('Scoutgaming bestämmer vilka dealers ni har.', {exact: true}).waitFor();
+    assert.equal(await card.getByRole('link', {name: 'Be om en dealer', exact: true}).getAttribute('href'), '/partner/' + company.slug + '/help?begar=dealer');
+    const endpoint = origin + '/admin-app/api/partner/branding?operator=' + company.slug;
+    const expectedBranding = {...branding.branding, roomOverrides: {[receipt.room.id]: {background: terrass.id}}};
     const southBefore = await f.store.getCurrentPackage(otherCompany.id);
-    const oldEntry = decodeEntry(await (await f.request(chain.href, {cookie: ''})).text());
-    assert.notEqual(oldEntry.branding.color, color);
+    const entryOf = async () => decodeEntry(await (await f.request(chain.href, {cookie: ''})).text());
+    const choiceOf = entry => resolvePlayerSelection({choices: entry.choices, branding: entry.branding, currentDealer: entry.dealer, composition: entry.composition});
+    const oldEntry = await entryOf();
+    assert.equal(oldEntry.packageRevision, granted.revision);
+    assert.notEqual(oldEntry.branding.background, terrass.id);
+    assert.equal(choiceOf(oldEntry).backgroundValue, salong.id, 'players see the scene background before the publication');
     assert.equal(branding.draft, null);
     assert.equal(branding.draftRevision, 0);
-    assert.ok(branding.presentation.lanes.find(lane => lane.id === compositionId).layers.table.colors.includes(color));
-    const reviewButton = appearance.locator('[data-action="review"]');
-    const saveButton = appearance.getByRole('button', {name: 'Spara utkast', exact: true});
-    assert.equal(await reviewButton.isDisabled(), true, 'no draft, nothing to review or publish');
-    assert.equal(await reviewButton.textContent(), 'Inget att publicera');
-    assert.equal(await saveButton.isDisabled(), true, 'nothing to change, nothing to save');
-    const command = async (button, action) => {
-      const pending = page.waitForResponse(response => response.url() === endpoint
-        && response.request().method() === 'POST' && response.request().postDataJSON().action === action);
-      await button.click();
-      const response = await pending; assert.equal(response.status(), 200, await response.text());
-      return response.json();
-    };
-    const saveDraft = await f.request(endpointPath, {cookie: f.auth.north, body: {action: 'save-draft', expectedDraftRevision: 0,
-      expectedPackageRevision: receipt.packageRevision, branding: expectedBranding}});
-    const saveDraftBody = await saveDraft.text();
-    assert.equal(saveDraft.status, 200, saveDraftBody);
-    const draft = JSON.parse(saveDraftBody);
-    assert.equal(draft.packageRevision, receipt.packageRevision);
+    const publish = card.locator('[data-action="table-card-save"]');
+    assert.equal((await publish.textContent()).trim(), 'Publicera');
+    assert.equal(await publish.isDisabled(), true, 'nothing chosen, nothing to publish');
+    const step = () => {let resolve; const promise = new Promise(done => {resolve = done;}); return {promise, resolve};};
+    const held = {review: step(), publish: step()}, arrived = {review: step(), publish: step()};
+    await page.route(endpoint, async route => {
+      const request = route.request(), action = request.method() === 'POST' ? request.postDataJSON()?.action : null;
+      if (Object.hasOwn(held, action ?? '')) {arrived[action].resolve(); await held[action].promise;}
+      await route.fallback();
+    });
+    const answer = action => page.waitForResponse(response => response.url() === endpoint
+      && response.request().method() === 'POST' && response.request().postDataJSON().action === action);
+    // The keyboard chooses, as in the lobby below: the radios move with the arrows and the changed line follows.
+    await background(salong).focus(); await page.keyboard.press('ArrowRight');
+    await card.getByRole('status').filter({hasText: `Ändrat: bakgrunden från början (${salong.label} → ${terrass.label}).`}).waitFor();
+    assert.equal(await background(terrass).isChecked(), true);
+    assert.equal(await publish.isDisabled(), false, 'one changed choice can be published');
+    const saveAnswer = answer('save-draft'), reviewAnswer = answer('review'), publishAnswer = answer('publish');
+    await publish.click();
+    const saveResponse = await saveAnswer;
+    assert.equal(saveResponse.status(), 200, await saveResponse.text());
+    const draft = await saveResponse.json();
+    await arrived.review.promise;
+    assert.equal(draft.packageRevision, granted.revision);
     assert.equal(draft.draftRevision, 1);
-    assert.equal(draft.draft.basePackageRevision, receipt.packageRevision);
+    assert.equal(draft.draft.basePackageRevision, granted.revision);
     assert.deepEqual(draft.draft.branding, expectedBranding);
     assert.deepEqual(draft.branding, branding.branding);
+    assert.deepEqual((await f.store.getBrandingDraft(company.id)).branding, expectedBranding, 'the room draft is saved for the company');
     assert.deepEqual(f.operators.tables.operator_packages, beforePartner, 'saving a draft never publishes');
-    assert.deepEqual(decodeEntry(await (await f.request(chain.href, {cookie: ''})).text()), oldEntry,
-      'the public game entry keeps the published choices while a draft exists');
-    const reloaded = page.waitForResponse(response => response.url() === endpoint && response.request().method() === 'GET');
-    await page.reload(); await assertRoom();
-    assert.deepEqual((await (await reloaded).json()).draft, draft.draft);
-    await appearance.getByRole('status').filter({hasText: 'utkast sparat'}).waitFor();
-    assert.equal(await saveButton.isDisabled(), true, 'reloaded saved changes are clean');
-    assert.equal(await reviewButton.textContent(), 'Publicera · 1 ändring', 'the saved draft differs from live in one choice');
-    assert.equal(await workspace.locator('[data-action="publish"]').count(), 0, 'reload cannot manufacture a publication review');
-    // The saved draft is marked on the room card; the card opens the same editor again.
-    await crumbs().getByRole('link', {name: 'Spelbord', exact: true}).click();
-    await page.waitForURL(origin + rooms);
-    const draftCard = await roomCard();
-    assert.match(await draftCard.textContent(), /utkast/, 'the saved draft is marked on the room cards');
-    await draftCard.click(); await page.waitForURL(origin + rooms + roomQuery); await assertRoom();
-    const reviewed = await command(reviewButton, 'review');
-    const dialog = workspace.getByRole('dialog', {name: 'Granska och publicera', exact: true});
-    await dialog.waitFor();
-    assert.equal(reviewed.packageRevision, receipt.packageRevision);
+    assert.deepEqual(await entryOf(), oldEntry, 'the public game entry keeps the published choices while a draft exists');
+    await card.getByRole('status').filter({hasText: 'Publicerar bakgrunden…'}).waitFor();
+    assert.equal(await publish.isDisabled(), true, 'one publication at a time');
+    held.review.resolve();
+    const reviewResponse = await reviewAnswer;
+    assert.equal(reviewResponse.status(), 200, await reviewResponse.text());
+    const reviewed = await reviewResponse.json();
+    await arrived.publish.promise;
+    assert.equal(reviewed.packageRevision, granted.revision);
     assert.equal(reviewed.draftRevision, draft.draftRevision);
     assert.deepEqual(reviewed.branding, expectedBranding);
-    assert.deepEqual(reviewed.affectedRooms, [receipt.room.id]);
-    assert.deepEqual(reviewed.changes, [{roomId: receipt.room.id, key: 'color', before: null, after: color}]);
-    const reviewPanel = dialog.getByRole('region', {name: 'Granskning före publicering', exact: true});
-    assert.match(await reviewPanel.textContent(), new RegExp(receipt.room.name));
-    assert.match(await reviewPanel.textContent(), /#445566/);
-    assert.match(await reviewPanel.textContent(), /Utkastet är gemensamt för bolagets spelbord/, 'the review says one draft covers every table in the company');
+    assert.deepEqual(reviewed.affectedRooms, [receipt.room.id], 'the review concerns only the selected room');
+    assert.deepEqual(reviewed.changes, [{roomId: receipt.room.id, key: 'background', before: null, after: terrass.id}]);
     assert.deepEqual(f.operators.tables.operator_packages, beforePartner, 'review never publishes');
-    const saved = await command(dialog.locator('[data-action="publish"]'), 'publish');
-    const nextRevision = receipt.packageRevision + 1;
+    held.publish.resolve();
+    const publishResponse = await publishAnswer;
+    assert.equal(publishResponse.status(), 200, await publishResponse.text());
+    const saved = await publishResponse.json();
+    const nextRevision = granted.revision + 1;
     assert.equal(saved.packageRevision, nextRevision);
     assert.equal(saved.draft, null); assert.equal(saved.draftRevision, draft.draftRevision + 1);
     assert.deepEqual(saved.branding, expectedBranding);
-    const receiptDialog = workspace.getByRole('dialog', {name: 'Publicering ' + nextRevision + ' är klar', exact: true});
-    await receiptDialog.waitFor();
-    await receiptDialog.getByRole('button', {name: 'Klart', exact: true}).click(); await receiptDialog.waitFor({state: 'hidden'});
-    await assertRoom(nextRevision);
+    await card.getByRole('status').filter({hasText: 'Publicerat. Syns för spelarna efter pågående runda.'}).waitFor();
     await workspace.locator('.side .context b').filter({hasText: 'Publicering ' + nextRevision}).waitFor();
     assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + nextRevision, 'the shell follows the new revision without a reload');
-    assert.equal(await reviewButton.isDisabled(), true, 'successful publication cannot be repeated without a new draft');
+    assert.equal(await publish.isDisabled(), true, 'successful publication cannot be repeated without a new choice');
+    assert.equal(await background(terrass).isChecked(), true, 'the card shows the published background');
+    await page.unroute(endpoint);
     const current = await f.store.getCurrentPackage(company.id);
     assert.equal(current.revision, nextRevision);
-    assert.deepEqual(current.tables, chain.pack.tables);
-    assert.deepEqual(current.games, chain.pack.games);
-    assert.deepEqual(current.lanes, chain.pack.lanes);
-    assert.deepEqual(readPackagePresentation(current), readPackagePresentation(chain.pack), 'N2 never changes frozen N1 media or geometry');
+    assert.deepEqual(current.tables, granted.tables);
+    assert.deepEqual(current.games, granted.games);
+    assert.deepEqual(current.lanes, granted.lanes);
+    assert.deepEqual(readPackagePresentation(current), grantedPresentation, 'N2 never changes frozen N1 media or geometry');
     assert.deepEqual(current.branding.roomOverrides, expectedBranding.roomOverrides);
     const {roomOverrides, ...unchangedBranding} = current.branding;
-    assert.deepEqual(unchangedBranding, chain.pack.branding, 'room override does not change company defaults');
+    assert.deepEqual(unchangedBranding, granted.branding, 'room override does not change company defaults');
     assert.deepEqual(await f.store.getCurrentPackage(otherCompany.id), southBefore);
     assert.equal(f.operators.tables.operator_packages.length, beforePartner.length + 1, 'exactly one package version was added');
     assert.deepEqual(await f.repository.readDocument('administration'), beforeAdministration, 'N2 never changes room ownership');
-    assert.deepEqual(f.brandingCommands.map(row => row.body.action), ['save-draft', 'review', 'publish']);
-    for (const row of f.brandingCommands) {
+    // The only partner writes were the room draft's three commands; no level, language or open/paused write.
+    assert.deepEqual(f.partnerCommands.map(row => [row.path, row.body.action]), ['save-draft', 'review', 'publish']
+      .map(action => ['/admin-app/api/partner/branding', action]));
+    assert.deepEqual(f.partnerCommands.map(row => row.body.expectedDraftRevision), [0, 1, 1]);
+    for (const row of f.partnerCommands) {
       assert.equal(row.status, 200); assert.equal(row.origin, origin); assert.equal(row.site, 'same-origin');
-      assert.equal(row.body.expectedPackageRevision, receipt.packageRevision);
+      assert.equal(row.body.expectedPackageRevision, granted.revision);
     }
-    assert.equal(f.brandingCommands[2].body.reviewToken, reviewed.reviewToken);
+    assert.deepEqual(f.partnerCommands[0].body.branding, expectedBranding, 'the card sends only this room\'s choice');
+    assert.equal(f.partnerCommands[2].body.reviewToken, reviewed.reviewToken);
     // A valid South room draft sent with North's cookie must fail at the same
     // real partner handler, without creating a draft or republishing South.
     const southDraftBefore = await f.store.getBrandingDraft(otherCompany.id);
     const foreignWrite = await f.request('/admin-app/api/partner/branding?operator=' + otherCompany.slug, {
       cookie: f.auth.north, body: {action: 'save-draft', expectedPackageRevision: southBefore.revision,
         expectedDraftRevision: southDraftBefore?.revision ?? 0,
-        branding: {roomOverrides: {[southBefore.tables[0]]: {color}}}},
+        branding: {roomOverrides: {[southBefore.tables[0]]: {background: terrass.id}}}},
     });
     assert.equal(foreignWrite.status, 403, 'North cannot save South room appearance');
     assert.deepEqual(await f.store.getBrandingDraft(otherCompany.id), southDraftBefore);
     assert.deepEqual(await f.store.getCurrentPackage(otherCompany.id), southBefore);
 
-    await page.reload(); await assertRoom(nextRevision);
-    await appearance.getByRole('status').filter({hasText: 'inget utkast'}).waitFor();
-    assert.equal(await reviewButton.isDisabled(), true);
+    await page.reload(); await assertRoom({packageRevision: nextRevision, published: terrass});
+    assert.equal(await publish.isDisabled(), true);
     assert.equal((await f.publicRooms.read(company.slug)).packageRevision, nextRevision);
     await context.clearCookies();
     await page.goto(origin + '/lobby');
@@ -502,10 +557,8 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     const entry = gameLaneFromDocument(dataset);
     assert.equal(entry.roomId, receipt.room.id); assert.equal(entry.packageRevision, nextRevision);
     assert.equal(entry.operator, company.slug); assert.equal(entry.dealer, 'astrid');
-    assert.equal(entry.branding.color, color, 'validated game entry resolves the published room override');
-    const playerChoice = resolvePlayerSelection({choices: entry.choices, branding: entry.branding,
-      currentDealer: entry.dealer, composition: entry.composition});
-    assert.equal(playerChoice.tableColor, color, 'the actual player choice resolver consumes the published selection');
+    assert.equal(entry.branding.background, terrass.id, 'validated game entry resolves the published room override');
+    assert.equal(choiceOf(entry).backgroundValue, terrass.id, 'the actual player choice resolver consumes the published selection');
     const write = f.publications.find(row => row.status === 200);
     assert.equal(write.origin, origin); assert.equal(write.site, 'same-origin', 'real HTTP preserves Fetch Metadata/CSRF protection');
     assert.deepEqual(errors, []); assert.deepEqual(escaped, []);

@@ -3,7 +3,7 @@ import type { Tone } from '../portal/ui';
 
 export type CompanyStatus = { label: string; tone: Tone };
 export type CompanyRow = { id: string; name: string; href: string; tables: string; status: CompanyStatus };
-export type TableCard = { id: string; name: string; dealer: string; game: string; open: boolean; pausable: boolean; publishable: boolean; hint: string; warnings: string[]; portalHref: string };
+export type TableCard = { id: string; name: string; dealer: string; game: string; open: boolean; published: boolean; pausable: boolean; publishable: boolean; hint: string; warnings: string[]; laneId: string; portalHref: string };
 export type CompanyLink = { label: string; text: string; href: string };
 
 export const COMPANIES_HREF: string;
