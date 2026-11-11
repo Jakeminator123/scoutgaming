@@ -70,7 +70,11 @@ export function companyAssignment(pack, presentation, { project = null, settings
   };
   const derived = role => [...new Set(lanes.flatMap(lane => partnerLayerChoices(lane, role)))];
   const dealerLabel = id => presentation?.registeredDealers?.find(row => row.id === id)?.label ?? project?.dealers?.find(row => row?.id === id)?.label ?? id;
-  const dealers = lists.dealers ? lists.dealers.map(id => ({ id, label: dealerLabel(id) }))
+  // A listed dealer stands in a published scene when it is written (assertDealerList). One the frozen scenes no longer carry
+  // (removed or put in the trash since) is left out, so nobody sees a raw id; Admin's next save drops it from the list.
+  const published = id => (presentation?.registeredDealers ?? []).some(row => row?.id === id)
+    || lanes.some(lane => (lane?.dealers ?? []).includes(id) || (lane?.layers?.dealer?.allowed ?? []).includes(id));
+  const dealers = lists.dealers ? lists.dealers.filter(published).map(id => ({ id, label: dealerLabel(id) }))
     : presentation?.registeredDealers?.length ? presentation.registeredDealers.map(dealer => ({ id: dealer.id, label: dealer.label ?? dealer.id }))
       : [...new Set(lanes.flatMap(lane => lane.layers?.dealer?.allowed ?? []))].map(id => ({ id, label: id }));
   const allowGiven = plain(given.allow) ? given.allow : {};

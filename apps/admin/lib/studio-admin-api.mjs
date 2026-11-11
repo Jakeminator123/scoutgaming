@@ -22,6 +22,11 @@ const MAX_BODY = 64 * 1024;
 const administrationMutations = new Set(['tier','game-lane','game-lanes/create','game-lanes/remove','room-state']);
 const renderActions = new Set(['players/password', 'players/status', 'apikeys/revoke', 'apikeys/rotate', 'apikeys/launch', 'apikeys/credit']);
 const publicErrors = new Map([[400, 'Invalid request'], [401, 'Authentication required'], [403, 'Access denied'], [404, 'Not found'], [405, 'Method not allowed'], [413, 'Request too large'], [415, 'JSON required'], [409, 'Conflict'], [422, 'Invalid data'], [423, 'Resource busy'], [429, 'Too many attempts'], [503, 'Action unavailable'], [500, 'Request failed']]);
+// Får använda: förhandsvisningen skriver inget och går utanför skrivtransaktionen (operator-package-api.mjs).
+const COMPANY_PREVIEW_ACTION = 'preview-company-assignment';
+// Får använda: ett nej som sidan säger med egna ord. Ett pausat spelbord bär spelbordets id; en ny scen som inte går ihop
+// med det bolaget redan har publicerat (presentation-room-api.mjs mergePresentation) bär bara koden.
+const COMPANY_CONFLICT_CODES = new Set(['studio_company_room_paused','studio_presentation_shared_dealer_conflict','studio_presentation_shared_layer_conflict']);
 const RESOURCE_DELETE_CODES = new Set(['studio_resource_delete_blocked','studio_delete_name_mismatch','studio_conflict','studio_room_not_found','studio_composition_not_found','studio_operator_not_found','studio_operator_package_missing','studio_scene_replacement_scope_conflict','studio_scene_replacement_material_incompatible']);
 function failure(status) { return Object.assign(new Error(publicErrors.get(status)), { statusCode: status }); }
 function json(value, status = 200, extra = {}) {
@@ -90,7 +95,7 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
     return STUDIO_ADMIN_ENDPOINTS.filter(endpoint => ready(endpoint) && studioRoleMeetsMinimum(actor.role, endpoint.minimumRole)).map(endpoint => `${endpoint.method} ${endpoint.action}`);
   }
   async function handle(request) {
-    let action, release = false;
+    let action, release = false, companyAssignment = false;
     try {
       const url = new URL(request.url);
       if (!hosts.has(url.host) || !origins.has(url.origin) || url.username || url.password) throw failure(403);
@@ -120,12 +125,14 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       const body = request.method === 'GET' ? null : await readObject(request);
       // Rummets publicering svarar med sitt fasta felkontrakt {error, code, step}.
       release = endpoint.action === 'room-release' || endpoint.action === 'operator-package' && ROOM_RELEASE_ACTIONS.includes(body?.action);
+      companyAssignment = endpoint.action === 'operator-package' && ['publish-company-assignment', COMPANY_PREVIEW_ACTION].includes(body?.action);
       if (['users/role', 'users/remove'].includes(endpoint.action)) {
         if (typeof body.username !== 'string' || !body.username.trim()) throw failure(400);
         if (body.username.trim().toLowerCase() === actor.user.trim().toLowerCase()) throw failure(403);
         if (endpoint.action === 'users/role' && body.role !== 'admin') throw failure(400);
       }
-      const localMutation = request.method !== 'GET' && !renderActions.has(endpoint.action);
+      const localMutation = request.method !== 'GET' && !renderActions.has(endpoint.action)
+        && !(endpoint.action === 'operator-package' && body?.action === COMPANY_PREVIEW_ACTION);
       const deferred = []; let queueOpen = true;
       const context = Object.freeze({ request, body, actor, scope, endpoint,
         ...(localMutation ? { afterCommit(work) {
@@ -227,6 +234,10 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       // A refused list in the company's tilldelning: the list, the id and the fixed reason (partner-assignment.mjs).
       const assignmentInvalid = status === 422 && action === 'operator-package' ? assignmentInvalidBody(error) : null;
       if (assignmentInvalid) return json(assignmentInvalid, status);
+      if (status === 409 && companyAssignment && COMPANY_CONFLICT_CODES.has(error?.code)) {
+        const room = error.code === 'studio_company_room_paused' && typeof error.roomId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(error.roomId) ? { roomId: error.roomId } : {};
+        return json({ error: error.code, code: error.code, ...room }, status);
+      }
       if (status === 503 && error?.code === PRESENTATION_RUNTIME_UPDATE_REQUIRED) {
         return json({ error: PRESENTATION_RUNTIME_UPDATE_MESSAGE, code: PRESENTATION_RUNTIME_UPDATE_REQUIRED }, status);
       }

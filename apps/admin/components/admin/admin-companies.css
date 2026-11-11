@@ -40,6 +40,9 @@
 .partner-portal .allowed-lines{display:grid;gap:4px;margin:6px 0 0;padding-left:18px}
 /* Spara och publicera står kvar längst ned medan listorna rullar. */
 .partner-portal .allowed-foot{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--sg-border);background:var(--sg-bg)}
+/* Vad som händer med spelborden står under ändringarna, i vanlig textfärg. */
+.partner-portal .allowed-status{display:grid;gap:2px;flex:1 1 280px;min-width:0}
+.partner-portal .allowed-impact{color:var(--sg-text)}
 /* Team och Nytt spelbord: fält på rad och kedjans steg. */
 .partner-portal .invite-form{align-items:flex-end}
 .partner-portal .invite-form .field{flex:1 1 200px}

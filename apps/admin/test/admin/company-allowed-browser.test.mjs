@@ -13,8 +13,10 @@ import { allowedModel } from '../../components/admin/company-allowed.mjs';
 import { sliceOf } from '../../components/admin/company-allowed-flow.mjs';
 
 // Får använda i en riktig webbläsare, i portalens skal med Next-sidornas stilmallar: korten nås med tangentbordet, en bock
-// ändrar bordens märke, Spara och publicera skickar listorna och raden om det som inte erbjuds syns. Skärmbilderna (1440 × 900
-// och 390 × 844) sparas i .cache/far-anvanda/ (inte i Git) för den som ska se sidan. Inga produkttjänster kontaktas.
+// ändrar bordens märke, sidan säger före sparningen hur många öppna spelbord som får ändrade val, ett pausat spelbord stoppar
+// med sina egna ord, Spara och publicera skickar listorna och raden om det som inte erbjuds syns, och knappen är avstängd när
+// inget skulle ändras. Skärmbilderna (1440 × 900 och 390 × 844) sparas i .cache/far-anvanda/ (inte i Git) för den som ska se
+// sidan. Inga produkttjänster kontaktas.
 const browserModule = process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const skip = browserModule ? false : 'set CROUPIER_BROWSER_FIXTURE_MODULE to the Playwright module';
 const origin = 'https://admin-company-allowed.fixture.invalid';
@@ -56,11 +58,13 @@ const project = fixture();
 const view = (revision, extra = {}) => ({ allow: { dealer: true, tableAsset: false, background: false, language: false, limit: false, pause: true }, adjustable: { dealer: true, tableAsset: false, background: false },
   limitPresets: ['casual', 'prive'], languages: ['en', 'sv'], options: { limitPresets: ['casual', 'prive', 'high'], languages: ['en', 'sv'] },
   current: { dealers: ['orbit', 'empa', 'blankurius'], backgrounds: ids.slice(0, 4), tables: [BORD_A] }, source: { dealers: 'derived', backgrounds: 'derived', tables: 'derived', limitPresets: 'explicit' }, ...extra, revision });
-const catalog = (revision = 71, assignment = view(revision)) => ({ schemaVersion: 1, source: 'registered', administration: { revisions: { project: project.revision, administration: 'a1' },
+// Norr A är öppet och Norr B pausat (båda vid Orbits scen) tills fixturens server öppnar Norr B.
+const catalog = (revision = 71, assignment = view(revision), paused = true) => ({ schemaVersion: 1, source: 'registered', administration: { revisions: { project: project.revision, administration: 'a1' },
   operators: [{ id: 'jakobsspel', slug: 'jakobsspel', name: 'Jakobsspel', status: 'active', archivedAt: null, packageRevision: revision, packageLanes: ['orbit-scen', 'empa-scen', 'blankurius-scen'], assignment }],
   dealers: project.dealers.filter(row => row.id !== 'astrid').map(row => ({ id: row.id, name: row.label, archived: false })),
   compositions: project.lanes.map(lane => ({ id: lane.id, name: lane.label, dealerIds: [...lane.layers.dealer.allowed], defaultDealerId: lane.layers.dealer.default })),
-  rooms: [{ id: 'norr-a', name: 'Norr A', operatorId: 'jakobsspel', compositionId: 'orbit-scen', dealerId: 'orbit', game: 'blackjack', state: 'live', published: true }] } });
+  rooms: [{ id: 'norr-a', name: 'Norr A', operatorId: 'jakobsspel', compositionId: 'orbit-scen', dealerId: 'orbit', game: 'blackjack', state: 'live', published: true },
+    { id: 'norr-b', name: 'Norr B', operatorId: 'jakobsspel', compositionId: 'orbit-scen', dealerId: 'orbit', game: 'blackjack', state: paused ? 'pending' : 'live', published: true }] } });
 const start = catalog();
 const company = start.administration.operators[0];
 const model = allowedModel({ administration: start.administration, project, company });
@@ -117,17 +121,30 @@ async function withPage(viewport, run) {
   const { chromium } = await import(pathToFileURL(browserModule).href);
   const browser = await chromium.launch({ headless: true, ...(process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL ? { channel: process.env.CROUPIER_BROWSER_FIXTURE_CHANNEL } : {}) });
   try {
-    const context = await browser.newContext({ viewport }), failures = [], sent = [];
-    let current = start;
+    const context = await browser.newContext({ viewport }), failures = [], sent = [], previews = [];
+    let current = start, paused = true;
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url()), method = request.method();
       if (url.origin !== origin) { failures.push(Error('left the fixture: ' + url.href)); return route.abort(); }
       if (method === 'POST' && url.pathname === '/admin-app/api/admin/operator-package') {
-        const body = JSON.parse(request.postData() ?? '{}'); sent.push(body);
+        const body = JSON.parse(request.postData() ?? '{}');
+        // Förhandsvisningen: Natt vid Orbits scen ger Norr A och Norr B nya val; Norr B stoppar så länge det är pausat.
+        if (body.action === 'preview-company-assignment') {
+          previews.push(body);
+          const natt = body.assignment.tables.includes(NATT);
+          return route.fulfill({ json: { ok: true, operatorId: 'jakobsspel', packageRevision: body.expectedPackageRevision,
+            rooms: natt ? [{ id: 'norr-a', name: 'Norr A' }, ...(paused ? [] : [{ id: 'norr-b', name: 'Norr B' }])] : [], paused: natt && paused ? [{ id: 'norr-b', name: 'Norr B' }] : [] } });
+        }
+        sent.push(body);
+        // Första försöket nekas för Norr B; sedan öppnas Norr B (en ny publicering) och nästa försök går igenom.
+        if (paused) {
+          paused = false; current = catalog(body.expectedPackageRevision + 1, current.administration.operators[0].assignment, false);
+          return route.fulfill({ status: 409, json: { error: 'studio_company_room_paused', code: 'studio_company_room_paused', roomId: 'norr-b' } });
+        }
         const revision = body.expectedPackageRevision + 1, assignment = body.assignment;
         current = catalog(revision, view(revision, { limitPresets: assignment.limitPresets, languages: assignment.languages, allow: assignment.allow,
           lists: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables },
-          current: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables }, source: { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' } }));
+          current: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables }, source: { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' } }), false);
         current.administration.operators[0].packageLanes = body.lanes;
         return route.fulfill({ json: { ok: true, operatorId: 'jakobsspel', lanes: body.lanes, packageRevision: revision, package_revision: revision,
           assignment: { allow: assignment.allow, limitPresets: assignment.limitPresets, languages: assignment.languages, lists: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables } },
@@ -152,20 +169,24 @@ async function withPage(viewport, run) {
     for (const image of await page.locator('img').all()) await image.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.images].every(image => image.complete));
     await page.evaluate(() => scrollTo(0, 0));
-    await run(page, { sent });
+    await run(page, { sent, previews });
     await context.close();
     assert.deepEqual(failures, []);
   } finally { await browser.close(); }
 }
 
-test('Får använda at 1440 × 900: a check by keyboard changes the tables\' mark, Spara och publicera sends the lists and says what is not offered', { skip }, () => withPage({ width: 1440, height: 900 }, async (page, { sent }) => {
+test('Får använda at 1440 × 900: a check by keyboard changes the tables\' mark, the page says what happens to the tables, a paused table stops, Spara och publicera sends the lists', { skip }, () => withPage({ width: 1440, height: 900 }, async (page, { sent, previews }) => {
+  const save = page.getByRole('button', { name: 'Spara och publicera' });
+  // Första gången: listorna följer scenerna, och knappen gör dem till bolagets egna utan att publicera någon scenändring.
+  await page.getByText('Gör listorna till bolagets egna. Inga scenändringar publiceras.').waitFor();
+  assert.equal(await save.isDisabled(), false);
   await shoot(page, 'far-anvanda-1440x900');
   const dealers = page.getByRole('list', { name: 'Dealers' }), tables = page.getByRole('list', { name: 'Bord' });
   assert.equal(await dealers.getByRole('listitem').count(), 5);
   assert.match(await page.getByText('3 av 5 valda').textContent(), /3 av 5 valda/);
   const orbit = page.getByRole('checkbox', { name: 'Orbit', exact: true });
-  assert.deepEqual([await orbit.isChecked(), await orbit.isDisabled()], [true, true], 'the dealer at Norr A stays checked');
-  await page.getByText('Vid spelbordet Norr A').waitFor();
+  assert.deepEqual([await orbit.isChecked(), await orbit.isDisabled()], [true, true], 'the dealer at Norr A and Norr B stays checked');
+  await page.getByText('Vid spelborden Norr A och Norr B').waitFor();
   await page.getByText('Liten bild').waitFor();
   const natt = tables.getByRole('listitem').filter({ hasText: 'Natt' });
   assert.equal(await natt.getByText('Passar alla dealers').count(), 1);
@@ -179,14 +200,29 @@ test('Får använda at 1440 × 900: a check by keyboard changes the tables\' mar
   assert.equal(await natt.getByRole('checkbox').isChecked(), true, 'the mark does not stop the check');
   assert.equal(await page.locator('.btn.primary').count(), 1, 'one primary button (R1)');
   await page.getByText('Inte publicerat än: lägger till dealern Nova och bordet Natt.').waitFor();
-  await page.getByRole('button', { name: 'Spara och publicera' }).click();
+  // Före sparningen: hur många öppna spelbord som får ändrade val, och det pausade som stoppar.
+  await page.getByText('Ändrar valen vid ett öppet spelbord. Det syns för spelarna efter pågående runda. Spelbordet Norr B är pausat och får ändrade val. Öppna det eller ta bort det innan du sparar.').waitFor();
+  assert.deepEqual(previews.at(-1).lanes, ['orbit-scen', 'empa-scen', 'blankurius-scen', 'nova-scen'], 'the preview asks about the scenes the save would send');
+  assert.equal(sent.length, 0, 'the preview publishes nothing');
+  await shoot(page, 'far-anvanda-1440x900-fore-sparning');
+  await save.click();
+  await page.getByRole('alert').getByText('Spelbordet Norr B är pausat. Öppna det eller ta bort det, och spara sedan igen.').waitFor();
+  assert.equal(await page.getByText(/Någon annan har sparat/).count(), 0, 'a paused table is not a conflict');
+  assert.equal(await save.isDisabled(), false, 'the checks and the button stay');
+  await page.getByRole('alert').scrollIntoViewIfNeeded();
+  await shoot(page, 'far-anvanda-1440x900-pausat');
+  // Norr B är öppnat igen (en ny publicering): nästa sparning läser in bolaget och går igenom.
+  await save.click();
   await page.getByText('Bordet Natt passar inte dealern Nova och erbjuds inte vid Novas spelbord.').waitFor();
-  await page.getByText('Sparat och publicerat. Publicering 72.').waitFor();
-  assert.equal(sent.length, 1);
-  assert.deepEqual([sent[0].action, sent[0].expectedPackageRevision, sent[0].lanes], ['publish-company-assignment', 71, ['orbit-scen', 'empa-scen', 'blankurius-scen', 'nova-scen']]);
-  assert.deepEqual([sent[0].assignment.dealers, sent[0].assignment.tables], [['blankurius', 'empa', 'nova', 'orbit'], [BORD_A, NATT]]);
-  assert.deepEqual(sent[0].assignment.backgrounds, ids.slice(0, 4).sort((a, b) => BACKGROUNDS[ids.indexOf(a)][0].localeCompare(BACKGROUNDS[ids.indexOf(b)][0], 'sv')));
-  assert.equal(await page.getByRole('button', { name: 'Spara och publicera' }).isDisabled(), true, 'nothing left to publish');
+  await page.getByText('Sparat och publicerat. Publicering 73.').waitFor();
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent.map(row => [row.action, row.expectedPackageRevision]), [['publish-company-assignment', 71], ['publish-company-assignment', 72]]);
+  assert.deepEqual(sent[1].lanes, ['orbit-scen', 'empa-scen', 'blankurius-scen', 'nova-scen']);
+  assert.deepEqual([sent[1].assignment.dealers, sent[1].assignment.tables], [['blankurius', 'empa', 'nova', 'orbit'], [BORD_A, NATT]]);
+  assert.deepEqual(sent[1].assignment.backgrounds, ids.slice(0, 4).sort((a, b) => BACKGROUNDS[ids.indexOf(a)][0].localeCompare(BACKGROUNDS[ids.indexOf(b)][0], 'sv')));
+  // Inget kvar att publicera: knappen är avstängd och ingenting sägs om spelborden.
+  assert.equal(await save.isDisabled(), true, 'nothing left to publish');
+  assert.equal(await page.getByText(/Ändrar valen vid/).count(), 0);
   await shoot(page, 'far-anvanda-1440x900-sparad');
 }));
 
@@ -199,4 +235,10 @@ test('Får använda at 390 × 844 keeps every list on the page without sideways 
   const columns = await page.getByRole('list', { name: 'Dealers' }).evaluate(list => getComputedStyle(list).gridTemplateColumns.split(' ').length);
   assert.ok(columns >= 3, `several dealers per row on a phone (${columns})`);
   await shoot(page, 'far-anvanda-390x844');
+  // Texten före sparningen ryms i den klibbiga foten på en telefon.
+  await page.getByRole('list', { name: 'Bord' }).getByRole('listitem').filter({ hasText: 'Natt' }).getByRole('checkbox').check();
+  await page.getByText(/Ändrar valen vid ett öppet spelbord/).waitFor();
+  const after = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: innerWidth }));
+  assert.ok(after.page <= after.window, `the footer text does not make the page scroll sideways (${after.page} > ${after.window})`);
+  await shoot(page, 'far-anvanda-390x844-fore-sparning');
 }));

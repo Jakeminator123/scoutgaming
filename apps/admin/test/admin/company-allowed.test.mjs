@@ -105,7 +105,7 @@ test('the start is what is published: derived lists, only this company\'s tables
   assert.equal(shown.dealers.find(row => row.id === 'nova').locked, false);
   assert.equal(shown.explicit, false);
   assert.equal(shown.canSave, true, 'the first save makes the derived lists explicit');
-  assert.match(shown.footer, /följer i dag bolagets scener/);
+  assert.equal(shown.footer, 'Gör listorna till bolagets egna. Inga scenändringar publiceras.', 'the page says what the button does the first time');
   flow.toggle('dealers', 'orbit', false);
   assert.deepEqual(flow.getState().draft.dealers, ['orbit'], 'a dealer at a table cannot be unchecked');
 });
@@ -189,7 +189,7 @@ test('the server\'s refusal of a dealer at a table names the table', async () =>
   assert.equal(flow.getState().error, 'Orbit kan inte bockas ur: spelbordet Norr A har dealern. Inget publicerades.');
 });
 
-test('a checked dealer without a scene gets one like Sätt vid bord, once, and it is published', async () => {
+test('a checked dealer without a scene gets one like Sätt vid bord; a refused publication takes it away again', async () => {
   const { model, slice, saved } = setup(), stored = [];
   const standard = tableStandardFor({ dealerId: 'kevin', project: saved, manifests });
   const studio = { load: async () => ({ project: stored.at(-1) ?? saved }), save: async next => { stored.push(next); return next; } };
@@ -198,13 +198,101 @@ test('a checked dealer without a scene gets one like Sätt vid bord, once, and i
   const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl, studio, newKey: () => 'k1' });
   flow.toggle('dealers', 'kevin', true);
   await flow.save();
-  assert.equal(stored.length, 1, 'the scene is saved in the project');
   const lane = stored[0].lanes.at(-1);
   assert.deepEqual([lane.layers.dealer.default, lane.layers.background.default, lane.layers.table.default], ['kevin', HALL, standard.tableId], 'the standard table and the first checked background');
   assert.deepEqual(fake.posts()[0].body.lanes, ['salong', lane.id]);
+  assert.equal(stored.length, 2, 'the scene was saved, and after the refusal saved away again');
+  assert.deepEqual(stored[1].lanes.map(row => row.id), saved.lanes.map(row => row.id), 'no scene is left behind in the project');
+  assert.match(flow.getState().error, /Någon annan har sparat bolaget/);
+  await flow.reload(); await flow.save();
+  assert.equal(stored.length, 3, 'the next try makes the scene again, right before its publication');
+  assert.deepEqual(fake.posts()[1].body.lanes, ['salong', lane.id]);
+  assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
+});
+
+test('an unconfirmed publication keeps the new scene, and the next try uses the same one', async () => {
+  const { model, slice, saved } = setup(), stored = [];
+  const standard = tableStandardFor({ dealerId: 'kevin', project: saved, manifests });
+  const studio = { load: async () => ({ project: stored.at(-1) ?? saved }), save: async next => { stored.push(next); return next; } };
+  const fake = server({ posts: [() => json({ error: 'Action unavailable' }, 503), body => receipt(body)], reads: [() => json(catalog(saved)), () => json(catalog(saved, { operator: { packageRevision: 4 } }))],
+    gets: { '/api/forge/kevin/studio/table-standard': () => json({ bankStandard: standard }) } });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl, studio, newKey: () => 'k1' });
+  flow.toggle('dealers', 'kevin', true);
+  await flow.save();
+  assert.equal(stored.length, 1, 'the publication may have gone through, so the scene stays');
+  assert.match(flow.getState().error, /kunde inte bekräftas/);
   await flow.reload(); await flow.save();
   assert.equal(stored.length, 1, 'a new try uses the same scene');
-  assert.deepEqual(fake.posts()[1].body.lanes, ['salong', lane.id]);
+  assert.deepEqual(fake.posts()[1].body.lanes, fake.posts()[0].body.lanes);
+});
+
+test('only rights, levels or languages: the assignment alone is published, no scene is sent', async () => {
+  const explicit = { current: { dealers: ['orbit'], backgrounds: [HALL], tables: [OLIVE] }, source: { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' } };
+  const { model, slice, saved } = setup({ operator: { assignment: view(explicit) } });
+  const fake = server({ posts: [body => json({ ok: true, operatorId: 'north', packageRevision: 4, assignment: { allow: body.assignment.allow, limitPresets: body.assignment.limitPresets, languages: body.assignment.languages } })],
+    reads: [() => json(catalog(saved, { operator: { packageRevision: 4, assignment: view(explicit) } }))] });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  assert.deepEqual([allowedView(flow.getState(), model).canSave, allowedView(flow.getState(), model).footer], [false, 'Allt är publicerat (publicering 3).'], 'nothing to publish: the button is off');
+  flow.toggleAllow('language', true); flow.toggle('limitPresets', 'high', true);
+  await flow.preview();
+  assert.equal(fake.sent.length, 0, 'a change that touches no scene needs no preview');
+  assert.equal(allowedView(flow.getState(), model).impact, '', 'no table changes, so nothing is said about them');
+  await flow.save();
+  assert.deepEqual(fake.posts().map(row => row.body), [{ action: 'publish-assignment', operatorId: 'north', expectedPackageRevision: 3,
+    assignment: { allow: allow({ language: true }), limitPresets: ['high'], languages: ['sv', 'en'], dealers: ['orbit'], backgrounds: [HALL], tables: [OLIVE] } }]);
+  assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
+});
+
+test('before the save the page says how many open tables get changed choices, and nothing when none does', async () => {
+  const { model, slice, saved } = setup({ rooms: [{ id: 'norr-a', name: 'Norr A', operatorId: 'north', compositionId: 'salong', dealerId: 'orbit', state: 'live', published: true },
+    { id: 'norr-b', name: 'Norr B', operatorId: 'north', compositionId: 'salong', dealerId: 'orbit', state: 'pending', published: true }] });
+  const answers = [{ rooms: [{ id: 'norr-a', name: 'Norr A' }, { id: 'norr-c', name: 'Norr C' }], paused: [] }, { rooms: [], paused: [] },
+    { rooms: [{ id: 'norr-a', name: 'Norr A' }], paused: [{ id: 'norr-b', name: 'Norr B' }] }];
+  const fake = server({ posts: answers.map(answer => body => json({ ok: true, operatorId: 'north', packageRevision: body.expectedPackageRevision, ...answer })) });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  flow.toggle('backgrounds', SMALL, true);
+  await flow.preview();
+  assert.deepEqual(fake.posts()[0].body, { action: 'preview-company-assignment', operatorId: 'north', expectedPackageRevision: 3, lanes: ['salong'],
+    assignment: { allow: allow(), limitPresets: [], languages: ['sv', 'en'], dealers: ['orbit'], backgrounds: [HALL, SMALL], tables: [OLIVE] } });
+  assert.equal(allowedView(flow.getState(), model).impact, 'Ändrar valen vid 2 öppna spelbord. Det syns för spelarna efter pågående runda.');
+  await flow.preview();
+  assert.equal(fake.posts().length, 1, 'the same checks are not asked twice');
+  flow.toggle('tables', NORDIC, true);
+  assert.equal(allowedView(flow.getState(), model).impact, '', 'an answer for older checks is never shown');
+  await flow.preview();
+  assert.equal(allowedView(flow.getState(), model).impact, '', 'no table\'s frozen content changes: nothing is said');
+  flow.toggle('tables', NORDIC, false); flow.toggle('backgrounds', SMALL, false); flow.toggle('backgrounds', SMALL, true);
+  flow.toggle('tables', OLIVE, false);
+  await flow.preview();
+  assert.equal(allowedView(flow.getState(), model).impact, 'Ändrar valen vid ett öppet spelbord. Det syns för spelarna efter pågående runda. '
+    + 'Spelbordet Norr B är pausat och får ändrade val. Öppna det eller ta bort det innan du sparar.');
+});
+
+test('a paused table stops the save with its own words; the next save reads the company again and goes through', async () => {
+  const { model, slice, saved } = setup({ rooms: [{ id: 'norr-a', name: 'Norr A', operatorId: 'north', compositionId: 'salong', dealerId: 'orbit', state: 'pending', published: true }] });
+  const fake = server({ posts: [() => json({ error: 'studio_company_room_paused', code: 'studio_company_room_paused', roomId: 'norr-a' }, 409), () => json({ error: 'studio_company_room_paused', code: 'studio_company_room_paused', roomId: 'norr-a' }, 409), body => receipt(body)],
+    reads: [4, 5, 6].map(packageRevision => () => json(catalog(saved, { operator: { packageRevision } }))) });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  flow.toggle('backgrounds', SMALL, true);
+  await flow.save();
+  assert.equal(flow.getState().error, 'Spelbordet Norr A är pausat. Öppna det eller ta bort det, och spara sedan igen.');
+  assert.deepEqual([flow.getState().needsRefresh, allowedView(flow.getState(), model).canSave], [false, true], 'not a conflict: the button stays');
+  assert.deepEqual(flow.getState().draft.backgrounds, [HALL, SMALL], 'the checks stay');
+  await flow.save();
+  assert.equal(fake.posts()[1].body.expectedPackageRevision, 4, 'opening the table was a publication: the save read the company again first');
+  assert.match(flow.getState().error, /Spelbordet Norr A är pausat/, 'still paused: the same words, never "someone else saved"');
+  await flow.save();
+  assert.equal(fake.posts()[2].body.expectedPackageRevision, 5);
+  assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 6.');
+});
+
+test('lists that do not fit are refused in plain words, and nothing is published', async () => {
+  const { model, slice } = setup();
+  const fake = server({ posts: [() => json({ error: 'assignment_invalid', code: 'assignment_invalid', field: null, id: null, reason: 'too-large' }, 422)] });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  flow.toggle('backgrounds', SMALL, true);
+  await flow.save();
+  assert.equal(flow.getState().error, 'Listorna ryms inte i bolagets publicering. Inget publicerades; bocka ur något och försök igen.');
 });
 
 test('a dealer whose standard table is not measured gets no scene, and nothing is published', async () => {

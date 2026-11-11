@@ -2,7 +2,7 @@
 
 // Får använda: bolagets fyra listor med bockar (Dealers, Bakgrunder, Bord, Nivåer och Språk) och Spara och publicera.
 // Korten är Admins listkort (admin-cards.tsx) med en riktig kryssruta; läget och sparningen ligger i company-allowed-flow.mjs.
-import { useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { Btn, Empty, Note } from '../portal/ui';
 import { DealerThumb, MaterialThumb } from './admin-cards';
 import { allowedView, createCompanyAllowed, type AllowedList, type AllowedSlice } from './company-allowed-flow.mjs';
@@ -41,6 +41,12 @@ export function CompanyAllowedForm({ operatorId, model, slice }: { operatorId: s
   const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
   const view = allowedView(state, model);
   useLeaveGuard(view.dirty || state.saving);
+  // Vad som händer med spelborden: frågas när bockarna har stått still en stund (servern skriver inget).
+  useEffect(() => {
+    if (!view.canSave) return undefined;
+    const timer = setTimeout(() => void flow.preview(), 350);
+    return () => clearTimeout(timer);
+  }, [flow, view.canSave, state.draft, state.slice]);
   const busy = state.saving || state.reading;
   const toggle = (list: AllowedList, id: string) => (on: boolean) => flow.toggle(list, id, on);
   const submit = (event: FormEvent) => { event.preventDefault(); void flow.save(); };
@@ -76,7 +82,7 @@ export function CompanyAllowedForm({ operatorId, model, slice }: { operatorId: s
     {view.notOffered.length ? <Note tone="warn" role="status"><b>Erbjuds inte i spelet</b><ul className="allowed-lines">{view.notOffered.map(line => <li key={line}>{line}</li>)}</ul></Note> : null}
     {state.error ? <Note tone="danger" role="alert">{state.error}{state.needsRefresh ? <> <Btn small disabled={state.reading} onClick={() => void flow.reload()}>Läs in igen</Btn></> : null}</Note> : null}
     <div className="allowed-foot">
-      <span className="small muted" role="status">{view.footer}</span>
+      <span className="allowed-status small" role="status"><span className="muted">{view.footer}</span>{view.impact ? <span className="allowed-impact">{view.impact}</span> : null}</span>
       <div className="actions">
         {view.dirty && !state.saving ? <Btn tone="ghost" onClick={() => flow.undo()}>Ångra</Btn> : null}
         <Btn type="submit" tone="primary" disabled={!view.canSave}>{state.saving ? 'Publicerar…' : 'Spara och publicera'}</Btn>

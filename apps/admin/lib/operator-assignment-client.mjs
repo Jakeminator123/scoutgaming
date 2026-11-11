@@ -74,8 +74,17 @@ export function assignmentPublishError(status, payload = null) {
   return 'Publiceringen gick inte igenom. Inget publicerades.';
 }
 
+// Ett nekat listval (partner-assignment.mjs assignmentInvalidBody) som sidan kan säga med egna ord.
+const refusalOf = payload => payload?.code === 'assignment_invalid'
+  ? { field: payload.field ?? null, id: payload.id ?? null, reason: payload.reason ?? null, ...(payload.roomId ? { roomId: payload.roomId } : {}) } : null;
+// Serverns fasta kod (aldrig leverantörstext) och, för ett pausat spelbord, dess id.
+const codeOf = payload => typeof payload?.code === 'string' && /^[a-z][a-z0-9_]{0,100}$/.test(payload.code) ? payload.code : null;
+const roomOf = payload => typeof payload?.roomId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(payload.roomId) ? payload.roomId : null;
+
 /**
- * @returns {Promise<{ok:true;revision:number;view:object}|{ok:false;error:string;needsRefresh:boolean}>}
+ * Bara tilldelningen (rättigheter, nivåer, språk och listorna som de står): ingen scen fryses om.
+ * Ett nej bär också `status`, `code` och `refusal`, som publishCompanyAssignment.
+ * @returns {Promise<{ok:true;revision:number;view:object;notOffered:object[]}|{ok:false;error:string;needsRefresh:boolean;status?:number;code?:string|null;refusal?:object|null}>}
  */
 export async function publishAssignment({ endpoint, operatorId, revision, draft, fetchImpl = fetch }) {
   try {
@@ -83,14 +92,34 @@ export async function publishAssignment({ endpoint, operatorId, revision, draft,
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ action: 'publish-assignment', operatorId, expectedPackageRevision: revision, assignment: assignmentBody(draft) }) });
     const payload = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, error: assignmentPublishError(response.status, payload), needsRefresh: response.status === 409 };
+    if (!response.ok) return { ok: false, error: assignmentPublishError(response.status, payload), needsRefresh: response.status === 409 || response.status >= 500,
+      status: response.status, code: codeOf(payload), refusal: refusalOf(payload) };
     // Kvittot ska gälla det här bolaget och nästa revision.
     if (payload?.ok !== true || payload.operatorId !== operatorId || payload.packageRevision !== revision + 1 || !payload.assignment)
       return { ok: false, error: 'Publiceringen kunde inte bekräftas. Läs in bolaget igen.', needsRefresh: true };
-    return { ok: true, revision: payload.packageRevision, view: payload.assignment };
+    return { ok: true, revision: payload.packageRevision, view: payload.assignment,
+      notOffered: Array.isArray(payload.notOffered) ? payload.notOffered.filter(row => row && typeof row === 'object') : [] };
   } catch {
     return { ok: false, error: 'Publiceringen kunde inte bekräftas. Läs in bolaget igen.', needsRefresh: true };
   }
+}
+
+/**
+ * Får använda före sparningen: vilka av bolagets spelbord som får ändrade val om listorna publiceras (servern räknar samma
+ * sak som publiceringen, utan att skriva). rooms är öppna spelbord, paused pausade spelbord som stoppar publiceringen.
+ * @returns {Promise<{ok:true;rooms:{id:string;name:string}[];paused:{id:string;name:string}[]}|{ok:false}>}
+ */
+export async function previewCompanyAssignment({ endpoint, operatorId, revision, lanes, draft, fetchImpl = fetch }) {
+  const rows = value => Array.isArray(value) ? value.filter(row => typeof row?.id === 'string').map(row => ({ id: row.id, name: typeof row.name === 'string' ? row.name : row.id })) : null;
+  try {
+    const response = await fetchImpl(endpoint, { method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ action: 'preview-company-assignment', operatorId, expectedPackageRevision: revision, lanes, assignment: assignmentBody(draft) }) });
+    const payload = await response.json().catch(() => null);
+    const rooms = rows(payload?.rooms), paused = rows(payload?.paused);
+    if (!response.ok || payload?.ok !== true || payload.operatorId !== operatorId || payload.packageRevision !== revision || !rooms || !paused) return { ok: false };
+    return { ok: true, rooms, paused };
+  } catch { return { ok: false }; }
 }
 
 /**
@@ -111,10 +140,11 @@ export async function publishCompanyAssignment({ endpoint, operatorId, revision,
         headers:{'content-type':'application/json',accept:'application/json'},
         body:JSON.stringify({action:'publish-company-assignment',operatorId,expectedPackageRevision:revision,lanes,
           assignment:assignmentBody(draft)})});
-      const payload=await response.json().catch(()=>null);
-      const refusal=payload?.code==='assignment_invalid'?{field:payload.field??null,id:payload.id??null,reason:payload.reason??null,...(payload.roomId?{roomId:payload.roomId}:{})}:null;
-      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),response.status===409||response.status>=500,
-        {status:response.status,refusal});
+      const payload=await response.json().catch(()=>null),code=codeOf(payload),roomId=roomOf(payload);
+      // Ett pausat spelbord är inget att läsa in igen för: spelbordet öppnas eller tas bort, och sedan sparar Admin igen.
+      const paused=code==='studio_company_room_paused';
+      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),!paused&&(response.status===409||response.status>=500),
+        {status:response.status,code,refusal:refusalOf(payload),...(roomId?{roomId}:{})});
       const next=verifiedPackageRevision(payload,{operatorId,lanes,revision}),view=payload?.assignment;
       if(next===null||!view||ASSIGNMENT_ALLOW_KEYS.some(key=>typeof view.allow?.[key]!=='boolean')
         ||!Array.isArray(view.limitPresets)||!Array.isArray(view.languages)||canonical(view)!==canonical(draft))return failed(PACKAGE_RECEIPT_MISMATCH,true);

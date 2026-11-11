@@ -42,21 +42,25 @@ const backgroundBases = lane => lane.layers.background.enabled && lane.layers.ba
 const tableBases = lane => lane.layers.table.enabled ? selectableLayerBases(lane.layers.table.allowed, lane.tablePlayback, lane.layers.table.default) : [];
 const statedList = value => Array.isArray(value) ? [...new Set(value.filter(id => typeof id === 'string'))] : null;
 const unusable = (asset, role) => !asset || asset.role !== role ? 'missing' : image(asset) ? null : 'not-image';
+// The same options in another order are no change: the scene keeps its own list, so an unchanged scene is never republished.
+const sameOptions = (a, b) => a.length === b.length && a.every(id => b.includes(id));
 
 /**
  * The project with each selected scene's background and table options for one company, and what it could not offer.
  * assigned: the company's stated lists ({backgrounds?, tables?}); a missing list keeps the derivation for its layer, where each
  * selected scene offers the other selected scenes' standard options (at least two scenes). A scene keeps its default (first)
  * and its playback clips. Nothing outside selectedLaneIds changes, and the saved project is never changed.
+ * derive: false leaves a layer without a stated list as it is (Får använda lays the lists over frozen scenes, which already
+ * carry what their own publication derived).
  * notOffered: one row per stated material a scene cannot offer: {role, id, laneId, dealerId, reason}, reason one of
  * 'missing' (not in the library with that role), 'not-image', 'fixed-background' (the scene's background is baked or a film), 'no-table-layer',
  * 'placement' (no measured row for the scene's placement) or 'full' (32 options).
  */
-export function companyAppearance(project, selectedLaneIds, assigned = null) {
+export function companyAppearance(project, selectedLaneIds, assigned = null, {derive: deriving = true} = {}) {
   const assets = project?.layerAssets ?? [], byId = new Map(assets.map(asset => [asset.id, asset]));
   const selected = (selectedLaneIds ?? []).map(id => (project?.lanes ?? []).find(lane => lane?.id === id)).filter(Boolean);
   const statedBackgrounds = statedList(assigned?.backgrounds), statedTables = statedList(assigned?.tables);
-  const derive = selected.length >= 2;
+  const derive = deriving && selected.length >= 2;
   const backgrounds = derive && !statedBackgrounds ? [...new Set(selected.flatMap(backgroundBases))].filter(id => backgroundFollowsStandard(byId.get(id))) : [];
   const tables = derive && !statedTables ? selected.flatMap(lane => {
     const key = placementKey(lane.composition), bases = tableBases(lane);
@@ -87,7 +91,7 @@ export function companyAppearance(project, selectedLaneIds, assigned = null) {
           if (allowed.length >= MAX_ALLOWED) { report('background', id, 'full'); continue; }
           allowed.push(id);
         }
-        if (canonical(allowed) !== canonical(background.allowed)) { background.allowed = allowed; changed = true; }
+        if (!sameOptions(allowed, background.allowed)) { background.allowed = allowed; changed = true; }
       } else for (const id of statedBackgrounds) if (id !== background.default) report('background', id, 'fixed-background');
     } else if (background.enabled && background.mode === 'image') {
       for (const id of backgrounds) if (!background.allowed.includes(id) && background.allowed.length < MAX_ALLOWED) { background.allowed.push(id); changed = true; }
@@ -109,7 +113,7 @@ export function companyAppearance(project, selectedLaneIds, assigned = null) {
           allowed.push(id);
           if (row) added.push(structuredClone(row));
         }
-        if (canonical(allowed) !== canonical(table.allowed)) {
+        if (!sameOptions(allowed, table.allowed)) {
           table.allowed = allowed; changed = true;
           // A measured row stays only for a table the scene offers (validateCompositionSettings).
           if (next.composition) {

@@ -457,11 +457,17 @@ Under **Bolaget**:
   publiceringen; inget märke hindrar en bock. Scenerna visas inte: en ibockad dealer tar med sin scen (scenen bakom
   standarden för nya spel eller dealerns äldsta; saknas den görs en med standardbordet, som **Sätt vid bord**), och
   en dealer som ett av bolagets spelbord har kan inte bockas ur, kortet säger vilket spelbord. Under **Bolaget får
-  ändra själv** väljer du vad bolagets team ändrar i Partnerportalen. **Spara och publicera** gör listorna till
-  bolagets egna (första gången blir det som följde av scenerna uttryckligt) och publicerar bolagets scener, så att
-  spelaren får välja bland listorna. Efteråt står det som inte kan erbjudas, till exempel *Bordet Natt passar inte
-  dealern Orbit och erbjuds inte vid Orbits spelbord.* Har någon annan sparat under tiden står dina bockar kvar;
-  **Läs in igen** och spara på nytt.
+  ändra själv** väljer du vad bolagets team ändrar i Partnerportalen. **Spara och publicera** publicerar listorna,
+  inget annat: bolagets publicerade scener står kvar som de är och får bara listornas bakgrunder och bord, och
+  sparade men opublicerade ändringar i scenerna följer inte med. Bara en scen som är ny för bolaget (en nyss ibockad
+  dealer) hämtas som den är sparad. Ändrar du bara vad bolaget får ändra själv, nivåer eller språk rörs ingen scen.
+  Knappen är avstängd när inget skulle ändras; första gången står det *Gör listorna till bolagets egna. Inga
+  scenändringar publiceras.* Innan du sparar säger sidan hur många öppna spelbord som får ändrade val (spelarna ser
+  det efter pågående runda); ändras inget spelbord står inget. Ett pausat spelbord vars val skulle ändras stoppar
+  sparningen: *Spelbordet … är pausat. Öppna det eller ta bort det, och spara sedan igen.* Efteråt står det som inte
+  kan erbjudas, till exempel *Bordet Natt passar inte dealern Orbit och erbjuds inte vid Orbits spelbord.* Har någon
+  annan sparat under tiden står dina bockar kvar; **Läs in igen** och spara på nytt. Nekas publiceringen tas en scen
+  som sidan just gjorde bort igen.
 - **Team**: medlemmar, roller och inbjudningar. En ny e-postadress får ett aktiveringsmejl; ett befintligt
   partnerkonto kopplas utan mejl. Den sista administratören kan inte stängas av.
 - **Inställningar**: **Standard för nya spel** (ett publicerat blackjackbord blir standard för nya blackjackspel;
@@ -475,7 +481,7 @@ Att spara ändrar bara utkastet; spelaren ser ändringen först efter publicerin
 | --- | --- | --- |
 | **Spara och publicera** | Dealerns flikar, överst | Alla öppna, publicerade blackjackbord som använder dealern ([Spara och publicera](#spara-och-publicera)) |
 | **Publicera** | Spelbordets kort på bolagets sida | Allt som skiljer sig från det publicerade för det spelbordet |
-| **Spara och publicera** | Bolaget › Får använda | Bolagets listor, det bolaget får ändra själv och bolagets scener med listorna, som en ny publicering |
+| **Spara och publicera** | Bolaget › Får använda | Bolagets listor och det bolaget får ändra själv; de publicerade scenerna får bara listornas bakgrunder och bord, och en nyss ibockad dealers scen kommer till |
 
 Scener, Bordets plats och Material sparar bara. Spelborden får ändringarna när de publiceras.
 
