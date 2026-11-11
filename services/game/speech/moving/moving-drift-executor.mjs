@@ -40,6 +40,11 @@ export function movingDriftObservationIntervalMs() {
 export const MOVING_WARM_START_RETRIES=12;
 export const MOVING_WARM_START_QUICK_RETRIES=6;
 export const MOVING_WARM_START_SLOW_TICKS=3;
+/** The warm period is reported (and a retry asked) only once the kept-warm
+ * worker is observed running; until then the ask waits, uncounted, for at most
+ * this many whole ticks in a period (about a minute), then it is made anyway
+ * and the counted retries above take over (11 November 2026, see the hooks). */
+export const MOVING_WARM_START_SETTLE_TICKS=6;
 /** A submission_started session this old without a job ID is a lost reply, not
  * a POST in flight (the session bounds its POST by 15 s). */
 export const MOVING_SUBMISSION_PENDING_MS=60000;
@@ -77,6 +82,18 @@ export const MOVING_EXPIRED_RELEASE_INTERVAL_MS=60000;
  *   MOVING_WARM_START_RETRIES in a period and spaced as the constants say. A
  *   retry is asked only at the end of a whole tick that keeps workersMin 1, so
  *   never after the period ended, in Off or during a drain.
+ *   Settled endpoint (11 November 2026): the tick that writes workersMin 1
+ *   observes the endpoint again at once, before the provider has started the
+ *   worker. Production 11 November 00:39Z, 03:55Z and 04:07Z: the preload
+ *   reported from that tick was admitted against the still empty endpoint and
+ *   its capacity proof before the POST, one to three seconds later, met the
+ *   worker in the middle of its start (the workers list and the health
+ *   counters disagree for some seconds then) and failed, every time. An ask is
+ *   therefore made only when the tick's last observation shows the kept-warm
+ *   worker running; otherwise it waits for the next whole tick, uncounted, at
+ *   most MOVING_WARM_START_SETTLE_TICKS ticks in a period. After that it is
+ *   made as before (a worker that never shows must not cost the period its
+ *   preload: the job then starts one itself), and the counted retries follow.
  * Lost replies (11 November 2026). A session whose POST reply was lost
  * (submission_started or submission_uncertain without a job ID) stays open in
  * the journal until it has expired and this endpoint is seen empty. Production
@@ -109,8 +126,10 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
     ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>MOVING_DRIFT_MAX_INTERVAL_MS) throw driftError('drift_invalid_configuration',422);
   let pending=null,timer=null,stopped=false,failedPhase=null,strayCooledAt=-Infinity;
   // warmPeriod: the running warm period has been reported to onWarmStarted. warmRetries: counted retries asked for
-  // in this period; warmWait: whole ticks to let pass before the next ask.
-  let warmPeriod=false,warmRetries=0,warmWait=0;
+  // in this period; warmWait: whole ticks to let pass before the next ask. warmSettle: ticks of this period in which
+  // an ask waited for the kept-warm worker to be observed running.
+  let warmPeriod=false,warmRetries=0,warmWait=0,warmSettle=0;
+  const workerRunning=snapshot=>Array.isArray(snapshot?.workers)&&snapshot.workers.some(worker=>worker?.state==='running');
   // A reported period is asked about again (a preload refused before anything was paid or sent), while retries last.
   const retryWarmStart=()=>{
     if(!warmPeriod||warmRetries>=MOVING_WARM_START_RETRIES) return false;
@@ -164,7 +183,7 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
       if(warm) {
         phase='warm';
         const plan=await warm.apply(execution,snapshot.workersMin,{suspended:pendingRelease});
-        if(plan.workersMin!==1||plan.changed) {warmPeriod=false;warmRetries=0;warmWait=0;}
+        if(plan.workersMin!==1||plan.changed) {warmPeriod=false;warmRetries=0;warmWait=0;warmSettle=0;}
         if(plan.workersMin===1&&!warmPeriod) {
           if(warmWait>0) warmWait--;
           else warmStarted=typeof plan.reason==='string'?plan.reason:'auto';
@@ -174,6 +193,8 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
           phase='provider_observation';
           snapshot=await observer.observe({priority});warm.observed(snapshot.workersMin);
         }
+        // The ask waits for a settled endpoint: the kept-warm worker observed running (see the hooks above).
+        if(warmStarted!==null&&!workerRunning(snapshot)&&warmSettle<MOVING_WARM_START_SETTLE_TICKS) {warmSettle++;warmStarted=null;}
         if(plan.providerDeadlineMs!==undefined) coverage={providerDeadlineMs:plan.providerDeadlineMs,budgetCoveredUntilMs:plan.budgetCoveredUntilMs};
       } else if(snapshot.workersMin!==0) {
         // Warm is off in this process (cap 0, invalid WARM_*, no journal): a

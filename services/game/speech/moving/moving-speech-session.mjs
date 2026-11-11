@@ -45,7 +45,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   cleanupMs = 15000, pollMs = 500, connectionFactory = createMovingSpeechConnection,
   log = event => console.warn(JSON.stringify(event)) } = {}) {
   if (!journal || ['reserveMovingSession', 'assertMovingSession', 'listMovingSessions', 'releaseUnsubmittedMovingSession',
-    'releaseExpiredSubmissionMovingSession'].some(name => typeof journal[name] !== 'function')
+    'releaseUnsentMovingSession', 'releaseExpiredSubmissionMovingSession'].some(name => typeof journal[name] !== 'function')
     || typeof log !== 'function'
     || !provider || ['submit', 'cancel', 'status'].some(name => typeof provider[name] !== 'function')
     || typeof release !== 'function' || typeof workerState !== 'function'
@@ -62,10 +62,24 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   catch { fail('invalid_generated_speech_moving_configuration', 422); }
   // One engine-log line when a submission ends without a job and the session becomes uncertain (11 Nov 2026).
   // Production 11 Nov 00:39Z: such a session blocked all speech for 42 minutes and the log could not say what the
-  // provider had answered, or whether the POST had been sent at all. stage 'before_post': a check after the
-  // submission mark failed and nothing was sent (code names it); 'post': the POST itself, with the answer's class
-  // (response) and, for an HTTP answer, its status code. Never a body, a header, a URL or a job id.
+  // provider had answered, or whether the POST had been sent at all. stage 'post': the POST itself, with the answer's
+  // class (response) and, for an HTTP answer, its status code. stage 'before_post': a check after the submission mark
+  // failed, nothing was sent (code names it) and the journal could not release the session as never sent (see
+  // reportUnsent), so it is kept as uncertain. Never a body, a header, a URL or a job id.
   const OWN_CODE = /^[a-z][a-z0-9_]{2,80}$/;
+  // A submission that was marked but never sent, and released as such (moving_speech_submission_unsent): the code of
+  // the check that failed and, when it was the capacity proof before the POST, the counters it was built from (health:
+  // running, initializing, throttled; the receipt: started workers listed as running (pods) or still starting, and
+  // workersMin). Counters only, never an id.
+  const count = value => Number.isSafeInteger(value) && value >= 0 && value <= 1000;
+  function reportUnsent({ error, streamId, seen }) {
+    try {
+      let code;
+      try { code = error?.code ?? error?.message; } catch {}
+      log({ event: 'moving_speech_submission_unsent', streamId, ...(typeof code === 'string' && OWN_CODE.test(code) ? { code } : {}),
+        ...Object.fromEntries(Object.entries(seen ?? {}).filter(([, value]) => count(value))) });
+    } catch {}
+  }
   function reportUncertain({ error, posted, cancelled, ms, streamId }) {
     try {
       let status, code, name;
@@ -269,6 +283,39 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
           binding, endpointId, driftAdmission, lease: await currentLease(), ...(acceptedJob ? { jobId: acceptedJob } : {}) });
         return saved;
       }
+      // What remains once the journal has released this session as never sent: its settlement, then its lease.
+      // Review fix (#1193): the stream-session lease (TTL GPU_RESERVATION_WINDOW_MS) would refuse every other holder
+      // generated_speech_lease_busy. A transient journal error is retried; one that persists is reported (false).
+      // Once: the finalizer and a submit that failed before its POST (releaseUnsent) may both get here.
+      let unsentClosed;
+      const closeUnsent = () => unsentClosed ??= (async () => { await settle(binding.sessionId); return dropLease(); })();
+      // A marked submission whose POST this process never started (submit): the journal releases it as never
+      // submitted, under the lease it was marked with. True once it has (settlement and lease follow); false when the
+      // journal did not take it, and the session then stays a marked submission. The release is idempotent, so an
+      // answer lost on the way (journal unavailable) is asked for again: a transient error must not cost the lane
+      // twelve minutes. Any refusal is final.
+      async function releaseUnsent(lease) {
+        for (let attempt = 1; ; attempt++) {
+          try { await journal.releaseUnsentMovingSession({ sessionId: binding.sessionId, lease }); break; }
+          catch (error) {
+            let code;
+            try { code = error?.code; } catch {}
+            if (code !== 'generated_speech_journal_unavailable' || attempt >= 3) return false;
+          }
+          await pause(pollMs);
+        }
+        await closeUnsent();
+        return true;
+      }
+      // The failure of a never-sent submission under its own code. Only the wait's own ending carries the POST's
+      // label (bounded): the request was cancelled, or the checks before the POST ran out of time.
+      const unsentFailure = error => {
+        let code;
+        try { code = error?.code; } catch {}
+        if (code !== 'generated_speech_moving_submission_unknown') return error;
+        const own = requestSignal.aborted ? 'generated_speech_cancelled' : 'generated_speech_moving_admission_timeout';
+        return Object.assign(Error(own), { code: own, statusCode: requestSignal.aborted ? 409 : 503 });
+      };
       async function finalize({ reason, workerConnected = false, cancelSent = false } = {}) {
         if (finalized) return finalized;
         finalized = (async () => {
@@ -284,16 +331,13 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               try { await ownership.release(); } catch { /* Lost reserve COMMIT may own an open session. */ }
             }
             // Still 'reserved' in the journal proves no POST; the journal refuses
-            // submission_started, which may have reached the provider.
+            // submission_started, which may have reached the provider. (A submit that failed before its POST has
+            // released the session itself, releaseUnsent in submit; this release then answers as its own.)
             if (session && !observedJob) {
               try {
                 await journal.releaseUnsubmittedMovingSession({ sessionId: binding.sessionId, lease: await currentLease() });
               } catch { return { released: false, reason: 'submission_unresolved' }; }
-              await settle(binding.sessionId);
-              // Review fix (#1193): the session is released, but its stream-session lease (TTL
-              // GPU_RESERVATION_WINDOW_MS) would refuse every other holder generated_speech_lease_busy.
-              // A transient journal error is retried; one that persists is reported, never released:true.
-              return await dropLease() ? { released: true, reason: 'not_submitted' } : { released: false, reason: 'lease_release_unverified' };
+              return await closeUnsent() ? { released: true, reason: 'not_submitted' } : { released: false, reason: 'lease_release_unverified' };
             }
             return { released: false, reason: session ? 'submission_unresolved' : 'not_reserved' };
           }
@@ -444,6 +488,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
             // marked (review of #1301): the journal's submission mark is in. A failure from here may follow a POST
             // without being the uncertain code (a lost attach COMMIT after an accepted job, a failed uncertain mark),
             // so it says so (submissionMarked, never enumerable) and the runtime never retries such a preload.
+            // Cleared again only when the journal has released the session as never sent (see the failure path).
             let marked = false;
             try {
               assertSubmissionWindow();
@@ -459,9 +504,11 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               marked = true;
               timings.submitMarkMs = since(markAt);
               // Exactly one POST. A lost reply/COMMIT remains spent and pinned.
-              // posted: set in the same synchronous step that starts the POST, so the line below can say whether
-              // the failure came before it (nothing was sent) or from it.
-              let result, postAt, posted = false;
+              // posted: set in the same synchronous step that starts the POST, so the failure path below knows
+              // whether the failure came before it (nothing was sent) or from it. unsent: that path has taken the
+              // failure as "never sent"; the POST can then never start (checked in the same synchronous step).
+              // seen: the counters of the capacity proof while it is being verified, for the log line.
+              let result, postAt, posted = false, unsent = false, seen = null;
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
@@ -471,10 +518,18 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                     // changed after the admission stops the POST. Reading it beside health costs no extra time.
                     const capacityAt = performance.now();
                     const [receipt, health] = await Promise.all([release({signal:s,maxAgeMs:0}), readHealth(s)]);
+                    try {
+                      const counted = health.state?.raw?.workers, pods = receipt?.capacity?.activePods;
+                      seen = { running: counted?.running, initializing: counted?.initializing, throttled: counted?.throttled,
+                        ...(Array.isArray(pods) ? { pods: pods.filter(pod => pod?.starting !== true).length,
+                          starting: pods.filter(pod => pod?.starting === true).length } : {}),
+                        workersMin: receipt?.capacity?.workersMin };
+                    } catch {}
                     const fresh=capacityOf(receipt, health);
                     timings.submitCapacityMs = since(capacityAt);
                     if (!fresh.verified || fresh.verified.image !== admittedCapacity.image
                       || fresh.verified.endpointVersion !== admittedCapacity.endpointVersion) fail('generated_speech_moving_capacity_changed');
+                    seen = null;
                   }
                   // Recheck both legacy and capacity-proof paths after all slow
                   // preparation. The dispatch guard permits submission_started
@@ -487,7 +542,9 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                     binding,driftAdmission,submissionPhase:true});
                   // No awaited operation may separate the final SQL guard from
                   // starting the provider POST. Lost replies stay spent/pinned.
-                  s.throwIfAborted();assertSubmissionWindow(); timings.submitCheckMs = since(checkAt); postAt = performance.now();
+                  s.throwIfAborted();assertSubmissionWindow();
+                  if (unsent) fail('generated_speech_cancelled');
+                  timings.submitCheckMs = since(checkAt); postAt = performance.now();
                   posted = true;
                   return provider.submit({ input: { schemaVersion: 1,
                   callbackUrl: connection.callbackUrl, ttlSeconds: MOVING_SPEECH_LIMITS.executionMs / 1000, binding,
@@ -497,6 +554,28 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                 // An answer without a usable job id: reported as such below, then the same uncertain submission as before.
                 if (!jobPattern.test(result?.id ?? '')) fail('moving_runpod_submission_uncertain', 503);
               } catch (error) {
+                // Marked, but never sent (11 Nov 2026). posted is false, so this process never started the POST, and
+                // from here it never will (unsent, and a deadline that ended the wait has already aborted the
+                // signal the work checks in its last synchronous step). Production 11 Nov 03:55Z and 04:07Z: the
+                // capacity proof above failed while the kept-warm worker started, and the session was kept as a
+                // lost reply: twelve minutes without speech for a POST that was never made. The checks stay where
+                // they are (the last SQL guard must still be the step before the POST, and moving the capacity
+                // proof before the mark would leave every other check here with the same fault); instead the
+                // journal takes this process's own statement and releases the session as never submitted
+                // (releaseUnsentMovingSession: only under the live paid lease the session was reserved under). The
+                // failure then keeps its own code and is not submissionMarked: nothing is left marked. If the
+                // journal does not take the release, the session stays what the journal says it is, a marked
+                // submission, and is handled as an uncertain one, exactly as before. A process that dies between
+                // the mark and the POST never gets here, and its session stays a lost reply for the recovery.
+                if (!posted) {
+                  unsent = true;
+                  if (await releaseUnsent(lease)) {
+                    marked = false;
+                    const failure = unsentFailure(error);
+                    reportUnsent({ error: failure, streamId: binding.sessionId, seen });
+                    throw failure;
+                  }
+                }
                 reportUncertain({ error, posted, cancelled: requestSignal.aborted, ms: posted ? since(postAt) : undefined, streamId: binding.sessionId });
                 await journal.markSubmissionUncertain({ sessionId: binding.sessionId, lease });
                 await journal.failRequest({ key: session.key, lease, safeCode: 'generated_speech_moving_submission_unknown' });

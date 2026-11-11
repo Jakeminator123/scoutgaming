@@ -233,11 +233,13 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
     return Object.freeze({ workerId: proof.workerId, workers: 0, busy: 0, available: 0,
       raw: { workers: Object.fromEntries(healthWorkers.map(key => [key, workers[key]])), jobs: Object.fromEntries(healthJobs.map(key => [key, jobs[key]])) } });
   };
-  // Shared by both no-job moving releases. Idempotent only for a session this
+  // Shared by the no-job moving releases. Idempotent only for a session this
   // release closed: CANCELLED/expired_missing_status without a job and a failed
   // request carrying one of its own safe errors. Anything else is refused.
-  const releaseMovingWithoutJob = ({ sessionId, lease, states, requestStates, safeError, ownSafeErrors, precheck }) => transaction(async (client, time) => {
-    const saved = await getSession(client, sessionId, lease, time);
+  // ownerOnly: the lease must be the paid one the session was reserved under
+  // (never a recovery lease), and the request must be in one of requestStates.
+  const releaseMovingWithoutJob = ({ sessionId, lease, states, requestStates, safeError, ownSafeErrors, precheck, ownerOnly = false }) => transaction(async (client, time) => {
+    const saved = await getSession(client, sessionId, lease, time, ownerOnly);
     precheck?.(saved, time);
     const bound = await row(client, 'get_moving', 'SELECT * FROM croupier_studio.moving_speech_bindings WHERE environment_id=$1 AND session_id=$2', [environment, sessionId]);
     const request = bound && await getRequest(client, bound.request_key);
@@ -248,6 +250,7 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
       fail('generated_speech_session_already_attempted', 409);
     }
     if (!states.includes(saved.state) || saved.job_id) fail('generated_speech_session_already_attempted', 409);
+    if (ownerOnly && !requestStates.includes(request.state)) fail('generated_speech_session_already_attempted', 409);
     if (requestStates.includes(request.state)) await row(client, 'update_request', 'UPDATE croupier_studio.speech_requests SET state = $3, updated_at_ms = $4, safe_error = $5, package_id = $6, package_metadata = $7::jsonb WHERE environment_id = $1 AND request_key = $2 RETURNING *', [environment, request.request_key, 'failed', time, safeError(request), null, null]);
     return sessionResult(await updateSession(client, sessionId, { state: 'terminal', terminal_status: 'CANCELLED', terminal_reason: 'expired_missing_status', released_at_ms: time }));
   });
@@ -693,6 +696,28 @@ export async function createSpeechJournal({ pool, environmentId, now, driftContr
     // no 'not_submitted' reason: no provider status exists, job_id stays NULL.
     async releaseUnsubmittedMovingSession({ sessionId, lease } = {}) {
       return releaseMovingWithoutJob({ sessionId, lease, states: ['reserved'], requestStates: ['reserved', 'submission_started'],
+        safeError: () => MOVING_NOT_SUBMITTED_ERROR, ownSafeErrors: [MOVING_NOT_SUBMITTED_ERROR] });
+    },
+    // Marked, but never sent (11 November 2026). The submission mark still means
+    // "a POST may have gone out" for everyone who only reads the journal: a
+    // process that died after the mark, a recovery, another holder. The one
+    // exception is this explicit statement by the process that set the mark: a
+    // check after the mark failed and it never started the POST (production
+    // 11 November 03:55Z and 04:07Z: the capacity proof before the POST failed
+    // while the kept-warm worker started, nothing was sent, and the session still
+    // blocked all speech for twelve minutes as a lost reply). The journal cannot
+    // see the POST, so it binds the statement to what it can see: the session is
+    // submission_started (never submission_uncertain: there the owner itself has
+    // said it does not know), has no job, its request is submission_started, and the lease is
+    // the live paid lease the session was reserved under. A recovery lease is
+    // refused (generated_speech_recovery_only): whoever adopts an open session
+    // did not make its POST and cannot know. While a session is open no other
+    // paid lease can exist (acquireLease: generated_speech_recovery_required),
+    // so a paid lease with the session's fence is its reserving owner's. The
+    // result is the never-submitted release above: same terminal row, same
+    // request error (settled as no_job), same idempotence.
+    async releaseUnsentMovingSession({ sessionId, lease } = {}) {
+      return releaseMovingWithoutJob({ sessionId, lease, states: ['submission_started'], requestStates: ['submission_started'], ownerOnly: true,
         safeError: () => MOVING_NOT_SUBMITTED_ERROR, ownSafeErrors: [MOVING_NOT_SUBMITTED_ERROR] });
     },
     // A moving submission_started/submission_uncertain session without a job ID

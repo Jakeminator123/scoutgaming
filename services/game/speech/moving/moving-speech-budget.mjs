@@ -69,13 +69,14 @@ export function verifyMovingCostPolicy(policy) {
 // The longest a job can bill: RunPod drops it jobTtlMs after acceptance, and the
 // flex worker idles at most providerIdleMs after it (both inside the window).
 export const MOVING_BILLABLE_MAX_MS = MOVING_SPEECH_LIMITS.jobTtlMs + MOVING_SPEECH_LIMITS.providerIdleMs;
-// The request error releaseUnsubmittedMovingSession writes: the one durable proof
-// that an attempt without a job ID never reached submission_started.
+// The request error the two never-sent releases write (releaseUnsubmittedMovingSession:
+// still 'reserved'; releaseUnsentMovingSession: marked, but its own live process never
+// started the POST): the one durable proof that an attempt without a job ID sent nothing.
 export const MOVING_NOT_SUBMITTED_ERROR = 'generated_speech_moving_not_submitted';
 /** Cost estimate of one released moving attempt from durable journal facts.
  * no_job: provably never submitted (hasJob false and notSubmitted true: released
- * from 'reserved' before the only POST) -> minimum charge. An attempt that
- * reached submission_started/submission_uncertain without a job ID (lost POST
+ * before the only POST, see MOVING_NOT_SUBMITTED_ERROR) -> minimum charge. An attempt
+ * left submission_started/submission_uncertain without a job ID (lost POST
  * reply, later expired_missing_status) may still have run at RunPod, so it counts
  * as a job.
  * execution_time: the provider's executionTime (ms) plus its delayTime (queue and

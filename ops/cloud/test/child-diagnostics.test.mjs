@@ -420,6 +420,13 @@ test('the cold-start lines forward closed modes, classes and our own codes only'
     { event: 'moving_speech_submission_uncertain', source: 'game', streamId: 'a'.repeat(32), stage: 'before_post', response: 'not_sent' });
   assert.equal(Object.hasOwn(line({ ...uncertain, status: 'private text' }), 'status'), false);
   dropped({ ...uncertain, response: 'HTTP 404 Not Found: private' }); dropped({ ...uncertain, stage: 'later' }); dropped({ ...uncertain, streamId: 'job-123' });
+  // Marked but never sent, released at once: the failed check's code and the capacity proof's counters, nothing else.
+  const unsent = { event: 'moving_speech_submission_unsent', streamId: 'a'.repeat(32), code: 'generated_speech_moving_capacity_unverified',
+    running: 0, initializing: 0, throttled: 0, pods: 1, starting: 0, workersMin: 1 };
+  assert.deepEqual(line(unsent), { ...unsent, source: 'game' });
+  assert.deepEqual(line({ event: 'moving_speech_submission_unsent', streamId: 'a'.repeat(32), code: 'Pod abc123 is RUNNING', pods: 'abc123', workerId: 'private' }),
+    { event: 'moving_speech_submission_unsent', source: 'game', streamId: 'a'.repeat(32) });
+  dropped({ ...unsent, streamId: 'job-123' });
   assert.deepEqual(line({ event: 'moving_speech_submission_expired_released', state: 'submission_uncertain', evidence: { raw: { workers: {} } } }),
     { event: 'moving_speech_submission_expired_released', source: 'game', state: 'submission_uncertain' });
   assert.deepEqual(line({ event: 'moving_speech_submission_expired_kept', reason: 'recovery_unverified' }),
