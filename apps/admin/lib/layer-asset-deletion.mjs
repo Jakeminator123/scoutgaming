@@ -4,9 +4,9 @@ import {validateLayerAsset} from '../../../packages/presentation/contracts/layer
 import {decodePresentationPackage,PRESENTATION_PACKAGE_KEY,withPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
 import {packageRoomsFor} from '../../../packages/presentation/server/package-rooms.mjs';
-import {resolveRoomBranding} from '../../../packages/operators/contracts/branding.mjs';
-import {detailAssetIds} from '../../../packages/presentation/contracts/scene-details.mjs';
-import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {retainedRoomGameMaterial,retainedRoomPaused} from '../../../packages/presentation/server/room-game-publication.mjs';
+import {lobbyMediaAssetIds} from '../../../packages/presentation/contracts/lobby-media.mjs';
+import {roomMaterialUse} from './material-shown.mjs';
 import {operatorAuditContext} from './operator-audit-context.mjs';
 import {removeMaterialBranding,removePresentationMaterial} from './material-replacement.mjs';
 import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
@@ -57,75 +57,117 @@ export function createArchiveProfiles(repository){
  };
 }
 
-/**
- * Visar spelbordet materialet: dess val (bolagets eller spelbordets eget) eller scenens förval i ett påslaget lager,
- * eller som scenens lobbybild, detalj, rörelse eller händelseklipp. Ett tillåtet val som inget av det pekar på visas
- * inte. Andra spel än blackjack räknas alltid som att de visar det (deras byte saknar ett verifierat kontrakt).
- */
-function roomShows(pack,presentation,room,id){
- if((room.game??'blackjack')!=='blackjack')return true;
- const lane=presentation?.lanes.find(row=>row.id===room.presentationLaneId);if(!lane)return false;
- if(lane.illustration===id||detailAssetIds(lane.composition).includes(id)||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id))return true;
- let branding;try{branding=resolveRoomBranding({lane:presentation.lanes[0].id,...pack.branding},room.id,lane.id);}catch{return true;}
- return ['background','table'].some(role=>{const layer=lane.layers[role];
-  return layer.enabled&&(branding[role]===id||layer.default===id||lane[`${role}Playback`]?.rules?.some(rule=>rule.assetId===id));});
-}
 const selectsMaterial=(branding,asset)=>branding?.[asset.role]===asset.id||Object.values(branding?.roomOverrides??{}).some(row=>row?.[asset.role]===asset.id);
+
+/** Bolagets nästa publicering utan materialet: samma val, spelbord och rum, materialet borta ur scenerna och ur bolagets val. */
+function republishPackageChange(pack,presentation,asset,administration){
+ const next=removePresentationMaterial(presentation,asset);
+ const branding=withPackagePresentation(removeMaterialBranding(pack.branding,asset),next,{allowExtended:pack.branding[PRESENTATION_PACKAGE_KEY]?.format===EXTENDED_PRESENTATION_FORMAT});
+ const change={operatorId:pack.operatorId,expectedRevision:pack.revision,lanes:[...pack.lanes],games:[...pack.games],tables:[...pack.tables],branding};
+ change.rooms=packageRoomsFor(administration,change);
+ return {change,presentation:next};
+}
+
+/**
+ * Spelbord med publicerade spelinställningar som ompubliceringen inte får bära med sig, med spelinställningarnas egen
+ * regel (J08: retainedRoomPaused och retainedRoomGameMaterial i room-game-publication.mjs, samma funktioner som
+ * skrivaren och förhandsvisningen i rooms/room-release.mjs). Ett pausat spelbord behåller sina inställningar bara så
+ * länge det de prövades mot är oförändrat; ompubliceringen ändrar scenens val, så skrivaren nekar med 409 (`paused`).
+ * Ett spelbord vars inställningar inte kan byggas om utan materialet nekas med 422. Kontrollen säger samma sak som
+ * Bekräfta, och inget skrivs halvvägs. [{id, name, paused}]
+ */
+async function boundRoomRefusals({client,store,scope,pack,change,administration}){
+ const bindings=pack.branding?.roomGameConfigVersions,ids=bindings&&typeof bindings==='object'?Object.keys(bindings).filter(id=>change.tables.includes(id)).sort():[];
+ if(!ids.length)return [];
+ const heads=(await client.query(`/* studio:material-republish-heads */ SELECT h.room_id,h.version,c.body FROM croupier_game.shared_table_config_heads h
+  LEFT JOIN croupier_game.shared_table_configs c ON c.room_id=h.room_id AND c.version=h.version
+  WHERE $1::text IS NOT NULL AND $2::text IS NOT NULL AND h.room_id=ANY($3::text[])`,[scope.environment,scope.workspaceId,ids])).rows;
+ const next={operatorId:pack.operatorId,revision:pack.revision+1,lanes:change.lanes,games:change.games,tables:change.tables,rooms:change.rooms,branding:change.branding};
+ const presentation=readPackagePresentation({lanes:change.lanes,branding:change.branding}),sources=new Map([[pack.revision,pack]]);
+ const loadSource=async revision=>{if(!sources.has(revision))sources.set(revision,await store.getPackage(pack.operatorId,revision)??null);return sources.get(revision);};
+ const refused=[],named=id=>(administration.rooms??[]).find(row=>row.id===id)?.name??id;
+ for(const id of ids){
+  const matches=(next.rooms??[]).filter(row=>row?.id===id),room=matches.length===1?matches[0]:null;
+  let paused=false;
+  try{
+   paused=retainedRoomPaused(room,{id,next});
+   const head=heads.filter(row=>row.room_id===id);
+   if(head.length!==1||head[0].version!==bindings[id])fail('studio_conflict');
+   let existing;try{existing=typeof head[0].body==='string'?JSON.parse(head[0].body):head[0].body;}catch{fail('studio_corrupt_room_game_config',503);}
+   await retainedRoomGameMaterial({id,version:bindings[id],existing,loadSource,current:pack,next,room,presentation,paused});
+  }catch(error){
+   if(!Number.isInteger(error?.statusCode))throw error;
+   refused.push({id,name:named(id),paused:paused&&error.code==='studio_conflict'});
+  }
+ }
+ return refused;
+}
 
 // Ta bort (Q7) shows the consequence before the one confirmation: the environments that carry the material,
 // the companies, versions and tables whose published version has it, and the saved scenes in the Archive that
 // point at it. A published table that shows an active material (its choice or the scene's default) stops the
-// removal (Ersätt first, Jakob 7 November 2026). A material that is only an allowed choice is released from every
-// scene in one step: each active company whose current publication has it is published again without it, in the
-// same transaction (`affects.republish`, Jakob 11 November 2026), and the bytes wait for the reference gate. Saved
-// scenes go with the material (or stay without it when they alone hold the Standardbord's placement).
-async function materialConsequence(repository,project,asset,archive){
+// removal (Ersätt first, Jakob 7 November 2026), and so does a dealer whose lobby shows it. A material that is only
+// an allowed choice is released from every scene in one step: each active company whose current publication has it
+// is published again without it, in the same transaction (`affects.republish`, Jakob 11 November 2026), and the bytes
+// wait for the reference gate. An archived material, or one no current publication has, is removed without any new
+// publication. A table whose published game settings the new publication cannot carry (a paused one) stops it
+// (`affects.settings`). Saved scenes go with the material (or stay without it when they alone hold the Standardbord's
+// placement). The administration's revision is part of the plan: a changed table after the check is a conflict.
+async function materialConsequence(repository,project,asset,archive,state){
  const compositions=layerAssetReferences(project,asset.id).map(({id,label})=>({id,name:label}));
- const administration=(await repository.readDocument('administration'))?.value??{rooms:[]};
+ const administrationDocument=await repository.readDocument('administration'),administration=administrationDocument?.value??{rooms:[]};
+ const administrationRevision=administrationDocument?.revision??null;
  const profiles=archive?await archive.read(project,asset):[];
  const uses=archiveMaterialUses({profiles,dealers:project.dealers??[],asset,project,administration});
  const archived=uses.map(({dealerId,dealerName,revision,versionId,materialId,name,action,text})=>({dealerId,dealerName,revision,versionId,...(materialId?{materialId}:{}),name,action,...(text?{text}:{})}));
- if(typeof repository.withTransactionClient!=='function')return {affects:{compositions,operators:[],rooms:[],versions:[],republish:[],archive:archived,coverage:'incomplete'},uses,profiles};
+ // A dealer's lobby picture, also a dealer's in the old trash: the project would not validate without it (Byt eller
+ // ta bort dealern först; Ta bort på dealern tar lobbymedian med sig).
+ const lobby=[...(project.dealers??[]),...(project.dealerTrash??[]).map(entry=>entry?.dealer).filter(Boolean)]
+  .filter(dealer=>lobbyMediaAssetIds(dealer.lobby).includes(asset.id)).map(dealer=>({id:dealer.id,name:dealer.label??dealer.id}));
+ if(typeof repository.withTransactionClient!=='function')return {affects:{compositions,operators:[],rooms:[],versions:[],republish:[],settings:[],lobby,archive:archived,coverage:'incomplete'},uses,profiles,administrationRevision};
  const affects=await repository.withTransactionClient(async client=>{
   const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)});
-  const operators=[],rooms=[],versions=[],republish=[];
+  const operators=[],rooms=[],versions=[],republish=[],settings=[];
   for(const operator of [...await store.listOperators()].sort((a,b)=>a.id.localeCompare(b.id))){
    const pack=await store.getCurrentPackage(operator.id);if(!pack)continue;
    // A removed company's last version is publication history: it is shown and never published again.
    const deleted=isDeletedOperatorLifecycle(readOperatorLifecycle(pack.branding)),presentation=readPackagePresentation(pack);
    const lanes=new Set((presentation?.lanes??[]).filter(lane=>laneMaterialIds(lane).includes(asset.id)).map(lane=>lane.id));
-   if(!lanes.size&&!selectsMaterial(pack.branding,asset))continue;
+   // The company's current publication has the material: a scene offers it, or the company or a table chose it.
+   const has=lanes.size>0||Boolean(presentation?.assets?.some(row=>row.id===asset.id))||selectsMaterial(pack.branding,asset);
+   if(!has)continue;
    operators.push({id:operator.id,name:operator.name,...(deleted?{deleted:true}:{})});versions.push({operatorId:operator.id,packageRevision:pack.revision});
    let shown=false;
    for(const room of administration.rooms??[])if(isPresentationRoom(room)&&room.operatorId===operator.id&&lanes.has(room.presentationLaneId)){
-    const published=pack.tables.includes(room.id),shows=roomShows(pack,presentation,(pack.rooms??[]).find(row=>row.id===room.id)??room,asset.id);
+    const published=pack.tables.includes(room.id),shows=roomMaterialUse(pack,presentation,(pack.rooms??[]).find(row=>row.id===room.id)??room).shows.has(asset.id);
     if(published&&shows)shown=true;
     rooms.push({id:room.id,name:room.name,operatorId:operator.id,state:room.state,published,shows});
    }
-   // Only an active company's publication is served; a shown material is never republished away (Ersätt does that).
-   if(!deleted&&operator.status==='active'&&!shown&&presentation)republish.push({operatorId:operator.id,name:operator.name,packageRevision:pack.revision});
+   // Only an active material is released, and only an active company's publication is served; a shown material is
+   // never republished away (Ersätt does that). An archived material left every choice when it was archived.
+   if(state!=='active'||deleted||operator.status!=='active'||shown||!presentation)continue;
+   const {change}=republishPackageChange(pack,presentation,asset,administration);
+   for(const row of await boundRoomRefusals({client,store,scope:repository.scope,pack,change,administration}))settings.push({...row,operatorId:operator.id});
+   republish.push({operatorId:operator.id,name:operator.name,packageRevision:pack.revision});
   }
-  return {compositions,operators,rooms,versions,republish,archive:archived,coverage:'complete'};
+  return {compositions,operators,rooms,versions,republish,settings,lobby,archive:archived,coverage:'complete'};
  });
- return {affects,uses,profiles};
+ return {affects,uses,profiles,administrationRevision};
 }
 
 /**
- * Publicerar bolaget igen utan materialet (se ovan): samma val, spelbord och rum, men materialet borta ur scenernas
- * tillåtna val och ur bolagets egna val. Körs i raderingens transaktion; journalen får bolagets package.publish och
- * tidigare publiceringar står kvar. En ny publicering sedan kontrollen ger konflikt.
+ * Publicerar bolaget igen utan materialet (se ovan). Körs i raderingens transaktion; journalen får bolagets
+ * package.publish och tidigare publiceringar står kvar. En ny publicering sedan kontrollen ger konflikt, och
+ * administrationen är densamma som kontrollen läste (planens token binder dess revision).
  */
 async function republishChange(repository,{operatorId,packageRevision},asset,work){
  return repository.withTransactionClient(async client=>{
   const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:next=>repository.withTransactionClient(next)});
   const pack=await store.getCurrentPackage(operatorId),presentation=readPackagePresentation(pack);
   if(!pack||pack.revision!==packageRevision||!presentation)fail('studio_conflict');
-  const next=removePresentationMaterial(presentation,asset);
-  const branding=withPackagePresentation(removeMaterialBranding(pack.branding,asset),next,{allowExtended:pack.branding[PRESENTATION_PACKAGE_KEY]?.format===EXTENDED_PRESENTATION_FORMAT});
   const administration=(await repository.readDocument('administration'))?.value;
   if(!administration)fail('studio_document_missing',503);
-  const change={operatorId,expectedRevision:pack.revision,lanes:[...pack.lanes],games:[...pack.games],tables:[...pack.tables],branding};
-  change.rooms=packageRoomsFor(administration,change);
+  const {change,presentation:next}=republishPackageChange(pack,presentation,asset,administration);
   return work({store,change,descriptors:[{kind:'presentation-package',value:next},...nativeFilmedPlanningMutations(change)]});
  });
 }
@@ -139,12 +181,20 @@ const republishWithout=(repository,target,asset,actor)=>republishChange(reposito
  return store.publishPackage({...change,actor,audit:operatorAuditContext({user:actor,role:'admin'})});
 });
 
-/** Det som stoppar: ett publicerat spelbord visar materialet (Ersätt först), eller en sparad scen kan inte släppa det. */
+/**
+ * Det som stoppar: en dealer visar materialet i lobbyn, ett publicerat spelbord visar det (Ersätt först), ett spelbords
+ * publicerade spelinställningar kan inte följa med ompubliceringen (ett pausat spelbord: öppna eller ta bort det först),
+ * eller en sparad scen kan inte släppa det.
+ */
 function materialRequires(affects,state){
- const deleted=new Set(affects.operators.filter(row=>row.deleted).map(row=>row.id));
+ const deleted=new Set(affects.operators.filter(row=>row.deleted).map(row=>row.id)),items=rows=>rows.map(({id,name})=>({id,name}));
  const published=state==='active'?affects.rooms.filter(room=>room.published&&room.shows&&!deleted.has(room.operatorId)):[];
+ const settings=affects.settings??[],paused=settings.filter(row=>row.paused),refused=settings.filter(row=>!row.paused),lobby=affects.lobby??[];
  const blocked=affects.archive.filter(row=>row.action==='blocked');
- return [...(published.length?[{code:'studio_material_published',items:published.map(({id,name})=>({id,name}))}]:[]),
+ return [...(lobby.length?[{code:'studio_material_in_dealer_lobby',items:items(lobby)}]:[]),
+  ...(published.length?[{code:'studio_material_published',items:items(published)}]:[]),
+  ...(paused.length?[{code:'studio_material_table_paused',items:items(paused)}]:[]),
+  ...(refused.length?[{code:'studio_material_table_settings',items:items(refused)}]:[]),
   ...(blocked.length?[{code:'studio_material_in_archived_scene',items:blocked.map(row=>({id:row.versionId??row.dealerId,
    name:row.versionId?`${row.name} (${row.dealerName}): ${row.text}`:`${row.dealerName}: ${row.text}`}))}]:[])];
 }
@@ -164,14 +214,17 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
   if(['pathname','sha256','size'].some(key=>asset[key]!==body[key]))fail('studio_conflict');
   // The resume path below only compares the tombstone; it reads in a read-only snapshot.
   // A pending or deleted entry is already gone from every choice: the drain never pays for the scan.
-  const consequenceOf=consequence&&!deletion?await materialConsequence(repository,saved.value,asset,archive):null,affects=consequenceOf?.affects??null;
-  const state=deletion?.state??(trash?'archived':'active'),requires=affects?materialRequires(affects,state):[];
+  const state=deletion?.state??(trash?'archived':'active');
+  const consequenceOf=consequence&&!deletion?await materialConsequence(repository,saved.value,asset,archive,state):null,affects=consequenceOf?.affects??null;
+  const requires=affects?materialRequires(affects,state):[];
   const result={allowed:requires.length===0,requires,blockers:[],physicalBlockers:[],cleanupPending:false,id:asset.id,kind:'material',name:asset.label,asset,
    state,expectedRevision:saved.revision,affects,keeps:deletionKeeps()};
   // The confirmation authorizes retirement of this exact current choice and the consequence it was shown:
-  // a new use published after the check is a conflict. Physical owners are rechecked separately and can
-  // only postpone byte cleanup.
-  result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id:asset.id,asset,state:result.state,expectedRevision:saved.revision,affects})).digest('hex');
+  // a new use published after the check is a conflict, and so is a changed administration (a table opened,
+  // paused, added or moved), as for Ersätt and Ta bort spelbord. Physical owners are rechecked separately and
+  // can only postpone byte cleanup.
+  result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id:asset.id,asset,state:result.state,expectedRevision:saved.revision,
+   administrationRevision:consequenceOf?.administrationRevision??null,affects})).digest('hex');
   return {saved,trash,deletion,result,archive:consequenceOf};
  }
  async function physicalBlockers(planned,options){return (await physicalCheck(planned,options)).blockers;}
@@ -229,7 +282,7 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
    input(body,true);
    if(typeof stillAuthorized!=='function'||typeof mutationTransaction!=='function')fail('studio_mutation_transaction_required',503);
    let grantDrained=false;
-   const preview=await repository.transaction(()=>plan(body)),targets=preview.deletion?[]:preview.result.affects?.republish??[];
+   const preview=await repository.transaction(()=>plan(body)),targets=preview.deletion||!preview.result.allowed?[]:preview.result.affects?.republish??[];
    const extra=targets.length?await republishDescriptors(repository,targets,preview.result.asset):[];
    const pending=await checked(body,async()=>{
     const actor=validateActor(await stillAuthorized()),current=await plan(body);

@@ -91,7 +91,7 @@ test('filtren: Bakgrunder och Detaljer laddar upp, Stolar förklarar varför int
   assert.match(chairs.html, /Inga stolar/);
   const lobby = await materialPage('lobby');
   assert.doesNotMatch(card(lobby.html, 'still'), /type="checkbox"/, 'lobbymedia som dealern visar kan inte väljas');
-  assert.match(card(lobby.html, 'still'), /Kan inte tas bort medan dealern visar den\./);
+  assert.match(card(lobby.html, 'still'), /Kan inte tas bort medan dealern visar den i lobbyn\./);
   assert.match(card(lobby.html, 'old'), /type="checkbox"/);
   const standards = await materialPage('standarder');
   assert.match(standards.html, /Bordsstandarden/);
