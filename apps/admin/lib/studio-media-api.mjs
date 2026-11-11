@@ -98,6 +98,20 @@ export function createStudioMediaApi({repository, authorize, config, videoRegist
         if(legacyRefresh){await layerDeletion?.drain?.({stillAuthorized});await mediaDeletion?.drain?.({stillAuthorized});}
         return json({...await videoRegistry(),...(uploads ? {uploadMode:'private-client-blob'} : {})});
       }
+      // Väntande raderingar (Admins skal kör detta när en sida öppnas och varje minut medan något väntar; Materials
+      // Försök igen skickar {id}). Samma återupptagning som rescan, men svaret är bara det som väntar och varför.
+      if (path === `${base}/cleanup` && request.method === 'POST') {
+        if (request.headers.get('origin') !== new URL(request.url).origin
+          || !['same-origin','none'].includes(request.headers.get('sec-fetch-site'))) fail('studio_request_rejected',403);
+        const body=await readStudioDocumentJson(request);
+        if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>key!=='id')||Object.hasOwn(body,'id')&&typeof body.id!=='string')fail('studio_invalid_request',400);
+        if(Object.hasOwn(body,'id'))validateMediaId(body.id);
+        await refresh();
+        const stillAuthorized=async()=>{await refresh();return actor;};
+        const materials=layerDeletion?.drain?(await layerDeletion.drain({stillAuthorized,...(Object.hasOwn(body,'id')?{id:body.id}:{})}))?.materials??[]:[];
+        const clips=!Object.hasOwn(body,'id')&&mediaDeletion?.drain?(await mediaDeletion.drain({stillAuthorized}))?.pending??0:0;
+        return json({materials,clips});
+      }
       if (path === `${base}/upload` && request.method === 'POST') {
         if (request.headers.get('origin') !== new URL(request.url).origin
           || !['same-origin','none'].includes(request.headers.get('sec-fetch-site'))) fail('studio_request_rejected',403);

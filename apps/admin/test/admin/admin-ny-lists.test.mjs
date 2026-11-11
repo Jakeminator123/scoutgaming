@@ -197,7 +197,7 @@ test('Töm arkivet: dialogen säger hur många som tas bort och varför resten b
   await checkArchiveClear(fetchImpl); await clearArchive(plan.token, fetchImpl);
   assert.deepEqual(calls, [['/api/forge/studio/archive/delete-check', {}], ['/api/forge/studio/archive/delete', { token: plan.token }]]);
   assert.deepEqual(dealerMaterialConsequences({ archive: [{ name: 'Lounge vila', action: 'remove' }, { name: 'Bord', action: 'strip' }] }),
-    ['Sparade scener i Arkivet som tas bort med materialet: Lounge vila.', 'Blir kvar utan materialet, eftersom de bär bordets uppmätta plats: Bord.']);
+    ['Sparade scener i Arkivet som tas bort med materialet: Lounge vila.', 'Blir kvar utan materialet, eftersom de bär Standardbordets uppmätta plats: Bord.']);
   assert.deepEqual(dealerMaterialConsequences({ archive: [] }), ['Ingen scen och inget spelbord använder materialet.']);
 });
 

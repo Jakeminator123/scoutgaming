@@ -5,8 +5,15 @@ import {detailAssetIds} from '../../../packages/presentation/contracts/scene-det
 import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
 import {createHash} from 'node:crypto';
 import {retainBlackjackTableGeometry} from '../../../packages/presentation/contracts/composition-settings.mjs';
+import {retainAvailableLaneMaterials} from '../../../packages/presentation/contracts/material-availability.mjs';
+import {lobbyMediaAssetIds} from '../../../packages/presentation/contracts/lobby-media.mjs';
 
 const fail=()=>{throw new StudioStorageError('studio_material_replacement_incompatible',409);};
+// What the package still uses after the change: the scenes' material and each registered dealer's lobbymedia, which
+// the package contract requires in `assets` (as retained-presentation.mjs keeps it). Without the lobbymedia every
+// company whose dealers have it was refused with 422 studio_invalid_presentation.
+const packageAssetIds=presentation=>new Set([...presentation.lanes.flatMap(laneMaterialIds),
+ ...(presentation.registeredDealers??[]).flatMap(dealer=>lobbyMediaAssetIds(dealer.lobby))]);
 // resource.rename changes only this display field. Bytes, storage identity,
 // role, game and rendering dimensions must still match the frozen capture.
 const materialIdentity=({label,...identity})=>identity;
@@ -55,8 +62,24 @@ export function replacePresentationMaterial(presentation,source,replacement){
  for(const lane of next.lanes)replaceLaneMaterial(lane,source,replacement);
  next.assets=next.assets.filter(asset=>asset.id!==source.id);
  if(!existing)next.assets.push(structuredClone(replacement));
- const used=new Set(next.lanes.flatMap(laneMaterialIds));next.assets=next.assets.filter(asset=>used.has(asset.id));
+ const used=packageAssetIds(next);next.assets=next.assets.filter(asset=>used.has(asset.id));
  return validatePresentationPackage(next);
+}
+
+// Ta bort ett material som bara är ett tillåtet val (layer-asset-deletion.mjs): bolagets publicerade presentation
+// släpper det ur varje scens tillåtna val, som projektet gör (retainAvailableLaneMaterials), och bolagets egna val
+// av det försvinner. Inget spelbord visar det, så ingen ersättare behövs.
+export function removePresentationMaterial(presentation,source){
+ const next=structuredClone(presentation),assets=next.assets.filter(asset=>asset.id!==source.id);
+ for(const lane of next.lanes)retainAvailableLaneMaterials(lane,assets);
+ const used=packageAssetIds(next);next.assets=assets.filter(asset=>used.has(asset.id));
+ return validatePresentationPackage(next);
+}
+export function removeMaterialBranding(branding,source){
+ const next=structuredClone(branding);
+ if(next[source.role]===source.id)delete next[source.role];
+ for(const override of Object.values(next.roomOverrides??{}))if(override?.[source.role]===source.id)delete override[source.role];
+ return next;
 }
 
 export function replaceMaterialBranding(branding,source,replacement){

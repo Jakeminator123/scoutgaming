@@ -40,6 +40,17 @@ export function archivedCompanies({ operators }) {
   });
 }
 
+/**
+ * Bolagets arkiverade spelbord (arkiverade före Ta bort, `_scoutLifecycle`): inget spelar på dem, men de håller kvar sin
+ * scen så att den inte kan tas bort. Visas märkta arkiverade med bara Ta bort; efter namn.
+ */
+export function archivedTables(operator) {
+  return (operator?.archivedRooms ?? []).map(room => {
+    const time = new Date(room.archivedAt ?? '').getTime();
+    return { id: room.id, name: room.name || room.id, archived: Number.isFinite(time) ? archivedDay.format(time) : '' };
+  }).sort(byName);
+}
+
 /** Bolaget för adressens id. Next kan lämna segmentet kodat, och ett trasigt segment är bara ett okänt bolag. */
 export function companyFor({ operators }, segment) {
   let id;

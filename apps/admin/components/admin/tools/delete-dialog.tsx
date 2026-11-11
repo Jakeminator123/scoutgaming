@@ -6,7 +6,7 @@ import {createDeletionClient,deletionView,type DeletionCheck,type DeletionChoice
 
 // Ta bort (Jakobs beslut Q7): one button, one dialog, one confirmation for all six kinds. The dialog shows the
 // server's `delete-check` (what is affected, what stops it, what is never deleted, whether the files go later)
-// and Bekräfta sends that check's token. A replacement (dealer, miljö) runs the check again with the choice.
+// and Bekräfta sends that check's token. A replacement (dealer, scen) runs the check again with the choice.
 const defaultClient=createDeletionClient();
 type DeletionClient=ReturnType<typeof createDeletionClient>;
 
@@ -31,7 +31,7 @@ export function DeleteDialogView({open,kind,name,target,check,checking,error,cho
         <p className="m-0 text-[12.5px] font-semibold uppercase tracking-wide text-sg-muted">{row.label}</p>
         <ul className={cn(section,'rounded-lg bg-sg-surface-2 px-4 py-2.5')}>{row.items.map((item,index)=><li key={index} className="ml-3 list-disc">{item}</li>)}</ul>
         {row.note&&<p className="m-0 text-[12.5px] text-sg-muted">{row.note}</p>}
-      </div>):<p className="m-0 text-[13.5px]" data-affects="">Inget spelbord, bolag eller annan miljö påverkas.</p>}
+      </div>):<p className="m-0 text-[13.5px]" data-affects="">Inget spelbord, bolag eller annan scen påverkas.</p>}
       {view.requires.length>0&&<ul className="m-0 grid gap-2 p-0" aria-label="Det som stoppar">{view.requires.map(row=><li key={row.code} data-requires={row.code} className="list-none rounded-lg bg-sg-warn-bg px-3 py-2 text-[13.5px] text-sg-text">
         {row.text}
         {row.items.length>0&&<ul className="mb-0 mt-1 grid gap-0.5 pl-4">{row.items.map((item,index)=><li key={index} className="list-disc">{item}</li>)}</ul>}

@@ -23,6 +23,7 @@ async function materialPage(filter, data = {}) {
   const overrides = { 'next/navigation': { useRouter: () => ({ refresh() {} }), redirect: href => { throw Object.assign(Error('redirect'), { href }); } },
     '@/components/portal/ui': load('../../components/portal/ui.tsx'), './material-tools': tools, '@/components/admin/material-tools': tools,
     './material-replace-tool': replace, './material-bulk-remove': bulk,
+    '@/components/admin/pending-deletions': { PendingDeletionList: ({ entries }) => { seen.pending = entries; return null; } },
     './material-scene-dialog': { MaterialSceneUse: props => { seen.uses.push(props); return React.createElement('i', { 'data-use': props.id }); } },
     '@/components/admin/material-scene-use.mjs': await import('../../components/admin/material-scene-use.mjs'), '@/components/admin/scene-list.mjs': await import('../../components/admin/scene-list.mjs'),
     '@/components/admin/material-gallery.mjs': await import('../../components/admin/material-gallery.mjs'), '@/components/admin/old-links.mjs': await import('../../components/admin/old-links.mjs'),
@@ -75,7 +76,7 @@ test('versionerna står samlade med Ta bort de oanvända, och Ta bort på korten
   assert.doesNotMatch(html.match(/<li class="material-group" aria-label="Svarta bordet[\s\S]*?<\/ul><\/li>/)[0], /remove-unused/, 'inget oanvänt bland Svarta bordets versioner');
   assert.deepEqual(seen.removes.map(row => row.target.id).sort(), ['bordA2', 'robot', 'svart']);
   assert.deepEqual(seen.removes.find(row => row.target.id === 'svart').target, { id: 'svart', pathname: 'croupier/media/table/svart.png', sha256: '5'.repeat(64), size: 4096, expectedRevision: 'rev-9' });
-  assert.match(card(html, 'bordA'), /Publicerad i Vera · Hall\. Ersätt den först\./);
+  assert.match(card(html, 'bordA'), /Visas på spelbordet Bord 1\. Ersätt den först\./);
   assert.match(card(html, 'bordA'), /data-replace="bordA"/, 'det publicerade bordet har Ersätt men inte Ta bort');
   assert.doesNotMatch(card(html, 'bordA'), /data-remove/);
   assert.equal(seen.bulk.at(-1).open, false, 'dialogen för flera är stängd tills något väljs');

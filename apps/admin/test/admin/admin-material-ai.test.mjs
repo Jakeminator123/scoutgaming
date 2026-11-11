@@ -29,6 +29,7 @@ async function page(filter) {
   const load = jsxRequire(import.meta.url, overrides);
   overrides['@/components/admin/material-gallery-view'] = load('../../components/admin/material-gallery-view.tsx');
   overrides['@/components/admin/material-standards'] = load('../../components/admin/material-standards.tsx');
+  overrides['@/components/admin/pending-deletions'] = { PendingDeletionList: () => null };
   const Page = load('../../app/admin/material/page.tsx').default;
   return { html: renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ filter }) })), seen };
 }

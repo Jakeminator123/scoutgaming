@@ -42,3 +42,6 @@
 .partner-portal .material-consequence-label{margin:0;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--sg-muted)}
 .partner-portal .material-consequence.warn .material-consequence-label{color:var(--sg-warn-text)}
 @media (prefers-reduced-motion:reduce){.partner-portal .material-card{transition:none}}
+/* Väntar på att raderas (pending-deletions.tsx). */
+.admin-pending-deletions { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+.admin-pending-deletions p { margin: 4px 0 6px; }

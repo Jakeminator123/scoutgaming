@@ -47,6 +47,6 @@ export function dealerMaterialConsequences(plan) {
   const named = action => (plan?.archive ?? []).filter(row => row.action === action).map(row => row.name);
   const removed = named('remove'), stripped = named('strip');
   return [removed.length ? `Sparade scener i Arkivet som tas bort med materialet: ${removed.join(', ')}.` : '',
-    stripped.length ? `Blir kvar utan materialet, eftersom de bär bordets uppmätta plats: ${stripped.join(', ')}.` : '',
+    stripped.length ? `Blir kvar utan materialet, eftersom de bär Standardbordets uppmätta plats: ${stripped.join(', ')}.` : '',
     !removed.length && !stripped.length ? 'Ingen scen och inget spelbord använder materialet.' : ''].filter(Boolean);
 }

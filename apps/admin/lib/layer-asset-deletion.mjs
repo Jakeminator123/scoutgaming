@@ -1,18 +1,25 @@
 import {createHash} from 'node:crypto';
 import {StudioStorageError,canonicalStudioJson,validateActor,validateMediaId,validateRevision,validateDocumentValue} from '../../../packages/studio-registry/server/document-contract.mjs';
 import {validateLayerAsset} from '../../../packages/presentation/contracts/layer-asset-contract.mjs';
-import {decodePresentationPackage,PRESENTATION_PACKAGE_KEY} from '../../../packages/presentation/server/presentation-package.mjs';
+import {decodePresentationPackage,PRESENTATION_PACKAGE_KEY,withPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
+import {EXTENDED_PRESENTATION_FORMAT} from '../../../packages/presentation/server/presentation-storage.mjs';
+import {packageRoomsFor} from '../../../packages/presentation/server/package-rooms.mjs';
+import {resolveRoomBranding} from '../../../packages/operators/contracts/branding.mjs';
+import {detailAssetIds} from '../../../packages/presentation/contracts/scene-details.mjs';
+import {backgroundExperienceAssetIds} from '../../../packages/presentation/contracts/background-experience.mjs';
+import {operatorAuditContext} from './operator-audit-context.mjs';
+import {removeMaterialBranding,removePresentationMaterial} from './material-replacement.mjs';
 import {assertLifecyclePackages} from './dealers/dealer-lifecycle.mjs';
 import {isCloudMediaConfigured,purgeLayerAsset} from './cloud-media-store.mjs';
 import {removeLayerAsset,layerAssetReferences} from './layer-asset-removal.mjs';
-import {PRESENTATION_RETIREMENT_MUTATION} from './presentation-runtime-readiness.mjs';
+import {PRESENTATION_RETIREMENT_MUTATION,nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mjs';
 import {createOperatorStore} from '../../../packages/operators/server/operator-store.mjs';
 import {readOperatorLifecycle,isDeletedOperatorLifecycle} from '../../../packages/operators/server/operator-lifecycle.mjs';
 import {readPackagePresentation} from '../../../packages/presentation/server/presentation-package.mjs';
 import {laneMaterialIds} from '../../../packages/presentation/contracts/presentation-layers.mjs';
 import {isPresentationRoom} from '../../../packages/presentation/contracts/presentation-room.mjs';
 import {deletionKeeps} from './deletion-contract.mjs';
-import {archiveMaterialUses,profileWithoutMaterial,refersTo} from './dealers/dealer-archive.mjs';
+import {archiveMaterialUses,placementCarriers,profileWithoutMaterial,refersTo} from './dealers/dealer-archive.mjs';
 import {createDealerForgeStore} from './dealers/dealer-forge-store.mjs';
 import {validateProfile} from './dealers/dealer-forge-catalog.mjs';
 
@@ -41,7 +48,8 @@ export function createArchiveProfiles(repository){
   async read(project,asset){
    if(!(await store.ready()))return [];
    const dealers=new Set((project.dealers??[]).map(row=>row.id));
-   return (await store.listProfiles()).filter(row=>dealers.has(row.dealerId)&&refersTo(row.profile,asset)).sort((a,b)=>a.dealerId.localeCompare(b.dealerId))
+   const pointsAt=profile=>refersTo(profile,asset)||placementCarriers(Array.isArray(profile?.studioMaterials)?profile.studioMaterials:[],asset,project).length>0;
+   return (await store.listProfiles()).filter(row=>dealers.has(row.dealerId)&&pointsAt(row.profile)).sort((a,b)=>a.dealerId.localeCompare(b.dealerId))
     .map(row=>{try{return {dealerId:row.dealerId,revision:row.revision,profile:validateProfile(row.profile)};}
      catch{return {dealerId:row.dealerId,revision:row.revision,profile:null,invalid:true};}});
   },
@@ -49,41 +57,92 @@ export function createArchiveProfiles(repository){
  };
 }
 
+/**
+ * Visar spelbordet materialet: dess val (bolagets eller spelbordets eget) eller scenens förval i ett påslaget lager,
+ * eller som scenens lobbybild, detalj, rörelse eller händelseklipp. Ett tillåtet val som inget av det pekar på visas
+ * inte. Andra spel än blackjack räknas alltid som att de visar det (deras byte saknar ett verifierat kontrakt).
+ */
+function roomShows(pack,presentation,room,id){
+ if((room.game??'blackjack')!=='blackjack')return true;
+ const lane=presentation?.lanes.find(row=>row.id===room.presentationLaneId);if(!lane)return false;
+ if(lane.illustration===id||detailAssetIds(lane.composition).includes(id)||backgroundExperienceAssetIds(lane.backgroundExperience).includes(id))return true;
+ let branding;try{branding=resolveRoomBranding({lane:presentation.lanes[0].id,...pack.branding},room.id,lane.id);}catch{return true;}
+ return ['background','table'].some(role=>{const layer=lane.layers[role];
+  return layer.enabled&&(branding[role]===id||layer.default===id||lane[`${role}Playback`]?.rules?.some(rule=>rule.assetId===id));});
+}
+const selectsMaterial=(branding,asset)=>branding?.[asset.role]===asset.id||Object.values(branding?.roomOverrides??{}).some(row=>row?.[asset.role]===asset.id);
+
 // Ta bort (Q7) shows the consequence before the one confirmation: the environments that carry the material,
-// the companies, versions and tables whose published version shows it, and the saved scenes in the Archive that
-// point at it. A table whose published version shows an active material stops the removal (Ersätt first,
-// Jakob 7 November 2026); otherwise no table closes and no version changes: playback filters the removed choice,
-// and the bytes wait for the reference gate. Saved scenes go with the material (or stay without it when they
-// alone hold the table's measured placement), in the same transaction.
+// the companies, versions and tables whose published version has it, and the saved scenes in the Archive that
+// point at it. A published table that shows an active material (its choice or the scene's default) stops the
+// removal (Ersätt first, Jakob 7 November 2026). A material that is only an allowed choice is released from every
+// scene in one step: each active company whose current publication has it is published again without it, in the
+// same transaction (`affects.republish`, Jakob 11 November 2026), and the bytes wait for the reference gate. Saved
+// scenes go with the material (or stay without it when they alone hold the Standardbord's placement).
 async function materialConsequence(repository,project,asset,archive){
  const compositions=layerAssetReferences(project,asset.id).map(({id,label})=>({id,name:label}));
  const administration=(await repository.readDocument('administration'))?.value??{rooms:[]};
  const profiles=archive?await archive.read(project,asset):[];
  const uses=archiveMaterialUses({profiles,dealers:project.dealers??[],asset,project,administration});
- const archived=uses.map(({dealerId,dealerName,revision,versionId,name,action,text})=>({dealerId,dealerName,revision,versionId,name,action,...(text?{text}:{})}));
- if(typeof repository.withTransactionClient!=='function')return {affects:{compositions,operators:[],rooms:[],versions:[],archive:archived,coverage:'incomplete'},uses,profiles};
+ const archived=uses.map(({dealerId,dealerName,revision,versionId,materialId,name,action,text})=>({dealerId,dealerName,revision,versionId,...(materialId?{materialId}:{}),name,action,...(text?{text}:{})}));
+ if(typeof repository.withTransactionClient!=='function')return {affects:{compositions,operators:[],rooms:[],versions:[],republish:[],archive:archived,coverage:'incomplete'},uses,profiles};
  const affects=await repository.withTransactionClient(async client=>{
   const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:work=>repository.withTransactionClient(work)});
-  const operators=[],rooms=[],versions=[];
+  const operators=[],rooms=[],versions=[],republish=[];
   for(const operator of [...await store.listOperators()].sort((a,b)=>a.id.localeCompare(b.id))){
    const pack=await store.getCurrentPackage(operator.id);if(!pack)continue;
-   // A removed company's last version is publication history: it is shown, and it keeps the bytes.
-   const deleted=isDeletedOperatorLifecycle(readOperatorLifecycle(pack.branding));
-   const lanes=new Set((readPackagePresentation(pack)?.lanes??[]).filter(lane=>laneMaterialIds(lane).includes(asset.id)).map(lane=>lane.id));
-   if(!lanes.size)continue;
+   // A removed company's last version is publication history: it is shown and never published again.
+   const deleted=isDeletedOperatorLifecycle(readOperatorLifecycle(pack.branding)),presentation=readPackagePresentation(pack);
+   const lanes=new Set((presentation?.lanes??[]).filter(lane=>laneMaterialIds(lane).includes(asset.id)).map(lane=>lane.id));
+   if(!lanes.size&&!selectsMaterial(pack.branding,asset))continue;
    operators.push({id:operator.id,name:operator.name,...(deleted?{deleted:true}:{})});versions.push({operatorId:operator.id,packageRevision:pack.revision});
-   for(const room of administration.rooms??[])if(isPresentationRoom(room)&&room.operatorId===operator.id&&lanes.has(room.presentationLaneId))
-    rooms.push({id:room.id,name:room.name,operatorId:operator.id,state:room.state,published:pack.tables.includes(room.id)});
+   let shown=false;
+   for(const room of administration.rooms??[])if(isPresentationRoom(room)&&room.operatorId===operator.id&&lanes.has(room.presentationLaneId)){
+    const published=pack.tables.includes(room.id),shows=roomShows(pack,presentation,(pack.rooms??[]).find(row=>row.id===room.id)??room,asset.id);
+    if(published&&shows)shown=true;
+    rooms.push({id:room.id,name:room.name,operatorId:operator.id,state:room.state,published,shows});
+   }
+   // Only an active company's publication is served; a shown material is never republished away (Ersätt does that).
+   if(!deleted&&operator.status==='active'&&!shown&&presentation)republish.push({operatorId:operator.id,name:operator.name,packageRevision:pack.revision});
   }
-  return {compositions,operators,rooms,versions,archive:archived,coverage:'complete'};
+  return {compositions,operators,rooms,versions,republish,archive:archived,coverage:'complete'};
  });
  return {affects,uses,profiles};
 }
 
+/**
+ * Publicerar bolaget igen utan materialet (se ovan): samma val, spelbord och rum, men materialet borta ur scenernas
+ * tillåtna val och ur bolagets egna val. Körs i raderingens transaktion; journalen får bolagets package.publish och
+ * tidigare publiceringar står kvar. En ny publicering sedan kontrollen ger konflikt.
+ */
+async function republishChange(repository,{operatorId,packageRevision},asset,work){
+ return repository.withTransactionClient(async client=>{
+  const store=await createOperatorStore({sql:client,scope:repository.scope,transaction:next=>repository.withTransactionClient(next)});
+  const pack=await store.getCurrentPackage(operatorId),presentation=readPackagePresentation(pack);
+  if(!pack||pack.revision!==packageRevision||!presentation)fail('studio_conflict');
+  const next=removePresentationMaterial(presentation,asset);
+  const branding=withPackagePresentation(removeMaterialBranding(pack.branding,asset),next,{allowExtended:pack.branding[PRESENTATION_PACKAGE_KEY]?.format===EXTENDED_PRESENTATION_FORMAT});
+  const administration=(await repository.readDocument('administration'))?.value;
+  if(!administration)fail('studio_document_missing',503);
+  const change={operatorId,expectedRevision:pack.revision,lanes:[...pack.lanes],games:[...pack.games],tables:[...pack.tables],branding};
+  change.rooms=packageRoomsFor(administration,change);
+  return work({store,change,descriptors:[{kind:'presentation-package',value:next},...nativeFilmedPlanningMutations(change)]});
+ });
+}
+// The new presentations are negotiated with the runtime before the deletion's transaction opens (as Ersätt does);
+// inside it the same descriptors must still be covered, so a change in between cannot widen what was negotiated.
+const republishDescriptors=(repository,targets,asset)=>repository.transaction(async()=>{
+ const rows=[];for(const target of targets)rows.push(...await republishChange(repository,target,asset,({descriptors})=>descriptors));return rows;
+});
+const republishWithout=(repository,target,asset,actor)=>republishChange(repository,target,asset,async({store,change,descriptors})=>{
+ if(typeof repository.withMutationContext==='function')await repository.withMutationContext(async()=>{},descriptors);
+ return store.publishPackage({...change,actor,audit:operatorAuditContext({user:actor,role:'admin'})});
+});
+
 /** Det som stoppar: ett publicerat spelbord visar materialet (Ersätt först), eller en sparad scen kan inte släppa det. */
 function materialRequires(affects,state){
  const deleted=new Set(affects.operators.filter(row=>row.deleted).map(row=>row.id));
- const published=state==='active'?affects.rooms.filter(room=>room.published&&!deleted.has(room.operatorId)):[];
+ const published=state==='active'?affects.rooms.filter(room=>room.published&&room.shows&&!deleted.has(room.operatorId)):[];
  const blocked=affects.archive.filter(row=>row.action==='blocked');
  return [...(published.length?[{code:'studio_material_published',items:published.map(({id,name})=>({id,name}))}]:[]),
   ...(blocked.length?[{code:'studio_material_in_archived_scene',items:blocked.map(row=>({id:row.versionId??row.dealerId,
@@ -115,8 +174,11 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
   result.planHash=createHash('sha256').update(canonicalStudioJson({scope:repository.scope,id:asset.id,asset,state:result.state,expectedRevision:saved.revision,affects})).digest('hex');
   return {saved,trash,deletion,result,archive:consequenceOf};
  }
- async function physicalBlockers({trash,deletion,result},{grantDrained=false}={}){
-  const asset=result.asset,blockers=[];
+ async function physicalBlockers(planned,options){return (await physicalCheck(planned,options)).blockers;}
+ // The codes stop the byte cleanup; `holders` says who holds the bytes (`source:owner`, for example `forge-profile:dragan`),
+ // so Admin can name what is still pointing at a pending file.
+ async function physicalCheck({trash,deletion,result},{grantDrained=false}={}){
+  const asset=result.asset,blockers=[],holders=[];
   if(!grantDrained&&(trash||deletion?.state==='pending')){
    const remaining=Date.parse(deletion?.requestedAt??trash.archivedAt)+15*60*1000-now();
    if(!Number.isFinite(remaining))fail('studio_media_delete_coverage_incomplete',503);
@@ -125,16 +187,21 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
   // Never run this optional inspection inside the logical write transaction:
   // a repository/SQL failure poisons that transaction even when caught here.
   let deps=null;try{deps=await repository.inspectLayerAssetDeletion(asset,{now:now()});}catch{blockers.push('studio_media_delete_coverage_incomplete');}
-  if(deps?.coverage?.complete!==true||!['documents','packages','aliases','references','materials','drafts'].every(key=>Array.isArray(deps[key])))blockers.push('studio_media_delete_coverage_incomplete');
+  if(deps?.coverage?.complete!==true||!['documents','packages','aliases','references','materials','drafts'].every(key=>Array.isArray(deps[key]))){
+   blockers.push('studio_media_delete_coverage_incomplete');
+   for(const reason of deps?.coverage?.unresolved??[])holders.push('speech:'+reason);
+  }
   else try{
    if(deps.aliases.length||deps.materials.length)blockers.push('studio_media_owned_elsewhere');
+   for(const row of deps.materials)holders.push('operator-material:'+row.operator_id);
    if(deps.references.length)blockers.push('studio_media_in_use');
+   for(const row of deps.references)holders.push(`${row.source}:${row.owner_id}`);
    for(const doc of deps.documents){
     let value;try{value=validateDocumentValue(doc.kind,doc.value,doc.revision,{allowLegacyRead:true});}catch{fail('studio_media_delete_coverage_incomplete',503);}
     // Own saved packages/drafts are historical visual choices: playback
     // filters this tombstone. A foreign scope or a journal still owns bytes.
     if(doc.environment_id===repository.scope.environment&&doc.workspace_id===repository.scope.workspaceId)continue;
-    if(contains(value,asset))blockers.push('studio_media_in_use');
+    if(contains(value,asset)){blockers.push('studio_media_in_use');holders.push('workspace:'+doc.workspace_id);}
    }
    try{assertLifecyclePackages(deps.packages.filter(row=>row.environment_id!==repository.scope.environment||row.workspace_id!==repository.scope.workspaceId),{mediaIds:[asset.id,asset.pathname]});}
    catch(error){if(error.code==='studio_media_published')blockers.push(error.code);else throw error;}
@@ -143,41 +210,45 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
     let branding,presentation;try{branding=typeof draft.branding==='string'?JSON.parse(draft.branding):draft.branding;
      presentation=branding?.[PRESENTATION_PACKAGE_KEY]?decodePresentationPackage(branding[PRESENTATION_PACKAGE_KEY]):null;
     }catch{fail('studio_media_delete_coverage_incomplete',503);}
-    if(contains({branding,presentation},asset))blockers.push('studio_media_in_use');
+    if(contains({branding,presentation},asset)){blockers.push('studio_media_in_use');holders.push('workspace:'+draft.workspace_id);}
    }
   }catch{blockers.push('studio_media_delete_coverage_incomplete');}
-  return [...new Set(blockers)];
+  return {blockers:[...new Set(blockers)],holders:[...new Set(holders)]};
  }
  async function descriptor(){const saved=await repository.readDocument('project');if(!saved)fail('studio_document_missing',503);
   return [PRESENTATION_RETIREMENT_MUTATION,{kind:'project',value:{...saved.value,layerAssetTrash:saved.value.layerAssetTrash??[],layerAssetDeletions:saved.value.layerAssetDeletions??[]}}];}
- const checked=async(body,work)=>mutationTransaction(()=>repository.withLayerAssetLock(body,work),{presentationMutation:await descriptor()});
+ const checked=async(body,work,extra=[])=>mutationTransaction(()=>repository.withLayerAssetLock(body,work),{presentationMutation:[...await descriptor(),...extra]});
  const api={
   async check(body){
    // A scope-locked read: the consequence needs the operator store's transaction client.
    input(body);const current=await repository.transaction(()=>plan(body));
-   const blockers=await physicalBlockers(current);
-   return {...current.result,physicalBlockers:blockers,cleanupPending:blockers.length>0};
+   const {blockers,holders}=await physicalCheck(current);
+   return {...current.result,physicalBlockers:blockers,physicalHolders:holders,cleanupPending:blockers.length>0};
   },
   async remove(body,{stillAuthorized}={}){
    input(body,true);
    if(typeof stillAuthorized!=='function'||typeof mutationTransaction!=='function')fail('studio_mutation_transaction_required',503);
    let grantDrained=false;
+   const preview=await repository.transaction(()=>plan(body)),targets=preview.deletion?[]:preview.result.affects?.republish??[];
+   const extra=targets.length?await republishDescriptors(repository,targets,preview.result.asset):[];
    const pending=await checked(body,async()=>{
     const actor=validateActor(await stillAuthorized()),current=await plan(body);
     if(body.planHash!==current.result.planHash)fail('studio_conflict');
     if(!current.result.allowed)fail(current.result.requires[0].code);
     grantDrained=Boolean(current.trash)&&Date.parse(current.trash.archivedAt)+15*60*1000<=now();
     if(current.deletion)return current.deletion;
+    // The companies that only offered it as a choice are published again without it, before the tombstone fences it.
+    for(const target of current.result.affects?.republish??[])await republishWithout(repository,target,current.result.asset,actor);
     // The saved scenes first: a profile that still pointed at the material could not be saved after the tombstone.
     for(const {dealerId,revision,profile,invalid} of current.archive?.profiles??[]){
-     const uses=invalid?[]:current.archive.uses.filter(row=>row.dealerId===dealerId&&row.versionId);
+     const uses=invalid?[]:current.archive.uses.filter(row=>row.dealerId===dealerId&&(row.versionId||row.materialId));
      if(uses.length)await archive.save(dealerId,profileWithoutMaterial(profile,uses,current.result.asset),{expectedRevision:revision,actor});
     }
     const entry={asset:current.result.asset,state:'pending',requestedAt:new Date(now()).toISOString()},next=strip(current.saved.value,body.id);
     next.layerAssetDeletions.push(entry);
     await repository.saveLayerAssetDeletion(next,{expectedRevision:current.saved.revision,actor});
     return entry;
-   });
+   },extra);
    if(pending.state==='deleted')return {deleted:true,id:body.id};
    async function revalidate(finish=false){
     const snapshot=await repository.transaction(async()=>{
@@ -206,18 +277,33 @@ export function createLayerAssetDeletion({repository,mutationTransaction,env=pro
    const finished=await revalidate(true);
    return {deleted:true,id:body.id,...(finished?.state==='deleted'?{}:{cleanupPending:true})};
   },
-  async drain({stillAuthorized}={}){
+  /**
+   * Väntande raderingar: tidigare Ta bort äger dem, så att återuppta dem kräver ingen ny bekräftelse. Utan `id` prövas
+   * högst två (roterande, de som väntat sina 15 minuter); med `id` prövas just den, när Admin säger Försök igen.
+   * Svaret listar alla som fortfarande väntar, och för dem som prövades nu vad som håller filen (`waitingFor`, koderna
+   * ovan, och `holders`). Ett fel för en fil stoppar inte de andra och syns som sin kod; 403 avbryter.
+   */
+  async drain({stillAuthorized,id:only}={}){
+   if(only!==undefined)validateMediaId(only);
    const saved=await repository.readDocument('project');
-   const pending=(saved?.value.layerAssetDeletions??[]).filter(row=>row.state==='pending'&&Date.parse(row.requestedAt)+15*60*1000<=now());
+   const all=(saved?.value.layerAssetDeletions??[]).filter(row=>row.state==='pending');
+   const due=only!==undefined?all.filter(row=>row.asset.id===only):all.filter(row=>Date.parse(row.requestedAt)+15*60*1000<=now());
    // Rotate the bounded batch so a foreign owner cannot starve later objects.
-   const offset=pending.length?Math.floor(now()/60_000)%pending.length:0;
-   for(const entry of [...pending.slice(offset),...pending.slice(0,offset)].slice(0,2)){
+   const offset=due.length?Math.floor(now()/60_000)%due.length:0,tried=new Map();
+   for(const entry of [...due.slice(offset),...due.slice(0,offset)].slice(0,2)){
     try{
      const current=await repository.readDocument('project'),{id,pathname,sha256,size}=entry.asset;
      const body={id,pathname,sha256,size,expectedRevision:current.revision},check=await api.check(body);
-     if(!check.cleanupPending)await api.remove({...body,planHash:check.planHash},{stillAuthorized});
-    }catch(error){if(error?.statusCode===403)throw error;}
+     tried.set(id,{waitingFor:check.physicalBlockers,holders:check.physicalHolders});
+     if(!check.cleanupPending){
+      const done=await api.remove({...body,planHash:check.planHash},{stillAuthorized});
+      if(done.cleanupPending)tried.set(id,{waitingFor:['studio_media_delete_retry'],holders:[]});
+     }
+    }catch(error){if(error?.statusCode===403)throw error;tried.set(entry.asset.id,{waitingFor:[typeof error?.code==='string'?error.code:'studio_media_delete_retry'],holders:[]});}
    }
+   const after=await repository.readDocument('project');
+   return {materials:(after?.value.layerAssetDeletions??[]).filter(row=>row.state==='pending').map(({asset,requestedAt})=>({id:asset.id,name:asset.label,role:asset.role,
+    requestedAt,...(tried.get(asset.id)??{})}))};
   },
  };
  return Object.freeze(api);

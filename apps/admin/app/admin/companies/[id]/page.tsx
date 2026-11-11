@@ -1,10 +1,10 @@
 import { notFound } from 'next/navigation';
 import { Badge, Card, Crumbs, Empty, Note, Page, Row, Rows } from '@/components/portal/ui';
-import { COMPANIES_HREF, companyFor, companyLinks, companyStatus, tableCards } from '@/components/admin/admin-companies.mjs';
+import { COMPANIES_HREF, archivedTables, companyFor, companyLinks, companyStatus, tableCards } from '@/components/admin/admin-companies.mjs';
 import { DemoLinkButton } from '@/components/admin/demo-link-button';
 import { demoTables } from '@/components/admin/demo-link-flow.mjs';
 import { NewTableButton } from '@/components/admin/new-table-button';
-import { TableCardControls } from '@/components/admin/table-card-controls';
+import { TableCardControls, TableRemove } from '@/components/admin/table-card-controls';
 import { readAdminCatalog } from '@/lib/admin-pages';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +17,7 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
   const status = companyStatus();
   const dealerNames = Object.fromEntries(administration.dealers.map(dealer => [dealer.id, dealer.name]));
   const rooms = tables.map(table => ({ id: table.id, name: table.name }));
+  const archived = archivedTables(company);
   return <Page eyebrow={<Crumbs items={[{ label: 'Bolag', href: COMPANIES_HREF }, { label: company.name }]} />} title={<>{company.name}<Badge tone={status.tone} dot>{status.label}</Badge></>}
     actions={<><DemoLinkButton company={{ id: company.id, slug: company.slug, name: company.name }} tables={demoTables(administration, company.id)} />
       <NewTableButton company={{ id: company.id, slug: company.slug, name: company.name, status: company.status }} /></>}>
@@ -30,6 +31,9 @@ export default async function AdminCompanyPage({ params }: { params: Promise<{ i
         <TableCardControls table={table} operatorId={company.id} dealerNames={dealerNames} rooms={rooms} />
       </div>
     </article></div>)}</div> : <Empty title="Inga spelbord än" text="Spelbord som skapas syns här." />}
+    {archived.length ? <Card title="Arkiverade spelbord"><p className="small muted">Arkiverade före Ta bort. Ingen spelar på dem, men de håller kvar sin scen. De kan bara tas bort.</p>
+      <Rows>{archived.map(table => <Row key={table.id} chip={<Badge>Arkiverat</Badge>} title={table.name} text={table.archived ? `Arkiverat ${table.archived}` : undefined}
+        action={<TableRemove operatorId={company.id} roomId={table.id} roomName={table.name} />} />)}</Rows></Card> : null}
     <Card title="Bolaget"><Rows>{companyLinks(company.id).map(link => <Row key={link.label} href={link.href} title={link.label} text={link.text} action={<span aria-hidden="true">→</span>} />)}</Rows></Card>
   </Page>;
 }

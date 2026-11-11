@@ -167,11 +167,13 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
    }),{presentationMutation:await deletionDescriptor()});
    return (await repository.readDocument('project')).value;
   },
+  // Svarar med antalet klipp vars filer väntar före denna körning (Admin visar det; se layer-asset-deletion.mjs drain).
   async drain({stillAuthorized}={}){
    const all=(await repository.listMedia({limit:5000})).filter(row=>row.deletion?.state==='pending');
    const start=all.length?Math.floor(now()/60000)%all.length:0,pending=[...all.slice(start),...all.slice(0,start)].slice(0,2);
-   if(!pending.length)return;
-   let indexVerified;try{indexVerified=await verifiedIndex();}catch{return;}
+   const waiting={pending:all.length};
+   if(!pending.length)return waiting;
+   let indexVerified;try{indexVerified=await verifiedIndex();}catch{return waiting;}
    for(const row of pending){
     try{
      const eligible=await mutationTransaction(()=>repository.withMediaObjectLock(row.id,async current=>{
@@ -184,6 +186,7 @@ export function createStudioMediaDeletion({repository,mutationTransaction,env=pr
      if(eligible)await finishOne(eligible,stillAuthorized);
     }catch(error){if(error?.statusCode===403)throw error;}
    }
+   return waiting;
   },
   async check(body){const indexVerified=await verifiedIndex();return checkPermanentMediaDeletion(repository,body,{indexVerified,now});},
   async remove(body,{stillAuthorized}={}){
