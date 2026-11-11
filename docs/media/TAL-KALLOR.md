@@ -92,7 +92,7 @@ Ur `tal-status` och Admins talbankläge 11 november 2026 02:10Z; vad som är bev
 ## Vilka klipp talet ligger över
 
 - **Svar i chatten:** över vilan, dealerns grundloop, så många varv som svaret behöver (`services/game/speech/moving/moving-speech-idle-plan.mjs`). Vilans andra inslag står över medan hon talar. Svaret börjar först när ingen giv spelas eller väntar; börjar en giv mitt i ett svar landar korten utan film.
-- **Öppningsrepliken vid delat bord:** över rundans första giv, det vill säga rörelsen mot skon, givklippen till rutorna och dealerns dolda kort (`moving-speech-deal-plan.mjs`). Planen kräver att dealerns kort ligger dolt och att inget vänds.
+- **Öppningsrepliken vid delat bord:** över rundans första giv, det vill säga rörelsen mot skon, givklippen till rutorna och dealerns dolda kort (`moving-speech-deal-plan.mjs`). Planen kräver att dealerns kort ligger dolt och att inget vänds; en giv som avgörs direkt (blackjack) bär därför ingen replik. Webbläsaren laddar repliken redan när den är klar, 10–15 s före given ([förbuffring](RORLIGT-TAL-FELSOKNING.md#öppningsrepliken-tal-medan-hon-delar-ut)), så den beror inte på hur snart första kortet kommer eller på om dealern har en inspelad lyckönskning.
 - **Solobordet:** samma sak över frågarens egen första giv.
 - **Inspelade repliker:** bakade över vilan, som spelas fram och tillbaka så länge repliken räcker (`services/studio-worker/lib/talbas.mjs`).
 

@@ -920,13 +920,33 @@ bakade `goodluck` före korten.
   (`withMovingOpening` i `partner-presentation.mjs`): `{speechId, planKey, text, cue}`. Händelsen är fortfarande
   `speak goodluck` med sitt standardklipp, så en klient utan biljett spelar `goodluck` som förut. Varje socket får en
   egen biljett i ramen `shared-room-opening-speech` (bara sockets som öppnats med `OPENING_SPEECH_QUERY`).
+- **Förbuffring (11 november 2026):** repliken är klar 4–7 s efter rundans första insats, alltså 10–15 s före given. En
+  socket som öppnats med `OPENING_BUFFER_QUERY` (`…&recorded-lines=1&opening-buffer=1`) får då genast en egen biljett i
+  ramen `shared-room-opening-buffer` (`{type, roomId, speechId, speech}`; `emitOpeningBuffer` i
+  `shared-room-channel.mjs`, `announce` i `shared-room-opening-line.mjs`). Webbläsaren löser in den direkt och
+  buffrar ljud och munrutor (`openingSession` i `shared-room-presentation.mjs`): inget ritas och dealern tas inte
+  förrän den start vars `goodluck` bär samma `speechId` tar repliken. Då spelas den från första rutan, hur snart
+  första kortet än kommer. Startens ram går fortfarande till alla sockets: en webbläsare utan buffrad replik (äldre
+  klient, ansluten efter att repliken blev klar, avstängt ljud när biljetten kom, en buffrad ström som föll) öppnar
+  strömmen vid starten som förut. Biljetten före starten räknas aldrig som att någon hör repliken (`openingStarted` i
+  `moving-speech-runtime.mjs`): repliken renderas klart, väntar på starten och avslutas av samma orsaker som utan
+  förbuffring. Startens biljett till en session som redan lyssnar är en reservbiljett (`spare` i
+  `moving-speech-room-relay.mjs`): den går att lösa in, men håller inte en färdigspelad replik öppen, så repliken
+  slutar när den är spelad, som förut. Får repliken ingen start (insatsen togs tillbaka, rutorna ändrades, planen blev en annan, rundan tog
+  slut) stänger motorns `discard` strömmen; webbläsaren släpper själv en buffrad replik när starten kommer utan den,
+  när en nyare replik kommer, när bordet stängs eller återanslutningen ger upp, och spelarens egen gräns är 45 s.
+  Ingenting sparas för en socket som ansluter senare. Loggraden `opening_line_buffered` bär antalet sockets.
 - **Reservationen** (`createRoomDealReservations`) gäller rummets runda och tagningsnyckel. En ny runda, en start med
   andra tagningar eller en släppt rendering gör att `assertCurrent()` kastar `moving_deal_changed`; reläet
   (`planKey`/`planCurrent`, `retirePlan`) stänger då sändningen och sena paket når ingen tittare.
 - **Reserv:** ingen text, en text som inte duger, en bank utan givklippen (`moving_deal_source_mismatch`), en replik som
   inte är klar vid `start`, en start som visar hålkortet direkt (dealerns blackjack) eller andra tagningar ger
-  `goodluck` som i dag. Given väntar aldrig. Klienten (`shared-room-presentation.mjs` `openingRun`) väntar högst
-  1,2 s på att repliken börjar; annars spelas `goodluck` på sin plats. Talspelaren spelar givens tagningar med munnen
+  `goodluck` som i dag. Given väntar aldrig. En förbuffrad replik börjar inom startens första rutor. En replik
+  utan förbuffring öppnar sin ström vid starten, och klienten (`shared-room-presentation.mjs` `openingRun`,
+  `openingStartWait`) väntar då på den till det första täckta kortets planerade start, minst 1,2 s och högst 4,5 s;
+  annars spelas `goodluck` på sin plats. Planens fönster har tid före första kortet bara när `goodluck` hörs
+  (`nativeRoomSequenceDurationMs`: replikens längd och 400 ms per klipp). En dealer vars `goodluck` är en tyst gest
+  har ingen sådan tid, och väntan blir då 1,2 s. Talspelaren spelar givens tagningar med munnen
   och lägger varje täckt kort när dess tagning är slut. Slutar repliken mitt i given tar mediavägen resten av korten.
   Pose-gaten (`speech-pose-gate.mjs` `reserveDeal(..., {room:true})`) avbryter repliken vid reveal, avräkning eller gest.
 - **Körningen** (`moving-speech-runtime.mjs` `forRoomOpening`) är talporten. Repliken är ett rumssvar utan frågeställare:
@@ -935,7 +955,7 @@ bakade `goodluck` före korten.
   (rummets frysta kontext och bankens källmängd) före röst och antagning (vid förvärmning före rösten), binder
   reservationen till planens tagningsnyckel (`preparedOpeningTakeKey`), lägger `cue.silenceMs` tystnad före rösten och
   öppnar reläet med `planKey`/`planCurrent`. Bufferten väntar tills starten delar ut biljetterna; utan lyssnare stoppas
-  jobbet först när någon har haft en biljett. En andra rendering (andra rutor) får en egen journalnyckel. En bank utan
+  jobbet först när starten har delat ut en biljett (en biljett för förbuffring, `buffer`, räknas inte). En andra rendering (andra rutor) får en egen journalnyckel. En bank utan
   givklippen ger `moving_deal_source_mismatch` utan att något betalt jobb startar (ett förvärmt jobb stoppas).
   Förvärmningen får replikens avbrottssignal, så ett inskickat jobb stoppas när repliken släpps. Fick ingen socket en
   biljett vid starten stoppas bufferten direkt (`discard`). Dealerns varma hålltid förlängs först när repliken spelas
@@ -949,7 +969,10 @@ bakade `goodluck` före korten.
   Är rörligt tal av saknas porten och funktionen är av. Saknar dealern bana eller aktiv röstprofil ställs ingen
   modellfråga och inget jobb startar. I båda fallen spelas `goodluck` som förut. Klientens `opening-speech=1` släpps
   igenom av motorns och plattformens socketvägar (`shared-room-upgrade.mjs`, `server-transport/paths.mjs`) bara efter
-  `chat-reactions=1`. En äldre server som vägrar frågan ger först ett försök utan repliken, sedan utan reaktioner. Se
+  `chat-reactions=1`. Flaggorna bygger på varandra i en ordning: `chat-reactions`, `opening-speech`,
+  `recorded-lines`, `opening-buffer`. En äldre server som vägrar frågan före 101 ger ett nytt försök med en flagga
+  mindre åt gången (`shared-room-client.mjs`), så en ny klient mot en äldre motor spelar som förut, och en äldre
+  klient ber aldrig om de nya ramarna. Se
   [TALKEDJA T5](../plans/TALKEDJA.md#t5-rörligt-tal-bank-och-acceptans-återstår).
 
 Flera spelare vid samma blackjackbord. Inkopplingen styrs av `CROUPIER_SHARED_TABLE_ENABLED` på spelmotorn och kräver Postgres med spelmigreringarna 008–010 (start avbryts annars; inget installeras vid start). Preview och produktion kör `CROUPIER_SHARED_TABLE_ENABLED=1` (verifierat 30 oktober 2026). Drift- och återställningsläget beskrivs i [ENVIRONMENT-RESTORATION](../operations/ENVIRONMENT-RESTORATION.md) och [NEXT-AGENT](../NEXT-AGENT.md). Se [ENVIRONMENT-VARIABLES](../operations/ENVIRONMENT-VARIABLES.md#delade-blackjackrum--avgränsad-inkoppling).
