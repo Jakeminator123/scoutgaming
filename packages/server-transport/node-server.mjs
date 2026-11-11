@@ -103,7 +103,8 @@ export function createPlatformNativeWebSocketServer(publicPath, {env = process.e
       const upstream = new WebSocketImpl(input.url, input.protocols, {headers: input.headers,
         followRedirects: false, perMessageDeflate: false, handshakeTimeout: handshakeMs,
         maxPayload: (input.room || input.moving) ? input.maxPayload : 4 * 1024 * 1024});
-      bridge = bridgePlatformSocket(upstream, {lifetimeMs: input.lifetimeMs ?? (worker ? 590000 : 290000), ...((input.room || input.moving) ? {maxBufferedBytes: input.maxBufferedBytes} : {}), ...bridgeOptions});
+      bridge = bridgePlatformSocket(upstream, {lifetimeMs: input.lifetimeMs ?? (worker ? 590000 : 290000), ...((input.room || input.moving) ? {maxBufferedBytes: input.maxBufferedBytes} : {}),
+        ...(input.pingMs ? {pingMs: input.pingMs} : {}), ...bridgeOptions});
       bridges.add(bridge);
       bridge.done.then(() => bridges.delete(bridge));
       abort = () => bridge.cancel();

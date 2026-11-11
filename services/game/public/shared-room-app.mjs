@@ -212,6 +212,8 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
     openingSpeech(value){if(!closed&&current?.authorized)current.port.openingSpeech?.(value);},
     // Smet slut: the server's recorded line plays only through the confirmed binding's dealer (shared-room-presentation.mjs recordedLine).
     recordedLine(value){return !closed&&current?.authorized?current.port.recordedLine?.(value)??false:false;},
+    // The socket's reconnect budget is spent: speech that was kept while the socket was exchanged ends with it.
+    connectionLost(){if(!closed)current?.port?.connectionLost?.();},
     enableSound(){if(!closed&&current?.authorized)current.port.enableSound?.();},
     layout(value){current?.port.layout?.(value);},
     close(){if(closed)return;closed=true;++generation;job?.abort();confirming?.abort();for(const owned of pending)dispose(owned);dispose(current);current=null;},
@@ -258,9 +260,11 @@ export async function mountSharedRoomApp({document=globalThis.document,window=gl
     // Chat (PR 1b): text with the dealer; a missing or failing chat never changes the table.
     // PR 4: every member plays the dealer's answer through the confirmed binding's presentation.speak.
     try{chat=createChat({document,roomId,fetchImpl,state:()=>controller.state,speak:value=>presentation.speak(value),react:value=>presentation.react?.(value),enableSound:()=>presentation.enableSound()});}catch{chat=null;}
-    // A spent reconnect budget leaves the socket offline: the table keeps its last state and offers Återanslut.
+    // A spent reconnect budget leaves the socket offline: the table keeps its last state and offers Återanslut. The
+    // dealer's speech, which a socket that is only exchanged does not end (shared-room-presentation.mjs), ends here.
+    const offline=()=>{try{presentation.connectionLost();}catch{}controller.offline();};
     socket=createSocket({roomId,browserOrigin:window.location.origin,restoreSnapshot,
-      present:controller.present,onChat:line=>chat?.receive(line),onReaction:value=>presentation.react?.(value),onOpeningSpeech:value=>presentation.openingSpeech?.(value),onRecordedLine:value=>{void Promise.resolve(presentation.recordedLine?.(value)).catch(()=>{});},onError:error=>socket?.status?.().state==='offline'?controller.offline():fail(error?.code),callbackTimeoutMs:30000});
+      present:controller.present,onChat:line=>chat?.receive(line),onReaction:value=>presentation.react?.(value),onOpeningSpeech:value=>presentation.openingSpeech?.(value),onRecordedLine:value=>{void Promise.resolve(presentation.recordedLine?.(value)).catch(()=>{});},onError:error=>socket?.status?.().state==='offline'?offline():fail(error?.code),callbackTimeoutMs:30000});
     socket.start();
     // The room's chat panel plays an answer with presentation.speak(result.decision.speechStream).
     return Object.freeze({close,controller,presentation:Object.freeze({speak:presentation.speak,enableSound:presentation.enableSound})});

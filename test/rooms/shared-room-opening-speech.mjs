@@ -23,18 +23,18 @@ const plan = { roomId, ver: 2, kind: 'plan', talkId: 'talk', startAt: 1000, endA
 const sequence = { version: 2, steps: events.slice(1, 5).map((event, i) => ({ first: i * 10, end: i * 10 + 10, event: { to: event.to, box: event.box, faceDown: event.faceDown, shoeDraw: i + 1 } })) };
 const descriptor = { schemaVersion: 1, kind: 'moving-speech-stream', id: speechId, requestId: 'opening-1', dealerId: 'paow', exactText: text, presentationVersion: 2 };
 
-function harness({ playSpeech, muted = () => false, filmedProfile = null, clock = () => 1000 } = {}) {
-  const shown = [], presented = [], states = [], captions = [];
+function harness({ playSpeech, muted = () => false, filmedProfile = null, clock = () => 1000, signal = new AbortController().signal } = {}) {
+  const shown = [], presented = [], states = [], captions = [], restored = [];
   const media = { state: patch => states.push(patch), present: event => { presented.push(event); return Promise.resolve(true); }, close() {} };
-  const cards = { restore() {}, sync() {}, clear() {}, show: draw => shown.push(draw), reveal() {}, close() {} };
+  const cards = { restore: round => restored.push(round), sync() {}, clear() {}, show: draw => shown.push(draw), reveal() {}, close() {} };
   const composition = { prepareClip() {}, renderFrame: () => true, setMovingSpeechLayer() {}, close() {} };
   const ports = createSharedRoomPresentationPorts({ media, cards, composition, clock, filmedProfile, dealerId: 'paow', host: { id: 'scene' }, muted,
     caption: { show: value => captions.push(value) }, playSpeech });
-  const signal = new AbortController().signal;
   // A mount first, then the start as a new state on the same connection.
   ports.restoreSnapshot(snapshot(1), { signal, receivedAt: 1000 }); ports.restoreSnapshot(snapshot(2), { signal, receivedAt: 1000 });
-  return { ports, shown, presented, states, captions, signal };
+  return { ports, shown, presented, states, captions, signal, restored };
 }
+const settle = async (n = 4) => { for (let i = 0; i < n; i++) await turn(); };
 
 test('the frame, the step and the sequence are read exactly; the socket asks for them with its own query', () => {
   assert.equal(OPENING_SPEECH_QUERY, '?chat-reactions=1&opening-speech=1');
@@ -172,5 +172,96 @@ test('with a filmed timeline the line may begin within the plan\'s room for good
       assert.deepEqual(h.presented, [], 'goodluck did not take the place of a line that started within the plan\'s room');
     }
     assert.deepEqual(h.shown, [1, 2, 3, 4]);
+  }
+});
+
+// 11 Nov 2026 (production, Maud's table): the public proxy ended the room socket 2.6 s after a start whose line had its
+// ticket and its stream, and the line was cancelled ("Speech cancelled received=0"). The socket is not the speech: the
+// presentation ends with it (the next socket restores the cards), the line plays on and holds the dealer like an answer.
+test('the socket of the table closing under the line ends its presentation, never the line', async () => {
+  const connection = new AbortController(), gate = deferred();
+  let options;
+  const h = harness({ signal: connection.signal, playSpeech: async (_value, given) => {
+    options = given; given.onSequenceReady(sequence); await given.beforeStart(); given.onStart(text);
+    for (let k = 0; k < 15; k++) given.onSequenceFrame(sequence, k);
+    await gate.promise;
+    for (let k = 15; k < 40; k++) given.onSequenceFrame(sequence, k);
+    given.onSequenceEnd(); given.assertCurrent();
+  } });
+  h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+  const presenting = h.ports.present(plan, { signal: connection.signal });
+  await settle(); assert.deepEqual(h.shown, [1], 'the first card came with the line');
+  connection.abort();
+  await assert.rejects(presenting, { name: 'AbortError' }, 'the presentation ends with its socket at once');
+  assert.equal(options.signal.aborted, false, 'the line keeps its stream'); options.assertCurrent();
+  assert.deepEqual(h.states.at(-1), { action: true, speech: true, command: 'shared-disconnect' }, 'the idle film stays paused under the line');
+  // The next socket of the same room and configuration restores the cards; the line still holds the dealer.
+  const next = new AbortController();
+  h.ports.restoreSnapshot(snapshot(2), { signal: next.signal, receivedAt: 1000 });
+  assert.equal(h.restored.length, 2); assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: true });
+  // A plan that comes meanwhile lands its cards without film, as under an answer that speaks.
+  h.ports.restoreSnapshot(snapshot(3), { signal: next.signal, receivedAt: 1000 });
+  await h.ports.present({ ...plan, ver: 3, events: [{ type: 'deal', to: 'box', box: 0, shoeDraw: 5, faceDown: false }] }, { signal: next.signal });
+  assert.deepEqual(h.presented, [], 'no film takes the dealer from the line'); assert.deepEqual(h.shown, [1, 5]);
+  assert.equal(options.signal.aborted, false);
+  gate.resolve(); await settle();
+  assert.deepEqual(h.shown, [1, 5], 'the line places no card after its presentation ended');
+  assert.deepEqual(h.states.at(-1), { speech: false, ready: false }, 'the line gives the dealer back when it has ended');
+  assert.deepEqual(h.captions, [text]);
+  h.ports.close();
+});
+
+test('a line kept over a closed socket ends when the reconnect gave up, when the next state names another configuration, and with the table', async () => {
+  for (const end of ['lost', 'config', 'close']) {
+    const connection = new AbortController();
+    let options, reason = null;
+    const h = harness({ signal: connection.signal, playSpeech: (_value, given) => new Promise((_resolve, reject) => {
+      options = given; given.onSequenceReady(sequence); given.onStart(text);
+      given.signal.addEventListener('abort', () => { reason = given.signal.reason?.message; reject(given.signal.reason); }, { once: true });
+    }) });
+    h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+    const presenting = h.ports.present(plan, { signal: connection.signal });
+    await settle(); connection.abort();
+    await assert.rejects(presenting, { name: 'AbortError' });
+    assert.equal(options.signal.aborted, false, end);
+    if (end === 'lost') h.ports.connectionLost();
+    else if (end === 'config') h.ports.restoreSnapshot({ ...snapshot(2), configVersion: 'cfg-2' }, { signal: new AbortController().signal, receivedAt: 1000 });
+    else h.ports.close();
+    assert.equal(options.signal.aborted, true, end);
+    assert.equal(reason, end === 'close' ? 'Opening line closed' : 'Opening line disconnect');
+    if (end === 'config') assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: false }, 'the new state has the dealer');
+    await settle(); h.ports.close();
+  }
+});
+
+// The reconnect does not decide whether a line is said: one that had not begun gets what was left of its start bound
+// (4.5 s from the start here), then it is left out as a late line always was.
+test('a line that had not begun when the socket closed may still begin within its start bound, and is left out after it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  for (const beginsAt of [3000, null]) {
+    const connection = new AbortController();
+    let reason = null;
+    const h = harness({ signal: connection.signal, clock: Date.now, playSpeech: (_value, given) => new Promise((resolve, reject) => {
+      given.signal.addEventListener('abort', () => { reason = given.signal.reason?.message; reject(given.signal.reason); }, { once: true });
+      if (beginsAt) setTimeout(() => { given.onSequenceReady(sequence); given.onStart(text); given.onSequenceEnd(); resolve(); }, beginsAt);
+    }) });
+    h.ports.openingSpeech({ ver: 2, speechId, speech: descriptor });
+    const presenting = h.ports.present(plan, { signal: connection.signal });
+    await settle(); t.mock.timers.tick(1000); await settle();
+    connection.abort();
+    await assert.rejects(presenting, { name: 'AbortError' });
+    assert.deepEqual(h.presented, [], 'a presentation that ended plays no goodluck');
+    h.ports.restoreSnapshot(snapshot(2), { signal: new AbortController().signal, receivedAt: 1000 });
+    assert.deepEqual(h.states.at(-1), { ready: false, action: false, speech: true });
+    t.mock.timers.tick(3400); await settle();
+    if (beginsAt) { assert.deepEqual(h.captions, [text], 'it began 3 s after the start'); assert.equal(reason, null); }
+    else {
+      assert.equal(reason, null, 'not before the bound');
+      t.mock.timers.tick(200); await settle();
+      assert.equal(reason, 'Opening line late'); assert.deepEqual(h.captions, []);
+    }
+    assert.deepEqual(h.shown, [], 'its cards came with the restored state');
+    assert.deepEqual(h.states.at(-1), { speech: false, ready: false }, 'the idle film resumes');
+    h.ports.close();
   }
 });
