@@ -182,6 +182,9 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
           && window.fixture.app.controller.state.connected, snapshot.version);
         // Two frames: the view lays out after its render and again on the presentation's first frame.
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        // A button that came to a place where another stood takes presses again after 400 ms (shared-room-view.mjs
+        // settle); the tests click and measure the table at rest.
+        await page.waitForFunction(() => !document.querySelector('#hud-bottom [data-settling]'));
       } };
   }
   return { open, unexpected, pageErrors,

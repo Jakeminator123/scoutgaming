@@ -958,3 +958,121 @@ test('Chrome console glass: a still of the scene behind the console, taken once 
   }
   assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
 });
+
+// Review of the console (11 Nov 2026): a button that came or left moved the others, so a fast second tap pressed something
+// else. Ångra stood before the chips and moved the rack about 56 px when the first chip was laid or the last one taken
+// back, so a second tap chose another chip; after Upprepa, Dubbla stood partly where Upprepa had been, so a second tap
+// after the table's confirmation doubled the stakes. In the betting window the chips now stand still and each action
+// (Ångra, Dubbla, Upprepa, Alla egna, Rensa, Redo, and the chosen box's side bets and Släpp ruta) keeps a place that no
+// other one takes, at every size, and the console keeps its height (one row of 90 px on a computer).
+test('Chrome console places: the chips stand still and no action comes to another\'s place, from no stake through Dubbla, Ångra, Upprepa and Redo, at six sizes', { skip, timeout: 300000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  const ACTIONS = { 'Ångra': '#undo-btn', Dubbla: '#double-btn', Upprepa: '#max-btn', 'Alla egna': '#all-sides', Rensa: '#clear-btn', Redo: '#deal-now',
+    Par: '#shared-room-dock .seat-shared-bet-pp', '21+3': '#shared-room-dock .seat-shared-bet-tp', 'Släpp': '#shared-room-dock .seat-shared-leave' };
+  const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  const findings = [], heights = {};
+  for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 800 }, { width: 844, height: 390 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+    for (const own of [[3], [2, 3]]) {
+      const { page, context, show } = await fixture.open(viewport, { plane: 'v2' });
+      const where = `${viewport.width}x${viewport.height} ${own.length === 1 ? 'en ruta' : 'två rutor'}`;
+      // The balance and the stakes move together, as the server's reservations do (available = balance - open stakes).
+      const lastSettlement = { roundId: 'r0', returned: 0, currency: 'USD', hands: own.map(box => ({ box })) };
+      const step = (version, main, ready = false) => { const s = tableSnapshot({ version, own, bets: Object.fromEntries(own.map(i => [i, { main }])), lastSettlement });
+        s.me.available = 1000 - main * own.length; if (main > 0) s.deadline = Date.now() + 20000; if (ready) s.players[0].ready = true; return s; };
+      const steps = [['tittare', tableSnapshot({ version: 1 })], ['ingen insats', step(2, 0)], ['första marken', step(3, 5)], ['Dubbla', step(4, 10)],
+        ['Ångra till noll', step(5, 0)], ['Upprepa', step(6, 5)], ['Redo', step(7, 5, true)]];
+      const seen = [];
+      for (const [label, snapshot] of steps) {
+        await show(snapshot);
+        seen.push([label, await page.evaluate(actions => {
+          const box = node => { const r = node.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+          const shown = Object.fromEntries(Object.entries(actions).flatMap(([name, selector]) => { const node = document.querySelector(selector);
+            return node?.checkVisibility({ visibilityProperty: true }) ? [[name, box(node)]] : []; }));
+          return { chips: [...document.querySelectorAll('#chips .chip')].map(box), shown, console: Math.round(document.getElementById('hud-bottom').getBoundingClientRect().height) };
+        }, ACTIONS)]);
+      }
+      // The steps press what the review pressed: each one shows the actions it is about.
+      const names = label => Object.keys(seen.find(([name]) => name === label)[1].shown).filter(name => !['Par', '21+3', 'Släpp'].includes(name));
+      const two = own.length > 1 ? ['Alla egna'] : [];
+      assert.deepEqual(names('ingen insats'), ['Upprepa', ...two], `${where}: nothing laid, a previous round`);
+      assert.deepEqual(names('första marken'), ['Ångra', 'Dubbla', ...two, 'Rensa', 'Redo'], `${where}: a stake`);
+      assert.deepEqual(names('Ångra till noll'), ['Upprepa', ...two], `${where}: back to nothing`);
+      assert.deepEqual(names('Redo'), ['Rensa'], `${where}: a ready player keeps Rensa`);
+      const [, first] = seen[0];
+      for (const [index, [label, at]] of seen.entries()) {
+        if (JSON.stringify(at.chips) !== JSON.stringify(first.chips)) findings.push(`${where} ${label}: markerna flyttade (${Math.round(first.chips[0].left)},${Math.round(first.chips[0].top)} → ${Math.round(at.chips[0].left)},${Math.round(at.chips[0].top)})`);
+        if (at.console !== first.console) findings.push(`${where} ${label}: konsolen ${first.console} → ${at.console} px`);
+        if (!index) continue;
+        const [before, was] = seen[index - 1];
+        for (const [name, r] of Object.entries(at.shown)) for (const [other, o] of Object.entries(was.shown))
+          if (name !== other && overlap(r, o)) findings.push(`${where} ${before} → ${label}: ${name} står där ${other} stod`);
+          else if (name === other && JSON.stringify(r) !== JSON.stringify(o)) findings.push(`${where} ${before} → ${label}: ${name} flyttade`);
+      }
+      heights[`${viewport.width}x${viewport.height}`] = first.console;
+      if (viewport.width >= 1440 && first.console > 96) findings.push(`${where}: konsolen är ${first.console} px, inte en rad`);
+      await context.close();
+    }
+  }
+  assert.deepEqual(findings, []);
+  t.diagnostic(`konsolens höjd: ${JSON.stringify(heights)}`);
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});
+
+// Where the console still changes as a whole, a button that comes to a place where another stood takes no press for its
+// first 400 ms: the decision's Ta kort, where the betting window's chips and actions stood, never takes a tap meant for
+// them. A screen reader hears the console's new actions, and the console's muted text keeps 4.5:1 over a white scene
+// before the glass's still is there (R5).
+test('Chrome console changes: a button in another\'s place waits 400 ms, a screen reader hears the actions, the muted text keeps its contrast without the glass', { skip, timeout: 120000 }, async t => {
+  const fixture = await openLayoutFixture(browserModule, { channel });
+  t.after(() => fixture.close());
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const { page, context, show } = await fixture.open(viewport, { plane: 'v2' });
+    const where = `${viewport.width}x${viewport.height}`, own = [3];
+    await show(tableSnapshot({ version: 2, own }));
+    // The console's polite line names the actions it shows now.
+    await show(tableSnapshot({ version: 3, own, bets: { 3: { main: 5 } } }));
+    assert.equal(await page.locator('#shared-room-console-said').textContent(), 'I konsolen: Ångra, Dubbla, Rensa och Redo.', `${where}: the screen reader hears the new actions`);
+    assert.equal(await page.locator('#shared-room-console-said').getAttribute('aria-live'), 'polite');
+    const stood = await page.evaluate(() => [...document.querySelectorAll('#hud-bottom :is(button, summary)')].filter(node => node.checkVisibility({ visibilityProperty: true }))
+      .map(node => { const r = node.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }));
+    // The decision, pushed without waiting for the console to settle, as a player's second tap would come.
+    await page.evaluate(value => window.fixture.push(value), decision(own, 4));
+    await page.waitForFunction(() => window.fixture.app.controller.state.snapshot?.version === 4);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
+    const hit = await page.locator('#actions-top [data-act="hit"]').boundingBox(), centre = [hit.x + hit.width / 2, hit.y + hit.height / 2];
+    assert.ok(stood.some(r => Math.min(r.right, hit.x + hit.width) - Math.max(r.left, hit.x) > 1 && Math.min(r.bottom, hit.y + hit.height) - Math.max(r.top, hit.y) > 1),
+      `${where}: Ta kort comes where a betting button stood, so the test proves something`);
+    const sent = () => page.evaluate(() => window.fixture.sent.length), before = await sent();
+    await page.mouse.click(...centre);
+    await page.evaluate(() => new Promise(done => setTimeout(done, 50)));
+    assert.equal(await sent(), before, `${where}: a tap in the first 400 ms presses nothing`);
+    await page.waitForFunction(() => !document.querySelector('#hud-bottom [data-settling]'), null, { timeout: 1000 });
+    await page.mouse.click(...centre);
+    await page.waitForFunction(count => window.fixture.sent.length > count, before);
+    assert.equal(await page.evaluate(() => window.fixture.sent.at(-1).action), 'hit', `${where}: then Ta kort takes the tap`);
+    assert.equal(await page.locator('#shared-room-console-said').textContent(), 'I konsolen: Stanna, Dubbla och Ta kort.', `${where}: the decision's actions`);
+    // R5 before the glass's still: the fixture draws no scene, so the console has its plain tone; over a white scene the
+    // muted text of every theme keeps 4.5:1 against it.
+    const contrast = await page.evaluate(async () => {
+      const lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+      const lum = ([r, g, b]) => .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+      const out = {};
+      for (const theme of ['scout', 'noir', 'smaragd', 'bordeaux', 'midnatt']) {
+        document.documentElement.dataset.consoleTheme = theme; await new Promise(done => requestAnimationFrame(done));
+        const hud = document.getElementById('hud-bottom'), tone = [...getComputedStyle(hud).backgroundImage.matchAll(/rgba\(10, 11, 13, ([\d.]+)\)/g)].map(m => Number(m[1]));
+        const muted = getComputedStyle(document.querySelector('#wallet label')).color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
+        const alpha = Math.min(...tone), ground = [10, 11, 13].map(c => alpha * c + (1 - alpha) * 255);
+        out[theme] = { glass: hud.dataset.glass ?? null, tones: tone.length, ratio: Math.round((lum(muted) + .05) / (lum(ground) + .05) * 100) / 100 };
+      }
+      return { mode: document.documentElement.dataset.sharedConsole ?? null, themes: out };
+    });
+    if (viewport.width > 860) assert.equal(contrast.mode, 'over', `${where}: the console lies over the scene`);
+    for (const [theme, { glass, tones, ratio }] of Object.entries(contrast.themes)) {
+      assert.deepEqual([glass, tones > 0], [null, true], `${where} ${theme}: the plain tone, no still`);
+      assert.ok(ratio >= 4.5, `${where} ${theme}: the muted text keeps ${ratio}:1 over a white scene`);
+    }
+    await context.close();
+  }
+  assert.deepEqual(fixture.unexpected, []); assert.deepEqual(fixture.pageErrors, []);
+});

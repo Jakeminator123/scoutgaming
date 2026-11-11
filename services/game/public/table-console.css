@@ -92,6 +92,13 @@ html[data-shared-room="1"] #hud-bottom { position: absolute; left: 0; right: 0; 
 }
 /* A control that has nothing to do is not there (R3, G6); display rules below never bring it back. */
 html[data-shared-room="1"] #hud-bottom [hidden] { display: none !important; }
+/* Each action keeps its own place in the betting window (review of the console, 11 Nov 2026): a button that came or left
+   moved the others, so a fast second tap pressed something else (Ångra before the chips moved the whole rack 56 px, and
+   after Upprepa, Dubbla stood where Upprepa had been). Ångra, Dubbla, Upprepa, Alla egna and Rensa each have one place
+   that no other button ever takes, and every one is the same width shown or not (the faces below). A hidden action leaves
+   its place empty: not seen, not reached by Tab or a screen reader (visibility), and not filled by another button. Outside
+   the betting window the console changes its content as a whole (the decision, the outcome). */
+html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn)[hidden] { display: inline-flex !important; visibility: hidden; }
 /* A thin line of the accent along the top edge, brightest in the middle. Out of flow, so it takes no place in the row. */
 html[data-shared-room="1"] #hud-bottom::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 2px; pointer-events: none;
   background: linear-gradient(90deg, transparent 6%, var(--tc-accent) 50%, transparent 94%); opacity: .7; }
@@ -103,6 +110,14 @@ html[data-shared-room="1"] #hud-bottom :is(#chip-row, #bottom-right) { display: 
 html[data-shared-room="1"] #hud-bottom #wallet { flex: 0 0 auto; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 0 16px; min-width: 0; max-width: 100%;
   margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 html[data-shared-room="1"] #hud-bottom #wallet > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+/* The chips stand still through the betting window, so the wallet before them keeps one width: a figure is as wide as the
+   widest amount the window's money can write (the balance and the stakes together, shared-room-view.mjs), stacked
+   unseen under its value. */
+html[data-shared-room="1"] #hud-bottom #wallet > .tc-held { display: grid; grid-template-columns: max-content; align-content: center; row-gap: 5px; }
+html[data-shared-room="1"] #hud-bottom #wallet > .tc-held > * { grid-column: 1; }
+html[data-shared-room="1"] #hud-bottom #wallet > .tc-held > label { grid-row: 1; }
+html[data-shared-room="1"] #hud-bottom #wallet > .tc-held > span { grid-row: 2; }
+html[data-shared-room="1"] #hud-bottom #wallet .tc-reserve { visibility: hidden; pointer-events: none; }
 html[data-shared-room="1"] #hud-bottom #wallet > div + div { padding-left: 16px; border-left: 1px solid var(--tc-line); }
 html[data-shared-room="1"] #hud-bottom #wallet label { display: block; color: var(--tc-muted); font: 500 9px/1 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
 html[data-shared-room="1"] #hud-bottom #wallet span { color: var(--tc-text); font: 700 15px/1 var(--tc-display); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -124,10 +139,11 @@ html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #al
 html[data-shared-room="1"] :is(#hud-bottom button, #hud-bottom summary):focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
 html[data-shared-room="1"] #hud-bottom .tc-ico { display: grid; place-items: center; font: 700 14px/1 var(--tc-display); }
 html[data-shared-room="1"] #hud-bottom .tc-ico svg { display: block; }
-/* Which face a button shows: Ångra is its icon, Dubbla and Upprepa their words, Rensa a quiet word. */
-html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #all-sides, .seat-shared-leave) { padding: 0; width: 44px; }
-html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #all-sides, .seat-shared-leave) .tc-word, html[data-shared-room="1"] #hud-bottom :is(#double-btn, #max-btn, #clear-btn) .tc-ico { display: none; }
-html[data-shared-room="1"] #hud-bottom #clear-btn { border-color: transparent; background: none; color: var(--tc-muted); }
+/* Which face a button shows: the betting window's actions are icons of one width, 44 px (Ångra, Dubbla as 2×, Upprepa,
+   Alla egna, Rensa), so a row of all their places fits beside the chips; a wide computer shows their words (below). The
+   word stays the button's name either way (aria-label, title). */
+html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn, .seat-shared-leave) { padding: 0; width: 44px; }
+html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn, .seat-shared-leave) .tc-word { display: none; }
 html[data-shared-room="1"] #hud-bottom #max-btn { border-color: var(--tc-accent-line); background: var(--tc-accent-soft); }
 html[data-shared-room="1"] #all-sides.on:not(:disabled) { color: var(--tc-accent) !important; border-color: var(--tc-accent-line) !important; }
 /* The demo top-up is a plus beside the balance. */
@@ -176,6 +192,21 @@ html[data-shared-room="1"] .shared-room-next:focus-visible { outline: 2px solid 
 /* What is left of the betting window, in Redo: a number in a ring. */
 html[data-shared-room="1"] #hud-bottom #deal-now .tc-count { display: grid; place-items: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 4px; border-radius: 999px;
   border: 2px solid currentColor; font: 700 12px/1 'JetBrains Mono', monospace; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+/* On a computer and a lying phone Redo has its place at the row's end, shown or not, and the same width with and without
+   its countdown, so the chosen box's side bets beside it never move. A standing phone's Redo fills the rest of its row. */
+@media (min-width: 861px), (orientation: landscape) {
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom #deal-now[hidden] { display: inline-flex !important; visibility: hidden; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom #deal-now .tc-count[hidden] { display: grid !important; visibility: hidden; }
+  /* A side bet is as wide with its stake as with its odds. */
+  html[data-shared-room="1"] #hud-bottom #shared-room-dock .seat-shared-bet-side { min-width: 52px; padding: 0 8px; }
+  /* The chosen box's dock has one width through the betting window, whether it holds its hint, Släpp ruta alone or the
+     side bets too, or no box is chosen yet: every item of the row then has its own width, so the row breaks the same way
+     in every step and nothing in it moves (--tc-dock-w: two side bets and Släpp ruta). */
+  html[data-shared-room="1"] #hud-bottom { --tc-dock-w: 164px; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom .shared-room-dock { flex: 0 0 var(--tc-dock-w); width: var(--tc-dock-w); }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom .shared-room-dock[hidden] { display: flex !important; visibility: hidden; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom .shared-room-dock-hint { max-width: none; }
+}
 html[data-shared-room="1"] #hud-bottom #shared-room-actions > #insurance { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   color: var(--tc-text); font: 600 14px/1 var(--tc-display); }
 html[data-shared-room="1"] #hud-bottom #insurance button { min-width: 72px; min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--tc-line-strong);
@@ -272,12 +303,18 @@ html[data-shared-room="1"] .appearance-controls .choice-row button[aria-pressed=
 html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: 2px; }
 
 /* ---------- The console at each width ---------- */
-/* A wide computer has room for every word: Alla egna in full, the side bets' whole names and the hint beside them.
-   Below that the chosen box's side bets take the hint's place beside Redo; a notice stays, and the hint returns once
-   the box has no side bets to show. */
+/* A wide computer has room for the words: Dubbla, Upprepa and Rensa in full (Alla egna stays its icon, so every place
+   still fits beside a long balance), the side bets' whole names and the hint beside them. Below that the chosen box's
+   side bets take the hint's place beside Redo; a notice stays, and the hint returns once the box has no side bets to
+   show. */
 @media (min-width: 1680px) {
-  html[data-shared-room="1"] #hud-bottom #all-sides { width: auto; padding: 0 14px; }
-  html[data-shared-room="1"] #hud-bottom #all-sides .tc-word { display: inline; }
+  html[data-shared-room="1"] #hud-bottom :is(#double-btn, #max-btn, #clear-btn) { width: auto; padding: 0 14px; }
+  html[data-shared-room="1"] #hud-bottom :is(#double-btn, #max-btn, #clear-btn) .tc-word { display: inline; }
+  html[data-shared-room="1"] #hud-bottom :is(#double-btn, #max-btn, #clear-btn) .tc-ico { display: none; }
+  /* Rensa is a quiet word. */
+  html[data-shared-room="1"] #hud-bottom #clear-btn { border-color: transparent; background: none; color: var(--tc-muted); }
+  html[data-shared-room="1"] #hud-bottom #shared-room-dock .seat-shared-bet-side { min-width: 100px; padding: 0 12px; }
+  html[data-shared-room="1"] #hud-bottom { --tc-dock-w: 268px; }
 }
 /* Narrower still, the hint gives Redo its place: the row stays one line with every button of a full betting window.
    On a computer the left-out hint keeps its (empty) place, which holds the row's free space. */
@@ -288,6 +325,16 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
   html[data-shared-room="1"] #hud-bottom.tc-sides #shared-room-actions > #banner[data-kind="hint"] { visibility: hidden; }
   html[data-shared-room="1"] #hud-bottom .tc-long { display: none; }
   html[data-shared-room="1"] #hud-bottom .seat-shared-bet-label { text-transform: capitalize; }
+}
+/* Below 1680 px the row draws its items closer, so every place of a full betting window fits on one line down to 1280 px. */
+@media (max-width: 1679px) and (min-width: 861px), (max-width: 1679px) and (orientation: landscape) {
+  html[data-shared-room="1"] #hud-bottom { gap: 8px; padding-left: 12px; padding-right: 12px; }
+  html[data-shared-room="1"] #hud-bottom #wallet { gap: 0 12px; }
+  html[data-shared-room="1"] #hud-bottom #wallet > div + div { padding-left: 12px; }
+  html[data-shared-room="1"] #hud-bottom #wallet #add-funds { margin-left: 4px; }
+  html[data-shared-room="1"] #hud-bottom #chips { gap: 4px; padding: 6px 8px; }
+  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now { padding: 0 16px; }
+  html[data-shared-room="1"] #hud-bottom > .tc-settings { padding-left: 8px; }
 }
 /* A narrow window and a lying phone: tighter, and the row may take a second line (the view measures its height). */
 @media (max-width: 1279px) {
@@ -304,10 +351,14 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
 /* A standing phone: a sheet of three rows. The balance and the chosen box's stake with its side bets; the chips; the
    betting window's buttons and Redo. The decision takes two: the ring and the hand, then the actions as large buttons. */
 @media (max-width: 860px) and (orientation: portrait) {
-  html[data-shared-room="1"] #hud-bottom { gap: 6px 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); justify-content: flex-start; min-height: 0;
+  html[data-shared-room="1"] #hud-bottom { gap: 6px 4px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); justify-content: flex-start; min-height: 0;
     border-radius: 20px 20px 0 0; border-top-color: var(--tc-accent-line); }
   html[data-shared-room="1"] #hud-bottom::before { left: 20px; right: 20px; }
-  html[data-shared-room="1"] #hud-bottom #wallet { order: 1; flex: 1 0 auto; min-height: 44px; gap: 0 12px; }
+  /* The first row never breaks: the wallet takes what the side bets leave and shortens its figures, so the sheet keeps
+     three rows and the chips stay where they are. */
+  html[data-shared-room="1"] #hud-bottom #wallet { order: 1; flex: 1 1 0; min-width: 0; min-height: 44px; gap: 0 12px; overflow: hidden; }
+  html[data-shared-room="1"] #hud-bottom #wallet :is(label, span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  html[data-shared-room="1"] #hud-bottom #wallet .tc-reserve { display: none; }
   html[data-shared-room="1"] #hud-bottom.tc-deciding #wallet { flex: 0 0 auto; }
   html[data-shared-room="1"] #hud-bottom #wallet > div + div { padding-left: 12px; }
   html[data-shared-room="1"] #hud-bottom #wallet span { font-size: 13px; }
@@ -319,38 +370,46 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
   html[data-shared-room="1"] #hud-bottom .seat-shared-bet-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
   html[data-shared-room="1"] #hud-bottom #chips { order: 2; flex: 1 0 100%; box-sizing: border-box; justify-content: space-between; gap: 2px; padding: 4px 10px; }
   html[data-shared-room="1"] #hud-bottom #chips .chip { --chip-size: 46px; }
-  html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn) { order: 3; height: 52px; min-height: 52px; }
-  html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #all-sides, #clear-btn) { width: 48px; padding: 0; }
+  /* The third row: the five actions' places, 44 px each (narrower on the narrowest phones), then Redo or the status
+     line in the rest. A seated player keeps every place, shown or not; a viewer has no actions, so his status line takes
+     the row. */
+  html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn) { order: 3; width: 44px; min-width: 0; height: 52px; min-height: 52px; }
+  html[data-shared-room="1"] #scene[data-shared-phase="bets"] #hud-bottom:not(.tc-seated) :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn)[hidden] { display: none !important; }
   html[data-shared-room="1"] #hud-bottom #clear-btn { border-color: var(--tc-line-strong); color: var(--tc-text); }
-  html[data-shared-room="1"] #hud-bottom #clear-btn .tc-ico { display: grid; }
-  html[data-shared-room="1"] #hud-bottom #clear-btn .tc-word { display: none; }
   /* The action zone's parts are the sheet's own items: the hint or Redo closes the third row. */
   html[data-shared-room="1"] #hud-bottom .shared-room-actions { display: contents; }
-  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #banner { order: 3; flex: 1 1 120px; min-width: 120px; display: flex; align-items: center; justify-content: center; min-height: 44px; max-width: none; text-align: center; font-size: 13px; }
+  /* The status line is the third row's height, so a viewer's sheet (the line alone) is the seated player's: taking a place
+     moves no chip. Three lines of text fit. */
+  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #banner { order: 3; flex: 1 1 0; min-width: 0; display: grid; align-content: center; height: 52px; max-width: none; overflow: hidden;
+    text-align: center; font-size: 13px; line-height: 1.3; }
   /* Beside Redo the third row has no room for the status line: a notice there would add a fourth row while a command is
      on its way. The table's status (#shared-room-status) shows it instead. */
   html[data-shared-room="1"] #hud-bottom.tc-redo #shared-room-actions > #banner, html[data-shared-room="1"] #hud-bottom.tc-sides #shared-room-actions > #banner[data-kind="hint"] { display: none; }
-  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now, html[data-shared-room="1"] #hud-bottom .shared-room-next { order: 3; flex: 1 1 0; height: 52px; min-height: 52px; padding: 0 14px; font-size: 19px; }
+  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now, html[data-shared-room="1"] #hud-bottom .shared-room-next { order: 3; flex: 1 1 0; min-width: 0; height: 52px; min-height: 52px; padding: 0 14px; font-size: 19px; }
+  /* Redo's countdown shows where Redo has room for it (390 px and wider at 44 px places). */
+  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now { gap: 8px; padding: 0 8px; font-size: 17px; container-type: inline-size; }
+  html[data-shared-room="1"] #hud-bottom #deal-now .tc-count { min-width: 26px; height: 26px; }
+  @container (max-width: 107.98px) { html[data-shared-room="1"] #hud-bottom #deal-now .tc-count { display: none; } }
   html[data-shared-room="1"] #hud-bottom #shared-room-actions > #insurance { order: 3; flex: 1 0 100%; justify-content: center; min-height: 52px; }
   html[data-shared-room="1"] #hud-bottom .tc-turn { order: 0; flex: 1 1 0; }
   html[data-shared-room="1"] #hud-bottom #shared-room-actions > #actions-top { order: 3; flex: 1 0 100%; }
   html[data-shared-room="1"] #hud-bottom #actions-top button { flex: 1 1 0; min-width: 0; height: 56px; min-height: 56px; padding: 0 6px; font-size: 15px; font-weight: 700; }
   html[data-shared-room="1"] #hud-bottom #actions-top button[data-act="hit"] { flex: 1.3 1 0; min-width: 0; font-size: 19px; }
 }
+/* Narrow phones: the five places are 42 px (40 px at 340 and below, still R2's touch size), so Redo keeps its countdown at
+   360 px and its word at 320 px. */
+@media (max-width: 374px) and (orientation: portrait) {
+  html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn) { width: 42px; }
+}
 @media (max-width: 360px) and (orientation: portrait) {
-  html[data-shared-room="1"] #hud-bottom { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  html[data-shared-room="1"] #hud-bottom { gap: 6px 4px; padding-left: 10px; padding-right: 10px; }
   html[data-shared-room="1"] #hud-bottom #chips { padding: 5px 6px; }
   html[data-shared-room="1"] #hud-bottom #chips .chip { --chip-size: 44px; }
-  html[data-shared-room="1"] #hud-bottom #double-btn { width: 48px; padding: 0; }
-  html[data-shared-room="1"] #hud-bottom #double-btn .tc-ico { display: grid; }
-  html[data-shared-room="1"] #hud-bottom #double-btn .tc-word { display: none; }
   html[data-shared-room="1"] #hud-bottom #shared-room-dock .seat-shared-bet-side { min-width: 48px; padding: 0 5px; }
 }
-/* The narrowest phones: four buttons and Redo still share the third row; Redo's countdown gives way first. */
 @media (max-width: 340px) and (orientation: portrait) {
-  html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #all-sides, #clear-btn) { width: 44px; min-width: 44px; }
-  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now { padding: 0 8px; font-size: 17px; }
-  html[data-shared-room="1"] #hud-bottom #deal-now .tc-count { display: none; }
+  html[data-shared-room="1"] #hud-bottom :is(#undo-btn, #double-btn, #max-btn, #all-sides, #clear-btn) { width: 40px; }
+  html[data-shared-room="1"] #hud-bottom #shared-room-actions > #deal-now { padding: 0 6px; letter-spacing: .06em; }
 }
 
 /* ---------- The console over the scene: frosted glass ----------
@@ -359,10 +418,12 @@ html[data-shared-room="1"] .appearance-controls .choice-row button:focus-visible
    (table-console-glass.mjs, data-glass="on") under the theme's tint and a dark tone chosen from the still's
    brightness, so the text keeps its contrast over a light floor (R5). No backdrop blur: over the dealer's film it
    would be painted again every frame (review of #1225). Until a still is there, and where the scene cannot be read,
-   the console keeps a plain dark tone; below the scene it keeps the theme's own panel. */
-html[data-shared-room="1"][data-shared-console="over"] #hud-bottom { background: var(--tc-texture), linear-gradient(180deg, rgba(10,11,13,.58), rgba(10,11,13,.82)); box-shadow: none; }
+   the console keeps a plain dark tone, dark enough that the muted text keeps 4.5:1 over a white scene (Scout's
+   #a3a7af, the darkest theme's muted text, needs at least .8 of the tone there); below the scene it keeps the theme's
+   own panel. */
+html[data-shared-room="1"][data-shared-console="over"] #hud-bottom { background: var(--tc-texture), linear-gradient(180deg, rgba(10,11,13,.84), rgba(10,11,13,.92)); box-shadow: none; }
 @media (max-width: 860px) and (orientation: portrait) {
-  html[data-shared-room="1"] #hud-bottom { background: var(--tc-texture), linear-gradient(180deg, rgba(10,11,13,.66), rgba(10,11,13,.86)); box-shadow: none; }
+  html[data-shared-room="1"] #hud-bottom { background: var(--tc-texture), linear-gradient(180deg, rgba(10,11,13,.84), rgba(10,11,13,.92)); box-shadow: none; }
 }
 html[data-shared-room="1"] #hud-bottom[data-glass="on"] { background: none; border-top-color: rgba(255,255,255,.2); box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 -10px 30px rgba(0,0,0,.18);
   --tc-muted: rgba(242,241,237,.82); --tc-off: rgba(242,241,237,.6); --tc-line: rgba(255,255,255,.14); --tc-line-strong: rgba(255,255,255,.22); }
