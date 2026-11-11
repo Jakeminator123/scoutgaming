@@ -1110,8 +1110,8 @@ if (sharedRoomsEnabled) {
       // No line (and no model call) for a dealer that cannot say it.
       requestLine:async input=>await speaks(input.dealerId)?askLine(input):null,
       displayName:(_request,context)=>readChatDisplayName(db,{playerId:context.binding.actorId,sessionId:context.binding.sessionId}),
-      onTrace:({event,reason,renders,dealerId,sinceMs,ver})=>console.info(JSON.stringify({event,...(dealerId?{dealerId}:{}),...(Number.isSafeInteger(sinceMs)?{sinceMs}:{}),
-        ...(reason?{reason}:{}),...(renders?{renders}:{}),...(Number.isSafeInteger(ver)?{ver}:{})})),
+      onTrace:({event,reason,detail,renders,dealerId,sinceMs,ver})=>console.info(JSON.stringify({event,...(dealerId?{dealerId}:{}),...(Number.isSafeInteger(sinceMs)?{sinceMs}:{}),
+        ...(reason?{reason}:{}),...(detail?{detail}:{}),...(renders?{renders}:{}),...(Number.isSafeInteger(ver)?{ver}:{})})),
     });
   }
   sharedRoomService = createSharedRoomService({

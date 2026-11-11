@@ -467,3 +467,19 @@ test('the free check treats an old bank and a transition of another geometry as 
     assert.equal(bets(line, [0], { roundKey: 'window-2' }), null, code + ': the room is paused');
   }
 });
+
+// 11 Nov 2026: a line the lane did not admit says why (the drift controller's sub-reason on the port's error).
+test('a dropped line carries why the lane did not admit it, as a fixed code and only then', async () => {
+  for (const [driftReason, expected] of [['worker_starting', 'worker_starting'], ['Session 12 Open', undefined], [undefined, undefined]]) {
+    const traces = [];
+    const refusal = () => { const error = Object.assign(Error('drift_not_admitting'), { code: 'drift_not_admitting' });
+      return driftReason === undefined ? error : Object.defineProperty(error, 'driftReason', { value: driftReason }); };
+    const line = createSharedRoomOpeningLine({ requestLine: async () => 'Lycka till!', onTrace: value => traces.push(value),
+      speech: { prewarm: async () => false, prepare: async () => { throw refusal(); }, issue: () => null, discard: async () => false } });
+    line.observeBets({ roomId: 'room-a', roundKey: 'window-a', dealerId: 'maud', context: { dealerId: 'maud' }, boxes: [3], names: ['Jakob'] });
+    for (let i = 0; i < 200 && !traces.some(value => value.event === 'opening_line_dropped'); i++) await new Promise(setImmediate);
+    const dropped = traces.find(value => value.event === 'opening_line_dropped');
+    assert.equal(dropped?.reason, 'drift_not_admitting'); assert.equal(dropped.detail, expected, String(driftReason));
+    line.close();
+  }
+});

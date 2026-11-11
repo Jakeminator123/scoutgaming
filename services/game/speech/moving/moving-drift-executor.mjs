@@ -10,6 +10,7 @@ import {movingSpeechWarmPolicy} from './moving-speech-warm-policy.mjs';
 import {movingSpeechWarmSettings,movingSpeechWarmQuote} from '../../../../packages/presentation/contracts/moving-drift/moving-drift-warm.mjs';
 import {validateStudioScope} from '../../../../packages/studio-registry/server/document-contract.mjs';
 import {driftError,movingDriftDealerProfile,MOVING_DRIFT_OBSERVATION_MAX_AGE_MS as MAX_AGE} from '../../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import {GPU_RESERVATION_WINDOW_MS} from '../../../../packages/presentation/contracts/speech-journal-constants.mjs';
 
 /** Admission requires an observation at most 15 s old. Rounds start 10 s
  * apart, measured from the start of the previous round, so a read shorter than
@@ -30,6 +31,21 @@ export const MOVING_DRIFT_QUICK_RETRIES=2;
 export function movingDriftObservationIntervalMs() {
   return MOVING_DRIFT_MAX_INTERVAL_MS;
 }
+/** Preload retries (11 November 2026): a preload refused before anything was
+ * paid or sent is asked for again at most this many times in one warm period.
+ * The first MOVING_WARM_START_QUICK_RETRIES come on the next whole tick (10 s
+ * apart), the rest on every MOVING_WARM_START_SLOW_TICKS:th (30 s apart): about
+ * four minutes in all, enough for a kept-warm worker whose container start took
+ * 2.5 minutes in production (11 November 01:27-01:30Z), and never a stream. */
+export const MOVING_WARM_START_RETRIES=12;
+export const MOVING_WARM_START_QUICK_RETRIES=6;
+export const MOVING_WARM_START_SLOW_TICKS=3;
+/** A submission_started session this old without a job ID is a lost reply, not
+ * a POST in flight (the session bounds its POST by 15 s). */
+export const MOVING_SUBMISSION_PENDING_MS=60000;
+/** A due release of an expired lost reply is tried at most this often (it
+ * reads the endpoint's health and takes the journal's recovery lease). */
+export const MOVING_EXPIRED_RELEASE_INTERVAL_MS=60000;
 
 /**
  * One existing max1 endpoint. Off closes admission through the shared row
@@ -54,6 +70,31 @@ export function movingDriftObservationIntervalMs() {
  *   keep workersMin 1 and so never report. A hook that answers null could not
  *   take the report yet (after a deploy the dealer's bank is still being
  *   verified): the period stays unreported and the next whole tick asks again.
+ *   Retry (11 November 2026): the hook also gets `attempt` (0 for the
+ *   period's first ask, n for its n:th retry). An answer 'later', or a call of
+ *   retryWarmStart() while the period lasts (a started preload was refused
+ *   before anything was paid or sent), asks again: counted, at most
+ *   MOVING_WARM_START_RETRIES in a period and spaced as the constants say. A
+ *   retry is asked only at the end of a whole tick that keeps workersMin 1, so
+ *   never after the period ended, in Off or during a drain.
+ * Lost replies (11 November 2026). A session whose POST reply was lost
+ * (submission_started or submission_uncertain without a job ID) stays open in
+ * the journal until it has expired and this endpoint is seen empty. Production
+ * 11 November: such a session blocked all speech for 42 minutes, because only
+ * an Off tick or a restart ever ran the recovery, and a seated table meanwhile
+ * held the worker warm, so the endpoint was never empty. While such a session
+ * waits on this endpoint:
+ * - the warm worker is suspended (workersMin 0, reason submission_pending):
+ *   nothing can be spoken through the lane, a kept-warm worker would only keep
+ *   the endpoint from being seen empty, and no warm time is reserved. The hold
+ *   in the drift row is untouched, so the worker returns on the first tick
+ *   after the release;
+ * - once it has expired (created + GPU_RESERVATION_WINDOW_MS) the tick runs
+ *   sessions.reconcile() itself, at most once a minute, in Saving and Warm as
+ *   an Off tick always did. A failed or refused recovery changes nothing and
+ *   never fails the tick.
+ * sessionsSeen(): {open, pending} from the last whole session read, for the
+ * admission's sub-reason (createMovingDriftRuntime pin).
  */
 export function createMovingDriftExecutor({controller,profile,observer,sessions,cancelActive,readOpenSessions,
   holderId,intervalMs=10000,onError=()=>{},now=Date.now,onReadback=()=>{},warm=null,coolStray=null,
@@ -67,8 +108,24 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
     ||onObserved!==null&&typeof onObserved!=='function'||onWarmStarted!==null&&typeof onWarmStarted!=='function'
     ||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>MOVING_DRIFT_MAX_INTERVAL_MS) throw driftError('drift_invalid_configuration',422);
   let pending=null,timer=null,stopped=false,failedPhase=null,strayCooledAt=-Infinity;
-  // warmPeriod: the running warm period has been reported to onWarmStarted.
-  let warmPeriod=false;
+  // warmPeriod: the running warm period has been reported to onWarmStarted. warmRetries: counted retries asked for
+  // in this period; warmWait: whole ticks to let pass before the next ask.
+  let warmPeriod=false,warmRetries=0,warmWait=0;
+  // A reported period is asked about again (a preload refused before anything was paid or sent), while retries last.
+  const retryWarmStart=()=>{
+    if(!warmPeriod||warmRetries>=MOVING_WARM_START_RETRIES) return false;
+    warmRetries++;warmPeriod=false;
+    warmWait=warmRetries>MOVING_WARM_START_QUICK_RETRIES?MOVING_WARM_START_SLOW_TICKS-1:0;
+    return true;
+  };
+  // Lost replies on this endpoint, from the last whole session read: any (the warm worker is suspended) and when the
+  // release of an expired one was last tried.
+  let openSeen=0,pendingRelease=false,releaseTriedAt=-Infinity;
+  const lostReply=session=>!session?.jobId&&session?.endpointId===profile.endpointId
+    &&['submission_started','submission_uncertain'].includes(session.state)&&Number.isSafeInteger(session.createdAt);
+  const awaitsRelease=(session,at)=>lostReply(session)
+    &&(session.state==='submission_uncertain'||at-session.createdAt>=MOVING_SUBMISSION_PENDING_MS);
+  const releaseDue=(session,at)=>lostReply(session)&&at-session.createdAt>=GPU_RESERVATION_WINDOW_MS;
   const hook=(fn,value)=>{if(fn)try {return fn(value);} catch {}};
   const readClock=()=>{try {return now();} catch {return NaN;}};
   const readbackEvent=(phase,result,startedAt)=>{
@@ -106,9 +163,12 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
       hook(onObserved,snapshot);
       if(warm) {
         phase='warm';
-        const plan=await warm.apply(execution,snapshot.workersMin);
-        if(plan.workersMin!==1||plan.changed) warmPeriod=false;
-        if(plan.workersMin===1&&!warmPeriod) warmStarted=typeof plan.reason==='string'?plan.reason:'auto';
+        const plan=await warm.apply(execution,snapshot.workersMin,{suspended:pendingRelease});
+        if(plan.workersMin!==1||plan.changed) {warmPeriod=false;warmRetries=0;warmWait=0;}
+        if(plan.workersMin===1&&!warmPeriod) {
+          if(warmWait>0) warmWait--;
+          else warmStarted=typeof plan.reason==='string'?plan.reason:'auto';
+        }
         if(plan.changed) {
           // The write's answer proves nothing: observe the endpoint again.
           phase='provider_observation';
@@ -129,8 +189,20 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
         if(snapshot.workersMin!==0) {phase='warm';throw driftError('drift_observation_unverified',503);}
       }
       phase='session_read';
-      const open=await readOpenSessions();
+      let open=await readOpenSessions();
       if(!Array.isArray(open)||open.length>10000) throw driftError('drift_invalid_observation',422);
+      const readAt=readClock();
+      if(Number.isFinite(readAt)&&execution.desired.mode!=='off'&&!execution.drainRequired
+        &&open.some(session=>releaseDue(session,readAt))&&readAt-releaseTriedAt>=MOVING_EXPIRED_RELEASE_INTERVAL_MS) {
+        // An expired lost reply is released by the live engine (see above). The recovery's own proofs decide
+        // (age on the journal's clock, a fresh empty health read, the recovery lease); here it is only asked for.
+        releaseTriedAt=readAt;
+        try {await sessions.reconcile();} catch {}
+        phase='session_read';
+        open=await readOpenSessions();
+        if(!Array.isArray(open)||open.length>10000) throw driftError('drift_invalid_observation',422);
+      }
+      openSeen=open.length;pendingRelease=Number.isFinite(readAt)&&open.some(session=>awaitsRelease(session,readAt));
       const busyJobs=Math.max(snapshot.busyJobs,open.length);
       phase='controller_observe';
       const status=await controller.observe({revision:execution.revision,operationId:execution.operationId,execution,
@@ -139,7 +211,12 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
         applied:{revision:execution.revision,operationId:execution.operationId,mode:execution.desired.mode,
           profileId:execution.desired.profileId,workersMin:snapshot.workersMin,workersMax:snapshot.workersMax}});
       report(readbackEvent(phase,'success',startedAt));
-      if(warmStarted!==null) warmPeriod=hook(onWarmStarted,{reason:warmStarted})!==null;
+      if(warmStarted!==null) {
+        const answer=hook(onWarmStarted,{reason:warmStarted,attempt:warmRetries});
+        // null: nobody could take the report, asked again without counting. 'later': asked again as a counted retry.
+        warmPeriod=answer!==null;
+        if(answer==='later') retryWarmStart();
+      }
       return status;
     })().catch(async error=>{
       const event=readbackEvent(phase,'failure',startedAt);failedPhase=phase;
@@ -174,7 +251,8 @@ export function createMovingDriftExecutor({controller,profile,observer,sessions,
     timer=setTimeout(loop,delay);timer.unref?.();
   };
   return Object.freeze({
-    tick,
+    tick,retryWarmStart,
+    sessionsSeen:()=>({open:openSeen,pending:pendingRelease}),
     start(){if(timer||stopped||pending) return;timer=setTimeout(loop,0);timer.unref?.();},
     async close(){stopped=true;clearTimeout(timer);timer=null;await pending?.catch(()=>{});await warm?.close();},
   });
@@ -229,7 +307,17 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
         status=await controller.status();
       }
     }
-    const admission=await controller.authorizeAdmission({revision:status.revision,profileId:profile.id});
+    let admission;
+    try {admission=await controller.authorizeAdmission({revision:status.revision,profileId:profile.id});}
+    catch(error) {
+      // The controller sees one busy count. The executor's last session read says whether it is a session open in
+      // the journal (and whether that one is a lost reply waiting for its release) or a job at the provider.
+      if(error?.driftReason==='busy_jobs') try {
+        const seen=executor.sessionsSeen();
+        Object.defineProperty(error,'driftReason',{value:seen.pending?'submission_pending':seen.open>0?'session_open':'provider_busy',configurable:true});
+      } catch {}
+      throw error;
+    }
     signal?.throwIfAborted();
     return Object.freeze(admission);
   };
@@ -266,7 +354,7 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
   // the endpoint is seen without any worker. Only with the warm worker; a policy without these hooks ignores them.
   const preloadHooks=warm?{
     onObserved:snapshot=>{if(Array.isArray(snapshot?.workers)&&snapshot.workers.length===0)warmPolicy.workerDown?.(dealerId);},
-    onWarmStarted:({reason})=>warmPolicy.warmed?.(dealerId,{reason})}:{};
+    onWarmStarted:({reason,attempt})=>warmPolicy.warmed?.(dealerId,{reason,attempt})}:{};
   const executor=createMovingDriftExecutor({controller,profile,holderId,sessions,intervalMs,warm,coolStray,...preloadHooks,
     observer:observerFactory({profile,provider}),cancelActive:()=>cancelActive(),
     readOpenSessions:async()=>{
@@ -290,7 +378,8 @@ export async function createMovingDriftRuntime({pool,scope,configuration,dealerI
   return Object.freeze({controller,sessions,assertAvailable:()=>pin({endpointId}),
     start(cancel){
       if(typeof cancel!=='function') throw driftError('drift_invalid_configuration',422);cancelActive=cancel;
-      if(warm) unregister=warmPolicy.register(dealerId,{hold,holdMs:warmSettings.holdMs,idleMaxMs:warmSettings.idleMaxMs});
+      if(warm) unregister=warmPolicy.register(dealerId,{hold,holdMs:warmSettings.holdMs,idleMaxMs:warmSettings.idleMaxMs,
+        retryPreload:()=>executor.retryWarmStart()});
       executor.start();
     },
     tick:executor.tick,close:async()=>{unregister();await executor.close();},...(warm?{hold}:{})});

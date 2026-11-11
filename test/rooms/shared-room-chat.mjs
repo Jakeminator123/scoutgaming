@@ -1187,3 +1187,20 @@ test('the table chat timing line the route writes passes the platform log allowl
   assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'shared_room_chat_timing', ...failed[0] }))),
     { event: 'shared_room_chat_timing', source: 'game', ...failed[0] });
 });
+
+// 11 Nov 2026: the timing line of an answer that became text only says why, and why the lane did not admit.
+test('a spoken answer that became text only: the timing line names the failure\'s own code and the lane\'s sub-reason', async t => {
+  const timings = [];
+  const refusal = Object.defineProperty(Object.assign(Error('drift_not_admitting'), { code: 'drift_not_admitting', statusCode: 409 }), 'driftReason', { value: 'worker_starting' });
+  const ports = speechPorts({ prepare: () => { throw refusal; } });
+  const h = await fixture(t, { speech: ports.speech, onTiming: entry => timings.push(entry),
+    decide: async request => ({ kind: 'generatedText', requestId: request.requestId, exactText: 'Visst.' }) });
+  const result = (await frames(await h.post(ask({ acceptsSpeechStream: true })))).at(-1);
+  assert.equal(result.type, 'result'); assert.equal(result.speech, 'text-only'); assert.equal(result.decision.exactText, 'Visst.');
+  assert.equal(JSON.stringify(result).includes('worker_starting'), false, 'the sub-reason never reaches a browser');
+  for (let i = 0; i < 100 && !timings.length; i++) await pause(5);
+  const [line] = timings;
+  assert.equal(line.speech, 'text-only'); assert.equal(line.speechReason, 'drift_not_admitting'); assert.equal(line.speechDetail, 'worker_starting');
+  const forwarded = JSON.parse(safeChildDiagnosticLine(JSON.stringify({ event: 'shared_room_chat_timing', ...line })));
+  assert.deepEqual([forwarded.speechReason, forwarded.speechDetail], ['drift_not_admitting', 'worker_starting']);
+});

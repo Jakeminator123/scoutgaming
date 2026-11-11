@@ -39,9 +39,13 @@ const receipt = value => pick({ ...value, requestId: matches(UUID)(own(value, 'r
 // FAILURE_CAUSE: any identifier of our own shape, stale_round_revision and shared_room_chat_* included); a missing or
 // unsafe cause becomes null, the line is kept.
 const CAUSE = /^[a-z][a-z0-9_]{2,80}$/;
+// detail (11 Nov 2026, the preparation receipt): why the lane did not admit, one of the drift controller's fixed
+// sub-reasons (moving-drift-controller.mjs admissionRefusal); left out when absent or unsafe.
+const DETAIL = /^[a-z][a-z0-9_]{2,40}$/;
+const detail = candidate => typeof candidate === 'string' && DETAIL.test(candidate);
 const streamReceipt = value => {
   const output = receipt(value), cause = own(value, 'cause');
-  return output && { ...output, cause: typeof cause === 'string' && CAUSE.test(cause) ? cause : null };
+  return output && { ...output, cause: typeof cause === 'string' && CAUSE.test(cause) ? cause : null, ...optional(value, { detail }) };
 };
 // One line per moving answer's GPU stream (moving-speech-runtime.mjs createStreamTiming): counts and milliseconds.
 const count = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 1000000;
@@ -53,14 +57,14 @@ const streamTiming = value => pick(value, { streamId: nullableId(HEX32), dealerI
 const duration = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 86400000;
 const flag = candidate => typeof candidate === 'boolean';
 // Listed optional fields only, each copied when it passes; an absent or unsafe one is left out and the line is kept.
-const optional = (value, fields) => {
+function optional(value, fields) {
   const output = {};
   for (const [key, accept] of Object.entries(fields)) {
     const candidate = own(value, key);
     if (candidate !== undefined && accept(candidate)) output[key] = candidate;
   }
   return output;
-};
+}
 // The table's chat timing line (shared-room-chat.mjs, one per admitted question, 10 Nov 2026): step durations in ms,
 // booleans and closed labels. Never text, ids or the asker. requestedModel only from the Director's closed list
 // (packages/director/product-speech.mjs PRODUCT_SPEECH_MODELS plus the relay's gateway-default); error only as one of
@@ -88,13 +92,16 @@ const chatTiming = value => {
   return { totalMs: own(value, 'totalMs'), ...optional(value, {
     ...Object.fromEntries(CHAT_TIMING_MS.map(key => [key, duration])), ...Object.fromEntries(CHAT_TIMING_FLAGS.map(key => [key, flag])),
     ...Object.fromEntries(CHAT_TIMING_COUNTS.map(key => [key, count])),
+    // speechReason, speechDetail (11 Nov 2026): why a spoken answer became text only, and why the lane did not admit.
+    speechReason: candidate => typeof candidate === 'string' && CAUSE.test(candidate), speechDetail: detail,
     speech: oneOf(new Set(['stream', 'text-only', 'none'])), reaction: oneOf(new Set(['with-answer', 'after-answer', 'none', 'not-requested'])),
     routeStage: oneOf(new Set(['start', 'complete', 'escalate', 'error', 'relay', 'relay-legacy'])), requestedModel: oneOf(new Set(CHAT_TIMING_MODELS)),
     error: candidate => CHAT_ERRORS.has(candidate) || typeof candidate === 'string' && PROVIDER_ERROR.test(candidate) }) };
 };
 // Warm worker lines (moving-drift-warm.mjs, moving-drift-executor.mjs, moving-speech-runtime.mjs): dealer, closed modes
 // and reasons, a deadline (epoch ms), an estimate in micro-USD; never the endpoint id.
-const WARM_REASONS = new Set(['admin', 'auto', 'drain', 'deadline', 'off', 'idle', 'budget', 'shutdown', 'shutdown_failed',
+// submission_pending (11 Nov 2026): a lost POST reply waits for its release on the endpoint, so no worker is kept warm.
+const WARM_REASONS = new Set(['admin', 'auto', 'drain', 'deadline', 'off', 'idle', 'budget', 'submission_pending', 'shutdown', 'shutdown_failed',
   'fail_safe_deadline', 'fail_safe_tick_failed', 'fail_safe_failed', 'warm_disabled', 'warm_disabled_failed', 'configuration_invalid']);
 const epoch = candidate => candidate === null || Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 8640000000000000;
 const microUsd = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 100000000;
@@ -103,8 +110,9 @@ const microUsd = candidate => Number.isSafeInteger(candidate) && candidate >= 0 
 // requested (the round's first bet), text, ready, used (the start carries it), dropped (reason: our own code, for
 // example opening_line_late or a speech port code) and unheard. sinceMs counts from the request, so the race against
 // the betting window (20 s) is readable. Never the room, the round, the text or a player.
+// detail (11 Nov 2026, dropped): why the lane did not admit the line (the drift controller's sub-reason).
 const openingLine = value => optional(value, { dealerId: matches(DEALER), sinceMs: duration, renders: count, ver: count,
-  reason: candidate => typeof candidate === 'string' && CAUSE.test(candidate) });
+  reason: candidate => typeof candidate === 'string' && CAUSE.test(candidate), detail });
 
 export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   shared_room_socket_identity: value => pick(value, {
@@ -138,10 +146,29 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
   // started, ready (the worker called: the model is loaded), adopted (a question took the job over), skipped and
   // failed. ms counts from the preload's start; reason and code are our own identifiers (the warm period's reason, why
   // it was skipped, the failed phase and its code). Never an id, a room, a player or a text.
+  // 11 Nov 2026: kept (a question's or an opening line's job handed to the dealer because its worker had not called
+  // yet; reason opening_dropped or question_gone), attempt (which retry of the warm period, absent for the first
+  // try) and detail (why the lane did not admit).
   moving_speech_preload: value => {
-    const output = pick(value, { dealerId: matches(DEALER), mode: oneOf(new Set(['started', 'ready', 'adopted', 'skipped', 'failed'])) });
-    return output && { ...output, ...optional(value, { ms: duration, reason: code, code }) };
+    const output = pick(value, { dealerId: matches(DEALER), mode: oneOf(new Set(['started', 'ready', 'adopted', 'kept', 'skipped', 'failed'])) });
+    return output && { ...output, ...optional(value, { ms: duration, reason: code, code, detail,
+      attempt: candidate => Number.isSafeInteger(candidate) && candidate >= 1 && candidate <= 1000 }) };
   },
+  // A submission that ended without a job (moving-speech-session.mjs reportUncertain, 11 Nov 2026): whether the POST
+  // was sent at all (stage), the class of the provider's answer and, for an HTTP answer, its status code. Never a
+  // body, a header or a job id.
+  moving_speech_submission_uncertain: value => {
+    const output = pick(value, { streamId: matches(HEX32), stage: oneOf(new Set(['before_post', 'post'])),
+      response: oneOf(new Set(['not_sent', 'http_4xx', 'http_5xx', 'http_other', 'cancelled', 'timeout', 'invalid_reply', 'network'])) });
+    return output && { ...output, ...optional(value, { status: candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599,
+      code: candidate => typeof candidate === 'string' && CAUSE.test(candidate), ms: duration }) };
+  },
+  // The recovery of a lost POST reply (moving-speech-session.mjs): released once it had expired and the endpoint was
+  // empty, kept (with the recovery's own reason), or its recovery lease could not be dropped. The health snapshot the
+  // release was proved with stays in the engine's own log.
+  moving_speech_submission_expired_released: value => pick(value, { state: oneOf(new Set(['submission_started', 'submission_uncertain'])) }),
+  moving_speech_submission_expired_kept: value => pick(value, { reason: code }),
+  moving_speech_recovery_lease_unverified: () => ({}),
   opening_line_requested: openingLine, opening_line_text: openingLine, opening_line_ready: openingLine,
   opening_line_used: openingLine, opening_line_dropped: openingLine, opening_line_unheard: openingLine,
   moving_speech_recovery: value => pick(value, { dealerId: candidate => typeof candidate === 'string' && DEALER.test(candidate),
@@ -204,7 +231,8 @@ export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?
 // for the table's chat timing line and the per-answer start line (10 Nov 2026), and the warm worker's lines.
 export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300,
   shared_room_chat_timing: 300, moving_speech_start: 300, moving_speech_warm: 300, moving_speech_warm_hold: 300,
-  moving_speech_preload: 300,
+  moving_speech_preload: 300, moving_speech_submission_uncertain: 100, moving_speech_submission_expired_released: 100,
+  moving_speech_submission_expired_kept: 100, moving_speech_recovery_lease_unverified: 100,
   opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_used: 200,
   opening_line_dropped: 200, opening_line_unheard: 200 });
 /** The caps count per hour (10 Nov 2026): the lines are the follow-up of every spoken answer, so a process that has

@@ -711,6 +711,39 @@ test('never-submitted reserved moving session is released on PostgreSQL; submiss
   await assert.rejects(journal.releaseLease({ lease: adopted }), rejection('generated_speech_recovery_required', 409));
 });
 
+// Review of #1301 (11 November): the lease module forgets a fence the journal no
+// longer knows. On PostgreSQL: the expired fence fails the call that meets it and
+// is gone; a paid call never gets a lease beside the open lost reply; only a
+// recovery goes on, with a recovery-only lease, and no other holder takes it.
+test('an expired stream lease is forgotten on PostgreSQL: the paid call fails, only a recovery acquires, one holder at a time', async t => {
+  const { createSpeechJournalLease } = await import('../../../packages/presentation/server/speech-journal-lease.mjs');
+  const db = await (await loadPGlite()).create();
+  t.after(() => db.close());
+  await db.exec('CREATE SCHEMA croupier_studio;');
+  for (const file of ['002-generation-journals.sql', '004-fullfile-reservations.sql', '013-moving-speech-admission.sql'])
+    await db.exec(await readFile(new URL(`../../../ops/neon-studio/${file}`, import.meta.url), 'utf8'));
+  let time = Date.parse('2026-11-11T00:39:00Z');
+  const client = { query: (sql, values = []) => db.query(sql, values.map(value => value === null || value === undefined || typeof value === 'string' ? value ?? null : String(value)), PGLITE_QUERY_OPTIONS) };
+  const journal = await createSpeechJournal({ pool: client, environmentId: 'isolated-qa', now: () => time });
+  const ownership = createSpeechJournalLease({ journal, resource: 'stream-session', holderId: 'runtime-a' });
+  const first = await ownership.get();
+  assert.equal(first.recoveryOnly, false);
+  // A lost reply of this holder stays open; its lease runs out.
+  await db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id,session_id,endpoint_id,worker_id,holder_id,lease_fence,state,created_at_ms)
+    VALUES ('isolated-qa',$1,'endpoint-fixture',$2,'runtime-a',$3,'submission_uncertain',$4)`, [sessionId, `croupier-${sessionId}`, first.fence, time]);
+  time += GPU_RESERVATION_WINDOW_MS + 1;
+  await assert.rejects(ownership.get(), rejection('generated_speech_stale_fence', 409));
+  assert.equal(ownership.current(), null);
+  await assert.rejects(ownership.get(), rejection('generated_speech_recovery_required', 409));
+  const recovery = await ownership.get({ recover: true });
+  assert.deepEqual([recovery.recoveryOnly, recovery.fence > first.fence], [true, true]);
+  await assert.rejects(journal.renewLease({ lease: first }), rejection('generated_speech_stale_fence', 409));
+  const other = createSpeechJournalLease({ journal, resource: 'stream-session', holderId: 'runtime-b' });
+  await assert.rejects(other.get({ recover: true }), rejection('generated_speech_lease_busy', 429));
+  const { rows: [owned] } = await db.query('SELECT holder_id, lease_fence::int AS fence FROM croupier_studio.gpu_sessions WHERE session_id = $1', [sessionId]);
+  assert.deepEqual({ ...owned }, { holder_id: 'runtime-a', fence: recovery.fence });
+});
+
 // 8 November 02:39Z: a lost POST reply left submission_uncertain without a job
 // and every moving reply was refused generated_speech_recovery_required. Past
 // created + GPU_RESERVATION_WINDOW_MS and with a 0/0 health read it is released.

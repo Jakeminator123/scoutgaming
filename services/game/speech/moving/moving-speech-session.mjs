@@ -60,6 +60,28 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
   let settlement;
   try { settlement = verifyMovingCostPolicy({ gpuRateMicroUsdPerSecond: costPolicy?.gpuRateMicroUsdPerSecond, minChargeMicroUsd: costPolicy?.minChargeMicroUsd }); }
   catch { fail('invalid_generated_speech_moving_configuration', 422); }
+  // One engine-log line when a submission ends without a job and the session becomes uncertain (11 Nov 2026).
+  // Production 11 Nov 00:39Z: such a session blocked all speech for 42 minutes and the log could not say what the
+  // provider had answered, or whether the POST had been sent at all. stage 'before_post': a check after the
+  // submission mark failed and nothing was sent (code names it); 'post': the POST itself, with the answer's class
+  // (response) and, for an HTTP answer, its status code. Never a body, a header, a URL or a job id.
+  const OWN_CODE = /^[a-z][a-z0-9_]{2,80}$/;
+  function reportUncertain({ error, posted, cancelled, ms, streamId }) {
+    try {
+      let status, code, name;
+      try { status = error?.httpStatus; code = error?.code ?? error?.message; name = error?.name; } catch {}
+      const http = Number.isInteger(status) && status >= 100 && status <= 599;
+      const response = !posted ? 'not_sent'
+        : http ? (status >= 500 ? 'http_5xx' : status >= 400 ? 'http_4xx' : 'http_other')
+        : cancelled ? 'cancelled'
+        : code === 'generated_speech_moving_submission_unknown' || ['AbortError', 'TimeoutError'].includes(name) ? 'timeout'
+        : ['moving_runpod_submission_uncertain', 'moving_runpod_response_invalid'].includes(code) ? 'invalid_reply'
+        : 'network';
+      log({ event: 'moving_speech_submission_uncertain', streamId, stage: posted ? 'post' : 'before_post', response,
+        ...(posted && http ? { status } : {}), ...(typeof code === 'string' && OWN_CODE.test(code) ? { code } : {}),
+        ...(Number.isSafeInteger(ms) ? { ms } : {}) });
+    } catch {}
+  }
   const ownership = createSpeechJournalLease({ journal, resource: 'stream-session', holderId });
   // Another configured dealer's endpoint belongs to that dealer's own recovery.
   // Any other endpoint (retired, unknown) still stays unresolved here.
@@ -419,6 +441,10 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         submit() {
           if (submission) return submission;
           submission = (async () => {
+            // marked (review of #1301): the journal's submission mark is in. A failure from here may follow a POST
+            // without being the uncertain code (a lost attach COMMIT after an accepted job, a failed uncertain mark),
+            // so it says so (submissionMarked, never enumerable) and the runtime never retries such a preload.
+            let marked = false;
             try {
               assertSubmissionWindow();
               await timed('submitGuardMs', () => bounded(s => guard('submit', s), requestSignal, idleMs, 'generated_speech_moving_admission_timeout'));
@@ -430,9 +456,12 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               const lease = await currentLease();
               await journal.markRequestSubmissionStarted({ key: session.key, lease });
               await journal.markSubmissionStarted({ sessionId: binding.sessionId, endpointId, lease, driftAdmission });
+              marked = true;
               timings.submitMarkMs = since(markAt);
               // Exactly one POST. A lost reply/COMMIT remains spent and pinned.
-              let result, postAt;
+              // posted: set in the same synchronous step that starts the POST, so the line below can say whether
+              // the failure came before it (nothing was sent) or from it.
+              let result, postAt, posted = false;
               try {
                 result = await bounded(async s => {
                   if (admittedCapacity) {
@@ -459,13 +488,16 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                   // No awaited operation may separate the final SQL guard from
                   // starting the provider POST. Lost replies stay spent/pinned.
                   s.throwIfAborted();assertSubmissionWindow(); timings.submitCheckMs = since(checkAt); postAt = performance.now();
+                  posted = true;
                   return provider.submit({ input: { schemaVersion: 1,
                   callbackUrl: connection.callbackUrl, ttlSeconds: MOVING_SPEECH_LIMITS.executionMs / 1000, binding,
                   ...(download ? { bankDownload: download } : {}) }, signal: s }); }, requestSignal, idleMs,
                 'generated_speech_moving_submission_unknown');
                 timings.runpodPostMs = since(postAt);
-                if (!jobPattern.test(result?.id ?? '')) fail('generated_speech_moving_submission_unknown', 503);
+                // An answer without a usable job id: reported as such below, then the same uncertain submission as before.
+                if (!jobPattern.test(result?.id ?? '')) fail('moving_runpod_submission_uncertain', 503);
               } catch (error) {
+                reportUncertain({ error, posted, cancelled: requestSignal.aborted, ms: posted ? since(postAt) : undefined, streamId: binding.sessionId });
                 await journal.markSubmissionUncertain({ sessionId: binding.sessionId, lease });
                 await journal.failRequest({ key: session.key, lease, safeCode: 'generated_speech_moving_submission_unknown' });
                 fail('generated_speech_moving_submission_unknown', 503);
@@ -480,7 +512,10 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                 fail('generated_speech_cancelled');
               }
               return Object.freeze({ jobId: acceptedJob, sessionId: binding.sessionId });
-            } catch (error) { await connection.cancel(); throw error; }
+            } catch (error) {
+              if (marked) try { Object.defineProperty(error, 'submissionMarked', { value: true, configurable: true }); } catch {}
+              await connection.cancel(); throw error;
+            }
           })();
           return submission;
         },
