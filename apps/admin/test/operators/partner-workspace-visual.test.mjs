@@ -216,8 +216,8 @@ test('Dealers lists the assigned dealers with the tables they stand at, and says
   // Both tables seat PAOW: each is a link to the table, with its state in words.
   assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-john"[^>]*>Johns bord</); assert.match(html, />VIP-bordet</);
   assert.match(textOf(html), /Johns bord öppet/); assert.match(textOf(html), /VIP-bordet pausat/);
-  // A paused table is not opened by the editor (Spelbord shows it as a card that is no link), so it is text here too.
-  assert.doesNotMatch(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-vip"/);
+  // A paused table opens its card under Spelbord too, where the company may open it again.
+  assert.match(html, /href="\/partner\/johnsspelbolag\/rooms\?room=room-vip"[^>]*>VIP-bordet</);
   const archived = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [...realSnapshot().tables, { ...realSnapshot().tables[1], id: 'room-old', name: 'Gamla bordet', state: 'archived', status: 'archived' }] }) });
   assert.doesNotMatch(archived, /Gamla bordet/, 'archived tables are not listed, as under Spelbord');
   // "Begär annan dealer" opens Hjälp och kontakt with that request chosen; no lime button on a read view.
@@ -228,7 +228,7 @@ test('Dealers lists the assigned dealers with the tables they stand at, and says
   const noTables = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ permissions: PARTNER_PERMISSIONS.filter(permission => permission !== 'tables.read'), tables: [] }) });
   assert.match(noTables, /aria-label="PAOW"/); assert.doesNotMatch(noTables, /Inte vid något spelbord|room-john/);
   const free = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [] }) });
-  assert.match(free, /Inte vid något spelbord\. Välj dealern under Spelbord › Dealer\./);
+  assert.match(free, /Inte vid något spelbord\. Välj dealern på spelbordet under Spelbord\./);
   // A reader cannot change the dealer, so the card does not send them there.
   const reader = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ tables: [], role: { id: 'partner-viewer', label: 'läsare' }, permissions: [...roleOf('partner-viewer').permissions] }) });
   assert.match(reader, /Inte vid något spelbord\./); assert.doesNotMatch(reader, /Välj dealern under/);

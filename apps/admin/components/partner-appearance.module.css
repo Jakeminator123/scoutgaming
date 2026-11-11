@@ -23,10 +23,6 @@
 .headText { flex:1 1 320px; min-width:0; }
 .title { display:flex; align-items:center; gap:10px; min-width:0; margin-top:6px !important; font-size:26px; font-weight:700; line-height:1.15; letter-spacing:-.02em; }
 .titleText { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.stateChip { display:inline-flex; flex:none; align-items:center; gap:6px; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; letter-spacing:0; }
-.stateChip > span { width:7px; height:7px; border-radius:50%; background:currentColor; }
-.stateChip[data-state=open] { background:var(--sg-ok-bg,var(--sg-surface-2)); color:var(--sg-ok-text,var(--sg-text)); }
-.stateChip[data-state=paused] { background:var(--sg-warn-bg,var(--sg-surface-2)); color:var(--sg-warn-text,var(--sg-text)); }
 .statusLine { margin-top:6px !important; font-size:13.5px; color:var(--sg-muted); }
 
 /* Flikar (Radix Tabs). */
@@ -157,14 +153,6 @@
 @keyframes fade { from { opacity:0; } }
 @keyframes rise { from { opacity:0; transform:translate(-50%,-48%); } }
 
-/* Admin: samma editor, åtgärderna i en klistrig rad under valen. */
-.adminPanel { gap:16px; }
-.saveBar { position:sticky; bottom:12px; z-index:3; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; padding:12px 16px; border:1px solid var(--sg-border); border-radius:10px; background:var(--sg-surface); box-shadow:var(--sg-shadow,0 8px 28px -18px rgb(0 0 0 / .5)); }
-.saveBar > .statusLine { margin:0 !important; flex:1 1 220px; }
-.gameSettings { padding-top:12px; border-top:1px solid var(--sg-border); }
-.gameSettings > summary { margin-bottom:12px; font-size:13.5px; font-weight:600; cursor:pointer; }
-.adminPanel details.historyBox { padding:14px 18px; box-shadow:none; }
-
 @container (max-width:620px) {
   .title { font-size:22px; }
   .workChoices, .previewBox, .historyBox { padding:14px; }
@@ -173,7 +161,6 @@
   .actions { width:100%; }
   .actions > :global(.sg-btn) { flex:1 1 auto; }
   .panel .actions > .iconButton { flex:none; }
-  .saveBar { position:static; }
 }
 @media (max-width:620px) { .changes li { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .overlay, .dialog, .shimmer { animation:none; } .choice { transition:none; } }

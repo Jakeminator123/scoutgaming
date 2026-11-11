@@ -10,15 +10,13 @@ import { isRoomMaterialChange, publicEditableBranding, resolveRoomBranding, PART
 import {StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
 import { TABLE_LOOK_BRANDING_FIELDS, isTableLookValue } from '../../../packages/presentation/contracts/table-look.mjs';
 import { partnerPresentationDealerChoices } from './partner-presentation-choices.mjs';
-import { adminLayerAdjustments, effectivePartnerAdjustments, partnerLayerChoices } from './partner-package-view.mjs';
+import { effectivePartnerAdjustments, layerListed, layerRights, partnerLayerChoices } from './partner-package-view.mjs';
 import { PRESENTATION_PACKAGE_KEY, publicPackageBranding, readPackagePresentation, presentationRewriteLimits } from '../../../packages/presentation/server/presentation-package.mjs';
 import { assertAiTableChoiceFits } from './ai-table-publication-guard.mjs';
 import { companyAssignment } from './partner-assignment.mjs';
 import { mergeOperatorMaterialsForPublication, operatorMaterialFingerprint, presentationFits, publicationRooms } from './operator-material-publication.mjs';
 import { encodePresentationPackage } from '../../../packages/presentation/server/presentation-package.mjs';
 import { isExtendedPresentationEnvelope } from '../../../packages/presentation/server/presentation-storage.mjs';
-import { retainedRoomGameMaterial, retainedRoomPaused } from '../../../packages/presentation/server/room-game-publication.mjs';
-import { isNativeRoomMaterial } from '../../../packages/presentation/contracts/native-room-filmed-planning.mjs';
 
 // canonicalBranding in operator-store accepts any plain object within
 // 8000 bytes, 200 nodes and depth 6. It has no key whitelist.
@@ -92,7 +90,7 @@ export async function cleanBrandingDraft(draft,pack,source) {
 // materials: optional store of the company's own material (Bolagets eget
 // material), read before SQL; the write context supplies the same store on its
 // locked client. Without it every branding publication keeps the frozen package.
-export function createPartnerBrandingApi({ store, readProject, readAdministration, withWriteContext, materials, roomGameConfigs } = {}) {
+export function createPartnerBrandingApi({ store, readProject, readAdministration, withWriteContext, materials } = {}) {
   if (typeof store?.getCurrentPackage !== 'function' || typeof store?.publishPackage !== 'function' || typeof readProject !== 'function') fail(503);
   async function savedProject() {
     try {
@@ -137,38 +135,6 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
   // or the package rooms would no longer match `tables` and read as a corrupt package (503).
   const roomPackage=(pack,room)=>({...pack,tables:[room.id],rooms:pack.rooms?.filter(row=>row.id===room.id)??null});
   const cleanDraft=(draft,pack,source=store)=>cleanBrandingDraft(draft,pack,source);
-  // The dealers "Publicera materialval" can switch a room to: J08's own rule (retainedRoomGameMaterial) against the
-  // room's published settings, with only the dealer changed. It needs native material that re-resolves from the frozen
-  // version (the dealer's clips and approved speech). Without the settings reader, or when anything cannot be read,
-  // no dealer is offered and a dealer change goes to the full publication.
-  async function materialDealers(pack,rooms,dealerChoices,source) {
-    const bound=rooms.filter(room=>roomGame(room)==='blackjack'&&typeof pack.branding?.roomGameConfigVersions?.[room.id]==='string'
-      &&(dealerChoices[room.id]??[]).length>1);
-    if(typeof roomGameConfigs!=='function'||!bound.length)return {};
-    let bodies;
-    try{bodies=await roomGameConfigs(bound.map(room=>[room.id,pack.branding.roomGameConfigVersions[room.id]]));}catch{return {};}
-    const presentation=readPackagePresentation(pack),sources=new Map([[pack.revision,pack]]),result={};
-    const loadSource=async revision=>{if(!sources.has(revision))sources.set(revision,await source.getPackage(pack.operatorId,revision)??null);return sources.get(revision);};
-    for(const room of bound){
-      // The writer's room: exactly one row in the package's own rooms, never the administration's.
-      const existing=bodies?.get?.(room.id),matches=(pack.rooms??[]).filter(row=>row?.id===room.id),nextRoom=matches.length===1?matches[0]:null,dealers=[];
-      if(!isNativeRoomMaterial(existing?.material))continue;
-      for(const dealer of dealerChoices[room.id]){
-        const overrides=plainObject(pack.branding.roomOverrides)?pack.branding.roomOverrides:{};
-        const next={...pack,branding:{...pack.branding,roomOverrides:{...overrides,[room.id]:{...(overrides[room.id]??{}),dealer}}}};
-        try{
-          // J08's two predicates, as the writer runs them: a room it may not carry over, or a paused one whose
-          // effect would change, is refused (409). null (the dealer it already plays) keeps its settings: also publishable.
-          const paused=retainedRoomPaused(nextRoom,{id:room.id,next});
-          await retainedRoomGameMaterial({id:room.id,version:pack.branding.roomGameConfigVersions[room.id],existing,loadSource,current:pack,
-            next,room:nextRoom,presentation,paused});
-          dealers.push(dealer);
-        }catch{/* J08 would refuse this dealer here. */}
-      }
-      result[room.id]=dealers;
-    }
-    return result;
-  }
   async function state(operatorId,source=store,document=null) {
     requireDraftStore(source);
     const pack=await load(operatorId,source),draft=await source.getBrandingDraft(operatorId);
@@ -176,13 +142,10 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
     const history=await source.listPackages(operatorId,{limit:20});
     const rooms=roomList(pack,document);
     const roomDealerChoices=Object.fromEntries(rooms.map(room=>[room.id,choices(roomPackage(pack,room),readPackagePresentation(pack),document)[room.presentationLaneId]]));
-    const dealers=await materialDealers(pack,rooms,roomDealerChoices,source);
     return {...await present(pack,document),branding:publicEditableBranding(pack.branding),draft:await cleanDraft(draft,pack,source),
       draftRevision:draft?.revision??0,history:history.map(row=>({revision:row.revision,publishedAt:row.publishedAtMs,branding:publicEditableBranding(row.branding)})),
       roomDealerChoices,
-      rooms:rooms.map(room=>({id:room.id,label:room.name,presentationLaneId:room.presentationLaneId,game:roomGame(room),
-        ...(roomGame(room)==='blackjack'&&typeof pack.branding?.roomGameConfigVersions?.[room.id]==='string'?{materialPublishable:true}:{}),
-        ...(dealers[room.id]?.length?{materialDealers:dealers[room.id]}:{})}))};
+      rooms:rooms.map(room=>({id:room.id,label:room.name,presentationLaneId:room.presentationLaneId,game:roomGame(room)}))};
   }
   function assertEditable(branding) {
     if(!plainObject(branding)||Object.keys(branding).some(key=>!PARTNER_BRANDING_FIELDS.includes(key)&&key!=='roomOverrides'))fail(422);
@@ -206,17 +169,10 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
   // Spelkonsolen (console, chips) är rent kosmetisk och inte lagerbunden: Admin och partner får välja den
   // utan token i banans operatorAdjustable (äldre publicerade banor saknar token), men bara ett känt id.
   const tableLook=key=>TABLE_LOOK_BRANDING_FIELDS.includes(key);
-  const ALLOW_LAYERS=Object.freeze({dealer:'dealer',table:'tableAsset',background:'background'});
   const LAYER_LISTS=Object.freeze({dealer:'dealers',table:'tables',background:'backgrounds'});
-  const listed=(assignment,key)=>Object.hasOwn(LAYER_LISTS,key)&&assignment.source[LAYER_LISTS[key]]==='explicit';
-  function laneRights(lane,adminChoices,assignment) {
-    if(adminChoices)return new Set(adminLayerAdjustments(lane));
-    const rights=new Set(effectivePartnerAdjustments(lane).filter(token=>!Object.hasOwn(ALLOW_LAYERS,token)||assignment.allow[ALLOW_LAYERS[token]]===true));
-    for(const [token,key] of Object.entries(ALLOW_LAYERS))if(listed(assignment,token)){
-      if(assignment.allow[key]===true)rights.add(token);else rights.delete(token);
-    }
-    return rights;
-  }
+  // Samma regel som spelbordskortet visar (partner-package-view.mjs layerRights).
+  const listed=layerListed;
+  const laneRights=(lane,adminChoices,assignment)=>layerRights(lane,{admin:adminChoices,assignment});
   async function validateDraft(pack,branding,document,adminChoices=false) {
     assertEditable(branding);
     const presentation=readPackagePresentation(pack);

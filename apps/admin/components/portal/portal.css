@@ -266,6 +266,19 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal a.company-card .link-quiet{margin-top:auto}
 .partner-portal .directory-search{width:min(340px,100%)}
 .partner-portal .room-default{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+/* Spelbord (skiss 6): listan till vänster och spelbordets kort till höger; på telefon det ena eller det andra. */
+.partner-portal .rooms-split{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:24px;align-items:start}
+.partner-portal .rooms-list{display:grid;gap:12px;min-width:0}
+.partner-portal .room-rows{display:grid;gap:6px}
+.partner-portal .room-row{display:grid;grid-template-columns:88px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px;border:1px solid transparent;border-radius:12px;background:transparent;text-align:left;color:inherit;cursor:pointer}
+.partner-portal .room-row:hover{background:var(--sg-surface)}
+.partner-portal .room-row[aria-current="true"]{border-color:var(--sg-accent-line);background:var(--sg-surface)}
+.partner-portal .room-row .scene-thumb{border-radius:8px}
+.partner-portal .room-row .scene-thumb .plate{font-size:16px}
+.partner-portal .room-row-text{display:grid;gap:2px;min-width:0}
+.partner-portal .room-default .link-quiet[aria-current="true"]{text-decoration:underline;text-underline-offset:3px}
+.partner-portal .rooms-detail{min-width:0}
+.partner-portal .rooms-back{display:none}
 .partner-portal .room-default .link-quiet{font-weight:600;color:var(--sg-text)}
 
 @keyframes pp-fade{from{opacity:0}}
@@ -283,6 +296,9 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
   .partner-portal .skeleton-editor{grid-template-columns:1fr}
 }
 @media (max-width:980px){
+  .partner-portal .rooms-split{grid-template-columns:minmax(0,1fr)}
+  .partner-portal .rooms-split[data-view="list"] .rooms-detail,.partner-portal .rooms-split[data-view="room"] .rooms-list{display:none}
+  .partner-portal .rooms-back{display:block}
   .partner-portal .grid.c3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .partner-portal .main{padding:24px 24px 64px}
 }
