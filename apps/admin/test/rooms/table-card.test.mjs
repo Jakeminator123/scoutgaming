@@ -370,3 +370,46 @@ test('a refusal after level and language says which material did not go out, als
   assert.equal(materialWords({ background: 'bg-roof', table: 'tbl-a' }), 'bakgrunden och bordet');
   assert.equal(materialWords({ console: null, chips: null }), 'panel och marker');
 });
+
+// Granskningen av rättningsrundan: Ta bort tar bort det opublicerade valet kortet visar, inte ett som någon annan sparat
+// sedan, och säger aldrig "borttaget" när inget togs bort (ett spelbord som pausats under tiden).
+test('Ta bort drops only the unpublished choice the card showed, and says so only when it did', async () => {
+  const input = fixture();
+  input.detail.rooms[0].settings.draft = { revision: 'room-config-22222222-2222-2222-2222-222222222222', gameConfig: { language: 'en', limitPreset: 'casual' } };
+  const s = server(input);
+  let later = null;
+  // Det som någon annan gör efter att kortet lästes: bara tilldelningens läsning ändras.
+  const fetchImpl = async (url, init = {}) => {
+    const response = await s.fetchImpl(url, init);
+    if (!later || init.method || !String(url).includes('/assignment')) return response;
+    const detail = await response.json();
+    return Response.json({ ...detail, rooms: detail.rooms.map(row => ({ ...row, ...later(row) })) });
+  };
+  const source = createCompanySource({ operatorSlug: 'north', operatorId: 'north', fetchImpl });
+  const flow = createTableCardFlow({ operatorId: 'north', operatorSlug: 'north', room: input.room, fetchImpl, source });
+  await flow.load();
+  assert.deepEqual(flow.getState().model.settingsPending, { label: 'språket Engelska', editable: true, reason: '' });
+  // Någon annan sparar ett annat val: inget tas bort, och kortet visar det nya.
+  const other = { revision: 'room-config-33333333-3333-3333-3333-333333333333', gameConfig: { language: 'sv', limitPreset: 'prive' } };
+  later = row => ({ settings: { ...row.settings, draft: other } });
+  await flow.dropSettingsDraft();
+  assert.deepEqual(s.writes(), []);
+  assert.equal(flow.getState().error, 'Ett annat val av nivå och språk har sparats sedan sidan lästes. Kortet visar det nu; inget togs bort.');
+  assert.equal(flow.getState().notice, '');
+  assert.equal(flow.getState().model.settingsPending.label, 'nivån Privé');
+  // Spelbordet pausas innan Ta bort når fram: inget tas bort, och kortet säger varför.
+  later = row => ({ state: 'pending', settings: { ...row.settings, draft: other } });
+  assert.equal(flow.getState().model.settingsPending.editable, true);
+  await flow.dropSettingsDraft();
+  assert.deepEqual(s.writes(), []);
+  assert.equal(flow.getState().error, 'Spelbordet är pausat. Öppna det för att ändra.');
+  assert.equal(flow.getState().notice, '');
+  // Det som visas tas bort, med det visade utkastets revision och det publicerade valet.
+  later = row => ({ settings: { ...row.settings, draft: other } });
+  await flow.reload();
+  await flow.dropSettingsDraft();
+  assert.deepEqual(s.writes(), ['room-settings:save-draft']);
+  assert.deepEqual(s.calls.find(call => call.method === 'POST').body,
+    { action: 'save-draft', roomId: 'goran-bord', expectedPackageRevision: 7, expectedDraftRevision: other.revision, gameConfig: { language: 'sv', limitPreset: 'casual' } });
+  assert.equal(flow.getState().notice, 'Det opublicerade valet är borttaget.');
+});

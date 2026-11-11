@@ -21,6 +21,7 @@ import { LOOK_REMOVED, TABLE_CARD_FIELDS, reviewOnlyRoom, roomMaterialDraft, tab
 export const PARTNER_API = '/admin-app/api/partner';
 const object = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const READ_FAILED = 'Spelbordet kunde inte läsas. Läs in igen.';
+const DRAFT_CHANGED = 'Ett annat val av nivå och språk har sparats sedan sidan lästes. Kortet visar det nu; inget togs bort.';
 const PUBLISHED = 'Publicerat. Syns för spelarna efter pågående runda.';
 const SPEECH = ['native_material_speech_slot_missing', 'native_material_speech_unbound', 'native_material_take_unrecognized'];
 const LANGUAGE_WORD = Object.freeze({ sv: 'svenska', en: 'engelska' });
@@ -220,17 +221,24 @@ export function createTableCardFlow({ admin = false, operatorId, operatorSlug, r
       if (remove) picks.look = LOOK_REMOVED; else delete picks.look;
       set({ picks, error: '', notice: '' });
     },
-    /** Tar bort ett sparat men inte publicerat val av nivå och språk: det publicerade sparas tillbaka. */
+    /**
+     * Tar bort det sparade men inte publicerade valet av nivå och språk som kortet visar: det publicerade sparas tillbaka.
+     * Har någon annan sparat ett annat val sedan kortet lästes tas inget bort, och kortet visar det nya.
+     */
     async dropSettingsDraft() {
-      if (state.saving || !state.model?.settingsPending?.editable) return;
+      const shown = state.model?.settingsDraft?.revision ?? null;
+      if (state.saving || !state.model?.settingsPending?.editable || !shown) return;
       set({ saving: true, step: 'Tar bort…', error: '', notice: '' });
       let error = '';
       try {
-        const data = await source.load({ fresh: true }), model = modelOf(data);
-        if (model.settingsPending?.editable) {
+        const data = await source.load({ fresh: true }), model = modelOf(data), pending = model.settingsPending;
+        if (pending && model.settingsDraft?.revision !== shown) error = DRAFT_CHANGED;
+        else if (pending && !pending.editable) error = pending.reason;
+        else if (pending) {
           const previous = admin ? await settings.read(context)
-            : { packageRevision: data.detail.revisions?.package ?? data.state.packageRevision, draft: model.settingsDraft ?? null };
-          await settings.save(context, previous, model.settings);
+            : { packageRevision: data.detail.revisions?.package ?? data.state.packageRevision, draft: model.settingsDraft };
+          if (previous.draft?.revision !== shown) error = DRAFT_CHANGED;
+          else await settings.save(context, previous, (admin ? previous.published?.gameConfig : null) ?? model.settings);
         }
       } catch (problem) { error = problem?.message || READ_FAILED; }
       const after = await source.refresh().catch(() => null);
