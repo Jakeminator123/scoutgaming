@@ -711,6 +711,89 @@ test('never-submitted reserved moving session is released on PostgreSQL; submiss
   await assert.rejects(journal.releaseLease({ lease: adopted }), rejection('generated_speech_recovery_required', 409));
 });
 
+// 11 November 2026 (03:55Z, 04:07Z): a check after the submission mark failed
+// before the POST, nothing was sent, and the session still blocked all speech
+// for twelve minutes as a lost reply. The process that set the mark may now say
+// so itself. The journal cannot see the POST, so it takes the statement only
+// for a submission_started session without a job, whose request is
+// submission_started, under the live paid lease the session was reserved under.
+// A process that died after the mark never says it: whoever adopts its session
+// holds a recovery lease, is refused, and the session stays a lost reply.
+test('marked but never sent: only the reserving owner\'s live paid lease releases a submission_started session on PostgreSQL', async t => {
+  const db = await (await loadPGlite()).create();
+  t.after(() => db.close());
+  await db.exec('CREATE SCHEMA croupier_studio;');
+  for (const file of ['002-generation-journals.sql', '004-fullfile-reservations.sql', '013-moving-speech-admission.sql'])
+    await db.exec(await readFile(new URL(`../../../ops/neon-studio/${file}`, import.meta.url), 'utf8'));
+  let time = Date.parse('2026-11-11T03:55:23Z');
+  const client = { query: (sql, values = []) => db.query(sql, values.map(value => value === null || value === undefined || typeof value === 'string' ? value ?? null : String(value)), PGLITE_QUERY_OPTIONS) };
+  const journal = await createSpeechJournal({ pool: client, environmentId: 'isolated-qa', now: () => time });
+  await initPolicy(journal);
+  const lease = await streamLease(journal);
+  assert.equal(lease.recoveryOnly, false);
+  const seed = async (id, requestId, owner) => {
+    const key = speechRequestKey(ownerHash, requestId);
+    await db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id,session_id,endpoint_id,worker_id,holder_id,lease_fence,state,created_at_ms)
+      VALUES ('isolated-qa',$1,'endpoint-fixture',$2,$3,$4,'submission_started',$5)`, [id, `croupier-${id}`, owner.holderId, owner.fence, time]);
+    await db.query(`INSERT INTO croupier_studio.gpu_reservations VALUES ('isolated-qa',$1,'2026-11-11',250000)`, [id]);
+    await db.query(`INSERT INTO croupier_studio.speech_requests (environment_id,request_key,owner_hash,request_id,fingerprint,capability,state,lease_resource,holder_id,lease_fence,created_at_ms,updated_at_ms)
+      VALUES ('isolated-qa',$1,$2,$3,$4,'stream','submission_started','stream-session',$5,$6,$7,$7)`, [key, ownerHash, requestId, fingerprint, owner.holderId, owner.fence, time]);
+    await db.query(`INSERT INTO croupier_studio.moving_speech_bindings (environment_id,workspace_id,session_id,request_key,project_revision,binding,media_references,budget_id,budget_limit_micro_usd,reserved_micro_usd,created_at_ms)
+      VALUES ('isolated-qa','qa',$1,$2,'project','{}','[{}]','fixture-budget',5000000,250000,$3)`, [id, key, time]);
+    return key;
+  };
+  const shape = async (id, key, state, requestState, jobId = null) => {
+    await db.query('UPDATE croupier_studio.gpu_sessions SET state=$2, job_id=$3 WHERE session_id=$1', [id, state, jobId]);
+    await db.query('UPDATE croupier_studio.speech_requests SET state=$2 WHERE request_key=$1', [key, requestState]);
+  };
+  const unsent = (id, owner = lease) => journal.releaseUnsentMovingSession({ sessionId: id, lease: owner });
+  const key = await seed(sessionId, 'request-unsent', lease);
+  // Only the marked state: a POST without an answer (uncertain), a known job, a session still reserved (the other
+  // release's) and a request that is not the marked one are refused.
+  for (const [state, requestState, jobId] of [['submission_uncertain', 'submission_uncertain'], ['running', 'submission_started', 'job-known'],
+    ['reserved', 'reserved'], ['submission_started', 'submission_uncertain'], ['submission_started', 'reserved']]) {
+    await shape(sessionId, key, state, requestState, jobId);
+    await assert.rejects(unsent(sessionId), rejection('generated_speech_session_already_attempted', 409), `${state}/${requestState}`);
+  }
+  await shape(sessionId, key, 'submission_started', 'submission_started');
+  // Only the lease the session was reserved under.
+  await assert.rejects(unsent(sessionId, { ...lease, fence: lease.fence + 1 }), rejection('generated_speech_stale_fence', 409));
+  await assert.rejects(unsent(sessionId, { ...lease, holderId: 'runtime-b' }), rejection('generated_speech_stale_fence', 409));
+  const { rows: [untouched] } = await db.query('SELECT state, released_at_ms FROM croupier_studio.gpu_sessions WHERE session_id = $1', [sessionId]);
+  assert.deepEqual({ ...untouched }, { state: 'submission_started', released_at_ms: null });
+  time += 2000;
+  const released = await unsent(sessionId);
+  assert.deepEqual([released.state, released.jobId, released.terminalStatus, released.terminalReason, released.releasedAt],
+    ['terminal', null, 'CANCELLED', 'expired_missing_status', time], 'the never-submitted release\'s own terminal row');
+  time += 500;
+  assert.equal((await unsent(sessionId)).releasedAt, released.releasedAt, 'idempotent');
+  assert.equal((await journal.releaseUnsubmittedMovingSession({ sessionId, lease })).releasedAt, released.releasedAt, 'the finalizer\'s release answers as its own');
+  await assert.rejects(journal.releaseExpiredSubmissionMovingSession({ sessionId, endpointId: 'endpoint-fixture', lease, proof: healthProof(sessionId) }),
+    rejection('generated_speech_session_not_expired', 409), 'never the lost-reply release');
+  const { rows: [request] } = await db.query('SELECT state, safe_error FROM croupier_studio.speech_requests WHERE request_key = $1', [key]);
+  assert.deepEqual({ ...request }, { state: 'failed', safe_error: 'generated_speech_moving_not_submitted' });
+  assert.equal((await db.query('SELECT reserved_micro_usd::int AS v FROM croupier_studio.gpu_reservations')).rows[0].v, 250000, 'no refund in the release');
+  // Settled as any never-submitted attempt: the minimum charge.
+  const settled = await journal.settleMovingSession({ sessionId, policy: { gpuRateMicroUsdPerSecond: 760, minChargeMicroUsd: 50000 } });
+  assert.deepEqual([settled.basis, settled.afterMicroUsd, settled.dayAfterMicroUsd], ['no_job', 50000, 50000]);
+  // Nothing is left open: the lease is released and a paid admission is possible at once.
+  await journal.releaseLease({ lease });
+  const next = await streamLease(journal);
+  assert.equal(next.recoveryOnly, false);
+  // A process that died between the mark and the POST. Its own lease has run out, and whoever adopts the session
+  // (another runtime, or the same one after a restart) holds a recovery lease: neither can say "never sent".
+  time += 1000;
+  await seed(sessionId2, 'request-died', next);
+  time = next.expiresAt + 1;
+  await assert.rejects(unsent(sessionId2, next), rejection('generated_speech_stale_fence', 409));
+  const adopted = await journal.acquireLease({ resource: 'stream-session', holderId: 'runtime-b', ttlMs: GPU_RESERVATION_WINDOW_MS, recoveryOnly: true });
+  assert.ok(adopted.fence > next.fence);
+  await assert.rejects(unsent(sessionId2, adopted), rejection('generated_speech_recovery_only', 409));
+  const open = (await journal.listRecoverableSessions()).filter(row => row.releasedAt === null);
+  assert.deepEqual(open.map(row => [row.sessionId, row.state]), [[sessionId2, 'submission_started']], 'still a lost reply for the recovery');
+  await assert.rejects(journal.releaseLease({ lease: adopted }), rejection('generated_speech_recovery_required', 409));
+});
+
 // Review of #1301 (11 November): the lease module forgets a fence the journal no
 // longer knows. On PostgreSQL: the expired fence fails the call that meets it and
 // is gone; a paid call never gets a lease beside the open lost reply; only a

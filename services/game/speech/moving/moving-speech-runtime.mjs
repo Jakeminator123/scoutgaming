@@ -184,7 +184,9 @@ const PRELOAD_DEALER = /^[a-z][a-z0-9-]{0,39}$/, PRELOAD_CODE = /^[a-z][a-z0-9_]
 // drift executor counts and spaces the retries, moving-drift-executor.mjs). Only these phases: the guard and the
 // admission end before the one POST, and a submit that failed before the journal's submission mark never started it
 // (moving-speech-session.mjs submit: every failure of the POST itself is generated_speech_moving_submission_unknown,
-// and every failure after the mark is submissionMarked). An uncertain submission is never retried blindly, an exhausted budget
+// and every failure that leaves the mark in the journal is submissionMarked; a check that failed after the mark but
+// before the POST is released there as never sent and arrives under its own code, unmarked, so it is asked for again
+// like any other refusal). An uncertain submission is never retried blindly, an exhausted budget
 // would only be refused again, and a cancelled preload was stopped by the dealer itself (drift Off, shutdown).
 const PRELOAD_RETRY_PHASES = new Set(['guard', 'admission', 'submit']);
 const PRELOAD_NO_RETRY = new Set(['generated_speech_moving_submission_unknown', 'generated_speech_total_budget_exhausted',

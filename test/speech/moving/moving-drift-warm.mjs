@@ -575,6 +575,52 @@ test('preload retry: a refused preload is asked for again on whole ticks, counte
   assert.equal(h.started.length,2);
 });
 
+// 11 Nov 2026, production 00:39Z, 03:55Z and 04:07Z: the tick that wrote workersMin 1 reported the period at once,
+// against an endpoint the provider had not started the worker on yet. The preload was admitted there, and its capacity
+// proof before the POST, one to three seconds later, met the worker in the middle of its start and failed every time.
+test('preload hook: the ask waits until the kept-warm worker is observed running, for a bounded number of ticks',async()=>{
+  const {MOVING_WARM_START_SETTLE_TICKS}=await import('../../../services/game/speech/moving/moving-drift-executor.mjs');
+  const f=await savingFixture();
+  f.setWorkerState('initializing');
+  await f.controller.holdWarm({holdMs:settings.holdMs});
+  await f.executor.tick();
+  assert.deepEqual(f.writes,[1]);assert.deepEqual(f.started,[],'written, but the worker is not running yet: nothing is asked');
+  f.advance(10000);await f.executor.tick();
+  assert.deepEqual(f.started,[]);
+  f.setWorkerState('running');f.advance(10000);await f.executor.tick();
+  assert.deepEqual(f.started,[{reason:'auto',attempt:0}],'asked in the first tick that observes the worker running');
+  f.advance(10000);await f.executor.tick();
+  assert.equal(f.started.length,1);
+  // A retry waits for a running worker as well, and is still the counted retry it was.
+  f.setWorkerState('initializing');
+  assert.equal(f.executor.retryWarmStart(),true);
+  f.advance(10000);await f.executor.tick();
+  assert.equal(f.started.length,1);
+  f.setWorkerState('running');f.advance(10000);await f.executor.tick();
+  assert.deepEqual(f.started.at(-1),{reason:'auto',attempt:1});
+  assert.deepEqual(f.writes,[1],'waiting never writes the provider');
+  // A worker that never shows as running does not cost the period its preload: after the bound the ask is made anyway.
+  const g=await savingFixture(),asked=[];
+  g.setWorkerState('initializing');
+  await g.controller.holdWarm({holdMs:settings.holdMs});
+  for(let tick=0;tick<MOVING_WARM_START_SETTLE_TICKS+4;tick++){
+    const before=g.started.length;
+    await g.executor.tick();
+    if(g.started.length>before)asked.push(tick);
+    g.advance(10000);
+  }
+  assert.deepEqual(asked,[MOVING_WARM_START_SETTLE_TICKS],'one ask, after the bounded wait');
+  // A new period waits anew.
+  g.advance(settings.holdMs);await g.executor.tick();
+  assert.deepEqual(g.writes,[1,0]);
+  await g.controller.holdWarm({holdMs:settings.holdMs});await g.executor.tick();
+  assert.equal(g.started.length,1,'the next period\'s ask waits for its own worker');
+  // An endpoint already warm and running when its period is first met (after a restart) is asked at once.
+  const h=await savingFixture();
+  await h.controller.holdWarm({holdMs:settings.holdMs});await h.executor.tick();
+  assert.deepEqual(h.started,[{reason:'auto',attempt:0}]);
+});
+
 test('policy: a refused preload reaches the dealer\'s own drift runtime, and only that one',()=>{
   const policy=createMovingSpeechWarmPolicy(),calls=[];
   assert.equal(policy.preloadRefused('dragan'),false,'no drift runtime registered');
@@ -605,9 +651,10 @@ test('admission refusal: the error names why the lane does not admit, as one fix
   f.setWorkerState('initializing');
   await f.controller.holdWarm({holdMs:settings.holdMs});await f.executor.tick();
   assert.deepEqual(f.writes,[1]);assert.equal(await refusal(f),'worker_starting');
-  assert.deepEqual(f.started,[{reason:'auto',attempt:0}],'the period is reported, so its preload is retried until the worker is up');
+  assert.deepEqual(f.started,[],'the period\'s preload is not asked for while the worker is still starting');
   f.setWorkerState('running');f.advance(10000);await f.executor.tick();
   assert.equal(await refusal(f),null,'admitting once the worker runs');
+  assert.deepEqual(f.started,[{reason:'auto',attempt:0}],'the period is reported once the worker is observed running');
   f.setWorkerState('unknown');f.advance(10000);await f.executor.tick();
   assert.equal(await refusal(f),'worker_unknown');
   f.setWorkerState('running');

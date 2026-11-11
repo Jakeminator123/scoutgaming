@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createMovingSpeechSession, EXPIRED_HEALTH_MS } from '../../../services/game/speech/moving/moving-speech-session.mjs';
-import { GPU_RESERVATION_WINDOW_MS } from '../../../services/game/speech/postgres-speech-journal.mjs';
+import { createSpeechJournal, GPU_RESERVATION_WINDOW_MS, speechRequestKey } from '../../../services/game/speech/postgres-speech-journal.mjs';
+import { loadPGlite, PGLITE_QUERY_OPTIONS } from '../../fixtures/pglite-pool.mjs';
 import { createMovingSpeechRunPod, summarizeMovingWorkerHealth } from '../../../services/game/speech/moving/moving-speech-runpod.mjs';
 import { movingCapacityFixture } from '../../fixtures/moving-capacity.mjs';
 import { movingTrialBudget } from '../../../services/game/speech/moving/moving-speech-budget.mjs';
@@ -35,8 +37,15 @@ function fixture(overrides={}) {
     async releaseUnsubmittedMovingSession({sessionId,lease}){assert.ok(lease);events.push('release-unsubmitted');
       await overrides.releaseUnsubmitted?.(sessionId);
       const saved=overrides.recoverable?.find(item=>item.sessionId===sessionId);
+      // As the journal: its own never-sent release answers again (idempotent); anything else that is not reserved is refused.
+      if(!saved&&state.state==='terminal'&&state.sessionReleased&&state.request==='failed'&&!state.jobId)return{};
       if((saved?saved.state:state.state)!=='reserved')throw Error('generated_speech_session_already_attempted');
       if(saved)saved.state='terminal';else{state.state='terminal';state.request='failed';}state.sessionReleased=true;return{};},
+    // Marked but never sent: only a submission_started session with its request, under the lease it was marked with.
+    async releaseUnsentMovingSession({sessionId,lease}){assert.ok(lease);events.push('release-unsent');
+      await overrides.releaseUnsent?.(sessionId,events);
+      if(state.state!=='submission_started'||state.request!=='submission_started'||state.jobId)throw Error('generated_speech_session_already_attempted');
+      state.state='terminal';state.request='failed';state.sessionReleased=true;return{};},
     async releaseExpiredSubmissionMovingSession({sessionId,endpointId,lease,proof}){assert.ok(lease);assert.equal(endpointId,'endpointfixture');
       // The raw health snapshot is the journal's evidence, not two caller-picked numbers.
       assert.deepEqual([proof.workers,proof.busy,proof.available,proof.raw.jobs.inProgress,proof.raw.jobs.inQueue],[0,0,0,0,0]);
@@ -456,9 +465,13 @@ test('a delayed submit cannot move provider TTL plus paid idle tail outside the 
 test('a slow submission journal write cannot bypass the final budget-window check before POST',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1000000});
   const f=fixture({onMarkSubmission:()=>t.mock.timers.tick(105001)}),attempt=await f.admit();
-  await assert.rejects(attempt.submit(),/submission_unknown/);
-  assert.equal(f.events.includes('provider-submit'),false);assert.equal(f.state.state,'submission_uncertain');
-  assert.equal(f.state.cost,250000);assert.equal(f.state.released,false);
+  // 11 Nov 2026: the check failed after the mark and before the POST, so the session is released as never sent
+  // under the check's own code; the reservation stays (settled like any never-submitted attempt).
+  await assert.rejects(attempt.submit(),/submission_expired/);
+  assert.equal(f.events.includes('provider-submit'),false);assert.equal(f.events.includes('unknown'),false);
+  assert.equal(f.state.state,'terminal');assert.equal(f.state.request,'failed');
+  assert.equal(f.state.cost,250000);assert.equal(f.state.released,true);
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
 });
 
 test('journal lease precedes capacity reads and a completed job permits the next owned warm job',async()=>{
@@ -507,8 +520,11 @@ test('latency: capacity reads run side by side after the lease; a cold admission
   assert.deepEqual(reads.slice(0,2),[{},{maxAgeMs:0}]);
 });
 
-test('changed capacity immediately before POST keeps the reservation pinned and never submits',async()=>{
-  for(const changed of ['queue','version','missing-proof']){
+// 11 Nov 2026: the proof fails after the journal's mark but before the POST. Nothing was sent, so the session is
+// released as never sent (not kept as a lost reply) and the failure carries the proof's own code.
+test('changed capacity immediately before POST never submits; the marked session is released as never sent',async()=>{
+  for(const [changed,code] of [['queue','generated_speech_moving_capacity_unverified'],['version','generated_speech_moving_capacity_changed'],
+    ['missing-proof','generated_speech_moving_capacity_changed']]){
     let marked=false;
     const current=()=>{
       const value=movingCapacityFixture();
@@ -523,10 +539,14 @@ test('changed capacity immediately before POST keeps the reservation pinned and 
     const f=fixture({onMarkSubmission:()=>{marked=true;},configuration:{
       release:async()=>current().release,workerState:async()=>summarizeMovingWorkerHealth(current().health)}});
     const attempt=await f.admit();
-    await assert.rejects(attempt.submit(),/submission_unknown/);
+    const error=await attempt.submit().then(()=>null,value=>value);
+    assert.equal(error?.code,code,changed);assert.equal(error.submissionMarked,undefined,changed);
     assert.equal(f.events.includes('provider-submit'),false,changed);
-    assert.equal(f.state.state,'submission_uncertain');assert.equal(f.state.released,false);
+    assert.ok(f.events.indexOf('submit-start')<f.events.indexOf('release-unsent'),changed);
+    assert.equal(f.events.includes('unknown'),false,changed);
+    assert.equal(f.state.state,'terminal');assert.equal(f.state.request,'failed');assert.equal(f.state.released,true);
     assert.equal(f.state.cost,250000);
+    assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'},changed);
   }
 });
 
@@ -588,10 +608,11 @@ test('moving drift final dispatch guard blocks old tokens for both legacy and ve
     f=driftFixture({onMarkSubmission:()=>{f.drift.current={...f.token,revision:2};},configuration:verified?{
       release:async()=>movingCapacityFixture().release,
       workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture().health)}:{}});
-    const attempt=await f.admit();await assert.rejects(attempt.submit(),/submission_unknown/);
+    // 11 Nov 2026: refused at the last guard, so never sent: released as such, under the guard's own code.
+    const attempt=await f.admit();await assert.rejects(attempt.submit(),/drift_not_admitting/);
     assert.ok(f.drift.phases.includes('dispatch'));assert.equal(f.drift.pins,1);
     assert.equal(f.events.includes('provider-submit'),false);assert.equal(f.state.cost,250000);
-    assert.equal(f.state.state,'submission_uncertain');assert.equal((await attempt.closed).released,false);
+    assert.equal(f.state.state,'terminal');assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
   }
 });
 
@@ -936,8 +957,11 @@ test('uncertain submission: one log line says whether the POST was sent and the 
     [{submit:async()=>{throw new TypeError('fetch failed: private host');}},{stage:'post',response:'network'}],
     [{submit:async()=>{throw Object.assign(new Error('The operation timed out'),{name:'TimeoutError'});}},{stage:'post',response:'timeout'}],
     [{submit:async()=>({id:'not a job id!'})},{stage:'post',response:'invalid_reply',code:'moving_runpod_submission_uncertain'}],
-    // The last check before the POST fails (here the drift guard at dispatch): nothing was sent.
-    [{driftGuard:async({phase})=>{if(phase==='dispatch')throw Object.assign(Error('drift_not_admitting'),{code:'drift_not_admitting'});}},
+    // The last check before the POST fails (here the drift guard at dispatch) and the journal does not take the
+    // never-sent release (a stale fence): nothing was sent, but the session stays a marked submission, so it is
+    // uncertain as before. (When the journal takes the release there is no uncertain line: see the tests below.)
+    [{driftGuard:async({phase})=>{if(phase==='dispatch')throw Object.assign(Error('drift_not_admitting'),{code:'drift_not_admitting'});},
+      releaseUnsent:async()=>{throw Object.assign(Error('generated_speech_stale_fence'),{code:'generated_speech_stale_fence'});}},
       {stage:'before_post',response:'not_sent',code:'drift_not_admitting'}],
   ];
   for(const [overrides,expected] of cases){
@@ -949,7 +973,10 @@ test('uncertain submission: one log line says whether the POST was sent and the 
     assert.deepEqual(rest,{event:'moving_speech_submission_uncertain',streamId:attempt.sessionId,...expected});
     assert.equal(expected.stage==='post'?Number.isSafeInteger(ms)&&ms>=0:ms===undefined,true);
     assert.equal(f.events.includes('provider-submit'),expected.stage==='post',expected.response);
-    assert.equal(f.state.state,'submission_uncertain','the journal\'s rule is unchanged: uncertain either way');
+    // A failure of the POST itself never asks for the never-sent release; one before it asks exactly once here.
+    assert.equal(f.events.filter(event=>event==='release-unsent').length,expected.stage==='post'?0:1,expected.response);
+    assert.equal(logs.some(event=>event.event==='moving_speech_submission_unsent'),false,expected.response);
+    assert.equal(f.state.state,'submission_uncertain','the journal\'s rule is unchanged: a marked submission is uncertain');
     assert.equal(/private/.test(JSON.stringify(line)),false);
     assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(line))),{...line,source:'game'},'passes the production log allowlist as it is');
   }
@@ -959,6 +986,171 @@ test('uncertain submission: one log line says whether the POST was sent and the 
   const attempt=await f.admit({signal:abort.signal});
   await assert.rejects(attempt.submit(),/submission_unknown/);
   assert.equal(logs.find(event=>event.event==='moving_speech_submission_uncertain').response,'cancelled');
+});
+
+// 11 Nov 2026, production 03:55Z and 04:07Z: the preload started seconds after the warm hold had set workersMin 1. Its
+// admission saw an empty endpoint; its capacity proof before the POST met the kept-warm worker in the middle of its
+// start (listed as running, not yet counted by health) and failed. Nothing was sent, yet the session was kept as a
+// lost reply and no dealer line could be spoken for twelve minutes, twice in a row.
+const noJobSettlement=settled=>async input=>{settled.push(input);return {budgetId:'same-authorized-run',beforeMicroUsd:250000,afterMicroUsd:50000,
+  dayBeforeMicroUsd:250000,dayAfterMicroUsd:50000,estimateMicroUsd:50000,basis:'no_job',terminalStatus:'CANCELLED',terminalReason:'expired_missing_status',changed:true,bindingKept:false};};
+test('never sent: a check that fails after the mark and before the POST releases the session, settles it once and says why',async()=>{
+  let worker='none';const settled=[],logs=[];
+  const current=()=>{
+    const value=movingCapacityFixture({warm:worker!=='none'});
+    // Starting: the receipt lists the worker as running, the health counters still say idle.
+    if(worker==='starting'){value.health.workers.running=0;value.health.workers.idle=1;}
+    return value;
+  };
+  const f=fixture({onMarkSubmission:()=>{if(worker==='none')worker='starting';},settle:noJobSettlement(settled),configuration:{log:event=>logs.push(event),
+    release:async()=>current().release,workerState:async()=>summarizeMovingWorkerHealth(current().health)}});
+  const attempt=await f.admit();
+  assert.equal(attempt.warm,false,'admitted against an empty endpoint');
+  const error=await attempt.submit().then(()=>null,value=>value);
+  assert.equal(error?.code,'generated_speech_moving_capacity_unverified','the failure keeps its own code');
+  assert.equal(error.submissionMarked,undefined,'nothing is left marked, so a preload may be asked again');
+  assert.equal(await attempt.submit().then(()=>null,value=>value),error,'one submission, one outcome');
+  assert.equal(f.events.includes('provider-submit'),false);assert.equal(f.events.includes('unknown'),false,'never an uncertain row');
+  for(const [before,after] of [['request-start','submit-start'],['submit-start','release-unsent'],['release-unsent','settle'],['settle','release']])
+    assert.ok(f.events.indexOf(before)>=0&&f.events.indexOf(before)<f.events.indexOf(after),`${before} before ${after}`);
+  assert.equal(f.state.state,'terminal');assert.equal(f.state.request,'failed');assert.equal(f.state.released,true,'the lease is free');
+  // Settled exactly once, although the finalizer runs after the release as well.
+  assert.equal(settled.length,1);assert.equal(settled[0].sessionId,attempt.sessionId);
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
+  assert.equal(f.events.filter(event=>event==='settle').length,1);assert.equal(f.events.filter(event=>event==='release').length,1);
+  // One line of its own, with the proof's counters; never the uncertain line.
+  assert.equal(logs.some(event=>event.event==='moving_speech_submission_uncertain'),false);
+  const line=logs.find(event=>event.event==='moving_speech_submission_unsent');
+  assert.deepEqual(line,{event:'moving_speech_submission_unsent',streamId:attempt.sessionId,code:'generated_speech_moving_capacity_unverified',
+    running:0,initializing:0,throttled:0,pods:1,starting:0,workersMin:0});
+  assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(line))),{...line,source:'game'},'passes the production log allowlist as it is');
+  // The lane is free at once: the next attempt meets the started worker and is admitted warm.
+  worker='running';
+  const next=await f.admit({requestId:'request-2'});
+  assert.equal(next.warm,true);await next.submit();await next.cancel();
+  assert.equal(f.events.filter(event=>event==='provider-submit').length,1);
+});
+
+test('never sent: the journal decides; an answer lost on the way is asked again, a refusal keeps the submission uncertain',async()=>{
+  const unavailable=()=>Object.assign(Error('generated_speech_journal_unavailable'),{code:'generated_speech_journal_unavailable'});
+  // The asker's own check (a question whose round ended) runs once before the mark and once before the POST; here
+  // only the second one fails.
+  const staleAtPost=()=>{let checks=0;return async({phase})=>{if(phase==='submit'&&++checks===2)throw Object.assign(Error('stale_round_revision'),{code:'stale_round_revision'});};};
+  // The first release's answer is lost: the release is idempotent, so it is asked again and the session is released.
+  let calls=0;
+  const lost=fixture({releaseUnsent:async()=>{if(++calls===1)throw unavailable();}});
+  const attempt=await lost.admit({beforeCostly:staleAtPost()});
+  const error=await attempt.submit().then(()=>null,value=>value);
+  assert.equal(error?.code,'stale_round_revision');assert.equal(error.submissionMarked,undefined);
+  assert.equal(lost.events.filter(event=>event==='release-unsent').length,2);
+  assert.equal(lost.state.state,'terminal');assert.equal(lost.events.includes('unknown'),false);assert.equal(lost.events.includes('provider-submit'),false);
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
+  // The journal stays unavailable, or refuses (here: a recovery lease is not the owner's): the session is what the
+  // journal says it is, a marked submission, and is kept as an uncertain one exactly as before.
+  for(const [failure,asked] of [[unavailable,3],[()=>Object.assign(Error('generated_speech_recovery_only'),{code:'generated_speech_recovery_only'}),1]]){
+    const logs=[];
+    const f=fixture({releaseUnsent:async()=>{throw failure();},configuration:{log:event=>logs.push(event)}});
+    const kept=await f.admit({beforeCostly:staleAtPost()});
+    const uncertain=await kept.submit().then(()=>null,value=>value);
+    assert.equal(uncertain?.code,'generated_speech_moving_submission_unknown');assert.equal(uncertain.submissionMarked,true);
+    assert.equal(f.events.filter(event=>event==='release-unsent').length,asked);
+    assert.equal(f.state.state,'submission_uncertain');assert.equal(f.state.released,false);assert.equal(f.events.includes('provider-submit'),false);
+    assert.equal((await kept.closed).released,false);
+    assert.deepEqual(logs.filter(event=>event.event.startsWith('moving_speech_submission_')).map(event=>[event.event,event.stage,event.response,event.code]),
+      [['moving_speech_submission_uncertain','before_post','not_sent','stale_round_revision']]);
+  }
+});
+
+test('never sent: a request cancelled, or checks out of time, between the mark and the POST is released and can never post later',async()=>{
+  const settled=[];let marked=false,open,entered;
+  const blocked=new Promise(resolve=>{open=resolve;}),reached=new Promise(resolve=>{entered=resolve;});
+  // The finalizer of the cancellation meets the marked session first (unresolved to it); the submit then releases it.
+  const f=fixture({onMarkSubmission:()=>{marked=true;},settle:noJobSettlement(settled),
+    releaseUnsent:async(_id,events)=>{while(!events.includes('release-unsubmitted'))await pause(1);},
+    configuration:{release:async()=>{if(marked){entered();await blocked;}return movingCapacityFixture().release;},
+      workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture().health)}});
+  const attempt=await f.admit(),pending=attempt.submit().then(()=>null,value=>value);
+  await reached;
+  assert.deepEqual(await attempt.cancel(),{released:false,reason:'submission_unresolved'},'the journal still shows a marked submission then');
+  const error=await pending;
+  assert.equal(error?.code,'generated_speech_cancelled','the wait\'s own label is never the code of a submission that was not sent');
+  assert.equal(error.submissionMarked,undefined);
+  assert.equal(f.state.state,'terminal');assert.equal(f.state.released,true);assert.equal(settled.length,1);
+  // The capacity read answers after all: the POST still never starts.
+  open();await pause(10);
+  assert.equal(f.events.includes('provider-submit'),false);assert.equal(f.events.includes('unknown'),false);
+  // Out of time before the POST (no cancellation): the admission's timeout code, never the POST's.
+  let late=false;
+  const slow=fixture({onMarkSubmission:()=>{late=true;},configuration:{idleMs:40,
+    release:async()=>{if(late)await new Promise(()=>{});return movingCapacityFixture().release;},
+    workerState:async()=>summarizeMovingWorkerHealth(movingCapacityFixture().health)}});
+  const timed=await slow.admit(),timeout=await timed.submit().then(()=>null,value=>value);
+  assert.equal(timeout?.code,'generated_speech_moving_admission_timeout');assert.equal(timeout.submissionMarked,undefined);
+  assert.equal(slow.state.state,'terminal');assert.equal(slow.events.includes('provider-submit'),false);
+  assert.deepEqual(await timed.closed,{released:true,reason:'not_submitted'});
+});
+
+// Review of #1306: the never-sent release has dropped the stream-session lease before the transport's finalizer runs.
+// The finalizer then asked the journal again under currentLease(), which acquired a new lease (a new fence): the real
+// journal refuses that fence (generated_speech_stale_fence), the attempt closed as 'submission_unresolved', and the new
+// lease was never released, so every other holder (another dealer's lane, the next process after a deploy) was refused
+// generated_speech_lease_busy for GPU_RESERVATION_WINDOW_MS. The fixture's journal above does not check fences; this one is
+// the real journal on PostgreSQL (PGlite), with only the admission rows written directly.
+test('never sent on PostgreSQL: the finalizer takes no new lease, and another holder may take the lane at once',async t=>{
+  const db=await (await loadPGlite()).create();
+  t.after(()=>db.close());
+  await db.exec('CREATE SCHEMA croupier_studio;');
+  for(const file of ['002-generation-journals.sql','004-fullfile-reservations.sql','013-moving-speech-admission.sql'])
+    await db.exec(await readFile(new URL(`../../../ops/neon-studio/${file}`,import.meta.url),'utf8'));
+  const client={query:(sql,values=[])=>db.query(sql,values.map(value=>value===null||value===undefined||typeof value==='string'?value??null:String(value)),PGLITE_QUERY_OPTIONS)};
+  const real=await createSpeechJournal({pool:client,environmentId:'qa_moving'});
+  await real.initializeBudgetPolicy({dailyBudgetMicroUsd:5000000,confirmation:'verified-new-empty-cost-journal'});
+  const leases=[];
+  const journal={...real,
+    async acquireLease(input){const lease=await real.acquireLease(input);leases.push(lease.fence);return lease;},
+    // The rows reserveMovingSession writes, under the caller's lease (its own checks are tested in the journal's tests).
+    async reserveMovingSession({ownerHash,requestId,fingerprint,sessionId,endpointId,lease,reserveMicroUsd}){
+      const key=speechRequestKey(ownerHash,requestId),time=Date.now();
+      await db.query(`INSERT INTO croupier_studio.gpu_sessions (environment_id,session_id,endpoint_id,worker_id,holder_id,lease_fence,state,created_at_ms)
+        VALUES ('qa_moving',$1,$2,$3,$4,$5,'reserved',$6)`,[sessionId,endpointId,`croupier-${sessionId}`,lease.holderId,lease.fence,time]);
+      await db.query(`INSERT INTO croupier_studio.gpu_reservations VALUES ('qa_moving',$1,$2::date,$3)`,[sessionId,new Date(time).toISOString().slice(0,10),reserveMicroUsd]);
+      await db.query(`INSERT INTO croupier_studio.speech_requests (environment_id,request_key,owner_hash,request_id,fingerprint,capability,state,lease_resource,holder_id,lease_fence,created_at_ms,updated_at_ms)
+        VALUES ('qa_moving',$1,$2,$3,$4,'stream','reserved','stream-session',$5,$6,$7,$7)`,[key,ownerHash,requestId,fingerprint,lease.holderId,lease.fence,time]);
+      await db.query(`INSERT INTO croupier_studio.moving_speech_bindings (environment_id,workspace_id,session_id,request_key,project_revision,binding,media_references,budget_id,budget_limit_micro_usd,reserved_micro_usd,created_at_ms)
+        VALUES ('qa_moving','fixture',$1,$2,'project-fixture','{}','[{}]','same-authorized-run',5000000,$3,$4)`,[sessionId,key,reserveMicroUsd,time]);
+      return {key,workerId:`croupier-${sessionId}`};
+    },
+    async assertMovingSession(){return {};}};
+  const posts=[];
+  const create=createMovingSpeechSession({journal,scope:{environment:'qa_moving',workspaceId:'fixture'},origin:'https://fixture.example',
+    endpointId:'endpointfixture',release:async()=>receipt(),budgetId:'same-authorized-run',totalBudgetMicroUsd:5000000,reserveMicroUsd:250000,
+    currentDailyBudgetMicroUsd:5000000,workerState:async()=>({workers:0,busy:0,available:0}),cleanupMs:30,pollMs:1,log:()=>{},
+    provider:{async submit(){posts.push('post');return {id:'accepted-job'};},async cancel(){},async status(){return {status:'COMPLETED'};}},
+    connectionFactory:async options=>{
+      await options.authorize({phase:'prepare',signal:options.signal});
+      let finish,finalization;const closed=new Promise(resolve=>{finish=resolve;});
+      const finalize=reason=>finalization??=(async()=>{const result=await options.finalize({reason});finish(result);return result;})();
+      return {callbackUrl:'wss://fixture.example/private',handleUpgrade:()=>true,closed,cancel:()=>finalize('cancelled'),
+        async ready(){},async dispatch(){}};
+    }});
+  // The asker's own check fails the second time it runs for 'submit': after the journal's mark, before the POST.
+  let checks=0;
+  const attempt=await create.admit({ownerHash:sha('1'),userId:'owner',requestId:'request-1',fingerprint:sha('2'),binding,
+    mediaReferences:[{id:'fixture'}],projectRevision:'project-fixture',
+    beforeCostly:async({phase})=>{if(phase==='submit'&&++checks===2)throw Object.assign(Error('stale_round_revision'),{code:'stale_round_revision'});}});
+  const error=await attempt.submit().then(()=>null,value=>value);
+  assert.equal(error?.code,'stale_round_revision');assert.equal(posts.length,0);
+  const {rows:[session]}=await db.query('SELECT state,released_at_ms FROM croupier_studio.gpu_sessions');
+  assert.equal(session.state,'terminal');assert.notEqual(session.released_at_ms,null);
+  assert.deepEqual(await attempt.closed,{released:true,reason:'not_submitted'});
+  assert.equal(leases.length,1,'the finalizer never acquires a lease for a session the submit has already released');
+  // Settled once, as never submitted: the minimum charge on the binding and on the day.
+  const {rows:[amounts]}=await db.query(`SELECT b.reserved_micro_usd::int AS binding,r.reserved_micro_usd::int AS day,q.safe_error FROM croupier_studio.moving_speech_bindings b
+    JOIN croupier_studio.gpu_reservations r USING (environment_id,session_id) JOIN croupier_studio.speech_requests q USING (environment_id,request_key)`);
+  assert.deepEqual({...amounts},{binding:50000,day:50000,safe_error:'generated_speech_moving_not_submitted'});
+  // The lane is free for every holder at once, not only for this process's next attempt.
+  const other=await real.acquireLease({resource:'stream-session',holderId:'runtime-b',ttlMs:GPU_RESERVATION_WINDOW_MS});
+  assert.equal(other.recoveryOnly,false);
 });
 
 test('runpod: a refused request carries its status code and nothing else of the answer',async()=>{

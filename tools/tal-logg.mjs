@@ -99,6 +99,10 @@ const REASONS = {
   opening_line_late: 'repliken hann inte bli klar före given',
   moving_speech_busy: 'banan var upptagen av ett annat svar',
   shared_room_chat_busy: 'banan var upptagen av ett annat svar',
+  // 11 nov 2026: kapacitetskontrollen (vid antagningen eller precis före anropet till RunPod). Inget skickades, och
+  // sedan samma dag släpps sessionen direkt som ej skickad (motorns rad moving_speech_submission_unsent).
+  generated_speech_moving_capacity_unverified: 'endpointens workers och hälsa sa olika (oftast: den varmhållna workern startade just); inget skickades',
+  generated_speech_moving_submission_unknown: 'anropet till RunPod gav inget jobb (osäker sändning); banan är spärrad tills sessionen släpps',
 };
 export const reasonText = code => (code ? (REASONS[code] ? `${REASONS[code]} (${code})` : String(code)) : null);
 // Varför banan inte tog emot (detail, 11 nov 2026): driftens underorsak bakom drift_not_admitting.

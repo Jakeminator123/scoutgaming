@@ -2127,6 +2127,38 @@ test('preload retry: never after the journal\'s submission mark, whatever the co
   }
 });
 
+// 11 Nov 2026, production 03:55Z and 04:07Z: the preload's capacity proof failed after the journal's mark and before
+// the POST. The session (moving-speech-session.mjs) now releases such a submit as never sent: the failure carries the
+// proof's own code and no mark. This side asks for it again, and the next ask gets its job. A failure of the POST
+// itself still arrives as the uncertain code, marked, and is never asked for again.
+test('preload retry: a submit that failed before its POST is asked for again and then gets its job; a failure of the POST is not', async t => {
+  let retries = 0, submits = 0;
+  t.after(movingSpeechWarmPolicy.register('dragan', { hold: async () => {}, holdMs: 1, retryPreload: () => { retries++; return true; } }));
+  const coded = code => Object.assign(Error(code), { code, statusCode: 409 });
+  const f = await setup(t, { uniqueSessions: true, cancelResult: state => state.cancelled === 1 ? { released: true, reason: 'not_submitted' } : selfEnded(state),
+    onSubmit: () => { if (submits++ === 0) throw coded('generated_speech_moving_capacity_unverified'); } });
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => modes(f).includes('failed')));
+  assert.deepEqual(f.preloadEvents.map(({ mode, reason, code, attempt }) => [mode, reason ?? null, code ?? null, attempt ?? null]),
+    [['started', 'auto', null, null], ['failed', 'submit', 'generated_speech_moving_capacity_unverified', null]]);
+  assert.ok(await settle(() => retries === 1), 'never sent: asked for again');
+  assert.equal(f.state.cancelled, 1, 'the refused attempt is closed');
+  // The executor asks again once the kept-warm worker runs: this attempt is submitted and loads the model.
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto', attempt: 1 }), true);
+  assert.ok(await settle(() => f.state.cancelled === 2));
+  assert.deepEqual(f.preloadEvents.slice(2).map(({ mode, attempt }) => [mode, attempt ?? null]), [['started', 1], ['ready', null]]);
+  assert.equal(retries, 1, 'a preload that got its job asks for nothing more'); assert.equal(count(f, 'admit'), 2);
+  assert.equal(f.runtime.preload('dragan', { reason: 'auto', attempt: 2 }), false, 'the model is loaded');
+  for (const event of f.preloadEvents) assert.deepEqual(JSON.parse(safeChildDiagnosticLine(JSON.stringify(event))), { ...event, source: 'game' });
+  // The POST itself failed (no answer, an answer without a job): uncertain and marked, so never asked for again.
+  retries = 0;
+  const posted = await setup(t, { onSubmit: () => { throw Object.defineProperty(coded('generated_speech_moving_submission_unknown'), 'submissionMarked', { value: true }); } });
+  assert.equal(posted.runtime.preload('dragan', { reason: 'auto' }), true);
+  assert.ok(await settle(() => modes(posted).includes('failed')));
+  assert.deepEqual([posted.preloadEvents.at(-1).reason, posted.preloadEvents.at(-1).code], ['submit', 'generated_speech_moving_submission_unknown']);
+  await pause(10); assert.equal(retries, 0);
+});
+
 test('kept loading: the same question whose prewarm was let go still gets its answer from that job', async t => {
   let release; const ready = new Promise(resolve => { release = resolve; });
   const f = await setup(t, { busy: true, dedupe: true, uniqueSessions: true, onReady: () => ready, cancelResult: selfEnded });

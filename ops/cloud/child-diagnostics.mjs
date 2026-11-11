@@ -163,6 +163,15 @@ export const CHILD_DIAGNOSTIC_EVENTS = Object.freeze({
     return output && { ...output, ...optional(value, { status: candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599,
       code: candidate => typeof candidate === 'string' && CAUSE.test(candidate), ms: duration }) };
   },
+  // A submission that was marked but never sent, and released as such at once (moving-speech-session.mjs
+  // reportUnsent, 11 Nov 2026): the code of the check that failed before the POST and, when it was the capacity
+  // proof, its counters (health: running, initializing, throttled; listed started workers: pods running, starting;
+  // the endpoint's workersMin). Nothing is blocked after this line; the uncertain line above is a different outcome.
+  moving_speech_submission_unsent: value => {
+    const output = pick(value, { streamId: matches(HEX32) }), small = candidate => Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= 1000;
+    return output && { ...output, ...optional(value, { code: candidate => typeof candidate === 'string' && CAUSE.test(candidate),
+      running: small, initializing: small, throttled: small, pods: small, starting: small, workersMin: small }) };
+  },
   // The recovery of a lost POST reply (moving-speech-session.mjs): released once it had expired and the endpoint was
   // empty, kept (with the recovery's own reason), or its recovery lease could not be dropped. The health snapshot the
   // release was proved with stays in the engine's own log.
@@ -231,7 +240,8 @@ export const safeChildDiagnosticLine = line => safeChildDiagnostic(line)?.line ?
 // for the table's chat timing line and the per-answer start line (10 Nov 2026), and the warm worker's lines.
 export const CHILD_DIAGNOSTIC_EVENT_LIMITS = Object.freeze({ moving_speech_stream_timing: 300, moving_speech_session_end: 300,
   shared_room_chat_timing: 300, moving_speech_start: 300, moving_speech_warm: 300, moving_speech_warm_hold: 300,
-  moving_speech_preload: 300, moving_speech_submission_uncertain: 100, moving_speech_submission_expired_released: 100,
+  moving_speech_preload: 300, moving_speech_submission_uncertain: 100, moving_speech_submission_unsent: 100,
+  moving_speech_submission_expired_released: 100,
   moving_speech_submission_expired_kept: 100, moving_speech_recovery_lease_unverified: 100,
   opening_line_requested: 200, opening_line_text: 200, opening_line_ready: 200, opening_line_used: 200,
   opening_line_dropped: 200, opening_line_unheard: 200 });
