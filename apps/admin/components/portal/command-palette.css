@@ -1,0 +1,79 @@
+/* ⌘K-paletten (command-palette.tsx) och kvittona (portal-toaster.tsx), i bläck och lime. Ovanpå portal.css:s .palette
+   med egna klasser (cmd-*), så att portal.css inte behöver ändras. Färgerna är tokens (packages/ui/tokens.css). */
+
+/* Knappen i sidomenyn: sökfältets form, med tangenten till höger. */
+.partner-portal .side .find.cmd-trigger{min-height:36px;transition:background-color var(--sg-dur-fast,140ms),border-color var(--sg-dur-fast,140ms),color var(--sg-dur-fast,140ms)}
+.partner-portal .side .find.cmd-trigger:hover{border-color:var(--sg-accent-line)}
+.partner-portal .side .find.cmd-trigger kbd{border-color:var(--sg-side-line);color:var(--sg-side-muted);white-space:nowrap}
+
+/* Dialogen */
+.partner-portal .cmd-overlay{background:color-mix(in srgb,var(--sg-ink) 62%,transparent)}
+/* Oskärpan bakom bara med mus eller styrplatta: på en telefon är den för tung. */
+@media (hover:hover) and (pointer:fine){.partner-portal .cmd-overlay{backdrop-filter:blur(3px)}}
+.partner-portal .palette.cmd-palette{top:12vh;width:min(640px,calc(100vw - 32px));border-radius:16px;border-color:var(--sg-strong);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--sg-lime) 10%,transparent),0 40px 100px -30px rgba(0,0,0,.75);animation:cmd-in .18s var(--sg-ease-out,ease-out)}
+@keyframes cmd-in{from{opacity:0;transform:translateX(-50%) translateY(-6px) scale(.985)}to{opacity:1;transform:translateX(-50%)}}
+.partner-portal .cmd-search{display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--sg-border);color:var(--sg-muted)}
+.partner-portal .cmd-palette .cmd-search [cmdk-input]{flex:1;min-width:0;border:0;padding:16px 0;font-size:16px;background:transparent}
+.partner-portal .cmd-palette .cmd-search [cmdk-input]::placeholder{color:var(--sg-faint)}
+.partner-portal .cmd-spin{color:var(--sg-accent-text);animation:cmd-spin 1s linear infinite}
+@keyframes cmd-spin{to{transform:rotate(360deg)}}
+.partner-portal .cmd-palette [cmdk-list]{max-height:min(58vh,480px);padding:6px 8px 8px;scroll-padding:8px;overscroll-behavior:contain}
+.partner-portal .cmd-palette [cmdk-group-heading]{padding:12px 10px 6px;font-size:11px;font-weight:650;letter-spacing:.08em;color:var(--sg-faint)}
+.partner-portal .cmd-note{display:block;padding:10px 12px;color:var(--sg-muted);font-size:13px}
+
+/* En rad: bild eller ikon, namn och sammanhang, kopiera och enter. Markeringen är ett eget lager (.cmd-hl) som glider. */
+.partner-portal .cmd-palette [cmdk-item].cmd-item{position:relative;isolation:isolate;gap:12px;min-height:48px;padding:7px 10px;border-radius:10px;font-size:14px}
+.partner-portal .cmd-palette [cmdk-item].cmd-item[data-selected="true"]{background:transparent}
+.partner-portal .cmd-hl{position:absolute;inset:0;z-index:-1;border-radius:10px;background:var(--sg-surface-2);box-shadow:inset 3px 0 0 var(--sg-lime)}
+.partner-portal .cmd-thumb{display:grid;place-items:center;flex:none;width:52px;height:32px;border-radius:7px;overflow:hidden;background:var(--sg-surface-2);color:var(--sg-muted);border:1px solid var(--sg-border)}
+.partner-portal .cmd-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.partner-portal .cmd-thumb.portrait{width:32px;background:linear-gradient(180deg,#f4f2ec,#dedad0)}
+.partner-portal .cmd-thumb.portrait img{object-fit:cover;object-position:50% 12%}
+.partner-portal .cmd-thumb.icon{width:32px;background:var(--sg-surface-2)}
+.partner-portal .cmd-item[data-selected="true"] .cmd-thumb.icon{color:var(--sg-accent-text)}
+.partner-portal .cmd-palette .cmd-item .cmd-thumb svg{color:inherit}
+.partner-portal .cmd-text{display:grid;min-width:0;flex:1;line-height:1.3}
+.partner-portal .cmd-label{display:flex;align-items:center;gap:7px;min-width:0;font-weight:600;color:var(--sg-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .cmd-hint{font-size:12.5px;color:var(--sg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .cmd-state{width:7px;height:7px;border-radius:50%;flex:none;background:var(--sg-warning)}
+.partner-portal .cmd-state.open{background:var(--sg-lime);box-shadow:0 0 0 3px color-mix(in srgb,var(--sg-lime) 22%,transparent)}
+.partner-portal .cmd-copy{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--sg-muted);opacity:0;transition:opacity var(--sg-dur-fast,140ms)}
+.partner-portal .cmd-item[data-selected="true"] .cmd-copy,.partner-portal .cmd-item:hover .cmd-copy{opacity:1}
+.partner-portal .cmd-copy:hover{background:var(--sg-surface);color:var(--sg-accent-text)}
+.partner-portal .cmd-palette .cmd-item .cmd-enter{color:var(--sg-accent-text);opacity:0}
+.partner-portal .cmd-item[data-selected="true"] .cmd-enter{opacity:1}
+
+/* Foten med tangenterna */
+.partner-portal .cmd-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:9px 16px;border-top:1px solid var(--sg-border);background:var(--sg-bg);font-size:12px;color:var(--sg-faint)}
+.partner-portal .cmd-foot span{display:inline-flex;align-items:center;gap:4px}
+.partner-portal .cmd-foot kbd{border-color:var(--sg-border);color:var(--sg-muted);min-width:20px;text-align:center}
+.partner-portal .cmd-foot-end{margin-left:auto}
+
+/* Telefon: sidomenyn är rader överst (portal.css); knappen står till höger på märkets rad, som en rund ikon. */
+@media (max-width:760px){
+  .partner-portal .shell{position:relative}
+  .partner-portal .side .find.cmd-trigger{display:grid;place-items:center;position:absolute;top:12px;right:14px;z-index:2;width:44px;height:44px;margin:0;padding:0;border-radius:12px;
+    background:var(--sg-side-2);border-color:var(--sg-side-line);color:var(--sg-side-text)}
+  .partner-portal .side .find.cmd-trigger :is(.cmd-trigger-word,kbd){display:none}
+  .partner-portal .brand{padding-right:72px}
+  .partner-portal .palette.cmd-palette{top:10px;width:calc(100vw - 20px);border-radius:14px}
+  .partner-portal .cmd-palette [cmdk-list]{max-height:calc(100dvh - 150px)}
+  .partner-portal .cmd-foot{display:none}
+  .partner-portal .cmd-copy{opacity:1}
+}
+
+/* Kvitton (sonner): en bläckruta med en limestreck, i båda lägena (som sidomenyn). */
+.partner-portal [data-sonner-toaster].sg-toaster{--normal-bg:var(--sg-side);--normal-text:var(--sg-side-text);--normal-border:var(--sg-side-line);
+  --success-bg:var(--sg-side);--success-text:var(--sg-side-text);--success-border:var(--sg-side-line);--error-bg:var(--sg-side);--error-text:var(--sg-side-text);--error-border:var(--sg-danger-line);font-family:var(--sg-font-body)}
+.partner-portal [data-sonner-toaster].sg-toaster [data-sonner-toast]{border-radius:12px;box-shadow:inset 3px 0 0 var(--sg-lime),0 20px 50px -20px rgba(0,0,0,.8);font-size:13.5px}
+.partner-portal [data-sonner-toaster].sg-toaster [data-sonner-toast][data-type="error"]{box-shadow:inset 3px 0 0 var(--sg-danger-text),0 20px 50px -20px rgba(0,0,0,.8)}
+.partner-portal [data-sonner-toaster].sg-toaster [data-sonner-toast] [data-title]{font-weight:650}
+.partner-portal [data-sonner-toaster].sg-toaster [data-sonner-toast] [data-description]{color:var(--sg-side-muted);overflow-wrap:anywhere}
+.partner-portal [data-sonner-toaster].sg-toaster [data-sonner-toast][data-type="success"] [data-icon]{color:var(--sg-lime)}
+.partner-portal [data-sonner-toaster].sg-toaster [data-close-button]{background:var(--sg-side-2);border-color:var(--sg-side-line);color:var(--sg-side-text)}
+
+@media (prefers-reduced-motion:reduce){
+  .partner-portal .palette.cmd-palette{animation:none}
+  .partner-portal .cmd-spin{animation:none}
+}
