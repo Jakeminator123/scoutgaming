@@ -152,7 +152,9 @@ export function createTalplatsRoutes({ jobs, runtime, env = process.env, now = D
     const envProfile = drift(env)?.profiles.find(profile => profile.dealerId === dealerId) ?? null;
     const recent = await jobs.listForDealer(TALPLATS_KIND, dealerId, 5);
     const latest = recent[0] ?? null;
-    return answer({ dealerId, state: talplatsState({ row, envProfile, jobs: recent }),
+    // Före ett övertagande: säger om driftläget följer med (Vera), så att det syns innan jobbet köas.
+    const notice = !row && envProfile ? talplatsProfileNotice(envProfile, dealerId) : null;
+    return answer({ dealerId, state: talplatsState({ row, envProfile, jobs: recent }), ...(notice ? { notice } : {}),
       plats: row ? { endpointId: row.endpointId, source: 'rad', createdAtMs: row.createdAtMs } : envProfile ? { endpointId: envProfile.endpointId, source: 'variabel' } : null,
       job: latest ? { id: latest.id, status: latest.status, createdAt: latest.createdAt, finishedAt: latest.finishedAt, lastError: latest.lastError } : null });
   }

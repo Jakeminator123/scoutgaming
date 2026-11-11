@@ -303,6 +303,9 @@ test('a place job that finishes between the two reads of the queue still counts 
 test('Vera: taking over an endpoint whose drift profile has another name says that the drift mode must be set again', async () => {
   const vera = { ...profile('vera-v1', 'endpointvera01'), id: 'vera', label: 'vera' };
   const f = queueFixture({ profiles: [profile('maud', 'endpointmaud01'), vera] });
+  // The card's read says it before anything is queued; Maud's does not.
+  assert.match((await f.call('vera-v1', { method: 'GET', headers: {} })).body.notice, /Av tills Sparläge sätts igen/);
+  assert.equal(Object.hasOwn((await f.call('maud', { method: 'GET', headers: {} })).body, 'notice'), false);
   const taken = await f.call('vera-v1');
   assert.deepEqual([taken.status, taken.body.mode], [202, 'overta']);
   assert.match(taken.body.notice, /heter vera i miljövariabeln men vera-v1 i dealerns rad.*Av tills Sparläge sätts igen/);
