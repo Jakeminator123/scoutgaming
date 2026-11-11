@@ -14,10 +14,11 @@ Kortaste vägen från ingenting till ett spelbart spelbord:
    lägger in dealern.
 2. Öppna dealern och tryck **Sätt vid bord**. Välj bolag och bakgrund. Scenen får standardbordet, och spelbordet
    blir öppet och publicerat.
-3. **Bolag** → bolaget. På spelbordets kort ändrar du **Spelinställningar** (bordsspråk, insatsprofil), trycker
-   **Publicera** efter en ändring och **Pausa** eller **Öppna**.
+3. **Bolag** → bolaget. På spelbordets kort ändrar du bakgrund, bord, nivå och språk och trycker **Spara och
+   publicera**; **Pausa** eller **Öppna** spelbordet.
 
-Byta bakgrund eller bord på en scen: **Scener** → scenen → välj → **Spara utkast**, och publicera sedan spelbordet på
+Byta bakgrund eller bord vid ett spelbord: spelbordets kort på bolagets sida (bara det spelbordet ändras). På en scen,
+så att alla spelbord med scenen ändras: **Scener** → scenen → välj → **Spara utkast**, och publicera sedan spelbordet på
 bolagets sida. Det går också från materialet: **Material** → kortet för en bakgrund eller ett bord → **Använd i scen** →
 välj scen → **Spara**. Bakgrunden eller bordet sätts i scenen som på scenens sida, och inget publiceras; dialogen länkar till
 bolaget där du publicerar spelbordet. Ett bord kan bara sättas i scener vars dealer bordet är uppmätt för. Scenens
@@ -66,8 +67,8 @@ förslagen loggas bara) eller **OpenClaw styr** (OpenClaw väljer också bland k
 sätter alla fyra på en gång. Har faserna olika lägen står det **Blandat**. **Mer** visar varje fas för sig, med **Av**
 (grundklippet används alltid) och **Bildgranskning**. Valet gäller alla spelbord som använder scenen: tryck **Spara**,
 och spelborden får det när de publiceras. En ny scen står på **OpenClaw styr** och Bildgranskning på **Av**. På
-spelbordet i Partnerportalen visar fliken **Dealer** scenens publicerade klippval för Scoutgamings personal, med en länk
-hit.
+Partnerportalens **Bolagets standard** visar fliken **Dealer** scenens publicerade klippval för Scoutgamings personal,
+med en länk hit.
 
 **Klipp på dealerns sida.** **Sätt som standard i facket** väljer vilken tagning spelet använder. En dealer med filmad
 givbank (Standard 2, till exempel Maud och Vera) har ingen standard i givfacken (Plats 1–7, Dra öppet kort, Lägg dolt
@@ -442,10 +443,19 @@ tidigare står under **Arkiverade** och kan bara tas bort.
 
 Bolagets sida visar spelborden som kort, med dealer, spel och **Öppet** eller **Pausat**. På kortet:
 
-- **Publicera** jämför först med det publicerade och visar vad som blir synligt för spelare. Knappen syns alltid
-  och är gråad med orsaken (**Inget skiljer från det publicerade.**, **Åtgärda hindret först.**).
-- **Spelinställningar**: **Bordsspråk** och **Insatsprofil**. Spara, och publicera sedan; en pågående runda spelas
-  klart som den är.
+- **Bakgrund**, **Bord**, **Nivå** och **Språk** som de är publicerade. **Ändra bakgrund, bord, nivå och språk** öppnar
+  valen: bakgrunder och bord bland det bolaget får använda (Får använda), nivåer och språk med bolagets markerade. Ett
+  val som inte går står kvar med orsaken i stället för att försvinna, till exempel *Inte uppmätt för Göran.* för ett
+  bord som inte är uppmätt för dealerns plats, *Liten bild, under 1920 × 1080.* eller *Bolaget har inte nivån. Bocka i
+  den under Får använda.* Gäller ett sparat val inte längre säger kortet vad spelarna ser i stället. Raden längst ned
+  säger vad som ändrats (*Ändrat: bordet från början (Bord A → Natt).*), och **Spara och publicera** publicerar det i
+  ett steg för bara det spelbordet: nivå och språk först (dealerns material för språket prövas), sedan bakgrund och
+  bord. Bolagets publicerade scener står kvar, och andra spelbord får inget nytt. Har bolaget opublicerade val i
+  Partnerportalen stoppar kortet innan något skickas. Spelaren ser ändringen efter pågående runda och kan själv byta
+  bakgrund och bord i spelet. Ett pausat spelbord visar valen men ändras först när det öppnats.
+- **Publicera** gäller ändringar gjorda på annat håll (dealerns klipp, scenen): den jämför med det publicerade och
+  visar vad som blir synligt för spelare. Knappen syns alltid och är gråad med orsaken (**Inget skiljer från det
+  publicerade.**, **Åtgärda hindret först.**).
 - **Pausa** döljer spelbordet från lobbyn; **Öppna** öppnar det för spelare igen.
 - **Öppna i Partnerportalen** och **Ta bort** (bolaget publiceras igen utan spelbordet).
 
@@ -495,7 +505,8 @@ Att spara ändrar bara utkastet; spelaren ser ändringen först efter publicerin
 | Knapp | Var | Vad den publicerar |
 | --- | --- | --- |
 | **Spara och publicera** | Dealerns flikar, överst | Alla öppna, publicerade blackjackbord som använder dealern ([Spara och publicera](#spara-och-publicera)) |
-| **Publicera** | Spelbordets kort på bolagets sida | Allt som skiljer sig från det publicerade för det spelbordet |
+| **Spara och publicera** | Spelbordets kort på bolagets sida | Spelbordets bakgrund, bord, nivå och språk; bara det spelbordet, de publicerade scenerna står kvar |
+| **Publicera** | Spelbordets kort på bolagets sida | Allt annat som skiljer sig från det publicerade för det spelbordet |
 | **Spara och publicera** | Bolaget › Får använda | Bolagets listor och det bolaget får ändra själv; de publicerade scenerna får bara listornas bakgrunder och bord, och en nyss ibockad dealers scen kommer till |
 
 Scener, Bordets plats och Material sparar bara. Spelborden får ändringarna när de publiceras.
@@ -509,10 +520,18 @@ bolag utan medlemmar får ingen partnerinloggning.
 Menyn i bolagsvyn: **Översikt** · **Spelbord** · **Dealers** · **Spelare** · **Rapporter** · **Team** ·
 **Integration** · **Hjälp och kontakt**. Ett menyval som rollen saknar behörighet för visas inte.
 
-- **Spelbord**: bolaget väljer bland det Admin tillåter, sparar ett utkast och publicerar; ändringar kräver rätt
-  roll och version. **Spelkonsol** väljer bottenpanelens tema och markernas utseende, för bolaget eller per
-  spelbord; valet är bara utseende och ändrar inte spelet eller insatserna. Fliken **Dealer** visar scenens publicerade klippval för
-  Scoutgamings personal.
+- **Spelbord**: bolagets öppna och pausade spelbord i en lista till vänster och det valda spelbordets kort till höger
+  (på telefon listan eller kortet), samma kort som i Admin. Kortet visar förhandsvisningen, dealern med **Be om en
+  dealer**, vad bolaget styr och vad Scoutgaming sköter, och fälten bolaget får ändra: **Bakgrund från början** och
+  **Bord från början** bland bolagets bakgrunder och bord, **Nivå** och **Språk** bland det Scoutgaming gett, och
+  dealern när bolaget får byta den. Det Scoutgaming väljer står som en rad med orsaken (*Scoutgaming väljer
+  bakgrunden.*), och ett val som inte går står kvar med orsaken. **Pausa spelbordet** och **Öppna spelbordet** finns
+  när bolaget får pausa; ett spelbord som Scoutgaming pausat öppnas av Scoutgaming. Raden längst ned säger vad som
+  ändrats, och **Publicera** publicerar det för bara det spelbordet; spelarna ser det efter pågående runda. Ett
+  spelbords osparade val följer inte med till ett annat spelbord. Under listan öppnar **Bolagets standard** bolagets
+  egna förval, **Spelkonsol** (bottenpanelens tema och markernas utseende för alla spelbord; bara utseende) och
+  publiceringshistoriken, med utkast och granskning som förut. Där visar fliken **Dealer** scenens publicerade
+  klippval för Scoutgamings personal. Spelbordets namn ändras av Scoutgaming.
 - **Dealers**: dealerna bolaget har och vid vilka spelbord de står. **Begär annan dealer** öppnar Hjälp och kontakt.
 - **Spelare**: ett tomläge tills spelare kopplats till bolaget.
 - **Rapporter**: rundor, insatser, utbetalt och netto per spelbord för avslutade rundor, en valuta i taget.

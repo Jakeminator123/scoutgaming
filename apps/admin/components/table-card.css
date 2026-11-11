@@ -1,0 +1,77 @@
+/* Spelbordskortet (table-card.tsx) i Admin och Partnerportalen: samma fält, samma ord. Färgerna är --sg-*-tokens;
+   valt har lime kant och ett val som inte går är blekt med orsaken i text under namnet (R10: inte bara färg). */
+.partner-portal .tcard{display:grid;gap:12px;min-width:0}
+.partner-portal .tcard-eyebrow{font-family:var(--sg-font-mono);font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--sg-muted)}
+.partner-portal .tcard-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin:0;font-size:13.5px}
+.partner-portal .tcard-summary div{min-width:0}
+.partner-portal .tcard-summary dt{color:var(--sg-muted);font-size:12px}
+.partner-portal .tcard-summary dd{margin:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .tcard-edit>summary{display:flex;align-items:center;min-height:40px;font-size:14px;font-weight:600;cursor:pointer}
+.partner-portal .tcard-edit[open]>summary{margin-bottom:6px}
+.partner-portal .tcard-fields{display:grid;gap:16px;min-width:0}
+.partner-portal .tcard-field{display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0}
+.partner-portal .tcard-label{padding:0;font-size:13px;font-weight:650;color:var(--sg-text)}
+.partner-portal .tcard-fixed{grid-template-columns:auto 1fr;align-items:baseline;gap:4px 10px}
+.partner-portal .tcard-fixed .tcard-why{grid-column:1/-1}
+.partner-portal .tcard-value{font-size:14px;font-weight:600}
+.partner-portal .tcard-why{font-size:12.5px;line-height:1.35;color:var(--sg-muted)}
+.partner-portal .tcard-lost{margin:0;padding:8px 10px;border-radius:8px;background:var(--sg-warn-bg);color:var(--sg-warn-text);font-size:13px}
+.partner-portal .tcard-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile-min,128px),1fr));gap:10px}
+.partner-portal .tcard-tiles[data-kind="table"]{--tile-min:150px}
+.partner-portal .tcard-tiles[data-kind="dealer"]{--tile-min:104px}
+/* Admins kort står i bolagets rutnät: mindre bilder, två i bredd. */
+.partner-portal .tcard[data-surface="admin"] .tcard-tiles{--tile-min:112px}
+.partner-portal .tcard[data-surface="admin"] .tcard-tiles[data-kind="table"]{--tile-min:120px}
+.partner-portal .tcard-tile{position:relative;display:grid;align-content:start;gap:2px;min-width:0;padding:0 0 8px;overflow:hidden;border:1px solid var(--sg-border);border-radius:10px;background:var(--sg-surface);cursor:pointer}
+.partner-portal .tcard-tile:hover{border-color:var(--sg-faint)}
+.partner-portal .tcard-tile[data-on]{border-color:var(--sg-accent-line);box-shadow:0 0 0 1px var(--sg-accent-line)}
+.partner-portal .tcard-tile[data-off]{cursor:default;opacity:.62}
+.partner-portal .tcard-tile[data-off] .tcard-why{color:var(--sg-warn-text)}
+.partner-portal .tcard-tile:has(input:focus-visible){outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .tcard-tile input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.partner-portal .tcard-tile-name{padding:6px 10px 0;font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .tcard-tile .tcard-why{padding:0 10px}
+.partner-portal .tcard-thumb{position:relative;display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;background:linear-gradient(160deg,var(--sg-side-2),var(--sg-side));color:var(--sg-side-muted)}
+.partner-portal .tcard-thumb[data-kind="table"]{aspect-ratio:2048/928}
+.partner-portal .tcard-thumb[data-kind="dealer"]{aspect-ratio:1}
+.partner-portal .tcard-thumb img,.partner-portal .tcard-thumb video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.partner-portal .tcard-thumb[data-kind="table"] img{object-fit:contain}
+.partner-portal .tcard-plate{font-size:20px;font-weight:750;letter-spacing:.04em}
+.partner-portal .tcard-chips{display:flex;flex-wrap:wrap;gap:8px}
+.partner-portal .tcard-chip{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--sg-border);border-radius:10px;background:var(--sg-surface);font-size:14px;font-weight:600;cursor:pointer}
+.partner-portal .tcard-chip[data-on]{border-color:var(--sg-accent-line);background:var(--sg-accent-bg)}
+.partner-portal .tcard-chip[data-off]{cursor:default;opacity:.55}
+.partner-portal .tcard-chip:has(input:focus-visible){outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .tcard-chip input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.partner-portal .tcard-chip small{font-family:var(--sg-font-mono);font-size:11px;font-weight:500;color:var(--sg-muted)}
+.partner-portal .tcard-foot{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--sg-border)}
+.partner-portal .tcard-foot[data-sticky]{position:sticky;bottom:0;z-index:2;padding:12px 0;background:var(--sg-bg)}
+.partner-portal .tcard-status{flex:1 1 220px;min-width:0;color:var(--sg-muted)}
+.partner-portal .tcard-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.partner-portal .tcard-error{flex:1 1 100%}
+/* Partnerportalens spelbord: rubriken med läget, förhandsvisningen till vänster och fälten till höger på dator. */
+.partner-portal .tcard-panel{gap:16px;container-type:inline-size}
+.partner-portal .tcard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.partner-portal .tcard-head-text{display:grid;gap:4px;min-width:0}
+.partner-portal .tcard-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0;font-family:var(--sg-font-display);font-size:34px;font-weight:700;line-height:1.05;letter-spacing:.01em;text-transform:uppercase}
+.partner-portal .tcard-title>span:first-child{min-width:0;overflow-wrap:anywhere}
+.partner-portal .tcard-head-actions{display:flex;gap:8px}
+.partner-portal .tcard-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
+.partner-portal .tcard-side,.partner-portal .tcard-main{display:grid;gap:12px;min-width:0}
+.partner-portal .tcard-box{display:grid;gap:6px;padding:14px 16px;border:1px solid var(--sg-border);border-radius:var(--sg-radius);background:var(--sg-surface)}
+.partner-portal .tcard-box p{margin:0 0 6px;font-size:14px}
+.partner-portal .tcard-dealer{grid-template-columns:minmax(0,1fr) auto;align-items:center;border-style:dashed}
+.partner-portal .tcard-dealer>div{display:grid;gap:2px;min-width:0}
+.partner-portal .tcard-paused{display:grid;place-items:center;aspect-ratio:16/9;padding:16px;border-radius:var(--sg-radius);background:linear-gradient(160deg,var(--sg-side-2),var(--sg-side));color:var(--sg-side-muted);text-align:center;font-size:14px}
+@container (max-width:760px){
+  .partner-portal .tcard-body{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .partner-portal .tcard-title{font-size:26px}
+  .partner-portal .tcard-tiles{--tile-min:112px}
+  .partner-portal .tcard-tiles[data-kind="table"]{--tile-min:132px}
+  .partner-portal .tcard-dealer{grid-template-columns:minmax(0,1fr)}
+}
+/* Förhandsvisningens Dator/Mobil på kortet (partner-appearance-preview.tsx), samma utseende som i redigeraren. */
+.partner-portal .tcard-preview [role="group"] button{min-height:40px;padding:4px 14px;border:0;background:transparent;color:var(--sg-muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.partner-portal .tcard-preview [role="group"] button[aria-pressed="true"]{background:var(--sg-text);color:var(--sg-surface)}

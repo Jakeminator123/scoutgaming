@@ -10,7 +10,7 @@ import { isRoomMaterialChange, publicEditableBranding, resolveRoomBranding, PART
 import {StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
 import { TABLE_LOOK_BRANDING_FIELDS, isTableLookValue } from '../../../packages/presentation/contracts/table-look.mjs';
 import { partnerPresentationDealerChoices } from './partner-presentation-choices.mjs';
-import { adminLayerAdjustments, effectivePartnerAdjustments, partnerLayerChoices } from './partner-package-view.mjs';
+import { effectivePartnerAdjustments, layerListed, layerRights, partnerLayerChoices } from './partner-package-view.mjs';
 import { PRESENTATION_PACKAGE_KEY, publicPackageBranding, readPackagePresentation, presentationRewriteLimits } from '../../../packages/presentation/server/presentation-package.mjs';
 import { assertAiTableChoiceFits } from './ai-table-publication-guard.mjs';
 import { companyAssignment } from './partner-assignment.mjs';
@@ -206,17 +206,10 @@ export function createPartnerBrandingApi({ store, readProject, readAdministratio
   // Spelkonsolen (console, chips) är rent kosmetisk och inte lagerbunden: Admin och partner får välja den
   // utan token i banans operatorAdjustable (äldre publicerade banor saknar token), men bara ett känt id.
   const tableLook=key=>TABLE_LOOK_BRANDING_FIELDS.includes(key);
-  const ALLOW_LAYERS=Object.freeze({dealer:'dealer',table:'tableAsset',background:'background'});
   const LAYER_LISTS=Object.freeze({dealer:'dealers',table:'tables',background:'backgrounds'});
-  const listed=(assignment,key)=>Object.hasOwn(LAYER_LISTS,key)&&assignment.source[LAYER_LISTS[key]]==='explicit';
-  function laneRights(lane,adminChoices,assignment) {
-    if(adminChoices)return new Set(adminLayerAdjustments(lane));
-    const rights=new Set(effectivePartnerAdjustments(lane).filter(token=>!Object.hasOwn(ALLOW_LAYERS,token)||assignment.allow[ALLOW_LAYERS[token]]===true));
-    for(const [token,key] of Object.entries(ALLOW_LAYERS))if(listed(assignment,token)){
-      if(assignment.allow[key]===true)rights.add(token);else rights.delete(token);
-    }
-    return rights;
-  }
+  // Samma regel som spelbordskortet visar (partner-package-view.mjs layerRights).
+  const listed=layerListed;
+  const laneRights=(lane,adminChoices,assignment)=>layerRights(lane,{admin:adminChoices,assignment});
   async function validateDraft(pack,branding,document,adminChoices=false) {
     assertEditable(branding);
     const presentation=readPackagePresentation(pack);

@@ -1,0 +1,255 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defaultCompositionSettings } from '../../../../packages/presentation/contracts/composition-settings.mjs';
+import { isRoomMaterialChange } from '../../../../packages/operators/contracts/branding.mjs';
+import { layerRights } from '../../lib/partner-package-view.mjs';
+import { reviewOnlyRoom, roomMaterialDraft, tableCardChangeText, tableCardChanges, tableCardModel, tableCardPlan, tableCardScope } from '../../lib/rooms/table-card.mjs';
+import { createCompanySource, createTableCardFlow, settingsNotReadyText } from '../../components/table-card-flow.mjs';
+
+// Spelbordskortet: en plats avgör valen och varför ett val inte går (lib/rooms/table-card.mjs), och publiceringen går
+// genom de smala vägar som redan finns (components/table-card-flow.mjs). Allt nätverk är en fixtur här.
+const image = (id, role, label, width = 2048, height = role === 'table' ? 928 : 1080) => ({ id, role, label, contentType: 'image/png', width, height });
+function lane(id, { dealer = 'goran', backgrounds = ['bg-hall', 'bg-roof'], tables = ['tbl-a'], baked = false, adjustable = ['background', 'table'] } = {}) {
+  return { id, label: id, renderer: 'layered', dealers: [dealer], composition: defaultCompositionSettings(), operatorAdjustable: adjustable,
+    layers: { background: { enabled: true, mode: baked ? 'baked' : 'image', default: baked ? null : backgrounds[0], allowed: baked ? [] : backgrounds },
+      table: { enabled: true, default: tables[0], allowed: tables }, dealer: { enabled: true, default: dealer, allowed: [dealer] } } };
+}
+const ASSETS = [image('bg-hall', 'background', 'Kasinohallen'), image('bg-roof', 'background', 'Takvåningen'), image('bg-small', 'background', 'Loungen', 1280, 720),
+  image('tbl-a', 'table', 'Bord A (V3)'), image('tbl-night', 'table', 'Natt')];
+function fixture({ branding = {}, draft = null, allow = {}, explicit = true, lanes = [lane('scene-goran')], rooms = null, settings = { language: 'sv', limitPreset: 'casual' }, roomState = 'live' } = {}) {
+  const roomRows = rooms ?? [{ id: 'goran-bord', label: 'Göran', presentationLaneId: lanes[0].id, game: 'blackjack', materialPublishable: true }];
+  const state = { operatorId: 'north', packageRevision: 7, lanes: lanes.map(row => row.id), adjustable: [], canConfigure: true, branding: { lane: lanes[0].id, ...branding },
+    draft, draftRevision: draft?.revision ?? 3, history: [], rooms: roomState === 'live' ? roomRows : [],
+    presentation: { schemaVersion: 3, assets: ASSETS, lanes, registeredDealers: [{ id: 'goran', label: 'Göran' }, { id: 'orbit', label: 'Orbit' }], playback: {} } };
+  const detail = { operator: { id: 'north', slug: 'north', name: 'North' }, packageRevision: 7, revisions: { package: 7, brandingDraft: state.draftRevision },
+    canConfigure: { presentations: true, tables: true },
+    assignment: { dealers: [{ id: 'goran', label: 'Göran' }], backgrounds: [{ id: 'bg-hall', label: 'Kasinohallen' }, { id: 'bg-roof', label: 'Takvåningen' }, { id: 'bg-small', label: 'Loungen', small: true }],
+      tables: [{ id: 'tbl-a', label: 'Bord A (V3)' }, { id: 'tbl-night', label: 'Natt' }], limitPresets: ['casual', 'prive'], languages: ['sv', 'en'],
+      allow: { dealer: false, background: true, tableAsset: true, limit: true, language: true, pause: true, ...allow },
+      source: { dealers: explicit ? 'explicit' : 'derived', backgrounds: explicit ? 'explicit' : 'derived', tables: explicit ? 'explicit' : 'derived', limitPresets: 'explicit' } },
+    rooms: roomRows.map(row => ({ id: row.id, name: row.label, game: 'blackjack', state: roomState, dealer: { id: 'goran', label: 'Göran' },
+      settings: { published: settings, draft: null } })) };
+  return { state, detail, room: { id: 'goran-bord', name: 'Göran', state: roomState, laneId: lanes[0].id } };
+}
+const model = (input = fixture(), admin = false) => tableCardModel({ ...input, admin });
+const ids = field => field.options.map(option => [option.id, option.available, option.reason]);
+
+test('the card offers the company lists, and a table not measured for the dealer says why instead of disappearing', () => {
+  const card = model(fixture(), true);
+  assert.equal(card.stop, '');
+  assert.deepEqual(ids(card.fields.table), [['tbl-a', true, ''], ['tbl-night', false, 'Inte uppmätt för Göran.']]);
+  assert.deepEqual(ids(card.fields.background), [['bg-hall', true, ''], ['bg-roof', true, ''], ['bg-small', false, 'Liten bild, under 1920 × 1080.']]);
+  assert.deepEqual(card.fields.table.options.map(option => option.label), ['Bord A', 'Natt'], 'inga märkningar eller id:n i namnen');
+  assert.equal(card.fields.table.valueLabel, 'Bord A');
+  assert.equal(card.fields.dealer, undefined, 'Admins kort har ingen dealer');
+  // Admin ser alla nivåer, och de bolaget inte har med orsak; bolaget ser bara sina.
+  assert.deepEqual(ids(card.fields.limitPreset), [['casual', true, ''], ['prive', true, ''], ['high', false, 'Bolaget har inte nivån. Bocka i den under Får använda.']]);
+  assert.deepEqual(model().fields.limitPreset.options.map(option => option.id), ['casual', 'prive']);
+  assert.deepEqual(model().fields.language.options.map(option => option.label), ['Svenska', 'Engelska']);
+});
+
+test('a saved choice the scene no longer offers is shown with the reason and what players see instead', () => {
+  const card = model(fixture({ branding: { roomOverrides: { 'goran-bord': { table: 'tbl-night' } } } }));
+  assert.equal(card.fields.table.value, 'tbl-a');
+  assert.deepEqual(card.fields.table.lost, { id: 'tbl-night', label: 'Natt', reason: 'Inte uppmätt för Göran.' });
+});
+
+test('the company changes only what Scoutgaming has given it, with the same rule the server applies', () => {
+  const input = fixture({ allow: { background: false, limit: false } });
+  const card = model(input);
+  assert.equal(card.fields.background.editable, false);
+  assert.equal(card.fields.background.reason, 'Scoutgaming väljer bakgrunden.');
+  assert.equal(card.fields.limitPreset.reason, 'Scoutgaming väljer nivån.');
+  assert.equal(card.fields.table.editable, true);
+  assert.equal(card.fields.language.editable, true);
+  // Samma regel som partner-branding-api.mjs prövar på servern.
+  assert.deepEqual([...layerRights(input.state.presentation.lanes[0], { assignment: input.detail.assignment })].sort(), ['table']);
+  assert.deepEqual([...layerRights(input.state.presentation.lanes[0], { admin: true })].sort(), ['background', 'dealer', 'table']);
+  // Utan uttryckliga listor smalnar allow av det scenen ger: en scen utan bakgrundsrätt ger ingen.
+  const derived = fixture({ explicit: false, lanes: [lane('scene-goran', { adjustable: ['table'] })] });
+  assert.equal(model(derived).fields.background.reason, 'Scoutgaming väljer bakgrunden.');
+  assert.equal(model(derived, true).fields.background.reason, '', 'Admin väljer det scenen tillåter');
+  assert.match(tableCardScope(card).own, /^Öppet eller pausat, bord från början och språk, och panel och marker/);
+});
+
+test('a baked background, a paused table and a dealer the company may change', () => {
+  const baked = model(fixture({ lanes: [lane('scene-goran', { baked: true })] }), true);
+  assert.equal(baked.fields.background.reason, 'Bakgrunden ingår i dealerns film.');
+  assert.deepEqual(baked.fields.background.options, []);
+  const paused = model(fixture({ roomState: 'pending' }));
+  assert.equal(paused.open, false);
+  for (const key of ['background', 'table', 'limitPreset', 'language']) assert.equal(paused.fields[key].reason, 'Spelbordet är pausat. Öppna det för att ändra.', key);
+  assert.equal(paused.pause.can, true, 'bolaget med rätten kan öppna det igen');
+  assert.equal(model(fixture({ allow: { pause: false } })).pause.can, false);
+  const dealer = fixture({ allow: { dealer: true }, lanes: [lane('scene-goran', { adjustable: ['background', 'table', 'dealer'] })] });
+  dealer.state.roomDealerChoices = { 'goran-bord': ['goran', 'orbit'] };
+  assert.deepEqual(model(dealer).fields.dealer.options.map(option => option.label), ['Göran', 'Orbit']);
+  assert.equal(model(dealer, true).fields.dealer, undefined);
+});
+
+test('the plan, the changed line and the problems that stop before anything is sent', () => {
+  const card = model();
+  const picks = { table: 'tbl-a', background: 'bg-roof', language: 'en' };
+  const plan = tableCardPlan(card, picks);
+  assert.equal(plan.problem, '');
+  assert.deepEqual(plan.material, { background: 'bg-roof' });
+  assert.deepEqual(plan.settings, { language: 'en', limitPreset: 'casual' });
+  assert.equal(tableCardChangeText(tableCardChanges(card, picks)), 'Ändrat: bakgrunden från början (Kasinohallen → Takvåningen) och språket (Svenska → Engelska).');
+  assert.equal(tableCardPlan(card, { table: 'tbl-night' }).problem, 'Inte uppmätt för Göran.');
+  assert.equal(tableCardPlan(model(fixture({ allow: { background: false } })), { background: 'bg-roof' }).problem, 'Scoutgaming väljer bakgrunden.');
+  const missing = model(fixture({ settings: null }), true);
+  assert.equal(tableCardPlan(missing, { background: 'bg-roof' }).problem, 'Spelbordet har ingen nivå och inget språk än. Välj dem också.');
+  assert.equal(tableCardPlan(missing, { language: 'sv' }).problem, 'Välj både nivå och språk.');
+  assert.equal(tableCardPlan(missing, { language: 'sv', limitPreset: 'prive', background: 'bg-roof' }).problem, '');
+});
+
+test('the material draft changes only this table and never overwrites another open draft', () => {
+  const input = fixture({ branding: { console: 'ink', roomOverrides: { other: { table: 'tbl-a' } } } });
+  const { branding } = roomMaterialDraft(input.state, 'goran-bord', { background: 'bg-roof' });
+  assert.deepEqual(branding, { lane: 'scene-goran', console: 'ink', roomOverrides: { other: { table: 'tbl-a' }, 'goran-bord': { background: 'bg-roof' } } });
+  assert.equal(isRoomMaterialChange(input.state.branding, branding, 'goran-bord'), true);
+  const foreign = fixture({ draft: { revision: 4, basePackageRevision: 7, branding: { lane: 'scene-goran', console: 'gold' } } });
+  assert.match(roomMaterialDraft(foreign.state, 'goran-bord', { background: 'bg-roof' }, { admin: true }).problem, /opublicerade val i Partnerportalen/);
+  assert.match(roomMaterialDraft(foreign.state, 'goran-bord', { background: 'bg-roof' }).problem, /Bolagets standard/);
+  // Ett tidigare försök för samma spelbord ersätts av det som visas nu.
+  const earlier = fixture({ draft: { revision: 4, basePackageRevision: 7, branding: { lane: 'scene-goran', roomOverrides: { 'goran-bord': { table: 'tbl-a' } } } } });
+  assert.deepEqual(roomMaterialDraft(earlier.state, 'goran-bord', { background: 'bg-roof' }).branding.roomOverrides, { 'goran-bord': { background: 'bg-roof' } });
+  assert.equal(reviewOnlyRoom({ changes: [{ roomId: 'goran-bord' }], affectedRooms: ['goran-bord'] }, 'goran-bord'), true);
+  assert.equal(reviewOnlyRoom({ changes: [{ roomId: null }], affectedRooms: ['goran-bord'] }, 'goran-bord'), false);
+  assert.equal(reviewOnlyRoom({ changes: [{ roomId: 'goran-bord' }], affectedRooms: ['goran-bord', 'other'] }, 'goran-bord'), false);
+});
+
+// En isolerad server för flödet: bolagets två läsningar, materialvalens tre steg, spelinställningarna och paus.
+function server(input = fixture(), { admin = false, ready = true, failMaterial = null, reviewRooms = null } = {}) {
+  let { state, detail } = structuredClone(input);
+  let settingsDraft = null, adminRevision = 'admin-1';
+  const calls = [];
+  const json = (value, status = 200) => Response.json(value, { status });
+  const receipt = () => ({ ok: true, operatorId: 'north', roomId: 'goran-bord', ...(admin ? { administrationRevision: adminRevision } : {}), packageRevision: state.packageRevision,
+    draft: settingsDraft, published: { configVersion: `config-${state.packageRevision}`, packageRevision: state.packageRevision, gameConfig: detail.rooms[0].settings.published, betMs: 20000, actionMs: 15000 },
+    publication: { ready } });
+  const fetchImpl = async (url, init = {}) => {
+    const path = new URL(url, 'https://fixture.invalid').pathname.replace(/^\/admin-app/, ''), body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ method: init.method ?? 'GET', path, body });
+    if (path === '/api/partner/branding' && !body) return json(state);
+    if (path === '/api/partner/assignment') return json(detail);
+    if (path === '/api/partner/branding') {
+      if (body.expectedPackageRevision !== state.packageRevision || body.expectedDraftRevision !== state.draftRevision) return json({ error: 'conflict' }, 409);
+      if (body.action === 'save-draft') { state = { ...state, draftRevision: state.draftRevision + 1, draft: { revision: state.draftRevision + 1, basePackageRevision: state.packageRevision, branding: body.branding } }; return json(state); }
+      if (body.action === 'review') return json({ reviewToken: 'review-1', draftRevision: state.draftRevision, packageRevision: state.packageRevision, branding: state.draft.branding,
+        changes: [{ roomId: 'goran-bord', key: 'roomOverrides.background', before: null, after: 'bg-roof' }], affectedRooms: reviewRooms ?? ['goran-bord'] });
+      if (failMaterial) return json({ error: 'no', reason: failMaterial }, 422);
+      state = { ...state, packageRevision: state.packageRevision + 1, branding: state.draft.branding, draft: null, draftRevision: state.draftRevision + 1 };
+      detail = { ...detail, revisions: { ...detail.revisions, package: state.packageRevision } };
+      return json(state);
+    }
+    if (path === '/api/admin/room-game-config' && !body) return json(receipt());
+    if (path === '/api/admin/room-game-config' || path === '/api/partner/room-settings') {
+      if (body.expectedPackageRevision !== state.packageRevision) return json({ error: 'conflict' }, 409);
+      if (body.action === 'save-draft') { settingsDraft = { revision: 'room-config-11111111-1111-1111-1111-111111111111', gameConfig: body.gameConfig }; adminRevision = 'admin-2'; return json(receipt()); }
+      const config = settingsDraft.gameConfig; settingsDraft = null; adminRevision = 'admin-3';
+      state = { ...state, packageRevision: state.packageRevision + 1, draftRevision: state.draft ? state.draftRevision + 1 : state.draftRevision };
+      detail = { ...detail, revisions: { ...detail.revisions, package: state.packageRevision }, rooms: detail.rooms.map(row => ({ ...row, settings: { published: config, draft: null } })) };
+      return json(receipt());
+    }
+    if (path === '/api/partner/room-state') {
+      if (body.expectedState === 'live' && body.state === 'live') return json({ error: 'bad' }, 400);
+      if (body.state === 'live' && input.adminPaused) return json({ error: 'conflict', reason: 'admin-pause' }, 409);
+      detail = { ...detail, rooms: detail.rooms.map(row => ({ ...row, state: body.state })) };
+      return json({ ok: true, room: { id: 'goran-bord', state: body.state }, packageRevision: state.packageRevision + 1 });
+    }
+    return json({ error: 'not found' }, 404);
+  };
+  return { fetchImpl, calls, writes: () => calls.filter(call => call.method === 'POST').map(call => `${call.path.split('/').at(-1)}:${call.body.action ?? call.body.state}`) };
+}
+async function flowFor(input, options = {}) {
+  const s = server(input, options), published = [];
+  const source = createCompanySource({ operatorSlug: 'north', operatorId: 'north', fetchImpl: s.fetchImpl });
+  const flow = createTableCardFlow({ admin: options.admin, operatorId: 'north', operatorSlug: 'north', room: input.room, fetchImpl: s.fetchImpl, source, onPublished: value => published.push(value) });
+  await flow.load();
+  return { flow, s, published };
+}
+
+test('Admin publishes level and language first, then only this table material, with fresh revisions each step', async () => {
+  const input = fixture();
+  const { flow, s, published } = await flowFor(input, { admin: true });
+  flow.pick('background', 'bg-roof'); flow.pick('language', 'en');
+  flow.pick('table', 'tbl-night');
+  assert.deepEqual(flow.getState().picks, { background: 'bg-roof', language: 'en' }, 'ett bord som inte är uppmätt går inte att välja');
+  assert.equal(flow.view().canSave, true);
+  await flow.save();
+  assert.equal(flow.getState().error, '');
+  assert.equal(flow.getState().notice, 'Publicerat. Syns för spelarna efter pågående runda.');
+  assert.deepEqual(s.writes(), ['room-game-config:save-draft', 'room-game-config:publish', 'branding:save-draft', 'branding:review', 'branding:publish-room-material']);
+  const posts = s.calls.filter(call => call.method === 'POST');
+  assert.deepEqual(posts[0].body, { action: 'save-draft', operatorId: 'north', roomId: 'goran-bord', expectedAdministrationRevision: 'admin-1', expectedPackageRevision: 7, gameConfig: { language: 'en', limitPreset: 'casual' } });
+  assert.deepEqual(posts[2].body.branding, { lane: 'scene-goran', roomOverrides: { 'goran-bord': { background: 'bg-roof' } } });
+  assert.equal(posts[2].body.expectedPackageRevision, 8, 'materialvalet bygger på publiceringen efter nivå och språk');
+  assert.deepEqual(posts[4].body, { action: 'publish-room-material', roomId: 'goran-bord', reviewToken: 'review-1', expectedDraftRevision: 4, expectedPackageRevision: 8 });
+  assert.deepEqual(flow.getState().picks, {});
+  assert.equal(flow.getState().model.fields.background.value, 'bg-roof');
+  assert.equal(published.at(-1).packageRevision, 9);
+});
+
+test('the company publishes through its own routes and never sends a room id to the whole-draft publication', async () => {
+  const { flow, s } = await flowFor(fixture());
+  flow.pick('background', 'bg-roof'); flow.pick('limitPreset', 'prive');
+  await flow.save();
+  assert.deepEqual(s.writes(), ['room-settings:save-draft', 'room-settings:publish', 'branding:save-draft', 'branding:review', 'branding:publish']);
+  const posts = s.calls.filter(call => call.method === 'POST');
+  assert.deepEqual(posts[0].body, { action: 'save-draft', roomId: 'goran-bord', expectedPackageRevision: 7, expectedDraftRevision: null, gameConfig: { language: 'sv', limitPreset: 'prive' } });
+  assert.equal(Object.hasOwn(posts.at(-1).body, 'roomId'), false);
+});
+
+test('a refused level or language publishes nothing, and another open draft stops before anything is sent', async () => {
+  const notReady = await flowFor(fixture(), { admin: true, ready: false });
+  notReady.flow.pick('language', 'en'); notReady.flow.pick('background', 'bg-roof');
+  await notReady.flow.save();
+  assert.deepEqual(notReady.s.writes(), ['room-game-config:save-draft']);
+  assert.equal(notReady.flow.getState().error, 'Inget publicerades: Göran har inte allt material som valet behöver.');
+  assert.deepEqual(notReady.flow.getState().picks, { language: 'en', background: 'bg-roof' }, 'valen finns kvar');
+  assert.equal(settingsNotReadyText({ materialReason: 'native_material_speech_unbound' }, { dealer: 'Göran', language: 'sv' }), 'Göran saknar godkänt tal på svenska.');
+  const foreign = await flowFor(fixture({ draft: { revision: 4, basePackageRevision: 7, branding: { lane: 'scene-goran', console: 'gold' } } }), { admin: true });
+  foreign.flow.pick('background', 'bg-roof'); foreign.flow.pick('language', 'en');
+  await foreign.flow.save();
+  assert.deepEqual(foreign.s.writes(), []);
+  assert.match(foreign.flow.getState().error, /opublicerade val i Partnerportalen/);
+});
+
+test('a review that reaches another table publishes nothing, and a later refusal says what did go out', async () => {
+  const wide = await flowFor(fixture(), { admin: true, reviewRooms: ['goran-bord', 'other'] });
+  wide.flow.pick('background', 'bg-roof');
+  await wide.flow.save();
+  assert.deepEqual(wide.s.writes(), ['branding:save-draft', 'branding:review']);
+  assert.match(wide.flow.getState().error, /^Inget publicerades: Publiceringen skulle ändra mer än det här spelbordet/);
+  const partial = await flowFor(fixture(), { failMaterial: 'not-offered' });
+  partial.flow.pick('background', 'bg-roof'); partial.flow.pick('language', 'en');
+  await partial.flow.save();
+  assert.equal(partial.flow.getState().error, 'Nivå och språk är publicerade, men bakgrund och bord publicerades inte: Valet erbjuds inte vid spelbordet.');
+  assert.deepEqual(partial.flow.getState().picks, { background: 'bg-roof' }, 'det som gick ut faller bort ur ändringarna');
+  assert.deepEqual(partial.published, [null]);
+});
+
+test('the company pauses and opens its own table; a pause Scoutgaming set is explained', async () => {
+  const { flow, s } = await flowFor(fixture());
+  await flow.setOpen(false);
+  assert.deepEqual(s.calls.filter(call => call.method === 'POST').map(call => call.body), [{ roomId: 'goran-bord', state: 'pending', expectedState: 'live', expectedPackageRevision: 7 }]);
+  assert.equal(flow.getState().model.open, false);
+  const held = await flowFor({ ...fixture({ roomState: 'pending' }), adminPaused: true });
+  await held.flow.setOpen(true);
+  assert.equal(held.flow.getState().error, 'Scoutgaming har pausat spelbordet. Be oss öppna det under Hjälp och kontakt.');
+  const admin = await flowFor(fixture(), { admin: true });
+  await admin.flow.setOpen(false);
+  assert.deepEqual(admin.s.writes(), [], 'Admin pausar med sin egen knapp');
+});
+
+test('one read per company is shared by its cards and a foreign or unreadable answer is refused', async () => {
+  const s = server();
+  const source = createCompanySource({ operatorSlug: 'north', operatorId: 'north', fetchImpl: s.fetchImpl });
+  await Promise.all([source.load(), source.load()]);
+  assert.equal(s.calls.length, 2);
+  const foreign = createCompanySource({ operatorSlug: 'north', operatorId: 'south', fetchImpl: s.fetchImpl });
+  await assert.rejects(foreign.load(), /kunde inte läsas/);
+  const denied = createCompanySource({ operatorSlug: 'north', operatorId: 'north', fetchImpl: async () => Response.json({}, { status: 403 }) });
+  await assert.rejects(denied.load(), /saknar åtkomst/);
+});

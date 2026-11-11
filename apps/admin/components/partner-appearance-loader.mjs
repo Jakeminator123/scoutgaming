@@ -8,7 +8,7 @@ export function brandingApiBase(apiBase) {
 }
 
 /** @param {Omit<Parameters<typeof import('./partner-appearance').PartnerAppearance>[0], 'initial'> & {operatorId?: string}} props */
-export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onSaved, language = 'sv', roomId, onRoomChange = undefined, onDirtyChange, onBusyChange = undefined, onStatus = undefined, disabled = false, roomLayout = false, adminChoices = false, publication = 'inline', active = true, roomState = undefined, settings = undefined, history = undefined, header = undefined, onNotice = undefined, sceneLinks = false, children = null }) {
+export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onSaved, language = 'sv', roomId, onRoomChange = undefined, onDirtyChange, active = true, roomState = undefined, settings = undefined, history = undefined, header = undefined, onNotice = undefined, sceneLinks = false }) {
   const [state, setState] = React.useState({ status: 'loading' });
   const base = brandingApiBase(apiBase);
   const identity = `${base}:${operatorId || ''}:${operatorSlug}`;
@@ -48,7 +48,6 @@ export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onS
     return () => { cancelled = true; if (activeIdentity.current === identity) activeIdentity.current = null; abort.abort(); };
   }, [base, operatorId, operatorSlug, identity]);
   const current = state.identity === identity ? state : { status: 'loading' };
-  // The sibling editor (children) stays available while the layer panel is loading or unavailable.
   const state_ = (role, text) => {
     const line = React.createElement('p', { role, className: 'partner-appearance-panel-state' }, text);
     // Partnerportalen: the page heading stays while the editor loads or explains why it is missing.
@@ -56,7 +55,7 @@ export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onS
       React.createElement('div', { className: 'page-head' }, React.createElement('div', { className: 'page-title' }, header.crumbs ? React.createElement('div', { className: 'eyebrow' }, header.crumbs) : null, React.createElement('h1', null, header.title))),
       current.status === 'loading' ? React.createElement('div', { className: 'skeleton-editor', 'aria-hidden': 'true' }, React.createElement('div', { className: 'skeleton block' }), React.createElement('div', { className: 'skeleton block tall' })) : null,
       React.createElement('p', { role, className: current.status === 'loading' ? 'partner-appearance-panel-state' : 'note warn' }, text));
-    return children ? React.createElement(React.Fragment, null, line, children) : line;
+    return line;
   };
   if (current.status === 'hidden') return state_('alert', en ? 'The material choices could not be loaded. Reload or check your access.' : 'Spelbordets materialval kunde inte hämtas. Ladda om eller kontrollera din åtkomst.');
   if (current.status === 'denied') return state_('alert', en ? 'Your role may not see the table material choices.' : 'Rollen får inte se spelbordets materialval.');
@@ -65,9 +64,9 @@ export function PartnerAppearanceLoader({ apiBase, operatorId, operatorSlug, onS
   if (current.status === 'none') return state_('status', en ? 'Nothing is published yet. Scoutgaming publishes your tables first.' : 'Inget är publicerat än. Scoutgaming publicerar era spelbord först.');
   if (roomId && !current.initial.rooms?.some(room => room.id === roomId)) return state_('alert', en ? 'This table is not published. Reload the page.' : 'Spelbordet är inte publicerat. Ladda om sidan.');
   return React.createElement('section', { className: 'partner-appearance-panel', 'aria-label': en ? 'Material choices and publishing' : 'Materialval och publicering' },
-    React.createElement(current.Panel, { key: identity, initial: current.initial, apiBase: base, operatorSlug, language, active, roomId, onRoomChange, onDirtyChange, onBusyChange, onStatus, disabled, roomLayout, adminChoices, publication, roomState, settings, history, header, onNotice, sceneLinks, onSaved: saved => {
+    React.createElement(current.Panel, { key: identity, initial: current.initial, apiBase: base, operatorSlug, language, active, roomId, onRoomChange, onDirtyChange, roomState, settings, history, header, onNotice, sceneLinks, onSaved: saved => {
       if (activeIdentity.current !== identity || saved.operatorId !== current.initial.operatorId) return;
       setState(previous => previous.status === 'ready' && previous.identity === identity && previous.initial.operatorId === saved.operatorId ? { ...previous, initial: saved } : previous);
       onSaved?.(saved);
-    } }, children));
+    } }));
 }

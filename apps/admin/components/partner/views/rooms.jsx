@@ -1,9 +1,13 @@
-// Spelbord: listan med bolagets spelbord som kort (scenens bild överst) och editorn för
-// det valda spelbordets materialval, dealer och inställningar. Utkast → granska → publicera är dagens flöde och API; inget ändras i det.
+// Spelbord (skiss 6, Jakob 11 november 2026): bolagets spelbord i en lista till vänster och det valda spelbordets kort till
+// höger, samma kort som i Admin (components/table-card.tsx): öppet eller pausat, bakgrund och bord från början, nivå och
+// språk, och en rad längst ned med det som ändrats och Publicera. På telefon visas listan eller spelbordet.
+// Bolagets standard (bolagets egna förval, panel och marker, historiken) öppnas under listan och använder bolagets
+// utseendeutkast som förut (components/partner-appearance.tsx).
 import React from 'react';
 import { ChevronRight, Plus, Spade } from 'lucide-react';
 import { PartnerAppearanceLoader, brandingApiBase } from '../../partner-appearance-loader.mjs';
 import { PartnerJournal } from '../../partner-journal-loader.mjs';
+import { PartnerTableCard } from '../../table-card.tsx';
 import { loadPreviewMedia, choiceInitials, displayLabel } from '../../partner-preview-media.mjs';
 import { availablePartnerRooms, initialPartnerRoomSelection } from '../../../lib/rooms/partner-room-selection.mjs';
 import { partnerLaneState } from '../../../lib/partner-package-view.mjs';
@@ -24,13 +28,11 @@ function publishedLayers(snapshot, room) {
   return { background: state.layers.background.enabled ? state.layers.background.selected : null, table: state.layers.table.enabled ? state.layers.table.selected : null };
 }
 
-// Scenens bild på kortet: bakgrund, dealerns vila och bordsgrafik ur samma frysta
-// förhandsvisning som editorn läser. Utan bild: en lugn platta med dealerns initialer.
 // Öppna och pausade spelbord; arkiverade och andra bolags spelbord visas aldrig (Spelbord och Dealers).
-export function shownPartnerRooms(snapshot) {
-  return (snapshot.tables ?? []).filter(room => room.operatorId === snapshot.operator?.id && (room.status === 'active' || ['pending', 'paused', 'preview'].includes(room.state ?? room.status)));
-}
+export const shownPartnerRooms = availablePartnerRooms;
 
+// Scenens bild i listan: bakgrund, dealerns vila och bordsgrafik ur samma frysta förhandsvisning som kortet läser.
+// Utan bild: en lugn platta med dealerns initialer.
 export function SceneThumb({ snapshot, room }) {
   const [payload, setPayload] = React.useState(null);
   const revision = Number(snapshot.packageRevision ?? snapshot.operator?.packageRevision);
@@ -54,64 +56,64 @@ export function SceneThumb({ snapshot, room }) {
   </div>;
 }
 
-export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase, onSaved, onDirtyChange, initialRoomId, initialRoomScope, selection: controlledSelection, onSelectionChange, list = false, active = true, notify }) {
+export function PartnerRoomWorkspace({ snapshot, copy, language = 'sv', apiBase, onSaved, onDirtyChange, onTableChange, initialRoomId, initialRoomScope, selection: controlledSelection, onSelectionChange, list = false, active = true, notify }) {
   const en = language === 'en', t = (sv, english) => en ? english : sv;
   const [localSelection, setLocalSelection] = React.useState(() => initialPartnerRoomSelection(snapshot, initialRoomId, initialRoomScope));
   const selection = controlledSelection ?? localSelection;
   const rooms = availablePartnerRooms(snapshot), roomId = selection.roomId;
-  const all = shownPartnerRooms(snapshot);
   const unavailable = selection.unavailable || roomId !== '' && !rooms.some(room => room.id === roomId);
-  const setRoomId = id => (onSelectionChange ?? setLocalSelection)({ roomId: id, unavailable: false });
+  // Ett spelbords osparade val följer inte med till ett annat spelbord: fråga först.
+  // reportDirty behåller sin identitet mellan renderingarna och anropar alltid den senaste onDirtyChange.
+  const dirty = React.useRef({ value: false, onDirtyChange, report: null });
+  dirty.current.onDirtyChange = onDirtyChange;
+  dirty.current.report ??= value => { dirty.current.value = value; dirty.current.onDirtyChange?.(value); };
+  const reportDirty = dirty.current.report;
+  const setRoomId = id => {
+    if (id !== roomId && dirty.current.value && typeof window !== 'undefined' && !window.confirm(copy.unsavedLeave)) return;
+    (onSelectionChange ?? setLocalSelection)({ roomId: id, unavailable: false });
+  };
   // Historiken läser bolagets publiceringar (GET /journal?kind=publications) med reports.read.
   const canJournal = (snapshot.permissions ?? []).includes('reports.read');
   const selectedRoom = rooms.find(room => room.id === roomId) ?? null;
   const listHref = workspaceSurfacePath('partner', 'rooms', snapshot.operator?.slug);
   const helpHref = workspaceSurfacePath('partner', 'help', snapshot.operator?.slug);
-  const details = room => [displayLabel(room?.dealer?.label ?? ''), room?.settings?.limitPreset ? PRESETS[room.settings.limitPreset] ?? room.settings.limitPreset : null, room?.settings?.language ? languageWord(room.settings.language, en) : null].filter(Boolean).join(' · ');
-  const card = room => {
-    const open = room.state === 'live' || room.status === 'active', editable = rooms.some(row => row.id === room.id);
-    const body = <>
+  const base = brandingApiBase(apiBase);
+  const details = room => [room?.settings?.limitPreset ? PRESETS[room.settings.limitPreset] ?? room.settings.limitPreset : null, room?.settings?.language ? languageWord(room.settings.language, en) : null].filter(Boolean).join(' · ');
+  const row = room => {
+    const open = room.state === 'live' || room.status === 'active', current = !list && !unavailable && room.id === roomId;
+    return <button type="button" className="room-row" aria-current={current ? 'true' : undefined} onClick={() => setRoomId(room.id)} aria-label={t(`Öppna ${room.name}`, `Open ${room.name}`)}>
       <SceneThumb snapshot={snapshot} room={room} />
-      <div className="room-card-body">
-        <div className="room-card-text"><Tip content={room.name}><div className="strong ellipsis">{room.name}</div></Tip><div className="small muted ellipsis">{details(room) || '—'}</div></div>
-        <div className="room-card-chips"><Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('öppet', 'open') : t('pausat', 'paused')}</Badge>{snapshot.draft && editable ? <Badge tone="accent">{t('utkast', 'draft')}</Badge> : null}</div>
-      </div>
-    </>;
-    return editable
-      ? <button type="button" key={room.id} className="room-card" onClick={() => setRoomId(room.id)} aria-label={t(`Öppna ${room.name}`, `Open ${room.name}`)}>{body}</button>
-      : <div key={room.id} className="room-card paused" title={t('Pausade spelbord öppnas av Scoutgaming. Begär under Hjälp och kontakt.', 'Paused tables are opened by Scoutgaming. Request it under Help and contact.')}>{body}</div>;
+      <span className="room-row-text"><Tip content={room.name}><span className="strong ellipsis">{room.name}</span></Tip><span className="small muted ellipsis">{details(room) || displayLabel(room.dealer?.label ?? '') || '—'}</span></span>
+      <Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('Öppet', 'Open') : t('Pausat', 'Paused')}</Badge>
+    </button>;
   };
-  const journal = canJournal && /^(?:\/admin-app)?\/api\/partner$/.test(brandingApiBase(apiBase))
-    ? <PartnerJournal base={brandingApiBase(apiBase)} operatorSlug={snapshot.operator.slug} operatorId={snapshot.operator.id} language={language} kind="publications" /> : null;
-  const title = selectedRoom ? selectedRoom.name : t('Bolagets standard', 'Company default');
-  // Bolagets bakgrund, bord, dealer och bordsfärg gäller bara spelbord på bolagets scen (branding.lane, annars den
-  // första); panel och marker gäller alla spelbord (resolveRoomBranding i packages/operators/contracts/branding.mjs).
-  const lanes = snapshot.presentation?.lanes ?? [];
-  const defaultLaneId = snapshot.branding?.lane ?? lanes[0]?.id;
-  const defaultLaneName = displayLabel(lanes.find(lane => lane.id === defaultLaneId)?.label ?? '');
-  const defaultScope = defaultLaneName
-    ? t(`gäller spelbord på scenen ${defaultLaneName} som inte har egna val; panel och marker gäller alla spelbord`, `applies to tables on the scene ${defaultLaneName} without their own choices; panel and chips apply to every table`)
-    : t('gäller spelbord på bolagets scen som inte har egna val; panel och marker gäller alla spelbord', 'applies to tables on the company scene without their own choices; panel and chips apply to every table');
-  const header = { title, crumbs: <Crumbs items={[{ label: copy.rooms, href: listHref }, { label: title }]} />,
-    playHref: selectedRoom?.state === 'live' ? selectedRoom.playUrl ?? null : null };
-  // Editorn förblir monterad (dold) i listan så att osparade val aldrig tappas.
-  const editor = !unavailable ? <div hidden={list}>
-    <PartnerAppearanceLoader apiBase={apiBase} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} language={language} active={active && !list} roomId={roomId}
-      onRoomChange={setRoomId} onDirtyChange={onDirtyChange} onSaved={onSaved} roomState={selectedRoom?.state ?? null} settings={selectedRoom?.settings ?? null}
-      header={header} onNotice={notify} history={journal} sceneLinks={snapshot.accessClass === 'internal-admin'} />
-  </div> : null;
-  if (!list) return <div className="page">
-    {unavailable ? <><Crumbs items={[{ label: copy.rooms, href: listHref }, { label: t('Inte tillgängligt', 'Not available') }]} />
-      <Note tone="danger" role="alert">{t('Det begärda spelbordet är inte tillgängligt för bolaget. Välj ett spelbord i listan.', 'The requested table is not available for the company. Choose a table from the list.')}</Note>
-      <div><Btn href={listHref}>{t('Till spelborden', 'To the tables')}</Btn></div></> : null}
-    {editor}
-  </div>;
-  return <Page title={copy.rooms} intro={t('Välj ett spelbord för att byta dealer, bakgrund eller bordsgrafik. Ni sparar ett utkast, granskar och publicerar; spelarna får ändringarna vid nästa runda; ett tomt spelbord får dem direkt när någon sätter sig.', 'Choose a table to change dealer, background or table graphics. You save a draft, review and publish; players get the changes at the next round; an empty table gets them as soon as someone sits down.')}
+  const journal = canJournal && /^(?:\/admin-app)?\/api\/partner$/.test(base)
+    ? <PartnerJournal base={base} operatorSlug={snapshot.operator.slug} operatorId={snapshot.operator.id} language={language} kind="publications" /> : null;
+  const company = !unavailable && roomId === '';
+  const back = <Crumbs items={[{ label: copy.rooms, href: listHref }, { label: company ? t('Bolagets standard', 'Company default') : selectedRoom?.name ?? '' }]} />;
+  // Bolagets panel, marker och förval för bolagets scen; spelborden har sina egna kort.
+  const companyEditor = company ? <PartnerAppearanceLoader apiBase={apiBase} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} language={language} active={active} roomId=""
+    onDirtyChange={reportDirty} onSaved={onSaved} onNotice={notify} header={{ title: t('Bolagets standard', 'Company default'), crumbs: <span className="rooms-back">{back}</span> }} history={journal}
+    sceneLinks={snapshot.accessClass === 'internal-admin'} /> : null;
+  const card = selectedRoom && !company ? <PartnerTableCard key={selectedRoom.id} operatorId={snapshot.operator.id} operatorSlug={snapshot.operator.slug} apiBase={base} language={language}
+    room={{ id: selectedRoom.id, name: selectedRoom.name, state: selectedRoom.state ?? (selectedRoom.status === 'active' ? 'live' : selectedRoom.status), laneId: selectedRoom.presentationId }} helpHref={helpHref} crumbs={<span className="rooms-back">{back}</span>}
+    onDirtyChange={reportDirty} onPublished={(receipt, fresh) => { if (receipt) onSaved?.(receipt); if (fresh) onTableChange?.(fresh); }} /> : null;
+  return <Page title={copy.rooms} intro={t('Välj ett spelbord för att ändra bakgrund, bord, nivå och språk. Publicera, så syns det för spelarna efter pågående runda.', 'Choose a table to change background, table, level and language. Publish, and players see it after the round in play.')}
     actions={<Btn href={helpHref + '?begar=room'}><Plus size={15} aria-hidden="true" />{t('Begär ett spelbord till', 'Request another table')}</Btn>}>
-    {all.length ? <div className="room-grid" role="list" aria-label={copy.rooms}>{all.map(room => <div role="listitem" key={room.id}>{card(room)}</div>)}</div>
-      : <Empty chip={null} icon={<Spade size={20} />} title={t('Inga spelbord ännu', 'No tables yet')} text={t('Scoutgaming skapar och publicerar bolagets spelbord.', 'Scoutgaming creates and publishes the company tables.')} />}
-    {rooms.length ? <div className="room-default"><button type="button" className="link-quiet" onClick={() => setRoomId('')}>{t('Bolagets standard', 'Company default')}<ChevronRight size={14} aria-hidden="true" /></button>
-      <span className="small muted">{defaultScope}</span></div> : null}
-    {editor}
+    <div className="rooms-split" data-view={list ? 'list' : 'room'}>
+      <div className="rooms-list">
+        {rooms.length ? <div className="room-rows" role="list" aria-label={copy.rooms}>{rooms.map(room => <div role="listitem" key={room.id}>{row(room)}</div>)}</div>
+          : <Empty chip={null} icon={<Spade size={20} />} title={t('Inga spelbord ännu', 'No tables yet')} text={t('Scoutgaming skapar och publicerar bolagets spelbord.', 'Scoutgaming creates and publishes the company tables.')} />}
+        {rooms.length ? <div className="room-default"><button type="button" className="link-quiet" aria-current={company ? 'true' : undefined} onClick={() => setRoomId('')}>{t('Bolagets standard', 'Company default')}<ChevronRight size={14} aria-hidden="true" /></button>
+          <span className="small muted">{t('Panel och marker för alla spelbord, och bolagets förval.', 'Panel and chips for every table, and the company defaults.')}</span></div> : null}
+      </div>
+      <div className="rooms-detail">
+        {unavailable ? <><Crumbs items={[{ label: copy.rooms, href: listHref }, { label: t('Inte tillgängligt', 'Not available') }]} />
+          <Note tone="danger" role="alert">{t('Det begärda spelbordet är inte tillgängligt för bolaget. Välj ett spelbord i listan.', 'The requested table is not available for the company. Choose a table from the list.')}</Note>
+          <div><Btn href={listHref}>{t('Till spelborden', 'To the tables')}</Btn></div></> : null}
+        {companyEditor}
+        {card}
+      </div>
+    </div>
   </Page>;
 }

@@ -56,13 +56,12 @@ test('an explicit room missing from the fresh package never mounts company-defau
 });
 
 
-test('Admin room mode forwards exact room, disabled state and operation callbacks without changing the operator',async()=>{
+test('the loader forwards the exact room and the dirty callback without changing the operator',async()=>{
  const data={...receipt('op-a'),rooms:[{id:'room-a',game:'roulette'},{id:'room-b',game:'blackjack'}]},h=loaderHarness(async()=>ok(data));
- const dirty=()=>{},busy=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',roomLayout:true,disabled:true,onDirtyChange:dirty,onBusyChange:busy};
+ const dirty=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',onDirtyChange:dirty};
  h.render(props);await h.flush();const panel=h.render(props).props.children.props;
  assert.equal(panel.roomId,'room-a');assert.equal(panel.initial.operatorId,'op-a');
- assert.deepEqual(panel.initial.rooms,data.rooms);
- assert.equal(panel.roomLayout,true);assert.equal(panel.disabled,true);assert.equal(panel.onDirtyChange,dirty);assert.equal(panel.onBusyChange,busy);
+ assert.deepEqual(panel.initial.rooms,data.rooms);assert.equal(panel.onDirtyChange,dirty);
 });
 
 test('loader rejects unknown room games but accepts older responses without game',async()=>{
@@ -73,15 +72,4 @@ test('loader rejects unknown room games but accepts older responses without game
   if(game===undefined)assert.equal(view.props.children.props.initial.rooms[0].game,undefined);
   else assert.equal(view.props.role,'alert');
  }
-});
-
-test('Admin room mode forwards the Admin layer unlock and the header status callback',async()=>{
- const data={...receipt('op-a'),rooms:[{id:'room-a',game:'blackjack'}]},h=loaderHarness(async()=>ok(data));
- const onStatus=()=>{},props={apiBase:'/admin-app/api/partner',operatorId:'op-a',operatorSlug:'alpha',roomId:'room-a',roomLayout:true,adminChoices:true,publication:'room',onStatus};
- h.render(props);await h.flush();const panel=h.render(props).props.children.props;
- assert.equal(panel.adminChoices,true);assert.equal(panel.onStatus,onStatus);
- assert.equal(panel.publication,'room');
- const partner=h.render({...props,adminChoices:undefined,publication:undefined}).props.children.props;
- assert.equal(partner.adminChoices,false,'partners keep the company gate by default');
- assert.equal(partner.publication,'inline','partners retain their own publication');
 });

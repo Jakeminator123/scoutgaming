@@ -1,6 +1,8 @@
-// An explicit room link must never become company defaults or another room.
+// An explicit room link must never become company defaults or another room. The company's own open and paused tables
+// (a paused one opens its card, where the company may open it again); archived and foreign tables never.
 export function availablePartnerRooms(snapshot) {
-  return (snapshot.tables ?? []).filter(room => room.operatorId === snapshot.operator?.id && room.status === 'active');
+  return (snapshot.tables ?? []).filter(room => room.operatorId === snapshot.operator?.id
+    && (room.status === 'active' || ['pending', 'paused', 'preview'].includes(room.state ?? room.status)));
 }
 
 export function initialPartnerRoomSelection(snapshot, requestedRoomId, requestedScope) {

@@ -10,13 +10,10 @@ export type PartnerAppearanceInitial = {
 export type AppearanceReview = {reviewToken:string;draftRevision:number;packageRevision:number;branding:EditableBranding;changes:{roomId:string|null;key:string;before:string|null;after:string|null}[];affectedRooms:string[];hiddenTableChanges?:number;tablesHidden?:boolean};
 export function appearanceBranding(value:unknown):EditableBranding;
 export function sameAppearance(left:unknown,right:unknown):boolean;
-export function isRoomMaterialChange(live:unknown,draft:unknown,roomId:string|undefined,options?:{dealers?:true|readonly string[]|null}):boolean;
 export function appearanceDraftRevision(state:PartnerAppearanceInitial):number;
 export function appearanceDraftBranding(state:PartnerAppearanceInitial):EditableBranding;
 export function appearanceReceipt(value:unknown,operatorId:string):value is PartnerAppearanceInitial;
 export function appearanceReview(value:unknown,expected:{draftRevision:number;packageRevision:number;branding:unknown}):value is AppearanceReview;
 export function changeAppearance(value:EditableBranding,change:{roomId?:string|null;key:string;selection:string|null}):EditableBranding;
 export function resetAppearanceRoom(value:EditableBranding,roomId:string):EditableBranding;
-export type AppearanceRoomLive = Record<'background'|'dealer'|'table',string|null>;
-export function appearanceRoomStatus(state:PartnerAppearanceInitial,roomId:string):{roomId:string;laneId:string;packageRevision:number;draftRevision:number;draft:boolean;live:AppearanceRoomLive}|null;
 export function appearanceChangeCount(left:unknown,right:unknown):number;

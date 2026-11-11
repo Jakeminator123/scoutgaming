@@ -1,4 +1,3 @@
-export {isRoomMaterialChange} from '../../../packages/operators/contracts/branding.mjs';
 import {PARTNER_BRANDING_FIELDS as KEYS, PARTNER_ROOM_BRANDING_FIELDS as ROOM_KEYS} from '../../../packages/operators/contracts/branding.mjs';
 import {TABLE_LOOK_BRANDING_FIELDS} from '../../../packages/presentation/contracts/table-look.mjs';
 // Spelkonsolen (console, chips) is lane-independent: changing the company scene keeps it.
@@ -56,19 +55,6 @@ export function resetAppearanceRoom(value, roomId) {
   const result = appearanceBranding(value);
   if (result.roomOverrides) delete result.roomOverrides[roomId];
   return appearanceBranding(result);
-}
-
-// What the player meets now in one room: the published choice, the inherited
-// company choice for the same composition, else the composition default.
-export function appearanceRoomStatus(state, roomId) {
-  const room = state?.rooms?.find(row => row.id === roomId);
-  const lane = state?.presentation?.lanes?.find(row => row.id === room?.presentationLaneId);
-  if (!room || !lane) return null;
-  const published = appearanceBranding(state.branding);
-  const inherited = (published.lane ?? state.presentation.lanes[0]?.id) === lane.id ? published : {};
-  const override = published.roomOverrides?.[room.id] ?? {};
-  const live = Object.fromEntries(['background', 'dealer', 'table'].map(key => [key, override[key] ?? inherited[key] ?? lane.layers?.[key]?.default ?? null]));
-  return { roomId: room.id, laneId: lane.id, packageRevision: state.packageRevision, draftRevision: appearanceDraftRevision(state), draft: Boolean(state.draft), live };
 }
 
 // How many values differ between two brandings (company fields and every room
