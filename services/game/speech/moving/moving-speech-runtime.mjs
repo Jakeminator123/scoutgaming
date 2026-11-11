@@ -1151,7 +1151,9 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
         issue(descriptor,recipient) {
           const started=records.get(descriptor?.id);
           if(started?.opening)started.openingStarted=true;
-          const issued=api.issue(descriptor,recipient),record=issued?records.get(descriptor.id):null;
+          // A session that already listens (it buffered the line) gets a spare ticket: its start frame is the same,
+          // but the line still ends when its listeners have played it (moving-speech-room-relay.mjs).
+          const issued=api.issue(descriptor,recipient,{spare:true}),record=issued?records.get(descriptor.id):null;
           if(record&&!record.playNoted){record.playNoted=true;noteMovingSpeechActivity(record.dealerId,'speech');}
           return issued;
         },
@@ -1173,10 +1175,10 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
     },
     // One more listener for a room answer: the same descriptor with that recipient's own single-use ticket, or null
     // once the answer's buffer is gone (that listener keeps the text).
-    issue(descriptor,recipient) {
+    issue(descriptor,recipient,{spare=false}={}) {
       const broadcast=relay.get(descriptor?.id);
       if (!broadcast||descriptor.attemptId!==broadcast.attemptId||descriptor.nonce!==broadcast.nonce) return null;
-      const issued=broadcast.issue(recipient);
+      const issued=broadcast.issue(recipient,{spare});
       return issued&&Object.freeze({...descriptor,...issued});
     },
     // A (7 Nov 2026): called when the question arrives, in parallel with the model. Admits and submits the GPU job

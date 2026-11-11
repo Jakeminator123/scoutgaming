@@ -271,3 +271,42 @@ test('retirePlan closes the line of a start the table did not commit; a throwing
   assert.throws(() => g.relay.open({ id: 'b'.repeat(32), attemptId: 'x', nonce: 'y', planId, frames: 12, owner: 's', playerId: 'p', dealerId: 'd', planKey: 'k' }),
     /moving_speech_relay_invalid/, 'a plan key needs its check');
 });
+
+// Förbuffring (11 Nov 2026): a browser that buffered the opening line before its start already listens when the start
+// hands every socket a ticket. That second ticket is spare: usable, but it does not keep a played line open.
+test('a spare ticket for a session that already listens does not hold a finished broadcast open; an ordinary one does', async t => {
+  for (const spare of [true, false]) {
+    const f = await setup(t);
+    const a = f.connect(f.broadcast.issue(f.recipient('alice')).ticket, 'alice'); assert.equal(await a.opened, 101);
+    await until(() => a.messages.length === 3);
+    const second = f.broadcast.issue(f.recipient('alice'), { spare });
+    assert.match(second.ticket, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
+    for (const n of [0, 1, 2]) f.broadcast.push(chunk(n, 12), 12);
+    f.broadcast.push([[JSON.stringify({ t: 'done', id: planId, frames: 36 }), false]]); f.broadcast.end();
+    a.credit(36); assert.equal(await a.close, 1000);
+    await pause(40);
+    assert.equal(f.relay.get(id) === null, spare, spare ? 'closed once its listener had played it' : 'an unredeemed ordinary ticket keeps it for its lifetime');
+    if (!spare) assert.equal(f.broadcast.listened(), true);
+    f.relay.close();
+  }
+});
+
+test('a spare ticket is a ticket once redeemed, never a listener before, and ordinary for a session that does not listen', async t => {
+  const f = await setup(t);
+  const a = f.connect(f.broadcast.issue(f.recipient('alice')).ticket, 'alice'); assert.equal(await a.opened, 101);
+  await until(() => a.messages.length === 3);
+  const spare = f.broadcast.issue(f.recipient('alice'), { spare: true });
+  // Its listener leaves before the end: nobody can hear the broadcast, although the spare ticket has not expired.
+  a.socket.close(); await a.close; await pause(20);
+  assert.equal(f.broadcast.listened(), false);
+  // Redeemed, it serves the buffer like any ticket and counts from then on.
+  const again = f.connect(spare.ticket, 'alice'); assert.equal(await again.opened, 101);
+  await until(() => again.messages.length === 3);
+  assert.equal(f.broadcast.listened(), true);
+  assert.equal(await f.connect(spare.ticket, 'alice').opened, 403, 'single use');
+  // Asked as spare for a session without a listener here, it is an ordinary ticket.
+  again.socket.close(); await again.close; await pause(20);
+  assert.equal(f.broadcast.listened(), false);
+  assert.ok(f.broadcast.issue(f.recipient('bob'), { spare: true }));
+  assert.equal(f.broadcast.listened(), true);
+});

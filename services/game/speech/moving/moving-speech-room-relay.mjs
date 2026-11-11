@@ -13,6 +13,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 // (room, round and take key) and planCurrent() says whether the table still deals it; once it does not, the broadcast
 // closes, no ticket is issued or redeemed and no further packet reaches any listener (late packets are dropped, never
 // shown on another plan's frames). retirePlan(planKey) closes it at once when the table commits a different start.
+// Förbuffring (11 Nov 2026): a browser may listen to an opening line before its start (it buffers the line). The start
+// still hands every socket a ticket; issue(recipient, {spare: true}) marks the one for a session that already listens
+// here. A spare ticket can be redeemed like any other, but until it is, it neither counts as someone who can still
+// hear the broadcast nor holds a finished broadcast open: the line ends when its listeners have played it, as before.
 const fail = code => { throw Object.assign(Error(code), { code, statusCode: 403 }); };
 const same = (a, b) => typeof a === 'string' && typeof b === 'string'
   && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -43,11 +47,13 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
       for (const item of items) for (const [part, binary] of item.parts) if (binary) part.fill(0);
       items.length = 0; wake();
     }
+    // A ticket that may still bring a listener: not attached yet, and not a spare one nobody has redeemed.
+    const pending = entry => !entry.attached && !(entry.spare && !entry.used);
     // Closes early once the answer is complete, nobody listens and no issued ticket can still be redeemed.
     function settle() {
       if (state !== 'done' || listeners.size) return;
       // A redeemed ticket counts until its socket attaches: the upgrade completes after redeem.
-      const latest = Math.max(0, ...[...tickets.values()].filter(entry => !entry.attached).map(entry => entry.exp));
+      const latest = Math.max(0, ...[...tickets.values()].filter(pending).map(entry => entry.exp));
       clearTimeout(settleTimer);
       if (latest <= now()) { close(); return; }
       settleTimer = setTimeout(settle, latest - now() + 1); settleTimer.unref?.();
@@ -79,17 +85,19 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
       end() { if (state === 'open') { state = 'done'; wake(); settle(); } },
       // Someone can still hear this answer: a listener, or an issued ticket that can still be redeemed and attached.
       listened() {
-        return listeners.size > 0 || [...tickets.values()].some(entry => !entry.attached && entry.exp > now() && !entry.recipient.signal?.aborted);
+        return listeners.size > 0 || [...tickets.values()].some(entry => pending(entry) && entry.exp > now() && !entry.recipient.signal?.aborted);
       },
       fail: close, close, settle,
-      issue(recipient) {
+      issue(recipient, { spare = false } = {}) {
         if (state === 'closed' || state === 'failed' || !planHolds() || recipient?.signal?.aborted || typeof recipient?.owner !== 'string' || !recipient.owner
           || typeof recipient.playerId !== 'string') return null;
         const exp = Math.min(now() + ticketMs, closesAt);
         if (exp <= now()) return null;
         const r = randomBytes(16).toString('hex');
         const body = Buffer.from(JSON.stringify({ sessionId: id, exp, attemptId, nonce, r })).toString('base64url'), ticket = body + '.' + sign(body);
-        tickets.set(r, { ticket, exp, recipient, used: false, attached: false });
+        // Spare only while that session's own listener is attached here.
+        const held = spare === true && [...listeners].some(listener => listener.recipient.owner === recipient.owner && listener.recipient.playerId === recipient.playerId);
+        tickets.set(r, { ticket, exp, recipient, used: false, attached: false, spare: held });
         return Object.freeze({ ticket, expiresAt: exp });
       },
     };
@@ -120,7 +128,7 @@ export function createMovingSpeechRoomRelay({ ticketSecret, resolveOwner, now = 
     const controller = new AbortController(), signal = controller.signal;
     let credit = 0, sent = 0, index = 0, wakeSelf = null, awaitingPlayed = false, played = false, deadline;
     // Stopping also terminates the socket: a listener stuck in a send that never drains is cut off as well.
-    const listener = { stop: () => { if (signal.aborted) return; controller.abort(); wakeSelf?.(); ws.terminate(); } };
+    const listener = { recipient, stop: () => { if (signal.aborted) return; controller.abort(); wakeSelf?.(); ws.terminate(); } };
     const fromSocket = () => listener.stop();
     entry.attached = true; b.listeners.add(listener);
     if (!['open', 'done'].includes(b.state)) listener.stop();

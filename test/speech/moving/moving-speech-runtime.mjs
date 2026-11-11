@@ -1606,11 +1606,14 @@ test('opening line: a ticket before the start buffers the line from the relay, d
   assert.deepEqual(holds, []); assert.deepEqual(f.failures, []); assert.equal(client.socket.readyState, WebSocket.OPEN);
   // The committed start deals these takes: its own tickets go out, and the buffered line is played from the buffer.
   assert.equal(round.rooms.planned('room-a', 'window-a', takeKey), true); round.claim.finish();
-  assert.ok(port.issue(descriptor, { owner: 'owner-two', playerId: 'player-two' }));
+  // Every socket gets the start's ticket, also the one that buffers; that browser plays from its buffer and leaves it unused.
+  assert.ok(port.issue(descriptor, { owner: 'owner-one', playerId: 'player-one' }));
   assert.equal(port.buffer(descriptor, { owner: 'owner-one', playerId: 'player-one' }), null, 'no buffer ticket once the start has its own');
   await pause(5); assert.deepEqual(holds, ['speech'], 'the start holds the dealer warm, the buffer ticket did not');
   await client.played();
   assert.equal((await client.close).code, 1000);
+  // The unused start ticket is spare: the line ends when it was played, not when that ticket expires (15 s).
+  await waitFor(() => port.issue(descriptor, { owner: 'owner-two', playerId: 'player-two' }) === null, 1500);
   assert.deepEqual(f.failures, []);
 });
 
