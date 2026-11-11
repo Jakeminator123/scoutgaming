@@ -210,3 +210,15 @@ test('Tal shows the voice, the bank, moving speech on or off and the takes, and 
     reads: { '/admin-app/api/jobs/tal/jakob': () => moving('av'), [`/admin-app/api/jobs/${jobs.talbank}`]: () => ({ json: { job: { id: jobs.talbank, kind: 'talbank', status: 'running' } } }),
       [`/admin-app/api/jobs/${jobs.repliker}`]: () => ({ json: { job: { id: jobs.repliker, kind: 'repliker', status: 'queued' } } }) } });
 });
+
+// A read of Rörligt tal that fails says so: never Av, and never "Läses …" for ever. Nothing is sent.
+test('Tal says when moving speech could not be read', { skip }, () => {
+  const { saved, videos } = talFixture();
+  return withPage('/admin/dealers/jakob/rost', async (page, { sent }) => {
+    const card = page.locator('[data-card="tal"]');
+    await card.getByRole('heading', { name: 'Tal', exact: true }).waitFor();
+    await card.locator('[data-field="tal-moving"][data-state="okant"]').waitFor();
+    assert.equal(await card.locator('[data-field="tal-moving"]').textContent(), 'Läget gick inte att läsa');
+    assert.deepEqual(sent, [], 'a failed read sends nothing');
+  }, { saved, videos, reads: { '/admin-app/api/jobs/tal/jakob': () => ({ status: 503, json: { error: 'studio_native_unavailable' } }) } });
+});

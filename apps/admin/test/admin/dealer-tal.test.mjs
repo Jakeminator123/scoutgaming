@@ -8,7 +8,7 @@ import { addDealer, createSeedProject } from '../../../../packages/presentation/
 import { SPEECH_SLOT_IDS, bindSpeechSlotStandard, speechSlotEventId } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { DEALER_VOICE_POOL } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 import { standardsWithOtherVoice, takeNotes } from '../../../../packages/presentation/contracts/recorded-take-voice.mjs';
-import { TAL_COST_KR, jobFailureText, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsToStore, talJobsView,
+import { RORLIGT_UNREAD, TAL_COST_KR, jobFailureText, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsToStore, talJobsView,
   talStartError, talStartedJobs, talStatus, talbankHref, talbankNotes } from '../../components/admin/dealer-tal-view.mjs';
 
 const pooled = DEALER_VOICE_POOL[0];
@@ -149,6 +149,8 @@ test('Rörligt tal: one line per state, at most one button, and what stands in t
   assert.deepEqual(row(view('av', { hinder: 'Spara dealerns röst först.' })), ['Av', ['Slå på', 'pa', true], 'Spara dealerns röst först.', false]);
   assert.equal(view('pa', {}, { busy: true }).button.disabled, true, 'one switch at a time');
   for (const body of [null, {}, { rorligt: { lage: 'saving' } }]) assert.deepEqual(row(rorligtView(body)), ['Läses …', null, '', false]);
+  // A read that failed (the card sets RORLIGT_UNREAD) is a read error, never Av and never "Läses …".
+  assert.deepEqual(row(rorligtView(RORLIGT_UNREAD)), ['Läget gick inte att läsa', null, '', false]);
   assert.equal(rorligtError({ error: 'studio_tal_laddas', text: 'Talbanken laddas fortfarande. Försök igen om en minut.' }, 409), 'Talbanken laddas fortfarande. Försök igen om en minut.');
   for (const [body, status] of [[null, 500], [{ text: 'x' }, 403], [{}, 422]]) assert.equal(rorligtError(body, status), 'Det gick inte att ändra. Försök igen.');
 });

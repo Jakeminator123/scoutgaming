@@ -12,7 +12,7 @@ import { Button, cn } from './kit/kit';
 import { Dialog } from './kit/dialog';
 import { ToolSurface } from './tool-surface';
 import type { Workspace } from './lib/admin-client.mjs';
-import { RORLIGT_FAILED, TAL_START_FAILED, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsKey,
+import { RORLIGT_FAILED, RORLIGT_UNREAD, TAL_START_FAILED, jobHref, rorligtError, rorligtView, talButton, talChoices, talCostText, talHref, talJobsFromStore, talJobsKey,
   talJobsToStore, talJobsView, talStartError, talStartedJobs, talStatus, talbankHref, talbankNotes, type RorligtWanted, type TalChoiceId, type TalJob } from './dealer-tal-view.mjs';
 import './admin-overview.css';
 
@@ -50,12 +50,17 @@ export function DealerTal({ workspace, dealerId, voiceChanging = false, onRefres
   const movingNote = useId(), latestMoving = useRef(0);
   const askMoving = useCallback(async (wanted?: RorligtWanted) => {
     const mine = ++latestMoving.current;
-    const response = await fetch(talHref(dealerId), wanted ? { ...request, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rorligt: wanted }) } : request);
-    const body = await response.json().catch(() => null);
-    if (mine === latestMoving.current && response.ok && body?.rorligt) setRorligt(body);
-    return { ok: response.ok && Boolean(body?.rorligt), status: response.status, body };
+    let response: Response | null = null, body: any = null;
+    try {
+      response = await fetch(talHref(dealerId), wanted ? { ...request, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rorligt: wanted }) } : request);
+      body = await response.json().catch(() => null);
+    } catch { response = null; }
+    const ok = Boolean(response?.ok && body?.rorligt);
+    // A read that fails says so in the row; a failed switch keeps the row and says why under it (toggle).
+    if (mine === latestMoving.current && (ok || !wanted)) setRorligt(ok ? body : RORLIGT_UNREAD);
+    return { ok, status: response?.status ?? 0, body };
   }, [dealerId]);
-  const loadMoving = useCallback(async () => { try { await askMoving(); } catch { /* the row says it is being read */ } }, [askMoving]);
+  const loadMoving = useCallback(async () => { await askMoving(); }, [askMoving]);
   useEffect(() => { void loadMoving(); }, [loadMoving]);
   const movingView = rorligtView(rorligt, { busy: switching });
   useEffect(() => {

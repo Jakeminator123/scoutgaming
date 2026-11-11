@@ -34,6 +34,7 @@ export type RorligtWanted = 'pa' | 'av' | 'auto';
 export type RorligtView = { state: RorligtState | null; text: string; button: { wanted: 'pa' | 'av'; label: string; disabled: boolean } | null; note: string; auto: boolean };
 export const RORLIGT_TEXT: Readonly<Record<RorligtState, string>>;
 export const RORLIGT_READING: string;
+export const RORLIGT_UNREAD: Readonly<{ rorligt: Readonly<{ lage: 'okant'; hinder: string; laddas: boolean }> }>;
 export const RORLIGT_LOADING: string;
 export const RORLIGT_FAILED: string;
 export function rorligtView(body: unknown, options?: { busy?: boolean }): RorligtView;
