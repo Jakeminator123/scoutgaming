@@ -44,6 +44,46 @@ export function primarySeat(snapshot, focusSeat, visible = null) {
   return own.find(box => !visible || visible.includes(box)) ?? own[0] ?? null;
 }
 
+// What the betting window's buttons would do right now (Jakob 11 Nov 2026: a button shows only when it does something).
+// Read from the snapshot alone, so a button stays in place while a command is on its way; whether it can be pressed
+// this instant (connection, a pending command, the deadline) stays the controller's `can`. Ångra, Dubbla and Rensa
+// need a stake to act on, Alla egna a second own box, Upprepa a previous round on a box still owned and nothing laid
+// yet, and Redo a main bet. A ready player keeps only Rensa, which also withdraws ready (coordinator.mjs BET_OPS).
+export function bettingOptions(snapshot, serverNow = snapshot?.serverNow) {
+  const none = { undo: false, clear: false, doubleBets: false, allSeats: false, repeat: false, ready: false };
+  const s = snapshot, own = s?.me?.seats ?? [];
+  if (s?.phase !== 'bets' || !own.length) return none;
+  const player = s.players?.find(p => p.id === s.me.id);
+  if (player?.leaving === true) return none;
+  const staked = own.some(i => ['main', 'pp', 'tp'].some(field => s.bets[i]?.[field] > 0));
+  const open = player?.ready !== true && !(s.me.pausedUntil > serverNow);
+  const previous = Array.isArray(s.me.lastSettlement?.hands) && s.me.lastSettlement.hands.some(hand => own.includes(hand?.box));
+  return { undo: open && staked, clear: staked, doubleBets: open && staked, allSeats: open && own.length > 1,
+    repeat: open && !staked && previous, ready: open && own.some(i => s.bets[i]?.main > 0) };
+}
+
+// The decision console names the hand against the dealer's card: "14", a soft hand as "7/17", and the dealer's open
+// card by its value ("10" for a ten or a face card, "ess"). Display only: the server decides every total and outcome.
+const cardValue = card => card?.r === 'A' ? 11 : ['K', 'Q', 'J'].includes(card?.r) ? 10 : Number(card?.r);
+export function handTotalText(cards) {
+  if (!Array.isArray(cards) || !cards.length || cards.some(card => !Number.isFinite(cardValue(card)))) return '';
+  let total = cards.reduce((sum, card) => sum + cardValue(card), 0), soft = cards.filter(card => card.r === 'A').length;
+  while (total > 21 && soft) { total -= 10; soft--; }
+  return soft && total < 21 ? `${total - 10}/${total}` : String(total);
+}
+export function dealerShowsText(dealer) {
+  const card = Array.isArray(dealer) ? dealer[0] : null, value = cardValue(card);
+  return !Number.isFinite(value) ? '' : card.r === 'A' ? 'ess' : String(value);
+}
+
+// A standing phone moves its betting spots towards the player (Jakob 11 Nov 2026): chips lie behind the cards at a
+// real table, so the cards stay on the film's landings and only the spots move down, about 80 px at 390 px width and
+// in proportion at other widths, never closer to the console than `room` allows.
+export const PHONE_RING_REACH = 80 / 390;
+export function phoneRingReach(width, room) {
+  return Math.max(0, Math.min(Math.round(width * PHONE_RING_REACH), Math.floor(room)));
+}
+
 // Without Admin table geometry the seats stand on the landings of the room dealer's filmed profile:
 // the place where the dealer's film lays each card. A dealer without a profile keeps the calibrated row.
 // The seat's circle sits just below its landed card and hand total, as under-cards bets do on a table

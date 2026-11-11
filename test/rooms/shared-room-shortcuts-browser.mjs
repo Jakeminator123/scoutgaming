@@ -31,8 +31,11 @@ test('Chrome shared-table shortcuts: H/S/D/P act through the decision panel only
   let decided = 0;
 
   await show(turn({ version: 1 }));
+  // The panel's order on screen is its order in the document (Tab follows it): Stanna, Dubbla, Dela and Ta kort last.
   assert.deepEqual(await page.$$eval('#actions-top [data-act]', nodes => nodes.map(node => [node.dataset.act, node.getAttribute('aria-keyshortcuts'), node.title])),
-    [['double', 'D', 'Kortkommando D'], ['hit', 'H', 'Kortkommando H'], ['stand', 'S', 'Kortkommando S'], ['split', 'P', 'Kortkommando P']]);
+    [['stand', 'S', 'Kortkommando S'], ['double', 'D', 'Kortkommando D'], ['split', 'P', 'Kortkommando P'], ['hit', 'H', 'Kortkommando H']]);
+  // Only the actions the server allows are there (G6): split is not legal in this turn.
+  assert.deepEqual(await page.$$eval('#actions-top [data-act]', nodes => nodes.filter(node => node.checkVisibility()).map(node => node.dataset.act)), ['stand', 'double', 'hit']);
   // Without focus in the panel a letter is the page's: nothing is sent, also with focus on other visible table controls.
   await page.keyboard.press('h');
   await page.getByRole('button', { name: 'Sluta spela', exact: true }).focus(); assert.deepEqual(await focused(), [false, 'BUTTON']); await page.keyboard.press('s');
@@ -75,8 +78,8 @@ test('Chrome shared-table shortcuts: H/S/D/P act through the decision panel only
   await page.waitForFunction(count => window.fixture.sent.length === count, decided + 1); decided++;
   assert.deepEqual(await last(), command(5, 'hit'));
   await show(turn({ version: 7, turnSeq: 6, legalActions: ['hit', 'stand'] }));
-  assert.equal(await double.isDisabled(), true);
-  assert.deepEqual(await focused(), [true, 'hit'], 'a closed decision button hands focus to the panel\'s first open one');
+  assert.equal(await double.isDisabled(), true); assert.equal(await double.isVisible(), false, 'an action the server no longer allows leaves the panel');
+  assert.deepEqual(await focused(), [true, 'hit'], 'a decision button that left hands focus to the panel\'s primary one');
   await page.keyboard.press('s');
   await page.waitForFunction(count => window.fixture.sent.length === count, decided + 1); decided++;
   assert.deepEqual(await last(), command(6, 'stand'));
