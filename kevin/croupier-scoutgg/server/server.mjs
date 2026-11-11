@@ -623,6 +623,19 @@ async function api(req, res, route) {
   // MEDIA_BASE_URL (e.g. https://media.scoutgg.dev): where the game fetches dealer clips; empty = this host. Unset it to go back.
   if (req.method === "GET" && route === "clips") return json(res, 200, { ...MANIFEST, mediaBase: process.env.MEDIA_BASE_URL ?? "" });
   // Mouth patches of a line spoken over the moving clips: the index (catch-up for a late viewer) and each 0.5 s piece.
+  // Emil 11 Nov: the blackjack's loading screen (public/gpu-grind.js) holds the game until a warm, working lip-sync worker
+  // is there for this dealer, like the roulette's (roulette js/grind.mjs): a connected worker measured at >= 30 frames/s
+  // (rorlig ready) that knows the dealer's idle takes (the avatar with them). warm=1: the page waits behind the screen, so
+  // the table orders its worker now (activity: one session per table, three tables per worker, a warm one first). No
+  // moving lip sync here (production, local): av, the game opens as before.
+  if (req.method === "GET" && route === "lip/gpu") {
+    const q = new URL(req.url, "http://x").searchParams, d = String(q.get("dealer") ?? "");
+    if (!rorlig || !rorligOn() || !READY_TAKES[d] || !rorlig.dealers.includes(d)) return json(res, 200, { redo: true, av: true });
+    if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); live(d); }
+    const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
+    const redo = rorlig.ready(d) && kanner;
+    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr" });
+  }
   if (req.method === "GET" && route.startsWith("lip/") && rorlig) {
     const [, id, del] = route.split("/");
     if (!/^[0-9a-f-]{36}$/.test(id ?? "")) return json(res, 404, { error: "okänd replik" });
@@ -640,19 +653,6 @@ async function api(req, res, route) {
     if (!piece) return json(res, 404, { error: "ingen sådan bit" });
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "private, max-age=600" });
     return res.end(piece.bytes);
-  }
-  // Emil 11 Nov: the blackjack's loading screen (public/gpu-grind.js) holds the game until a warm, working lip-sync worker
-  // is there for this dealer, like the roulette's (roulette js/grind.mjs): a connected worker measured at >= 30 frames/s
-  // (rorlig ready) that knows the dealer's idle takes (the avatar with them). warm=1: the page waits behind the screen, so
-  // the table orders its worker now (activity: one session per table, three tables per worker, a warm one first). No
-  // moving lip sync here (production, local): av, the game opens as before.
-  if (req.method === "GET" && route === "lip/gpu") {
-    const q = new URL(req.url, "http://x").searchParams, d = String(q.get("dealer") ?? "");
-    if (!rorlig || !rorligOn() || !READY_TAKES[d] || !rorlig.dealers.includes(d)) return json(res, 200, { redo: true, av: true });
-    if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); live(d); }
-    const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
-    const redo = rorlig.ready(d) && kanner;
-    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr" });
   }
   if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: forvarm?.status() ?? null } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
   if (req.method === "GET" && route === "health") {

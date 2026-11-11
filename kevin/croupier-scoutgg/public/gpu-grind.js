@@ -62,6 +62,8 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "" }) {
     try {
       const warm = lage === "laddar" && !document.hidden ? 1 : 0;
       const r = await fetch(`/api/lip/gpu?dealer=${encodeURIComponent(dealerId)}&session=${encodeURIComponent(session)}&warm=${warm}`, { cache: "no-store" });
+      // a server without this question (an older release): the game opens as before, never a screen that stays up
+      if (!r.ok) return av();
       const g = await r.json();
       if (g.av) return av();
       if (g.redo) {

@@ -13,6 +13,9 @@ test('the blackjack waits behind its loading screen for a warm, approved lip-syn
   assert.match(grind, /get\("grind"\) === "0"/, '?grind=0 skips it');
   assert.match(grind, /INAKTIV_MS = 5 \* 60_000, BORTA_MS = 4000/);
   const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
+  // before the moving lip sync's own lip/<id> pieces, which answer anything else under lip/ with 404 (11 Nov: the screen stayed up)
+  assert.ok(server.indexOf('route === "lip/gpu"') < server.indexOf('route.startsWith("lip/")'), 'lip/gpu is answered before lip/<id>');
+  assert.match(grind, /if \(!r\.ok\) return av\(\);/, 'a server without the question: the game opens');
   const route = server.slice(server.indexOf('route === "lip/gpu"'), server.indexOf('route === "lipsync-status"'));
   assert.match(route, /if \(!rorlig \|\| !rorligOn\(\) \|\| !READY_TAKES\[d\] \|\| !rorlig\.dealers\.includes\(d\)\) return json\(res, 200, \{ redo: true, av: true \}\);/);
   assert.match(route, /q\.get\("warm"\) === "1"\) \{ const s = q\.get\("session"\); rorlig\.activity\(d, s \? sessionName\(s\) : null\);/, 'only a waiting page orders a worker');
