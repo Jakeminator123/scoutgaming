@@ -10,7 +10,8 @@ import { PARTNER_MEMBER_STATUS_WORDS } from '../../lib/partner-words.mjs';
 import * as companies from '../../components/admin/admin-companies.mjs';
 import * as pages from '../../components/admin/company-pages.mjs';
 import { companyFormProblem, createCompany } from '../../components/admin/company-create-flow.mjs';
-import { allowChoices, createCompanySelection, selectionStatus, selectionWords } from '../../components/admin/company-selection.mjs';
+import * as allowed from '../../components/admin/company-allowed.mjs';
+import * as allowedFlow from '../../components/admin/company-allowed-flow.mjs';
 import { createCompanyJournal, createCompanyRemoval, createStandardChoice, journalRows, removalView } from '../../components/admin/company-settings-flow.mjs';
 import { createCompanyTeam, defaultInviteRole, memberActions, memberStatus } from '../../components/admin/company-team-flow.mjs';
 import { createNewTable, tableStop, tableView, tableWords, TABLE_STEPS } from '../../components/admin/new-table-flow.mjs';
@@ -41,11 +42,8 @@ function fakeServer({ reads = [], writes = [] }) {
 
 const view = (extra = {}) => ({ allow: { dealer: false, tableAsset: false, background: false, language: false, limit: false, pause: false }, adjustable: { dealer: true, tableAsset: false, background: false },
   limitPresets: [], languages: ['sv', 'en'], options: { limitPresets: ['casual', 'prive', 'high'], languages: ['sv', 'en'] }, ...extra });
-const start = (extra = {}) => ({ lanes: ['a'], revision: 3, assignment: view(), ...extra });
-const catalog = operator => ({ source: 'registered', administration: { operators: [{ id: 'north', packageLanes: ['a'], packageRevision: 3, assignment: view(), ...operator }] } });
-const selection = (server, extra) => createCompanySelection({ operatorId: 'north', start: start(extra), fetchImpl: server.fetchImpl });
-const SCENES = ['a', 'b'];
-const assignmentOf = draft => ({ allow: draft.allow, limitPresets: draft.limitPresets, languages: draft.languages });
+const slice = () => allowedFlow.sliceOf({ operators: [{ id: 'north', packageLanes: ['a'], packageRevision: 3, assignment: view() }], rooms: [], compositions: [] }, 'north');
+const emptyModel = { dealers: [], backgrounds: [], tables: [], levels: [] };
 
 test('a new company needs a usable address, and new is taken by the page itself', () => {
   assert.match(companyFormProblem({ name: '', slug: 'alfa' }), /Fyll i/);
@@ -64,100 +62,17 @@ test('creating a company sends the trimmed form, and only a matching receipt cou
   }
 });
 
-test('changing only what the company may change does not send the scenes again', async () => {
-  const server = fakeServer({ writes: [() => json({ ok: true, operatorId: 'north', packageRevision: 4, assignment: view({ allow: { ...view().allow, pause: true } }) })], reads: [() => json(catalog({ packageRevision: 4, assignment: view({ allow: { ...view().allow, pause: true } }) }))] });
-  const flow = selection(server);
-  flow.toggleAllow('pause', true);
-  assert.equal(selectionStatus(flow.getState(), SCENES).canSave, true);
-  assert.equal(server.calls.length, 0, 'nothing leaves before Spara');
-  await flow.save(SCENES);
-  const [post] = server.posts();
-  assert.equal(post.url, '/admin-app/api/admin/operator-package');
-  assert.equal(post.body.action, 'publish-assignment');
-  assert.equal(post.body.expectedPackageRevision, 3);
-  assert.equal(Object.hasOwn(post.body, 'lanes'), false);
-  assert.equal(flow.getState().notice, 'Sparat.');
-  assert.equal(selectionStatus(flow.getState(), SCENES).dirty, false);
-  assert.equal(allowChoices(flow.getState()).find(row => row.key === 'pause').on, true);
-});
-
-test('scenes and choices changed together are saved in one call', async () => {
-  const sent = view({ allow: { ...view().allow, dealer: true } });
-  const server = fakeServer({ writes: [() => json({ ok: true, operatorId: 'north', lanes: ['a', 'b'], packageRevision: 4, assignment: assignmentOf(sent) })], reads: [() => json(catalog({ packageLanes: ['a', 'b'], packageRevision: 4, assignment: sent }))] });
-  const flow = selection(server);
-  flow.toggleScene('b', true); flow.toggleAllow('dealer', true);
-  await flow.save(SCENES);
-  assert.equal(server.posts().length, 1);
-  assert.deepEqual(server.posts()[0].body, { action: 'publish-company-assignment', operatorId: 'north', expectedPackageRevision: 3, lanes: ['a', 'b'], assignment: assignmentOf(sent) });
-  assert.deepEqual(flow.getState().editor.baseline, ['a', 'b']);
-  assert.equal(flow.getState().editor.revision, 4);
-});
-
-test('a company with nothing yet gets its first scenes, and its own choices open up after the read', async () => {
-  const server = fakeServer({ writes: [() => json({ ok: true, operatorId: 'north', lanes: ['b'], packageRevision: 1 })], reads: [() => json(catalog({ packageLanes: ['b'], packageRevision: 1 }))] });
-  const flow = selection(server, { lanes: [], revision: null, assignment: null });
-  assert.match(selectionStatus(flow.getState(), SCENES).problem, /minst en scen/);
-  await flow.save(SCENES);
-  assert.equal(server.calls.length, 0, 'an empty choice is never sent');
-  flow.toggleScene('b', true);
-  await flow.save(SCENES);
-  assert.deepEqual(server.posts()[0].body, { operatorId: 'north', lanes: ['b'], expectedPackageRevision: null });
-  assert.ok(flow.getState().view, 'the choices come from the read after Spara');
-});
-
-test('a scene that no longer exists stops Spara until it is unchecked', async () => {
-  const server = fakeServer({});
-  const flow = selection(server, { lanes: ['a', 'gone'] });
-  flow.toggleAllow('pause', true);
-  const status = selectionStatus(flow.getState(), SCENES);
-  assert.deepEqual(status.retired, ['gone']); assert.equal(status.canSave, false); assert.match(status.problem, /borttagen scen/);
-  await flow.save(SCENES);
-  assert.equal(server.calls.length, 0);
-});
-
-test('a conflict keeps the choices, stops Spara and reads before the next try', async () => {
-  const server = fakeServer({ writes: [() => json({}, 409)], reads: [() => json(catalog({ packageLanes: ['a', 'c'], packageRevision: 5 }))] });
-  const flow = selection(server);
-  flow.toggleScene('b', true);
-  await flow.save(SCENES);
-  assert.doesNotMatch(flow.getState().error, FORBIDDEN); assert.match(flow.getState().error, /Inget sparades|Det gick inte att spara/);
-  assert.equal(selectionStatus(flow.getState(), [...SCENES, 'c']).canSave, false);
-  await flow.save([...SCENES, 'c']);
-  assert.equal(server.posts().length, 1, 'no second try before the read');
-  await flow.reload();
-  assert.deepEqual([...flow.getState().editor.chosen].sort(), ['a', 'b', 'c'], 'the addition follows onto the fresh read');
-  assert.equal(flow.getState().editor.revision, 5);
-  assert.equal(selectionStatus(flow.getState(), [...SCENES, 'c']).canSave, true);
-});
-
-test('a failed read after Spara says so and asks for a new read', async () => {
-  const server = fakeServer({ writes: [() => json({ ok: true, operatorId: 'north', lanes: ['a', 'b'], packageRevision: 4 })], reads: [() => json({}, 500)] });
-  const flow = selection(server);
-  flow.toggleScene('b', true);
-  await flow.save(SCENES);
-  assert.equal(flow.getState().notice, 'Sparat.');
-  assert.match(flow.getState().error, /kunde inte läsas/);
-  assert.equal(flow.getState().editor.needsRefresh, true);
-});
-
-test('a read older than what was just saved does not look like unsaved work', async () => {
-  const server = fakeServer({ writes: [() => json({ ok: true, operatorId: 'north', lanes: ['a', 'b'], packageRevision: 4 })], reads: [() => json(catalog({ packageRevision: 3 }))] });
-  const flow = selection(server);
-  flow.toggleScene('b', true);
-  await flow.save(SCENES);
-  assert.deepEqual(flow.getState().editor.baseline, ['a', 'b'], 'the older read rolls nothing back');
-  assert.equal(flow.getState().editor.needsRefresh, true);
-  assert.match(flow.getState().error, /Läs in igen/);
-});
-
-test('every failure of Spara is said with the words of the page', () => {
-  const texts = [PACKAGE_RECEIPT_MISMATCH, PACKAGE_UNCONFIRMED, 'Publiceringen kunde inte bekräftas. Läs in bolaget igen.',
-    ...[403, 404, 409, 422, 500].map(assignmentPublishError),
-    ...[[409, {}], [413, {}], [413, { details: { size: 2000, limit: 1000, measure: 'compressed' } }], [422, {}], [500, {}], [500, { code: 'studio_operator_package_failed' }], [503, { code: 'studio_presentation_runtime_update_required' }], [422, { code: 'ai_table_misfit', compositionId: 'lobby', reason: 'x' }]].map(([status, payload]) => packagePublishError(status, payload))];
-  for (const text of texts) {
-    const said = selectionWords(text);
-    assert.doesNotMatch(said, FORBIDDEN, text);
-    assert.doesNotMatch(said, /Publicer|publicer/, text);
+test('every refusal of Spara och publicera is said with the words of the page', () => {
+  const failures = [{ error: PACKAGE_RECEIPT_MISMATCH }, { error: PACKAGE_UNCONFIRMED }, { error: 'Publiceringen kunde inte bekräftas. Läs in bolaget igen.' },
+    ...[403, 404, 409, 422, 500].map(status => ({ status, error: assignmentPublishError(status) })),
+    ...[[409, {}], [413, {}], [413, { details: { size: 2000, limit: 1000, measure: 'compressed' } }], [422, {}], [500, {}], [500, { code: 'studio_operator_package_failed' }], [503, { code: 'studio_presentation_runtime_update_required' }], [422, { code: 'ai_table_misfit', compositionId: 'lobby', reason: 'x' }]]
+      .map(([status, payload]) => ({ status, error: packagePublishError(status, payload) })),
+    ...['in-use', 'no-scene', 'too-large', 'too-many', 'unknown', 'role', 'not-image', 'duplicate'].map(reason => ({ status: 422, error: assignmentPublishError(422, { code: 'assignment_invalid', field: 'dealers', id: 'x', reason }),
+      refusal: { field: 'dealers', id: 'x', reason } }))];
+  for (const failure of failures) {
+    const said = allowedFlow.refusalText(failure, { model: emptyModel, slice: slice() });
+    assert.ok(said, JSON.stringify(failure));
+    assert.doesNotMatch(said, FORBIDDEN, said);
   }
 });
 
@@ -385,23 +300,24 @@ test('every stop in the chain is said with the words of the page and leads to th
 const operator = (id, name, extra = {}) => ({ id, slug: id, name, status: 'active', packageRevision: 3, archivedAt: null, packageLanes: ['a'], assignment: view(), ...extra });
 const administration = { operators: [operator('north', 'North'), operator('gone', 'Gone', { archivedAt: 9 })],
   compositions: [{ id: 'a', name: 'Lobbyn V3', dealerIds: ['vera'] }, { id: 'b', name: 'Salong', dealerIds: [] }], dealers: [{ id: 'vera', name: 'Vera', archived: false }],
-  rooms: [{ id: 'vip', name: 'VIP', operatorId: 'north', compositionId: 'a', game: 'blackjack', state: 'live', published: true }, { id: 'old', name: 'Gammal', operatorId: 'north', compositionId: 'b', game: 'blackjack', state: 'archived', published: true }, { id: 'x', name: 'X', operatorId: 'other', compositionId: 'a', game: 'blackjack', state: 'live', published: true }], revisions: { project: 'p', administration: 'a' } };
+  rooms: [{ id: 'vip', name: 'VIP', operatorId: 'north', compositionId: 'a', dealerId: 'vera', game: 'blackjack', state: 'live', published: true }, { id: 'old', name: 'Gammal', operatorId: 'north', compositionId: 'b', game: 'blackjack', state: 'archived', published: true }, { id: 'x', name: 'X', operatorId: 'other', compositionId: 'a', game: 'blackjack', state: 'live', published: true }], revisions: { project: 'p', administration: 'a' } };
 
-test('the server gives the form scenes with their dealers and only this company\'s tables', () => {
+test('the server gives only this company\'s published blackjack tables as standards and its live tables with their dealers', () => {
   const north = administration.operators[0];
-  assert.deepEqual(pages.sceneChoices(administration, north), [{ id: 'a', name: 'Lobbyn', dealers: ['Vera'], tables: ['VIP'] }, { id: 'b', name: 'Salong', dealers: [], tables: [] }]);
   assert.deepEqual(pages.standardTables(administration, north), [{ id: 'vip', name: 'VIP' }]);
-  assert.equal(pages.sceneChoices({ ...administration, compositions: [{ id: 'x', name: 'Mobile Phone Lane' }] }, north)[0].name, 'Standardscen');
-  assert.deepEqual(pages.selectionStart(north), { lanes: ['a'], revision: 3, assignment: view() });
-  assert.deepEqual(pages.selectionStart({ packageRevision: null }), { lanes: [], revision: null, assignment: null });
+  assert.equal(pages.sceneName('Mobile Phone Lane', 'x'), 'Standardscen');
+  assert.deepEqual(allowedFlow.sliceOf(administration, 'north').rooms.map(room => [room.id, room.dealerId]), [['vip', 'vera']], 'not the archived table, not another company\'s');
+  assert.equal(allowedFlow.sliceOf(administration, 'gone'), null);
 });
 
 function page(file, { teamRead } = {}) {
   const local = jsxRequire(import.meta.url);
   return jsxRequire(import.meta.url, { '@/components/portal/ui': local('../../components/portal/ui.tsx'), '@/components/admin/admin-companies.mjs': companies, '@/components/admin/company-pages.mjs': pages,
-    '@/components/admin/company-new-form': local('../../components/admin/company-new-form.tsx'), '@/components/admin/company-selection-form': local('../../components/admin/company-selection-form.tsx'),
+    '@/components/admin/company-new-form': local('../../components/admin/company-new-form.tsx'), '@/components/admin/company-allowed-form': local('../../components/admin/company-allowed-form.tsx'),
+    '@/components/admin/company-allowed.mjs': allowed, '@/components/admin/company-allowed-flow.mjs': allowedFlow,
     '@/components/admin/company-team-panel': local('../../components/admin/company-team-panel.tsx'), '@/components/admin/company-settings-cards': local('../../components/admin/company-settings-cards.tsx'),
-    '@/lib/admin-pages': { adminSession: async () => ({}), readAdminCatalog: async () => ({ administration }), readAdminCompanyTeam: async () => teamRead },
+    '@/lib/admin-pages': { adminSession: async () => ({}), readAdminCatalog: async () => ({ administration }), readAdminCompanyTeam: async () => teamRead,
+      readAdminSaved: async () => ({ project: { dealers: [{ id: 'vera', label: 'Vera' }], lanes: [], layerAssets: [] } }) },
     '@/lib/admin-reads': { tryAdminRead: async (_, read) => read() }, 'next/navigation': { notFound() { throw new Error('not-found'); } } })(file).default;
 }
 const render = async (file, props, options) => renderToStaticMarkup(await page(file, options)(props));
@@ -409,7 +325,7 @@ const params = id => ({ params: Promise.resolve({ id }) });
 const teamRead = { operator: team(), standardRoles: roles };
 
 test('the pages render one primary button, the right words and honest states', async () => {
-  const pagesToRender = [['../../app/admin/companies/new/page.tsx', {}, 'Skapa bolag'], ['../../app/admin/companies/[id]/urval/page.tsx', params('north'), 'Spara'],
+  const pagesToRender = [['../../app/admin/companies/new/page.tsx', {}, 'Skapa bolag'], ['../../app/admin/companies/[id]/urval/page.tsx', params('north'), 'Spara och publicera'],
     ['../../app/admin/companies/[id]/team/page.tsx', params('north'), 'Bjud in'], ['../../app/admin/companies/[id]/settings/page.tsx', params('north'), 'Spara']];
   for (const [file, props, button] of pagesToRender) {
     const html = await render(file, props, { teamRead });
@@ -417,8 +333,10 @@ test('the pages render one primary button, the right words and honest states', a
     assert.match(html, new RegExp(`class="btn primary[^"]*"[^>]*>${button}`), file);
     assert.doesNotMatch(visible(html), FORBIDDEN, file);
   }
-  const selectionHtml = await render('../../app/admin/companies/[id]/urval/page.tsx', params('north'));
-  assert.match(selectionHtml, /Dealers och scener/); assert.match(selectionHtml, /Används av VIP/); assert.doesNotMatch(selectionHtml, /Publicera/);
+  const allowedHtml = await render('../../app/admin/companies/[id]/urval/page.tsx', params('north'));
+  assert.match(visible(allowedHtml), /Får använda/); assert.match(visible(allowedHtml), /Vid spelbordet VIP/); assert.match(visible(allowedHtml), /1 av 1 valda/);
+  assert.doesNotMatch(visible(allowedHtml), /Dealers och scener|Låst i scenen/);
+  assert.equal(allowedHtml.match(/type="checkbox"/g).length, 1 + 3 + 2 + 6, 'every choice is a real checkbox: the dealer, three levels, two languages and six rights');
   assert.match(await render('../../app/admin/companies/[id]/team/page.tsx', params('north'), { teamRead: null }), /Teamet kunde inte läsas/);
 });
 

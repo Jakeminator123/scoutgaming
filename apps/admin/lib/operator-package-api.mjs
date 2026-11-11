@@ -20,7 +20,7 @@ import {withoutOperatorMaterials} from '../../../packages/presentation/server/op
 import {mergeOperatorMaterialsForPublication,operatorMaterialFingerprint,presentationFits,publicationRooms,readOperatorMaterialRows} from './operator-material-publication.mjs';
 import {createRoomRelease,ROOM_RELEASE_ACTION} from './rooms/room-release.mjs';
 import {AI_ADOPT_ACTION} from './ai-material-adoption.mjs';
-import {adminAssignmentView,assertAssignmentFits,assignedLists,validateAdminAssignment,validateAssignedLists,ASSIGNMENT_LISTS,PARTNER_ASSIGNMENT_KEY} from './partner-assignment.mjs';
+import {adminAssignmentView,assertAssignmentFits,assertDealerList,assignedLists,companyRoomDealers,validateAdminAssignment,validateAssignedLists,ASSIGNMENT_LISTS,PARTNER_ASSIGNMENT_KEY} from './partner-assignment.mjs';
 import {companyAppearance} from '../../../packages/presentation/contracts/appearance-options.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from './partner-workspace-access.mjs';
 import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mjs';
@@ -218,11 +218,20 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     if(typeof repository?.readDocument!=='function')fail(503);
     try{return normalizeProject((await repository.readDocument('project'))?.value);}catch{return fail(503);}
   }
-  function assignmentCandidate(operator,current,body,project=null) {
+  // Dealerlistan prövas mot bolagets spelbord, så administrationen läses bara när en dealerlista skickas.
+  async function assignmentAdministration(body) {
+    if(!Array.isArray(body.assignment?.dealers))return null;
+    try{return (await repository.readDocument('administration'))?.value??null;}catch{return fail(503);}
+  }
+  // En dealer som ett av bolagets spelbord har står kvar, och varje dealer har en scen bland `lanes` (partner-assignment.mjs).
+  const assertDealers=({assignment,current,administration,project,lanes,operatorId})=>assertDealerList(assignment,
+    {rooms:companyRoomDealers({pack:current,administration,project,operatorId}),lanes});
+  function assignmentCandidate(operator,current,body,project=null,administration=null) {
     assertAssignmentPackage(operator,current,body);
     const presentation=readPackagePresentation(current);
     if(!presentation)fail(409); // Tilldelningen bygger på paketets frysta miljöer.
     const assignment=validateAdminAssignment(body.assignment,presentation,project);
+    assertDealers({assignment,current,administration,project,lanes:presentation.lanes,operatorId:body.operatorId});
     assertAssignmentFits(current.branding,assignment);
     // Utan ny frysning gäller listorna från nästa publicering; svaret visar redan nu vilket material
     // som inte går att erbjuda i vilken scen (samma regel som publiceringen, appearance-options.mjs).
@@ -233,7 +242,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     const body=assignmentIntent(context);
     if(!repository?.transaction||!repository.withTransactionClient)fail(503);
     const operators=await store(),operator=await operators.getOperatorById(body.operatorId),current=await operators.getCurrentPackage(body.operatorId);
-    const candidate=assignmentCandidate(operator,current,body,await assignmentProject(body));
+    const candidate=assignmentCandidate(operator,current,body,await assignmentProject(body),await assignmentAdministration(body));
     const value=freeze({action:body.action,intent:canonicalStudioJson(body),operatorId:body.operatorId,expectedPackageRevision:body.expectedPackageRevision,
       ...candidate,mutations:[...nativeFilmedPlanningMutations(current),{kind:'presentation-package',value:candidate.presentation}]});
     preparedValues.add(value);return value;
@@ -288,9 +297,11 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     if (captured.mediaPreconditions.length) await videoRegistry.verifyCapturedMedia(unpublishedMediaPreconditions(captured.mediaPreconditions, previous));
     const merged = mergedMaterials(captured.presentation, await materialRows(pool, operatorId),
       {administration:snapshot.administrationDocument.value, pack:current, branding:current?.branding ?? {}, allowExtended:canExtend()});
+    const assignment = companyIntent ? validateAdminAssignment(companyIntent.assignment,merged.presentation,saved) : null;
+    // The transaction proves the same project, administration and package revisions, so this check holds there too.
+    if (assignment) assertDealers({assignment,current,administration:snapshot.administrationDocument.value,project:saved,lanes:merged.presentation.lanes,operatorId});
     const value = freeze({operatorId, lanes:[...lanes], ...captured, ...merged, expectedPackageRevision:current?.revision ?? null,
-      ...(companyIntent ? {action:COMPANY_ASSIGNMENT_ACTION,intent:canonicalStudioJson(companyIntent),
-        assignment:validateAdminAssignment(companyIntent.assignment,merged.presentation,saved),
+      ...(companyIntent ? {action:COMPANY_ASSIGNMENT_ACTION,intent:canonicalStudioJson(companyIntent),assignment,
         mutations:[...nativeFilmedPlanningMutations(current),{kind:'presentation-package',value:merged.presentation}]} : {})});
     preparedValues.add(value);
     return value;
@@ -316,7 +327,7 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
         const operators=await createOperatorStore({sql:client,scope,now,transaction:work=>repository.withTransactionClient(work)});
         const operator=await operators.getOperatorById(body.operatorId),current=await operators.getCurrentPackage(body.operatorId);
         // Läses om under bolagets lås: samma revision och samma frysta presentation som förberedelsen.
-        const candidate=assignmentCandidate(operator,current,body,await assignmentProject(body));
+        const candidate=assignmentCandidate(operator,current,body,await assignmentProject(body),await assignmentAdministration(body));
         if(canonicalStudioJson(candidate.presentation)!==canonicalStudioJson(prepared.presentation))fail(409);
         // Bara tilldelningen byts; allt annat i paketet (presentation, val, spelbord) står kvar.
         // Journalen: package.publish med tilldelningen före och efter (operator-store.mjs).

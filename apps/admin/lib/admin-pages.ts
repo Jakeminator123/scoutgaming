@@ -12,7 +12,9 @@ import { authorizedUiSession } from './ui-server';
 /** Det bolaget får ändra själv (partner-assignment.mjs adminAssignmentView). */
 export type CompanyChoicesView = { allow: Record<string, boolean>; adjustable: Record<string, boolean>; limitPresets: string[]; languages: string[]; options: { limitPresets: string[]; languages: string[] };
   /** Admins uttryckliga listor, bara de som finns (dealers, backgrounds, tables). */
-  lists?: { dealers?: string[]; backgrounds?: string[]; tables?: string[] } };
+  lists?: { dealers?: string[]; backgrounds?: string[]; tables?: string[] };
+  /** De gällande listorna, uttryckliga eller härledda ur scenerna, och varifrån (Får använda börjar där). */
+  current?: { dealers: string[]; backgrounds: string[]; tables: string[] }; source?: Record<string, 'explicit' | 'derived'> };
 export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[]; assignment?: CompanyChoicesView | null };
 export type AdminRoom = { id: string; name: string; operatorId: string; game: string; state: string; compositionId: string; published: boolean; playable: boolean;
   dealers: { id: string; name: string }[]; playUrl: string | null; settingsMissing?: boolean; materialWarning?: string };

@@ -6,15 +6,40 @@
 .partner-portal .table-publish-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:30px}
 .partner-portal .table-publish-list{display:grid;gap:4px;margin:0;padding-left:16px}
 .partner-portal .table-publish-list a{text-decoration:underline;text-underline-offset:3px}
-/* Val i rutor: Dealers och scener. */
-.partner-portal .choice-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;min-width:0;margin:0;padding:0;border:0}
-.partner-portal .choice{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--sg-border);border-radius:8px;background:var(--sg-surface);font-size:13px;cursor:pointer}
-.partner-portal .choice:hover{background:var(--sg-surface-2)}
-.partner-portal .choice:has(input:checked){border-color:var(--sg-text)}
-.partner-portal .choice:has(input:disabled){cursor:not-allowed;opacity:.6}
-.partner-portal .choice input{flex:none;width:16px;height:16px;margin:1px 0 0;accent-color:var(--sg-text)}
-.partner-portal .choice-text{display:grid;gap:2px;min-width:0}
-.partner-portal .form-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* Får använda: listor med bockar. Korten är listornas .room-card med en riktig kryssruta i hörnet; ibockat har lime kant,
+   och märket (Liten bild, Passar 9 av 11 dealers) står i text under namnet, så det förstås utan färg (R10). */
+.partner-portal .allowed-list{display:grid;gap:10px;min-width:0;margin:0;padding:0;border:0}
+.partner-portal .allowed-list legend{display:flex;align-items:baseline;gap:10px;padding:0;margin-bottom:10px}
+.partner-portal .allowed-list legend h2{font-family:var(--sg-font-display);font-size:20px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.partner-portal .allowed-list legend .count{color:var(--sg-muted);font-size:12.5px}
+.partner-portal .pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--pick-min),1fr));gap:10px;margin:0;padding:0;list-style:none}
+.partner-portal .pick-grid.dealers{--pick-min:128px}
+.partner-portal .pick-grid.backgrounds{--pick-min:180px}
+.partner-portal .pick-grid.tables{--pick-min:220px}
+.partner-portal .pick-grid.dealers .scene-thumb{aspect-ratio:1}
+.partner-portal .pick-card{position:relative;height:100%;align-content:start;cursor:pointer}
+.partner-portal .pick-card:hover{border-color:var(--sg-faint)}
+.partner-portal .pick-card.on{border-color:var(--sg-accent-line);box-shadow:0 0 0 1px var(--sg-accent-line)}
+.partner-portal .pick-card:has(.pick-box:disabled){cursor:default}
+.partner-portal .pick-box{position:absolute;top:8px;right:8px;width:20px;height:20px;margin:0;accent-color:var(--sg-lime);cursor:inherit}
+.partner-portal .pick-card .room-card-body{padding:8px 10px 10px}
+.partner-portal .pick-card .room-card-text .strong{font-size:13.5px}
+.partner-portal .pick-warn{color:var(--sg-warn-text)}
+.partner-portal .allowed-pair{display:flex;flex-wrap:wrap;gap:16px 44px}
+.partner-portal .pick-chips{display:flex;flex-wrap:wrap;gap:8px}
+.partner-portal .pick-chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--sg-border);border-radius:10px;background:var(--sg-surface);font-size:14px;font-weight:600;cursor:pointer}
+.partner-portal .pick-chip.on{border-color:var(--sg-accent-line);background:var(--sg-accent-bg)}
+.partner-portal .pick-chip input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--sg-lime)}
+.partner-portal .pick-chip small{font-family:var(--sg-font-mono);font-size:11px;font-weight:500;color:var(--sg-muted)}
+@media (max-width:760px){
+  .partner-portal .pick-grid.dealers{--pick-min:100px}
+  .partner-portal .pick-grid.backgrounds,.partner-portal .pick-grid.tables{--pick-min:150px}
+}
+.partner-portal .allowed-more{display:grid;gap:10px}
+.partner-portal .allowed-more summary{padding:10px 0;font-size:14px;font-weight:600;cursor:pointer}
+.partner-portal .allowed-lines{display:grid;gap:4px;margin:6px 0 0;padding-left:18px}
+/* Spara och publicera står kvar längst ned medan listorna rullar. */
+.partner-portal .allowed-foot{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--sg-border);background:var(--sg-bg)}
 /* Team och Nytt spelbord: fält på rad och kedjans steg. */
 .partner-portal .invite-form{align-items:flex-end}
 .partner-portal .invite-form .field{flex:1 1 200px}

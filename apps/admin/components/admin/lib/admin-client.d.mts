@@ -7,6 +7,8 @@ export type MediaFamily = {id:string;dealerId:string;eventId:string;situation:st
 export type VideoInventory = {videos:VideoEntry[];families?:MediaFamily[]};
 // The registered catalog (apps/admin/lib/design-preview-catalog.mjs): rooms carry their published state, dealers and play URL.
 export type Room = { id:string; name:string; operatorId:string; game:string; compositionId:string; laneId:string; state:string; published:boolean; playable:boolean; dealerIds:string[]; dealers:{id:string;name:string}[]; dealerSource:'published'|'saved'; playUrl:string|null; materialWarning?:'catalog_game_material_mismatch';
+  /** The dealer at the table: the frozen row's choice, else the saved scene's default (partner-assignment.mjs publishedRoomDealer). */
+  dealerId?:string|null;
   /** The published scene when the catalog can describe it (image only for a fixed image background). */
   environment?:{kind:string;fixed:boolean;label:string;image?:string}|null;
   /** The saved environment's miljöbild through Admin's layer route, for the room picture only. */
@@ -16,7 +18,9 @@ export type Room = { id:string; name:string; operatorId:string; game:string; com
 export type Catalog = { source:'registered'; readAt:string; administration:{ revisions:{project:string;administration:string}; operators:{id:string;name:string;slug:string;status:string;archivedAt:string|null;packageRevision:number|null;
     /** Bolag › Tilldelat (partner-assignment.mjs adminAssignmentView); null utan fryst presentation. */
     assignment?:{allow:Record<string,boolean>;adjustable:Record<string,boolean>;limitPresets:string[];languages:string[];options:{limitPresets:string[];languages:string[]};
-      lists?:{dealers?:string[];backgrounds?:string[];tables?:string[]}}|null;
+      lists?:{dealers?:string[];backgrounds?:string[];tables?:string[]};
+      /** De gällande listorna och varifrån de kommer (explicit eller derived). */
+      current?:{dealers:string[];backgrounds:string[];tables:string[]};source?:Record<string,'explicit'|'derived'>}|null;
     /** Ett opublicerat utseendeutkast hos bolaget (cleanBrandingDraft); Nytt spelbord väntar då. */
     appearanceDraft?:boolean;
     /** Miljöerna i bolagets publicerade tilldelning (Nytt spelbord låser bara en miljö som inget annat bolag har). */

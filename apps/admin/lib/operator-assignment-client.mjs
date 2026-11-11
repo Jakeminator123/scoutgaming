@@ -60,7 +60,7 @@ export function assignmentProblem(view, draft) {
 
 const LIST_LABELS = Object.freeze({ dealers: 'Dealerlistan', backgrounds: 'Bakgrundslistan', tables: 'Bordslistan' });
 const LIST_REASONS = Object.freeze({ unknown: 'finns inte i biblioteket', role: 'har fel roll', duplicate: 'står två gånger', 'too-many': 'har fler än 32',
-  'not-list': 'är ingen lista', 'not-image': 'är ingen bild' });
+  'not-list': 'är ingen lista', 'not-image': 'är ingen bild', 'in-use': 'används av ett spelbord', 'no-scene': 'har ingen scen hos bolaget' });
 export function assignmentPublishError(status, payload = null) {
   if (status === 403) return 'Du saknar rätt att ändra bolagets tilldelning. Inget publicerades.';
   if (status === 409) return 'Bolagets publicerade version har ändrats sedan du läste den. Inget publicerades; läs in bolaget igen.';
@@ -99,22 +99,27 @@ export async function publishAssignment({ endpoint, operatorId, revision, draft,
  * Ett osäkert kvitto eller nätutfall kräver återläsning innan ett nytt försök.
  * @param {{endpoint:string;operatorId:string;revision:number|null;lanes?:string[]|null;fetchImpl?:typeof fetch;
  *   draft?:{allow:Record<string,boolean>;limitPresets:string[];languages:string[]}|null}} options
- * @returns {Promise<{ok:true;revision:number;done:string[];message:string}|{ok:false;revision:number|null;done:string[];error:string;needsRefresh:boolean}>}
+ * Det kombinerade svaret bär också `notOffered` (tilldelat material som en scen inte kan erbjuda), och ett nej bär
+ * `status` och, för ett nekat listval, `refusal` ({field,id,reason,roomId?}) så att sidan kan säga det med egna ord.
+ * @returns {Promise<{ok:true;revision:number;done:string[];message:string;notOffered?:object[]}|{ok:false;revision:number|null;done:string[];error:string;needsRefresh:boolean;status?:number;refusal?:object|null}>}
  */
 export async function publishCompanyAssignment({ endpoint, operatorId, revision, lanes = null, draft = null, fetchImpl = fetch }) {
   if(lanes&&draft){
-    const failed=(error,needsRefresh)=>({ok:false,revision,done:[],error,needsRefresh});
+    const failed=(error,needsRefresh,detail={})=>({ok:false,revision,done:[],error,needsRefresh,...detail});
     try{
       const response=await fetchImpl(endpoint,{method:'POST',credentials:'same-origin',
         headers:{'content-type':'application/json',accept:'application/json'},
         body:JSON.stringify({action:'publish-company-assignment',operatorId,expectedPackageRevision:revision,lanes,
           assignment:assignmentBody(draft)})});
       const payload=await response.json().catch(()=>null);
-      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),response.status===409||response.status>=500);
+      const refusal=payload?.code==='assignment_invalid'?{field:payload.field??null,id:payload.id??null,reason:payload.reason??null,...(payload.roomId?{roomId:payload.roomId}:{})}:null;
+      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),response.status===409||response.status>=500,
+        {status:response.status,refusal});
       const next=verifiedPackageRevision(payload,{operatorId,lanes,revision}),view=payload?.assignment;
       if(next===null||!view||ASSIGNMENT_ALLOW_KEYS.some(key=>typeof view.allow?.[key]!=='boolean')
         ||!Array.isArray(view.limitPresets)||!Array.isArray(view.languages)||canonical(view)!==canonical(draft))return failed(PACKAGE_RECEIPT_MISMATCH,true);
-      return {ok:true,revision:next,done:['lanes','assignment'],message:`Urvalet och vad bolaget får ändra är publicerade. Version ${next}.`};
+      return {ok:true,revision:next,done:['lanes','assignment'],message:`Urvalet och vad bolaget får ändra är publicerade. Version ${next}.`,
+        notOffered:Array.isArray(payload.notOffered)?payload.notOffered.filter(row=>row&&typeof row==='object'):[]};
     }catch{return failed(PACKAGE_UNCONFIRMED,true);}
   }
   let current = revision;

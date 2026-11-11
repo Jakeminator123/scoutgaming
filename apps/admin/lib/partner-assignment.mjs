@@ -13,7 +13,10 @@
 import { materialLabel } from '../../../packages/presentation/contracts/material-catalog.mjs';
 import { ROOM_LIMIT_PRESETS } from '../../../packages/presentation/contracts/room-game-config.mjs';
 import { backgroundTooSmall } from '../../../packages/presentation/contracts/appearance-options.mjs';
-import { PARTNER_ASSIGNMENT_KEY } from '../../../packages/presentation/server/presentation-package.mjs';
+import { isPresentationRoom } from '../../../packages/presentation/contracts/presentation-room.mjs';
+import { resolveRoomBranding } from '../../../packages/operators/contracts/branding.mjs';
+import { PARTNER_ASSIGNMENT_KEY, publicPackageBranding, readPackagePresentation } from '../../../packages/presentation/server/presentation-package.mjs';
+import { listPackageRooms } from '../../../packages/presentation/server/package-rooms.mjs';
 import { validatePresentationBranding } from '../../../packages/presentation/server/presentation-storage.mjs';
 import { effectivePartnerAdjustments, partnerLayerChoices } from './partner-package-view.mjs';
 
@@ -29,8 +32,9 @@ export const ASSIGNMENT_LISTS = Object.freeze({
   tables: Object.freeze({ allow: 'tableAsset', role: 'table' }),
 });
 export const MAX_ASSIGNED = 32;
-// Skälen i ett 422 från Admins skrivning (assignmentInvalidBody).
-export const ASSIGNMENT_INVALID_REASONS = Object.freeze(['not-list', 'too-many', 'duplicate', 'unknown', 'role', 'not-image', 'too-large']);
+// Skälen i ett 422 från Admins skrivning (assignmentInvalidBody). in-use: ett av bolagets spelbord har dealern (roomId säger
+// vilket); no-scene: dealern finns inte i någon av bolagets scener, så inget spelbord kan få den.
+export const ASSIGNMENT_INVALID_REASONS = Object.freeze(['not-list', 'too-many', 'duplicate', 'unknown', 'role', 'not-image', 'too-large', 'in-use', 'no-scene']);
 const LAYER_TOKENS = Object.freeze({ dealer: 'dealer', tableAsset: 'table', background: 'background' });
 const LIST_OF_ALLOW = Object.freeze(Object.fromEntries(Object.entries(ASSIGNMENT_LISTS).map(([list, { allow }]) => [allow, list])));
 
@@ -106,12 +110,15 @@ export function partnerAssignment(pack, presentation, settings = new Map()) {
   };
 }
 
-// Admins fält (Bolag › Dealers och scener): vad bolaget får ändra, om scenerna eller en lista
+// Admins fält (Bolag › Får använda): vad bolaget får ändra, om scenerna eller en lista
 // öppnar lagret (adjustable), Admins uttryckliga insatsprofiler och språk, och listorna så
-// som de står (lists), så att sidan skickar tillbaka dem oförändrade. null utan fryst presentation.
+// som de står (lists), så att sidan skickar tillbaka dem oförändrade. current är de gällande
+// listorna (uttryckliga eller härledda ur scenerna) och source varifrån; Får använda börjar där,
+// och första sparningen gör det härledda uttryckligt. null utan fryst presentation.
 export function adminAssignmentView(pack, presentation) {
   if (!presentation) return null;
   const assignment = companyAssignment(pack, presentation), lists = assignedLists(pack), layers = laneLayers(presentation);
+  const ids = rows => rows.map(row => row.id);
   return {
     allow: assignment.allow,
     adjustable: Object.fromEntries(Object.keys(LAYER_TOKENS).map(key => [key, layers[key] || Boolean(lists[LIST_OF_ALLOW[key]])])),
@@ -119,22 +126,67 @@ export function adminAssignmentView(pack, presentation) {
     languages: assignment.languages,
     options: { limitPresets: [...ASSIGNMENT_LIMIT_PRESETS], languages: [...PARTNER_LANGUAGES] },
     ...(Object.keys(lists).length ? { lists } : {}),
+    current: { dealers: ids(assignment.dealers), backgrounds: ids(assignment.backgrounds), tables: ids(assignment.tables) },
+    source: { ...assignment.source },
   };
+}
+
+/**
+ * Spelbordets dealer i den publicerade raden: spelbordets eller bolagets val (roomOverrides, branding.dealer) när scenen
+ * tillåter det, annars scenens förval. Samma läsning som dealerns vila när den förnyas (operator-package-api.mjs).
+ */
+export function publishedRoomDealer(pack, presentation, room) {
+  const lane = presentation?.lanes?.find(row => row.id === room?.presentationLaneId);
+  if (!lane) return null;
+  let chosen = null;
+  try { chosen = resolveRoomBranding({ lane: presentation.lanes[0].id, ...publicPackageBranding(pack?.branding) }, room.id, lane.id).dealer ?? null; } catch { chosen = null; }
+  return chosen && (lane.layers.dealer.allowed ?? []).includes(chosen) ? chosen : lane.layers.dealer.default ?? null;
+}
+
+/**
+ * Bolagets spelbord som inte är arkiverade, med den dealer var och ett har: de publicerade ur den frysta raden, de som
+ * bara är sparade ur scenens förval i projektet. [{ id, name, dealerId }]. Det är dealerlistans golv (assertDealerList).
+ */
+export function companyRoomDealers({ pack, administration, project, operatorId }) {
+  let presentation = null, published = [];
+  try { presentation = pack ? readPackagePresentation(pack) : null; } catch { presentation = null; }
+  try { published = pack ? listPackageRooms({ administration, package: pack, operatorId }) : []; } catch { published = []; }
+  const rows = published.filter(room => room.state !== 'archived').map(room => ({ id: room.id, name: room.name ?? room.id, dealerId: publishedRoomDealer(pack, presentation, room) }));
+  for (const room of administration?.rooms ?? []) {
+    if (!isPresentationRoom(room) || room.operatorId !== operatorId || room.state === 'archived' || rows.some(row => row.id === room.id)) continue;
+    const lane = (project?.lanes ?? []).find(row => row?.id === room.presentationLaneId);
+    rows.push({ id: room.id, name: room.name ?? room.id, dealerId: lane?.layers?.dealer?.default ?? null });
+  }
+  return rows.filter(row => typeof row.dealerId === 'string');
+}
+
+/**
+ * Dealerlistan prövas mot bolagets spelbord och scener: en dealer som ett spelbord har kan inte tas bort (in-use, med
+ * spelbordets id), och varje dealer i listan ska finnas i någon av scenerna (no-scene), så att den går att sätta vid ett
+ * spelbord. Utan dealerlista prövas inget.
+ */
+export function assertDealerList(assignment, { rooms = [], lanes = [] } = {}) {
+  if (!Array.isArray(assignment?.dealers)) return;
+  for (const room of rooms) if (!assignment.dealers.includes(room.dealerId)) invalid('dealers', room.dealerId, 'in-use', room.id);
+  const inScene = id => lanes.some(lane => lane?.layers?.dealer?.default === id || (lane?.layers?.dealer?.allowed ?? []).includes(id) || (lane?.dealers ?? []).includes(id));
+  for (const id of assignment.dealers) if (!inScene(id)) invalid('dealers', id, 'no-scene');
 }
 function laneLayers(presentation) {
   const lanes = presentation?.lanes ?? [];
   return Object.fromEntries(Object.entries(LAYER_TOKENS).map(([key, token]) => [key, lanes.some(lane => effectivePartnerAdjustments(lane).includes(token))]));
 }
 
-const invalid = (field = null, id = null, reason = null) => {
-  throw Object.assign(new Error('assignment_invalid'), { statusCode: 422, code: 'assignment_invalid', field, id, reason });
+const invalid = (field = null, id = null, reason = null, roomId = null) => {
+  throw Object.assign(new Error('assignment_invalid'), { statusCode: 422, code: 'assignment_invalid', field, id, reason, ...(roomId ? { roomId } : {}) });
 };
-/** Det fasta svaret på ett nekat listval: fält, id och skäl, aldrig mer. null för andra fel. */
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+/** Det fasta svaret på ett nekat listval: fält, id och skäl (för in-use också spelbordets id), aldrig mer. null för andra fel. */
 export function assignmentInvalidBody(error) {
   if (error?.code !== 'assignment_invalid' || !ASSIGNMENT_INVALID_REASONS.includes(error.reason)
     || error.field !== null && !Object.hasOwn(ASSIGNMENT_LISTS, error.field)) return null;
-  const id = typeof error.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(error.id) ? error.id : null;
-  return { error: 'assignment_invalid', code: 'assignment_invalid', field: error.field, id, reason: error.reason };
+  const id = typeof error.id === 'string' && SAFE_ID.test(error.id) ? error.id : null;
+  const room = error.reason === 'in-use' && typeof error.roomId === 'string' && SAFE_ID.test(error.roomId) ? { roomId: error.roomId } : {};
+  return { error: 'assignment_invalid', code: 'assignment_invalid', field: error.field, id, reason: error.reason, ...room };
 }
 
 /**

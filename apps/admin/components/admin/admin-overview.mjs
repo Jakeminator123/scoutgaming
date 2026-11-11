@@ -54,7 +54,7 @@ export function waitingRows({ operators, rooms }, gaps) {
     add(`paused:${room.id}`, 'info', 'Pausat', room.name, `${company(room)} · Öppnas på spelbordets kort`, tableHref(room));
   }
   for (const operator of operators.filter(row => activeOperator(row) && row.packageRevision === null)) {
-    add(`company:${operator.id}`, 'accent', 'Inga dealers och scener', operator.name, 'Bolaget har inget att använda ännu', `${ADMIN_BASE}/companies/${id(operator.id)}`);
+    add(`company:${operator.id}`, 'accent', 'Inget under Får använda', operator.name, 'Bolaget har inget att använda ännu', `${ADMIN_BASE}/companies/${id(operator.id)}`);
   }
   return rows;
 }
