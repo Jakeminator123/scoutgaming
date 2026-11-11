@@ -167,7 +167,7 @@ async function engineHandler({ tableAddressApi, playerSession }) {
   assert.equal(server.init.callee.name, 'createServer');
   const handlerNode = server.init.arguments[0];
   const bindings = { URL, Request, Response, Buffer, process: { env: {} }, gameOrigin: origin, studioOrigin: origin, frontendOrigin: 'https://frontend.example.invalid',
-    movingSpeechService: null, sharedRoomsEnabled: false, handleSharedRoomHttp, sharedRoomCommand: null, sharedRoomChat: null, sharedRoomQa: null, studioLabSession: null,
+    movingSpeechService: null, sharedRoomsEnabled: false, handleSharedRoomHttp, sharedRoomCommand: null, sharedRoomChat: null, sharedRoomFilmError: null, sharedRoomQa: null, studioLabSession: null,
     studioPolicyRuntime: {}, studioGameCommand: null, presentationCapabilitiesResponse: () => null, compositionRuntimeResponse: async () => null,
     auth: { handle: async () => false }, legacyBackofficeRedirect: () => null, playerSession, guestPreview: false, playerPostOriginOk: () => true,
     playerAccounts: true, tableAddressApi };

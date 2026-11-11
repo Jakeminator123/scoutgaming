@@ -1,5 +1,5 @@
 const namespace = /^\/api\/shared-room(?:[/?#]|$)/;
-const route = /^\/api\/shared-room\/([a-z0-9_-]{1,128})\/(command|chat)$/;
+const route = /^\/api\/shared-room\/([a-z0-9_-]{1,128})\/(command|chat|film-error)$/;
 const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store',
   'CDN-Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
@@ -34,7 +34,7 @@ async function send(res, status, responseHeaders, body) {
 }
 
 /** Node-only bridge; no route installation, authentication or automatic retry. */
-export async function handleSharedRoomHttp(req, res, { command, chat, engineOrigin } = {}) {
+export async function handleSharedRoomHttp(req, res, { command, chat, filmError, engineOrigin } = {}) {
   const target = req.url;
   // Own malformed raw namespace paths even when URL normalization would move
   // them elsewhere; also reject paths normalized into the protected namespace.
@@ -51,7 +51,9 @@ export async function handleSharedRoomHttp(req, res, { command, chat, engineOrig
     else await chat(req, res, { roomId: match[1], url: new URL(target, engineOrigin) });
     return true;
   }
-  if (typeof command !== 'function') {
+  // A film the player's browser could not play (shared-room-film-report.mjs) takes the command's Fetch path.
+  const handler = match[2] === 'film-error' ? filmError : command;
+  if (typeof handler !== 'function') {
     await send(res, 503, headers, '{"error":"shared_room_service_unavailable"}'); return true;
   }
   const controller = new AbortController();
@@ -64,7 +66,7 @@ export async function handleSharedRoomHttp(req, res, { command, chat, engineOrig
     if (req.method === 'POST') body = requestBody(req, res);
     const request = new Request(new URL(target, engineOrigin), { method: req.method, headers: req.headers, signal: controller.signal,
       ...(body ? { body, duplex: 'half' } : {}) });
-    const response = await command(request);
+    const response = await handler(request);
     if (body && !body.locked) await body.cancel().catch(() => {});
     if (!response) { await send(res, 404, headers); return true; }
     const content = await response.text();

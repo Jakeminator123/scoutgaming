@@ -153,6 +153,10 @@ test('F11 identities belong to the authorized process/socket, never client heade
     assert.deepEqual(upgraded.headers,[`x-croupier-room-instance: v1.${record.processId}.${record.socketNonce}`]);
   }
   const safe=JSON.stringify(records);for(const secret of ['private-cookie','secret-host',forged])assert.equal(safe.includes(secret),false);
+  // 11 Nov 2026: the channel's close and slow-read lines carry the same nonce, so a close is matched to its socket.
+  const options=[];const nonces=setup(t,{channel:{prepare:async()=>({attach:(_client,value)=>options.push(value)})}});
+  await nonces.adapter.handleUpgrade(incoming(),new Raw(),Buffer.alloc(0));
+  assert.deepEqual(options,[{socketNonce:nonces.calls.identities[0].socketNonce}]);
   for(const error of [{statusCode:401},{statusCode:403,code:'room_config_missing'}]) {
     const h=setup(t,{channel:{prepare:async()=>{throw error;}}});await h.adapter.handleUpgrade(incoming(),new Raw(),Buffer.alloc(0));
     assert.deepEqual(h.calls.identities,[]);assert.ok(h.calls.upgrade.every(x=>x.headers.length===0));

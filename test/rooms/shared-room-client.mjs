@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
 import { createSharedRoomClient, ROOM_CONFIG_MISSING } from '../../services/game/public/shared-room-client.mjs';
+import { createFilmFailureReport, filmDeviceClass } from '../../services/game/public/shared-room-film-report.mjs';
 
 const browserOrigin = 'https://game.invalid';
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
@@ -644,4 +645,37 @@ test('chat frames reach onChat without touching snapshots; a malformed chat fram
   h.sockets[0].message({ type: 'shared-room-chat', roomId: 'room-a', lineId: 'q-' + '2'.repeat(24), requestId: 'chat-2', who: 'player', seat: 9, text: 'x', at: 6 });
   await until(() => h.errors.length === 1);
   assert.deepEqual(h.errors, [{ code: 'shared_room_invalid_state' }]); assert.equal(lines.length, 1);
+});
+
+// 11 Nov 2026: "Filmen kunde inte spelas" on a phone never reached the engine's log.
+test('a film failure is posted once to the room\'s film-error route with a coarse device class and never the user agent', async () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) private-build', posts = [];
+  const env = { navigator: { userAgent: iphone, maxTouchPoints: 5 }, screen: { width: 390, height: 844 }, matchMedia: () => ({ matches: true }),
+    document: { visibilityState: 'visible' } };
+  let at = 0;
+  const report = createFilmFailureReport({ roomId: 'maud-bord', env, now: () => at, limit: 2,
+    fetch: async (url, options) => { posts.push({ url, options, body: JSON.parse(options.body) }); return new Response(null, { status: 204 }); } });
+  const clip = '20000000-0000-4000-8000-000000000002';
+  assert.equal(report({ kind: 'deal', code: 'local_film_no_presented_frame', mediaId: clip, shown: true }), true);
+  assert.equal(report({ kind: 'deal', code: 'local_film_no_presented_frame', mediaId: clip, shown: true }), false, 'one per code and clip');
+  assert.equal(report({ kind: 'speech', code: 'shared_room_media_authority_unavailable', mediaId: 'not-a-uuid', status: 503 }), true);
+  assert.equal(report({ kind: 'deal', code: 'local_film_stalled', mediaId: clip }), false, 'at most limit a minute');
+  at = 60000; assert.equal(report({ kind: 'deal', code: 'local_film_stalled', mediaId: clip }), true, 'a new minute');
+  await turn();
+  assert.deepEqual(posts.map(row => row.url), Array(3).fill('/api/shared-room/maud-bord/film-error'));
+  assert.deepEqual(posts[0].body, { code: 'local_film_no_presented_frame', device: 'phone', os: 'ios', kind: 'deal', clipId: clip, hidden: false, shown: true });
+  assert.deepEqual(posts[1].body, { code: 'local_film_failed', device: 'phone', os: 'ios', kind: 'speech', status: 503, hidden: false }, 'an unknown code is generic; a non-UUID clip is left out');
+  assert.equal(posts[0].options.method, 'POST'); assert.equal(posts[0].options.credentials, 'same-origin'); assert.equal(posts[0].options.mode, 'same-origin');
+  assert.equal(JSON.stringify(posts).includes('private-build'), false, 'the user agent never leaves the browser');
+  assert.deepEqual(filmDeviceClass({ navigator: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 }, screen: { width: 1024, height: 1366 },
+    matchMedia: () => ({ matches: true }) }), { device: 'tablet', os: 'ios' });
+  assert.deepEqual(filmDeviceClass({ navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }, screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }) }),
+    { device: 'desktop', os: 'other' });
+  assert.deepEqual(filmDeviceClass({}), { device: 'unknown', os: 'other' });
+  // A failed post, a throwing transport and a bad room never reach the page.
+  const failing = createFilmFailureReport({ roomId: 'maud-bord', env, fetch: () => { throw Error('offline'); } });
+  assert.equal(failing({ code: 'local_film_stalled' }), false);
+  const rejected = createFilmFailureReport({ roomId: 'maud-bord', env, fetch: async () => { throw Error('offline'); } });
+  assert.equal(rejected({ code: 'local_film_stalled' }), true); await turn();
+  assert.equal(createFilmFailureReport({ roomId: '../x', env, fetch: async () => {} })({ code: 'local_film_stalled' }), false);
 });
