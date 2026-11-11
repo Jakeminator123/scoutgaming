@@ -112,7 +112,7 @@ test('verktygen själva ritas: uppladdningsrutan och knappen Ta bort', () => {
   assert.match(renderToStaticMarkup(React.createElement(tools.MaterialUpload, { role: 'background' })), /Dra hit en bild eller video/);
   const target = { id: 'hall', pathname: 'p', sha256: 'a'.repeat(64), size: 48, expectedRevision: 'rev-9' };
   const html = renderToStaticMarkup(React.createElement(tools.MaterialRemove, { name: 'Hall', target }));
-  assert.match(html, /class="admin-tool[^"]*"/); assert.match(html, />Ta bort</);
+  assert.doesNotMatch(html, /admin-tool/, 'Ta bort behöver inte gamla Admins verktygsyta'); assert.match(html, /class="btn ghost small"[^>]*>.*Ta bort</);
 });
 
 test('Använd i scen står på bakgrunder och bord i biblioteket, med scenerna sidan räknat', async () => {

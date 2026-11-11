@@ -6,8 +6,8 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {studioHistoryBootstrap} from '../../lib/studio-history.mjs';
 
-// The Admin kit in a real browser: the ⋯ menu (Radix) and the dialog (native <dialog>) keep their roles,
-// focus, Esc and arrow keys. Isolated fixture; no product service is contacted.
+// The Admin kit's dialog (native <dialog>, still used by the speech card dealer-tal.tsx) in a real browser keeps its roles,
+// focus and Esc. Isolated fixture; no product service is contacted.
 const browserModule=process.env.CROUPIER_BROWSER_FIXTURE_MODULE;
 const origin='https://admin-kit.fixture.invalid',admin=fileURLToPath(new URL('../../components/admin/',import.meta.url));
 // Admin's real Tailwind stylesheet, built the way Next builds it (tools/admin-tool-css.cjs): only the test that
@@ -22,13 +22,12 @@ const catalog={schemaVersion:1,source:'registered',administration:{dealers:[{id:
 let source;
 const fixtureSource=()=>source??=build({stdin:{contents:`
 import {useState} from 'react';import {createRoot} from 'react-dom/client';
-import {ActionMenu} from './kit/menu';import {Dialog,ConfirmDialog} from './kit/dialog';
+import {Dialog,ConfirmDialog} from './kit/dialog';
 import {Button} from './kit/kit';
 window.__selected=[];window.__closed=0;
 function App(){
   const [open,setOpen]=useState(false),[confirm,setConfirm]=useState(false),[long,setLong]=useState(false);
   return <div className="preview-admin admin-tool">
-    <ActionMenu name="Nora" actions={[{id:'open',label:'Öppna dealern',onSelect:()=>window.__selected.push('open')},{id:'locked',label:'Godkänn',disabled:'Sparas inte ännu',onSelect:()=>window.__selected.push('locked')},{id:'archive',label:'Arkivera',tone:'danger',onSelect:()=>window.__selected.push('archive')}]}/>
     <Button id="open-dialog" onClick={()=>setOpen(true)}>Ny dealer</Button><Button id="open-confirm" onClick={()=>setConfirm(true)}>Arkivera</Button><Button id="open-long" onClick={()=>setLong(true)}>Ta bort bord</Button>
     <Dialog open={open} title="Ny dealer" onClose={()=>{window.__closed++;setOpen(false);}} footer={<Button onClick={()=>setOpen(false)}>Avbryt</Button>}><label>Namn<input id="name"/></label></Dialog>
     <ConfirmDialog open={confirm} title="Ta bort Nora?" confirmLabel="Bekräfta" onConfirm={()=>{}} onCancel={()=>setConfirm(false)}/>
@@ -59,29 +58,13 @@ async function withPage(run,{styles=false,viewport}={}){
       if(url.searchParams.has('styles'))return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="sv"><head><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>'});
       return route.fulfill({contentType:'text/html',body:'<div id="root"></div><script src="/fixture.js"></script>'});});
     const page=await context.newPage();page.setDefaultTimeout(7000);page.on('pageerror',error=>failures.push(error));
-    await page.goto(origin+'/admin/dealers'+(styles?'?styles':''));await page.getByRole('button',{name:'Åtgärder för Nora'}).waitFor();
+    await page.goto(origin+'/admin/dealers'+(styles?'?styles':''));await page.locator('#open-dialog').waitFor();
     try{await run(page,state);}finally{await context.close();assert.deepEqual(failures,[]);assert.deepEqual(writes,[],'the kit itself never writes');}
   }finally{await browser.close();}
 }
 const focused=page=>page.evaluate(()=>({tag:document.activeElement?.tagName,id:document.activeElement?.id,role:document.activeElement?.getAttribute('role'),text:document.activeElement?.textContent?.trim()}));
 // Radix moves menu focus in its own handlers; wait for the expected item instead of reading focus at once.
 const focusedText=async(page,text)=>{try{await page.waitForFunction(value=>document.activeElement?.textContent?.trim()===value,text,{timeout:3000});}catch{}return (await focused(page)).text;};
-
-test('the ⋯ menu opens from the keyboard, moves with the arrow keys, skips a disabled entry and closes on Esc',{skip:!browserModule},()=>withPage(async page=>{
-  const trigger=page.getByRole('button',{name:'Åtgärder för Nora'});
-  assert.equal(await trigger.getAttribute('aria-haspopup'),'menu');
-  await trigger.focus();await page.keyboard.press('Enter');
-  const menu=page.getByRole('menu');await menu.waitFor();
-  assert.equal(await page.getByRole('menuitem').count(),3);
-  assert.equal(await page.getByRole('menuitem',{name:/Godkänn/}).getAttribute('aria-disabled'),'true');
-  assert.equal(await focusedText(page,'Öppna dealern'),'Öppna dealern');
-  await page.keyboard.press('ArrowDown');assert.equal(await focusedText(page,'Arkivera'),'Arkivera','the disabled entry is skipped');
-  await page.keyboard.press('ArrowUp');assert.equal(await focusedText(page,'Öppna dealern'),'Öppna dealern');
-  await page.keyboard.press('Escape');await menu.waitFor({state:'detached'});
-  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Åtgärder för Nora');
-  await trigger.click();await page.getByRole('menuitem',{name:'Arkivera'}).click();
-  assert.deepEqual(await page.evaluate(()=>window.__selected),['archive']);
-}));
 
 test('a dialog is modal: it opens on its first field, keeps focus inside, closes on Esc and returns focus',{skip:!browserModule},()=>withPage(async page=>{
   const opener=page.locator('#open-dialog');await opener.click();

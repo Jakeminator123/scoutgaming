@@ -7,7 +7,6 @@ import { useRouter } from 'next/navigation';
 import { DeleteButton } from './tools/delete-dialog';
 import { Btn } from '../portal/ui';
 import { MaterialBulkRemove } from './material-bulk-remove';
-import { ToolSurface } from './tool-surface';
 
 export type TrashDealer = { id: string; name: string };
 const NOUN = ['dealer', 'dealers'] as const;
@@ -20,7 +19,7 @@ export function DealerTrash({ dealers, revision }: { dealers: TrashDealer[]; rev
     <div className="actions"><Btn small onClick={() => setOpen(true)} data-action="empty-dealer-trash">Töm papperskorgen ({dealers.length})</Btn></div>
     <ul className="admin-trash-list">{dealers.map(dealer => <li key={dealer.id} className="actions">
       <span>{dealer.name}</span>
-      <ToolSurface><DeleteButton kind="dealer" name={dealer.name} target={target(dealer)} onDeleted={() => router.refresh()} /></ToolSurface>
+      <DeleteButton kind="dealer" name={dealer.name} target={target(dealer)} onDeleted={() => router.refresh()} />
     </li>)}</ul>
     <MaterialBulkRemove open={open} title="Töm papperskorgen?" kind="dealer" noun={NOUN} remaining={[]} blocked={[]}
       entries={dealers.map(dealer => ({ key: dealer.id, name: dealer.name, target: target(dealer) }))} onClose={() => setOpen(false)} />

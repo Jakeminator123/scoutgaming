@@ -44,11 +44,12 @@ följer inte läget förrän de läser tokens. I ljust läge är lime bara
 knappfyllning; lime som text, kant och fokus blir `--sg-mark`, och kort med foto eller
 video behåller ljus text (`--sg-media-text`). Reglerna som ytorna mäts mot, och
 kontrollen `tools/check-ui-rules.mjs`, står i [designguiden](../../../docs/design/README.md).
-I Admins kit är flikar, filterchips och portalradens nivåväxlare minst 40 px höga (R2);
+I portalen är flikar, filterval och portalradens nivåväxlare minst 40 px höga (R2);
 en statusbricka (`Badge`) är inte klickbar och undantas.
 
-Återanvänd [Admin-kitet](../components/admin/kit/kit.tsx), [sidhuvudet](../components/admin/kit/page-header.tsx)
-och befintliga formulär-, tabell- och dialogkomponenter. Partnerportalens egna
+Återanvänd portalens delar ([ui.tsx](../components/portal/ui.tsx) och dialogerna och formulärdelarna i
+[form.tsx](../components/portal/form.tsx)) och befintliga tabellkomponenter. Gamla Admins kit
+(`components/admin/kit/`) finns bara kvar för talets kort i verktygsytan. Partnerportalens egna
 adaptrar beskrivs i [dess guide](../components/partner/README.md). De har levande
 konsumenter och kan förenklas tillsammans med dem. Historiska pixelmått, menyantal
 och komponentnamn är inte låsningar av nästa design.
