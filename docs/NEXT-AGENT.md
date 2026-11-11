@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 10 november 2026 (sen kväll); avsnitten "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 11 november 2026 (natt); avsnitten "Läget 10 november (sen kväll)", "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -11,6 +11,87 @@ av med `SCOUTGAMING_AUTO_CLEAN=0`, [lokala mappar](../START-HERE.md#lokala-mappa
 ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. Läs dess diff och
 överlämning (`node tools/portable-workflows.mjs list --repo <huvudcheckout>`) innan du börjar något nytt.
 En daterad uppgift här är inte aktuell molnacceptans.
+
+## Läget 11 november (natt): läppsynk under given är inne men inte bevisad, kallstarten håller inte
+
+Skrivet av talsessionens ledare (`scoutgaming-c4`) när den lämnade över talet till ledaren för uppdrag B (`scoutgaming-ce`).
+Main `71f374bd4`, motorn `croupier-v3` kör den sedan 01:21Z. Båda banorna står på Sparläge med öppen antagning.
+
+**Mergat i natt:** #1290 (läppsynk under given: öppningsrepliken planeras med skoövergången och grundtagningarna;
+`tools/saldo.mjs`; förladdningens avslut sägs i protokollet med `avbryt` och stängningsram) och #1295
+(`tools/tal-budget.mjs`; repliken "Smet slut", talfacket `nofunds`). Varmhållningens dygnstak är 40 USD på `croupier-v3`.
+Mauds och Veras kumulativa talbudget är höjd 13,20 → 60 USD med `tal-budget` (Jakobs ord: "varje dealer får mer"). Mauds
+och Veras tio repliker med egen röst är publicerade (Jakobsspel 71, Kalles Bolag 25); publiceringen tog med bolagets
+sparade miljöändringar.
+
+**Bevisat i produktionen i natt:** ett svar på 6,3 s spelas klart (#1283 och #1286 håller). Mauds nya talbank (38 klipp,
+med skoövergångarna) klarar motorns kostnadsfria prövning av öppningsrepliken: den släpps inte längre som
+`moving_deal_source_mismatch`. Motorns plan ger samma take-nyckel som bordet för Maud och Vera (kört med grenens kod mot
+publiceringen, `skript/geometri-oppning.mjs` i återställningsmappen 2026-11-10).
+
+**INTE bevisat, och varför** (mätt vid Mauds och Veras bord 10 november 23:02Z till 11 november 01:33Z; loggar i
+återställningsmappens `prov/probe-forladdning-*.log` och `prov/probe-oppning-maud-*.log`):
+
+1. **Förladdningen har inte fungerat en enda gång av fem.** 23:02Z: modellen laddad på 84,8 s, avslutet blev
+   `provider_cancel` (rättat i #1290, inte mätt sedan dess). 00:17Z, 01:02Z och 01:27Z: `failed`, `reason: guard`,
+   `code: drift_not_admitting` en halv sekund efter starten. 00:39Z: `reason: submit`,
+   `code: generated_speech_moving_submission_unknown` (RunPods `/run` svarade inte 2xx; statuskoden loggas inte).
+   Förladdningen görs en gång per varmhållningsperiod och provas inte igen, så perioden blir utan.
+2. **Öppningsrepliken över given har aldrig spelats.** Vid ett kallt bord släpps den som `drift_not_admitting` de första
+   minuterna efter att varmhållningen beviljats, sedan som `opening_line_late` (modellen laddas på 40–50 s, given börjar
+   efter cirka 20 s). Den sena replikens jobb avbryts hos RunPod innan workern har ringt upp
+   (`moving_speech_session_end` med `cancel: provider` utan `graceMs`), workern startar om och modellen är borta igen:
+   nästa runda är lika kall. Så länge ingen fråga får ladda modellen i lugn och ro blir bordet aldrig varmt.
+3. **Ett misslyckat RunPod-anrop spärrade allt rörligt tal för Maud i 42 minuter** (00:39Z–01:21Z). Sessionen blev
+   `submission_uncertain` utan jobb-id. Den ska släppas efter 12 minuter när endpointen är tom, men varken tiden eller Av
+   och Sparläge i Taldrift släppte den; bara motoromstarten gjorde det (`expired_missing_status`). Under tiden nekades
+   förladdning, öppningsreplik och svar med `drift_not_admitting`, och svaren blev text.
+4. **Talbankens uppladdning från GPU-workern faller ofta.** `prep.py` gör en enda PUT med 30 s tidsgräns per
+   socketoperation; lagret svarar ibland långsammare för ett arkiv på cirka 350 MB (`firstFailedPhase: bankUploadMs`,
+   `moving_worker_timeout`). Av tio bankbyggen sedan 9 november har tre fallit på `moving_worker_timeout`, två av dem
+   belagt på uppladdningen (`skript/talbank-historik.mjs`, `skript/job-diagnostik.mjs`). Veras bank är därför fortfarande den gamla (33 klipp): hennes öppningsreplik släpps
+   kostnadsfritt tills banken byggts om med `POST /admin-app/api/jobs/talbank/vera-v1` (cirka 18 min, inga merges under
+   tiden).
+5. **Efter ett bankbygge på dealerns endpoint** nekar banan en stund (`drift_not_admitting`), så en spelare som sätter
+   sig direkt efteråt får ingen förladdning.
+6. **"Smet slut" är inte byggd för någon dealer.** Koden är ute. Kvar: Bygg tal (Bara repliker) för dealern, kontrollera
+   att `nofunds` är standard i talfacket, publicera. Jakob ska höra repliken först. Motorn får inte rullas tillbaka förbi
+   `71f374bd4` när en dealer har repliken ([felsökningen](media/RORLIGT-TAL-FELSOKNING.md#smet-slut-repliken-när-budgeten-är-slut)).
+
+### Kvar för talet, i ordning
+
+1. **Gör kallstarten hel** (störst nytta, rör `services/game/speech/moving/`):
+   - en förladdning som nekas före antagning (`guard`, inget betalt) provas igen några gånger under perioden;
+   - ett jobb vars worker inte har ringt upp avbryts inte hos RunPod när repliken blev sen eller frågan försvann: det får
+     ringa upp och avslutas sedan ordnat (som en förladdning), så att modellen ligger kvar;
+   - ta reda på varför banan nekar i upp till 2,5 min efter att varmhållningen beviljats (01:27:21Z–01:29:51Z) när den
+     23:02Z tog emot efter 3 s, och skriv orsaken i loggraden (`drift_not_admitting` har ingen underorsak).
+2. **En osäker sändning får inte spärra miljön:** logga RunPods statuskod; ett uttryckligt nej från RunPod (4xx) är inte
+   osäkert; den utgångna sessionen ska släppas av motorns egen avstämning utan omstart; och en dealers session ska inte
+   stoppa en annan dealer (lås per dealer i stället för en GPU-session i hela miljön).
+3. **Ny workerrelease:** uppladdningen av banken ska tåla ett långsamt svar (längre väntan på svaret, omförsök), och ett
+   `avbryt` före `start` ska ge `cancelled` i stället för `invalid_start`. Utrullningen av en workerimage ska bli ett
+   repokommando. Tills dess: bygg om banken tills den går igenom.
+4. **Mindre talbanker (Jakobs beslut):** 25 av 38 klipp i Mauds och Veras banker (posevarianterna i, v, iv och `hole:i`)
+   finns inte i något publicerat bord. Utan dem blir banken en fjärdedel så stor, bygget 3–4 min och uppladdningen
+   säker. Det rör hans mål "läppsynk med alla varianter som inte är talklipp", så fråga först.
+5. Bevisen som saknas: förladdning med `moving_speech_session_end` (`avbryt: true`, `cancel: worker`) och varmt första
+   svar; öppningsreplik över given; giv mitt i ett svar; uppskjutet svar; fråga strax före given.
+6. Gränser och kostnadshistorik per dealer i Admin (Jakob: "styrbart på lämpligt sätt i admin", dygnstak omkring 80 USD);
+   dealerns endpoint i dealerns rad. `tal-budget` och `saldo` finns som kommandon i dag.
+7. Kontexten till språkmodellen (Jakobs fråga 11 november): ett svar vid delat bord skickar 6 000–9 500 tecken, varav
+   cirka 5 000 är samma regeltext varje gång. Förslag: de senaste 6–8 replikerna i stället för upp till 30, reglerna om
+   spelresultat bara när de behövs, korta nummer i stället för långa klipp-id:n i klippvalet. Directorn deployas för hand
+   och kräver Jakobs ja.
+8. Små saker: fjärrgrenarna `jakob/claude-smet-slut-1111` och `jakob/claude-tal-budget-1110` kan raderas i GitHub
+   (innehållet är inne som squash; hooken nekar agenten); ElevenLabs-nyckeln saknar `user_read` (`saldo` kan inte läsa
+   kvoten); på Kevins RunPod-konto står podden "PROD lipsync 02-11" igång för 0,28 USD/h (fråga Kevin eller Emil).
+
+**Fällor från i natt:** prova inte inom fem minuter efter en motordeploy och inte direkt efter ett bankbygge på samma
+endpoint; en provspelare tappar sin plats efter cirka 90 s utan insats (lägg en insats varje runda); bordets socket
+återansluter när fönstret binds om efter en publicering; Git Bash skriver om argument som börjar med `/`
+(`MSYS_NO_PATHCONV=1` före skript som tar en API-sökväg); GitGuardian läser `--authorization <värde>` och en lång
+literal bredvid `authorizationId` som hemligheter, och anmärkningen följer commiten (ny squash från main).
 
 ## Läget 10 november (sen kväll): talet klipps inte, en källa per sak, Bygg tal
 
