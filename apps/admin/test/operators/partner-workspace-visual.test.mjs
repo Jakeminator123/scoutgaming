@@ -59,7 +59,9 @@ test('the shell names the company, Partnerportalen, the assignment version and t
   // Dealers reads the assignment (presentations.read), so the editor has it; Johns skiss puts it after Spelbord.
   assert.deepEqual(menuOf(editor), hrefs('overview', 'rooms', 'dealers', 'help'));
   assert.match(editor, /Johns Bet/); assert.match(editor, /Partnerportalen/);
-  assert.match(editor, /Dealers och scener/); assert.match(editor, /<b>Publicering 7<\/b>/);
+  // The shell dates the latest publication; the package number stays in Admin.
+  assert.match(editor, /Dealers och scener/); assert.match(editor, /<b>Publicerat 20 okt\. 2026<\/b>/); assert.doesNotMatch(editor, /Publicering 7/);
+  assert.match(render({ initialSnapshot: realSnapshot({ publishedAt: undefined }) }), /<b>Publicerat<\/b>/);
   assert.match(editor, /1 dealer · 1 bakgrund · 2 bordsgrafik/); assert.doesNotMatch(editor, /miljö|revision 7/);
   assert.match(editor, /redaktör/);
   assert.deepEqual(currentLinks(editor), hrefs('overview'));
@@ -141,7 +143,9 @@ test('the overview shows real figures from the game journal and says Inte anslut
   assert.match(html, /öppet/); assert.match(html, /pausat/); assert.match(html, /inte i lobbyn/);
   assert.match(html, /PAOW · Casual · engelska/); assert.doesNotMatch(html, /config-3|Johns lane|Johns Bet ·/, 'no technical ids, no scene template names, no repeated company name');
   assert.match(html, /Lounge/); assert.match(html, /Oak, Green felt/);
-  assert.match(html, /Senaste publicering: 7/); assert.match(html, /20 okt\. 2026/);
+  assert.match(html, /Allt är publicerat/); assert.match(html, /20 okt\. 2026/);
+  // No package number for the company: no Publicerad column, no number on a row, in Väntar or on Dealers och scener.
+  assert.doesNotMatch(textOf(html), /[Pp]ublicering \d|publication \d|Senaste publicering: \d/); assert.doesNotMatch(html, /<th>Publicerad<\/th>/);
   assert.match(html, /Rundor och netto per dag/);
   assert.doesNotMatch(html, /Spelkoppling återstår|playersToday|roundsToday|Planerat/);
   const unconnected = render({ initialSnapshot: realSnapshot({ reports: { status: 'not-connected', reason: 'table-missing' }, draft: { revision: 3, basePackageRevision: 7 }, invitations: 2 }) });
@@ -149,6 +153,7 @@ test('the overview shows real figures from the game journal and says Inte anslut
   assert.doesNotMatch(unconnected, /rundor senaste 7 dagarna|insatser · 7 d|Rundor och netto per dag/);
   assert.doesNotMatch(unconnected, /shared_table_audit|spelets journal|steg F|O03/i, 'no table names or plan words in user text');
   assert.doesNotMatch(textOf(unconnected), /600 USD|12 rundor/);
+  assert.match(unconnected, /Senaste publiceringen/); assert.doesNotMatch(unconnected, /Allt är publicerat/, 'a waiting draft means not everything is out');
   assert.match(unconnected, /Ett sparat utkast väntar/); assert.match(unconnected, /2 inbjudningar väntar på svar/);
   assert.match(unconnected, /href="\/partner\/johnsspelbolag\/rooms"/);
   const withoutRight = render({ initialSnapshot: realSnapshot({ reports: undefined, role: { id: 'partner-editor', label: 'redaktör' }, permissions: [...roleOf('partner-editor').permissions] }) });
@@ -157,7 +162,7 @@ test('the overview shows real figures from the game journal and says Inte anslut
 
 test('Spelare, Rapporter, Integration and Hjälp render honest content without invented numbers', () => {
   const players = render({ initialView: 'players' });
-  assert.match(players, /<h1>Spelare<\/h1>/); assert.match(players, /Era spelare visas här när de kopplats till er\./); assert.doesNotMatch(players.replace(/<svg[\s\S]*?<\/svg>/g, ''), /<td|preview-area|\d+ USD|\d{4,}|steg F|O03|Det här kommer att visas/);
+  assert.match(players, /<h1>Spelare<\/h1>/); assert.match(players, /Era spelare visas här när de kopplats till er\./); assert.doesNotMatch(players.slice(players.indexOf('<main')).replace(/<svg[\s\S]*?<\/svg>/g, ''), /<td|preview-area|\d+ USD|\d{4,}|steg F|O03|Det här kommer att visas/);
   const reports = render({ initialView: 'reports' });
   assert.match(reports, /<h1>Rapporter<\/h1>/); assert.match(reports, /Rundor och netto per dag/); assert.match(reports, /600 USD/); assert.match(reports, /540 USD/);
   assert.doesNotMatch(reports, /Publiceringar|revision 6|steg F|Avräkning|Per spelare|spelets journal/, 'no placeholders, publications live in the table history');
@@ -234,6 +239,16 @@ test('Dealers lists the assigned dealers with the tables they stand at, and says
   assert.match(reader, /Inte vid något spelbord\./); assert.doesNotMatch(reader, /Välj dealern under/);
   const none = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ assignment: { ...realSnapshot().assignment, dealers: [] } }) });
   assert.match(none, /Inga dealers ännu/); assert.doesNotMatch(none, /aria-label="PAOW"/);
+  // The card shows the dealer's lobby still from the company's own package, at the lobby's public address, only when an
+  // open table offers the dealer (the engine serves it without sign-in only then); otherwise the scene or the plate.
+  const still = '11111111-2222-4333-8444-555555555555', portraitSrc = `src="/api/presentation/layers/johnsspelbolag/${still}"`;
+  const presentation = (role = 'portrait') => ({ schemaVersion: 3, lanes: [], assets: [{ id: still, role, label: 'Lobbybild', contentType: 'image/png' }],
+    registeredDealers: [{ id: 'paow', label: 'PAOW', lobby: { still, loop: null, source: { id: '00000000-0000-4000-8000-000000000000', sha256: 'a'.repeat(64) } } }] });
+  const pictured = render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation() }) });
+  assert.ok(pictured.includes(portraitSrc), 'the lobby still is on the card'); assert.match(pictured, /class="scene-thumb dealer-portrait"/);
+  assert.ok(!render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation(), tables: [] }) }).includes('/api/presentation/layers/'), 'no open table: no picture request');
+  assert.ok(!render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation(), tables: [realSnapshot().tables[1]] }) }).includes('/api/presentation/layers/'), 'a paused table does not offer the dealer in the lobby');
+  assert.ok(!render({ initialView: 'dealers', initialSnapshot: realSnapshot({ presentation: presentation('background') }) }).includes('/api/presentation/layers/'), 'only a lobby still, never another material');
   // The menu counts the assigned dealers like the tables.
   assert.match(html, /href="\/partner\/johnsspelbolag\/dealers"[^>]*>[\s\S]*?<span class="count">1<\/span>/);
   const denied = { view: 'dealers', permission: 'presentations.read', role: { id: 'overview-only', label: 'Nattskift' } };

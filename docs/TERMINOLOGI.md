@@ -204,7 +204,7 @@ Dessa ord visas aldrig i UI. UI beskriver i stället vad som händer.
 1. *Miljöversion*: en sparad V3-uppsättning i Scener › Arkiv, en kandidat med löpnummer (`studioVersions[].sequence`).
 2. *Underlag*: dealerns foto eller tysta video som miljöversionen bygger på (`source`; bindningens `dealerVersion` i koden).
 3. *Materialversion* och V3-standarden: en exakt fil (`sha256`, `assetVersion`) och formatet `scoutgaming-media-v3`.
-4. *Publicering N* (Admins lånade verktyg: *Publicerad version*): bolagets löpnummer (`package_revision`).
+4. *Publicering N* (Admins lånade verktyg: *Publicerad version*): bolagets löpnummer (`package_revision`). Partnerportalens översikt och sidomeny visar inte numret utan när bolaget senast publicerades (*Publicerat 11 nov. 2026*, *Allt är publicerat*).
 
 Dessutom finns ett utkasts *sparade version* (`revision`, se Senast sparade) och den interna capability-versionen ovan, som aldrig visas. Bara *Publicering N* är bolagets nummer; ingen av de andra är det.
 
