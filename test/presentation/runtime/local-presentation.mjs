@@ -808,7 +808,7 @@ test('a shared table whose binding is confirmed plays its idle films without rea
   assert.ok(f.jobs.length>=2,'the idle film still plays');
 });
 
-async function controllerFixture(t, {dealerId = 'astrid', ownIdle = null, composition = null, missingPosition = false, entry = null, configStatus = 200, idlePolicy = null, customInventory = null, defaultMode = 'off', selectedVideo = null, standardVideo = null, transitions = null, openclaw = null, filmedMaterial = null, prepared = null, onGestureWait = () => {}, idlePhase = () => 'bets', player: customPlayer = null, configExtra = null, onError = () => {}, onRecovered = () => {}, idleConfigRead, connection, muted: mutedPort = () => false, arriving} = {}) {
+async function controllerFixture(t, {dealerId = 'astrid', ownIdle = null, composition = null, missingPosition = false, entry = null, configStatus = 200, idlePolicy = null, customInventory = null, defaultMode = 'off', selectedVideo = null, standardVideo = null, transitions = null, openclaw = null, filmedMaterial = null, prepared = null, onGestureWait = () => {}, idlePhase = () => 'bets', player: customPlayer = null, configExtra = null, onError = () => {}, onRecovered = () => {}, idleConfigRead, connection, muted: mutedPort = () => false, arriving, onFilmFailed} = {}) {
   const originalDocument = globalThis.document, originalFetch = globalThis.fetch;
   const inventory = customInventory ?? await loadVideoRegistry(), jobs = [], receipts = [], elements = [], requests = [];
   const element = () => { const value = { style: {}, dataset: {}, appended: [], setAttribute() {}, append(...nodes) { value.appended.push(...nodes); }, remove() { value.removed = true; }, getContext: () => ({ drawImage() {} }) }; elements.push(value); return value; };
@@ -826,7 +826,7 @@ async function controllerFixture(t, {dealerId = 'astrid', ownIdle = null, compos
   }); }, ...(prepared ? { prepareLocalClip(take) { prepared.push(take); } } : {}) };
   const controller = await createLocalPresentation({ player, host: element(), dealerId, composition, entry, version: () => tableVersion,
     receipt: value => receipts.push(value), onIdle: () => proofs++, onBusy() {busy++;}, onGestureWait, idlePhase, onError, onRecovered, muted: mutedPort,
-    ...(idleConfigRead === undefined ? {} : {idleConfigRead}), ...(connection === undefined ? {} : {connection}), ...(arriving === undefined ? {} : {arriving}) });
+    ...(idleConfigRead === undefined ? {} : {idleConfigRead}), ...(connection === undefined ? {} : {connection}), ...(arriving === undefined ? {} : {arriving}), ...(onFilmFailed ? {onFilmFailed} : {}) });
   t.after(() => { controller.close(); globalThis.document = originalDocument; globalThis.fetch = originalFetch; });
   return { controller, jobs, receipts, requests, elements, setVersion(value){tableVersion=value;}, setHidden(value){globalThis.document.hidden=value;for(const handler of visibilityHandlers)handler();}, setConfigStatus(value){configStatus=value;}, setMissingPosition(value) { missingPosition = value; }, status: elements.find(value => value.className === 'local-presentation-status'), get proofs() { return proofs; }, get busy() {return busy;} };
 }
@@ -1153,6 +1153,22 @@ for (const kind of ['deal', 'speech']) test(`a missing ${kind} file ends its ste
   assert.equal(failed.reason, 'Local film unavailable'); assert.equal(failed.code, 'local_film_unavailable'); assert.equal(failed.status, 404);
   assert.equal(failed.serverCode, 'studio_presentation_idle_media_unavailable'); assert.equal(failed.unavailable, true);
   assert.equal(failed.state, kind === 'speech' ? 'failed' : 'fallback'); assert.equal(failed.renderer, 'none');
+});
+
+// 11 Nov 2026: a shared table reports the failed step to the engine's log (public/shared-room-film-report.mjs).
+test('a failed film step names its kind, code, status and the clip that failed to onFilmFailed; a cancelled one does not', async t => {
+  const failures = [], f = await controllerFixture(t, { onFilmFailed: value => failures.push(value), standardVideo: { id: 'other-standard', fileName: 'other.mp4', sha256: 'a'.repeat(64) } });
+  f.controller.state({ action: true });
+  const result = f.controller.present(source); await settle();
+  f.jobs[0].reject(missingFile()); assert.equal(await result, false);
+  assert.equal(failures.length, 1); const { mediaId, ...failed } = failures[0];
+  assert.deepEqual(failed, { kind: 'deal', code: 'local_film_unavailable', status: 404, shown: true });
+  assert.ok(typeof mediaId === 'string' && f.jobs[0].take.media.src.endsWith(mediaId), 'the clip that was playing');
+  const stalled = f.controller.present(source, { shown: () => true }); await settle();
+  f.jobs.at(-1).reject(Object.assign(new Error('Film playback stalled'), { code: 'local_film_stalled' })); assert.equal(await stalled, true);
+  assert.deepEqual([failures.at(-1).code, failures.at(-1).shown], ['local_film_stalled', false], 'a stall behind a shown card is reported, without the text');
+  const before = failures.length, cancelled = new AbortController(), aborted = f.controller.present(source, { signal: cancelled.signal }); await settle();
+  cancelled.abort(); await aborted; assert.equal(failures.length, before, 'a cancelled step is no failure');
 });
 
 // K04 F9 (omprov 5, 28 Oct 2026): a take that stalled after its card was on the table read

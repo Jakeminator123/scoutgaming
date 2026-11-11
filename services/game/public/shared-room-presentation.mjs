@@ -11,6 +11,7 @@ import { createSceneTransitionDirector } from './shared-room-scene-transitions.m
 import { applyTableLook } from './table-look-client.mjs';
 import { mountConsoleSettings, sharedTableMusic } from './table-music-choices.mjs';
 import { createOpeningSpeechStore, openingCardsLanded, openingSpeechStep, openingSequenceMatches } from './shared-room-opening-speech.mjs';
+import { createFilmFailureReport } from './shared-room-film-report.mjs';
 
 const colorOwner=Symbol('shared-room-color');
 function roomColor(document,color){
@@ -732,6 +733,8 @@ export async function mountSharedRoomPresentation({ document, window, selection,
     // clip): the server confirmed this binding for its window, and the WS binding and 409 stale catch a change.
     media=await createLocalPresentation({player,host,dealerId:dealer.id,entry:selection,arriving:arriving===true,version:()=>version,idlePhase:()=>sharedIdlePhase(latest),idleConfigRead:false,
       muted:()=>muted,composition,transport:{request},receipt:()=>{},onIdle:dealerFrame,onBusy:()=>{},
+      // A film step this player could not play reaches the engine's log (shared-room-film-report.mjs, 11 Nov 2026).
+      onFilmFailed:createFilmFailureReport({roomId:selection.roomId,env:window,fetch:(url,options)=>(transport?.request??window.fetch.bind(window))(url,options)}),
       // A dealer that cannot be shown releases a background film deferred for its first frame.
       onError:error=>{if(!dealerShown){placeholder.textContent=DEALER_UNAVAILABLE;composition?.dealerUnavailable?.();}onError(error);},onRecovered});
     signal?.throwIfAborted();
