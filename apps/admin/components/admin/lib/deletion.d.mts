@@ -20,7 +20,7 @@ export type DeletionAffects={
 };
 export type DeletionCheck={
   kind?:DeletionKind;id:string;name?:string;allowed:boolean;requires:DeletionRequirement[];affects?:DeletionAffects|null;
-  keeps:string[];cleanupPending?:boolean;token?:string|null;planHash?:string;replacementAvailable?:boolean;
+  keeps:string[];cleanupPending?:boolean;token?:string|null;planHash?:string;expectedRevision?:string;replacementAvailable?:boolean;
   replacements?:{id:string;label:string;compatible:boolean;blockers:string[]}[];
   replacement?:{rooms:DeletionRoom[];retainedWindows:number};
 };
@@ -43,7 +43,7 @@ export function deletionMessage(code:unknown,status?:number):string;
 export function requirementText(code:string):string;
 export function deletionNotice(name:string,receipt?:DeletionReceipt|null,check?:DeletionCheck|null):string;
 export function deletionView(kind:DeletionKind,check:DeletionCheck|null,options?:{choice?:DeletionChoice;target?:DeletionTarget|Record<string,unknown>}):DeletionView;
-export function createDeletionClient(options?:{fetchImpl?:typeof fetch}):{
+export function createDeletionClient(options?:{fetchImpl?:typeof fetch;currentRevision?:()=>Promise<string>}):{
   check(kind:DeletionKind,target:DeletionTarget,choice?:DeletionChoice):Promise<DeletionCheck>;
   remove(kind:DeletionKind,target:DeletionTarget,check:DeletionCheck,choice?:DeletionChoice):Promise<DeletionReceipt>;
 };

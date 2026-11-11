@@ -1,11 +1,15 @@
 // Arkivet i Admin: Ta bort en sparad scen, Töm arkivet och Ta bort ett material som är sparat hos en dealer. Kontrollen och
 // raderingen ligger på dealerns adress (lib/dealers/dealer-studio-service.mjs); här finns bara förfrågningarna och texterna.
 import { labUrl } from '../../lib/lab-url.mjs';
+import { cleanupSettled } from './lib/pending-deletions.mjs';
 
+// Varje kontroll och borttagning väntar först på en städkörning som pågår i fliken: Ta bort går före (pending-deletions.mjs).
 async function post(path, body, fetchImpl, failure = 'Det kunde inte tas bort. Läs in sidan och försök igen.') {
+  await cleanupSettled();
   const response = await fetchImpl(labUrl(`/api/forge/${path}`), { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
   const value = await response.json().catch(() => null);
-  if (!response.ok) throw Error(value?.message || failure);
+  // 423: något annat höll registret längre än servern väntar (studio_busy); inget ändrades, och sidan behöver inte läsas om.
+  if (!response.ok) throw Error(value?.message || (response.status === 423 ? 'Något annat sparades samtidigt, så inget ändrades. Kontrollera igen.' : failure));
   return value;
 }
 const scenePath = ({ dealerId, versionId }, action) => `${encodeURIComponent(dealerId)}/studio/${encodeURIComponent(versionId)}/${action}`;
