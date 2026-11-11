@@ -114,7 +114,7 @@ test('catalog separates speech and idle while deal targets and shoe transitions 
   assert.deepEqual(legacy.map(slot=>slot.id),slots.map(slot=>slot.id)); assert.equal(legacy.find(slot => slot.id === 'transition.shoe/to-shoe').needsEvent, true);
   const deal = slots.find(slot => slot.id === 'deal.player.centre/box3');
   assert.deepEqual([deal.target, deal.frames, deal.start, deal.end, deal.group], ['4', 26, 'REDO', 'REDO', 'deal']);
-  assert.equal(slots.filter(slot => slot.group === 'speech').length, 17);
+  assert.equal(slots.filter(slot => slot.group === 'speech').length, 18);
   assert.equal(slots.at(-1).id, 'layer/background');
 });
 

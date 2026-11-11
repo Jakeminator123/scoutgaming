@@ -332,15 +332,15 @@ function speechFixture(){
   return {project,inventory,slots};
 }
 
-test('all 17 speech slots bind through the shared standard API and survive native save, reload and off-mode selection',async()=>{
-  const f=speechFixture(),original=structuredClone(f.project);assert.equal(f.slots.length,17);
+test('all 18 speech slots bind through the shared standard API and survive native save, reload and off-mode selection',async()=>{
+  const f=speechFixture(),original=structuredClone(f.project);assert.equal(f.slots.length,18);
   let draft=f.project;
   for(const [index,slot]of f.slots.entries()){
     const line=draft.lines.find(row=>row.dealerId==='dragan'&&row.eventId===slot.eventId);
     draft=bindClip(draft,f.inventory,'dragan',slot,f.inventory.videos[index].id,{variantId:line.baselineVariantId});
   }
   assert.deepEqual(f.project,original);
-  assert.equal(draft.lines.find(row=>row.eventId==='speak.other').variants.length,15);
+  assert.equal(draft.lines.find(row=>row.eventId==='speak.other').variants.length,16);
   let saved=draft;
   const client=createStudioClient({fetchImpl:async(url,options)=>{
     if(options.method==='PUT'){const body=JSON.parse(options.body);saved={...body.project,revision:'speech.map.saved.2'};return Response.json({project:saved});}

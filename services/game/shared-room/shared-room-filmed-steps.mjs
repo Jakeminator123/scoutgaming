@@ -122,6 +122,14 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
     return reading.get(key);
   }
   const speechDurations = (roomId, configVersion) => speech.get(`${roomId}\0${configVersion}`)?.durations ?? null;
+  // Smet slut (11 Nov 2026): one line's standard clip in this config (the line for a spent speech budget, budget-line.mjs),
+  // { id, sha256 } or null. Read like a plan's lines: the config version's own frozen package, cached.
+  async function lineClip(roomId, configVersion, line) {
+    let config;
+    try { config = typeof configVersion === 'string' ? await frozenConfig(roomId, configVersion) : null; } catch { return null; }
+    const clip = config ? (await speechClips(roomId, config))?.[line] : null;
+    return clip && channelRef(clip) ? { id: clip.id, sha256: clip.sha256 } : null;
+  }
   // Turn budget (Jakob 6 Nov 2026: "wait 15-20 s after I got a hand"): a socket's window read was the only reader,
   // so after an engine restart, or when another instance delivered the window, the first plan had no lengths.
   // The service calls this outside the game transaction before a command or tick that can present, and for each
@@ -157,5 +165,5 @@ export function createFilmedStepReader({ readConfig, readPackage = null, maxEntr
       if (line) value = { ...value, events: withMovingOpening(value.events, line) };
     }
     return clips === undefined ? value : remember(plans, key, { source: presentation, value }).value;
-  }, { speechDurations, prepare });
+  }, { speechDurations, prepare, lineClip });
 }

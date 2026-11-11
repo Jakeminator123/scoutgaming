@@ -165,12 +165,12 @@ test('nothing is queued without the dealer\'s own voice, while the dealer\'s spe
   assert.deepEqual((await bare.post('allt')).body, { error: 'studio_tal_underlag', text: 'Dealern saknar publicerade givklipp. Lägg till givklippen först.' });
 });
 
-test('only the job service gets the brief: the voice from the speech profile, the ten lines and the bank; a missing voice or bank refuses in words', async () => {
+test('only the job service gets the brief: the voice from the speech profile, the ten lines, the line for a spent budget and the bank; a missing voice or bank refuses in words', async () => {
   const f = fixture({ bank: bankOf() });
   for (const headers of [{}, { authorization: `Bearer ${'x'.repeat(48)}` }, f.session]) assert.equal((await f.call(`${JOB}/repliker`, { headers })).status, 401);
   const brief = await f.call(`${JOB}/repliker`, { headers: f.worker });
   assert.equal(brief.status, 200, JSON.stringify(brief.body));
-  assert.deepEqual([brief.body.dealerId, brief.body.sprak, brief.body.rost, brief.body.repliker, brief.body.bank.bankHash], [DEALER, 'sv', VOICE, [...RECORDED_LINE_IDS], 'a'.repeat(64)]);
+  assert.deepEqual([brief.body.dealerId, brief.body.sprak, brief.body.rost, brief.body.repliker, brief.body.bank.bankHash], [DEALER, 'sv', VOICE, [...RECORDED_LINE_IDS, 'nofunds'], 'a'.repeat(64)]);
   const refusedOf = async options => { const g = fixture(options); return (await g.call(`${JOB}/repliker`, { headers: g.worker })); };
   assert.deepEqual([(await refusedOf({ voice: null, bank: bankOf() })).status, (await refusedOf({ voice: null, bank: bankOf() })).body], [409, { error: 'studio_repliker_nekad', detail: 'Dealern har ingen röst. Välj en röst för dealern först.' }]);
   assert.equal((await refusedOf({})).body.detail, 'Dealern har ingen talbank. Bygg allt i stället.');
@@ -180,9 +180,10 @@ test('only the job service gets the brief: the voice from the speech profile, th
   assert.equal((await refusedOf({ ...after, bank: bankOf(BANK_JOB) })).status, 200);
   assert.match((await refusedOf({ ...after, bank: bankOf() })).body.detail, /inte längre dealerns talbank/);
   assert.equal((await refusedOf({ bank: bankOf(), job: { status: 'succeeded' } })).status, 409);
-  // Ett fack utanför de tio vars standard har en annan röst görs om också, så att språket kan få en röst.
-  const extra = await refusedOf({ bank: bankOf(), old: [oldTake('greeting', OLD, 1), oldTake('farewell', VOICE, 2)] });
-  assert.deepEqual(extra.body.repliker, [...RECORDED_LINE_IDS, 'greeting']);
+  // Ett fack utanför de tio vars standard har en annan röst görs om också, så att språket kan få en röst. Repliken för slut
+  // budget står redan i listan och kommer aldrig två gånger.
+  const extra = await refusedOf({ bank: bankOf(), old: [oldTake('greeting', OLD, 1), oldTake('farewell', VOICE, 2), oldTake('nofunds', OLD, 3)] });
+  assert.deepEqual(extra.body.repliker, [...RECORDED_LINE_IDS, 'nofunds', 'greeting']);
 });
 
 test('the delivered takes are registered from the exact stored bytes, measured, approved and made standard in one save; twice writes nothing new', async () => {

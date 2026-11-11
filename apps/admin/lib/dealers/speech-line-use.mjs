@@ -18,4 +18,5 @@ export const SPEECH_LINE_USE = Object.freeze({
   bust: 'Bara i enspelarspelet, när en hand går över 21. Aldrig vid delat bord.',
   sidebet: 'Bara i enspelarspelet, när ett sidospel vinner. Aldrig vid delat bord.',
   peek: REHEARSAL_ONLY, chatter1: REHEARSAL_ONLY, chatter2: REHEARSAL_ONLY, farewell: REHEARSAL_ONLY,
+  nofunds: 'Vid delat bord när dealerns röstsvar inte kan göras för att budgeten för tal är slut. Svaret står i text; högst en gång per bord och fem minuter.',
 });

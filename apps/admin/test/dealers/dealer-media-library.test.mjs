@@ -164,7 +164,7 @@ test('shoe transitions are exact recommended slots and accept an upload classifi
 test('every speech slot reports its explicit standard without treating an upload as a choice',async()=>{
   const {bindSpeechSlotStandard}=await import('../../../../packages/presentation/contracts/speech-slot-bindings.mjs');
   let draft=addDealer(createEmptyProject(),'dragan','Dragan');
-  const slots=dealerMediaSlots(draft,'speech');assert.equal(slots.length,17);
+  const slots=dealerMediaSlots(draft,'speech');assert.equal(slots.length,18);
   const videos=slots.map((slot,i)=>({id:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),dealer:'dragan',available:true,label:slot.label,sha256:'a'.repeat(64),classification:{dealerId:'dragan',eventId:slot.eventId,situation:slot.situation,kind:'speech',recordedSpeech:{schemaVersion:1,dealerId:'dragan',lineId:slot.situation,takeId:slot.situation+'_1',language:'sv',exactText:'Test.',videoSha256:'a'.repeat(64),audioSha256:'b'.repeat(64),indexSha256:'c'.repeat(64),fps:25,frameCount:50,audioDelayMs:0,entryPose:'VILA',exitPose:'VILA',calibrationRevision:'test-1',recording:{status:'pending'},review:{status:'pending'}}}}));
   for(const slot of slots){
     assert.match(dealerSlotStatus(draft,{videos},'dragan',slot).label,/välj standard/);

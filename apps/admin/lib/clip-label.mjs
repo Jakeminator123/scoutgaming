@@ -32,6 +32,7 @@ const SITUATIONS = {
   farewell: 'avsked',
   greeting: 'Välkomsthälsning',
   lose: 'förlust',
+  nofunds: 'Smet slut',
   peek: 'titt',
   placebets: 'lägg insatser',
   push: 'Lika',
