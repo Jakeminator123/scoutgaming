@@ -1,82 +1,286 @@
+/* Inloggningssidorna: Admin, Partnerportalen och Välj lösenord (studio-login.tsx och partner/partner-login.tsx).
+   På dator en delad sida: bildhalvan till vänster (Vera vid bordet, webbens publika /images/hero-dealer.webp; utan
+   bilden står märket på en lugn bläckyta) och formuläret till höger. På telefon en kolumn med märket överst.
+   Färgerna är tokens ur packages/ui/tokens.css; bildhalvan är alltid mörk, formulärsidan följer temat. */
 .page {
   min-height: 100vh;
   min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   background: var(--sg-bg);
   color: var(--sg-text);
-  font-family: var(--sg-font-body), Inter, system-ui, sans-serif;
+  font-family: var(--sg-font-body);
+}
+
+.art { display: none; }
+
+.panel {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 40px 20px 48px;
+  min-width: 0;
 }
 
 .card {
-  width: min(100%, 28rem);
-  margin: 0;
-  padding: 28px 24px;
-  background: var(--sg-surface);
-  color: var(--sg-text);
-  border: 1px solid var(--sg-border);
-  border-radius: 12px;
+  width: min(100%, 25rem);
+  min-width: 0;
 }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 40px;
+}
+
+.mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--sg-lime);
+  color: var(--sg-on-accent);
+  font-family: var(--sg-font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.wordmark {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  color: var(--sg-text);
+}
+
+.wordmark i { font-style: normal; color: var(--sg-accent-text); }
 
 .card h1 {
-  margin: 0 0 8px;
+  margin: 0 0 14px;
   font-family: var(--sg-font-display);
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
+  font-size: clamp(40px, 9vw, 52px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 0.98;
   color: var(--sg-text);
+  overflow-wrap: anywhere;
 }
 
-.card p,
-.card summary {
-  margin: 8px 0;
+.card p { margin: 0; }
+
+.lead {
   color: var(--sg-muted);
   font-size: 15px;
-  line-height: 1.45;
+  line-height: 1.5;
+}
+
+.loading {
+  margin-top: 16px !important;
+  color: var(--sg-muted);
+  font-size: 14px;
 }
 
 .notice {
-  color: var(--sg-text);
+  margin-top: 22px !important;
+  padding: 12px 14px;
+  border: 1px solid var(--sg-danger-line);
+  border-radius: 10px;
+  background: var(--sg-danger-bg);
+  color: var(--sg-danger-text);
   font-size: 14px;
+  line-height: 1.45;
+}
+
+.notice[data-tone="ok"] {
+  border-color: var(--sg-accent-line);
+  background: var(--sg-accent-bg);
+  color: var(--sg-text);
 }
 
 .form {
   display: grid;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 18px;
+  margin-top: 28px;
 }
 
 .form label {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   color: var(--sg-text);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
 .form input {
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 10px;
   border: 1px solid var(--sg-field-line);
   background: var(--sg-field);
   color: var(--sg-text);
   font: inherit;
+  font-size: 15px;
   font-weight: 400;
+  transition: border-color .12s, box-shadow .12s;
 }
 
-.form button {
-  justify-self: start;
+.form input:hover:not(:disabled) { border-color: var(--sg-strong); }
+
+.form input:focus {
+  outline: none;
+  border-color: var(--sg-mark);
+  box-shadow: 0 0 0 3px var(--sg-accent-bg);
+}
+
+.form input:disabled { opacity: .6; cursor: not-allowed; }
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 6px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sg-lime);
+  color: var(--sg-on-accent);
+  font: inherit;
+  font-size: 15.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .12s;
+}
+
+.submit:hover:not(:disabled) { background: var(--sg-lime-hover); }
+.submit:disabled { cursor: not-allowed; opacity: .55; }
+.submit[aria-busy="true"]:disabled { opacity: .85; cursor: progress; }
+
+.secondary {
+  composes: submit;
+  margin-top: 0;
+  min-height: 44px;
+  border: 1px solid var(--sg-field-line);
+  background: transparent;
+  color: var(--sg-text);
+  font-weight: 600;
+}
+
+.secondary:hover:not(:disabled) { background: var(--sg-surface-2); }
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: login-spin .7s linear infinite;
+}
+
+@keyframes login-spin { to { transform: rotate(360deg); } }
+
+.reset { margin-top: 18px; }
+
+.reset summary {
+  width: fit-content;
+  color: var(--sg-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.reset summary:hover { color: var(--sg-text); }
+.reset .form { margin-top: 14px; }
+
+.foot {
+  margin-top: 36px !important;
+  padding-top: 18px;
+  border-top: 1px solid var(--sg-line-2);
+  color: var(--sg-faint);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .card a {
-  color: var(--sg-accent-text);
+  color: var(--sg-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.card :is(button, input, summary, a):focus-visible {
+.card a:hover { color: var(--sg-text); }
+.done { margin-top: 18px !important; font-size: 15px; }
+
+.card :is(button, a, summary):focus-visible {
   outline: 2px solid var(--sg-mark);
-  outline-offset: 2px;
+  outline-offset: 3px;
+}
+
+@media (min-width: 960px) {
+  .page { grid-template-columns: minmax(0, 1.1fr) minmax(460px, 1fr); }
+
+  .art {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 100%;
+    overflow: hidden;
+    padding: 48px 56px;
+    background:
+      radial-gradient(circle at 78% 8%, rgba(214, 255, 58, .14), transparent 30rem),
+      radial-gradient(circle at 10% 90%, rgba(90, 100, 112, .16), transparent 26rem),
+      #0A0B0D;
+    color: #F2F1ED;
+    isolation: isolate;
+  }
+
+  /* Bildlagret och mörkningen under texten; utan bilden står bara bläckytan kvar. */
+  .art::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    background: url('/images/hero-dealer.webp') 50% 22% / cover no-repeat;
+  }
+
+  .art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(180deg, rgba(10, 11, 13, .1) 0%, rgba(10, 11, 13, 0) 35%, rgba(10, 11, 13, .82) 78%, #0A0B0D 100%),
+      linear-gradient(90deg, rgba(10, 11, 13, 0) 70%, rgba(10, 11, 13, .55) 100%);
+  }
+
+  .artName {
+    font-family: var(--sg-font-display);
+    font-size: clamp(64px, 7vw, 104px);
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: .9;
+    text-transform: uppercase;
+  }
+
+  .artName i { font-style: normal; color: #D6FF3A; }
+
+  .artCaption {
+    margin-top: 14px;
+    color: rgba(242, 241, 237, .72);
+    font-size: 15px;
+    letter-spacing: .02em;
+  }
+
+  .panel { padding: 56px 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.4s; }
+  .form input { transition: none; }
 }

@@ -15,7 +15,7 @@ import { PartnerReports } from './views/reports.jsx';
 import { PartnerIntegration } from './views/integration.jsx';
 import { PARTNER_REQUEST_KINDS, PartnerHelp } from './views/help.jsx';
 import { TeamView } from './views/team.jsx';
-import { Btn, Card, Badge, PortalRoot, PreferencesMenu, TechnicalDetails, count } from '../portal/ui.tsx';
+import { Btn, Card, Badge, PortalRoot, PreferencesMenu, TechnicalDetails, count, fmtDate } from '../portal/ui.tsx';
 import { createPartnerWorkspaceContext, operatorPackageRevision, validatePartnerSnapshot } from './partner-workspace-context.mjs';
 import { partnerView, resolveWorkspaceSurfacePath, workspaceSurfacePath } from '../../../../packages/navigation/workspace-surfaces.mjs';
 import { partnerTeamView } from './partner-team-loader.mjs';
@@ -154,7 +154,8 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
     beforeNav={<>
       <div className="context">
         <span className="small">{copy.assignmentFrom}</span>
-        <b>{revision?`${copy.revision} ${revision}`:copy.packageMissing}</b>
+        {/* När bolaget senast publicerades, inte paketets löpnummer (det står kvar i Admin). */}
+        <b>{revision?(snapshot.publishedAt?`${copy.published} ${fmtDate(snapshot.publishedAt,language)}`:copy.published):copy.packageMissing}</b>
         {summary?<span className="small">{summary}</span>:null}
         {snapshot.operators.length>1?<select id="partner-operator" aria-label={copy.switchCompany} value={snapshot.operator.id} onChange={event=>switchOperator(event.target.value)}>{snapshot.operators.map(operator=><option key={operator.id} value={operator.id}>{operator.name}</option>)}</select>:null}
       </div>
@@ -188,7 +189,9 @@ function PartnerSession({initialSnapshot,apiBase,user,initialRoomId,initialRoomS
         if(!Number.isSafeInteger(saved.packageRevision)||saved.packageRevision<1||saved.draft!==null
           ||!Number.isSafeInteger(saved.draftRevision)||saved.draftRevision<=previousDraft
           ||Number.isSafeInteger(previous)&&saved.packageRevision<previous)return current;
-        return {...current,packageRevision:String(saved.packageRevision),operator:{...current.operator,packageRevision:String(saved.packageRevision)},draft:null,draftRevision:saved.draftRevision,
+        // A new publication is dated now in the shell and Översikt until the next server read.
+        const published=Number.isSafeInteger(previous)&&saved.packageRevision>previous?{publishedAt:Date.now()}:{};
+        return {...current,...published,packageRevision:String(saved.packageRevision),operator:{...current.operator,packageRevision:String(saved.packageRevision)},draft:null,draftRevision:saved.draftRevision,
           branding:saved.branding,presentation:saved.presentation};
       })}/></ViewBoundary>}
   </PortalShell>;

@@ -2,16 +2,40 @@
 // servern bara skickar med presentations.read; samma behörighet nekar adressen i
 // PARTNER_VIEW_PERMISSIONS). En läsvy: dealern byts på spelbordets kort under Spelbord (när bolaget får) och en
 // annan dealer begärs under Hjälp och kontakt. Status och bild visas bara när de finns: vid vilka
-// spelbord dealern står kräver tables.read, och bilden är det öppna spelbordets publicerade scen.
+// spelbord dealern står kräver tables.read. Bilden är dealerns lobbybild (som Admins Dealers visar) när ett öppet
+// spelbord erbjuder dealern, annars det öppna spelbordets publicerade scen eller plattan med initialer.
 import React from 'react';
 import { MessageSquarePlus, UserRound } from 'lucide-react';
 import { workspaceSurfacePath } from '../../../../../packages/navigation/workspace-surfaces.mjs';
+import { roomDealerPortrait } from '../../../../../packages/presentation/contracts/room-environment.mjs';
+import { LOBBY_MEDIA_ROLE, LOBBY_STILL_TYPES } from '../../../../../packages/presentation/contracts/lobby-media.mjs';
 import { displayLabel } from '../../partner-preview-media.mjs';
 import { availablePartnerRooms } from '../../../lib/rooms/partner-room-selection.mjs';
 import { SceneThumb, shownPartnerRooms } from './rooms.jsx';
 import { Badge, Btn, Empty, Page } from '../../portal/ui.tsx';
 
 const isOpen = room => room.state === 'live' || room.status === 'active';
+
+// Dealerns lobbybild ur bolagets eget publicerade paket (snapshot.presentation: registeredDealers[].lobby och paketets
+// portrait-material), på samma adress som lobbyn visar den (room-environment.mjs). Motorn lämnar den utan inloggning
+// bara när ett öppet spelbord erbjuder dealern (public-rooms.mjs, publicCatalogLayerIds), så kortet ber bara om den då:
+// ingen ny väg och ingen bild som lobbyn inte redan visar. Annars null.
+export function partnerDealerPortrait(snapshot, dealerId, atOpenTable) {
+  const slug = snapshot.operator?.slug, presentation = snapshot.presentation;
+  const still = presentation?.registeredDealers?.find(row => row?.id === dealerId)?.lobby?.still;
+  const asset = typeof still === 'string' ? presentation.assets?.find(row => row?.id === still) : null;
+  if (!atOpenTable || !slug || asset?.role !== LOBBY_MEDIA_ROLE || !LOBBY_STILL_TYPES.includes(asset.contentType)) return null;
+  return roomDealerPortrait({ portraits: [{ id: dealerId, still, loop: null }] }, dealerId, slug)?.image ?? null;
+}
+
+// Lobbybilden på ljus studioyta (vit bakgrund eller genomskinlig, som i Admin); går den inte att läsa visas scenen.
+function DealerPicture({ snapshot, room, portrait }) {
+  const [failed, setFailed] = React.useState(false);
+  if (portrait && !failed) return <div className="scene-thumb dealer-portrait" aria-hidden="true">
+    <img className="layer" src={portrait} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  </div>;
+  return <SceneThumb snapshot={snapshot} room={room} />;
+}
 
 export function PartnerDealers({ snapshot, copy, language = 'sv' }) {
   const en = language === 'en', t = (sv, english) => en ? english : sv;
@@ -26,10 +50,11 @@ export function PartnerDealers({ snapshot, copy, language = 'sv' }) {
   const card = dealer => {
     const name = displayLabel(dealer.label ?? dealer.id) || dealer.id;
     const at = tables.filter(room => room.dealer?.id === dealer.id);
-    // The picture is the published scene of an open table where the dealer stands; otherwise the plate.
+    // The picture is the dealer's lobby still, else the published scene of an open table where the dealer stands, else the plate.
     const shown = at.find(isOpen) ?? null;
     return <article key={dealer.id} className="room-card dealer-card" aria-label={name}>
-      <SceneThumb snapshot={snapshot} room={shown ?? { id: '', name, state: 'none', dealer: { id: null, label: name } }} />
+      <DealerPicture snapshot={snapshot} portrait={partnerDealerPortrait(snapshot, dealer.id, Boolean(shown))}
+        room={shown ?? { id: '', name, state: 'none', dealer: { id: null, label: name } }} />
       <div className="room-card-body">
         <div className="room-card-text">
           <h2 className="strong ellipsis">{name}</h2>

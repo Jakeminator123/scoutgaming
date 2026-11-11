@@ -4,6 +4,8 @@ import { createStudioLoginClient, StudioLoginUiError, studioLoginDestination, st
 import styles from './studio-login.module.css';
 
 type AuthBase = '/admin-app/api/auth'|'/api/auth'|'/admin-app/api/partner'|'/api/partner';
+// Beskedet efter en begärd återställning är ett kvitto, inte ett fel (samma text för alla konton).
+const RESET_SENT = 'Om ett aktivt konto med e-post finns skickas en återställningslänk.';
 type Props = { authBase:AuthBase; returnTo?:string; token?:string|null; mode?:'login'|'set-password';fetchImpl?:typeof fetch;resetAvailable?:boolean;gameOrigin?:string };
 export function StudioLogin({ authBase,returnTo,token,mode = 'login',fetchImpl,resetAvailable = false,gameOrigin }:Props) {
   const client = useMemo(() => createStudioLoginClient({authBase,fetchImpl}),[authBase,fetchImpl]);
@@ -39,32 +41,37 @@ export function StudioLogin({ authBase,returnTo,token,mode = 'login',fetchImpl,r
       if (!alive.current) return;
       if (action === 'login') window.location.assign(studioLoginDestination(returnTo,authBase));
       else if (action === 'set-password') { passwordToken.current = null; setComplete(true); setNotice('Lösenordet är sparat. Logga in med ditt nya lösenord.'); }
-      else setNotice('Om ett aktivt konto med e-post finns skickas en återställningslänk.');
+      else setNotice(RESET_SENT);
     } catch (error) { if (alive.current) setNotice(error instanceof StudioLoginUiError ? error.message : new StudioLoginUiError().message); }
     finally { delete body.pass; delete body.password; delete body.token; writing.current = false; if (alive.current) setBusy(false); }
   }
+  const caption = partnerBase ? 'Partnerportalen' : 'Admin';
+  const ok = complete || notice === RESET_SENT;
+  const submitLabel = (idle:string,working:string) => busy ? <><span className={styles.spinner} aria-hidden="true" />{working}</> : idle;
   return <main className={styles.page}>
-    <section className={styles.card} aria-busy={!ready || busy}>
+    <aside className={styles.art} aria-hidden="true"><div className={styles.artName}>Scout<i>/</i>gaming</div><div className={styles.artCaption}>{caption}</div></aside>
+    <div className={styles.panel}><section className={styles.card} aria-busy={!ready || busy}>
+      <div className={styles.brand}><span className={styles.mark} aria-hidden="true">S</span><span className={styles.wordmark}>scout<i>/</i>gaming</span></div>
       <h1>{mode === 'set-password' ? 'Välj lösenord' : 'Logga in i Scoutgaming Admin'}</h1>
-      {mode === 'login' && <p>Administratörer använder samma konto och lösenord i spelet och Admin. Spelarkonton har bara åtkomst till spelet. Konton hanteras i Admin.</p>}
-      {!ready && <p role="status">Inloggningen laddas. Vänta tills formuläret är klart.</p>}
-      <noscript><p>Aktivera JavaScript för att använda den säkra inloggningen.</p></noscript>
-      {notice && <p role="status" className={styles.notice}>{notice}</p>}
+      {mode === 'login' && <p className={styles.lead}>Administratörer använder samma konto och lösenord i spelet och Admin. Spelarkonton har bara åtkomst till spelet. Konton hanteras i Admin.</p>}
+      {!ready && <p role="status" className={styles.loading}>Inloggningen laddas. Vänta tills formuläret är klart.</p>}
+      <noscript><p className={styles.loading}>Aktivera JavaScript för att använda den säkra inloggningen.</p></noscript>
+      {notice && <p role="status" className={styles.notice} data-tone={ok ? 'ok' : 'error'}>{notice}</p>}
       {mode === 'login' ? <>
         <form className={styles.form} method="post" action={`${authBase}/login`} onSubmit={event => void submit(event,'login')}>
           <label>Användarnamn eller e-post<input name="user" autoComplete="username" required maxLength={254} disabled={!ready || busy} /></label>
           <label>Lösenord<input name="pass" type="password" autoComplete="current-password" required maxLength={256} disabled={!ready || busy} /></label>
-          <button type="submit" className="sg-btn sg-btn-primary" disabled={!ready || busy}>Logga in</button>
+          <button type="submit" className={styles.submit} aria-busy={busy} disabled={!ready || busy}>{submitLabel('Logga in','Loggar in …')}</button>
         </form>
-        {resetAvailable && <details><summary>Glömt lösenordet?</summary><form className={styles.form} method="post" action={`${authBase}/reset-request`} onSubmit={event => void submit(event,'reset-request')}>
-          <label>Användarnamn eller e-post<input name="user" autoComplete="username" required maxLength={254} disabled={!ready || busy} /></label><button type="submit" className="sg-btn sg-btn-secondary" disabled={!ready || busy}>Begär återställningslänk</button>
+        {resetAvailable && <details className={styles.reset}><summary>Glömt lösenordet?</summary><form className={styles.form} method="post" action={`${authBase}/reset-request`} onSubmit={event => void submit(event,'reset-request')}>
+          <label>Användarnamn eller e-post<input name="user" autoComplete="username" required maxLength={254} disabled={!ready || busy} /></label><button type="submit" className={styles.secondary} disabled={!ready || busy}>Begär återställningslänk</button>
         </form></details>}
       </> : complete ? (partnerBase
-        ? <p><a href="/partner/login">Logga in i partnerportalen</a></p>
-        : <><p><a href={gameLoginPath}>Logga in i spelet</a></p><p>Administratör? <a href={loginPath}>Logga in i Admin</a>.</p></>) : passwordToken.current ? <form className={styles.form} method="post" action={`${authBase}/set-password`} onSubmit={event => void submit(event,'set-password')}>
+        ? <p className={styles.done}><a href="/partner/login">Logga in i partnerportalen</a></p>
+        : <><p className={styles.done}><a href={gameLoginPath}>Logga in i spelet</a></p><p className={styles.foot}>Administratör? <a href={loginPath}>Logga in i Admin</a>.</p></>) : passwordToken.current ? <form className={styles.form} method="post" action={`${authBase}/set-password`} onSubmit={event => void submit(event,'set-password')}>
         <label>Nytt lösenord (8–128 tecken)<input name="pass" type="password" minLength={8} maxLength={128} autoComplete="new-password" required disabled={!ready || busy} /></label>
-        <label>Upprepa lösenordet<input name="confirm" type="password" minLength={8} maxLength={128} autoComplete="new-password" required disabled={!ready || busy} /></label><button type="submit" className="sg-btn sg-btn-primary" disabled={!ready || busy}>Spara lösenord</button>
-      </form> : <p role="alert">Länken saknas eller är ogiltig. Be en administratör om en ny inbjudan eller begär återställning från <a href={loginPath}>inloggningen</a>.</p>}
-    </section>
+        <label>Upprepa lösenordet<input name="confirm" type="password" minLength={8} maxLength={128} autoComplete="new-password" required disabled={!ready || busy} /></label><button type="submit" className={styles.submit} aria-busy={busy} disabled={!ready || busy}>{submitLabel('Spara lösenord','Sparar …')}</button>
+      </form> : <p role="alert" className={styles.notice}>Länken saknas eller är ogiltig. Be en administratör om en ny inbjudan eller begär återställning från <a href={loginPath}>inloggningen</a>.</p>}
+    </section></div>
   </main>;
 }

@@ -37,8 +37,9 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
     title: t('Ett sparat utkast väntar', 'A saved draft is waiting'), text: t('Granska och publicera under Spelbord.', 'Review and publish under Tables.') });
   if (snapshot.invitations > 0) waiting.push({ key: 'invitations', chip: <Badge tone="info">{t('Inbjudan', 'Invitation')}</Badge>, href: path('team'),
     title: snapshot.invitations === 1 ? t('1 inbjudan väntar på svar', '1 invitation is waiting') : t(`${snapshot.invitations} inbjudningar väntar på svar`, `${snapshot.invitations} invitations are waiting`), text: t('Medlemmen aktiverar kontot via mejlet.', 'The member activates the account from the email.') });
+  // Bolaget ser när det senast publicerades och att allt är ute, inte paketets löpnummer (det finns kvar i Admin).
   if (revision) waiting.push({ key: 'published', chip: <Badge tone="accent">{t('Publicerad', 'Published')}</Badge>,
-    title: t(`Senaste publicering: ${revision}`, `Latest publication: ${revision}`),
+    title: snapshot.draft ? t('Senaste publiceringen', 'Latest publication') : t('Allt är publicerat', 'Everything is published'),
     text: snapshot.publishedAt ? t(`Publicerad av Scoutgaming ${fmtDate(snapshot.publishedAt, language)}.`, `Published by Scoutgaming ${fmtDate(snapshot.publishedAt, language)}.`) : null });
   const stats = [];
   if (canTables) stats.push(<Card key="open"><Stat icon={<Spade size={16} />} value={`${live.length} ${t('av', 'of')} ${tables.length}`} label={t('spelbord öppna i lobbyn', 'tables open in the lobby')} /></Card>);
@@ -53,17 +54,16 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
     <div className="grid main-aside">
       <div className="stack">
         {canTables ? <Card title={t('Var ni är publicerade', 'Where you are published')} aside={<a href={path('rooms')} className="link-quiet">{copy.rooms} →</a>}>
-          {tables.length ? <div className="scroll-x"><table className="table">
-            <thead><tr><th>{t('Spelbord', 'Table')}</th><th>{t('Läge', 'State')}</th><th>{t('Publicerad', 'Published')}</th>{figures ? <th>{t('Rundor 7 d', 'Rounds 7 d')}</th> : null}<th>{t('Lobby', 'Lobby')}</th></tr></thead>
+          {tables.length ? <div className="scroll-x"><table className="table rows-phone">
+            <thead><tr><th>{t('Spelbord', 'Table')}</th><th>{t('Läge', 'State')}</th>{figures ? <th>{t('Rundor 7 d', 'Rounds 7 d')}</th> : null}<th>{t('Lobby', 'Lobby')}</th></tr></thead>
             <tbody>{tables.map(room => {
               const open = room.state === 'live' || room.status === 'active', figure = figures?.rooms.get(room.id);
               const details = [displayLabel(room.dealer?.label ?? ''), room.settings?.limitPreset ? PRESETS[room.settings.limitPreset] ?? room.settings.limitPreset : null, room.settings?.language === 'sv' ? t('svenska', 'Swedish') : room.settings?.language === 'en' ? t('engelska', 'English') : null].filter(Boolean).join(' · ');
               return <tr key={room.id} className="link">
                 <td className="name-cell"><Tip content={room.name}><a href={path('rooms') + '?room=' + encodeURIComponent(room.id)} className="strong ellipsis">{room.name}</a></Tip>{details ? <div className="small muted ellipsis">{details}</div> : null}</td>
-                <td><Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('öppet', 'open') : t('pausat', 'paused')}</Badge></td>
-                <td>{revision ? <Tip content={room.configVersion ? t(`Spelinställningar: ${room.configVersion}`, `Game settings: ${room.configVersion}`) : null}><span>{t('publicering', 'publication')} {revision}</span></Tip> : '—'}</td>
-                {figures ? <td>{figure ? <Bars values={figure.perDay} label={t(`${figure.rounds} rundor senaste 7 dagarna`, `${figure.rounds} rounds in the last 7 days`)} /> : <span className="faint small">—</span>}</td> : null}
-                <td>{room.playUrl ? <Tip content={room.playUrl}><a className="link-quiet" href={room.playUrl} target="_blank" rel="noopener">{t('Öppna', 'Open')}<ArrowUpRight size={13} aria-hidden="true" /></a></Tip> : <span className="faint small">{t('inte i lobbyn', 'not in the lobby')}</span>}</td>
+                <td className="state-cell"><Badge tone={open ? 'ok' : 'warn'} dot>{open ? t('öppet', 'open') : t('pausat', 'paused')}</Badge></td>
+                {figures ? <td className="bars-cell">{figure ? <Bars values={figure.perDay} label={t(`${figure.rounds} rundor senaste 7 dagarna`, `${figure.rounds} rounds in the last 7 days`)} /> : <span className="faint small">—</span>}</td> : null}
+                <td className="lobby-cell">{room.playUrl ? <Tip content={room.playUrl}><a className="link-quiet" href={room.playUrl} target="_blank" rel="noopener">{t('Öppna', 'Open')}<ArrowUpRight size={13} aria-hidden="true" /></a></Tip> : <span className="faint small">{t('inte i lobbyn', 'not in the lobby')}</span>}</td>
               </tr>;
             })}</tbody>
           </table></div> : <p className="muted">{t('Inga spelbord ännu. Scoutgaming skapar och publicerar bolagets spelbord.', 'No tables yet. Scoutgaming creates and publishes the company tables.')}</p>}
@@ -78,7 +78,7 @@ export function PartnerOverview({ snapshot, copy, language = 'sv' }) {
           {waiting.length ? <Rows>{waiting.map(item => <Row key={item.key} chip={item.chip} title={item.title} text={item.text} href={item.href} />)}</Rows>
             : <p className="muted">{t('Inget väntar just nu.', 'Nothing is waiting right now.')}</p>}
         </Card>
-        {canPresentations ? <Card title={t('Dealers och scener', 'Dealers and scenes')} aside={revision ? <Badge tone="accent">{t('publicering', 'publication')} {revision}</Badge> : null}>
+        {canPresentations ? <Card title={t('Dealers och scener', 'Dealers and scenes')}>
           <KV items={[
             [t('Spel', 'Games'), names(assignment.games, game => GAMES[game] ?? game)],
             ['Dealers', names(assignment.dealers)],

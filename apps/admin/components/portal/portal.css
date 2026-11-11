@@ -24,6 +24,9 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 
 /* Skalet: innehållet ligger intill sidomenyn med jämnt avstånd, aldrig centrerat i en tom yta. */
 .partner-portal .shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+/* Sidomenyns färg ligger på hela kolumnen, så att den går ända ned också på långa sidor och i helsidesbilder;
+   menyn själv står fast i fönstret (sticky). */
+.partner-portal .shell{background:linear-gradient(90deg,var(--sg-side) 248px,transparent 248px)}
 .partner-portal .side{position:sticky;top:0;align-self:start;height:100vh;display:flex;flex-direction:column;gap:2px;background:var(--sg-side);color:var(--sg-side-text);padding:18px 12px 12px;overflow:auto}
 .partner-portal .brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;min-width:0;--sg-flip-radius:8px}
 /* Märket är rörelselagrets kortvändning (packages/ui/motion.css, laddad efter tokens i app/scout-theme.css):
@@ -255,6 +258,9 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
 .partner-portal .room-card-text .strong{font-size:15px}
 .partner-portal .room-card-chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 /* Dealers: varje kort listar spelborden där dealern står. Bolagslistan: ett kort per bolag. */
+/* Dealerns lobbybild på ljus studioyta: vit bakgrund multipliceras bort, genomskinlig kant står på ytan (som Admins Dealers). */
+.partner-portal .scene-thumb.dealer-portrait{background:linear-gradient(180deg,#f4f2ec,#dedad0)}
+.partner-portal .scene-thumb.dealer-portrait img{object-fit:contain;object-position:50% 100%;mix-blend-mode:multiply}
 .partner-portal .dealer-card .room-card-body{display:block}
 .partner-portal .dealer-card h2{font-size:15px;font-weight:650;margin:0 0 6px}
 .partner-portal .dealer-tables{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -303,16 +309,21 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
   .partner-portal .main{padding:24px 24px 64px}
 }
 @media (max-width:760px){
-  .partner-portal .shell{grid-template-columns:1fr}
-  .partner-portal .side{position:static;height:auto;padding:10px 12px}
+  /* Telefon: märket och menyn överst, sidans innehåll, och kontot (namn, Byt konto, Logga ut, länkar) längst ned.
+     Sidomenyns lådor ställs i skalets kolumn (display:contents) och ordnas om; ordningen i HTML är densamma. */
+  .partner-portal .shell{display:flex;flex-direction:column;background:none}
+  .partner-portal .side{display:contents}
+  .partner-portal .side>*{background:var(--sg-side)}
   .partner-portal .side .context,.partner-portal .side .find{display:none}
-  .partner-portal .side nav{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px}
+  .partner-portal .main{order:1;flex:1 0 auto}
+  .partner-portal .side .foot{order:2}
+  .partner-portal .side nav{display:flex;gap:4px;overflow-x:auto;padding:0 12px 8px}
   .partner-portal .side .nav-group{display:flex;align-items:center;gap:4px;flex:none;margin:0 0 0 10px}
   .partner-portal .side .nav-heading{padding:0 2px;white-space:nowrap}
   .partner-portal .side a.nav{white-space:nowrap;padding:7px 10px;font-size:13px;flex:none}
   .partner-portal .side a.nav .nav-icon{display:none}
-  .partner-portal .side .foot{margin-top:8px;padding-top:8px;grid-template-columns:1fr;gap:8px}
-  .partner-portal .brand{padding-bottom:8px}
+  .partner-portal .side .foot{margin:0;padding:16px 16px 28px;grid-template-columns:1fr;gap:12px}
+  .partner-portal .brand{padding:14px 20px 8px}
   .partner-portal .main{padding:18px 16px 48px}
   .partner-portal .grid.c2,.partner-portal .grid.c3{grid-template-columns:1fr}
   .partner-portal .grid.c4{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -322,6 +333,16 @@ isolation:isolate;min-height:100vh;background:var(--sg-bg);color:var(--sg-text);
   .partner-portal .kv dt{margin-top:8px}
   .partner-portal .room-grid{grid-template-columns:1fr}
   .partner-portal .stat .v{font-size:20px}
+  /* En tabell med klassen rows-phone blir rader: namnet överst, sedan läge, staplar och länk på en rad. */
+  .partner-portal .table.rows-phone,.partner-portal .table.rows-phone tbody{display:block}
+  .partner-portal .table.rows-phone thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .partner-portal .table.rows-phone tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--sg-line-2)}
+  .partner-portal .table.rows-phone tr:first-child{padding-top:0}
+  .partner-portal .table.rows-phone tr:last-child{border-bottom:0;padding-bottom:0}
+  .partner-portal .table.rows-phone td{display:block;padding:0;border:0;min-width:0}
+  .partner-portal .table.rows-phone tr.link:hover td{background:none}
+  .partner-portal .table.rows-phone td.name-cell{grid-column:1/-1;max-width:none}
+  .partner-portal .table.rows-phone td.lobby-cell{grid-column:-2/-1;justify-self:end}
 }
 /* Klickytor minst 40 px på pekskärm (Johns regel); chips och flikar är redan 40 px. */
 @media (pointer:coarse){.partner-portal .btn,.partner-portal .sg-btn,.partner-portal .input{min-height:40px}.partner-portal .btn.icon{width:40px;min-width:40px}.partner-portal .side a.nav{min-height:40px}}

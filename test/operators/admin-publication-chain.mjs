@@ -323,8 +323,11 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     // The shell's root; the table card inside it carries the same data-surface for its own styles.
     const workspace = page.locator('.partner-portal[data-surface="partner"]');
     await workspace.getByRole('heading', {name: 'Översikt', exact: true}).waitFor();
-    // The shell: company, "Dealers och scener · Publicering N" and the role word (TERMINOLOGI).
-    assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + granted.revision);
+    // The shell: company, "Dealers och scener · Publicerat <datum>" and the role word (TERMINOLOGI). The company
+    // sees when it was last published, never the package's running number.
+    const publishedBefore = await workspace.locator('.side .context b').textContent();
+    assert.match(publishedBefore, /^Publicerat\s\d{1,2}\s\S+\s\d{4}$/);
+    assert.equal(publishedBefore.includes('Publicering'), false);
     assert.equal(await workspace.locator('.side .foot .who .small').textContent(), 'administratör');
     const staffLinks = () => workspace.locator('a[href="/admin"], a[href^="/lobby"]');
     assert.equal(await staffLinks().count(), 0, 'ordinary N2 never receives staff portal links');
@@ -362,11 +365,12 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
       .getByRole('button', {name: 'Öppna ' + receipt.room.name, exact: true, includeHidden: true});
     const backgrounds = card.getByRole('group', {name: 'Bakgrund från början', exact: true});
     const background = asset => backgrounds.getByRole('radio', {name: asset.label, exact: true});
-    const assertRoom = async ({packageRevision = granted.revision, published = salong} = {}) => {
+    const assertRoom = async ({published = salong} = {}) => {
       await card.getByRole('heading', {level: 2, name: roomName}).waitFor();
       assert.match(await card.getByRole('heading', {level: 2}).textContent(), /Öppet$/, 'the live room is marked open');
       assert.equal(await roomButton().getAttribute('aria-current'), 'true', 'the list marks the room the card shows');
-      await workspace.locator('.side .context b').filter({hasText: new RegExp('^Publicering ' + packageRevision + '$')}).waitFor({state: 'attached'});
+      // The company's shell shows the date of the publication, not its number; the number is asserted on the saved answers.
+      await workspace.locator('.side .context b').filter({hasText: /^Publicerat\s/}).waitFor({state: 'attached'});
       await card.getByRole('status').filter({hasText: /^Allt är publicerat\.$/}).waitFor();
       assert.equal(await background(published).isChecked(), true, 'the published background is the chosen one');
       assert.equal(await staffLinks().count(), 0);
@@ -489,8 +493,8 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     assert.equal(saved.draft, null); assert.equal(saved.draftRevision, draft.draftRevision + 1);
     assert.deepEqual(saved.branding, expectedBranding);
     await card.getByRole('status').filter({hasText: 'Publicerat. Syns för spelarna efter pågående runda.'}).waitFor();
-    await workspace.locator('.side .context b').filter({hasText: 'Publicering ' + nextRevision}).waitFor();
-    assert.equal(await workspace.locator('.side .context b').textContent(), 'Publicering ' + nextRevision, 'the shell follows the new revision without a reload');
+    await workspace.locator('.side .context b').filter({hasNotText: publishedBefore}).waitFor();
+    assert.match(await workspace.locator('.side .context b').textContent(), /^Publicerat\s\d{1,2}\s\S+\s\d{4}$/, 'the shell follows the new publication without a reload');
     assert.equal(await publish.isDisabled(), true, 'successful publication cannot be repeated without a new choice');
     assert.equal(await background(terrass).isChecked(), true, 'the card shows the published background');
     await page.unroute(endpoint);
@@ -528,7 +532,7 @@ test('C5/C6 N1 room creation, N2 room draft and reviewed publication reach the p
     assert.deepEqual(await f.store.getBrandingDraft(otherCompany.id), southDraftBefore);
     assert.deepEqual(await f.store.getCurrentPackage(otherCompany.id), southBefore);
 
-    await page.reload(); await assertRoom({packageRevision: nextRevision, published: terrass});
+    await page.reload(); await assertRoom({published: terrass});
     assert.equal(await publish.isDisabled(), true);
     assert.equal((await f.publicRooms.read(company.slug)).packageRevision, nextRevision);
     await context.clearCookies();

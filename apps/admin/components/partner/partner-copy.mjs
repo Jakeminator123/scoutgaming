@@ -24,7 +24,7 @@ const COPY = Object.freeze({
     directoryNote: 'Listan hämtas från registrerade bolag. Inga exempeldata visas här.',
     theme: 'Tema', light: 'Ljust', dark: 'Mörkt', language: 'Språk', menu: 'Meny',
     ...viewLabels('sv'),
-    assignmentFrom: 'Dealers och scener', revision: 'Publicering', packageMissing: 'Inget publicerat ännu',
+    assignmentFrom: 'Dealers och scener', published: 'Publicerat', packageMissing: 'Inget publicerat ännu',
     // Räkneorden i sidomenyns sammanfattning; menyvalens namn (t.ex. dealers) kommer ur viewLabels.
     countDealer: 'dealer', countDealers: 'dealers', countBackground: 'bakgrund', countBackgrounds: 'bakgrunder', countTable: 'bordsgrafik', countTables: 'bordsgrafik', switchCompany: 'Byt bolag',
     find: 'Sök', findHint: 'Sök sidor och spelbord', findEmpty: 'Inget matchar.', pages: 'Sidor', settings: 'Inställningar', companyDefault: 'Bolagets standard',
@@ -49,7 +49,7 @@ const COPY = Object.freeze({
     directoryNote: 'This list comes from registered companies. No sample data is shown here.',
     theme: 'Theme', light: 'Light', dark: 'Dark', language: 'Language', menu: 'Menu',
     ...viewLabels('en'),
-    assignmentFrom: 'Dealers and scenes', revision: 'Publication', packageMissing: 'Nothing published yet',
+    assignmentFrom: 'Dealers and scenes', published: 'Published', packageMissing: 'Nothing published yet',
     countDealer: 'dealer', countDealers: 'dealers', countBackground: 'background', countBackgrounds: 'backgrounds', countTable: 'table graphic', countTables: 'table graphics', switchCompany: 'Switch company',
     find: 'Search', findHint: 'Search pages and tables', findEmpty: 'Nothing matches.', pages: 'Pages', settings: 'Settings', companyDefault: 'Company default',
     notConnected: 'Not connected',

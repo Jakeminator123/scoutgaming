@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { partnerLoginReturnTo } from '../../lib/partner-login-return.mjs';
-import styles from './partner-login.module.css';
+import styles from '../studio-login.module.css';
 
 type AuthBase = '/api/partner' | '/admin-app/api/partner';
 
@@ -55,18 +55,23 @@ export function PartnerLogin({ authBase, returnTo }: { authBase: AuthBase; retur
     }
   }
 
-  return <main className={styles.administration} style={{ maxWidth: '40rem', margin: '2rem auto', padding: '1rem' }}>
-    <section className={styles.section} aria-busy={busy}>
+  // Samma sida som Admins inloggning (studio-login.module.css): märket, rubriken, fälten under varandra och
+  // länken för Scoutgamings personal nedtonad längst ned. Bolagets namn visas inte: en utloggad besökare får
+  // inte veta om ett bolag finns.
+  return <main className={styles.page}>
+    <aside className={styles.art} aria-hidden="true"><div className={styles.artName}>Scout<i>/</i>gaming</div><div className={styles.artCaption}>Partnerportalen</div></aside>
+    <div className={styles.panel}><section className={styles.card} aria-busy={busy}>
+      <div className={styles.brand}><span className={styles.mark} aria-hidden="true">S</span><span className={styles.wordmark}>scout<i>/</i>gaming</span></div>
       <h1>Logga in i Partnerportalen</h1>
-      <p>Bolagets team loggar in med sitt konto. Scoutgamings personal loggar in i Admin.</p>
-      <p><a href={internalLoginHref(authBase, returnTo)}>Logga in i Admin</a></p>
-      <noscript><p>Aktivera JavaScript för att använda den säkra inloggningen.</p></noscript>
+      <p className={styles.lead}>Bolagets team loggar in med sitt konto.</p>
+      <noscript><p className={styles.loading}>Aktivera JavaScript för att använda den säkra inloggningen.</p></noscript>
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       <form className={styles.form} method="post" action={`${authBase}/login`} onSubmit={event => void submit(event)}>
         <label>Användarnamn eller e-post<input name="user" autoComplete="username" required maxLength={254} disabled={busy} /></label>
         <label>Lösenord<input name="pass" type="password" autoComplete="current-password" required maxLength={256} disabled={busy} /></label>
-        <button type="submit" disabled={busy}>Logga in</button>
+        <button type="submit" className={styles.submit} aria-busy={busy} disabled={busy}>{busy ? <><span className={styles.spinner} aria-hidden="true" />Loggar in …</> : 'Logga in'}</button>
       </form>
-    </section>
+      <p className={styles.foot}>Scoutgamings personal: <a href={internalLoginHref(authBase, returnTo)}>Logga in i Admin</a></p>
+    </section></div>
   </main>;
 }
