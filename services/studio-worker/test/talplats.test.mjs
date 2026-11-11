@@ -24,7 +24,7 @@ const endpoint = (id, name, overrides = {}) => ({
 const health = { jobs: { completed: 0, failed: 0, inProgress: 0, inQueue: 0, retried: 0 }, workers: { idle: 0, initializing: 0, ready: 0, running: 0, throttled: 0, unhealthy: 0 } };
 
 function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpoint(VERA, 'scoutgaming-moving-vera-v1', { workers: { idleTimeout: 60, max: 1, min: 0 } })],
-  admin = [], create = 'ok', stored = body => body, healthAfter = 0, healths = [] } = {}) {
+  admin = [], create = 'ok', stored = body => body, healthAfter = 0, healths = [], hidden = [] } = {}) {
   const state = new Map(endpoints.map(item => [item.id, structuredClone(item)]));
   const calls = [], sent = [], adminReplies = [...admin];
   // healths: the health answers in order before the empty one (Ta bort GPU-plats waits for an empty endpoint); sleeps: every wait asked for.
@@ -52,7 +52,8 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
       return healthReads > healthAfter ? Response.json(healthQueue.shift() ?? health) : Response.json({ title: 'Not Found' }, { status: 404 });
     }
     if (method === 'GET' && url.startsWith(`${MANAGEMENT}?`)) {
-      return Response.json({ endpoints: [...state.values()].map(item => structuredClone(item)), pagination: { nextCursor: null, hasNextPage: false } });
+      // hidden: endpoints that exist but are missing from the account list (a list that is not complete).
+      return Response.json({ endpoints: [...state.values()].filter(item => !hidden.includes(item.id)).map(item => structuredClone(item)), pagination: { nextCursor: null, hasNextPage: false } });
     }
     if (method === 'POST' && url === MANAGEMENT) {
       const body = JSON.parse(init.body);
@@ -63,6 +64,8 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
       if (create === 'lost') return new Response('upstream', { status: 502 });
       if (create === 'lost-nothing') { state.delete(id); throw new TypeError('fetch failed'); }
       // RunPod answers with an endpoint that existed before (the reference): nothing of it is the job's.
+      // RunPod answers with an endpoint that exists but was missing from the list before (hidden): never the job's to delete.
+      if (create === 'echo-hidden') { state.delete(id); return Response.json(structuredClone(state.get(hidden[0])), { status: 201 }); }
       if (create === 'echo-reference') { state.delete(id); return Response.json(structuredClone(state.get(MAUD)), { status: 201 }); }
       return Response.json(state.get(id), { status: 201 });
     }
@@ -279,6 +282,14 @@ test('an uncertain creation is settled by the name list, never by creating again
   assert.deepEqual(echo.writes().map(([method]) => method), ['POST']);
   assert.ok(echo.state.has(MAUD));
   assert.ok(echo.journal.entries.some(([type, text]) => type === 'NOTE' && /fanns före jobbet och rörs inte/.test(text)));
+  // The same with one of the four protected endpoints, missing from an incomplete list and with the dealer's exact name
+  // (kevin-v3's), when Admin then refuses for good: the clean-up after the job never deletes it.
+  const older = endpoint('7rc53e1qr8cefa', 'scoutgaming-moving-kevin-v3', { workers: { idleTimeout: 60, max: 1, min: 0 } });
+  const hiddenOne = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud'), older], hidden: [older.id], create: 'echo-hidden',
+    admin: [[409, { error: 'studio_talplats_limit', detail: 'Högst 8 dealers kan ha rörligt tal i den här miljön.' }]] });
+  await assert.rejects(hiddenOne.run({ ...skapa, dealerId: 'kevin-v3' }));
+  assert.deepEqual(hiddenOne.writes().map(([method]) => method), ['POST'], 'no DELETE');
+  assert.ok(hiddenOne.state.has(older.id));
 });
 
 test('without the keys nothing is called', async () => {

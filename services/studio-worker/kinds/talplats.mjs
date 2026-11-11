@@ -312,7 +312,8 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
 
     // Raderingen följer regeln överst: aldrig när Admin kan ha sparat platsen eller säger att en annan dealer har den.
     async function cleanup(id) {
-      if (before?.has(id) || untouchable.has(id)) { await journal.note(`Endpointen ${id} fanns före jobbet och rörs inte.`); return; }
+      // De skyddade fyra raderas aldrig, inte heller här (ett svar från RunPod med ett av deras id är aldrig jobbets endpoint).
+      if (before?.has(id) || untouchable.has(id) || STUDIO_TALPLATS_SKYDDADE.includes(id)) { await journal.note(`Endpointen ${id} fanns före jobbet och rörs inte.`); return; }
       if (IN_USE.has(adminFinal)) { await journal.note(`Endpointen ${id} (${name}) lämnas kvar: Admin säger att den hör till en annan dealer. Ledaren får avgöra.`); return; }
       const refusedForGood = adminFinal !== null && (!adminUncertain || PROJECT_CHECKED.has(adminFinal));
       if (adminReached && !refusedForGood) {
