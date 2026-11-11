@@ -203,6 +203,8 @@ function boundPresentation({document,window,roomId,signal,fetchImpl,createPresen
     react(value){return !closed&&current?.authorized?current.port.react?.(value)===true:false;},
     // PR E: a ticket for the start's opening line; kept by the confirmed binding's dealer until its start plays.
     openingSpeech(value){if(!closed&&current?.authorized)current.port.openingSpeech?.(value);},
+    // Smet slut: the server's recorded line plays only through the confirmed binding's dealer (shared-room-presentation.mjs recordedLine).
+    recordedLine(value){return !closed&&current?.authorized?current.port.recordedLine?.(value)??false:false;},
     enableSound(){if(!closed&&current?.authorized)current.port.enableSound?.();},
     layout(value){current?.port.layout?.(value);},
     close(){if(closed)return;closed=true;++generation;job?.abort();confirming?.abort();for(const owned of pending)dispose(owned);dispose(current);current=null;},
