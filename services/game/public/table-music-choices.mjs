@@ -1,8 +1,9 @@
 // Musik i spelkonsolen (Jakob 7 november 2026): tio svaga, loopande spår med kasinokänsla som spelaren väljer bredvid
 // Utseende. Musiken görs i webbläsaren (table-music.mjs, inga ljudfiler) och är spelarens eget val: den sparas i den här
 // webbläsaren, startar aldrig utan ett tryck och rör varken dealerns ljud, spelet eller servern.
-// Utseende (player-choices.mjs mountAppearanceChoices, med panelClass 'tc-popover') och Musik bildar en grupp i
-// bottenfältet; båda öppnas som en panel ovanför konsolen (table-console.css), så fältet blir aldrig högre när en av dem öppnas.
+// Utseende (player-choices.mjs mountAppearanceChoices, med panelClass 'tc-popover') och Musik bildar en grupp: två
+// ikonknappar längst till höger i konsolen på datorn, där båda öppnas som en panel ovanför konsolen (table-console.css),
+// så den blir aldrig högre när en av dem öppnas, och två rader i menyn Mer på telefon (shared-room-view.mjs placeSettings).
 import { DEFAULT_MUSIC_VOLUME, MUSIC_TRACKS, createTableMusic, isMusicTrack } from './table-music.mjs';
 
 export const MUSIC_STORAGE_KEY = 'croupier.table-music';
@@ -64,7 +65,8 @@ export function mountConsoleSettings(document, { storage = null, music = null, t
   const on = (target, type, handler, options) => { target?.addEventListener?.(type, handler, options); cleanups.push(() => target?.removeEventListener?.(type, handler, options)); };
   const group = document.createElement('div'); group.className = 'tc-settings';
   const appearance = [...(hud.children ?? [])].find(node => node.classList?.contains('appearance-controls'));
-  if (appearance) group.append(appearance);
+  // In the console both are icons, so each summary also carries its word as a tooltip.
+  if (appearance) { const word = [...(appearance.children ?? [])].find(node => node.tagName === 'SUMMARY'); if (word && !word.title) word.title = 'Utseende'; group.append(appearance); }
 
   const choice = readChoice(storage);
   music.setVolume(choice.volume);
@@ -98,7 +100,7 @@ export function mountConsoleSettings(document, { storage = null, music = null, t
     const current = music.current ?? '';
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.track === current));
     now.textContent = tracks.find(track => track.id === current)?.label ?? 'Av';
-    summary.setAttribute('aria-label', `Musik: ${now.textContent}`);
+    summary.setAttribute('aria-label', `Musik: ${now.textContent}`); summary.title = `Musik: ${now.textContent}`;
     if (toggle) { toggle.setAttribute('aria-pressed', String(Boolean(current)));
       toggle.title = current ? `Musik: ${now.textContent}. Stäng av musiken.` : 'Slå på musiken'; }
   }
