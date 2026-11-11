@@ -6,7 +6,7 @@ import { RETIRED_STORAGE_KEYS } from './retired-storage.mjs';
 import { createPostgresStore } from '../../services/game/storage/postgres-store.mjs';
 import { validateGameConnection } from '../../packages/storage/server/postgres-store.mjs';
 import { studioGamePolicyConfiguration } from '../../packages/presentation/server/saved-game-policy.mjs';
-import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingDriftConfiguration, MOVING_DRIFT_DEALER_ID, MOVING_DRIFT_MAX_PROFILES } from '../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
 import { MOVING_SPEECH_COST_ENV, movingSpeechCostSettingErrors } from '../../services/game/speech/moving/moving-speech-budget.mjs';
 import { movingBankRecordShape, movingBankBelongsTo } from '../../packages/presentation/server/moving-speech-bank-record.mjs';
 
@@ -172,7 +172,7 @@ export function validateCloudConfig(env) {
     try {
       if (typeof banksJson !== 'string' || Buffer.byteLength(banksJson) > 128 * 1024) throw Error();
       const parsed = JSON.parse(banksJson), dealers = parsed && typeof parsed === 'object' ? Object.keys(parsed) : [];
-      if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || dealers.length > 8
+      if (Array.isArray(parsed) || Object.getPrototypeOf(parsed) !== Object.prototype || dealers.length > MOVING_DRIFT_MAX_PROFILES
         || dealers.some(dealerId => !MOVING_DRIFT_DEALER_ID.test(dealerId))) throw Error();
       bankRecords = Object.fromEntries(dealers.map(dealerId => [dealerId, movingBankRecordShape(parsed[dealerId])]));
     } catch { speechFail(banksName); }
@@ -190,7 +190,9 @@ export function validateCloudConfig(env) {
     if (!/^[a-f0-9]{64}$/.test(releaseSha256 ?? '')) speechFail(prefix + 'RELEASE_SHA256');
     if (!credential(movingTicket, 32) || [workerSecret, ticketSecret, cartesiaKey, runpodKey,
       env.RUNPOD_API_KEY, elevenLabsKey, blobToken, vercelIngress.secret].includes(movingTicket)) speechFail(prefix + 'TICKET_SECRET');
-    // Exactly one drift profile (own endpoint, this release) per bank, and no profile without a bank.
+    // Exactly one drift profile (own endpoint, this release) per bank, and no profile without a bank. The list may be
+    // empty ([]): every dealer's endpoint is then in the project document (dealers[].movingEndpoint), which the engine
+    // reads while it runs with its own release (packages/presentation/server/moving-speech-endpoints.mjs).
     let drift;
     try { drift = movingDriftConfiguration(env); }
     catch { speechFail('CROUPIER_STUDIO_MOVING_DRIFT_API/PROFILES'); }

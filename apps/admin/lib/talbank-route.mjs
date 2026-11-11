@@ -2,7 +2,8 @@
 //
 //   GET  /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: läget (saknas, byggs, klar, misslyckades) och vad som skulle ingå
 //   POST /admin-app/api/jobs/talbank/<dealer>   Admin-sessionen: köar jobbet. Servern väljer klippen (talbank-sources.mjs) och
-//                                               endpointen (dealerns driftprofil, annars workerns förval); klienten skickar inget
+//                                               endpointen (dealerns GPU-plats: raden, annars driftprofilen i miljövariabeln,
+//                                               annars workerns förval); klienten skickar inget
 //   GET  /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten (Bearer STUDIO_WORKER_ADMIN_TOKEN): klippens privata
 //                                               sökvägar, sha256 och storlek för ett körande talbankjobb
 //   POST /admin-app/api/jobs/<id>/talbank       bara jobbtjänsten: den färdiga banken {record, bankHash, sourceSetSha256}.
@@ -14,7 +15,8 @@
 import { STUDIO_DEALER_TAL_KINDS, STUDIO_JOB_KINDS, validateStudioJobRequest, isStudioJobId } from '../../../packages/studio-registry/server/studio-jobs-contract.mjs';
 import { StudioStorageError } from '../../../packages/studio-registry/server/document-contract.mjs';
 import { movingSpeechRegistration, withDealerMovingSpeech } from '../../../packages/studio-registry/server/moving-speech-registration.mjs';
-import { movingDriftConfiguration, movingDriftDealerProfile } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingDriftConfiguration } from '../../../packages/presentation/contracts/moving-drift/moving-drift.mjs';
+import { movingSpeechEndpointId } from '../../../packages/presentation/server/moving-speech-endpoints.mjs';
 import { assertMovingSpeechSource } from '../../../services/game/speech/moving/moving-speech-bank.mjs';
 import { sameWorkerToken } from './snabb-import-route.mjs';
 import { logStudioServerFailure } from './studio-error-log.mjs';
@@ -35,9 +37,14 @@ export const TALBANK_MESSAGES = Object.freeze({
   studio_dealer_not_found: 'Dealern finns inte i Admin.',
 });
 
-/** Endpointen för dealerns bankjobb: dealerns egen driftprofil, annars null (workerns förval). Läser bara miljön. */
-export function talbankEndpoint(env, dealerId) {
-  try { return movingDriftDealerProfile(movingDriftConfiguration(env), dealerId)?.endpointId ?? null; } catch { return null; }
+/**
+ * Endpointen för dealerns bankjobb, annars null (workerns förval). Med project (det sparade projektet) gäller dealerns rad
+ * först (dealers[].movingEndpoint) och miljövariabeln CROUPIER_STUDIO_MOVING_DRIFT_PROFILES som reserv, med samma regel
+ * som motorn (moving-speech-endpoints.mjs): en rad som inte går att använda ger ingen endpoint. Utan project läses bara
+ * miljövariabeln, som förut.
+ */
+export function talbankEndpoint(env, dealerId, project = null) {
+  try { return movingSpeechEndpointId({ configuration: movingDriftConfiguration(env), project, dealerId }); } catch { return null; }
 }
 
 /** Kortets läge ur det sparade fältet och dealerns senaste jobb. */
@@ -53,8 +60,9 @@ export function talbankState({ movingSpeech = null, jobs = [] } = {}) {
  * jobs är jobbkön (studio-jobs-store.mjs). runtime ger projektet och mediekatalogen och sparar:
  *   loadProject() → projektet, inventory() → {videos}, mediaRecords(ids) → [{id, record}],
  *   saveProject(next, {expectedRevision, actor}) sparar med Admins egna kontroller, readers ({read, digest}) läser privat Blob.
+ * afterBank(dealerId, {actor}) körs efter att en ny bank sparats: rörligt tal slås på när regeln tillåter (dealers/rorligt-tal.mjs).
  */
-export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Date.now } = {}) {
+export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Date.now, afterBank = null } = {}) {
   const workerToken = request => {
     const expected = env.STUDIO_WORKER_ADMIN_TOKEN?.trim() ?? '';
     if (expected.length < 32) return refusal('studio_talbank_unconfigured', 503, 'STUDIO_WORKER_ADMIN_TOKEN saknas i Admin.');
@@ -107,6 +115,13 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
       const value = movingSpeechRegistration({ record: checked.record, bankHash: checked.bankHash, sourceSetSha256: checked.sourceSetSha256,
         enabled: dealer.movingSpeech?.enabled ?? true, jobId: job.id, builtAtMs: now() }, { dealerId });
       await runtime.saveProject(withDealerMovingSpeech(project, dealerId, value), { expectedRevision: project.revision, actor: job.createdBy });
+      // Banken är sparad; ett fel i nästa steg fäller den aldrig (kortet Tal tar steget igen).
+      if (typeof afterBank === 'function') {
+        try { await afterBank(dealerId, { actor: job.createdBy }); }
+        catch (error) {
+          if (!String(error?.code ?? '').startsWith('studio_tal_')) { try { logStudioServerFailure(error, { method: 'POST', route: '/admin-app/api/jobs/talbank/rorligt' }); } catch { /* svaret går ändå */ } }
+        }
+      }
       return answer({ dealerId, done: true, builtAtMs: value.builtAtMs, clips: checked.clips, frames: checked.frames });
     } catch (error) {
       const code = typeof error?.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(error.code) ? error.code : 'studio_talbank_failed';
@@ -139,7 +154,7 @@ export function createTalbankRoutes({ jobs, runtime, env = process.env, now = Da
     if (!(project?.dealers ?? []).some(row => row.id === dealerId)) fail('studio_dealer_not_found', 404);
     const plan = talbankPlan({ project, inventory: await runtime.inventory(), dealerId });
     if (!plan.ok) return answer({ error: 'studio_talbank_refused', message: plan.text }, 422);
-    const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, talbankEndpoint(env, dealerId)) });
+    const request = validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(plan, talbankEndpoint(env, dealerId, project)) });
     // Upptaget också medan dealerns repliker byggs (de bakas på banken som finns när de startar).
     const job = await jobs.enqueueExclusive(request, { actor, dealerId, busyKinds: [...STUDIO_DEALER_TAL_KINDS] });
     return answer({ dealerId, state: 'byggs', job: { id: job.id, status: job.status, createdAt: job.createdAt, finishedAt: null } }, 201);

@@ -20,7 +20,7 @@ import { validateStudioFilmedProfile, studioFilmedVariant } from './filmed-profi
 import { OTHER_SPEECH_SLOT_IDS, speechSlotSituation, validateSpeechSlotLine } from './speech-slot-bindings.mjs';
 import { OPTIONAL_SEED_EVENT_IDS, DEFERRED_SEED_EVENT_IDS, seedProjectEvents } from './seed-events.mjs';
 import { LOBBY_MEDIA_ROLE, dealerLobbyAssets, validateDealerLobbyMedia } from './lobby-media.mjs';
-import { validateDealerMovingSpeech } from '../../studio-registry/server/moving-speech-registration.mjs';
+import { validateDealerMovingEndpoint, validateDealerMovingSpeech } from '../../studio-registry/server/moving-speech-registration.mjs';
 
 
 // Pure, browser-safe policy model. This file never reads environment, network,
@@ -473,10 +473,14 @@ export function validateProject(project, { allowIncompatibleAnimations = false }
   const dealerIds = new Set();
   if (array(project.dealers, 'dealers', 0, MAX_DEALERS)) project.dealers.forEach((dealer, i) => {
     const at = `dealers[${i}]`;
-    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile','lobby','movingSpeech'])) return;
+    if (!keys(dealer, ['id', 'label'], at, ['speechProfile','rouletteIdle','rouletteStart','filmedProfile','personaProfile','lobby','movingSpeech','movingEndpoint'])) return;
     // Talbanken (serverägd, moving-speech-registration.mjs): bara servern skriver den och den publiceras aldrig.
     if (Object.hasOwn(dealer,'movingSpeech')) {
       try { validateDealerMovingSpeech(dealer.movingSpeech,{dealerId:dealer.id}); } catch { error(at + '.movingSpeech', 'ogiltig talbank'); }
+    }
+    // GPU-platsen (serverägd som talbanken): dealerns egen endpoint för rörligt tal.
+    if (Object.hasOwn(dealer,'movingEndpoint')) {
+      try { validateDealerMovingEndpoint(dealer.movingEndpoint); } catch { error(at + '.movingEndpoint', 'ogiltig GPU-plats'); }
     }
     if (Object.hasOwn(dealer,'personaProfile')) {
       try { normalizeDealerPersonaProfile(dealer.personaProfile); } catch { error(at + '.personaProfile', 'ogiltig personlighet'); }

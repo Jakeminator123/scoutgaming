@@ -116,7 +116,7 @@ test('moving drift forwards the validated baseline to the game child without unr
 test('moving drift rejects missing, malformed or mismatched catalogues before starting children',()=>{
   for(const change of [
     {CROUPIER_STUDIO_MOVING_DRIFT_API:undefined},{CROUPIER_STUDIO_MOVING_DRIFT_API:'0'},{CROUPIER_STUDIO_MOVING_DRIFT_API:'true'},
-    ...[undefined,'','invalid','[]',JSON.stringify([driftProfile,{...driftProfile,id:'other'}]),
+    ...[undefined,'','invalid',JSON.stringify([driftProfile,{...driftProfile,id:'other'}]),
       JSON.stringify([{...driftProfile,endpointId:'../legacy'}]),JSON.stringify([{...driftProfile,endpointId:'Moving-Fixture'}]),
       JSON.stringify([{...driftProfile,releaseDigest:hash('different release')}]),JSON.stringify([{...driftProfile,dealerId:undefined}]),
       JSON.stringify([{...driftProfile,apiKey:'must-not-leak'}])].map(raw=>({CROUPIER_STUDIO_MOVING_DRIFT_PROFILES:raw})),
@@ -218,6 +218,11 @@ test('bank and profile refusals name the dealer: wrong dealer, profile without a
   // Release 1: every bank in the project document, no env bank at all.
   const documentOnly=validateCloudConfig({...env,[banks]:'{}',[profiles]:JSON.stringify([{...driftProfile,bankHash:'document'},{...paowProfile,bankHash:'document'}])});
   assert.deepEqual(JSON.parse(documentOnly.movingSpeech.bankRecords),{});
+  // An empty profile list (11 Nov 2026): every endpoint is in the project document (dealers[].movingEndpoint). Allowed
+  // only without env banks; an env bank still needs its env profile.
+  const rowsOnly=validateCloudConfig({...env,[banks]:'{}',[profiles]:'[]'});
+  assert.equal(rowsOnly.movingSpeech.driftProfiles,'[]');
+  refuse({[profiles]:'[]'},/BANK_RECORDS \(bank without a drift profile for dragan\)/);
   refuse({[banks]:'{}',[profiles]:JSON.stringify([driftProfile,{...paowProfile,bankHash:'document'}])},/^Invalid or missing CROUPIER_MOVING_SPEECH_BANK_RECORDS\.$/);
   // One endpoint, profile ID and dealer per profile: a shared endpoint would let one dealer's Off drain the other.
   for(const shared of [{...paowProfile,endpointId:driftProfile.endpointId},{...paowProfile,id:driftProfile.id},{...paowProfile,dealerId:'dragan'}])

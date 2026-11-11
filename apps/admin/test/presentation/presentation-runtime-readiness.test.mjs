@@ -355,6 +355,18 @@ test('a dealer talbank (dealers[].movingSpeech) gates active and archived dealer
   }
 });
 
+test('a dealer GPU endpoint (dealers[].movingEndpoint) gates active and archived dealers on v59 before SQL',async()=>{
+  const movingEndpoint={schemaVersion:1,endpointId:'rowmaud01',templateId:null,jobId:null,createdAtMs:1};
+  const dealer={id:'maud-v1',label:'Maud',movingEndpoint};
+  const descriptors=[['project',{dealers:[dealer]}],['project',{dealerTrash:[{dealer}]}],['dealer-archive',{dealer}]];
+  for(const [kind,value] of descriptors)for(const version of [58,59]){
+    const g=fixture({fetcher:async(_url,{headers})=>{assert.equal(headers['X-Presentation-Capability-Version'],'59');return Response.json(presentationCapabilitiesForVersion(version));}});
+    const save=()=>g.wrapped.saveDocument(kind,{value});
+    if(version===58)await assert.rejects(save,blocked,kind);else await save();
+    assert.equal(g.writes.length,version===59?1:0,kind);
+  }
+});
+
 test('a table row with spread gates the project on v53 before SQL',async()=>{
   const composition={...defaultCompositionSettings(),blackjackTables:[{desktop:{autoScale:{adjust:{spread:1.7}}}}]};
   for(const version of [52,53]){

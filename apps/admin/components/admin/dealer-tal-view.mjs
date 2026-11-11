@@ -1,7 +1,7 @@
-// The card Tal on the dealer's page Röst och persona: the three rows (voice, moving speech, takes), the dialog's choices
-// and cost, the start request's answer and each job's state in words. Pure module (apps/admin/test/admin/dealer-tal.test.mjs);
+// The card Tal on the dealer's page Röst och persona: the rows (voice, bank, moving speech on or off, takes), the dialog's
+// choices and cost, the start request's answer and each job's state in words. Pure module (apps/admin/test/admin/dealer-tal.test.mjs);
 // the card itself is dealer-tal.tsx. The server picks the clips and binds every build to the dealer's saved voice; the
-// page sends only what to build (POST talHref with {omfang}).
+// page sends only what to build (POST talHref with {omfang}) or whether moving speech is on (POST talHref with {rorligt}).
 import { SPEECH_SLOT_IDS, speechSlotEventId, speechSlotStandard } from '../../../../packages/presentation/contracts/speech-slot-bindings.mjs';
 import { dealerVoiceProfileView } from '../../../../packages/presentation/contracts/dealer-voice-profile.mjs';
 // The take's voice and "same voice" by the server's own rule: one place for the card, the cloud job and Admin's intake.
@@ -63,7 +63,7 @@ export function talStatus({ project, inventory, dealerId } = {}) {
         : `${total} av ${total} har dealerns röst`;
   return {
     voice: { saved: Boolean(voice), text: voice ? profile.name ?? 'Egen röst' : 'Ingen röst sparad' },
-    moving: { built: Boolean(moving), text: moving ? `Talbank byggd ${date(moving.builtAtMs)}${moving.enabled === false ? ', avstängd' : ''}` : 'Ingen talbank' },
+    moving: { built: Boolean(moving), text: moving ? `Byggd ${date(moving.builtAtMs)}${moving.enabled === false ? ', avstängd' : ''}` : 'Ingen talbank' },
     takes: { total, other, warn: other > 0, text: takesText },
   };
 }
@@ -140,6 +140,43 @@ export function talbankNotes(status) {
     problem: status.plan?.ok === false ? String(status.plan.text ?? '') : '',
     includes: status.plan?.ok && Number.isInteger(status.plan.clips) ? `${TALBANK_INCLUDES}: ${status.plan.clips} klipp.` : '',
   };
+}
+
+// Moving speech on or off, one line in plain words with at most one button. The state comes from the server
+// (GET talHref → {rorligt: {lage, hinder, laddas}}, apps/admin/lib/dealers/rorligt-tal.mjs); a switch is
+// POST talHref with {rorligt: pa | av | auto}. While it is being turned on (slas-pa), the card sends auto again every
+// poll, so the last step is taken as soon as the game has loaded the bank.
+export const RORLIGT_TEXT = Object.freeze({
+  'ingen-plats': 'Dealern har ingen GPU-plats än', 'vantar-talbank': 'Väntar på talbanken', okant: 'Läget gick inte att läsa',
+  'slas-pa': 'Slås på …', pa: 'På', av: 'Av',
+});
+export const RORLIGT_READING = 'Läses …';
+/** The row when the server's state could not be read at all: a read error, never Av and never "Läses …" for ever. */
+export const RORLIGT_UNREAD = Object.freeze({ rorligt: Object.freeze({ lage: 'okant', hinder: '', laddas: false }) });
+export const RORLIGT_LOADING = 'Väntar på att talbanken laddas. Det tar någon minut.';
+export const RORLIGT_FAILED = 'Det gick inte att ändra. Försök igen.';
+const RORLIGT_BUTTON = Object.freeze({ pa: Object.freeze({ wanted: 'av', label: 'Stäng av' }), 'slas-pa': Object.freeze({ wanted: 'av', label: 'Stäng av' }),
+  av: Object.freeze({ wanted: 'pa', label: 'Slå på' }) });
+
+/** The row Rörligt tal: {state, text, button: {wanted, label, disabled} | null, note, auto} from the server's answer. */
+export function rorligtView(body, { busy = false } = {}) {
+  const value = body?.rorligt, state = Object.hasOwn(RORLIGT_TEXT, value?.lage ?? '') ? value.lage : null;
+  if (!state) return { state: null, text: RORLIGT_READING, button: null, note: '', auto: false };
+  const hinder = typeof value.hinder === 'string' ? value.hinder.trim() : '';
+  const button = RORLIGT_BUTTON[state] ?? null;
+  return {
+    state, text: RORLIGT_TEXT[state],
+    // Slå på is off while something stands in the way; the reason stands under the row.
+    button: button ? { ...button, disabled: busy || (button.wanted === 'pa' && Boolean(hinder)) } : null,
+    note: state === 'slas-pa' && value.laddas === true ? RORLIGT_LOADING : state === 'av' ? hinder : '',
+    auto: state === 'slas-pa',
+  };
+}
+
+/** A refusal (409, 422 or 503) carries a sentence to show as it is; every other failure gets one short line. */
+export function rorligtError(body, status) {
+  const text = typeof body?.text === 'string' ? body.text.trim() : '';
+  return [409, 422, 503].includes(status) && text ? text : RORLIGT_FAILED;
 }
 
 // The jobs started from this tab, kept in sessionStorage so that a reload keeps following them (a convenience only: the

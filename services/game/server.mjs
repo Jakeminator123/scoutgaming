@@ -1212,12 +1212,12 @@ if (!speechStartupDisabled && process.env.CROUPIER_MOVING_SPEECH_ENABLED === '1'
       onBank:status=>console[status.state==='ready'?'info':status.reason==='bank_verification_error'?'error':'warn'](JSON.stringify({event:'moving_speech_bank',...status})),
       loadBank:(record,{signal})=>loadMovingBankArtifacts(record,{...bankOptions,signal}),
       verifyFile:(record,{signal})=>withVerifiedPrivateMediaFile(record,async()=>true,{...bankOptions,signal}),
-      createLane:({dealerId,bank,profile,configuration})=>{
+      createLane:({dealerId,bank,profile,configuration,foreignEndpointIds})=>{
         const provider=createMovingSpeechRunPod({endpointId:profile.endpointId,
           apiKey:process.env.CROUPIER_MOVING_SPEECH_RUNPOD_API_KEY,expectedImage:process.env.CROUPIER_MOVING_SPEECH_IMAGE,
           controlPlane:movingRunPodControl});
         return createMovingDriftRuntime({pool:storage.pool,scope:studioPolicyRuntime.scope,
-          configuration,dealerId,endpointId:profile.endpointId,
+          configuration,dealerId,endpointId:profile.endpointId,foreignEndpointIds,
           releaseDigest:process.env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256,bankHash:bank.archive.sha256,provider,
           sessionOptions:{origin:process.env.CROUPIER_MOVING_SPEECH_WORKER_ORIGIN,...movingTrialBudget(dealerId)}});
       },

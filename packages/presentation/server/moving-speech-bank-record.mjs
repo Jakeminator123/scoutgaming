@@ -4,6 +4,7 @@
 // its pathname binds the bank to its own dealer's moving-bank folder.
 import {validatePrivateMedia} from '../../studio-registry/server/private-media-contract.mjs';
 import {MOVING_DRIFT_DEALER_ID} from '../contracts/moving-drift/moving-drift.mjs';
+import {movingSpeechProfiles} from './moving-speech-endpoints.mjs';
 
 export const MOVING_BANK_RECORD_MAX_BYTES = 128 * 1024;
 const SHA = /^[a-f0-9]{64}$/, UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -68,12 +69,15 @@ export function movingSpeechDocumentBanks(project) {
 
 /** What the engine serves per dealer, as Admin can see it (Vercel has the drift profiles but
  * not CROUPIER_MOVING_SPEECH_BANK_RECORDS): an env bank is a profile with a 64-hex bankHash; a
- * document bank needs a profile for its endpoint; an enabled document bank that differs from
+ * document bank needs a profile for its endpoint (the dealer's row, dealers[].movingEndpoint, or
+ * else its env profile: moving-speech-endpoints.mjs); an enabled document bank that differs from
  * the env bank is a conflict and the engine keeps that dealer off.
  * enabled: true only when the engine will serve that bank. */
 export function movingSpeechBankSummaries({configuration, project}) {
   const {banks} = movingSpeechDocumentBanks(project), result = new Map();
+  // An env bank is the variable's own; the endpoint a document bank uses is the dealer's effective profile.
   const profiles = new Map((configuration?.profiles ?? []).map(profile => [profile.dealerId, profile]));
+  const effective = new Set(movingSpeechProfiles({configuration, project}).configuration.profiles.map(profile => profile.dealerId));
   for (const [dealerId, profile] of profiles) {
     if (SHA.test(profile.bankHash ?? '') && !banks.get(dealerId)?.enabled)
       result.set(dealerId, {bankHash:profile.bankHash, builtAtMs:null, enabled:true, source:'env'});
@@ -82,7 +86,7 @@ export function movingSpeechBankSummaries({configuration, project}) {
     if (!bank.enabled && result.has(dealerId)) continue;
     const profile = profiles.get(dealerId), envHash = SHA.test(profile?.bankHash ?? '') ? profile.bankHash : null;
     // A profile without its own bank (no 64-hex hash) is the endpoint slot a document bank uses.
-    const served = bank.enabled && Boolean(profile) && (envHash === null || envHash === bank.bankHash);
+    const served = bank.enabled && effective.has(dealerId) && (envHash === null || envHash === bank.bankHash);
     result.set(dealerId, {bankHash:bank.bankHash, builtAtMs:bank.builtAtMs, enabled:served, source:'document'});
   }
   return result;
