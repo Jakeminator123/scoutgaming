@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 11 november 2026 (natt); avsnitten "Läget 10 november (sen kväll)", "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 11 november 2026 (morgon, 05:20Z); avsnitten "Läget 10 november (sen kväll)", "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -13,6 +13,55 @@ ej pushade commits eller öppen PR är ett avbrutet eller pågående uppdrag. L�
 En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Läget 11 november (natt): hon pratar medan hon delar ut; kallstarten håller inte
+
+### Uppdatering 11 november 05:20Z: kallstarten håller, Vera talar under given (gäller före texten nedan där de skiljer sig)
+
+Main `ebb61454f`, motorn `croupier-v3` kör den sedan 04:52Z. Workerreleasen `8b1386c2…` (image `@sha256:f4008bbf…`) är utrullad
+sedan 03:11Z. Båda banorna står på Sparläge.
+
+**Mergat efter 02:25Z:** #1299 (workerrelease), #1300 (TAL-KALLOR: så får en dealer tal), #1301 (kallstarten: förladdningen
+provas igen, ett skickat jobb vars worker inte ringt får ladda klart, underorsak till `drift_not_admitting`, utgånget
+journallås glöms och motorn stämmer av en utgången jobblös sändning själv), #1303 (bokföring av imagen) och #1306 (en
+sändning som aldrig skickades släpps direkt genom journalens `releaseUnsentMovingSession`; förladdningen begärs först när
+den varmhållna workern syns igång).
+
+**Bevisat i produktionen 03:30Z–05:17Z** (loggar `prov/probe-kallstart-maud-*.log`, `prov/probe-kallstart-vera-*.log` i
+återställningsmappen 2026-11-10; läs motorns rader med `skript/tal-handelser.mjs <ISO-start>`):
+1. **Kallt bord blir varmt av sig självt (Maud 04:57Z):** runda 1 nekas kostnadsfritt (`detail=worker_starting`);
+   förladdningen startar 35 s efter varmhållningen, är klar på 60 s och tas över (`adopted`); rundorna 3–7 har repliken klar
+   på 3–4 s och använd (`opening_line_used`), fyra av fem spelade klart i webbläsaren.
+2. **Vera säger öppningsrepliken över given (05:13Z–05:17Z):** fyra rundor av fyra, inga fel, med talbanken som byggdes om
+   03:12Z–03:31Z (38 klipp).
+3. **Bankens uppladdning på nya workern:** Veras bygge gick igenom med `bankUploadMs` 53,6 s (gamla gränsen var 30 s).
+4. **Det ordnade avslutet:** `moving_speech_session_end` med `avbryt=true`, `cancel=worker`, `graceMs=589`,
+   `status=COMPLETED` (Vera 05:12:25Z), och nästa replik var klar på 4 s (modellen låg kvar).
+5. **Ett jobb får ladda klart:** Veras första replik blev sen, jobbet behölls (`moving_speech_preload kept`,
+   `reason=opening_dropped`) och blev klart efter 338,9 s (första jobbet på nya imagen: RunPod hämtade imagen till en ny
+   maskin).
+6. **Motorn släpper en utgången osäker sändning själv:** `moving_speech_submission_expired_released` 04:07:34Z, tolv
+   minuter efter sändningen, utan Av och utan omstart (motorn då på `0fe56ace3`).
+
+**Fortfarande inte bevisat eller inte löst:**
+1. **Bordets anslutning stängs och öppnas igen efter 292 s** (fem prov av fem som pågått så länge, Maud och Vera). En
+   replik som spelas just då bryts (`player.fail Speech cancelled`, Maud 05:02Z). Orsaken är inte utredd; det bryter mot
+   målet att talet aldrig klipps ungefär var femte minut.
+2. `opening_line_plan_changed` för rundan där repliken tog över förladdningen (Maud 04:59:05Z): repliken var klar men
+   släpptes vid starten. Inte utrett.
+3. Första jobbet på en ny maskin efter en ny image tar minuter (338,9 s för Vera). Under tiden får rundorna ingen replik.
+   Ingen åtgärd finns; en dealer kan värmas inför en spelkväll.
+4. En `http_4xx` från RunPods `/run` behandlas fortfarande som osäker (tolv minuters väntan, sedan släpper motorn den
+   själv). Raden `moving_speech_submission_uncertain` bär nu svarsklassen.
+5. Giv mitt i ett svar, uppskjutet svar och fråga strax före given är inte provade vid bordet.
+6. "Smet slut" är inte inspelad för någon dealer (Jakob ska höra den först).
+7. Webbläsaren rapporterar inte filmfel till motorn ("Filmen kunde inte spelas", `local_film_no_presented_frame`): se
+   uppdrag B nedan. Talsessionen lägger till rapporteringen.
+
+**Restlistan nedan, läst mot detta:** punkt 1 och 2 är gjorda utom det som står ovan (4xx, lås per dealer), punkt 3 är
+utrullad och mätt, punkt 5 är bevisad utom de tre sista fallen. Kvar i ordning: anslutningen som återansluter efter 292 s;
+knappen "Sätt upp tal" för vilken dealer som helst (byggförslaget står i `docs/media/TAL-KALLOR.md` och i talsessionens
+rapport `Desktop\rapporter\Dealerns-tal-laget-2026-11-11.pdf`; väntar på Jakobs tre beslut där); lås per dealer i
+stället för en GPU-session i hela miljön och taket på åtta dealers; mindre talbanker (Jakobs beslut); rapportering av
+filmfel; gränser och kostnad i Admin; synk av dealers repliker till en mappstruktur (Jakobs önskan 11 november).
 
 Skrivet av talsessionens ledare (`scoutgaming-c4`), uppdaterat 02:25Z. Jakob 02:10Z: talsessionen leder talet vidare tills
 kallstarten är hel och en dealer kan få tal med en knapp; ledaren för uppdrag B (`scoutgaming-ce`) tar över därefter.
@@ -107,6 +156,39 @@ endpoint; en provspelare tappar sin plats efter cirka 90 s utan insats (lägg en
 återansluter när fönstret binds om efter en publicering; Git Bash skriver om argument som börjar med `/`
 (`MSYS_NO_PATHCONV=1` före skript som tar en API-sökväg); GitGuardian läser `--authorization <värde>` och en lång
 literal bredvid `authorizationId` som hemligheter, och anmärkningen följer commiten (ny squash från main).
+
+## Uppdrag B (bolag, scen, bord, spelets gränssnitt): läget 11 november 04:50Z
+
+Skrivet av ledaren för uppdrag B (`scoutgaming-ce`). Plan: `docs/plans/BOLAG-SCEN-UI.md`. Handoff, kartläggning och bilder: återställningsmappen `2026-11-11\uppdrag-b\`.
+
+**Mergat i natt:** #1293 (Ta bort som fungerar: Admins städkörning `POST /admin-app/api/layer-assets/cleanup`, listan *Väntar på att raderas*, dödläget kring bordens uppmätta plats löst, tillåtna val tas bort med ompublicering, arkiverade spelbord visas), #1298 (radering del 2: pausat spelbord sägs som krav, arkiverat material tas bort utan ompublicering, *Ta bort allt* tar dealermaterial, en borttagen dealers profil och lobbymedia följer med), #1302 (bolagets tilldelning bär listor över dealers, bakgrunder och bord; sidan *Får använda* ersätter *Dealers och scener*; Spara och publicera lägger bara listorna ovanpå den frysta publiceringen) och #1305 (K1, spelets konsol vid delat bord: knappar visas bara när de gör något och har fasta platser, en rad på dator, tre rader på stående telefon, frostat glas med scenen i fönstrets underkant, insatsringarna närmare spelaren på stående telefon). Main `76acbcd9d`. Inget av det krävde motordeploy.
+
+**Bevisat i produktionen:**
+1. *Får använda*: Spara och publicera på Kalles Bolag 03:51Z gav publicering 26 med uttryckliga listor; `lanes`, `rooms`, `roomGameConfigVersions` och presentationens sha256 var identiska med 25.
+2. Ta bort med ompublicering 04:13–04:22Z: Bläck, Svarta bordet och dubbletten av Bord A. Jakobsspel 74, Emils Spelbolag 19, Kalles Bolag 27; `lanes`, `tables`, `rooms` och `roomOverrides` identiska med före. Spelbordens spelinställningar byggdes om: gränser, marker och tider oförändrade utom `leadMs`, som följer projektets nuvarande repliker (maud 15414, vera-v1 15916).
+3. Registret är städat genom Admins egen Ta bort: Material visar 44 poster (10 bakgrunder, 3 bord i biblioteket, 8 dealerkopior av Bord A och Natt som bär bordens uppmätta plats, 1 detalj, 22 lobbymedia); före städningen 56 aktiva, 23 arkiverade och 35 dealermaterial. Admins städkörning har raderat filerna: *Väntar på att raderas* är tom 04:49Z (0 material, 0 klipp).
+4. K1: demorunda vid Empas bord 04:29Z med produktionens klient i 390 × 844 och 1440 × 900 (`bilder\13-k1-i-produktionen-*`).
+
+**INTE bevisat:**
+1. K1 på en riktig telefon, Safari och iOS.
+2. Filmfelet "Filmen kunde inte spelas" (`local_film_no_presented_frame` på givfilmen, `local-film-player.mjs:64-66`): kommer i ungefär varannan runda i headless Chrome, före och efter K1, i telefon- och datorläge. Går inte att avgöra utan en riktig telefon; klienten rapporterar inte filmfel till motorn.
+3. *Får använda*: att bocka ur en dealer eller ett material och publicera (läst, inte gjort), och Partnerportalens vy efter listorna.
+4. Ersätt på ett material (det enda försöket nekades, se Gröna bordet nedan).
+
+**Kvar, i ordning:** våg 3A (spelbordets kort i Admin och Partnerportalen får bakgrund, bord, nivå, språk och en knapp; byggs på `jakob/claude-spelbordskort-1111`), K2 (bakgrundens djup: förstorad, uppflyttad, suddad; byggs på `jakob/claude-bakgrund-djup-1111` och visas för Jakob som bild före merge), våg 3B (bolagets förval lossas från `branding.lane`; kräver motordeploy och samordnas med talsessionen), våg 4 och 5. U0–U5 (spelvyn i React) väntar på Jakobs dolda gren.
+
+**Jakobs besked 11 november (via talsessionen):** bordet Natt står kvar tills vidare; bakgrundens variant och om förstoringen blir förval väljer ledaren för uppdrag B, och Jakob ser bilden före merge; den dolda grenen med plats- och insatsöverlägget väntar.
+
+**Följder (inte byggda):**
+- Gröna bordet går varken att ta bort eller ersätta: det är det enda bordet i scenen *Astrid · Gröna bordet* (`astrid-6`) och förvalet i *Maud · Skogen*, och Bord A har ingen uppmätt plats i någon av dem (409 `studio_material_replacement_incompatible`, `material-replacement.mjs:38-47`). Natt är uppmätt i Maud · Skogen.
+- Admins städkörning (varje minut, och särskilt när den körs tätt) ger fel i en samtidig Ta bort eller kontroll ("Materialet kunde inte tas bort"), och en misslyckad Ta bort lämnar dialogen i ett läge där nästa kort också nekas tills sidan lästs om.
+- I en lång Ta bort-dialog (18 spelbord) hamnade Bekräfta utanför fönstret i headless Chrome 1440 × 1000; inte kontrollerat för hand.
+- Standardbordet har inget eget skydd i *Ta bort allt som inte används*.
+- Lobbymedia som står i en publicering men inte visas av någon dealer ger 503 vid Ta bort; Bekräfta kan ge 409 när annat arkiverat material står kvar i publiceringen.
+- *Får använda*: en av två scener för samma dealer går inte att ta bort; partnerns översikt visar id:n för listat material som ingen scen bär; ett nytt bord i en fryst scen kan få sin uppmätta rad ur projektet; en struken scen kontrolleras inte mot användning.
+- `forge_dealers`-rader töms men raderas inte (rollen saknar DELETE).
+- K1: liggande telefon 844 × 390 med sju egna rutor lägger utfallsord inom 16 px från konsolen (ingen försämring).
+- Kevins två sparade scener (*Kevin V3 · referens* och *stabil vila*) står kvar; de går att ta bort, men källbilden och källvideon följer med, så det är Jakobs ord.
 
 ## Läget 10 november (sen kväll): talet klipps inte, en källa per sak, Bygg tal
 
