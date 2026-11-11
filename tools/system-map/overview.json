@@ -48,7 +48,7 @@
        {"label": "Rörlig talworker (RunPod)", "path": "services/moving-gpu-worker/README.md"},
        {"label": "Workerns images och GPU-platsens image", "path": "docs/operations/IMAGES.md"}
      ]},
-    {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw). En dealer får tal med Bygg tal i Admin; vad som fortfarande görs för hand står i sidan Tal: så får en dealer tal, och en källa per sak.",
+    {"id": "tal", "label": "Tal", "summary": "Spelarens tal går via Director och den privata OpenClaw Gateway (Render croupier-lab-director och croupier-lab-openclaw). En dealer får tal med Sätt upp tal i Admin (GPU-plats, talbank och repliker i ett klick); vad som fortfarande görs för hand står i sidan Tal: så får en dealer tal, och en källa per sak.",
      "links": [
        {"label": "AI och OpenClaw", "path": "docs/AI/README.md"},
        {"label": "OpenClaw-guiden", "path": "docs/AI/openclaw/README.md"},

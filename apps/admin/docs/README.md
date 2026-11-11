@@ -245,13 +245,18 @@ sparning och ett svar som inte kom fram stoppar resten: läs in igen innan du f�
   val** har färdiga röster och egna röstinställningar. **Slumpa kvinnoröst** och **Slumpa mansröst** väljer en av
   leverantörens röster och sparar den direkt. **Spara rösten** sparar formuläret. API-nycklar stannar på servern.
 - **Tal** visar dealerns sparade röst, när rörligt tal (talbanken) byggdes och hur många av replikerna i talfacken
-  som har dealerns röst; en replik vars röst inte går att läsa räknas som en annan röst. **Bygg tal** (kräver en
-  sparad röst) frågar **Vad ska byggas?**: **Rörligt tal och repliker** (förval, omkring 35 minuter, ungefär 10 kr)
-  eller **Bara repliker** (omkring 10 minuter, ungefär 4 kr, kräver rörligt tal); båda görs med dealerns sparade röst.
-  Medan det byggs visar kortet varje del för sig och läser om raderna när allt är klart. Raden **Rörligt tal** säger
-  **På**, **Av**, **Slås på …**, **Väntar på talbanken** eller **Dealern har ingen GPU-plats än**, med **Slå på** eller
-  **Stäng av**. En dealer med GPU-plats får rörligt tal påslaget av sig självt när talbanken är byggd; har någon tryckt
-  **Stäng av** slås det bara på med **Slå på**.
+  som har dealerns röst; en replik vars röst inte går att läsa räknas som en annan röst. En dealer utan GPU-plats har
+  **Sätt upp tal**: ett klick gör GPU-platsen, talbanken och replikerna med dealerns sparade röst (omkring 40 minuter,
+  ungefär 10 kr) och slår sedan på rörligt tal. Går knappen inte att trycka står det bredvid varför: ingen röst, en röst
+  som replikerna inte kan använda, ingen publicerad vila eller inga givklipp, eller **Fyra dealers har redan GPU-plats**.
+  En dealer med GPU-plats har **Bygg tal**, som frågar **Vad ska byggas?**: **Rörligt tal och repliker** (förval,
+  omkring 35 minuter, ungefär 10 kr) eller **Bara repliker** (omkring 10 minuter, ungefär 4 kr, kräver rörligt tal).
+  Medan det byggs visar kortet ett steg i taget (**Skapar GPU-plats …**, **Bygger talbanken …**, **Bygger repliker …**,
+  **Slås på …**) och till sist **Klart – hon talar**. Faller ett steg står det vilket och varför, med en knapp för att
+  försöka igen från det steget. Raden **Rörligt tal** säger **På**, **Av**, **Slås på …**, **Väntar på talbanken** eller
+  **Dealern har ingen GPU-plats än**, med **Slå på** eller **Stäng av**. Har någon tryckt **Stäng av** slås det bara
+  på med **Slå på**. **Ta bort GPU-plats** (liten länk, med bekräftelse) tar bort dealerns plats och stänger av rörligt
+  tal; talbanken och replikerna finns kvar, och bekräftelsen säger om platsen raderas eller lämnas kvar.
 - **Inspelat tal** leder till **Klipp**, steget **Tal**. Talkedjans tagningar är **Klar** direkt och blir standard
   i sitt talfack. Tryck på en replik, spela tagningen med ljud och **Underkänn** den om den inte ska spelas, eller
   välj en annan med **Sätt som standard i facket**. **Godkänn tal** finns för en tagning som väntar och kräver en
