@@ -572,7 +572,8 @@ kör serverns kontroll och visar:
   **Väntar på att raderas** med orsaken och **Försök igen**.
 
 **Bekräfta** skickar exakt den kontroll du såg. Har något ändrats sedan dess nekar servern och dialogen säger det;
-välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting.
+välj **Kontrollera igen**. **Avbryt** eller Esc ändrar ingenting. En lång lista rullar inne i dialogen; rubriken,
+ett felmeddelande och knapparna står alltid kvar i fönstret.
 
 | Vad | Var |
 | --- | --- |
