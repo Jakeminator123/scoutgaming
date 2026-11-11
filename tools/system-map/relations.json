@@ -1900,8 +1900,8 @@
         {"id": "admin-player-catalog", "source": "admin", "target": "player-catalog", "kind": "Import", "label": "Lobbyns katalog", "explanation": "Den publika lobbyn bygger spelarens katalog över bolagets spelbord med spelarkatalogen.", "conditional": false, "evidence": [{"path": "apps/admin/client/runtime/public-lobby-catalog.mjs", "match": "import { createPlayerCatalog } from '../../../../packages/player-catalog/index.mjs';"}]},
         {"id": "admin-shared-modules", "source": "admin", "target": "shared-modules", "kind": "Import", "label": "Filtyper och fel", "explanation": "Admins medieintag läser de tillåtna filtyperna ur de delade småmodulerna.", "conditional": false, "evidence": [{"path": "apps/admin/lib/native-media-intake.mjs", "match": "import {NATIVE_MEDIA_FILE_TYPES,mediaContentType} from '../../../packages/shared/media-file-types.mjs';"}]},
         {"id": "admin-ui", "source": "admin", "target": "ui", "kind": "Import", "label": "Ljust eller mörkt läge", "explanation": "Lobbybygget kör det delade temastartskriptet före stilmallen; färgerna kommer ur packages/ui/tokens.css.", "conditional": false, "evidence": [{"path": "apps/admin/client/build.mjs", "match": "import { themeModeBootstrap } from '../../../packages/ui/theme-mode.mjs';"}]},
-        {"id": "engine-gpu-worker", "source": "engine", "target": "gpu-worker", "kind": "WebSocket", "label": "Rörligt tal (av i produktionen)", "explanation": "Spelmotorn godtar bara den pinnade worker-imagen och ger workern en engångsväg /lipsync-moving/<hex> för återanropet. Rörligt tal är av i produktionen; motorn importerar ingen kod från workern.", "conditional": true, "evidence": [{"path": "services/game/speech/moving/moving-speech-transport.mjs", "match": "const OWN_IMAGE = /^ghcr\\.io\\/jakeminator123\\/moving-gpu-worker@sha256:[a-f0-9]{64}$/;"}, {"path": "services/game/speech/moving-transport.mjs", "match": "const path = `/lipsync-moving/${randomBytes(24).toString('hex')}`;"}]},
-        {"id": "gpu-prep-worker", "source": "gpu-prep", "target": "gpu-worker", "kind": "Image", "label": "Bygger på workerns image", "explanation": "Bankförberedelsen bygger på workerns pinnade image och förbereder banken som workern läser.", "conditional": false, "evidence": [{"path": "services/moving-gpu-prep/Dockerfile", "match": "FROM ghcr.io/jakeminator123/moving-gpu-worker@sha256:eb5a6b4707eaba54839cc562b554ff7a8af37f5897e739a5533f2357f867135a"}]},
+        {"id": "engine-gpu-worker", "source": "engine", "target": "gpu-worker", "kind": "WebSocket", "label": "Rörligt tal på dealerns endpoint", "explanation": "Spelmotorn ger varje dealer med talbank och GPU-plats en egen bana mot dealerns endpoint hos RunPod, godtar bara den pinnade worker-imagen och ger workern en engångsväg /lipsync-moving/<hex> för återanropet. Talet är på när talprofilen är påslagen och driftläget står på Sparläge; motorn importerar ingen kod från workern.", "conditional": true, "evidence": [{"path": "services/game/speech/moving/moving-speech-transport.mjs", "match": "const OWN_IMAGE = /^ghcr\\.io\\/jakeminator123\\/moving-gpu-worker@sha256:[a-f0-9]{64}$/;"}, {"path": "services/game/speech/moving-transport.mjs", "match": "const path = `/lipsync-moving/${randomBytes(24).toString('hex')}`;"}]},
+        {"id": "gpu-prep-worker", "source": "gpu-prep", "target": "gpu-worker", "kind": "Image", "label": "Bygger på workerns image", "explanation": "Utvecklingsimagen för bankförberedelse bygger på en pinnad workerimage. I Sätt upp tal förbereds talbanken i stället med op prep på dealerns endpoint (jobbet talbank).", "conditional": false, "evidence": [{"path": "services/moving-gpu-prep/Dockerfile", "match": "FROM ghcr.io/jakeminator123/moving-gpu-worker@sha256:eb5a6b4707eaba54839cc562b554ff7a8af37f5897e739a5533f2357f867135a"}, {"path": "services/studio-worker/kinds/talbank.mjs", "match": "const job = { schemaVersion: 1, op: 'prep', ttlSeconds: TALBANK_TTL_SECONDS, binding, pool: stage.pool, upload: stage.upload };"}]},
         {"id": "jobbmotorn-gpu-worker", "source": "jobbmotorn", "target": "gpu-worker", "kind": "HTTP", "label": "Dealerns GPU-plats", "explanation": "Jobbet talplats skapar eller tar över dealerns serverless-endpoint hos RunPod (management-API v2) med workerns image för repots release ur docs/operations/images.json, läser tillbaka den och lämnar den till Admin (dealers[].movingEndpoint); Ta bort GPU-plats raderar med samma jobbtyp bara en endpoint som jobbet självt skapade. Talbanken och replikerna frågar Admin om platsen när de körs och kör på den.", "conditional": false, "evidence": [{"path": "services/studio-worker/kinds/talplats.mjs", "match": "export const TALPLATS_REPO_FILES = Object.freeze(['docs/operations/images.json', 'services/moving-gpu-worker/release.json']);"}]}
       ],
       "defaultEdge": "admin-access"
@@ -2148,8 +2148,8 @@
         },
         {
           "id": "tal",
-          "label": "Tal · ElevenLabs + MuseTalk på egen GPU",
-          "place": "tools/tal-jobb.mjs (talköraren)",
+          "label": "Tal · Sätt upp tal: ElevenLabs + MuseTalk på dealerns endpoint",
+          "place": "apps/admin/lib/tal-route.mjs (Sätt upp tal)",
           "col": 1,
           "row": 2
         },
@@ -2163,7 +2163,7 @@
         {
           "id": "publicering",
           "label": "Publicering och talfack · Admin",
-          "place": "room-quick-create.mjs, tal-upload.mjs",
+          "place": "room-quick-create.mjs, repliker-intake.mjs",
           "col": 3,
           "row": 2
         }
@@ -2356,13 +2356,21 @@
           "source": "import",
           "target": "tal",
           "kind": "Provideranrop",
-          "label": "Talköraren: ElevenLabs-röst, MuseTalk på tal-kroppen",
-          "explanation": "Jobbtypen tal körs bara av talköraren på en dator med GPU. ElevenLabs läser replikerna med dealerns sparade röst ur Admin (talprofilen); MuseTalk lägger munnen på tal-kroppen lokalt i Docker (gratis).",
+          "label": "Sätt upp tal: GPU-plats, talbank och repliker",
+          "explanation": "Kortet Tal i Admin köar GPU-platsen, talbanken och replikerna, som jobbmotorn kör på dealerns egen endpoint hos RunPod. ElevenLabs läser replikerna med talprofilens röst och MuseTalk på endpointen lägger munnen över vilan; hela kedjan står i grafen Talkedjan. Den äldre talköraren (services/studio-worker/tools/tal-jobb.mjs) finns kvar men är inte vägen.",
           "conditional": true,
           "evidence": [
             {
-              "path": "services/studio-worker/tools/tal-jobb.mjs",
-              "match": "const args = ['speech-series', '--out', outRoot, '--name', dealerId, '--admin-id', dealerId, '--language', sprak, ...rostVal.args, '--talbas', 'talkropp',"
+              "path": "apps/admin/lib/tal-route.mjs",
+              "match": "entries.push({ id: plats, request: validateStudioJobRequest({ kind: TALPLATS_KIND, payload: setup.plats.payload }) });"
+            },
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "response = await fetchImpl(`${ELEVENLABS_API}/v1/text-to-speech/${encodeURIComponent(rost.voiceId)}?output_format=pcm_24000`, { method: 'POST', redirect: 'error',"
+            },
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "const input = { schemaVersion: 1, op: 'bake', ttlSeconds: REPLIKER_TTL_SECONDS,"
             }
           ]
         },
@@ -2406,17 +2414,570 @@
           "target": "publicering",
           "kind": "Villkor",
           "label": "Varje tagning godkänns automatiskt",
-          "explanation": "Admin godkänner en bakad tagning när Mät speltid verifierar källan, och talköraren gör den till standard i talfacket; spelborden får den när spelbordet publiceras. Underkänn och byte av tagning finns kvar i Admin.",
+          "explanation": "Admin godkänner en bakad tagning när Mät speltid verifierar källan, och Admins mottagning av replikerna gör den till standard i talfacket; spelborden får den när spelbordet publiceras. Underkänn och byte av tagning finns kvar i Admin.",
           "conditional": true,
           "evidence": [
             {
               "path": "apps/admin/lib/studio-media-api.mjs",
               "match": "if (!recordedSpeechAutoApproves(current.classification.recordedSpeech)) return timed;"
+            },
+            {
+              "path": "apps/admin/lib/dealers/repliker-intake.mjs",
+              "match": "const fold = held => foldTakeStandards({ project: current, videos: all, dealerId, videoIds: approved, slotOf, held });"
             }
           ]
         }
       ],
       "defaultEdge": "foto-plan"
+    },
+    {
+      "id": "talkedjan",
+      "category": "code",
+      "title": "Talkedjan: Sätt upp tal → dealern talar",
+      "note": "En dealer får tal med ett klick på kortet Tal i Admin: kön lägger GPU-platsen, talbanken och replikerna i ordning, jobbmotorn kör dem på dealerns egen endpoint hos RunPod och motorn läser dealerns rad. Sakguiden i klartext är docs/media/TAL-KALLOR.md.",
+      "nodes": [
+        {
+          "id": "kort",
+          "label": "Sätt upp tal i Admin",
+          "place": "components/admin/dealer-tal.tsx",
+          "col": 0,
+          "row": 0
+        },
+        {
+          "id": "ko",
+          "label": "Kön · tre jobb i följd",
+          "place": "lib/tal-route.mjs, uppsattPlan",
+          "col": 1,
+          "row": 0
+        },
+        {
+          "id": "talplats",
+          "label": "GPU-plats · talplats",
+          "place": "kinds/talplats.mjs (jobbmotorn)",
+          "col": 2,
+          "row": 0
+        },
+        {
+          "id": "talbank",
+          "label": "Talbanken · talbank",
+          "place": "kinds/talbank.mjs (jobbmotorn)",
+          "col": 3,
+          "row": 0
+        },
+        {
+          "id": "repliker",
+          "label": "Repliker · ElevenLabs",
+          "place": "kinds/repliker.mjs (jobbmotorn)",
+          "col": 4,
+          "row": 0
+        },
+        {
+          "id": "status",
+          "label": "Kontroll · tal-status",
+          "place": "tools/tal-status.mjs (läser bara)",
+          "col": 0,
+          "row": 1
+        },
+        {
+          "id": "rad",
+          "label": "Dealerns rad i Admin",
+          "place": "movingEndpoint, movingSpeech",
+          "col": 1,
+          "row": 1
+        },
+        {
+          "id": "bort",
+          "label": "Ta bort GPU-plats",
+          "place": "talplats-route.mjs talplatsRemoval",
+          "col": 2,
+          "row": 1
+        },
+        {
+          "id": "endpoint",
+          "label": "Dealerns endpoint",
+          "place": "RunPod · moving-gpu-worker",
+          "col": 3,
+          "row": 1
+        },
+        {
+          "id": "talfack",
+          "label": "Talfacken i Admin",
+          "place": "dealers/repliker-intake.mjs",
+          "col": 4,
+          "row": 1
+        },
+        {
+          "id": "pa",
+          "label": "Talprofil och Sparläge",
+          "place": "dealers/rorligt-tal.mjs",
+          "col": 1,
+          "row": 2
+        },
+        {
+          "id": "motor",
+          "label": "Motorn läser raden",
+          "place": "moving-speech-registry.mjs (30 s)",
+          "col": 2,
+          "row": 2
+        },
+        {
+          "id": "bordet",
+          "label": "Bordet och spelaren",
+          "place": "room-relay, moving-speech-player",
+          "col": 3,
+          "row": 2
+        },
+        {
+          "id": "publicering",
+          "label": "Spara och publicera",
+          "place": "dealer-release.mjs, room-release",
+          "col": 4,
+          "row": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "kort-ko",
+          "source": "kort",
+          "target": "ko",
+          "kind": "HTTP",
+          "label": "Ett klick: POST /admin-app/api/jobs/tal/<dealer> med omfang allt",
+          "explanation": "En dealer utan GPU-plats har knappen Sätt upp tal: ett klick, ingen dialog. Knappen är avstängd med serverns mening (hinder ur GET /admin-app/api/jobs/talplats/<dealer>) när rösten, klippen, taket eller förlagan saknas.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/components/admin/dealer-tal.tsx",
+              "match": "const response = await fetch(talHref(dealerId), { ...request, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ omfang }) });"
+            },
+            {
+              "path": "apps/admin/components/admin/dealer-tal-view.mjs",
+              "match": "export const talHref = dealerId => `/admin-app/api/jobs/tal/${encodeURIComponent(dealerId)}`;"
+            }
+          ]
+        },
+        {
+          "id": "ko-talplats",
+          "source": "ko",
+          "target": "talplats",
+          "kind": "SQL",
+          "label": "Tre jobb i en transaktion i studio_jobs",
+          "explanation": "Servern prövar förkraven med samma regel som kortet visar (uppsattPlan: rösten, klippen, ägarens tak på fyra dealers och förlagan) och köar talplats, talbank och repliker i en transaktion. Ett taljobb åt gången per dealer och ett talplats-jobb åt gången i miljön (exclusiveKinds).",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/tal-route.mjs",
+              "match": "const setup = uppsattPlan({ project, inventory: await runtime.inventory(), configuration, dealerId, activeDealers,"
+            },
+            {
+              "path": "apps/admin/lib/talplats-route.mjs",
+              "match": "export const TALPLATS_MAX_DEALERS = 4;"
+            },
+            {
+              "path": "apps/admin/lib/studio-jobs-store.mjs",
+              "match": "if (elsewhere.rows.length) throw new StudioStorageError('studio_job_busy_environment', 409);"
+            }
+          ]
+        },
+        {
+          "id": "talplats-endpoint",
+          "source": "talplats",
+          "target": "endpoint",
+          "kind": "Provideranrop",
+          "label": "RunPod API v2: kopia av Mauds plats",
+          "explanation": "Jobbet läser förlagan (TALPLATS_REFERENCE_DEALER, Mauds plats) och skapar scoutgaming-moving-<dealer> med den image som docs/operations/images.json bokför för workerns release och 0 workers i vila. Det läser tillbaka endpointen och hälsan innan platsen lämnas till Admin.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/talplats-route.mjs",
+              "match": "export const TALPLATS_REFERENCE_DEALER = 'maud';"
+            },
+            {
+              "path": "services/studio-worker/kinds/talplats.mjs",
+              "match": "export const TALPLATS_REPO_FILES = Object.freeze(['docs/operations/images.json', 'services/moving-gpu-worker/release.json']);"
+            },
+            {
+              "path": "services/studio-worker/kinds/talplats.mjs",
+              "match": "endpointId = await journal.step('skapa', 'Skapa endpointen hos RunPod', () => create(body));"
+            }
+          ]
+        },
+        {
+          "id": "talplats-rad",
+          "source": "talplats",
+          "target": "rad",
+          "kind": "HTTP",
+          "label": "POST /admin-app/api/jobs/<id>/talplats → movingEndpoint",
+          "explanation": "Admin prövar platsen mot projektet och miljövariabeln och sparar den i dealerns rad, dealers[].movingEndpoint. Det är fältets enda skrivväg; samma endpoint två gånger sparar inget nytt.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/talplats.mjs",
+              "match": "const saved = await journal.step('admin', 'Till dealern i Admin', () => callAdmin({ endpointId, templateId: null }));"
+            },
+            {
+              "path": "apps/admin/lib/talplats-route.mjs",
+              "match": "await runtime.saveProject(withDealerMovingEndpoint(project, dealerId, value), { expectedRevision: project.revision, actor: job.createdBy });"
+            },
+            {
+              "path": "packages/studio-registry/server/moving-speech-registration.mjs",
+              "match": "next.dealers[index] = { ...next.dealers[index], movingEndpoint: structuredClone(checked) };"
+            }
+          ]
+        },
+        {
+          "id": "talplats-talbank",
+          "source": "talplats",
+          "target": "talbank",
+          "kind": "Villkor",
+          "label": "Talbanken hämtas när platsen lyckats",
+          "explanation": "Talbanken köas med efter = platsjobbets id (payload.efter). Jobbmotorn hämtar den först när platsen har lyckats och avbryter den utan kostnad om platsen faller. Klippen (vilan, skoövergångarna och givklippen) valde Admin när jobbet köades.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/tal-route.mjs",
+              "match": "entries.push({ id: efter, request: validateStudioJobRequest({ kind: TALBANK_KIND, payload: talbankPayload(setup.bank, null, plats) }) });"
+            },
+            {
+              "path": "services/studio-worker/lib/queue.mjs",
+              "match": "const CHAIN_READY = `(jsonb_typeof(j.payload->'efter') IS DISTINCT FROM 'string' OR EXISTS (${PREDECESSOR(\"'succeeded'\")}))`;"
+            },
+            {
+              "path": "apps/admin/lib/dealers/talbank-sources.mjs",
+              "match": "export function talbankPlan({ project, inventory, dealerId } = {}) {"
+            }
+          ]
+        },
+        {
+          "id": "talbank-repliker",
+          "source": "talbank",
+          "target": "repliker",
+          "kind": "Villkor",
+          "label": "Replikerna hämtas när talbanken lyckats",
+          "explanation": "Replikerna köas med efter = talbankjobbets id. Admin nekar underlaget om dealerns talbank inte längre är just den banken, så replikerna bakas alltid på den nya bankens vila.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/tal-route.mjs",
+              "match": "entries.push({ id: newId(), request: validateStudioJobRequest({ kind: REPLIKER_KIND, payload: { dealerId, sprak: voice.language, endpointId, efter } }) });"
+            },
+            {
+              "path": "apps/admin/lib/tal-route.mjs",
+              "match": "if (efter && bank.jobId !== efter) return nekad('Talbanken som byggdes före replikerna är inte längre dealerns talbank. Bygg allt igen.');"
+            }
+          ]
+        },
+        {
+          "id": "talbank-endpoint",
+          "source": "talbank",
+          "target": "endpoint",
+          "kind": "Provideranrop",
+          "label": "Poolen i jobbmotorn, op prep på endpointen",
+          "explanation": "Jobbet hämtar och mäter klippen, bygger CPU-poolen med tools/build-moving-speech-bank.py och låter dealerns endpoint förbereda banken med op prep. Arkivet och kvittot hamnar privat i Blob under dealerns moving-bank.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/talbank.mjs",
+              "match": "export const TALBANK_REPO_FILES = Object.freeze(['tools/build-moving-speech-bank.py', 'services/moving-gpu-worker/release.json']);"
+            },
+            {
+              "path": "services/studio-worker/kinds/talbank.mjs",
+              "match": "const job = { schemaVersion: 1, op: 'prep', ttlSeconds: TALBANK_TTL_SECONDS, binding, pool: stage.pool, upload: stage.upload };"
+            }
+          ]
+        },
+        {
+          "id": "talbank-rad",
+          "source": "talbank",
+          "target": "rad",
+          "kind": "HTTP",
+          "label": "GET platsen, POST banken → movingSpeech",
+          "explanation": "Jobbet frågar Admin om klippen och dealerns plats när det körs, inte när det köas; utan plats faller det innan något betalas. Den färdiga banken lämnas på samma väg (/admin-app/api/jobs/<id>/talbank), och Admin kontrollerar manifest, kvitto och arkiv i Blob innan dealers[].movingSpeech sparas.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/talbank.mjs",
+              "match": "const underlag = await journal.step('underlag', 'Klippen och GPU-platsen från Admin', async () => {"
+            },
+            {
+              "path": "apps/admin/lib/talbank-route.mjs",
+              "match": "const checked = await verifyTalbankBank({ dealerId, result: body, ...runtime.readers(), inventory: await runtime.inventory(), expected: { clips, rest } });"
+            },
+            {
+              "path": "apps/admin/lib/talbank-route.mjs",
+              "match": "await runtime.saveProject(withDealerMovingSpeech(project, dealerId, value), { expectedRevision: project.revision, actor: job.createdBy });"
+            }
+          ]
+        },
+        {
+          "id": "repliker-endpoint",
+          "source": "repliker",
+          "target": "endpoint",
+          "kind": "Provideranrop",
+          "label": "ElevenLabs-röst, munnen bakas på endpointen",
+          "explanation": "Jobbet frågar Admin om rösten ur talprofilen, talbanken och platsen när det körs. Per replik läser ElevenLabs texten med dealerns röst, och dealerns endpoint bakar munnen över vilan med op bake.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "const underlag = await journal.step('underlag', 'Dealerns röst och talbank från Admin', async () => {"
+            },
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "response = await fetchImpl(`${ELEVENLABS_API}/v1/text-to-speech/${encodeURIComponent(rost.voiceId)}?output_format=pcm_24000`, { method: 'POST', redirect: 'error',"
+            },
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "const input = { schemaVersion: 1, op: 'bake', ttlSeconds: REPLIKER_TTL_SECONDS,"
+            }
+          ]
+        },
+        {
+          "id": "repliker-talfack",
+          "source": "repliker",
+          "target": "talfack",
+          "kind": "HTTP",
+          "label": "POST /admin-app/api/jobs/<id>/repliker → talfacken",
+          "explanation": "Admin registrerar varje klipp som dealerns taltagning, mäter speltiden (då godkänns en bakad tagning) och sätter talfackens standard i en sparning, bara när språkets standarder då alla har dealerns röst.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "admitted = await journal.step('admin', 'Tagningarna till dealern i Admin', async () => {"
+            },
+            {
+              "path": "packages/studio-registry/server/repliker-contract.mjs",
+              "match": "export function validateReplikerDelivery(body) {"
+            },
+            {
+              "path": "apps/admin/lib/dealers/repliker-intake.mjs",
+              "match": "const fold = held => foldTakeStandards({ project: current, videos: all, dealerId, videoIds: approved, slotOf, held });"
+            }
+          ]
+        },
+        {
+          "id": "talfack-publicering",
+          "source": "talfack",
+          "target": "publicering",
+          "kind": "Villkor",
+          "label": "Replikerna når borden först vid publicering",
+          "explanation": "Publiceringen görs för hand: Spara och publicera på dealerns sida sparar projektet och ger varje bolag där dealern står vid ett öppet spelbord en ny version av paketet (publish-room). Först då hörs replikerna vid borden.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "services/studio-worker/kinds/repliker.mjs",
+              "match": "+ ' Spelborden får replikerna när spelbordet publiceras.';"
+            },
+            {
+              "path": "apps/admin/components/admin/dealer-release.mjs",
+              "match": "export const dealerReleaseEligible = room => room?.published === true && room.state === 'live' && gameOf(room) === 'blackjack';"
+            },
+            {
+              "path": "apps/admin/components/admin/lib/room-release.mjs",
+              "match": "return {action:'publish-room', operatorId:preview.operatorId, roomId:preview.roomId, gameConfig:preview.gameConfig,"
+            }
+          ]
+        },
+        {
+          "id": "publicering-bordet",
+          "source": "publicering",
+          "target": "bordet",
+          "kind": "Data",
+          "label": "Paketet ger bordet talfacken",
+          "explanation": "Bordet spelar en inspelad replik ur talfackets standard i det publicerade paketet. Ett rörligt svar vid delat bord binds också till bordets publicerade version.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/game/shared-room/shared-room-filmed-steps.mjs",
+              "match": "return { ...event, speechTake: { id: clip.id, sha256: clip.sha256 } };"
+            },
+            {
+              "path": "services/game/server.mjs",
+              "match": "capture:({signal})=>sharedRoomService.speechPublication(presentationContext,{operatorId,signal}),"
+            }
+          ]
+        },
+        {
+          "id": "rad-pa",
+          "source": "rad",
+          "target": "pa",
+          "kind": "Anrop",
+          "label": "Banken sparad: talprofil och Sparläge slås på",
+          "explanation": "Efter sparningen tar Admin det automatiska steget (afterBank), bara för en dealer med plats. Talprofilen slås på med bankens vila som referens och Sparläge sätts när motorn läst in banken; ett driftläge som någon redan har ställt slås inte på av sig självt (regeln om Av).",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/talbank-route.mjs",
+              "match": "try { await afterBank(dealerId, { actor: job.createdBy }); }"
+            },
+            {
+              "path": "apps/admin/lib/dealers/rorligt-tal.mjs",
+              "match": "next = applyStudioSpeechProfile(project, inventory, dealer.id, { schemaVersion: 2, state: 'enabled', voice: dealer.speechProfile.voice, reference: s.choice.reference });"
+            },
+            {
+              "path": "apps/admin/lib/dealers/rorligt-tal.mjs",
+              "match": "if (drift.revision === 0 && !problem) return 'slas-pa';"
+            }
+          ]
+        },
+        {
+          "id": "pa-motor",
+          "source": "pa",
+          "target": "motor",
+          "kind": "SQL",
+          "label": "Sparläge i moving_drift_control",
+          "explanation": "Driftläget skrivs i Neon genom motorns egen controller, ett fack per dealer i miljöns rad. Motorns drift läser samma rad och släpper in rörligt tal först när läget står på.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/moving-drift-admin.mjs",
+              "match": "store:storeFactory({pool,boDb,environmentId:scope.environment,dealerId:profile.dealerId}),"
+            },
+            {
+              "path": "services/game/speech/moving/postgres-moving-drift.mjs",
+              "match": "'/* moving-drift:write */ INSERT INTO croupier_studio.moving_drift_control (environment_id,revision,state) VALUES ($1,$2,$3::jsonb) ON CONFLICT (environment_id) DO UPDATE SET revision=EXCLUDED.revision,state=EXCLUDED.state',"
+            },
+            {
+              "path": "services/game/speech/moving/moving-drift-executor.mjs",
+              "match": "const make=store=>createMovingDriftController({store,profiles,capabilities:caps});"
+            }
+          ]
+        },
+        {
+          "id": "rad-motor",
+          "source": "rad",
+          "target": "motor",
+          "kind": "Data",
+          "label": "Motorn läser raden var 30:e sekund",
+          "explanation": "Motorns register läser projektet och tar dealers[].movingSpeech och dealers[].movingEndpoint; raden gäller före miljövariabeln och gäller hel, med samma läsare som Admin och tal-status. En ny plats eller bank ger dealern en bana utan omstart.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/game/speech/moving/moving-speech-registry.mjs",
+              "match": "export const MOVING_SPEECH_REGISTRY_INTERVAL_MS = 30000;"
+            },
+            {
+              "path": "services/game/speech/moving/speech-startup.mjs",
+              "match": "const resolved=movingSpeechProfiles({configuration,project,releaseDigest:env.CROUPIER_MOVING_SPEECH_RELEASE_SHA256});"
+            },
+            {
+              "path": "packages/presentation/server/moving-speech-endpoints.mjs",
+              "match": "else rows.push(movingEndpointProfile(row.dealerId, row.endpointId, releaseDigest));"
+            }
+          ]
+        },
+        {
+          "id": "motor-endpoint",
+          "source": "motor",
+          "target": "endpoint",
+          "kind": "Provideranrop",
+          "label": "Svaret renderas på dealerns endpoint",
+          "explanation": "Varje dealers bana har sin endpoint och sin drift. Ett svar som driften släpper in startas med /run, och workern strömmar ljud och munrutor tillbaka på en engångsväg /lipsync-moving/<hex>. Motorn kräver att endpointen kör den pinnade image den är inställd på.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/game/speech/moving/moving-speech-runpod.mjs",
+              "match": "const value = await call(base+'/run',{signal,body:{input,policy:{executionTimeout:MOVING_SPEECH_LIMITS.executionMs,ttl:MOVING_SPEECH_LIMITS.jobTtlMs}}});"
+            },
+            {
+              "path": "services/game/speech/moving-transport.mjs",
+              "match": "const path = `/lipsync-moving/${randomBytes(24).toString('hex')}`;"
+            },
+            {
+              "path": "services/game/speech/moving/moving-speech-transport.mjs",
+              "match": "const OWN_IMAGE = /^ghcr\\.io\\/jakeminator123\\/moving-gpu-worker@sha256:[a-f0-9]{64}$/;"
+            },
+            {
+              "path": "services/moving-gpu-worker/Dockerfile",
+              "match": "ENTRYPOINT [\"/workspace/mt-venv/bin/python\", \"/opt/moving-worker/serverless.py\"]"
+            }
+          ]
+        },
+        {
+          "id": "motor-bordet",
+          "source": "motor",
+          "target": "bordet",
+          "kind": "WebSocket",
+          "label": "Reläet till bordet, sedan spelaren",
+          "explanation": "Vid delat bord buffrar reläet workerns ljud och munrutor och skickar dem till varje bordssocket med en engångsbiljett och krediter; vid solobordet går strömmen direkt till frågaren. Spelaren visar munrutorna i takt med ljudet över dealerns klipp.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "services/game/speech/moving/moving-speech-runtime.mjs",
+              "match": "const relay = createMovingSpeechRoomRelay({ticketSecret,resolveOwner,now,ticketMs:connectionMs,lifetimeMs:connectionMs+TRANSPORT_MS});"
+            },
+            {
+              "path": "services/game/speech/moving/moving-speech-room-relay.mjs",
+              "match": "ws.send(value, { binary }, error => error ? reject(Error('moving_speech_client_closed')) : resolve());"
+            },
+            {
+              "path": "packages/presentation/runtime/moving-speech-player.mjs",
+              "match": "const connect = dependencies.connect ?? ((url, protocols) => new WebSocket(movingSpeechSocketURL(url, location.origin), protocols));"
+            }
+          ]
+        },
+        {
+          "id": "status-rad",
+          "source": "status",
+          "target": "rad",
+          "kind": "Data",
+          "label": "Läser raden som motorn: OK eller AVVIKER",
+          "explanation": "tools/tal-status.mjs läser projektet och driftraden i en READ ONLY-transaktion och Render, Vercel, RunPod och ElevenLabs med GET; inget skrivs. Platsen läses med samma läsare som motorn och Admin.",
+          "conditional": false,
+          "evidence": [
+            {
+              "path": "tools/tal-status.mjs",
+              "match": "return movingSpeechProfiles({ configuration: Array.isArray(envProfiles) ? { profiles: envProfiles } : null, project, releaseDigest: release });"
+            },
+            {
+              "path": "tools/tal-status.mjs",
+              "match": "const driftRow = (await client.query('SELECT state FROM croupier_studio.moving_drift_control WHERE environment_id=$1', [scope.environmentId])).rows[0]?.state ?? null;"
+            }
+          ]
+        },
+        {
+          "id": "bort-rad",
+          "source": "bort",
+          "target": "rad",
+          "kind": "HTTP",
+          "label": "POST /admin-app/api/jobs/talplats/<dealer>/bort",
+          "explanation": "Ta bort GPU-plats på kortet tar bort dealers[].movingEndpoint ur raden, inte medan dealerns tal byggs. Har dealern en profil i miljövariabeln ställs driftläget först på Av och hon faller tillbaka på den; talbanken och replikerna finns kvar.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/admin/components/admin/dealer-tal.tsx",
+              "match": "const response = await fetch(talplatsBortHref(dealerId), { ...request, method: 'POST' });"
+            },
+            {
+              "path": "apps/admin/lib/talplats-route.mjs",
+              "match": "await runtime.saveProject(withoutDealerMovingEndpoint(project, dealerId), { expectedRevision: project.revision, actor });"
+            }
+          ]
+        },
+        {
+          "id": "bort-endpoint",
+          "source": "bort",
+          "target": "endpoint",
+          "kind": "Provideranrop",
+          "label": "Raderar bara en endpoint som jobbet skapade",
+          "explanation": "Endpointen raderas hos RunPod bara när talplatsRemoval tillåter det: radens jobb skapade och bokförde just den, den är inte skyddad och ingen annan har den. Då köas samma jobbtyp med payload.bort, som frågar Admin igen, väntar tills endpointen är tom och raderar den.",
+          "conditional": true,
+          "evidence": [
+            {
+              "path": "apps/admin/lib/talplats-route.mjs",
+              "match": "export function talplatsRemoval({ project, configuration, dealerId, endpointId, jobId, creator }) {"
+            },
+            {
+              "path": "apps/admin/lib/talplats-route.mjs",
+              "match": "const request = validateStudioJobRequest({ kind: TALPLATS_KIND, payload: { dealerId, endpointId: value.endpointId, bort: value.jobId } });"
+            },
+            {
+              "path": "services/studio-worker/kinds/talplats.mjs",
+              "match": "await journal.step('radera', `Radera ${name} hos RunPod`, () => runpod('DELETE', `${RUNPOD_MANAGEMENT}/serverless/${endpointId}`, { missingOk: true, tries: 1 }));"
+            }
+          ]
+        }
+      ],
+      "defaultEdge": "kort-ko"
     }
   ]
 }
