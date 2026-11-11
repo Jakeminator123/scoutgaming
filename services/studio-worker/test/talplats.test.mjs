@@ -1,5 +1,5 @@
 // Jobbtypen talplats (kinds/talplats.mjs) mot en falsk RunPod (management-API v2 och hälsan) och en falsk Admin: skapandet som
-// kopia av referensen, övertagandet ur miljövariabeln, omkörningen utan dubblett, kraven på endpointen och raderingen när Admin
+// kopia av referensen, övertagandet ur miljövariabeln, en endpoint med namnet som aldrig rörs, kraven på endpointen och raderingen när Admin
 // slutligt nekar. Inget nät och ingen riktig nyckel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,6 +60,8 @@ function fixture({ endpoints = [endpoint(MAUD, 'scoutgaming-moving-maud'), endpo
       state.set(id, { ...stored(structuredClone(body)), id, createdAt: '2026-11-11T12:00:00Z', mounts: { global: [], network: [] }, networkVolumes: [], tags: [] });
       if (create === 'lost') return new Response('upstream', { status: 502 });
       if (create === 'lost-nothing') { state.delete(id); throw new TypeError('fetch failed'); }
+      // RunPod answers with an endpoint that existed before (the reference): nothing of it is the job's.
+      if (create === 'echo-reference') { state.delete(id); return Response.json(structuredClone(state.get(MAUD)), { status: 201 }); }
       return Response.json(state.get(id), { status: 201 });
     }
     const one = new RegExp(`^${MANAGEMENT}/([a-z0-9]+)(/workers)?$`).exec(url);
@@ -134,24 +136,36 @@ test('a new place is created as a copy of the reference, read back, checked and 
   noSecrets(f);
 });
 
-test('a rerun never creates a duplicate: an endpoint with the name and the right image is taken over, another image refuses', async () => {
-  const mine = endpoint('tidigare00001', 'scoutgaming-moving-linnea', { workers: { idleTimeout: 60, max: 1, min: 0 } });
-  const again = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud'), mine] });
-  const result = await again.run(skapa);
-  assert.deepEqual(again.writes(), [], 'nothing is created');
-  assert.deepEqual(again.sent, [{ endpointId: 'tidigare00001', templateId: null }]);
-  assert.match(result.summary, /övertagen \(fanns redan med namnet\)/);
-  assert.equal(again.journal.entries.some(([type]) => type === 'PLAN' || type === 'BETALT'), false);
-  // Another image under the name, or two endpoints with it: refused, nothing created, changed or deleted.
-  for (const endpoints of [[endpoint(MAUD, 'scoutgaming-moving-maud'), { ...mine, image: OTHER }], [endpoint(MAUD, 'scoutgaming-moving-maud'), mine, { ...mine, id: 'tidigare00002' }]]) {
-    const f = fixture({ endpoints });
-    await assert.rejects(f.run(skapa), error => ['talplats_namn_upptaget', 'talplats_namn_dubblett'].includes(error.code));
-    assert.deepEqual([f.writes(), f.sent], [[], []]);
+test('an endpoint that already has the dealer\'s name is never taken over, changed or deleted: the job stops and the leader decides', async () => {
+  // Jakob's account, 11 November 2026: two endpoints with the job's name pattern that are in no row and no variable. The photo
+  // dealer's belongs to a lab and must never be deleted or changed; kevin-v3's is an older one. Both dealers exist without a place.
+  const lab = endpoint('xdtgzndix4mcyb', 'scoutgaming-moving-photo-2b6f3f97bacb', { workers: { idleTimeout: 60, max: 1, min: 0 } });
+  const older = endpoint('7rc53e1qr8cefa', 'scoutgaming-moving-kevin-v3', { workers: { idleTimeout: 60, max: 1, min: 0 } });
+  const maud = endpoint(MAUD, 'scoutgaming-moving-maud');
+  for (const [dealerId, existing] of [['photo-2b6f3f97bacb', lab], ['kevin-v3', older]]) {
+    // With today's image (it would pass every check) or another one, under the exact name or with a suffix after a blank (" -fb").
+    for (const variant of [existing, { ...existing, image: OTHER }, { ...existing, name: `${existing.name} -fb` }]) {
+      const f = fixture({ endpoints: [maud, lab, older].map(item => (item.id === variant.id ? variant : item)) });
+      await assert.rejects(f.run({ ...skapa, dealerId }), error => error.code === 'talplats_namn_finns'
+        && error.detail.includes(existing.id) && /ledaren får avgöra/.test(error.detail), `${dealerId} ${variant.name} ${variant.image === IMAGE}`);
+      assert.deepEqual([f.writes(), f.sent], [[], []], 'nothing created, changed or deleted, and nothing handed to Admin');
+      assert.deepEqual(f.state.get(existing.id), variant, 'the endpoint is as it was');
+      assert.equal(f.journal.entries.some(([type]) => type === 'PLAN' || type === 'BETALT'), false);
+      noSecrets(f);
+    }
   }
-  // A taken-over endpoint that Admin refuses is never deleted.
-  const refused = fixture({ endpoints: [endpoint(MAUD, 'scoutgaming-moving-maud'), mine], admin: [[409, { error: 'studio_talplats_exists', detail: 'Dealern har redan en annan GPU-plats i sin rad.' }]] });
-  await assert.rejects(refused.run(skapa), error => error.code === 'talplats_admin_nekade');
-  assert.deepEqual(refused.writes(), []);
+  // Two with the name refuse the same way.
+  const twice = fixture({ endpoints: [maud, older, { ...older, id: 'tidigare00002' }] });
+  await assert.rejects(twice.run({ ...skapa, dealerId: 'kevin-v3' }), error => error.code === 'talplats_namn_finns' && /7rc53e1qr8cefa, tidigare00002/.test(error.detail));
+  assert.deepEqual(twice.writes(), []);
+  // A name that only starts the same ("…-kevin" is not "…-kevin-v3") is another place: kevin gets its own, and kevin-v3's is
+  // never touched, also when Admin then refuses for good and the job deletes what it created.
+  const kevin = fixture({ endpoints: [maud, lab, older], admin: [[409, { error: 'studio_talplats_limit', detail: 'Högst 8 dealers kan ha rörligt tal i den här miljön.' }]] });
+  await assert.rejects(kevin.run({ ...skapa, dealerId: 'kevin' }), error => error.code === 'talplats_admin_nekade');
+  const deleted = kevin.writes().filter(([method]) => method === 'DELETE').map(([, url]) => url.split('/').at(-1));
+  assert.equal(deleted.length, 1);
+  assert.ok(!['xdtgzndix4mcyb', '7rc53e1qr8cefa', MAUD].includes(deleted[0]), deleted[0]);
+  for (const id of ['xdtgzndix4mcyb', '7rc53e1qr8cefa', MAUD]) assert.ok(kevin.state.has(id), id);
 });
 
 test('Maud and Vera: the endpoint in the variable is checked and handed over, nothing is created; one that fails the engine\'s demands is not', async () => {
@@ -209,6 +223,14 @@ test('Admin refusing for good deletes the endpoint the job created; an unknown a
   const final = fixture({ admin: [[409, { error: 'studio_talplats_limit', detail: 'Högst 8 dealers kan ha rörligt tal i den här miljön.' }]] });
   await assert.rejects(final.run(skapa), error => error.code === 'talplats_admin_nekade');
   assert.deepEqual(final.writes().map(([method]) => method), ['POST', 'DELETE']);
+  // Admin says another dealer has the endpoint: never deleted, however certain the answer.
+  for (const admin of [[[409, { error: 'studio_talplats_endpoint_taken', detail: 'Endpointen tillhör redan en annan dealer.' }]],
+    ['network', [409, { error: 'studio_talplats_endpoint_taken' }]]]) {
+    const taken = fixture({ admin });
+    await assert.rejects(taken.run(skapa), error => error.code === 'talplats_admin_nekade');
+    assert.deepEqual(taken.writes().map(([method]) => method), ['POST']);
+    assert.ok(taken.journal.entries.some(([type, text]) => type === 'NOTE' && /hör till en annan dealer/.test(text)));
+  }
   const cancelled = fixture({ admin: [[409, { error: 'studio_talplats_not_running', detail: 'Jobbet avbröts.' }]] });
   await assert.rejects(cancelled.run(skapa), error => error.code === 'talplats_admin_nekade');
   assert.deepEqual(cancelled.writes().map(([method]) => method), ['POST', 'DELETE']);
@@ -242,6 +264,13 @@ test('an uncertain creation is settled by the name list, never by creating again
   const nothing = fixture({ create: 'lost-nothing' });
   await assert.rejects(nothing.run(skapa), error => error.code === 'talplats_runpod_osakert');
   assert.deepEqual(nothing.writes().map(([method]) => method), ['POST']);
+  assert.ok(nothing.journal.entries.some(([type, text]) => type === 'NOTE' && /stoppar nästa körning/.test(text)));
+  // An answer naming an endpoint that was on the account before (here the reference) is never deleted as the job's own.
+  const echo = fixture({ create: 'echo-reference' });
+  await assert.rejects(echo.run(skapa), error => error.code === 'talplats_runpod_osakert');
+  assert.deepEqual(echo.writes().map(([method]) => method), ['POST']);
+  assert.ok(echo.state.has(MAUD));
+  assert.ok(echo.journal.entries.some(([type, text]) => type === 'NOTE' && /fanns före jobbet och rörs inte/.test(text)));
 });
 
 test('without the keys nothing is called', async () => {

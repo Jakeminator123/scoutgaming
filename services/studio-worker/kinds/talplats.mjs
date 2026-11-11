@@ -5,8 +5,9 @@
 //   skapa   referens: endpointen vars inställningar kopieras (Mauds). Jobbet skapar scoutgaming-moving-<dealer> med
 //           produktionens image (den enda versionen i docs/operations/images.json som är bokförd för repots release,
 //           services/moving-gpu-worker/release.json) och motorns adress i MOVING_CALLBACK_ORIGIN; 0 workers i vila, högst 1.
-//           Finns redan en endpoint med det namnet och rätt image tas den över i stället, så en omkörning aldrig skapar en
-//           dubblett; med en annan image nekas jobbet.
+//           Finns redan en endpoint med det namnet (också med ett tillägg efter ett blanksteg, som " -fb") faller jobbet
+//           innan något skapas och rör den inte: den står varken i raden eller variabeln (ett labbs, eller en rest av ett
+//           tidigare försök), och ledaren avgör. Så skapar en omkörning aldrig en dubblett och tar aldrig tyst över något.
 //
 // Sedan läser jobbet tillbaka konfigurationen, workerlistan och hälsan och kontrollerar det motorn kräver
 // (services/game/speech/moving/moving-speech-runpod.mjs readV2: workers min 0 eller 1 och max 1, tomgång högst 60 s,
@@ -18,9 +19,10 @@
 // hälsan är GET https://api.runpod.ai/v2/{id}/health. REST v1 (rest.runpod.io) pensioneras 15 november 2026 och används inte.
 //
 // Radering: bara en endpoint som det här försöket självt skapade, och bara när den inte uppfyller kraven, när jobbet faller
-// innan Admin anropats, eller när Admin slutligt nekat platsen och inget tidigare svar kan ha sparat den. En endpoint som togs
-// över (ur miljövariabeln eller med samma namn) raderas aldrig. Är Admins utfall okänt lämnas den skapade endpointen och
-// står i journalen: en omkörning tar över den med samma namn.
+// innan Admin anropats, eller när Admin slutligt nekat platsen och inget tidigare svar kan ha sparat den. Aldrig en endpoint
+// som fanns i kontots lista före skapandet, referensen eller en övertagen (ur miljövariabeln), och aldrig en som Admin säger
+// hör till en annan dealer. Är Admins utfall okänt lämnas den skapade endpointen och står i journalen; en omkörning stannar
+// vid namnet tills ledaren avgjort.
 //
 // Kostnad: att skapa en endpoint med 0 workers kostar inget; GPU-tid betalas först när ett jobb körs på den. PLAN och BETALT
 // skrivs ändå (0 USD) för skapandet. Nyckeln, signerade adresser och miljövariablernas värden skrivs aldrig i journal, logg
@@ -43,11 +45,15 @@ export const TALPLATS_WORKER_ENV = Object.freeze(['MOVING_CALLBACK_ORIGIN', 'NVI
 const ENDPOINT = /^[a-z0-9]{8,40}$/, DIGEST = /^sha256:[a-f0-9]{64}$/, SHA = /^[a-f0-9]{64}$/;
 const ADMIN_CALL_MS = 60_000, ADMIN_RETRIES = 5, RUNPOD_CALL_MS = 30_000, RUNPOD_TRIES = 3, HEALTH_TRIES = 12, HEALTH_WAIT_MS = 5_000;
 // Admins svar som räknats ut ur det sparade projektet: platsen står inte i raden, oavsett vad tidigare försök fick för svar.
-const PROJECT_CHECKED = new Set(['studio_talplats_invalid', 'studio_talplats_exists', 'studio_talplats_env_differs', 'studio_talplats_endpoint_taken',
+const PROJECT_CHECKED = new Set(['studio_talplats_invalid', 'studio_talplats_exists', 'studio_talplats_env_differs',
   'studio_talplats_limit', 'studio_dealer_not_found']);
+// Admins svar som säger att endpointen används av en annan dealer: den raderas aldrig, hur säkert svaret än är.
+const IN_USE = new Set(['studio_talplats_endpoint_taken']);
 
 export const failure = (code, detail) => Object.assign(new Error(code), { code, detail: String(detail ?? '').slice(0, 300) });
 export const talplatsName = dealerId => `scoutgaming-moving-${dealerId}`;
+/** Namnet hos RunPod är platsens namn, exakt eller med ett tillägg efter ett blanksteg (" -fb"); "…-kevin" är inte "…-kevin-v3". */
+export const talplatsSameName = (value, name) => typeof value === 'string' && (value.trim() === name || value.startsWith(`${name} `));
 export const talplatsAdminUrl = (origin, jobId) => `${origin}/admin-app/api/jobs/${jobId}/talplats`;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const sorted = list => (Array.isArray(list) ? [...list].sort() : list);
@@ -174,7 +180,11 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
     if ((p.endpointId === null) === (p.referens === null) || ![p.endpointId, p.referens].filter(Boolean).every(id => ENDPOINT.test(id))) throw failure('talplats_payload_ogiltig', 'endpointId eller referens');
     const name = talplatsName(p.dealerId), headers = { authorization: `Bearer ${key}`, accept: 'application/json' };
     // created: id:t som det här försöket skapade (bara den raderas någonsin); createUncertain: POST skickades utan säkert svar.
-    let created = null, createUncertain = false, adminReached = false, adminUncertain = false, adminFinal = null, body = null;
+    // before: varje endpoint-id i kontots lista före skapandet; ingen av dem är någonsin det här försökets, och ingen raderas.
+    let created = null, createUncertain = false, adminReached = false, adminUncertain = false, adminFinal = null, body = null, before = null;
+    const untouchable = new Set([p.referens, p.endpointId].filter(Boolean));
+    // Endpoints med platsens namn som inte fanns före skapandet: bara de kan vara det här försökets.
+    const fresh = list => list.filter(item => talplatsSameName(item?.name, name) && ENDPOINT.test(item.id ?? '') && !before?.has(item.id) && !untouchable.has(item.id));
 
     try {
       const bound = await journal.step('image', 'Produktionens image för repots release', async () => image());
@@ -190,27 +200,28 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
           return value;
         });
         body = talplatsCreateBody(reference, { dealerId: p.dealerId, image: bound, motor: p.motor });
-        const existing = await journal.step('namn', `Finns ${name} redan?`, () => byName(name));
-        if (existing.length > 1) throw failure('talplats_namn_dubblett', `${existing.length} endpoints heter ${name}; ta bort de överflödiga för hand`);
-        if (existing.length === 1) {
-          if (existing[0].image !== bound) throw failure('talplats_namn_upptaget', `endpointen ${existing[0].id} heter ${name} men har en annan image; byt eller ta bort den för hand`);
-          endpointId = existing[0].id; mode = 'namn';
-          await journal.note(`Endpointen ${endpointId} heter redan ${name} och har rätt image: den tas över, ingen ny skapas.`);
-        } else {
-          mode = 'skapa';
-          await journal.plan({ step: 'skapa', model: 'runpod-serverless', credits: 0,
-            note: `USD: endpointen ${name} med 0 workers i vila (högst 1) kostar inget; GPU-tid betalas först när ett jobb körs på den` });
-          endpointId = await journal.step('skapa', 'Skapa endpointen hos RunPod', () => create(body));
-          await journal.paid({ step: 'skapa', model: 'runpod-serverless', credits: 0, taskId: endpointId, note: 'USD: skapandet kostar 0; 0 workers i vila' });
-          await journal.note(`Endpointen ${endpointId} (${name}) är skapad som kopia av ${p.referens}.`);
+        const listed = await journal.step('namn', `Finns ${name} redan?`, () => listEndpoints());
+        // En endpoint med namnet som varken står i raden eller variabeln (Admin köade ett skapande) tas aldrig över, ändras
+        // eller raderas: ett labbs endpoint eller en rest av ett tidigare försök ser likadana ut härifrån.
+        const existing = listed.filter(item => talplatsSameName(item?.name, name));
+        if (existing.length) {
+          throw failure('talplats_namn_finns', `Det finns redan en GPU-plats med dealerns namn som inte hör till raden (${existing.map(item => String(item.id).slice(0, 40)).join(', ')}); `
+            + 'ledaren får avgöra. Inget skapades, ändrades eller togs bort.');
         }
+        before = new Set(listed.map(item => item?.id).filter(id => typeof id === 'string'));
+        mode = 'skapa';
+        await journal.plan({ step: 'skapa', model: 'runpod-serverless', credits: 0,
+          note: `USD: endpointen ${name} med 0 workers i vila (högst 1) kostar inget; GPU-tid betalas först när ett jobb körs på den` });
+        endpointId = await journal.step('skapa', 'Skapa endpointen hos RunPod', () => create(body));
+        await journal.paid({ step: 'skapa', model: 'runpod-serverless', credits: 0, taskId: endpointId, note: 'USD: skapandet kostar 0; 0 workers i vila' });
+        await journal.note(`Endpointen ${endpointId} (${name}) är skapad som kopia av ${p.referens}.`);
       }
 
       // Läs tillbaka: konfigurationen, workerlistan och hälsan, som motorn läser dem.
       const checked = await journal.step('kontroll', 'Läs tillbaka endpointen och hälsan', async () => {
         const value = await runpod('GET', `${RUNPOD_MANAGEMENT}/serverless/${endpointId}`);
-        const gaps = talplatsShortcomings(value, { endpointId, name: mode === 'overta' ? null : name, image: bound, motor: p.motor,
-          workersMin: mode === 'skapa' ? [0] : [0, 1], eu: mode !== 'overta' });
+        const gaps = talplatsShortcomings(value, { endpointId, name: mode === 'skapa' ? name : null, image: bound, motor: p.motor,
+          workersMin: mode === 'skapa' ? [0] : [0, 1], eu: mode === 'skapa' });
         if (mode === 'skapa') gaps.push(...talplatsDiffers(value, body).map(field => `${field} som skickades`));
         gaps.push(...talplatsWorkerShortcomings(await runpod('GET', `${RUNPOD_MANAGEMENT}/serverless/${endpointId}/workers`), { image: bound }));
         if (gaps.length) throw failure('talplats_krav_uppfylls_inte', `endpointen ${endpointId} uppfyller inte det motorn kräver: ${gaps.join(', ')}`);
@@ -223,29 +234,31 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
       // Admin prövar platsen mot projektet och sparar raden.
       const saved = await journal.step('admin', 'Till dealern i Admin', () => callAdmin({ endpointId, templateId: null }));
       if (saved?.done !== true || saved.endpointId !== endpointId) { adminUncertain = true; throw failure('talplats_admin_misslyckades', 'Admin svarade utan done för endpointen'); }
-      const how = mode === 'overta' ? 'övertagen ur miljövariabeln' : mode === 'namn' ? 'övertagen (fanns redan med namnet)' : `skapad som kopia av ${p.referens}`;
+      const how = mode === 'overta' ? 'övertagen ur miljövariabeln' : `skapad som kopia av ${p.referens}`;
       return { summary: `GPU-platsen för ${p.dealerId} är klar: endpointen ${endpointId} (${checked.name ?? name}), ${how}. 0 workers i vila kostar inget; GPU-tid betalas per jobb.` };
     } catch (error) {
-      // Ett osäkert skapande: endpointen med namnet är den här körningens (ett talplats-jobb åt gången i miljön).
+      // Ett osäkert skapande: en ny endpoint med namnet (som inte fanns före) är den här körningens (ett talplats-jobb åt gången i miljön).
       if (!created && createUncertain) {
-        try { const found = await byName(name, AbortSignal.timeout(RUNPOD_CALL_MS)); if (found.length === 1) created = found[0].id; } catch { /* lämnas till journalen nedan */ }
-        if (!created) await journal.note(`RunPod svarade inte säkert på skapandet av ${name}. Kontrollera listan hos RunPod; en omkörning tar över en endpoint med namnet.`).catch(() => {});
+        try { const found = fresh(await listEndpoints(AbortSignal.timeout(RUNPOD_CALL_MS))); if (found.length === 1) created = found[0].id; } catch { /* lämnas till journalen nedan */ }
+        if (!created) await journal.note(`RunPod svarade inte säkert på skapandet av ${name}. Kontrollera listan hos RunPod: en endpoint med namnet stoppar nästa körning tills den tagits bort.`).catch(() => {});
       }
       if (created) await cleanup(created).catch(() => {});
       throw error;
     }
 
-    // Raderingen följer regeln överst: aldrig när Admin kan ha sparat platsen.
+    // Raderingen följer regeln överst: aldrig när Admin kan ha sparat platsen eller säger att en annan dealer har den.
     async function cleanup(id) {
+      if (before?.has(id) || untouchable.has(id)) { await journal.note(`Endpointen ${id} fanns före jobbet och rörs inte.`); return; }
+      if (IN_USE.has(adminFinal)) { await journal.note(`Endpointen ${id} (${name}) lämnas kvar: Admin säger att den hör till en annan dealer. Ledaren får avgöra.`); return; }
       const refusedForGood = adminFinal !== null && (!adminUncertain || PROJECT_CHECKED.has(adminFinal));
       if (adminReached && !refusedForGood) {
-        await journal.note(`Endpointen ${id} (${name}) lämnas kvar: Admins svar är okänt. Kör jobbet igen (det tar över den) eller ta bort den hos RunPod.`);
+        await journal.note(`Endpointen ${id} (${name}) lämnas kvar: Admins svar är okänt. Står den i dealerns rad (kortet Tal: klar) är den dealerns; annars ta bort den hos RunPod innan jobbet körs igen.`);
         return;
       }
       try {
         const value = await runpod('GET', `${RUNPOD_MANAGEMENT}/serverless/${id}`, { abort: AbortSignal.timeout(RUNPOD_CALL_MS), missingOk: true });
         // id:t kommer ur skapandets svar eller ur namnlistan; läsningen bekräftar att det fortfarande är en talplats.
-        if (value !== null && (value.id !== id || typeof value.name !== 'string' || !value.name.startsWith(name))) throw failure('talplats_radering_nekad', 'endpointen är inte den jobbet skapade');
+        if (value !== null && (value.id !== id || !talplatsSameName(value.name, name))) throw failure('talplats_radering_nekad', 'endpointen är inte den jobbet skapade');
         if (value !== null) await runpod('DELETE', `${RUNPOD_MANAGEMENT}/serverless/${id}`, { abort: AbortSignal.timeout(RUNPOD_CALL_MS), missingOk: true, tries: 1 });
         await journal.note(`Endpointen ${id} (${name}) som jobbet skapade är borttagen igen.`);
       } catch (error) {
@@ -275,21 +288,22 @@ export function createTalplatsKind({ fetchImpl = fetch, image = talplatsRepoImag
           if (response.status === 429 && attempt < RUNPOD_TRIES) { await sleep(retryAfter(response), undefined, { signal }); continue; }
           throw failure('talplats_runpod_nekade', `RunPod skapade inte endpointen: HTTP ${response.status}${problem(data)}`);
         }
-        // Okänt utfall: finns endpointen med namnet nu är den vår, annars försöks inget mer (en omkörning tar över den).
-        const found = await byName(request.name).catch(() => null);
+        // Okänt utfall: finns en ny endpoint med namnet nu är den vår, annars försöks inget mer (den stoppar nästa körning).
+        const found = await listEndpoints().then(fresh).catch(() => null);
         if (found?.length === 1) { created = found[0].id; createUncertain = false; return found[0].id; }
         throw failure('talplats_runpod_osakert', `RunPod svarade ${response ? `HTTP ${response.status}` : 'inte'} på skapandet`);
       }
     }
 
-    async function byName(wanted, abort = null) {
+    // Kontots endpoints (GET /v2/serverless, sida för sida): {id, name, …} för var och en.
+    async function listEndpoints(abort = null) {
       const found = [];
       let cursor = null;
       for (let page = 0; page < 10; page += 1) {
         const value = await runpod('GET', `${RUNPOD_MANAGEMENT}/serverless?limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, abort ? { abort } : {});
         const list = Array.isArray(value?.endpoints) ? value.endpoints : null;
-        if (!list) throw failure('talplats_runpod_osakert', 'listan över endpoints går inte att läsa');
-        found.push(...list.filter(item => item?.name === wanted && ENDPOINT.test(item.id ?? '')));
+        if (!list || list.some(item => !isRecord(item) || typeof item.id !== 'string')) throw failure('talplats_runpod_osakert', 'listan över endpoints går inte att läsa');
+        found.push(...list);
         cursor = value.pagination?.hasNextPage === true && typeof value.pagination.nextCursor === 'string' ? value.pagination.nextCursor : null;
         if (!cursor) return found;
       }

@@ -247,7 +247,7 @@ export const STUDIO_JOB_KINDS = Object.freeze({
   // endpointen vars inställningar den nya kopierar. motor är spelmotorns adress (MOVING_CALLBACK_ORIGIN). Render-workern
   // (kinds/talplats.mjs) skapar eller tar över endpointen, läser tillbaka den och lämnar den till Admin
   // (POST /admin-app/api/jobs/<id>/talplats). Ett försök, aldrig automatisk omstart: en endpoint med okänt utfall skapas aldrig
-  // en gång till av sig själv (en omkörning tar över den med samma namn). Betalt konto, men en endpoint med 0 workers i vila
+  // en gång till av sig själv (en endpoint med dealerns namn stoppar en omkörning tills ledaren avgjort). Betalt konto, men en endpoint med 0 workers i vila
   // kostar inget.
   talplats: Object.freeze({
     label: 'GPU-plats',
