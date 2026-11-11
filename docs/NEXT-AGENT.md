@@ -1,6 +1,6 @@
 # Nästa agent
 
-Aktuellt restarbete, uppdaterat 11 november 2026 (morgon, 05:20Z); avsnitten "Läget 10 november (sen kväll)", "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
+Aktuellt restarbete, uppdaterat 11 november 2026 (förmiddag, 09:15Z); avsnitten "Läget 10 november (sen kväll)", "Läget 10 november (kväll)", "Läget 10 november (eftermiddag)", "Läget 10 november (natt)", "Läget 9 november (morgon)", "Läget 9 november (natt)", "Läget 8 november" och "Läget 7 november" och de daterade listerna nedan är bakgrund.
 Kanonisk checkout: huvudcheckouten på den dator du kör på (`<mapp>/scoutgaming`; Jakob har två
 datorer, se [Ny dator](../START-HERE.md#ny-dator)). Börja i [START-HERE](../START-HERE.md)
 och [AGENTS](../AGENTS.md); kontrollera färsk branch, HEAD och uppdragsägare.
@@ -14,7 +14,74 @@ En daterad uppgift här är inte aktuell molnacceptans.
 
 ## Läget 11 november (natt): hon pratar medan hon delar ut; kallstarten håller inte
 
-### Uppdatering 11 november 05:20Z: kallstarten håller, Vera talar under given (gäller före texten nedan där de skiljer sig)
+### Uppdatering 11 november 09:15Z: Sätt upp tal finns, Blankurius talar, bordets anslutning säger varför den stängs (gäller före texten nedan där de skiljer sig)
+
+Main `1607d3fc5` (Vercel och studio-workern kör den); motorn `croupier-v3` kör `e100ad765` sedan 08:24Z (#1315 kräver ingen
+motordeploy). Workerreleasen är oförändrad (`8b1386c2…`). Tre dealers har rörligt tal i Sparläge: Maud, Vera och
+Blankurius, alla med GPU-platsen i dealerns rad (`dealers[].movingEndpoint`).
+
+**Jakobs besked 09:15Z:** inga fler dealers kopplas in nu; de tre räcker. Beviset att Maud talar medan hon delar ut
+räcker för att talet ska räknas som klart. Knappen Sätt upp tal finns men körs inte för någon ny dealer utan hans ord.
+
+**Mergat efter 05:20Z:** #1308 (talet överlever att bordets anslutning byts; anslutningen lever 590 s), #1310 (GPU-platsen
+i dealerns rad, Bygg tal slår på talet, kapabilitet v59), #1313 (studiojobbet `talplats` skapar eller tar över en dealers
+plats hos RunPod), #1314 (bordets anslutning: `shared_room_socket_closed`, `shared_room_read_timing`, en långsam läsning
+läses om, filmfel från klienten som `shared_room_film_failed`) och #1315 (knappen Sätt upp tal på kortet Tal, Ta bort
+GPU-plats, platsen slås upp när jobbet körs, På visas bara för dealerns nuvarande profil).
+
+**Bevisat i produktionen 07:38Z–08:57Z:**
+1. **Jobbet `talplats` mot riktiga RunPod:** Maud och Vera togs över ur miljövariabeln (35 s och 42 s, inget skapat) och
+   Blankurius fick en ny plats `scoutgaming-moving-blankurius` på 15 s (samma image som Maud, 0 workers i vila).
+2. **En ny dealer hela vägen:** Blankurius talbank byggdes på hennes egen plats på 16 min (första jobbet på en ny plats),
+   replikerna på 11 min (11 tagningar med rösten Blanka, "Smet slut" bland dem), och efter det automatiska steget tar
+   motorn emot hennes tal. Kostnad hos RunPod cirka 0,54 USD. Stegen kördes ett i taget med koden före #1315; själva
+   knappen och Ta bort är bara provade mot falska tjänster.
+3. **Blankurius svarar med tal och läppsynk** (08:33Z, ljudet 10,5 s efter frågan), och bordet blev varmt av sig självt
+   (förladdningen klar på 45 s).
+4. **Bordets anslutning efter #1314:** två prov (367 s och 495 s) utan en enda stängning mitt i; båda stängdes av provet
+   självt (`by=peer code=1000`). `shared_room_read_timing` visar att omläsningen efter rundans första insats tar
+   1,0–2,1 s, alltså vid eller över den gamla gränsen på 2 s (08:34:33Z: 2121 ms, skickad i stället för stängd). Det är
+   den troliga orsaken till stängningarna 06:21Z och 06:27Z; den gamla koden loggade dem inte, så det är inte belagt.
+5. **Maud efter #1308/#1314:** fem öppningsrepliker av sex spelade (den första föll på kallstarten).
+
+**Inte löst:**
+1. **Öppningsrepliken spelas inte hos Blankurius** (tre av tre avbrutna i klienten, `player.fail Speech cancelled`
+   1,2 s efter givens lägesram). Belagt i koden: klienten väntar till första täckta kortets start plus luften ur ett
+   negativt `deviationMs`, minst 1,2 s (`openingStartWait`, `shared-room-presentation.mjs`), och luften finns bara när
+   bordets `goodluck` hörs (`native-room-game-budget.mjs`); strömmen behöver 1,5–2,5 s till första munlappen. Hos Maud
+   hörs `goodluck` i 3,5 s före skon. Troligt men inte prövat: Blankurius bord har `goodluck` som tyst gest tills hon
+   publicerats med sina nya repliker; en publicering kan alltså räcka. Den generella rättningen (klienten får biljetten
+   när repliken är klar och buffrar under insatsfönstret) är byggd men INTE mergad: grenen
+   `jakob/claude-oppning-forbuffring-1111`, head `f16464b9e`, 27 filer i motor, klient och brygga, bara provad i kod.
+   Den är inte granskad och kräver motordeploy; risker i agentens rapport: en talström som står tyst i upp till 15 s
+   genom Vercel-bryggan, och att Mauds replik börjar cirka 2 s tidigare.
+2. `opening_line_plan_changed` är utrett och inget fel: alla tre fallen (Maud 04:59Z och 06:24Z, Blankurius 08:35Z) var
+   spelarens blackjack, där starten avgörs direkt och enligt designen inte bär någon replik (ungefär en runda av tjugo).
+3. **Omläsningen efter ett kommando tar 1–2 s.** Behörighetskontrollen körs två gånger per omläsning och tar Studios
+   exklusiva lås (`shared-room-access.mjs`, `repository.mjs`); det är väntan spelaren ser som "Väntar på bordets
+   bekräftelse…". Inte åtgärdat: det rör behörigheten och är ett eget beslut.
+4. **Efter Veras flytt in i raden** bytte profilen namn (`vera` → `vera-v1`) och Slå på gjorde ingenting; Av följt av På
+   löste det (hon var utan rörligt tal 07:40Z–07:50Z). #1315 rättar läget och Slå på.
+5. **Blankurius plats skapades före #1315** och saknar bokföringen `skapad.<id>`: Ta bort lämnar endpointen
+   `aitw3igocyrcf4` kvar hos RunPod, och ett nytt Sätt upp tal stannar då vid namnet tills den raderats för hand.
+6. Dealerna `photo-2b6f3f97bacb` och `kevin-v3` kan inte få plats genom knappen: endpoints med deras namn finns redan
+   på kontot utanför produktionen (`xdtgzndix4mcyb` får aldrig röras; `7rc53e1qr8cefa` är Jakobs beslut).
+7. Workerns miljövariabel `STUDIO_WORKER_MOVING_PREP_ENDPOINT_ID` läses inte längre av koden och är borttagen på Render
+   09:27Z (ingen deploy). Äldre avsnitt nedan nämner den fortfarande.
+8. Kvar sedan tidigare: en `http_4xx` från RunPods `/run` behandlas som osäker; giv mitt i ett svar, uppskjutet svar
+   och fråga strax före given är inte provade; lås per dealer i stället för en GPU-session i hela miljön; mindre
+   talbanker (Jakobs beslut); gränser och kostnad i Admin.
+
+**Kvar, i ordning (inget av det är lovat Jakob i dag):** öppningsrepliken för dealers utan hörbar `goodluck` (punkt 1:
+pröva publiceringen först, granska annars grenen); ett register i Admin över en dealers inspelade repliker med
+uppspelning och nedladdning, och ett skript för lokal kopia (Jakobs önskan 11 november; replikerna är mp4 med ljud i
+medielagret, de rörliga svaren sparas inte i dag och är ett eget steg); omläsningens tid (punkt 3); varför givfilmen
+ibland inte spelas i datorläge (`shared_room_film_failed code=local_film_no_presented_frame kind=deal`, 09:03:34Z).
+
+**Fällor:** varje merge till main startar om studio-workern (inget byggfilter), så inga betalda jobb får köra; en dealer
+vars profil byter namn behöver Av och sedan På; `tal-status` visar platsens källa (rad eller variabel) och avvikelser.
+
+### Uppdatering 11 november 05:20Z: kallstarten håller, Vera talar under given
 
 Main `ebb61454f`, motorn `croupier-v3` kör den sedan 04:52Z. Workerreleasen `8b1386c2…` (image `@sha256:f4008bbf…`) är utrullad
 sedan 03:11Z. Båda banorna står på Sparläge.
@@ -162,6 +229,12 @@ literal bredvid `authorizationId` som hemligheter, och anmärkningen följer com
 Skrivet av ledaren för uppdrag B (`scoutgaming-ce`). Plan: `docs/plans/BOLAG-SCEN-UI.md`. Handoff, kartläggning och bilder: återställningsmappen `2026-11-11\uppdrag-b\`.
 
 **Mergat i natt:** #1293 (Ta bort som fungerar: Admins städkörning `POST /admin-app/api/layer-assets/cleanup`, listan *Väntar på att raderas*, dödläget kring bordens uppmätta plats löst, tillåtna val tas bort med ompublicering, arkiverade spelbord visas), #1298 (radering del 2: pausat spelbord sägs som krav, arkiverat material tas bort utan ompublicering, *Ta bort allt* tar dealermaterial, en borttagen dealers profil och lobbymedia följer med), #1302 (bolagets tilldelning bär listor över dealers, bakgrunder och bord; sidan *Får använda* ersätter *Dealers och scener*; Spara och publicera lägger bara listorna ovanpå den frysta publiceringen) och #1305 (K1, spelets konsol vid delat bord: knappar visas bara när de gör något och har fasta platser, en rad på dator, tre rader på stående telefon, frostat glas med scenen i fönstrets underkant, insatsringarna närmare spelaren på stående telefon). Main `76acbcd9d`. Inget av det krävde motordeploy.
+
+**Mergat efter 04:50Z (rader från ledaren för uppdrag B):**
+- Radering del 3 (#1309, 11 november 06:34Z): en lång Ta bort-dialog rullar inne i dialogen; Admins städkörning letar referenser utan skrivlås och fäller inte längre en samtidig Ta bort, kontroll eller inloggning; efter ett fel går nästa kort att ta bort utan att läsa om sidan. Inte provat i produktionen mot Neon. Följd: städkörningens sökning ser databasen som den var när sökningen började, så en talsession som startar under de sekunderna syns inte (godtaget av talsessionen 06:10Z); Ta bort på ett klipp svarar fortfarande fel om filen inte kan raderas efter att borttagningen sparats.
+- Våg 3A (#1311, 11 november 07:48Z): spelbordets kort i Admin och Partnerportalen har bakgrund, bord, nivå och språk och en knapp; ett val som inte går säger varför; publiceringen går i två steg genom de smala vägar som fanns (nivå och språk, sedan spelbordets materialval) och den frysta presentationen står kvar. Två oberoende granskningar. Inte provat: en riktig publicering från kortet i produktionen. Följder: Partnerportalens breda publicering slår ihop bolagets eget material (inget extra går ut i dag); en dealer som scenen inte längre erbjuder pekas inte ut på kortet; länken Provspela finns inte på kortet; kortet bara på svenska.
+
+- K2 (#1312, bakgrundens djup vid delat bord) var öppen och inte mergad 09:25Z: panoreringsprovet i webbläsaren faller i CI:s Chrome utan grafikkort och går igenom lokalt; läget står i återställningsmappen 2026-11-11 (uppdrag-b, HANDOFF-uppdrag-b.md).
 
 **Bevisat i produktionen:**
 1. *Får använda*: Spara och publicera på Kalles Bolag 03:51Z gav publicering 26 med uttryckliga listor; `lanes`, `rooms`, `roomGameConfigVersions` och presentationens sha256 var identiska med 25.

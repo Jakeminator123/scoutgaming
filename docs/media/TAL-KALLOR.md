@@ -72,18 +72,18 @@ Fältet `dealers[].movingEndpoint` i projektet säger vilken endpoint som är de
 
 ## Dealerna i dag
 
-Ur `tal-status` och Admins talbankläge 11 november 2026 02:10Z; vad som är bevisat vid bordet står i [NEXT-AGENT](../NEXT-AGENT.md), "Läget 11 november (natt)". Alla åtta har klipp nog för en talbank: Admin räknar 38 klipp för var och en (vilan, två skoövergångar och 35 givklipp).
+Ur `tal-status` och Admins talbankläge 11 november 2026 09:25Z; vad som är bevisat vid bordet står i [NEXT-AGENT](../NEXT-AGENT.md), "Läget 11 november (natt)" och uppdateringen 09:15Z. Jakob 11 november 09:15Z: inga fler dealers kopplas in nu; Maud, Vera och Blankurius räcker. Alla åtta har klipp nog för en talbank: Admin räknar 38 klipp för var och en (vilan, två skoövergångar och 35 givklipp).
 
 | Dealer | Inspelade repliker | Rörligt tal | Saknas |
 |---|---|---|---|
-| Maud (`maud`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november), driftprofil och endpoint, Sparläge | "Smet slut" (Bara repliker). Öppningsrepliken över given är bevisad vid bordet 11 november 02:13Z; förladdningen är det inte |
-| Vera (`vera-v1`) | 10 spelas, alla med hennes röst | Talbank med 33 klipp (10 november, före skoövergångarna), driftprofil och endpoint, Sparläge | En ny talbank (senaste bygget föll på uppladdningen), så att öppningsrepliken kan sägas. "Smet slut" |
+| Maud (`maud`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november), GPU-platsen i dealerns rad, Sparläge | "Smet slut" (Bara repliker). Öppningsrepliken över given är bevisad vid bordet 11 november (02:13Z, 06:20Z nio av nio, 08:48Z fem av sex); förladdningen 04:57Z |
+| Vera (`vera-v1`) | 10 spelas, alla med hennes röst | Talbank med 38 klipp (11 november 03:31Z), GPU-platsen i dealerns rad, Sparläge | "Smet slut". Öppningsrepliken över given är bevisad 11 november 05:13Z (fyra av fyra) |
 | `kevin-v3` | 10 gamla tagningar, ingen spelas | Ingen talbank. Talprofilen är påslagen. En endpoint med äldre image och dealerns namn (`7rc53e1qr8cefa`) finns på Jakobs konto men utanför produktionen | Sätt upp tal och publicering. Sätt upp tal stannar vid GPU-platsen med den befintliga endpointen (`talplats_namn_finns`, texten står på kortet) tills ledaren avgjort vad som ska hända med den |
 | `photo-2b6f3f97bacb` | 10 gamla tagningar, ingen spelas | Som `kevin-v3`; endpointen med dealerns namn (`xdtgzndix4mcyb`) hör till ett labb och får aldrig raderas eller ändras | Som `kevin-v3`; Sätt upp tal stannar alltid vid labbets endpoint |
-| `blankurius` | Inga | Inget | Sätt upp tal och publicering |
-| `robot` | Inga | Inget | Som `blankurius` |
-| `arga-clownen` | Inga | Inget | En röst som finns hos ElevenLabs (den sparade finns inte där), sedan som `blankurius` |
-| `astrid-6` | Inga | Inget | En röst från ElevenLabs (Bygg tal tar inte Cartesia), sedan som `blankurius` |
+| Blankurius (`blankurius`) | 11 tagningar med hennes röst (11 november), "Smet slut" bland dem | Talbank (11 november 08:09Z), egen GPU-plats skapad av jobbet `talplats`, Sparläge. Svarar med tal och läppsynk i chatten (08:33Z) | Öppningsrepliken över given spelas inte: klienten avbryter den 1,2 s efter givens start (tre av tre 08:32Z–08:35Z). Trolig orsak: bordets `goodluck` är en tyst gest tills dealern publicerats med replikerna, så given har ingen luft före första kortet; inte prövat |
+| `robot` | Inga | Inget | Sätt upp tal och publicering (inte nu, Jakobs besked ovan) |
+| `arga-clownen` | Inga | Inget | En röst som finns hos ElevenLabs (den sparade finns inte där), sedan som `robot` |
+| `astrid-6` | Inga | Inget | En röst från ElevenLabs (Bygg tal tar inte Cartesia), sedan som `robot` |
 
 ## Vilka klipp talet ligger över
 
