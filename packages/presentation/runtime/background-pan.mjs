@@ -147,6 +147,9 @@ export function createBackgroundPan(host, pan, {travelPixels, active=()=>true, m
   }
   return {
     view:()=>({lookX:x,lookY:y}),
+    /** Whether the look is on its way by itself: easing to an aim or springing home. When it arrives it is set exactly to
+     * its aim (home: 0, 0) and this turns false. */
+    moving:()=>frame!==null,
     /** The focusable element for the arrow keys (the composed canvas); null releases it. */
     keyboard(target){
       if(target===keys||closed)return;releaseKeys();if(!target)return;keys=target;

@@ -290,6 +290,22 @@ test('arrow keys and Home work on the focused film; mouse look is optional and l
   mouse.fire('pointerleave',{pointerType:'mouse'});mouse.advance(1000);assert.deepEqual(mouse.control.view(),{lookX:0,lookY:0});
 });
 
+// The browser test (shared-room-layout-browser.mjs, Panorering with Bakgrundens djup) waits on this instead of counting
+// frames: without a GPU the scene draws one or two frames a second.
+test('moving() is true while the look eases to its aim or springs home by itself, and false once it stands exactly there',()=>{
+  const h=harness(),keys={listeners:{},setAttribute(){},removeAttribute(){},addEventListener(name,listener){this.listeners[name]=listener;},removeEventListener(){}};
+  h.control.keyboard(keys);const press=key=>keys.listeners.keydown({key,target:keys,preventDefault(){}});
+  const arrive=()=>{let frames=0;while(h.control.moving()&&frames<1000){h.advance(16);frames++;}return frames;};
+  assert.equal(h.control.moving(),false,'at rest');
+  press('ArrowRight');assert.equal(h.control.moving(),true,'easing to the key’s aim');
+  assert.ok(arrive()>3);assert.deepEqual(h.control.view(),{lookX:.3,lookY:0},'then exactly at it');
+  h.fire('pointerdown');h.fire('pointermove',{clientX:-60});assert.equal(h.control.moving(),false,'under the finger it moves only with the finger');
+  h.advance(500);h.fire('pointerup',{clientX:-60});assert.equal(h.control.moving(),true,'released, it springs home');
+  assert.ok(arrive()>20);assert.deepEqual(h.control.view(),{lookX:0,lookY:0},'then exactly home');assert.equal(h.frames.size,0);
+  press('Home');assert.equal(h.control.moving(),false,'Home at home: nothing to do');
+  h.fire('pointerdown');h.fire('pointermove',{clientX:-60});h.fire('pointerup',{clientX:-60});h.control.reset();assert.equal(h.control.moving(),false,'reset stops it');
+});
+
 test('reset centres at once and close restores the host and removes every listener',()=>{
   const h=harness();h.fire('pointerdown');h.fire('pointermove',{clientX:-100});h.control.reset();
   assert.deepEqual(h.control.view(),{lookX:0,lookY:0});assert.equal(h.host.dataset.backgroundPanning,undefined);

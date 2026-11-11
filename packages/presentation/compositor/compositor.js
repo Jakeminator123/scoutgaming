@@ -697,9 +697,10 @@ precision mediump float;
     const width=actor?.videoWidth||actor?.naturalWidth||actor?.width||0,height=actor?.videoHeight||actor?.naturalHeight||actor?.height||0;
     if(actor&&width&&height&&!pictureUnready(actor))this.skinTone(actor,width,height,scene.key);
     // Bakgrundens djup (scene.backdrop, runtime/background-backdrop.mjs) draws the background enlarged, from a softened and
-    // darker copy that carries the picture itself (background.original). Her grade is read as without it: from that picture,
-    // on the part of it the scene shows without the enlargement, so the darker room does not darken her too. The colour
-    // behind her edge (under) stays the drawn picture's.
+    // darker copy that carries the picture itself (background.original; without the canvas filter there is no copy and the
+    // picture itself is drawn). Her grade is read as without it: from that picture, on the part of it the scene shows
+    // without the enlargement, so the darker room does not darken her too. The colour behind her edge (under) stays the
+    // drawn picture's.
     const toneSource=background.original?.el??background.el,tonePlace=scene.backdrop&&place?.background?{...place,background:backgroundRect({...scene,backdrop:null},background,place.dims)}:place;
     const tableEl=scene.show.table?table?.el??null:null,view=toneView(tonePlace);
     const room=this.roomGrade(toneSource),tone=this.sceneTone(toneSource,tableEl,view,view?viewSkip(view,tonePlace,this.dealerMatte,scene.key):null);

@@ -116,13 +116,14 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
   // (background-backdrop.mjs); nothing is blurred per frame. The reference plane and every measured place never read it.
   // Drawn exactly as without it: a background film, a scene with living background clips (a film takes the still's place
   // for a while and cannot be softened once), a whole baked scene (no background layer) and a picture whose copy cannot be made.
-  // Without the canvas filter (Safari) the copy comes a few frames later: until then the picture itself is drawn enlarged in
-  // its place, and the held frame is painted again when it comes (onReady).
+  // Without the canvas filter (Safari) there is no copy: the picture itself is drawn on the same enlarged rect, sharp and
+  // not darkened, and everything else is as with the copy.
   let backdropOn=Boolean(backdrop);
-  const backdropStill=createBackdropStill(document,{onRelease:canvas=>compositor?.release?.(canvas),onReady:()=>{if(raf===null)paintHeld();}});
-  function backdropPicture(){
+  const backdropStill=createBackdropStill(document,{onRelease:canvas=>compositor?.release?.(canvas)});
+  // What the backdrop draws for the still `asset`: its copy, the asset itself (no canvas filter) or null (drawn as before).
+  function backdropPicture(asset=mountedAsset('background')){
     if(!backdropOn||!key||fullScene||!current?.background.enabled||current.backgroundPlayback?.rules.length)return null;
-    return backdropStill.picture(mountedAsset('background'));
+    return backdropStill.picture(asset);
   }
   const view=document.defaultView??globalThis;
   const compactQuery=view.matchMedia?.(BLACKJACK_COMPACT_QUERY);
@@ -165,7 +166,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     // The dealer's grade toward the room (compositor.js roomGrade) and the felt's colour (feltTone) are paint only.
     scene.roomMatch=current?.colourMatch!==false&&colourMatch;
     if(feltColour)scene.feltTone=feltColour;
-    // The copy is the background's softness: the compositor's own djupskärpa (scene.depth) is not added to it.
+    // The copy is the background's softness: the compositor's own djupskärpa (scene.depth) is not added to it, nor to the
+    // sharp picture drawn without the canvas filter.
     if(scene.show.background&&backdropPicture()){scene.backdrop=backdropGeometry();scene.depth=false;}
     // The view moves the painted scene; referencePlane() and every measured card, seat and table rect ignore it.
     if(presented&&panControl&&scene.show.background&&panApplies())scene.backgroundView={...panControl.view(),pan:backgroundPan};
@@ -275,7 +277,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     const map=new Map();
     for(const role of mounts.keys()){const asset=mountedAsset(role);if(asset)map.set(role,asset);}
     // The backdrop's copy stands in for the still, under the experience's effects (painted into the picture's pixels).
-    const still=map.get('background'),soft=still?backdropPicture():null;if(soft)map.set('background',soft);
+    // Without the canvas filter there is none: the still itself, as always.
+    const still=map.get('background'),drawn=still?backdropPicture(still):null,soft=drawn!==still?drawn:null;if(soft)map.set('background',soft);
     if(experiencePlayer){
       const active=backgroundVisible&&experienceEnabled&&selected.get('background')===experiencePlayer.backgroundId&&!events.has('background');
       experiencePlayer.setRunning(active);
@@ -536,6 +539,8 @@ export function createLayerComposition(document, initial, {loadRuntime=()=>impor
     setBackgroundExperienceEnabled(value){experienceEnabled=Boolean(value);if(!experienceEnabled)experiencePlayer?.setRunning(false);paintHeld();},
     // Bakgrundens djup on or off (the option `backdrop`), from the next painted frame.
     setBackdrop(value){backdropOn=Boolean(value);repaintPan();},
+    // Panorering's own look ({lookX, lookY}, background-pan.mjs) and whether it is on its way (moving); null without a pan.
+    panView:()=>panControl?{...panControl.view(),moving:panControl.moving()}:null,
     hold:()=>{if(key)paintHeld();},
     dealerUnavailable:()=>{if(!closed)releaseDeferred();},
     close(){if(closed)return;closed=true;clearTimeout(deferredTimer);deferredTimer=undefined;setMovingSpeechLayer(null);geometryListeners.clear();tableListeners.clear();closePlayers();++preparation;stopAnimation();

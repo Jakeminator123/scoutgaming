@@ -229,7 +229,8 @@ const pageScript = `
       loadAdapters:async()=>[{PerformancePlayer:Player},{createLocalPresentation:async media=>({state(){},prepareSequence(){},present:async()=>true,close(){},start(){media.onIdle();}})},{createLocalCardOverlay:(...args)=>{const overlay=createLocalCardOverlay(...args);cardOverlay=overlay;
         // The last layout the presentation handed the cards (geometryWarning, filmed projection) for the tests.
         return {...overlay,setProjection(projection,...rest){if(window.fixture)window.fixture.projection=projection;return overlay.setProjection(projection,...rest);}};}}]})});
-  window.fixture={app,sent,stage,film,probe,backdrop:value=>room.setBackdrop(value),cards:round=>cardOverlay?.restore(round),referencePlane:()=>(room??composition)?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
+  // pan(): Panorering's own look and whether it is on its way (presentation-composition.mjs panView), for ?plane=pan.
+  window.fixture={app,sent,stage,film,probe,backdrop:value=>room.setBackdrop(value),pan:()=>room?.panView()??null,cards:round=>cardOverlay?.restore(round),referencePlane:()=>(room??composition)?.referencePlane(),push:snapshot=>restore(snapshot,{signal:connection.signal,receivedAt:Date.now()}),delay:ms=>{sendDelay=ms;},replyVersion:version=>{replyVersion=version;},placement:name=>{tableGeometry=geometries[name];transform=transforms[name]??{scale:1,x:0,y:0};for(const listener of geometryListeners)listener();},ready:true};
 `;
 
 export function tableSnapshot({ version = 1, own = [], active = own.length > 0, others = {}, phase = 'bets', bets = {}, round = null, plan = null, settings = {}, currency = 'USD', lastSettlement = null } = {}) {
@@ -291,7 +292,7 @@ export async function openLayoutFixture(browserModule, { channel } = {}) {
     args: ['--disable-background-networking', '--disable-component-update', '--disable-domain-reliability'] });
   const pageErrors = [];
   // params: more of the page's query (?recenter=ms for ?plane=pan); reducedMotion: 'reduce' for prefers-reduced-motion;
-  // canvasFilter false: the page's 2D contexts have no `filter`, as Safari's (the backdrop's copy is then computed).
+  // canvasFilter false: the page's 2D contexts have no `filter`, as Safari's (the backdrop then makes no copy).
   async function open(viewport, { plane = null, params = {}, reducedMotion = null, canvasFilter = true } = {}) {
     const context = await browser.newContext({ viewport, isMobile: viewport.width < 860, hasTouch: viewport.width < 860, serviceWorkers: 'block',
       ...(reducedMotion ? { reducedMotion } : {}) });
