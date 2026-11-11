@@ -115,6 +115,24 @@ test('lost attach COMMIT cancels the observed exact job but never treats its out
   assert.equal(f.events.includes('worker-ready'),false);assert.equal(f.state.cost,250000);
 });
 
+// Review of #1301: a failure after the journal's submission mark may follow a POST (here the job was accepted and its
+// attach failed) without being the uncertain code. It says so, never enumerably, so the runtime's preload is not
+// retried after it; a failure before the mark sent nothing and says nothing.
+test('a submit that fails after the journal\'s submission mark says so; one that fails before it does not',async()=>{
+  const after=fixture({attachFailure:true}),attempt=await after.admit();
+  const error=await attempt.submit().then(()=>null,value=>value);
+  assert.match(error?.message??'',/journal_unavailable/);assert.equal(after.events.includes('provider-submit'),true);
+  assert.equal(error.submissionMarked,true);assert.equal(Object.keys(error).includes('submissionMarked'),false);
+  const lost=fixture({submit:async()=>{throw Error('private provider diagnostic');}});
+  const uncertain=await (await lost.admit()).submit().then(()=>null,value=>value);
+  assert.equal(uncertain?.code,'generated_speech_moving_submission_unknown');assert.equal(uncertain.submissionMarked,true);
+  const refuse=Object.assign(Error('drift_not_admitting'),{code:'drift_not_admitting'});
+  const before=fixture(),early=await before.admit({beforeCostly:async({phase})=>{if(phase==='submit')throw refuse;}});
+  const refused=await early.submit().then(()=>null,value=>value);
+  assert.equal(refused,refuse);assert.equal(refused.submissionMarked,undefined);
+  assert.equal(before.events.includes('submit-start'),false);assert.equal(before.events.includes('provider-submit'),false);
+});
+
 test('wrong worker attestation prevents voice and keeps reservations until provider terminal plus drain',async()=>{
   const f=fixture({readyFailure:true,status:'IN_PROGRESS'}),attempt=await f.admit();let voice=0;
   await assert.rejects((async()=>{await attempt.ready();voice++;})(),/attestation_mismatch/);

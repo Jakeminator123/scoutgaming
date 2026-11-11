@@ -182,13 +182,18 @@ const preloadOwner = dealerId => 'preload:' + dealerId;
 const PRELOAD_DEALER = /^[a-z][a-z0-9-]{0,39}$/, PRELOAD_CODE = /^[a-z][a-z0-9_]{2,63}$/;
 // A (11 Nov 2026): a preload refused before anything was paid or sent is asked for again during its warm period (the
 // drift executor counts and spaces the retries, moving-drift-executor.mjs). Only these phases: the guard and the
-// admission end before the one POST, and a submit that failed with any other code than the uncertain one never
-// started it (moving-speech-session.mjs submit: every failure of the POST itself is
-// generated_speech_moving_submission_unknown). An uncertain submission is never retried blindly, an exhausted budget
+// admission end before the one POST, and a submit that failed before the journal's submission mark never started it
+// (moving-speech-session.mjs submit: every failure of the POST itself is generated_speech_moving_submission_unknown,
+// and every failure after the mark is submissionMarked). An uncertain submission is never retried blindly, an exhausted budget
 // would only be refused again, and a cancelled preload was stopped by the dealer itself (drift Off, shutdown).
 const PRELOAD_RETRY_PHASES = new Set(['guard', 'admission', 'submit']);
 const PRELOAD_NO_RETRY = new Set(['generated_speech_moving_submission_unknown', 'generated_speech_total_budget_exhausted',
   'generated_speech_daily_budget_exhausted', 'moving_speech_cancelled', 'generated_speech_cancelled']);
+// Review of #1301: a submit that failed after the journal's submission mark may have sent its job whatever its code (a
+// lost attach COMMIT after an accepted POST carries the journal's own code); the session marks such a failure.
+const submissionMarked = error => {
+  try { return Object.getOwnPropertyDescriptor(error, 'submissionMarked')?.value === true; } catch { return false; }
+};
 // The relay's bound on one broadcast's playback (moving-speech-room-relay.mjs).
 const RELAY_PLAYBACK_MS = 47000;
 // Settles as the promise does, or rejects with the signal's reason once it aborts (the promise itself keeps running).
@@ -1262,7 +1267,7 @@ export function createMovingSpeechRuntime({server, origin, workerOrigin = origin
           reportPreload('failed',dealerId,{ms:performance.now()-entry.startedAt,reason:phase.replace(/-/g,'_'),code:why,
             detail:movingSpeechFailureDetail(error)??undefined,attempt:again});
           await cancel(record);
-          if(!stopped&&PRELOAD_RETRY_PHASES.has(phase)&&!PRELOAD_NO_RETRY.has(why))movingSpeechWarmPolicy.preloadRefused(dealerId);
+          if(!stopped&&PRELOAD_RETRY_PHASES.has(phase)&&!PRELOAD_NO_RETRY.has(why)&&!submissionMarked(error))movingSpeechWarmPolicy.preloadRefused(dealerId);
           return false;
         }
         entry.state='ready';

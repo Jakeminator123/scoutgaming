@@ -441,6 +441,10 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
         submit() {
           if (submission) return submission;
           submission = (async () => {
+            // marked (review of #1301): the journal's submission mark is in. A failure from here may follow a POST
+            // without being the uncertain code (a lost attach COMMIT after an accepted job, a failed uncertain mark),
+            // so it says so (submissionMarked, never enumerable) and the runtime never retries such a preload.
+            let marked = false;
             try {
               assertSubmissionWindow();
               await timed('submitGuardMs', () => bounded(s => guard('submit', s), requestSignal, idleMs, 'generated_speech_moving_admission_timeout'));
@@ -452,6 +456,7 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
               const lease = await currentLease();
               await journal.markRequestSubmissionStarted({ key: session.key, lease });
               await journal.markSubmissionStarted({ sessionId: binding.sessionId, endpointId, lease, driftAdmission });
+              marked = true;
               timings.submitMarkMs = since(markAt);
               // Exactly one POST. A lost reply/COMMIT remains spent and pinned.
               // posted: set in the same synchronous step that starts the POST, so the line below can say whether
@@ -507,7 +512,10 @@ export function createMovingSpeechSession({ journal, scope, origin, endpointId, 
                 fail('generated_speech_cancelled');
               }
               return Object.freeze({ jobId: acceptedJob, sessionId: binding.sessionId });
-            } catch (error) { await connection.cancel(); throw error; }
+            } catch (error) {
+              if (marked) try { Object.defineProperty(error, 'submissionMarked', { value: true, configurable: true }); } catch {}
+              await connection.cancel(); throw error;
+            }
           })();
           return submission;
         },

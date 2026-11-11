@@ -2107,6 +2107,26 @@ test('kept loading: a question that goes away leaves its job; the next question 
   assert.deepEqual(f.failures, []);
 });
 
+// Review of #1301: a submit that failed after the journal's submission mark (a lost attach COMMIT after an accepted
+// POST, a failed uncertain mark) carries the journal's own code, not the uncertain one. Such a preload may have sent
+// its job: it is never asked for again, whatever the code. The same code before the mark is retried.
+test('preload retry: never after the journal\'s submission mark, whatever the code', async t => {
+  let retries = 0;
+  t.after(movingSpeechWarmPolicy.register('dragan', { hold: async () => {}, holdMs: 1, retryPreload: () => { retries++; return true; } }));
+  const journalError = (marked) => {
+    const error = Object.assign(Error('generated_speech_journal_unavailable'), { code: 'generated_speech_journal_unavailable' });
+    return marked ? Object.defineProperty(error, 'submissionMarked', { value: true }) : error;
+  };
+  for (const [marked, expected] of [[true, 0], [false, 1]]) {
+    retries = 0;
+    const f = await setup(t, { onSubmit: () => { throw journalError(marked); } });
+    assert.equal(f.runtime.preload('dragan'), true);
+    assert.ok(await settle(() => modes(f).includes('failed')));
+    assert.deepEqual([f.preloadEvents.at(-1).reason, f.preloadEvents.at(-1).code], ['submit', 'generated_speech_journal_unavailable']);
+    await pause(10); assert.equal(retries, expected, marked ? 'after the mark' : 'before the mark');
+  }
+});
+
 test('kept loading: the same question whose prewarm was let go still gets its answer from that job', async t => {
   let release; const ready = new Promise(resolve => { release = resolve; });
   const f = await setup(t, { busy: true, dedupe: true, uniqueSessions: true, onReady: () => ready, cancelResult: selfEnded });
