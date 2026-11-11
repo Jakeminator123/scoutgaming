@@ -587,7 +587,10 @@ test('Chrome Bakgrundens djup: the background is enlarged, softened and darker w
     // The pictures have loaded and the film is drawn when the table's felt and the dealer's block are in it, and the
     // softened copy is drawn when the wall's stripes are soft (without the filter it comes a few frames later).
     await page.waitForFunction(() => { const { film, front } = window.fixture.probe(); return film.felt?.count > 500 && (film.dealer?.count > 500 || front.dealer?.count > 500) && document.querySelector('.playing-card'); });
-    await page.waitForFunction(() => window.fixture.probe().wall.step < 14);
+    // Asked a few times a second, not on every frame: probe() repaints and reads the whole film, and on CI's software GL
+    // (SwiftShader) that on every frame left the copy's slices no turn within 7 s (the review, 11 Nov 2026). Sharp, the
+    // wall's step is 67–80 here; soft, 6–9 with WebGL and 14–16 on the compositor's CPU path (a third of the px).
+    await page.waitForFunction(() => window.fixture.probe().wall.step < 25, null, { polling: 250, timeout: 30000 });
     const measure = async on => {
       await page.evaluate(value => window.fixture.backdrop(value), on);
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
