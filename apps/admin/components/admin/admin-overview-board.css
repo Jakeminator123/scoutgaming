@@ -1,0 +1,99 @@
+/* Översiktens lägesbild (app/admin/page.tsx): genvägarna, Väntar och spelborden som bildkort per bolag. Ovanpå portal.css
+   med egna klasser (ov-*); färgerna är tokens. Rörelsen står i components/portal/motion.css och motion.tsx. */
+
+/* Genvägarna: tre stora kort, det första i lime. */
+.partner-portal .ov-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.partner-portal .ov-action{position:relative;display:grid;align-content:start;gap:10px;min-height:118px;padding:18px 18px 16px;border-radius:16px;
+  background:linear-gradient(150deg,var(--sg-surface-2),var(--sg-surface) 60%);border:1px solid var(--sg-border);box-shadow:var(--sg-shadow);
+  transition:border-color var(--sg-dur-base,220ms),box-shadow var(--sg-dur-base,220ms)}
+.partner-portal .ov-action:hover,.partner-portal .ov-action:focus-within{border-color:var(--sg-accent-line);box-shadow:var(--sg-shadow-pop)}
+.partner-portal .ov-action-link{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:14px;color:inherit}
+/* Hela kortet är länken; bolagens chips står ovanpå. */
+.partner-portal .ov-action-link::after{content:'';position:absolute;inset:0;border-radius:inherit}
+.partner-portal .ov-action-link:focus-visible{outline:none}
+.partner-portal .ov-action:has(.ov-action-link:focus-visible){outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .ov-action-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;background:var(--sg-side);color:var(--sg-lime);border:1px solid var(--sg-side-line)}
+.partner-portal .ov-action-text{display:grid;gap:3px;min-width:0}
+.partner-portal .ov-action-title{font-family:var(--sg-font-display);font-size:24px;font-weight:700;line-height:1.05;letter-spacing:.005em;color:var(--sg-text)}
+.partner-portal .ov-action-sub{font-size:13px;color:var(--sg-muted)}
+.partner-portal .ov-action-arrow{margin-top:4px;color:var(--sg-muted);transition:transform var(--sg-dur-base,220ms) var(--sg-ease-out,ease-out),color var(--sg-dur-base,220ms)}
+.partner-portal .ov-action:hover .ov-action-arrow{transform:translateX(3px);color:var(--sg-accent-text)}
+.partner-portal .ov-action.primary{background:var(--sg-lime);border-color:var(--sg-lime);color:var(--sg-on-accent)}
+.partner-portal .ov-action.primary :is(.ov-action-title,.ov-action-sub,.ov-action-arrow){color:var(--sg-on-accent)}
+.partner-portal .ov-action.primary .ov-action-sub{opacity:.75}
+.partner-portal .ov-action.primary .ov-action-icon{background:var(--sg-ink);border-color:var(--sg-ink)}
+.partner-portal .ov-action.primary:hover{border-color:var(--sg-lime-hover);background:var(--sg-lime-hover)}
+.partner-portal .ov-action-companies{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:6px;padding-left:60px}
+.partner-portal .ov-chip{display:inline-flex;align-items:center;min-height:28px;padding:3px 11px;border-radius:999px;border:1px solid var(--sg-border);background:var(--sg-surface);
+  font-size:12.5px;font-weight:600;color:var(--sg-text);transition:border-color var(--sg-dur-fast,140ms),background-color var(--sg-dur-fast,140ms)}
+.partner-portal .ov-chip:hover{border-color:var(--sg-lime);background:var(--sg-accent-bg)}
+
+/* Siffrorna i rubrikernas typsnitt. */
+.partner-portal .stats .stat .v{font-family:var(--sg-font-display);font-size:34px;font-weight:700;letter-spacing:0;line-height:1.05}
+
+/* Spelborden till vänster, Väntar till höger (överst på smal skärm). */
+.partner-portal .ov-board{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+.partner-portal .ov-aside{grid-column:2;grid-row:1;position:sticky;top:20px;min-width:0}
+.partner-portal .ov-companies{grid-column:1;grid-row:1;display:grid;gap:26px;min-width:0}
+.partner-portal .ov-waiting .empty{padding:24px 16px}
+.partner-portal .ov-waiting .empty-icon{color:var(--sg-accent-text);border-color:var(--sg-accent-line);background:var(--sg-accent-bg)}
+.partner-portal .ov-waiting .row{grid-template-columns:minmax(0,1fr)}
+.partner-portal .ov-waiting .row>div:first-child{order:0}
+.partner-portal .ov-waiting .row>div:last-child:empty{display:none}
+
+/* Ett bolag: namnet i rubrikens typsnitt, antalet och länken. */
+.partner-portal .ov-company{display:grid;gap:12px;min-width:0}
+.partner-portal .ov-company-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px}
+.partner-portal .ov-company-head h2{font-size:26px;font-weight:700;letter-spacing:.005em;line-height:1.1}
+.partner-portal .ov-company-head h2 a:hover{color:var(--sg-accent-text)}
+.partner-portal .ov-company-meta{color:var(--sg-muted);font-size:13px}
+.partner-portal .ov-company-link{display:inline-flex;align-items:center;gap:4px;margin-left:auto;color:var(--sg-muted);font-size:13px;font-weight:600}
+.partner-portal .ov-company-link:hover{color:var(--sg-accent-text)}
+.partner-portal .ov-company-link svg{transition:transform var(--sg-dur-base,220ms) var(--sg-ease-out,ease-out)}
+.partner-portal .ov-company-link:hover svg{transform:translateX(3px)}
+.partner-portal .ov-none{padding:14px 0}
+
+/* Spelborden: scenens bild med läget och Spela ovanpå, namnet och dealern under. */
+.partner-portal .ov-tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:14px;margin:0;padding:0;list-style:none}
+.partner-portal .ov-table{position:relative;height:100%;border-radius:14px;overflow:hidden;background:var(--sg-surface);border:1px solid var(--sg-border);box-shadow:var(--sg-shadow);
+  transition:border-color var(--sg-dur-base,220ms),box-shadow var(--sg-dur-base,220ms)}
+.partner-portal .ov-table:hover,.partner-portal .ov-table:focus-within{border-color:var(--sg-accent-line);box-shadow:var(--sg-shadow-pop)}
+.partner-portal .ov-table-link{display:grid;color:inherit}
+.partner-portal .ov-table-link:focus-visible{outline:none}
+.partner-portal .ov-table:has(.ov-table-link:focus-visible){outline:2px solid var(--sg-mark);outline-offset:2px}
+.partner-portal .ov-table-picture{position:relative;display:block}
+.partner-portal .ov-table-picture .scene-thumb{border-radius:0}
+/* Bildens nedre kant tonar mot kortet, så att texten under hör ihop med bilden. */
+.partner-portal .ov-table-picture::after{content:'';position:absolute;inset:auto 0 0;height:38%;background:linear-gradient(transparent,color-mix(in srgb,var(--sg-ink) 55%,transparent));pointer-events:none}
+.partner-portal .ov-table-body{display:grid;gap:1px;padding:11px 14px 13px;min-width:0}
+.partner-portal .ov-table-name{font-weight:650;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .ov-table-dealer{font-size:12.5px;color:var(--sg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.partner-portal .ov-state{position:absolute;top:10px;left:10px;display:inline-flex;align-items:center;gap:7px;padding:3px 10px 3px 9px;border-radius:999px;font-size:12px;font-weight:650;
+  background:color-mix(in srgb,var(--sg-ink) 78%,transparent);color:var(--sg-media-text);pointer-events:none}
+.partner-portal .ov-state.open .sg-live{color:var(--sg-lime)}
+.partner-portal .ov-dot{width:8px;height:8px;border-radius:50%;background:var(--sg-warning);flex:none}
+.partner-portal .ov-play{position:absolute;top:8px;right:8px;z-index:1;display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:4px 11px;border-radius:999px;
+  background:var(--sg-lime);color:var(--sg-on-accent);font-size:12.5px;font-weight:700;opacity:0;transform:translateY(-2px);
+  transition:opacity var(--sg-dur-base,220ms),transform var(--sg-dur-base,220ms) var(--sg-ease-out,ease-out)}
+.partner-portal .ov-table:hover .ov-play,.partner-portal .ov-table:focus-within .ov-play{opacity:1;transform:none}
+.partner-portal .ov-play:hover{background:var(--sg-lime-hover)}
+
+/* Utan mus syns Spela alltid. */
+@media (hover:none),(pointer:coarse){.partner-portal .ov-play{opacity:1;transform:none}}
+@media (max-width:1180px){
+  .partner-portal .ov-board{grid-template-columns:minmax(0,1fr)}
+  .partner-portal .ov-aside{grid-column:1;grid-row:auto;position:static}
+  .partner-portal .ov-companies{grid-row:auto}
+}
+@media (max-width:980px){.partner-portal .ov-actions{grid-template-columns:minmax(0,1fr)}.partner-portal .ov-action{min-height:0}}
+@media (max-width:760px){
+  .partner-portal .ov-action{padding:14px}
+  .partner-portal .ov-action-title{font-size:21px}
+  .partner-portal .ov-action-icon{width:40px;height:40px}
+  .partner-portal .ov-action-companies{padding-left:0}
+  .partner-portal .stats .stat .v{font-size:28px}
+  .partner-portal .ov-tables{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  .partner-portal .ov-company-head h2{font-size:22px}
+  .partner-portal .ov-company-link{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){.partner-portal :is(.ov-action-arrow,.ov-company-link svg,.ov-play){transition:none}}

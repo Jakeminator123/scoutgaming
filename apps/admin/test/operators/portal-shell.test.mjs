@@ -24,13 +24,22 @@ const [flipHead, flipTail] = flip('\0').split('\0');
 const unflipped = html => html.split(flipHead).map((part, index) => index === 0 ? part
   : '<div class="brand"><span class="mark" aria-hidden="true">' + part.replace(flipTail, '</span>')).join('');
 
+// Since the shell mounts the ⌘K palette (command-palette.tsx) and the toasts (portal-toaster.tsx), the palette button has
+// the palette's classes and words and every shell ends with sonner's region. The fixture predates both; the comparison folds
+// them back to the company view's old button and region, and checks that they are there.
+const TOASTS = '<section aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false"></section>';
+const untoasted = html => { assert.ok(html.endsWith(TOASTS + '</div>'), 'the shell mounts the toasts'); return html.slice(0, -(TOASTS + '</div>').length) + '</div>'; };
+const PALETTE_BUTTON = '<button type="button" class="find cmd-trigger" aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog"><svg class="lucide lucide-search"/><span class="cmd-trigger-word">find</span><kbd>Ctrl K</kbd></button>';
+const OLD_FIND_BUTTON = '<button type="button" class="find" aria-keyshortcuts="Control+K Meta+K"><svg class="lucide lucide-search"/><span>find</span><kbd>⌘K</kbd></button>';
+const oldFind = html => { assert.ok(html.includes(PALETTE_BUTTON), 'the shell offers the ⌘K palette'); return html.replace(PALETTE_BUTTON, OLD_FIND_BUTTON); };
+
 const directoryUrl = new URL('../../components/partner/partner-workspace.tsx', import.meta.url);
 const operatorUrl = new URL('../../components/partner/partner-operator-workspace.jsx', import.meta.url);
 const shellUrl = new URL('../../components/portal/portal-shell.tsx', import.meta.url);
 
 test('the company list renders the same shell as before the move', () => {
   const { PartnerWorkspace } = jsxRequire(directoryUrl, { './partner-copy.mjs': words, './partner-session-actions': session })('./partner-workspace.tsx');
-  assert.equal(unflipped(markup(React.createElement(PartnerWorkspace, { user: 'jakob', accessClass: 'internal-admin', operators: [{ slug: 'prov-bet', name: 'Prov Bet' }] }))), before.directory);
+  assert.equal(untoasted(unflipped(markup(React.createElement(PartnerWorkspace, { user: 'jakob', accessClass: 'internal-admin', operators: [{ slug: 'prov-bet', name: 'Prov Bet' }] })))), before.directory.replace(TOASTS, ''));
 });
 
 test('the company view renders the same shell as before the move', () => {
@@ -40,18 +49,18 @@ test('the company view renders the same shell as before the move', () => {
   const initialSnapshot = { schemaVersion: 2, preview: false, accessClass: 'internal-admin', operator, operators: [operator, { id: 'annat', slug: 'annat-bet', name: 'Annat Bet' }], role: { id: 'partner-admin', label: 'rollen' },
     permissions: ['overview.read', 'team.read'], packageRevision: '7', generatedAt: '2026-10-28T12:00:00Z', tables: [], team: [], invitations: 2, draft: null, publications: [],
     assignment: { games: [], dealers: [{ id: 'paow', label: 'PAOW' }], lanes: [], backgrounds: [], tables: [] } };
-  assert.equal(unflipped(markup(React.createElement(PartnerOperatorWorkspace, { surface: 'partner', user: 'jakob', apiBase: '/fixture/snapshot', initialSnapshot }))), before.operator);
+  assert.equal(oldFind(unflipped(markup(React.createElement(PartnerOperatorWorkspace, { surface: 'partner', user: 'jakob', apiBase: '/fixture/snapshot', initialSnapshot })))), before.operator);
 });
 
 test('a client page gives the shell its own plain links, subtext and page eyebrow', async () => {
   const load = jsxRequire(shellUrl);
   const { PortalShell, PortalUser } = load('./portal-shell.tsx'), { Page } = load('./ui.tsx');
   const Icon = props => React.createElement('svg', props);
-  const html = markup(React.createElement(PortalShell, {
+  const html = untoasted(markup(React.createElement(PortalShell, {
     surface: 'admin', name: 'scoutgaming', sub: 'Egen undertext', eyebrow: 'Överst', navLabel: 'Meny', theme: 'light', language: 'sv',
     nav: [{ id: 'dealers', href: '/admin/dealers', label: 'Dealers', icon: Icon, count: 3, current: true }, { id: 'bolag', href: '/admin/bolag', label: 'Bolag', count: 0 }],
     foot: React.createElement(PortalUser, { user: 'anna', role: 'Personal' }), overlays: React.createElement('aside', { 'data-overlay': 'stub' }),
-  }, React.createElement(Page, { title: 'Dealers' })));
+  }, React.createElement(Page, { title: 'Dealers' }))));
   assert.equal(html, '<div class="partner-portal" data-surface="admin" data-theme="light" lang="sv"><div class="shell"><aside class="side">'
     + flip('S') + '<div><div class="name">scoutgaming</div><div class="sub">Egen undertext</div></div></div>'
     + '<nav aria-label="Meny"><a href="/admin/dealers" class="nav" aria-current="page"><svg class="nav-icon"/><span class="label">Dealers</span><span class="count">3</span></a>'
