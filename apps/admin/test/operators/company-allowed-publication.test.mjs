@@ -14,9 +14,13 @@ import { roomPresentationEffect } from '../../../../packages/presentation/server
 import { listPackageRooms } from '../../../../packages/presentation/server/package-rooms.mjs';
 import { LEGACY_BRANDING_LIMIT, PRESENTATION_STORAGE_KEY } from '../../../../packages/presentation/server/presentation-storage.mjs';
 import { layerAssetPath } from '../../../../packages/presentation/contracts/presentation-layers.mjs';
-import { canonicalStudioJson } from '../../../../packages/studio-registry/server/document-contract.mjs';
+import { canonicalStudioJson, StudioStorageError } from '../../../../packages/studio-registry/server/document-contract.mjs';
 import { layerMeasurementAuthority } from '../../../../packages/studio-registry/server/layer-measurement-authority.mjs';
 import { NATIVE_FILMED_PLANNING_MUTATION } from '../../lib/presentation-runtime-readiness.mjs';
+import { registeredDesignCatalog } from '../../lib/design-preview-catalog.mjs';
+import { allowedModel } from '../../components/admin/company-allowed.mjs';
+import { baselineOf, planLanes, sliceOf, startDraft } from '../../components/admin/company-allowed-flow.mjs';
+import { addDealer } from '../../../../packages/presentation/contracts/studio-model.mjs';
 
 const origin = 'https://studio.fixture.invalid';
 const admin = { user: 'assignment-admin', role: 'admin', accountId: '7' };
@@ -29,10 +33,12 @@ const image = id => ({ enabled: true, mode: 'image', default: id, allowed: [id] 
 
 // Bolaget north med två publicerade scener: spelbordens (north-a, north-b) och en bildscen utan spelbord.
 // tableScene: spelbordens scen har också en bildbakgrund, så att en bakgrundslista ändrar den.
-async function company(t, { tableScene = false } = {}) {
-  const f = await partnerPostgresFixture(t);
+// terrace: spelbordens scen har bara dragan och bildscenen (Terrassen) bara paow, som granskningens Orbit.
+async function company(t, { tableScene = false, terrace = false } = {}) {
+  const f = await partnerPostgresFixture(t, terrace ? { laneDealers: ['dragan'] } : {});
   const doc = await f.raw.readDocument('project'), extra = structuredClone(f.lane);
   extra.id = 'image-scene'; extra.label = 'Bildscen'; extra.operatorAdjustable = []; extra.layers.background = image(HALL);
+  if (terrace) { extra.label = 'Terrassen'; extra.dealers = ['paow']; extra.layers.dealer = { ...extra.layers.dealer, default: 'paow', allowed: ['paow'] }; }
   doc.value.layerAssets = [...(doc.value.layerAssets ?? []), background(HALL, 'Hall'), background(TERRACE, 'Terrass')];
   if (tableScene) doc.value.lanes.find(row => row.id === f.lane.id).layers.background = image(HALL);
   doc.value.lanes.push(extra);
@@ -166,6 +172,119 @@ test('a paused table with published settings stops a list change with its id; ri
     assert.equal(response.status, 200, JSON.stringify(response.body));
     assert.deepEqual(readPackagePresentation(await pack()).lanes.find(row => row.id === f.lane.id).layers.background.allowed, [HALL, TERRACE]);
   });
+});
+
+// Sidans underlag ur samma katalog som Admins sida läser (design-preview-catalog.mjs), bockarna från det publicerade med
+// ändringen ovanpå, och scenplanen som sidan skickar (company-allowed-flow.mjs planLanes).
+async function pagePlan(f, change = draft => draft) {
+  const policy = { readSaved: async () => { const project = await f.raw.readDocument('project'), administration = await f.raw.readDocument('administration');
+    return { project: project.value, administration: administration.value, projectRevision: project.revision, administrationRevision: administration.revision }; } };
+  const { administration } = await registeredDesignCatalog({ store: f.direct, policy }), project = (await f.raw.readDocument('project')).value;
+  const slice = sliceOf(administration, 'north'), model = allowedModel({ administration, project, company: administration.operators.find(row => row.id === 'north') });
+  const draft = change(startDraft(baselineOf(slice, model), slice, model));
+  const assignment = { allow: { ...draft.allow }, limitPresets: [...draft.limitPresets], languages: [...draft.languages], dealers: [...draft.dealers], backgrounds: [...draft.backgrounds], tables: [...draft.tables] };
+  return { slice, model, draft, assignment, ...planLanes({ slice, model, draft }) };
+}
+const mismatch = { error: 'studio_company_lanes_mismatch', code: 'studio_company_lanes_mismatch' };
+
+// Granskningens fynd 2: Terrassen (bildscenen, inget spelbord) är publicerad med paow (granskningens Orbit). I projektet är
+// den sedan sparad med dealern Nova, och en ny scen åt paow finns där, men inget av det är publicerat. Admin ändrar bara en
+// bakgrund i listorna. Sidan räknar bolagets scener på de frysta dealerna, och servern nekar scener räknade på projektet.
+test('a changed background keeps a published scene with its frozen dealer; nothing is taken from the project', async t => {
+  const { f, extra, post, pack, lists, body, snapshot } = await company(t, { terrace: true });
+  const explicit = await post(await body('publish-company-assignment', await lists({ dealers: ['dragan', 'paow'] })));
+  assert.equal(explicit.status, 200, JSON.stringify(explicit.body));
+  const before = await pack(), frozen = readPackagePresentation(before), terrace = frozen.lanes.find(row => row.id === extra.id);
+  assert.deepEqual([terrace.label, terrace.layers.dealer.default, terrace.layers.dealer.allowed], ['Terrassen', 'paow', ['paow']]);
+  // Sparat i projektet men inte publicerat: Terrassen får Nova, och paow får en ny scen.
+  const doc = await f.raw.readDocument('project'), value = addDealer(doc.value, 'nova', 'Nova'), saved = value.lanes.find(row => row.id === extra.id);
+  value.lanes.push({ ...structuredClone(saved), id: 'paow-ny', label: 'Paow ny' });
+  Object.assign(saved, { label: 'Terrassen sparad', dealers: ['nova'], layers: { ...saved.layers, dealer: { ...saved.layers.dealer, default: 'nova', allowed: ['nova'] } } });
+  await f.raw.saveDocument('project', { value, expectedRevision: doc.revision, actor: 'fixture', layerMeasurementAuthority });
+  const project = await f.raw.readDocument('project');
+  const page = await pagePlan(f, draft => ({ ...draft, backgrounds: [HALL, TERRACE] }));
+  assert.deepEqual(page.slice.laneDealers[extra.id], ['paow'], 'the catalog gives the frozen dealer, not the saved Nova');
+  assert.deepEqual(page.draft.dealers, ['dragan', 'paow']);
+  assert.deepEqual([[...page.lanes].sort(), page.create], [[f.lane.id, extra.id].sort(), []], 'Terrassen stays, and no scene for paow is taken from the project');
+  const request = (action, lanes) => ({ action, operatorId: 'north', expectedPackageRevision: before.revision, lanes, assignment: page.assignment });
+
+  await t.test('scenes counted on the project are refused, in the preview and the publication, and nothing is written', async () => {
+    // Det sidan räknade förut (Terrassen släpps och paows nya scen hämtas), bara Terrassen släppt, och en ny scen åt en dealer som bolaget har fryst.
+    for (const lanes of [[f.lane.id, 'paow-ny'], [f.lane.id], [f.lane.id, extra.id, 'paow-ny']]) {
+      for (const action of ['preview-company-assignment', 'publish-company-assignment']) {
+        const unchanged = await snapshot(), response = await post(request(action, lanes));
+        assert.equal(response.status, 422, `${action} ${lanes}: ${JSON.stringify(response.body)}`);
+        assert.deepEqual(response.body, mismatch);
+        assert.deepEqual(await snapshot(), unchanged, `${action} ${lanes}: inget ändrat`);
+      }
+    }
+  });
+
+  await t.test('the page\'s scenes publish the lists only: the frozen Terrassen stays with paow, the project\'s changes stay out', async () => {
+    const preview = await post(request('preview-company-assignment', page.lanes));
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.deepEqual([preview.body.rooms, preview.body.paused], [[], []], 'the tables\' scene is untouched');
+    const response = await post(request('publish-company-assignment', page.lanes));
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    const after = await pack(), next = readPackagePresentation(after), lane = next.lanes.find(row => row.id === extra.id);
+    assert.equal(after.revision, before.revision + 1);
+    assert.deepEqual([...after.lanes].sort(), [f.lane.id, extra.id].sort(), 'Terrassen is still published; the new scene for paow is not');
+    assert.deepEqual([lane.label, lane.dealers, lane.layers.dealer.default, lane.layers.dealer.allowed], ['Terrassen', ['paow'], 'paow', ['paow']],
+      'the frozen scene with its frozen dealer, not the saved Nova');
+    assert.deepEqual(lane.layers.background, { ...image(HALL), allowed: [HALL, TERRACE] }, 'only the list changes it');
+    assert.deepEqual([next.registeredDealers, next.playback], [frozen.registeredDealers, frozen.playback], 'no dealer or clip is captured');
+    assert.ok(!JSON.stringify(next).includes('nova'), 'Nova is nowhere in the publication');
+    assert.deepEqual(await f.raw.readDocument('project'), project, 'the project is not changed');
+  });
+});
+
+// Granskningens fynd 3: en ny scen åt paow tar med dragan, som bolaget redan har, och projektets lobbybild för dragan följer
+// med när scenen fångas (presentation-room-api.mjs mergePresentation). Förhandsvisningen fångar på samma sätt som
+// skrivningen och säger samma spelbord.
+test('the preview counts a new scene on the same capture as the publication', async t => {
+  const { f, extra, post, pack, lists, body, hashes } = await company(t, { terrace: true });
+  // Bolaget har bara spelbordens scen (dragan): Terrassen går när paow bockas ur.
+  const narrowed = await post({ ...await body('publish-company-assignment', await lists({ dealers: ['dragan'] })), lanes: [f.lane.id] });
+  assert.equal(narrowed.status, 200, JSON.stringify(narrowed.body));
+  const STILL = '99999999-9999-4999-8999-999999999999', still = { schemaVersion: 1, id: STILL, role: 'portrait', label: 'Dragan lobby', sha256: 'c'.repeat(64), size: 1000,
+    contentType: 'image/webp', width: 720, height: 720 };
+  const doc = await f.raw.readDocument('project'), value = doc.value;
+  value.layerAssets = [...value.layerAssets, { ...still, pathname: layerAssetPath(still) }];
+  value.dealers.find(row => row.id === 'dragan').lobby = { still: STILL, loop: null, source: { id: '12121212-1212-4212-8212-121212121212', sha256: 'd'.repeat(64) } };
+  // Terrassen, inte längre bolagets, sparas med dragan som tillåten dealer; den blir paows nya scen.
+  const scene = value.lanes.find(row => row.id === extra.id);
+  scene.dealers = ['paow', 'dragan']; scene.layers.dealer = { ...scene.layers.dealer, default: 'paow', allowed: ['paow', 'dragan'] };
+  await f.raw.saveDocument('project', { value, expectedRevision: doc.revision, actor: 'fixture', layerMeasurementAuthority });
+  const page = await pagePlan(f, draft => ({ ...draft, dealers: ['dragan', 'paow'] }));
+  assert.deepEqual([page.lanes, page.create], [[f.lane.id, extra.id], []], 'paow is new to the company: its scene comes from the project');
+  const request = action => ({ action, operatorId: 'north', expectedPackageRevision: (narrowed.body.packageRevision), lanes: page.lanes, assignment: page.assignment });
+  const roomHashes = await hashes();
+  const preview = await post(request('preview-company-assignment'));
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  const response = await post(request('publish-company-assignment'));
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  const after = await hashes(), changed = Object.keys(after).filter(id => after[id] !== roomHashes[id]).sort();
+  assert.deepEqual(readPackagePresentation(await pack()).registeredDealers.find(row => row.id === 'dragan').lobby?.still, STILL, 'the captured scene brought dragan\'s lobby image');
+  assert.ok(changed.length > 0, 'the tables with dragan get a new frozen content');
+  assert.deepEqual(preview.body.rooms.map(row => row.id).sort(), changed, 'the preview named exactly the tables the publication changed');
+});
+
+// Granskningens fynd 6: ett fruset klipp eller material som tagits bort sedan publiceringen, och scener som inte stämmer,
+// når sidan med sin kod (company-allowed-flow.mjs säger dem med egna ord), aldrig som ett naket "Conflict".
+test('a removed frozen clip or material and mismatched scenes reach the page by their code', async () => {
+  const scope = { environment: 'company-codes', workspaceId: 'isolated' };
+  for (const [code, status] of [['studio_presentation_resource_unavailable', 409], ['studio_layer_asset_deletion_pending', 409], ['studio_company_lanes_mismatch', 422]]) {
+    const route = 'POST /admin-app/api/admin/operator-package';
+    const http = createStudioAdminApi({ authorize: async () => ({ ...admin, scope }), allowedOrigins: [origin], publicHosts: ['studio.fixture.invalid'],
+      handlers: new Map([[route, async () => ({ ok: true })]]), preparations: new Map([[route, async () => { throw new StudioStorageError(code, status); }]]),
+      mutationTransaction: async work => work() });
+    for (const action of ['publish-company-assignment', 'preview-company-assignment']) {
+      const response = await http.handle(new Request(`${origin}/admin-app/api/admin/operator-package`, { method: 'POST',
+        headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+        body: JSON.stringify({ action, operatorId: 'north', expectedPackageRevision: 3, lanes: ['scen'], assignment: { dealers: ['orbit'] } }) }));
+      assert.deepEqual([response.status, await response.json()], [status, { error: code, code }], `${action} ${code}`);
+    }
+  }
 });
 
 // Fynd 6: en dealer som har tagits bort (inte längre i bolagets frysta scener) visas aldrig som ett rått id.

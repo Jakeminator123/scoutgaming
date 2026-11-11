@@ -7,10 +7,10 @@
 // med bolagets revision som CAS; apps/admin/lib/company-assignment-publication.mjs): bolagets frysta scener står kvar och
 // får bara listornas bakgrunder och bord, och projektets sparade scenändringar följer inte med. Scenerna visas inte: en
 // ibockad dealer får sin scen med i bolagets urval (dealerns scen bakom standarden eller dess äldsta; finns ingen görs en
-// som Sätt vid bord gör, och den tas bort igen om publiceringen nekas), och en scen följer med så länge en ibockad dealer
-// står i den eller ett av bolagets spelbord använder den. En dealer som ett spelbord har kan inte bockas ur. Innan Admin
+// som Sätt vid bord gör, och den tas bort igen om publiceringen nekas), och en publicerad scen följer med så länge en
+// ibockad dealer står i den frysta scenen (inte i projektets sparade) eller ett av bolagets spelbord använder den. En dealer som ett spelbord har kan inte bockas ur. Innan Admin
 // sparar säger sidan hur många öppna spelbord som får ändrade val (`preview-company-assignment`, samma beräkning utan skrivning).
-import { ASSIGNMENT_ALLOW_KEYS, previewCompanyAssignment, publishAssignment, publishCompanyAssignment } from '../../lib/operator-assignment-client.mjs';
+import { ASSIGNMENT_ALLOW_KEYS, COMPANY_RETRY_AFTER_PUBLISH, previewCompanyAssignment, publishAssignment, publishCompanyAssignment } from '../../lib/operator-assignment-client.mjs';
 import { PACKAGE_RECEIPT_MISMATCH, PACKAGE_UNCONFIRMED, publishOperatorPackage } from '../../lib/operator-package-client.mjs';
 import { labUrl } from '../../lib/lab-url.mjs';
 import { createStudioClient } from './lib/admin-client.mjs';
@@ -31,6 +31,12 @@ const PAUSED = name => `Spelbordet ${name} är pausat. Öppna det eller ta bort 
 const SHARED = 'Den nya scenen går inte ihop med det bolaget redan har publicerat. Inget publicerades.';
 const READ_FAILED = 'Bolaget kunde inte läsas. Läs in igen.';
 const UNCONFIRMED = 'Publiceringen kunde inte bekräftas. Dina bockar finns kvar. Läs in igen innan du försöker på nytt.';
+// Ett fruset klipp eller material som bolagets publicering visar har tagits bort sedan det publicerades
+// (presentation-availability.mjs). Att läsa in igen hjälper inte; det borttagna byts ut när spelbordet eller dealern publiceras igen.
+const GONE = 'Något som bolagets publicering visar finns inte längre: ett klipp eller ett material har tagits bort sedan det publicerades. '
+  + 'Inget publicerades, och dina bockar finns kvar. Publicera spelbordet eller dealern igen, så att det borttagna byts ut, och spara sedan här igen.';
+// Scenerna stämde inte med bolagets frysta scener (company-assignment-publication.mjs assertCompanyLanes): sidan läste ett äldre läge.
+const LANES_MISMATCH = 'Sidan räknade med andra scener än de bolaget har publicerat. Inget publicerades, och dina bockar finns kvar. Läs in igen och tryck Spara och publicera på nytt.';
 const THING = Object.freeze({ dealers: 'dealern', backgrounds: 'bakgrunden', tables: 'bordet', limitPresets: 'nivån', languages: 'språket' });
 const MANY = Object.freeze({ dealers: 'dealers', backgrounds: 'bakgrunder', tables: 'bord' });
 
@@ -46,15 +52,22 @@ const few = (names, max = 4) => names.length > max ? `${names.slice(0, max).join
 /** "Orbits", men "Blankurius" och "Max". */
 export const genitive = name => /[sxz]$/i.test(name) ? name : `${name}s`;
 
-/** Bolagets del av katalogen: revision, scener, tilldelningen, spelborden med sina dealers och scenernas dealers. null när bolaget saknas. */
+/**
+ * Bolagets del av katalogen: revision, scener, tilldelningen, spelborden med sina dealers och scenernas dealers. null när
+ * bolaget saknas. Bolagets publicerade scener har sina FRYSTA dealers (katalogens packageLaneDealers), aldrig projektets:
+ * en sparad men opublicerad dealer i en publicerad scen får inte avgöra om scenen står kvar. En publicerad scen vars
+ * dealers katalogen inte känner har null (den räknas inte; servern nekar då scenerna). Projektets scener gäller bara en
+ * scen som är ny för bolaget.
+ */
 export function sliceOf(administration, operatorId) {
   const operator = administration?.operators?.find(row => row.id === operatorId && !row.archivedAt);
   if (!operator) return null;
-  const compositions = administration.compositions ?? [];
+  const compositions = administration.compositions ?? [], lanes = [...(operator.packageLanes ?? [])], frozen = operator.packageLaneDealers ?? {};
   const defaults = Object.fromEntries(compositions.map(scene => [scene.id, scene.defaultDealerId ?? null]));
   const rooms = (administration.rooms ?? []).filter(room => room.operatorId === operatorId && room.state !== 'archived')
     .map(room => ({ id: room.id, name: room.name, laneId: room.compositionId, dealerId: room.dealerId ?? defaults[room.compositionId] ?? null }));
-  return { revision: operator.packageRevision ?? null, lanes: [...(operator.packageLanes ?? [])], view: operator.assignment ?? null, rooms, laneDealers: laneDealersOf(compositions) };
+  const laneDealers = { ...laneDealersOf(compositions), ...Object.fromEntries(lanes.map(id => [id, Array.isArray(frozen[id]) ? [...frozen[id]] : null])) };
+  return { revision: operator.packageRevision ?? null, lanes, view: operator.assignment ?? null, rooms, laneDealers };
 }
 
 /** Spelborden per dealer: { dealerId: spelbordens namn[] }. */
@@ -85,8 +98,9 @@ export function startDraft(baseline, slice, model) {
 export const explicitLists = slice => CARD_LISTS.every(list => slice?.view?.source?.[list] === 'explicit');
 
 /**
- * Scenerna som skickas: bolagets scener som ett spelbord använder eller där en ibockad dealer står (en scen utan dealer
- * står kvar), och för varje ibockad dealer utan scen dealerns scen (`create` när dealern inte har någon).
+ * Scenerna som skickas: bolagets scener som ett spelbord använder eller där en ibockad dealer står i den frysta scenen (en
+ * scen utan dealer står kvar), och för varje ibockad dealer utan scen dealerns scen ur projektet (`create` när dealern
+ * inte har någon). Servern räknar samma sak och nekar annat (company-assignment-publication.mjs assertCompanyLanes).
  */
 export function planLanes({ slice, model, draft }) {
   const checked = new Set(draft.dealers), roomLanes = new Set(slice.rooms.map(room => room.laneId)), dealersOf = id => slice.laneDealers[id];
@@ -95,7 +109,8 @@ export function planLanes({ slice, model, draft }) {
   for (const dealer of draft.dealers) {
     if (lanes.some(id => dealersOf(id)?.includes(dealer))) continue;
     const scene = model.dealers.find(row => row.id === dealer)?.scene;
-    if (scene && dealersOf(scene)) lanes.push(scene); else create.push(dealer);
+    // En av bolagets publicerade scener blir aldrig en ny scen ur projektet: den står kvar fryst eller går.
+    if (scene && !slice.lanes.includes(scene) && dealersOf(scene)) lanes.push(scene); else create.push(dealer);
   }
   return { lanes, create };
 }
@@ -105,9 +120,8 @@ const sameList = (a, b) => a.length === b.length && a.every((id, n) => id === b[
 export const listsChanged = state => CARD_LISTS.some(list => !sameList(state.draft[list], state.baseline[list]));
 /**
  * Spara och publicera rör ingen scen: listorna är redan bolagets egna och oförändrade. Då skrivs bara tilldelningen
- * (rättigheter, nivåer, språk), och ett pausat spelbord stoppar den aldrig. Scenplanen (planLanes) frågas inte: den läser
- * projektets scener, och en sparad men opublicerad ändring där (en scens dealer, en borttagen scen) får inte göra en ändring
- * av bara rättigheter till en scenpublicering. Servern prövar dealerlistan mot de publicerade scenerna.
+ * (rättigheter, nivåer, språk), och ett pausat spelbord stoppar den aldrig. Scenplanen (planLanes) frågas inte: en ändring
+ * av bara rättigheter blir aldrig en scenpublicering. Servern prövar dealerlistan mot de publicerade scenerna.
  */
 export function onlyAssignment(state) {
   return explicitLists(state.slice) && state.slice.revision !== null && !listsChanged(state);
@@ -216,6 +230,8 @@ export function refusalText(result, { model, slice }) {
     return room ? PAUSED(room) : 'Ett av bolagets spelbord är pausat. Öppna det eller ta bort det, och spara sedan igen.';
   }
   if (['studio_presentation_shared_dealer_conflict', 'studio_presentation_shared_layer_conflict'].includes(result.code)) return SHARED;
+  if (['studio_presentation_resource_unavailable', 'studio_layer_asset_deletion_pending'].includes(result.code)) return GONE;
+  if (result.code === 'studio_company_lanes_mismatch') return LANES_MISMATCH;
   if (result.status === 409 || /^Den publicerade versionen kunde inte uppdateras/.test(result.error ?? '')) return CONFLICT;
   if (result.status === 403) return 'Du saknar rätt att ändra det här. Inget publicerades.';
   if (result.status === 404) return 'Bolaget finns inte längre. Inget publicerades.';
@@ -393,7 +409,7 @@ export function createCompanyAllowed({ operatorId, model, slice, fetchImpl = (in
       }
       const result = await publishCompanyAssignment({ endpoint: ENDPOINT, operatorId, revision, lanes, fetchImpl, draft: draftBody(draft) });
       if (!result.ok) {
-        if (result.code === 'studio_company_room_paused') rereadFirst = true;
+        if (COMPANY_RETRY_AFTER_PUBLISH.includes(result.code)) rereadFirst = true;
         return stop(refusalText(result, { model, slice: state.slice }), { needsRefresh: result.needsRefresh }, refused(result));
       }
       return published(result.revision, result.notOffered, lanes);

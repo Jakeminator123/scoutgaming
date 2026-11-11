@@ -470,15 +470,19 @@ Under **Bolaget**:
   en dealer som ett av bolagets spelbord har kan inte bockas ur, kortet säger vilket spelbord. Under **Bolaget får
   ändra själv** väljer du vad bolagets team ändrar i Partnerportalen. **Spara och publicera** publicerar listorna,
   inget annat: bolagets publicerade scener står kvar som de är och får bara listornas bakgrunder och bord, och
-  sparade men opublicerade ändringar i scenerna följer inte med. Bara en scen som är ny för bolaget (en nyss ibockad
-  dealer) hämtas som den är sparad. Ändrar du bara vad bolaget får ändra själv, nivåer eller språk rörs ingen scen.
+  sparade men opublicerade ändringar i scenerna följer inte med. Vilka publicerade scener som står kvar räknas på
+  deras publicerade dealers, inte på projektets: en publicerad scen går bara när dess dealer bockats ur och inget
+  spelbord använder den. Bara en scen som är ny för bolaget (en nyss ibockad dealer som bolaget inte redan har i en
+  publicerad scen) hämtas som den är sparad; servern räknar samma sak och nekar annat. Ändrar du bara vad bolaget
+  får ändra själv, nivåer eller språk rörs ingen scen.
   Knappen är avstängd när inget skulle ändras; första gången står det *Gör listorna till bolagets egna. Inga
   scenändringar publiceras.* Innan du sparar säger sidan hur många öppna spelbord som får ändrade val (spelarna ser
   det efter pågående runda); ändras inget spelbord står inget. Ett pausat spelbord vars val skulle ändras stoppar
   sparningen: *Spelbordet … är pausat. Öppna det eller ta bort det, och spara sedan igen.* Efteråt står det som inte
   kan erbjudas, till exempel *Bordet Natt passar inte dealern Orbit och erbjuds inte vid Orbits spelbord.* Har någon
-  annan sparat under tiden står dina bockar kvar; **Läs in igen** och spara på nytt. Nekas publiceringen tas en scen
-  som sidan just gjorde bort igen.
+  annan sparat under tiden står dina bockar kvar; **Läs in igen** och spara på nytt. Har ett klipp eller material
+  som bolagets publicering visar tagits bort sedan det publicerades säger sidan det: publicera spelbordet eller
+  dealern igen och spara sedan. Nekas publiceringen tas en scen som sidan just gjorde bort igen.
 - **Team**: medlemmar, roller och inbjudningar. En ny e-postadress får ett aktiveringsmejl; ett befintligt
   partnerkonto kopplas utan mejl. Den sista administratören kan inte stängas av.
 - **Inställningar**: **Standard för nya spel** (ett publicerat blackjackbord blir standard för nya blackjackspel;

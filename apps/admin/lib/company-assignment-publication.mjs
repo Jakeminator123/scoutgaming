@@ -11,9 +11,44 @@ import {withoutPresentationLanes} from '../../../packages/presentation/contracts
 import {roomPresentationEffect} from '../../../packages/presentation/server/room-game-publication.mjs';
 import {normalizePresentationBranding} from '../../../packages/presentation/server/presentation-package.mjs';
 import {listPackageRooms} from '../../../packages/presentation/server/package-rooms.mjs';
+import {isPresentationRoom} from '../../../packages/presentation/contracts/presentation-room.mjs';
 import {canonicalStudioJson,StudioStorageError} from '../../../packages/studio-registry/server/document-contract.mjs';
 
 export const COMPANY_ROOM_PAUSED='studio_company_room_paused';
+// Sidan skickade andra scener än servern räknar fram ur bolagets frysta scener (assertCompanyLanes).
+export const COMPANY_LANES_MISMATCH='studio_company_lanes_mismatch';
+
+/** En scens dealers: förvalet och de tillåtna, utan dubbletter. */
+export const sceneDealers=lane=>[...new Set([lane?.layers?.dealer?.default,...(lane?.layers?.dealer?.allowed??[])]
+  .filter(id=>typeof id==='string'&&id))];
+/** Dealerna i varje fryst scen: { [scenens id]: dealerId[] } (katalogens packageLaneDealers). {} utan presentation. */
+export function frozenSceneDealers(presentation) {
+  return Object.fromEntries((presentation?.lanes??[]).map(lane=>[lane.id,sceneDealers(lane)]));
+}
+
+/**
+ * Scenerna som sidan skickade, prövade mot samma regel som sidan räknar med (company-allowed-flow.mjs planLanes), men på
+ * de FRYSTA scenernas dealers och aldrig på projektets. En publicerad scen står kvar när ett av bolagets spelbord använder
+ * den, när den saknar dealer eller när en av dess frysta dealers är ibockad, och går annars. En scen ur projektet läggs
+ * bara till för en ibockad dealer (scenens förval) som ingen fryst scen som står kvar, och ingen ny scen före den, redan
+ * har. Allt annat nekas (COMPANY_LANES_MISMATCH, 422) innan något läses ur projektet för en ny scen eller skrivs.
+ * frozen: bolagets frysta presentation; dealers: dealerlistan som skickades; project: det sparade projektet.
+ */
+export function assertCompanyLanes({frozen,lanes,dealers,administration,operatorId,project}) {
+  const mismatch=()=>{throw new StudioStorageError(COMPANY_LANES_MISMATCH,422);};
+  const checked=new Set(dealers),frozenDealers=new Map((frozen?.lanes??[]).map(lane=>[lane.id,sceneDealers(lane)]));
+  const used=new Set((administration?.rooms??[]).filter(room=>isPresentationRoom(room)&&room.operatorId===operatorId&&room.state!=='archived')
+    .map(room=>room.presentationLaneId));
+  const keep=[...frozenDealers].filter(([id,ids])=>used.has(id)||!ids.length||ids.some(dealer=>checked.has(dealer))).map(([id])=>id);
+  const sent=lanes.filter(id=>frozenDealers.has(id));
+  if(sent.length!==keep.length||keep.some(id=>!sent.includes(id)))mismatch();
+  const covered=new Set(keep.flatMap(id=>frozenDealers.get(id)));
+  for(const id of lanes.filter(id=>!frozenDealers.has(id))) {
+    const lane=(project?.lanes??[]).find(row=>row?.id===id),dealer=lane?.layers?.dealer?.default;
+    if(typeof dealer!=='string'||!checked.has(dealer)||covered.has(dealer))mismatch();
+    for(const other of sceneDealers(lane))covered.add(other);
+  }
+}
 
 /**
  * Bolagets frysta presentation (utan bolagets eget material) med bara de scener som ska stå kvar, i samma ordning.

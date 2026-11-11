@@ -77,6 +77,13 @@ export function assignmentPublishError(status, payload = null) {
 // Ett nekat listval (partner-assignment.mjs assignmentInvalidBody) som sidan kan säga med egna ord.
 const refusalOf = payload => payload?.code === 'assignment_invalid'
   ? { field: payload.field ?? null, id: payload.id ?? null, reason: payload.reason ?? null, ...(payload.roomId ? { roomId: payload.roomId } : {}) } : null;
+/**
+ * Får använda: nej som står kvar tills något annat har publicerats (ett pausat spelbord öppnas, något borttaget publiceras
+ * om). Att läsa in igen hjälper inte, så sidan behåller knappen och läser in bolaget först vid nästa sparning.
+ */
+export const COMPANY_RETRY_AFTER_PUBLISH = Object.freeze(['studio_company_room_paused', 'studio_presentation_resource_unavailable', 'studio_layer_asset_deletion_pending']);
+// Scenerna stämde inte med bolagets frysta scener: sidan läste ett äldre läge och behöver läsa in igen.
+const LANES_MISMATCH_CODE = 'studio_company_lanes_mismatch';
 // Serverns fasta kod (aldrig leverantörstext) och, för ett pausat spelbord, dess id.
 const codeOf = payload => typeof payload?.code === 'string' && /^[a-z][a-z0-9_]{0,100}$/.test(payload.code) ? payload.code : null;
 const roomOf = payload => typeof payload?.roomId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(payload.roomId) ? payload.roomId : null;
@@ -141,9 +148,10 @@ export async function publishCompanyAssignment({ endpoint, operatorId, revision,
         body:JSON.stringify({action:'publish-company-assignment',operatorId,expectedPackageRevision:revision,lanes,
           assignment:assignmentBody(draft)})});
       const payload=await response.json().catch(()=>null),code=codeOf(payload),roomId=roomOf(payload);
-      // Ett pausat spelbord är inget att läsa in igen för: spelbordet öppnas eller tas bort, och sedan sparar Admin igen.
-      const paused=code==='studio_company_room_paused';
-      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),!paused&&(response.status===409||response.status>=500),
+      // Ett pausat spelbord eller något borttaget är inget att läsa in igen för: det öppnas eller publiceras om, och sedan sparar Admin igen.
+      const stays=COMPANY_RETRY_AFTER_PUBLISH.includes(code);
+      if(!response.ok)return failed(response.status>=500?PACKAGE_UNCONFIRMED:payload?.code==='assignment_invalid'||!payload?.code?assignmentPublishError(response.status,payload):packagePublishError(response.status,payload),
+        !stays&&(response.status===409||response.status>=500||code===LANES_MISMATCH_CODE),
         {status:response.status,code,refusal:refusalOf(payload),...(roomId?{roomId}:{})});
       const next=verifiedPackageRevision(payload,{operatorId,lanes,revision}),view=payload?.assignment;
       if(next===null||!view||ASSIGNMENT_ALLOW_KEYS.some(key=>typeof view.allow?.[key]!=='boolean')

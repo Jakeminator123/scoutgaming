@@ -107,9 +107,12 @@ test('Admin publishes the company assignment on PostgreSQL', async t => {
 
 // One Admin click crosses the real HTTP/auth/preparation/SQL transaction path.
 test('combined company publication is one SQL package transaction', async t => {
-  const f = await partnerPostgresFixture(t);
+  // Spelbordens scen har bara dragan; den andra scenen är paows, alltså ny för bolaget (en scen åt en dealer som bolaget
+  // redan har fryst fångas aldrig ur projektet).
+  const f = await partnerPostgresFixture(t, { laneDealers: ['dragan'] });
   const doc = await f.raw.readDocument('project'), extra = structuredClone(f.lane);
   extra.id = 'second-scene'; extra.label = 'Second scene'; extra.operatorAdjustable = [];
+  extra.dealers = ['paow']; extra.layers.dealer = { ...extra.layers.dealer, default: 'paow', allowed: ['paow'] };
   doc.value.lanes.push(extra);
   await f.raw.saveDocument('project', {value:doc.value, expectedRevision:doc.revision, actor:'fixture'});
   const registry = {loadCaptured:async snapshot=>({videos:snapshot.mediaRows.map(row=>({...row,dealer:row.classification.dealerId,bytes:row.size,available:true,integrity:'verified'})),families:[],summary:{readable:true,snapshotReadable:true}}),verifyCapturedMedia:async()=>{}};
@@ -118,7 +121,7 @@ test('combined company publication is one SQL package transaction', async t => {
   const http = createStudioAdminApi({authorize:async()=>({...actor, ...(revoke && ++authorizations >= 3 ? {role:'viewer'} : {}), scope:f.scope}),
     allowedOrigins:[origin],publicHosts:['studio.fixture.invalid'],handlers:api.handlers,preparations:api.preparations,mutationTransaction:f.config.presentationTransaction});
   const pack = () => f.direct.getCurrentPackage('north');
-  const assignment = {allow:{dealer:true,tableAsset:false,background:false,language:true,limit:true,pause:true},limitPresets:['casual'],languages:['sv']};
+  const assignment = {allow:{dealer:true,tableAsset:false,background:false,language:true,limit:true,pause:true},limitPresets:['casual'],languages:['sv'],dealers:['dragan','paow']};
   const body = async patch => ({action:'publish-company-assignment',operatorId:'north',lanes:[f.lane.id,extra.id],expectedPackageRevision:(await pack()).revision,assignment,...patch});
   const post = async input => {const response=await http.handle(new Request(origin+'/admin-app/api/admin/operator-package',{method:'POST',
     headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(input)}));return {status:response.status,body:await response.json()};};
@@ -150,7 +153,7 @@ test('combined company publication is one SQL package transaction', async t => {
   });
   await t.test('publishes both fields in one revision, one package audit, and keeps other companies and drafts', async () => {
     const view=await (await f.call('branding')).json();
-    const draft=await f.call('branding',{body:{action:'save-draft',expectedDraftRevision:view.draftRevision,expectedPackageRevision:view.packageRevision,branding:{...view.branding,dealer:'paow'}}});
+    const draft=await f.call('branding',{body:{action:'save-draft',expectedDraftRevision:view.draftRevision,expectedPackageRevision:view.packageRevision,branding:{...view.branding,dealer:'dragan'}}});
     assert.equal(draft.status,200);
     const before=await snapshot(),oldDraft=await f.direct.getBrandingDraft('north'),response=await post(await body());
     assert.equal(response.status,200,JSON.stringify(response.body));
@@ -177,10 +180,12 @@ function background(id, label, width = 1920, height = 1080) {
 }
 
 test('Admin states dealer, background and table lists; Partnerportalen and the publication follow them', async t => {
-  const f = await partnerPostgresFixture(t);
-  // Biblioteket får två bakgrunder (en liten) och ett bord; en andra scen visar en egen bildbakgrund.
+  // Spelbordens scen har bara dragan, så att bildscenen åt paow är ny för bolaget när den publiceras.
+  const f = await partnerPostgresFixture(t, { laneDealers: ['dragan'] });
+  // Biblioteket får två bakgrunder (en liten) och ett bord; en andra scen (paows) visar en egen bildbakgrund.
   const doc = await f.raw.readDocument('project'), extra = structuredClone(f.lane);
   extra.id = 'image-scene'; extra.label = 'Bildscen'; extra.operatorAdjustable = [];
+  extra.dealers = ['paow']; extra.layers.dealer = { ...extra.layers.dealer, default: 'paow', allowed: ['paow'] };
   extra.layers.background = { enabled: true, mode: 'image', default: HALL, allowed: [HALL] };
   doc.value.layerAssets = [...(doc.value.layerAssets ?? []), background(HALL, 'Hall'), background(SMALL, 'Liten', 1280, 720), tableAssetFor(STANDARD_J3_MANIFEST, OLIVE, 'Olivbordet')];
   doc.value.lanes.push(extra);
@@ -298,7 +303,7 @@ test('Admin states dealer, background and table lists; Partnerportalen and the p
     assert.deepEqual(response.body.notOffered, [
       { role: 'background', id: SMALL, laneId: f.lane.id, dealerId: 'dragan', reason: 'fixed-background' },
       { role: 'table', id: OLIVE, laneId: f.lane.id, dealerId: 'dragan', reason: 'placement' },
-      { role: 'table', id: OLIVE, laneId: extra.id, dealerId: 'dragan', reason: 'placement' }]);
+      { role: 'table', id: OLIVE, laneId: extra.id, dealerId: 'paow', reason: 'placement' }]);
     assert.deepEqual(after.branding[PARTNER_ASSIGNMENT_KEY], assignment({ dealers: ['dragan', 'paow'] }));
     const read = await partner();
     assert.deepEqual(read.assignment.backgrounds, [{ id: SMALL, label: 'Liten', small: true }], 'the small background is flagged, not filtered');
@@ -308,19 +313,20 @@ test('Admin states dealer, background and table lists; Partnerportalen and the p
   await t.test('a dealer at one of the company\'s tables stays in the list, and every listed dealer has a scene', async () => {
     const doc = await f.raw.readDocument('project');
     await f.raw.saveDocument('project', { value: addDealer(doc.value, 'nova', 'Nova'), expectedRevision: doc.revision, actor: 'fixture', layerMeasurementAuthority });
-    const company = async patch => ({ action: 'publish-company-assignment', operatorId: 'north', lanes: [f.lane.id, extra.id], expectedPackageRevision: (await pack()).revision,
+    // Scenerna är de som sidan räknar fram: bildscenen (paows) går när paow bockas ur, eftersom inget spelbord använder den.
+    const company = async (patch, lanes = [f.lane.id, extra.id]) => ({ action: 'publish-company-assignment', operatorId: 'north', lanes, expectedPackageRevision: (await pack()).revision,
       assignment: assignment(patch) });
     for (const [request, id, reason, room] of [
       [await body(assignment({ dealers: ['paow'] })), 'dragan', 'in-use', { roomId: f.id('north-a') }],
       [await company({ dealers: ['paow'] }), 'dragan', 'in-use', { roomId: f.id('north-a') }],
       [await body(assignment({ dealers: ['dragan', 'nova'] })), 'nova', 'no-scene', {}],
-      [await company({ dealers: ['dragan', 'nova'] }), 'nova', 'no-scene', {}],
+      [await company({ dealers: ['dragan', 'nova'] }, [f.lane.id]), 'nova', 'no-scene', {}],
     ]) {
       const before = await snapshot(), response = await post(request);
       assert.equal(response.status, 422, JSON.stringify(response.body));
       assert.deepEqual(response.body, { error: 'assignment_invalid', code: 'assignment_invalid', field: 'dealers', id, reason, ...room });
       assert.deepEqual(await snapshot(), before, `${request.action} ${reason}: inget ändrat`);
     }
-    assert.equal((await post(await company({ dealers: ['dragan'] }))).status, 200, 'the table\'s dealer alone is enough');
+    assert.equal((await post(await company({ dealers: ['dragan'] }, [f.lane.id]))).status, 200, 'the table\'s dealer alone is enough');
   });
 });

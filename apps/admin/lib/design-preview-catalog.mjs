@@ -11,11 +11,18 @@ import { designPreviewHeaders } from './design-preview.mjs';
 import { roomMaterialLists } from './material-shown.mjs';
 import { adminAssignmentView, publishedRoomDealer } from './partner-assignment.mjs';
 import { cleanBrandingDraft } from './partner-branding-api.mjs';
+import { frozenSceneDealers } from './company-assignment-publication.mjs';
 
 // Bolag › Tilldelat: Admins tilldelning ur det publicerade paketet (null utan fryst presentation).
 // Ett paket vars presentation inte går att läsa visar ingen tilldelning i stället för att fälla katalogen.
 function assignmentOf(pack) {
   try { return adminAssignmentView(pack, readPackagePresentation(pack)); } catch { return null; }
+}
+// Får använda: dealerna i bolagets frysta scener. Sidan räknar bolagets publicerade scener på dem och aldrig på projektets
+// sparade scener (company-allowed-flow.mjs planLanes); servern prövar samma sak (company-assignment-publication.mjs).
+// {} när paketet saknas eller presentationen inte går att läsa; då nekar servern scenerna i stället.
+function frozenDealersOf(pack) {
+  try { return pack ? frozenSceneDealers(readPackagePresentation(pack)) : {}; } catch { return {}; }
 }
 const unavailable = () => { throw Object.assign(new Error('design_catalog_unavailable'), { statusCode: 503 }); };
 
@@ -39,7 +46,7 @@ async function readCompanies(store) {
       // Spelbord som arkiverades före Ta bort: inget visar dem, men de håller sin scen. Bolagets sida visar dem med Ta bort.
       archivedRooms: lifecycle.rooms.map(entry => ({ id: entry.room.id, name: entry.room.name, archivedAt: entry.archivedAt ?? null })),
       // Miljöerna i tilldelningen: Nytt spelbord kopierar en miljö som ett annat bolag har i stället för att låsa den.
-      packageLanes: pack ? [...pack.lanes] : [] });
+      packageLanes: pack ? [...pack.lanes] : [], packageLaneDealers: frozenDealersOf(pack) });
   }
   // The published settings heads per company, read once and shared by Admin's warning and the lobby below,
   // so both say what the shared table says (room_config_missing).

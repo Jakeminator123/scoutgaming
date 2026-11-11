@@ -3,7 +3,7 @@ import type { AllowedBackground, AllowedDealer, AllowedLevel, AllowedModel, Allo
 
 export type AllowedList = 'dealers' | 'backgrounds' | 'tables' | 'limitPresets' | 'languages';
 export type AllowedSlice = { revision: number | null; lanes: string[]; view: CompanyChoicesView | null;
-  rooms: { id: string; name: string; laneId: string; dealerId: string | null }[]; laneDealers: Record<string, string[]> };
+  rooms: { id: string; name: string; laneId: string; dealerId: string | null }[]; laneDealers: Record<string, string[] | null> };
 export type AllowedDraft = { dealers: string[]; backgrounds: string[]; tables: string[]; limitPresets: string[]; languages: string[]; allow: Record<string, boolean> };
 export type NotOffered = { role: 'background' | 'table'; id: string; laneId: string; dealerId: string | null; reason: string };
 export type RoomRow = { id: string; name: string };

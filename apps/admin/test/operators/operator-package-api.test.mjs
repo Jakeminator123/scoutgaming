@@ -267,13 +267,15 @@ async function nativeFixture({dealer='linnea',materials=null}={}){
 
 test('combined publication binds the prepared intent and rechecks snapshot, media and CAS before a single write',async()=>{
   for(const kind of ['intent','forged','project','administration','media','package','sql','provider']){
-    const f=await nativeFixture();await f.publish();
+    const f=await nativeFixture();
     // Får använda keeps the published scene frozen; only a scene new to the company is captured, with its media checks.
-    const doc=await f.repository.readDocument('project'),second={...structuredClone(f.lane),id:'johns-second',label:'Johns andra'};
-    await f.repository.saveDocument('project',{value:{...doc.value,lanes:[...doc.value.lanes,second]},expectedRevision:doc.revision,actor:'tester'});
+    // The company has Astrid's scene; Linnea's scene is new to it (a scene for a dealer it already has is refused).
+    const doc=await f.repository.readDocument('project'),first={...defaultPresentationLane('astrid'),id:'astrid-first',label:'Astrid'};
+    await f.repository.saveDocument('project',{value:{...doc.value,lanes:[...doc.value.lanes,first]},expectedRevision:doc.revision,actor:'tester'});
+    f.context.body={operatorId:'north',lanes:[first.id]};await f.publish();
     f.context.actor={user:'tester',role:'admin',accountId:'7'};
-    f.context.body={action:'publish-company-assignment',operatorId:'north',expectedPackageRevision:1,lanes:[f.lane.id,second.id],
-      assignment:{allow:{dealer:false,tableAsset:false,background:false,language:false,limit:false,pause:true},limitPresets:[],languages:['sv']}};
+    f.context.body={action:'publish-company-assignment',operatorId:'north',expectedPackageRevision:1,lanes:[first.id,f.lane.id],
+      assignment:{allow:{dealer:false,tableAsset:false,background:false,language:false,limit:false,pause:true},limitPresets:[],languages:['sv'],dealers:['astrid','linnea']}};
     if(kind==='provider')f.videoRegistry.verifyCapturedMedia=async()=>{throw Object.assign(Error('unavailable media'),{statusCode:422});};
     if(kind==='provider'){const before=f.pool.snapshot();await assert.rejects(f.prepare(),e=>e.statusCode===422);assert.deepEqual(f.pool.snapshot(),before);continue;}
     let prepared=await f.prepare();

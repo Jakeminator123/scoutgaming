@@ -43,7 +43,8 @@ export function tableFits({ project, scenesOf, dealerIds, tableIds }) {
  * eller är filmer, och ett bolags eget material ligger aldrig i biblioteket.
  */
 export function allowedModel({ administration, project, company }) {
-  const assets = project.layerAssets ?? [], laneDealers = laneDealersOf(administration.compositions ?? []);
+  // Bolagets publicerade scener har sina frysta dealers (katalogens packageLaneDealers), som i company-allowed-flow.mjs sliceOf.
+  const assets = project.layerAssets ?? [], laneDealers = { ...laneDealersOf(administration.compositions ?? []), ...(company.packageLaneDealers ?? {}) };
   const own = company.packageLanes ?? [];
   const dealers = administration.dealers.filter(dealer => !dealer.archived).map(dealer => ({ id: dealer.id, name: dealer.name,
     initials: initials(dealer.name || dealer.id), image: lobbyImage(project, dealer.id), scene: dealerScene(project, dealer.id) })).sort(byName);

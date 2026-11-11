@@ -58,9 +58,13 @@ const project = fixture();
 const view = (revision, extra = {}) => ({ allow: { dealer: true, tableAsset: false, background: false, language: false, limit: false, pause: true }, adjustable: { dealer: true, tableAsset: false, background: false },
   limitPresets: ['casual', 'prive'], languages: ['en', 'sv'], options: { limitPresets: ['casual', 'prive', 'high'], languages: ['en', 'sv'] },
   current: { dealers: ['orbit', 'empa', 'blankurius'], backgrounds: ids.slice(0, 4), tables: [BORD_A] }, source: { dealers: 'derived', backgrounds: 'derived', tables: 'derived', limitPresets: 'explicit' }, ...extra, revision });
+// Katalogens frysta dealers per publicerad scen (design-preview-catalog.mjs packageLaneDealers): här projektets, inget är opublicerat.
+const frozenOf = lanes => Object.fromEntries(lanes.map(id => project.lanes.find(lane => lane.id === id)).filter(Boolean)
+  .map(lane => [lane.id, [...new Set([lane.layers.dealer.default, ...lane.layers.dealer.allowed])]]));
 // Norr A är öppet och Norr B pausat (båda vid Orbits scen) tills fixturens server öppnar Norr B.
-const catalog = (revision = 71, assignment = view(revision), paused = true) => ({ schemaVersion: 1, source: 'registered', administration: { revisions: { project: project.revision, administration: 'a1' },
-  operators: [{ id: 'jakobsspel', slug: 'jakobsspel', name: 'Jakobsspel', status: 'active', archivedAt: null, packageRevision: revision, packageLanes: ['orbit-scen', 'empa-scen', 'blankurius-scen'], assignment }],
+const catalog =(revision = 71, assignment = view(revision), paused = true) => ({ schemaVersion: 1, source: 'registered', administration: { revisions: { project: project.revision, administration: 'a1' },
+  operators: [{ id: 'jakobsspel', slug: 'jakobsspel', name: 'Jakobsspel', status: 'active', archivedAt: null, packageRevision: revision, packageLanes: ['orbit-scen', 'empa-scen', 'blankurius-scen'],
+    packageLaneDealers: frozenOf(['orbit-scen', 'empa-scen', 'blankurius-scen']), assignment }],
   dealers: project.dealers.filter(row => row.id !== 'astrid').map(row => ({ id: row.id, name: row.label, archived: false })),
   compositions: project.lanes.map(lane => ({ id: lane.id, name: lane.label, dealerIds: [...lane.layers.dealer.allowed], defaultDealerId: lane.layers.dealer.default })),
   rooms: [{ id: 'norr-a', name: 'Norr A', operatorId: 'jakobsspel', compositionId: 'orbit-scen', dealerId: 'orbit', game: 'blackjack', state: 'live', published: true },
@@ -145,7 +149,7 @@ async function withPage(viewport, run) {
         current = catalog(revision, view(revision, { limitPresets: assignment.limitPresets, languages: assignment.languages, allow: assignment.allow,
           lists: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables },
           current: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables }, source: { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' } }), false);
-        current.administration.operators[0].packageLanes = body.lanes;
+        Object.assign(current.administration.operators[0], { packageLanes: body.lanes, packageLaneDealers: frozenOf(body.lanes) });
         return route.fulfill({ json: { ok: true, operatorId: 'jakobsspel', lanes: body.lanes, packageRevision: revision, package_revision: revision,
           assignment: { allow: assignment.allow, limitPresets: assignment.limitPresets, languages: assignment.languages, lists: { dealers: assignment.dealers, backgrounds: assignment.backgrounds, tables: assignment.tables } },
           notOffered: [{ role: 'table', id: NATT, laneId: 'nova-scen', dealerId: 'nova', reason: 'placement' }] } });

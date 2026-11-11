@@ -24,7 +24,7 @@ import {adminAssignmentView,assertAssignmentFits,assertDealerList,assignedLists,
 import {companyAppearance} from '../../../packages/presentation/contracts/appearance-options.mjs';
 import {allowsWorkspaceResource,internalPartnerContext} from './partner-workspace-access.mjs';
 import {nativeFilmedPlanningMutations} from './presentation-runtime-readiness.mjs';
-import {affectedRooms,assertNoPausedRoom,changedLanes,retainedCompanyPresentation,withListedOptions} from './company-assignment-publication.mjs';
+import {affectedRooms,assertCompanyLanes,assertNoPausedRoom,changedLanes,retainedCompanyPresentation,withListedOptions} from './company-assignment-publication.mjs';
 import {mergePresentation} from './rooms/presentation-room-api.mjs';
 
 // Bolag › Tilldelat: Admins `assignment` i paketets branding (ADMIN-FORENKLING 5.3).
@@ -254,12 +254,15 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     preparedValues.add(value);return value;
   }
   // Får använda (company-assignment-publication.mjs): bolagets frysta scener står kvar och får bara listornas bakgrunder och
-  // bord; bara en scen som är ny för bolaget fångas ur projektet. Förhandsvisningen räknar samma sak utan nya scener och utan
-  // skrivning, och svarar med de spelbord som får ändrade val.
+  // bord; bara en scen som är ny för bolaget fångas ur projektet. Scenerna som sidan skickar prövas mot de frysta scenernas
+  // dealers (assertCompanyLanes) och nekas när de inte stämmer. Förhandsvisningen räknar samma sak på samma underlag, med
+  // de nya scenerna fångade, men utan leverantörskontroll och utan skrivning, och svarar med de spelbord som får ändrade val.
   async function prepareCompanyAssignment(context) {
     const body=structuredClone(assignmentIntent(context)),preview=body.action===COMPANY_ASSIGNMENT_PREVIEW_ACTION,{operatorId,lanes}=body;
     if(!Array.isArray(lanes)||Object.getPrototypeOf(lanes)!==Array.prototype||lanes.length<1||lanes.length>32
       ||new Set(lanes).size!==lanes.length||lanes.some(id=>typeof id!=='string'||!LANE_ID.test(id)))fail(422);
+    // Scenplanen räknas på dealerlistan, så Får använda skickar den alltid.
+    if(!Array.isArray(body.assignment?.dealers))fail(422);
     if(!repository?.readPresentationSnapshot||!repository.readDocument||!repository.transaction||!repository.withTransactionClient
       ||canonicalStudioJson(validateStudioScope(repository.scope))!==canonicalStudioJson(validateStudioScope(scope)))fail(503);
     const operators=await store(),current=await operators.getCurrentPackage(operatorId);
@@ -267,12 +270,16 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
     const published=readPackagePresentation(current);
     if(!published)fail(409); // Listorna läggs på bolagets frysta scener.
     const rows=await materialRows(pool,operatorId),frozen=rows.length?withoutOperatorMaterials(published,rows):published;
-    const {retained,added}=retainedCompanyPresentation(frozen,lanes),capture=added.length>0&&!preview;
+    // The preview captures a new scene like the publication does, so both count on the same presentation (a captured
+    // dealer's lobby media, for one): only the provider check and the write are left out.
+    const {retained,added}=retainedCompanyPresentation(frozen,lanes),capture=added.length>0;
     // A new scene is captured from one consistent snapshot; otherwise the two documents are enough.
     const snapshot=capture?await repository.readPresentationSnapshot()
       :{projectDocument:await repository.readDocument('project'),administrationDocument:await repository.readDocument('administration')};
     if(!snapshot.projectDocument||!snapshot.administrationDocument)fail(503);
     const saved=normalizeProject(snapshot.projectDocument.value),administration=snapshot.administrationDocument.value;
+    // The scenes sent must be the ones the frozen scenes' dealers give, never the project's (a saved but unpublished dealer).
+    assertCompanyLanes({frozen,lanes,dealers:body.assignment.dealers,administration,operatorId,project:saved});
     if(added.some(id=>!saved.lanes.some(lane=>lane.id===id)))fail(422);
     const assigned=validateAssignedLists(body.assignment,saved);
     let presentation=retained,mediaPreconditions=[];
@@ -289,10 +296,10 @@ export function createOperatorPackageApi({ pool, scope, project, gameLanes, repo
         presentation=presentation?mergePresentation(null,captured.presentation,presentation):captured.presentation;
       }
       mediaPreconditions=[...new Map(mediaPreconditions.map(row=>[row.id,row])).values()];
-      if(mediaPreconditions.length)await videoRegistry.verifyCapturedMedia(unpublishedMediaPreconditions(mediaPreconditions,published));
+      if(mediaPreconditions.length&&!preview)await videoRegistry.verifyCapturedMedia(unpublishedMediaPreconditions(mediaPreconditions,published));
     }
     if(!presentation) {
-      // Bara nya scener i en förhandsvisning: inget av bolagets spelbord ändras.
+      // Ingen scen alls (lanes har minst en, så det händer inte): inget av bolagets spelbord ändras.
       const value=freeze({action:body.action,intent:canonicalStudioJson(body),operatorId,preview:{open:[],paused:[]}});
       preparedValues.add(value);return value;
     }

@@ -24,9 +24,13 @@ const renderActions = new Set(['players/password', 'players/status', 'apikeys/re
 const publicErrors = new Map([[400, 'Invalid request'], [401, 'Authentication required'], [403, 'Access denied'], [404, 'Not found'], [405, 'Method not allowed'], [413, 'Request too large'], [415, 'JSON required'], [409, 'Conflict'], [422, 'Invalid data'], [423, 'Resource busy'], [429, 'Too many attempts'], [503, 'Action unavailable'], [500, 'Request failed']]);
 // Får använda: förhandsvisningen skriver inget och går utanför skrivtransaktionen (operator-package-api.mjs).
 const COMPANY_PREVIEW_ACTION = 'preview-company-assignment';
-// Får använda: ett nej som sidan säger med egna ord. Ett pausat spelbord bär spelbordets id; en ny scen som inte går ihop
-// med det bolaget redan har publicerat (presentation-room-api.mjs mergePresentation) bär bara koden.
-const COMPANY_CONFLICT_CODES = new Set(['studio_company_room_paused','studio_presentation_shared_dealer_conflict','studio_presentation_shared_layer_conflict']);
+// Får använda: ett nej som sidan säger med egna ord, med sin status. Ett pausat spelbord bär spelbordets id; en ny scen som
+// inte går ihop med det bolaget redan har publicerat (presentation-room-api.mjs mergePresentation), ett fruset klipp eller
+// material som tagits bort sedan publiceringen (presentation-availability.mjs, layer-asset-lifecycle.mjs) och scener som
+// inte stämmer med bolagets frysta scener (company-assignment-publication.mjs assertCompanyLanes) bär bara koden.
+const COMPANY_REFUSAL_CODES = new Map([['studio_company_room_paused',409],['studio_presentation_shared_dealer_conflict',409],
+  ['studio_presentation_shared_layer_conflict',409],['studio_presentation_resource_unavailable',409],['studio_layer_asset_deletion_pending',409],
+  ['studio_company_lanes_mismatch',422]]);
 const RESOURCE_DELETE_CODES = new Set(['studio_resource_delete_blocked','studio_delete_name_mismatch','studio_conflict','studio_room_not_found','studio_composition_not_found','studio_operator_not_found','studio_operator_package_missing','studio_scene_replacement_scope_conflict','studio_scene_replacement_material_incompatible']);
 function failure(status) { return Object.assign(new Error(publicErrors.get(status)), { statusCode: status }); }
 function json(value, status = 200, extra = {}) {
@@ -234,7 +238,7 @@ export function createStudioAdminApi({ authorize, allowedOrigins, publicHosts, h
       // A refused list in the company's tilldelning: the list, the id and the fixed reason (partner-assignment.mjs).
       const assignmentInvalid = status === 422 && action === 'operator-package' ? assignmentInvalidBody(error) : null;
       if (assignmentInvalid) return json(assignmentInvalid, status);
-      if (status === 409 && companyAssignment && COMPANY_CONFLICT_CODES.has(error?.code)) {
+      if (companyAssignment && COMPANY_REFUSAL_CODES.get(error?.code) === status) {
         const room = error.code === 'studio_company_room_paused' && typeof error.roomId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(error.roomId) ? { roomId: error.roomId } : {};
         return json({ error: error.code, code: error.code, ...room }, status);
       }

@@ -44,10 +44,14 @@ const allow = (extra = {}) => ({ dealer: true, tableAsset: false, background: fa
 const view = (extra = {}) => ({ allow: allow(), adjustable: { dealer: true, tableAsset: false, background: false }, limitPresets: [], languages: ['en', 'sv'],
   options: { limitPresets: ['casual', 'prive', 'high'], languages: ['en', 'sv'] },
   current: { dealers: ['orbit'], backgrounds: [HALL, FOREIGN], tables: [OLIVE] }, source: { dealers: 'derived', backgrounds: 'derived', tables: 'derived', limitPresets: 'derived' }, ...extra });
+// Katalogens frysta dealers per publicerad scen (design-preview-catalog.mjs packageLaneDealers); utan annat är de projektets.
+const frozenOf = (saved, lanes) => Object.fromEntries(lanes.map(id => saved.lanes.find(lane => lane.id === id)).filter(Boolean)
+  .map(lane => [lane.id, [...new Set([lane.layers.dealer.default, ...lane.layers.dealer.allowed])]]));
 function catalog(saved, { operator = {}, rooms } = {}) {
+  const north = { id: 'north', slug: 'north', name: 'Norr', status: 'active', archivedAt: null, packageRevision: 3, packageLanes: ['salong'], assignment: view(), ...operator };
   return { source: 'registered', administration: {
-    operators: [{ id: 'north', slug: 'north', name: 'Norr', status: 'active', archivedAt: null, packageRevision: 3, packageLanes: ['salong'], assignment: view(), ...operator },
-      { id: 'south', slug: 'south', name: 'Söder', status: 'active', archivedAt: null, packageRevision: 9, packageLanes: ['nova-scen'], assignment: view() }],
+    operators: [{ ...north, packageLaneDealers: north.packageLaneDealers ?? frozenOf(saved, north.packageLanes) },
+      { id: 'south', slug: 'south', name: 'Söder', status: 'active', archivedAt: null, packageRevision: 9, packageLanes: ['nova-scen'], packageLaneDealers: frozenOf(saved, ['nova-scen']), assignment: view() }],
     dealers: saved.dealers.filter(row => row.id !== 'astrid').map(row => ({ id: row.id, name: row.label, archived: false })),
     compositions: saved.lanes.map(lane => ({ id: lane.id, name: lane.label, dealerIds: [...lane.layers.dealer.allowed], defaultDealerId: lane.layers.dealer.default })),
     rooms: rooms ?? [{ id: 'norr-a', name: 'Norr A', operatorId: 'north', compositionId: 'salong', dealerId: 'orbit', state: 'live', published: true },
@@ -243,17 +247,21 @@ test('only rights, levels or languages: the assignment alone is published, no sc
   assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
 });
 
-test('rights alone touch no scene even when the project has saved but unpublished scene changes', async () => {
-  // Terrassen är publicerad med Orbit; i projektet har den sedan sparats med Nova (inte publicerat). Scenplanen läser
-  // projektet och skulle släppa Terrassen, men en ändring av bara rättigheter publicerar ingen scen.
+// Terrassen är publicerad med Orbit; i projektet har den sedan sparats med Nova (inte publicerat). Katalogen ger den frysta dealern.
+const unpublishedNova = () => {
   const explicit = { current: { dealers: ['orbit'], backgrounds: [HALL], tables: [OLIVE] }, source: { dealers: 'explicit', backgrounds: 'explicit', tables: 'explicit', limitPresets: 'explicit' } };
   const saved = project(), terrass = saved.lanes.find(lane => lane.id === 'terrass');
-  Object.assign(terrass, { dealers: ['nova'], layers: { ...terrass.layers, dealer: { ...terrass.layers.dealer, default: 'nova', allowed: ['nova'] } } });
-  const administration = catalog(saved, { operator: { assignment: view(explicit), packageLanes: ['salong', 'terrass'] } }).administration;
-  const model = allowedModel({ administration, project: saved, company: administration.operators[0] }), slice = sliceOf(administration, 'north');
-  assert.deepEqual(planLanes({ slice, model, draft: { dealers: ['orbit'] } }).lanes, ['salong'], 'the plan, read from the project, would drop Terrassen');
+  Object.assign(terrass, { label: 'Terrassen sparad', dealers: ['nova'], layers: { ...terrass.layers, dealer: { ...terrass.layers.dealer, default: 'nova', allowed: ['nova'] } } });
+  const operator = (extra = {}) => ({ operator: { assignment: view(explicit), packageLanes: ['salong', 'terrass'], packageLaneDealers: { salong: ['orbit'], terrass: ['orbit'] }, ...extra } });
+  const administration = catalog(saved, operator()).administration;
+  return { explicit, saved, operator, model: allowedModel({ administration, project: saved, company: administration.operators[0] }), slice: sliceOf(administration, 'north') };
+};
+
+test('rights alone touch no scene even when the project has saved but unpublished scene changes', async () => {
+  // En ändring av bara rättigheter publicerar ingen scen och frågar inte scenplanen.
+  const { saved, operator, model, slice } = unpublishedNova();
   const fake = server({ posts: [body => json({ ok: true, operatorId: 'north', packageRevision: 4, assignment: { allow: body.assignment.allow, limitPresets: body.assignment.limitPresets, languages: body.assignment.languages } })],
-    reads: [() => json(catalog(saved, { operator: { packageRevision: 4, assignment: view(explicit), packageLanes: ['salong', 'terrass'] } }))] });
+    reads: [() => json(catalog(saved, operator({ packageRevision: 4 })))] });
   const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
   flow.toggleAllow('language', true);
   await flow.preview();
@@ -261,6 +269,47 @@ test('rights alone touch no scene even when the project has saved but unpublishe
   await flow.save();
   assert.deepEqual(fake.posts().map(row => [row.body.action, row.body.lanes]), [['publish-assignment', undefined]]);
   assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
+});
+
+test('a changed background counts the published scenes on their frozen dealers, never the project\'s', async () => {
+  // Granskningens fynd 2: med projektets Nova skulle Terrassen släppas och en scen åt Orbit hämtas ur projektet.
+  const { saved, operator, model, slice } = unpublishedNova();
+  assert.deepEqual(slice.laneDealers.terrass, ['orbit'], 'the catalog\'s frozen dealer, not the saved Nova');
+  const fake = server({ posts: [body => json({ ok: true, operatorId: 'north', packageRevision: body.expectedPackageRevision, rooms: [], paused: [] }), body => receipt(body)],
+    reads: [() => json(catalog(saved, operator({ packageRevision: 4 })))] });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl, studio: { load: async () => assert.fail('no scene is made or read') } });
+  flow.toggle('backgrounds', SMALL, true);
+  assert.deepEqual(planLanes({ slice, model, draft: flow.getState().draft }), { lanes: ['salong', 'terrass'], create: [] }, 'Terrassen stays with Orbit; nothing is taken from the project');
+  await flow.preview(); await flow.save();
+  assert.deepEqual(fake.posts().map(row => [row.body.action, row.body.lanes]), [['preview-company-assignment', ['salong', 'terrass']], ['publish-company-assignment', ['salong', 'terrass']]],
+    'the preview and the publication send the same frozen scenes');
+  assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 4.');
+});
+
+test('a frozen clip or material removed since the publication says what is missing and what to do; the next save reads first', async () => {
+  const { model, slice, saved } = setup();
+  const gone = () => json({ error: 'studio_presentation_resource_unavailable', code: 'studio_presentation_resource_unavailable' }, 409);
+  const fake = server({ posts: [gone, body => receipt(body)], reads: [4, 5].map(packageRevision => () => json(catalog(saved, { operator: { packageRevision } }))) });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  flow.toggle('backgrounds', SMALL, true);
+  await flow.save();
+  assert.match(flow.getState().error, /^Något som bolagets publicering visar finns inte längre: ett klipp eller ett material har tagits bort/);
+  assert.match(flow.getState().error, /Publicera spelbordet eller dealern igen/);
+  assert.doesNotMatch(flow.getState().error, /Någon annan har sparat/);
+  assert.deepEqual([flow.getState().needsRefresh, allowedView(flow.getState(), model).canSave], [false, true], 'reading again does not help: the button stays');
+  await flow.save();
+  assert.equal(fake.posts()[1].body.expectedPackageRevision, 4, 'the republication was a new revision: the save read the company first');
+  assert.equal(flow.getState().notice, 'Sparat och publicerat. Publicering 5.');
+});
+
+test('scenes the server does not count the same are refused in plain words and need a read', async () => {
+  const { model, slice } = setup();
+  const fake = server({ posts: [() => json({ error: 'studio_company_lanes_mismatch', code: 'studio_company_lanes_mismatch' }, 422)] });
+  const flow = createCompanyAllowed({ operatorId: 'north', model, slice, fetchImpl: fake.fetchImpl });
+  flow.toggle('backgrounds', SMALL, true);
+  await flow.save();
+  assert.equal(flow.getState().error, 'Sidan räknade med andra scener än de bolaget har publicerat. Inget publicerades, och dina bockar finns kvar. Läs in igen och tryck Spara och publicera på nytt.');
+  assert.equal(flow.getState().needsRefresh, true);
 });
 
 test('before the save the page says how many open tables get changed choices, and nothing when none does', async () => {

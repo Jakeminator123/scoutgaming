@@ -16,7 +16,9 @@ export type CompanyChoicesView = { allow: Record<string, boolean>; adjustable: R
   lists?: { dealers?: string[]; backgrounds?: string[]; tables?: string[] };
   /** De gällande listorna, uttryckliga eller härledda ur scenerna, och varifrån (Får använda börjar där). */
   current?: { dealers: string[]; backgrounds: string[]; tables: string[] }; source?: Record<string, 'explicit' | 'derived'> };
-export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[]; assignment?: CompanyChoicesView | null;
+export type AdminOperator = { id: string; slug: string; name: string; status: string; packageRevision: number | null; archivedAt: number | null; packageLanes?: string[];
+  /** Dealerna i bolagets frysta scener (Får använda räknar de publicerade scenerna på dem, aldrig på projektets). */
+  packageLaneDealers?: Record<string, string[]>; assignment?: CompanyChoicesView | null;
   archivedRooms?: { id: string; name: string; archivedAt: string | null }[] };
 export type AdminRoom = { id: string; name: string; operatorId: string; game: string; state: string; compositionId: string; published: boolean; playable: boolean;
   dealers: { id: string; name: string }[]; playUrl: string | null; settingsMissing?: boolean; materialWarning?: string;
