@@ -28,7 +28,7 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 - Högst en förladdning per dealer och varmhållningsperiod. Den hoppas över när ett tidigare jobb redan har laddat modellen, eller när en fråga redan är på väg (frågans eget jobb laddar modellen). En förladdning som misslyckas görs inte om förrän nästa period.
 - **Första mätningen i produktionen (10 november 23:02Z, Veras bord):** förladdningen startade 3 s efter att varmhållningen beviljats och modellen var laddad efter 84,8 s. Avslutet gick däremot inte: motorn stängde bara anslutningen, workern avslutade inte sitt jobb inom 4 s, jobbet avbröts hos RunPod och modellen försvann (`moving_speech_preload … failed`, `reason: end`, `code: provider_cancel`). Frågan 80 s senare fick därför vänta 53 s (`modelCache: miss`). Samma sak hade hänt två gånger tidigare under kvällen för avbrutna svar (`moving_speech_session_end` med `avbryt: false`, `graceMs: 4001`, `cancel: provider`).
 - **Mätningarna 11 november 00:17Z–01:33Z** nådde aldrig avslutet: förladdningen nekades före antagning tre gånger (`reason: guard`, `code: drift_not_admitting`: efter ett bankbygge på endpointen, medan en osäker session spärrade banan, och 3 s efter att varmhållningen beviljats) och en gång av RunPod (`reason: submit`, `code: generated_speech_moving_submission_unknown`). Den provas inte igen under perioden ([NEXT-AGENT](../NEXT-AGENT.md), "Läget 11 november (natt)").
-- **Sedan 11 november** säger motorn avslutet i protokollet (stycket ovan). Workerns egen kod är provad lokalt för det: ett `avbryt` före `start` avslutar sessionen och behåller motorn. **Inte mätt i produktionen ännu.** Väntat: `moving_speech_session_end` med `avbryt: true` och `cancel: worker`, ingen `failed`-rad, och en fråga efter förladdningen får ett varmt svar (`modelCache: hit`, i dag 8–9 s).
+- **Sedan 11 november** säger motorn avslutet i protokollet (stycket ovan). Releasen i produktionen (`747dad83…`) läser ett `avbryt` före `start` som en ogiltig start: modellen ligger kvar, men RunPod-jobbet slutar som misslyckat (`invalid_start`, i svaret `moving_worker_failed`). Det kan också hända ett `avbryt` under ett svar, när kanalen redan stängts innan workern hunnit kvittera. Releasen `8b1386c2…` (inte utrullad) avslutar båda ordnat: `done` med `aborted`, utfallet `cancelled`, modellen kvar. **Inte mätt i produktionen ännu.** Väntat efter utrullningen: `moving_speech_session_end` med `avbryt: true` och `cancel: worker`, ingen `failed`-rad, och en fråga efter förladdningen får ett varmt svar (`modelCache: hit`, i dag 8–9 s).
 
 ### Öppningsrepliken: tal medan hon delar ut
 
@@ -73,6 +73,8 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 | Hon talar inte under given | Öppningsrepliken släpptes: materialet kan inte bära den (`moving_deal_source_mismatch` när talbanken är byggd före skoövergångarna, `moving_deal_exact_video_missing` eller `moving_deal_geometry_changed`; upptäcks före förvärmningen), texten gick inte att säga (rättat i #1276) eller den hann inte på 20 s | `opening_line_dropped … reason` | Se "Öppningsrepliken" ovan och NEXT-AGENT |
 | Inget tal efter en ändring på RunPod | Endpointen ändrades medan en varm worker körde (`drift_observation_unverified`) | Admin › Taldrift | Sätt `workers.min` 0 och vänta ut workern |
 | Fel röst på inspelade repliker | Replikerna gjordes före #1267 med fabrikens förvalda röst | Admin › dealerns Klipp › talfacken | Gör om replikerna |
+| Bygg tal faller efter 13–18 min med färdig bank | Lagret svarade på det uppladdade arkivet (cirka 350 MB) först efter mer än 30 s, och workern gav upp; banken sparades aldrig (två av tio byggen 10–11 nov) | `talbank_prep_misslyckades: endpointen svarade moving_worker_timeout`; workerns diagnostik `firstFailedPhase: bankUploadMs` | Bygg tal igen. Releasen `8b1386c2…` väntar 180 s på svaret och försöker högst tre gånger (`bankUploadAttempts`; `prep_upload_unanswered` när inget svar kom) |
+| Bygg tal eller repliker nekas med `release_mismatch` | Repots workerrelease är mergad men imagen på dealerns endpoint är inte bytt | `talbank_prep_misslyckades … release_mismatch` | Vänta tills utrullningen är klar ([workerns README](../../services/moving-gpu-worker/README.md), Release) |
 
 ## Kända svagheter
 
@@ -101,5 +103,5 @@ Dealern har **en bana**, alltså en GPU-worker. Två saker kan inte renderas sam
 - Ändra aldrig en endpoint medan en varm worker kör.
 - Kalla inte talet klart förrän ett helt svar har spelats i en vanlig webbläsare.
 - Vänta efter en motordeploy tills antagningen är öppen innan ett prov räknas.
-- Bygg ingen talbank mellan merge av en ny workerrelease och utrullningen av imagen.
+- Bygg ingen talbank och inga repliker mellan merge av en ny workerrelease och utrullningen av imagen.
 - Byt inte röstmodell eller språkmodell för fartens skull. De står för under 4 s av väntan.

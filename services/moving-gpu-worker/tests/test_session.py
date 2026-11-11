@@ -422,6 +422,93 @@ class Sessions(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(engine.started)
         self.assertTrue(engine.closed)
 
+    async def test_abort_before_start_ends_in_order_and_keeps_the_engine(self):
+        # 11 Nov 2026: the game ends a bound session that never started with an avbryt without an id
+        # (moving-speech-transport.mjs cancel); one that names an id has no start to be compared with either.
+        for abort,done in [({"t":"avbryt"},{"t":"done","aborted":True}),
+                           ({"t":"avbryt","id":START["id"]},{"t":"done","id":START["id"],"aborted":True}),
+                           ({"t":"avbryt","id":"preload#1#"+H},{"t":"done","id":"preload#1#"+H,"aborted":True})]:
+            with self.subTest(abort=abort):
+                socket,engine=Socket([{"t":"bind","attestation":ATTESTATION},abort]),Engine()
+                with diag.collect() as collector:
+                    self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True),"cancelled")
+                    snapshot=collector.snapshot()
+                self.assertTrue(engine.kept())
+                self.assertFalse(engine.started)
+                self.assertEqual(socket.sent[-1],done)
+                self.assertEqual([m["t"] for m in socket.sent],["pong","done"])
+                self.assertEqual(snapshot["engineAfterJob"],"kept")
+                self.assertIsNone(snapshot["firstFailedPhase"])
+                self.assertEqual(len(socket.messages._getters),0)
+        # An attempt that owns its engine stops it, as on any other avbryt.
+        socket,engine=Socket([{"t":"bind","attestation":ATTESTATION},{"t":"avbryt"}]),Engine()
+        self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING),"cancelled")
+        self.assertTrue(engine.closed)
+        self.assertEqual(socket.sent[-1],{"t":"done","aborted":True})
+
+    async def test_abort_before_start_waits_for_the_start_budget_not_the_idle_wait(self):
+        socket,engine=WaitingStartSocket(),Engine()
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,idle_seconds=.05,
+                                       start_seconds=.5,retain_engine=True))
+        try:
+            await asyncio.wait_for(socket.waiting.wait(),1)
+            await asyncio.sleep(.1)
+            self.assertFalse(task.done())
+            socket.messages.put_nowait(json.dumps({"t":"avbryt"}))
+            self.assertEqual(await asyncio.wait_for(task,1),"cancelled")
+            self.assertTrue(engine.kept())
+        finally:
+            task.cancel()
+            await asyncio.gather(task,return_exceptions=True)
+
+    async def test_an_abort_the_closed_channel_no_longer_takes_is_still_an_ordered_end(self):
+        # The game closes right after avbryt (moving-transport.mjs hangUp), so the acknowledgement can meet a closed
+        # connection (websockets: ConnectionClosedOK). The render has stopped; the job is cancelled, not failed.
+        class Closed(Exception):
+            pass
+        class ClosedAfterAbort(Socket):
+            async def send(self,value):
+                if isinstance(value,str) and json.loads(value).get("aborted"):
+                    raise Closed("sent 1000 (OK); then received 1000 (OK)")
+                await super().send(value)
+        for pending,stall in (([{"t":"bind","attestation":ATTESTATION},{"t":"avbryt"}],False),
+                              (messages()+[{"t":"avbryt","id":START["id"]}],True)):
+            with self.subTest(rendering=stall):
+                socket,engine=ClosedAfterAbort(pending),Engine(stall=stall)
+                self.assertEqual(await serve(socket,engine,ATTESTATION,MAPPING,idle_seconds=.05,
+                                             retain_engine=True),"cancelled")
+                self.assertTrue(engine.kept())
+                self.assertEqual(engine.started,stall)
+                self.assertEqual(len(socket.messages._getters),0)
+
+    async def test_the_job_s_own_cancel_during_an_abort_acknowledgement_is_not_swallowed(self):
+        class Blocked(Socket):
+            def __init__(self,pending):
+                super().__init__(pending)
+                self.blocked=asyncio.Event()
+            async def send(self,value):
+                if isinstance(value,str) and json.loads(value).get("aborted"):
+                    self.blocked.set()
+                    await asyncio.Future()
+                await super().send(value)
+        socket,engine=Blocked([{"t":"bind","attestation":ATTESTATION},{"t":"avbryt"}]),Engine()
+        task=asyncio.create_task(serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True))
+        await asyncio.wait_for(socket.blocked.wait(),1)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError): await task
+
+    async def test_a_malformed_message_before_start_is_still_an_invalid_start(self):
+        for message in [{"t":"avbryt","id":7},{"t":"avbryt","id":""},{"t":"avbryt","id":"x"*241},
+                        {"t":"avbryt","id":None},{"t":"avbryt","why":"x"},{"t":"end","id":START["id"]}]:
+            with self.subTest(message=message):
+                socket,engine=Socket([{"t":"bind","attestation":ATTESTATION},message]),Engine()
+                with self.assertRaisesRegex(ValueError,"invalid_start"):
+                    await serve(socket,engine,ATTESTATION,MAPPING,retain_engine=True)
+                self.assertFalse(engine.started)
+                # A protocol error from the game is no engine fault: the engine stays loaded, as before.
+                self.assertTrue(engine.kept())
+                self.assertFalse(any(isinstance(m,dict) and m.get("t")=="done" for m in socket.sent))
+
     async def test_start_budget_does_not_extend_bind_or_pcm_idle_wait(self):
         for pending in [[],messages()[:2]]:
             socket,engine=Socket(pending),Engine()
