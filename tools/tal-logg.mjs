@@ -71,7 +71,7 @@ export async function fetchLogs({ fetchImpl = fetch, key, workspace, resource, f
 const EVENTS = new Set(['shared_room_chat_timing', 'moving_speech_start', 'moving_speech_stream_timing', 'moving_speech_stream_interrupted',
   'moving_speech_preparation_failed', 'moving_speech_session_end', 'moving_speech_warm', 'moving_speech_warm_hold', 'moving_speech_preload',
   'opening_line_requested', 'opening_line_text', 'opening_line_ready', 'opening_line_used', 'opening_line_dropped', 'opening_line_unheard']);
-const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|roundChanged|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode)$/;
+const KEEP = /Ms$|^(ms|event|outcome|chunks|frames|workerState|warmHit|reserveWarm|ttsStartedBeforeReady|escalated|roundChanged|speech|reaction|routeStage|requestedModel|dealerId|room|code|phase|cause|reason|cancel|status|error|ver|renders|streamId|mode|detail|attempt|speechReason|speechDetail)$/;
 
 export function parseEntries(entries) {
   const events = [];
@@ -101,12 +101,28 @@ const REASONS = {
   shared_room_chat_busy: 'banan var upptagen av ett annat svar',
 };
 export const reasonText = code => (code ? (REASONS[code] ? `${REASONS[code]} (${code})` : String(code)) : null);
+// Varför banan inte tog emot (detail, 11 nov 2026): driftens underorsak bakom drift_not_admitting.
+const DETAILS = {
+  worker_starting: 'den varmhållna workern startar fortfarande',
+  worker_unknown: 'workern väntar på en GPU eller är ohälsosam',
+  session_open: 'ett annat jobb för dealern är öppet i journalen',
+  submission_pending: 'en osäker sändning väntar på att släppas',
+  provider_busy: 'RunPod visar ett jobb på endpointen',
+  queued_jobs: 'ett jobb står i kö på endpointen',
+  off: 'driftläget är Av',
+  draining: 'banan töms efter Av',
+  applying: 'driftläget har inte hunnit slå igenom',
+  observation_stale: 'driftens avläsning är för gammal',
+  observation_missing: 'driften har ingen avläsning (motorn startade nyss eller en avläsning föll)',
+};
+export const detailText = code => (code ? (DETAILS[code] ? `${DETAILS[code]} (${code})` : String(code)) : null);
+const withDetail = (text, detail) => [text, detailText(detail)].filter(Boolean).join(': ');
 const PROVIDER = 'jobbet avbröts hos RunPod: nästa svar blir kallt (cancel:provider)';
 // Förladdningen (moving_speech_preload): varför den hoppades över.
 const PRELOAD_SKIPS = {
   loaded: 'modellen var redan laddad av ett tidigare jobb',
-  busy: 'en fråga eller replik var redan på väg (dess eget jobb laddar modellen)',
-  running: 'en förladdning pågick redan',
+  busy: 'en fråga eller replik var redan på väg (dess eget jobb laddar modellen); motorn frågar igen',
+  running: 'en förladdning eller ett jobb som får ladda klart pågick redan; motorn frågar igen',
   unsupported: 'dealern har ingen talbank i motorn',
   bank_not_ready: 'dealerns talbank verifieras fortfarande (efter en motordeploy); motorn frågar igen',
   unconfigured: 'motorn saknar läsningen av bankens underlag',
@@ -228,7 +244,7 @@ export function buildReport(events, { dealer = null } = {}) {
   }
   for (const e of failures.filter(x => !used.has(x))) {
     used.add(e);
-    rows.push({ typ: 'avbrott', t: e.t, utfall: 'bara text', dealerId: e.ev.dealerId ?? null, vantanS: null, temp: null, tider: null, anmarkningar: [reasonText(e.ev.cause ?? e.ev.code)], extra: { failure: e.ev } });
+    rows.push({ typ: 'avbrott', t: e.t, utfall: 'bara text', dealerId: e.ev.dealerId ?? null, vantanS: null, temp: null, tider: null, anmarkningar: [withDetail(reasonText(e.ev.cause ?? e.ev.code), e.ev.detail)], extra: { failure: e.ev } });
   }
   for (const e of ends.filter(x => !used.has(x) && x.ev.cancel === 'provider')) {
     used.add(e);
@@ -242,11 +258,15 @@ export function buildReport(events, { dealer = null } = {}) {
     const last = group.steps.at(-1), ready = group.steps.find(s => s.ev.mode === 'ready'), mode = last.ev.mode;
     const row = { typ: 'förladdning', t: group.t, utfall: 'förladdning utan slut i fönstret', dealerId: group.dealerId, vantanS: sec(num((ready ?? last).ev.ms)), temp: null, tider: null,
       anmarkningar: [], extra: { steps: group.steps.map(s => ({ t: new Date(s.t).toISOString(), ...s.ev })) }, preload: mode };
+    const kept = group.steps.find(s => s.ev.mode === 'kept');
+    if (kept) row.anmarkningar.push(kept.ev.reason === 'opening_dropped' ? 'jobbet var en sen öppningsreplik som fick ladda klart' : 'jobbet var en fråga som försvann och fick ladda klart');
+    const attempt = num(group.steps.find(s => num(s.ev.attempt) !== null)?.ev.attempt);
+    if (attempt) row.anmarkningar.push(`omförsök ${attempt}`);
     if (mode === 'ready') row.utfall = 'modellen laddad';
     else if (mode === 'adopted') { row.utfall = 'modellen laddad, jobbet övertaget av en fråga'; row.vantanS = sec(num(last.ev.ms)); }
     else if (mode === 'failed') {
       row.utfall = ready ? 'modellen laddad, avslutet misslyckades' : 'förladdning misslyckades';
-      row.anmarkningar.push([last.ev.reason, reasonText(last.ev.code)].filter(Boolean).join(': ') || 'ingen orsak angiven');
+      row.anmarkningar.push(withDetail([last.ev.reason, reasonText(last.ev.code)].filter(Boolean).join(': '), last.ev.detail) || 'ingen orsak angiven');
     }
     rows.push(row);
   };
@@ -257,7 +277,7 @@ export function buildReport(events, { dealer = null } = {}) {
         anmarkningar: [PRELOAD_SKIPS[e.ev.reason] ? `${PRELOAD_SKIPS[e.ev.reason]} (${e.ev.reason})` : e.ev.reason ?? 'ingen orsak angiven'], extra: { preload: e.ev }, preload: 'skipped' });
       continue;
     }
-    if (e.ev.mode === 'started' && loading.has(key)) { finishPreload(loading.get(key)); loading.delete(key); }
+    if (['started', 'kept'].includes(e.ev.mode) && loading.has(key)) { finishPreload(loading.get(key)); loading.delete(key); }
     if (!loading.has(key)) loading.set(key, { t: e.t - (e.ev.mode === 'started' ? 0 : num(e.ev.ms) ?? 0), dealerId, steps: [] });
     loading.get(key).steps.push(e);
     if (['adopted', 'failed'].includes(e.ev.mode)) { finishPreload(loading.get(key)); loading.delete(key); }
@@ -276,7 +296,7 @@ export function buildReport(events, { dealer = null } = {}) {
     else if (endEvent.name === 'opening_line_used') { row.utfall = 'öppningsreplik sagd under given'; row.opening = { sagd: true }; }
     else if (endEvent.name === 'opening_line_dropped') {
       row.utfall = 'öppningsreplik hann inte'; row.opening = { slappt: endEvent.ev.reason ?? 'okänd orsak' };
-      row.anmarkningar.push(reasonText(endEvent.ev.reason) ?? 'ingen orsak angiven');
+      row.anmarkningar.push(withDetail(reasonText(endEvent.ev.reason), endEvent.ev.detail) || 'ingen orsak angiven');
     } else { row.utfall = 'öppningsreplik hördes inte'; row.opening = { ohord: true }; }
     rows.push(row);
   };

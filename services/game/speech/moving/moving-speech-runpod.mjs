@@ -502,7 +502,14 @@ export function createMovingSpeechRunPod({endpointId, apiKey, expectedImage, fet
     const response = await fetchImpl(url,{method:body ? 'POST':'GET',redirect:'error',
       headers:{authorization:`Bearer ${apiKey}`,...(body ? {'content-type':'application/json'} : {})},
       ...(body ? {body:JSON.stringify(body)} : {}),signal:signal ? AbortSignal.any([signal,timeout]):timeout});
-    if (!response.ok) {await response.body?.cancel(); fail('moving_runpod_unavailable');}
+    // httpStatus (11 Nov 2026): the answer's status code and nothing else of it, so the session can log which class of
+    // answer left a submission without a job (moving-speech-session.mjs submit). Never the body or a header.
+    if (!response.ok) {
+      const status = response.status;
+      await response.body?.cancel();
+      throw Object.assign(Error('moving_runpod_unavailable'), {code:'moving_runpod_unavailable',
+        ...(Number.isInteger(status) && status >= 100 && status <= 599 ? {httpStatus:status} : {})});
+    }
     const raw = await response.text();
     if (raw.length > 1024 * 1024) fail('moving_runpod_response_invalid');
     try {return JSON.parse(raw);} catch {fail('moving_runpod_response_invalid');}
