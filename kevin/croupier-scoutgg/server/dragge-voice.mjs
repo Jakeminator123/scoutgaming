@@ -15,7 +15,7 @@ import { normalizePcm16 } from './loudness.mjs';
 // (Kevin, 10 Oct: robotic, odd pauses): the reads Kevin picked by ear, Swedish on eleven_v3, English a looser v2 read;
 // her recorded lines were re-voiced the same way (paow-voice/revoice.py).
 const DEALER_VOICES = {
-  paow: { voice: 'WZVEBKUreb9jAKojf0QF', endpoint: process.env.PAOW_LIPSYNC_ENDPOINT ?? '7tcfouz8jib4wb',
+  paow: { voice: process.env.PAOW_VOICE_ID || 'y1V84kz5yZKaet9DveFF', endpoint: process.env.PAOW_LIPSYNC_ENDPOINT ?? '7tcfouz8jib4wb',
     reads: { sv: { model: 'eleven_v3', settings: { stability: 0.5, similarity_boost: 0.85, use_speaker_boost: true } },
       any: { model: 'eleven_multilingual_v2', settings: { stability: 0.38, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true } } } },
   // Astrid 2.0: the voice her recorded lines have, Cartesia Freja like the first Astrid (Emil 14 Oct: not ElevenLabs), through
