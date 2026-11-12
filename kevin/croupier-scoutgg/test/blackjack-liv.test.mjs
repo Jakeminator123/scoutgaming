@@ -3,7 +3,7 @@
 // for the slowest page (shared-table.mjs addTalk). WebCodecs is stubbed: a piece of n access units decodes to n frames.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSharedTable } from '../server/shared-table.mjs';
@@ -148,4 +148,80 @@ test('an answer starts late enough for the slowest page (lead), never before the
     assert.equal(s.addTalk('bord2', { text: 'b', dur: 1, lead: 4200 }).talk.lead, undefined, 'the lead is not kept on the talk');
     assert.equal(s.talkUntil('bord2'), 104_200 + 1000 + 250 + 1000);
   } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Emil 12 Nov: "very low quality lip sync" on a fast line, and a reply that came as text. Measured on staging
+// (croupier-consult/tempo-prov/webbprov/prov-chatt-mun.mjs): one slow piece as the page started put it on level 1, and
+// there every piece took 213 ms where level 0 took 65 (the server's own coding counted as the line), so it never came back.
+test('one slow piece as the page starts is no slow line; and a page whose pieces arrive quickly climbs back, on trial', async () => {
+  let now = 10_000;
+  const lips = createLipTracks(); lips.setClock(() => now);
+  lips.talk({ id: 'd', kartaStart: 0, startAt: 220, endAt: 600_000 });
+  let del = 0;
+  const send = async (ms, q = lips.natet().q) => { lips.push({ talk: 'd', del, fran: del * 12, rutor: tags(del * 12, 12), sent: now - ms, q }, piece(12)); del++; await settle(); };
+  await send(445);
+  assert.equal(lips.natet().q, 0, 'one piece is no measure of a line');
+  await send(233); await send(70); await send(65);
+  assert.equal(lips.natet().q, 0);
+  // a line that is slow for real: down at once (three pieces or more)
+  for (let i = 0; i < 6; i++) await send(500, 0);
+  assert.equal(lips.natet().q, 1);
+  // level-1 pieces that arrive in 150 ms: reckoned as 405 ms a full piece (level 1 by the reckoning), but quick at this
+  // level: after a calm while the page tries level 0
+  for (let i = 0; i < 8; i++) await send(150);
+  assert.equal(lips.natet().q, 1, 'not before a calm while');
+  now += 21_000; await send(150);
+  assert.equal(lips.natet().q, 0, 'tries the level above');
+  // a level-1 piece still on its way says nothing of level 0
+  await send(150, 1);
+  assert.equal(lips.natet().q, 0);
+  // the trial holds: quick at level 0 too
+  for (let i = 0; i < 4; i++) await send(70);
+  assert.equal(lips.natet().q, 0);
+});
+
+test('a trial that fails comes back at once, and the next one waits twice as long', async () => {
+  let now = 10_000;
+  const lips = createLipTracks(); lips.setClock(() => now);
+  lips.talk({ id: 'e', kartaStart: 0, startAt: 220, endAt: 600_000 });
+  let del = 0;
+  const send = async (ms, q = lips.natet().q) => { lips.push({ talk: 'e', del, fran: del * 12, rutor: tags(del * 12, 12), sent: now - ms, q }, piece(12)); del++; await settle(); };
+  for (let i = 0; i < 4; i++) await send(500, 0);
+  assert.equal(lips.natet().q, 1);
+  for (let i = 0; i < 8; i++) await send(180);   // quick enough at level 1 ...
+  now += 21_000; await send(180);
+  assert.equal(lips.natet().q, 0, 'on trial');
+  for (let i = 0; i < 3; i++) { now += 500; await send(480); }   // ... but a full piece is not
+  assert.equal(lips.natet().q, 1, 'back at once');
+  for (let i = 0; i < 8; i++) await send(180);
+  now += 21_000; await send(180);
+  assert.equal(lips.natet().q, 1, 'the next trial waits 40 s, not 20');
+  now += 21_000; await send(180);
+  assert.equal(lips.natet().q, 0);
+});
+
+test('a piece coded again for a lower level is stamped when it leaves, not before the coding', () => {
+  const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
+  assert.match(server, /pieceAt\(talk, meta, bytes, c\.niva\)\.then\(b => \{ if \(c\.readyState === WebSocket\.OPEN\) \{ c\.send\(JSON\.stringify\(\{ \.\.\.m, sent: Date\.now\(\), q: b \? c\.niva : 0 \}\)\);/);
+});
+
+test('pieces that arrive while the page is still starting are not measured', async () => {
+  let now = 10_000;
+  const lips = createLipTracks({ settleMs: 60_000 }); lips.setClock(() => now);
+  lips.talk({ id: 'f', kartaStart: 0, startAt: 220, endAt: 600_000 });
+  for (let del = 0; del < 5; del++) { lips.push({ talk: 'f', del, fran: del * 12, rutor: tags(del * 12, 12), sent: now - 600, q: 0 }, piece(12)); await settle(); }
+  assert.deepEqual(lips.natet(), { q: 0, styck: 0 });
+  assert.match(readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), /createLipTracks\(\{ settleMs: 10000 \}\)/);
+});
+
+test('a piece that waited for its talk to be known is measured from when it arrived, not from when it was decoded', async () => {
+  let now = 10_000;
+  const lips = createLipTracks(); lips.setClock(() => now);
+  // five pieces arrive 80 ms after they were sent, before the page knows their talk
+  for (let del = 0; del < 5; del++) { lips.push({ talk: 'g', del, fran: del * 12, rutor: tags(del * 12, 12), sent: now - 80, q: 0 }, piece(12)); now += 200; }
+  now += 400;   // the talk comes with the next state: the pieces are decoded now, 0.6-1.4 s after they were sent
+  lips.talk({ id: 'g', kartaStart: 0, startAt: 220, endAt: 600_000 });
+  await settle();
+  assert.equal(lips.natet().q, 0);
+  assert.ok(lips.natet().styck <= 180, `${lips.natet().styck} ms a piece`);
 });

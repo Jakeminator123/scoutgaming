@@ -159,7 +159,10 @@ const makeRorlig = apiKey => new RorligLipsync({
   onPiece: (room, talk, meta, bytes) => { const m = { t: "lip", talk, ...meta, bytes: true, sent: Date.now() };
     for (const c of clients) if (c.session === room && c.readyState === WebSocket.OPEN) {
       if (!c.niva) { c.send(JSON.stringify(m)); c.send(bytes); continue; }
-      pieceAt(talk, meta, bytes, c.niva).then(b => { if (c.readyState === WebSocket.OPEN) { c.send(JSON.stringify({ ...m, q: b ? c.niva : 0 })); c.send(b ?? bytes); } });
+      // Emil 12 Nov ("very low quality lip sync", on a fast line): sent is when THIS page's piece leaves. It was stamped
+      // before the piece was coded again for a lower level (~140 ms), so a page on level 1 or 2 measured the server's own
+      // work as its line (213 ms a piece where level 0 took 65), counted 2.7x / 7.5x as a full piece, and never climbed back.
+      pieceAt(talk, meta, bytes, c.niva).then(b => { if (c.readyState === WebSocket.OPEN) { c.send(JSON.stringify({ ...m, sent: Date.now(), q: b ? c.niva : 0 })); c.send(b ?? bytes); } });
     } },
 });
 // the key Paow's voice already uses (local QA disables only Astrid's); given later on /studio/lipsync.html it starts then

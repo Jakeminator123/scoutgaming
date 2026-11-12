@@ -60,7 +60,11 @@ export function patchKeys(take, frame, rest, last = new Map()) {
   return keys;
 }
 
-export function createLipTracks() {
+// settleMs: pieces that arrive this soon after the page started are not measured (app.js: 10 s). The page is then still
+// fetching and decoding its clips, and her greeting's pieces took 250-600 ms there where they take 70 a moment later
+// (staging 12 Nov): a busy page, not a slow line.
+export function createLipTracks({ settleMs = 0 } = {}) {
+  const born = globalThis.performance?.now?.() ?? 0;
   // ?lipdebug=1: when each talk became known and each piece arrived, in ms from the talk's first frame (QA only)
   const trace = /[?&]lipdebug=1/.test(globalThis.location?.search ?? '') ? (globalThis.__lipTrace = []) : null;
   const talks = new Map();
@@ -78,19 +82,34 @@ export function createLipTracks() {
   // server sent it until it is decoded (styck, ms, the median of the last eight), and the quality level it asks for: 0 the
   // worker's own (~25 kB a piece), 1 the same size coded smaller (~9 kB), 2 half the size (~3 kB). A piece covers 0.5 s of
   // talk: a page needing more than that falls behind. Up a level at once, down only after a calm while.
+  // Emil 12 Nov ("very low quality lip sync", on a fast line; measured on staging, prov-chatt-mun.mjs): one piece that took
+  // long as the page started (445 ms, the clips still loading) put the page on level 1 for good, and a slow moment on
+  // level 2. Three things now: a level is lowered only on three pieces or more (one slow piece is no line); a piece
+  // still coming in a lower level than the page asks for does not count (it says nothing of this level); and a page
+  // whose pieces arrive quickly at its level (under 200 ms where a piece covers 500) tries the level above after a calm
+  // while, whatever a full piece is reckoned to take (the reckoning multiplies the fixed part of the trip too: 120 ms
+  // of plain distance read as 324 ms on level 1). A try that fails comes back at once, and the next one waits twice
+  // as long (20 s, 40 s ... 5 min), so a line that really is slow is not tried over and over.
   const samples = [];
-  let nat = { q: 0, styck: 0 }, calmSince = 0, onNat = () => {};
+  let nat = { q: 0, styck: 0 }, calmSince = 0, onNat = () => {}, climbWait = 20000, climbedAt = -Infinity;
   // pq: the level the piece came in (the server's q): each is counted as what a full piece would take (the levels are ~2.7x
   // and ~7.5x smaller), so a page on a lower level does not climb back only because its smaller pieces are quick, and the
   // pieces still in the old level just after a change are not misread
   function measure(ms, pq = 0) {
-    if (!(ms >= 0 && ms < 20000)) return;
+    if (!(ms >= 0 && ms < 20000) || pq > nat.q) return;
+    if (settleMs && (globalThis.performance?.now?.() ?? Infinity) - born < settleMs) return;
     samples.push({ ms, full: ms * ([1, 2.7, 7.5][pq] ?? 1) }); if (samples.length > 8) samples.shift();
     const mid = (k) => { const s = samples.map((x) => x[k]).sort((a, b) => a - b); return Math.round(s[Math.floor(s.length / 2)]); };
     const styck = mid('ms'), full = mid('full'), want = full > 900 ? 2 : full > 320 ? 1 : 0;
     let q = nat.q;
-    if (want > q) { q = want; calmSince = 0; }
-    else if (want < q) { calmSince ||= time(); if (time() - calmSince > 20000) { q = want; calmSince = 0; } }
+    const up = want < q ? want : q > 0 && styck < 200 ? q - 1 : q;   // the level to climb to: the reckoned one, or one up on trial
+    if (want > q) {
+      if (samples.length >= 3) {
+        climbWait = time() - climbedAt < 15000 ? Math.min(climbWait * 2, 300000) : 20000;   // a climb that did not hold
+        q = want; calmSince = 0;
+      }
+    }
+    else if (up < q) { calmSince ||= time(); if (time() - calmSince > (want < q ? 20000 : climbWait)) { q = up; calmSince = 0; climbedAt = time(); samples.length = 0; } }
     else calmSince = 0;
     const changed = q !== nat.q || Math.abs(styck - nat.styck) > 100;
     nat = { q, styck };
@@ -108,9 +127,14 @@ export function createLipTracks() {
         if (!r.ok) throw new Error(r.status);
         bytes = new Uint8Array(await r.arrayBuffer());
       }
+      const decodeFrom = time();
       const bitmaps = await decode(bytes);
       trace?.push(`${Math.round(time() - t.kartaStart)} bit ${meta.del} v${ver} klar`);
-      if (meta.sent) measure(time() - meta.sent, meta.q ?? 0);
+      // Emil 12 Nov: the line is measured where it ends, when the piece ARRIVED (push: came), plus what decoding it took, at
+      // most 100 ms. It was measured when the piece was decoded: pieces that came before their talk was known (they wait
+      // for it, up to a second) and the first ones of a visit (the decoder's start, ~1 s once) read as 600-1200 ms of
+      // line each, six at once, and a page on a fast line went to the lowest level (staging, prov-chatt-mun.mjs).
+      if (meta.sent) measure((meta.came ?? decodeFrom) - meta.sent + Math.min(100, time() - decodeFrom), meta.q ?? 0);
       (t.arr ??= []).push({ at: time(), upto: meta.fran + bitmaps.length - 1 });
       if (!talks.has(t.id)) { bitmaps.forEach(b => b.close()); return; }
       bitmaps.forEach((bitmap, i) => {
@@ -186,6 +210,7 @@ export function createLipTracks() {
     /** The server pushed a piece ({t:'lip', talk, del, fran, till, rutor}) with its bytes. */
     push(m, bytes = null) {
       const t = talks.get(m.talk);
+      m.came ??= time();   // when it reached this page (measure)
       trace?.push(`${t ? Math.round(time() - t.kartaStart) : '?'} push bit ${m.del}`);
       if (t) return piece(t, m, bytes);
       if (!early.has(m.talk)) { if (early.size > 20) early.delete(early.keys().next().value); early.set(m.talk, []); }
