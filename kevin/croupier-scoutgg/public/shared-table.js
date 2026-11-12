@@ -17,7 +17,7 @@ const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,max
 const signed=n=>(n>0?'+':n<0?'−':'')+money(Math.abs(n));
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
-export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
+export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},warmSeats=()=>{},remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
   const streak=createWinStreak();let quietTimer=null;
   const cards=createGameCards($('#gameCards'),manifest);
   let state=null,offset=0,sending=false,polling=false,notice='',chip=5,entered=false,entryStep=1,autoEntered=false;
@@ -73,6 +73,10 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       $('#gate').classList.remove('off');document.querySelector('.app').classList.remove('seated');
     }
     if(next.plan?.id!==previous?.plan?.id)warmPlan(next.plan);
+    // Emil 12 Nov: another player took (or left) a seat: its takes are fetched now, in the background. Before, only the
+    // viewer's own seats were, and a card to another player's seat was fetched when the plan came (0.8-0.9 s a take on a
+    // good line: it started late, mid-take)
+    if(entered&&String(next.owners?.map(Boolean))!==String(previous?.owners?.map(Boolean)))warmSeats(mediaSeats(),next.language??'en');
     if(entered&&next.language!==previous?.language)ensureMedia();
     // A Table Studio link (/t/<slug>) sets the table's language once, the first time it is free to change.
     if(entered&&studioLanguage&&next.language===studioLanguage)studioLanguage=null;   // the table already speaks it
@@ -328,6 +332,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     lips?.prune();
   }
   lips?.setClock(()=>time());
+  let stepTimerFor=0;
   function syncPlayback() {
     if(document.hidden)return;updateClock();if(!state||!entered)return;
     const now=time(),plan=state.plan;
@@ -335,6 +340,11 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const step=plan?.steps.find(s=>s.clip&&now>=s.startAt&&now<s.endAt);
     const upcoming=plan?.steps.find(s=>s.clip&&s.startAt>now);
     if(upcoming&&upcoming.startAt-now<1200)preloadNext({...upcoming.clip,variant:readyVariant(plan,upcoming),startAt:upcoming.startAt});
+    // Emil 12 Nov: the take after it too (app.js: on a computer, into an empty element), and the step starts on its time,
+    // not on this 50 ms tick (a take came up 25 ms late on average, up to 50)
+    const second=upcoming&&plan.steps.find(s=>s.clip&&s.startAt>upcoming.startAt);
+    if(second&&second.startAt-now<2200)preloadNext({...second.clip,variant:readyVariant(plan,second),startAt:second.startAt},true);
+    if(upcoming&&upcoming.startAt-now<60&&stepTimerFor!==upcoming.startAt){stepTimerFor=upcoming.startAt;setTimeout(syncPlayback,Math.max(0,upcoming.startAt-now)+1);}
     const key=step?`${plan.id}:${step.startAt}`:null;
     if(key!==stepKey) {
       stepKey=key;if(currentDeal){cards.endDeal();currentDeal=null;renderKey='';}
@@ -435,5 +445,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       const {shift}=r;const clip=(c,t=r.talk)=>({talk:t.chain?.seed??t.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:Math.max(0,time()-shift-c.startAt)/1000,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000});const cur=clip(r.clip);if(r.next)cur.next=clip(r.next,r.nextTalk??r.talk);return cur;},
     // How long the table surely leaves the screen alone (ms): none while a plan runs or a round is on (anyone may act),
     // the betting countdown while it runs, otherwise open-ended. A chat answer starts only if it ends within this.
-    get clock(){return time();},get talking(){return talking();},get quietMs(){if(busy()||sending||state?.phase==='round'||talking())return 0;return state?.phase==='bets'&&state.deadline?Math.max(0,state.deadline-time()):Infinity;},get preview(){return false;}};
+    get clock(){return time();},
+    // ms until the plan's next take starts (app.js: no idle is started in the frames before it)
+    get clipIn(){const n=time(),p=state?.plan,u=p?.steps.find(s=>s.clip&&s.startAt>n-80&&`${p.id}:${s.startAt}`!==stepKey);return u?Math.max(0,u.startAt-n):Infinity;},get talking(){return talking();},get quietMs(){if(busy()||sending||state?.phase==='round'||talking())return 0;return state?.phase==='bets'&&state.deadline?Math.max(0,state.deadline-time()):Infinity;},get preview(){return false;}};
 }

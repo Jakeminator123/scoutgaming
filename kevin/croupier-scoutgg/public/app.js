@@ -31,6 +31,15 @@ startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSess
 
 const $ = (s) => document.querySelector(s);
 const A = $("#va"), B = $("#vb");
+// Emil 12 Nov ("a lot of stutter and lag" at Fast, Paow; Kevin's agent measured the same at Normal on a throttled phone):
+// with two video elements the next deal take had one hidden element to be prepared in, and an idle about to start, or
+// the chain after the plan, was prepared in that same element and threw the take out again: it was loaded once more
+// at its switch (measured 12 Nov: a still of 90-280 ms at nearly every switch, the take then starting 3 frames in and
+// running faster to catch up). Now a pool: the clip on screen, the next deal take, and her next idle each have their own
+// element; a computer also holds the take after next (a phone decodes three 1080x1920 videos at most).
+const POOL = (() => { try { return matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory ?? 8) <= 4 ? 3 : 4; } catch { return 3; } })();
+const VIDEOS = [A, B];
+while (VIDEOS.length < POOL) { const v = B.cloneNode(false); v.id = `v${'abcd'[VIDEOS.length]}`; VIDEOS.at(-1).after(v); VIDEOS.push(v); }
 if(new URLSearchParams(location.search).get("diagnostics")==="1")
   import("./playback-diagnostics.js").then(m=>m.installPlaybackDiagnostics());
 initPresentation();
@@ -74,11 +83,28 @@ const mediaFetch=createMediaFetch(mediaUrl,()=>{if(mediaBase)console.warn('clip 
 // in the game keeps the original URL (the buffer's key, the take name dealer-layer.js reads).
 const videoBuffer=createVideoBuffer(nativeIOS?{fetchImpl:(u,o)=>clipFormatReady.then(()=>fetch(formatUrl(u),o)),createURL:(_blob,source)=>formatUrl(source),revokeURL:()=>{}}:{fetchImpl:(u,o)=>clipFormatReady.then(()=>mediaFetch(formatUrl(u),o))});
 const videoPreloader=createVideoPreloader(videoBuffer);
+// The hidden elements and what each is prepared with: a deal take ('deal') or an idle / chain clip ('idle'). A take's hold
+// lapses after 4 s (its step went by). spare(): the element already holding this clip, else an empty one, else one of
+// the other kind (a take may push out an idle, never the other way round; soft: only an empty one).
+const held = new Map();
+let loadingVideo = null;   // the element a clip is being started in (not yet the one on screen)
+const holds = v => { const h = held.get(v); return h && (h.role === 'idle' || performance.now() - h.at < 4000) ? h : null; };
+function spare(url, role, soft = false) {
+  const free = VIDEOS.filter(v => v !== cur && v !== loadingVideo);
+  return free.find(v => holds(v)?.url === url) ?? free.find(v => !holds(v)) ?? (soft ? null : free.find(v => holds(v).role === 'idle')
+    ?? (role === 'deal' ? free.sort((a, b) => holds(a).at - holds(b).at)[0] : null)) ?? null;
+}
+function prepareIn(url, role, soft = false) {
+  const v = spare(url, role, soft);
+  if (!v) return null;
+  held.set(v, { url, role, at: performance.now() });
+  return { video: v, ready: videoPreloader.prepare(v, url) };
+}
 let tableMediaReady=false;
 function warmIdle(){if(!tableMediaReady||gameTable?.playing||document.hidden)return;const unclasp=manifest.idle.filter(c=>c.from==='knappt'&&c.to==='vila'),next=unclasp.find(c=>!videoBuffer.has(c.url))??restingPool(manifest.idle).find(c=>!videoBuffer.has(c.url))??manifest.idle.find(c=>!videoBuffer.has(c.url));if(next)videoBuffer.load(next.url,10).catch(()=>{});}   // the way out of the clasped hands first (unclaspFor, before a card), then the calm ones: they are what he rests on
 
 const audio = createGameAudio({onChange: settings => {
-  for(const v of [A,B]) {v.muted=!(v===cur && currentItem?.sound && unlocked && settings.enabled);v.volume=settings.voice;}
+  for(const v of VIDEOS) {v.muted=!(v===cur && currentItem?.sound && unlocked && settings.enabled);v.volume=settings.voice;}
   $('#muteAudio').setAttribute('aria-pressed',String(!settings.enabled));
   $('#muteAudio').setAttribute('aria-label',settings.enabled?'Mute audio':'Unmute audio');
   $('#muteAudio').textContent=settings.enabled?'Sound on':'Sound off';
@@ -158,12 +184,12 @@ const chainItem = c => ({ url: dealer.idles?.find(i => i.id === c.take)?.url ?? 
 // clip of a chain, else the next random idle. A deal or line that comes first simply takes the element instead.
 let nextIdle = null;
 function prepareNextIdle(item) {
-  const other = cur === A ? B : A;
   let n = null;
   if (item.chain) { const c = gameTable?.idleChain; if (c?.next && c.talk === item.chain) n = chainItem(c.next); }
   if (!n && manifest.idle.length && !(dealer.ready && midRound())) n = idleItem(pickIdle(item.chain ? 'vila' : (item.to ?? 'vila')));
-  nextIdle = n ? { item: n, video: other } : null;
-  if (n) videoPreloader.prepare(other, n.url).catch(() => { if (nextIdle?.item === n) nextIdle = null; });
+  const at = n ? prepareIn(n.url, 'idle') : null;
+  nextIdle = at ? { item: n, video: at.video } : null;
+  at?.ready.catch(() => { if (nextIdle?.item === n) nextIdle = null; });
 }
 
 function next() {
@@ -181,6 +207,10 @@ function next() {
   // a remark of his (the greeting) must not start while a line or answer with a mouth map is on or about to start: the
   // map runs over the chain or the takes, and the remark's clip would sit on screen with no patch for it (20 Oct)
   if (item?.kind === 'remark' && gameTable?.talking) { item.complete?.(false); item = null; }
+  // Emil 12 Nov: a take of the plan is about to start (the one on screen ended a few frames before the next step): she stays
+  // on the frame on screen for those frames. Before, an idle or a chain clip was started for them: loaded, shown for a
+  // moment or not at all, and cut by the take (a jump in her pose, and a switch more to pay for).
+  if (!item && dealer.ready && (gameTable?.clipIn ?? Infinity) < CLIP_SOON_MS) { running = false; return; }
   if (!item) {
     // A ready dealer waits on his rest pose between deals in a round: the next card (a hit, his turn) cut into an idle
     // loop mid-way and his face snapped back to rest (Kevin 11 Oct: "an idle position between, looks weird"). Every take
@@ -191,7 +221,7 @@ function next() {
     // every viewer and the lip-sync worker): that take plays on the table clock instead of a random idle or his still.
     const c = dealer.ready ? gameTable?.idleChain ?? soonChain() : null;
     // the idle prepared in the hidden video while the last one played (prepareNextIdle): used when it is still the right one
-    const prepared = nextIdle && nextIdle.video === (cur === A ? B : A) && nextIdle.video.dataset.source === nextIdle.item.url ? nextIdle.item : null;
+    const prepared = nextIdle && nextIdle.video !== cur && holds(nextIdle.video)?.url === nextIdle.item.url && nextIdle.video.dataset.source === nextIdle.item.url ? nextIdle.item : null;
     nextIdle = null;
     // Emil 7 Nov ("the clip starts, a still in the middle, then its last part"): the chain clip the table names may be the one
     // still on screen (handed over a frame or two before its end): it plays out here and the next one follows on its end,
@@ -209,6 +239,7 @@ function next() {
   play(item);
 }
 
+const CLIP_SOON_MS = 180;
 async function play(item) {
   if (isAlternative) {
     // His recorded lines play in the table's language (Swedish or English); anything else he has no take for is skipped.
@@ -224,7 +255,10 @@ async function play(item) {
   loading = true;
   playing = { item, started: false };
   const token = ++playToken;
-  const v = cur === A ? B : A;
+  // the element this clip was prepared in, else a free one (a clip still loading in another was overtaken: its token)
+  loadingVideo = null;
+  const v = spare(item.url, item.kind === 'idle' ? 'idle' : 'deal') ?? VIDEOS.find(x => x !== cur);
+  held.delete(v); loadingVideo = v;
   v.onended = v.oncanplay = v.onerror = v.ontimeupdate = null;
   v.playbackRate = 1;
   v.muted = !(item.sound && unlocked && audio.settings.enabled);
@@ -248,8 +282,9 @@ async function play(item) {
         else{const want=d>.06?1.08:d<-.06?.93:1;if(Math.abs(v.playbackRate-want)>.001)v.playbackRate=want;}}
       if(!v.seeking&&Math.abs(v.currentTime-target)>far){v.currentTime=target;}
       else if(item.tempo&&item.baseRate&&(item.retimed??0)<2&&(!item.retimed||(v.currentTime>item.dur/2&&Math.abs(target-v.currentTime)>2/24))){
+        // (Emil 12 Nov / Kevin: at most 1.15x at Fast, 1.25x else; was 1.4x on top of the tempo, 2.8x at Fast: more to decode, later still)
         const left=item.dur-target;
-        if(left>.1){item.retimed=(item.retimed??0)+1;v.playbackRate=item.baseRate*Math.min(1.4,Math.max(.85,(item.dur-v.currentTime)/left));}
+        if(left>.1){item.retimed=(item.retimed??0)+1;v.playbackRate=item.baseRate*Math.min(item.tempo>=2?1.15:1.25,Math.max(.85,(item.dur-v.currentTime)/left));}
       }
     }
     if(!v.seeking)item.onFrame?.(frame?.mediaTime ?? v.currentTime, Number.isFinite(v.duration) ? v.duration : item.dur);
@@ -257,12 +292,13 @@ async function play(item) {
     // 'ended': the event and the timeout after it left a window with no playing video on a busy main thread (e2e 20 Oct).
     // (Emil 7 Nov: only while the hidden video still holds that successor: a deal take fetched into it since (preloadNext)
     // handed over too, and next() then started the clip on screen again on the other video, near its end, after a seek)
-    if (item.kind === 'idle' && nextIdle?.video === (v === A ? B : A) && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - 1.5 / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
+    if (item.kind === 'idle' && nextIdle && nextIdle.video !== v && holds(nextIdle.video)?.url === nextIdle.item.url && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - 1.5 / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
     if (v.requestVideoFrameCallback) frameId = v.requestVideoFrameCallback(tick);
   };
   const finish = (ok = true, { handover = false } = {}) => {
     if (done || token !== playToken) return;
     done = true; loading = false; running = false;
+    if (loadingVideo === v) loadingVideo = null;
     clearTimeout(loadTimeout);
     if (frameId != null) v.cancelVideoFrameCallback?.(frameId);
     v.onended = v.oncanplay = v.onerror = v.ontimeupdate = null;
@@ -322,7 +358,7 @@ async function play(item) {
       clearTimeout(loadTimeout);
       v.classList.add("on");
       if (cur && cur !== v) { cur.classList.remove("on"); cur.pause(); }
-      cur = v; currentItem = item; loading = false; audio.speech(Boolean(item.sound) || voiceOvers.size > 0); if (playing?.item === item) playing.started = true;
+      cur = v; currentItem = item; loading = false; if (loadingVideo === v) loadingVideo = null; audio.speech(Boolean(item.sound) || voiceOvers.size > 0); if (playing?.item === item) playing.started = true;
       if(item.kind==='idle'){warmIdle();prepareNextIdle(item);}
       // A dealer with a voice is heard, not captioned over the table (Kevin 10 Oct); one without a voice keeps his words.
       playbackFeedback(); tableBoxes?.setActive(item.id); if (item.text || Date.now() >= captionUntil) showCaption(isAlternative && !dealer.lines ? item.text : null);
@@ -410,7 +446,7 @@ setInterval(() => {
   // now, so the switch into the chain has no moment without a picture (a random idle prepared there gives way)
   if (dealer.ready && !chain && !loading && (!nextIdle || !nextIdle.item.chain)) {
     const u = gameTable?.upcomingChain;
-    if (u && !(nextIdle && nextIdle.item.startAt === u.startAt)) { const other = cur === A ? B : A, n = chainItem(u); nextIdle = { item: n, video: other }; videoPreloader.prepare(other, n.url).catch(() => { if (nextIdle?.item === n) nextIdle = null; }); }
+    if (u && !(nextIdle && nextIdle.item.startAt === u.startAt)) { const n = chainItem(u), at = prepareIn(n.url, 'idle'); nextIdle = at ? { item: n, video: at.video } : null; at?.ready.catch(() => { if (nextIdle?.item === n) nextIdle = null; }); }
   }
   if (!running && (chain || (dealer.ready && soonChain()) || Date.now() >= holdUntil)) next();
   else recoverPlayback();
@@ -459,7 +495,7 @@ function unlock() {
   if (unlocked) return;
   unlocked = true;
   soundChip.hidden = true;   // the sound is on from this gesture: the pill was only hidden by a tap on itself before (solvifyab 20 Oct)
-  for (const v of [A, B]) {
+  for (const v of VIDEOS) {
     v.muted = !(v===cur && currentItem?.sound && audio.settings.enabled);
     if (v.paused && v.src) v.play().then(() => { if (v !== cur) v.pause(); }).catch(() => {});
   }
@@ -675,7 +711,11 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
     // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
     // up 0.7 s late.
-    preloadNext:clip=>{if(loading||!cur||unusedLine(clip.url))return;const w=dealer.ready&&dealer.sharedChat?gameTable?.idleChain:null;if(w&&clip.startAt&&w.endAt<clip.startAt-60)return;videoPreloader.prepare(cur===A?B:A,dealerLineUrl(clip.url,$('#dealerLanguage').value)??dealerClipUrl(clip.url,clip.variant)).catch(()=>{});},
+    // Emil 12 Nov: the next take of the plan goes into its own hidden element (the pool above), and on a computer the one
+    // after it too (second: only into an empty element), so a take is decoded to its first frame well before its step
+    preloadNext:(clip,second=false)=>{if(!cur||unusedLine(clip.url)||(second&&POOL<4))return;prepareIn(dealerLineUrl(clip.url,$('#dealerLanguage').value)??dealerClipUrl(clip.url,clip.variant),'deal',second)?.ready.catch(()=>{});},
+    // the takes of seats other players sit at (shared-table.js: the owners changed), in the background
+    warmSeats:(seats,language)=>{if(!tableMediaReady)return;for(const url of tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).flatMap(dealerClipVariants))videoBuffer.load(url,5).catch(()=>{});},
     warmPlan:plan=>{unclaspFor(plan);const first=plan?.steps?.find(s=>s.clip)?.startAt;if(first)settleIdleBy(first);for(const step of plan?.steps??[])if(step.clip&&!unusedLine(step.clip.url))videoBuffer.load(dealerLineUrl(step.clip.url,$('#dealerLanguage').value)??dealerClipUrl(step.clip.url,readyVariant(plan,step)),0).catch(()=>{});},
     playNow:item=>{yieldAnswer();if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
     // A line over the clips: its sound plays on top of the deal, no idle starts until it ends. True when this viewer hears
