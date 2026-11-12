@@ -141,7 +141,7 @@ $('#exitBtn').onclick=leave;$('#backBuild').onclick=()=>{if('speechSynthesis' in
 const loaded=src=>new Promise(ok=>{const i=new Image();i.onload=i.onerror=()=>ok();i.src=src});
 $('#createBtn').onclick=async()=>{const L=$('#launch');const sp=$$('.launch-steps span');sp.forEach(s=>s.classList.remove('done'));L.classList.add('on');
 const fail=m=>{L.classList.remove('on');alertCreate(m)};
-let t;try{const r=await fetch('/api/studio/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:st.name||'Blackjack',dealer:st.dealer,room:st.room,felt:st.felt,custom:st.custom,lang:st.lang,limit:st.limit,logoPos:st.logoPos,layout:st.layout,tempo:st.dealer==='astrid2'?st.tempo:'1',logo:st.logo||null,logoName:st.logo?st.logoName:null})});
+let t;try{const r=await fetch('/api/studio/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:st.name||'Blackjack',dealer:st.dealer,room:st.room,felt:st.felt,custom:st.custom,lang:st.lang,limit:st.limit,logoPos:st.logoPos,layout:st.layout,tempo:st.tempo,logo:st.logo||null,logoName:st.logo?st.logoName:null})});
 t=await r.json();if(r.status===401){L.classList.remove('on');st.email='';go('login');$('#formErr').textContent='Sign in to create a table.';return}if(!r.ok)return fail(t.error||'Could not create the table')}catch{return fail('Could not reach the server')}
 st.slug=t.slug;save();sp[0].classList.add('done');
 await loaded(DEALERS[st.dealer].cut);sp[1].classList.add('done');

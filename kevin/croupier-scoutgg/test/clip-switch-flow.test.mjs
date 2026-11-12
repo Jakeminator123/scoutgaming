@@ -40,3 +40,11 @@ test('the takes of seats other players sit at are fetched when they sit down', (
 test('a late take catches up by at most 1.15x at Fast and 1.25x else', () => {
   assert.match(app, /item\.baseRate\*Math\.min\(item\.tempo>=2\?1\.15:1\.25,/);
 });
+
+// Emil 12 Nov: a Paow table saved as Fast dealt at Normal. The studio sent the picked tempo for Astrid only (from when she
+// alone had tempos) and '1' for Paow, which the server reads as Normal.
+test('the studio saves the picked tempo for every dealer', () => {
+  const studio = fs.readFileSync(new URL('../public/studio/studio.js', import.meta.url), 'utf8');
+  assert.match(studio, /layout:st\.layout,tempo:st\.tempo,/);
+  assert.doesNotMatch(studio, /tempo:st\.dealer===/);
+});
