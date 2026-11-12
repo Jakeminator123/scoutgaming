@@ -4,8 +4,9 @@
 (function () {
   // The still has no src in the HTML: a browser may paint while this file loads, and it must not paint Astrid then.
   // Same choice as dealers.js pick() and savedRoom(): ?dealer / ?room first, then the viewer's saved one. Keep V and the
-  // lists in step with dealers.js.
-  var V = '?v=20261021a', KEYED = ['paow', 'astrid2'], ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
+  // lists in step with dealers.js (test/network-flow.test.mjs holds them to it: with another V the room and the plate
+  // were fetched twice, 2.8 MB more at the start, Emil 12 Nov).
+  var V = '?v=20261023a', KEYED = ['paow', 'astrid2'], ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
   var st = document.getElementById('stage'), im = st && st.querySelector('.still');
   if (!st || !im) return;
   var d = 'astrid2', room = 'darkhall';
@@ -19,6 +20,6 @@
   st.classList.add('pending');
   setTimeout(function () { st.classList.remove('pending'); }, 4000);
   // Start the room and the dealer's VILA plate now, not when the game's modules have run (about 0.7 s later).
-  im.src = '/media/dealers/rooms-v2/' + room + '.png' + V;
-  new Image().src = '/media/dealers/' + d + '/v2/vila.png' + V;
+  im.src = '/media/dealers/rooms-v2/' + room + '.webp' + V;
+  new Image().src = '/media/dealers/' + d + '/v2/vila.webp' + V;
 })();

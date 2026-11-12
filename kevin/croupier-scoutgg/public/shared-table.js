@@ -8,6 +8,7 @@ import { firstFaceTime } from './card-face-projection.js';
 import { DEAL_CONTACT } from './card-table-layout.js';
 import { dealer,dealerRoom,readyVariant,variantOffset } from './dealers.js';
 import { boxLabel } from './box-label.js';
+import { createClockSync } from './clock-sync.js';
 const $=s=>document.querySelector(s);
 // Emil 7 Nov: how long before her body is needed for a talk her own idles stop (a 3 s idle that just began lands on VILA
 // in this at 2.5x, app.js settleIdleBy)
@@ -38,6 +39,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   }
   let selected=new Set(),stepKey=null,currentDeal=null,lastTick=null,sourceFrame=0,renderKey='';
   const time=()=>Date.now()+offset;
+  // the table's clock from the answer with the shortest round trip, not the latest one (clock-sync.js, Emil 12 Nov)
+  const clock=createClockSync();
+  let stateSig=null;
   // the table waits for the deal until its last card has landed (plan.turnAt): the next player decides while the dealer
   // finishes the move, and a card he asks for starts after it (server/shared-table.mjs)
   const busy=()=>Boolean(state?.plan&&time()<(state.plan.turnAt??state.plan.endAt));
@@ -67,7 +71,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   function accept(next,sentAt=Date.now()) {
     if(state&&(next.version<state.version||(next.version===state.version&&next.serverNow<state.serverNow)))return;
     const previous=state;
-    offset=next.serverNow-(sentAt+Date.now())/2;state=next;presentationState(next);applyLimits(next.limits);
+    offset=clock.add(next.serverNow,sentAt);state=next;if(next.sig)stateSig=next.sig;presentationState(next);applyLimits(next.limits);
     if(entered&&previous?.me?.seats.length&&!next.me?.seats.length){
       entered=false;selected.clear();entryStep=1;notice='You left the table. Your seats are available.';
       $('#gate').classList.remove('off');document.querySelector('.app').classList.remove('seated');
@@ -133,7 +137,12 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   }
   async function fetchState(){
     if(document.hidden||polling||sending)return;polling=true;
-    try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state'})});const b=await r.json();if(!r.ok)throw new Error(b.error);if(notice.startsWith('Connection lost.'))notice='';accept(b,sentAt);$('#reconnectTable').hidden=true;}
+    // Emil 12 Nov: the question names the state this page has (since); when nothing changed the server answers with its
+    // time alone (~60 bytes instead of ~5 kB, 86 times a minute), and the page keeps what it has
+    try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state',...(state&&stateSig?{since:stateSig}:{})})});const b=await r.json();if(!r.ok)throw new Error(b.error);
+      const lost=notice.startsWith('Connection lost.');if(lost)notice='';
+      if(b.same&&state){if(b.serverNow>=state.serverNow){offset=clock.add(b.serverNow,sentAt);state.serverNow=b.serverNow;}if(lost)render();}else accept(b,sentAt);
+      $('#reconnectTable').hidden=true;}
     catch{notice='Connection lost. Reconnecting to your table.';$('#reconnectTable').hidden=false;render();}
     finally{polling=false;}
   }
@@ -186,6 +195,12 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     $('#here').textContent=(state?.players.filter(p=>p.online).map(p=>p.name).join(' · ')||'No players yet');
     boxes.setPlayers?.(state?.players??[],state?.me?.id);
   }
+  // Emil 12 Nov ("it must flow on a worse line too"): a take still being fetched when its step begins (a slow line, a round
+  // another player started) must not hold the game. The card followed the take's frames alone, so until the take came up
+  // it stayed off the table and then appeared when the step ended. Now, until the take's first frame is on screen
+  // (dealStarted), the card follows the table's clock: it lies on its place at the time it would have landed, with or
+  // without the take.
+  let dealStarted=false;
   function drawCards() {
     if(!state)return;
     const plan=state.plan,now=time();
@@ -194,10 +209,10 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     let revealed=Boolean((plan&&now<plan.endAt?plan.before:round)?.dealer.length>1);
     if((plan&&now<plan.endAt?plan.before:round)?.holeDraw)visible.add((plan&&now<plan.endAt?plan.before:round).holeDraw);
     if(plan)for(const s of plan.steps){
-      if(s.kind==='reveal'&&now>=s.startAt){const elapsed=currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);if(!s.clip||elapsed>=firstFaceTime(s.track??'flip'))revealed=true;}
+      if(s.kind==='reveal'&&now>=s.startAt){const elapsed=dealStarted&&currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);if(!s.clip||elapsed>=firstFaceTime(s.track??'flip'))revealed=true;}
       if(s.kind==='deal') {
         // Not adopted yet (a plan that arrived late): count from the deal take too, past a ready dealer's in-transition.
-        const elapsed=currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);
+        const elapsed=dealStarted&&currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);
         if(elapsed>=firstFaceTime(s.track??s.seat))visible.add(s.shoeDraw);
       }
     }
@@ -351,13 +366,14 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       if(step) {
         // A ready dealer's run variant may start with his in-transition: card timing counts from the deal take itself.
         const variant=readyVariant(plan,step),lead=variantOffset(variant,step.track);
+        dealStarted=false;
         currentDeal=step.kind==='deal'||(step.kind==='reveal'&&step.clip)?step:null;sourceFrame=Math.max(0,(now-step.startAt)/1000)*(step.rate??1)-lead;let landed=false;
         
         // fit: a ready dealer's take is shorter than the slot (timed on Astrid's): the player stretches it to the slot.
         // A table's tempo (step.rate, Emil 28 Oct) gives a slot of frames/(24*rate): the same fit plays it rate times faster,
         // and every count of his frames here is media time (wall time * rate).
-        playNow({...step.clip,variant,kind:'shared-game',tempo:step.rate??null,fit:dealer.ready&&currentDeal?(step.endAt-step.startAt)/1000:null,startOffset:Math.max(0,(now-step.startAt)/1000)*(step.rate??1), timelineTime:()=>Math.max(0,(time()-step.startAt)/1000),
-          onStart:()=>{if(stepKey!==key)return;if(currentDeal)cards.beginDeal(step.seat,step.shoeDraw,step.track??step.seat);},
+        playNow({...step.clip,variant,kind:'shared-game',slot:(step.endAt-step.startAt)/1000,tempo:step.rate??null,fit:dealer.ready&&currentDeal?(step.endAt-step.startAt)/1000:null,startOffset:Math.max(0,(now-step.startAt)/1000)*(step.rate??1), timelineTime:()=>Math.max(0,(time()-step.startAt)/1000),
+          onStart:()=>{if(stepKey!==key)return;dealStarted=true;if(currentDeal)cards.beginDeal(step.seat,step.shoeDraw,step.track??step.seat);},
           onFrame:frame=>{if(stepKey!==key)return;frame-=lead;sourceFrame=frame;if(currentDeal){drawCards();cards.advanceDeal(frame);if(!landed&&frame>=DEAL_CONTACT[step.track??step.seat].contact){landed=true;audio?.play('land');}}},
         });
       }
@@ -411,7 +427,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   $('#pauseDemo').addEventListener('click',async()=>{if(confirm('Start a 24-hour demo break on this browser profile? New bets and refills will be blocked on every table. This break cannot be cancelled. Existing hands can stand or time out.'))await request('pause');});
   $('#reconnectTable').addEventListener('click',fetchState);
   $('#previewMode').disabled=true;$('#previewMode').closest('label').hidden=true;
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){stepKey=null;fetchState();syncPlayback();}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){stepKey=null;clock.reset();fetchState();syncPlayback();}});
   setInterval(fetchState,700);setInterval(syncPlayback,50);fetchState();
   return {select:async(id,field='main')=>{
     const seat=Number(id.slice(-1))-1;

@@ -16,6 +16,7 @@ import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
 import { ROOT, loadEnv, need } from "./env.mjs";
 import { createTableService } from "./table-service.mjs";
+import { encodingFor, compressedFile } from "./compress-static.mjs";
 import { createSafetyAudit } from './safety-audit.mjs';
 import { authorized,sameOrigin,createRateLimit,guestToken,clientAddress } from './request-safety.mjs';
 import { RESPONSES,approvedSpeech,localResponse } from './dealer-policy.mjs';
@@ -540,7 +541,7 @@ function randomId(){return `${Date.now().toString(36)}-${Math.random().toString(
 
 // ------------------------------------------------------------------ http ---
 const TYPES = { ".mp3": "audio/mpeg", '.wav': 'audio/wav', ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+  ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 
 /**
  * Fil med Range-stöd som ALLTID släpper sitt filhandtag (lärdomar från jep-live-blackjack):
@@ -551,12 +552,23 @@ function sendFile(req, res, file) {
   let stat;
   try { stat = statSync(file); if (!stat.isFile()) throw 0; } catch { res.writeHead(404).end("inte hittad"); return; }
   const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
-  const immutable = /\.(mp4|png|jpg)$/.test(file);
+  const immutable = /\.(mp4|png|jpg|webp)$/.test(file);
   const base = {
     "Content-Type": type, "Accept-Ranges": "bytes",
     "Cache-Control": file.startsWith(ANSWERS+path.sep)?"private, no-store":immutable ? "public, max-age=86400" : "no-cache",
     "ETag": `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}"`,
   };
+  // Emil 12 Nov: the game's text files go compressed to a browser that takes it (compress-static.mjs); never a part of one
+  const encoding = req.headers.range ? null : encodingFor(file, stat.size, String(req.headers["accept-encoding"] ?? ""));
+  const packed = encoding ? compressedFile(file, stat, encoding) : null;
+  if (/\.(?:js|mjs|css|html|json|svg)$/i.test(file)) base.Vary = "Accept-Encoding";
+  if (packed) {
+    base.ETag = `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}-${encoding}"`;
+    if (req.headers["if-none-match"] === base.ETag) { res.writeHead(304, base).end(); return; }
+    res.writeHead(200, { ...base, "Content-Encoding": encoding, "Content-Length": packed.length, "Accept-Ranges": "none" });
+    res.end(req.method === "HEAD" ? undefined : packed);
+    return;
+  }
   if (!req.headers.range && req.headers["if-none-match"] === base.ETag) { res.writeHead(304, base).end(); return; }
   const m = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
   if (m) {

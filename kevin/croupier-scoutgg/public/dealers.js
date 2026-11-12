@@ -21,10 +21,10 @@ const V = '?v=20261023a';   // bumped 23 Oct: Kevin's rejected idles left the ro
 // review/2026-10-10-card-tracking); until then the game's card follows the track, from there it rests on its seat.
 // 'in' = frames the in-transition adds in front of a -i variant.
 // 'card' = the size (px) their prop card rests at: the game draws its cards at that size for them.
-const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106] };
+const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106], restStart: ['flip'], restEnd: ['hole', 'flip'] };   // restStart/restEnd: meta.json's (clipTiers)
 // Astrid 2.0 (Emil 13 Oct): Astrid on Paow's green plate, H3 takes with the one-hand technique for 5-7 and the dealer
 // (KLARA_ASTRID, metodik/videoklipp/skript/greenscreen/bygg-spelklipp.py). land = build-tracks.py's printout.
-const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106] };
+const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106], restStart: ['flip'], restEnd: ['hole', 'flip'] };
 // Emil 11 Nov (idle-v3): every idle of Astrid and Paow is new, made with MiniMax H3 from her rest image to her rest image
 // (FL2V, only a box round the dealer is generated and set back into the untouched VILA, so the green and the shoe never
 // move; metodik/videoklipp/IDLE-H3.md) and chosen by Emil one by one into the three ways the game plays idles. The old
@@ -81,8 +81,8 @@ const PAOW_IDLES = v3Idles('paow');
 export const DEALERS = {
   // Paow speaks with her cloned voice (ElevenLabs y1V84kz5yZKaet9DveFF, Kevin 12 Nov; was WZVEBKUreb9jAKojf0QF), lip-synced on her own endpoint.
   // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
-  paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/paow.jpg' + V,
-    keyed: { still: '/media/dealers/paow/v2/vila.png' + V }, layerScale: 1, ready: PAOW_READY,
+  paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/paow.jpg' + V,
+    keyed: { still: '/media/dealers/paow/v2/vila.webp' + V }, layerScale: 1, ready: PAOW_READY,
     clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261014i', idles: PAOW_IDLES, handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
     // Emil 11 Nov: under her talk only her calm takes (lugn*), the head and the wait pieces never, like Astrid
     calmTalk: true,
@@ -100,8 +100,8 @@ export const DEALERS = {
   // Astrid 2.0: Astrid as a keyed ready dealer, playing like Paow and Dragge. Her voice is the one her recorded lines have
   // (ElevenLabs Helena, d1PjUBrElTJTH5EkXPZp); her lines are those recordings on her rest image (the moving lip sync
   // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
-  astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
-    keyed: { still: '/media/dealers/astrid2/v2/vila.png' + V }, layerScale: 1, ready: ASTRID2_READY,
+  astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
+    keyed: { still: '/media/dealers/astrid2/v2/vila.webp' + V }, layerScale: 1, ready: ASTRID2_READY,
     clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V3 },
 };
 
@@ -136,6 +136,33 @@ export function dealerClipVariants(url) {
   // table opens: fetched when the plan came, a hit on a slow line waited for them (0.7 s lead, 1.3-1.9 MB at crf 16)
   const hits = dealer.preloadHits && m && dealer.ready.land?.[`${m[1].replace(/^pos/, '')}v`] != null ? ['v', 'iv'] : [];
   return m ? ['', 'i', 'u', 'iu', ...hits].map(v => `${dealer.clips}${m[1]}${v ? '-' + v : ''}.mp4${V}`) : [url];
+}
+
+// Emil 12 Nov ("it must flow on a worse line too"): which of a take's files a table needs, and when. Every run variant of
+// every take was fetched before the Deal button opened (13 MB for one seat in H.264; at 3 Mbit/s the last clip was down
+// after 87 s). But on a table that times its deals on his takes (a studio table: the server names each step's variant,
+// server/shared-table.mjs readyTimeline) only some of them can ever be named:
+//   a take starts '' (joined to the card before) or 'i' (from rest); a take filmed from rest (flip) only ''
+//   it ends '' (joined to the next card), or at rest: 'v' where he has that take (every seat and his own card), else 'u';
+//   a take that ends at rest on film (hole, flip) only ''
+// so pos3-u and pos3-iu, hole-u, flip-i ... are never played there. And of those that are, the first cards of a round
+// only use the ones that end joined ('' and 'i': the run ends on the hole card); the ones that end at rest are a hit or
+// the dealer drawing, seconds later.
+//   first: what must be down before a round can start (the Deal button waits for these)
+//   next:  right after, in the background, in this order (a hit, his turn of the hole card, his own draw; the lines)
+//   rest:  never named on such a table: not fetched (the preview's event buttons fetch theirs when pressed)
+// On any other table (the server does not name variants: every card is the whole move, -iu) everything is first, as before.
+export function clipTiers(url, timed = Boolean(tableDealer), d = dealer) {
+  const m = d.ready && url?.startsWith(d.clips) ? /\/([a-z0-9]+)\.mp4/.exec(url) : null;
+  if (!m) return /goodluck/.test(url ?? '') || !timed ? { first: [url], next: [], rest: [] } : { first: [], next: [url], rest: [] };
+  const take = m[1].replace(/^pos/, ''), q = url.slice(url.indexOf('.mp4') + 4), file = v => `${d.clips}${m[1]}${v ? '-' + v : ''}.mp4${q}`;
+  const every = ['', 'i', 'u', 'iu', ...(d.ready.land?.[`${take}v`] != null ? ['v', 'iv'] : [])];
+  if (!timed) return { first: every.map(file), next: [], rest: [] };
+  const starts = (d.ready.restStart ?? []).includes(take) ? [''] : ['', 'i'];
+  const ends = (d.ready.restEnd ?? []).includes(take) ? [] : starts.map(s => s + (d.ready.land?.[`${take}v`] != null ? 'v' : 'u'));
+  // his turn of the hole card comes after the players' decisions: never among a round's first cards
+  const first = take === 'flip' ? [] : starts, next = take === 'flip' ? starts : ends;
+  return { first: first.map(file), next: next.map(file), rest: every.filter(v => !first.includes(v) && !next.includes(v)).map(file) };
 }
 
 // Which variant a ready dealer plays for a plan step: 'i' when the step opens a run of deals
@@ -197,15 +224,18 @@ export function chooseDealer(id) {
 
 // Rooms behind a keyed dealer. Every room shares Astrid's table pixel for pixel
 // (croupier-dealer-dragge/rooms.py), so only the wall behind him changes.
+// Emil 12 Nov: the rooms' stills and the dealers' rest plates are fetched as WebP (tools/still-webp.py: 0.3 MB for a room
+// and a plate, 2.8 MB as PNG; the PNGs stay beside them as the source). stage-pending.js starts the same two files
+// before this module runs: its V and names must be these, or both are fetched twice (they were: 5.7 MB at the start).
 // Rooms behind a keyed dealer. Every room shares Astrid's table pixel for pixel; rooms-v2 carry
 // the bigger shoe where the KLARA plates draw from (croupier-dealer-dragge/rooms_v2.py).
 export const ROOMS = [
   // wide: the room widened around the 1080 x 1920 frame for the desktop table (desk.css; greenscreen KLARA_DESKTOP, Emil 16 Oct; the other three
   // Emil 28 Oct, metodik bredda-rum-gemini.py)
-  { id: 'darkhall', name: 'Dark Hall', still: '/media/dealers/rooms-v2/darkhall.png' + V, thumb: '/media/dealers/rooms-v2/darkhall-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/darkhall.jpg?v=20261028b' },
-  { id: 'mahogany', name: 'Mahogany Privé', still: '/media/dealers/rooms-v2/mahogany.png' + V, thumb: '/media/dealers/rooms-v2/mahogany-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/mahogany.jpg?v=20261028b' },
-  { id: 'golden', name: 'Golden Salon', still: '/media/dealers/rooms-v2/golden.png' + V, thumb: '/media/dealers/rooms-v2/golden-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/golden.jpg?v=20261028b' },
-  { id: 'azure', name: 'Azure Venue', still: '/media/dealers/rooms-v2/azure.png' + V, thumb: '/media/dealers/rooms-v2/azure-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/azure.jpg?v=20261028b' },
+  { id: 'darkhall', name: 'Dark Hall', still: '/media/dealers/rooms-v2/darkhall.webp' + V, thumb: '/media/dealers/rooms-v2/darkhall-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/darkhall.jpg?v=20261028b' },
+  { id: 'mahogany', name: 'Mahogany Privé', still: '/media/dealers/rooms-v2/mahogany.webp' + V, thumb: '/media/dealers/rooms-v2/mahogany-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/mahogany.jpg?v=20261028b' },
+  { id: 'golden', name: 'Golden Salon', still: '/media/dealers/rooms-v2/golden.webp' + V, thumb: '/media/dealers/rooms-v2/golden-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/golden.jpg?v=20261028b' },
+  { id: 'azure', name: 'Azure Venue', still: '/media/dealers/rooms-v2/azure.webp' + V, thumb: '/media/dealers/rooms-v2/azure-thumb.jpg' + V, wide: '/media/dealers/rooms-wide/azure.jpg?v=20261028b' },
 ];
 
 export function savedRoom() {

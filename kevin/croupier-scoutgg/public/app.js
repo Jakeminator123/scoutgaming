@@ -21,7 +21,7 @@ import { createMediaFetch } from "./media-fetch.js";
 import { createLipTracks } from "./lip-layer.js";
 import { createVideoPreloader, initialVideoOffset } from "./video-preloader.js";
 import { createPlaybackRecovery } from "./playback-recovery.js";
-import { dealer, isAlternative, dealerClipUrl, dealerClipVariants, readyVariant, dealerLineUrl, dealerExtraLineUrl, unusedLine, chooseDealer, DEALERS, ROOMS, savedRoom, chooseRoom, tableDealer } from "./dealers.js";
+import { dealer, isAlternative, dealerClipUrl, clipTiers, readyVariant, dealerLineUrl, dealerExtraLineUrl, unusedLine, chooseDealer, DEALERS, ROOMS, savedRoom, chooseRoom, tableDealer } from "./dealers.js";
 import { createDealerLayer } from "./dealer-layer.js";
 import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
@@ -90,7 +90,7 @@ const held = new Map();
 let loadingVideo = null;   // the element a clip is being started in (not yet the one on screen)
 const holds = v => { const h = held.get(v); return h && (h.role === 'idle' || performance.now() - h.at < 4000) ? h : null; };
 function spare(url, role, soft = false) {
-  const free = VIDEOS.filter(v => v !== cur && v !== loadingVideo);
+  const free = VIDEOS.filter(v => v !== cur && v !== loadingVideo && !v.classList.contains("on"));   // never the one on screen (a clip just started is on screen before it is the current one)
   return free.find(v => holds(v)?.url === url) ?? free.find(v => !holds(v)) ?? (soft ? null : free.find(v => holds(v).role === 'idle')
     ?? (role === 'deal' ? free.sort((a, b) => holds(a).at - holds(b).at)[0] : null)) ?? null;
 }
@@ -144,7 +144,13 @@ function pickIdle(pose = idlePose) {
   // weigh less too (a quarter, then a half), so her nine takes go round instead of the two heaviest taking turns
   const cached = pool.filter(c=>videoBuffer.has(c.url)).map(c => { const i = dealer.sharedChat ? recentIdles.indexOf(c.id) : -1; return i > 0 ? { ...c, vikt: (c.vikt ?? 1) * RECENT_WEIGHT[i] } : c; });
   // never the same gesture twice in a row, whatever its weight (Kevin 21 Oct; before, a heavy one could repeat)
-  const c = pickWeighted(cached.length ? cached : pool.slice(0, 1), lastIdle, Math.random, x => x.id, { sinceHead: idleSinceHead });
+  // Emil 12 Nov ("it must flow on a worse line too"): none of the takes this moment asks for is down yet (a slow line: they
+  // queue behind the deal takes). Before, the first of them was started anyway and she stood on one picture until it had
+  // come (24 s in the test, prova-sent-klipp.mjs). Now any calm take already down that starts and ends in this pose plays
+  // meanwhile (the same one again if it is the only one), and the wanted one is fetched ahead of the other idles.
+  const down = cached.length ? cached : restingPool(manifest.idle).filter(c => !c.fas && (c.from ?? 'vila') === pose && (c.to ?? 'vila') === pose && videoBuffer.has(c.url));
+  if (!cached.length && pool.length) videoBuffer.load(pool[0].url, 4).catch(() => {});
+  const c = pickWeighted(down.length ? down : pool.slice(0, 1), down.length === 1 ? null : lastIdle, Math.random, x => x.id, { sinceHead: idleSinceHead });
   lastIdle = c.id; idleSinceHead = c.head ? 0 : idleSinceHead + 1;
   recentIdles.unshift(c.id); recentIdles.length = Math.min(recentIdles.length, RECENT_WEIGHT.length);
   return c;
@@ -230,7 +236,14 @@ function next() {
       running = false; setTimeout(() => { if (!running && !loading) next(); }, Math.max(15, c.endAt + 45 - gameTable.clock)); return;
     }
     if (c) item = prepared?.chain === c.talk && prepared.startAt === c.startAt ? prepared : chainItem(c);
-    else {
+    // Emil 12 Nov: a take the table names for this moment (a wait piece while the player decides, a take under her talk)
+    // that is not down yet is not waited for on a still picture: she stays at rest (her mouth goes on there, dealer-layer.js),
+    // it is fetched, and the chain is asked again shortly (its next take, or this one once it has come)
+    if (c && item !== prepared && !videoBuffer.has(item.url)) {
+      videoBuffer.load(item.url, 1).catch(() => {});
+      running = false; setTimeout(() => { if (!running && !loading) next(); }, 250); return;
+    }
+    if (!c) {
       if (!manifest.idle.length || Date.now() < holdUntil || (dealer.ready && midRound())) { running = false; return; }   // står på stillbilden
       item = prepared && !prepared.chain && (prepared.from ?? 'vila') === idlePose ? prepared : idleItem(pickIdle());
     }
@@ -240,6 +253,10 @@ function next() {
 }
 
 const CLIP_SOON_MS = 180;
+function showOnly(v) {
+  v.classList.add("on");
+  for (const o of VIDEOS) if (o !== v && o.classList.contains("on")) { o.classList.remove("on"); o.pause(); }
+}
 async function play(item) {
   if (isAlternative) {
     // His recorded lines play in the table's language (Swedish or English); anything else he has no take for is skipped.
@@ -251,6 +268,13 @@ async function play(item) {
       item.complete?.(false); setTimeout(() => { if (!running && !loading) next(); }, 0); running = false; return; }
     // A manual deal event stands alone: from rest, the card, back to rest.
     item = { ...item, url: line ?? dealerClipUrl(item.url, item.variant ?? (item.kind === 'event' ? 'iu' : '')) };
+  }
+  // Emil 12 Nov ("it must flow on a worse line too"): a remark of hers between the game's own lines (place your bets, her
+  // table talk) whose take is not down yet is left unsaid, and fetched for the next time. Before, it was waited for: she
+  // stood on one picture until it had come (16 s in the test with a slow line, prova-sent-klipp.mjs), her idles held back.
+  if (item.kind === 'remark' && !videoBuffer.has(item.url)) {
+    videoBuffer.load(item.url, 3).catch(() => {});
+    item.complete?.(false); running = false; setTimeout(() => { if (!running && !loading) next(); }, 0); return;
   }
   loading = true;
   playing = { item, started: false };
@@ -299,7 +323,7 @@ async function play(item) {
     if (done || token !== playToken) return;
     done = true; loading = false; running = false;
     if (loadingVideo === v) loadingVideo = null;
-    clearTimeout(loadTimeout);
+    clearTimeout(loadTimeout); clearInterval(lateTimer);
     if (frameId != null) v.cancelVideoFrameCallback?.(frameId);
     v.onended = v.oncanplay = v.onerror = v.ontimeupdate = null;
     finishCurrent = null;
@@ -315,6 +339,14 @@ async function play(item) {
     setTimeout(() => { if (!running && !loading) next(); }, 0);
   };
   finishCurrent = finish;
+  // Emil 12 Nov ("it must flow on a worse line too"): a clip of the plan still being fetched when its step is over (slot:
+  // the step's length, shared-table.js) is given up, quietly. Before, she stood on the last picture until it was down,
+  // then it was skipped anyway; after a minute the table said "The clip could not load", though the game had long gone on
+  // (the card lies on its place by the table's clock, shared-table.js drawCards). She goes back to her rest or her idles.
+  const lateTimer = item.slot && item.timelineTime ? setInterval(() => {
+    if (started || done || token !== playToken) { clearInterval(lateTimer); return; }
+    if (item.timelineTime() >= item.slot) { clearInterval(lateTimer); finish(true); }
+  }, 100) : 0;
   const loadTimeout = setTimeout(() => {
     if (!started) { sys("The clip could not load. Reconnecting to the table.", "err"); finish(false); }
   }, 60000);
@@ -349,15 +381,18 @@ async function play(item) {
     if(seek) v.currentTime=seek;
     // Show the prepared layer BEFORE play(), so mobile WebKit does not start
     // decoding into an invisible layer and retain its first displayed frame.
-    v.classList.add("on");
-    if(cur&&cur!==v){cur.classList.remove("on");cur.pause();}
+    // Emil 12 Nov: exactly one element is the one on screen. With the pool (above) a clip overtaken between its start and
+    // its first frame (a second clip started within a few ms: a tap, a remark skipped) stayed marked as on screen, never
+    // the current one, so nothing took the mark off again: the dealer layer drew that element, paused on its first
+    // frame, while her clips played unseen in another (a still of 12-20 s, prova-sent-klipp.mjs). Every other element
+    // loses the mark, not only the current one.
+    showOnly(v);
     // the stage's labels follow what is on screen from this moment (QA reads them): play() resolves 0.3–0.5 s later in headless
     { const stage = document.querySelector('#stage'); stage.dataset.clip = item.id ?? item.kind; stage.dataset.chain = item.chain ?? ''; }
     v.play().then(() => {
       if (done || token !== playToken) return;
       clearTimeout(loadTimeout);
-      v.classList.add("on");
-      if (cur && cur !== v) { cur.classList.remove("on"); cur.pause(); }
+      showOnly(v);
       cur = v; currentItem = item; loading = false; if (loadingVideo === v) loadingVideo = null; audio.speech(Boolean(item.sound) || voiceOvers.size > 0); if (playing?.item === item) playing.started = true;
       if(item.kind==='idle'){warmIdle();prepareNextIdle(item);}
       // A dealer with a voice is heard, not captioned over the table (Kevin 10 Oct); one without a voice keeps his words.
@@ -704,10 +739,14 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
   tableBoxes = createTableBoxes($("#tableBoxes"), m, (id,field) => {
     if (gameTable?.preview) requestEvent(id); else gameTable?.select(id,field);
   });
+  const tableClipTiers=(seats,language)=>tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).map(url=>clipTiers(url));
   gameTable = createSharedGameTable({ manifest: m, boxes: tableBoxes, unlock, audio,
     // A ready dealer's takes come in four run variants (dealers.js); all are fetched before the table opens,
     // with the dealer's own lines (not Astrid's) so none has to download mid-round.
-    prepareMedia:async(seats,onProgress,language)=>{await videoBuffer.prepare(tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).flatMap(dealerClipVariants),onProgress);tableMediaReady=true;warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
+    // Emil 12 Nov: only what a round's first cards can use is waited for (clipTiers, dealers.js); the takes of a hit and of
+    // his turn, and the lines after goodluck, follow at once in the background, in the order a round needs them (a plan
+    // that names one moves it to the front, warmPlan); the variants the table can never name are not fetched.
+    prepareMedia:async(seats,onProgress,language)=>{const tiers=tableClipTiers(seats,language);await videoBuffer.prepare(tiers.flatMap(t=>t.first),onProgress);tableMediaReady=true;const next=tiers.flatMap(t=>t.next),take=url=>Boolean(dealer.clips&&url.startsWith(dealer.clips));for(const url of next.filter(take))videoBuffer.load(url,2).catch(()=>{});for(const url of next.filter(url=>!take(url)))videoBuffer.load(url,3).catch(()=>{});for(const c of manifest.idle.filter(c=>c.fas))videoBuffer.load(c.url,4).catch(()=>{});warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
     // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
     // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
     // up 0.7 s late.
@@ -715,7 +754,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // after it too (second: only into an empty element), so a take is decoded to its first frame well before its step
     preloadNext:(clip,second=false)=>{if(!cur||unusedLine(clip.url)||(second&&POOL<4))return;prepareIn(dealerLineUrl(clip.url,$('#dealerLanguage').value)??dealerClipUrl(clip.url,clip.variant),'deal',second)?.ready.catch(()=>{});},
     // the takes of seats other players sit at (shared-table.js: the owners changed), in the background
-    warmSeats:(seats,language)=>{if(!tableMediaReady)return;for(const url of tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).flatMap(dealerClipVariants))videoBuffer.load(url,5).catch(()=>{});},
+    warmSeats:(seats,language)=>{if(!tableMediaReady)return;for(const t of tableClipTiers(seats,language))for(const url of [...t.first,...t.next])videoBuffer.load(url,5).catch(()=>{});},
     warmPlan:plan=>{unclaspFor(plan);const first=plan?.steps?.find(s=>s.clip)?.startAt;if(first)settleIdleBy(first);for(const step of plan?.steps??[])if(step.clip&&!unusedLine(step.clip.url))videoBuffer.load(dealerLineUrl(step.clip.url,$('#dealerLanguage').value)??dealerClipUrl(step.clip.url,readyVariant(plan,step)),0).catch(()=>{});},
     playNow:item=>{yieldAnswer();if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
     // A line over the clips: its sound plays on top of the deal, no idle starts until it ends. True when this viewer hears
