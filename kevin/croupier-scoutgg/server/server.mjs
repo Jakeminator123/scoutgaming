@@ -784,7 +784,7 @@ async function api(req, res, route) {
         const roomId = sessionName(b?.session ?? "astrid");
         if (b?.op && pratAt(roomId)) {
           const set = [].concat(res.getHeader("Set-Cookie") ?? []).join(";"), guest = guestToken(req.headers) ?? /astrid_guest=([a-f0-9]{64})/.exec(set)?.[1] ?? null;
-          if (b.op === "state") { bjPrat.sedd(roomId, guest); bjPrat.tick(roomId); }
+          if (b.op === "state") { bjPrat.sedd(roomId, guest); if (b.inne === true) bjPrat.inne(roomId, guest); bjPrat.tick(roomId); }
           else if (b.op === "join") bjPrat.valkommen(roomId, guest, String(b.name ?? "").slice(0, 24)).catch(() => {});
           else if (b.op !== "leave") bjPrat.aktiv(roomId, guest, shared.snapshot(roomId, guest).me?.name ?? null);
         }
@@ -845,7 +845,7 @@ const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key 
   catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
 // her own talk at the table (blackjack-prat.mjs): welcome, small talk, questions, jokes; only for active players, only with
 // a warm worker (never as text)
-const bjPrat = bjChat ? createBlackjackPrat({ chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
+const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
   view: room => shared.snapshot(room), lang: room => shared.language(room),
   speak: (room, text, language) => speakAnswer(room, dealerOf(room), text, language, { textOk: false }) }) : null;
 const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room) }) : null;
@@ -998,6 +998,7 @@ room.on("connection", (ws) => {
       if(text&&ws.boUser)activity.log({user:ws.boUser,sid:ws.sid,ip:ws.address,ua:ws.ua,kind:"chat",table:ws.session,guest:ws.guest,detail:{len:text.length}});   // never the text
       if(!chatLimit(ws.address)){send(ws,{t:'notice',text:'Please wait a minute before sending more messages.'});return;}
       if(ws.guest&&shared.paused(ws.guest)){send(ws,{t:'notice',text:RESPONSES.support});return;}
+      if(text&&ws.guest)shared.active(ws.session,ws.guest);   // writing to the dealer keeps the seat (Emil 13 Nov, shared-table.mjs active)
       // Emil 6 Nov: at a chat dealer's table (Astrid 2.0) the roulette's shared chat: checked, shared, answered to the table
       // (blackjack-bordchatt.mjs); a question about the asker's own money stays private (talkReply)
       if(text&&bjChatt?.handles(dealerOf(ws.session))){

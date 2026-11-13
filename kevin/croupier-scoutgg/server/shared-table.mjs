@@ -612,7 +612,20 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
   }
   // when the table's talk track is free again (the roulette's shared chat asks, roulette-bordchatt.mjs ledig)
   const talkUntil=session=>{const r=load(sessionName(session));return Math.max(0,...(r.talk??[]).map(x=>x.endAt));};
-  return{run,tick,readGameState,addTalk,talkUntil,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
+  // Emil 13 Nov: a player who talks with the dealer is at the table. Only a bet or a move counted, so someone who chatted
+  // for 90 s while the table bet lost the seat ("You left the table"), and her answers after that were neither shown nor
+  // said to them. A chat message now counts as something done (the idle-seat rule in advance(), IDLE_SEAT_MS).
+  function active(session,token){
+    if(!token)return false;
+    const id=sessionName(session),key=keyFor(token);
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      const me=db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(id)?player(id,key):null;
+      if(!me){db.exec('COMMIT');return false;}
+      const r=load(id);(r.lastAct??={})[me.id]=now();save(id,r);db.exec('COMMIT');return true;
+    }catch(e){db.exec('ROLLBACK');return false;}
+  }
+  return{run,tick,readGameState,addTalk,talkUntil,active,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
     const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(sessionName(room));
     const r=row?JSON.parse(row.state):null;
     return {room,language:dealerLanguage(r?.language),roundId:r?.roundId??null,parent:db.prepare('SELECT seq FROM audit_events WHERE room=? ORDER BY seq DESC LIMIT 1').get(room)?.seq??null,sessionRevision:String(r?.version??0),roundRevision:`${r?.roundId??'none'}:${r?.version??0}`,phase:r?.plan&&r.plan.endAt>now()?'dealing':r?.round?.phase??r?.phase??'idle'};

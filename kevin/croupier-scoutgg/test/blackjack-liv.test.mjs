@@ -225,3 +225,46 @@ test('a piece that waited for its talk to be known is measured from when it arri
   assert.equal(lips.natet().q, 0);
   assert.ok(lips.natet().styck <= 180, `${lips.natet().styck} ms a piece`);
 });
+
+// Emil 13 Nov: "the first thing she says to a player who comes to the table is not said properly with lip sync". A studio
+// link seats the player as the page opens; the welcome then went out behind the loading screen.
+function pratInne() {
+  let now = 1_000_000;
+  const said = [], asked = [];
+  const p = createBlackjackPrat({ vantaInne: true, now: () => now, random: () => 0.1, sleep: async (ms) => { now += ms; p.sedd('t', G); if (now >= inneVid) p.inne('t', G); },
+    chat: { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; } },
+    speak: async (room, text) => { said.push([now, text]); return { id: 'x' }; }, worker: () => true, ledig: () => 0,
+    view: () => ({ phase: 'bets', plan: null, round: null, players: [{ id: 'p', name: 'Rickard' }], owners: [] }) });
+  let inneVid = Infinity;
+  return { p, said, asked, start: () => 1_000_000, inneEfter: (ms) => { inneVid = 1_000_000 + ms; } };
+}
+const G = 'h'.repeat(64);
+
+test('the welcome waits until the page says the player is at the table for real', async () => {
+  const x = pratInne();
+  x.inneEfter(14_000);   // the loading screen, the clips, the first tap: 14 s after sitting down
+  await x.p.valkommen('t', G, 'Rickard');
+  assert.equal(x.said.length, 1);
+  assert.equal(x.asked[0].kind, 'valkommen');
+  const after = x.said[0][0] - x.start();
+  assert.ok(after >= 14_000 && after <= 15_000, `welcomed ${after} ms after sitting down (inside at 14 000)`);
+});
+
+test('a page that never says it is inside is not welcomed, and is the next time it sits down', async () => {
+  const x = pratInne();
+  await x.p.valkommen('t', G, 'Rickard');   // 3 min, never inside
+  assert.equal(x.said.length, 0);
+  x.inneEfter(0);
+  await x.p.valkommen('t', G, 'Rickard');
+  assert.equal(x.said.length, 1, 'the next visit is welcomed (not held back by the 10 min rule)');
+});
+
+test('the page says it is inside with its state question, only when the loading screen is gone, the clips down and the sound unlocked', () => {
+  const pub = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
+  assert.match(pub('app.js'), /const playerInside = \(\) => \(grind\?\.oppet\(\) \?\? true\) && tableMediaReady && unlocked && !document\.hidden && Boolean\(document\.querySelector\('\.app'\)\?\.classList\.contains\('seated'\)\);/);
+  assert.match(pub('shared-table.js'), /\.\.\.\(inside\(\)\?\{inne:true\}:\{\}\)/);
+  assert.match(pub('gpu-grind.js'), /return \{ oppet: \(\) => borttagen \|\| \(lage === "spel" && performance\.now\(\) - oppnad > 800\) \};/);
+  const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
+  assert.match(server, /if \(b\.inne === true\) bjPrat\.inne\(roomId, guest\);/);
+  assert.match(server, /createBlackjackPrat\(\{ vantaInne: true,/);
+});

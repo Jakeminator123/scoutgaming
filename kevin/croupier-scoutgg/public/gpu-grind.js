@@ -26,7 +26,7 @@ const STYLE = `
 @keyframes gpuSnurr{to{transform:rotate(360deg)}}`;
 
 export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKlar = () => true }) {
-  if (new URLSearchParams(location.search).get("grind") === "0") return;
+  if (new URLSearchParams(location.search).get("grind") === "0") return { oppet: () => true };
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
   el.innerHTML = '<div class="inne"><div class="snurr" aria-hidden="true"></div><div class="over">Live blackjack · AI dealer</div>' +
@@ -45,8 +45,11 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
     if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = "Loading"; over.textContent = "Live blackjack · AI dealer"; knapp.hidden = true; }
     else { txt.textContent = "The game was closed due to inactivity"; over.textContent = "Session closed"; knapp.hidden = false; bar.style.width = "0"; }
   };
-  const stang = () => { lage = "spel"; el.classList.add("klar"); borta = null; };
-  const av = () => { clearInterval(timer); clearInterval(stapelTimer); el.remove(); st.remove(); };
+  // oppet (Emil 13 Nov): the screen is gone and the table is what the player sees (0.8 s after it began to fade, its
+  // fade is 0.6 s); app.js tells the server so, and the dealer's welcome waits for it
+  let oppnad = 0, borttagen = false;
+  const stang = () => { if (lage !== "spel") oppnad = performance.now(); lage = "spel"; el.classList.add("klar"); borta = null; };
+  const av = () => { borttagen = true; clearInterval(timer); clearInterval(stapelTimer); el.remove(); st.remove(); };
   knapp.addEventListener("click", () => { senast = Date.now(); visa("laddar"); fraga?.(); });
 
   // the bar: toward its end while one waits (never still, never full until it is done)
@@ -81,4 +84,5 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   };
   fraga();
   timer = setInterval(fraga, 2500);
+  return { oppet: () => borttagen || (lage === "spel" && performance.now() - oppnad > 800) };
 }

@@ -25,10 +25,16 @@ export const avtryck = (v) => v?.phase !== 'round' ? `mellan:${v?.roundId ?? ''}
  * is said); worker(room) -> a lip-sync worker is warm for the table's dealer; ledig(room) -> ms when her talk track is free;
  * view(room) -> the shared table's snapshot; lang(room).
  */
-export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = () => 'en', dealer = () => 'astrid2', log = console.log, random = Math.random, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+// vantaInne (Emil 13 Nov, "the first thing she says to a player who comes to the table is not said properly with lip
+// sync"): the welcome went out as soon as the player had a seat, and a studio link seats them the moment the page opens:
+// behind the loading screen, the clips and her mouth's decoder still starting, the sound not yet allowed by the browser
+// (it needs a tap). Now the page says when the player is in fact at the table (inne: the loading screen gone, the
+// clips down, the sound unlocked by a tap, the tab in front; app.js, with its state question), and the welcome waits
+// for that, up to 3 min. A page that never says it is not welcomed (and may be the next time it sits down).
+export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, ledig, view, lang = () => 'en', dealer = () => 'astrid2', log = console.log, random = Math.random, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!chat?.prat) return null;
   const bord = new Map();
-  const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), chatt: 0, nasta: now() + 30_000, igang: false, halsade: new Map(), valkomnar: 0 }).get(room);
+  const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), inne: new Map(), chatt: 0, nasta: now() + 30_000, igang: false, halsade: new Map(), valkomnar: 0 }).get(room);
   const aktiva = (B, t = now()) => [...B.sedda.entries()].filter(([, v]) => t - v.at < SEDD_MS && t - (v.aktiv ?? 0) < AKTIV_MS);
 
   async function sag(room, kind, facts, farsk = () => true) {
@@ -56,6 +62,8 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
       const B = tab(room), g = B.sedda.get(guest) ?? { namn: null };
       B.sedda.set(guest, { ...g, at: now(), aktiv: now(), namn: namn || g.namn || null });
     },
+    /** The guest's page says the player is at the table for real (see vantaInne). */
+    inne(room, guest) { if (guest) tab(room).inne.set(guest, now()); },
     /** Someone chatted: her small talk waits. */
     chattat(room) { tab(room).chatt = now(); },
     /** A player sat down: a welcome by name as soon as a worker is up (~1 min from cold), welcome back when they met. */
@@ -65,14 +73,17 @@ export function createBlackjackPrat({ chat, speak, worker, ledig, view, lang = (
       this.aktiv(room, guest, namn);
       if (t - (B.halsade.get(guest) ?? 0) < 600_000) return;
       B.halsade.set(guest, t);
+      if (vantaInne) B.inne.delete(guest);   // what an earlier visit of theirs said does not count for this one
       // Beta report sv2-770 (11 Nov, only with the voice): "the dealer greets twice when you sit down". The welcome waits up
       // to 100 s for a worker (a cold GPU); meanwhile her small talk could ask the new player something ("Hi Lina, what
       // brings you here tonight?") and then the welcome came too. While a welcome is on its way she makes no small talk.
       B.valkomnar++;
       try {
-        for (let i = 0; i < 50 && !worker(room); i++) await sleep(2000);
+        const redo = () => worker(room) && (!vantaInne || B.inne.has(guest));
+        for (let i = 0; i < (vantaInne ? 360 : 50) && !redo(); i++) await sleep(vantaInne ? 500 : 2000);
         const da = B.sedda.get(guest);
-        if (!worker(room) || !da || now() - da.at > 15_000) return;               // no worker, or the player left
+        if (vantaInne && !B.inne.has(guest)) B.halsade.delete(guest);             // never came in: welcomed the next time
+        if (!redo() || !da || now() - da.at > 15_000) return;                     // no worker, not inside, or the player left
         for (let i = 0; i < 40 && (B.igang || ledig(room) > now() + 4000); i++) await sleep(300);
         await sag(room, 'valkommen', { namn: da.namn, fraga: da.namn, fragaGast: guest });
       } finally {

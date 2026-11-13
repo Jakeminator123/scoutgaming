@@ -27,7 +27,11 @@ import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
-startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady });
+const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady });
+// Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
+// down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
+// welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.
+const playerInside = () => (grind?.oppet() ?? true) && tableMediaReady && unlocked && !document.hidden && Boolean(document.querySelector('.app')?.classList.contains('seated'));
 
 const $ = (s) => document.querySelector(s);
 const A = $("#va"), B = $("#vb");
@@ -740,7 +744,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     if (gameTable?.preview) requestEvent(id); else gameTable?.select(id,field);
   });
   const tableClipTiers=(seats,language)=>tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).map(url=>clipTiers(url));
-  gameTable = createSharedGameTable({ manifest: m, boxes: tableBoxes, unlock, audio,
+  gameTable = createSharedGameTable({ manifest: m, boxes: tableBoxes, unlock, audio, inside: playerInside,
     // A ready dealer's takes come in four run variants (dealers.js); all are fetched before the table opens,
     // with the dealer's own lines (not Astrid's) so none has to download mid-round.
     // Emil 12 Nov: only what a round's first cards can use is waited for (clipTiers, dealers.js); the takes of a hit and of

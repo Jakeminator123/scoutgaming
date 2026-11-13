@@ -90,3 +90,22 @@ test('(a) after a round the boxes he did not bet on are released; (b) with someo
     assert.equal(z.st('guest').owners.filter(Boolean).length,7);
   }finally{z.close();}
 });
+
+// Emil 13 Nov: "a player who only chats loses the seat after 90 seconds" (and her answers then are neither shown nor said)
+test('a chat message counts as something done: a player who talks with the dealer keeps the seat', () => {
+  const x=table();
+  try{
+    x.send('guest','join',{name:'Rickard',seats:[3]});
+    x.clock.t+=60000;x.st('guest');x.t.tick();
+    assert.equal(x.t.active('room','guest'),true);   // a chat message at 60 s
+    x.clock.t+=60000;x.st('guest');x.t.tick();
+    assert.ok(x.st('kevin').owners[3],'still seated 120 s after sitting down: 60 s since the message');
+    x.clock.t+=31000;x.st('guest');x.t.tick();
+    assert.equal(x.st('kevin').owners.filter(Boolean).length,0,'released 90 s after the last message');
+    assert.equal(x.t.active('room','nobody'),false,'someone unknown at the table changes nothing');
+    assert.equal(x.t.active('no-such-room','guest'),false);
+    assert.equal(x.t.active('room',null),false);
+  }finally{x.close();}
+  const server=readFileSync(new URL('../server/server.mjs',import.meta.url),'utf8');
+  assert.match(server,/if\(text&&ws\.guest\)shared\.active\(ws\.session,ws\.guest\);/);
+});
