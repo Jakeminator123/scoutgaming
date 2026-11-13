@@ -42,6 +42,19 @@ const en = {
   loadKicker: "Live roulette", loadSteps: { rum: "Room", astrid: "Dealer", klipp: "Clips", hjul: "Wheel" },
   loading: { start: "Opening the studio", wheel: "Wheel", dealer: "Dealer", physics: "Physics", table: "Table", studio: "Studio", welcome: "Welcome" },
   dealerTag: "AI dealer",
+  // mobilen (js/ui-mobil.mjs, js/chatt-mobil.mjs)
+  menu: "Menu", menuTitle: "Menu", nickname: "Nickname", nicknameHint: "Shown in the chat and the winners list.", rulesShort: "Rules", statsShort: "Statistics",
+  backToTable: "TABLE", backToTableLbl: "Back to the table", openChat: (n) => (n ? `Open the table chat, ${n} new` : "Open the table chat"),
+  nextRound: "NEXT ROUND", betsOpenIn: (s) => `BETS OPEN IN ${s} S`, goodLuck: "GOOD LUCK", secs: (s) => `${s} S`, tapPlay: "TAP PLAY",
+  atTable: (n) => `${n} at table`, playersWon: (n, sum) => [String(n), n === 1 ? " player won " : " players won ", sum],
+  players: (n, d, m) => `${n} ${n === 1 ? "player" : "players"} · ${d} on desktop · ${m} on mobile`,
+  noWinShort: "NO WIN THIS TIME", cleared: "Bets cleared", holdUndo: "Undo. Hold to clear all bets",
+  tableChat: "TABLE CHAT", saySomething: (d) => `Say something to ${d}…`, msgLabel: "Message to the table", send: "Send",
+  quickBet: ["Good luck all!", "Spin it, Astrid", "Nice one", "Haha"], quickSpin: ["Come on!", "Here we go", "Fingers crossed", "Haha"],
+  youAre: (n) => `You are ${n}. Change your nickname in the menu.`, onlyYou: "Only you can see this message",
+  notShared: "Not shared with the table.", slowDown: "Slow down a little: a few messages a minute.", notSent: "Not sent. Try again.",
+  answering: (d, who) => `${d} is answering ${who}`, andMore: " and more", youLower: "you",
+  rulesNoteMobile: "Tap a number for a straight bet. Tap the line between two numbers for a split, the cross between four for a corner, the left edge of a row for a street and the left edge between two rows for a six line. The wheel spins every round; the line under the picture shows when bets close.",
 };
 export const TEXTER = { en };
 

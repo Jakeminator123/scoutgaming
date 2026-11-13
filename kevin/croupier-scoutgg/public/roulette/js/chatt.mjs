@@ -84,7 +84,7 @@ export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}
     const d = rad(namn, text, "spelare jag vantar");                  // syns direkt för en själv; för de andra när den kontrollerats
     try {
       const r = await fetch("/api/roulette/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ table: bord, text, name: namn, state: lage() }) });
+        body: JSON.stringify({ table: bord, text, name: namn, state: lage(), vy: "d" }) });
       const j = await r.json().catch(() => ({}));
       d.classList.remove("vantar");
       if (r.ok && j.status === "ok") { mina.add(j.id); sedda.add(j.id); fraga(); return; }

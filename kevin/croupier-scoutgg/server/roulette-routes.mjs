@@ -83,6 +83,17 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     const L = katalog.limits[t?.limit ?? katalog.standard.limit] ?? {};
     return [t ? t.slug : "demo", { kast: [].concat(d.kast).length, limit: { min: L.min ?? 1, maxPerBet: L.maxPerBet ?? 2000, maxTotal: L.maxTotal ?? 10000 } }];
   };
+  // who is at the table (the mobile client, Emil 12 Nov): every page says with its poll which client it is (vy=m the
+  // phone layout, vy=d the desktop one); a guest seen in the last 8 s is at the table. -> { alla, mobil, desktop }
+  const narvaro = new Map();
+  const vidBordet = (key, g, vy) => {
+    const t = Date.now(), B = narvaro.get(key) ?? narvaro.set(key, new Map()).get(key);
+    if (g) B.set(g, { at: t, vy: vy === "m" ? "m" : "d" });
+    let mobil = 0, desktop = 0;
+    for (const [k, v] of B) { if (t - v.at > 8000) { B.delete(k); continue; } if (v.vy === "m") mobil++; else desktop++; }
+    if (narvaro.size > 500) for (const [k, v] of narvaro) if (!v.size) narvaro.delete(k);
+    return { alla: mobil + desktop, mobil, desktop };
+  };
   const betTimes = new Map();
   async function roundApi(req, res, route) {
     if (route === "roulette/round") {
@@ -104,7 +115,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       // gpu: whether the lip sync's worker is connected and approved (the page's loading screen waits for it, Emil 6 Nov);
       // ?vantar=1 from a page waiting behind it (the worker's test is then looked at every 3 s)
       const vantar = new URL(req.url, "http://x").searchParams.get("vantar") === "1";
-      json(res, 200, { ...s, ...(kr ? { kropp: kr.kedja } : {}), ...(lip ? { tal: lip.bordTal(key), gpu: lip.gpu(vantar) } : {}), chatt: bord.lage(key, g) }); return true;
+      const vid = vidBordet(key, g, new URL(req.url, "http://x").searchParams.get("vy"));
+      json(res, 200, { ...s, vid, ...(kr ? { kropp: kr.kedja } : {}), ...(lip ? { tal: lip.bordTal(key), gpu: lip.gpu(vantar) } : {}), chatt: bord.lage(key, g) }); return true;
     }
     if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
     if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
@@ -143,7 +155,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     const [key] = roomOf(input?.table), namn = String(input?.name ?? "").slice(0, 18) || null;
     prat?.aktiv(key, g, namn);
     lip?.warm();                                                           // a chat message is activity (a cold worker is ordered now)
-    const r = await bord.skicka({ key, guest: g, namn, text: input?.text, state: input?.state ?? {} });
+    const r = await bord.skicka({ key, guest: g, namn, text: input?.text, state: input?.state ?? {}, vy: input?.vy });
     if (r.status === "tom") { json(res, 400, { error: "Empty message" }); return true; }
     onChat(req, r);
     json(res, 200, r);

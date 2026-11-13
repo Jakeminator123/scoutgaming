@@ -32,6 +32,9 @@ import { renderaPjas } from "./pjas.mjs";
 import { skapaChatt } from "./chatt.mjs";
 import { skapaUI } from "./ui.mjs";
 import { skapaGrind } from "./grind.mjs";
+import { MOBIL, byggMobil, skalaMobil, utsnitt, UTSNITT_CX } from "./vy.mjs";
+import { skapaMobilUI } from "./ui-mobil.mjs";
+import { skapaMobilChatt } from "./chatt-mobil.mjs";
 import { dra, WHEEL } from "./regler.mjs";
 
 const Q = new URLSearchParams(location.search);
@@ -57,9 +60,12 @@ const uppgifter = new Set();                       // körs varje bildruta tills
 const nar = (f) => uppgifter.add(f);
 
 // ---------- scenen skalas till fönstret ----------
+// Mobilen (Emil 12 nov, js/vy.mjs): samma scen, visad som ett utsnitt i ett fönster överst, med mobilens gränssnitt under
 const scen = document.getElementById("scen");
+if (MOBIL) byggMobil();
 let ui = null;
 function skala() {
+  if (MOBIL) { skalaMobil(); return; }
   const k = Math.min(innerWidth / 1920, innerHeight / 1080);
   scen.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px, ${(innerHeight - 1080 * k) / 2}px) scale(${k})`;
 }
@@ -105,7 +111,8 @@ function skarmTyst(ja) {
   if (ja) for (const a of horbara) a.muted = true;                     // (det som började bakom skärmen förblir stumt: inget mitt i en mening)
 }
 const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () => valkommen(), tyst: skarmTyst });
-const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", namn: () => chatt?.namn() ?? null, vidLage: (s) => { grind.lage(s.gpu); nyttLage(s); },
+const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", vy: MOBIL ? "m" : "d", namn: () => chatt?.namn() ?? null,
+  vidLage: (s) => { grind.lage(s.gpu); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
   vantar: () => grind.vantar,
   styck: () => { try { return lips?.styck() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
 const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
@@ -231,10 +238,14 @@ const bollVid = (P, t, ut) => {
 // ---------- kamerorna ----------
 const KAM = { S1: { ...H.KAM.S1 }, S3: { ...H.KAM.S3 } };
 const P205 = (() => { const [x, z] = polar(konst.R_FICKA, UPPHAMT); return new THREE.Vector3(x, konst.Y_F + konst.BR, z); })();
-const NARA = { fov: 30, cx: 960, cy: 640, dist: 1.05, elev: 46 };     // närbilden ser kulan över hjulet (siffrorna läses därifrån)
+const NARA = { fov: 30, cx: MOBIL ? UTSNITT_CX : 960, cy: 640, dist: 1.05, elev: 46 };     // närbilden ser kulan över hjulet (siffrorna läses därifrån)
 // helbilden av hjulet (S3) till vänster om mitten (Emil 10 nov): chatten (höger, x 1388–1888) och det nedfällda bordet (nere
 // till höger) skymde hjulets högra del; ?s3cx=px provar ett annat läge (960 = mitten som förut)
-const S3_CX = Number(Q.get("s3cx")) || 740;
+// (mobilen: mitt i bildfönstrets utsnitt)
+const S3_CX = Number(Q.get("s3cx")) || (MOBIL ? UTSNITT_CX : 740);
+// helbildens åkning [elev från, till, avstånd från, till, cy]: mobilens fönster är nästan kvadratiskt, så kameran ser hjulet
+// lite mer uppifrån och längre ifrån, och hela hjulet får plats i utsnittet (desktop: 53→51°, 3,3→3,1); ?s3=a,b,c,d,e provar
+const S3V = Q.has("s3") ? Q.get("s3").split(",").map(Number) : MOBIL ? [62, 60, 3.6, 3.45, 490] : [53, 51, 3.3, 3.1, 455];
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const easeIO = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -274,7 +285,7 @@ const folj = { mal: new THREE.Vector3(), th: 0 };
 function bild(t, R) {
   const T = R?.T;
   if (!T || t < T.tS3) return { id: "S1", k: KAM.S1 };
-  const s3 = (tt) => { const u = Math.min(1, (tt - T.tS3) / Math.max(1, T.tFolj - T.tS3)); return { ...KAM.S3, az: lerp(-9, 3, u), dist: lerp(3.3, 3.1, u), elev: lerp(53, 51, u), cx: S3_CX, cy: 455 }; };   // hela hjulet i bild, långsamt närmare
+  const s3 = (tt) => { const u = Math.min(1, (tt - T.tS3) / Math.max(1, T.tFolj - T.tS3)); return { ...KAM.S3, az: lerp(-9, 3, u), dist: lerp(S3V[2], S3V[3], u), elev: lerp(S3V[0], S3V[1], u), cx: S3_CX, cy: S3V[4] }; };   // hela hjulet i bild, långsamt närmare
   if (t < T.tFolj) return { id: "S3", k: s3(t) };                    // S3 med långsam åkning: lite runt och lite närmare
   if (t < T.tTillbaka) {                                               // åkning från S3 ned till närbilden, som sedan följer kulan
     foljKula(R.plan, t, folj);
@@ -307,7 +318,7 @@ let ton = null;                                                        // { t0, 
 
 // ---------- UI ----------
 laddText.textContent = "Table";
-const ROT = document.getElementById("ui");
+const ROT = document.getElementById(MOBIL ? "mui" : "ui");
 if (Q.get("ren") === "1") ROT.style.visibility = "hidden";             // ?ren=1: bara rum, hjul och dealer (studions förhandsbilder)
 const ljud = skapaLjud({ inspelning: INSPELNING, klocka });
 ljud.dampa(skarmUppe);
@@ -316,7 +327,7 @@ let chatt = null;                                                      // chatte
 const LAGE0 = await bordetKlart, DELAD = !!LAGE0;
 if (!DELAD) grind.lage(undefined);                                      // inget delat bord (solo): ingen GPU att vänta på
 const START_HISTORIK = DELAD ? LAGE0.historik : K.START_HISTORIK;
-ui = skapaUI(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance, historik: START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
+ui = (MOBIL ? skapaMobilUI : skapaUI)(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance, historik: START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
   delad: DELAD, vidInsatser: (lista) => bordet.skicka(lista, bordet.aktuell?.stangerAt),
   bordVal: { granser: BORD.granser, chips: BORD.limit.chips, balance: BORD.limit.balance, namn: BORD.namn, dealerNamn: BORD.dealer.namn, lang: BORD.lang },
   kvalitet: (niva) => satKvalitet(niva) });
@@ -489,7 +500,7 @@ const valkommen = () => { if (!DELAD) return; varmVid = performance.now();
   fetch("/api/roulette/lip/warm", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ table: Q.get("table") ?? "", namn: chatt?.namn() ?? "", valkommen: true }) }).catch(() => {}); };
 
-if (!INSPELNING) chatt = skapaChatt(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "",
+if (!INSPELNING || MOBIL) chatt = (MOBIL ? skapaMobilChatt : skapaChatt)(ROT, { dealer: BORD.dealer.namn, bord: Q.get("table") ?? "", lang: BORD.lang, fas: () => ui.S.fas,
   lage: () => ({ phase: ui.S.fas, last: ui.S.historik.slice(0, 8), result: ui.S.utfall ?? "none" }),
   aktiv: () => { varmVid = 0; varm(); }, fraga: () => bordet?.fragaNu() });
 await document.fonts.ready;
@@ -541,6 +552,7 @@ function nyttLage(s) {                                                 // server
 }
 let sistChatt = null;
 function styr(nu) {
+  chatt?.narvaro?.(bordet.lage?.vid);                                  // mobilens chattrubrik: vilka som är vid bordet
   foljKropp();                                                         // en Astrid för alla: bordets kedja
   if (bordet.lage?.tal) bordetsTal(bordet.lage.tal);                  // hennes nya repliker till bordet
   foljTal();
@@ -561,11 +573,12 @@ function styr(nu) {
   const visas = kvar > 0 ? kvar : 0;
   // (en låst runda räknar aldrig ner igen: klockans uppskattning kan backa några ms när ett nytt svar kommer)
   ui.nedrakning(visas > 0 && oppen && (egen ? !R.stangd : U.nr > sistSpelad) ? Math.min(visas, NEDRAKNING_MS) : null);
+  ui.takt?.({ oppnarOm: (U.oppnarAt ?? U.stangerAt - NEDRAKNING_MS) - sn });   // mobilens band: "BETS OPEN IN n S"
   // "No more bets" (Emil 3 nov): rundans variant (lappar och röst) laddas i god tid före kastet; hon säger det varje runda
   if (utrop && !R && U.nr > sistSpelad && kvar > 0 && kvar < 14000 && utropU?.nr !== U.nr) { utropU = U; utrop.forbered(U.nr, U.seed); }
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
-    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); }      // stängt: insatserna låses (servern bekräftar strax)
+    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }      // stängt: insatserna låses (servern bekräftar strax)
     if (r && R.stangd && !R.bekraftad && bordet.lage.nu >= R.stangerAt) { R.bekraftad = true; ui.bekrafta(r.mina); }
     if (R.mal === null && r?.mal != null) sattMal(r.mal, r);
     return;
@@ -763,7 +776,15 @@ function satt(t) {
   if (R.dealerTon && R.t0 !== null) { const d = R.dealerTon, u = Math.min(1, (t - d.t0) / d.ms); dealer.mix(Math.max(0, u)); if (u >= 1) R.dealerTon = null; }
   return bild(t, R);
 }
+// mobilen ritar bara utsnittet som syns i bildfönstret (resten av scenen ligger utanför det)
+let klippt = "";
+function klipp() {
+  const [x0, w] = utsnitt(), n = `${x0},${w}`;
+  if (n === klippt) return;
+  klippt = n; renderer.setScissor(x0, 0, w, 1080); renderer.setScissorTest(true);
+}
 function rita(b) {
+  if (MOBIL) klipp();
   stallRum(H, b.id === "S1" ? "S1" : "hjul");
   stallKamera(H, b.k);
   renderer.render(scene, cam);

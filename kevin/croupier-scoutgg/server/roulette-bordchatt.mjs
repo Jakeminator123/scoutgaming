@@ -45,7 +45,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
     const B = tab(key);
     m.visad = true;
     m.fore.then(() => {
-      B.rader.push({ id: m.id, at: now(), namn: m.namn, text: m.text, guest: m.guest, farg: parseInt(hash(m.guest ?? m.namn).slice(0, 4), 16) % 8 });
+      B.rader.push({ id: m.id, at: now(), namn: m.namn, text: m.text, guest: m.guest, farg: parseInt(hash(m.guest ?? m.namn).slice(0, 4), 16) % 8, vy: m.vy ?? null });
       if (B.rader.length > RADER) B.rader.splice(0, B.rader.length - RADER);
       m.beslutad();
     });
@@ -97,7 +97,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
      * A player's message (POST /api/roulette/chat). → once it is checked (at most MOD_MS, or at once when stopped):
      * { status: 'ok', id } shown to the table; { status: 'stoppad', orsak, notis } shown to nobody else; { status: 'tom' }
      */
-    async skicka({ key, guest, namn, text, state = {} }) {
+    async skicka({ key, guest, namn, text, state = {}, vy = null }) {   // vy: "m" from the mobile client, "d" from the desktop one (shown beside the name)
       const said = clean(text);
       if (!said) return { status: "tom" };
       const p = moderering.paus(guest);
@@ -105,7 +105,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
       const lokal = moderering.lokal(said);
       if (lokal) return stopp(key, guest, lokal);
       chattat(key);
-      const B = tab(key), I = info(key), m = { id: randomUUID(), guest, namn: cleanNamn(namn), text: said, state, visad: false };
+      const B = tab(key), I = info(key), m = { id: randomUUID(), guest, namn: cleanNamn(namn), text: said, state, vy: vy === "m" || vy === "d" ? vy : null, visad: false };
       koa(key, m);
       if (!chat?.bordSvar) { visa(key, m); await m.fore; return { status: "ok", id: m.id }; }
       // she is talking (or will be until a reply could be said): checked on its own, shown, and answered with the others
@@ -149,7 +149,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
       const t = now();
       for (const [id, s] of B.svarar) if (s.till !== null && s.till <= t) B.svarar.delete(id);
       const rader = B.rader.filter((r) => r.at <= t).sort((a, b) => a.at - b.at).slice(-30).map((r) => ({ id: r.id, at: r.at, namn: r.namn, text: r.text,
-        ...(r.dealer ? { dealer: true, tal: r.tal } : { farg: r.farg }), ...(guest && r.guest === guest ? { din: true } : {}) }));
+        ...(r.dealer ? { dealer: true, tal: r.tal } : { farg: r.farg, ...(r.vy ? { vy: r.vy } : {}) }), ...(guest && r.guest === guest ? { din: true } : {}) }));
       return { rader, svarar: [...new Set([...B.svarar.values()].map((s) => s.namn))], snart: B.igang || B.ko.length > 0 || B.svarar.size > 0 };
     },
     _bord: bord,   // (prov)
