@@ -120,3 +120,42 @@ test('exactly one video element is the one on screen', () => {
   assert.doesNotMatch(app, /cur\.classList\.remove\("on"\);\s*cur\.pause\(\)/);
   assert.match(app, /const free = VIDEOS\.filter\(v => v !== cur && v !== loadingVideo && !v\.classList\.contains\("on"\)\);/);
 });
+
+// Emil 13 Nov: "she never said 21: her mouth moved a little, no sound came"; the rule: her voice always together with its
+// lip-sync clip, never one without the other; on a line too poor for that, the text alone.
+test('every recorded line has its sound as a small audio-only file, and a line\'s voice is that file', () => {
+  const root = new URL('../public/media/dealers/', import.meta.url);
+  for (const dealer of ['astrid2', 'paow']) for (const lang of fs.readdirSync(new URL(`${dealer}/repliker/`, root))) {
+    const clips = fs.readdirSync(new URL(`${dealer}/repliker/${lang}/`, root)).filter(f => f.endsWith('.mp4'));
+    if (!clips.length) continue;   // a language no longer in the game: the server keeps its empty folder
+    for (const c of clips) {
+      const m4a = new URL(`${dealer}/repliker-ljud/${lang}/${c.replace('.mp4', '.m4a')}`, root);
+      assert.ok(fs.existsSync(m4a), `${dealer}/repliker-ljud/${lang}/${c.replace('.mp4', '.m4a')} is missing: run tools/line-audio.sh`);
+      assert.ok(fs.statSync(m4a).size < 120_000, `${m4a.pathname} is ${fs.statSync(m4a).size} bytes`);
+    }
+  }
+  const app = pub('app.js');
+  assert.ok(app.includes("'/repliker-ljud/$1/$2.m4a'") && app.includes('const lineVoiceUrl = u =>'), 'the line voice is the audio-only file');
+  assert.match(app, /: lineVoiceUrl\(dealerLineUrl\(t\.clip\?\.url, lang\)\);/);
+  assert.match(app, /void warmCalls\(language\);/);
+  assert.match(srv('server.mjs'), /"\.m4a": "audio\/mp4"/);
+});
+
+test('a talk starts only with both her voice and her mouth here; a table line waits a moment for them, else the words alone', () => {
+  const shared = pub('shared-table.js'), app = pub('app.js');
+  assert.match(shared, /const sound=!mouthFirst\|\|voiceReady\(t\);/);
+  assert.match(shared, /lips\?\.talk\(t,now<t\.startAt-40\?sound&&mouthAt\(t\.startAt\):false\);/, 'before her first word her mouth shows only when the word is sure to follow');
+  assert.match(shared, /const ok=sound&&mouthAt\(Math\.max\(now,t\.startAt\)\);\r?\n\s*if\(!ok&&t\.kind==='line'&&now<t\.startAt\+MOUTH_GRACE\)continue;/);
+  assert.match(shared, /lips\?\.talk\(t,speak\(t,Math\.max\(0,now-t\.startAt\),t\.endAt-now,\{tyst:!ok\}\)!==false&&ok\);/);
+  assert.match(shared, /const both=!mouthFirst\|\|\(lips\?\.hinner\(t\.id,t\.startAt,12\)===true&&voiceReady\(t\)\);/);
+  assert.doesNotMatch(shared, /const said=/, 'never her voice without her mouth, for a table line either');
+  assert.match(app, /voiceReady:t=>\{[^\n]*return a\.readyState>=3&&!a\.error;\},/);
+});
+
+test('the table plays for someone watching: no seat is needed to see the takes, the cards and the lines', () => {
+  const shared = pub('shared-table.js');
+  assert.match(shared, /if\(document\.hidden\)return;updateClock\(\);if\(!state\)return;/);
+  assert.doesNotMatch(shared, /if\(!state\|\|!entered\)return;/);
+  assert.match(shared, /if\(!entered&&!mediaPromise\)void ensureMedia\(\);/);
+  assert.match(pub('scout-ui.css'), /\.gate\[data-step=boxes\] \{ background:none; backdrop-filter:none; pointer-events:none; \}/);
+});

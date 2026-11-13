@@ -543,7 +543,7 @@ async function welcomeGuest({session,name}) {
 function randomId(){return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;}
 
 // ------------------------------------------------------------------ http ---
-const TYPES = { ".mp3": "audio/mpeg", '.wav': 'audio/wav', ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+const TYPES = { ".mp3": "audio/mpeg", ".m4a": "audio/mp4", '.wav': 'audio/wav', ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 
 /**
@@ -555,7 +555,7 @@ function sendFile(req, res, file) {
   let stat;
   try { stat = statSync(file); if (!stat.isFile()) throw 0; } catch { res.writeHead(404).end("inte hittad"); return; }
   const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
-  const immutable = /\.(mp4|png|jpg|webp)$/.test(file);
+  const immutable = /\.(mp4|m4a|png|jpg|webp)$/.test(file);
   const base = {
     "Content-Type": type, "Accept-Ranges": "bytes",
     "Cache-Control": file.startsWith(ANSWERS+path.sep)?"private, no-store":immutable ? "public, max-age=86400" : "no-cache",

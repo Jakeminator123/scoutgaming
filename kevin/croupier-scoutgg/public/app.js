@@ -445,7 +445,7 @@ function playRemark(id) {
 // Kevin 20 Oct: no sound on his phone when the dealer spoke: every line and answer was a new Audio() started by a timer,
 // outside the player's gesture, which Safari on iPhone/iPad refuses. The pool (voice-pool.js) is unlocked in the gesture
 // and reused, and the next line's sound is loaded ahead so it starts on its first frame.
-const voicePool = createVoicePool({ busy: a => voiceOvers.has(a) });
+const voicePool = createVoicePool({ busy: a => voiceOvers.has(a), size: 5 });   // (was 3: a call, a result and place-your-bets known at once left none for an answer)
 // a recorded line's sound: the H.264 copy of a dealer with smaller formats (its own audio, untouched; any element plays it)
 const voices = { ...voicePool, warm: u => voicePool.warm(formatUrl(u, 'h264')), take: u => voicePool.take(formatUrl(u, 'h264')) };
 
@@ -615,7 +615,27 @@ const sendNat = () => { const n = lips?.natet(); if (dealer.sharedChat && n && w
 lips?.onNat(sendNat);
 setInterval(() => { if (lips?.natet().styck) sendNat(); }, 20000);
 // an answer's voice in the quality this page's level asks for (the server's AAC; ?q=2 the smallest)
-const voiceUrl = (t, lang) => t.ljud ? t.ljud + (dealer.sharedChat && lips?.natet().q >= 2 ? '?q=2' : '') : dealerLineUrl(t.clip?.url, lang);
+// Emil 13 Nov ("she never said 21: her mouth moved a little, no sound came"): a line's voice is its clip's sound, and the
+// clip was fetched in the original (crf 16, ~280 kB for a 1.5 s call) at the moment the table named the line, 1-2 s
+// before it is said: on a line that did not bring it down in that time the sound started late, past its opening, or not
+// at all, while her mouth said it. Every line's sound now lies beside the clips as a small audio-only file with the very
+// same audio stream (repliker-ljud/<lang>/<line>.m4a, ~25 kB a call, tools/line-audio.sh), and the calls said as a card
+// lands are fetched ahead (warmCalls).
+const lineVoiceUrl = u => (u ? u.replace(/\/repliker\/([a-z-]+)\/([a-z0-9_]+)\.mp4/, '/repliker-ljud/$1/$2.m4a') : u);
+const voiceUrl = (t, lang) => t.ljud ? t.ljud + (dealer.sharedChat && lips?.natet().q >= 2 ? '?q=2' : '') : lineVoiceUrl(dealerLineUrl(t.clip?.url, lang));
+// The calls she says as a card lands (the table names one of the variants 1-2 s ahead): their sound into the browser's
+// cache, one at a time, once a round's first clips are down. ~0.5 MB; the voice-over then starts from disk.
+const CALL_LINES = ['twentyone', 'bust', 'blackjack'];
+let callsWarmed = '';
+async function warmCalls(lang) {
+  if (!dealer.sharedChat || !dealer.linesDir) return;
+  const l = dealer.lines?.includes(lang) ? lang : 'en';
+  if (callsWarmed === l) return;
+  callsWarmed = l;
+  for (let n = 1; n <= 7 && callsWarmed === l; n++) for (const ev of CALL_LINES) {
+    try { const r = await fetch(lineVoiceUrl(`${dealer.linesDir}${l}/${ev}_${n}.mp4${dealer.linesV ?? ''}`), { cache: 'force-cache' }); if (r.ok) await r.arrayBuffer(); } catch {}
+  }
+}
 function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + `/?session=${encodeURIComponent(tableSession)}`);
   ws.onopen = () => { tries = 0; const n = store.get("astrid.name"); if (n) ws.send(JSON.stringify({ t: "name", name: n }));
@@ -750,7 +770,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // Emil 12 Nov: only what a round's first cards can use is waited for (clipTiers, dealers.js); the takes of a hit and of
     // his turn, and the lines after goodluck, follow at once in the background, in the order a round needs them (a plan
     // that names one moves it to the front, warmPlan); the variants the table can never name are not fetched.
-    prepareMedia:async(seats,onProgress,language)=>{const tiers=tableClipTiers(seats,language);await videoBuffer.prepare(tiers.flatMap(t=>t.first),onProgress);tableMediaReady=true;const next=tiers.flatMap(t=>t.next),take=url=>Boolean(dealer.clips&&url.startsWith(dealer.clips));for(const url of next.filter(take))videoBuffer.load(url,2).catch(()=>{});for(const url of next.filter(url=>!take(url)))videoBuffer.load(url,3).catch(()=>{});for(const c of manifest.idle.filter(c=>c.fas))videoBuffer.load(c.url,4).catch(()=>{});warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
+    prepareMedia:async(seats,onProgress,language)=>{const tiers=tableClipTiers(seats,language);await videoBuffer.prepare(tiers.flatMap(t=>t.first),onProgress);tableMediaReady=true;const next=tiers.flatMap(t=>t.next),take=url=>Boolean(dealer.clips&&url.startsWith(dealer.clips));for(const url of next.filter(take))videoBuffer.load(url,2).catch(()=>{});for(const url of next.filter(url=>!take(url)))videoBuffer.load(url,3).catch(()=>{});for(const c of manifest.idle.filter(c=>c.fas))videoBuffer.load(c.url,4).catch(()=>{});void warmCalls(language);warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
     // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
     // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
     // up 0.7 s late.
@@ -790,6 +810,10 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     },
     // a line's sound, loaded into a pool element as soon as the table knows the line (speak() then starts it at once)
     warmVoice:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(url)voices.warm(url);},
+    // Emil 13 Nov (her voice and her mouth together or neither, shared-table.js syncTalk): is this line's sound down, in a
+    // pool element, ready to start at once? Asked every tick before a talk starts; a sound no element holds yet (all were
+    // taken when the table named the line) is put into one as soon as one is free.
+    voiceReady:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(!url)return false;const src=formatUrl(url,'h264'),a=voicePool.pool.find(x=>x.dataset.src===src);if(!a){voices.warm(url);return false;}return a.readyState>=3&&!a.error;},
     // Emil 6 Nov (a dealer with the shared chat): her voice only with her mouth, and a gesture lands on VILA before she talks
     mouthFirst:Boolean(dealer.sharedChat),
     settle:settleIdleBy,

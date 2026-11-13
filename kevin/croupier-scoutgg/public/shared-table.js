@@ -18,7 +18,7 @@ const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,max
 const signed=n=>(n>0?'+':n<0?'−':'')+money(Math.abs(n));
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
-export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},warmSeats=()=>{},inside=()=>false,remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
+export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},warmSeats=()=>{},inside=()=>false,voiceReady=()=>true,remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
   const streak=createWinStreak();let quietTimer=null;
   const cards=createGameCards($('#gameCards'),manifest);
   let state=null,offset=0,sending=false,polling=false,notice='',chip=5,entered=false,entryStep=1,autoEntered=false;
@@ -132,6 +132,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       if(studioTableLink&&!state.me?.seats.length&&!state.me?.leaving&&entryStep===1&&!sending&&seatsToJoin().length)queueMicrotask(joinTable);
       else $('#gate').classList.remove('off');
     }
+    // someone watching (the door is up: no seat yet, or the seats were given up) gets the table's clips too
+    if(!entered&&!mediaPromise)void ensureMedia();
     const nextRenderKey=JSON.stringify({...next,serverNow:0,notice});
     if(nextRenderKey!==stateRenderKey){stateRenderKey=nextRenderKey;render();}
   }
@@ -200,6 +202,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   // it stayed off the table and then appeared when the step ended. Now, until the take's first frame is on screen
   // (dealStarted), the card follows the table's clock: it lies on its place at the time it would have landed, with or
   // without the take.
+  const MOUTH_GRACE=400;   // ms a line of the table waits for its mouth (syncTalk)
   let dealStarted=false;
   function drawCards() {
     if(!state)return;
@@ -217,8 +220,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       }
     }
     boxes.setDealt?.((round?.hands??[]).filter(h=>h.cards.some(c=>visible.has(c.shoeDraw))).map(h=>h.box));   // SV2-770: the side-bet tag under a dealt box
-    trackWins(state,visible,entered);boxes.setSideAwards?.(visibleSideResults(state,visible).map(r=>({...r,animate:entered})));
-    boxes.setMainResults?.(round?.phase==='settled'&&!(plan&&now<plan.endAt)?mainResults(round,state.roundId).map(r=>({...r,animate:entered})):[]);
+    trackWins(state,visible,entered);boxes.setSideAwards?.(visibleSideResults(state,visible).map(r=>({...r,animate:true})));
+    boxes.setMainResults?.(round?.phase==='settled'&&!(plan&&now<plan.endAt)?mainResults(round,state.roundId).map(r=>({...r,animate:true})):[]);
     if(sideSoundPending){sideSoundPending=false;audio?.play('bigwin');}
     // The old text row is hidden; win toasts and the chip piles carry feedback.
     const focus=currentDeal?round?.hands.findIndex(h=>h.cards.some(c=>c.shoeDraw===currentDeal.shoeDraw)):null;
@@ -332,16 +335,39 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
         // Emil 7 Nov (mouthFirst): held for its whole length plus 7 s from before its start, the hold outlived the answer
         // by ~5.5 s, a still after every one of her answers; she waits only until it starts (then endAt+300, above)
         if(now>=t.startAt-1500)hold(mouthFirst?Math.max(0,t.startAt-now)+300:t.endAt-t.startAt+7000);
-        if(now>=t.startAt&&(atRest()||now>=t.startAt+6000)){const shift=now-t.startAt;spoken.set(t.id,shift);lips?.talk(t,speak(t,0,t.endAt-t.startAt)!==false,shift);}
+        // Emil 13 Nov (the rule, both): started only with her voice and her mouth here; neither by 6 s after its time: words only
+        const both=!mouthFirst||(lips?.hinner(t.id,t.startAt,12)===true&&voiceReady(t));
+        if(now>=t.startAt&&both&&(atRest()||now>=t.startAt+6000)){const shift=now-t.startAt;spoken.set(t.id,shift);lips?.talk(t,speak(t,0,t.endAt-t.startAt)!==false,shift);}
+        else if(mouthFirst&&!both&&now>=t.startAt+6000){spoken.set(t.id,0);speak(t,0,t.endAt-t.startAt,{tyst:true});}
         continue;
       }
       if(now>=t.endAt)continue;
-      lips?.talk(t,true);
+      // Emil 13 Nov ("she never said 21: her mouth moved a little, no sound came"; then the rule: "her voice always together
+      // with its lip-sync clip, never one without the other; on a line too poor for that, the chat text alone").
+      // Before: her mouth was on from the talk's first map frame, and whether her voice would follow was decided once, at
+      // her first word, on the mouth alone: a frame still being decoded then meant no voice (shown as words) after her
+      // mouth had begun to move, and a sound not down yet started past its opening or not at all under a moving mouth.
+      // Now BOTH must be here: the mouth for the frame on screen (hinner) and the line's sound loaded (voiceReady, app.js).
+      //   - before her first word her mouth shows only while both are here
+      //   - at her first word both here: said. Not yet: a line of the table (a call, a result) waits up to MOUTH_GRACE,
+      //     mouth off, and is then said from where it is (its sound that far in, the mouth with it)
+      //   - still not both: the words alone (the caption, the chat), no voice and no mouth
+      //   - a line's mouth "only has to have begun" (need 1 frame: its pieces come about as fast as she speaks) holds on a
+      //     good line only: where the page has measured a slow one (lip-layer.js natet: a lower level asked for, or
+      //     250 ms a piece) a quarter of a second of mouth must be here; else her voice ran on with her mouth still
+      //     (2 Mbit/s, prov-utrop.mjs; with half a second and the answers' rate test nearly every line became words only)
+      const slow=(n=>Boolean(n)&&(n.q>0||n.styck>250))(lips?.natet?.());
+      const mouthAt=at=>!mouthFirst||lips?.hinner(t.id,at,t.kind==='line'?(slow?6:1):12)===true;
+      const sound=!mouthFirst||voiceReady(t);
+      // before her first word: her mouth shows only when her first word is sure to follow (the same test as at the start)
+      lips?.talk(t,now<t.startAt-40?sound&&mouthAt(t.startAt):false);
       // Emil 6 Nov (mouthFirst, a dealer with the shared chat): an idle gesture still playing lands on VILA before she speaks
-      // (app.js settleIdleBy), and her voice never comes without her mouth: a talk whose mouth is not here in time is shown,
-      // never heard (the roulette's rule)
+      // (app.js settleIdleBy)
       if(mouthFirst&&now<needed)settle(needed);
-      if(now>=t.startAt-40){spoken.set(t.id,0);const ok=!mouthFirst||lips?.hinner(t.id,Math.max(now,t.startAt),t.kind==='line'?1:12)===true;
+      if(now>=t.startAt-40){
+        const ok=sound&&mouthAt(Math.max(now,t.startAt));
+        if(!ok&&t.kind==='line'&&now<t.startAt+MOUTH_GRACE)continue;
+        spoken.set(t.id,0);
         lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now,{tyst:!ok})!==false&&ok);}
     }
     lips?.prune();
@@ -349,7 +375,10 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   lips?.setClock(()=>time());
   let stepTimerFor=0;
   function syncPlayback() {
-    if(document.hidden)return;updateClock();if(!state||!entered)return;
+    // Emil 13 Nov ("when you lose your seat you do not see the animations; I want to see and hear everything at the table
+    // even when not seated: as it is it just looks broken"): the table plays for someone watching too. Before, nothing of
+    // the plan was played without a seat (no takes, no cards dealt, no lines): the dealer stood still over a dimmed table.
+    if(document.hidden)return;updateClock();if(!state)return;
     const now=time(),plan=state.plan;
     syncTalk(now);
     const step=plan?.steps.find(s=>s.clip&&now>=s.startAt&&now<s.endAt);

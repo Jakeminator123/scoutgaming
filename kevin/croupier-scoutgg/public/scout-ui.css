@@ -287,3 +287,10 @@ body:has(.studio-back) .studio { padding-top:64px; }
 .game-frame::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22%; z-index: 3; pointer-events: none;
   background: linear-gradient(to bottom, rgba(6,7,9,.62), rgba(6,7,9,.34) 45%, rgba(6,7,9,0)); }
 .table-header .brand-lockup { text-shadow: 0 1px 2px rgba(0,0,0,.75), 0 0 14px rgba(0,0,0,.45); }
+
+/* Emil 13 Nov ("show the table as usual for someone watching too"): while one picks a box (the door's first step: no
+   seat yet, or the seats were given up) the table is in full view and plays (shared-table.js syncPlayback). The door was
+   a dark, blurred sheet over the whole stage; its card already sits where the game panel will be (game-design.css,
+   desk.css), so only the sheet goes, and taps beside the card reach the felt. The nickname step stays a sheet. */
+.gate[data-step=boxes] { background:none; backdrop-filter:none; pointer-events:none; }
+.gate[data-step=boxes] .gate-card { pointer-events:auto; }

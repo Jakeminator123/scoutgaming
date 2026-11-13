@@ -99,5 +99,5 @@ test('the room and the rest plate are started once: the early loader and the gam
   }
   const server = fs.readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
   assert.match(server, /"\.webp": "image\/webp"/);
-  assert.match(server, /const immutable = \/\\\.\(mp4\|png\|jpg\|webp\)\$\/\.test\(file\);/);
+  assert.match(server, /const immutable = \/\\\.\(mp4\|m4a\|png\|jpg\|webp\)\$\/\.test\(file\);/);
 });
