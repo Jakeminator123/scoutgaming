@@ -149,7 +149,9 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     PRIMARY KEY (visitor, dealer, lore))`);
   const personas = new Map(), tables = new Map();
   const persona = (d) => personas.get(d) ?? personas.set(d, loadPersona(personasDir, d, { game, loreDir })).get(d);
-  const table = (id) => tables.get(id) ?? tables.set(id, { history: [], turn: 0, loreAt: new Map() }).get(id);
+  // egna: her own latest lines at the table (the show, show-director.mjs: none of them may come again); historia: the story
+  // she is telling in parts ({ del, trad }: the part she is on, and the story so far in a sentence)
+  const table = (id) => tables.get(id) ?? tables.set(id, { history: [], turn: 0, loreAt: new Map(), egna: [], historia: null }).get(id);
   let thinkingOk = true;
 
   // What the dealer knows about this player: Kevin's row, read as it is, plus the stories they heard.
@@ -336,6 +338,25 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
   //               something stands out (many of one colour in a row, a number again) - what happened, never what comes next
   //   'smaprat'   players at the table, nobody chatting: a little musing to herself, or a polite question to a player by name
   const PRAT = { type: 'OBJECT', properties: { say: { type: 'STRING', description: 'What you say to the table, in character.' } }, required: ['say'] };
+  // a part of her story: the line, and the story so far for herself (the next part is written from it)
+  const PRAT_HISTORIA = { type: 'OBJECT', properties: { say: PRAT.properties.say, trad: { type: 'STRING', description: 'The story so far in one sentence, for yourself (not said).' } }, required: ['say', 'trad'] };
+  // Emil 13 Nov (show-director.mjs): the segments of the show. Each is one line of hers; the director picks which.
+  const cardsOrWheel = game === 'blackjack' ? 'cards' : 'wheel';
+  function inslagText(inslag, facts, t, p, spelare, omFragad) {
+    const h = t.historia;
+    switch (inslag) {
+      case 'kommentar': return `Comment on what is going on at your table right now, as the host of a live show calls it: what you see (${game === 'blackjack' ? 'the hands on the felt, who is in, the mood' : 'the last numbers, the table filling up, the mood'}), with energy and a smile. What IS, never what a player should do and never what will come. Not a question.`;
+      case 'fraga': return facts.fraga && spelare.length ? `Ask ${facts.fraga} a polite, light question to get them involved (about their evening, what brings them to the table, a small fun question; never about their bets or money). Use their name. Never ask something they already told you or that was already asked at this table (see below): follow up on what they said instead, or ask something new. Do not greet them again if you already did.${omFragad}` : null;
+      case 'skamt': return `Tell one short, clean joke, like a warm dealer who likes a laugh: ${facts.skamt === 'annat' ? `this time not about ${game}: something light from everyday life, ${p.jokeTopics}` : game === 'blackjack' ? 'a blackjack or casino joke (the cards, the shoe, twenty-one, dealers)' : 'a roulette or casino joke (the wheel, the ball, the zero, dealers, croupiers)'}. ${p.jokeStyle} Never about losing money, chasing losses, luck to come or encouraging bets. Never a joke already told at this table (see below).`;
+      case 'historia': return !h
+        ? `Begin a short story from your own life, told to the table in parts over the next minutes (a night at a table, a guest you remember, something that happened on the way to work: true to who you are, nothing about anyone's money or luck). This is PART 1: set the scene in two sentences and end on a small hook, so they want the next part.`
+        : `Go on with the story you are telling the table. THE STORY SO FAR: ${h.trad}\nThis is PART ${h.del + 1}${h.del >= 3 ? ', the LAST one: give it its ending, warm or funny, in two sentences.' : ': move it forward in two sentences and end on a small hook.'} A word to pick it up again ("So, where was I..." in your own words, never the same twice), then the part.`;
+      case 'kuriosa': return `Share one small, true, surprising fact, as a host would between two beats of a show ("Did you know..." in your own words): about ${game}, playing cards, casinos, their history, numbers, or the ${cardsOrWheel}. A fact you are sure of. Never odds, strategy or how to win.`;
+      case 'publik': return `Put one light question to the WHOLE table that anyone can answer in the chat in a word or two (this or that, a quick vote, a guess, a favourite): invite them to type it. Never about bets, money or luck.`;
+      case 'aterblick': return `Pick up something said earlier at this table (see below): a running joke, something a player told you, a line of your own, and play on it lightly. Not a question.`;
+      default: return `Small talk to yourself, as a friendly dealer passing a quiet moment: a small observation about the room, the ${cardsOrWheel}, your evening or something light from your life. Not a question.`;
+    }
+  }
   async function prat({ dealer = 'astrid2', tableId = 'default', lang = 'en', kind, facts = {} }) {
     const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`);
     const spelare = (facts.spelare ?? []).filter((n) => n && !DEFAULT_NAME.test(n)).slice(0, 6);
@@ -347,6 +368,8 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
         (fragad.lines.length ? `\nYour last exchanges with ${facts.fraga}:\n${fragad.lines.slice(-8).map((l) => `${l.who === 'player' ? facts.fraga : p.name}: ${l.text}`).join('\n')}` : '')
       : '';
     const kand = fragad?.row && !DEFAULT_NAME.test(facts.namn ?? '');
+    // the segment the director picked (show-director.mjs); the callers of before name a joke or a question in facts
+    const inslag = facts.inslag ?? (facts.skamt ? 'skamt' : facts.fraga ? 'fraga' : 'fundering');
     const uppdrag = kind === 'valkommen'
       ? [`A PLAYER JUST SAT DOWN AT YOUR TABLE: ${facts.namn && !DEFAULT_NAME.test(facts.namn) ? facts.namn : 'a new guest (no name yet, do not invent one)'}.`,
          kand ? `You have met before (${fragad.row.visits} visit(s)). Welcome them back warmly; you may touch lightly on something you remember.${omFragad}
@@ -364,18 +387,20 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
          facts.sista?.length ? `Last numbers (newest first): ${facts.sista.join(', ')}.` : '',
          // the blackjack (Emil 6 Nov): the cards on the table, as facts (blackjack-bordchatt.mjs tableNow)
          facts.bord ? `THE TABLE: ${facts.bord}` : '',
-         // Emil 3 Nov: a joke now and then when nothing happens, mixed in with the questions and the musings
-         facts.skamt ? `Tell one short, clean joke, like a warm dealer who likes a laugh: ${facts.skamt === 'annat' ? `this time not about ${game}: something light from everyday life, ${p.jokeTopics}` : game === 'blackjack' ? 'a blackjack or casino joke (the cards, the shoe, twenty-one, dealers)' : 'a roulette or casino joke (the wheel, the ball, the zero, dealers, croupiers)'}. ${p.jokeStyle} Never about losing money, chasing losses, luck to come or encouraging bets. Never a joke already told at this table (see below).`
-         : facts.fraga && spelare.length ? `Ask ${facts.fraga} a polite, light question to get them involved (about their evening, what brings them to the table, a small fun question; never about their bets or money). Use their name. Never ask something they already told you or that was already asked at this table (see below): follow up on what they said instead, or ask something new. Do not greet them again if you already did.${omFragad}`
-           : `Small talk to yourself, as a friendly dealer passing a quiet moment: a small observation about the room, the ${game === 'blackjack' ? 'cards' : 'wheel'}, your evening or something light from your life. Not a question.`,
-         'One or two short sentences, at most 20 words, spoken out loud.'].filter(Boolean).join('\n');
+         // the show's segment (Emil 13 Nov, show-director.mjs); without one: as before (a joke, a question or a musing)
+         'YOU ARE HOSTING THIS TABLE LIKE A LIVE SHOW: warm, quick, playful, always something going on. Speak as one does out loud, and never open two lines the same way. Never about luck (having it, running out of it, turning), what is due or what will come, and never what a player should do.',
+         inslagText(inslag, facts, t, p, spelare, omFragad) ?? inslagText('fundering', facts, t, p, spelare, omFragad),
+         `${inslag === 'historia' ? 'Two' : 'One or two'} short sentences, at most ${Math.max(8, Math.min(40, Number(facts.ord) || 20))} words, spoken out loud.`].filter(Boolean).join('\n');
+    // her own latest lines: no opening, phrase, joke, fact or topic of them again
+    const egna = t.egna.length ? `YOUR OWN LATEST LINES AT THIS TABLE, oldest first (never again an opening, a phrase, a joke, a fact or a topic from these; a new angle every time):\n${t.egna.map((s) => `- ${s}`).join('\n')}` : '';
     // the table's recent chat, both sides (her own lines included): never repeat herself, never ask what was answered
     const prompt = [`Language: ${LANGS[lang] ?? 'English'}.`, klockan(), uppdrag,
-      `RECENT CHAT AND YOUR OWN LINES AT THIS TABLE (never repeat yourself, vary the wording, never ask what was already asked or answered):\n${t.history.slice(-12).map((h) => `${h.who}: ${h.text}`).join('\n') || '(nothing yet)'}`].join('\n\n');
+      `RECENT CHAT AND YOUR OWN LINES AT THIS TABLE (never repeat yourself, vary the wording, never ask what was already asked or answered):\n${t.history.slice(-12).map((h) => `${h.who}: ${h.text}`).join('\n') || '(nothing yet)'}`, egna].filter(Boolean).join('\n\n');
+    const berattar = kind === 'smaprat' && inslag === 'historia';
     for (const retry of [false, true]) {
       const body = { systemInstruction: { parts: [{ text: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"say": ...}.') }] },
         contents: [{ role: 'user', parts: [{ text: prompt + (retry ? `\n\nSay it differently: no betting talk at all, warm and light.${kind === 'resultat' ? ' Never say the number.' : ''}` : '') }] }],
-        generationConfig: { temperature, maxOutputTokens: 200, responseMimeType: 'application/json', responseSchema: PRAT,
+        generationConfig: { temperature, maxOutputTokens: 260, responseMimeType: 'application/json', responseSchema: berattar ? PRAT_HISTORIA : PRAT,
           ...(thinking && thinkingOk ? { thinkingConfig: { thinkingLevel: thinking } } : {}) } };
       for (const m of [model, fallbackModel].filter(Boolean)) {
         const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -385,11 +410,15 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
           const j = await r.json();
           if (!r.ok) continue;
           const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
-          let s = guardReply(String(JSON.parse(raw).say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
+          const svar = JSON.parse(raw);
+          let s = guardReply(String(svar.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
           if (s && kind === 'resultat') s = utanNummer(s, facts.nummer);   // the number is already called (Emil 5 Nov)
           if (s && !blocked(s) && !(kind === 'valkommen' && SPELAT.test(s))) {
             t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
-            return { text: s, kind, ms: Date.now() - t0, usage: j.usageMetadata ?? null };
+            t.egna.push(s); t.egna = t.egna.slice(-24);
+            // her story: the next part is written from the story so far; after its ending (part 4) a new one may begin
+            if (berattar) { const del = (t.historia?.del ?? 0) + 1; t.historia = del >= 4 ? null : { del, trad: String(svar.trad ?? s).slice(0, 400) }; }
+            return { text: s, kind, inslag: kind === 'smaprat' ? inslag : null, historia: t.historia?.del ?? 0, ms: Date.now() - t0, usage: j.usageMetadata ?? null };
           }
           break;   // the guard said no: the retry asks again
         } catch { /* the fallback model */ } finally { clearTimeout(timer); }
