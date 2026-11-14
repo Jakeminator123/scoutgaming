@@ -166,13 +166,17 @@ test('the server plans the landing as the page does, in a worker thread', async 
   assert.ok(L.kontaktMs > 6000 && L.kontaktMs < 14_000 && L.vilaMs >= L.kontaktMs && L.vilaMs < 16_000, JSON.stringify(L));
 });
 
-test('"No more bets": only the short variant, and only where its mouth moves is kept free; a talk over the throw has its clip (Emil 3 Nov late)', async () => {
+test('"No more bets": only the short line (three readings of it), and only where its mouth moves is kept free; a talk over the throw has its clip (Emil 3 Nov late)', async () => {
   const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
   const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.json'), 'utf8')), u = katalog.dealers.astrid2.utrop;
-  assert.deepEqual(u.nomorebets, ['nomorebets-1']);
+  // Emil 14 Nov: three readings of the same short line (a round's seed picks one), so it does not sound the same every time
+  assert.deepEqual(u.nomorebets, ['nomorebets-1', 'nomorebets-2', 'nomorebets-3']);
   const { talSpann } = await import('../public/roulette/js/utrop.mjs');
-  const meta = JSON.parse(readFileSync(path.join(PUBLIC, u.mapp, 'nomorebets-1.json'), 'utf8'));
+  const metas = u.nomorebets.map((id) => JSON.parse(readFileSync(path.join(PUBLIC, u.mapp, `${id}.json`), 'utf8')));
+  for (const m of metas) { assert.equal(m.text, 'No more bets.'); assert.equal(m.klipp + '.mp4', u.klipp); }
+  const meta = metas[0];
   assert.deepEqual(talSpann(meta), [1208, 3292]);                     // frames 29-78 of its clip
+  for (const m of metas.slice(1)) { const [a, b] = talSpann(m); assert.ok(a >= 1208 && b <= 3292, `${m.id}: its mouth moves within the first one's span`); }
   const lip = createRouletteLipsync({ apiKey: 'k', endpointId: 'e', publicBase: () => 'https://x', publicDir: PUBLIC, katalog, voice: async () => Buffer.alloc(0), log: () => {}, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
   const K = 1_000_000, U = { nr: 1, kastAt: K, spelas: true, kast: 0 };
   assert.deepEqual(lip._utropVid(U), [3400 + 1208, 3400 + 3292]);    // the voice ~5 s in, the mouth closed 6.7 s in

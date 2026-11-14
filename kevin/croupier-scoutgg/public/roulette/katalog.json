@@ -5,7 +5,7 @@
   "astrid2": {
    "namn": "Astrid",
    "vila": { "fil": "/media/dealers/astrid2/roulette/vila_s3.png", "hojd": 1080, "beskarTopp": 0, "skarm": [34, 202, 68] },
-   "kast": ["/media/dealers/astrid2/roulette/kast/kast_v13_s13104.json", "/media/dealers/astrid2/roulette/kast/kast_v13_s13108.json", "/media/dealers/astrid2/roulette/kast/kast_v7_s7204.json"],
+   "kast": ["/media/dealers/astrid2/roulette/kast/kast_v13_s13104.json", "/media/dealers/astrid2/roulette/kast/kast_v13_s13108.json", "/media/dealers/astrid2/roulette/kast/kast_v7_s7204.json", "/media/dealers/astrid2/roulette/kast/kast_v14_s36303.json", "/media/dealers/astrid2/roulette/kast/kast_v14_s36301.json"],
    "idle": {
     "mapp": "/media/dealers/astrid2/roulette/idle/",
     "skarm": [33, 201, 68],
@@ -19,6 +19,11 @@
      "idle_stol_f141_s35001_gron.mp4",
      "idle_stol_f141_s36001_gron.mp4",
      "idle_tillratta_f124_s16103_gron.mp4",
+     "idle_lugn_f124_s37001_gron.mp4",
+     "idle_lugn_f124_s37003_gron.mp4",
+     "idle_stol_f124_s39102_gron.mp4",
+     "idle_stol_f124_s39103_gron.mp4",
+     "idle_vantar_f124_s37001_gron.mp4",
      "idle_vantar_f90_s31001_gron.mp4"
     ]
    },
@@ -38,7 +43,7 @@
    "utrop": {
     "mapp": "/media/dealers/astrid2/roulette/utrop/",
     "klipp": "idle_vantar_f90_s31001_gron.mp4",
-    "nomorebets": ["nomorebets-1"]
+    "nomorebets": ["nomorebets-1", "nomorebets-2", "nomorebets-3"]
    },
    "nummer": { "mapp": "/media/dealers/astrid2/roulette/nummer/", "sprak": ["en"] }
   }

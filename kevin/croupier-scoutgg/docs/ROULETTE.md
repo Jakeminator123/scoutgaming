@@ -18,7 +18,7 @@ PLAY. `server/roulette-rounds.mjs` runs one round every 35 seconds on a wall-clo
 
 | When | What |
 |---|---|
-| `kastAt` (every 35 s) | Astrid starts the throw clip; the wheel gets its push ~2 s in |
+| `kastAt` (every 35 s) | Astrid starts the throw clip; the wheel gets its push where her hand pushes it (per clip: `wheelImpulseMs`, ~1 s or ~2 s in) |
 | (every round) | The round always spins, with or without bets on the table, as at a real casino (Emil 10 Nov). Until then a round without bets was skipped and a bet after a decision point 1.5 s before the throw moved the throw to just after the close |
 | `kastAt + 5 s` | No more bets, ~3 s after the wheel started, as a live dealer does it. The number is drawn here, never before |
 | ~`kastAt + 22.5 s` | Result and payout done; betting is open ~17.5 s until the next close. A countdown of its own above the chips (seconds in a ring, a bar, orange for the last 5 s, red for the last 3, then NO MORE BETS) shows the last 15 seconds; the main button is REPEAT when you have nothing on the table |
@@ -127,7 +127,7 @@ other page keeps the global policy.
 - **Rounds** (`server/roulette-rounds.mjs`): betting opens when a round is done and lasts 20 s (`BETTING`). The countdown shows the whole 20 s.
   - The throw is at `stangerAt` − 5 s (`LEAD`), as on a real table. Every round spins, bets or not (Emil 10 Nov); a bet in the last seconds counts in the same round.
   - The number is drawn at the close. Betting opens again 23 s after the throw (`SNURR`).
-- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close, in the calm clip `idle_vantar_f90_s31001` that the throw glides into.
+- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close, in the calm clip `idle_vantar_f90_s31001` that the throw glides into. Three readings of the same line (`nomorebets-1..3`, Emil 14 Nov: not the same sound every time); the round's seed picks one, so the whole table hears the same.
   - It is made in advance by `mockups/26_…/gor-utrop.mjs`: Cartesia Freja and the roulette lip sync, with 1.38 s of silence so the voice falls on the close. There are three variants, each also in the lighter levels.
   - The voice starts on the clip's clock, and each frame gets the patch made for it. The camera stays on her until she has said it.
   - Her replies and lines keep clear of it (`roulette-lipsync.mjs undvik`).
