@@ -92,7 +92,7 @@ html.mobil #scen{background:#000}
 .m-lager{position:absolute;inset:0;pointer-events:none;z-index:3}
 .m-klick{position:absolute;inset:0;z-index:6;cursor:pointer}
 .m-bord.las{opacity:.55;filter:saturate(.6)}
-.m-bord.las .m-klick,.m-bord.vinst .m-klick{pointer-events:none}
+.m-bord.las .m-klick{pointer-events:none}   /* inte under förra rundans vinst (SV2-863): ett tryck sopar bordet och lägger insatsen, som desktop */
 .m-c.tryck{animation:mTryck .32s ease-out}
 @keyframes mTryck{0%{filter:brightness(1.9)}100%{filter:brightness(1)}}
 .m-bord.vinst .m-c:not(.vinnare):not(.traff){filter:brightness(.42)}

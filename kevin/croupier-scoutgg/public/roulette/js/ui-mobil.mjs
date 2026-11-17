@@ -499,12 +499,17 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
       knappar();
       return { vinst, insats };
     },
-    klar() { S.fas = "klar"; knappar(); },
+    klar() { S.fas = "klar"; if (delad && nedr !== null) stada(); knappar(); },   // satsningen öppnade redan: sopa nu (SV2-863)
     // ---- det delade bordet ----
     nedrakning(ms) {
       const ny = ms === null ? null : Math.max(0, ms);
       if (ny === null && nedr === null) return;
-      nedr = ny; ritaBand();
+      const oppnar = ny !== null && nedr === null;
+      nedr = ny;
+      // SV2-863: när satsningen öppnar sopas förra rundans vinst och Total bet direkt (stada gör inget utom i "klar"),
+      // i stället för STADA_MS efter avräkningen: annars visar bandet PLACE YOUR BETS över ett bord som inte tar emot
+      if (oppnar) stada();
+      ritaBand();
     },
     // varje bildruta (spel.mjs styr): ms tills nästa satsning öppnar (bandets "BETS OPEN IN n S")
     takt({ oppnarOm: o = null } = {}) { if (o === oppnarOm) return; oppnarOm = o; if (nedr === null) ritaBand(); },
