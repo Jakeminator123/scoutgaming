@@ -13,7 +13,7 @@ const katalog = JSON.parse(readFileSync(path.join(PUBLIC, 'roulette', 'katalog.j
 const d = katalog.dealers[katalog.standard.dealer];
 const UTROP = d.utrop.klipp;
 const T0 = 1_800_000_000_000;
-const opt = { kast: 3, limit: { min: 1, maxPerBet: 2000, maxTotal: 10000 } };
+const opt = { kast: [].concat(d.kast).length, limit: { min: 1, maxPerBet: 2000, maxTotal: 10000 } };   // as the routes: the catalogue's throws (two since 17 Nov)
 const lugn = (f) => LUGN.has(handling(f));
 const bet = [{ id: 'red', amount: 10 }];
 

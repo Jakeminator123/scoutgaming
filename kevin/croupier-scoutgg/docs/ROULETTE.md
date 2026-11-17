@@ -112,7 +112,7 @@ other page keeps the global policy.
 **Files.**
 - `public/roulette/`: the game. Index, `katalog.json` (dealers, wheels, rooms, limits), `js/`, `3d/` (wheel and physics), `vendor/three/`.
 - `public/studio/roulette/`: the roulette Table Studio. `studio-kevin.css` is the studio's stylesheet verbatim.
-- `public/media/dealers/astrid2/roulette/`: Astrid's green throw clips, idle clips, reactions and still, each clip folder also in AV1, HEVC and H.264.
+- `public/media/dealers/astrid2/roulette/`: Astrid's green throw clips, idle clips and still (Emil 17 Nov: only clips of one colour family, so every cut is seamless: 19 idle, 2 throws; the older idle, throws and the reaction clips are removed), each clip folder also in AV1, HEVC and H.264.
 - `public/media/roulette/`: rooms, wheel and studio previews.
 
 **Not yet.**
@@ -127,8 +127,8 @@ other page keeps the global policy.
 - **Rounds** (`server/roulette-rounds.mjs`): betting opens when a round is done and lasts 20 s (`BETTING`). The countdown shows the whole 20 s.
   - The throw is at `stangerAt` − 5 s (`LEAD`), as on a real table. Every round spins, bets or not (Emil 10 Nov); a bet in the last seconds counts in the same round.
   - The number is drawn at the close. Betting opens again 23 s after the throw (`SNURR`).
-- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close, in the calm clip `idle_vantar_f90_s31001` that the throw glides into. Three readings of the same line (`nomorebets-1..3`, Emil 14 Nov: not the same sound every time); the round's seed picks one, so the whole table hears the same.
-  - It is made in advance by `mockups/26_…/gor-utrop.mjs`: Cartesia Freja and the roulette lip sync, with 1.38 s of silence so the voice falls on the close. There are three variants, each also in the lighter levels.
+- **No more bets** (`public/roulette/js/utrop.mjs`, catalogue `utrop`): she says it at every close, in the calm clip `idle_vantar_f124_s37001` that the throw glides into (Emil 17 Nov: on a clip of the new colour family; the older clips are out of the game). Three readings of the same line (`nomorebets-1..3`, Emil 14 Nov: not the same sound every time); the round's seed picks one, so the whole table hears the same.
+  - It is made in advance by `mockups/26_…/gor-utrop.mjs` (17 Nov: `mockups/37_…/utrop/gor-utrop.mjs`, the same three voice takes on the new clip): Cartesia Freja and the roulette lip sync, with 1.38 s of silence so the voice falls on the close. There are three variants, each also in the lighter levels.
   - The voice starts on the clip's clock, and each frame gets the patch made for it. The camera stays on her until she has said it.
   - Her replies and lines keep clear of it (`roulette-lipsync.mjs undvik`).
 - **The mouth follows the voice:** a frame's own patch is used only when it was made for this moment (±3 frames). Otherwise the patch of this moment is borrowed from the nearest frame of the same take and drawn at this frame's place. Reports count `kroppSen`.
