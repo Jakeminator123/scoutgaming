@@ -17,7 +17,9 @@ import { normalizePcm16 } from './loudness.mjs';
 const DEALER_VOICES = {
   paow: { voice: process.env.PAOW_VOICE_ID || 'y1V84kz5yZKaet9DveFF', endpoint: process.env.PAOW_LIPSYNC_ENDPOINT ?? '7tcfouz8jib4wb',
     reads: { sv: { model: 'eleven_v3', settings: { stability: 0.5, similarity_boost: 0.85, use_speaker_boost: true } },
-      any: { model: 'eleven_multilingual_v2', settings: { stability: 0.38, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true } } } },
+      // Kevin 17 Nov: English (her only other language) back on her previous voice; Swedish keeps the new one above
+      any: { voice: process.env.PAOW_VOICE_ID_EN || 'WZVEBKUreb9jAKojf0QF',
+        model: 'eleven_multilingual_v2', settings: { stability: 0.38, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true } } } },
   // Astrid 2.0: the voice her recorded lines have, Cartesia Freja like the first Astrid (Emil 14 Oct: not ElevenLabs), through
   // the server's Cartesia socket (useCartesia). She is lip-synced by the moving lip sync (rorlig-lipsync.mjs) only: no
   // rest-image endpoint exists for her, so without that worker her answer is text.
@@ -103,7 +105,7 @@ export async function draggeVoice(text, language, { fetchImpl = fetch, dealer = 
     if (!cartesia) throw new Error('voice: no Cartesia');
     return normalizePcm16(Buffer.from(await cartesia(text, language)), RATE).pcm;
   }
-  const VOICE = DEALER_VOICES[dealer].voice, read = voiceRead(dealer, language);
+  const read = voiceRead(dealer, language), VOICE = read.voice || DEALER_VOICES[dealer].voice;   // a read may carry its own voice
   const tts = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=pcm_${RATE}`, {
     method: 'POST', headers: { 'xi-api-key': XI(dealer), 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000),
     body: JSON.stringify({ text, model_id: read.model, ...(read.model === 'eleven_v3' ? {} : { language_code: ['sv', 'en'].includes(language) ? language : 'en' }),

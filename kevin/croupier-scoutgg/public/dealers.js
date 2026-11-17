@@ -79,7 +79,8 @@ const PAOW_IDLES = v3Idles('paow');
 // the two met at the table at once. Astrid 2.0 too (e2e 23 Oct: she greeted twice within 0.3 s), and Mårten (Kevin 23 Oct:
 // the server plays his own recorded greeting at once, he has no moving lip sync).
 export const DEALERS = {
-  // Paow speaks with her cloned voice (ElevenLabs y1V84kz5yZKaet9DveFF, Kevin 12 Nov; was WZVEBKUreb9jAKojf0QF), lip-synced on her own endpoint.
+  // Paow speaks with her cloned voice (ElevenLabs: Swedish y1V84kz5yZKaet9DveFF, Kevin 12 Nov; English WZVEBKUreb9jAKojf0QF, her
+  // previous voice, Kevin 17 Nov), lip-synced on her own endpoint.
   // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
   paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/paow.jpg' + V,
     keyed: { still: '/media/dealers/paow/v2/vila.webp' + V }, layerScale: 1, ready: PAOW_READY,
