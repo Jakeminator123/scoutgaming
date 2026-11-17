@@ -1,0 +1,17 @@
+/* A phone held sideways (Kevin 17 Nov, o1794935293820). Both phone layouts put the game panel (the dock) over the lower
+   part of the 9:16 table; with only ~400 px of height that left no room: on a Pixel 7 (839 x 412) the Deal button sat under
+   the screen edge and the chips under the dealer column, on an iPhone 15 (659 x 393) the page scrolled and the boxes and
+   Deal lay below the screen. Sideways, the table keeps its 9:16 frame at the full height and the game panel stands in its
+   own column beside it, so nothing covers the boxes; the side panel (chat, the table's people) takes the rest of the width.
+   Only touch screens lying down with at most 500 px of height; portrait phones and desktops are unchanged. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  html:not(.desk) { --lp-dock: clamp(232px, 33vw, 290px); --lp-gap: 8px; }
+  html:not(.desk) body { overflow: hidden; }
+  html:not(.desk) .app { display: grid; height: 100dvh; grid-template-columns: auto calc(var(--lp-dock) + 2 * var(--lp-gap)) minmax(0, 1fr); justify-content: start; }
+  html:not(.desk) .app > .studio { display: none; }
+  html:not(.desk) .stage { grid-column: 1; grid-row: 1; width: auto; height: 100dvh; aspect-ratio: 9 / 16; --frame-h: 100dvh; overflow: visible; }
+  html:not(.desk) .stage::before { inset: 0; }
+  html:not(.desk) .stage .game-dock { top: var(--lp-gap); bottom: var(--lp-gap); left: calc(100% + var(--lp-gap)); right: auto; width: var(--lp-dock); max-height: none; z-index: 6; }
+  html:not(.desk) .stage .game-dock .chip-picker { flex-wrap: wrap; row-gap: 8px; }
+  html:not(.desk) .app > .side { grid-column: 3; grid-row: 1; position: relative; inset: auto; width: auto; height: 100dvh; max-height: none !important; transform: none; overflow-y: auto; border-radius: 0; }
+}
