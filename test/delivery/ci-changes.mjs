@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
   gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest,
-  scheduleGate, substantialProductChanges, insubstantialNightlyPath, NIGHTLY_CRON, WEEKLY_CRON,
+  scheduleGate, substantialProductChanges, insubstantialNightlyPath, WEEKLY_CRON, SCHEDULE_WINDOW_SECONDS,
   REGRESSION_LEGS, SCOPE_LEGS,
   BROWSER_MODES, BROWSER_CLIENT_PREFIXES, BROWSER_CLIENT_FILES, browserAcceptanceRequired } from '../../tools/ci-changes.mjs';
 
@@ -126,7 +126,7 @@ test('nightly skips docs, fixtures and config; product source stays substantial'
   assert.equal(insubstantialNightlyPath('../escape.md'), false);
 });
 
-test('schedule gate: weekly always runs; nightly needs 24h substantial commits; unreadability fails closed', () => {
+test('schedule gate: weekly run needs 7-day substantial commits; unreadability fails closed', () => {
   const root = mkdtempSync(join(tmpdir(), 'croupier-ci-schedule-'));
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' };
   for (const key of Object.keys(env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(key)) delete env[key];
@@ -145,22 +145,24 @@ test('schedule gate: weekly always runs; nightly needs 24h substantial commits; 
     const now = Date.parse('2026-11-18T12:00:00Z');
     const hoursAgo = hours => new Date(now - hours * 3600 * 1000).toISOString();
     put('app.mjs', 'export const version=1;\n'); put('README.md', 'base\n');
-    commit('base', hoursAgo(48));
+    commit('base', hoursAgo(10 * 24));
     const eventPath = join(root, '.git', 'schedule.json');
     const scheduleEnv = cron => ({ GITHUB_EVENT_NAME: 'schedule', GITHUB_EVENT_PATH: eventPath, GITHUB_REF: 'refs/heads/main' });
     writeFileSync(eventPath, JSON.stringify({ schedule: WEEKLY_CRON }));
-    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, true, 'weekly safety always runs');
-    writeFileSync(eventPath, JSON.stringify({ schedule: NIGHTLY_CRON }));
-    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'stale HEAD skips the weekday nightly');
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'stale HEAD skips the weekly run');
     put('README.md', 'docs only\n');
     commit('docs', hoursAgo(2));
-    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'docs-only 24h window skips');
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'docs-only 7-day window skips');
     put('app.mjs', 'export const version=2;\n');
-    commit('product', hoursAgo(1));
-    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, true, 'product commits in 24h run');
+    commit('product mid-week', hoursAgo(5 * 24));
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, true, 'product commits earlier in the week still run');
     assert.equal(scheduleGate({ cwd: root, env: { GITHUB_EVENT_NAME: 'schedule' }, now }).run, true, 'unreadable payload fails closed');
-    assert.equal(NIGHTLY_CRON, '0 2 * * 1-6');
+    assert.equal(SCHEDULE_WINDOW_SECONDS, 7 * 86400);
     assert.equal(WEEKLY_CRON, '0 2 * * 0');
+    git('reset', '--hard', git('rev-list', '--max-parents=0', 'HEAD'));
+    put('app.mjs', 'export const version=9;\n');
+    commit('product last week', hoursAgo(8 * 24));
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'product commits older than a week skip');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -764,7 +766,7 @@ test('push main and preview stay cheap integration; only dispatch and schedule a
     }
     const valid=push();
     for(const changes of [{GITHUB_REF:'refs/heads/feature'},{GITHUB_EVENT_NAME:'workflow_dispatch'},{GITHUB_EVENT_NAME:'schedule',GITHUB_REF:'refs/heads/main'}])
-      assert.deepEqual(ciSelection({cwd:root,env:{...valid,...changes}}),complete,'feature pushes, manual and nightly runs verify the complete product');
+      assert.deepEqual(ciSelection({cwd:root,env:{...valid,...changes}}),complete,'feature pushes, manual and weekly runs verify the complete product');
     const previous=git('rev-parse','HEAD');put('services/moving-gpu-worker/serverless.py','worker = 2\n');commit('worker change');put('README.md','last commit is only prose\n');commit('docs after worker');
     assert.deepEqual(ciSelection({cwd:root,env:push(previous,'refs/heads/main')}),cheap(),'push main does not rebuild the worker image');
     const beforeGateway=git('rev-parse','HEAD');put('services/openclaw/lab/deploy/start-gateway.mjs','export const gateway=2;\n');commit('gateway edit');put('README.md','prose after the gateway\n');commit('docs after gateway');
@@ -781,7 +783,7 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
     encoding:'utf8',env:{...process.env,CI_NEEDS:JSON.stringify(needs),GITHUB_EVENT_NAME:eventName},
   }).status;
   const allLegs = JSON.stringify(SCOPE_LEGS.full);
-  // A complete (dispatch/nightly) full-scope run: every leg, Chrome advisory.
+  // A complete (dispatch/weekly) full-scope run: every leg, Chrome advisory.
   const full = { changes:{result:'success',outputs:{scope:'full',migration:'true',moving:'false',gateway:'true',draft:'false',heavy:'true',browser:'advisory',legs:allLegs}},
     documentation:{result:'skipped'}, targeted:{result:'skipped'},
     'dealer-regression':{result:'success'}, 'browser-regression':{result:'skipped'}, 'gateway-container':{result:'success'},
@@ -799,10 +801,10 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   const cheapSchemaSkip = structuredClone(cheapSchema); cheapSchemaSkip['migration-readiness'].result = 'skipped';
   assert.notEqual(run(cheapSchemaSkip), 0, 'a cheap schema PR cannot skip Neon readiness');
   const idleNightly = { 'schedule-gate': { result: 'success', outputs: { run: 'false' } }, changes: { result: 'skipped' } };
-  assert.equal(run(idleNightly, 'schedule'), 0, 'idle or insubstantial nights skip the regression');
-  assert.notEqual(run(idleNightly), 0, 'a skipped classifier is only legal on a gated nightly');
+  assert.equal(run(idleNightly, 'schedule'), 0, 'idle or insubstantial weeks skip the regression');
+  assert.notEqual(run(idleNightly), 0, 'a skipped classifier is only legal on a gated weekly schedule');
   const freshSkip = { 'schedule-gate': { result: 'success', outputs: { run: 'true' } }, changes: { result: 'skipped' } };
-  assert.notEqual(run(freshSkip, 'schedule'), 0, 'a substantial nightly must not skip classification');
+  assert.notEqual(run(freshSkip, 'schedule'), 0, 'a substantial weekly run must not skip classification');
   const failedAge = { 'schedule-gate': { result: 'failure' }, changes: { result: 'skipped' } };
   assert.notEqual(run(failedAge, 'schedule'), 0, 'unreadable schedule gate must not skip the regression');
   for (const result of ['failure', 'cancelled', 'skipped', undefined]) {

@@ -32,7 +32,7 @@ const UI_REGRESSION_LEGS = Object.freeze([
 
 // Real-browser acceptance (Chrome) shares one step list across mutually exclusive
 // required/advisory jobs outside the leg matrix. Only the required job is in CI.needs:
-//   required  complete runs (gated nightly, weekly safety, manual dispatch)
+//   required  complete runs (gated weekly Sunday, manual dispatch)
 //   advisory  unused on PRs (PRs never run the heavy regression)
 //   none      every PR, every push to main/preview, documentation, openclaw-deploy
 export const BROWSER_MODES = Object.freeze(['required', 'advisory', 'none']);
@@ -48,14 +48,14 @@ export const BROWSER_MODES = Object.freeze(['required', 'advisory', 'none']);
 // Default PRs are cheap (classifier + required check CI, no regression; schema/server
 // diffs still require Neon readiness). Drafts stay
 // targeted and do not report the check CI. The complete regression never runs on a PR
-// or on every push to main: only workflow_dispatch, a weekly Sunday safety run, and
-// the Mon–Sat nightly when main moved with substantial product changes.
+// or on every push to main: only workflow_dispatch, and a weekly Sunday run when
+// main moved with substantial product changes since the previous Sunday.
 // openclaw-deploy is safe because the Gateway image copies only deploy/ files,
 // and deploy/ is imported only by the access suite (deploy/*.test.mjs,
 // test/delivery/backup-render-state.mjs, the lab check) and the presentation suite
 // (test/presentation/runtime/engine-signals.mjs reads the runtime bundle), both in
 // access-presentation, and scanned by the contracts suite (no-sqlite, orphan tests). lab/src/ is copied into Postgres fixtures,
-// so it stays 'full'. The complete regression on main runs nightly (schedule).
+// so it stays 'full'. The complete regression on main runs weekly (schedule).
 export const SCOPE_LEGS = Object.freeze({
   documentation: Object.freeze([]),
   integration: Object.freeze([]),
@@ -178,9 +178,9 @@ export function gatewayContainerRequired(changes) {
 }
 
 const LONG_LIVED_REFS = ['refs/heads/main', 'refs/heads/preview'];
-export const NIGHTLY_CRON = '0 2 * * 1-6';
 export const WEEKLY_CRON = '0 2 * * 0';
-// The complete product: gated nightly, weekly safety, manual runs and unknown events.
+export const SCHEDULE_WINDOW_SECONDS = 7 * 86400;
+// The complete product: gated weekly Sunday, manual runs and unknown events.
 const COMPLETE = Object.freeze({scope: 'full', migration: true, moving: true, gateway: true, draft: false, browser: 'required', heavy: true});
 const CHEAP_PR = Object.freeze({scope: 'full', migration: true, moving: false, gateway: false, draft: false, browser: 'none', heavy: false});
 
@@ -214,28 +214,28 @@ export function substantialProductChanges(changes) {
   return changes.some(change => !insubstantialNightlyPath(change.path));
 }
 
-// Sunday always runs. Mon–Sat runs only when main moved in 24h with a substantial
-// (non-doc, non-fixture, non-config) path. Unreadable history fails closed (run).
+// Sunday 02:00 UTC is the only scheduled heavy run. It runs only when main moved
+// since the previous Sunday with a substantial (non-doc, non-fixture, non-config)
+// path. Unreadable history fails closed (run). workflow_dispatch is always heavy.
 export function scheduleGate({ env = process.env, cwd = process.cwd(), now = Date.now() } = {}) {
   try {
     if (env.GITHUB_EVENT_NAME !== 'schedule') return { run: true, reason: 'not a schedule event' };
     const event = readEvent(env);
     if (!event) return { run: true, reason: 'unreadable schedule payload' };
-    if (event.schedule === WEEKLY_CRON) return { run: true, reason: 'weekly safety run' };
     const git = args => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore','pipe','pipe'] });
-    const since = Math.floor(now / 1000) - 86400;
+    const since = Math.floor(now / 1000) - SCHEDULE_WINDOW_SECONDS;
     const log = git(['log', '--format=%H', `--since=${since}`]).trim();
-    if (!log) return { run: false, reason: 'no commits on main in the last 24 hours' };
+    if (!log) return { run: false, reason: 'no commits on main since the previous weekly run' };
     const oldest = log.split('\n').at(-1);
     let base;
     try { base = git(['rev-parse', `${oldest}^`]).trim(); }
-    catch { return { run: true, reason: 'unreadable 24h base; fail closed' }; }
+    catch { return { run: true, reason: 'unreadable weekly base; fail closed' }; }
     git(['merge-base', '--is-ancestor', base, 'HEAD']);
     const changes = parseDiff(git(['diff', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '--no-textconv', '-z', base, 'HEAD', '--']));
     if (!substantialProductChanges(changes)) {
-      return { run: false, reason: 'commits in 24h are docs, fixtures or config only' };
+      return { run: false, reason: 'commits since the previous weekly run are docs, fixtures or config only' };
     }
-    return { run: true, reason: 'substantial product changes in the last 24 hours' };
+    return { run: true, reason: 'substantial product changes since the previous weekly run' };
   } catch {
     return { run: true, reason: 'unreadable history; fail closed' };
   }
@@ -265,11 +265,11 @@ export function ciSelection({ env = process.env, cwd = process.cwd() } = {}) {
     const changes = pushRange(env, git);
     // Push main and preview stay cheap: documentation contracts, live migration
     // readiness, Gateway image when its inputs changed. The heavy regression is
-    // dispatch / gated nightly / weekly only.
+    // dispatch / gated weekly Sunday only.
     return {scope: 'integration', heavy: false, migration: true, moving: false,
       gateway: changes ? gatewayContainerRequired(changes) : true, draft: false, browser: 'none'};
   }
-  // Gated nightly, weekly safety, manual runs and unknown events verify the complete product.
+  // Gated weekly Sunday, manual runs and unknown events verify the complete product.
   if (env.GITHUB_EVENT_NAME !== 'pull_request') return complete;
   const draft = draftPullRequest({ env });
   const cheap = (extra = {}) => ({...CHEAP_PR, draft, ...extra});
@@ -326,10 +326,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     `### Verification scope: ${scope}${draft === 'true' ? ' (draft: targeted checks only, no CI check until ready for review)' : heavy === 'false' ? ' (cheap: required check CI without regression)' : ''}\n\n${scope === 'documentation'
       ? 'Prose-only PR: environment registry, delivery policy and documentation checks. No runtime acceptance is claimed.'
       : scope === 'integration'
-        ? `Push to main/preview: documentation contracts, live migration readiness and the Gateway container (${gateway}). The complete regression is dispatch / gated nightly / weekly only.`
+        ? `Push to main/preview: documentation contracts, live migration readiness and the Gateway container (${gateway}). The complete regression is dispatch / gated weekly Sunday only.`
       : draft === 'true'
         ? 'Draft PR: precommit-checks on the merge diff only. The full regression does not run on pull requests.'
         : heavy === 'false'
-          ? 'PR: classifier and the required check CI. Schema/server diffs still require live migration readiness. The complete regression is workflow_dispatch, the Sunday safety run, or the Mon–Sat nightly when main moved with substantial product changes.'
+          ? 'PR: classifier and the required check CI. Schema/server diffs still require live migration readiness. The complete regression is workflow_dispatch, or the Sunday run when main moved with substantial product changes since the previous Sunday.'
         : `Regression legs: ${JSON.parse(outputs.legs).join(', ')}${scope === 'full' ? ' (full product checks, Studio build and isolated SQL/HTTPS acceptance)' : ''}. Browser (Chrome): ${browser}. Gateway container: ${gateway}. Live migration readiness: ${migration === 'true' ? 'required' : 'not needed for client/test-only edits'}.`}\n`);
 }

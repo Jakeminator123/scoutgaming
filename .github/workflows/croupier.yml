@@ -2,10 +2,10 @@ name: Croupier GitHub checks
 
 # What runs when (the scope matrix lives in tools/ci-changes.mjs, SCOPE_LEGS):
 #
-#   schedule Mon–Sat 02:00 UTC             complete product only when main moved in 24h with a
-#                                          substantial (non-doc, non-fixture, non-config) path;
-#                                          otherwise schedule-gate exits in <1 min
-#   schedule Sunday 02:00 UTC              weekly safety: complete product
+#   schedule Sunday 02:00 UTC              complete product only when main moved since the
+#                                          previous Sunday with a substantial (non-doc,
+#                                          non-fixture, non-config) path; otherwise
+#                                          schedule-gate exits in <1 min
 #   workflow_dispatch                      complete product
 #   push main/preview (integration, cheap) documentation, migration readiness, gateway when its
 #                                          inputs changed; never the heavy regression
@@ -20,7 +20,7 @@ name: Croupier GitHub checks
 # The final gate job is the required check CI. Cheap PRs still report CI (success
 # without the 41-minute regression) so branch protection is not left waiting.
 # Schema/server PRs still require the Studio migration-readiness job. Heavy jobs
-# run only on dispatch, the Sunday safety run, and a gated weekday nightly.
+# run only on dispatch or the gated weekly Sunday schedule.
 
 on:
   push:
@@ -29,7 +29,6 @@ on:
     branches: [main, preview]
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:
-    - cron: '0 2 * * 1-6'
     - cron: '0 2 * * 0'
   workflow_dispatch:
 
@@ -59,7 +58,7 @@ jobs:
           sparse-checkout: |
             tools/ci-changes.mjs
             tools/documentation-paths.mjs
-      - name: Skip idle or insubstantial nights
+      - name: Skip idle or insubstantial weeks
         id: gate
         run: node tools/ci-changes.mjs --schedule-gate
 
@@ -501,7 +500,7 @@ jobs:
           if (jobs.changes?.result === 'skipped') {
             if (eventName === 'schedule' && jobs['schedule-gate']?.result === 'success'
               && jobs['schedule-gate']?.outputs?.run === 'false') {
-              console.log('CI skipped: no substantial product commits on main in the last 24 hours.');
+              console.log('CI skipped: no substantial product commits on main since the previous weekly run.');
               process.exit(0);
             }
             fail('the change classification was skipped.');
