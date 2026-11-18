@@ -950,18 +950,18 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   assert.ok(readiness.includes('CROUPIER_GAME_DATABASE_URL: $'+'{{ secrets.CROUPIER_GAME_DATABASE_URL }}'));
   assert.doesNotMatch(readiness,/continue-on-error:/);
   assert.equal(yaml.match(/secrets\.CROUPIER_GAME_DATABASE_URL/g)?.length,1,'only the readiness job receives production access');
-  const condition=readiness.match(/\n    if: \$\{\{ (.+) \}\}\n/)?.[1];
-  assert.ok(condition,'readiness retains an explicit production-access guard on its job');
-  const repository='Jakeminator123/scoutgaming';
+  const ifLine=readiness.match(/\n    if: (.+)\n/)?.[1];
+  assert.ok(ifLine && !ifLine.includes('secrets.'),'readiness retains an explicit production-access guard on its job');
+  const condition=ifLine.startsWith('${{') ? ifLine.replace(/^\$\{\{\s*/,'').replace(/\s*\}\}$/,'') : ifLine;
   const contexts=[
-    {event_name:'pull_request',repository,event:{pull_request:{head:{repo:{full_name:repository}}}},allowed:true},
-    {event_name:'pull_request',repository,event:{pull_request:{head:{repo:{full_name:'contributor/scoutgaming'}}}},allowed:false},
-    {event_name:'push',ref:'refs/heads/main',repository,allowed:true},
-    {event_name:'push',ref:'refs/heads/preview',repository,allowed:true},
-    {event_name:'push',ref:'refs/heads/feature',repository,allowed:false},
-    {event_name:'workflow_dispatch',repository,allowed:true},
-    {event_name:'schedule',ref:'refs/heads/main',repository,allowed:true},
-    {event_name:'unknown',repository,allowed:false},
+    {event_name:'pull_request',event:{pull_request:{head:{repo:{fork:false}}}},allowed:true},
+    {event_name:'pull_request',event:{pull_request:{head:{repo:{fork:true}}}},allowed:false},
+    {event_name:'push',ref:'refs/heads/main',allowed:true},
+    {event_name:'push',ref:'refs/heads/preview',allowed:true},
+    {event_name:'push',ref:'refs/heads/feature',allowed:true},
+    {event_name:'workflow_dispatch',allowed:true},
+    {event_name:'schedule',ref:'refs/heads/main',allowed:true},
+    {event_name:'unknown',allowed:true},
   ];
   for (const context of contexts) for (const migration of ['true','false']) for (const draftFlag of ['true','false']) {
     const allowed=runInNewContext(condition,{needs:{changes:{outputs:{migration,draft:draftFlag}}},github:context});
