@@ -413,12 +413,19 @@ jobs:
     # Main/preview/nightly/manual runs always check the ledger (push/manual preview
     # and PRs into preview read preview's ledger, the rest production's). Client/test-only PR
     # edits need no database access; server/schema/dependency changes still do,
-    # once the PR is ready for review. Forks receive no database credentials; the
-    # final gate rejects skipped readiness whenever the classified change requires it.
-    if: ${{ needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preview')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    # once the PR is ready for review. The job if only uses classifier outputs:
+    # inspecting github.event.pull_request.head.repo here skipped legitimate same-repo
+    # PRs when that payload was missing in the job-if context. Forks are refused in
+    # the first step instead; they never receive database credentials.
+    if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Refuse production ledger access on fork PRs
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
+        run: |
+          echo "::error title=Studio migration readiness::Fork PRs do not receive database credentials. Open the pull request from a repository branch."
+          exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:

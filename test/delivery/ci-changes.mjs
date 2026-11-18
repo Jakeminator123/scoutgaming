@@ -951,25 +951,18 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   assert.doesNotMatch(readiness,/continue-on-error:/);
   assert.equal(yaml.match(/secrets\.CROUPIER_GAME_DATABASE_URL/g)?.length,1,'only the readiness job receives production access');
   const ifLine=readiness.match(/\n    if: (.+)\n/)?.[1];
-  assert.ok(ifLine && !ifLine.includes('secrets.'),'readiness retains an explicit production-access guard on its job');
+  assert.ok(ifLine && !ifLine.includes('secrets.') && !ifLine.includes('github.event.pull_request'),
+    'readiness job if uses classifier outputs only; fork denial is a step, not a job if');
   const condition=ifLine.startsWith('${{') ? ifLine.replace(/^\$\{\{\s*/,'').replace(/\s*\}\}$/,'') : ifLine;
-  const contexts=[
-    {event_name:'pull_request',event:{pull_request:{head:{repo:{fork:false}}}},allowed:true},
-    {event_name:'pull_request',event:{pull_request:{head:{repo:{fork:true}}}},allowed:false},
-    {event_name:'push',ref:'refs/heads/main',allowed:true},
-    {event_name:'push',ref:'refs/heads/preview',allowed:true},
-    {event_name:'push',ref:'refs/heads/feature',allowed:true},
-    {event_name:'workflow_dispatch',allowed:true},
-    {event_name:'schedule',ref:'refs/heads/main',allowed:true},
-    {event_name:'unknown',allowed:true},
-  ];
-  for (const context of contexts) for (const migration of ['true','false']) for (const draftFlag of ['true','false']) {
-    const allowed=runInNewContext(condition,{needs:{changes:{outputs:{migration,draft:draftFlag}}},github:context});
-    assert.equal(allowed,migration==='true' && draftFlag==='false' && context.allowed,'production access: '+JSON.stringify({event:context.event_name,migration,draft:draftFlag,allowed:context.allowed}));
+  assert.match(readiness, /Refuse production ledger access on fork PRs/);
+  assert.match(readiness, /if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.fork/);
+  for (const migration of ['true','false']) for (const draftFlag of ['true','false']) {
+    const allowed=runInNewContext(condition,{needs:{changes:{outputs:{migration,draft:draftFlag}}},github:{event_name:'pull_request'}});
+    assert.equal(Boolean(allowed),migration==='true' && draftFlag==='false','job if follows classifier outputs: '+JSON.stringify({migration,draft:draftFlag}));
     if (draftFlag==='true') continue;
     const result=structuredClone(full); result.changes.outputs.migration=migration;
     result['migration-readiness'].result=allowed?'success':'skipped';
-    assert.equal(run(result)===0,migration==='false' || context.allowed,'fork readiness must block without exposing production access');
+    assert.equal(run(result)===0,allowed || migration==='false','readiness job result must match the classifier');
   }
   for (const job of ['dealer-regression','gateway-container']) {
     const missing=structuredClone(full); delete missing[job]; assert.notEqual(run(missing),0,job);
