@@ -762,7 +762,12 @@ async function api(req, res, route) {
       const t = studioTables.get(new URL(req.url, "http://x").searchParams.get("slug") ?? "");
       if (!t) return json(res, 404, { error: "No such table" });
       const { owner, ...pub } = t;   // the share link is public, the owner's account is not
-      return json(res, 200, { ...pub, url: studioTables.gameUrl(pub) });
+      // Kevin 18 Nov (customer demo, #k63041): where the table's "back" link leads. A signed-in back office user goes back
+      // to Table Studio; a visitor without a session (a customer on a demo link) goes to the start page, not to /studio/
+      // (which would seat them at the open Paow table). When the BO cannot be asked the link stays as before.
+      let backTo = "/studio/?resume";
+      try { if (!(await bo.user(req.headers))) backTo = "/"; } catch {}
+      return json(res, 200, { ...pub, url: studioTables.gameUrl(pub), backTo });
     }
     if (req.method !== "POST") return json(res, 405, { error: "Use GET or POST" });
     // Creating a table needs a signed-in back office user; the cookie-authenticated POST must come from this site.
