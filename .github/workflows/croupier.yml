@@ -415,7 +415,9 @@ jobs:
     # edits need no database access; server/schema/dependency changes still do,
     # once the PR is ready for review. Forks receive no database credentials; the
     # final gate rejects skipped readiness whenever the classified change requires it.
-    if: ${{ needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/preview')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    # Same-repo PRs, pushes, schedule and dispatch. Fork PRs stay skipped so they
+    # never see production secrets; the final gate then fails if readiness was required.
+    if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
