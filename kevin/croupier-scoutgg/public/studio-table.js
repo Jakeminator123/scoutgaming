@@ -21,6 +21,20 @@ if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
       // there whatever the sheet's heading looks like (8a77 18 Nov: none to be seen on 167 under Settings).
       const inSettings = back.cloneNode(true); inSettings.className = 'studio-back-setting';
       const sheet = document.querySelector('.settings-popover'); if (sheet) sheet.prepend(inSettings);
+      // 8a77 (18 Nov): after 'Back to start' the seat stayed taken for about a minute until the server let it go; the
+      // link now leaves the table first (op leave, when seated), then goes. On any error it just goes, as before.
+      const leaveThenGo = async (e) => {
+        const session = new URLSearchParams(location.search).get('session'), href = e.currentTarget.href;
+        if (!session) return;
+        e.preventDefault();
+        try {
+          const api = (body) => fetch('/api/table', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session, ...body }), signal: AbortSignal.timeout(2500) }).then((r) => r.json());
+          const st = await api({ op: 'state' });
+          if (st?.me?.seats?.length) await api({ op: 'leave', version: st.version, requestId: crypto.randomUUID() });
+        } catch {}
+        location.href = href;
+      };
+      back.addEventListener('click', leaveThenGo); inSettings.addEventListener('click', leaveThenGo);
       // The felt carries a printed brand slot: the Scout wordmark until the operator's logo replaces it.
       // SVG elements have no .hidden property: the attribute itself has to go.
       document.querySelector('#feltBrand').removeAttribute('hidden');
