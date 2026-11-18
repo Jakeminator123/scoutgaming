@@ -20,6 +20,7 @@ const STYLE = `
 #gpuGrind .logo b{color:#e6c88a;font-weight:inherit}
 #gpuGrind .stapel{width:min(360px,72vw);height:3px;margin:34px auto 14px;background:rgba(230,200,138,.18);border-radius:2px;overflow:hidden}
 #gpuGrind .stapel i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b8914b,#f8e6b6);transition:width .3s}
+#gpuGrind .info{max-width:min(440px,84vw);margin:18px auto 0;font-size:13px;line-height:1.55;color:rgba(244,239,228,.78)}
 #gpuGrind .txt{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:rgba(244,239,228,.62)}
 #gpuGrind .sitt{margin-top:26px;padding:12px 30px;border:1px solid #e6c88a;border-radius:999px;background:none;color:#e6c88a;font:600 13px 'Space Grotesk',Inter,sans-serif;letter-spacing:.25em;text-transform:uppercase;cursor:pointer}
 #gpuGrind [hidden]{display:none!important}
@@ -31,8 +32,13 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
   el.innerHTML = '<div class="inne"><div class="snurr" aria-hidden="true"></div><div class="over">Live blackjack · AI dealer</div>' +
     '<div class="logo">Blackjack <b>·</b> <span class="namn"></span></div><div class="stapel"><i></i></div><div class="txt">Loading</div>' +
+    '<p class="info" hidden></p>' +
     '<button class="sitt" type="button" hidden>Restart</button></div>';
   el.querySelector(".namn").textContent = dealerName;
+  // Kevin 18 Nov (test mode): while the GPU is being warmed up, and only then, the screen says so (Swedish on a Swedish table)
+  const info = el.querySelector(".info");
+  info.textContent = new URLSearchParams(location.search).get("lang") === "sv" ? "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid." : "Test mode: We\u2019re warming up our GPUs. This may take a little longer.";
+  const gpuVantar = (on) => { info.hidden = !on; };
   document.body.append(el);
   const bar = el.querySelector(".stapel i"), txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
   let lage = "laddar", vantaFran = performance.now(), borta = null, senast = Date.now(), timer = null, fraga = null;
@@ -41,7 +47,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   for (const ev of ["pointerdown", "keydown", "touchstart"]) document.addEventListener(ev, () => { senast = Date.now(); }, { passive: true, capture: true });
 
   const visa = (nytt) => {
-    lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar");
+    lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar"); info && (info.hidden = true);
     if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = "Loading"; over.textContent = "Live blackjack · AI dealer"; knapp.hidden = true; }
     else { txt.textContent = "The game was closed due to inactivity"; over.textContent = "Session closed"; knapp.hidden = false; bar.style.width = "0"; }
   };
@@ -70,6 +76,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
       if (!r.ok) return av();
       const g = await r.json();
       if (g.av) return av();
+      gpuVantar(!g.redo && lage === "laddar");
       if (g.redo) {
         // Emil 11 Nov: all preloading while the screen is up: the table's clips too, at most MEDIA_MS after the GPU is ready
         redoVid ||= Date.now();

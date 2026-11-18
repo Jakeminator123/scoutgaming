@@ -258,6 +258,7 @@ html.mobil #laddar .lista li{gap:6px}
 html.mobil #laddar .lista li::before{width:7px;height:7px}
 html.mobil #laddar .stapel{width:230px;height:3px;margin:26px auto 12px}
 html.mobil #laddar .txt{font-size:10px;letter-spacing:.28em}
+html.mobil #laddar .info{font-size:11px;max-width:300px}
 html.mobil #laddar .sitt{margin-top:28px;padding:15px 44px;font-size:13px;letter-spacing:.3em}
 html.mobil #laddar.paus .txt{margin-top:22px;font-size:15px;line-height:1.4;letter-spacing:.02em}
 html.mobil #fps{left:auto;right:6px;bottom:auto;top:2px;transform:scale(2.6);transform-origin:100% 0}

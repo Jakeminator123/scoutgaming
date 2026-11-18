@@ -15,6 +15,9 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
   const el = document.getElementById("laddar");
   const txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
   const overText = over?.textContent ?? "";
+  // Kevin 18 Nov (test mode): the note under the bar, shown only while the GPU is being warmed up (CSS: #laddar.gpu-vantar)
+  const info = el.querySelector(".info");
+  if (info && new URLSearchParams(location.search).get("lang") === "sv") info.textContent = "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid.";
   let gpu = null;            // senaste läget från servern (null: inget hört än, undefined: läppsynken finns inte)
   let hort = false, laddat = false, sittande = false, uppe = true, lage = "laddar", halsad = false;
   let vantaFran = performance.now(), varmVid = -1e9, borta = null, timer = null;
