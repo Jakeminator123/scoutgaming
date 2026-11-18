@@ -6,8 +6,11 @@
 //   /t/<slug>                         302 to the game when the slug is a roulette table (blackjack tables are matched first)
 //   /roulette/                        the game page, behind the same demo gate as the blackjack page
 //   POST /api/roulette/chat           a message to the shared table chat (roulette-bordchatt.mjs), 8 messages/min per guest
-//   GET  /api/roulette/round?table=   the table's shared round (roulette-rounds.mjs): clock, previous and current round, history
+//   GET  /api/roulette/round?table=   the table's shared round (roulette-rounds.mjs): clock, previous and current round, history,
+//                                     the guest's balance (saldo) and demo break (paus); all state is the server's (SQLite)
 //   POST /api/roulette/bets           a guest's bets for the open round {table, namn, insatser: [{id, amount}], stanger}
+//                                     -> {nr, antal, saldo}: the stakes are taken from the guest's balance on the server
+//   POST /api/roulette/refill         {table}: the table's start balance again, only when the balance is below the minimum
 // The game page gets its own Content-Security-Policy: the global one plus the hash of its inline import map (three.js)
 // and blob: for the wheel module (js/hjul.mjs runs the wheel file's module as a blob). Every other page keeps the global one.
 import { readFileSync } from "node:fs";
@@ -81,7 +84,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   const roomOf = (slug) => {
     const t = tables.get(String(slug ?? "")), d = katalog.dealers[t?.dealer ?? katalog.standard.dealer] ?? katalog.dealers[katalog.standard.dealer];
     const L = katalog.limits[t?.limit ?? katalog.standard.limit] ?? {};
-    return [t ? t.slug : "demo", { kast: [].concat(d.kast).length, limit: { min: L.min ?? 1, maxPerBet: L.maxPerBet ?? 2000, maxTotal: L.maxTotal ?? 10000 } }];
+    return [t ? t.slug : "demo", { kast: [].concat(d.kast).length, balance: L.balance ?? 2500,
+      limit: { min: L.min ?? 1, maxPerBet: L.maxPerBet ?? 2000, maxTotal: L.maxTotal ?? 10000 } }];
   };
   // who is at the table (the mobile client, Emil 12 Nov): every page says with its poll which client it is (vy=m the
   // phone layout, vy=d the desktop one); a guest seen in the last 8 s is at the table. -> { alla, mobil, desktop }
@@ -128,6 +132,11 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     let input;
     try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
     const [key, opt] = roomOf(input?.table);
+    // a refill (server side, Kevin o1794935250962): only on an empty balance with nothing staked
+    if (route === "roulette/refill") {
+      try { json(res, 200, rounds.fyll(key, g, opt)); } catch (e) { json(res, 409, { error: e.message }); }
+      return true;
+    }
     // a bet is a player's activity: her talk and a warm worker for 5 min (Emil 2 Nov: never an open page by itself)
     if (Array.isArray(input?.insatser) && input.insatser.length) { prat?.aktiv(key, g, String(input?.namn ?? "").slice(0, 18) || null); lip?.warm(); }
     try { json(res, 200, rounds.satsa(key, g, { namn: input?.namn, insatser: input?.insatser, stanger: input?.stanger }, opt)); }
@@ -257,9 +266,16 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   }
 
   // true when the route was roulette's
+  // DEMO_GATE_STRICT=1 (solvifyab 18 Nov): the roulette's JSON API follows its page: without the signed-in session the
+  // answer is 401 for every roulette route (round, bets, refill, chat, lip sync, the studio table read), as the blackjack's
+  // game API. Only /api/roulette/lip/status stays open, as the blackjack's /api/lipsync-status: the pod scripts read it.
+  const ROULETTE_API = (route) => route.startsWith("roulette/") || route === "studio/roulette-table";
   async function api(req, res, route) {
+    if (strict && gateOn() && ROULETTE_API(route) && route !== "roulette/lip/status" && !(await user(req))) {
+      json(res, 401, { error: "Sign in required" }); return true;
+    }
     if (route === "roulette/chat" || route === "roulette/chat/forget") return chatApi(req, res, route);
-    if (route === "roulette/round" || route === "roulette/bets") return roundApi(req, res, route);
+    if (route === "roulette/round" || route === "roulette/bets" || route === "roulette/refill") return roundApi(req, res, route);
     if (route.startsWith("roulette/lip")) return lipApi(req, res, route);
     if (route !== "studio/roulette-table") return false;
     if (req.method === "GET") {

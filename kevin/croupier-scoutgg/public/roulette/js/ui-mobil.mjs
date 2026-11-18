@@ -52,7 +52,10 @@ const lasKval = () => { try { return localStorage.getItem(KVAL) ?? "hog"; } catc
 const U = 32, X0 = 2 * U, CW = 50, BB = X0 + 3 * CW, Z = NOLLA;
 const UTE = ["low", "even", "red", "black", "odd", "high"];
 
-export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {} }) {
+// fyll(): det delade bordet fyller på saldot på servern (POST /api/roulette/refill) och ger serverns nya saldo tillbaka;
+// saldot är då alltid serverns (saldoFranServer), sidan visar det bara (som ui.mjs, Kevin o1794935250962)
+export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {},
+  fyll = null }) {
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
@@ -290,6 +293,11 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
   }
   let upprepadVid = -1e9;
   function gor(vad) {
+    if (vad === "fyll" && delad && fyll) {                              // på servern: bara på ett tomt saldo utan insatser
+      fyll().then((ny) => { S.saldo = ny; pling("marker", { valor: 500 }); visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); knappar(); })
+        .catch((e) => tips(e.message || T.noFunds));
+      return;
+    }
     if (vad === "fyll") { S.saldo += PAFYLLNING; pling("marker", { valor: 500 }); visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); knappar(); return; }
     if (vad === "stang") { stangPanel(); return; }
     if (vad === "spela" && delad) {                                   // det delade bordet: bara UPPREPA, rundan startar av sig själv
@@ -537,6 +545,15 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
       if (ny.size) S.senaste = new Map(ny);
       visaSaldo(S.saldo); ritaMarker(); knappar();
       console.warn("insatserna enligt servern:", mina);
+    },
+    // serverns saldo (det delade bordet): saldo efter den öppna rundans insatser enligt servern (mina). Sidan räknar med
+    // saldot före insatserna, så de läggs tillbaka. Bara mellan rundorna (satsa, klar): under kastet och vinsten har
+    // servern redan avräknat, och det nya saldot får inte avslöja numret före kulan.
+    saldoFranServer(saldo, mina = []) {
+      if (!Number.isFinite(saldo) || (S.fas !== "satsa" && S.fas !== "klar")) return;
+      const fore = Math.round((saldo + mina.reduce((a, b) => a + b.amount, 0)) * 100) / 100;
+      if (fore === S.saldo) return;
+      S.saldo = fore; visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); knappar();
     },
     sattHistorik(h) {
       if (h.length === S.historik.length && h.every((n, i) => n === S.historik[i])) return;

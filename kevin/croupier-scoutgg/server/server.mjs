@@ -29,6 +29,7 @@ import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodK
 import { createSharedTable, sessionName } from "./shared-table.mjs";
 import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
+import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
 import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
 import { createBlackjackPrat } from "./blackjack-prat.mjs";
@@ -867,10 +868,14 @@ const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dea
 const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room), svarat: (room, o) => bjPrat?.svarat(room, o) }) : null;
 // is this a table where she talks on her own (the shared chat's dealer, her prat on)
 const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
+// The roulette's rounds, bets, balances and settlements (Kevin o1794935250962): in the game's TABLE_DB beside the blackjack
+// (the croupier-state volume), the same audit chain; the tick settles a closed round even when nobody polls.
+const rouletteRounds = createRouletteRounds({ db: tableDb });
+const rouletteTick = setInterval(() => { try { rouletteRounds.tick(); } catch (e) { console.error("roulette tick:", e.message); } }, 1000);
 const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
-  chat: rouletteChat, guest: req => guestToken(req.headers),
+  chat: rouletteChat, guest: req => guestToken(req.headers), rounds: rouletteRounds,
   // the dealer's chat replies with lip sync (Emil 2 Nov): the moving lip sync of the blackjack with Astrid's roulette clips
   // (avatar astrid2r, its own endpoint), her Cartesia voice, on where the blackjack's is on (rorligOn)
   lipsync: { on: () => rorligOn(), apiKey: () => runpodKey(), publicBase: () => publicOrigin, alert: alerts,
@@ -1057,7 +1062,7 @@ room.on("connection", (ws) => {
   ws.on("error", gone);
 });
 
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clearInterval(tableTick); (pod ?? lip).close(); tts.close(); table.close(); shared.close(); safetyAudit.close(); process.exit(0); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clearInterval(tableTick); clearInterval(rouletteTick); rouletteRounds.close(); (pod ?? lip).close(); tts.close(); table.close(); shared.close(); safetyAudit.close(); process.exit(0); });
 
 http.listen(PORT, process.env.BIND_HOST ?? "0.0.0.0", () => {
   console.log(`Astrid demo 2.0 på http://127.0.0.1:${PORT}`);

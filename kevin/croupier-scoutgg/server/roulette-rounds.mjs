@@ -6,106 +6,294 @@
 //   stangerAt = oppnarAt + 20 s  no more bets: the number is drawn now, never before; Astrid says "No more bets" (in the
 //                                calm clip after the throw, made in advance: js/utrop.mjs)
 //   next oppnarAt = kastAt + 24 s   the spin, the number, the winners and the payout are done: betting opens again
-// Every round spins, with or without bets on the table (Emil 10 Nov: as at a real casino; until then a round without bets
-// was skipped, and a bet after the decision point 1.5 s before the throw moved the throw to just after the close, a special
-// path in every part of the game). spelas is always true; sen is gone.
-// Rounds are advanced lazily, on each request.
+// Every round spins, with or without bets on the table (Emil 10 Nov: as at a real casino).
+// Rounds are advanced on each request and by the server's tick (tick()), so a round settles even when nobody polls.
 //
 // The page plans the ball from the seed towards a neutral pocket and turns the rotor a whole number of pockets while the
 // ball is still on the track (js/spel.mjs), so the ball's path is the same for everyone and it lands in the drawn number.
-// Bets are play money: the balance lives in the page; the server keeps each guest's bets per round to list the round's
-// winners.
-import { randomInt } from "node:crypto";
+//
+// Server-side state (Kevin o1794935250962): the balance, the bets, the rounds, the draw and the settlement live in SQLite
+// (the game's TABLE_DB on the croupier-state volume, the same file as the blackjack), never in the page and never only in
+// memory. Every write is one transaction:
+//   satsa       the previous bet list is given back and the new one taken, the balance can never go below zero
+//   the close   the draw, the result, every player's settlement and their audit events commit together, before any
+//               response can show the number (pre-display outcome logging, as the blackjack's wallet.settlement)
+//   fyll        a refill, only when the balance is below the table's minimum and nothing is staked
+// The audit is the blackjack's hash chain (game-audit.mjs), room "roulette:<table>". A restart picks up where the
+// database is: an open round goes on with its bets, a closed one that was not yet settled is drawn and settled once.
+// Amounts are kept in whole cents. Players are sha256(guest token), as the blackjack's shared_players and demo_breaks.
+import { randomInt, randomUUID, createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { BET_BY_ID, WHEEL, LIMITS } from "../public/roulette/js/regler.mjs";
+import { createGameAudit } from "./game-audit.mjs";
 
 export const BETTING = 20000, LEAD = 5000, SNURR = 24000;   // Emil 3 nov: 20 s att satsa, kastet 5 s före stängningen; snurret 24 s sedan 4 nov (studsigare kula, vila upp till 16,9 s)
+export const START_BALANCE = 2500;                          // katalog.json rl-motor balance: the table's start and refill
 const START_HISTORIK = [32, 4, 19, 0, 26, 11, 7, 30, 15, 8, 23, 5];   // as the page's konfig.mjs
 const cents = (v) => Math.round(v * 100);
+export const playerKey = (token) => createHash("sha256").update(String(token)).digest("hex");
 
-export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting = BETTING, lead = LEAD, snurr = SNURR } = {}) {
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS roulette_rounds (
+  room TEXT NOT NULL, nr INTEGER NOT NULL, round_id TEXT NOT NULL UNIQUE,
+  opens_at INTEGER NOT NULL, throw_at INTEGER NOT NULL, closes_at INTEGER NOT NULL,
+  seed INTEGER NOT NULL, throw_clip INTEGER NOT NULL, previous INTEGER,
+  result INTEGER, drawn_at INTEGER, settled_at INTEGER,
+  PRIMARY KEY (room, nr));
+CREATE TABLE IF NOT EXISTS roulette_bets (
+  round_id TEXT NOT NULL, player TEXT NOT NULL, bet_id TEXT NOT NULL, amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  placed_at INTEGER NOT NULL, PRIMARY KEY (round_id, player, bet_id));
+CREATE TABLE IF NOT EXISTS roulette_wallets (
+  room TEXT NOT NULL, player TEXT NOT NULL, name TEXT, balance_cents INTEGER NOT NULL CHECK (balance_cents >= 0),
+  created_at INTEGER NOT NULL, PRIMARY KEY (room, player));
+CREATE TABLE IF NOT EXISTS roulette_tx (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, player TEXT NOT NULL, round_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('open','stake','unstake','win','refill')),
+  delta_cents INTEGER NOT NULL, balance_after INTEGER NOT NULL CHECK (balance_after >= 0), at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS roulette_rounds_room ON roulette_rounds(room, nr DESC);
+CREATE INDEX IF NOT EXISTS roulette_tx_player ON roulette_tx(room, player, seq);
+CREATE TRIGGER IF NOT EXISTS roulette_tx_no_update BEFORE UPDATE ON roulette_tx BEGIN SELECT RAISE(ABORT,'Roulette transactions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS roulette_tx_no_delete BEFORE DELETE ON roulette_tx BEGIN SELECT RAISE(ABORT,'Roulette transactions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS roulette_result_fixed BEFORE UPDATE ON roulette_rounds WHEN OLD.result IS NOT NULL
+  BEGIN SELECT RAISE(ABORT,'A drawn roulette result is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS roulette_rounds_no_delete BEFORE DELETE ON roulette_rounds BEGIN SELECT RAISE(ABORT,'Roulette rounds are kept'); END;
+CREATE TRIGGER IF NOT EXISTS roulette_bets_open_only BEFORE INSERT ON roulette_bets
+  WHEN (SELECT result FROM roulette_rounds WHERE round_id = NEW.round_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT,'Betting is closed'); END;
+CREATE TRIGGER IF NOT EXISTS roulette_bets_delete_open_only BEFORE DELETE ON roulette_bets
+  WHEN (SELECT result FROM roulette_rounds WHERE round_id = OLD.round_id) IS NOT NULL
+  BEGIN SELECT RAISE(ABORT,'Betting is closed'); END;`;
+
+/** db: a DatabaseSync, a file name (the game's TABLE_DB) or nothing (an in-memory database, for tests and tools).
+ *  paused(player): true while the player's 24-hour demo break is on (the blackjack's demo_breaks, read by default).
+ *  gate({room, player}): the operator's controls (a suspended game or player): null to play, or the reason as text. A gated
+ *  player can place no new bets and get no refill, but can take bets back; bets already accepted in the open round stay
+ *  and are settled at its close as usual, so a suspension never cuts an accepted round short. */
+export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting = BETTING, lead = LEAD, snurr = SNURR,
+  db = null, paused = null, audit = null, gate = () => null } = {}) {
+  const own = !(db instanceof DatabaseSync);
+  if (own) { db = new DatabaseSync(db ?? ":memory:"); db.exec("PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=5000"); }
+  db.exec(SCHEMA);
+  audit ??= createGameAudit(db, now);
+  const breakTable = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='demo_breaks'").get();
+  paused ??= (player) => breakTable() ? (db.prepare("SELECT until_ms FROM demo_breaks WHERE token=?").get(player)?.until_ms ?? 0) > now() : false;
+
+  // one transaction at a time; a nested call joins the open one (node:sqlite is synchronous, nothing interleaves)
+  let depth = 0;
+  function tx(fn) {
+    if (depth) return fn();
+    db.exec("BEGIN IMMEDIATE"); depth++;
+    try { const v = fn(); depth--; db.exec("COMMIT"); return v; }
+    catch (e) { depth--; try { db.exec("ROLLBACK"); } catch {} throw e; }
+  }
+  const auditRoom = (key) => `roulette:${key}`;
+  const q = {
+    round: db.prepare("SELECT * FROM roulette_rounds WHERE room=? AND nr=?"),
+    latest: db.prepare("SELECT * FROM roulette_rounds WHERE room=? ORDER BY nr DESC LIMIT 1"),
+    history: db.prepare("SELECT result FROM roulette_rounds WHERE room=? AND result IS NOT NULL ORDER BY nr DESC LIMIT 100"),
+    insertRound: db.prepare("INSERT INTO roulette_rounds (room,nr,round_id,opens_at,throw_at,closes_at,seed,throw_clip,previous) VALUES (?,?,?,?,?,?,?,?,?)"),
+    draw: db.prepare("UPDATE roulette_rounds SET result=?, drawn_at=?, settled_at=? WHERE round_id=? AND result IS NULL"),
+    bets: db.prepare("SELECT player, bet_id, amount_cents FROM roulette_bets WHERE round_id=? ORDER BY player, bet_id"),
+    playerBets: db.prepare("SELECT bet_id, amount_cents FROM roulette_bets WHERE round_id=? AND player=? ORDER BY bet_id"),
+    clearBets: db.prepare("DELETE FROM roulette_bets WHERE round_id=? AND player=?"),
+    addBet: db.prepare("INSERT INTO roulette_bets (round_id,player,bet_id,amount_cents,placed_at) VALUES (?,?,?,?,?)"),
+    wallet: db.prepare("SELECT * FROM roulette_wallets WHERE room=? AND player=?"),
+    openWallet: db.prepare("INSERT INTO roulette_wallets (room,player,name,balance_cents,created_at) VALUES (?,?,?,?,?)"),
+    setBalance: db.prepare("UPDATE roulette_wallets SET balance_cents=? WHERE room=? AND player=?"),
+    setName: db.prepare("UPDATE roulette_wallets SET name=? WHERE room=? AND player=?"),
+    addTx: db.prepare("INSERT INTO roulette_tx (room,player,round_id,kind,delta_cents,balance_after,at) VALUES (?,?,?,?,?,?,?)"),
+  };
+
+  // the in-memory view of a room: a cache of what is in the database, rebuilt from it after a restart
   const rooms = new Map();
+  const startBalance = (opt) => cents(opt?.limit?.balance ?? opt?.balance ?? START_BALANCE);
 
-  function rum(key, { kast = 1, limit = LIMITS } = {}) {
+  function wallet(key, player, opt, t = now()) {
+    let w = q.wallet.get(key, player);
+    if (!w) {
+      const c = startBalance(opt);
+      q.openWallet.run(key, player, null, c, t);
+      q.addTx.run(key, player, null, "open", c, c, t);
+      w = q.wallet.get(key, player);
+    }
+    return w;
+  }
+  function move(key, player, roundId, kind, delta, t) {
+    const w = q.wallet.get(key, player), after = w.balance_cents + delta;
+    if (after < 0) throw Error("Not enough balance");
+    q.setBalance.run(after, key, player);
+    q.addTx.run(key, player, roundId, kind, delta, after, t);
+    return after;
+  }
+  // a round row as the cache keeps it: its bets per player as the page and the winners list need them
+  function fromRow(row) {
+    const insatser = new Map();
+    for (const b of q.bets.all(row.round_id)) {
+      let s = insatser.get(b.player);
+      if (!s) { s = { namn: q.wallet.get(row.room, b.player)?.name || "Guest", lista: [], tot: 0 }; insatser.set(b.player, s); }
+      s.lista.push({ id: b.bet_id, amount: b.amount_cents / 100 }); s.tot += b.amount_cents / 100;
+    }
+    return { nr: row.nr, id: row.round_id, oppnarAt: row.opens_at, stangerAt: row.closes_at, kastAt: row.throw_at, seed: row.seed,
+      kast: row.throw_clip, forra: row.previous, spelas: true, mal: row.result, insatser, vinnare: null, settled: row.result !== null };
+  }
+
+  function rum(key, { kast = 1, limit = LIMITS, balance } = {}) {
     let R = rooms.get(key);
     if (!R) {
-      R = { key, kast, limit, historik: [...START_HISTORIK], rundor: new Map(), cur: 0, sistaKast: -1 };
+      const hist = q.history.all(key).map((r) => r.result);
+      R = { key, kast, limit, balance, historik: hist.length ? hist : [...START_HISTORIK], rundor: new Map(), cur: 0, sistaKast: -1 };
       rooms.set(key, R);
-      ny(R, 1, now());
+      const last = q.latest.get(key), t = now();
+      if (last) {
+        const r = fromRow(last);
+        R.sistaKast = r.kast; R.rundor.set(r.nr, r); R.cur = r.nr;
+        // a round that was open when the server stopped: before its close it goes on with its bets; after its close it is
+        // drawn and settled now (once: the result is immutable); a new round then opens from now, no rounds are invented
+        if (!r.settled && t >= r.stangerAt) settle(R, r, t);
+        if (r.settled) ny(R, r.nr + 1, t);
+      } else ny(R, 1, t);
     }
-    R.kast = kast; R.limit = limit; R.sett = now();
+    R.kast = kast; R.limit = limit; R.balance = balance; R.sett = now();
     return R;
   }
-  // round nr, its betting open from oppnarAt
+  // round nr, its betting open from oppnarAt; stored before anyone can bet on it
   function ny(R, nr, oppnarAt) {
     let kast = 0;
     if (R.kast > 1 && R.sistaKast >= 0) { kast = rnd(0, R.kast - 1); if (kast >= R.sistaKast) kast++; }   // never the same throw twice in a row
     else if (R.kast > 1) kast = rnd(0, R.kast);
     R.sistaKast = kast;
     const stangerAt = oppnarAt + betting, kastAt = stangerAt - lead;
-    const r = { nr, oppnarAt, stangerAt, kastAt, seed: rnd(1, 100001), kast,
-      forra: R.historik[0], spelas: true, mal: null, insatser: new Map(), vinnare: null };
+    const r = { nr, id: randomUUID(), oppnarAt, stangerAt, kastAt, seed: rnd(1, 100001), kast,
+      forra: R.historik[0], spelas: true, mal: null, insatser: new Map(), vinnare: null, settled: false };
+    tx(() => {
+      q.insertRound.run(R.key, nr, r.id, oppnarAt, kastAt, stangerAt, r.seed, kast, r.forra ?? null);
+      audit.event(auditRoom(R.key), r.id, "roulette.round.opened", { nr, opensAt: oppnarAt, throwAt: kastAt, closesAt: stangerAt, seed: r.seed, throwClip: kast });
+    });
     R.rundor.set(nr, r); R.cur = nr;
     return r;
   }
-  // everything that has happened up to t: closes, draws, settlements, the next rounds; old rounds and quiet rooms dropped
-  // (a room nobody asked about for a while catches up round by round: the wheel kept spinning; a room is dropped after
-  // 15 min without a request, so that is at most ~23 rounds)
+  // the close: draw, result, settlement and audit in one transaction (nothing can show the number before it commits)
+  function settle(R, r, t) {
+    tx(() => {
+      const mal = WHEEL[rnd(0, 37)];
+      if (q.draw.run(mal, t, t, r.id).changes !== 1) throw Error("Round already drawn");
+      const resultEvent = audit.event(auditRoom(R.key), r.id, "roulette.result", { nr: r.nr, result: mal, drawnAt: t, bets: r.insatser.size });
+      const vinnare = [];
+      for (const [player, s] of r.insatser) {
+        const placed = q.playerBets.all(r.id, player);
+        const staked = placed.reduce((a, b) => a + b.amount_cents, 0);
+        const returned = placed.reduce((a, b) => a + (BET_BY_ID[b.bet_id].numbers.includes(mal) ? b.amount_cents * (BET_BY_ID[b.bet_id].payout + 1) : 0), 0);
+        const balance = returned ? move(R.key, player, r.id, "win", returned, t) : q.wallet.get(R.key, player).balance_cents;
+        audit.event(auditRoom(R.key), r.id, "wallet.settlement", { player, result: mal, stake: staked / 100, returned: returned / 100,
+          balance: balance / 100, bets: placed.map((b) => ({ id: b.bet_id, amount: b.amount_cents / 100 })) }, resultEvent);
+        // belopp: what the winning bets pay back; netto: that minus all the player bet this round (Emil 3 Nov: she only
+        // congratulates a player who came out ahead, not one who bet 1000 and got 500 back)
+        if (returned > 0) vinnare.push({ namn: s.namn, belopp: returned / 100, netto: (returned - staked) / 100 });
+      }
+      r.mal = mal; r.vinnare = vinnare.sort((a, b) => b.belopp - a.belopp); r.settled = true;
+    });
+    R.historik.unshift(r.mal); R.historik.length = Math.min(R.historik.length, 100);
+  }
+  // everything that has happened up to t: closes, draws, settlements, the next rounds; quiet rooms leave the cache
+  // (a room nobody asked about for 15 min is rebuilt from the database the next time: its last round is settled and a new
+  // round opens from then)
   function framat(R, t) {
     let r = R.rundor.get(R.cur);
     while (t >= r.stangerAt) {
-      r.mal = WHEEL[rnd(0, 37)];
-      R.historik.unshift(r.mal); R.historik.length = Math.min(R.historik.length, 100);
-      // belopp: what the winning bets pay back; netto: that minus all the player bet this round (Emil 3 Nov: she only
-      // congratulates a player who came out ahead, not one who bet 1000 and got 500 back)
-      r.vinnare = [...r.insatser.values()].map((s) => {
-        const ut = s.lista.reduce((a, b) => a + (BET_BY_ID[b.id].numbers.includes(r.mal) ? cents(b.amount) * (BET_BY_ID[b.id].payout + 1) : 0), 0);
-        return { namn: s.namn, belopp: ut / 100, netto: (ut - s.lista.reduce((a, b) => a + cents(b.amount), 0)) / 100 };
-      }).filter((v) => v.belopp > 0).sort((a, b) => b.belopp - a.belopp);
-      // the spin is done: betting opens again
+      if (!r.settled) settle(R, r, t);
+      // the spin is done: betting opens again (a cached room catches up round by round, as the wheel kept spinning:
+      // test/roulette-rounds.test.mjs, Emil 10 Nov; a room rebuilt from the database after a restart opens from now)
       r = ny(R, r.nr + 1, r.kastAt + snurr);
     }
     for (const nr of R.rundor.keys()) if (nr < R.cur - 2) R.rundor.delete(nr);
     for (const [k, x] of rooms) if (t - x.sett > 15 * 60000) rooms.delete(k);
     return R.cur;
   }
-  // a round as the page sees it: the number and the winners only once betting has closed
-  function publik(r, t, gast) {
-    const stangd = t >= r.stangerAt;
-    return { nr: r.nr, oppnarAt: r.oppnarAt, kastAt: r.kastAt, stangerAt: r.stangerAt, seed: r.seed, kast: r.kast, forra: r.forra,
+  // a round as the page sees it: the number and the winners only once betting has closed (and the result is stored)
+  function publik(r, t, player) {
+    const stangd = t >= r.stangerAt && r.settled;
+    return { nr: r.nr, id: r.id, oppnarAt: r.oppnarAt, kastAt: r.kastAt, stangerAt: r.stangerAt, seed: r.seed, kast: r.kast, forra: r.forra,
       spelas: r.spelas, spelare: r.insatser.size,
       mal: stangd ? r.mal : null, vinnare: stangd && r.vinnare ? r.vinnare.slice(0, 60) : null, antalVinnare: stangd && r.vinnare ? r.vinnare.length : null,
-      mina: gast && r.insatser.get(gast) ? r.insatser.get(gast).lista : [] };
+      mina: player && r.insatser.get(player) ? r.insatser.get(player).lista : [] };
   }
+  // a read never writes (root's review of !47): a guest without a wallet sees the table's start balance; the wallet and its
+  // 'open' transaction are created by the first bet or refill (satsa, fyll), never by polling the round
+  const walletView = (key, player, opt) => {
+    if (!player) return {};
+    const w = q.wallet.get(key, player);
+    return { saldo: (w ? w.balance_cents : startBalance(opt)) / 100, paus: paused(player), stopp: gate({ room: key, player }) ?? null };
+  };
 
-  /** The table's state for one guest: the previous and the current round, the history and the server's clock. */
+  /** The table's state for one guest (token): the previous and the current round, the history, the server's clock and the
+   *  guest's balance (saldo, the server's: the page only shows it). */
   function lage(key, gast, opt) {
-    const R = rum(key, opt), t = now(), cur = framat(R, t);
-    return { nu: t, betting, lead, snurr, rundor: [cur - 1, cur].map((nr) => R.rundor.get(nr)).filter(Boolean).map((r) => publik(r, t, gast)), historik: R.historik.slice(0, 100) };
+    const R = rum(key, opt), t = now(), cur = framat(R, t), player = gast ? playerKey(gast) : null;
+    return { nu: t, betting, lead, snurr, rundor: [cur - 1, cur].map((nr) => R.rundor.get(nr)).filter(Boolean).map((r) => publik(r, t, player)),
+      historik: R.historik.slice(0, 100), ...walletView(key, player, { balance: R.balance, ...opt }) };
   }
 
-  /** A guest's bets for the open round (the whole list each time; an empty list takes them back). Throws on invalid bets.
-   *  stanger: when the page believes betting closes; a list that arrives after that is refused (it never slips into the
-   *  next round behind the player's back). */
+  /** A guest's bets for the open round (the whole list each time; an empty list takes them back). Throws on invalid bets or
+   *  a balance that does not cover them. stanger: when the page believes betting closes; a list that arrives after that is
+   *  refused (it never slips into the next round behind the player's back). */
   function satsa(key, gast, { namn, insatser, stanger }, opt) {
     if (!gast) throw Error("No guest");
     if (!Array.isArray(insatser) || insatser.length > 160) throw Error("Invalid bets");
-    const R = rum(key, opt), L = R.limit, t = now();
+    const R = rum(key, opt), L = R.limit, t = now(), player = playerKey(gast);
     if (Number.isFinite(stanger) && t > stanger + 250) { const e = Error("Betting is closed"); e.stangd = true; throw e; }
-    const lista = [], per = new Map();
+    const per = new Map();
     for (const b of insatser) {
       const id = String(b?.id ?? ""), amount = Math.round(Number(b?.amount) * 100) / 100;
       if (!Object.hasOwn(BET_BY_ID, id) || !Number.isFinite(amount) || amount < L.min) throw Error("Invalid bet");
-      per.set(id, (per.get(id) ?? 0) + amount);
-      if (per.get(id) > L.maxPerBet) throw Error(`Max ${L.maxPerBet} per bet`);
+      per.set(id, (per.get(id) ?? 0) + cents(amount));
+      if (per.get(id) > cents(L.maxPerBet)) throw Error(`Max ${L.maxPerBet} per bet`);
     }
-    for (const [id, amount] of per) lista.push({ id, amount });
-    const tot = lista.reduce((a, b) => a + b.amount, 0);
-    if (tot > L.maxTotal) throw Error(`Max ${L.maxTotal} per round`);
+    const lista = [...per].map(([id, c]) => ({ id, amount: c / 100 }));
+    const totCents = [...per.values()].reduce((a, b) => a + b, 0);
+    if (totCents > cents(L.maxTotal)) throw Error(`Max ${L.maxTotal} per round`);
+    if (lista.length && paused(player)) throw Error("Your demo break is active for 24 hours");
+    const stopp = lista.length ? gate({ room: key, player }) : null;
+    if (stopp) { const e = Error(String(stopp)); e.stangd = true; throw e; }
     const n = String(namn ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18) || "Guest";
     const nr = framat(R, t), r = R.rundor.get(nr);                  // the open round (also while the last one spins)
-    if (lista.length) r.insatser.set(gast, { namn: n, lista, tot }); else r.insatser.delete(gast);
-    return { nu: t, nr, stangerAt: r.stangerAt, antal: lista.length };
+    const saldo = tx(() => {
+      wallet(key, player, { balance: R.balance, ...opt }, t);
+      if (lista.length) q.setName.run(n, key, player);
+      const before = q.playerBets.all(r.id, player).reduce((a, b) => a + b.amount_cents, 0);
+      q.clearBets.run(r.id, player);
+      for (const [id, c] of per) q.addBet.run(r.id, player, id, c, t);
+      const delta = before - totCents;
+      const after = delta ? move(key, player, r.id, delta < 0 ? "stake" : "unstake", delta, t) : q.wallet.get(key, player).balance_cents;
+      audit.event(auditRoom(key), r.id, "roulette.bets", { nr, player, bets: lista, stake: totCents / 100, balance: after / 100 });
+      return after;
+    });
+    if (lista.length) r.insatser.set(player, { namn: n, lista, tot: totCents / 100 }); else r.insatser.delete(player);
+    return { nu: t, nr, stangerAt: r.stangerAt, antal: lista.length, saldo: saldo / 100 };
   }
 
-  return { lage, satsa, _rooms: rooms };
+  /** A refill of the table's start balance: only when the balance is below the table's minimum, nothing is staked in the
+   *  open round and no demo break is on. */
+  function fyll(key, gast, opt) {
+    if (!gast) throw Error("No guest");
+    const R = rum(key, opt), t = now(), player = playerKey(gast), nr = framat(R, t), r = R.rundor.get(nr);
+    if (paused(player)) throw Error("Your demo break is active for 24 hours");
+    const stopp = gate({ room: key, player });
+    if (stopp) throw Error(String(stopp));
+    const saldo = tx(() => {
+      const w = wallet(key, player, { balance: R.balance, ...opt }, t);
+      if (r.insatser.has(player)) throw Error("Take your bets back first");
+      if (w.balance_cents >= cents(R.limit.min)) throw Error("Refill is for an empty balance");
+      const c = startBalance({ balance: R.balance, ...opt });
+      const after = move(key, player, null, "refill", c, t);
+      audit.event(auditRoom(key), null, "wallet.refill", { player, amount: c / 100, balance: after / 100 });
+      return after;
+    });
+    return { nu: t, saldo: saldo / 100 };
+  }
+
+  /** The server's tick: settles every cached room's rounds that have closed, also when nobody is polling. */
+  function tick() { const t = now(); for (const R of [...rooms.values()]) framat(R, t); }
+  function close() { if (own) db.close(); }
+
+  return { lage, satsa, fyll, tick, close, db, _rooms: rooms };
 }

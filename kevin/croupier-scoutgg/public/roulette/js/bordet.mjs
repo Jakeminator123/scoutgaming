@@ -7,7 +7,8 @@
 //   lage            senaste svaret: { nu, period, lead, rundor: [förra, aktuella], historik, kropp (bordets klippkedja, samma
 //                   för alla, Emil 5 nov), tal (hennes repliker till bordet), chatt (den delade chatten) }
 //   runda(nr)       en runda ur senaste svaret
-//   skicka(lista, stanger)   insatserna till den öppna rundan (efter 150 ms utan ny ändring)
+//   skicka(lista, stanger)   insatserna till den öppna rundan (efter 150 ms utan ny ändring); servern drar dem från saldot
+//   fyll()          påfyllning på servern (POST /api/roulette/refill): serverns nya saldo
 // vantar(): sidan väntar bakom laddningsskärmen på en godkänd GPU (js/grind.mjs; servern provar då arbetaren direkt)
 // styck(): ms den här spelaren behöver för att hämta och avkoda en munbit (segt internet), följer med varje fråga: servern
 // räknar försprånget för hennes repliker till bordet ur den långsammaste spelarens
@@ -66,5 +67,12 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
     get aktuell() { return lage?.rundor.at(-1) ?? null; },
     fragaNu() { clearTimeout(timer); hamta().catch(() => { fel++; }).finally(nasta); },
     skicka,
+    // påfyllning på servern: serverns nya saldo, eller felet (t.ex. saldot är inte tomt)
+    async fyll() {
+      const r = await fetch("/api/roulette/refill", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ table }), credentials: "same-origin" });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(j.error ?? `refill ${r.status}`);
+      return j.saldo;
+    },
   };
 }
