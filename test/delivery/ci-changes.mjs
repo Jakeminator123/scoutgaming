@@ -384,7 +384,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   const browser = yaml.split('\n  browser-regression:\n')[1]?.split('\n  browser-advisory:\n')[0];
   assert.ok(browser, 'the Chrome acceptance job must exist');
   assert.match(dealer, /strategy:\n      fail-fast: false\n      matrix: \$\{\{ fromJSON\(needs\.changes\.outputs\.matrix\) \}\}\n/, 'one failing leg must not cancel the others; the classifier selects the legs');
-  assert.match(dealer, /\n    if: needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.heavy == 'true' && needs\.changes\.outputs\.legs != '\[\]'\n/, 'drafts, unlabeled PRs and leg-less scopes run no regression leg');
+  assert.match(dealer, /\n    if: always\(\) && needs\.changes\.result == 'success' && needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.heavy == 'true' && needs\.changes\.outputs\.legs != '\[\]'\n/, 'drafts, unlabeled PRs and leg-less scopes run no regression leg');
   // The leg table is the classifier's; each leg names its suites and boolean step selectors.
   const legs = REGRESSION_LEGS.map(({ leg, suites, ...flags }) => ({ leg, suites: suites.split(' ').filter(Boolean),
     flags: Object.entries(flags).filter(([, value]) => value === true).map(([name]) => name) }));
@@ -421,7 +421,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   assert.match(steps.find(step => step.startsWith('Real engine over HTTP')), /node tools\/regression-group\.mjs engine\/http-postgres \d+ node tools\/run-engine-qa\.mjs/);
   // One job runs every browser test; its own if is the classifier's browser mode, and its steps never skip.
   assert.doesNotMatch(dealer, /CROUPIER_BROWSER_FIXTURE_MODULE=/, 'the regression legs leave the browser fixture unset');
-  assert.match(browser, /^    name: Regression \(browser\)\n    needs: changes\n    if: needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.heavy == 'true' && needs\.changes\.outputs\.browser == 'required'\n/);
+  assert.match(browser, /^    name: Regression \(browser\)\n    needs: changes\n    if: always\(\) && needs\.changes\.result == 'success' && needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.heavy == 'true' && needs\.changes\.outputs\.browser == 'required'\n/);
   const browserSteps = browser.split('      - name: ');
   const chrome = browserSteps.find(step => step.startsWith('Real browser acceptance'));
   assert.match(chrome, /git grep -l -F -e process\.env\.CROUPIER_BROWSER_FIXTURE_MODULE /, 'discovery matches files that read the variable, not files that mention it');
@@ -436,9 +436,26 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
     for (const [job, expected] of [[browser, 'required'], [advisory, 'advisory']]) {
       const condition = job.match(/\n    if: (.+)\n/)?.[1];
       assert.ok(condition);
-      assert.equal(runInNewContext(condition, { needs: { changes: { outputs: { browser: mode, draft, heavy: 'true' } } } }), draft === 'false' && mode === expected);
-      assert.equal(runInNewContext(condition, { needs: { changes: { outputs: { browser: mode, draft, heavy: 'false' } } } }), false, 'unlabeled PRs skip Chrome');
+      const evalIf = (heavy) => runInNewContext(condition, { always: () => true, needs: { changes: { result: 'success', outputs: { browser: mode, draft, heavy } } } });
+      assert.equal(evalIf('true'), draft === 'false' && mode === expected);
+      assert.equal(evalIf('false'), false, 'unlabeled PRs skip Chrome');
     }
+  }
+  // schedule-gate is skipped on PR/push/dispatch; GitHub's implicit success() would skip
+  // every later job unless its if names a status function.
+  const statusGuard = "always() && needs.changes.result == 'success'";
+  for (const [name, block] of [
+    ['documentation', yaml.split('\n  documentation:\n')[1]?.split('\n  targeted:\n')[0]],
+    ['targeted', yaml.split('\n  targeted:\n')[1]?.split('\n  dealer-regression:\n')[0]],
+    ['dealer-regression', dealer],
+    ['browser-regression', browser],
+    ['browser-advisory', advisory],
+    ['gateway-container', container],
+    ['migration-readiness', yaml.split('\n  migration-readiness:\n')[1]?.split('\n  moving-worker:')[0]],
+    ['moving-worker', yaml.split('\n  moving-worker:\n')[1]?.split('\n  ci:\n')[0]],
+  ]) {
+    const ifLine = block?.match(/\n    if: (.+)\n/)?.[1];
+    assert.ok(ifLine?.includes(statusGuard), `${name} must override implicit success() after a skipped schedule-gate: ${ifLine}`);
   }
 
   // Every job that runs suites installs the toolchain once: ffmpeg and the package trees from the shared cache.

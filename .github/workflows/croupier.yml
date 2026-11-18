@@ -20,7 +20,10 @@ name: Croupier GitHub checks
 # The final gate job is the required check CI. Cheap PRs still report CI (success
 # without the 41-minute regression) so branch protection is not left waiting.
 # Schema/server PRs still require the Studio migration-readiness job. Heavy jobs
-# run only on dispatch or the gated weekly Sunday schedule.
+# run only on dispatch or the gated weekly Sunday schedule. Job ifs that follow
+# `changes` include `always() && needs.changes.result == 'success'`: GitHub ANDs a
+# default `success()` onto any if without a status function, and that is false when
+# `schedule-gate` is skipped (PRs, push, dispatch).
 
 on:
   push:
@@ -126,7 +129,7 @@ jobs:
   # Prose-only PRs and every push to main (integration scope).
   documentation:
     needs: changes
-    if: needs.changes.outputs.scope == 'documentation' || needs.changes.outputs.scope == 'integration'
+    if: always() && needs.changes.result == 'success' && (needs.changes.outputs.scope == 'documentation' || needs.changes.outputs.scope == 'integration')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -168,7 +171,7 @@ jobs:
   targeted:
     name: Targeted checks (draft)
     needs: changes
-    if: needs.changes.outputs.draft == 'true' && needs.changes.outputs.scope != 'documentation'
+    if: always() && needs.changes.result == 'success' && needs.changes.outputs.draft == 'true' && needs.changes.outputs.scope != 'documentation'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -201,7 +204,7 @@ jobs:
   dealer-regression:
     name: Regression (${{ matrix.leg }})
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.legs != '[]'
+    if: always() && needs.changes.result == 'success' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.legs != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -325,7 +328,7 @@ jobs:
   browser-regression:
     name: Regression (browser)
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.browser == 'required'
+    if: always() && needs.changes.result == 'success' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.browser == 'required'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps: &browser-regression-steps
@@ -384,7 +387,7 @@ jobs:
   browser-advisory:
     name: Regression (browser advisory)
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.browser == 'advisory'
+    if: always() && needs.changes.result == 'success' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.browser == 'advisory'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps: *browser-regression-steps
@@ -396,7 +399,7 @@ jobs:
   gateway-container:
     name: Gateway container
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.gateway == 'true' && needs.changes.outputs.scope != 'documentation'
+    if: always() && needs.changes.result == 'success' && needs.changes.outputs.draft != 'true' && needs.changes.outputs.gateway == 'true' && needs.changes.outputs.scope != 'documentation'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -413,10 +416,9 @@ jobs:
     # Main/preview/nightly/manual runs always check the ledger (push/manual preview
     # and PRs into preview read preview's ledger, the rest production's). Client/test-only PR
     # edits need no database access; server/schema/dependency changes still do,
-    # once the PR is ready for review. The job if only uses classifier outputs:
-    # inspecting github.event.pull_request.head.repo here skipped legitimate same-repo
-    # PRs when that payload was missing in the job-if context. Forks are refused in
-    # the first step instead; they never receive database credentials.
+    # once the PR is ready for review. always() overrides implicit success() so a skipped
+    # schedule-gate cannot skip this job. Secret-using steps no-op when readiness is not
+    # required. Forks are refused in a step before any secret is read.
     if: always() && needs.changes.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -479,7 +481,7 @@ jobs:
 
   moving-worker:
     needs: changes
-    if: needs.changes.outputs.moving == 'true' && needs.changes.outputs.draft != 'true'
+    if: always() && needs.changes.result == 'success' && needs.changes.outputs.moving == 'true' && needs.changes.outputs.draft != 'true'
     uses: ./.github/workflows/moving-gpu-build.yml
 
   # The required check is named CI only for runs that can merge (push, schedule,
