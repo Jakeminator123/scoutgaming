@@ -18,10 +18,10 @@ test('slack: none at Astrid\'s own pace, 160 ms at a quicker table, 240 ms at Fa
 
 test('a dealer with his own slack in meta.json (Paow) gets it in place of the default', () => {
   const paow = meta('paow');
-  assert.deepEqual(paow.slack, { quick: 0.36, fast: 0.32 }, 'Paow\'s takes come up later: more slack (18 Nov)');
-  assert.equal(takeSlack(1.5, paow), 0.36); assert.equal(takeSlack(2, paow), 0.32); assert.equal(takeSlack(1, paow), 0);
+  assert.deepEqual(paow.slack, { quick: 0.42, fast: 0.32 }, 'Paow\'s takes come up later: more slack (18 Nov; 0.36 left 1 of 12 desk takes cut, 0.42 from window 6)');
+  assert.equal(takeSlack(1.5, paow), 0.42); assert.equal(takeSlack(2, paow), 0.32); assert.equal(takeSlack(1, paow), 0);
   assert.equal(takeSlack(1.5, meta('astrid2')), TAKE_SLACK_S.quick, 'Astrid keeps the default');
-  for (const s of lay('paow', 1.5)) assert.equal(s.slack, 0.36);
+  for (const s of lay('paow', 1.5)) assert.equal(s.slack, 0.42);
 });
 
 test('a dealing take\'s slot is its frames at the tempo plus the slack; the take\'s own length and rate are unchanged', () => {
