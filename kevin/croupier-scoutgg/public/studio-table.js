@@ -25,7 +25,8 @@ if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
       // link now leaves the table first (op leave, when seated), then goes. On any error it just goes, as before.
       const leaveThenGo = async (e) => {
         const session = new URLSearchParams(location.search).get('session'), href = e.currentTarget.href;
-        if (!session) return;
+        // a click that opens a new tab or window (or not the main button) keeps the seat: the player stays at the table
+        if (!session || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         try {
           const api = (body) => fetch('/api/table', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session, ...body }), signal: AbortSignal.timeout(2500) }).then((r) => r.json());
