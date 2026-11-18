@@ -1,5 +1,9 @@
 {
   "pratmangd": 80,
+  "amnespaus_s": {
+    "min": 0,
+    "max": 0
+  },
   "repliklangd": {
     "min": 6,
     "max": 12

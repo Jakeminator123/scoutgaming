@@ -134,3 +134,24 @@ test('the chat first: a message with something to build on becomes her subject; 
   x.p.svarat('demo', { namn: 'Ann', text: 'what does a split pay', svar: 'Seventeen to one. Do you play splits often?', more: false });
   assert.ok(x.B().vanta >= x.c.t + 6000, 'her answer ended on a question: she waits for the reply');
 });
+
+// Emil 18 Nov: more of a pause between her subjects. In the roulette a spin already lies between two sweeps; with a
+// longer pause (amnespaus_s) not every round gets a subject.
+test('with a pause between her subjects (amnespaus_s) a round goes by without one', async () => {
+  const x = rig({ cfg: { ...CFG, amnespaus_s: { min: 40, max: 50 } } }), K = x.c.t - 2000;
+  const r = (nr, kastAt, kastad) => ({ nr, kastAt, spelas: kastad ? true : null, spelare: kastad ? 1 : 0, mal: kastad ? 12 : undefined, vinnare: [] });
+  const s1 = { rundor: [r(1, K, true), r(2, K + 38_000, false)], historik: [12, 35] };
+  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s1); await x.steg(s1); await x.steg(s1, 5_000);
+  assert.equal(x.said.length, 2, 'her first subject, in the gap after the first round');
+  // the second round is thrown: its gap comes before the pause is over
+  const s2 = { rundor: [r(2, K + 38_000, true), r(3, K + 76_000, false)], historik: [12, 12, 35] };
+  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s2, 33_000); await x.steg(s2, 10_000); await x.steg(s2, 10_000);
+  assert.equal(x.said.filter((t) => t.kind === 'smaprat').length, 2, 'no subject in the gap after the second round');
+  assert.equal(x.skrivna.length, 1, 'and none is written for it');
+  // the third round: now the pause is over
+  const s3 = { rundor: [r(3, K + 76_000, true), r(4, K + 114_000, false)], historik: [12, 12, 12, 35] };
+  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s3, 20_000); await x.steg(s3); await x.steg(s3, 6_000);
+  assert.equal(x.skrivna.length, 2);
+  assert.ok(x.said.filter((t) => t.kind === 'smaprat').length >= 3, 'her next subject comes in the gap after the third round');
+  assert.ok(x.said.filter((t) => t.kind === 'smaprat')[2].startAt >= x.said[1].endAt + 40_000, 'at least the pause after the last thing she said');
+});

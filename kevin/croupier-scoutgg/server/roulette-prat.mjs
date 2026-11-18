@@ -18,7 +18,7 @@
 // open is not a player, so a forgotten tab never costs tokens or GPU. And only while her lip sync is up (a worker is warm):
 // without it she stays quiet rather than fill the chat with text.
 // Driven by the round polls (tick), no timers of its own. The knobs: server/show/roulette.json (docs/SHOW.md).
-import { installningar, paus, pausSpann, taltid, tradSpann, antalOrd, slutarMedFraga, utanNamn, FRAGESORTER } from './show-director.mjs';
+import { installningar, paus, pausSpann, amnespaus, taltid, tradSpann, antalOrd, slutarMedFraga, utanNamn, FRAGESORTER } from './show-director.mjs';
 const RODA = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
 const farg = (n) => (n === 0 ? "green" : RODA.has(n) ? "red" : "black");
 const SPELAD_TILL = 21_000;      // ms after kastAt: the picture is back on her and the winners are shown (spel.mjs tVinst)
@@ -65,7 +65,7 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
   const tab = (key) => bord.get(key) ?? bord.set(key, { sedda: new Map(), chatt: 0, gjorda: new Set(), igang: false,
     // the show: the lines written and not yet ordered (ko), those ordered and not yet begun (planerade), the sweep being
     // ordered, the story a conversation cut off, a conversation to write, her questions, the pause before her next sweep
-    ko: [], planerade: [], svep: null, skriver: false, skrivTidigast: 0, parkerad: null, samtal: null, sistFraga: 0, fragaVid: 0, obesvarade: 0, vanta: 0, pausMs: 2_000, tur: [], typer: [], sist: null }).get(key);
+    ko: [], planerade: [], svep: null, skriver: false, skrivTidigast: 0, parkerad: null, samtal: null, sistFraga: 0, fragaVid: 0, obesvarade: 0, vanta: 0, pausMs: 2_000, egetSlut: 0, amnesMs: 0, tur: [], typer: [], sist: null }).get(key);
   const andning = (c) => pausSpann(c.pratmangd)?.[0] ?? 1500;
 
   // the slowest active player's time per mouth piece (ms, their pages measure it)
@@ -81,7 +81,9 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
       const styck = styckMax(key);
       if (r?.text) await lip.tal({ key, text: r.text, kind, lang: opt.lang ?? "en", startAt: opt.startAt ?? 0, round: opt.round ?? null, styck });
     } catch (e) { log(`roulette prat: ${e.message}`); }
-    finally { B.igang = false; }
+    // (the round's line belongs to the game: it does not start the pause before her next subject over again, else a table
+    // where someone wins every round would never hear a subject)
+    finally { B.igang = false; if (kind !== 'resultat') B.egetSlut = Math.max(B.egetSlut, lip.ledig(key)); }
   }
   // a line of hers has begun: it is said (the table's chat and her own latest lines), its subject has begun
   function bekrafta(key, B, r, gaster) {
@@ -103,7 +105,10 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
     // a round is spinning and its line is not decided yet: wait (the gap depends on it)
     if (s.rundor.some((r) => r.kastAt <= t && t < r.kastAt + SPELAD_TILL && r.spelare && !B.gjorda.has(r.nr))) return;
     const a = andning(c), radtid = taltid(c.repliklangd.max) + a;
-    const borjan = Math.max(lip.ledig(key) + B.pausMs, t + FRAMFOR + 2_500, B.vanta), L = lucka(s.rundor.map((r) => r.kastAt), borjan);
+    // a NEW subject waits the subject's pause after the last thing she said herself (the knob amnespaus_s): with a long
+    // pause not every round gets a subject
+    const nytt = !B.samtal && !B.parkerad && B.amnesMs > 0 && B.sist;
+    const borjan = Math.max(lip.ledig(key) + B.pausMs, t + FRAMFOR + 2_500, B.vanta, nytt ? B.egetSlut + B.amnesMs : 0), L = lucka(s.rundor.map((r) => r.kastAt), borjan);
     if (s.rundor.some((r) => r.kastAt > t && L.fran > r.kastAt)) return;   // the gap after a throw still to come: written when the ball is thrown
     const rum = Math.min((c.perRunda ?? 2) + 1, Math.floor((L.till - L.fran + a) / radtid));
     if (rum < (B.samtal ? 1 : 2)) return;                               // too little is left of this gap: the next one
@@ -144,7 +149,8 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
     if (!B.svep || B.svep.trad !== rad.trad || B.svep.del !== rad.del) {
       const block = B.ko.filter((x) => x.trad === rad.trad && x.del === rad.del);
       const langd = block.reduce((sum, x) => sum + taltid(antalOrd(x.say)), 0) + a * (block.length - 1);
-      const borjan = Math.max(fri + B.pausMs, t + FRAMFOR, B.vanta), L = lucka(s.rundor.map((r) => r.kastAt), borjan);
+      const nytt = B.amnesMs > 0 && B.sist && !rad.trad.borjad && rad.typ !== 'samtal' && !B.planerade.some((p) => p.r.trad === rad.trad);
+      const borjan = Math.max(fri + B.pausMs, t + FRAMFOR, B.vanta, nytt ? B.egetSlut + B.amnesMs : 0), L = lucka(s.rundor.map((r) => r.kastAt), borjan);
       if (L.fran - t > 24_000) return;
       if (L.fran + langd > L.till && langd <= 19_000) return;           // it does not fit before "No more bets": the next gap (a sweep no gap holds is said as it comes)
       B.svep = { trad: rad.trad, del: rad.del, nasta: L.fran };
@@ -155,7 +161,8 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
     B.igang = true;
     lip.tal({ key, text: rad.say, kind: "smaprat", lang: opt.lang ?? "en", startAt: start, round: cur ?? null, styck: styckMax(key) }).then((talk) => {
       if (!talk) { B.ko.unshift(rad); B.svep = null; B.vanta = now() + 3_000; return; }   // she would have had to wait too long: later
-      B.planerade.push({ r: rad, talk }); B.sist = rad;
+      if (!rad.trad.bestalld) { rad.trad.bestalld = true; B.amnesMs = amnespaus(c, random); }   // (the pause before the subject after this one)
+      B.planerade.push({ r: rad, talk }); B.sist = rad; B.egetSlut = Math.max(B.egetSlut, talk.endAt ?? talk.startAt + taltid(antalOrd(rad.say)));
       const mer = B.ko[0] && B.ko[0].trad === rad.trad && B.ko[0].del === rad.del;
       if (mer && B.svep) B.svep.nasta = (talk.endAt ?? talk.startAt + taltid(antalOrd(rad.say))) + a;
       else { B.svep = null; B.pausMs = paus(c.pratmangd, random); }
@@ -188,7 +195,7 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
       const B = bord.get(key);
       if (!B) return;
       const t = now(), c = cfg();
-      B.obesvarade = 0; B.fragaVid = 0; B.pausMs = paus(c.pratmangd, random);
+      B.obesvarade = 0; B.fragaVid = 0; B.pausMs = paus(c.pratmangd, random); B.egetSlut = Math.max(B.egetSlut, lip.ledig(key), t);
       if (slutarMedFraga(svar)) { B.vanta = Math.max(lip.ledig(key), t) + c.svarstid_s * 1000; B.sistFraga = t; return; }
       if (!more || !namn || DEFAULT_NAME.test(namn) || antalOrd(text) < 5) return;   // a few words in the chat are a reaction, not a subject
       const pagaende = B.ko[0]?.trad ?? null;

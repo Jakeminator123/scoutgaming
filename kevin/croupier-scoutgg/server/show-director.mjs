@@ -24,7 +24,7 @@ const HAR = import.meta.dirname;
 const GRUND = {
   pratmangd: 80, repliklangd: { min: 8, max: 18 }, tillSpelare: 0.6, tradlangd: { min: 2, max: 5 },
   mix: { historia: 20, spelarna: 25, kvallen: 10, kuriosa: 10, skamt: 15, bordsfraga: 10, fundering: 10 },
-  fragaVar_s: 60, svarstid_s: 6, tystVidDoldaKortet: true, rundreplik: true, perRunda: null,
+  amnespaus_s: { min: 0, max: 0 }, fragaVar_s: 60, svarstid_s: 6, tystVidDoldaKortet: true, rundreplik: true, perRunda: null,
 };
 const last = new Map();   // file -> { at (checked), mtime, cfg }
 /** The knobs of a game (server/show/<game>.json over the defaults), read again when the file changes. */
@@ -50,6 +50,13 @@ export function pausSpann(pratmangd) {
 }
 /** ms of quiet after a line before her next one starts: a breath, not a silence. */
 export const paus = (pratmangd = 80, random = Math.random) => { const s = pausSpann(pratmangd); return s ? Math.round(s[0] + random() * (s[1] - s[0])) : Infinity; };
+
+/**
+ * ms of quiet before a NEW subject of hers starts (the knob amnespaus_s), counted from the last thing she said herself;
+ * 0: the knob is off. Emil 18 Nov, after an evening at the table: "she talks my ear off. I like the pace once she has
+ * started a story or a subject, but there must be much more of a pause between subjects, questions and jokes."
+ */
+export const amnespaus = (cfg, random = Math.random) => { const a = cfg?.amnespaus_s; return a?.max > 0 ? Math.round((a.min + random() * (a.max - a.min)) * 1000) : 0; };
 
 /** About how long a line of that many words takes her to say (ms). Freja, measured 3 Nov: 19 words in 7.8 s. */
 export const taltid = (ord) => Math.round(ord / 2.44 * 1000 + 300);

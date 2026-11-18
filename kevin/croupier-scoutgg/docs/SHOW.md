@@ -72,6 +72,7 @@ One file per game: `server/show/blackjack.json` and `server/show/roulette.json`.
 | Knob | What it does | Blackjack | Roulette |
 |---|---|---|---|
 | `pratmangd` (0-100) | How densely she talks: the pause between two lines of hers. 100: 0.8-1.5 s, 80: 1.5-3 s, 60: 3-6 s, 40: 6-12 s, 20: 15-30 s, 0: nothing of her own | 80 | 80 |
+| `amnespaus_s` (`min`-`max` seconds) | How long the table breathes before a NEW subject starts, counted from the last thing she said herself (a line, an answer in the chat, a welcome; in the blackjack the round's line too; never a recorded call). The pace inside a subject is `pratmangd`'s. Not before a conversation from the chat, not when a story is picked up again. 0-0: off | 10-18 | 0-0 |
 | `repliklangd` (`min`-`max` words) | How long her lines are (she says about 2.4 words a second). In the roulette `max` is a hard limit | 8-18 | 6-12 |
 | `tradlangd` (`min`-`max` lines) | How long she stays on a subject. A story: mid to `max`; a moment with a player, a fact: `min` to mid; a conversation: 1 to mid; a joke, a musing, the game so far: 1 to `min`. The author chooses within the span, never padding | 2-5 | 2-5 |
 | `tillSpelare` (0-1) | The share of her own subjects (story, fact, joke, musing) in which she turns to a player by name, one player per subject | 0.6 | 0.4 |
@@ -103,6 +104,16 @@ subject is said in one sweep between the winners and the next "No more bets", or
   excuse"), the second picks it up ("Back to Bengt…").
 - A round has two quiet moments on purpose: the ball on its way down, and the picture of the wheel after the number.
   With the calls that is a good 40 % of the round, so the roulette cannot talk more than about half the time.
+
+### `amnespaus_s`: air between her subjects
+
+Emil 18 Nov, after an evening at the table: "she talks my ear off. I like the pace once she has started a story or a
+subject, but there must be much more of a pause between subjects, questions and jokes." In the simulation (blackjack,
+ten minutes): off, she talks 66-68 % of the time and starts 22 subjects; 6-10 s: 56-58 % and 16-20; 10-18 s: 46-51 %
+and 14-15; 15-25 s: 41-43 % and 11. More of the calls are heard with a pause (14 of 19 against 11 of 19). The next
+subject is written when the pause is nearly over, so it builds on the chat and the game as they are then. The roulette
+has a spin between two subjects already (20 s at the least): a pause under about 25 s changes nothing there, and with
+40-55 s about every other round goes by without a subject (the round's line does not count there).
 
 ## Fixed rules (not knobs)
 
@@ -145,8 +156,8 @@ gains little in time and much in coherence: every round gets one whole small sub
 
 | What you notice | Turn |
 |---|---|
-| She talks too much | `pratmangd` down |
-| Dead moments | `pratmangd` up, `svarstid_s` down |
+| She talks too much | `amnespaus_s` up (more air between her subjects), or `pratmangd` down (more air between her lines) |
+| Dead moments | `amnespaus_s` down, `pratmangd` up, `svarstid_s` down |
 | She goes on too long about one thing | `tradlangd` down |
 | "Bust" and "Blackjack" are heard too seldom | `repliklangd` down, `pratmangd` down |
 | She says names too often | `tillSpelare` down |

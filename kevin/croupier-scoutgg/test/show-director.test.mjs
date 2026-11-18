@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { INSLAG, installningar, pausSpann, paus, taltid, tradSpann, nastaTrad, putsaOppning, utanNamn, slutarMedFraga } from '../server/show-director.mjs';
+import { INSLAG, installningar, pausSpann, paus, amnespaus, taltid, tradSpann, nastaTrad, putsaOppning, utanNamn, slutarMedFraga } from '../server/show-director.mjs';
 import { amnePrompt, lasAmne, underlag, TUR, SVIT } from '../server/show-forfattare.mjs';
 import { createRouletteChat } from '../server/roulette-chat.mjs';
 
@@ -24,6 +24,10 @@ test('the knobs: a file per game, and what the amount of talk means in time', ()
   assert.equal(pausSpann(0), null, 'at 0 she says nothing of her own');
   for (const r of [0, 0.5, 0.999]) { const p = paus(80, () => r); assert.ok(p >= 1500 && p <= 3000, String(p)); }
   assert.equal(paus(0), Infinity);
+  // the pause before a new subject (Emil 18 Nov: "more of a pause between subjects, questions and jokes")
+  assert.deepEqual(bj.amnespaus_s, { min: 10, max: 18 }); assert.deepEqual(ro.amnespaus_s, { min: 0, max: 0 }, 'the roulette has a spin between two subjects already');
+  for (const r of [0, 0.5, 0.999]) { const p = amnespaus(bj, () => r); assert.ok(p >= 10_000 && p <= 18_000, String(p)); }
+  assert.equal(amnespaus(ro), 0, 'off'); assert.equal(amnespaus({}), 0);
   assert.ok(taltid(12) > 5000 && taltid(12) < 5500 && taltid(18) < 8000);
 });
 

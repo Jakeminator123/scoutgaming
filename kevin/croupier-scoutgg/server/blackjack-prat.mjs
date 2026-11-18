@@ -9,6 +9,9 @@
 //     on becomes her subject), else the subject she is on to its end, else a story the chat cut off, else something new.
 //     Before 18 Nov a line was made when it was to be said (model, voice and the mouth's lead: ~5 s), never while she
 //     dealt and only a short one while someone decided, so at a table in play she was mostly quiet.
+//     Between two subjects the table gets to breathe (the knob amnespaus_s): the pace inside a subject is a breath a
+//     line, but a new subject starts only so long after the last thing she said herself (a line of hers, an answer in
+//     the chat, a welcome, the round's line; not a recorded call).
 //   - the round's line (rundtext): when players came out ahead, her own words about the round in place of the fixed
 //     "Congratulations, …", said when the last card has landed.
 // Her lines of the show never speak of a card or a hand on the felt (they are said up to half a minute after they were
@@ -19,7 +22,7 @@
 // without it she stays quiet rather than fill the chat with text.
 // Driven by the table's state polls (tick), no timers of its own. The knobs: server/show/blackjack.json (docs/SHOW.md).
 import { tableNow } from './blackjack-bordchatt.mjs';
-import { installningar, paus, pausSpann, antalOrd, slutarMedFraga, utanNamn, FRAGESORTER } from './show-director.mjs';
+import { installningar, paus, pausSpann, amnespaus, antalOrd, slutarMedFraga, utanNamn, FRAGESORTER } from './show-director.mjs';
 import { total } from '../public/game-events.js';
 
 export const AKTIV_MS = 300_000;   // a player is active 5 min after a move or a chat message (Emil 2 Nov), an open page is not
@@ -77,7 +80,7 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
   const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), inne: new Map(), chatt: 0, igang: false, halsade: new Map(), valkomnar: 0,
     // the show: the lines written and not yet said (ko), the story a conversation cut off, a conversation to write, when
     // she last asked something and how many questions in a row nobody answered, the pause before her next line
-    ko: [], skriver: false, skrivTidigast: 0, parkerad: null, samtal: null, sistFraga: 0, obesvarade: 0, vanta: 0, pausMs: 6_000, ankare: now(), tur: [], typer: [], sist: null, rundor: [], settledSedd: null }).get(room);
+    ko: [], skriver: false, skrivTidigast: 0, parkerad: null, samtal: null, sistFraga: 0, obesvarade: 0, vanta: 0, pausMs: 6_000, ankare: now(), egetSlut: 0, amnesMs: 0, tur: [], typer: [], sist: null, rundor: [], settledSedd: null }).get(room);
   const aktiva = (B, t = now()) => [...B.sedda.entries()].filter(([, v]) => t - v.at < SEDD_MS && t - (v.aktiv ?? 0) < AKTIV_MS);
   const slapp = (B, trad) => { B.ko = B.ko.filter((x) => x.trad !== trad); };
   const utanReserv = (B) => { B.ko = B.ko.filter((x) => !x.omTystRad); };
@@ -90,7 +93,7 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
       const r = await chat.prat({ dealer: dealer(room), tableId: room, kind, facts, lang: lang(room) });   // the table's own dealer
       if (r?.text && worker(room)) await speak(room, r.text, lang(room));
     } catch (e) { log(`blackjack prat: ${e.message}`); }
-    finally { B.igang = false; }
+    finally { B.igang = false; B.egetSlut = Math.max(B.egetSlut, ledig(room), now()); }
   }
 
   // The author: her next subject, the whole of it, when at most one line of the one she is on is left (and at once
@@ -99,6 +102,9 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
     if (!chat.amne || B.skriver || t < B.skrivTidigast) return;
     const kvar = B.ko.filter((x) => !x.omTystRad).length;
     if (!B.samtal && kvar > 1) return;
+    // with a pause between her subjects the next one is written when its start is near (the chat and the game as they
+    // are then), not while she says the last line of this one
+    if (!B.samtal && !B.parkerad && c.amnespaus_s?.max > 0 && B.sist && (kvar === 1 ? c.amnespaus_s.min >= 8 : B.egetSlut + B.amnesMs - t > 9_000)) return;
     const sam = B.samtal, park = B.parkerad;
     const fragaOk = !B.ko.some((x) => x.fraga) && t - B.sistFraga >= c.fragaVar_s * 1000 * (1 + Math.min(B.obesvarade, 3)) && t >= B.vanta;   // questions grow sparser when nobody answers
     const medNamn = new Map(har.filter(([, x]) => x.namn && !DEFAULT_NAME.test(x.namn)).map(([g, x]) => [x.namn, g]));
@@ -136,7 +142,10 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
     // ankare: when her talk track became free (a chat answer, a welcome and a call move it too); her line starts a pause after it
     const fri = ledig(room);
     if (fri > B.ankare) B.ankare = fri;
-    const start = Math.max(B.ankare + B.pausMs, B.vanta, t);
+    // a NEW subject (not a conversation, which hangs on her answer, and not a story picked up again) waits the subject's
+    // pause after the last thing she said herself; inside a subject the next line comes a breath after the last
+    const r0 = B.ko[0], nytt = B.amnesMs > 0 && B.sist && !r0.omTystRad && !r0.trad.borjad && r0.typ !== 'samtal';
+    const start = Math.max(nytt ? Math.max(B.egetSlut + B.amnesMs, B.ankare + (pausSpann(c.pratmangd)?.[0] ?? 1500)) : B.ankare + B.pausMs, B.vanta, t);
     if (start - t > BESTALL_FORE) return;
     const r = B.ko.shift();
     B.igang = true;
@@ -145,12 +154,13 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
       if (!r.omTystRad) {
         if (!r.trad.borjad) {                                            // the subject has begun: what it was built from is used up
           r.trad.borjad = true; B.typer.push(r.typ); B.typer = B.typer.slice(-12);
+          B.amnesMs = amnespaus(c, random);                              // (the pause before the subject after this one)
           chat.borjat?.({ dealer: dealer(room), tableId: room, amne: r.trad.amne, gaster: har.map(([g]) => g) });
         }
         r.trad.sagda.push(r.say);
       } else B.obesvarade++;
       chat.sagt?.({ dealer: dealer(room), tableId: room, text: r.say });
-      B.sist = r;
+      B.sist = r; B.egetSlut = Math.max(B.egetSlut, ledig(room), now());
       if (r.till) B.tur = [...B.tur.filter((n) => n !== r.till), r.till];   // the one she just talked to is last in turn
       if (r.fraga) {
         // a question: she waits for the answer; when nobody has written by then she says the line written for that
@@ -197,7 +207,7 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
       const B = bord.get(room);
       if (!B) return;
       const t = now(), c = cfg();
-      B.obesvarade = 0; utanReserv(B); B.pausMs = paus(c.pratmangd, random);
+      B.obesvarade = 0; utanReserv(B); B.pausMs = paus(c.pratmangd, random); B.egetSlut = Math.max(B.egetSlut, ledig(room), t);
       if (slutarMedFraga(svar)) { B.vanta = Math.max(ledig(room), t) + c.svarstid_s * 1000; B.sistFraga = t; return; }
       if (!more || !namn || DEFAULT_NAME.test(namn) || antalOrd(text) < 5) return;   // a few words in the chat are a reaction, not a subject
       const pagaende = B.ko.find((x) => !x.omTystRad)?.trad ?? null;
@@ -217,6 +227,7 @@ export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, le
         const v = view(room);
         if (v?.phase !== 'round' || v.round?.phase !== 'settled') return null;
         const r = await Promise.race([chat.prat({ dealer: dealer(room), tableId: room, kind: 'runda', lang: language, facts: { bord: tableNow(v), vinnare: names } }), sleep(ms).then(() => null)]);
+        if (r?.text) { const B = tab(room); B.egetSlut = Math.max(B.egetSlut, now() + 5_000); }   // (she says it in a moment)
         return r?.text ?? null;
       } catch (e) { log(`blackjack prat: ${e.message}`); return null; }
     },

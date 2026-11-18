@@ -11,14 +11,14 @@ const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) =
 const G = 'g'.repeat(64);
 
 // amnen(o, n): what the author writes for the n:th subject (default: two lines of a joke, or of a conversation)
-function rig({ phase = 'bets', round = null, worker = true, amnen = null, players = [{ id: 'p', name: 'Marco' }] } = {}) {
+function rig({ phase = 'bets', round = null, worker = true, amnen = null, players = [{ id: 'p', name: 'Marco' }], cfg = CFG } = {}) {
   let now = 1_000_000, fri = 0, n = 0;
   const said = [], asked = [], skrivna = [], borjade = [], sagda = [], vy = { phase, round, players, owners: [] };
   const chat = { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; },
     amne: async (o) => { skrivna.push(o); if (o.kvar > 1 && !o.samtal) return null; n++;
       return amnen ? amnen(o, n) : { typ: o.samtal ? 'samtal' : 'skamt', rader: [{ say: `a${n} one`, till: null }, { say: `a${n} two`, till: null }], omTyst: null, ide: 'x', ms: 10 }; },
     borjat: (o) => borjade.push(o), sagt: (o) => sagda.push(o.text) };
-  const p = createBlackjackPrat({ cfg: () => CFG, now: () => now, random: () => 0.1, sleep: async (ms) => { now += ms; }, chat,
+  const p = createBlackjackPrat({ cfg: () => cfg, now: () => now, random: () => 0.1, sleep: async (ms) => { now += ms; }, chat,
     // her voice and the mouth's lead: a line starts 3.5 s after it is ordered at the earliest, and takes 4 s to say
     speak: async (room, text, lang, o) => { if (!worker) return null; const start = Math.max(o?.notBefore ?? 0, now + 3500, fri); fri = start + 4000; said.push({ text, start }); return { id: 'x', startAt: start }; },
     worker: () => worker, ledig: () => fri, view: () => vy });
@@ -146,4 +146,29 @@ test('the game so far: a settled round as the show remembers it, and what stands
   assert.deepEqual(sticker([r(true, 'won'), r(true, 'won'), r(false, 'won')], ['Marco']).map((s) => s.nyckel), ['dealer', 'spelare:Marco']);
   assert.match(sticker([r(false, 'lost'), r(false, 'blackjack'), r(false, 'blackjack')], ['Marco'])[0].text, /Marco has had 2 blackjacks/);
   assert.ok(!sticker([r(false, 'lost'), r(false, 'lost'), r(false, 'bust')], ['Marco']).some((s) => /Marco/.test(s.text)), 'never a player\'s losses');
+});
+
+// Emil 18 Nov, after an evening at the table: "she talks my ear off. I like the pace once she has started a story or a
+// subject, but there must be much more of a pause between subjects, questions and jokes."
+test('between two subjects the table breathes (amnespaus_s): the pace inside a subject is kept, a new subject waits', async () => {
+  const x = rig({ cfg: { ...CFG, amnespaus_s: { min: 10, max: 18 } } });
+  x.p.aktiv('t', G, 'Marco'); await x.steg(31_000); await x.steg(); await x.steg(5_000);
+  assert.deepEqual(x.said.map((s) => s.text), ['a1 one', 'a1 two']);
+  assert.equal(x.said[1].start, x.said[0].start + 4000 + 1650, 'inside a subject: a breath after the line before');
+  await x.steg(1_000);
+  assert.equal(x.skrivna.length, 1, 'the next subject is not written while the table breathes: it is written when its start is near');
+  await x.steg(9_000); await x.steg(); await x.steg(5_000);
+  assert.equal(x.skrivna.length, 2);
+  assert.equal(x.said[2].text, 'a2 one');
+  assert.equal(x.said[2].start, x.said[1].start + 4000 + 10_800, 'a new subject: 10-18 s after the last thing she said');
+  await x.steg(6_000);
+  assert.equal(x.said[3].start, x.said[2].start + 4000 + 1650, 'and inside it the pace is the same again');
+  // after an answer of hers in the chat a new subject waits too, but a conversation goes on at once
+  const y = rig({ cfg: { ...CFG, amnespaus_s: { min: 10, max: 18 } }, amnen: (o) => ({ typ: o.samtal ? 'samtal' : 'skamt', rader: [{ say: o.samtal ? 's one' : 'j one', till: null }], ide: 'i', ms: 5 }) });
+  y.p.aktiv('t', G, 'Marco'); await y.steg(31_000); await y.steg();
+  assert.deepEqual(y.said.map((s) => s.text), ['j one']);
+  y.p.chattat('t'); y.p.svarat('t', { namn: 'Marco', text: 'i sail every summer out of Gothenburg', svar: 'Lovely waters, Marco.', more: true });
+  await y.steg(9_000); await y.steg();
+  assert.equal(y.said[1].text, 's one', 'the conversation hangs on her answer: no pause before it');
+  assert.ok(y.said[1].start < y.said[0].start + 4000 + 10_000);
 });
