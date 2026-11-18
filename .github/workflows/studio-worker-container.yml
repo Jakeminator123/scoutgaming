@@ -1,12 +1,13 @@
 name: Studio worker container check
 
 # The Studio worker image (services/studio-worker/Dockerfile, Render scoutgaming-studio-worker).
-# Advisory like the game image check (not part of the CI gate); it runs only when the image's own
-# inputs change. It builds without publishing or deploying, resolves the locked dependencies offline,
+# Advisory like the game image check (not part of the CI gate); it runs on push
+# to main when the image's own inputs change, or via workflow_dispatch. It builds
+# without publishing or deploying, resolves the locked dependencies offline,
 # and starts the worker without configuration, which must refuse with a fixed code.
 on:
-  pull_request:
-    branches: [main, preview]
+  push:
+    branches: [main]
     paths:
       - .github/workflows/studio-worker-container.yml
       - services/studio-worker/**

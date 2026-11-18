@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chainView, environmentBranches, environmentSources, isEnvironmentBranch, isolationEnvironments, promotionChain, redactSecrets, validatePush } from '../../tools/check-push-target.mjs';
+import { WEEKLY_CRON } from '../../tools/ci-changes.mjs';
 import { deliver, divergenceAdvice, parseDeliveryArgs, planGithubDelivery } from '../../tools/push-github-work.mjs';
 import { readYaml } from '../fixtures/yaml-subset.mjs';
 
@@ -606,7 +607,7 @@ for (const scenario of ['warm', 'cold', 'incomplete', 'missing-tool']) {
 test('the required CI gate waits for all blocking jobs, excludes advisory and runs even when one fails', async () => {
   const yaml = (await readFile(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
   const jobs = [...yaml.split('\njobs:\n')[1].matchAll(/^  ([a-z][a-z0-9-]*):\n/gm)].map(match => match[1]);
-  assert.ok(jobs.includes('ci') && jobs.includes('dealer-regression') && jobs.includes('browser-regression'));
+  assert.ok(jobs.includes('ci') && jobs.includes('dealer-regression') && jobs.includes('browser-regression') && jobs.includes('schedule-gate'));
   const gate = yaml.split('\n  ci:\n')[1];
   // The ruleset requires the check named CI; a draft run renames the gate so that check stays missing.
   assert.match(gate, /^    name: \$\{\{ needs\.changes\.outputs\.draft == 'true' && 'CI \(utkast\)' \|\| 'CI' \}\}\n/);
@@ -617,15 +618,18 @@ test('the required CI gate waits for all blocking jobs, excludes advisory and ru
   assert.ok(jobs.includes('targeted'), 'draft PRs run the targeted job');
   const header = yaml.split('\njobs:\n')[0];
   const { on: triggers } = readYaml(header), sorted = list => [...list].sort();
-  assert.deepEqual(sorted(Object.keys(triggers)), ['pull_request', 'push', 'schedule', 'workflow_dispatch'], 'pushes, pull requests, nightly and on demand');
-  // main and preview share the gate; only branch and type lists, so no path filter can skip it; ready_for_review starts the full run.
+  assert.deepEqual(sorted(Object.keys(triggers)), ['pull_request', 'push', 'schedule', 'workflow_dispatch'], 'pushes, pull requests, weekly schedule and on demand');
+  // main and preview share the gate; only branch and type lists, so no path filter can skip it.
+  // PRs stay cheap; the complete regression is dispatch / gated weekly Sunday only.
   assert.deepEqual({ ...triggers.push, branches: sorted(triggers.push.branches) }, { branches: ['main', 'preview'] });
   assert.deepEqual({ ...triggers.pull_request, branches: sorted(triggers.pull_request.branches), types: sorted(triggers.pull_request.types) },
     { branches: ['main', 'preview'], types: ['opened', 'ready_for_review', 'reopened', 'synchronize'] });
-  assert.match(triggers.schedule.map(row => row.cron).join(), /^\d{1,2} \d{1,2} \* \* \*$/, 'the complete regression on main runs once a day');
+  assert.deepEqual(sorted(triggers.schedule.map(row => row.cron)), [WEEKLY_CRON]);
   assert.match(header, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/, 'only PR runs are replaced by a newer push');
   // Event and ref both name the group, so a queued push on main never replaces the pending nightly run.
   assert.match(header, /\n  group: croupier-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}\n/);
+  assert.match(yaml, /\n  schedule-gate:\n    if: github.event_name == 'schedule'\n/);
+  assert.match(yaml, /if: always\(\) && \(github.event_name != 'schedule' \|\| needs\.schedule-gate\.result != 'success' \|\| needs\.schedule-gate\.outputs\.run == 'true'\)/);
   // merge-pr.mjs and the ruleset identify the required check by this workflow name and the job name CI.
   assert.match(yaml, /^name: Croupier GitHub checks\n/);
 });

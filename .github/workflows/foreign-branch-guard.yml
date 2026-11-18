@@ -9,7 +9,9 @@ name: Foreign branch guard
 on:
   pull_request_target:
     branches: [main, preview]
-    types: [opened, reopened, synchronize, edited, ready_for_review]
+    # Cheap required check. `edited` (title/body) is omitted: it re-ran on every
+    # agent PR description tweak without changing the branch or author.
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read

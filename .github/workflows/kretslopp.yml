@@ -2,12 +2,11 @@ name: Kretslopp
 
 # The circulation: every reading check in tools/kretslopp-policy.json runs through
 # tools/check-all.mjs, Atlas is built with the outcome baked in, and both are
-# uploaded as one artifact. On a pull request from this repository the one-line
-# summary is posted as a comment (updated in place); on the nightly run the open
-# issue "Kretsloppsrapport" (label kretslopp) gets the Markdown report when it
-# exists. Warnings never fail the job and nothing here is a required check; a
-# check that could not run does fail it. The job never creates labels or issues:
-# Jakob creates the issue once (docs/README.md, "Kretslopp").
+# uploaded as one artifact. On the nightly run the open issue "Kretsloppsrapport"
+# (label kretslopp) gets the Markdown report when it exists. Warnings never fail
+# the job and nothing here is a required check; a check that could not run does
+# fail it. The job never creates labels or issues: Jakob creates the issue once
+# (docs/README.md, "Kretslopp").
 #
 # Secrets: this workflow reads only the automatic github.token (issues and PR
 # comments). It never receives VERCEL_TOKEN, RENDER_API_KEY or any other cloud
@@ -17,12 +16,15 @@ name: Kretslopp
 # they run on Jakob's machine with .env.local. If a key-dependent check must
 # ever run in CI, it goes through a GitHub Environment secret with required
 # reviewers, never a repository secret.
+#
+# Not a required check. Heavy enough (~Atlas + every reading check) that it
+# does not run on pull requests: push to main, nightly when main moved, or
+# workflow_dispatch. Markdown-only pushes to main are ignored.
 on:
-  pull_request:
-    branches: [main, preview]
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
   schedule:
     - cron: '30 3 * * *'
   workflow_dispatch:
@@ -34,10 +36,33 @@ permissions:
 
 concurrency:
   group: kretslopp-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
+  nightly-fresh:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      fresh: ${{ steps.age.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: Skip nightly when main has no commits in 24h
+        id: age
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$age" -lt 86400 ]; then
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+            echo "Nightly: no commits in 24h; skipping."
+          fi
+
   report:
+    needs: [nightly-fresh]
+    if: always() && (github.event_name != 'schedule' || needs.nightly-fresh.result != 'success' || needs.nightly-fresh.outputs.fresh == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

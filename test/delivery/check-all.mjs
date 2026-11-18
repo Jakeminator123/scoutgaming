@@ -42,6 +42,8 @@ test('the committed policy is valid, names existing tools and registers, and kee
   for (const check of policy.checks) assert.match(check.category, /^(?:dokument|miljö|prov|ui)$/, `${check.id}: category`);
   const workflow = readFileSync(new URL('../../.github/workflows/kretslopp.yml', import.meta.url), 'utf8');
   assert.deepEqual([...new Set(workflow.match(/\$\{\{\s*(?:secrets|github)\.[A-Za-z_]+\s*\}\}/g))].filter(use => use.includes('secrets.') || use.includes('token')), ['${{ github.token }}'], 'the workflow reads no secret beyond the automatic token');
+  assert.doesNotMatch(workflow, /^ {2}pull_request:/m, 'Kretslopp is not a PR check');
+  assert.match(workflow, /paths-ignore:\n      - '\*\*\/\*\.md'/);
 });
 
 test('policy validation refuses missing ids, tools outside tools/ and report folders outside .cache', () => {
