@@ -21,6 +21,11 @@ if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
       // SVG elements have no .hidden property: the attribute itself has to go.
       document.querySelector('#feltBrand').removeAttribute('hidden');
       keepHandsOverFeltBrand();   // Astrid's hands stay above the printed brand (felt-brand-hands.js)
+      // A visitor's own logo from "Build your table" (public/build, John G.'s demo-site spec): this tab only, in place of
+      // the table's, on the felt and in the header. It never reaches the server or other players.
+      let mine = null;
+      try { mine = JSON.parse(sessionStorage.getItem('scout-demo-logo'))?.logo ?? null; } catch {}
+      if (typeof mine === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(mine)) { t.logo = mine; t.logoPos = 'both'; }
       // Only a raster data URL (the server refuses anything else); set as a source, never as markup.
       if (typeof t.logo === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(t.logo)) {
         // prepared exactly as Table Studio's preview shows it (felt-logo.js): own colours in the header, the felt's ink below

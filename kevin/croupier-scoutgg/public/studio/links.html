@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Personal demo links · Scout</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/build/build.css">
+<link rel="stylesheet" href="/studio/links.css">
+<script type="module" src="/studio/links.js"></script>
+</head>
+<body>
+<!-- Internal tool for sales (John G.'s demo-site spec section 05): one personal link per prospect. Every field optional. -->
+<header class="site"><div class="bar"><a class="wordmark" href="/">scout<b>/</b>gaming</a><span class="kicker">PERSONAL DEMO LINKS</span></div></header>
+<main class="links">
+  <p class="signin" id="signin" hidden>Sign in to Table Studio first, then come back here. <a class="pill" href="/studio/">Sign in</a></p>
+  <form class="step" id="form" hidden novalidate>
+    <h1>New link</h1>
+    <p class="muted">Every field is optional. A link with nothing filled in opens the standard demo.</p>
+    <label><span>Company name</span><input id="company" maxlength="40" placeholder="Betsson Group"></label>
+    <label><span>Contact first name</span><input id="name" maxlength="24" placeholder="Antonio"></label>
+    <label><span>Interface language</span><select id="lang"><option value="en">English</option><option value="sv">Svenska</option><option value="es">Español</option><option value="pt">Português</option></select></label>
+    <label class="drop"><input type="file" id="logo" accept="image/png,image/svg+xml,image/jpeg,image/webp"><img id="logoThumb" alt="" hidden><span class="drop-text"><b id="logoName">Company logo (PNG or SVG)</b><small>Transparent background recommended.</small></span></label>
+    <p class="err" id="err" role="alert"></p>
+    <button type="submit" class="launch">Create link</button>
+  </form>
+  <section class="step" id="listBox" hidden><h2>Your links</h2><table><thead><tr><th>Link</th><th>Company</th><th>Name</th><th>UI</th><th>Opens</th><th></th></tr></thead><tbody id="list"></tbody></table></section>
+</main>
+</body>
+</html>

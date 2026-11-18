@@ -11,7 +11,10 @@ test('blackjack: the loading screen has its Swedish strings behind lang=sv, the 
   assert.match(s, /const SV = new URLSearchParams\(location\.search\)\.get\("lang"\) === "sv";/);
   for (const sv of ['Live-blackjack · AI-dealer', 'Laddar', 'Starta om', 'Spelet stängdes på grund av inaktivitet', 'Sessionen avslutad']) assert.ok(s.includes(`"${sv}"`), sv);
   for (const en of ['Live blackjack · AI dealer', 'Loading', 'Restart', 'The game was closed due to inactivity', 'Session closed']) assert.ok(s.includes(`"${en}"`), en);
-  assert.match(s, /<div class="logo">Blackjack <b>·<\/b> <span class="namn"><\/span><\/div>/, 'the dealer name line is the same in both');
+  assert.match(s, /<span class="spel">Blackjack<\/span> · <span class="namn"><\/span> · <span class="sprak"><\/span>/, 'the kicker (game · dealer · language) is the same in both');
+  // John G.'s spec (18 Nov): the title and the three steps in both languages
+  for (const sv of ['Vi gör i ordning ditt bord', 'Dealern tar plats', 'Vi dukar bordet', 'Rösten laddas']) assert.ok(s.includes(`"${sv}"`), sv);
+  for (const en of ['Setting up your table', 'Seating the dealer', 'Dressing the table', 'Loading the voice']) assert.ok(s.includes(`"${en}"`), en);
   assert.ok(!/textContent = "(Loading|Session closed|The game was closed due to inactivity|Live blackjack · AI dealer)"/.test(s), 'no hard-coded English left on the screen');
 });
 

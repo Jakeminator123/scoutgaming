@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Build your table · Scout AI Live Casino</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/build/build.css">
+<script type="module" src="/build/build.js"></script>
+</head>
+<body>
+<!-- John G.'s demo-site spec (5 Nov), section 02 "Build your table": options on the right, live preview on the left,
+     every click updates the preview, selected option = white border, Launch table is the screen's only lime element. -->
+<header class="site">
+  <div class="bar">
+    <a class="wordmark" href="/">scout<b>/</b>gaming</a>
+    <span class="prepared" id="prepared" hidden><img id="preparedLogo" alt=""><span id="preparedText"></span></span>
+    <nav>
+      <select id="uiLang" aria-label="Interface language">
+        <option value="en">English</option><option value="sv">Svenska</option><option value="es">Español</option><option value="pt">Português</option>
+      </select>
+      <button type="button" class="pill" id="feedbackBtn" data-i="feedback">Feedback</button>
+      <a class="pill hide-m" href="https://www.scoutgaminggroup.com/#cta" target="_blank" rel="noopener" data-i="book">Book a call</a>
+    </nav>
+  </div>
+</header>
+
+<main class="builder">
+  <section class="preview-pane" aria-label="Preview">
+    <div class="preview-top">
+      <a class="pill ghost" id="backGames" href="/" data-i="games">← Games</a>
+      <div class="seg" role="group" aria-label="Preview size">
+        <button type="button" data-view="desk" aria-pressed="true" data-i="desktop">Desktop</button>
+        <button type="button" data-view="mobile" aria-pressed="false" data-i="mobile">Mobile</button>
+      </div>
+    </div>
+    <div class="frame-wrap" id="frameWrap">
+      <div class="frame desk" id="frame">
+        <img class="wide" id="wideImg" alt="">
+        <div class="wide-felt c" id="wideFeltC" aria-hidden="true"></div><div class="wide-felt s" id="wideFeltS" aria-hidden="true"></div>
+        <div class="stage" id="stage">
+          <img class="room" id="roomImg" alt="">
+          <img class="dealer" id="dealerImg" alt="">
+          <canvas class="felt c off" id="feltC" width="720" height="1280" aria-hidden="true"></canvas>
+          <canvas class="felt s off" id="feltS" width="720" height="1280" aria-hidden="true"></canvas>
+          <div class="felt-wm" id="feltWm" aria-hidden="true">scout<b>/</b>gaming</div>
+          <img class="felt-logo" id="feltLogo" alt="" hidden>
+        </div>
+        <div class="tpill"><img id="pillLogo" alt="" hidden><span class="slash" id="pillSlash">/</span><span id="pillName">Scout Blackjack</span><span class="live"><i></i>LIVE</span></div>
+        <div class="bubble" id="bubble"></div>
+      </div>
+    </div>
+    <p class="summary" id="summary"></p>
+  </section>
+
+  <section class="options" aria-label="Your table">
+    <div class="kicker" data-i="kicker">BLACKJACK · BUILD YOUR TABLE</div>
+    <fieldset class="step"><legend><b>01</b> <span data-i="sFelt">Table colour</span></legend>
+      <div class="opts felts" id="optFelt"></div></fieldset>
+    <fieldset class="step"><legend><b>02</b> <span data-i="sDealer">Dealer</span></legend>
+      <div class="opts dealers" id="optDealer"></div></fieldset>
+    <fieldset class="step"><legend><b>03</b> <span data-i="sRoom">Room</span></legend>
+      <div class="opts rooms" id="optRoom"></div></fieldset>
+    <fieldset class="step"><legend><b>04</b> <span data-i="sLang">Dealer language</span></legend>
+      <div class="opts langs" id="optLang"></div></fieldset>
+    <fieldset class="step"><legend><b>05</b> <span data-i="sLogo">Your logo</span></legend>
+      <label class="drop" id="drop">
+        <input type="file" id="logoFile" accept="image/png,image/svg+xml,image/jpeg,image/webp">
+        <img id="logoThumb" alt="" hidden>
+        <span class="drop-text"><b id="logoName" data-i="logoPick">Upload PNG or SVG</b><small data-i="logoHint">Transparent background recommended. JPG and WebP work too.</small></span>
+        <button type="button" class="pill ghost small" id="logoRemove" hidden data-i="remove">Remove</button>
+      </label>
+      <p class="err" id="logoErr" role="alert"></p>
+    </fieldset>
+    <a class="launch" id="launch" href="/"><span data-i="launch">Launch table</span> →</a>
+  </section>
+</main>
+
+<dialog id="feedback" aria-labelledby="fbTitle">
+  <form id="feedbackForm" novalidate>
+    <h3 id="fbTitle" data-i="fbTitle">Send feedback</h3>
+    <label><span data-i="fbEmail">Email</span><input type="email" id="fbEmail" required autocomplete="email"></label>
+    <label><span data-i="fbMsg">Your feedback</span><textarea id="fbText" rows="4" required></textarea></label>
+    <p class="err" id="fbErr" role="alert"></p>
+    <div class="row"><button type="button" class="pill ghost" id="fbCancel" data-i="cancel">Cancel</button><button type="submit" class="pill primary" data-i="send">Send</button></div>
+  </form>
+</dialog>
+</body>
+</html>

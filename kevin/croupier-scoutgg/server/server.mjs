@@ -28,6 +28,7 @@ import { createDealerMemory } from './dealer-memory.mjs';
 import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
 import { createSharedTable, sessionName } from "./shared-table.mjs";
 import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
+import { createDemoLinks, LINK_LOGO_MAX } from "./demo-links.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
@@ -83,6 +84,8 @@ const MAINTENANCE_DEFAULT = "We are currently doing maintenance work. The dealer
 // A studio slug never takes over a room people already play at (the public "astrid" room included).
 const activity = createStudioActivity(path.join(path.dirname(tableDb), "studio-activity.sqlite"), tableDb);   // per sign-in: studio-activity.mjs
 const studioTables = createStudioTables(path.join(path.dirname(tableDb), "studio-tables.json"), { reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(roulette.tables.get(slug)) });
+// Personal demo links /d/<slug> (John G.'s spec section 05): slug -> company, name, logo, language (demo-links.mjs).
+const demoLinks = createDemoLinks(path.join(path.dirname(tableDb), "demo-links.json"));
 const dealerMemory = createDealerMemory(path.join(path.dirname(tableDb), "dealer-memory.sqlite"));
 const safetyAudit=createSafetyAudit(tableDb);
 const chatLimit=createRateLimit();
@@ -725,6 +728,29 @@ async function api(req, res, route) {
     const q = new URL(req.url, "http://x").searchParams;
     return json(res, 200, activity.list({ user: q.get("user") || null, since: q.get("since") || null }));
   }
+  // Personal demo links (John G.'s spec 05). GET demo/link?slug= is public (what the start page and the builder show);
+  // demo/links lists and makes links for the signed-in back office account (the internal link tool, /studio/links),
+  // never for the shared demo-password account (prospects would see each other's links).
+  if (route === "demo/link" && req.method === "GET") {
+    const l = demoLinks.pub(demoLinks.get(new URL(req.url, "http://x").searchParams.get("slug") ?? ""));
+    return l ? json(res, 200, l) : json(res, 404, { error: "No such link" });
+  }
+  if (route === "demo/links") {
+    let who;
+    try { who = await bo.user(req.headers); } catch { return json(res, 503, { error: "Sign-in is unavailable. Try again shortly." }); }
+    if (!who) return json(res, 401, { error: "Sign in required" });
+    if (process.env.DEMO_BO_USER && who.user === process.env.DEMO_BO_USER) return json(res, 403, { error: "This account cannot make links" });
+    if (req.method === "GET") return json(res, 200, { links: demoLinks.ownedBy(who.user).map(({ owner, ...l }) => l) });
+    if (!sameOrigin(req)) return json(res, 403, { error: "Invalid origin" });
+    if (req.method === "DELETE") return json(res, demoLinks.remove(new URL(req.url, "http://x").searchParams.get("slug") ?? "", who.user) ? 200 : 404, {});
+    if (req.method !== "POST") return json(res, 405, { error: "Use GET, POST or DELETE" });
+    if (!apiLimit(clientAddress(req))) return json(res, 429, { error: "Please try again later" });
+    try {
+      const { owner, ...l } = demoLinks.create(await body(req, LINK_LOGO_MAX + 20000), who.user);
+      activity.log({ user: who.user, sid: sidOf(req.headers), ip: clientAddress(req), ua: req.headers["user-agent"], kind: "demo.link.created", table: "", detail: { slug: l.slug, company: l.company } });
+      return json(res, 201, l);
+    } catch (e) { return json(res, 400, { error: e.message }); }
+  }
   if (route === "studio/mine" && req.method === "GET") {
     let who;
     try { who = await bo.user(req.headers); } catch { return json(res, 503, { error: "Sign-in is unavailable. Try again shortly." }); }
@@ -928,6 +954,16 @@ async function handleHttp(req, res) {
   // a query (/t/<slug> redirects to /?dealer=…&session=…), so only the bare address moves.
   if(p==="/"&&!new URL(req.url,"http://x").search){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
   if(p==="/studio"){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
+  // John G.'s demo-site spec (Kevin via Support 18 Nov): "Build your table" for visitors without a back office sign-in
+  // (public/build/: it seats them at the open demo tables with their felt, room, language and logo, per viewer; it builds
+  // no table on the server), and the internal personal-link tool (public/studio/links.html; its API needs a BO sign-in).
+  if(p==="/build"){res.writeHead(302,{Location:"/build/"+(new URL(req.url,"http://x").search),"Cache-Control":"no-store"});res.end();return;}
+  if(p==="/build/")return sendFile(req,res,path.join(PUBLIC,"build","index.html"));
+  if(p==="/studio/links")return sendFile(req,res,path.join(PUBLIC,"studio","links.html"));
+  // A personal link opens the start page with its slug in the fragment (the start page is static: it asks
+  // /api/demo/link for the company, name, logo and language); an unknown slug opens the standard demo.
+  const personal=/^\/d\/([a-z0-9-]{3,48})\/?$/.exec(p);
+  if(personal){const l=demoLinks.get(personal[1]);if(l)demoLinks.opened(l.slug);res.writeHead(302,{Location:l?"/#d="+l.slug:"/","Cache-Control":"no-store"});res.end();return;}
   // Kevin 18 Nov (o1794996051945): a visitor without a back office session on /studio/ (with or without ?resume) goes
   // straight to an open Paow table (STUDIO_ANON_TABLE, a public Studio table, not the demo tables); a signed-in BO user
   // gets Table Studio as before. Nothing of the BO opens to them: the redirect is to the table's own game link. Never
