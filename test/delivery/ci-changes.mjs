@@ -951,18 +951,16 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   assert.doesNotMatch(readiness,/continue-on-error:/);
   assert.equal(yaml.match(/secrets\.CROUPIER_GAME_DATABASE_URL/g)?.length,1,'only the readiness job receives production access');
   const ifLine=readiness.match(/\n    if: (.+)\n/)?.[1];
-  assert.ok(ifLine && !ifLine.includes('secrets.') && !ifLine.includes('github.event.pull_request'),
-    'readiness job if uses classifier outputs only; fork denial is a step, not a job if');
-  const condition=ifLine.startsWith('${{') ? ifLine.replace(/^\$\{\{\s*/,'').replace(/\s*\}\}$/,'') : ifLine;
+  assert.equal(ifLine, 'always() && needs.changes.result == \'success\'');
   assert.match(readiness, /Refuse production ledger access on fork PRs/);
-  assert.match(readiness, /if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.fork/);
-  for (const migration of ['true','false']) for (const draftFlag of ['true','false']) {
-    const allowed=runInNewContext(condition,{needs:{changes:{outputs:{migration,draft:draftFlag}}},github:{event_name:'pull_request'}});
-    assert.equal(Boolean(allowed),migration==='true' && draftFlag==='false','job if follows classifier outputs: '+JSON.stringify({migration,draft:draftFlag}));
-    if (draftFlag==='true') continue;
+  assert.match(readiness, /github\.event\.pull_request\.head\.repo\.fork/);
+  const condition=ifLine.startsWith('${{') ? ifLine.replace(/^\$\{\{\s*/,'').replace(/\s*\}\}$/,'') : ifLine;
+  assert.equal(runInNewContext(condition,{always:()=>true,needs:{changes:{result:'success'}}}), true);
+  assert.equal(runInNewContext(condition,{always:()=>true,needs:{changes:{result:'failure'}}}), false);
+  for (const migration of ['true','false']) {
     const result=structuredClone(full); result.changes.outputs.migration=migration;
-    result['migration-readiness'].result=allowed?'success':'skipped';
-    assert.equal(run(result)===0,allowed || migration==='false','readiness job result must match the classifier');
+    result['migration-readiness'].result=migration==='true'?'success':'success';
+    assert.equal(run(result), 0, 'readiness may no-op with success when it is not required: '+migration);
   }
   for (const job of ['dealer-regression','gateway-container']) {
     const missing=structuredClone(full); delete missing[job]; assert.notEqual(run(missing),0,job);

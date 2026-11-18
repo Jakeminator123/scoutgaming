@@ -417,17 +417,22 @@ jobs:
     # inspecting github.event.pull_request.head.repo here skipped legitimate same-repo
     # PRs when that payload was missing in the job-if context. Forks are refused in
     # the first step instead; they never receive database credentials.
-    if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true'
+    if: always() && needs.changes.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Skip when the classifier does not require a ledger read
+        if: needs.changes.outputs.migration != 'true' || needs.changes.outputs.draft == 'true'
+        run: echo 'Migration readiness is not required for this run.'
       - name: Refuse production ledger access on fork PRs
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
         run: |
           echo "::error title=Studio migration readiness::Fork PRs do not receive database credentials. Open the pull request from a repository branch."
           exit 1
       - uses: actions/checkout@v7
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true'
       - uses: actions/setup-node@v7
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true'
         with:
           node-version-file: apps/admin/package.json
           cache: npm
@@ -440,6 +445,7 @@ jobs:
       # Each step receives only its own secret, and a missing preview secret fails here instead
       # of reading production.
       - name: Select the migration ledger (preview or production)
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true'
         id: ledger
         shell: bash
         env:
@@ -459,13 +465,14 @@ jobs:
           echo "Migration ledger: $ledger"
           echo "environment=$ledger" >> "$GITHUB_OUTPUT"
       - run: npm --prefix apps/admin ci
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true'
       - name: Studio migration readiness (preview ledger)
-        if: steps.ledger.outputs.environment == 'preview'
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && steps.ledger.outputs.environment == 'preview'
         run: node tools/check-migration-readiness.mjs
         env:
           CROUPIER_GAME_DATABASE_URL: ${{ secrets.CROUPIER_PREVIEW_DATABASE_URL }}
       - name: Studio migration readiness (production ledger)
-        if: steps.ledger.outputs.environment == 'production'
+        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && steps.ledger.outputs.environment == 'production'
         run: node tools/check-migration-readiness.mjs
         env:
           CROUPIER_GAME_DATABASE_URL: ${{ secrets.CROUPIER_GAME_DATABASE_URL }}
@@ -542,7 +549,10 @@ jobs:
             const mustSkip = ['dealer-regression', 'browser-regression', 'targeted'];
             if (scope === 'documentation') {
               mustPass.push('documentation');
-              mustSkip.push('gateway-container', 'migration-readiness', 'moving-worker');
+              mustSkip.push('gateway-container', 'moving-worker');
+              if (!['success', 'skipped'].includes(jobs['migration-readiness']?.result)) {
+                fail('a cheap run reported a heavy job or missed its light checks.');
+              }
             } else if (scope === 'integration') {
               mustPass.push('documentation');
               mustSkip.push('moving-worker');
@@ -555,7 +565,10 @@ jobs:
             } else {
               mustSkip.push('documentation', 'gateway-container', 'moving-worker');
               if (!['true', 'false'].includes(migration)) fail('the change classification is missing or malformed.');
-              if (migration === 'true') mustPass.push('migration-readiness'); else mustSkip.push('migration-readiness');
+              if (migration === 'true') mustPass.push('migration-readiness');
+              else if (!['success', 'skipped'].includes(jobs['migration-readiness']?.result)) {
+                fail('a cheap run reported a heavy job or missed its light checks.');
+              }
             }
             if (mustPass.some(name => jobs[name]?.result !== 'success') || mustSkip.some(name => jobs[name]?.result !== 'skipped')) {
               fail('a cheap run reported a heavy job or missed its light checks.');
