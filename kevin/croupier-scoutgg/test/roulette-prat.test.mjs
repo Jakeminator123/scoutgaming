@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { monster, lucka, createRoulettePrat } from '../server/roulette-prat.mjs';
 import { taltid, antalOrd } from '../server/show-director.mjs';
+import { readFileSync } from 'node:fs';
 
 test('what stands out: a colour run, odd/even, a number again, zero', () => {
   assert.equal(monster([5, 3, 1, 30, 2]), 'red 4 times in a row');
@@ -26,9 +27,10 @@ function rig({ cfg = CFG, amnen = null } = {}) {
       return amnen ? amnen(o, n) : { typ: o.samtal ? 'samtal' : 'skamt', rader: [{ say: `a${n} one two three`, till: null }, { say: `a${n} four five six`, till: null }], ide: 'x', ms: 10 }; },
     borjat: (o) => borjade.push(o), sagt: (o) => sagda.push(o.text) };
   // a line takes as long as its words and never starts over another; spann: where "No more bets" moves her mouth (L.spann)
-  // rost: her voice made ahead (48 samples a ms), as long as the line's words; a round's line is made in tal
+  // rostFore: her voice made ahead (48 samples a ms), as long as the line's words; a round's line is made in tal
   const lip = { ready: () => true, ledig: () => L.ledig, bordTal: () => said.filter((x) => !L.bort.has(x.id)), spann: () => L.spann ?? null,
-    rost: async (text) => { L.roster = (L.roster ?? 0) + 1; return { length: taltid(antalOrd(text)) * 48 }; },
+    rostFore: async (text) => { L.roster = (L.roster ?? 0) + 1; return { length: taltid(antalOrd(text)) * 48 }; },
+    rost: async () => null,   // (the lip sync's own rost(id, q) is the voice for the pages: not this)
     tal: async (o) => { const startAt = Math.max(o.startAt ?? 0, c.t + 800, L.ledig + 400), talk = { ...o, id: `t${++id}`, startAt, endAt: startAt + (o.pcm ? o.pcm.length / 48 : taltid(antalOrd(o.text))) }; said.push(talk); L.ledig = talk.endAt; return talk; } };
   const p = createRoulettePrat({ chat, lip, cfg: () => cfg, now: c.now, random: () => 0.1 });
   const steg = async (s, ms = 0, g = 'g1') => { c.t += ms; p.sedd('demo', g); p.tick('demo', s); await tick(); };
@@ -167,4 +169,17 @@ test('with a pause between her subjects (amnespaus_s) a round goes by without on
   assert.equal(x.skrivna.length, 2);
   assert.ok(x.said.filter((t) => t.kind === 'smaprat').length >= 3, 'her next subject comes in the gap after the third round');
   assert.ok(x.said.filter((t) => t.kind === 'smaprat')[2].startAt >= x.said[1].endAt + 40_000, 'at least the pause after the last thing she said');
+});
+
+// 18 Nov: the voice made ahead was first named rost, a name the lip sync already had (the voice for the pages): the
+// later key won, the show got nothing, and every sweep was laid from counted lengths.
+test('the lip sync gives the show what it asks for: the voice ahead and the free spans, each under a name of its own', () => {
+  const lip = readFileSync(new URL('../server/roulette-lipsync.mjs', import.meta.url), 'utf8'), prat = readFileSync(new URL('../server/roulette-prat.mjs', import.meta.url), 'utf8');
+  const metoder = [...lip.slice(lip.indexOf('    setRundor(fn)')).matchAll(/^    (?:async )?([A-Za-z_]+)\(/gm)].map((m) => m[1]);
+  assert.deepEqual(metoder.filter((n, i) => metoder.indexOf(n) !== i), [], 'no method name twice in the object the lip sync returns');
+  assert.ok(metoder.includes('rostFore') && metoder.includes('rost') && metoder.includes('tal'));
+  assert.match(lip, /async rostFore\(text, lang = "en"\) \{\r?\n      if \(!on\(\) \|\| !rorlig\.ready\(AVATAR\)\) return null;/);
+  assert.match(lip, /spann: \(key, round = null\) => spann\(key, round\),/);
+  assert.match(lip, /if \(rorlig\.ready\(AVATAR\) && fardig\) pcm = fardig;/, 'a line ordered with its voice is not voiced again');
+  assert.match(prat, /lip\.rostFore\(x\.say, opt\.lang \?\? "en"\)/); assert.match(prat, /lip\.spann\?\.\(key, cur \?\? null\)/);
 });

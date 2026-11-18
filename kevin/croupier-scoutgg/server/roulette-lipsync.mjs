@@ -546,7 +546,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
      * show the text at startAt). → the talk, or null (she would have had to wait more than 25 s)
      */
     // styck: the slowest active player's time per piece (ms, measured by their pages)
-    // pcm: her voice for the line, made ahead (rost below: the show's sweep is laid from the lines' real lengths)
+    // pcm: her voice for the line, made ahead (rostFore below: the show's sweep is laid from the lines' real lengths)
     async tal({ key, text, lang = "en", startAt: vill = 0, kind = "smaprat", round = null, styck = 0, pcm: fardig = null }) {
       if (!on()) return null;
       const svar = kind === "answer";
@@ -580,7 +580,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     bordTal: (key) => (bordTal.get(key) ?? []).filter((t) => t.endAt > Date.now() - 2000),
     /** Her voice for a line of the show, made before the line is laid (roulette-prat.mjs: a sweep is laid to end at "No more
      *  bets", and only the voice says how long a line is). → the PCM (48 kHz), or null (no worker, no voice in time) */
-    async rost(text, lang = "en") {
+    async rostFore(text, lang = "en") {
       if (!on() || !rorlig.ready(AVATAR)) return null;
       try { return await Promise.race([voice(text, lang), new Promise((_, no) => setTimeout(() => no(Error("voice timeout")), VOICE_MS))]); }
       catch (e) { log(`roulette läppsynk: rösten: ${e.message}`); return null; }

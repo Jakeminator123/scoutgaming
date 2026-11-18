@@ -107,7 +107,7 @@ one, as the new blackjack".
   matter. Where "No more bets" starts comes from the lip sync (`roulette-lipsync.mjs spann`).
 - **The lines of a sweep** follow each other half a second apart (`svepAndning_s`).
 - **The sweep is laid to end** 0.8 s before "No more bets". Her voice for the whole sweep is made first
-  (`roulette-lipsync.mjs rost`): only the voice says how long a line is (counted from the words, the sweeps ended 5 s
+  (`roulette-lipsync.mjs rostFore`): only the voice says how long a line is (counted from the words, the sweeps ended 5 s
   early on staging). The quiet comes before her subject, not between her last word and the throw.
 - **The author is told** how many lines the gap holds (at most `perRunda`) and how many words they may have in all,
   once the ball is thrown: by then the server knows whether the round's line comes first.

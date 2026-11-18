@@ -164,10 +164,19 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
       const block = B.ko.filter((x) => x.trad === rad.trad && x.del === rad.del);
       // her voice for the whole sweep first: only the voice says how long a line is (counted from its words, the sweep
       // ended 5 s before "No more bets" on staging 18 Nov), and the sweep is laid from its end
-      if (lip.rost && block.some((x) => x.durMs == null)) {
+      if (lip.rostFore && block.some((x) => x.durMs == null)) {
         B.igang = true;
-        Promise.all(block.filter((x) => x.durMs == null).map(async (x) => { const pcm = await lip.rost(x.say, opt.lang ?? "en").catch(() => null); x.pcm = pcm; x.durMs = pcm ? Math.round(pcm.length / 48) : raknad(x.say); }))
-          .catch((e) => log(`roulette prat: ${e.message}`)).finally(() => { B.igang = false; });
+        // one voice at a time; a voice that does not come leaves the line's length counted from its words
+        // (rostFore, not rost: the lip sync's rost(id, q) is the voice for the pages. 18 Nov the first version asked that
+        // one, got nothing, and every sweep was laid from counted lengths, 2-3 s too early)
+        (async () => {
+          for (const x of block) {
+            if (x.durMs != null) continue;
+            const pcm = await lip.rostFore(x.say, opt.lang ?? "en").catch(() => null);
+            x.pcm = pcm; x.durMs = pcm ? Math.round(pcm.length / 48) : raknad(x.say);
+            if (!pcm) log(`roulette prat [${key}]: rösten kom inte i förväg, replikens längd räknas ur orden (${x.say.slice(0, 40)})`);
+          }
+        })().catch((e) => log(`roulette prat: ${e.message}`)).finally(() => { B.igang = false; });
         return;
       }
       const langd = block.reduce((sum, x) => sum + (x.durMs ?? raknad(x.say)), 0) + a * (block.length - 1);
