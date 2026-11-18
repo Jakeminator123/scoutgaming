@@ -33,8 +33,8 @@ const STYLE = `
 #gpuGrind .stapel{height:2px;background:#262B33;border-radius:2px;overflow:hidden}
 #gpuGrind .stapel i{display:block;height:100%;width:0;background:#D6FF3A;transition:width .3s}
 #gpuGrind .txt{margin-top:12px;font:500 12px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.08em;color:#A3ABB5}
-#gpuGrind .info{margin:18px 0 0;font-size:13px;line-height:1.55;color:#A3ABB5}
 #gpuGrind .sitt{margin-top:24px;min-height:48px;padding:0 28px;border:1px solid #353B45;border-radius:999px;background:#F2F1ED;color:#0A0B0D;font:600 15px Inter,system-ui,sans-serif;cursor:pointer}
+#gpuGrind .info{margin:18px 0 0;font-size:13px;line-height:1.55;color:#A3ABB5}
 #gpuGrind [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){#gpuGrind li[data-s="pagar"] .ik{animation:none}}
 @keyframes gpuSnurr{to{transform:rotate(360deg)}}`;
@@ -43,12 +43,21 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   if (new URLSearchParams(location.search).get("grind") === "0") return { oppet: () => true };
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
-  // SV2-872 (18 Nov): a Swedish table (lang=sv) shows the screen in Swedish; 'Blackjack · <dealer>' stays (a name)
-  const SV = new URLSearchParams(location.search).get("lang") === "sv";
-  const T = SV ? { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad",
-      titel: "Vi gör i ordning ditt bord", sitter: "Dealern tar plats", dukar: "Vi dukar bordet", rost: "Rösten laddas" }
-    : { over: "Live blackjack · AI dealer", laddar: "Loading", omstart: "Restart", inaktiv: "The game was closed due to inactivity", stangd: "Session closed",
-      titel: "Setting up your table", sitter: "Seating the dealer", dukar: "Dressing the table", rost: "Loading the voice" };
+  // The screen's language is the visitor's interface language (review 18 Nov, item 4; spec section 05): the one chosen on
+  // the start page or in the builder (scout-demo-lang), else the table's (SV2-872: lang=sv), else English.
+  // 'Blackjack · <dealer>' stays (a name). Spanish and Portuguese are first drafts (spec: native review TODO).
+  let ui = null; try { ui = localStorage.getItem("scout-demo-lang"); } catch {}
+  const TEXTS = {
+    sv: { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad",
+      titel: "Vi gör i ordning ditt bord", sitter: "Dealern tar plats", dukar: "Vi dukar bordet", rost: "Rösten laddas" },
+    en: { over: "Live blackjack · AI dealer", laddar: "Loading", omstart: "Restart", inaktiv: "The game was closed due to inactivity", stangd: "Session closed",
+      titel: "Setting up your table", sitter: "Seating the dealer", dukar: "Dressing the table", rost: "Loading the voice" },
+    es: { over: "Blackjack en vivo · crupier IA", laddar: "Cargando", omstart: "Reiniciar", inaktiv: "La partida se cerró por inactividad", stangd: "Sesión cerrada",
+      titel: "Preparando tu mesa", sitter: "Sentando al crupier", dukar: "Vistiendo la mesa", rost: "Cargando la voz" },
+    pt: { over: "Blackjack ao vivo · dealer IA", laddar: "A carregar", omstart: "Reiniciar", inaktiv: "O jogo foi fechado por inatividade", stangd: "Sessão terminada",
+      titel: "A preparar a sua mesa", sitter: "A sentar o dealer", dukar: "A preparar a mesa", rost: "A carregar a voz" },
+  };
+  const T = TEXTS[ui] ?? TEXTS[new URLSearchParams(location.search).get("lang")] ?? TEXTS.en;
   // the kicker: game · dealer · the dealer's language (spec: BLACKJACK · ASTRID · EN)
   const sprak = (new URLSearchParams(location.search).get("lang") || "en").slice(0, 2).toUpperCase();
   el.innerHTML = `<div class="inne"><div class="wm" aria-hidden="true">scout<b>/</b>gaming</div>` +
@@ -62,9 +71,13 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
     `<button class="sitt" type="button" hidden>${T.omstart}</button></div>`;
   el.querySelector(".sprak").textContent = sprak;
   el.querySelector(".namn").textContent = dealerName;
-  // Kevin 18 Nov (test mode): while the GPU is being warmed up, and only then, the screen says so (Swedish on a Swedish table)
+  // Kevin 18 Nov (test mode): while the GPU is being warmed up, and only then, the screen says so, in the screen's language
+  // (Spanish and Portuguese first drafts). A server with GPU_NOTE=0 switches it off (lip/gpu answers note:false); the
+  // review of 18 Nov asked for it off for customers, which waits for Kevin (368e asks him).
+  const NOTE = { en: "Test mode: We\u2019re warming up our GPUs. This may take a little longer.", sv: "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid.",
+    es: "Modo de prueba: estamos calentando nuestras GPU. Puede tardar un poco más.", pt: "Modo de teste: estamos a aquecer as nossas GPU. Pode demorar um pouco mais." };
   const info = el.querySelector(".info");
-  info.textContent = new URLSearchParams(location.search).get("lang") === "sv" ? "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid." : "Test mode: We\u2019re warming up our GPUs. This may take a little longer.";
+  info.textContent = NOTE[TEXTS[ui] ? ui : new URLSearchParams(location.search).get("lang")] ?? NOTE.en;
   const gpuVantar = (on) => { info.hidden = !on; };
   document.body.append(el);
   const bar = el.querySelector(".stapel i"), txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".titel");
@@ -74,7 +87,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   for (const ev of ["pointerdown", "keydown", "touchstart"]) document.addEventListener(ev, () => { senast = Date.now(); }, { passive: true, capture: true });
 
   const visa = (nytt) => {
-    lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar"); info && (info.hidden = true);
+    lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar"); info.hidden = true;
     if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = T.laddar; over.textContent = T.titel; knapp.hidden = true; steg("rost", "vantar"); }
     else { txt.textContent = T.inaktiv; over.textContent = T.stangd; knapp.hidden = false; bar.style.width = "0"; }
   };
@@ -113,7 +126,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
       if (!r.ok) return av();
       const g = await r.json();
       if (g.av) return av();
-      gpuVantar(!g.redo && lage === "laddar");
+      gpuVantar(!g.redo && lage === "laddar" && g.note !== false);
       if (lage === "laddar") steg("rost", g.redo ? "klar" : "pagar");
       if (g.redo) {
         // Emil 11 Nov: all preloading while the screen is up: the table's clips too, at most MEDIA_MS after the GPU is ready

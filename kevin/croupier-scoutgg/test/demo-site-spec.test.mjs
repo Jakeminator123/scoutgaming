@@ -71,3 +71,32 @@ test('loading screen: spec look and three steps tied to real readiness, the GPU 
   assert.match(g, /if \(lage === "laddar"\) steg\("rost", g\.redo \? "klar" : "pagar"\);/, 'voice = the approved lip-sync worker');
   assert.match(g, /clearInterval\(stegTimer\)/);
 });
+
+// Review 18 Nov (root·4292, GRANSKNING.md): items 1, 2, 4, 5, 6, 10.
+test('review fixes: the builder never changes a shared table\'s language, roulette notice, desktop always the desk table', () => {
+  const js = read('public/build/build.js');
+  assert.match(js, /const LANG_TABLES = \{\n  paow: \{ sv: \{ desk: 'prive-blackjack-16', mobile: 'prive-blackjack-16' \} \},/, 'Swedish goes to Paow\'s Swedish table');
+  assert.match(js, /const d = DEALERS\[st\.dealer\], mobile = phone\(\), byLang = LANG_TABLES\[st\.dealer\]\?\.\[st\.lang\];/, 'the toggle is preview only');
+  assert.match(js, /o\.hidden = !d\.langs\.includes\(o\.dataset\.val\) \|\| \(o\.dataset\.val !== 'en' && !LANG_TABLES\[st\.dealer\]\?\.\[o\.dataset\.val\]\)/, 'no language without its own table');
+  assert.match(js, /if \(q\.get\('game'\) === 'roulette'\) document\.body\.classList\.add\('no-roulette'\);/);
+  assert.match(read('public/build/index.html'), /id="rouletteSoon"/);
+});
+
+test('review fixes: feedback through the endpoint, thanks only when sent, the address from the server, text only', () => {
+  const fb = read('public/demo-feedback.js');
+  assert.match(fb, /fetch\('\/api\/demo\/feedback', \{ method: 'POST'/);
+  assert.match(fb, /if \(r\.ok\) return \{ sent: true \};/);
+  assert.match(fb, /if \(sent\) \{ p\.textContent = t\.thanks/);
+  assert.match(fb, /if \(!to\) \{ p\.textContent = t\.failed; return \[p\]; \}/);
+  assert.ok(!/innerHTML/.test(fb) && !/hello@/.test(fb), 'no markup, no hard-coded address');
+  for (const f of ['public/build/build.js', 'public/demo-menu.js']) { const s = read(f); assert.ok(!/hello@scoutgaminggroup/.test(s), f); assert.match(s, /from '\/?(\.\/)?demo-feedback\.js'|from '\.\/demo-feedback\.js'/, f); }
+});
+
+test('review fixes: the game menu has Customise table (back to the builder with dealer and room) and Feedback, 44 px', () => {
+  const m = read('public/demo-menu.js'), html = read('public/index.html');
+  assert.match(html, /<script type="module" src="\/demo-menu\.js"><\/script>/);
+  assert.match(m, /for \(const k of \['dealer', 'room', 'lang'\]\) if \(q\.get\(k\)\) build\.set\(k, q\.get\(k\)\);/);
+  assert.match(m, /custom\.href = '\/build\/'/);
+  assert.match(m, /min-height:44px/);
+  assert.match(read('public/build/build.js'), /if \(DEALERS\[q\.get\('dealer'\)\]\) st\.dealer = q\.get\('dealer'\);/);
+});

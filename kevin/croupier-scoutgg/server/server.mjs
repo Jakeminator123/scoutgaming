@@ -678,7 +678,9 @@ async function api(req, res, route) {
     if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
     const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
     const redo = rorlig.ready(d) && kanner;
-    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr" });
+    // Kevin 18 Nov (test mode): the loading screen says the GPUs are being warmed up while they are; GPU_NOTE=0 in a
+    // server's env switches that note off (the customer demo, if Kevin says so; review 18 Nov item 4, waiting for him)
+    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr", ...(process.env.GPU_NOTE === "0" ? { note: false } : {}) });
   }
   if (req.method === "GET" && route.startsWith("lip/") && rorlig) {
     const [, id, del] = route.split("/");

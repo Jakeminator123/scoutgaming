@@ -8,7 +8,14 @@ const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'ut
 
 test('blackjack: the loading screen has its Swedish strings behind lang=sv, the English ones unchanged', () => {
   const s = read('gpu-grind.js');
-  assert.match(s, /const SV = new URLSearchParams\(location\.search\)\.get\("lang"\) === "sv";/);
+  // review 18 Nov: the visitor's interface language first (scout-demo-lang), then the table's lang=sv, else English
+  assert.match(s, /const T = TEXTS\[ui\] \?\? TEXTS\[new URLSearchParams\(location\.search\)\.get\("lang"\)\] \?\? TEXTS\.en;/);
+  assert.match(s, /ui = localStorage\.getItem\("scout-demo-lang"\)/);
+  for (const k of ['es', 'pt']) assert.match(s, new RegExp(`\\b${k}: \\{ over: `), k);
+  // Kevin's GPU note (18 Nov) stays until he decides; a server with GPU_NOTE=0 switches it off (lip/gpu note:false)
+  assert.match(s, /gpuVantar\(!g\.redo && lage === "laddar" && g\.note !== false\);/);
+  for (const t of ['Test mode: We\\u2019re warming up our GPUs. This may take a little longer.', 'Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid.']) assert.ok(s.includes(t), t);
+  assert.match(read('../server/server.mjs'), /process\.env\.GPU_NOTE === "0" \? \{ note: false \} : \{\}/);
   for (const sv of ['Live-blackjack · AI-dealer', 'Laddar', 'Starta om', 'Spelet stängdes på grund av inaktivitet', 'Sessionen avslutad']) assert.ok(s.includes(`"${sv}"`), sv);
   for (const en of ['Live blackjack · AI dealer', 'Loading', 'Restart', 'The game was closed due to inactivity', 'Session closed']) assert.ok(s.includes(`"${en}"`), en);
   assert.match(s, /<span class="spel">Blackjack<\/span> · <span class="namn"><\/span> · <span class="sprak"><\/span>/, 'the kicker (game · dealer · language) is the same in both');

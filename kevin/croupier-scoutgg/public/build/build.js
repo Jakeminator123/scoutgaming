@@ -8,11 +8,19 @@
 //    Astrid desk 174 / mobile 168) with the room and language as URL parameters (per viewer); the felt goes into the
 //    game's own per-table choice (table-style.js) and the logo into this tab's session (studio-table.js), both per viewer.
 import { prepareLogo } from '/felt-logo.js';
+import { sendFeedback, resultNodes, validEmail } from '/demo-feedback.js';
 
 const FELTS = { prive: { c: null, sw: '#1c1e21' }, emerald: { c: '#125c43' }, midnight: { c: '#213e70' }, burgundy: { c: '#70253c' } };
 const DEALERS = {
   astrid2: { name: 'Astrid', thumb: '/studio/assets/astrid2.jpg', cut: '/studio/assets/cut-astrid2.png', mask: '/studio/assets/felt-mask-astrid2-v2.png', langs: ['en'], desk: 'prive-blackjack-174', mobile: 'prive-blackjack-168' },
   paow: { name: 'Paow', thumb: '/studio/assets/paow.jpg', cut: '/studio/assets/cut-paow.png', mask: '/studio/assets/felt-mask-paow-v2.png', langs: ['en', 'sv'], desk: 'prive-blackjack-164', mobile: 'prive-blackjack-167' },
+};
+// Review 18 Nov (root·4292, item 1): the builder never changes a shared table's language (a lang= that differs from the
+// table's makes the page ask the table to switch, for everyone at it). Each language has its own open tables, and the
+// launch carries that table's own language. Swedish: Paow's Swedish table prive-blackjack-16 (Scout-Gaming 18 Nov),
+// for desktop and phones (layout=mobile on a phone).
+const LANG_TABLES = {
+  paow: { sv: { desk: 'prive-blackjack-16', mobile: 'prive-blackjack-16' } },
 };
 const ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
 const DEALER_LANGS = { en: 'English', sv: 'Svenska' };
@@ -20,7 +28,7 @@ const GREETING = { en: 'Welcome to the table. Place your bets, please.', sv: 'V�
 
 // Interface strings. English is the source; Swedish, Spanish and Portuguese are first drafts (spec: native review TODO).
 const I = {
-  en: { feedback: 'Feedback', book: 'Book a call', games: '← Games', desktop: 'Desktop', mobile: 'Mobile', kicker: 'BLACKJACK · BUILD YOUR TABLE',
+  en: { feedback: 'Feedback', rlTitle: 'Roulette builder coming', rlText: 'For now the roulette opens on our standard table.', rlPlay: 'Play roulette', book: 'Book a call', games: '← Games', desktop: 'Desktop', mobile: 'Mobile', kicker: 'BLACKJACK · BUILD YOUR TABLE',
     sFelt: 'Table colour', sDealer: 'Dealer', sRoom: 'Room', sLang: 'Dealer language', sLogo: 'Your logo', launch: 'Launch table',
     logoPick: 'Upload PNG or SVG', logoHint: 'Transparent background recommended. JPG and WebP work too.', remove: 'Remove',
     logoBad: 'That file could not be read as an image.', logoBig: 'That logo is too large. Try a smaller PNG or SVG.',
@@ -28,8 +36,8 @@ const I = {
     room: { darkhall: 'Dark Hall', mahogany: 'Mahogany Privé', golden: 'Golden Salon', azure: 'Azure Venue' },
     noLogo: 'no logo', prepared: 'Prepared for', table: 'Blackjack',
     fbTitle: 'Send feedback', fbEmail: 'Email', fbMsg: 'Your feedback', cancel: 'Cancel', send: 'Send',
-    errEmail: 'Enter a valid email address.', errMsg: 'Write a few words of feedback.', thanks: 'Thanks. We got it. We’ll reply to {email} if we have questions.' },
-  sv: { feedback: 'Feedback', book: 'Boka ett samtal', games: '← Spel', desktop: 'Dator', mobile: 'Mobil', kicker: 'BLACKJACK · BYGG DITT BORD',
+    errEmail: 'Enter a valid email address.', errMsg: 'Write a few words of feedback.', thanks: 'Thanks. We got it. We’ll reply to {email} if we have questions.', fallback: 'Your mail app should open. If it didn’t, email us at {address}.', failed: 'Your message could not be sent. Please try again in a moment.' },
+  sv: { feedback: 'Feedback', rlTitle: 'Byggaren för roulette kommer snart', rlText: 'Tills vidare öppnar rouletten vid vårt standardbord.', rlPlay: 'Spela roulette', book: 'Boka ett samtal', games: '← Spel', desktop: 'Dator', mobile: 'Mobil', kicker: 'BLACKJACK · BYGG DITT BORD',
     sFelt: 'Bordsfärg', sDealer: 'Dealer', sRoom: 'Rum', sLang: 'Dealerns språk', sLogo: 'Din logga', launch: 'Starta bordet',
     logoPick: 'Ladda upp PNG eller SVG', logoHint: 'Genomskinlig bakgrund rekommenderas. JPG och WebP fungerar också.', remove: 'Ta bort',
     logoBad: 'Filen kunde inte läsas som en bild.', logoBig: 'Loggan är för stor. Prova en mindre PNG eller SVG.',
@@ -37,8 +45,8 @@ const I = {
     room: { darkhall: 'Dark Hall', mahogany: 'Mahogany Privé', golden: 'Golden Salon', azure: 'Azure Venue' },
     noLogo: 'ingen logga', prepared: 'Förberett för', table: 'Blackjack',
     fbTitle: 'Skicka feedback', fbEmail: 'E-post', fbMsg: 'Din feedback', cancel: 'Avbryt', send: 'Skicka',
-    errEmail: 'Ange en giltig e-postadress.', errMsg: 'Skriv några ord.', thanks: 'Tack, vi har fått det. Vi svarar till {email} om vi har frågor.' },
-  es: { feedback: 'Comentarios', book: 'Reservar una llamada', games: '← Juegos', desktop: 'Escritorio', mobile: 'Móvil', kicker: 'BLACKJACK · CREA TU MESA',
+    errEmail: 'Ange en giltig e-postadress.', errMsg: 'Skriv några ord.', thanks: 'Tack, vi har fått det. Vi svarar till {email} om vi har frågor.', fallback: 'Ditt mejlprogram bör öppnas. Om det inte gör det, mejla oss på {address}.', failed: 'Meddelandet kunde inte skickas. Försök igen om en stund.' },
+  es: { feedback: 'Comentarios', rlTitle: 'El creador de ruleta llegará pronto', rlText: 'Por ahora la ruleta se abre en nuestra mesa estándar.', rlPlay: 'Jugar a la ruleta', book: 'Reservar una llamada', games: '← Juegos', desktop: 'Escritorio', mobile: 'Móvil', kicker: 'BLACKJACK · CREA TU MESA',
     sFelt: 'Color de la mesa', sDealer: 'Crupier', sRoom: 'Sala', sLang: 'Idioma del crupier', sLogo: 'Tu logo', launch: 'Abrir mesa',
     logoPick: 'Sube un PNG o SVG', logoHint: 'Se recomienda fondo transparente. También JPG y WebP.', remove: 'Quitar',
     logoBad: 'No se pudo leer el archivo como imagen.', logoBig: 'El logo es demasiado grande. Prueba un PNG o SVG más pequeño.',
@@ -46,8 +54,8 @@ const I = {
     room: { darkhall: 'Dark Hall', mahogany: 'Mahogany Privé', golden: 'Golden Salon', azure: 'Azure Venue' },
     noLogo: 'sin logo', prepared: 'Preparado para', table: 'Blackjack',
     fbTitle: 'Enviar comentarios', fbEmail: 'Correo', fbMsg: 'Tus comentarios', cancel: 'Cancelar', send: 'Enviar',
-    errEmail: 'Introduce un correo válido.', errMsg: 'Escribe unas palabras.', thanks: 'Gracias, lo hemos recibido. Responderemos a {email} si tenemos preguntas.' },
-  pt: { feedback: 'Feedback', book: 'Marcar uma chamada', games: '← Jogos', desktop: 'Computador', mobile: 'Telemóvel', kicker: 'BLACKJACK · CRIE A SUA MESA',
+    errEmail: 'Introduce un correo válido.', errMsg: 'Escribe unas palabras.', thanks: 'Gracias, lo hemos recibido. Responderemos a {email} si tenemos preguntas.', fallback: 'Debería abrirse tu aplicación de correo. Si no, escríbenos a {address}.', failed: 'No se pudo enviar el mensaje. Inténtalo de nuevo en un momento.' },
+  pt: { feedback: 'Feedback', rlTitle: 'O criador de roleta chega em breve', rlText: 'Por agora a roleta abre na nossa mesa padrão.', rlPlay: 'Jogar roleta', book: 'Marcar uma chamada', games: '← Jogos', desktop: 'Computador', mobile: 'Telemóvel', kicker: 'BLACKJACK · CRIE A SUA MESA',
     sFelt: 'Cor da mesa', sDealer: 'Dealer', sRoom: 'Sala', sLang: 'Idioma do dealer', sLogo: 'O seu logótipo', launch: 'Abrir mesa',
     logoPick: 'Carregue um PNG ou SVG', logoHint: 'Fundo transparente recomendado. JPG e WebP também funcionam.', remove: 'Remover',
     logoBad: 'Não foi possível ler o ficheiro como imagem.', logoBig: 'O logótipo é demasiado grande. Experimente um PNG ou SVG menor.',
@@ -55,7 +63,7 @@ const I = {
     room: { darkhall: 'Dark Hall', mahogany: 'Mahogany Privé', golden: 'Golden Salon', azure: 'Azure Venue' },
     noLogo: 'sem logótipo', prepared: 'Preparado para', table: 'Blackjack',
     fbTitle: 'Enviar feedback', fbEmail: 'Email', fbMsg: 'O seu feedback', cancel: 'Cancelar', send: 'Enviar',
-    errEmail: 'Introduza um email válido.', errMsg: 'Escreva algumas palavras.', thanks: 'Obrigado, recebemos. Respondemos para {email} se tivermos perguntas.' },
+    errEmail: 'Introduza um email válido.', errMsg: 'Escreva algumas palavras.', thanks: 'Obrigado, recebemos. Respondemos para {email} se tivermos perguntas.', fallback: 'A sua aplicação de email deve abrir. Se não abrir, escreva-nos para {address}.', failed: 'Não foi possível enviar a mensagem. Tente novamente daqui a pouco.' },
 };
 
 const $ = s => document.querySelector(s);
@@ -143,8 +151,8 @@ function showLogo() {
 }
 function render() {
   const T = I[ui], d = DEALERS[st.dealer];
-  if (!d.langs.includes(st.lang)) st.lang = 'en';
-  document.querySelectorAll('#optLang .opt').forEach(o => { o.hidden = !d.langs.includes(o.dataset.val); });
+  if (!d.langs.includes(st.lang) || (st.lang !== 'en' && !LANG_TABLES[st.dealer]?.[st.lang])) st.lang = 'en';
+  document.querySelectorAll('#optLang .opt').forEach(o => { o.hidden = !d.langs.includes(o.dataset.val) || (o.dataset.val !== 'en' && !LANG_TABLES[st.dealer]?.[o.dataset.val]); });
   document.querySelectorAll('.opt[data-k]').forEach(o => o.setAttribute('aria-checked', String(st[o.dataset.k] === o.dataset.val)));
   const frame = $('#frame'); frame.className = 'frame ' + st.view;
   document.querySelectorAll('.seg [data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === st.view)));
@@ -170,14 +178,20 @@ function render() {
 }
 
 // Launch: the open demo table for this dealer and layout (phones always the mobile one), with the room and language.
+// the table this choice opens: the dealer's table in the chosen language; desktop visitors always the desk table and
+// phones the mobile one (the Desktop | Mobile toggle switches only the preview, as the spec says; review item 10)
+function tableOf() {
+  const d = DEALERS[st.dealer], mobile = phone(), byLang = LANG_TABLES[st.dealer]?.[st.lang];
+  return { slug: byLang ? (mobile ? byLang.mobile : byLang.desk) : (mobile ? d.mobile : d.desk), mobile };
+}
 function launchUrl() {
-  const d = DEALERS[st.dealer], mobile = phone() || st.view === 'mobile', slug = mobile ? d.mobile : d.desk;
+  const { slug, mobile } = tableOf();
   const p = new URLSearchParams({ dealer: st.dealer, room: st.room, lang: st.lang, session: slug, table: slug });
   if (mobile) p.set('layout', 'mobile');
   return '/?' + p;
 }
 $('#launch').addEventListener('click', () => {
-  const d = DEALERS[st.dealer], mobile = phone() || st.view === 'mobile', slug = mobile ? d.mobile : d.desk;
+  const { slug } = tableOf();
   // the felt: the game's own per-table pick (table-style.js reads it before the table's default)
   store.set('astrid-table-style:' + slug, { preset: st.felt, color: FELTS[st.felt].c, shape: 'original' });
   // the logo: this tab only (studio-table.js shows it in place of the table's own); none clears an earlier one
@@ -216,21 +230,21 @@ document.querySelectorAll('.seg [data-view]').forEach(b => b.addEventListener('c
 matchMedia('(max-width: 820px)').addEventListener('change', () => { if (phone()) st.view = 'mobile'; render(); });
 $('#uiLang').addEventListener('change', e => applyUi(e.target.value));
 
-// Feedback (spec section 04). The endpoint is an open item in the spec; like the start page, the message goes to the
-// visitor's mail client, with the context the spec asks for (game, table config, UI language, personal-link slug).
+// Feedback (spec section 04): root's POST /api/demo/feedback through demo-feedback.js, with the context the spec asks for
+// (game, table config, UI language, personal-link slug); the mail app and the address only when it was not sent.
 const dlg = $('#feedback');
 $('#feedbackBtn').addEventListener('click', () => { $('#fbErr').textContent = ''; dlg.showModal(); });
 $('#fbCancel').addEventListener('click', () => dlg.close());
-$('#feedbackForm').addEventListener('submit', e => {
+$('#feedbackForm').addEventListener('submit', async e => {
   e.preventDefault();
   const T = I[ui], email = $('#fbEmail').value.trim(), msg = $('#fbText').value.trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('#fbErr').textContent = T.errEmail; return; }
+  if (!validEmail(email)) { $('#fbErr').textContent = T.errEmail; return; }
   if (msg.length < 3) { $('#fbErr').textContent = T.errMsg; return; }
-  const ctx = `\n\n--\ngame: blackjack builder · table: ${st.felt}, ${st.dealer}, ${st.room}, ${st.lang}${st.logo ? ', logo' : ''} · ui: ${ui}${link ? ' · link: ' + link.slug : ''} · from: ${email}`;
-  location.href = 'mailto:hello@scoutgaminggroup.com?subject=' + encodeURIComponent('AI Live Casino demo feedback') + '&body=' + encodeURIComponent(msg + ctx);
-  const f = $('#feedbackForm'), h = document.createElement('h3'), p = document.createElement('p'), row = document.createElement('div'), ok = document.createElement('button');
-  h.textContent = T.fbTitle; p.textContent = T.thanks.replace('{email}', email); row.className = 'row'; ok.type = 'button'; ok.className = 'pill primary'; ok.textContent = 'OK'; ok.onclick = () => dlg.close();
-  row.append(ok); f.replaceChildren(h, p, row);
+  const { slug } = tableOf();
+  const result = await sendFeedback({ email, text: msg, context: { game: 'builder', table: `${slug} · ${st.felt}, ${st.dealer}, ${st.room}, ${st.lang}${st.logo ? ', logo' : ''}`, ui, slug: link?.slug, url: location.href } });
+  const f = $('#feedbackForm'), h = document.createElement('h3'), row = document.createElement('div'), ok = document.createElement('button');
+  h.textContent = T.fbTitle; row.className = 'row'; ok.type = 'button'; ok.className = 'pill primary'; ok.textContent = 'OK'; ok.onclick = () => dlg.close();
+  row.append(ok); f.replaceChildren(h, ...resultNodes(result, T, email), row);
 });
 
 // A personal link (/d/<slug> -> start page -> here with ?d= or #d=): its company, name, logo and language.
@@ -239,6 +253,14 @@ async function loadLink() {
   if (!slug || !/^[a-z0-9-]{3,48}$/.test(slug)) return null;
   try { const r = await fetch('/api/demo/link?slug=' + encodeURIComponent(slug)); return r.ok ? await r.json() : null; } catch { return null; }
 }
+// Review item 2: the roulette has no builder yet (Scout-Gaming 18 Nov: the start page hides its button); a visitor who
+// reaches /build/?game=roulette is told so and sent on to the roulette or back to the games.
+if (q.get('game') === 'roulette') document.body.classList.add('no-roulette');
 link = await loadLink();
+try { if (link) sessionStorage.setItem('scout-demo-link', link.slug); } catch {}
+// "Customise table" in the game (demo-menu.js) comes back with that table's dealer and room
+if (DEALERS[q.get('dealer')]) st.dealer = q.get('dealer');
+if (ROOMS.includes(q.get('room'))) st.room = q.get('room');
+if (DEALER_LANGS[q.get('lang')] && DEALERS[st.dealer].langs.includes(q.get('lang'))) st.lang = q.get('lang');
 if (link?.logo && !st.logo && !st.logoRemoved) { st.logo = link.logo; st.logoName = link.company || 'logo'; }
 applyUi(pickUi(link?.lang));
