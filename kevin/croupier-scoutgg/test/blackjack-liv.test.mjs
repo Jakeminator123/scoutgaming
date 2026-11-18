@@ -66,51 +66,16 @@ test('the page measures how long a piece takes and asks for a lower level at onc
   assert.ok(lips.natet().q < 2, 'after a calm while it climbs back');
 });
 
-// the director is named here: a question when there is someone to ask and nobody decides, else a comment
-const valj = (o) => { valj.sist = o; return o.beslut || !o.namngivna ? { inslag: 'kommentar', ord: 11 } : { inslag: 'fraga', ord: 18 }; };
+// her show (the author and the player) has its own tests: test/blackjack-prat.test.mjs
 function prat({ phase = 'bets', plan = null, round = null, worker = true } = {}) {
   let now = 1_000_000;
   const said = [], asked = [];
-  const p = createBlackjackPrat({ valj, now: () => now, random: () => 0.1, sleep: async () => { now += 2000; },
+  const p = createBlackjackPrat({ now: () => now, random: () => 0.1, sleep: async () => { now += 2000; },
     chat: { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; } },
     speak: async (room, text) => { said.push(text); return { id: 'x' }; }, worker: () => worker, ledig: () => 0,
     view: () => ({ phase, plan, round, players: [{ id: 'p', name: 'Marco' }], owners: [] }) });
   return { p, said, asked, at: (ms) => { now += ms; }, now: () => now };
 }
-
-test('her own talk: only for active players, after a quiet while, never while she deals, and only with a warm worker', async () => {
-  const g = 'g'.repeat(64);
-  let x = prat();
-  x.p.sedd('t', g); x.at(31_000); x.p.tick('t'); await settle();
-  assert.equal(x.said.length, 0, 'a page left open is not a player');
-  x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
-  assert.equal(x.asked.at(-1).kind, 'smaprat');
-  assert.match(x.asked.at(-1).facts.bord, /between rounds/);
-  assert.equal(x.asked.at(-1).facts.fraga, 'Marco', 'a question to a player by name');
-  assert.deepEqual(x.said, ['line 1']);
-  x.p.tick('t'); await settle();
-  assert.equal(x.said.length, 1, 'not on top of the line she just said: a breath first');
-  // Emil 13 Nov (the show): her next line comes a breath after the last one, not 45-80 s later
-  x.at(5_000); x.p.sedd('t', g); x.p.tick('t'); await settle();
-  assert.equal(x.said.length, 2, 'five seconds later she is talking again');
-  x.at(50_000); x.p.chattat('t'); x.at(5_000); x.p.sedd('t', g); x.p.tick('t'); await settle();
-  assert.equal(x.said.length, 2, 'quiet within 8 s of a chat message (her answer to it comes then)');
-  x.at(4_000); x.p.sedd('t', g); x.p.tick('t'); await settle();
-  assert.equal(x.said.length, 3, 'then she talks again');
-  x.at(AKTIV_MS); x.p.sedd('t', g); x.p.tick('t'); await settle();
-  assert.equal(x.said.length, 3, 'five minutes without a move: not active any more');
-
-  x = prat({ plan: { endAt: Infinity } }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
-  assert.equal(x.asked.length, 0, 'never while she deals');
-  x = prat({ worker: false }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
-  assert.equal(x.asked.length, 0, 'no worker: no tokens, no text');
-  x = prat({ phase: 'round', round: { phase: 'decisions', hands: [], dealer: [] } }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
-  assert.equal(x.asked.length, 1, 'while someone decides she may talk');
-  assert.equal(x.asked[0].facts.fraga, null, 'but never a question that hurries them');
-  assert.deepEqual([valj.sist.beslut, valj.sist.kort, x.asked[0].facts.inslag, x.asked[0].facts.ord], [true, true, 'kommentar', 11], 'the director is told someone decides: a short line, nothing that asks');
-  x = prat({ phase: 'round', round: { phase: 'dealer', hands: [], dealer: [] } }); x.p.sedd('t', g); x.at(31_000); x.p.aktiv('t', g, 'Marco'); x.p.tick('t'); await settle();
-  assert.equal(x.asked.length, 0, 'not while she plays her own hand');
-});
 
 test('a player who sits down is welcomed by name once, from her memory, as soon as a worker is up', async () => {
   const g = 'h'.repeat(64), x = prat();
@@ -127,21 +92,22 @@ test('a player who sits down is welcomed by name once, from her memory, as soon 
 test('while a welcome waits for the worker she makes no small talk; her show goes on a breath after it', async () => {
   const g = 'k'.repeat(64);
   let worker = false, now = 1_000_000, wake = null;
-  const said = [], asked = [];
+  const said = [], asked = [], skrivna = [];
   const p = createBlackjackPrat({ now: () => now, random: () => 0.1, sleep: () => new Promise((r) => { wake = r; }),
-    chat: { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; } },
+    chat: { prat: async (o) => { asked.push(o); return { text: `line ${asked.length}` }; },
+      amne: async (o) => { skrivna.push(o); return o.kvar > 1 ? null : { typ: 'skamt', rader: [{ say: 'show one', till: null }, { say: 'show two', till: null }], ide: '', ms: 1 }; } },
     speak: async (room, text) => { said.push(text); return { id: 'x' }; }, worker: () => worker, ledig: () => 0,
     view: () => ({ phase: 'bets', plan: null, round: null, players: [{ id: 'p', name: 'Lina' }], owners: [] }) });
   p.sedd('t', g);
   const v = p.valkommen('t', g, 'Lina');           // waits for a worker (cold GPU)
   now += 31_000; worker = true; p.sedd('t', g); p.tick('t'); await settle();
-  assert.equal(asked.length, 0, 'no small talk while her welcome is on its way');
+  assert.deepEqual([asked.length, skrivna.length], [0, 0], 'nothing of her own while her welcome is on its way');
   now += 2000; wake(); await v; await settle();
   assert.deepEqual(asked.map((a) => a.kind), ['valkommen'], 'one greeting');
-  p.sedd('t', g); p.tick('t'); await settle();
-  assert.equal(asked.length, 1, 'no small talk right on top of it');
+  p.aktiv('t', g, 'Lina'); p.tick('t'); await settle();
+  assert.deepEqual(said, ['line 1'], 'nothing right on top of it');
   now += 6_000; p.sedd('t', g); p.tick('t'); await settle();
-  assert.deepEqual(asked.map((a) => a.kind), ['valkommen', 'smaprat'], 'then her show goes on');
+  assert.deepEqual(said, ['line 1', 'show one'], 'then her show goes on');
 });
 
 test('an answer starts late enough for the slowest page (lead), never before the table\'s own lead', () => {

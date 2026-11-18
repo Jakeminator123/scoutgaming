@@ -57,7 +57,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   // and hears her replies, said to the whole table
   const bord = createBordchatt({ chat, lip, log: lipsync?.log ?? console.log,
     info: (key) => { const t = tables.get(key), d = t?.dealer ?? katalog.standard.dealer; return { dealer: d, lang: t?.lang ?? "en", namn: katalog.dealers[d]?.namn ?? "Astrid" }; },
-    spelare: (key) => prat?.namn(key) ?? [], styckMax: (key) => prat?.styckMax(key) ?? 0, chattat: (key) => prat?.chattat(key),
+    spelare: (key) => prat?.namn(key) ?? [], styckMax: (key) => prat?.styckMax(key) ?? 0, chattat: (key) => prat?.chattat(key), svarat: (key, o) => prat?.svarat(key, o),
     rundor: (key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor; } });
   const index = path.join(publicDir, "roulette", "index.html");
   const hashes = [...readFileSync(index, "utf8").matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]

@@ -50,9 +50,11 @@ export function tableNow(v) {
  * text, lang) -> the talk {id, startAt} said with lip sync, or null (no warm worker: the caller shows the text);
  * broadcast(msg, room, except) and send(ws, msg) the room's socket.
  */
-export function createBlackjackChatt({ chat, shared, dealerOf, speak, broadcast, send, chattat = () => {}, log = console.log }) {
+export function createBlackjackChatt({ chat, shared, dealerOf, speak, broadcast, send, chattat = () => {}, svarat = () => {}, log = console.log }) {
   const bord = createBordchatt({
-    chat, log, chattat,   // someone wrote: her own small talk waits (blackjack-prat.mjs)
+    // chattat: someone wrote (her own talk waits); svarat: she has answered (the show: a message with something to build
+    // on becomes her subject, blackjack-prat.mjs)
+    chat, log, chattat, svarat,
     lip: {
       ledig: (room) => shared.talkUntil(room),
       async tal({ key, text, lang }) { return speak(key, dealerOf(key), text, lang); },

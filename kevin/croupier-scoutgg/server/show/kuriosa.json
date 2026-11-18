@@ -1,0 +1,141 @@
+{
+  "note": "The facts her 'kuriosa' subjects are built from (not lines: she says them in her own words, differently every time, and plays on them with the table). A fact is used once per table and evening. Add only what is documented; the model may not invent facts of its own. 'gemensamt' is for both games. docs/SHOW.md.",
+  "gemensamt": [
+    {
+      "id": "kungar",
+      "text": "In the French pattern that most decks follow, the four kings are named after rulers: David (spades), Charlemagne (hearts), Julius Caesar (diamonds) and Alexander the Great (clubs)."
+    },
+    {
+      "id": "mustasch",
+      "text": "The king of hearts is the only king in the deck without a moustache."
+    },
+    {
+      "id": "spaderess",
+      "text": "The ace of spades is so ornate because England taxed playing cards: from 1765 the tax stamp was printed on that card, and forging it was a hanging offence."
+    },
+    {
+      "id": "kalender",
+      "text": "A deck mirrors the calendar: 52 cards like the weeks of the year, four suits like the seasons, thirteen cards in a suit like the lunar months, and if you add up every card by its value (jack 11, queen 12, king 13) you get 364."
+    },
+    {
+      "id": "blandning",
+      "text": "A deck of 52 cards can be arranged in more different orders than there are atoms on Earth, so a properly shuffled deck is almost certainly in an order that no deck has ever been in before."
+    },
+    {
+      "id": "joker",
+      "text": "The joker is American: it was added to the deck in the 1860s as the highest trump in the card game euchre."
+    },
+    {
+      "id": "mamluk",
+      "text": "Playing cards reached Europe in the 1370s, most likely from Mamluk Egypt, where the suits were cups, coins, swords and polo sticks."
+    },
+    {
+      "id": "knave",
+      "text": "The jack used to be called the knave; it became a J in the 1860s because 'Kn' in the corner of the card was too easy to mix up with 'K'."
+    },
+    {
+      "id": "nintendo",
+      "text": "Nintendo began in 1889 as a maker of hand-made playing cards in Kyoto."
+    },
+    {
+      "id": "kartlek-kartor",
+      "text": "During the Second World War an American card maker produced special decks for prisoners of war: soaked in water the cards peeled apart, and inside were pieces of an escape map."
+    },
+    {
+      "id": "revolution",
+      "text": "After the French Revolution, card makers took the kings, queens and jacks out of the deck and printed 'geniuses', 'liberties' and 'equalities' in their place."
+    },
+    {
+      "id": "casino",
+      "text": "The word casino is Italian and means 'little house'."
+    },
+    {
+      "id": "venedig",
+      "text": "The oldest casino still open is in Venice: it traces its history back to 1638."
+    },
+    {
+      "id": "monaco",
+      "text": "Citizens of Monaco are not allowed to gamble in the casino of Monte Carlo."
+    },
+    {
+      "id": "tarningar",
+      "text": "The oldest dice ever found are nearly five thousand years old."
+    },
+    {
+      "id": "farger",
+      "text": "Spades, hearts, diamonds and clubs are a French design from around 1480; they spread across the world because such simple shapes were cheap to stencil."
+    },
+    {
+      "id": "damer",
+      "text": "The queens of the French deck have names too: Pallas, Judith, Rachel and Argine."
+    },
+    {
+      "id": "knekt",
+      "text": "In Swedish the jack is called 'knekt', an old word for a foot soldier, and the suits are spader, hjärter, ruter and klöver."
+    }
+  ],
+  "blackjack": [
+    {
+      "id": "vingt-et-un",
+      "text": "Blackjack grew out of the French game vingt-et-un, which simply means 'twenty-one'."
+    },
+    {
+      "id": "namnet",
+      "text": "The name blackjack comes from early American casinos, where an ace of spades together with a black jack paid a special bonus."
+    },
+    {
+      "id": "cervantes",
+      "text": "The oldest known mention of the game of twenty-one is in a story from 1613 by Cervantes, the author of Don Quixote: two card cheats in Seville play 'veintiuna'."
+    },
+    {
+      "id": "skon",
+      "text": "The box the cards are dealt from is called a shoe; the story is that the first ones looked like a lady's slipper."
+    },
+    {
+      "id": "416",
+      "text": "Eight decks in the shoe makes 416 cards."
+    },
+    {
+      "id": "cutcard",
+      "text": "The plastic card that marks where the shoe ends is called the cut card: when it comes out, the round being played is the last one before the shuffle."
+    }
+  ],
+  "roulette": [
+    {
+      "id": "666",
+      "text": "Add up all the numbers on the wheel, 1 to 36, and you get 666."
+    },
+    {
+      "id": "litet-hjul",
+      "text": "Roulette is French for 'little wheel'."
+    },
+    {
+      "id": "pascal",
+      "text": "Legend has it that the roulette wheel came out of the mathematician Blaise Pascal's attempts to build a perpetual motion machine in the 1650s (a legend, so you tell it as one)."
+    },
+    {
+      "id": "blanc",
+      "text": "The single zero was introduced in 1843 by the brothers François and Louis Blanc at the spa town of Bad Homburg in Germany; until then the wheels had two zeros."
+    },
+    {
+      "id": "motsols",
+      "text": "The ball is always sent round against the direction the wheel is turning."
+    },
+    {
+      "id": "elfenben",
+      "text": "Roulette balls were once made of ivory; today they are made of synthetic materials."
+    },
+    {
+      "id": "ordningen",
+      "text": "The numbers on the wheel are out of order on purpose: red and black alternate all the way round, and high and low, odd and even are spread as evenly as they can be."
+    },
+    {
+      "id": "orn",
+      "text": "Early American roulette wheels had a third house pocket next to the zero and the double zero: an eagle."
+    },
+    {
+      "id": "1796",
+      "text": "The first description of roulette as we know it is in a French novel from 1796, about a game at the Palais Royal in Paris."
+    }
+  ]
+}

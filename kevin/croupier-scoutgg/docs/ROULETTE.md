@@ -67,11 +67,14 @@ the dealer shader before the key (`js/dealer.mjs`). A chain laid again (a talk l
 
 **She talks on her own (Emil 2 Nov).** No recorded lines: `server/roulette-prat.mjs` decides, `roulette-chat.mjs prat()`
 makes the line with her persona and guards, `roulette-lipsync.mjs tal()` says it to the whole table (voice, lip sync, the
-text in the chat when she starts). After every round someone bet on (a spin nobody bet on is only called by the number) she congratulates the winners by name (or says the number
-with warmth) and comments on what stands out (a colour or odd/even run, a number again, zero), never what comes next, ~21 s
-after the throw. With players at the table and no chat: small talk or a polite question to a player by name every 45-80 s,
-never during the spin. One talk track per table (replies and lines never overlap). Only while a worker is warm. The
-pieces reach the page the moment they are made (`GET /api/roulette/lip/<id>?efter=n` waits for the next piece).
+text in the chat when she starts). After a round someone bet on (a spin nobody bet on is only called by the number) she
+congratulates the players who came out ahead by name, or comments on the zero or the same number twice in a row, never
+what comes next, ~21 s after the throw; a round nobody won gets no line (Emil 18 Nov; the knob `rundreplik`). With
+players at the table she hosts it like a show (Emil 13 and 18 Nov): her next subject is written ahead of time, the
+whole of it (`roulette-chat.mjs amne()`), and said in one sweep between the winners and the next "No more bets". The
+method, the knobs (`server/show/roulette.json`) and what the subjects are built from: [SHOW.md](SHOW.md). One talk
+track per table (replies and lines never overlap). Only while a worker is warm. The pieces reach the page the moment
+they are made (`GET /api/roulette/lip/<id>?efter=n` waits for the next piece).
 
 **Never the voice without the mouth (Emil 3 Nov).**
 - The page starts her voice only when the whole line's mouth is already there, or provably arrives in time. It must be at least 0.5 s ahead of the voice, arriving at a rate (measured during the line) that keeps it ahead to the last word. Otherwise the line is text only (`spel.mjs hinner`).

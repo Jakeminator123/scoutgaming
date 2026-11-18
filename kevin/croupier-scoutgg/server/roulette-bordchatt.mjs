@@ -26,10 +26,11 @@ const hash = (g) => createHash("sha256").update(String(g)).digest("hex");
  * chat: roulette-chat.mjs (bordSvar, moderera), or null (the messages are shared, no replies); lip: roulette-lipsync.mjs,
  * or null (her replies as text); info(key) -> {dealer, lang, namn}; spelare(key) -> names at the table now;
  * styckMax(key) -> the slowest active page's ms per mouth piece; rundor(key) -> the table's rounds; chattat(key): someone
- * wrote (her small talk waits).
+ * wrote (her small talk waits); svarat(key, { namn, text, svar, more }): she has answered (the show, roulette-prat.mjs:
+ * a message with something to build on becomes her subject).
  */
 export function createBordchatt({ chat = null, lip = null, moderering = createModerering(), info = () => ({ dealer: "astrid2", lang: "en", namn: "Astrid" }),
-  spelare = () => [], styckMax = () => 0, rundor = () => [], chattat = () => {}, now = Date.now, log = console.log, timer = setTimeout }) {
+  spelare = () => [], styckMax = () => 0, rundor = () => [], chattat = () => {}, svarat = () => {}, now = Date.now, log = console.log, timer = setTimeout }) {
   const bord = new Map();
   const tab = (key) => bord.get(key) ?? bord.set(key, { rader: [], ko: [], igang: false, timer: null, svarar: new Map(), publ: Promise.resolve() }).get(key);
   const ledig = (key) => (lip?.ledig ? lip.ledig(key) : 0);
@@ -61,7 +62,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
     try { const g = lip?.tid?.(key, { styck: styckMax(key), round: rundor(key)?.at(-1) ?? null }); return g?.maxMs ? g.maxMs / 1000 : null; } catch { return null; }
   };
   // her reply: said to the whole table (with lip sync when a worker is up), or text in the chat
-  async function saga(key, text, ms) {
+  async function saga(key, text, ms, r = null) {
     const B = tab(key), I = info(key);
     await Promise.all(ms.map((m) => m.klar));                         // her reply after the messages it answers
     let talk = null;
@@ -70,6 +71,8 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
     B.rader.push({ id: talk?.id ?? randomUUID(), at, namn: I.namn, text, dealer: true, tal: talk?.id ?? null });
     if (B.rader.length > RADER) B.rader.splice(0, B.rader.length - RADER);
     for (const m of ms) B.svarar.set(m.id, { namn: m.namn, till: at });
+    // the show: what she answered, and whether it is something to stay on (one player's message only)
+    try { svarat(key, { namn: ms.length === 1 ? r?.vem ?? ms[0].namn : null, text: ms.map((m) => m.text).join(' '), svar: text, more: ms.length === 1 && r?.more === true }); } catch (e) { log(`roulette chatt: ${e.message}`); }
   }
   const klar = (B, ms) => { for (const m of ms) if (B.svarar.get(m.id)?.till == null) B.svarar.delete(m.id); };
 
@@ -88,7 +91,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
     try {
       const r = await chat.bordSvar({ dealer: I.dealer, tableId: key, lang: I.lang, state: ms[ms.length - 1].state ?? {}, maxSek: maxSek(key),
         meddelanden: ms.map((m) => ({ guest: m.guest, namn: m.namn, text: m.text })), spelare: namnVid(key) }).catch(() => null);
-      if (r?.text) await saga(key, r.text, ms);
+      if (r?.text) await saga(key, r.text, ms, r);
     } finally { klar(B, ms); B.igang = false; planera(key); }
   }
 
@@ -135,7 +138,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
             return;
           }
           ok();
-          if (r?.text) await saga(key, r.text, [m]);
+          if (r?.text) await saga(key, r.text, [m], r);
         } catch (e) { log(`roulette chatt: ${e.message}`); if (!m.stoppad) ok(); }
         finally { klar(B, [m]); B.igang = false; planera(key); }
       })();

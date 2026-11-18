@@ -13,6 +13,8 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { createDealerMemory } from './dealer-memory.mjs';
 import { guardReply } from './dealer-chat.mjs';
+import { nastaTrad, tradSpann, putsaOppning, antalOrd, slutarMedFraga } from './show-director.mjs';
+import { amnePrompt, lasAmne, underlag, TUR, SVIT } from './show-forfattare.mjs';
 
 const LANGS = { sv: 'Swedish', en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Brazilian Portuguese', ko: 'Korean', fi: 'Finnish', it: 'Italian' };
 // Roulette talk that must never pass: predictions and "due" numbers (the blackjack guard covers advice, pressure and money).
@@ -159,6 +161,8 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
   // she is telling in parts ({ del, trad }: the part she is on, and the story so far in a sentence)
   const table = (id) => tables.get(id) ?? tables.set(id, { history: [], turn: 0, loreAt: new Map(), egna: [], historia: null }).get(id);
   let thinkingOk = true;
+  // the show's memory of the evening at a table (Emil 18 Nov, amne below): what she has talked about and what is used up
+  const showOf = (t) => (t.show ??= { amnen: [], typer: [], berattade: [], kur: [], gn: [], noter: new Set(), larKanna: new Set(), stjarna: new Map(), chatt: [], sticker: new Map(), oppningar: [], fragor: [] });
 
   // What the dealer knows about this player: Kevin's row, read as it is, plus the stories they heard.
   function player(visitor, dealer) {
@@ -195,12 +199,13 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
     const body = { systemInstruction: { parts: [{ text: o.system ?? p.system }] },
       contents: [{ role: 'user', parts: [{ text: prompt + (retry ? '\n\nSay it differently this time: no betting talk at all, just a light, warm joke.' : '') }] }],
       generationConfig: { temperature, maxOutputTokens: o.maxTokens ?? 300, responseMimeType: 'application/json', responseSchema: o.schema ?? OUT_SCHEMA,
-        ...(thinking && thinkingOk ? { thinkingConfig: { thinkingLevel: thinking } } : {}) } };
+        ...((o.thinking ?? thinking) && thinkingOk && !o.utanTank ? { thinkingConfig: { thinkingLevel: o.thinking ?? thinking } } : {}) } };
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), o.ms ?? timeoutMs);
     try {
       const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(body), signal: ctl.signal });
       const j = await r.json();
+      if (r.status === 400 && o.thinking && !o.utanTank && /thinking/i.test(j.error?.message ?? '')) return ask(p, prompt, retry, m, { ...o, utanTank: true });
       if (r.status === 400 && thinkingOk && /thinking/i.test(j.error?.message ?? '')) { thinkingOk = false; return ask(p, prompt, retry, m, o); }
       if (!r.ok) return fallbackModel && m !== fallbackModel ? ask(p, prompt, retry, fallbackModel, o) : { error: `${r.status} ${j.error?.message ?? ''}`.slice(0, 200) };
       const raw = (j.candidates?.[0]?.content?.parts ?? []).filter((x) => !x.thought).map((x) => x.text).join('');
@@ -268,6 +273,7 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
   const BORD_SCHEMA = (mod) => ({ type: 'OBJECT', properties: {
     ...(mod ? { flag: { type: 'STRING', enum: FLAGGOR, description: 'The check of the newest message (see CHECK).' } } : {}),
     say: { type: 'STRING', description: 'What you say out loud to the table, in character; "" to stay quiet.' },
+    more: { type: 'BOOLEAN', description: 'true only when the player told you something concrete about themselves or their day that is worth a few more lines from you, or asked about your life. false for everything else: a reaction, a laugh, a yes or no, a short answer with nothing to build on, a question about the rules or the game.' },
     memory: OUT_SCHEMA.properties.memory, lore_used: OUT_SCHEMA.properties.lore_used },
     required: [...(mod ? ['flag'] : []), 'say', 'memory', 'lore_used'] });
   async function bordSvar({ dealer = 'astrid2', tableId = 'default', lang = 'en', state = {}, maxSek = null, meddelanden = [], spelare = [], moderera: mod = false }) {
@@ -302,9 +308,9 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
       ...(maxSek ? [kortTid(maxSek)] : []),
       ...(mod ? [CHECK] : []),
     ].join('\n\n');
-    const system = p.system.replace(/Answer with JSON:[^\n]*$/, `Answer with JSON: {${mod ? '"flag": ..., ' : ''}"say": ..., "memory": ..., "lore_used": ...}.`);
+    const system = p.system.replace(/Answer with JSON:[^\n]*$/, `Answer with JSON: {${mod ? '"flag": ..., ' : ''}"say": ..., "more": true or false, "memory": ..., "lore_used": ...}.`);
     const o = { schema: BORD_SCHEMA(mod), system };
-    const hord = () => { for (const m of ms) t.history.push({ who: m.who, text: m.said }); };
+    const hord = () => { const S = showOf(t); for (const m of ms) { t.history.push({ who: m.who, text: m.said }); S.chatt.push({ vem: m.who, text: m.said, at: Date.now() }); } S.chatt = S.chatt.slice(-40); };
     let res = await ask(p, prompt, false, model, o), usage = res.usage, say = null;
     const flagga = mod && FLAGGOR.includes(res.out?.flag) ? res.out.flag : 'ok';
     if (flagga !== 'ok') return { flagga, text: null, ms: Date.now() - t0, usage };
@@ -323,7 +329,7 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
     for (const m of ms) if (m.visitor) memory.remember(m.visitor, dealer, { name: m.who, said: m.said, reply: say, note: m === m0 ? note : null });
     if (m0.visitor && used) db.prepare('INSERT OR IGNORE INTO roulette_lore_heard (visitor, dealer, lore, at) VALUES (?,?,?,?)').run(m0.visitor, dealer, used, Date.now());
     if (used) t.loreAt.set(used, t.turn);
-    return { flagga, text: say, lore: used, ms: Date.now() - t0, usage };
+    return { flagga, text: say, lore: used, more: ensam && res.out.more === true, vem: m0.who, ms: Date.now() - t0, usage };
   }
   // A message that came while she was talking (Emil 5 Nov): checked on its own at once (the fallback model, small and quick),
   // so the others see it within a second or two; she answers it with the others when she is free. → flag, or null (no
@@ -381,6 +387,10 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
          kand ? `You have met before (${fragad.row.visits} visit(s)). Welcome them back warmly; you may touch lightly on something you remember.${omFragad}
 What you remember is from EARLIER visits: it says nothing about what they do today. You cannot see their seat or cards yet.` : 'Welcome them warmly to the table.',
          'One or two short sentences, at most 18 words, spoken out loud. Never about money, bets, boxes, hands or how they play.'].join('\n')
+      : kind === 'runda'
+      ? [`THE ROUND IS SETTLED: ${facts.bord}`,
+         `Players who came out ahead this round: ${(facts.vinnare ?? []).join(', ')}.`,
+         'Your reaction as the host when the last card has landed, ONE short line of at most 14 words: a warm nod to them by name (never amounts), and when your own cards went wrong, a little self-irony about that. True to the facts (a first time is not "again"), in words of this moment. It says nothing about skill, a run of wins or what comes next. No question.'].join('\n')
       : kind === 'resultat'
       // Emil 5 Nov: she has already called the number out loud ("32, red.") over the full picture of the wheel a moment
       // before this line; the line must never say it again ("32 red, and ..." was said twice)
@@ -419,7 +429,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
           const svar = JSON.parse(raw);
           let s = guardReply(String(svar.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
           if (s && kind === 'resultat') s = utanNummer(s, facts.nummer);   // the number is already called (Emil 5 Nov)
-          if (s && !blocked(s) && !fortSprak(s, lang, true) && !(kind === 'valkommen' && SPELAT.test(s))) {
+          if (s && !blocked(s) && !fortSprak(s, lang, true) && !(kind === 'valkommen' && SPELAT.test(s)) && !(kind === 'runda' && (TUR.test(s) || SVIT.test(s) || !(facts.vinnare ?? []).some((n) => s.includes(n))))) {
             t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
             t.egna.push(s); t.egna = t.egna.slice(-24);
             // her story: the next part is written from the story so far; after its ending (part 4) a new one may begin
@@ -438,7 +448,94 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
     return null;   // nothing safe to say: she stays quiet this time
   }
 
-  return { reply, bordSvar, moderera, prat, namn: (dealer) => persona(dealer).name, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
+
+  // The show (Emil 18 Nov, show-director.mjs): her next SUBJECT, the whole of it in one call, written ahead of time by
+  // the author (show-forfattare.mjs) and said line by line by the player (blackjack-prat.mjs, roulette-prat.mjs). The
+  // director draws the sort; what the subject is built from is chosen here and used once per table and evening: a player
+  // and an angle (one thing she remembers, something they wrote a while ago, or getting to know them), some entries of
+  // her life, one fact (show/kuriosa.json), one spark (show/gnistor.json), one thing that stands out in the game.
+  //   cfg: the knobs (show-director.mjs installningar);  kvar: lines of the subject she is on, written and not yet said
+  //   samtal { vem, text, svar }: a conversation from the chat;  parkerad { sagda, lore, utanUpptakt }: a story cut off
+  //   forraTyper: the sorts of the two subjects before;  spelare [{ guest, namn }]: the one she talked to least first
+  //   kvallen: the evening so far, as facts;  sticker [{ nyckel, text }]: what stands out in the game
+  //   mellanRundor: the table is between two rounds;  fragaOk: she may ask a question now;  forra: her last line
+  //   perRunda: the roulette (so many lines fit between two throws)
+  // → null (nothing to write now) | { typ, upptar, rader [{ say, till, sagNamn }], omTyst, ide, sparrade, … (for borjat) }
+  const AMNE_NAMN = { historia: () => 'a story from your life', spelarna: (a) => `a moment with ${a.vem}`, kvallen: () => 'the game so far', kuriosa: () => 'a fact', skamt: () => 'something funny',
+    bordsfraga: () => 'a question to the table', fundering: () => 'a thought', samtal: (a) => `a conversation with ${a.vem}` };
+  async function amne({ dealer = 'astrid2', tableId = 'default', lang = 'en', cfg, kvar = 0, samtal = null, parkerad = null, forraTyper = [], spelare = [], onamngivna = 0,
+    kvallen = null, sticker = [], mellanRundor = true, fragaOk = true, forra = null, perRunda = null }) {
+    const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`), S = showOf(t), U = underlag(game);
+    const namngivna = spelare.filter((x) => x.namn && !DEFAULT_NAME.test(x.namn)), namn = [...new Set(namngivna.map((x) => x.namn))];
+    const vet = new Map(namngivna.map((x) => [x.namn, player(x.guest ? memory.key(x.guest) : null, dealer)]));
+    const blanda = (l) => l.map((x) => [random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    // a moment with a player: the same player at most every third minute, and never without something to build it from
+    const vinkelFor = (n) => {
+      if (t0 - (S.stjarna.get(n) ?? 0) < 180_000) return null;
+      const me = vet.get(n), minne = (me?.notes ?? []).slice(-8).find((x) => !S.noter.has(x));
+      if (minne) return { slag: 'minne', text: minne };
+      const c = S.chatt.filter((x) => x.vem === n && antalOrd(x.text) >= 5 && !x.text.includes('?') && !x.anvand && t0 - x.at > 90_000).at(-1);
+      if (c) return { slag: 'chatt', text: c.text };
+      return fragaOk && !S.larKanna.has(n) ? { slag: 'ny', kand: (me?.notes ?? []).length > 0 } : null;
+    };
+    const stjarna = namn.map((n) => ({ namn: n, vinkel: vinkelFor(n) })).find((x) => x.vinkel) ?? null;
+    // her life: what she has not told at this table tonight, first what nobody here has heard (the chat's own record)
+    const horda = new Set([...vet.values()].flatMap((m) => m?.heard ?? []));
+    const livAlla = p.lore.filter((e) => !e.guide && e.id !== 'now-ai' && !S.berattade.includes(e.id)), livNya = livAlla.filter((e) => !horda.has(e.id));
+    const livKvar = livNya.length ? livNya : livAlla, kurKvar = U.kuriosa.filter((x) => !S.kur.includes(x.id));
+    const stick = sticker.filter((x) => !(S.sticker.get(x.nyckel) > t0 - 300_000));   // the same thing at most once in five minutes
+    const val = nastaTrad({ kvar, parkerad, samtal, mix: cfg.mix, forraTyper, fragaOk, random, harKvall: mellanRundor && stick.length > 0, kvallFaktor: 2.5,
+      // a story at most every fourth subject (her life has to last the evening); a real person tells only what is written
+      kan: { spelarna: Boolean(stjarna), kuriosa: kurKvar.length > 0, historia: (livKvar.length > 0 || !p.realPerson) && !S.typer.slice(-3).includes('historia') && !forraTyper.includes('historia') } });
+    if (!val) return null;
+    const upptar = val.lage === 'ateruppta', typ = upptar ? 'historia' : val.typ;
+    if (!U.gnistor.some((g) => !S.gn.includes(g))) S.gn.length = 0;
+    const s0 = tradSpann(typ, cfg.tradlangd, perRunda), spann = upptar ? { a: 1, b: Math.max(1, s0.b - parkerad.sagda.length) } : s0;
+    const fakta = typ === 'kuriosa' ? blanda(kurKvar)[0] : null, stickVald = typ === 'kvallen' ? blanda(stick)[0] : null;
+    const gnista = ['skamt', 'fundering', 'bordsfraga'].includes(typ) ? blanda(U.gnistor.filter((g) => !S.gn.includes(g)))[0] ?? null : null;
+    const liv = upptar ? p.lore.filter((e) => e.id === parkerad.lore) : typ === 'historia' ? blanda(livKvar).slice(0, 4)
+      : typ === 'samtal' ? p.lore.filter((e) => !e.guide && e.re.some((re) => re.test(samtal.text))).slice(0, 2) : [];
+    // whom she turns to by name: in a share of her subjects (the knob tillSpelare) one player, in a story sometimes two
+    const vand = ['historia', 'kuriosa', 'skamt', 'fundering'].includes(typ) && namn.length && random() < cfg.tillSpelare ? namn.slice(0, typ === 'historia' && random() < 0.5 ? 2 : 1) : [];
+    const bygge = { vem: typ === 'spelarna' ? stjarna.namn : typ === 'samtal' ? samtal.vem : null, vinkel: typ === 'spelarna' ? stjarna.vinkel : null, fakta: fakta?.text ?? null, gnista,
+      sticker: stickVald?.text ?? null, liv: liv.map(({ id, text }) => ({ id, text })), vand };
+    // (the chat's clock line makes the hour a subject when it stands first in a prompt of the show: only the part of the day)
+    const tid = /, ([a-z ]+)\. Speak/.exec(klockan())?.[1] ?? 'evening';
+    const { prompt, svarsform, schema } = amnePrompt({ p, game, lang, tid, typ, spann, upptar, trad: upptar ? parkerad : samtal, bygge, forra, fraga: fragaOk, langd: cfg.repliklangd, perRunda,
+      bord: { namngivna: namn, onamngivna, minne: namn.map((n) => ({ namn: n, vet: (vet.get(n)?.notes ?? []).slice(-4) })), kvallen, chatt: t.history, egna: t.egna, fragor: S.fragor, amnen: S.amnen } });
+    const res = await ask(p, prompt, false, model, { schema, system: p.system.replace(/Answer with JSON:[^\n]*$/, `Answer with JSON: ${svarsform}.`), maxTokens: 1400, thinking: 'low', ms: 14_000 });
+    if (!res.out) return { typ, upptar, rader: [], fel: res.error ?? 'no answer', ms: Date.now() - t0 };
+    const ren = (s) => { const x = guardReply(String(s ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim()); return x && !blocked(x) && !fortSprak(x, lang, true) ? x : null; };   // (SV2-871: every word in the table's language)
+    const l = lasAmne(res.out, { typ, spann, namngivna: namn, vem: bygge.vem, trad: samtal, livIds: liv.map((e) => e.id), ren });
+    if (l.rader.length && !upptar && typ !== 'samtal') l.rader[0].say = putsaOppning(l.rader[0].say, S.oppningar);
+    return { typ, upptar, ...l, lore: upptar ? parkerad.lore ?? null : l.lore, vem: bygge.vem, vinkel: bygge.vinkel, fakta: fakta?.id ?? null, gnista, sticker: stickVald?.nyckel ?? null,
+      chattText: typ === 'samtal' ? samtal.text : null, ms: Date.now() - t0, usage: res.usage ?? null };
+  }
+  /** A subject of hers has begun (its first line is being said): what it was built from is used up. gaster: the guests at the table (they have now heard that story). */
+  function borjat({ dealer = 'astrid2', tableId = 'default', amne: a, gaster = [] }) {
+    const t = table(`${dealer}:${tableId}`), S = showOf(t), nu = Date.now();
+    if (!a.upptar) { S.amnen.push(`${AMNE_NAMN[a.typ]?.(a) ?? a.typ}: ${a.ide ?? ''}`); S.amnen = S.amnen.slice(-30); S.typer.push(a.typ); S.typer = S.typer.slice(-12); }
+    if (a.lore && !S.berattade.includes(a.lore)) {
+      S.berattade.push(a.lore); t.loreAt.set(a.lore, t.turn);
+      for (const g of gaster) { try { db.prepare('INSERT OR IGNORE INTO roulette_lore_heard (visitor, dealer, lore, at) VALUES (?,?,?,?)').run(memory.key(g), dealer, a.lore, nu); } catch { /* the memory is a help, never in the way */ } }
+    }
+    if (a.fakta) S.kur.push(a.fakta);
+    if (a.gnista) S.gn.push(a.gnista);
+    if (a.sticker) S.sticker.set(a.sticker, nu);
+    if (a.vinkel?.slag === 'minne') S.noter.add(a.vinkel.text);
+    if (a.vinkel?.slag === 'ny') S.larKanna.add(a.vem);
+    for (const c of S.chatt) if (c.text === a.chattText || (a.vinkel?.slag === 'chatt' && c.text === a.vinkel.text)) c.anvand = true;
+    if (a.typ === 'spelarna') S.stjarna.set(a.vem, nu);
+  }
+  /** A line of the show has been said: it joins the table's chat and her own latest lines (no line comes twice). */
+  function sagt({ dealer = 'astrid2', tableId = 'default', text }) {
+    const p = persona(dealer), t = table(`${dealer}:${tableId}`), S = showOf(t);
+    t.history.push({ who: p.name, text }); t.history = t.history.slice(-12);
+    t.egna.push(text); t.egna = t.egna.slice(-30);
+    if (slutarMedFraga(text)) { S.fragor.push(text); S.fragor = S.fragor.slice(-16); }
+  }
+
+  return { reply, bordSvar, moderera, prat, amne, borjat, sagt, namn: (dealer) => persona(dealer).name, player: (guest, dealer = 'astrid2') => player(guest ? memory.key(guest) : null, dealer),
     forget(guest, dealer = 'astrid2') { if (!guest) return; const v = memory.key(guest);
       db.prepare('DELETE FROM dealer_memory WHERE visitor=? AND dealer=?').run(v, dealer); db.prepare('DELETE FROM roulette_lore_heard WHERE visitor=? AND dealer=?').run(v, dealer); },
     close() { memory.close(); db.close(); } };

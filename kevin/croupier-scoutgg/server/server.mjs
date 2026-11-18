@@ -288,14 +288,14 @@ function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));   // recorded lines that now come after it
   return spoken;
 }
-async function speakOnTalkTrack(room, dealer, text, language) {
+async function speakOnTalkTrack(room, dealer, text, language, notBefore = null) {
   const pcm = await draggeVoice(text, language, { dealer }), dur = pcm.length / 48000;
   // Emil 6 Nov (slow internet, the roulette's forsprang): at a chat dealer's table the voice starts late enough for the
   // slowest page at the table to have its mouth (pages report how long a piece takes them, {t:'nat'}), at most 10 s
   // staging 6 Nov: the worker sends her mouth about in real time, ~0.5 s ahead of her voice: with the table's 1.6 s the page
   // had 0.3 s of it at her first word and the reply became text. 2.5 s, as the roulette's LEAD for the same reason.
   const slow = CHAT_DEALERS.includes(dealer) ? Math.max(CHAT_LEAD, Math.min(10_000, forsprang(dur, styckMax(room)))) : 0;
-  const spoken = sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur, lead: slow }), pcm);
+  const spoken = sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur, lead: slow, ...(notBefore ? { notBefore } : {}) }), pcm);   // notBefore: a line of her show starts a breath after the last one (blackjack-prat.mjs)
   if (CHAT_DEALERS.includes(dealer)) voiceAac(spoken.id, pcm);
   return spoken;
 }
@@ -395,11 +395,11 @@ async function talkReply(ws, text, dealer, { privat = false } = {}) {
 // A chat dealer's reply to the table (blackjack-bordchatt.mjs, Emil 6 Nov): said on the talk track with her moving lip sync,
 // its words shown when her voice starts; with no warm worker, as text only (never her voice without her mouth).
 // textOk false (her own talk, blackjack-prat.mjs): no worker, nothing said.
-async function speakAnswer(room, dealer, text, language, { textOk = true } = {}) {
+async function speakAnswer(room, dealer, text, language, { textOk = true, notBefore = null } = {}) {
   const id = `r${Date.now().toString(36)}`;
   if (canTalkMoving(dealer)) {
     try {
-      const spoken = await speakOnTalkTrack(room, dealer, text, language);
+      const spoken = await speakOnTalkTrack(room, dealer, text, language, notBefore);
       remember({ who: "astrid", text }, room);
       broadcast({ t: 'answer', id, text, dealer, talk: spoken.id }, room);
       alerts.ok('chatt_utan_rost', dealer);
@@ -420,7 +420,10 @@ function cheerText(names, language) {
   return `${hi} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}` : names[0]}!`;
 }
 async function cheerWinners(room, dealer, names, language, notBefore) {
-  const text = cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
+  // Emil 18 Nov: at a table where she talks on her own, her own words about the round in place of the fixed line
+  // (blackjack-prat.mjs rundtext: written while her hand is played; the fixed line when it is not there in time)
+  const egen = pratAt(room) ? await bjPrat.rundtext(room, names, language).catch(() => null) : null;
+  const text = egen ?? cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
   const { talk: spoken, moved, steg, ready } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
   rorlig.activity(dealer, room);
   const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
@@ -853,8 +856,8 @@ const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key 
 // a warm worker (never as text)
 const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
   view: room => shared.snapshot(room), lang: room => shared.language(room),
-  speak: (room, text, language) => speakAnswer(room, dealerOf(room), text, language, { textOk: false }) }) : null;
-const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room) }) : null;
+  speak: (room, text, language, o) => speakAnswer(room, dealerOf(room), text, language, { textOk: false, notBefore: o?.notBefore ?? null }) }) : null;
+const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room), svarat: (room, o) => bjPrat?.svarat(room, o) }) : null;
 // is this a table where she talks on her own (the shared chat's dealer, her prat on)
 const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
 const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
