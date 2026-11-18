@@ -11,9 +11,16 @@
 //   - Inget gpu-fält (läppsynken av, lokalt utan arbetare) eller ?grind=0: som förut, spelet öppnas när allt laddats.
 //   - Inget ljud från spelet medan skärmen syns (Emil 11 nov: rundorna går bakom den, nummerrop och "No more bets"
 //     hördes under laddningen): tyst(true) när den visas, tyst(false) när den går bort, före välkomsten.
+import { sprak } from "./text.mjs";
+
 export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst = () => {} } = {}) {
   const el = document.getElementById("laddar");
   const txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
+  // SV2-872 (18 Nov): the screen's words from text.mjs in the table's language (?lang=, as the GPU note)
+  const L = sprak(new URLSearchParams(location.search).get("lang") ?? "en").t.ladd;
+  if (over) over.textContent = L.over;
+  for (const k of ["rum", "astrid", "klipp", "hjul"]) { const li = el.querySelector(`[data-steg="${k}"]`); if (li) li.textContent = L[k]; }
+  if (knapp) knapp.textContent = L.omstart;
   const overText = over?.textContent ?? "";
   // Kevin 18 Nov (test mode): the note under the bar, shown only while the GPU is being warmed up (CSS: #laddar.gpu-vantar)
   const info = el.querySelector(".info");
@@ -49,9 +56,9 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
     el.classList.toggle("paus", nytt === "inaktiv");
     if (nytt === "laddar") {
       vantaFran = performance.now(); laddSteg0();
-      txt.textContent = "Loading"; if (over) over.textContent = overText;
+      txt.textContent = L.laddar; if (over) over.textContent = overText;
     } else {
-      txt.textContent = "The game was closed due to inactivity"; if (over) over.textContent = "Session closed";
+      txt.textContent = L.inaktiv; if (over) over.textContent = L.stangd;
     }
     knapp.hidden = nytt !== "inaktiv";
     clearInterval(timer); timer = setInterval(visa, 250);

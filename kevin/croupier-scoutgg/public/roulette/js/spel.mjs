@@ -34,6 +34,7 @@ import { skapaUI } from "./ui.mjs";
 import { skapaGrind } from "./grind.mjs";
 import { MOBIL, byggMobil, skalaMobil, utsnitt, UTSNITT_CX } from "./vy.mjs";
 import { skapaMobilUI } from "./ui-mobil.mjs";
+import { sprak } from "./text.mjs";   // SV2-872: the loading screen's words
 import { skapaMobilChatt } from "./chatt-mobil.mjs";
 import { dra, WHEEL } from "./regler.mjs";
 
@@ -72,6 +73,7 @@ function skala() {
 addEventListener("resize", () => { skala(); ui?.passa(); });
 skala();
 const laddText = document.querySelector("#laddar .txt"), laddStapel = document.querySelector("#laddar .stapel i");
+const LADD = sprak(Q.get("lang") ?? "en").t.ladd;   // SV2-872: the loading screen's words in the table's language
 const laddSteg = { rum: 0, astrid: 0, klipp: 0, hjul: 0, gpu: 0 }, VIKT_STEG = { rum: 8, astrid: 12, klipp: 30, hjul: 30, gpu: 20 };
 function steg(namn, del, txt) {                                        // del 0..1; listan på laddningsskärmen bockas av
   laddSteg[namn] = namn === "gpu" ? del : Math.max(laddSteg[namn], del);   // (GPU-väntan börjar om vid Restart, js/grind.mjs)
@@ -87,7 +89,7 @@ async function hamta(url) {
 }
 
 // ---------- laddning ----------
-steg("rum", 0.2, "Opening the studio");
+steg("rum", 0.2, LADD.oppnar);
 const BORD = await laddaBord(Q);                                       // katalogen + bordets val (dealer, hjul, rum, gränser)
 document.title = `${BORD.namn} · ${BORD.dealer.namn}`;
 console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)");
@@ -143,13 +145,13 @@ const klippen = (async () => {                                         // parall
     steg("klipp", ++klara / lista.length);
   }));
 })();
-steg("hjul", 0.1, "Wheel");
+steg("hjul", 0.1, LADD.hjul);
 const H = await laddaHjul(BORD);
 steg("hjul", 1); steg("rum", 1);
 const { THREE, renderer, scene, cam, rotor, boll, polar, rad, konst } = H;
 scen.prepend(renderer.domElement);
 renderer.domElement.style.width = "1920px"; renderer.domElement.style.height = "1080px";
-steg("astrid", 0.3, "Dealer");
+steg("astrid", 0.3, LADD.astrid);
 await klippen;
 // Emil 3 nov (segt internet): nätets fart ur spelets egna nedladdningar (klippen som faktiskt hämtades över nätet, inte ur
 // webbläsarens cache), kbit/s; läppsynkens första kvalitetsnivå väljs ur den (js/lappar.mjs setBandbredd)
@@ -200,7 +202,7 @@ if (LOGGA) setInterval(() => { try { logga("status", { vila: vila.status(), visa
 steg("astrid", 1);
 
 // ---------- fysiken i en worker ----------
-laddText.textContent = "Physics";
+laddText.textContent = LADD.fysik;
 const worker = new Worker(new URL("./fysik-worker.mjs", import.meta.url), { type: "module" });
 const vantar = new Map(); let planNr = 0;
 worker.onmessage = ({ data }) => { const v = vantar.get(data.id); vantar.delete(data.id); data.fel ? v.fel(Error(data.fel)) : v.ok(data); };
@@ -317,7 +319,7 @@ const TON_MS = Math.max(0, Number(Q.get("ton")) || 0);
 let ton = null;                                                        // { t0, fran }
 
 // ---------- UI ----------
-laddText.textContent = "Table";
+laddText.textContent = LADD.bord;
 const ROT = document.getElementById(MOBIL ? "mui" : "ui");
 if (Q.get("ren") === "1") ROT.style.visibility = "hidden";             // ?ren=1: bara rum, hjul och dealer (studions förhandsbilder)
 const ljud = skapaLjud({ inspelning: INSPELNING, klocka });
@@ -840,7 +842,7 @@ function satKvalitet(niva) {
   scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
 }
 // ---------- uppvärmning: alla shaders kompileras före första bilden ----------
-laddText.textContent = "Studio";
+laddText.textContent = LADD.studio;
 for (const b of [bild(-1, null), { id: "S3", k: KAM.S3 }, { id: "S3", k: { ...NARA, az: UPPHAMT - 180, mal: P205 } }]) { satt(-1); rita(b); }
 dealer.tonaTill(kast); dealer.mix(0.5); rita({ id: "S1", k: KAM.S1 }); dealer.visa(vila.kalla);
 renderer.copyFramebufferToTexture(snap); tonU.uA.value = 0.01; renderer.autoClear = false; renderer.render(tonScen, tonKam); renderer.autoClear = true;
@@ -912,7 +914,7 @@ window.__spel = {
     }
   },
 };
-laddText.textContent = "Welcome";
+laddText.textContent = LADD.valkommen;
 grind.klart();                                                          // öppnas nu, eller när GPU:n är godkänd (js/grind.mjs)
 document.body.dataset.spel = "klar";
 if (!INSPELNING) {

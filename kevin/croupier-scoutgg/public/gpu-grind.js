@@ -30,10 +30,14 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   if (new URLSearchParams(location.search).get("grind") === "0") return { oppet: () => true };
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
-  el.innerHTML = '<div class="inne"><div class="snurr" aria-hidden="true"></div><div class="over">Live blackjack · AI dealer</div>' +
-    '<div class="logo">Blackjack <b>·</b> <span class="namn"></span></div><div class="stapel"><i></i></div><div class="txt">Loading</div>' +
+  // SV2-872 (18 Nov): a Swedish table (lang=sv) shows the screen in Swedish; 'Blackjack · <dealer>' stays (a name)
+  const SV = new URLSearchParams(location.search).get("lang") === "sv";
+  const T = SV ? { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad" }
+    : { over: "Live blackjack · AI dealer", laddar: "Loading", omstart: "Restart", inaktiv: "The game was closed due to inactivity", stangd: "Session closed" };
+  el.innerHTML = `<div class="inne"><div class="snurr" aria-hidden="true"></div><div class="over">${T.over}</div>` +
+    `<div class="logo">Blackjack <b>·</b> <span class="namn"></span></div><div class="stapel"><i></i></div><div class="txt">${T.laddar}</div>` +
     '<p class="info" hidden></p>' +
-    '<button class="sitt" type="button" hidden>Restart</button></div>';
+    `<button class="sitt" type="button" hidden>${T.omstart}</button></div>`;
   el.querySelector(".namn").textContent = dealerName;
   // Kevin 18 Nov (test mode): while the GPU is being warmed up, and only then, the screen says so (Swedish on a Swedish table)
   const info = el.querySelector(".info");
@@ -48,8 +52,8 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
 
   const visa = (nytt) => {
     lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar"); info && (info.hidden = true);
-    if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = "Loading"; over.textContent = "Live blackjack · AI dealer"; knapp.hidden = true; }
-    else { txt.textContent = "The game was closed due to inactivity"; over.textContent = "Session closed"; knapp.hidden = false; bar.style.width = "0"; }
+    if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = T.laddar; over.textContent = T.over; knapp.hidden = true; }
+    else { txt.textContent = T.inaktiv; over.textContent = T.stangd; knapp.hidden = false; bar.style.width = "0"; }
   };
   // oppet (Emil 13 Nov): the screen is gone and the table is what the player sees (0.8 s after it began to fade, its
   // fade is 0.6 s); app.js tells the server so, and the dealer's welcome waits for it

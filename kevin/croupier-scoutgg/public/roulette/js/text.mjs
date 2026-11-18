@@ -54,9 +54,19 @@ const en = {
   youAre: (n) => `You are ${n}. Change your nickname in the menu.`, onlyYou: "Only you can see this message",
   notShared: "Not shared with the table.", slowDown: "Slow down a little: a few messages a minute.", notSent: "Not sent. Try again.",
   answering: (d, who) => `${d} is answering ${who}`, andMore: " and more", youLower: "you",
+  // the loading screen (SV2-872: Swedish on a Swedish table); keys are the steps of spel.mjs and js/grind.mjs
+  ladd: { over: "Live roulette · AI dealer", rum: "Room", astrid: "Dealer", klipp: "Clips", hjul: "Wheel", oppnar: "Opening the studio",
+    fysik: "Physics", bord: "Table", studio: "Studio", valkommen: "Welcome", laddar: "Loading", omstart: "Restart",
+    inaktiv: "The game was closed due to inactivity", stangd: "Session closed" },
   rulesNoteMobile: "Tap a number for a straight bet. Tap the line between two numbers for a split, the cross between four for a corner, the left edge of a row for a street and the left edge between two rows for a six line. The wheel spins every round; the line under the picture shows when bets close.",
 };
-export const TEXTER = { en };
+// SV2-872 (18 Nov): Swedish so far only for the loading screen (everything else falls back to English, as before)
+const sv = {
+  ladd: { over: "Live-roulette · AI-dealer", rum: "Rum", astrid: "Dealer", klipp: "Klipp", hjul: "Hjul", oppnar: "Öppnar studion",
+    fysik: "Fysik", bord: "Bord", studio: "Studio", valkommen: "Välkommen", laddar: "Laddar", omstart: "Starta om",
+    inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad" },
+};
+export const TEXTER = { en, sv };
 
 export function sprak(lang = "en") {
   const T = TEXTER[lang] ?? en;
