@@ -39,6 +39,8 @@ import { createRouletteChat } from "./roulette-chat.mjs";
 import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
 import { createBlackjackPrat } from "./blackjack-prat.mjs";
 import { createBoSession } from "./bo-session.mjs";
+import { createOperatorControls } from "./operator-controls.mjs";
+import { createOperatorRoutes } from "./operator-routes.mjs";
 import { createDemoGate } from "./demo-gate.mjs";
 import { createStudioActivity, sidOf } from "./studio-activity.mjs";
 import {createDealerGameTools,gameStateIntent,tableFactForVoice} from './dealer-game-tools.mjs';
@@ -189,7 +191,11 @@ setInterval(errlog.guard(() => {
       quiet: () => CHAT_DEALERS.every(x => Date.now() - (lastLive.get(x) ?? 0) > 20_000) }));
   }
 }, 'job:forvarm'), 30_000).unref?.();
-const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
+// operator controls (Kevin o1794936117430, ON-032/ON-033): player blocks and games switched off, from the BO, in the audit chain
+const operatorControls = createOperatorControls(tableDb);
+const operatorRoutes = createOperatorRoutes({ controls: operatorControls, bo, body: (...a) => body(...a), json: (...a) => json(...a),
+  limit: a => apiLimit(a), address: req => clientAddress(req), auditToken: AUDIT_TOKEN });
+const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
@@ -634,6 +640,7 @@ async function api(req, res, route) {
   if(req.method==='OPTIONS')return json(res,405,{error:'Cross-origin integration is disabled'});
   if(DEMO_GATE_STRICT&&demoGate.on&&['table','chat'].includes(route)){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return json(res,401,{error:'Enter the demo password first'});}
   if(route.startsWith('backoffice/'))return json(res,410,{error:'Use the existing backoffice at https://croupier.scoutgg.dev/bo/'});
+  if(await operatorRoutes(req,res,route))return;
   if(route.startsWith('internal/game-audit')){
     if(!auditAuthorized(req,AUDIT_TOKEN))return json(res,401,{error:'Internal service authorization required'});
     if(req.method!=='GET')return json(res,405,{error:'Use GET'});
