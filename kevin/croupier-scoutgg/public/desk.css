@@ -27,6 +27,22 @@ html.desk .app::before {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
   mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
 }
+/* Kevin 18 Nov (#k602d5, #kc59ad): the widened room's table front lay higher than the frame's box arc, so boxes 3-5 with
+   their side bets and names stood on the rail. Below a cut just under the felt's printing (--felt-cut of the room's height:
+   only plain felt and the rail are below it) the room is drawn a second time, stretched downward (--felt-stretch), so the
+   felt reaches below the boxes and the rail comes down under them. Everything above the cut (the dealer's hands, the shoe,
+   the printing) is untouched, and so is the frame (dealer, boxes, cards: cards still land on the boxes). The blurred
+   backdrop this ::after carried only shows beside very wide or near-square windows; there the page background shows. */
+html.desk.room-wide { --felt-cut: 67%; --felt-stretch: 1.9; }
+html.desk.room-wide .app::after {
+  content: ""; position: fixed; z-index: 0; inset: auto; filter: none; pointer-events: none;
+  top: calc(var(--sh) * var(--lift) * -1); left: calc(var(--fx) + var(--fw) / 2 - var(--sh) * 1.066667);
+  width: calc(var(--sh) * 2.133333); height: calc(var(--sh) * 1.2);
+  background: var(--room) center / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+  clip-path: inset(var(--felt-cut) 0 0 0); transform: scaleY(var(--felt-stretch)); transform-origin: 50% var(--felt-cut);
+}
 /* a room not widened yet: its own plate in the frame over the blurred copy (the old desktop look) */
 html.desk:not(.room-wide) .app::before { display: none; }
 html.desk:not(.room-wide) .app::after { filter: blur(30px) brightness(.55) saturate(.9); }
