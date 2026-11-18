@@ -10,7 +10,7 @@ import {createPresentationReader} from './presentation.mjs';
 // Nycklarna i .env lämnar aldrig servern.
 
 import { createServer } from "node:http";
-import { createReadStream, statSync, readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { createReadStream, statSync, readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
 import { pipeline } from "node:stream";
 import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
@@ -90,6 +90,12 @@ const dealerMemory = createDealerMemory(path.join(path.dirname(tableDb), "dealer
 const safetyAudit=createSafetyAudit(tableDb);
 const chatLimit=createRateLimit();
 const apiLimit=createRateLimit({limit:20});
+// Feedback from the demo's start page and builder (John G.'s spec: feedback modal; the endpoint was its open item 5):
+// POST /api/demo/feedback appends to <data>/demo-feedback.jsonl, 5 a minute per address, 2 kB a message; GET gives the
+// mail address the pages fall back to (one constant: DEMO_FEEDBACK_MAILTO, else hello@scoutgaminggroup.com).
+const feedbackLimit=createRateLimit({limit:5});
+const FEEDBACK_MAILTO=(process.env.DEMO_FEEDBACK_MAILTO||"hello@scoutgaminggroup.com").trim().slice(0,120);
+const FEEDBACK_FILE=path.join(path.dirname(tableDb),"demo-feedback.jsonl");
 const demoGate=createDemoGate(), demoLimit=createRateLimit({limit:10});   // Play demo password: see demo-gate.mjs
 const localQA=process.env.RUNPOD_API_KEY==='local-qa-disabled';
 // Emil 10 Nov: the game's dealers, Paow and Astrid 2.0 (studio-tables.mjs DEALER_LANGS); the others are in the git tag
@@ -735,6 +741,21 @@ async function api(req, res, route) {
     const l = demoLinks.pub(demoLinks.get(new URL(req.url, "http://x").searchParams.get("slug") ?? ""));
     return l ? json(res, 200, l) : json(res, 404, { error: "No such link" });
   }
+  if (route === "demo/feedback") {
+    if (req.method === "GET") return json(res, 200, { mailto: FEEDBACK_MAILTO });
+    if (req.method !== "POST") return json(res, 405, { error: "Use GET or POST" });
+    if (!sameOrigin(req)) return json(res, 403, { error: "Invalid origin" });
+    if (!feedbackLimit(clientAddress(req))) return json(res, 429, { error: "Too many messages. Try again in a minute." });
+    let f; try { f = await body(req, 2048); } catch (e) { return json(res, /too large|limit/i.test(e.message) ? 413 : 400, { error: e.message }); }
+    const email = String(f?.email ?? "").trim().slice(0, 200), text = String(f?.text ?? "").trim().slice(0, 1500);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json(res, 400, { error: "Enter a valid e-mail address" });
+    if (text.length < 3) return json(res, 400, { error: "Write a few words first" });
+    const c = f?.context && typeof f.context === "object" ? f.context : {};
+    const context = Object.fromEntries(["game", "table", "ui", "slug", "url"].filter(k => typeof c[k] === "string").map(k => [k, c[k].slice(0, 300)]));
+    try { appendFileSync(FEEDBACK_FILE, JSON.stringify({ at: new Date().toISOString(), email, text, context, address: clientAddress(req) }) + "\n", { mode: 0o600 }); }
+    catch (e) { console.error("feedback:", e.message); return json(res, 500, { error: "Could not save the message" }); }
+    return json(res, 200, { ok: true });
+  }
   if (route === "demo/links") {
     let who;
     try { who = await bo.user(req.headers); } catch { return json(res, 503, { error: "Sign-in is unavailable. Try again shortly." }); }
@@ -963,7 +984,7 @@ async function handleHttp(req, res) {
   // A personal link opens the start page with its slug in the fragment (the start page is static: it asks
   // /api/demo/link for the company, name, logo and language); an unknown slug opens the standard demo.
   const personal=/^\/d\/([a-z0-9-]{3,48})\/?$/.exec(p);
-  if(personal){const l=demoLinks.get(personal[1]);if(l)demoLinks.opened(l.slug);res.writeHead(302,{Location:l?"/#d="+l.slug:"/","Cache-Control":"no-store"});res.end();return;}
+  if(personal){const l=demoLinks.get(personal[1]);if(l)demoLinks.opened(l.slug);const q=new URL(req.url,"http://x").search;res.writeHead(302,{Location:(l?"/"+q+"#d="+l.slug:"/"+q),"Cache-Control":"no-store"});res.end();return;}   // ?lang= travels on to the start page (review 18 Nov)
   // Kevin 18 Nov (o1794996051945): a visitor without a back office session on /studio/ (with or without ?resume) goes
   // straight to an open Paow table (STUDIO_ANON_TABLE, a public Studio table, not the demo tables); a signed-in BO user
   // gets Table Studio as before. Nothing of the BO opens to them: the redirect is to the table's own game link. Never

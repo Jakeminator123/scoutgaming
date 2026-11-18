@@ -35,7 +35,9 @@ test('personal links: every field optional, cleaned, unguessable slug, public vi
 test('server: /d/<slug> to the start page with the slug, the public link API, the BO-only link tool, /build/', () => {
   const s = read('server/server.mjs');
   assert.match(s, /const personal=\/\^\\\/d\\\/\(\[a-z0-9-\]\{3,48\}\)\\\/\?\$\/\.exec\(p\);/);
-  assert.match(s, /Location:l\?"\/#d="\+l\.slug:"\/"/, 'an unknown slug opens the standard demo');
+  // the query (?lang=sv) travels on to the start page; an unknown slug opens the standard demo (review 18 Nov)
+  assert.match(s, /const q=new URL\(req\.url,"http:\/\/x"\)\.search;/);
+  assert.match(s, /Location:\(l\?"\/"\+q\+"#d="\+l\.slug:"\/"\+q\)/, 'an unknown slug opens the standard demo, the query kept');
   const api = s.slice(s.indexOf('route === "demo/links"'), s.indexOf('route === "studio/mine"'));
   assert.match(api, /if \(!who\) return json\(res, 401/);
   assert.match(api, /who\.user === process\.env\.DEMO_BO_USER\) return json\(res, 403/, 'never the shared demo-password account');

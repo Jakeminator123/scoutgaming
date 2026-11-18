@@ -17,8 +17,10 @@ if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
       const toStart = t.backTo === '/';
       const back = document.createElement('a'); back.href = toStart ? '/' : '/studio/?resume'; back.className = 'studio-back'; back.textContent = toStart ? '← Back to start' : '← Back to Table Studio';
       document.body.append(back);
+      // On phones the link lives in the Settings sheet (the fixed one is hidden below 900 px): at the TOP of the sheet, so it is
+      // there whatever the sheet's heading looks like (8a77 18 Nov: none to be seen on 167 under Settings).
       const inSettings = back.cloneNode(true); inSettings.className = 'studio-back-setting';
-      document.querySelector('.settings-popover h3')?.after(inSettings);
+      const sheet = document.querySelector('.settings-popover'); if (sheet) sheet.prepend(inSettings);
       // The felt carries a printed brand slot: the Scout wordmark until the operator's logo replaces it.
       // SVG elements have no .hidden property: the attribute itself has to go.
       document.querySelector('#feltBrand').removeAttribute('hidden');
