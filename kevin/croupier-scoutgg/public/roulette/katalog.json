@@ -5,7 +5,7 @@
   "astrid2": {
    "namn": "Astrid",
    "vila": { "fil": "/media/dealers/astrid2/roulette/vila_s3.png", "hojd": 1080, "beskarTopp": 0, "skarm": [34, 202, 68] },
-   "kast": ["/media/dealers/astrid2/roulette/kast/kast_v14_s36303.json", "/media/dealers/astrid2/roulette/kast/kast_v14_s36301.json"],
+   "kast": ["/media/dealers/astrid2/roulette/kast/kast_v14_s36303.json"],
    "idle": {
     "mapp": "/media/dealers/astrid2/roulette/idle/",
     "skarm": [33, 201, 68],

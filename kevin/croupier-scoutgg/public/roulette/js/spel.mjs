@@ -240,7 +240,9 @@ const bollVid = (P, t, ut) => {
 // ---------- kamerorna ----------
 const KAM = { S1: { ...H.KAM.S1 }, S3: { ...H.KAM.S3 } };
 const P205 = (() => { const [x, z] = polar(konst.R_FICKA, UPPHAMT); return new THREE.Vector3(x, konst.Y_F + konst.BR, z); })();
-const NARA = { fov: 30, cx: MOBIL ? UTSNITT_CX : 960, cy: 640, dist: 1.05, elev: 46 };     // närbilden ser kulan över hjulet (siffrorna läses därifrån)
+// SV2-879 (Antonio, Betsson 18 Nov: "the wheel looks far from realistic once the camera zooms in"): the close-up stays
+// further out and higher (fov 34, dist 1.5, elev 52; was 30/1.05/46), so the rendered wheel is never filling the screen
+const NARA = { fov: 34, cx: MOBIL ? UTSNITT_CX : 960, cy: 640, dist: 1.5, elev: 52 };     // närbilden ser kulan över hjulet (siffrorna läses därifrån)
 // helbilden av hjulet (S3) till vänster om mitten (Emil 10 nov): chatten (höger, x 1388–1888) och det nedfällda bordet (nere
 // till höger) skymde hjulets högra del; ?s3cx=px provar ett annat läge (960 = mitten som förut)
 // (mobilen: mitt i bildfönstrets utsnitt)
@@ -292,9 +294,9 @@ function bild(t, R) {
   if (t < T.tTillbaka) {                                               // åkning från S3 ned till närbilden, som sedan följer kulan
     foljKula(R.plan, t, folj);
     const u = easeIO((t - T.tFolj) / FOLJ_MS), a = s3(T.tFolj), mal = new THREE.Vector3().copy(folj.mal).multiplyScalar(u);
-    const ut = { fov: 30, mal };
+    const ut = { fov: lerp(30, NARA.fov, u), mal };
     for (const k of ["elev", "dist", "cx", "cy"]) ut[k] = lerp(a[k], NARA[k], u);
-    ut.dist *= lerp(1, 0.94, ease((t - T.tFolj - FOLJ_MS) / 4000));     // och sakta närmare
+    ut.dist *= lerp(1, 0.97, ease((t - T.tFolj - FOLJ_MS) / 4000));     // och sakta lite närmare (SV2-879: 0,97, var 0,94)
     ut.az = lerpVinkel(a.az, folj.th - 180, u);
     return { id: "S3", namn: "folj", k: ut };                          // samma scen: ingen övertoning
   }
@@ -621,7 +623,14 @@ function sattMal(mal, r) {
   R.vrid = { d: k * STEG, a, b };
   console.log("numret", mal, `rotorn vrids ${k} fickor under ${Math.round(b - a)} ms`);
 }
-const vrid = (t) => { const v = R?.vrid; return !v ? 0 : t <= v.a ? 0 : t >= v.b ? v.d : v.d * ease((t - v.a) / (v.b - v.a)); };
+// SV2-879: the turn is spread evenly over the window (soft ramps, 25 % at each end, then a steady extra speed), so the
+// rotor's speed changes by at most 1.33x the average instead of 1.5x and never surges in the middle: it reads as the
+// wheel slowing or running on, not as being steered
+const trapets = (u, r = 0.25) => { if (u <= 0) return 0; if (u >= 1) return 1; const top = 1 / (1 - r);
+  if (u < r) return top * (u - (r / Math.PI) * Math.sin((Math.PI * u) / r)) / 2;
+  if (u > 1 - r) return 1 - trapets(1 - u, r);
+  return top * (u - r / 2); };
+const vrid = (t) => { const v = R?.vrid; return !v ? 0 : t <= v.a ? 0 : t >= v.b ? v.d : v.d * trapets((t - v.a) / (v.b - v.a)); };
 // Astrid ropar numret (Emil 2 nov): "6, black." med hennes röst (Cartesia Freja) när numret visas i helbild över hjulet,
 // där dealern inte syns (ingen läppsynk). Laddas när numret är känt (delade bordet: vid stängningen, ~9 s före brickan).
 const NUMMER = BORD.dealer.nummer;
@@ -740,12 +749,48 @@ function handelser(t) {
 
 // ---------- varje bildruta ----------
 const bollTmp = [0, 0, 0];
+// SV2-879 (Antonio, Betsson 18 Nov: "the way the dealer launches the ball feels completely unnatural"): the hand-off from
+// the filmed hand to the rendered ball. Before: the 3D ball popped in at full brightness and glided into the physics' path
+// in 150 ms. Now: it glides over 380 ms (or the clip's own value if longer; ?inkastMs= still wins), fades in over its
+// first 110 ms (the clip's ball is in her fingers there) and carries a short motion-blur trail while it is fast, so the
+// launch reads as one movement out of her hand instead of a cut between film and graphics.
+const INKAST_MS = Q.has("inkastMs") ? +Q.get("inkastMs") : Math.max(380, KS.reduce((a, k) => Math.max(a, k.s?.inkast?.ms ?? 0), 0));
+const TONA_IN_MS = 110;
+function bollTon(t, sl) {
+  const m = boll.material, a = t < sl ? 0 : Math.min(1, (t - sl) / TONA_IN_MS);
+  if (a < 1 && !m.transparent) { m.transparent = true; m.needsUpdate = true; }
+  m.opacity = a;
+  if (a >= 1 && m.transparent) { m.transparent = false; m.opacity = 1; m.needsUpdate = true; }
+}
+// the trail: four fainter copies of the ball a few ms behind it on its own path, shown only while it moves fast
+const SLADD = [8, 16, 24, 32].map((d, i) => {
+  const s = new THREE.Mesh(boll.geometry, new THREE.MeshBasicMaterial({ color: "#f3efe4", transparent: true, opacity: 0, depthWrite: false }));
+  s.renderOrder = 2; s.visible = false; boll.parent.add(s);
+  return { d, s, a: [0.28, 0.18, 0.11, 0.06][i] };
+});
+const sladdTmp = [0, 0, 0];
+function sladd(t, sl) {
+  const P = R?.plan, pa = P && t >= sl + 40;
+  let fart = 0;
+  if (pa) { const a = bollVid(P, t - 10, [0, 0, 0]), b = bollVid(P, t + 10, [0, 0, 0]); fart = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.02; }
+  const styrka = Math.max(0, Math.min(1, (fart - 0.6) / 1.4));       // m/s: nothing on a slow ball, full on the track
+  for (const g of SLADD) {
+    if (!pa || styrka <= 0) { g.s.visible = false; continue; }
+    bollVid(P, t - g.d, sladdTmp);
+    const u = Math.min(1, (t - sl) / INKAST_MS), h = u < 1 ? handVid(R, t - g.d) : null, e = ease(u);
+    g.s.position.set(h ? lerp(h.x, sladdTmp[0], e) : sladdTmp[0], h ? lerp(h.y, sladdTmp[1], e) : sladdTmp[1], h ? lerp(h.z, sladdTmp[2], e) : sladdTmp[2]);
+    g.s.scale.setScalar(0.96);
+    g.s.material.opacity = g.a * styrka * Math.min(1, (t - sl) / TONA_IN_MS);
+    g.s.visible = true;
+  }
+}
 let forraBild = { id: "S1", k: KAM.S1 };
 function satt(t) {
   if (!R || R.t0 === null) {                                          // mellan rundorna (och medan en gest avslutas)
     ljud.ram(0, 0, 0);
     rotor.rotation.y = -rad(vilaRotor);
-    boll.visible = true; boll.position.set(...vilaBoll);
+    boll.visible = true; boll.position.set(...vilaBoll); bollTon(1, 0);
+    for (const g of SLADD) g.s.visible = false;
     return bild(-1, null);
   }
   const P = R.plan;
@@ -755,10 +800,12 @@ function satt(t) {
   else {
     boll.visible = true;
     bollVid(P, t, bollTmp);
-    const u = (t - sl) / SP.inkast.ms;
+    const u = (t - sl) / INKAST_MS;
     if (u < 1) { const e = ease(u), h = handVid(R, t); boll.position.set(lerp(h.x, bollTmp[0], e), lerp(h.y, bollTmp[1], e), lerp(h.z, bollTmp[2], e)); }
     else boll.position.set(...bollTmp);
   }
+  bollTon(t, sl);
+  sladd(t, sl);
   // ljudet: rotorns fart, kulans fart och om den rullar (banan, lutningen) eller studsar
   const rf = (rotorVid(P, t + 20) + vrid(t + 20) - rotorVid(P, t - 20) - vrid(t - 20)) / 0.04;
   let kf = 0, rull = 0;
