@@ -110,7 +110,10 @@ export function readyTimeline(steps,ready,tempo=1) {
 // callsLate(room) (Emil 6 Nov, Astrid with the roulette's chat): {ms, events}: her talk may go first, but a call of these
 // events (bust, blackjack) is said at most ms after its card, else not at all (rorlig-lipsync.mjs scheduleTalks); null:
 // a call waits for the talk, however long (the other dealers, as before)
-export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1,callsLate=()=>null}={}) {
+export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1,callsLate=()=>null,operator=()=>null}={}) {
+  // operator({game,room,player}) → null, or {code,message} when the operator has blocked this player or switched blackjack off
+  // for this table (operator-controls.mjs, ON-032/ON-033): like the break, new bets stop and a dealt hand finishes
+  const closedFor=(id,key)=>operator({game:'blackjack',room:id,player:key??null});
   const talkFor=talk;
   const db=new DatabaseSync(filename);db.exec('PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL');   // WAL + NORMAL: a bet's COMMIT no longer waits on a full fsync (Kevin 22 Oct)
   db.exec(`CREATE TABLE IF NOT EXISTS shared_rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL);
@@ -394,7 +397,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       if(owned(r,pid).some(i=>r.bets[i]?.main))continue;
       r.lastAct[pid]??=time;if(time-r.lastAct[pid]>IDLE_SEAT_MS)releaseSeats(r,pid);
     }}
-    if(r.phase==='bets')for(const p of players(id))if(pausedUntil(p.token)>time){
+    if(r.phase==='bets')for(const p of players(id))if(pausedUntil(p.token)>time||closedFor(id,p.token)){
       for(const i of owned(r,p.id))r.bets[i]={main:0,pp:0,tp:0};
       r.ready=r.ready.filter(x=>x!==p.id);delete r.history[p.id];
     }
@@ -426,7 +429,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const all=players(id),me=all.find(p=>p.token===token);
     const roster=all.filter(p=>owned(r,p.id).length).map(p=>({id:p.id,name:p.name,seats:owned(r,p.id),online:now()-p.seen<15000,ready:r.ready.includes(p.id)}));
     const insuranceDue=r.phase==='round'&&r.round?.phase==='insurance'&&me&&r.round.hands.some(h=>r.owners[h.box]===me.id)&&!Object.hasOwn(r.insurance,me.id);
-    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:dealerLanguage(r.language),availableLanguages:languages,pausedUntil:pausedUntil(token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
+    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:dealerLanguage(r.language),availableLanguages:languages,pausedUntil:pausedUntil(token),operator:closedFor(id,token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
   }
   function readGameState(room='astrid',token=null,displayName=null) {
     const id=sessionName(room),row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(id);
@@ -477,6 +480,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
           if(op==='act'&&input.version!==r.version)throw new Error('Table changed. Please try again');
           const paused=pausedUntil(key)>now();
           if(paused&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&input.action!=='stand')||(op==='insurance'&&input.take)))throw new Error('Your demo break is active for 24 hours');
+          // operator block or blackjack off (ON-032/ON-033): no new bets and no new money in the hand; a dealt hand plays on
+          const closed=closedFor(id,key);
+          if(closed&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&['double','split'].includes(input.action))||(op==='insurance'&&input.take)))throw new Error(closed.message);
           if(op==='pause'){
             db.prepare('INSERT INTO demo_breaks VALUES (?,?) ON CONFLICT(token) DO UPDATE SET until_ms=MAX(until_ms,excluded.until_ms)').run(key,now()+86400000);
             for(const {id:other} of db.prepare('SELECT id FROM shared_rooms').all()){
