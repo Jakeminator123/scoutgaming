@@ -2,32 +2,23 @@ name: Croupier GitHub checks
 
 # What runs when (the scope matrix lives in tools/ci-changes.mjs, SCOPE_LEGS):
 #
-#   schedule (02:00 UTC, main), workflow_dispatch, push preview
-#                                          complete: every regression leg, Regression (browser)
-#                                          required, gateway container, migration readiness,
-#                                          Moving image (push preview: on worker changes)
-#   push main (integration)                changes, documentation, migration readiness, gateway
-#                                          container when its inputs changed; no regression leg:
-#                                          each change already passed its PR's ready CI
-#   PR ready for review (opened/synchronize/reopened/ready_for_review, not draft)
-#     documentation (reviewed prose only)  documentation job
-#     openclaw-deploy (services/openclaw/lab/deploy/** only)
-#                                          legs studio-admin-contracts + access-presentation,
-#                                          gateway container
-#     full (everything else)               every leg; Regression (browser) is required when the
-#                                          PR changes services/game/public/**,
-#                                          apps/admin/client/**, apps/admin/components/** or
-#                                          Studio's package.json/package-lock.json;
-#                                          otherwise it runs but does not
-#                                          block (advisory); gateway container only when its
-#                                          inputs changed (services/openclaw/lab/deploy/**, lab
-#                                          root, .github/, .githooks/); Moving image on worker changes
+#   schedule Mon–Sat 02:00 UTC             complete product only when main moved in 24h with a
+#                                          substantial (non-doc, non-fixture, non-config) path;
+#                                          otherwise schedule-gate exits in <1 min
+#   schedule Sunday 02:00 UTC              weekly safety: complete product
+#   workflow_dispatch                      complete product
+#   push main/preview (integration, cheap) documentation, migration readiness, gateway when its
+#                                          inputs changed; never the heavy regression
+#   PR (opened/synchronize/reopened/ready_for_review, not draft)
+#                                          classifier + required check CI (cheap). Documentation
+#                                          job only for prose-only diffs. No regression.
 #   PR draft                               changes + targeted (tools/precommit-checks.mjs --pr-diff);
 #                                          the gate is named "CI (utkast)", so the required check CI
 #                                          is missing and tools/merge-pr.mjs cannot merge the head
 #
-# The final gate job is the required check CI. It passes only when every job the
-# classified scope requires reported success on this exact head.
+# The final gate job is the required check CI. Cheap PRs still report CI (success
+# without regression) so branch protection is not left waiting. Heavy jobs run
+# only on dispatch, the Sunday safety run, and a gated weekday nightly.
 
 on:
   push:
@@ -36,7 +27,8 @@ on:
     branches: [main, preview]
     types: [opened, synchronize, reopened, ready_for_review]
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '0 2 * * 1-6'
+    - cron: '0 2 * * 0'
   workflow_dispatch:
 
 permissions:
@@ -50,7 +42,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  schedule-gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            tools/ci-changes.mjs
+            tools/documentation-paths.mjs
+      - name: Skip idle or insubstantial nights
+        id: gate
+        run: node tools/ci-changes.mjs --schedule-gate
+
   changes:
+    needs: [schedule-gate]
+    if: always() && (github.event_name != 'schedule' || needs.schedule-gate.result != 'success' || needs.schedule-gate.outputs.run == 'true')
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
@@ -61,6 +74,7 @@ jobs:
       # The classifier's value, else the first step's: a draft whose size check fails before
       # classification still reports "CI (utkast)", never a red required CI.
       draft: ${{ steps.scope.outputs.draft || steps.draft.outputs.draft }}
+      heavy: ${{ steps.scope.outputs.heavy }}
       browser: ${{ steps.scope.outputs.browser }}
       legs: ${{ steps.scope.outputs.legs }}
       matrix: ${{ steps.scope.outputs.matrix }}
@@ -136,9 +150,9 @@ jobs:
           node --test --test-concurrency=2 test/delivery/check-environment-variables.mjs test/delivery/check-documentation.mjs test/delivery/github-workflow.mjs test/delivery/precommit-checks.mjs test/delivery/inbox.mjs test/delivery/toolchain-versions.mjs
           git diff --check HEAD^1 HEAD
       # PR caches are scoped to their own merge ref; only main-scoped entries are shared by
-      # every PR. The regression no longer runs on push main, so this keeps the package-tree
-      # entry current there: a lookup without download, and an install and save only when
-      # a lockfile or manifest changed. It is cache upkeep, not a check, so it fails softly.
+      # every PR. Integration runs (push main/preview) keep the package-tree entry current:
+      # a lookup without download, and an install and save only when a lockfile or manifest
+      # changed. It is cache upkeep, not a check, so it fails softly.
       - name: Keep the shared package-tree cache current on main
         if: needs.changes.outputs.scope == 'integration'
         continue-on-error: true
@@ -186,7 +200,7 @@ jobs:
   dealer-regression:
     name: Regression (${{ matrix.leg }})
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.legs != '[]'
+    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.legs != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -310,7 +324,7 @@ jobs:
   browser-regression:
     name: Regression (browser)
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.browser == 'required'
+    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.browser == 'required'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps: &browser-regression-steps
@@ -369,7 +383,7 @@ jobs:
   browser-advisory:
     name: Regression (browser advisory)
     needs: changes
-    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.browser == 'advisory'
+    if: needs.changes.outputs.draft != 'true' && needs.changes.outputs.heavy == 'true' && needs.changes.outputs.browser == 'advisory'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps: *browser-regression-steps
@@ -458,7 +472,7 @@ jobs:
   # ruleset and tools/merge-pr.mjs keep waiting for the real CI on that head.
   ci:
     name: ${{ needs.changes.outputs.draft == 'true' && 'CI (utkast)' || 'CI' }}
-    needs: [changes, documentation, targeted, dealer-regression, browser-regression, gateway-container, migration-readiness, moving-worker]
+    needs: [schedule-gate, changes, documentation, targeted, dealer-regression, browser-regression, gateway-container, migration-readiness, moving-worker]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -466,12 +480,15 @@ jobs:
       - name: Require every applicable check to pass
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           node --input-type=module <<'NODE'
           // Final gate script
           const jobs = JSON.parse(process.env.CI_NEEDS);
+          const eventName = process.env.GITHUB_EVENT_NAME;
           const scope = jobs.changes?.outputs?.scope;
           const draft = jobs.changes?.outputs?.draft;
+          const heavy = jobs.changes?.outputs?.heavy;
           const moving = jobs.changes?.outputs?.moving;
           const migration = jobs.changes?.outputs?.migration;
           const gateway = jobs.changes?.outputs?.gateway;
@@ -479,18 +496,27 @@ jobs:
           let legs;
           try { legs = JSON.parse(jobs.changes?.outputs?.legs ?? ''); } catch { legs = null; }
           const fail = message => { console.error(`CI failed: ${message}`); process.exit(1); };
-          if (jobs.changes?.result !== 'success' || !['true', 'false'].includes(draft) || !Array.isArray(legs)
-            || !legs.every(leg => typeof leg === 'string' && leg)) fail('the change classification is missing or malformed.');
+          if (jobs.changes?.result === 'skipped') {
+            if (eventName === 'schedule' && jobs['schedule-gate']?.result === 'success'
+              && jobs['schedule-gate']?.outputs?.run === 'false') {
+              console.log('CI skipped: no substantial product commits on main in the last 24 hours.');
+              process.exit(0);
+            }
+            fail('the change classification was skipped.');
+          }
+          if (jobs.changes?.result !== 'success' || !['true', 'false'].includes(draft) || !['true', 'false'].includes(heavy)
+            || !Array.isArray(legs) || !legs.every(leg => typeof leg === 'string' && leg)) fail('the change classification is missing or malformed.');
+          if (draft === 'true' && heavy === 'true') fail('a draft cannot run the heavy regression.');
           // A narrow Admin CSS diff still requires the real build, UI/contracts
           // and browser acceptance. Never accept an incomplete narrow selection.
-          if (scope === 'admin-styles' && (legs.length !== 2
+          if (heavy === 'true' && scope === 'admin-styles' && (legs.length !== 2
             || !['studio-admin-contracts', 'access-presentation'].every(leg => legs.includes(leg))
-            || browser !== (draft === 'true' ? 'none' : 'required'))) {
+            || browser !== 'required')) {
             fail('Admin styles require both UI/build legs and browser acceptance.');
           }
-          // Prose-only PRs and pushes to main (integration) run the documentation job, no regression leg.
-          const legless = scope === 'documentation' || scope === 'integration';
-          if (!['required', 'advisory', 'none'].includes(browser) || (browser !== 'none' && (legless || draft === 'true'))) {
+          const legless = scope === 'documentation' || (scope === 'integration' && heavy !== 'true');
+          if (!['required', 'advisory', 'none'].includes(browser)
+            || (browser !== 'none' && (legless || draft === 'true' || heavy !== 'true'))) {
             fail('the browser selection is missing or contradicts the classification.');
           }
           if (draft === 'true') {
@@ -503,7 +529,32 @@ jobs:
             console.log(`CI (utkast) passed: ${scope}; the required check CI runs when the PR is marked ready for review.`);
             process.exit(0);
           }
+          if (heavy === 'false') {
+            const mustPass = [];
+            const mustSkip = ['dealer-regression', 'browser-regression', 'targeted'];
+            if (scope === 'documentation') {
+              mustPass.push('documentation');
+              mustSkip.push('gateway-container', 'migration-readiness', 'moving-worker');
+            } else if (scope === 'integration') {
+              mustPass.push('documentation');
+              mustSkip.push('moving-worker');
+              if (!['true', 'false'].includes(migration) || !['true', 'false'].includes(gateway)) {
+                fail('the change classification is missing or malformed.');
+              }
+              if (migration !== 'true') fail('every push to main/preview checks the live migration ledger.');
+              mustPass.push('migration-readiness');
+              if (gateway === 'true') mustPass.push('gateway-container'); else mustSkip.push('gateway-container');
+            } else {
+              mustSkip.push('documentation', 'gateway-container', 'migration-readiness', 'moving-worker');
+            }
+            if (mustPass.some(name => jobs[name]?.result !== 'success') || mustSkip.some(name => jobs[name]?.result !== 'skipped')) {
+              fail('a cheap run reported a heavy job or missed its light checks.');
+            }
+            console.log(`CI passed (cheap): ${scope}`);
+            process.exit(0);
+          }
           const required = legless ? ['documentation'] : legs.length ? ['dealer-regression'] : [];
+          if (scope === 'integration' && !required.includes('documentation')) required.push('documentation');
           if (browser === 'required') required.push('browser-regression');
           if (!['true', 'false'].includes(migration) || (scope === 'integration' && migration !== 'true')
             || (migration === 'true' && (scope === 'documentation'

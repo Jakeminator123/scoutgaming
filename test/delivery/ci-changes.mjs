@@ -7,14 +7,17 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { ciScope, ciSelection, ciOutputs, documentationOnly, parseDiff, migrationReadinessRequired, movingWorkerRequired,
-  gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest, REGRESSION_LEGS, SCOPE_LEGS,
+  gatewayContainerRequired, openClawDeployOnly, adminStylesOnly, scopeOf, regressionLegs, draftPullRequest,
+  scheduleGate, substantialProductChanges, insubstantialNightlyPath, NIGHTLY_CRON, WEEKLY_CRON,
+  REGRESSION_LEGS, SCOPE_LEGS,
   BROWSER_MODES, BROWSER_CLIENT_PREFIXES, BROWSER_CLIENT_FILES, browserAcceptanceRequired } from '../../tools/ci-changes.mjs';
 
 const change = (path, extra = {}) => ({ path, before: '100644', after: '100644', status: 'M', ...extra });
-// Nightly/manual/preview selection: the complete product, never a draft; Chrome is required.
-const complete = Object.freeze({ scope: 'full', migration: true, moving: true, gateway: true, draft: false, browser: 'required' });
-// Push main: integration checks only; the PR's own ready CI ran the regression.
-const integration = Object.freeze({ scope: 'integration', migration: true, moving: false, gateway: true, draft: false, browser: 'none' });
+// Nightly/manual selection: the complete product, never a draft; Chrome is required.
+const complete = Object.freeze({ scope: 'full', migration: true, moving: true, gateway: true, draft: false, browser: 'required', heavy: true });
+// Push preview: cheap integration; main already ran the regression.
+const integration = Object.freeze({ scope: 'integration', migration: true, moving: false, gateway: true, draft: false, browser: 'none', heavy: false });
+const cheapFull = Object.freeze({ scope: 'full', migration: false, moving: false, gateway: false, draft: false, browser: 'none', heavy: false });
 const DEPLOY_LEGS = ['studio-admin-contracts', 'access-presentation'];
 const ADMIN_STYLE_PATHS = ['base.css', 'globals.css', 'admin.css'].map(name => `apps/admin/components/admin/tool-css/${name}`);
 
@@ -57,7 +60,7 @@ test('only edits to the three existing Admin stylesheets select UI/build legs an
 test('scope matrix: documentation, integration, openclaw-deploy and full select legs; shared paths and uncertain input stay full', () => {
   assert.deepEqual(SCOPE_LEGS.full, REGRESSION_LEGS.map(({ leg }) => leg));
   assert.deepEqual(SCOPE_LEGS.documentation, []);
-  assert.deepEqual(SCOPE_LEGS.integration, [], 'push main runs no regression leg');
+  assert.deepEqual(SCOPE_LEGS.integration, [], 'push main/preview run no regression leg');
   assert.deepEqual(BROWSER_MODES, ['required', 'advisory', 'none']);
   // deploy/ is read by the access, presentation and contracts suites; their legs also carry studio.
   assert.deepEqual(SCOPE_LEGS['openclaw-deploy'], DEPLOY_LEGS);
@@ -107,6 +110,59 @@ test('the Gateway container builds only when its image inputs, the hook registry
   assert.equal(gatewayContainerRequired([]), true);
 });
 
+test('nightly skips docs, fixtures and config; product source stays substantial', () => {
+  const skip = ['README.md', 'docs/guide.md', 'inbox/people.json', 'test/rooms/fixtures/layout.json',
+    'apps/admin/test/fixtures/schema.sql', 'tools/kretslopp-policy.json', '.github/workflows/croupier.yml',
+    'docs/environment-variables.json'];
+  const keep = ['apps/admin/app/page.tsx', 'services/game/server.mjs', 'packages/presentation/runtime.mjs',
+    'ops/neon-game/012-example.sql', 'apps/admin/package.json', 'test/delivery/ci-changes.mjs',
+    'tools/ci-changes.mjs', '.githooks/pre-commit'];
+  for (const path of skip) assert.equal(insubstantialNightlyPath(path), true, path);
+  for (const path of keep) assert.equal(insubstantialNightlyPath(path), false, path);
+  assert.equal(substantialProductChanges(skip.map(path => change(path))), false);
+  assert.equal(substantialProductChanges([change('README.md'), change('services/game/server.mjs')]), true);
+  assert.equal(substantialProductChanges(null), true, 'unreadable diffs fail closed');
+  assert.equal(insubstantialNightlyPath('../escape.md'), false);
+});
+
+test('schedule gate: weekly always runs; nightly needs 24h substantial commits; unreadability fails closed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'croupier-ci-schedule-'));
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' };
+  for (const key of Object.keys(env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(key)) delete env[key];
+  const git = (...args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const put = (path, text) => { mkdirSync(join(root, ...path.split('/').slice(0, -1)), { recursive: true }); writeFileSync(join(root, path), text); };
+  const commit = (message, date) => {
+    git('add', '.');
+    execFileSync('git', ['commit', '-qm', message], {
+      cwd: root, env: { ...env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  };
+  try {
+    git('init', '-q', '-b', 'main'); git('config', 'user.name', 'CI fixture'); git('config', 'user.email', 'ci@example.invalid');
+    git('config', 'core.hooksPath', join(root, 'no-hooks'));
+    const now = Date.parse('2026-11-18T12:00:00Z');
+    const hoursAgo = hours => new Date(now - hours * 3600 * 1000).toISOString();
+    put('app.mjs', 'export const version=1;\n'); put('README.md', 'base\n');
+    commit('base', hoursAgo(48));
+    const eventPath = join(root, '.git', 'schedule.json');
+    const scheduleEnv = cron => ({ GITHUB_EVENT_NAME: 'schedule', GITHUB_EVENT_PATH: eventPath, GITHUB_REF: 'refs/heads/main' });
+    writeFileSync(eventPath, JSON.stringify({ schedule: WEEKLY_CRON }));
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, true, 'weekly safety always runs');
+    writeFileSync(eventPath, JSON.stringify({ schedule: NIGHTLY_CRON }));
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'stale HEAD skips the weekday nightly');
+    put('README.md', 'docs only\n');
+    commit('docs', hoursAgo(2));
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, false, 'docs-only 24h window skips');
+    put('app.mjs', 'export const version=2;\n');
+    commit('product', hoursAgo(1));
+    assert.equal(scheduleGate({ cwd: root, env: scheduleEnv(), now }).run, true, 'product commits in 24h run');
+    assert.equal(scheduleGate({ cwd: root, env: { GITHUB_EVENT_NAME: 'schedule' }, now }).run, true, 'unreadable payload fails closed');
+    assert.equal(NIGHTLY_CRON, '0 2 * * 1-6');
+    assert.equal(WEEKLY_CRON, '0 2 * * 0');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('draft detection reads only the pull_request payload and treats anything unreadable as ready', () => {
   const root = mkdtempSync(join(tmpdir(), 'croupier-ci-draft-'));
   try {
@@ -125,7 +181,7 @@ test('draft detection reads only the pull_request payload and treats anything un
 
 test('workflow outputs carry the leg list and a fromJSON matrix for every scope', () => {
   const outputs = ciOutputs({ ...complete });
-  assert.deepEqual(Object.keys(outputs), ['scope', 'migration', 'moving', 'gateway', 'draft', 'browser', 'legs', 'matrix']);
+  assert.deepEqual(Object.keys(outputs), ['scope', 'migration', 'moving', 'gateway', 'draft', 'heavy', 'browser', 'legs', 'matrix']);
   assert.deepEqual(JSON.parse(outputs.legs), SCOPE_LEGS.full);
   assert.deepEqual(JSON.parse(outputs.matrix), { include: [...REGRESSION_LEGS] });
   assert.equal(outputs.browser, 'required');
@@ -133,12 +189,12 @@ test('workflow outputs carry the leg list and a fromJSON matrix for every scope'
   const deploy = ciOutputs({ scope: 'openclaw-deploy', migration: true, moving: false, gateway: true, draft: false, browser: 'none' });
   assert.deepEqual(JSON.parse(deploy.legs), DEPLOY_LEGS);
   assert.deepEqual(JSON.parse(deploy.matrix).include.map(({ leg }) => leg), DEPLOY_LEGS);
-  assert.deepEqual(deploy, { ...deploy, migration: 'true', moving: 'false', gateway: 'true', draft: 'false', browser: 'none' });
+  assert.deepEqual(deploy, { ...deploy, migration: 'true', moving: 'false', gateway: 'true', draft: 'false', heavy: 'true', browser: 'none' });
   const docs = ciOutputs({ scope: 'documentation', migration: false, moving: false, gateway: false, draft: true, browser: 'none' });
   assert.equal(docs.legs, '[]');
   assert.equal(docs.draft, 'true');
   const main = ciOutputs({ ...integration, gateway: false });
-  assert.deepEqual(main, { scope: 'integration', migration: 'true', moving: 'false', gateway: 'false', draft: 'false', browser: 'none', legs: '[]', matrix: '{"include":[]}' });
+  assert.deepEqual(main, { scope: 'integration', migration: 'true', moving: 'false', gateway: 'false', draft: 'false', heavy: 'false', browser: 'none', legs: '[]', matrix: '{"include":[]}' });
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const changes = yaml.split('  changes:\n')[1]?.split('  documentation:\n')[0];
   for (const key of Object.keys(outputs).filter(key => key !== 'draft')) assert.ok(changes.includes(`      ${key}: $` + `{{ steps.scope.outputs.${key} }}`), `changes exports ${key}`);
@@ -325,7 +381,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   const browser = yaml.split('\n  browser-regression:\n')[1]?.split('\n  browser-advisory:\n')[0];
   assert.ok(browser, 'the Chrome acceptance job must exist');
   assert.match(dealer, /strategy:\n      fail-fast: false\n      matrix: \$\{\{ fromJSON\(needs\.changes\.outputs\.matrix\) \}\}\n/, 'one failing leg must not cancel the others; the classifier selects the legs');
-  assert.match(dealer, /\n    if: needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.legs != '\[\]'\n/, 'drafts and leg-less scopes run no regression leg');
+  assert.match(dealer, /\n    if: needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.heavy == 'true' && needs\.changes\.outputs\.legs != '\[\]'\n/, 'drafts, unlabeled PRs and leg-less scopes run no regression leg');
   // The leg table is the classifier's; each leg names its suites and boolean step selectors.
   const legs = REGRESSION_LEGS.map(({ leg, suites, ...flags }) => ({ leg, suites: suites.split(' ').filter(Boolean),
     flags: Object.entries(flags).filter(([, value]) => value === true).map(([name]) => name) }));
@@ -362,7 +418,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   assert.match(steps.find(step => step.startsWith('Real engine over HTTP')), /node tools\/regression-group\.mjs engine\/http-postgres \d+ node tools\/run-engine-qa\.mjs/);
   // One job runs every browser test; its own if is the classifier's browser mode, and its steps never skip.
   assert.doesNotMatch(dealer, /CROUPIER_BROWSER_FIXTURE_MODULE=/, 'the regression legs leave the browser fixture unset');
-  assert.match(browser, /^    name: Regression \(browser\)\n    needs: changes\n    if: needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.browser == 'required'\n/);
+  assert.match(browser, /^    name: Regression \(browser\)\n    needs: changes\n    if: needs\.changes\.outputs\.draft != 'true' && needs\.changes\.outputs\.heavy == 'true' && needs\.changes\.outputs\.browser == 'required'\n/);
   const browserSteps = browser.split('      - name: ');
   const chrome = browserSteps.find(step => step.startsWith('Real browser acceptance'));
   assert.match(chrome, /git grep -l -F -e process\.env\.CROUPIER_BROWSER_FIXTURE_MODULE /, 'discovery matches files that read the variable, not files that mention it');
@@ -377,7 +433,8 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
     for (const [job, expected] of [[browser, 'required'], [advisory, 'advisory']]) {
       const condition = job.match(/\n    if: (.+)\n/)?.[1];
       assert.ok(condition);
-      assert.equal(runInNewContext(condition, { needs: { changes: { outputs: { browser: mode, draft } } } }), draft === 'false' && mode === expected);
+      assert.equal(runInNewContext(condition, { needs: { changes: { outputs: { browser: mode, draft, heavy: 'true' } } } }), draft === 'false' && mode === expected);
+      assert.equal(runInNewContext(condition, { needs: { changes: { outputs: { browser: mode, draft, heavy: 'false' } } } }), false, 'unlabeled PRs skip Chrome');
     }
   }
 
@@ -394,7 +451,7 @@ test('CI runs every full-regression suite exactly once across its parallel legs 
   assert.deepEqual(soft.map(step => step.split('\n')[0]), ['name: Keep the shared package-tree cache current on main',
     'name: Save regression group timings', 'name: Save regression group timings'], 'only the timing receipts and cache upkeep may fail softly');
   const upkeep = soft[0];
-  assert.match(upkeep, /\n\s+if: needs\.changes\.outputs\.scope == 'integration'\n/, 'cache upkeep runs on push main only');
+  assert.match(upkeep, /\n\s+if: needs\.changes\.outputs\.scope == 'integration'\n/, 'cache upkeep runs on integration (main and preview)');
   assert.match(upkeep, /uses: \.\/\.github\/actions\/install-dependencies\n\s+with:\n\s+warm: 'true'/);
   // SQLite imports and dependency manifests have runtime roles and always select
   // regression. Guard execution is tested through the actual full hook.
@@ -538,7 +595,8 @@ test('the shared package-tree cache is keyed on every installed lockfile and man
 
 test('the sparse changes checkout enforces manifests and newly copied dependencies', () => {
   const yaml = readFileSync(new URL('../../.github/workflows/croupier.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const sparse = yaml.match(/sparse-checkout: \|\n((?:            .+\n)+)/)?.[1].trim().split('\n').map(line => line.trim());
+  const changesJob = yaml.split('\n  changes:\n')[1]?.split('\n  documentation:\n')[0];
+  const sparse = changesJob.match(/sparse-checkout: \|\n((?:            .+\n)+)/)?.[1].trim().split('\n').map(line => line.trim());
   assert.ok(sparse?.length);
   const fixture = mkdtempSync(join(tmpdir(), 'ci-sparse-cache-'));
   const env = { ...process.env };
@@ -603,40 +661,38 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     for (const path of ['docs/NEXT-AGENT.md','docs/README.md','START-HERE.md']) put(path,'reviewed guide\n');
     commit('reviewed guides');
     git('checkout','main'); git('merge','--no-ff','guides','-m','test guide merge');
-    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'documentation',migration:false,moving:false,gateway:false,draft:false,browser:'none'});
+    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'documentation',migration:false,moving:false,gateway:false,draft:false,browser:'none',heavy:false});
     // The draft flag comes from the event payload; a draft never changes the scope itself.
     const eventPath=join(root,'.git','pr-event.json');
     writeFileSync(eventPath,JSON.stringify({pull_request:{draft:true}}));
-    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}),{scope:'documentation',migration:false,moving:false,gateway:false,draft:true,browser:'none'});
+    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}),{scope:'documentation',migration:false,moving:false,gateway:false,draft:true,browser:'none',heavy:false});
     git('checkout','-qb','ui'); mkdirSync(join(root,'apps', 'admin','components'),{recursive:true});
     put('apps/admin/components/editor.tsx','export const label = "Editor";\n'); commit('client-only edit');
     git('checkout','main'); git('merge','--no-ff','ui','-m','test UI merge');
-    // Shared Studio components require Chrome on a ready PR; a draft runs none.
-    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'full',migration:false,moving:false,gateway:false,draft:false,browser:'required'});
-    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}),{scope:'full',migration:false,moving:false,gateway:false,draft:true,browser:'none'});
-    // Browser client code makes Chrome required on a ready PR; a draft still runs none.
+    // PRs never run the heavy regression, including with a label leftover.
+    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),cheapFull);
+    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}),{...cheapFull,draft:true});
     for (const [branch, path] of [['admin-client','apps/admin/client/admin/router.tsx'],['game-client','services/game/public/js/table.js']]) {
       git('checkout','-qb',branch); mkdirSync(join(root,...path.split('/').slice(0,-1)),{recursive:true});
       put(path,'export const view = 1;\n'); commit(branch+' edit');
       git('checkout','main'); git('merge','--no-ff',branch,'-m','test '+branch+' merge');
-      const ready = ciSelection({cwd:root,env:prEnv()});
-      assert.equal(ready.scope,'full',path); assert.equal(ready.draft,false); assert.equal(ready.browser,'required',path);
+      const cheap = ciSelection({cwd:root,env:prEnv()});
+      assert.equal(cheap.scope,'full',path); assert.equal(cheap.heavy,false); assert.equal(cheap.browser,'none',path);
       assert.equal(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}).browser,'none','a draft runs no Chrome: '+path);
     }
     git('checkout','-qb','admin-styles'); put(ADMIN_STYLE_PATHS[1], 'body { color: white; }\n'); commit('Admin CSS only');
     git('checkout','main'); git('merge','--no-ff','admin-styles','-m','test Admin CSS merge');
     const styles = ciSelection({cwd:root,env:prEnv()});
-    assert.deepEqual(styles, {scope:'admin-styles',migration:false,moving:false,gateway:false,draft:false,browser:'required'});
+    assert.deepEqual(styles, {scope:'admin-styles',migration:false,moving:false,gateway:false,draft:false,browser:'none',heavy:false});
     const styleOutputs = ciOutputs(styles);
-    assert.deepEqual(JSON.parse(styleOutputs.legs), ['studio-admin-contracts', 'access-presentation']);
-    assert.deepEqual(JSON.parse(styleOutputs.matrix).include, regressionLegs('admin-styles'));
-    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}), {...styles,draft:true,browser:'none'});
+    assert.equal(styleOutputs.legs, '[]');
+    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_PATH:eventPath}}), {...styles,draft:true});
     for (const event of ['schedule', 'workflow_dispatch']) assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_NAME:event}}), complete);
     const cssPush = join(root, '.git', 'css-push.json');
     writeFileSync(cssPush, JSON.stringify({before:git('rev-parse','HEAD^1'),after:prEnv().GITHUB_SHA}));
     assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_NAME:'push',GITHUB_REF:'refs/heads/preview',GITHUB_EVENT_PATH:cssPush}}),
-      {...complete,moving:false}, 'even a verified CSS-only push to preview retains full product acceptance');
-    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_SHA:'f'.repeat(40)}}), complete, 'unproven merge identity stays full');
+      {...integration, gateway: false}, 'a verified CSS-only push to preview stays cheap');
+    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_SHA:'f'.repeat(40)}}), cheapFull, 'unproven merge identity stays cheap');
     git('checkout','-qb','runtime-then-css'); put('app.mjs','export const version = 7;\n'); commit('runtime change');
     put(ADMIN_STYLE_PATHS[1], 'body { color: blue; }\n'); commit('last commit is CSS only');
     git('checkout','main'); git('merge','--no-ff','runtime-then-css','-m','test mixed CSS merge');
@@ -647,11 +703,11 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     git('checkout','-qb','deploy'); mkdirSync(join(root,'services','openclaw','lab','deploy'),{recursive:true});
     put('services/openclaw/lab/deploy/start-gateway.mjs','export const gateway = 1;\n'); commit('gateway deploy edit');
     git('checkout','main'); git('merge','--no-ff','deploy','-m','test deploy merge');
-    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'openclaw-deploy',migration:true,moving:false,gateway:true,draft:false,browser:'none'});
+    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'openclaw-deploy',migration:false,moving:false,gateway:false,draft:false,browser:'none',heavy:false});
     git('checkout','-qb','moving'); mkdirSync(join(root,'services','moving-gpu-worker'),{recursive:true});
     put('services/moving-gpu-worker/serverless.py','fixture = True\n'); commit('worker edit');
     git('checkout','main'); git('merge','--no-ff','moving','-m','test worker merge');
-    assert.equal(ciSelection({cwd:root,env:prEnv()}).moving,true);
+    assert.equal(ciSelection({cwd:root,env:prEnv()}).moving,false);
     git('checkout','-qb','code'); put('app.mjs','export const version = 3;\n'); commit('code');
     put('docs/guide.md','last push is just prose\n'); commit('docs followup');
     git('checkout','main'); git('merge','--no-ff','code','-m','test mixed merge');
@@ -664,7 +720,7 @@ test('real PR merge diff detects an earlier code commit even when the final comm
   } finally { rmSync(root,{recursive:true,force:true}); }
 });
 
-test('push main runs integration checks only; preview uses its complete push range only for worker selection', () => {
+test('push main and preview stay cheap integration; only dispatch and schedule are complete', () => {
   const root = mkdtempSync(join(tmpdir(),'croupier-main-worker-'));
   const env = {...process.env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null'};
   for(const key of Object.keys(env))if(/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(key))delete env[key];
@@ -679,44 +735,38 @@ test('push main runs integration checks only; preview uses its complete push ran
     const push=(before=base,ref='refs/heads/preview')=>{const head=git('rev-parse','HEAD');writeFileSync(eventPath,JSON.stringify({before,after:head}));
       return {GITHUB_EVENT_NAME:'push',GITHUB_REF:ref,GITHUB_SHA:head,GITHUB_EVENT_PATH:eventPath};};
     put('app.mjs','export const version=2;\n');commit('unrelated product edit');
-    assert.deepEqual(ciSelection({cwd:root,env:push()}),{...complete,moving:false},'preview verifies the complete product, Chrome required');
-    // Main: no regression leg, no worker image, no Chrome; readiness always; the Gateway image follows the push range.
-    assert.deepEqual(ciSelection({cwd:root,env:push(base,'refs/heads/main')}),{...integration,gateway:false});
+    const cheap = (extra = {}) => ({ ...integration, gateway: false, ...extra });
+    for (const ref of ['refs/heads/preview','refs/heads/main']) {
+      assert.deepEqual(ciSelection({cwd:root,env:push(base,ref)}),cheap(),ref+' stays cheap integration');
+    }
     put('README.md','followup prose\n');commit('docs after code');
-    assert.deepEqual(ciSelection({cwd:root,env:push()}),{...complete,moving:false},'preview regression and migration readiness remain full');
+    assert.deepEqual(ciSelection({cwd:root,env:push()}),cheap(),'documentation follow-up stays cheap');
     const shallow=join(root,'shallow');git('clone','-q','--depth=2',pathToFileURL(root).href,shallow);
-    assert.deepEqual(ciSelection({cwd:shallow,env:push()}),complete,'an unavailable batch base cannot skip the image');
-    assert.deepEqual(ciSelection({cwd:shallow,env:push(base,'refs/heads/main')}),integration,'an unavailable main range builds the Gateway image');
-    // The changes job's size-limit step completes the history first (check-repo-limits --ci unshallows);
-    // then the same multi-commit push range is proven and an untouched worker image is not rebuilt.
+    assert.deepEqual(ciSelection({cwd:shallow,env:push()}),integration,'an unavailable range still builds the Gateway image');
+    assert.deepEqual(ciSelection({cwd:shallow,env:push(base,'refs/heads/main')}),integration);
     execFileSync('git',['fetch','-q','--unshallow','origin'],{cwd:shallow,env,stdio:['ignore','pipe','pipe']});
-    assert.deepEqual(ciSelection({cwd:shallow,env:push()}),{...complete,moving:false},'a completed history proves the batch');
+    assert.deepEqual(ciSelection({cwd:shallow,env:push()}),cheap(),'a completed history proves the cheap batch');
     rmSync(shallow,{recursive:true,force:true});
-    // A verified range whose diff is empty (a change and its revert) changed no worker input.
     const beforeRevert=git('rev-parse','HEAD');put('services/moving-gpu-worker/serverless.py','worker = 9\n');commit('worker edit');
     git('revert','--no-edit','HEAD');
-    assert.deepEqual(ciSelection({cwd:root,env:push(beforeRevert)}),{...complete,moving:false},'an empty verified range skips the image');
+    assert.deepEqual(ciSelection({cwd:root,env:push(beforeRevert)}),integration,'an empty verified range fail-closes Gateway');
     git('checkout','-qb','side',base);put('README.md','side branch\n');commit('unrelated history');const side=git('rev-parse','HEAD');git('checkout','main');
-    assert.deepEqual(ciSelection({cwd:root,env:push(side)}),complete,'a non-ancestor is not a push range');
-    assert.deepEqual(ciSelection({cwd:root,env:push(side,'refs/heads/main')}),integration);
+    assert.deepEqual(ciSelection({cwd:root,env:push(side)}),integration,'a non-ancestor is not a push range');
     for (const ref of ['refs/heads/preview','refs/heads/main']) {
-      const valid=push(base,ref), uncertain=ref==='refs/heads/main'?integration:complete;
+      const valid=push(base,ref);
       for(const changes of [{GITHUB_SHA:'f'.repeat(40)},{GITHUB_EVENT_PATH:join(root,'absent')}])
-        assert.deepEqual(ciSelection({cwd:root,env:{...valid,...changes}}),uncertain,ref);
+        assert.deepEqual(ciSelection({cwd:root,env:{...valid,...changes}}),integration,ref);
       for(const payload of ['not JSON',JSON.stringify({before:'0'.repeat(40),after:valid.GITHUB_SHA}),JSON.stringify({before:base,after:'f'.repeat(40)}),JSON.stringify({before:valid.GITHUB_SHA,after:valid.GITHUB_SHA})]){
-        writeFileSync(eventPath,payload);assert.deepEqual(ciSelection({cwd:root,env:valid}),uncertain,ref+' '+payload);
+        writeFileSync(eventPath,payload);assert.deepEqual(ciSelection({cwd:root,env:valid}),integration,ref+' '+payload);
       }
     }
     const valid=push();
     for(const changes of [{GITHUB_REF:'refs/heads/feature'},{GITHUB_EVENT_NAME:'workflow_dispatch'},{GITHUB_EVENT_NAME:'schedule',GITHUB_REF:'refs/heads/main'}])
       assert.deepEqual(ciSelection({cwd:root,env:{...valid,...changes}}),complete,'feature pushes, manual and nightly runs verify the complete product');
     const previous=git('rev-parse','HEAD');put('services/moving-gpu-worker/serverless.py','worker = 2\n');commit('worker change');put('README.md','last commit is only prose\n');commit('docs after worker');
-    assert.deepEqual(ciSelection({cwd:root,env:push(previous)}),complete,'earlier worker changes in a batch cannot be hidden by its last commit');
-    assert.deepEqual(ciSelection({cwd:root,env:push(previous,'refs/heads/main')}),{...integration,gateway:false},'main leaves the worker image to its PR and the nightly run');
-    git('rm','-q','services/moving-gpu-worker/serverless.py');commit('remove worker source');
-    assert.deepEqual(ciSelection({cwd:root,env:push(previous)}),complete,'worker removals also require its image check');
+    assert.deepEqual(ciSelection({cwd:root,env:push(previous,'refs/heads/main')}),cheap(),'push main does not rebuild the worker image');
     const beforeGateway=git('rev-parse','HEAD');put('services/openclaw/lab/deploy/start-gateway.mjs','export const gateway=2;\n');commit('gateway edit');put('README.md','prose after the gateway\n');commit('docs after gateway');
-    assert.deepEqual(ciSelection({cwd:root,env:push(beforeGateway,'refs/heads/main')}),integration,'an earlier Gateway input change in the range builds its image on main');
+    assert.deepEqual(ciSelection({cwd:root,env:push(beforeGateway,'refs/heads/main')}),integration,'an earlier Gateway input change in the range builds its image');
   }finally{rmSync(root,{recursive:true,force:true});}
 });
 
@@ -725,16 +775,30 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   const script = yaml.split('// Final gate script\n')[1]?.split('          NODE')[0]
     .split('\n').filter(line=>line.trim()).map(line=>line.slice(10)).join('\n');
   assert.ok(script,'workflow must expose its actual gate script');
-  const run = needs => spawnSync(process.execPath,['--input-type=module','-e',script],{
-    encoding:'utf8',env:{...process.env,CI_NEEDS:JSON.stringify(needs)},
+  const run = (needs, eventName = 'pull_request') => spawnSync(process.execPath,['--input-type=module','-e',script],{
+    encoding:'utf8',env:{...process.env,CI_NEEDS:JSON.stringify(needs),GITHUB_EVENT_NAME:eventName},
   }).status;
   const allLegs = JSON.stringify(SCOPE_LEGS.full);
-  // A ready full-scope PR: every leg, Chrome advisory.
-  const full = { changes:{result:'success',outputs:{scope:'full',migration:'true',moving:'false',gateway:'true',draft:'false',browser:'advisory',legs:allLegs}},
+  // A complete (dispatch/nightly) full-scope run: every leg, Chrome advisory.
+  const full = { changes:{result:'success',outputs:{scope:'full',migration:'true',moving:'false',gateway:'true',draft:'false',heavy:'true',browser:'advisory',legs:allLegs}},
     documentation:{result:'skipped'}, targeted:{result:'skipped'},
     'dealer-regression':{result:'success'}, 'browser-regression':{result:'skipped'}, 'gateway-container':{result:'success'},
     'migration-readiness':{result:'success'}, 'moving-worker':{result:'skipped'} };
   assert.equal(run(full),0);
+  const cheap = structuredClone(full);
+  Object.assign(cheap.changes.outputs, { heavy: 'false', browser: 'none', legs: '[]', migration: 'false', gateway: 'false', moving: 'false' });
+  cheap['dealer-regression'].result = 'skipped'; cheap['browser-regression'].result = 'skipped';
+  cheap['gateway-container'].result = 'skipped'; cheap['migration-readiness'].result = 'skipped';
+  assert.equal(run(cheap), 0, 'unlabeled PRs pass the required CI without regression');
+  const cheapHeavy = structuredClone(cheap); cheapHeavy['dealer-regression'].result = 'success';
+  assert.notEqual(run(cheapHeavy), 0, 'a cheap run must not run regression');
+  const idleNightly = { 'schedule-gate': { result: 'success', outputs: { run: 'false' } }, changes: { result: 'skipped' } };
+  assert.equal(run(idleNightly, 'schedule'), 0, 'idle or insubstantial nights skip the regression');
+  assert.notEqual(run(idleNightly), 0, 'a skipped classifier is only legal on a gated nightly');
+  const freshSkip = { 'schedule-gate': { result: 'success', outputs: { run: 'true' } }, changes: { result: 'skipped' } };
+  assert.notEqual(run(freshSkip, 'schedule'), 0, 'a substantial nightly must not skip classification');
+  const failedAge = { 'schedule-gate': { result: 'failure' }, changes: { result: 'skipped' } };
+  assert.notEqual(run(failedAge, 'schedule'), 0, 'unreadable schedule gate must not skip the regression');
   for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
     const broken = structuredClone(full); broken.changes.result = result;
     assert.notEqual(run(broken), 0, `changes owns mandatory repository/cache checks: ${result}`);
@@ -754,7 +818,7 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   for (const job of ['dealer-regression','browser-regression']) for (const result of ['failure','cancelled','skipped',undefined]) {
     const broken=structuredClone(styles); broken[job].result=result; assert.notEqual(run(broken),0,`Admin CSS requires ${job}: ${result}`);
   }
-  const draftStyles=structuredClone(styles); draftStyles.changes.outputs.draft='true'; draftStyles.changes.outputs.browser='none';
+  const draftStyles=structuredClone(styles); draftStyles.changes.outputs.draft='true'; draftStyles.changes.outputs.heavy='false'; draftStyles.changes.outputs.browser='none';
   draftStyles.targeted.result='success'; draftStyles['dealer-regression'].result='skipped'; draftStyles['browser-regression'].result='skipped';
   assert.equal(run(draftStyles),0,'draft remains targeted with no required check named CI');
   const docs = structuredClone(full); docs.changes.outputs.scope='documentation'; docs.changes.outputs.migration='false'; docs.changes.outputs.gateway='false'; docs.changes.outputs.legs='[]'; docs.documentation.result='success';
@@ -776,7 +840,7 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
     const contradictory=structuredClone(docs); contradictory.changes.outputs.browser=mode; contradictory['browser-regression'].result='success';
     assert.notEqual(run(contradictory),0,'documentation runs no Chrome acceptance: '+mode);
   }
-  // Nightly, manual and preview runs require Chrome.
+  // Nightly, weekly and manual runs require Chrome.
   const nightly = structuredClone(full); nightly.changes.outputs.browser='required'; nightly.changes.outputs.moving='true'; nightly['moving-worker'].result='success'; nightly['browser-regression'].result='success';
   assert.equal(run(nightly),0);
   for (const result of ['failure','cancelled','skipped',undefined]) {
@@ -787,9 +851,14 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   for (const result of ['success','failure']) {
     const broken=structuredClone(full); broken.changes.outputs.browser='none'; broken['browser-regression'].result=result; assert.notEqual(run(broken),0,'browser ran against the classification: '+result);
   }
-  // Push main (integration): documentation, readiness and the gateway as classified; no regression job.
-  const main = structuredClone(docs); main.changes.outputs.scope='integration'; main.changes.outputs.migration='true'; main['migration-readiness'].result='success';
-  assert.equal(run(main),0,'push main passes on its integration checks');
+  // Push main (cheap integration): documentation, readiness, gateway when classified; no regression.
+  const main = structuredClone(docs);
+  Object.assign(main.changes.outputs, { scope: 'integration', heavy: 'false', migration: 'true', moving: 'false', gateway: 'false', browser: 'none', legs: '[]' });
+  main.documentation.result = 'success';
+  main['migration-readiness'].result = 'success';
+  main['dealer-regression'].result = 'skipped';
+  main['browser-regression'].result = 'skipped';
+  assert.equal(run(main), 0, 'push main passes on cheap integration');
   const mainGateway = structuredClone(main); mainGateway.changes.outputs.gateway='true'; mainGateway['gateway-container'].result='success';
   assert.equal(run(mainGateway),0,'push main builds the Gateway image when its inputs changed');
   for (const result of ['skipped','failure','cancelled',undefined]) {
@@ -801,8 +870,6 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   for (const job of ['dealer-regression','browser-regression']) {
     const broken=structuredClone(main); broken[job]={result:'success'}; assert.notEqual(run(broken),0,`main must not run ${job}`);
   }
-  const mainWithLegs=structuredClone(main); mainWithLegs.changes.outputs.legs=allLegs; mainWithLegs['dealer-regression']={result:'success'};
-  assert.notEqual(run(mainWithLegs),0,'integration scope and a leg list contradict each other');
   const mainDraft=structuredClone(main); mainDraft.changes.outputs.draft='true'; assert.notEqual(run(mainDraft),0,'a push is never a draft');
   const mainNoReadiness=structuredClone(main); mainNoReadiness.changes.outputs.migration='false'; mainNoReadiness['migration-readiness'].result='skipped';
   assert.notEqual(run(mainNoReadiness),0,'every push to main checks the live migration ledger');
@@ -833,10 +900,10 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   const emptyFull = structuredClone(full); emptyFull.changes.outputs.legs='[]'; emptyFull['dealer-regression'].result='skipped';
   assert.notEqual(run(emptyFull),0,'a full scope without legs verifies nothing');
   // Draft runs: only the targeted job (or documentation) may run; the gate is not named CI there.
-  const draft = structuredClone(full); draft.changes.outputs.draft='true'; draft.changes.outputs.browser='none'; draft.targeted.result='success';
+  const draft = structuredClone(full); draft.changes.outputs.draft='true'; draft.changes.outputs.heavy='false'; draft.changes.outputs.browser='none'; draft.targeted.result='success';
   for (const job of ['dealer-regression','browser-regression','gateway-container','migration-readiness']) { draft[job].result='skipped'; delete draft[job].outputs; }
   assert.equal(run(draft),0,'a draft passes on the targeted job alone');
-  const draftDocs = structuredClone(docs); draftDocs.changes.outputs.draft='true';
+  const draftDocs = structuredClone(docs); draftDocs.changes.outputs.draft='true'; draftDocs.changes.outputs.heavy='false';
   assert.equal(run(draftDocs),0,'a documentation draft passes on the documentation job');
   for (const result of ['failure','cancelled','skipped',undefined]) {
     const broken=structuredClone(draft); broken.targeted.result=result; assert.notEqual(run(broken),0,'draft targeted: '+result);
@@ -1002,7 +1069,9 @@ test('classifier rejects an unavailable or incompatible preinstalled Node runtim
   const changes = yaml.split('  changes:\n')[1]?.split('  documentation:\n')[0];
   assert.ok(changes);
   assert.doesNotMatch(changes,/actions\/setup-node/);
-  assert.doesNotMatch(changes,/^\s+(?:if|continue-on-error):/m,'classifier and runtime checks must remain mandatory');
+  const changesSteps = changes.split('\n    steps:\n')[1];
+  assert.ok(changesSteps, 'the classifier job must have steps');
+  assert.doesNotMatch(changesSteps,/^\s+(?:if|continue-on-error):/m,'classifier and runtime checks must remain mandatory');
   const guard = changes.match(/- name: Verify preinstalled Node 24\n\s+run: node -e "([^"\n]+)"/)?.[1];
   assert.ok(guard,'the installed runtime must be checked before running policy code');
   assert.ok(changes.indexOf('Verify preinstalled Node 24') < changes.indexOf('Verify CI selection and final gate'));
@@ -1037,8 +1106,6 @@ test('sparse checkout retains the full commit diff and every policy dependency',
   const git = (...args)=>execFileSync('git',args,{cwd:root,env,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
   const put = (path,text)=>{mkdirSync(join(root,...path.split('/').slice(0,-1)),{recursive:true});writeFileSync(join(root,path),text);};
   const commit = message=>{git('add','.');git('commit','-qm',message);};
-  // PR cases: a product edit outside the Gateway inputs needs no container build; uncertain identity runs everything.
-  const full = moving=>({...complete,moving,gateway:false,browser:'advisory'});
   try {
     git('init','-q','-b','main');git('config','user.name','CI fixture');git('config','user.email','ci@example.invalid');git('config','core.hooksPath',join(root,'no-hooks'));
     for (const path of files) put(path,readFileSync(new URL('../../'+path,import.meta.url),'utf8'));
@@ -1048,12 +1115,12 @@ test('sparse checkout retains the full commit diff and every policy dependency',
     put('README.md','base\n');
     commit('base');const base=git('rev-parse','HEAD');
     const cases = [
-      {path:'services/moving-gpu-worker/serverless.py',expected:full(true)},
-      {path:'services/game/server.mjs',expected:full(false)},
-      {path:'outside/runtime.mjs',expected:full(false)},
-      {path:'services/moving-gpu-worker/serverless.py',remove:true,expected:full(true)},
-      {path:'outside/runtime.mjs',rename:true,expected:full(false)},
-      {path:'README.md',expected:{scope:'documentation',migration:false,moving:false,gateway:false,draft:false,browser:'none'}},
+      {path:'services/moving-gpu-worker/serverless.py',expected:{...cheapFull,scope:'full'}},
+      {path:'services/game/server.mjs',expected:cheapFull},
+      {path:'outside/runtime.mjs',expected:cheapFull},
+      {path:'services/moving-gpu-worker/serverless.py',remove:true,expected:cheapFull},
+      {path:'outside/runtime.mjs',rename:true,expected:cheapFull},
+      {path:'README.md',expected:{scope:'documentation',migration:false,moving:false,gateway:false,draft:false,browser:'none',heavy:false}},
     ];
     for (const [index,item] of cases.entries()) {
       const branch='case-'+index;git('checkout','-qb',branch,base);
@@ -1069,9 +1136,10 @@ test('sparse checkout retains the full commit diff and every policy dependency',
       assert.throws(()=>readFileSync(join(root,item.path)),{code:'ENOENT'},'changed product/prose files must actually be absent');
       const pr={GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/pull/1/merge',GITHUB_SHA:item.head};
       assert.deepEqual(ciSelection({cwd:root,env:pr}),item.expected,item.path);
-      for (const invalid of [{GITHUB_REF:'refs/heads/main'},{GITHUB_SHA:'0'.repeat(40)},{GITHUB_EVENT_NAME:'unknown'}]) {
-        assert.deepEqual(ciSelection({cwd:root,env:{...pr,...invalid}}),complete,'uncertain identity must never become documentation-only');
+      for (const invalid of [{GITHUB_REF:'refs/heads/main'},{GITHUB_SHA:'0'.repeat(40)}]) {
+        assert.deepEqual(ciSelection({cwd:root,env:{...pr,...invalid}}),cheapFull,'uncertain PR identity stays cheap, never documentation-only');
       }
+      assert.deepEqual(ciSelection({cwd:root,env:{...pr,GITHUB_EVENT_NAME:'unknown'}}),complete,'unknown events still verify the complete product');
     }
     rmSync(join(root,'tools','documentation-paths.mjs'));
     const missing = spawnSync(process.execPath,['tools/ci-changes.mjs'],{

@@ -36,7 +36,30 @@ permissions:
   contents: read
 
 jobs:
+  nightly-fresh:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      fresh: ${{ steps.age.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: Skip nightly when main has no commits in 24h
+        id: age
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$age" -lt 86400 ]; then
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+            echo "Nightly: no commits in 24h; skipping."
+          fi
+
   keyless:
+    needs: [nightly-fresh]
+    if: always() && (github.event_name != 'schedule' || needs.nightly-fresh.result != 'success' || needs.nightly-fresh.outputs.fresh == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -1126,6 +1126,7 @@ test('the Foreign branch guard workflow runs from main on pull_request_target an
   assert.match(yaml, /^name: Foreign branch guard$/m);
   assert.match(yaml, /^ {4}name: Foreign branch guard$/m, 'the job name is the required check');
   assert.match(yaml, /^ {2}pull_request_target:\n {4}branches: \[main, preview\]$/m);
+  assert.doesNotMatch(yaml, /types: \[.*edited/, 'title/body edits must not re-run the required check');
   assert.match(yaml, /^ {10}ref: main$/m, 'the policy is read from main, never from the pull request');
   assert.doesNotMatch(yaml, /head\.sha|\$\{\{ *secrets\.|^ +pull_request:/m, 'no pull request code, no secrets');
   assert.match(yaml, /HEAD_REF: \$\{\{ github\.event\.pull_request\.head\.ref \}\}/);
