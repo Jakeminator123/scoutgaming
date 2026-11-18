@@ -189,6 +189,13 @@ function settleIdleBy(startAt) {
 const idleItem = c => ({ url: c.url, sound: false, kind: "idle", from: c.from ?? 'vila', to: c.to ?? 'vila' });
 // a chain clip is one of the dealer's own idles (dealers.js: Paow's in v2/, Astrid 2.0's in idle-v2/), by its take name
 const chainItem = c => ({ url: dealer.idles?.find(i => i.id === c.take)?.url ?? dealerClipUrl(`/media/deal/${c.take}.mp4`), sound: false, kind: "idle", chain: c.talk, id: `idle_${c.take}`, startAt: c.startAt, dur: c.frames / 24, timelineTime: c.timelineTime, untilStart: c.untilStart });
+// SV2-869 (Kevin 18 Nov: at a table's tempo only the dealing clips may run faster; the idles stay at their own pace): the wait
+// chain while a player decides (idle-chain.js waitClipAt, talk id 'wait:<seed>') carries no speech, so its phase is loose. A
+// piece of it that comes up late is neither glided (up to 1.6x), nor seeked (a jump, the mobile layout), nor cut by the clock:
+// it plays through at 1.0x and the chain goes on with the piece the table names next (every piece starts and ends in VILA).
+// A talk's chain keeps the glide/seek: the mouth map sits on tagged frames. Measured 18 Nov on five staging tables: every
+// wait piece came up 0.15-0.3 s late at Normal as well as Fast (the handover below had missed), glided to 1.3-1.58x.
+const waitChain = item => typeof item?.chain === 'string' && item.chain.startsWith('wait:');
 // The idle to play after the one on screen, prepared in the hidden video while this one plays (e2e 20 Oct: setting src
 // after 'ended' took 40–200 ms per switch, a stop in VILA of up to 5 frames, twice as often with 1.6 s takes). The next
 // clip of a chain, else the next random idle. A deal or line that comes first simply takes the element instead.
@@ -257,6 +264,12 @@ function next() {
 }
 
 const CLIP_SOON_MS = 180;
+// SV2-869: the handover to the prepared successor fires from this many frames before the end, not 1.5 (= only the very last
+// frame of a 22-frame piece, 0.875 of 0.917 s): one dropped last frame and the piece ran to 'ended', the successor came up
+// 0.15-0.3 s late on every piece (five staging tables, 18 Nov). The successor still waits for its own slot (start: untilStart,
+// shared-table.js idleChain), so an earlier handover does not start it early. Chain pieces only: a random idle has no slot to
+// wait for and keeps the 1.5-frame handover (its successor would start early and snip its last frames).
+const HANDOVER_FRAMES = 3.5;
 function showOnly(v) {
   v.classList.add("on");
   for (const o of VIDEOS) if (o !== v && o.classList.contains("on")) { o.classList.remove("on"); o.pause(); }
@@ -296,7 +309,7 @@ async function play(item) {
     if (done || token !== playToken) return;
     if(item.timelineTime){
       const target=item.timelineTime();
-      if(target>=item.dur){finish(true);return;}
+      if(target>=item.dur&&!waitChain(item)){finish(true);return;}   // a wait piece plays through (SV2-869)
       // Catch up after buffering/backgrounding; never replay the beginning of an expired turn.
       // A take at a table's tempo (Emil 28 Oct) that came up a little late catches up by running a little faster instead of
       // seeking (a seek skipped his reach for the card, and at 2.5x 60 ms late was a seek). The rate is set ONCE, on its
@@ -305,10 +318,10 @@ async function play(item) {
       const far=.4*(item.tempo??1);
       // a chain clip catching up (start, above) runs at its own pace again once in phase; one drifting a little glides back
       // (6-8 %, unseen) instead of waiting to be seeked; the rate is set only when it changes (a rate set every frame drops frames)
-      if(item.chain&&smooth()&&!v.seeking){const d=target-v.currentTime;
+      if(item.chain&&smooth()&&!waitChain(item)&&!v.seeking){const d=target-v.currentTime;
         if(item.catchUp){if(d<=.02){item.catchUp=false;v.playbackRate=1;}}
         else{const want=d>.06?1.08:d<-.06?.93:1;if(Math.abs(v.playbackRate-want)>.001)v.playbackRate=want;}}
-      if(!v.seeking&&Math.abs(v.currentTime-target)>far){v.currentTime=target;}
+      if(!v.seeking&&!waitChain(item)&&Math.abs(v.currentTime-target)>far){v.currentTime=target;}
       else if(item.tempo&&item.baseRate&&(item.retimed??0)<2&&(!item.retimed||(v.currentTime>item.dur/2&&Math.abs(target-v.currentTime)>2/24))){
         // (Emil 12 Nov / Kevin: at most 1.15x at Fast, 1.25x else; was 1.4x on top of the tempo, 2.8x at Fast: more to decode, later still)
         const left=item.dur-target;
@@ -320,7 +333,7 @@ async function play(item) {
     // 'ended': the event and the timeout after it left a window with no playing video on a busy main thread (e2e 20 Oct).
     // (Emil 7 Nov: only while the hidden video still holds that successor: a deal take fetched into it since (preloadNext)
     // handed over too, and next() then started the clip on screen again on the other video, near its end, after a seek)
-    if (item.kind === 'idle' && nextIdle && nextIdle.video !== v && holds(nextIdle.video)?.url === nextIdle.item.url && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - 1.5 / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
+    if (item.kind === 'idle' && nextIdle && nextIdle.video !== v && holds(nextIdle.video)?.url === nextIdle.item.url && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - (item.chain ? HANDOVER_FRAMES : 1.5) / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
     if (v.requestVideoFrameCallback) frameId = v.requestVideoFrameCallback(tick);
   };
   const finish = (ok = true, { handover = false } = {}) => {
@@ -379,9 +392,9 @@ async function play(item) {
     // before it ended) and runs faster until it is in phase, instead of seeking: every seek decoded from the clip's one key
     // frame, 40-160 ms of a held picture, then a jump in her pose
     // (a 3 s idle up to 0.7 s late at most 1.3x: her answers' chains came up 0.45-0.6 s late on staging)
-    const glide=item.chain&&smooth()&&offset>1/24&&offset<=Math.max(.35,.23*(v.duration||item.dur))&&(v.duration||item.dur)-offset>.3;
+    const glide=item.chain&&smooth()&&!waitChain(item)&&offset>1/24&&offset<=Math.max(.35,.23*(v.duration||item.dur))&&(v.duration||item.dur)-offset>.3;
     if(glide){item.catchUp=true;v.playbackRate=Math.min(1.6,(v.duration||item.dur)/((v.duration||item.dur)-offset));}
-    const seek=glide?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
+    const seek=glide||waitChain(item)?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
     if(seek) v.currentTime=seek;
     // Show the prepared layer BEFORE play(), so mobile WebKit does not start
     // decoding into an invisible layer and retain its first displayed frame.
