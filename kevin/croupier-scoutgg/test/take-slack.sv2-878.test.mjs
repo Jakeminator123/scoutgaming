@@ -16,15 +16,23 @@ test('slack: none at Astrid\'s own pace, 160 ms at a quicker table, 240 ms at Fa
   assert.equal(takeSlack(2.5), TAKE_SLACK_S.fast);
 });
 
+test('a dealer with his own slack in meta.json (Paow) gets it in place of the default', () => {
+  const paow = meta('paow');
+  assert.deepEqual(paow.slack, { quick: 0.36, fast: 0.32 }, 'Paow\'s takes come up later: more slack (18 Nov)');
+  assert.equal(takeSlack(1.5, paow), 0.36); assert.equal(takeSlack(2, paow), 0.32); assert.equal(takeSlack(1, paow), 0);
+  assert.equal(takeSlack(1.5, meta('astrid2')), TAKE_SLACK_S.quick, 'Astrid keeps the default');
+  for (const s of lay('paow', 1.5)) assert.equal(s.slack, 0.36);
+});
+
 test('a dealing take\'s slot is its frames at the tempo plus the slack; the take\'s own length and rate are unchanged', () => {
   for (const id of ['paow', 'astrid2']) {
     const fast = lay(id, 2), own = lay(id, 1);
     fast.forEach((s, i) => {
       assert.ok(s.frames > 0, `${id} ${s.track} has frames`);
-      assert.equal(s.slack, TAKE_SLACK_S.fast);
+      assert.equal(s.slack, meta(id).slack?.fast ?? TAKE_SLACK_S.fast);
       assert.equal(s.rate, 2);
       assert.equal(s.clip.dur, s.frames / 24, 'the take keeps its own length');
-      assert.ok(Math.abs((s.endAt - s.startAt) - (s.frames / 24 / 2 * 1000 + TAKE_SLACK_S.fast * 1000)) < 1e-6, `${id} ${s.track}: slot = frames/(24*2) + slack`);
+      assert.ok(Math.abs((s.endAt - s.startAt) - (s.frames / 24 / 2 * 1000 + s.slack * 1000)) < 1e-6, `${id} ${s.track}: slot = frames/(24*2) + slack`);
       assert.equal(own[i].slack, undefined, 'no slack at tempo 1');
       assert.ok(Math.abs((own[i].endAt - own[i].startAt) - own[i].frames / 24 * 1000) < 1e-6);
     });

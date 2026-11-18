@@ -87,7 +87,9 @@ export function callOverWait(t,wait,announced,ready=null){
 }
 /** Slack after a dealing take at a table's tempo (s): a late take plays through before the next card (SV2-878 A). */
 export const TAKE_SLACK_S={fast:.24,quick:.16};
-export function takeSlack(tempo=1){return tempo>=2?TAKE_SLACK_S.fast:tempo>1?TAKE_SLACK_S.quick:0;}
+// A dealer's own slack (meta.json "slack": {quick, fast}, seconds) when his takes come up later than the default covers
+// (Paow 18 Nov: 2 of 7 takes still cut on a Normal desktop table with the default 160 ms, the hand jumped felt→shoe).
+export function takeSlack(tempo=1,ready=null){const own=ready?.slack;if(tempo>=2)return own?.fast??TAKE_SLACK_S.fast;if(tempo>1)return own?.quick??TAKE_SLACK_S.quick;return 0;}
 export function readyTimeline(steps,ready,tempo=1) {
   const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
   // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
@@ -108,7 +110,7 @@ export function readyTimeline(steps,ready,tempo=1) {
       // a little late could not end before the next one started and was cut mid-motion (measured 18 Nov: 3 of 5 takes at
       // Fast, 16-21 frames of the hand lost). Each take now gets slack after it (TAKE_SLACK_S): the take still plays at
       // the tempo (the client fits it to slot - slack), a late one plays through, and the next card starts after it.
-      if(frames){const slack=takeSlack(tempo);s.endAt=at+frames/24/tempo*1000+slack*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;if(slack)s.slack=slack;}else s.endAt=at+length;
+      if(frames){const slack=takeSlack(tempo,ready);s.endAt=at+frames/24/tempo*1000+slack*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;if(slack)s.slack=slack;}else s.endAt=at+length;
     }else s.endAt=at+length;
     at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
   });
