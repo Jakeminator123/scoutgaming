@@ -106,8 +106,9 @@ one, as the new blackjack".
   Her mouth is laid on whatever clip the table shows (the throw clip too), so the length of the idle clips does not
   matter. Where "No more bets" starts comes from the lip sync (`roulette-lipsync.mjs spann`).
 - **The lines of a sweep** follow each other half a second apart (`svepAndning_s`).
-- **The sweep is laid to end** 0.8 s before "No more bets" (her voice's length is only known when it is made, so it is
-  counted 8 % long). The quiet comes before her subject, not between her last word and the throw.
+- **The sweep is laid to end** 0.8 s before "No more bets". Her voice for the whole sweep is made first
+  (`roulette-lipsync.mjs rost`): only the voice says how long a line is (counted from the words, the sweeps ended 5 s
+  early on staging). The quiet comes before her subject, not between her last word and the throw.
 - **The author is told** how many lines the gap holds (at most `perRunda`) and how many words they may have in all,
   once the ball is thrown: by then the server knows whether the round's line comes first.
 - **A story that fits is told whole.** Only when the gap holds fewer lines than a story needs is it told in two halves

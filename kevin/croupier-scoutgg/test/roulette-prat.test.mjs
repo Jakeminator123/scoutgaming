@@ -26,8 +26,10 @@ function rig({ cfg = CFG, amnen = null } = {}) {
       return amnen ? amnen(o, n) : { typ: o.samtal ? 'samtal' : 'skamt', rader: [{ say: `a${n} one two three`, till: null }, { say: `a${n} four five six`, till: null }], ide: 'x', ms: 10 }; },
     borjat: (o) => borjade.push(o), sagt: (o) => sagda.push(o.text) };
   // a line takes as long as its words and never starts over another; spann: where "No more bets" moves her mouth (L.spann)
+  // rost: her voice made ahead (48 samples a ms), as long as the line's words; a round's line is made in tal
   const lip = { ready: () => true, ledig: () => L.ledig, bordTal: () => said.filter((x) => !L.bort.has(x.id)), spann: () => L.spann ?? null,
-    tal: async (o) => { const startAt = Math.max(o.startAt ?? 0, c.t + 800, L.ledig + 400), talk = { ...o, id: `t${++id}`, startAt, endAt: startAt + taltid(antalOrd(o.text)) }; said.push(talk); L.ledig = talk.endAt; return talk; } };
+    rost: async (text) => { L.roster = (L.roster ?? 0) + 1; return { length: taltid(antalOrd(text)) * 48 }; },
+    tal: async (o) => { const startAt = Math.max(o.startAt ?? 0, c.t + 800, L.ledig + 400), talk = { ...o, id: `t${++id}`, startAt, endAt: startAt + (o.pcm ? o.pcm.length / 48 : taltid(antalOrd(o.text))) }; said.push(talk); L.ledig = talk.endAt; return talk; } };
   const p = createRoulettePrat({ chat, lip, cfg: () => cfg, now: c.now, random: () => 0.1 });
   const steg = async (s, ms = 0, g = 'g1') => { c.t += ms; p.sedd('demo', g); p.tick('demo', s); await tick(); };
   return { c, said, skrivna, borjade, sagda, L, p, steg, B: () => p._bord.get('demo') };
@@ -80,17 +82,19 @@ test('her show: the subject is written when the ball is thrown and said in one s
   assert.deepEqual([x.skrivna[0].perRunda, x.skrivna[0].ordMax], [4, 40], 'no line about the round comes first: four lines of 40 words in all fit the gap');
   assert.deepEqual([x.skrivna[0].spelare[0].namn, x.skrivna[0].kvar], ['Ann', 0]);
   await x.steg(s);
+  assert.equal(x.L.roster, 2, 'her voice for the whole sweep is made first: only the voice says how long a line is');
   assert.equal(x.said.length, 0, 'not ordered more than 24 s ahead');
   await x.steg(s, 12_000);
   assert.equal(x.said.length, 1, 'the first line is ordered ahead');
-  // two lines of four words: 1.9 s each and half a second between them, laid to end 0.8 s (and 8 %) before "No more bets"
-  assert.deepEqual([x.said[0].kind, x.said[0].text, x.said[0].startAt], ['smaprat', 'a1 one two three', K + 38_000 + 4_650 - 5_528]);
+  // two lines of 1 939 ms and half a second between them, laid to end 0.8 s before "No more bets"
+  assert.deepEqual([x.said[0].kind, x.said[0].text, x.said[0].startAt], ['smaprat', 'a1 one two three', K + 38_000 + 4_650 - 800 - 1_939 - 500 - 1_939]);
+  assert.ok(x.said[0].pcm, 'the line is ordered with the voice that was made');
   await x.steg(s);
   assert.equal(x.said.length, 1, 'the lip sync takes no line more than 20 s ahead');
   await x.steg(s, 9_000);
   assert.equal(x.said.length, 2);
   assert.equal(x.said[1].startAt, x.said[0].endAt + 500, 'half a second after the line before (svepAndning_s)');
-  assert.ok(x.said[1].endAt > K + 38_000 && x.said[1].endAt < K + 38_000 + 4_650, 'she talks while she throws, and is done before "No more bets"');
+  assert.equal(x.said[1].endAt, K + 38_000 + 4_650 - 800, 'she talks while she throws, and is done 0.8 s before "No more bets"');
   assert.equal(x.borjade.length, 0, 'not said yet');
   await x.steg(s, 15_000);
   assert.equal(x.borjade.length, 1, 'her subject has begun'); assert.deepEqual(x.sagda, ['a1 one two three']);
@@ -120,7 +124,7 @@ test('her show only with players at the table, never within 8 s of a chat messag
   assert.equal(x.skrivna.length, 0, 'a page that is only open is not a player');
   x.p.aktiv('demo', 'g1', 'Ann'); x.p.chattat('demo'); await x.steg(s); await x.steg(s, 5_000);
   assert.equal(x.said.length, 0, 'within 8 s of a chat message (her answer to it comes then)');
-  await x.steg(s, 4_000); await x.steg(s, 5_000);
+  await x.steg(s, 4_000); await x.steg(s, 5_000); await x.steg(s);
   assert.equal(x.said.length, 2, 'then her show goes on');
   // a chat answer goes before her own lines that have not begun: the lip sync takes them off the table's track
   x.p.chattat('demo'); x.L.bort.add(x.said[1].id);
@@ -150,7 +154,7 @@ test('with a pause between her subjects (amnespaus_s) a round goes by without on
   const x = rig({ cfg: { ...CFG, amnespaus_s: { min: 40, max: 50 } } }), K = x.c.t - 2000;
   const r = (nr, kastAt, kastad) => ({ nr, kastAt, spelas: kastad ? true : null, spelare: kastad ? 1 : 0, mal: kastad ? 12 : undefined, vinnare: [] });
   const s1 = { rundor: [r(1, K, true), r(2, K + 38_000, false)], historik: [12, 35] };
-  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s1); await x.steg(s1, 10_000); await x.steg(s1, 7_000);
+  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s1); await x.steg(s1, 10_000); await x.steg(s1, 7_000); await x.steg(s1);
   assert.equal(x.said.length, 2, 'her first subject, in the gap after the first round');
   // the second round is thrown: its gap comes before the pause is over
   const s2 = { rundor: [r(2, K + 38_000, true), r(3, K + 76_000, false)], historik: [12, 12, 35] };
@@ -159,7 +163,7 @@ test('with a pause between her subjects (amnespaus_s) a round goes by without on
   assert.equal(x.skrivna.length, 1, 'and none is written for it');
   // the third round: now the pause is over
   const s3 = { rundor: [r(3, K + 76_000, true), r(4, K + 114_000, false)], historik: [12, 12, 12, 35] };
-  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s3, 20_000); await x.steg(s3); await x.steg(s3, 6_000);
+  x.p.aktiv('demo', 'g1', 'Ann'); await x.steg(s3, 20_000); await x.steg(s3); await x.steg(s3, 6_000); await x.steg(s3);
   assert.equal(x.skrivna.length, 2);
   assert.ok(x.said.filter((t) => t.kind === 'smaprat').length >= 3, 'her next subject comes in the gap after the third round');
   assert.ok(x.said.filter((t) => t.kind === 'smaprat')[2].startAt >= x.said[1].endAt + 40_000, 'at least the pause after the last thing she said');

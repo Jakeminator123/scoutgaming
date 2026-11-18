@@ -29,7 +29,7 @@ const RODA = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32,
 const farg = (n) => (n === 0 ? "green" : RODA.has(n) ? "red" : "black");
 const SPELAD_TILL = 21_000;      // ms after kastAt: the picture is back on her and the winners are shown (spel.mjs tVinst)
 const FORE_UTROP = 2_700;        // without the lip sync's spans: a line of hers ends this long after a throw at the latest ("No more bets" is kept free from 3 s after it, roulette-lipsync.mjs FRI)
-const MARGINAL = 800;            // a sweep ends this long before "No more bets" (her voice's length is only known when it is made)
+const MARGINAL = 800;            // a sweep ends this long before "No more bets" moves her mouth
 const FRAMFOR = 7_000;           // a line of hers is ordered this long ahead (Emil 3 Nov: every page gets time to let a gesture end and have the mouth)
 const TYST_EFTER_CHATT = 8_000;  // her own line waits this long after a chat message (her answer to it comes in between)
 const AKTIV_MS = 300_000;        // a player is active 5 min after a bet or a chat message (Emil 2 Nov), an open page is not
@@ -78,6 +78,7 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
     // ordered, the story a conversation cut off, a conversation to write, her questions, the pause before her next sweep
     ko: [], planerade: [], svep: null, skriver: false, skrivTidigast: 0, parkerad: null, samtal: null, sistFraga: 0, fragaVid: 0, obesvarade: 0, vanta: 0, pausMs: 2_000, egetSlut: 0, amnesMs: 0, tur: [], typer: [], sist: null }).get(key);
   const andning = (c) => Math.round((c.svepAndning_s ?? 0.5) * 1000);   // between two lines of one sweep
+  const raknad = (text) => Math.round(taltid(antalOrd(text)) * 1.08);   // a line's length counted from its words (when her voice is not made yet), a little long
 
   // the slowest active player's time per mouth piece (ms, their pages measure it)
   const styckMax = (key) => { const B = tab(key); return Math.max(0, ...[...B.sedda.values()].filter((v) => now() - v.at < 12_000 && now() - (v.aktiv ?? 0) < AKTIV_MS).map((v) => v.styck ?? 0)); };
@@ -161,22 +162,31 @@ export function createRoulettePrat({ chat, lip, cfg = () => installningar('roule
     if (fri > t + 19_000) return;                                        // (the lip sync takes no line that far ahead)
     if (!B.svep || B.svep.trad !== rad.trad || B.svep.del !== rad.del) {
       const block = B.ko.filter((x) => x.trad === rad.trad && x.del === rad.del);
-      const langd = block.reduce((sum, x) => sum + taltid(antalOrd(x.say)), 0) + a * (block.length - 1);
+      // her voice for the whole sweep first: only the voice says how long a line is (counted from its words, the sweep
+      // ended 5 s before "No more bets" on staging 18 Nov), and the sweep is laid from its end
+      if (lip.rost && block.some((x) => x.durMs == null)) {
+        B.igang = true;
+        Promise.all(block.filter((x) => x.durMs == null).map(async (x) => { const pcm = await lip.rost(x.say, opt.lang ?? "en").catch(() => null); x.pcm = pcm; x.durMs = pcm ? Math.round(pcm.length / 48) : raknad(x.say); }))
+          .catch((e) => log(`roulette prat: ${e.message}`)).finally(() => { B.igang = false; });
+        return;
+      }
+      const langd = block.reduce((sum, x) => sum + (x.durMs ?? raknad(x.say)), 0) + a * (block.length - 1);
       const nytt = B.amnesMs > 0 && B.sist && !rad.trad.borjad && rad.typ !== 'samtal' && !B.planerade.some((p) => p.r.trad === rad.trad);
       const borjan = Math.max(fri + B.pausMs, t + FRAMFOR, B.vanta, nytt ? B.egetSlut + B.amnesMs : 0), L = lucka(s.rundor.map((r) => r.kastAt), borjan, lip.spann?.(key, cur ?? null));
-      const behov = Math.round(langd * 1.08) + MARGINAL;              // (her voice may be a little slower than counted)
+      const behov = langd + MARGINAL;
       if (L.fran - t > 24_000) return;
       if (L.fran + behov > L.till && langd <= 23_000) return;          // it does not fit before "No more bets": the next gap (a sweep no gap holds is said as it comes)
       // the sweep ends just before "No more bets": she talks while she throws, and the quiet comes before her subject
       B.svep = { trad: rad.trad, del: rad.del, nasta: Math.max(L.fran, L.till - behov), till: L.till };
     }
-    const start = Math.max(B.svep.nasta, t + FRAMFOR, B.vanta), dur = taltid(antalOrd(rad.say));
+    const start = Math.max(B.svep.nasta, t + FRAMFOR, B.vanta), dur = rad.durMs ?? raknad(rad.say);
     if (start - t > 24_000) return;
     // something came in between (an answer in the chat): the line would run into "No more bets", so it waits for the next gap
-    if (start + Math.round(dur * 1.08) > B.svep.till + 300 && dur <= 23_000) { B.vanta = Math.max(B.vanta, B.svep.till); B.svep = null; return; }
+    if (start + dur > B.svep.till + 300 && dur <= 23_000) { B.vanta = Math.max(B.vanta, B.svep.till); B.svep = null; return; }
     B.ko.shift();
     B.igang = true;
-    lip.tal({ key, text: rad.say, kind: "smaprat", lang: opt.lang ?? "en", startAt: start, round: cur ?? null, styck: styckMax(key) }).then((talk) => {
+    const pcm = rad.pcm ?? null; rad.pcm = null;                         // (the voice is kept only until the line is ordered)
+    lip.tal({ key, text: rad.say, kind: "smaprat", lang: opt.lang ?? "en", startAt: start, round: cur ?? null, styck: styckMax(key), pcm }).then((talk) => {
       if (!talk) { B.ko.unshift(rad); B.svep = null; B.vanta = now() + 3_000; return; }   // she would have had to wait too long: later
       if (!rad.trad.bestalld) { rad.trad.bestalld = true; B.amnesMs = amnespaus(c, random); }   // (the pause before the subject after this one)
       B.planerade.push({ r: rad, talk }); B.sist = rad; B.egetSlut = Math.max(B.egetSlut, talk.endAt ?? talk.startAt + taltid(antalOrd(rad.say)));
