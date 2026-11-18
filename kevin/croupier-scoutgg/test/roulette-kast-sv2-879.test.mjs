@@ -19,6 +19,13 @@ test('the hand-off: at least 380 ms, a fade-in and a trail; the close-up further
   assert.match(spel, /const NARA = \{ fov: 34, cx: MOBIL \? UTSNITT_CX : 960, cy: 640, dist: 1\.5, elev: 52 \};/);
 });
 
+test('window 2: the ball shows 80 ms before the release in the hand, and starts in the hand\'s shade (dimmer, less gloss)', () => {
+  assert.match(spel, /const FORE_MS = 80, LJUS_MS = 300;/);
+  assert.match(spel, /else if \(t < sl\) \{ boll\.visible = true; boll\.position\.copy\(handVid\(R, t\)\); \}/);
+  assert.match(spel, /m\.clearcoat = BAS\.cc \* lerp\(0\.25, 1, l\)/);
+  assert.match(spel, /multiplyScalar\(lerp\(0\.82, 1, l\)\)/);
+});
+
 test('the rotor turn: monotonic from 0 to 1, smooth, and at most 1.34x the average speed (smoothstep peaks at 1.5x)', () => {
   const src = /const trapets = [\s\S]*?return top \* \(u - r \/ 2\); \};/.exec(spel)?.[0];
   assert.ok(src, 'trapets() is in spel.mjs');

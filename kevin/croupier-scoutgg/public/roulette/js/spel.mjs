@@ -769,11 +769,19 @@ const bollTmp = [0, 0, 0];
 // launch reads as one movement out of her hand instead of a cut between film and graphics.
 const INKAST_MS = Q.has("inkastMs") ? +Q.get("inkastMs") : Math.max(380, KS.reduce((a, k) => Math.max(a, k.s?.inkast?.ms ?? 0), 0));
 const TONA_IN_MS = 110;
+// window 2 (SV2-879): the ball shows 80 ms before the release, in her fingers, following the hand's own motion (FORE_MS), and
+// it starts in the hand's shade: dimmer and without the lacquer's gloss, reaching full light and gloss 300 ms after the
+// release (LJUS_MS), so it does not light up as a bright, glossy dot the moment it leaves her hand.
+const FORE_MS = 80, LJUS_MS = 300;
+const BAS = { cc: boll.material.clearcoat ?? 0, col: boll.material.color.clone() }, ljusTmp = new THREE.Color();
 function bollTon(t, sl) {
-  const m = boll.material, a = t < sl ? 0 : Math.min(1, (t - sl) / TONA_IN_MS);
+  const m = boll.material, a = t < sl - FORE_MS ? 0 : Math.min(1, (t - sl + FORE_MS) / (TONA_IN_MS + FORE_MS));
   if (a < 1 && !m.transparent) { m.transparent = true; m.needsUpdate = true; }
   m.opacity = a;
   if (a >= 1 && m.transparent) { m.transparent = false; m.opacity = 1; m.needsUpdate = true; }
+  const l = t < sl - FORE_MS ? 0 : ease(Math.min(1, (t - sl + FORE_MS) / (LJUS_MS + FORE_MS)));
+  if ("clearcoat" in m) m.clearcoat = BAS.cc * lerp(0.25, 1, l);
+  m.color.copy(ljusTmp.copy(BAS.col).multiplyScalar(lerp(0.82, 1, l)));
 }
 // the trail: four fainter copies of the ball a few ms behind it on its own path, shown only while it moves fast
 const SLADD = [8, 16, 24, 32].map((d, i) => {
@@ -809,7 +817,8 @@ function satt(t) {
   const P = R.plan;
   rotor.rotation.y = -rad(rotorVid(P, t) + vrid(t));
   const sl = KONTRAKT.ballReleaseMs;
-  if (t < sl) boll.visible = false;
+  if (t < sl - FORE_MS) boll.visible = false;
+  else if (t < sl) { boll.visible = true; boll.position.copy(handVid(R, t)); }   // (window 2: in her fingers, just before the release)
   else {
     boll.visible = true;
     bollVid(P, t, bollTmp);
