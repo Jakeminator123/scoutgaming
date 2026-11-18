@@ -14,7 +14,8 @@ test('a wait-chain piece (talk id wait:<seed>) never changes playbackRate, is no
   assert.match(app, /const seek=glide\|\|waitChain\(item\)\?0:item\.chain\?/, 'no seek into phase for a wait piece: it starts on its first frame (VILA)');
   assert.match(app, /if\(item\.chain&&smooth\(\)&&!waitChain\(item\)&&!v\.seeking\)\{const d=target-v\.currentTime;/, 'no 1.08/0.93 drift corrector for a wait piece');
   assert.match(app, /if\(!v\.seeking&&!waitChain\(item\)&&Math\.abs\(v\.currentTime-target\)>far\)\{v\.currentTime=target;\}/, 'no mid-clip seek for a wait piece');
-  assert.match(app, /if\(target>=item\.dur&&!waitChain\(item\)\)\{finish\(true\);return;\}/, 'a wait piece plays through to its end (or hands over)');
+  assert.match(app, /const over=item\.fit&&item\.slot&&item\.wallTime\?item\.wallTime\(\)>=item\.slot:target>=item\.dur;/, 'a fitted deal take is cut at its slot\'s end, not its nominal end (SV2-878 A)');
+  assert.match(app, /if\(over&&!waitChain\(item\)\)\{finish\(true\);return;\}/, 'a wait piece plays through to its end (or hands over)');
   // the chain goes on with what the table names next: idleChain is asked again in next(), unchanged
   assert.match(app, /const c = dealer\.ready \? gameTable\?\.idleChain \?\? soonChain\(\) : null;/);
   // a talk's chain (mouth map on tagged frames) keeps the glide and the seek

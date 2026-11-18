@@ -1074,4 +1074,19 @@ http.listen(PORT, process.env.BIND_HOST ?? "0.0.0.0", () => {
   console.log(`läppsynk: RunPod ${lip.endpointId} · röst: Cartesia ${tts.voiceId} · text: ${astrid.llm.model}`);
   if (!lip.sessionUrlFn()) console.log("  ingen publik adress än (npm run share skriver den) — utan den går svaren jobbvägen, ~1 s långsammare");
   if(!localQA)tts.connect().then(() => console.log("cartesia: ansluten")).catch((e) => console.warn(`cartesia: ${e.message}`));
+  // SV2-878 B (Kevin 18 Nov): a restart dropped every lip-sync session and nothing ordered them again until the next
+  // table event, so a dealer stood without voice and mouth for minutes under the players already seated (demo 18 Nov
+  // 21:38 UTC). The lanes of the tables with someone seated, and the roulette's when a player was seen in the last ten
+  // minutes, are ordered as soon as the server listens.
+  if (rorlig && rorligOn()) {
+    try {
+      const warmed = new Set();
+      for (const room of shared.activeRooms?.() ?? []) { const d = dealerOf(room); if (READY_TAKES[d] && rorlig.dealers.includes(d) && !warmed.has(d)) { warmed.add(d); rorlig.activity(d, room); } }
+      if (warmed.size) console.log(`läppsynk vid start: ${[...warmed].join(", ")} (bord med spelare)`);
+    } catch (e) { console.warn(`läppsynk vid start: ${e.message}`); }
+  }
+  try {
+    const seen = shared.recentRoulettePlayerAt?.() ?? 0;
+    if (roulette.lipsync?.warm && seen && Date.now() - seen < 10 * 60_000) { roulette.lipsync.warm(); console.log("läppsynk vid start: rouletten (spelare sedd nyss)"); }
+  } catch (e) { console.warn(`läppsynk vid start (roulette): ${e.message}`); }
 });

@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+// SV2-878 A (Kevin 18 Nov, Betsson): at a table's tempo a dealing take gets slack after it, so a take that comes up a
+// little late ends before the next card starts instead of being cut mid-motion. The take itself still plays at the tempo.
+const { readyTimeline, takeSlack, TAKE_SLACK_S } = await import('../server/shared-table.mjs');
+const meta = id => JSON.parse(fs.readFileSync(new URL(`../public/media/dealers/${id}/v2/meta.json`, import.meta.url), 'utf8'));
+const step = (take, at) => ({ kind: take === 'flip' ? 'reveal' : 'deal', track: take, seat: take, startAt: at, endAt: at + 1500, clip: { url: `/media/deal/${take}.mp4` } });
+const lay = (id, tempo) => { const steps = ['4', 'dealer', '4', 'hole'].map((t, i) => step(t, 1000 + i * 1500)); readyTimeline(steps, meta(id), tempo); return steps; };
+
+test('slack: none at Astrid\'s own pace, 160 ms at a quicker table, 240 ms at Fast', () => {
+  assert.equal(takeSlack(1), 0);
+  assert.equal(takeSlack(1.5), TAKE_SLACK_S.quick);
+  assert.equal(takeSlack(2), TAKE_SLACK_S.fast);
+  assert.equal(takeSlack(2.5), TAKE_SLACK_S.fast);
+});
+
+test('a dealing take\'s slot is its frames at the tempo plus the slack; the take\'s own length and rate are unchanged', () => {
+  for (const id of ['paow', 'astrid2']) {
+    const fast = lay(id, 2), own = lay(id, 1);
+    fast.forEach((s, i) => {
+      assert.ok(s.frames > 0, `${id} ${s.track} has frames`);
+      assert.equal(s.slack, TAKE_SLACK_S.fast);
+      assert.equal(s.rate, 2);
+      assert.equal(s.clip.dur, s.frames / 24, 'the take keeps its own length');
+      assert.ok(Math.abs((s.endAt - s.startAt) - (s.frames / 24 / 2 * 1000 + TAKE_SLACK_S.fast * 1000)) < 1e-6, `${id} ${s.track}: slot = frames/(24*2) + slack`);
+      assert.equal(own[i].slack, undefined, 'no slack at tempo 1');
+      assert.ok(Math.abs((own[i].endAt - own[i].startAt) - own[i].frames / 24 * 1000) < 1e-6);
+    });
+    // the next take starts after the slack (plus the 80 ms breath between takes that are not joined)
+    for (let i = 1; i < fast.length; i++) assert.ok(fast[i].startAt >= fast[i - 1].endAt, 'takes never overlap');
+  }
+});

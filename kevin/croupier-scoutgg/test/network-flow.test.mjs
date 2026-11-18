@@ -95,10 +95,12 @@ test('the server answers a state question that names the state it would send wit
   assert.match(service, /snapshot\.sig = sig;/);
 });
 
-test('a take that is late does not hold the game: the card lies by the clock, and the take is given up when its step is over', () => {
+test('a take that is late does not hold the game: the card waits for the take within its slot, lies by the clock once the slot is over (SV2-878 C), and the take is given up when its step is over', () => {
   const shared = pub('shared-table.js'), app = pub('app.js');
-  // until the take's first frame is on screen the card follows the table's clock (both for a card and for his turn of the hole card)
-  assert.equal(shared.split('const elapsed=dealStarted&&currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);').length, 3);
+  // until the take's first frame is on screen the card waits for it; once the step's slot is over (the take never came, or
+  // was given up) the table's clock places it (both for a card and for his turn of the hole card)
+  assert.match(shared, /const elapsedOf=s=>dealStarted&&currentDeal\?\.shoeDraw===s\.shoeDraw&&currentDeal\?\.kind===s\.kind\?sourceFrame:\(!s\.clip\|\|now>=s\.endAt\)\?sinceStart\(s\):-Infinity;/);
+  assert.equal(shared.split('const elapsed=elapsedOf(s);').length, 3);
   assert.match(shared, /onStart:\(\)=>\{if\(stepKey!==key\)return;dealStarted=true;/);
   assert.match(shared, /dealStarted=false;\r?\n\s*currentDeal=step\.kind==='deal'/);
   assert.match(shared, /kind:'shared-game',slot:\(step\.endAt-step\.startAt\)\/1000,/);
