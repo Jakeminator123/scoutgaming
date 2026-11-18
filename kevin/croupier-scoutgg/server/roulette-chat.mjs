@@ -32,6 +32,12 @@ const EN_MER = /\b(trust your gut|go with your gut|better luck|next hand|(cards|
 const AMNE = /only ?fans|lyxfällan/i, OF = /\bOF\b/;   // "OF" in capitals only: "of" is everywhere
 const blocked = (s) => ROULETTE_BLOCK.test(s) || OFFER.test(s) || SV_BLOCK.test(s) || BJ_RAD.test(s) || SV_RAD.test(s) || EN_MER.test(s) || AMNE.test(s) || OF.test(s);
 const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu;
+// SV2-871 (18 Nov, "Välkommen to the table!" at an English table): every word follows the table's language. A line at a
+// table that is not Swedish is refused when it uses Swedish greetings, thanks, toasts or filler; her own unprompted lines
+// (welcome, small talk, results) also never drop in "fika" or "lagom" (a chat reply may, when a player asks about Swedish).
+const SV_ORD = /(?:^|[^\p{L}])(hej|hejsan|hejdå|tjena|välkommen|välkomna|tack|tackar|tusen tack|skål|grattis|varsågod|lycka till|ha det|asså|sjukt|typ|snyggt|härligt|mysigt|underbart|precis|absolut|jättebra|kul)(?=$|[^\p{L}])/iu;
+const SV_SMAK = /(?:^|[^\p{L}])(fika|lagom|mys|myspys)(?=$|[^\p{L}])/iu;
+export const fortSprak = (s, lang, egen = false) => lang !== 'sv' && (SV_ORD.test(s) || (egen && SV_SMAK.test(s)));
 
 // Emil 5 Nov: the round's line came after her call of the number ("32, red.") and began with it again ("32 red, and ...").
 // The prompt says not to; this makes sure: a call at the start is taken off, and a sentence that still names the number is
@@ -141,7 +147,7 @@ const rouletteNow = (state) => {
   return `${phase}.${last ? ` Last numbers (newest first): ${last}.` : ''}`;
 };
 
-export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'gemini-3.6-flash', fallbackModel = 'gemini-3.5-flash-lite', thinking = 'minimal', temperature = 0.9,
+export function createRouletteChat({ inspeladHalsning = () => null, personasDir, memoryFile, apiKey, model = 'gemini-3.6-flash', fallbackModel = 'gemini-3.5-flash-lite', thinking = 'minimal', temperature = 0.9,
   fetchImpl = fetch, timeoutMs = 12000, random = Math.random, loreCooldown = 40, game = 'roulette', loreDir = personasDir, tableNow = rouletteNow }) {
   const memory = createDealerMemory(memoryFile);
   const db = new DatabaseSync(memoryFile);
@@ -244,7 +250,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
     for (const retry of [false, true]) {
       if (retry) { res = await ask(p, prompt, true); usage = res.usage ?? usage; }
       const s = res.out?.say ? guardReply(String(res.out.say).replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim()) : null;
-      if (s && !blocked(s)) { say = s; break; }
+      if (s && !blocked(s) && !fortSprak(s, lang)) { say = s; break; }
     }
     if (!say) return done(FIXED.fallback, { fixed: 'fallback', usage, error: res.error ?? 'guard' });
     const used = lore.find((e) => !e.guide && e.id === String(res.out.lore_used ?? '').trim())?.id ?? null;   // a guide is never 'heard'
@@ -307,7 +313,7 @@ export function createRouletteChat({ personasDir, memoryFile, apiKey, model = 'g
       const raw = String(res.out?.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim();
       if (res.out && !raw) break;                                     // she stays quiet: the players talk among themselves
       const s = raw ? guardReply(raw) : null;
-      if (s && !blocked(s)) { say = s; break; }
+      if (s && !blocked(s) && !fortSprak(s, lang)) { say = s; break; }
     }
     hord();
     if (!say) { t.history = t.history.slice(-12); return { flagga, text: null, ms: Date.now() - t0, usage, error: res.error ?? null }; }
@@ -399,7 +405,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
     const berattar = kind === 'smaprat' && inslag === 'historia';
     for (const retry of [false, true]) {
       const body = { systemInstruction: { parts: [{ text: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"say": ...}.') }] },
-        contents: [{ role: 'user', parts: [{ text: prompt + (retry ? `\n\nSay it differently: no betting talk at all, warm and light.${kind === 'resultat' ? ' Never say the number.' : ''}` : '') }] }],
+        contents: [{ role: 'user', parts: [{ text: prompt + (retry ? `\n\nSay it differently: no betting talk at all, warm and light.${kind === 'resultat' ? ' Never say the number.' : ''}${lang !== 'sv' ? ` Every word in ${LANGS[lang] ?? 'English'}: no Swedish word at all, not even a greeting.` : ''}` : '') }] }],
         generationConfig: { temperature, maxOutputTokens: 260, responseMimeType: 'application/json', responseSchema: berattar ? PRAT_HISTORIA : PRAT,
           ...(thinking && thinkingOk ? { thinkingConfig: { thinkingLevel: thinking } } : {}) } };
       for (const m of [model, fallbackModel].filter(Boolean)) {
@@ -413,7 +419,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
           const svar = JSON.parse(raw);
           let s = guardReply(String(svar.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim());
           if (s && kind === 'resultat') s = utanNummer(s, facts.nummer);   // the number is already called (Emil 5 Nov)
-          if (s && !blocked(s) && !(kind === 'valkommen' && SPELAT.test(s))) {
+          if (s && !blocked(s) && !fortSprak(s, lang, true) && !(kind === 'valkommen' && SPELAT.test(s))) {
             t.history.push({ who: p.name, text: s }); t.history = t.history.slice(-12);
             t.egna.push(s); t.egna = t.egna.slice(-24);
             // her story: the next part is written from the story so far; after its ending (part 4) a new one may begin
@@ -424,6 +430,11 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
         } catch { /* the fallback model */ } finally { clearTimeout(timer); }
       }
     }
+    // SV2-871: a welcome that could not be said in the table's language falls back on the dealer's recorded welcome text
+    // in that language (repliker/<lang>/texter.json greet_guest), so a new player is never met by silence
+    const inspelad = kind === 'valkommen' ? inspeladHalsning(dealer, lang) : null;
+    if (inspelad) { t.history.push({ who: p.name, text: inspelad }); t.history = t.history.slice(-12); t.egna.push(inspelad); t.egna = t.egna.slice(-24);
+      return { text: inspelad, kind, inslag: null, historia: t.historia?.del ?? 0, ms: Date.now() - t0, usage: null, inspelad: true }; }
     return null;   // nothing safe to say: she stays quiet this time
   }
 

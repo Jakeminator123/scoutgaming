@@ -835,13 +835,17 @@ const strictDenied = res => { res.writeHead(401, { "Content-Type": "text/html; c
 // game page, all in server/roulette-routes.mjs; the blackjack's routes, tables and page policy are untouched.
 // Its dealer chat (Emil 1 Nov): Gemini with the roulette personas (server/roulette-personas/), the memory in the same
 // dealer-memory.sqlite as the blackjack chat, so a dealer remembers a guest across both games. Off without a key.
-const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try { return createRouletteChat({ personasDir: path.join(ROOT, "server", "roulette-personas"),
+// SV2-871: a dealer's recorded welcome text in a language (public/media/dealers/<dealer>/repliker/<lang>/texter.json
+// greet_guest), for a generated welcome that could not be said in the table's language; null when there is none
+const inspeladHalsning = (dealer, language) => { try { const t = JSON.parse(readFileSync(path.join(PUBLIC, "media", "dealers", String(dealer), "repliker", String(language), "texter.json"), "utf8"));
+  return typeof t.greet_guest === "string" && t.greet_guest.trim() ? t.greet_guest.trim() : null; } catch { return null; } };
+const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try { return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "roulette-personas"),
   memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"), apiKey: process.env.GEMINI_API_KEY, model: process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
   catch (e) { console.error("roulette chat off:", e.message); return null; } })();
 // Emil 6 Nov: the roulette's chat at the blackjack table for Astrid 2.0 (blackjack-bordchatt.mjs): the same brain, memory
 // and moderation, her blackjack persona (server/blackjack-personas/, her life from the roulette's lore.json). Off without a key.
 const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
-  return createRouletteChat({ personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
+  return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
     game: "blackjack", tableNow: (state, room) => tableNow(shared.snapshot(room)), memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"),
     apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
   catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
