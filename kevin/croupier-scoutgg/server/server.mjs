@@ -73,6 +73,8 @@ const API_TOKEN = process.env.API_TOKEN ?? "";   // satt → POST /api/* kräver
 mkdirSync(ANSWERS, { recursive: true });
 mkdirSync(path.join(ROOT, "data"), { recursive: true });
 const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
+// the open table an anonymous visitor of /studio/ is sent to (Kevin 18 Nov, o1794996051945): Paow, English, desktop
+const STUDIO_ANON_TABLE = process.env.STUDIO_ANON_TABLE || "prive-blackjack-161";
 const MAINTENANCE_DEFAULT = "We are currently doing maintenance work. The dealer may not speak for a while.";
 // The dealers' memory of each visitor lives next to the table database.
 // A studio slug never takes over a room people already play at (the public "astrid" room included).
@@ -902,7 +904,16 @@ async function handleHttp(req, res) {
   // a query (/t/<slug> redirects to /?dealer=…&session=…), so only the bare address moves.
   if(p==="/"&&!new URL(req.url,"http://x").search){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
   if(p==="/studio"){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
-  if(p==="/studio/")return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
+  // Kevin 18 Nov (o1794996051945): a visitor without a back office session on /studio/ (with or without ?resume) goes
+  // straight to an open Paow table (STUDIO_ANON_TABLE, a public Studio table, not the demo tables); a signed-in BO user
+  // gets Table Studio as before. Nothing of the BO opens to them: the redirect is to the table's own game link. Never
+  // under the strict demo gate (k8s lab), and when the BO cannot be asked the page is served as before (its sign-in).
+  if(p==="/studio/"){
+    let who=null,asked=true;try{who=await bo.user(req.headers);}catch{asked=false;}
+    const open=asked&&!who&&!(DEMO_GATE_STRICT&&demoGate.on)?studioTables.get(STUDIO_ANON_TABLE):null;
+    if(open){res.writeHead(302,{Location:studioTables.gameUrl(open),"Cache-Control":"no-store"});res.end();return;}
+    return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
+  }
   const shared=/^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
   if(shared&&DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
   if(shared){const t=studioTables.get(shared[1]);res.writeHead(t?302:404,t?{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"}:{"Content-Type":"text/plain; charset=utf-8"});res.end(t?"":"No such table");return;}
