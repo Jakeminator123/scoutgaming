@@ -2,13 +2,15 @@
 // Its felt colour is applied by table-style.js; its limits and name come with the table state (shared-table.js).
 import { prepareLogo } from './felt-logo.js';
 import { keepHandsOverFeltBrand } from './felt-brand-hands.js';
+import { dealer } from './dealers.js';
 const slug = new URLSearchParams(location.search).get('table');
 if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
   try {
     const r = await fetch('/api/studio/table?slug=' + encodeURIComponent(slug));
     if (r.ok) {
       const t = await r.json();
-      document.title = `${t.name} | Live Blackjack`;
+      // the dealer this viewer sees (Paow, Astrid; dealers.js), not the static 'Astrid' (Kevin via codex2, 18 Nov)
+      document.title = `${t.name} · ${dealer.name} | Live Blackjack`;
       // Back to the studio (it reopens on this table's Ready screen): beside the stage on wide screens, in Settings on phones.
       // Kevin 18 Nov (#k63041): a visitor without a back office session goes back to the start page instead (the server
       // says where, backTo); /studio/ would have seated them at the open Paow table and left this seat behind.

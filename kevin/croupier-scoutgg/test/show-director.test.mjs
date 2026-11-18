@@ -17,7 +17,8 @@ const rnd = () => { let s = 12345; return () => (s = (s * 1103515245 + 12345) % 
 
 test('the knobs: a file per game, and what the amount of talk means in time', () => {
   const bj = installningar('blackjack'), ro = installningar('roulette');
-  assert.deepEqual([bj.pratmangd, bj.repliklangd, bj.tradlangd, bj.rundreplik], [80, { min: 8, max: 18 }, { min: 2, max: 5 }, true]);
+  // the demo's knobs (18 Nov): 60 = 3-6 s between her lines, subjects of 2-4 lines, 25-40 s of air before a new subject
+  assert.deepEqual([bj.pratmangd, bj.repliklangd, bj.tradlangd, bj.rundreplik, bj.amnespaus_s], [60, { min: 8, max: 18 }, { min: 2, max: 4 }, true, { min: 25, max: 40 }]);
   assert.deepEqual([ro.perRunda, ro.svepAndning_s, ro.repliklangd, ro.mix.kvallen], [4, 0.5, { min: 6, max: 12 }, 0], 'the roulette: short lines half a second apart, at most so many in one sweep');
   assert.equal(installningar('ett-spel-som-inte-finns').pratmangd, 80, 'the defaults without a file');
   assert.deepEqual(pausSpann(80), [1500, 3000]); assert.deepEqual(pausSpann(100), [800, 1500]); assert.deepEqual(pausSpann(60), [3000, 6000]);
@@ -25,8 +26,8 @@ test('the knobs: a file per game, and what the amount of talk means in time', ()
   for (const r of [0, 0.5, 0.999]) { const p = paus(80, () => r); assert.ok(p >= 1500 && p <= 3000, String(p)); }
   assert.equal(paus(0), Infinity);
   // the pause before a new subject (Emil 18 Nov: "more of a pause between subjects, questions and jokes")
-  assert.deepEqual(bj.amnespaus_s, { min: 10, max: 18 }); assert.deepEqual(ro.amnespaus_s, { min: 10, max: 18 }, 'the roulette as the blackjack (the spin is most of that pause)');
-  for (const r of [0, 0.5, 0.999]) { const p = amnespaus(bj, () => r); assert.ok(p >= 10_000 && p <= 18_000, String(p)); }
+  assert.deepEqual(bj.amnespaus_s, { min: 25, max: 40 }, 'the blackjack on the demo (18 Nov): more air before a new subject'); assert.deepEqual(ro.amnespaus_s, { min: 10, max: 18 }, 'the roulette as before (the spin is most of that pause)');
+  for (const r of [0, 0.5, 0.999]) { const p = amnespaus(bj, () => r); assert.ok(p >= 25_000 && p <= 40_000, String(p)); }
   assert.equal(amnespaus({ amnespaus_s: { min: 0, max: 0 } }), 0, 'off'); assert.equal(amnespaus({}), 0);
   assert.ok(taltid(12) > 5000 && taltid(12) < 5500 && taltid(18) < 8000);
 });

@@ -1,8 +1,8 @@
 {
-  "pratmangd": 80,
+  "pratmangd": 60,
   "amnespaus_s": {
-    "min": 10,
-    "max": 18
+    "min": 25,
+    "max": 40
   },
   "repliklangd": {
     "min": 8,
@@ -11,7 +11,7 @@
   "tillSpelare": 0.6,
   "tradlangd": {
     "min": 2,
-    "max": 5
+    "max": 4
   },
   "mix": {
     "historia": 20,
