@@ -72,7 +72,7 @@ One file per game: `server/show/blackjack.json` and `server/show/roulette.json`.
 | Knob | What it does | Blackjack | Roulette |
 |---|---|---|---|
 | `pratmangd` (0-100) | How densely she talks: the pause between two lines of hers. 100: 0.8-1.5 s, 80: 1.5-3 s, 60: 3-6 s, 40: 6-12 s, 20: 15-30 s, 0: nothing of her own | 80 | 80 |
-| `amnespaus_s` (`min`-`max` seconds) | How long the table breathes before a NEW subject starts, counted from the last thing she said herself (a line, an answer in the chat, a welcome; in the blackjack the round's line too; never a recorded call). The pace inside a subject is `pratmangd`'s. Not before a conversation from the chat, not when a story is picked up again. 0-0: off | 10-18 | 0-0 |
+| `amnespaus_s` (`min`-`max` seconds) | How long the table breathes before a NEW subject starts, counted from the last thing she said herself (a line, an answer in the chat, a welcome; in the blackjack the round's line too; never a recorded call). The pace inside a subject is not touched. Not before a conversation from the chat, not when a story is picked up again. 0-0: off | 10-18 | 10-18 |
 | `repliklangd` (`min`-`max` words) | How long her lines are (she says about 2.4 words a second). In the roulette `max` is a hard limit | 8-18 | 6-12 |
 | `tradlangd` (`min`-`max` lines) | How long she stays on a subject. A story: mid to `max`; a moment with a player, a fact: `min` to mid; a conversation: 1 to mid; a joke, a musing, the game so far: 1 to `min`. The author chooses within the span, never padding | 2-5 | 2-5 |
 | `tillSpelare` (0-1) | The share of her own subjects (story, fact, joke, musing) in which she turns to a player by name, one player per subject | 0.6 | 0.4 |
@@ -81,7 +81,8 @@ One file per game: `server/show/blackjack.json` and `server/show/roulette.json`.
 | `svarstid_s` | How long she waits after a question before she says the line written for a silent table and moves on | 6 | 6 |
 | `rundreplik` | Her line about the round (below). `true`, `false`, and in the roulette `"alltid"` | true | true |
 | `tystVidDoldaKortet` | Blackjack: no line of hers starts while her own hand is played (the drum roll) | true | - |
-| `perRunda` | Roulette: how many lines fit between two throws when the round's line comes first (one more when it does not) | - | 2 |
+| `perRunda` | Roulette: the most lines in one sweep. How many a gap holds is counted from its length (four without the round's line first, three with it) | - | 4 |
+| `svepAndning_s` | Roulette: the pause between two lines of one sweep | - | 0.5 |
 
 ### `rundreplik`: her line about the round
 
@@ -93,17 +94,31 @@ One file per game: `server/show/blackjack.json` and `server/show/roulette.json`.
   stands out. A round nobody won gets no line: she goes straight on with her subject. Before 18 Nov she commented on
   every round; `"alltid"` gives that back.
 
-### The roulette: one sweep between two throws
+### The roulette: one sweep that ends at "No more bets"
 
 A subject cut in two by a spin is spoilt: the set-up before the throw, the point 40 seconds later. So in the roulette a
-subject is said in one sweep between the winners and the next "No more bets", or it waits for the next gap.
+subject is said in one sweep, or it waits for the next gap. Emil 18 Nov (evening): "she must be able to talk in the clip
+where she throws the ball", and "many lines one after the other on a subject, then quiet for a while until the next
+one, as the new blackjack".
 
-- The author is told how many lines the gap holds when the ball is thrown: by then the server knows whether the round's
-  line comes first.
-- A story is told in two halves with the throw between them. The first half ends on a hook ("wait till you hear his
-  excuse"), the second picks it up ("Back to Bengt…").
-- A round has two quiet moments on purpose: the ball on its way down, and the picture of the wheel after the number.
-  With the calls that is a good 40 % of the round, so the roulette cannot talk more than about half the time.
+- **The gap** runs from when the picture is back on her (21 s after the throw, or after her line about the round) until
+  "No more bets" moves her mouth, about 4.7 s after the NEXT throw starts: a good 22 s, and she talks while she throws.
+  Her mouth is laid on whatever clip the table shows (the throw clip too), so the length of the idle clips does not
+  matter. Where "No more bets" starts comes from the lip sync (`roulette-lipsync.mjs spann`).
+- **The lines of a sweep** follow each other half a second apart (`svepAndning_s`).
+- **The sweep is laid to end** 0.8 s before "No more bets" (her voice's length is only known when it is made, so it is
+  counted 8 % long). The quiet comes before her subject, not between her last word and the throw.
+- **The author is told** how many lines the gap holds (at most `perRunda`) and how many words they may have in all,
+  once the ball is thrown: by then the server knows whether the round's line comes first.
+- **A story that fits is told whole.** Only when the gap holds fewer lines than a story needs is it told in two halves
+  with the throw between them: the first half ends on a hook, the second picks it up.
+- **A line that would run into "No more bets"** (an answer in the chat came in between) waits for the next gap.
+- **The quiet before her next subject** is the spin: "No more bets", the ball, the number, the picture of the wheel.
+  With `amnespaus_s` 10-18 s every round still gets a subject; from about 25 s some rounds go by without one.
+
+A round, in seconds after the throw starts: 0-4.7 the end of her sweep, 4.9-6.5 "No more bets", 9-12 the ball lands and
+the number is called, 21 the picture is back on her (and her line about the round when someone won), about 27-43 her
+next sweep, over the next throw at 39.
 
 ### `amnespaus_s`: air between her subjects
 
@@ -111,9 +126,9 @@ Emil 18 Nov, after an evening at the table: "she talks my ear off. I like the pa
 subject, but there must be much more of a pause between subjects, questions and jokes." In the simulation (blackjack,
 ten minutes): off, she talks 66-68 % of the time and starts 22 subjects; 6-10 s: 56-58 % and 16-20; 10-18 s: 46-51 %
 and 14-15; 15-25 s: 41-43 % and 11. More of the calls are heard with a pause (14 of 19 against 11 of 19). The next
-subject is written when the pause is nearly over, so it builds on the chat and the game as they are then. The roulette
-has a spin between two subjects already (20 s at the least): a pause under about 25 s changes nothing there, and with
-40-55 s about every other round goes by without a subject (the round's line does not count there).
+subject is written when the pause is nearly over, so it builds on the chat and the game as they are then. In the
+roulette the spin lies between two subjects already (20 s at the least): the same 10-18 s changes nothing there, and
+with 40-55 s about every other round goes by without a subject (the round's line does not count there).
 
 ## Fixed rules (not knobs)
 
@@ -168,7 +183,9 @@ gains little in time and much in coherence: every round gets one whole small sub
 | The stories run out | more entries in the dealer's `lore.json` |
 | The same kind of jokes and musings | more sparks in `server/show/gnistor.json` |
 | A fact is wrong | correct it in `server/show/kuriosa.json` |
-| Roulette talk cut in two by the throw | `repliklangd` down, `perRunda` down |
+| Roulette: too many lines in a row | `perRunda` down |
+| Roulette: the lines of a subject too close or too far apart | `svepAndning_s` |
+| Roulette: a subject every round is too much | `amnespaus_s` up (from about 25 s some rounds go by without one) |
 | The text sounds wrong in another way | not a knob: the author's task in `server/show-forfattare.mjs` |
 
 ## Tests

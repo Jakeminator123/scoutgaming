@@ -24,7 +24,7 @@ const HAR = import.meta.dirname;
 const GRUND = {
   pratmangd: 80, repliklangd: { min: 8, max: 18 }, tillSpelare: 0.6, tradlangd: { min: 2, max: 5 },
   mix: { historia: 20, spelarna: 25, kvallen: 10, kuriosa: 10, skamt: 15, bordsfraga: 10, fundering: 10 },
-  amnespaus_s: { min: 0, max: 0 }, fragaVar_s: 60, svarstid_s: 6, tystVidDoldaKortet: true, rundreplik: true, perRunda: null,
+  amnespaus_s: { min: 0, max: 0 }, fragaVar_s: 60, svarstid_s: 6, tystVidDoldaKortet: true, rundreplik: true, perRunda: null, svepAndning_s: 0.5,
 };
 const last = new Map();   // file -> { at (checked), mtime, cfg }
 /** The knobs of a game (server/show/<game>.json over the defaults), read again when the file changes. */
@@ -76,14 +76,16 @@ export const FRAGESORTER = Object.freeze(['spelarna', 'bordsfraga', 'samtal']);
  *   samtal (a conversation from the chat)  1 … mid      (1-3: it ends when there is no more to say)
  *   bordsfraga (a question to the table)   min          (2: why she asks, then the question)
  *   skamt, fundering, kvallen (the game so far)           1 … min      (1-2)
- * perRunda (the roulette): so many lines fit between two throws. A subject is said in one sweep between two throws, so it
- * is no longer than that; a story is told in two halves with the throw between them (the first half ends on a hook).
+ * perRunda (the roulette): so many lines fit in the gap before the next "No more bets". A subject is said in one sweep
+ * there, so it is no longer than that. A story that fits is told whole; only when the gap holds fewer lines than a story
+ * needs is it told in two halves with the throw between them (the first half ends on a hook).
  */
 export function tradSpann(typ, tradlangd, perRunda = null) {
   const { min, max } = tradlangd, mitten = Math.max(min, Math.floor((min + max) / 2));
   const s = typ === 'historia' ? { a: mitten, b: max } : typ === 'spelarna' || typ === 'kuriosa' ? { a: min, b: mitten } : typ === 'samtal' ? { a: 1, b: mitten } : typ === 'bordsfraga' ? { a: min, b: min } : { a: 1, b: min };
   if (!perRunda) return s;
-  return typ === 'historia' ? { a: Math.min(s.b, perRunda + 1), b: Math.min(s.b, perRunda * 2) } : { a: Math.min(s.a, perRunda), b: typ === 'bordsfraga' ? Math.min(s.b, perRunda) : perRunda };
+  if (typ === 'historia' && perRunda < s.a) return { a: Math.min(s.b, perRunda + 1), b: Math.min(s.b, perRunda * 2) };
+  return { a: Math.min(s.a, perRunda), b: Math.min(s.b, perRunda) };
 }
 
 /**

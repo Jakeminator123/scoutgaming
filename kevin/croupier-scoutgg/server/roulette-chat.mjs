@@ -459,12 +459,12 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
   //   forraTyper: the sorts of the two subjects before;  spelare [{ guest, namn }]: the one she talked to least first
   //   kvallen: the evening so far, as facts;  sticker [{ nyckel, text }]: what stands out in the game
   //   mellanRundor: the table is between two rounds;  fragaOk: she may ask a question now;  forra: her last line
-  //   perRunda: the roulette (so many lines fit between two throws)
+  //   perRunda, ordMax: the roulette (so many lines, and so many words in all, fit in the gap before "No more bets")
   // → null (nothing to write now) | { typ, upptar, rader [{ say, till, sagNamn }], omTyst, ide, sparrade, … (for borjat) }
   const AMNE_NAMN = { historia: () => 'a story from your life', spelarna: (a) => `a moment with ${a.vem}`, kvallen: () => 'the game so far', kuriosa: () => 'a fact', skamt: () => 'something funny',
     bordsfraga: () => 'a question to the table', fundering: () => 'a thought', samtal: (a) => `a conversation with ${a.vem}` };
   async function amne({ dealer = 'astrid2', tableId = 'default', lang = 'en', cfg, kvar = 0, samtal = null, parkerad = null, forraTyper = [], spelare = [], onamngivna = 0,
-    kvallen = null, sticker = [], mellanRundor = true, fragaOk = true, forra = null, perRunda = null }) {
+    kvallen = null, sticker = [], mellanRundor = true, fragaOk = true, forra = null, perRunda = null, ordMax = null }) {
     const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`), S = showOf(t), U = underlag(game);
     const namngivna = spelare.filter((x) => x.namn && !DEFAULT_NAME.test(x.namn)), namn = [...new Set(namngivna.map((x) => x.namn))];
     const vet = new Map(namngivna.map((x) => [x.namn, player(x.guest ? memory.key(x.guest) : null, dealer)]));
@@ -501,7 +501,7 @@ What you remember is from EARLIER visits: it says nothing about what they do tod
       sticker: stickVald?.text ?? null, liv: liv.map(({ id, text }) => ({ id, text })), vand };
     // (the chat's clock line makes the hour a subject when it stands first in a prompt of the show: only the part of the day)
     const tid = /, ([a-z ]+)\. Speak/.exec(klockan())?.[1] ?? 'evening';
-    const { prompt, svarsform, schema } = amnePrompt({ p, game, lang, tid, typ, spann, upptar, trad: upptar ? parkerad : samtal, bygge, forra, fraga: fragaOk, langd: cfg.repliklangd, perRunda,
+    const { prompt, svarsform, schema } = amnePrompt({ p, game, lang, tid, typ, spann, upptar, trad: upptar ? parkerad : samtal, bygge, forra, fraga: fragaOk, langd: cfg.repliklangd, perRunda, ordMax,
       bord: { namngivna: namn, onamngivna, minne: namn.map((n) => ({ namn: n, vet: (vet.get(n)?.notes ?? []).slice(-4) })), kvallen, chatt: t.history, egna: t.egna, fragor: S.fragor, amnen: S.amnen } });
     const res = await ask(p, prompt, false, model, { schema, system: p.system.replace(/Answer with JSON:[^\n]*$/, `Answer with JSON: ${svarsform}.`), maxTokens: 1400, thinking: 'low', ms: 14_000 });
     if (!res.out) return { typ, upptar, rader: [], fel: res.error ?? 'no answer', ms: Date.now() - t0 };

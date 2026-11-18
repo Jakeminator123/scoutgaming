@@ -576,6 +576,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     },
     /** The table's lines still to come or being said (for the round's state). */
     bordTal: (key) => (bordTal.get(key) ?? []).filter((t) => t.endAt > Date.now() - 2000),
+    /** The spans kept free of her talk ([from, to] ms: where "No more bets" moves her mouth, the landing), for her show's sweep (roulette-prat.mjs lucka). */
+    spann: (key, round = null) => spann(key, round),
     ledig,
 
     /** A round seen on a poll: its landing planned from the first poll on (the spans kept free, FRI). */

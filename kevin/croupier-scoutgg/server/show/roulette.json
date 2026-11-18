@@ -1,8 +1,8 @@
 {
   "pratmangd": 80,
   "amnespaus_s": {
-    "min": 0,
-    "max": 0
+    "min": 10,
+    "max": 18
   },
   "repliklangd": {
     "min": 6,
@@ -24,6 +24,7 @@
   },
   "fragaVar_s": 90,
   "svarstid_s": 6,
-  "perRunda": 2,
-  "rundreplik": true
+  "perRunda": 4,
+  "rundreplik": true,
+  "svepAndning_s": 0.5
 }

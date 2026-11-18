@@ -74,10 +74,11 @@ function uppdrag(typ, { a, b }, { p, game, vem = null, vinkel = null, fraga = tr
  *   typ, spann { a, b };  upptar: the story in trad { sagda, lore, utanUpptakt } is picked up again
  *   bygge: { vem, vinkel, fakta, gnista, sticker, liv [{ id, text }], vand [names she turns to] }
  *   trad: a conversation { vem, text, svar };  forra: her last line before this subject;  fraga: she may ask a question
- *   langd { min, max } words;  perRunda: the roulette (lines between two throws)
+ *   langd { min, max } words;  perRunda: the roulette (the lines the gap before "No more bets" holds);  ordMax: and the
+ *   words they may have in all
  * → { prompt, svarsform (for the persona's last line), schema }
  */
-export function amnePrompt({ p, game, lang = 'en', tid = 'evening', bord, typ, spann, upptar = false, trad = null, bygge = {}, forra = null, fraga = true, langd, perRunda = null }) {
+export function amnePrompt({ p, game, lang = 'en', tid = 'evening', bord, typ, spann, upptar = false, trad = null, bygge = {}, forra = null, fraga = true, langd, perRunda = null, ordMax = null }) {
   const FAKTA = `the facts of your life: you tell them fresh, in your own words; how you tell it is yours, but who did what, the names, the numbers and the years stay exactly as written${p.realPerson ? '. REAL PERSON: only what is written here is known about your life; no event, person, place or detail is added' : ', and no new family members, colleagues, jobs or homes are added'}`;
   const liv = bygge.liv?.length ? `YOUR LIFE (${FAKTA}):\n${bygge.liv.map((e) => `[${e.id}] ${e.text}`).join('\n')}`
     : upptar ? '' : `YOUR PAST: here only what is written under WHO YOU ARE comes up, in passing and exactly as written; ${p.realPerson ? 'you are a real person and nothing is added to your life' : 'no other people, years or events from your life are added'}.`;
@@ -108,7 +109,7 @@ export function amnePrompt({ p, game, lang = 'en', tid = 'evening', bord, typ, s
     bord.fragor?.length ? `QUESTIONS YOU HAVE ALREADY ASKED TONIGHT (each is used up, also in other words and to other players):\n${bord.fragor.slice(-16).map((x) => `- ${x}`).join('\n')}` : '',
     sak, halvor, overgang, tilltal,
     `RULES FOR EVERY LINE:
-- Spoken out loud, ${perRunda ? `${langd.min} to ${langd.max} words. ${langd.max} words is a hard limit here: the wheel leaves room for no more, and a longer line pushes the rest of the subject to the other side of a spin. One sentence, or two very short ones` : `${langd.min} to ${langd.max} words as a rule, one or two sentences`}; a punchline or a quick turn may be shorter.
+- Spoken out loud, ${perRunda ? `${langd.min} to ${langd.max} words. ${langd.max} words is a hard limit here: the wheel leaves room for no more, and a longer line pushes the rest of the subject to the other side of a spin. One sentence, or two very short ones` : `${langd.min} to ${langd.max} words as a rule, one or two sentences`}; a punchline or a quick turn may be shorter.${perRunda && ordMax ? `\n- The lines are said in one go, right up to "No more bets": all of them together have at most ${ordMax} words.` : ''}
 - The lines are said over the coming minute, in the middle of the game, so they stay clear of the felt: no card, hand, total or bet of this moment, nothing a player should do, no luck, nothing about what comes.
 - A player's evening: wins and neutral things only. Their losses and busts are left alone, and rounds are not counted. Money is not a subject either: nobody's winnings, nobody's losses.
 - Names only from AT YOUR TABLE NOW and only where WHO YOU TURN TO gives you one. The name sits inside the line or at its end, where it falls in speech; when the line before was to the same player, "you" is enough.

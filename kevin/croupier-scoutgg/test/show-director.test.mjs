@@ -18,16 +18,16 @@ const rnd = () => { let s = 12345; return () => (s = (s * 1103515245 + 12345) % 
 test('the knobs: a file per game, and what the amount of talk means in time', () => {
   const bj = installningar('blackjack'), ro = installningar('roulette');
   assert.deepEqual([bj.pratmangd, bj.repliklangd, bj.tradlangd, bj.rundreplik], [80, { min: 8, max: 18 }, { min: 2, max: 5 }, true]);
-  assert.deepEqual([ro.perRunda, ro.repliklangd, ro.mix.kvallen], [2, { min: 6, max: 12 }, 0], 'the roulette: short lines, so many between two throws');
+  assert.deepEqual([ro.perRunda, ro.svepAndning_s, ro.repliklangd, ro.mix.kvallen], [4, 0.5, { min: 6, max: 12 }, 0], 'the roulette: short lines half a second apart, at most so many in one sweep');
   assert.equal(installningar('ett-spel-som-inte-finns').pratmangd, 80, 'the defaults without a file');
   assert.deepEqual(pausSpann(80), [1500, 3000]); assert.deepEqual(pausSpann(100), [800, 1500]); assert.deepEqual(pausSpann(60), [3000, 6000]);
   assert.equal(pausSpann(0), null, 'at 0 she says nothing of her own');
   for (const r of [0, 0.5, 0.999]) { const p = paus(80, () => r); assert.ok(p >= 1500 && p <= 3000, String(p)); }
   assert.equal(paus(0), Infinity);
   // the pause before a new subject (Emil 18 Nov: "more of a pause between subjects, questions and jokes")
-  assert.deepEqual(bj.amnespaus_s, { min: 10, max: 18 }); assert.deepEqual(ro.amnespaus_s, { min: 0, max: 0 }, 'the roulette has a spin between two subjects already');
+  assert.deepEqual(bj.amnespaus_s, { min: 10, max: 18 }); assert.deepEqual(ro.amnespaus_s, { min: 10, max: 18 }, 'the roulette as the blackjack (the spin is most of that pause)');
   for (const r of [0, 0.5, 0.999]) { const p = amnespaus(bj, () => r); assert.ok(p >= 10_000 && p <= 18_000, String(p)); }
-  assert.equal(amnespaus(ro), 0, 'off'); assert.equal(amnespaus({}), 0);
+  assert.equal(amnespaus({ amnespaus_s: { min: 0, max: 0 } }), 0, 'off'); assert.equal(amnespaus({}), 0);
   assert.ok(taltid(12) > 5000 && taltid(12) < 5500 && taltid(18) < 8000);
 });
 
@@ -38,9 +38,11 @@ test('how long a subject may be: a span, and in the roulette what fits between t
   assert.deepEqual(tradSpann('samtal', t), { a: 1, b: 3 }, 'a conversation ends when there is no more to say');
   assert.deepEqual(tradSpann('bordsfraga', t), { a: 2, b: 2 });
   assert.deepEqual(tradSpann('skamt', t), { a: 1, b: 2 }); assert.deepEqual(tradSpann('fundering', t), { a: 1, b: 2 });
-  // the roulette: a subject is said in one sweep, a story in two halves with the throw between them
-  assert.deepEqual(tradSpann('skamt', t, 2), { a: 1, b: 2 }); assert.deepEqual(tradSpann('kuriosa', t, 3), { a: 2, b: 3 }); assert.deepEqual(tradSpann('spelarna', t, 2), { a: 2, b: 2 });
-  assert.deepEqual(tradSpann('historia', t, 2), { a: 3, b: 4 }); assert.deepEqual(tradSpann('historia', t, 3), { a: 4, b: 5 });
+  // the roulette: a subject is said in one sweep, so it is never longer than the gap holds; a story the gap is too
+  // short for is told in two halves with the throw between them
+  assert.deepEqual(tradSpann('skamt', t, 4), { a: 1, b: 2 }); assert.deepEqual(tradSpann('kuriosa', t, 3), { a: 2, b: 3 }); assert.deepEqual(tradSpann('spelarna', t, 2), { a: 2, b: 2 });
+  assert.deepEqual(tradSpann('historia', t, 4), { a: 3, b: 4 }, 'a story that fits is told whole'); assert.deepEqual(tradSpann('historia', t, 3), { a: 3, b: 3 });
+  assert.deepEqual(tradSpann('historia', t, 2), { a: 3, b: 4 }, 'two lines before the throw, the rest after it');
 });
 
 test('one subject at a time: the chat first, then the subject she is on, then a story that was cut off, then the mix', () => {
@@ -100,8 +102,8 @@ test('what the author is asked: the whole subject, its building block, the table
   const c = amnePrompt({ p, game: 'blackjack', bord, typ: 'samtal', spann: { a: 1, b: 3 }, langd, trad: { vem: 'Sara', text: 'saw a ferret on a leash', svar: 'Faster than a pig.' }, bygge: {} }).prompt;
   assert.match(c, /A CONVERSATION\. Sara wrote in the chat: "saw a ferret on a leash" and you answered out loud: "Faster than a pig\."/);
   // the roulette: short lines with a hard limit, a story in two halves around the throw
-  const r = amnePrompt({ p, game: 'roulette', bord, typ: 'historia', spann: { a: 3, b: 4 }, langd: { min: 6, max: 12 }, perRunda: 2, bygge: { liv: [{ id: 'storm', text: 'A storm.' }] } }).prompt;
-  assert.match(r, /12 words is a hard limit here/); assert.match(r, /THE WHEEL BREAKS IN.*lines 1 to 2 are said before a spin.*line 2 ends on a hook/s);
+  const r = amnePrompt({ p, game: 'roulette', bord, typ: 'historia', spann: { a: 3, b: 4 }, langd: { min: 6, max: 12 }, perRunda: 2, ordMax: 20, bygge: { liv: [{ id: 'storm', text: 'A storm.' }] } }).prompt;
+  assert.match(r, /12 words is a hard limit here/); assert.match(r, /all of them together have at most 20 words/); assert.match(r, /THE WHEEL BREAKS IN.*lines 1 to 2 are said before a spin.*line 2 ends on a hook/s);
   // a story the chat cut off: what she had told, and back into it in a few words
   const u = amnePrompt({ p, game: 'blackjack', bord, typ: 'historia', upptar: true, spann: { a: 1, b: 2 }, langd, trad: { sagda: ['It was a stormy night.', 'The ball jumped.'], lore: 'storm' }, bygge: { liv: [{ id: 'storm', text: 'A storm.' }] } }).prompt;
   assert.match(u, /you were telling a story and a conversation in the chat came in between.*- The ball jumped\..*takes the table back into the story/s);
