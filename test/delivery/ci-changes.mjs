@@ -1009,10 +1009,10 @@ test('migration readiness reads the preview ledger on preview runs, production o
   assert.equal(readiness.match(/secrets\.CROUPIER_PREVIEW_DATABASE_URL/g)?.length, 2);
   const preview = named('Studio migration readiness (preview ledger)');
   const production = named('Studio migration readiness (production ledger)');
-  assert.ok(preview.includes("\n        if: steps.ledger.outputs.environment == 'preview'\n"));
+  assert.ok(preview.includes("\n        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && steps.ledger.outputs.environment == 'preview'\n"));
   assert.ok(preview.includes('CROUPIER_GAME_DATABASE_URL: $'+'{{ secrets.CROUPIER_PREVIEW_DATABASE_URL }}'));
   assert.doesNotMatch(preview, /secrets\.CROUPIER_GAME_DATABASE_URL/, 'the preview step never receives production credentials');
-  assert.ok(production.includes("\n        if: steps.ledger.outputs.environment == 'production'\n"));
+  assert.ok(production.includes("\n        if: needs.changes.outputs.migration == 'true' && needs.changes.outputs.draft != 'true' && steps.ledger.outputs.environment == 'production'\n"));
   assert.ok(production.includes('CROUPIER_GAME_DATABASE_URL: $'+'{{ secrets.CROUPIER_GAME_DATABASE_URL }}'));
   assert.doesNotMatch(production, /CROUPIER_PREVIEW_DATABASE_URL/);
   for (const step of [preview, production]) assert.ok(step.includes('\n        run: node tools/check-migration-readiness.mjs\n'));
