@@ -64,6 +64,23 @@ CREATE TRIGGER IF NOT EXISTS roulette_bets_delete_open_only BEFORE DELETE ON rou
   WHEN (SELECT result FROM roulette_rounds WHERE round_id = OLD.round_id) IS NOT NULL
   BEGIN SELECT RAISE(ABORT,'Betting is closed'); END;`;
 
+// A database that already has a roulette_rounds table from the earlier roulette (the page-side game's server log on
+// staging and the demo: roulette_rounds(room, round_id, number, at, bets) beside roulette_rooms/players/requests/
+// transactions) cannot take this schema: CREATE TABLE IF NOT EXISTS keeps the old table and the index on nr fails
+// ("no such column: nr", the demo 18 Nov 21:53 UTC). That table is moved aside under its own name, history kept,
+// before this schema is created: roulette_rounds_v1 (or _v1_2, _v1_3 ... if that name is taken). Nothing else of the
+// earlier roulette is touched (its other tables have other names). Idempotent: a roulette_rounds with nr is left as it is.
+export function migrera(db) {
+  const cols = db.prepare("PRAGMA table_info(roulette_rounds)").all().map((c) => c.name);
+  if (!cols.length || cols.includes("nr")) return null;
+  const finns = (n) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n));
+  let namn = "roulette_rounds_v1";
+  for (let i = 2; finns(namn); i++) namn = `roulette_rounds_v1_${i}`;
+  db.exec(`ALTER TABLE roulette_rounds RENAME TO ${namn}`);
+  console.log(`roulette: the earlier roulette_rounds (${cols.join(", ")}) is kept as ${namn}; the server's rounds start a new table`);
+  return namn;
+}
+
 /** db: a DatabaseSync, a file name (the game's TABLE_DB) or nothing (an in-memory database, for tests and tools).
  *  paused(player): true while the player's 24-hour demo break is on (the blackjack's demo_breaks, read by default).
  *  gate({room, player}): the operator's controls (a suspended game or player): null to play, or the reason as text. A gated
@@ -73,6 +90,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   db = null, paused = null, audit = null, gate = () => null } = {}) {
   const own = !(db instanceof DatabaseSync);
   if (own) { db = new DatabaseSync(db ?? ":memory:"); db.exec("PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=5000"); }
+  migrera(db);
   db.exec(SCHEMA);
   audit ??= createGameAudit(db, now);
   const breakTable = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='demo_breaks'").get();

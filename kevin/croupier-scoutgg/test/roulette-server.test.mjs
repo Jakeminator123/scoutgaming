@@ -252,3 +252,32 @@ test('polling the round writes nothing: the wallet is created by the first bet o
   } finally { r.close(); }
 });
 
+
+// the demo 18 Nov 21:53 UTC: a database copied from staging had the earlier roulette's roulette_rounds; the server must start
+test('a database with the earlier roulette tables: the old roulette_rounds is kept as roulette_rounds_v1 and the server starts', () => {
+  const db = tempDb(), c = klocka();
+  try {
+    const old = new DatabaseSync(db.file);
+    old.exec(`CREATE TABLE roulette_rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL);
+      CREATE TABLE roulette_players (room TEXT NOT NULL, token TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, balance REAL NOT NULL, seen REAL NOT NULL, PRIMARY KEY(room,token));
+      CREATE TABLE roulette_requests (room TEXT NOT NULL, token TEXT NOT NULL, id TEXT NOT NULL, input TEXT NOT NULL, PRIMARY KEY(room,token,id));
+      CREATE TABLE roulette_rounds (room TEXT NOT NULL, round_id TEXT NOT NULL, number INTEGER NOT NULL, at INTEGER NOT NULL, bets TEXT NOT NULL, PRIMARY KEY(room,round_id));
+      CREATE TABLE roulette_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, player_id TEXT NOT NULL,
+        name TEXT NOT NULL, round_id TEXT, at INTEGER NOT NULL, kind TEXT NOT NULL, amount_cents INTEGER NOT NULL, before_cents INTEGER NOT NULL, after_cents INTEGER NOT NULL);
+      CREATE TRIGGER roulette_transactions_no_update BEFORE UPDATE ON roulette_transactions BEGIN SELECT RAISE(ABORT,'Transactions are append-only'); END;
+      INSERT INTO roulette_rounds VALUES ('demo','old-1',17,1,'[]'),('demo','old-2',3,2,'[]');`);
+    old.close();
+    let r = createRouletteRounds({ now: c.now, db: db.file, rnd: drawing(9) });
+    r.satsa('demo', ANN, { insatser: [{ id: 'straight-9', amount: 1 }] }, opt);
+    c.t = r.lage('demo', null, opt).rundor.at(-1).stangerAt;
+    assert.equal(r.lage('demo', ANN, opt).saldo, 2500 - 1 + 36);
+    assert.deepEqual(r.db.prepare('SELECT round_id, number FROM roulette_rounds_v1 ORDER BY at').all().map((x) => ({ ...x })), [{ round_id: 'old-1', number: 17 }, { round_id: 'old-2', number: 3 }]);
+    assert.equal(r.db.prepare('SELECT COUNT(*) n FROM roulette_players').get().n, 0, 'the earlier tables are left as they were');
+    r.close();
+    // a second start leaves everything as it is (idempotent)
+    r = createRouletteRounds({ now: c.now, db: db.file });
+    assert.equal(r.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'roulette_rounds_v1%'").get().n, 1);
+    assert.equal(r.lage('demo', ANN, opt).saldo, 2535);
+    r.close();
+  } finally { db.done(); }
+});
