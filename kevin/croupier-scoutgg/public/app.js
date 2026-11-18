@@ -264,12 +264,9 @@ function next() {
 }
 
 const CLIP_SOON_MS = 180;
-// SV2-869: the handover to the prepared successor fires from this many frames before the end, not 1.5 (= only the very last
-// frame of a 22-frame piece, 0.875 of 0.917 s): one dropped last frame and the piece ran to 'ended', the successor came up
-// 0.15-0.3 s late on every piece (five staging tables, 18 Nov). The successor still waits for its own slot (start: untilStart,
-// shared-table.js idleChain), so an earlier handover does not start it early. Chain pieces only: a random idle has no slot to
-// wait for and keeps the 1.5-frame handover (its successor would start early and snip its last frames).
-const HANDOVER_FRAMES = 3.5;
+// SV2-869: a chain piece hands over to its prepared successor this many ms before its slot ends, on the table clock (play, below),
+// besides the frame handover in tick. Under LEAD (idle-chain.js, 100 ms): at that moment the chain already names the successor.
+const HANDOVER_MS = 80;
 function showOnly(v) {
   v.classList.add("on");
   for (const o of VIDEOS) if (o !== v && o.classList.contains("on")) { o.classList.remove("on"); o.pause(); }
@@ -304,7 +301,7 @@ async function play(item) {
   v.playbackRate = 1;
   v.muted = !(item.sound && unlocked && audio.settings.enabled);
   v.volume=audio.settings.voice;
-  let started = false, done = false, frameId;
+  let started = false, done = false, frameId, handoverTimer = 0;
   const tick = (_now, frame) => {
     if (done || token !== playToken) return;
     if(item.timelineTime){
@@ -333,14 +330,14 @@ async function play(item) {
     // 'ended': the event and the timeout after it left a window with no playing video on a busy main thread (e2e 20 Oct).
     // (Emil 7 Nov: only while the hidden video still holds that successor: a deal take fetched into it since (preloadNext)
     // handed over too, and next() then started the clip on screen again on the other video, near its end, after a seek)
-    if (item.kind === 'idle' && nextIdle && nextIdle.video !== v && holds(nextIdle.video)?.url === nextIdle.item.url && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - (item.chain ? HANDOVER_FRAMES : 1.5) / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
+    if (item.kind === 'idle' && nextIdle && nextIdle.video !== v && holds(nextIdle.video)?.url === nextIdle.item.url && nextIdle.video.dataset.source === nextIdle.item.url && nextIdle.video.readyState >= 3 && frame && Number.isFinite(v.duration) && frame.mediaTime >= v.duration - 1.5 / 24) { finish(true, { handover: true }); return; }   // the successor then waits for its own time (start)
     if (v.requestVideoFrameCallback) frameId = v.requestVideoFrameCallback(tick);
   };
   const finish = (ok = true, { handover = false } = {}) => {
     if (done || token !== playToken) return;
     done = true; loading = false; running = false;
     if (loadingVideo === v) loadingVideo = null;
-    clearTimeout(loadTimeout); clearInterval(lateTimer);
+    clearTimeout(loadTimeout); clearInterval(lateTimer); clearTimeout(handoverTimer);
     if (frameId != null) v.cancelVideoFrameCallback?.(frameId);
     v.onended = v.oncanplay = v.onerror = v.ontimeupdate = null;
     finishCurrent = null;
@@ -411,7 +408,14 @@ async function play(item) {
       clearTimeout(loadTimeout);
       showOnly(v);
       cur = v; currentItem = item; loading = false; if (loadingVideo === v) loadingVideo = null; audio.speech(Boolean(item.sound) || voiceOvers.size > 0); if (playing?.item === item) playing.started = true;
-      if(item.kind==='idle'){warmIdle();prepareNextIdle(item);}
+      if(item.kind==='idle'){warmIdle();prepareNextIdle(item);
+        // SV2-869: a chain piece also hands over on the table clock, HANDOVER_MS before its slot ends (inside LEAD, so the
+        // chain names the successor): measured 18 Nov, the last 2-4 frames of a 22-frame piece are never presented (rVFC) on a
+        // loaded machine, the frame handover above missed, the piece ran to 'ended' and every successor came up 0.1-0.3 s late
+        // (glided to 1.6x). Same conditions as the frame handover; the successor then waits for its own time (start: untilStart).
+        if(item.chain&&nextIdle&&gameTable&&item.startAt!=null&&item.dur){const at=item.startAt+item.dur*1000-HANDOVER_MS-gameTable.clock;
+          // a piece more than its own length behind the clock is not cut at once: it plays through and next() takes the piece the table names
+          if(at>0)handoverTimer=setTimeout(()=>{if(done||token!==playToken||!nextIdle||nextIdle.video===v||holds(nextIdle.video)?.url!==nextIdle.item.url||nextIdle.video.dataset.source!==nextIdle.item.url||nextIdle.video.readyState<3)return;finish(true,{handover:true});},at);}}
       // A dealer with a voice is heard, not captioned over the table (Kevin 10 Oct); one without a voice keeps his words.
       playbackFeedback(); tableBoxes?.setActive(item.id); if (item.text || Date.now() >= captionUntil) showCaption(isAlternative && !dealer.lines ? item.text : null);
       gameTable?.sourceStarted(item.id);

@@ -21,17 +21,18 @@ test('a wait-chain piece (talk id wait:<seed>) never changes playbackRate, is no
   assert.match(app, /if\(glide\)\{item\.catchUp=true;v\.playbackRate=Math\.min\(1\.6,/);
 });
 
-test('the handover to the prepared successor fires 3.5 frames before the end, and the successor waits for its own slot', () => {
-  assert.match(app, /const HANDOVER_FRAMES = 3\.5;/);
-  assert.match(app, /frame\.mediaTime >= v\.duration - \(item\.chain \? HANDOVER_FRAMES : 1\.5\) \/ 24\) \{ finish\(true, \{ handover: true \}\); return; \}/, 'chain pieces hand over earlier; a random idle (no slot to wait for) keeps the last-frame handover');
+test('a chain piece hands over to its prepared successor on the table clock, 80 ms before its slot ends, and the successor waits for its own slot', async () => {
+  const { LEAD } = await import('../public/idle-chain.js');
+  assert.match(app, /const HANDOVER_MS = 80;/);
+  assert.ok(80 < LEAD, `the clock handover (80 ms) lies inside LEAD (${LEAD} ms), so idleChain names the successor at that moment`);
+  assert.match(app, /if\(item\.chain&&nextIdle&&gameTable&&item\.startAt!=null&&item\.dur\)\{const at=item\.startAt\+item\.dur\*1000-HANDOVER_MS-gameTable\.clock;/);
+  assert.match(app, /if\(at>0\)handoverTimer=setTimeout\(\(\)=>\{if\(done\|\|token!==playToken\|\|!nextIdle\|\|nextIdle\.video===v\|\|holds\(nextIdle\.video\)\?\.url!==nextIdle\.item\.url\|\|nextIdle\.video\.dataset\.source!==nextIdle\.item\.url\|\|nextIdle\.video\.readyState<3\)return;finish\(true,\{handover:true\}\);\},at\);\}/, 'same conditions as the frame handover; a piece already more than its length late is not cut at once');
+  assert.match(app, /clearTimeout\(loadTimeout\); clearInterval\(lateTimer\); clearTimeout\(handoverTimer\);/, 'the timer dies with the clip');
+  assert.match(app, /frame\.mediaTime >= v\.duration - 1\.5 \/ 24\) \{ finish\(true, \{ handover: true \}\); return; \}/, 'the frame handover keeps its 1.5-frame margin (under LEAD too)');
   // the successor's own time: idleChain's clip (and next) carry untilStart, as upcomingChain's; start() waits for it
   assert.match(table, /timelineTime:\(\)=>Math\.max\(0,time\(\)-shift-c\.startAt\)\/1000,untilStart:\(\)=>c\.startAt\+shift-time\(\)\}\);/);
   assert.match(app, /untilStart: c\.untilStart \}\);/, 'chainItem passes untilStart on');
   assert.match(app, /const early = item\.untilStart\?\.\(\) \?\? 0;\s*if \(early > 8 && early < 600\) \{ setTimeout\(start, early\); return; \}/);
-  // 22-frame pieces (dealers.js): the handover frame exists (frame 18/19 of 22) and leaves the successor's slot untouched
-  const dealers = readFileSync(new URL('../public/dealers.js', import.meta.url), 'utf8');
-  const frames = [...dealers.matchAll(/\['vanta[a-z]+\d+', (\d+)\]/g)].map(m => +m[1]);
-  assert.ok(frames.length > 0 && frames.every(f => f > 3.5 + 1), `wait pieces have more than ${3.5 + 1} frames: ${frames.join(',')}`);
 });
 
 test('the dealing clips keep the table tempo: s.rate is set on dealing steps only, and the client retime cap stays', () => {
