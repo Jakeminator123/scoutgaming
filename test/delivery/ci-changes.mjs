@@ -18,6 +18,7 @@ const complete = Object.freeze({ scope: 'full', migration: true, moving: true, g
 // Push preview: cheap integration; main already ran the regression.
 const integration = Object.freeze({ scope: 'integration', migration: true, moving: false, gateway: true, draft: false, browser: 'none', heavy: false });
 const cheapFull = Object.freeze({ scope: 'full', migration: false, moving: false, gateway: false, draft: false, browser: 'none', heavy: false });
+const cheapUncertain = Object.freeze({ ...cheapFull, migration: true });
 const DEPLOY_LEGS = ['studio-admin-contracts', 'access-presentation'];
 const ADMIN_STYLE_PATHS = ['base.css', 'globals.css', 'admin.css'].map(name => `apps/admin/components/admin/tool-css/${name}`);
 
@@ -692,7 +693,7 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     writeFileSync(cssPush, JSON.stringify({before:git('rev-parse','HEAD^1'),after:prEnv().GITHUB_SHA}));
     assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_EVENT_NAME:'push',GITHUB_REF:'refs/heads/preview',GITHUB_EVENT_PATH:cssPush}}),
       {...integration, gateway: false}, 'a verified CSS-only push to preview stays cheap');
-    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_SHA:'f'.repeat(40)}}), cheapFull, 'unproven merge identity stays cheap');
+    assert.deepEqual(ciSelection({cwd:root,env:{...prEnv(),GITHUB_SHA:'f'.repeat(40)}}), cheapUncertain, 'unproven merge identity stays cheap and fail-closes readiness');
     git('checkout','-qb','runtime-then-css'); put('app.mjs','export const version = 7;\n'); commit('runtime change');
     put(ADMIN_STYLE_PATHS[1], 'body { color: blue; }\n'); commit('last commit is CSS only');
     git('checkout','main'); git('merge','--no-ff','runtime-then-css','-m','test mixed CSS merge');
@@ -703,11 +704,12 @@ test('real PR merge diff detects an earlier code commit even when the final comm
     git('checkout','-qb','deploy'); mkdirSync(join(root,'services','openclaw','lab','deploy'),{recursive:true});
     put('services/openclaw/lab/deploy/start-gateway.mjs','export const gateway = 1;\n'); commit('gateway deploy edit');
     git('checkout','main'); git('merge','--no-ff','deploy','-m','test deploy merge');
-    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'openclaw-deploy',migration:false,moving:false,gateway:false,draft:false,browser:'none',heavy:false});
+    assert.deepEqual(ciSelection({cwd:root,env:prEnv()}),{scope:'openclaw-deploy',migration:true,moving:false,gateway:false,draft:false,browser:'none',heavy:false});
     git('checkout','-qb','moving'); mkdirSync(join(root,'services','moving-gpu-worker'),{recursive:true});
     put('services/moving-gpu-worker/serverless.py','fixture = True\n'); commit('worker edit');
     git('checkout','main'); git('merge','--no-ff','moving','-m','test worker merge');
     assert.equal(ciSelection({cwd:root,env:prEnv()}).moving,false);
+    assert.equal(ciSelection({cwd:root,env:prEnv()}).migration,true,'worker PRs still require Neon readiness');
     git('checkout','-qb','code'); put('app.mjs','export const version = 3;\n'); commit('code');
     put('docs/guide.md','last push is just prose\n'); commit('docs followup');
     git('checkout','main'); git('merge','--no-ff','code','-m','test mixed merge');
@@ -792,6 +794,10 @@ test('final CI gate fails for missing, failed, cancelled or unexpectedly skipped
   assert.equal(run(cheap), 0, 'unlabeled PRs pass the required CI without regression');
   const cheapHeavy = structuredClone(cheap); cheapHeavy['dealer-regression'].result = 'success';
   assert.notEqual(run(cheapHeavy), 0, 'a cheap run must not run regression');
+  const cheapSchema = structuredClone(cheap); cheapSchema.changes.outputs.migration = 'true'; cheapSchema['migration-readiness'].result = 'success';
+  assert.equal(run(cheapSchema), 0, 'schema-sensitive cheap PRs still require Neon readiness');
+  const cheapSchemaSkip = structuredClone(cheapSchema); cheapSchemaSkip['migration-readiness'].result = 'skipped';
+  assert.notEqual(run(cheapSchemaSkip), 0, 'a cheap schema PR cannot skip Neon readiness');
   const idleNightly = { 'schedule-gate': { result: 'success', outputs: { run: 'false' } }, changes: { result: 'skipped' } };
   assert.equal(run(idleNightly, 'schedule'), 0, 'idle or insubstantial nights skip the regression');
   assert.notEqual(run(idleNightly), 0, 'a skipped classifier is only legal on a gated nightly');
@@ -1115,11 +1121,11 @@ test('sparse checkout retains the full commit diff and every policy dependency',
     put('README.md','base\n');
     commit('base');const base=git('rev-parse','HEAD');
     const cases = [
-      {path:'services/moving-gpu-worker/serverless.py',expected:{...cheapFull,scope:'full'}},
-      {path:'services/game/server.mjs',expected:cheapFull},
-      {path:'outside/runtime.mjs',expected:cheapFull},
-      {path:'services/moving-gpu-worker/serverless.py',remove:true,expected:cheapFull},
-      {path:'outside/runtime.mjs',rename:true,expected:cheapFull},
+      {path:'services/moving-gpu-worker/serverless.py',expected:cheapUncertain},
+      {path:'services/game/server.mjs',expected:cheapUncertain},
+      {path:'outside/runtime.mjs',expected:cheapUncertain},
+      {path:'services/moving-gpu-worker/serverless.py',remove:true,expected:cheapUncertain},
+      {path:'outside/runtime.mjs',rename:true,expected:cheapUncertain},
       {path:'README.md',expected:{scope:'documentation',migration:false,moving:false,gateway:false,draft:false,browser:'none',heavy:false}},
     ];
     for (const [index,item] of cases.entries()) {
@@ -1137,7 +1143,7 @@ test('sparse checkout retains the full commit diff and every policy dependency',
       const pr={GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:'refs/pull/1/merge',GITHUB_SHA:item.head};
       assert.deepEqual(ciSelection({cwd:root,env:pr}),item.expected,item.path);
       for (const invalid of [{GITHUB_REF:'refs/heads/main'},{GITHUB_SHA:'0'.repeat(40)}]) {
-        assert.deepEqual(ciSelection({cwd:root,env:{...pr,...invalid}}),cheapFull,'uncertain PR identity stays cheap, never documentation-only');
+        assert.deepEqual(ciSelection({cwd:root,env:{...pr,...invalid}}),cheapUncertain,'uncertain PR identity stays cheap and fail-closes readiness');
       }
       assert.deepEqual(ciSelection({cwd:root,env:{...pr,GITHUB_EVENT_NAME:'unknown'}}),complete,'unknown events still verify the complete product');
     }

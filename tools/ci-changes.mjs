@@ -45,7 +45,8 @@ export const BROWSER_MODES = Object.freeze(['required', 'advisory', 'none']);
 //   full             everything else                          every leg (+ browser)
 //   integration      push to main or preview: documentation job, readiness, gateway when
 //                    its inputs changed; never the heavy regression
-// Default PRs are cheap (classifier + required check CI, no regression). Drafts stay
+// Default PRs are cheap (classifier + required check CI, no regression; schema/server
+// diffs still require Neon readiness). Drafts stay
 // targeted and do not report the check CI. The complete regression never runs on a PR
 // or on every push to main: only workflow_dispatch, a weekly Sunday safety run, and
 // the Mon–Sat nightly when main moved with substantial product changes.
@@ -181,7 +182,7 @@ export const NIGHTLY_CRON = '0 2 * * 1-6';
 export const WEEKLY_CRON = '0 2 * * 0';
 // The complete product: gated nightly, weekly safety, manual runs and unknown events.
 const COMPLETE = Object.freeze({scope: 'full', migration: true, moving: true, gateway: true, draft: false, browser: 'required', heavy: true});
-const CHEAP_PR = Object.freeze({scope: 'full', migration: false, moving: false, gateway: false, draft: false, browser: 'none', heavy: false});
+const CHEAP_PR = Object.freeze({scope: 'full', migration: true, moving: false, gateway: false, draft: false, browser: 'none', heavy: false});
 
 function readEvent(env) {
   try { return JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')); } catch { return null; }
@@ -284,7 +285,10 @@ export function ciSelection({ env = process.env, cwd = process.cwd() } = {}) {
     return {scope, migration: migrationReadinessRequired(changes), moving: movingWorkerRequired(changes),
       gateway: gatewayContainerRequired(changes), draft: true, heavy: false, browser: 'none'};
   }
-  return {scope, migration: false, moving: false, gateway: false, draft: false, heavy: false, browser: 'none'};
+  // Cheap PR: no regression, but schema/server diffs still require Neon readiness
+  // before merge (AGENTS.md). Unreadable identity fail-closes to CHEAP_PR.migration.
+  return {scope, migration: migrationReadinessRequired(changes), moving: false, gateway: false,
+    draft: false, heavy: false, browser: 'none'};
 }
 
 export function ciScope(options) {
@@ -326,6 +330,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       : draft === 'true'
         ? 'Draft PR: precommit-checks on the merge diff only. The full regression does not run on pull requests.'
         : heavy === 'false'
-          ? 'PR: classifier and the required check CI only. The complete regression is workflow_dispatch, the Sunday safety run, or the Mon–Sat nightly when main moved with substantial product changes.'
+          ? 'PR: classifier and the required check CI. Schema/server diffs still require live migration readiness. The complete regression is workflow_dispatch, the Sunday safety run, or the Mon–Sat nightly when main moved with substantial product changes.'
         : `Regression legs: ${JSON.parse(outputs.legs).join(', ')}${scope === 'full' ? ' (full product checks, Studio build and isolated SQL/HTTPS acceptance)' : ''}. Browser (Chrome): ${browser}. Gateway container: ${gateway}. Live migration readiness: ${migration === 'true' ? 'required' : 'not needed for client/test-only edits'}.`}\n`);
 }

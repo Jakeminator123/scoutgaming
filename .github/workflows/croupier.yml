@@ -11,14 +11,16 @@ name: Croupier GitHub checks
 #                                          inputs changed; never the heavy regression
 #   PR (opened/synchronize/reopened/ready_for_review, not draft)
 #                                          classifier + required check CI (cheap). Documentation
-#                                          job only for prose-only diffs. No regression.
+#                                          job only for prose-only diffs. Schema/server diffs still
+#                                          run Studio migration readiness. No heavy regression.
 #   PR draft                               changes + targeted (tools/precommit-checks.mjs --pr-diff);
 #                                          the gate is named "CI (utkast)", so the required check CI
 #                                          is missing and tools/merge-pr.mjs cannot merge the head
 #
 # The final gate job is the required check CI. Cheap PRs still report CI (success
-# without regression) so branch protection is not left waiting. Heavy jobs run
-# only on dispatch, the Sunday safety run, and a gated weekday nightly.
+# without the 41-minute regression) so branch protection is not left waiting.
+# Schema/server PRs still require the Studio migration-readiness job. Heavy jobs
+# run only on dispatch, the Sunday safety run, and a gated weekday nightly.
 
 on:
   push:
@@ -545,7 +547,9 @@ jobs:
               mustPass.push('migration-readiness');
               if (gateway === 'true') mustPass.push('gateway-container'); else mustSkip.push('gateway-container');
             } else {
-              mustSkip.push('documentation', 'gateway-container', 'migration-readiness', 'moving-worker');
+              mustSkip.push('documentation', 'gateway-container', 'moving-worker');
+              if (!['true', 'false'].includes(migration)) fail('the change classification is missing or malformed.');
+              if (migration === 'true') mustPass.push('migration-readiness'); else mustSkip.push('migration-readiness');
             }
             if (mustPass.some(name => jobs[name]?.result !== 'success') || mustSkip.some(name => jobs[name]?.result !== 'skipped')) {
               fail('a cheap run reported a heavy job or missed its light checks.');
