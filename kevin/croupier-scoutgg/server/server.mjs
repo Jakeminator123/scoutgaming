@@ -11,6 +11,11 @@ import {createPresentationReader} from './presentation.mjs';
 
 import { createServer } from "node:http";
 import { createReadStream, statSync, readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync, appendFileSync } from "node:fs";
+import { createErrlog, createErrorAlerts } from "./errlog.mjs";
+// Kevin 19 Nov: one error logger behind every route, WebSocket message, game action, job and worker event (errlog.mjs):
+// JSON lines to stderr (journald / Cloud Logging), the Slack webhook grouped and rate-limited, global catchers installed.
+const errlog = createErrlog({ alerts: createErrorAlerts() });
+errlog.installGlobal();
 import { pipeline } from "node:stream";
 import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
@@ -187,14 +192,14 @@ let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
 // It starts once the lip sync is on (a key given later on /studio/lipsync.html too) and works only while no table of a
 // chat dealer has played for 20 s (they share the GPU), one call at a time per dealer.
 const forvarm = new Map();
-setInterval(() => {
+setInterval(errlog.guard(() => {
   if (!rorlig || !rorligOn()) return;
   for (const d of CHAT_DEALERS) {
     if (forvarm.has(d) || !READY_TAKES[d] || !rorlig.dealers.includes(d)) continue;
     forvarm.set(d, createForvarm({ rorlig, lager: lappLager, dealer: d, ready: READY_TAKES[d], langs: DEALER_LANGS[d] ?? ["en"], tempos: TABLE_TEMPOS,
       quiet: () => CHAT_DEALERS.every(x => Date.now() - (lastLive.get(x) ?? 0) > 20_000) }));
   }
-}, 30_000).unref?.();
+}, 'job:forvarm'), 30_000).unref?.();
 // operator controls (Kevin o1794936117430, ON-032/ON-033): player blocks and games switched off, from the BO, in the audit chain
 const operatorControls = createOperatorControls(tableDb);
 const operatorRoutes = createOperatorRoutes({ controls: operatorControls, bo, body: (...a) => body(...a), json: (...a) => json(...a),
@@ -213,7 +218,7 @@ const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorCo
     for(const t of nya)rorlig.speak(d,room,t,karta(t));}});
 const dealerGameTools=createDealerGameTools(shared);
 const table = createTableService(tableDb, {shared});
-const tableTick = setInterval(()=>shared.tick(),250);
+const tableTick = setInterval(errlog.guard(()=>shared.tick(), 'tick:shared'),250);
 // Emil's dedicated pod: one engine per dealer, each dials /lipsync-worker?avatar=<id>. Astrid always uses it when the
 // token is set; Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "paow"), else her RunPod endpoint.
 const pod = process.env.LIPSYNC_POD_TOKEN ? new PodLipsyncPool({
@@ -937,8 +942,9 @@ const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join
   onCreated: (req, who, t) => activity.log({ user: who.user, sid: sidOf(req.headers), ip: clientAddress(req), ua: req.headers["user-agent"], kind: "table.created", table: t.slug, detail: { name: t.name, dealer: t.dealer, room: t.room, game: "roulette", wheel: t.wheel } }) });
 const MEDIA_ORIGIN = /^https:\/\/[a-z0-9.-]+$/.test(process.env.MEDIA_BASE_URL ?? "") ? " " + process.env.MEDIA_BASE_URL : "";
 const http = createServer((req, res) => {
+  req.rid = errlog.requestId(); try { res.setHeader("X-Request-Id", req.rid); } catch {}
   handleHttp(req, res).catch(e => {
-    console.error("request failed", String(req.url).slice(0, 120), e?.message);
+    errlog.log(e, { fn: "http", route: String(req.url).split("?")[0].slice(0, 120), method: req.method, requestId: req.rid });
     try { if (!res.headersSent) res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }); res.end(); } catch {}
   });
 });
@@ -951,7 +957,7 @@ async function handleHttp(req, res) {
   const p = url.pathname;
   // the lip-sync worker dials this server back: remember the public https origin visitors reach it on (Caddy in front)
   if (!process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
-  if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(() => json(res, 500, { error: "Request could not be completed" })); return; }
+  if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(e => { errlog.log(e, { fn: "api:" + p.slice(5).split("/").slice(0, 2).join("/"), route: p, method: req.method, requestId: req.rid }); json(res, 500, { error: "Request could not be completed", requestId: req.rid }); }); return; }
   // Kevin 23 Oct: "retract the desktop only phone until i say so": the desktop table only with DESKTOP_LAYOUT=1 in the env
   // (desk-mode.js), else every visitor gets the phone layout, ?layout=desk too.
   // Emil 27 Oct: on staging only the Table Studio tables built with "Desktop table" (07 · Desktop view) get it, every other
@@ -1068,7 +1074,7 @@ room.on("connection", (ws) => {
   hello();
   broadcast({ t: "here", count: [...clients].filter(c=>c.session===ws.session).length },ws.session);
 
-  ws.on("message", (raw) => {
+  ws.on("message", errlog.guard((raw) => {
     let j; try { j = JSON.parse(raw.toString()); } catch { return; }
     if (j.t === "name" && typeof j.name === "string") {
       const clean = j.name.trim().slice(0, 18);
@@ -1120,7 +1126,7 @@ room.on("connection", (ws) => {
       safetyAudit.write({event:'manual_event_blocked',decision:'public_socket'});
       send(ws,{t:'notice',text:'Game announcements are controlled by the game server.'});
     }
-  });
+  }, 'ws:message', { ctx: () => ({ session: ws.session, player: ws.guest }) }));
   const gone = () => { clients.delete(ws); broadcast({ t: "here", count: [...clients].filter(c=>c.session===ws.session).length },ws.session); if(!localQA)lip.notifyPlayers(clients.size); };
   ws.on("close", gone);
   ws.on("error", gone);
