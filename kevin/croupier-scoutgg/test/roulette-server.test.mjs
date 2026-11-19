@@ -281,3 +281,39 @@ test('a database with the earlier roulette tables: the old roulette_rounds is ke
     r.close();
   } finally { db.done(); }
 });
+
+// MR !51 review: a rename takes the table's indexes and triggers with it; one named as the new schema's would make its
+// CREATE ... IF NOT EXISTS a no-op and the new roulette_rounds would go without it (DELETE FROM roulette_rounds succeeded)
+test('an earlier roulette_rounds with indexes and triggers named as the new schema: the new table still gets its own', () => {
+  const db = tempDb(), c = klocka();
+  try {
+    const old = new DatabaseSync(db.file);
+    old.exec(`CREATE TABLE roulette_rounds (room TEXT NOT NULL, round_id TEXT NOT NULL, number INTEGER NOT NULL, at INTEGER NOT NULL, bets TEXT NOT NULL, PRIMARY KEY(room,round_id));
+      CREATE INDEX roulette_rounds_room ON roulette_rounds(room, at DESC);
+      CREATE TRIGGER "roulette_rounds_no_delete" BEFORE DELETE ON roulette_rounds BEGIN SELECT RAISE(ABORT,'old: kept'); END;
+      CREATE TRIGGER roulette_result_fixed BEFORE UPDATE ON roulette_rounds BEGIN SELECT RAISE(ABORT,'old: fixed'); END;
+      CREATE TRIGGER roulette_rounds_old_other BEFORE INSERT ON roulette_rounds WHEN NEW.number > 36 BEGIN SELECT RAISE(ABORT,'old: range'); END;
+      INSERT INTO roulette_rounds VALUES ('demo','old-1',17,1,'[]');`);
+    old.close();
+    const r = createRouletteRounds({ now: c.now, db: db.file, rnd: drawing(9) });
+    try {
+      const objekt = Object.fromEntries(r.db.prepare("SELECT name, tbl_name FROM sqlite_master WHERE type IN ('index','trigger') AND tbl_name LIKE 'roulette_rounds%'").all().map((o) => [o.name, o.tbl_name]));
+      assert.equal(objekt.roulette_rounds_room, 'roulette_rounds');
+      assert.equal(objekt.roulette_rounds_no_delete, 'roulette_rounds');
+      assert.equal(objekt.roulette_result_fixed, 'roulette_rounds');
+      // the earlier ones are kept on the moved table under its name; a non-clashing one keeps its own name
+      assert.equal(objekt.roulette_rounds_v1_roulette_rounds_room, 'roulette_rounds_v1');
+      assert.equal(objekt.roulette_rounds_v1_roulette_rounds_no_delete, 'roulette_rounds_v1');
+      assert.equal(objekt.roulette_rounds_v1_roulette_result_fixed, 'roulette_rounds_v1');
+      assert.equal(objekt.roulette_rounds_old_other, 'roulette_rounds_v1');
+      assert.throws(() => r.db.exec('DELETE FROM roulette_rounds_v1'), /old: kept/);
+      // the new table's triggers are enforced: a round is never deleted, a drawn result never changes
+      r.satsa('demo', ANN, { insatser: [{ id: 'straight-9', amount: 1 }] }, opt);
+      c.t = r.lage('demo', null, opt).rundor.at(-1).stangerAt;
+      assert.equal(r.lage('demo', ANN, opt).saldo, 2500 - 1 + 36);
+      assert.throws(() => r.db.exec('DELETE FROM roulette_rounds'), /Roulette rounds are kept/);
+      assert.throws(() => r.db.exec('UPDATE roulette_rounds SET result = 0 WHERE result IS NOT NULL'), /A drawn roulette result is immutable/);
+      assert.ok(r.db.prepare("SELECT 1 FROM roulette_rounds WHERE result IS NOT NULL").get(), 'a drawn round exists');
+    } finally { r.close(); }
+  } finally { db.done(); }
+});

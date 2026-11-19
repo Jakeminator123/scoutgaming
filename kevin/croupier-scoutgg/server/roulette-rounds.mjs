@@ -70,13 +70,38 @@ CREATE TRIGGER IF NOT EXISTS roulette_bets_delete_open_only BEFORE DELETE ON rou
 // ("no such column: nr", the demo 18 Nov 21:53 UTC). That table is moved aside under its own name, history kept,
 // before this schema is created: roulette_rounds_v1 (or _v1_2, _v1_3 ... if that name is taken). Nothing else of the
 // earlier roulette is touched (its other tables have other names). Idempotent: a roulette_rounds with nr is left as it is.
+// A rename takes the table's indexes and triggers with it under their own names. One that has the name of an object of
+// this schema (roulette_rounds_room, roulette_result_fixed, roulette_rounds_no_delete ...) would make that object's
+// CREATE ... IF NOT EXISTS a no-op, and the new table would go without it (MR !51 review: DELETE FROM roulette_rounds
+// then succeeded). Such an object is recreated on the moved table as <moved table>_<its name> and the original dropped,
+// so the new table always gets its own. The check, the rename and that cleanup are one BEGIN IMMEDIATE transaction.
+const SCHEMA_NAMES = new Set([...SCHEMA.matchAll(/CREATE (?:TABLE|INDEX|TRIGGER) IF NOT EXISTS (\w+)/g)].map((m) => m[1]));
 export function migrera(db) {
+  if (db.isTransaction) return flytta(db);   // a caller's open transaction: join it
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const namn = flytta(db);
+    db.exec("COMMIT");
+    return namn;
+  } catch (e) { try { db.exec("ROLLBACK"); } catch {} throw e; }
+}
+function flytta(db) {
   const cols = db.prepare("PRAGMA table_info(roulette_rounds)").all().map((c) => c.name);
   if (!cols.length || cols.includes("nr")) return null;
-  const finns = (n) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(n));
+  const finns = (n) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(n));
   let namn = "roulette_rounds_v1";
   for (let i = 2; finns(namn); i++) namn = `roulette_rounds_v1_${i}`;
-  db.exec(`ALTER TABLE roulette_rounds RENAME TO ${namn}`);
+  db.exec(`ALTER TABLE roulette_rounds RENAME TO "${namn}"`);
+  const krockar = db.prepare("SELECT type, name, sql FROM sqlite_master WHERE tbl_name=? AND type IN ('index','trigger') AND sql IS NOT NULL")
+    .all(namn).filter((o) => SCHEMA_NAMES.has(o.name));
+  for (const o of krockar) {
+    let ny = `${namn}_${o.name}`;
+    for (let i = 2; finns(ny); i++) ny = `${namn}_${o.name}_${i}`;
+    const head = new RegExp(`^(\\s*CREATE\\s+(?:UNIQUE\\s+)?(?:TEMP\\s+|TEMPORARY\\s+)?(?:INDEX|TRIGGER)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?)(?:"${o.name}"|\\[${o.name}\\]|\`${o.name}\`|${o.name}\\b)`, "i");
+    db.exec(`DROP ${o.type.toUpperCase()} "${o.name}"`);
+    if (head.test(o.sql)) db.exec(o.sql.replace(head, `$1"${ny}"`));
+    console.log(`roulette: the earlier ${o.type} ${o.name} on ${namn} is ${head.test(o.sql) ? `kept as ${ny}` : "dropped"}; the server's own is created`);
+  }
   console.log(`roulette: the earlier roulette_rounds (${cols.join(", ")}) is kept as ${namn}; the server's rounds start a new table`);
   return namn;
 }
