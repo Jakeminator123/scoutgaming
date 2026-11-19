@@ -26,7 +26,15 @@ export const hashId = (id) => (id == null || id === '' ? undefined : 'h:' + crea
 /** The error's text without numbers, uuids and hashes: the key an alarm groups on. */
 export const errorKind = (message) => clip(String(message ?? '').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '#').replace(/\bh:[0-9a-f]{10}\b/g, '#').replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{4,}\b/gi, '#').replace(/\d+/g, '#'), 80) || 'error';
 
-const isExpected = (err, ctx) => Boolean(ctx?.expected || err?.expected || (Number.isInteger(err?.status) && err.status < 500) || (Number.isInteger(err?.statusCode) && err.statusCode < 500));
+// A programmer's error is never expected: TypeError & co, and SQLite/Node error codes. With ctx.rule (a game-rule
+// boundary such as the table's run(op), where the service answers 400 with any error's text) a PLAIN Error is a rule
+// error = WARNING, everything else ERROR. Elsewhere: expected only when said so (ctx/err.expected, status < 500).
+const PROGRAMMER = (err) => err instanceof TypeError || err instanceof RangeError || err instanceof ReferenceError || err instanceof SyntaxError || /^(SQLITE|ERR_)/.test(String(err?.code ?? ''));
+const isExpected = (err, ctx) => {
+  if (PROGRAMMER(err)) return false;
+  if (ctx?.expected || err?.expected || (Number.isInteger(err?.status) && err.status < 500) || (Number.isInteger(err?.statusCode) && err.statusCode < 500)) return true;
+  return Boolean(ctx?.rule && err instanceof Error && err.constructor === Error);
+};
 
 /**
  * entry(err, ctx) -> the JSON object of one failure. ctx: {fn, action, route, method, session, table, seat, player,
@@ -52,7 +60,8 @@ export function entryOf(err, ctx = {}, { service, env, now = Date.now } = {}) {
  * createErrlog({service, env, out, now, alerts}) -> { log, wrap, guard, installGlobal, requestId }
  *   log(err, ctx)            write the line; an ERROR also goes to alerts.error(entry)
  *   wrap(fn, ctx)            fn with its errors logged and rethrown; ctx.swallow: true returns ctx.fallback instead
- *   guard(name, fn, ctx)     a job/tick/handler that must never throw: wrap with swallow: true and fn: name
+ *   guard(fn, name, ctx)     a job/tick/handler that must never throw: wrap with swallow: true and fn: name
+ *   catcher(ctx)             a function for a promise's .catch(): logged as WARNING (ERROR for a programmer's error), swallowed
  *   installGlobal({exit})    unhandledRejection + uncaughtException: logged and alarmed; an uncaught exception ends the
  *                            process (exit 1, systemd/k8s start it again) after the line is out - nothing is kept running half-dead
  */
@@ -77,6 +86,8 @@ export function createErrlog({ service = serviceName(), env = envName(), out = p
     };
   };
   const guard = (fn, name, ctx = {}) => wrap(fn, { fn: name, ...ctx, swallow: true });
+  /** for a promise's .catch(): logs (WARNING unless a programmer's error) and swallows; e.g. p.catch(errlog.catcher({ fn: 'prat:valkommen' })) */
+  const catcher = (ctx = {}) => (e) => { log(e, { expected: true, ...ctx }); return ctx.fallback; };
   let installed = false;
   const installGlobal = ({ exit = true, process: proc = process, exitDelayMs = 500 } = {}) => {
     if (installed) return; installed = true;
@@ -86,7 +97,7 @@ export function createErrlog({ service = serviceName(), env = envName(), out = p
       if (exit) setTimeout(() => proc.exit(1), exitDelayMs).unref?.();
     });
   };
-  return { log, wrap, guard, installGlobal, requestId: () => randomUUID(), lastEntry: () => last, service, env };
+  return { log, wrap, guard, catcher, installGlobal, requestId: () => randomUUID(), lastEntry: () => last, service, env };
 }
 
 /**

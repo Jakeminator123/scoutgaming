@@ -103,6 +103,20 @@ test('global catchers: an unhandled rejection is logged; an uncaught exception i
   assert.equal(posts.length, 2, 'both alarmed');
 });
 
+test('a game-rule boundary (ctx.rule): a plain Error is WARNING, a TypeError or an SQLite error is ERROR; catcher() for .catch', async () => {
+  const { errlog, lines, posts } = rig();
+  const run = errlog.wrap((input) => { if (input.op === 'bet') throw new Error('Betting is closed'); if (input.op === 'hit') throw new TypeError("Cannot read properties of undefined (reading 'cards')"); throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' }); },
+    { fn: 'table:run', rule: true, ctx: (input) => ({ action: input.op, session: input.session, player: input.token }) });
+  assert.throws(() => run({ op: 'bet', session: 't', token: 'tok' })); assert.throws(() => run({ op: 'hit', session: 't', token: 'tok' })); assert.throws(() => run({ op: 'stand', session: 't', token: 'tok' }));
+  await flush();
+  assert.deepEqual(lines.map((l) => [l.severity, l.action]), [['WARNING', 'bet'], ['ERROR', 'hit'], ['ERROR', 'stand']]);
+  assert.equal(lines[1].player, hashId('tok')); assert.equal(lines[2].code, 'SQLITE_BUSY');
+  assert.equal(posts.length, 2, 'the two programmer errors alarm, the rule error does not');
+  await Promise.reject(new Error('welcome not said')).catch(errlog.catcher({ fn: 'prat:valkommen', session: 't' }));
+  await Promise.reject(new TypeError('x is not a function')).catch(errlog.catcher({ fn: 'prat:valkommen' }));
+  assert.deepEqual(lines.slice(3).map((l) => [l.severity, l.fn]), [['WARNING', 'prat:valkommen'], ['ERROR', 'prat:valkommen']]);
+});
+
 test('entryOf never carries an e-mail, an ip or a body: only the named fields', () => {
   const e = entryOf(new Error('x'), { fn: 'f', email: 'a@b.c', ip: '1.2.3.4', body: { secret: 1 }, player: 'tok' }, { service: 's', env: 'e' });
   assert.deepEqual(Object.keys(e).sort(), ['env', 'fn', 'message', 'player', 'service', 'severity', 'stack', 'time']);
