@@ -29,3 +29,13 @@ test('the game fetches dealer clips from the media host the server names, everyt
  for(const u of ['/media/dealers/rooms-v2/darkhall.png','/media/cards/back-scout.png','/answers/x.mp4','/api/clips'])assert.ok(!re.test(u),u);
  assert.match(readFileSync(new URL('../server/server.mjs',import.meta.url),'utf8'),/mediaBase: process\.env\.MEDIA_BASE_URL \?\? ""/);
 });
+// Emil 19 Nov (the line's speed, net-probe.js): a measure shares the line with every clip being fetched.
+test('quiet: no new transfer starts, those under way are waited for, and the rest go on at the release',async()=>{
+ const calls=[],pending=[];const b=createVideoBuffer({parallel:2,fetchImpl:source=>new Promise(resolve=>{calls.push(source);pending.push(()=>resolve({ok:true,blob:async()=>new Blob(['x'])}));}),createURL:(_b,s)=>'blob:'+s});
+ const a=b.load('/a',1),c=b.load('/c',1),d=b.load('/d',2);await turn();await turn();assert.deepEqual(calls,['/a','/c']);
+ let release=null;const q=b.quiet().then(r=>{release=r;});await turn();assert.equal(release,null,'two transfers under way: not quiet yet');
+ pending.shift()();await a;await turn();assert.equal(release,null);assert.deepEqual(calls,['/a','/c'],'the free slot is not taken while held');
+ pending.shift()();await c;await q;assert.equal(release.clean,true);assert.deepEqual(calls,['/a','/c'],'/d waits for the release');
+ release();release();await turn();await turn();assert.deepEqual(calls,['/a','/c','/d']);pending.shift()();await d;
+ const idle=await b.quiet();assert.equal(idle.clean,true,'nothing under way: quiet at once');idle();
+});

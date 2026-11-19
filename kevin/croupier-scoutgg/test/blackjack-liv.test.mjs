@@ -235,7 +235,7 @@ test('the page says it is inside with its state question, only when the loading 
   const pub = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
   assert.match(pub('app.js'), /const playerInside = \(\) => \(grind\?\.oppet\(\) \?\? true\) && tableMediaReady && unlocked && !document\.hidden && Boolean\(document\.querySelector\('\.app'\)\?\.classList\.contains\('seated'\)\);/);
   assert.match(pub('shared-table.js'), /\.\.\.\(inside\(\)\?\{inne:true\}:\{\}\)/);
-  assert.match(pub('gpu-grind.js'), /return \{ oppet: \(\) => borttagen \|\| \(lage === "spel" && performance\.now\(\) - oppnad > 800\) \};/);
+  assert.match(pub('gpu-grind.js'), /return \{ oppet: \(\) => borttagen \|\| \(lage === "spel" && performance\.now\(\) - oppnad > 800\), linje \};/);
   const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
   assert.match(server, /if \(b\.inne === true\) bjPrat\.inne\(roomId, guest\);/);
   assert.match(server, /createBlackjackPrat\(\{ vantaInne: true,/);

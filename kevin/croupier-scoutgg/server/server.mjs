@@ -10,6 +10,7 @@ import {createPresentationReader} from './presentation.mjs';
 // Nycklarna i .env lämnar aldrig servern.
 
 import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
 import { createErrlog, createErrorAlerts } from "./errlog.mjs";
 // Kevin 19 Nov: one error logger behind every route, WebSocket message, game action, job and worker event (errlog.mjs):
 // JSON lines to stderr (journald / Cloud Logging), the Slack webhook grouped and rate-limited, global catchers installed.
@@ -137,6 +138,7 @@ for (const [id, t] of Object.entries(READY_TAKES)) {
 // Emil 12 Oct: on staging a signed-in back office user can give the voice and lip-sync keys once (/studio/lipsync.html),
 // instead of the server's env file. They live next to the table database (0600), never in git; env always wins.
 const RORLIG_KEYS = path.join(path.dirname(tableDb), "rorlig-keys.json");
+const SPEED_BYTES = randomBytes(2_000_000);   // the line's speed probe (GET /api/speed, public/net-probe.js)
 const KEY_ENV = { runpod: "DRAGGE_RUNPOD_API_KEY", elevenlabs: "ELEVENLABS_VIDEO_KEY" };
 const savedKeys = () => { try { return existsSync(RORLIG_KEYS) ? JSON.parse(readFileSync(RORLIG_KEYS, "utf8")) : {}; } catch { return {}; } };
 for (const [k, name] of Object.entries(KEY_ENV)) { const v = savedKeys()[k]; if (v && !process.env[name]) process.env[name] = v; }
@@ -666,6 +668,13 @@ async function api(req, res, route) {
   }
   // MEDIA_BASE_URL (e.g. https://media.scoutgg.dev): where the game fetches dealer clips; empty = this host. Unset it to go back.
   if (req.method === "GET" && route === "clips") return json(res, 200, { ...MANIFEST, mediaBase: process.env.MEDIA_BASE_URL ?? "" });
+  // The line's speed for the loading screen (Emil 19 Nov, public/net-probe.js): N bytes that do not compress, never cached
+  // (Content-Encoding identity: the proxy in front leaves them as they are).
+  if (req.method === "GET" && route === "speed") {
+    const n = Math.max(1, Math.min(SPEED_BYTES.length, Math.floor(Number(new URL(req.url, "http://x").searchParams.get("bytes")) || SPEED_BYTES.length)));
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": n, "Cache-Control": "no-store", "Content-Encoding": "identity" });
+    return res.end(SPEED_BYTES.subarray(0, n));
+  }
   // Mouth patches of a line spoken over the moving clips: the index (catch-up for a late viewer) and each 0.5 s piece.
   // Emil 11 Nov: the blackjack's loading screen (public/gpu-grind.js) holds the game until a warm, working lip-sync worker
   // is there for this dealer, like the roulette's (roulette js/grind.mjs): a connected worker measured at >= 30 frames/s

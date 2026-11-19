@@ -28,7 +28,7 @@ import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
-const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady });
+const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, tyst: () => videoBuffer.quiet() });
 // Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
 // down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
 // welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.
@@ -788,7 +788,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // Emil 12 Nov: only what a round's first cards can use is waited for (clipTiers, dealers.js); the takes of a hit and of
     // his turn, and the lines after goodluck, follow at once in the background, in the order a round needs them (a plan
     // that names one moves it to the front, warmPlan); the variants the table can never name are not fetched.
-    prepareMedia:async(seats,onProgress,language)=>{const tiers=tableClipTiers(seats,language);await videoBuffer.prepare(tiers.flatMap(t=>t.first),onProgress);tableMediaReady=true;const next=tiers.flatMap(t=>t.next),take=url=>Boolean(dealer.clips&&url.startsWith(dealer.clips));for(const url of next.filter(take))videoBuffer.load(url,2).catch(()=>{});for(const url of next.filter(url=>!take(url)))videoBuffer.load(url,3).catch(()=>{});for(const c of manifest.idle.filter(c=>c.fas))videoBuffer.load(c.url,4).catch(()=>{});void warmCalls(language);warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
+    prepareMedia:async(seats,onProgress,language)=>{const tiers=tableClipTiers(seats,language);await videoBuffer.prepare(tiers.flatMap(t=>t.first),onProgress);tableMediaReady=true;await grind?.linje;const next=tiers.flatMap(t=>t.next),take=url=>Boolean(dealer.clips&&url.startsWith(dealer.clips));for(const url of next.filter(take))videoBuffer.load(url,2).catch(()=>{});for(const url of next.filter(url=>!take(url)))videoBuffer.load(url,3).catch(()=>{});for(const c of manifest.idle.filter(c=>c.fas))videoBuffer.load(c.url,4).catch(()=>{});void warmCalls(language);warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
     // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
     // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
     // up 0.7 s late.
