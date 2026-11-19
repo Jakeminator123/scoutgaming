@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { measureMbit, lineMbit, MIN_MBIT } from '../public/net-probe.js';
+import { measureMbit, lineMbit, measurePing, measureLine, verdict, GRANS } from '../public/net-probe.js';
 
 // Emil 19 Nov 2026: "if the internet is too poor to see the animations and the lip sync, one should not get into the game"
 // (a prospect on a poor line saw cards laid with no dealer motion). The loading screen measures the line and does not
@@ -52,25 +52,70 @@ test('one stumble of the line does not close the table: the best of two measures
   assert.equal((await lineMbit({ min: 4, measure: async () => ({ mbit: [1.2, 0.9][n++] }) })).mbit, 1.2);
 });
 
+// SV2-898 (Kevin's yes, 19 Nov): block below 1.5 Mbit/s, over 600 ms ping or over 8 % loss; a notice below 4 Mbit/s, over
+// 250 ms or over 2 %; above that the table opens as it always did.
+test('the limits: block, warn and ok, on speed, ping and loss', () => {
+  assert.deepEqual(GRANS, { block: { mbit: 1.5, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } });
+  assert.deepEqual(verdict({ mbit: 1.0, rtt: 80, loss: 0 }), { utfall: 'block', skal: ['mbit'] });
+  assert.deepEqual(verdict({ mbit: 1.5, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] }, '1.5 itself is let in');
+  assert.deepEqual(verdict({ mbit: 3.9, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] });
+  assert.deepEqual(verdict({ mbit: 4, rtt: 250, loss: 2 }), { utfall: 'ok', skal: [] });
+  assert.deepEqual(verdict({ mbit: 50, rtt: 700, loss: 0 }), { utfall: 'block', skal: ['rtt'] });
+  assert.deepEqual(verdict({ mbit: 50, rtt: 300, loss: 0 }), { utfall: 'warn', skal: ['rtt'] });
+  assert.deepEqual(verdict({ mbit: 50, rtt: 40, loss: 10 }), { utfall: 'block', skal: ['loss'] });
+  assert.deepEqual(verdict({ mbit: 50, rtt: 40, loss: 5 }), { utfall: 'warn', skal: ['loss'] });
+  assert.deepEqual(verdict({ mbit: 50, rtt: null, loss: null }), { utfall: 'ok', skal: [] }, 'a measure that is missing says nothing');
+  assert.deepEqual(verdict({ mbit: 2 }, { block: { mbit: 3, rtt: 600, loss: 8 }, warn: GRANS.warn }).utfall, 'block', 'other limits from the server');
+});
+
+test('ping is the median of the small requests that came, loss the share that failed or took too long', async () => {
+  let clock = 0, i = 0;
+  const took = [40, 60, 50, null, 45, 55, 50, 52, 48, 51];   // the fourth fails
+  const fetchImpl = async () => { const ms = took[i++]; if (ms == null) throw new Error('lost'); clock += ms; return { ok: true, arrayBuffer: async () => new ArrayBuffer(1000) }; };
+  const p = await measurePing({ fetchImpl, now: () => clock });
+  assert.deepEqual(p, { rtt: 50, loss: 10, n: 10 });
+  const none = await measurePing({ n: 4, fetchImpl: async () => ({ ok: false }), now: () => 0 });
+  assert.deepEqual(none, { rtt: null, loss: 100, n: 4 });
+});
+
+test('the whole measure: ping and loss, then the speed, and what they mean together', async () => {
+  const m = await measureLine({ ping: async () => ({ rtt: 120, loss: 0 }), speed: async ({ min }) => { assert.equal(min, 4, 'measured again once when below the notice limit'); return { mbit: 2.4 }; } });
+  assert.deepEqual(m, { mbit: 2.4, rtt: 120, loss: 0, utfall: 'warn', skal: ['mbit'] });
+  const lossy = await measureLine({ ping: async () => ({ rtt: 90, loss: 20 }), speed: async () => ({ mbit: 30 }) });
+  assert.equal(lossy.utfall, 'block');
+  // not one small request came, yet the file did: the small ones say nothing
+  const odd = await measureLine({ ping: async () => ({ rtt: null, loss: 100 }), speed: async () => ({ mbit: 30 }) });
+  assert.deepEqual(odd, { mbit: 30, rtt: null, loss: null, utfall: 'ok', skal: [] });
+  await assert.rejects(measureLine({ ping: async () => ({ rtt: 50, loss: 0 }), speed: async () => { throw new Error('no speed probe'); } }), /no speed probe/);
+});
+
 test('the loading screen holds the table on the line, the rest of the clips wait for the measure, and the server answers the probe', () => {
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   const grind = read('public/gpu-grind.js'), app = read('public/app.js'), server = read('server/server.mjs');
-  assert.ok(MIN_MBIT >= 2 && MIN_MBIT <= 10);
-  assert.match(grind, /import \{ MIN_MBIT, lineMbit \} from "\.\/net-probe\.js";/);
-  assert.match(grind, /const natPa = natQ !== "0", natMin = Number\(natQ\) > 0 \? Number\(natQ\) : MIN_MBIT;/, '?net=0 skips it, ?net=<n> sets another limit');
+  assert.match(grind, /import \{ GRANS, measureLine \} from "\.\/net-probe\.js";/);
+  assert.match(grind, /const natPa = natQ !== "0", natEgen = Number\(natQ\) > 0 \? \{ mbit: Number\(natQ\) \} : \{\};/, '?net=0 skips it, ?net=<n> sets another block limit');
   // measured when the first clips are down, or when they are not down in time; a probe that fails opens as before
   assert.match(grind, /if \(!nere && performance\.now\(\) - vantaFran < MEDIA_MAX_MS\) return;/);
-  assert.match(grind, /\.then\(\(slapp\) => matLinje\(\{ min: natMin \}\)\.finally\(\(\) => slapp\?\.\(\)\)/, 'no clip is fetched while the line is measured, and they go on after it');
-  assert.match(grind, /\.then\(\(m\) => \(m\.mbit >= natMin \? natOk\(m\) : natTrog\(m, slapp\?\.clean === false \? null : m\.mbit\)\)\)\)\.catch\(\(\) => natOk\(null\)\);/);
+  assert.match(grind, /\.then\(\(slapp\) => matLinje\(\{ grans \}\)\.finally\(\(\) => slapp\?\.\(\)\)/, 'no clip is fetched while the line is measured, and they go on after it');
+  // block closes the table only where the server lets it; warn opens with a notice; every measure is told to the server
+  assert.match(grind, /\.then\(\(m\) => \{ rapport\(m\); return m\.utfall === "block" && blockera \? natTrog\(m, slapp\?\.clean === false \? null : m\) : natOk\(m\); \}\)\)\.catch\(\(\) => natOk\(null\)\);/);
+  assert.match(grind, /nat\.varning = m && m\.utfall && m\.utfall !== "ok" \? m : null;/);
+  assert.match(grind, /lage = "spel"; el\.classList\.add\("klar"\); borta = null; varna\(\); \};/, 'the notice comes up as the table opens');
+  assert.match(grind, /if \(n\.blockera === false\) blockera = false;/);
+  assert.match(grind, /natServer\(g\.nat\);/);
   assert.match(app, /tyst: \(\) => videoBuffer\.quiet\(\) \}\);/);
-  // a visitor told the line is too slow orders no GPU, and Try again measures once more
+  // a visitor told the line is not enough orders no GPU, and Measure again measures once more
   assert.match(grind, /if \(pagar \|\| lage === "inaktiv" \|\| lage === "nat" \|\|/);
   assert.match(grind, /if \(nat\.status === "trog"\) nat\.status = "ej"; visa\("laddar"\);/);
-  for (const s of ['Connection too slow', 'Try again', 'För långsam anslutning', 'Försök igen']) assert.ok(grind.includes(`"${s}"`), s);
+  for (const t of ['Connection too weak', 'Measure again', 'För svag anslutning', 'Mät igen', 'Din anslutning räcker inte för live-dealern']) assert.ok(grind.includes(`"${t}"`), t);
   // no lip sync on this server (the screen is taken away): nothing waits on the line
   assert.match(grind, /clearInterval\(natTimer\); linjeKlar\(\);/);
   assert.match(app, /tableMediaReady=true;await grind\?\.linje;const next=/, 'nothing else on the line while it is measured');
   assert.match(server, /if \(req\.method === "GET" && route === "speed"\) \{/);
   assert.match(server, /"Cache-Control": "no-store", "Content-Encoding": "identity"/);
   assert.ok(server.indexOf('route === "speed"') < server.indexOf('route.startsWith("lip/")'));
+  // the server's say: NETCHECK_BLOCK=0 = a notice only, NETCHECK_LIMITS = other limits; one anonymous line per measure
+  assert.match(server, /blockera: process\.env\.NETCHECK_BLOCK !== "0"/);
+  assert.match(server, /"ansluter" : "hyr", nat: NETCHECK \}\);/);
+  assert.match(server, /if \(req\.method === "GET" && route === "netcheck"\) \{/);
 });

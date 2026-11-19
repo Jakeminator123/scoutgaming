@@ -139,6 +139,10 @@ for (const [id, t] of Object.entries(READY_TAKES)) {
 // instead of the server's env file. They live next to the table database (0600), never in git; env always wins.
 const RORLIG_KEYS = path.join(path.dirname(tableDb), "rorlig-keys.json");
 const SPEED_BYTES = randomBytes(2_000_000);   // the line's speed probe (GET /api/speed, public/net-probe.js)
+// SV2-898: the line check's say per environment, without a code change. NETCHECK_BLOCK=0: a notice only, the table is
+// never closed to a visitor. NETCHECK_LIMITS: other limits than net-probe.js GRANS, as JSON
+// ({"block":{"mbit":1.5,"rtt":600,"loss":8},"warn":{"mbit":4,"rtt":250,"loss":2}}, any part of it).
+const NETCHECK = (() => { let grans = null; try { grans = JSON.parse(process.env.NETCHECK_LIMITS ?? "null"); } catch {} return { blockera: process.env.NETCHECK_BLOCK !== "0", ...(grans && typeof grans === "object" ? { grans } : {}) }; })();
 const KEY_ENV = { runpod: "DRAGGE_RUNPOD_API_KEY", elevenlabs: "ELEVENLABS_VIDEO_KEY" };
 const savedKeys = () => { try { return existsSync(RORLIG_KEYS) ? JSON.parse(readFileSync(RORLIG_KEYS, "utf8")) : {}; } catch { return {}; } };
 for (const [k, name] of Object.entries(KEY_ENV)) { const v = savedKeys()[k]; if (v && !process.env[name]) process.env[name] = v; }
@@ -670,6 +674,12 @@ async function api(req, res, route) {
   if (req.method === "GET" && route === "clips") return json(res, 200, { ...MANIFEST, mediaBase: process.env.MEDIA_BASE_URL ?? "" });
   // The line's speed for the loading screen (Emil 19 Nov, public/net-probe.js): N bytes that do not compress, never cached
   // (Content-Encoding identity: the proxy in front leaves them as they are).
+  // SV2-898: one line per measure of a visitor's line (anonymous: the values and what they meant), for statistics
+  if (req.method === "GET" && route === "netcheck") {
+    const q = new URL(req.url, "http://x").searchParams, num = (k) => (q.get(k) == null || q.get(k) === "" || !Number.isFinite(Number(q.get(k))) ? null : Math.round(Number(q.get(k)) * 1000) / 1000);
+    console.log(`netcheck ${JSON.stringify({ mbit: num("mbit"), rtt: num("rtt"), loss: num("loss"), utfall: ["ok", "warn", "block"].includes(q.get("utfall")) ? q.get("utfall") : null, dealer: /^[a-z0-9]{1,20}$/.test(q.get("dealer") ?? "") ? q.get("dealer") : null })}`);
+    res.writeHead(204, { "Cache-Control": "no-store" }); return res.end();
+  }
   if (req.method === "GET" && route === "speed") {
     const n = Math.max(1, Math.min(SPEED_BYTES.length, Math.floor(Number(new URL(req.url, "http://x").searchParams.get("bytes")) || SPEED_BYTES.length)));
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": n, "Cache-Control": "no-store", "Content-Encoding": "identity" });
@@ -688,7 +698,7 @@ async function api(req, res, route) {
     if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
     const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
     const redo = rorlig.ready(d) && kanner;
-    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr" });
+    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr", nat: NETCHECK });
   }
   if (req.method === "GET" && route.startsWith("lip/") && rorlig) {
     const [, id, del] = route.split("/");
