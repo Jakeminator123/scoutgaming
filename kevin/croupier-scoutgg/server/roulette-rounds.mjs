@@ -115,6 +115,12 @@ function flytta(db) {
  *  settled at its close, then no new round opens until the table is switched on again, when one opens from then.
  *  Both are audit events, roulette.paused and roulette.resumed; a refused bet or refill is roulette.bet.refused /
  *  wallet.refill.refused (once per player and round). */
+// the last pause/resume of a table: these events carry no round, so round_id IS NULL lets SQLite use audit_events_room_round
+// (room, round_id, seq) instead of scanning the room's whole chain (Ian's review, SV2-904)
+export const LAST_PAUSE_SQL = "SELECT type, at FROM audit_events WHERE room=? AND round_id IS NULL AND type IN ('roulette.paused','roulette.resumed') ORDER BY seq DESC LIMIT 1";
+// when the operator switched roulette (or every game) on again for this table or everywhere, after a pause began: a table
+// evicted from the cache is resumed only when it is next visited, and its resumed event names the real switch-on time
+export const SWITCHED_ON_SQL = "SELECT at FROM audit_events WHERE room='operator' AND round_id IS NULL AND type='operator.game.on' AND at>=? AND json_extract(payload,'$.game') IN ('roulette','*') AND json_extract(payload,'$.scope') IN ('*',?) ORDER BY seq DESC LIMIT 1";
 export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting = BETTING, lead = LEAD, snurr = SNURR,
   db = null, paused = null, audit = null, gate = () => null } = {}) {
   const own = !(db instanceof DatabaseSync);
@@ -137,7 +143,8 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   const q = {
     round: db.prepare("SELECT * FROM roulette_rounds WHERE room=? AND nr=?"),
     latest: db.prepare("SELECT * FROM roulette_rounds WHERE room=? ORDER BY nr DESC LIMIT 1"),
-    lastPause: db.prepare("SELECT type, at FROM audit_events WHERE room=? AND type IN ('roulette.paused','roulette.resumed') ORDER BY seq DESC LIMIT 1"),
+    lastPause: db.prepare(LAST_PAUSE_SQL),
+    switchedOn: db.prepare(SWITCHED_ON_SQL),
     history: db.prepare("SELECT result FROM roulette_rounds WHERE room=? AND result IS NOT NULL ORDER BY nr DESC LIMIT 100"),
     insertRound: db.prepare("INSERT INTO roulette_rounds (room,nr,round_id,opens_at,throw_at,closes_at,seed,throw_clip,previous) VALUES (?,?,?,?,?,?,?,?,?)"),
     draw: db.prepare("UPDATE roulette_rounds SET result=?, drawn_at=?, settled_at=? WHERE round_id=? AND result IS NULL"),
@@ -267,23 +274,31 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   // switched off: one roulette.paused event (not again while it stays paused, also across a restart)
   function pause(R, t, stop) {
     if (R.paused) return;
-    R.paused = { at: t };
     tx(() => audit.event(auditRoom(R.key), null, "roulette.paused", { after: R.cur || null, reason: String(stop).slice(0, 200) }));
+    R.paused = { at: t };
   }
   // switched on again (or a room with no open round): a new round opens from now; roulette.resumed when it was paused
   function resume(R, t, r) {
     const p = R.paused;
+    if (p) {
+      const on = q.switchedOn.get(p.at, R.key)?.at ?? null;   // when the operator switched it on (null: not found)
+      tx(() => audit.event(auditRoom(R.key), null, "roulette.resumed", { pausedAt: p.at, switchedOnAt: on, resumedAt: t, pausedMs: (on ?? t) - p.at }));
+    }
     R.paused = null;
-    if (p) tx(() => audit.event(auditRoom(R.key), null, "roulette.resumed", { pausedAt: p.at, pausedMs: t - p.at }));
     return ny(R, (r?.nr ?? R.cur ?? 0) + 1, t);
   }
   // a refusal by the operator's controls, once per player and round (a page retrying does not fill the chain)
+  // (a paused table has no open round: there it is once per player and pause, the event carries no round). The key is
+  // remembered only once the audit row is written, so a failed write is tried again by the next refusal.
   const refusedSeen = new Set();
-  function refused(key, roundId, player, type, stop, extra = {}) {
-    const k = `${type}|${roundId ?? "-"}|${player}`;
+  function refused(R, player, type, stop, extra = {}) {
+    const open = R.paused ? null : R.rundor.get(R.cur);
+    const roundId = open && !open.settled ? open.id : null;
+    const k = `${type}|${R.key}|${roundId ?? (R.paused ? `pause:${R.paused.at}` : "-")}|${player}`;
     if (refusedSeen.has(k)) return;
-    refusedSeen.add(k); if (refusedSeen.size > 5000) refusedSeen.clear();
-    tx(() => audit.event(auditRoom(key), roundId ?? null, type, { player, reason: String(stop).slice(0, 200), ...extra }));
+    tx(() => audit.event(auditRoom(R.key), roundId, type, { player, reason: String(stop).slice(0, 200), ...(R.paused ? { paused: true } : {}), ...extra }));
+    if (refusedSeen.size >= 5000) refusedSeen.clear();
+    refusedSeen.add(k);
   }
 
   // a round as the page sees it: the number and the winners only once betting has closed (and the result is stored)
@@ -317,7 +332,6 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     if (!gast) throw Error("No guest");
     if (!Array.isArray(insatser) || insatser.length > 160) throw Error("Invalid bets");
     const R = rum(key, opt), L = R.limit, t = now(), player = playerKey(gast);
-    if (Number.isFinite(stanger) && t > stanger + 250) { const e = Error("Betting is closed"); e.stangd = true; throw e; }
     const per = new Map();
     for (const b of insatser) {
       const id = String(b?.id ?? ""), amount = Math.round(Number(b?.amount) * 100) / 100;
@@ -330,7 +344,10 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     if (totCents > cents(L.maxTotal)) throw Error(`Max ${L.maxTotal} per round`);
     if (lista.length && paused(player)) throw Error("Your demo break is active for 24 hours");
     const stopp = lista.length ? gate({ room: key, player }) : null;
-    if (stopp) { refused(key, R.rundor.get(R.cur)?.id, player, "roulette.bet.refused", stopp, { bets: lista.length, stake: totCents / 100 }); const e = Error(String(stopp)); e.stangd = true; throw e; }
+    if (stopp) { framat(R, t); refused(R, player, "roulette.bet.refused", stopp, { bets: lista.length, stake: totCents / 100 }); const e = Error(String(stopp)); e.stangd = true; throw e; }
+    // checked after the operator's gate (Ian's review, SV2-904): a page on a paused table sends the closed round's time, and
+    // the refusal it gets must be the operator's, audited, not a plain 'closed'
+    if (Number.isFinite(stanger) && t > stanger + 250) { const e = Error("Betting is closed"); e.stangd = true; throw e; }
     const n = String(namn ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18) || "Guest";
     const nr = framat(R, t), r = R.rundor.get(nr);                  // the open round (also while the last one spins)
     // a paused table has no open round: its last round is settled and is never touched. Taking bets back (an empty list) is
@@ -361,7 +378,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     const R = rum(key, opt), t = now(), player = playerKey(gast), nr = framat(R, t), r = R.rundor.get(nr);
     if (paused(player)) throw Error("Your demo break is active for 24 hours");
     const stopp = gate({ room: key, player });
-    if (stopp) { refused(key, r?.id, player, "wallet.refill.refused", stopp); throw Error(String(stopp)); }
+    if (stopp) { refused(R, player, "wallet.refill.refused", stopp); throw Error(String(stopp)); }
     const saldo = tx(() => {
       const w = wallet(key, player, { balance: R.balance, ...opt }, t);
       if (r && !r.settled && r.insatser.has(player)) throw Error("Take your bets back first");
