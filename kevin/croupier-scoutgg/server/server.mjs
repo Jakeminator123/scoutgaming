@@ -201,7 +201,7 @@ setInterval(errlog.guard(() => {
   }
 }, 'job:forvarm'), 30_000).unref?.();
 // operator controls (Kevin o1794936117430, ON-032/ON-033): player blocks and games switched off, from the BO, in the audit chain
-const operatorControls = createOperatorControls(tableDb);
+const operatorControls = createOperatorControls(tableDb, { games: ['blackjack', 'roulette'] });   // roulette: its bets go through the server-side roulette (roulette-rounds.mjs)
 const operatorRoutes = createOperatorRoutes({ controls: operatorControls, bo, body: (...a) => body(...a), json: (...a) => json(...a),
   limit: a => apiLimit(a), address: req => clientAddress(req), auditToken: AUDIT_TOKEN });
 const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
@@ -937,7 +937,8 @@ const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
 // (the croupier-state volume), the same audit chain; the tick settles a closed round even when nobody polls.
 // errlog (codex2/root, Kevin 19 Nov): the roulette's bet at its boundary, rounds.satsa (a plain Error such as 'Betting is closed'
 // or 'Invalid bet' is a rule error = WARNING, a TypeError or SQLite error an ERROR with an alarm); the tick job is guarded.
-const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb });
+// the operator's controls (operator-controls.mjs): a blocked player or roulette switched off stops new bets; accepted bets settle
+const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb, gate: ({ room, player }) => operatorControls.check({ game: 'roulette', room, player })?.message ?? null });
   return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
 const rouletteTick = setInterval(errlog.guard(() => rouletteRounds.tick(), "tick:roulette"), 1000);
 const roulette = createRouletteRoutes({ errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
