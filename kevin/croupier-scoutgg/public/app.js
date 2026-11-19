@@ -431,7 +431,7 @@ async function play(item) {
     }).catch(() => {
       if (done || token !== playToken) return;
       if (!v.muted) { v.muted = true; started = false; start(); soundChip.hidden = false; }
-      else { sys("Unable to play the clip", "err"); finish(false); }
+      else { sys(txt("clipUnplayable"), "err"); finish(false); }
     });
   };
   v.oncanplay = start;
@@ -439,13 +439,13 @@ async function play(item) {
   v.onerror = () => {
     // a clip in a smaller format this device could not decode after all: the visit goes over to H.264 (clip-format.js)
     if (formatUrl(item.url) !== item.url && clipFormatFailed()) { location.reload(); return; }
-    if (item.kind !== "idle") sys("Unable to play the clip", "err"); finish(false);
+    if (item.kind !== "idle") sys(txt("clipUnplayable"), "err"); finish(false);
   };
   try {
     const ready=await videoPreloader.consume(v,item.url);
     if(!ready||done||token!==playToken)return;
     if(v.readyState>=3)start();
-  } catch {if(!done&&token===playToken){sys("Video loading failed. Check your connection and retry.","err");finish(false);}}
+  } catch {if(!done&&token===playToken){sys(txt("videoFailed"),"err");finish(false);}}
 }
 
 // The alternative dealer's own lines (greeting, remarks, banter) in the table's language.
@@ -710,7 +710,7 @@ function connect() {
       case "here": break;
       case "status": statusEl.textContent = ""; statusEl.classList.remove("on"); break;
       case "greeting-unavailable": { if(pending.delete(j.id))sys(j.text,"err");break; }
-      case "error": if(j.id)pending.delete(j.id);sys("The voice connection is unavailable. Please try again.", "err"); break;
+      case "error": if(j.id)pending.delete(j.id);sys(txt("voiceUnavailable"), "err"); break;
     }
   };
   ws.onclose = () => { setThinking(false, 0); sys(txt("connectionLostChat")); setTimeout(connect, Math.min(800 * ++tries, 5000)); };
@@ -757,7 +757,7 @@ $("#toggleEvents").addEventListener("click", (e) => {
 });
 
 function requestEvent(id) {
-  if (gameTable?.busy || gameTable?.playing) { sys("Finish the round before previewing clips."); return; }
+  if (gameTable?.busy || gameTable?.playing) { sys(txt("finishRoundFirst")); return; }
   unlock();
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t: "event", id }));
   else sys(txt("reconnectingTryAgain"));
@@ -853,7 +853,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
   // Manual event broadcasting is disabled on public tables.
   // Start one full-quality idle. Never flood the connection with decorative clips.
   next();
-}).catch(() => sys("Unable to load the clip library", "err"));
+}).catch(() => sys(txt("clipLibraryFailed"), "err"));
 connect();
 
 $("#toggleChat").addEventListener("click", e => {
@@ -900,7 +900,7 @@ syncChatIcon();
   const still = document.querySelector("#stage .still");
   // A phone taller than 9:16 leaves a band under the plate: fill it with a blurred copy of the room, not black.
   if (still) still.addEventListener("load", () => document.documentElement.style.setProperty("--plate-bg", `url("${still.currentSrc}")`));   // on <html>: the stage band and the desktop page both use it
-  if (still) { still.src = dealer.keyed ? savedRoom().still : dealer.still; still.alt = `${dealer.name} at the blackjack table`; }
+  if (still) { still.src = dealer.keyed ? savedRoom().still : dealer.still; still.alt = txt("stillAlt", { dealer: dealer.name }); }
   // The desktop table (desk-mode.js, desk.css) is for a green-screen dealer only, in the room widened behind the frame.
   window.deskMode?.setKeyed(!!dealer.keyed);
   if (dealer.keyed) window.deskMode?.setRoom(savedRoom());
@@ -917,7 +917,7 @@ syncChatIcon();
     picker.innerHTML = dealerChoices.map(d => `<option value="${d.id}">${d.label ?? d.name}</option>`).join("");
     picker.value = dealer.id;
     picker.addEventListener("change", () => {
-      if (gameTable?.playing) { picker.value = dealer.id; sys("Change dealer between rounds."); return; }
+      if (gameTable?.playing) { picker.value = dealer.id; sys(txt("changeDealerBetween")); return; }
       chooseDealer(picker.value);
     });
   }
@@ -928,12 +928,12 @@ syncChatIcon();
     faces.addEventListener("click", e => {
       const b = e.target.closest("[data-dealer]");
       if (!b || b.dataset.dealer === dealer.id) return;
-      if (gameTable?.playing) { note.textContent = "Change dealer between rounds."; return; }
+      if (gameTable?.playing) { note.textContent = txt("changeDealerBetween"); return; }
       chooseDealer(b.dataset.dealer);
     });
     const room = savedRoom();
     rooms.innerHTML = ROOMS.map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!dealer.keyed && r.id === room.id}" ${dealer.keyed ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
-    note.textContent = dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
+    note.textContent = dealer.keyed ? "" : txt("ownRoom", { dealer: dealer.name });
     rooms.addEventListener("click", e => {
       const b = e.target.closest("[data-room]");
       if (!b || b.disabled) return;

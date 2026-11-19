@@ -25,9 +25,9 @@ test('index.html only uses keys in the table, and its English matches en', () =>
 });
 
 test('every key the scripts ask for exists', () => {
-  for (const f of ['shared-table.js', 'app.js']) {
+  for (const f of ['shared-table.js', 'app.js', 'win-feedback.js']) {
     const used = [...pub(f).matchAll(/\btxt\(\s*['"](\w+)['"]/g)].map((m) => m[1]);
-    assert.ok(used.length > 5, `${f} asks for no texts`);
+    assert.ok(used.length > 2, `${f} asks for no texts`);
     for (const k of used) assert.ok(k in EN, `${f} uses ${k}, which is not in texter.js`);
   }
 });
@@ -47,4 +47,13 @@ test('the scripts no longer write the English UI strings themselves', () => {
   assert.ok(!pub('app.js').includes("'Sound on'"));
   // app.js imports the texts first, so the dealer-name swap runs on the translated copy.
   assert.match(pub('app.js'), /^import \{ t as txt \} from "\.\/texter\.js";/);
+});
+
+test('part 2: the rows under Hands & results, the refill notice, chat errors and the win toast follow the language too', () => {
+  const st = pub('shared-table.js'), app = pub('app.js'), win = pub('win-feedback.js');
+  for (const s of ['main/insurance returned', '(paid at round end)', "||'lost'", "||'Player'", 'in demo funds']) assert.ok(!st.includes(s), `shared-table.js still has ${s}`);
+  for (const s of ['"Unable to play the clip"', '"Video loading failed', '"The voice connection is unavailable', '"Change dealer between rounds."', 'is filmed in her own room.`', 'at the blackjack table`']) assert.ok(!app.includes(s), `app.js still has ${s}`);
+  assert.ok(!win.includes("'HAND WIN'") && !win.includes('· BOX ${'), 'win-feedback.js still writes HAND WIN / BOX');
+  assert.equal(t('handSidePending', { side: '$5.00' }), ' · side return $5.00 (paid at round end)');
+  assert.equal(SV.handWin, 'VINST'); assert.equal(SV.toastBox, 'PLATS {box}');
 });

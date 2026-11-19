@@ -52,7 +52,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   const own=()=>state?.me?.seats??[];
   const mine=()=>state?.players.find(p=>p.id===state?.me?.id);
   const ownStake=()=>own().reduce((n,i)=>n+Object.values(state.bets[i]).reduce((a,b)=>a+b,0),0);
-  const playerName=id=>state?.players.find(p=>p.id===id)?.name||'Player';
+  const playerName=id=>state?.players.find(p=>p.id===id)?.name||txt('player');
   const ownerOfHand=()=>state?.round?.hands[state.round.active]&&state.owners[state.round.hands[state.round.active].box];
   // The table's limits come from the server (Table Studio presets): chip rack, header, refill and stacks follow them.
   let limitsKey='',chipPicked=false;
@@ -282,7 +282,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     for(const btn of document.querySelectorAll('[data-chip]'))btn.disabled=sending||ready;
     $('#changeSeats').disabled=sending;   // mid-round changes are queued for the next round (feedback #7)
     const list=$('#handList');list.replaceChildren();
-    if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;suitColours(row);list.append(row);});
+    if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · ${txt('toBox',{box:boxLabel(h.box)})} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?txt('handReturned',{main:money(h.result),side:money(h.sideReturn)}):''}${h.pp||h.tp?`${txt('handSide',{pp:money(h.pp),tp:money(h.tp),labels:h.sideLabels.join(', ')||txt('sideLost')})}${state.phase!=='settled'?txt('handSidePending',{side:money(h.sideReturn)}):''}`:''}`;suitColours(row);list.append(row);});
     const receipt=currentReceipt(state);
     $('#roundResult').hidden=state.phase!=='settled'||!receipt||b;
     if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=txt('roundReturn',{returned:money(receipt.returned),staked:money(receipt.staked)});
@@ -455,7 +455,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     catch{try{const ta=Object.assign(document.createElement('textarea'),{value:link});ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();say(ok?txt('linkCopied'):txt('copyFailed'));if(!ok)window.prompt?.(txt('tableLink'),link);}catch{say(txt('copyFailed'));}}});
   // One listener for the rack, so a rebuilt rack (other table limits) keeps working.
   document.querySelector('.chip-picker').addEventListener('click',e=>{const btn=e.target.closest('[data-chip]');if(!btn)return;chip=Number(btn.dataset.chip);chipPicked=true;unlock();audio?.play('click');for(const other of document.querySelectorAll('.chip-picker [data-chip]'))other.setAttribute('aria-pressed',String(other===btn));});
-  for(const [id,op] of [['dealNow','ready'],['clearBets','clear'],['undoBet','undo'],['doubleBets','doubleBets'],['repeatBet','repeat'],['allSeats','allSeats'],['nextRound','next'],['refillDemo','refill']])$('#'+id).addEventListener('click',async()=>{unlock();if(await request(op,{chip})){audio?.play('chip');if(op==='refill'){notice=`Added ${whole(state?.limits?.refill??1000)} in demo funds`;render();}}});
+  for(const [id,op] of [['dealNow','ready'],['clearBets','clear'],['undoBet','undo'],['doubleBets','doubleBets'],['repeatBet','repeat'],['allSeats','allSeats'],['nextRound','next'],['refillDemo','refill']])$('#'+id).addEventListener('click',async()=>{unlock();if(await request(op,{chip})){audio?.play('chip');if(op==='refill'){notice=txt('refillAdded',{amount:whole(state?.limits?.refill??1000)});render();}}});
   for(const btn of document.querySelectorAll('[data-action]'))btn.addEventListener('click',()=>{unlock();request('act',{action:btn.dataset.action});});   // Emil 10 Nov: no remark on the player's hit or stand any more
   for(const btn of document.querySelectorAll('[data-insurance]'))btn.addEventListener('click',()=>{unlock();request('insurance',{take:btn.dataset.insurance==='yes'});});
   $('#leaveTable').addEventListener('click',()=>request('leave'));
