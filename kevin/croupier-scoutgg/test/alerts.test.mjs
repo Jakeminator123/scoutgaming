@@ -59,6 +59,10 @@ test('the lip sync raises them: a refused callback, a worker too slow, the last 
   good.emit('close');
   assert.deepEqual(got.filter(g => g[0] === 'fail').map(g => g.slice(1)), [['callback_fel', 'dragge'], ['callback_fel', 'nobody'], ['worker_for_langsam', 'dragge'], ['worker_nere', 'dragge']]);
   assert.ok(got.some(g => g[0] === 'ok' && g[1] === 'worker_nere') && got.some(g => g[0] === 'ok' && g[1] === 'callback_fel'), 'a worker up clears them');
+  // Kevin #k885c9: the same slow machine dialing again within ten minutes raises nothing more (6 500 lines a day before)
+  const again = sock(); r.adoptWorker(again, new URL(`ws://x/lipsync-rorlig?token=${r.podToken()}&avatar=dragge&pod=e2e`));
+  again.emit('message', JSON.stringify({ t: 'pong', gpu: 'old', rutor_per_s: 12 }));
+  assert.equal(got.filter(g => g[0] === 'fail' && g[1] === 'worker_for_langsam').length, 1, 'once per ten minutes per lane');
 });
 
 test('a flapping worker posts once per 10 min: a failure right after a recovery is logged, not posted, and gets no "återställt"', async () => {
