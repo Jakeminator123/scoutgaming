@@ -4,7 +4,7 @@
 // The current state lives in two small tables; every change is also an event in the game's hash-chained audit
 // (game-audit.mjs, audit_events, room 'operator'), written in the same SQLite transaction: who, when and what.
 // A player is the game's own key for a browser: sha256 of the astrid_guest token (shared_players.token, and the key
-// codex3's roulette gate gets). Its own connection to the game database: changes happen outside a table command.
+// the server-side roulette's gate gets). Its own connection to the game database: changes happen outside a table command.
 import { DatabaseSync } from 'node:sqlite';
 import { createGameAudit } from './game-audit.mjs';
 
@@ -22,8 +22,8 @@ const REASON_MAX = 200;
 const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, REASON_MAX);
 const fail = (message) => { const e = new Error(message); e.status = 400; throw e; };
 
-// games: the games whose bets actually go through check() in this build. Roulette joins when codex3's server-side
-// roulette (createRouletteRounds({ gate })) is merged: until then switching it off would be recorded but not enforced.
+// games: the games whose bets actually go through check() in this build. server.mjs passes roulette too, as the
+// server-side roulette calls check() through createRouletteRounds({ gate }); a build without it leaves roulette out.
 export function createOperatorControls(source, { now = Date.now, games = ['blackjack'] } = {}) {
   const wired = GAMES.filter((g) => games.includes(g));
   const db = typeof source === 'string' ? new DatabaseSync(source) : source;

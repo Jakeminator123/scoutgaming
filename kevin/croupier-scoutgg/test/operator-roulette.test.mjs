@@ -1,4 +1,4 @@
-// Operator controls with codex3's server-side roulette (o1794936117430 + o1794935250962): the real controls as the gate.
+// Operator controls with the server-side roulette (o1794936117430 + o1794935250962): the real controls as the gate.
 // Roulette switched off (one table or everywhere) and a blocked player stop new bets and refills; accepted bets settle.
 import test from 'node:test';
 import assert from 'node:assert/strict';
