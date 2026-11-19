@@ -110,7 +110,11 @@ function flytta(db) {
  *  paused(player): true while the player's 24-hour demo break is on (the blackjack's demo_breaks, read by default).
  *  gate({room, player}): the operator's controls (a suspended game or player): null to play, or the reason as text. A gated
  *  player can place no new bets and get no refill, but can take bets back; bets already accepted in the open round stay
- *  and are settled at its close as usual, so a suspension never cuts an accepted round short. */
+ *  and are settled at its close as usual, so a suspension never cuts an accepted round short.
+ *  A table switched off (gate({room, player: null}) gives a reason) pauses (eCOGRA ON-033): the round that is open is
+ *  settled at its close, then no new round opens until the table is switched on again, when one opens from then.
+ *  Both are audit events, roulette.paused and roulette.resumed; a refused bet or refill is roulette.bet.refused /
+ *  wallet.refill.refused (once per player and round). */
 export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting = BETTING, lead = LEAD, snurr = SNURR,
   db = null, paused = null, audit = null, gate = () => null } = {}) {
   const own = !(db instanceof DatabaseSync);
@@ -133,6 +137,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   const q = {
     round: db.prepare("SELECT * FROM roulette_rounds WHERE room=? AND nr=?"),
     latest: db.prepare("SELECT * FROM roulette_rounds WHERE room=? ORDER BY nr DESC LIMIT 1"),
+    lastPause: db.prepare("SELECT type, at FROM audit_events WHERE room=? AND type IN ('roulette.paused','roulette.resumed') ORDER BY seq DESC LIMIT 1"),
     history: db.prepare("SELECT result FROM roulette_rounds WHERE room=? AND result IS NOT NULL ORDER BY nr DESC LIMIT 100"),
     insertRound: db.prepare("INSERT INTO roulette_rounds (room,nr,round_id,opens_at,throw_at,closes_at,seed,throw_clip,previous) VALUES (?,?,?,?,?,?,?,?,?)"),
     draw: db.prepare("UPDATE roulette_rounds SET result=?, drawn_at=?, settled_at=? WHERE round_id=? AND result IS NULL"),
@@ -193,8 +198,11 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
         // a round that was open when the server stopped: before its close it goes on with its bets; after its close it is
         // drawn and settled now (once: the result is immutable); a new round then opens from now, no rounds are invented
         if (!r.settled && t >= r.stangerAt) settle(R, r, t);
-        if (r.settled) ny(R, r.nr + 1, t);
-      } else ny(R, 1, t);
+      }
+      const p = q.lastPause.get(auditRoom(key));
+      if (p?.type === "roulette.paused") R.paused = { at: p.at };   // paused before the restart: no second paused event
+      const cur = R.rundor.get(R.cur);
+      if (!cur || cur.settled) { const stop = gate({ room: key, player: null }); if (stop) pause(R, t, stop); else resume(R, t, cur); }
     }
     R.kast = kast; R.limit = limit; R.balance = balance; R.sett = now();
     return R;
@@ -242,16 +250,42 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   // round opens from then)
   function framat(R, t) {
     let r = R.rundor.get(R.cur);
-    while (t >= r.stangerAt) {
-      if (!r.settled) settle(R, r, t);
+    while (!r || t >= r.stangerAt) {
+      if (r && !r.settled) settle(R, r, t);
+      // switched off by the operator (eCOGRA ON-033): the open round is settled above, no new one opens
+      const stop = gate({ room: R.key, player: null });
+      if (stop) { pause(R, t, stop); break; }
       // the spin is done: betting opens again (a cached room catches up round by round, as the wheel kept spinning:
-      // test/roulette-rounds.test.mjs, Emil 10 Nov; a room rebuilt from the database after a restart opens from now)
-      r = ny(R, r.nr + 1, r.kastAt + snurr);
+      // test/roulette-rounds.test.mjs, Emil 10 Nov; a room rebuilt from the database after a restart, or a table switched
+      // on again, opens from now)
+      r = !r || R.paused ? resume(R, t, r) : ny(R, r.nr + 1, r.kastAt + snurr);
     }
     for (const nr of R.rundor.keys()) if (nr < R.cur - 2) R.rundor.delete(nr);
     for (const [k, x] of rooms) if (t - x.sett > 15 * 60000) rooms.delete(k);
     return R.cur;
   }
+  // switched off: one roulette.paused event (not again while it stays paused, also across a restart)
+  function pause(R, t, stop) {
+    if (R.paused) return;
+    R.paused = { at: t };
+    tx(() => audit.event(auditRoom(R.key), null, "roulette.paused", { after: R.cur || null, reason: String(stop).slice(0, 200) }));
+  }
+  // switched on again (or a room with no open round): a new round opens from now; roulette.resumed when it was paused
+  function resume(R, t, r) {
+    const p = R.paused;
+    R.paused = null;
+    if (p) tx(() => audit.event(auditRoom(R.key), null, "roulette.resumed", { pausedAt: p.at, pausedMs: t - p.at }));
+    return ny(R, (r?.nr ?? R.cur ?? 0) + 1, t);
+  }
+  // a refusal by the operator's controls, once per player and round (a page retrying does not fill the chain)
+  const refusedSeen = new Set();
+  function refused(key, roundId, player, type, stop, extra = {}) {
+    const k = `${type}|${roundId ?? "-"}|${player}`;
+    if (refusedSeen.has(k)) return;
+    refusedSeen.add(k); if (refusedSeen.size > 5000) refusedSeen.clear();
+    tx(() => audit.event(auditRoom(key), roundId ?? null, type, { player, reason: String(stop).slice(0, 200), ...extra }));
+  }
+
   // a round as the page sees it: the number and the winners only once betting has closed (and the result is stored)
   function publik(r, t, player) {
     const stangd = t >= r.stangerAt && r.settled;
@@ -296,9 +330,15 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     if (totCents > cents(L.maxTotal)) throw Error(`Max ${L.maxTotal} per round`);
     if (lista.length && paused(player)) throw Error("Your demo break is active for 24 hours");
     const stopp = lista.length ? gate({ room: key, player }) : null;
-    if (stopp) { const e = Error(String(stopp)); e.stangd = true; throw e; }
+    if (stopp) { refused(key, R.rundor.get(R.cur)?.id, player, "roulette.bet.refused", stopp, { bets: lista.length, stake: totCents / 100 }); const e = Error(String(stopp)); e.stangd = true; throw e; }
     const n = String(namn ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 18) || "Guest";
     const nr = framat(R, t), r = R.rundor.get(nr);                  // the open round (also while the last one spins)
+    // a paused table has no open round: its last round is settled and is never touched. Taking bets back (an empty list) is
+    // never blocked: there is nothing to take back, so it answers as an empty list does; a bet is refused as closed.
+    if (!r || R.paused || r.settled) {
+      if (!lista.length) return { nu: t, nr, stangerAt: r?.stangerAt ?? null, antal: 0, saldo: (q.wallet.get(key, player)?.balance_cents ?? startBalance({ balance: R.balance, ...opt })) / 100 };
+      const e = Error("Betting is closed"); e.stangd = true; throw e;
+    }
     const saldo = tx(() => {
       wallet(key, player, { balance: R.balance, ...opt }, t);
       if (lista.length) q.setName.run(n, key, player);
@@ -321,10 +361,10 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     const R = rum(key, opt), t = now(), player = playerKey(gast), nr = framat(R, t), r = R.rundor.get(nr);
     if (paused(player)) throw Error("Your demo break is active for 24 hours");
     const stopp = gate({ room: key, player });
-    if (stopp) throw Error(String(stopp));
+    if (stopp) { refused(key, r?.id, player, "wallet.refill.refused", stopp); throw Error(String(stopp)); }
     const saldo = tx(() => {
       const w = wallet(key, player, { balance: R.balance, ...opt }, t);
-      if (r.insatser.has(player)) throw Error("Take your bets back first");
+      if (r && !r.settled && r.insatser.has(player)) throw Error("Take your bets back first");
       if (w.balance_cents >= cents(R.limit.min)) throw Error("Refill is for an empty balance");
       const c = startBalance({ balance: R.balance, ...opt });
       const after = move(key, player, null, "refill", c, t);
