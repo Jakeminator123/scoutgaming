@@ -56,7 +56,16 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
-  const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: VALORER[Math.min(2, VALORER.length - 1)][0], fas: "satsa", resultat: null };
+  const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: VALORER[Math.min(2, VALORER.length - 1)][0], fas: "satsa", resultat: null,
+    tappad: false, tyst: false };   // tappad: ingen anslutning (markerna låsta); tyst: ritaMarker skickar inte (serverns lista ritas)
+  let anslutningLage = "ok", stoppText = null;
+  // banderollen överst: operatörens stopp går före anslutningen; markerna är låsta så länge någon av dem gäller (SV2-902)
+  function ritaBanderoll() {
+    const b = $(".m-anslutning"), las = anslutningLage !== "ok" || !!stoppText;
+    S.tappad = las; rot.classList.toggle("tappad", las);
+    b.textContent = stoppText ?? (anslutningLage === "omstart" ? T.restarting : T.connectionLost);
+    b.classList.toggle("dold", !las); knappar();
+  }
   const pling = (typ, d) => ljud?.spela(typ, d);
   const titel = `${esc(String(bordVal.namn ?? "Roulette").toUpperCase())} <b>·</b> ${esc(String(bordVal.dealerNamn ?? "Astrid").toUpperCase())}`;
 
@@ -80,6 +89,8 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
       </div>
     </div>
     <div class="m-besked dold" role="status"><span class="m-btext"></span></div>
+    <div class="m-anslutning dold" role="status" aria-live="polite"></div>
+    <div class="m-kvitto dold" role="status" aria-live="polite"><span class="m-ktext"></span><button class="m-kstang" data-gor="kvittoBort" aria-label="${T.dismiss}">×</button></div>
     <footer class="m-fot"><span class="m-fot-v"><span>${T.balance} <b class="m-saldo"></b></span><span>${T.totalBet} <b class="m-insats"></b></span></span>
       <span class="m-vid" hidden>${svg(IK.person)}<span class="m-vid-t"></span></span><button class="m-fyll" data-gor="fyll" hidden>${T.topUp(fmt(PAFYLLNING))}</button></footer>
     <div class="m-ark m-panel" role="dialog" aria-modal="false" inert><div class="m-ark-topp"><span class="m-ark-titel"></span>
@@ -163,7 +174,7 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
         `left:${x.toFixed(1)}px;top:${y.toFixed(1)}px`, ` data-bet="${id}"`);
     }).join(""));
     nyId = null;
-    if (delad && S.fas === "satsa") vidInsatser([...S.insatser].map(([id, amount]) => ({ id, amount })));
+    if (delad && S.fas === "satsa" && !S.tyst) vidInsatser([...S.insatser].map(([id, amount]) => ({ id, amount })));
     $(".m-insats").textContent = fmt(totalt());
     if (S.fas === "satsa") visaSaldo(S.saldo - totalt());
     knappar();
@@ -278,6 +289,7 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
     for (const e of els) { e.classList.remove("tryck"); void e.offsetWidth; e.classList.add("tryck"); }
   }
   function lagg(id, belopp) {
+    if (S.tappad) { tips(stoppText ?? T.connectionLost); return; }    // ingen anslutning eller operatörens stopp: inga nya insatser
     nyttBord();
     if (S.fas !== "satsa") return;
     const nu = S.insatser.get(id) ?? 0, tot = totalt();
@@ -290,6 +302,8 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
   }
   let upprepadVid = -1e9;
   function gor(vad) {
+    if (vad === "kvittoBort") { $(".m-kvitto").classList.add("dold"); return; }
+    if (S.tappad && ["angra", "dubbla", "rensa", "spela", "fyll"].includes(vad)) { tips(stoppText ?? T.connectionLost); return; }
     if (vad === "fyll") { S.saldo += PAFYLLNING; pling("marker", { valor: 500 }); visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); knappar(); return; }
     if (vad === "stang") { stangPanel(); return; }
     if (vad === "spela" && delad) {                                   // det delade bordet: bara UPPREPA, rundan startar av sig själv
@@ -528,6 +542,37 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
       S.saldo -= sum; S.fas = "las"; nedr = null;
       if (guld) { guld = false; ritaHistorik(); }
       visaSaldo(S.saldo); ritaMarker(); knappar();
+    },
+    // anslutningen (eCOGRA, 19 nov): "tappad" eller "omstart" visar en banderoll och låser markerna, "ok" tar bort den
+    // (om inte operatören har stoppat bordet: då står hans besked kvar)
+    anslutning(lage) { anslutningLage = lage; ritaBanderoll(); },
+    // operatörens stopp (serverns orsak, engelsk text från BO): banderollen säger det på spelarens språk, orsaken som title
+    stopp(text) { stoppText = text ? T.operatorStop : null; $(".m-anslutning").title = text || ""; ritaBanderoll(); },
+    // insatserna som skickas (SV2-902): "forsoker" (ett nytt försök med den senaste listan), "osaker" (svaret kom aldrig:
+    // servern frågas), "ok" (framme), "stangd"/"fel" (inte lagda: serverns faktiska lista mina ritas, med serverns orsak)
+    insatsStatus(typ, mina = [], orsak = null) {
+      if (typ === "forsoker") { visaBesked(T.betsRetrying); return; }
+      if (typ === "osaker") { visaBesked(T.betsChecking); return; }
+      if (typ === "ok") { dolj(); return; }
+      if (S.fas === "satsa") {
+        S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
+        S.tyst = true; ritaMarker(); S.tyst = false; knappar();
+      }
+      visaBesked(typ === "stangd" ? T.betsNotPlaced : orsak ? T.betsRefusedWhy(orsak) : T.betsRefused);
+    },
+    // serverns insatser i den öppna rundan (sidan laddades om, eller anslöt igen): ritas direkt, skickas inte igen
+    aterstall(mina = []) {
+      if (!mina.length) return;
+      nyttBord();
+      if (S.fas !== "satsa") return;
+      S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
+      S.tyst = true; ritaMarker(); S.tyst = false; knappar();
+    },
+    // kvittot för en runda som avbröts av en omstart och avgjordes efteråt (codex3:s avbruten i GET /api/roulette/round)
+    kvitto(a) {
+      const sign = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Math.abs(v))}`;
+      $(".m-ktext").textContent = T.interrupted(a.nr, a.resultat, fmt(a.insats), fmt(a.utbetalt), sign(a.netto));
+      $(".m-kvitto").classList.remove("dold");
     },
     bekrafta(mina) {
       if (S.fas !== "las") return;

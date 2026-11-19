@@ -113,8 +113,22 @@ function skarmTyst(ja) {
   if (ja) for (const a of horbara) a.muted = true;                     // (det som började bakom skärmen förblir stumt: inget mitt i en mening)
 }
 const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () => valkommen(), tyst: skarmTyst });
+// eCOGRA (19 nov): anslutningens läge och insatser som inte gick fram visas i UI:t (ui skapas längre ned: läget sparas tills dess)
+let anslutning = "ok", stoppNu = null;
+const AVBRUTNA = "rl-avbrutna";
+function visaAvbruten(a) {                                              // kvittot för en runda som avbröts av en omstart, en gång per runda
+  if (!a || !ui || typeof a.id !== "string") return;
+  let visade = [];
+  try { visade = JSON.parse(sessionStorage.getItem(AVBRUTNA) ?? "[]"); } catch {}
+  if (visade.includes(a.id)) return;
+  ui.kvitto(a);
+  try { sessionStorage.setItem(AVBRUTNA, JSON.stringify([...visade, a.id].slice(-20))); } catch {}
+}
 const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", vy: MOBIL ? "m" : "d", namn: () => chatt?.namn() ?? null,
-  vidLage: (s) => { grind.lage(s.gpu); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
+  vidLage: (s) => { grind.lage(s.gpu); visaAvbruten(s.avbruten); nyttLage(s); ui?.narvaro?.(s.vid); },
+  vidStatus: ({ anslutning: a }) => { anslutning = a; ui?.anslutning(a); },
+  vidInsatser: (typ, mina, orsak) => ui?.insatsStatus(typ, mina, orsak),   // (chatten skapas längre ned: dess närvaro sätts i styr)
+  vidStopp: (t) => { stoppNu = t; ui?.stopp(t); },
   vantar: () => grind.vantar,
   styck: () => { try { return lips?.styck() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
 const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
@@ -333,6 +347,14 @@ ui = (MOBIL ? skapaMobilUI : skapaUI)(ROT, { namn: () => chatt?.namn() ?? null, 
   delad: DELAD, vidInsatser: (lista) => bordet.skicka(lista, bordet.aktuell?.stangerAt),
   bordVal: { granser: BORD.granser, chips: BORD.limit.chips, balance: BORD.limit.balance, namn: BORD.namn, dealerNamn: BORD.dealer.namn, lang: BORD.lang },
   kvalitet: (niva) => satKvalitet(niva) });
+if (DELAD) {
+  // sidan laddades om eller anslöt igen mitt i en runda: serverns insatser i den öppna rundan ritas direkt (eCOGRA)
+  const U0 = LAGE0.rundor.at(-1);
+  if (U0?.mina?.length && LAGE0.nu < U0.stangerAt) ui.aterstall(U0.mina);
+  if (anslutning !== "ok") ui.anslutning(anslutning);
+  if (stoppNu) ui.stopp(stoppNu);
+  visaAvbruten(LAGE0.avbruten);
+}
 // chatten med dealern (text): bordets läge följer med varje rad, aldrig belopp
 // ---------- läppsynken för chattsvaren (Emil 2 nov) ----------
 // Som blackjackens rörliga läppsynk: servern gör rösten och beställer munlappar för exakt de klipp som visas medan Astrid
@@ -580,7 +602,8 @@ function styr(nu) {
   if (utrop && !R && U.nr > sistSpelad && kvar > 0 && kvar < 14000 && utropU?.nr !== U.nr) { utropU = U; utrop.forbered(U.nr, U.seed); }
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
-    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }      // stängt: insatserna låses (servern bekräftar strax)
+    // stängt: insatserna låses (servern bekräftar strax); har servern inte sidans senaste lista gäller serverns (SV2-902)
+    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(bordet.bekraftad ? null : (r?.mina ?? [])); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }
     if (r && R.stangd && !R.bekraftad && bordet.lage.nu >= R.stangerAt) { R.bekraftad = true; ui.bekrafta(r.mina); }
     if (R.mal === null && r?.mal != null) sattMal(r.mal, r);
     return;

@@ -263,3 +263,10 @@ html.mobil #laddar .sitt{margin-top:28px;padding:15px 44px;font-size:13px;letter
 html.mobil #laddar.paus .txt{margin-top:22px;font-size:15px;line-height:1.4;letter-spacing:.02em}
 html.mobil #fps{left:auto;right:6px;bottom:auto;top:2px;transform:scale(2.6);transform-origin:100% 0}
 @media (prefers-reduced-motion:reduce){html.mobil .m-ark{transition:none}html.mobil .m-band[data-lage="snurr"] .m-linje i{animation:none}}
+/* eCOGRA (19 nov): tappad anslutning och omstart, samma besked som blackjackens; markerna låsta tills sidan har svar igen */
+.m-anslutning{position:absolute;left:12px;right:12px;top:calc(var(--m-topp) + 8px);padding:10px 14px;border-radius:12px;font:600 14px var(--sans);line-height:1.35;color:#1b1205;background:#f2c46b;z-index:12;text-align:center}
+.tappad .m-chips,.tappad .m-kol-grupp{opacity:.45}
+/* kvittot för en runda som avbröts av en omstart och avgjordes efteråt */
+.m-kvitto{position:absolute;left:12px;right:12px;top:calc(var(--m-topp) + 56px);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:12px;font:500 14px var(--sans);line-height:1.35;color:#fff3d6;background:rgba(20,17,12,.92);z-index:12}
+.m-kvitto .m-kstang{flex:none;min-width:44px;min-height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:inherit;font:600 20px var(--sans)}
+.m-anslutning.dold,.m-kvitto.dold{display:none}

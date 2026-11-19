@@ -1,0 +1,219 @@
+// eCOGRA (19 Nov): the roulette page shows a lost connection and bets that did not reach the server (public/roulette).
+// bordet.mjs reports "tappad" after two missed answers in a row, "omstart" on 503 {omstart:true}, "ok" on the next
+// answer; a bet POST that fails is sent again with backoff while the round is open, and when it cannot be placed (409,
+// 400 or the round closed) the page goes back to the server's list for the round. ui.mjs and spel.mjs show it.
+// Ian's review of !54 (SV2-902): timeouts and offline/online, only the newest list in flight, an unknown outcome is
+// checked with the server, a refusal shows the server's fresh list and reason, the operator's stop, no retry on 401/429.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { skapaBordet } from '../public/roulette/js/bordet.mjs';
+import { sprak, TEXTER } from '../public/roulette/js/text.mjs';
+
+const read = (p) => readFileSync(new URL(`../public/roulette/${p}`, import.meta.url), 'utf8');
+const T0 = 1_800_000_000_000;
+const lage = (over = {}) => ({ nu: Date.now(), period: 35000, lead: 0, historik: [], saldo: 100,
+  rundor: [{ nr: 7, stangerAt: T0 + 20_000, mina: [{ id: 'red', amount: 5 }] }], ...over });
+const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+const settle = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+
+function setup(t, rounds, bets) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
+  const calls = { round: 0, bets: [], init: [], logg: [] };
+  globalThis.fetch = async (url, init) => {
+    calls.init.push(init);
+    if (String(url).startsWith('/api/roulette/round')) { calls.logg.push('GET'); return rounds(calls.round++); }
+    calls.bets.push(JSON.parse(init.body)); calls.logg.push('POST'); return bets(calls.bets.length - 1);
+  };
+  const status = [], insatser = [], stopp = [];
+  const b = skapaBordet({ table: 't', vidStatus: (s) => status.push(s.anslutning), vidStopp: (x) => stopp.push(x),
+    vidInsatser: (typ, mina, orsak) => insatser.push(orsak == null ? [typ, mina] : [typ, mina, orsak]) });
+  return { b, calls, status, insatser, stopp };
+}
+const vantad = () => { let ja, nej; const p = new Promise((a, b) => { ja = a; nej = b; }); return { p, ja, nej }; };
+const ids = (x) => x.insatser.map((i) => i.id).join(',');
+
+test('two missed answers in a row: tappad; the next answer: ok (one report each)', async (t) => {
+  const { b, status } = setup(t, (i) => (i === 0 || i >= 3 ? json(200, lage()) : Promise.reject(new TypeError('fetch failed'))), () => json(200, {}));
+  await b.starta();
+  t.mock.timers.tick(1000); await settle();     // miss 1
+  assert.deepEqual(status, []);
+  t.mock.timers.tick(2000); await settle();     // miss 2 (backoff 2 s)
+  assert.deepEqual(status, ['tappad']);
+  t.mock.timers.tick(4000); await settle();     // answer
+  assert.deepEqual(status, ['tappad', 'ok']);
+  b.stoppa();
+});
+
+test('a server restart (503, omstart:true) says so at once', async (t) => {
+  const { b, status } = setup(t, (i) => (i === 0 ? json(200, lage()) : json(503, { error: 'restarting', omstart: true })), () => json(200, {}));
+  await b.starta();
+  t.mock.timers.tick(1000); await settle();
+  assert.deepEqual(status, ['omstart']);
+  b.stoppa();
+});
+
+test('a bet POST that fails is sent again while the round is open, then ok', async (t) => {
+  const { b, calls, insatser } = setup(t, () => json(200, lage()), (i) => (i < 2 ? Promise.reject(new TypeError('fetch failed')) : json(200, { antal: 1 })));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'red', amount: 10 }], b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  assert.equal(calls.bets.length, 1); assert.deepEqual(insatser.map((x) => x[0]), ['osaker', 'forsoker'], 'checked with the server before retrying');
+  t.mock.timers.tick(500); await settle();
+  assert.equal(calls.bets.length, 2);
+  t.mock.timers.tick(1000); await settle();
+  assert.equal(calls.bets.length, 3);
+  assert.deepEqual(insatser.map((x) => x[0]), ['osaker', 'forsoker', 'osaker', 'forsoker', 'ok']);
+});
+
+test('finding 4: closed (409) or refused (400): no retry; a fresh GET first, then the server\'s list and reason', async (t) => {
+  for (const [code, fel, typ] of [[409, 'Betting is closed', 'stangd'], [400, 'Bet above the table limit', 'fel']]) {
+    // the last poll said red 5; the server's state after the refusal says red 20 (another tab changed it)
+    const { b, calls, insatser } = setup(t, (i) => json(200, lage(i ? { rundor: [{ nr: 7, stangerAt: T0 + 20_000, mina: [{ id: 'red', amount: 20 }] }] } : {})), () => json(code, { error: fel }));
+    await b.starta(); b.stoppa();
+    b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+    t.mock.timers.tick(150); await settle();
+    t.mock.timers.tick(10_000); await settle();
+    assert.equal(calls.bets.length, 1, `${code}: not sent again`);
+    assert.deepEqual(calls.logg, ['GET', 'POST', 'GET'], `${code}: the server is asked after the refusal`);
+    assert.deepEqual(insatser, [[typ, [{ id: 'red', amount: 20 }], fel]]);
+    assert.equal(b.bekraftad, false);
+    t.mock.timers.reset();
+  }
+});
+
+test('finding 6: 401, 403 and 429 are not retried; the reason is passed on', async (t) => {
+  for (const code of [401, 403, 429]) {
+    const { b, calls, insatser } = setup(t, () => json(200, lage()), () => json(code, { error: `why ${code}` }));
+    await b.starta(); b.stoppa();
+    b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+    for (let i = 0; i < 10; i++) { t.mock.timers.tick(1000); await settle(); }
+    assert.equal(calls.bets.length, 1, `${code}: not sent again`);
+    assert.deepEqual(insatser, [['fel', [{ id: 'red', amount: 5 }], `why ${code}`]]);
+    t.mock.timers.reset();
+  }
+  // a refusal without a body still says something
+  const { b, insatser } = setup(t, () => json(200, lage()), () => ({ ok: false, status: 429, json: async () => { throw SyntaxError('no body'); } }));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  assert.deepEqual(insatser, [['fel', [{ id: 'red', amount: 5 }], 'HTTP 429']]);
+});
+
+test('finding 1: every GET and POST has a timeout signal; a timed-out GET counts as a miss', async (t) => {
+  const timeout = () => Promise.reject(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }));
+  const { b, calls, status } = setup(t, (i) => (i === 0 ? json(200, lage()) : timeout()), () => json(200, {}));
+  await b.starta();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+  t.mock.timers.tick(1000); await settle();
+  t.mock.timers.tick(2000); await settle();
+  assert.deepEqual(status, ['tappad']);
+  assert.ok(calls.init.length >= 3 && calls.init.every((i) => i.signal instanceof AbortSignal), 'GET and POST carry a signal');
+  b.stoppa();
+});
+
+test('finding 1: the browser going offline says tappad at once; online asks the server at once', async (t) => {
+  const forr = globalThis.window; globalThis.window = new EventTarget();
+  t.after(() => { globalThis.window = forr; });
+  const { b, calls, status } = setup(t, () => json(200, lage()), () => json(200, {}));
+  await b.starta();
+  window.dispatchEvent(new Event('offline'));
+  assert.deepEqual(status, ['tappad']);
+  const forre = calls.round;
+  window.dispatchEvent(new Event('online')); await settle();
+  assert.equal(calls.round, forre + 1, 'a GET at once, not at the next poll');
+  assert.deepEqual(status, ['tappad', 'ok']);
+  b.stoppa();
+});
+
+test('finding 2: one POST at a time and only the newest list; an older retry never lands after a newer list', async (t) => {
+  const forsta = vantad();
+  const { b, calls } = setup(t, () => json(200, lage()), (i) => (i === 0 ? forsta.p : json(200, { antal: 1 })));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'red', amount: 10 }], b.aktuell.stangerAt);            // A: on its way, no answer yet
+  t.mock.timers.tick(150); await settle();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);          // B: waits for A
+  t.mock.timers.tick(150); await settle();
+  assert.equal(calls.bets.length, 1, 'B is not sent while A is in flight');
+  forsta.nej(new TypeError('fetch failed')); await settle();             // A fails: it is stale, B goes
+  for (let i = 0; i < 8; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.deepEqual(calls.bets.map(ids), ['red', 'black'], 'A is never sent again after B');
+});
+
+test('finding 3: no answer (timeout/network) is "osaker"; when the server has the list it is ok, with no resend', async (t) => {
+  const lista = [{ id: 'black', amount: 10 }];
+  // the POST got through but the answer was lost: the server's state shows the list
+  const { b, calls, insatser } = setup(t, (i) => json(200, lage(i ? { rundor: [{ nr: 7, stangerAt: T0 + 20_000, mina: lista }] } : {})), () => Promise.reject(new TypeError('fetch failed')));
+  await b.starta(); b.stoppa();
+  b.skicka(lista, b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  for (let i = 0; i < 6; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.equal(calls.bets.length, 1, 'not sent again');
+  assert.deepEqual(insatser.map((x) => x[0]), ['osaker', 'ok']);
+  assert.deepEqual(insatser.at(-1)[1], lista);
+  assert.equal(b.bekraftad, true);
+});
+
+test('finding 3: no answer and the server does not have the list: retried (never shown as "not placed" first)', async (t) => {
+  const { b, calls, insatser } = setup(t, () => json(200, lage()), (i) => (i === 0 ? Promise.reject(new TypeError('fetch failed')) : json(200, { antal: 1 })));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  assert.equal(b.bekraftad, false, 'unknown: at the close the server\'s list is used');
+  t.mock.timers.tick(500); await settle();
+  assert.equal(calls.bets.length, 2);
+  assert.deepEqual(insatser.map((x) => x[0]), ['osaker', 'forsoker', 'ok']);
+  assert.equal(b.bekraftad, true);
+});
+
+test('finding 5: the operator\'s stop in GET /round is reported once, and again when lifted', async (t) => {
+  const steg = [null, 'Game suspended by operator', 'Game suspended by operator', null];
+  const { b, stopp } = setup(t, (i) => json(200, lage({ stopp: steg[Math.min(i, 3)] })), () => json(200, {}));
+  await b.starta();
+  for (let i = 0; i < 3; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.deepEqual(stopp, ['Game suspended by operator', null]);
+  b.stoppa();
+});
+
+test('finding 5: a bet refused by the operator\'s stop (409) is "fel" with the reason, not "betting had closed"', async (t) => {
+  const { b, insatser, stopp } = setup(t, (i) => json(200, lage(i ? { stopp: 'Player suspended' } : {})), () => json(409, { error: 'Player suspended' }));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  assert.deepEqual(insatser, [['fel', [{ id: 'red', amount: 5 }], 'Player suspended']]);
+  assert.deepEqual(stopp, ['Player suspended'], 'the fresh GET also shows the stop');
+});
+
+test('a POST that never gets through before the round closes: not placed', async (t) => {
+  const { b, insatser } = setup(t, () => json(200, lage({ rundor: [{ nr: 7, stangerAt: Date.now() + 1200, mina: [] }] })), () => Promise.reject(new TypeError('fetch failed')));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'red', amount: 10 }], b.aktuell.stangerAt);
+  for (let i = 0; i < 6; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.equal(insatser.at(-1)[0], 'stangd');
+});
+
+test('texts in English and Swedish (blackjack\'s wording), the UI and the page wired', () => {
+  assert.equal(sprak('en').t.connectionLost, 'Connection lost. Reconnecting to your table.');
+  assert.equal(sprak('sv').t.connectionLost, 'Anslutningen bröts. Ansluter till ditt bord igen.');
+  for (const k of ['restarting', 'betsRetrying', 'betsNotPlaced', 'betsRefused', 'betsRefusedWhy', 'betsChecking', 'operatorStop', 'interrupted', 'dismiss']) { assert.ok(TEXTER.en[k], `en ${k}`); assert.ok(TEXTER.sv[k], `sv ${k}`); }
+  assert.equal(sprak('sv').t.balance, 'Saldo', 'the rest of the Swedish table (SV2-885) is unchanged');
+  const ui = read('js/ui.mjs'), spel = read('js/spel.mjs');
+  assert.match(ui, /<div class="abs anslutning glas dold" role="status" aria-live="polite"><\/div>/);
+  assert.equal(sprak('en').t.betsRefusedWhy('x'), 'Your bets could not be placed: x');
+  assert.match(ui, /if \(S\.tappad\) \{ tips\(stoppText \?\? T\.connectionLost\); return; \}/, 'chips locked while the connection is lost or the operator stopped');
+  assert.match(ui, /const b = \$\("\.anslutning"\), las = anslutningLage !== "ok" \|\| !!stoppText;/, 'the operator\'s stop locks the chips too');
+  assert.match(ui, /T\.betsRefusedWhy\(orsak\)/, 'the server\'s reason is shown');
+  assert.match(spel, /vidStopp: \(t\) => \{ stoppNu = t; ui\?\.stopp\(t\); \}/, 'the operator\'s stop wired');
+  assert.match(spel, /ui\.las\(bordet\.bekraftad \? null : \(r\?\.mina \?\? \[\]\)\)/, 'unconfirmed bets: the server\'s list at the close');
+  assert.match(ui, /if \(delad && S\.fas === "satsa" && !S\.tyst\) vidInsatser/, 'the server\'s list is drawn without sending it back');
+  assert.match(spel, /if \(U0\?\.mina\?\.length && LAGE0\.nu < U0\.stangerAt\) ui\.aterstall\(U0\.mina\);/, 'own bets drawn at the first state');
+  assert.match(spel, /sessionStorage\.getItem\(AVBRUTNA\)/, 'the interrupted-round receipt is shown once per round');
+  const mob = read('js/ui-mobil.mjs');
+  assert.match(mob, /<div class="m-anslutning dold" role="status" aria-live="polite"><\/div>/, 'the phone has the banner too');
+  assert.match(mob, /if \(S\.tappad\) \{ tips\(stoppText \?\? T\.connectionLost\); return; \}/, 'the phone: chips locked while lost or stopped');
+  assert.match(mob, /const b = \$\("\.m-anslutning"\), las = anslutningLage !== "ok" \|\| !!stoppText;/, 'the phone: the operator\'s stop locks the chips too');
+  assert.match(mob, /stopp\(text\) \{ stoppText = text \? T\.operatorStop : null;/, 'the phone: the operator\'s stop banner');
+  assert.match(mob, /if \(typ === "osaker"\) \{ visaBesked\(T\.betsChecking\); return; \}/, 'the phone: an uncertain outcome is shown as checking');
+  assert.match(mob, /T\.betsRefusedWhy\(orsak\)/, 'the phone: the server\'s reason is shown');
+  assert.match(mob, /if \(delad && S\.fas === "satsa" && !S\.tyst\) vidInsatser/);
+});

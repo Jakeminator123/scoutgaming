@@ -63,6 +63,17 @@ const en = {
     fysik: "Physics", bord: "Table", studio: "Studio", valkommen: "Welcome", laddar: "Loading", omstart: "Restart",
     inaktiv: "The game was closed due to inactivity", stangd: "Session closed" },
   rulesNoteMobile: "Tap a number for a straight bet. Tap the line between two numbers for a split, the cross between four for a corner, the left edge of a row for a street and the left edge between two rows for a six line. The wheel spins every round; the line under the picture shows when bets close.",
+  // anslutningen och insatserna (eCOGRA, 19 nov; samma ordalydelse som blackjackens connectionLost)
+  connectionLost: "Connection lost. Reconnecting to your table.",
+  restarting: "The table is restarting. Your bets are safe.",
+  betsRetrying: "Your bets could not be sent. Trying again…",
+  betsNotPlaced: "Your bets were not placed: betting had closed.",
+  betsRefused: "Your bets could not be placed.",
+  betsRefusedWhy: (why) => `Your bets could not be placed: ${why}`,
+  betsChecking: "Checking your bets with the table…",
+  operatorStop: "This table is paused by the operator.",
+  interrupted: (nr, n, insats, utbetalt, netto) => `Round ${nr} was interrupted and settled after a restart: ${n}. Bet ${insats}, paid ${utbetalt}, net ${netto}.`,
+  dismiss: "Close",
 };
 // SV2-872 (18 Nov): the loading screen; SV2-885 (19 Nov, Oleh): the whole game on a Swedish table (lang=sv).
 // Every key of en is here (test/roulette-sv.test.mjs); a missing one would fall back to English.
@@ -125,6 +136,17 @@ const sv = {
     fysik: "Fysik", bord: "Bord", studio: "Studio", valkommen: "Välkommen", laddar: "Laddar", omstart: "Starta om",
     inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad" },
   rulesNoteMobile: "Tryck på ett nummer för en enkel insats. Tryck på linjen mellan två nummer för en split, korset mellan fyra för ett hörn, vänsterkanten av en rad för en gata och vänsterkanten mellan två rader för en sexlinje. Hjulet snurrar varje runda; linjen under bilden visar när insatserna stängs.",
+  // anslutningen och insatserna (eCOGRA, 19 nov; samma ordalydelse som blackjackens connectionLost)
+  connectionLost: "Anslutningen bröts. Ansluter till ditt bord igen.",
+  restarting: "Bordet startar om. Dina insatser är säkra.",
+  betsRetrying: "Insatserna kunde inte skickas. Försöker igen…",
+  betsNotPlaced: "Insatserna lades inte: satsningen hade stängt.",
+  betsRefused: "Insatserna kunde inte läggas.",
+  betsRefusedWhy: (why) => `Insatserna kunde inte läggas: ${why}`,
+  betsChecking: "Kontrollerar dina insatser med bordet…",
+  operatorStop: "Bordet är pausat av operatören.",
+  interrupted: (nr, n, insats, utbetalt, netto) => `Runda ${nr} avbröts och avgjordes efter en omstart: ${n}. Insats ${insats}, utbetalt ${utbetalt}, netto ${netto}.`,
+  dismiss: "Stäng",
 };
 export const TEXTER = { en, sv };
 
