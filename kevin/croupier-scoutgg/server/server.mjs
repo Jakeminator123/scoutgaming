@@ -350,7 +350,7 @@ const REMARK_TALK = /^((chatter[12]|placebets)_[1-3]|table_(trust|cash)_1|banter
 function stillCheck(dealer) {
   if (!(rorlig && rorligOn() && rorlig.dealers.includes(dealer))) return;
   if (rorlig.ready(dealer)) alerts.ok('stillbild', dealer);
-  else alerts.fail('stillbild', dealer, 'repliker faller tillbaka till stillbild: ingen läppsynksarbetare redo');
+  else alerts.fail('stillbild', dealer, 'lines fall back to the still picture: no lip-sync worker ready');
 }
 
 function speakRemark(room, id) {
@@ -408,7 +408,7 @@ async function talkReply(ws, text, dealer, { privat = false } = {}) {
   const voiced=clip?await Promise.race([clip,new Promise(r=>setTimeout(()=>r(null),VOICE_WAIT_MS))]):null;
   out({t:'answer',id,to:ws.name,text:reply,dealer,...(voiced?{url:voiced.url}:{})});
   send(ws,{t:'thinking',on:false,queued:0});
-  if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`svaret kom bara som text: rösten blev inte klar på ${VOICE_WAIT_MS/1000} s`:'svaret kom bara som text: ingen röst eller läppsynk redo');}
+  if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`the answer came as text only: the voice was not ready in ${VOICE_WAIT_MS/1000} s`:'the answer came as text only: no voice or lip sync ready');}
 }
 
 // A chat dealer's reply to the table (blackjack-bordchatt.mjs, Emil 6 Nov): said on the talk track with her moving lip sync,
@@ -428,7 +428,7 @@ async function speakAnswer(room, dealer, text, language, { textOk = true, notBef
   if (!textOk) return null;
   remember({ who: "astrid", text }, room);
   broadcast({ t: 'answer', id, text, dealer }, room);
-  alerts.fail('chatt_utan_rost', dealer, 'svaret kom bara som text: ingen läppsynk redo');
+  alerts.fail('chatt_utan_rost', dealer, 'the answer came as text only: no lip sync ready');
   return null;
 }
 
@@ -1003,7 +1003,7 @@ const room = new WebSocketServer({ noServer: true, maxPayload:4096 });
 const workers = new WebSocketServer({ noServer: true });
 http.on("upgrade", (req, socket, head) => {
   let url; try { url = new URL(req.url, "http://x"); } catch { socket.destroy(); return; }
-  if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socketfel"}`)); (pod ?? lip).adoptWorker(ws, url); });
+  if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socket error"}`)); (pod ?? lip).adoptWorker(ws, url); });
   else if (url.pathname === "/lipsync-rorlig" && roulette.lipsync?.handles(url.searchParams.get("avatar"))) workers.handleUpgrade(req, socket, head, (ws) => roulette.lipsync.adopt(ws, url));   // the roulette's Astrid (astrid2r)
   else if (url.pathname === "/lipsync-rorlig" && rorlig) workers.handleUpgrade(req, socket, head, (ws) => rorlig.adoptWorker(ws, url));
   else {

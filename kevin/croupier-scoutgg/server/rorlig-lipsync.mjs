@@ -333,7 +333,7 @@ export class RorligLipsync {
       const sent = Date.now(), tm = { what: talk.event ?? talk.kind, ver: rec.ver, fran, worker: w.pod ?? 'serverless', queue: sent - rec.at, first: null, total: null, spare: null, steg: null, error: null };
       // a worker that hangs (15 s without an answer) gets no lines for a minute while another one works (14 Oct: a pod far
       // from the server fell behind and every line it took after that timed out)
-      const finish = (err) => { if (err === 'timeout') { w.badUntil = Date.now() + 60_000; this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: timeout — vilar 60 s`); this.alert.fail('timeout', dealer, `${talk.event ?? talk.kind}: inget svar på 15 s från ${w.pod ?? 'serverless'}`); } rec.abort = null; clearTimeout(timer); ws.off('message', onMsg); ws.off('close', onClose); rec.error = err; rec.done = true; tm.total = Date.now() - sent; tm.error = err; s.recent.unshift(tm); s.recent.length = Math.min(s.recent.length, 20);
+      const finish = (err) => { if (err === 'timeout') { w.badUntil = Date.now() + 60_000; this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: timeout — vilar 60 s`); this.alert.fail('timeout', dealer, `${talk.event ?? talk.kind}: no answer in 15 s from ${w.pod ?? 'serverless'}`); } rec.abort = null; clearTimeout(timer); ws.off('message', onMsg); ws.off('close', onClose); rec.error = err; rec.done = true; tm.total = Date.now() - sent; tm.error = err; s.recent.unshift(tm); s.recent.length = Math.min(s.recent.length, 20);
         // the worker with his idle takes hung or went away mid-line: once more on another worker, with those frames as rest
         // (it has only the deals), rather than no mouth at all for the line
         if ((err === 'timeout' || err === 'worker gone') && job.idle.length && !job.retried && rec === this.talks.get(talk.id) && Date.now() < (talk.endAt ?? Infinity) && s.workers.some(o => o !== w && this.#ok(o))) {
@@ -486,11 +486,11 @@ export class RorligLipsync {
     const dealer = url.searchParams.get('avatar') ?? '';
     const s = this.s.get(dealer), token = url.searchParams.get('token');
     const pod = (url.searchParams.get('pod') ?? '').replace(/[^\w.-]/g, '').slice(0, 40) || null;
-    if (!s || !(token === this.token || (pod && token && token === this.podToken()))) { this.alert.fail('callback_fel', dealer || 'okänd', `lipsync-rorlig nekad: ${s ? 'fel token' : 'okänd avatar'} (${pod ?? 'serverless'})`); ws.close(4403, 'fel token'); return; }
+    if (!s || !(token === this.token || (pod && token && token === this.podToken()))) { this.alert.fail('callback_fel', dealer || 'okänd', `lipsync-rorlig refused: ${s ? 'wrong token' : 'unknown avatar'} (${pod ?? 'serverless'})`); ws.close(4403, 'fel token'); return; }
     const name = `${dealer}${pod ? ' ' + pod : ''}`;
     ws.once('message', data => {
-      let m; try { m = JSON.parse(String(data)); } catch { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: första meddelandet är inte JSON (${name})`); ws.close(); return; }
-      if (m.t !== 'pong') { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: väntade pong, fick ${String(m.t).slice(0, 20)} (${name})`); ws.close(); return; }
+      let m; try { m = JSON.parse(String(data)); } catch { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: the first message is not JSON (${name})`); ws.close(); return; }
+      if (m.t !== 'pong') { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: expected pong, got ${String(m.t).slice(0, 20)} (${name})`); ws.close(); return; }
       // a slow machine (14.5 frames/s on 13 Oct) must not take over from a working worker: it is sent away (a serverless
       // one is replaced by RunPod and a new session is ordered in ~15 s; a pod measures again and dials back)
       if ((m.rutor_per_s ?? 0) < MIN_FPS) {
@@ -500,7 +500,7 @@ export class RorligLipsync {
         if (Date.now() - lastSlow >= 600_000) {
           this.#slowSeen.set(slowKey, Date.now());
           this.log(`läppsynk rörlig [${name}]: arbetaren för långsam (${m.gpu}, ${m.rutor_per_s} rutor/s) — skickas bort${pod ? '' : ', ny beställs'} (nästa rad om 10 min)`);
-          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} rutor/s (minst ${MIN_FPS})`);
+          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} frames/s (at least ${MIN_FPS})`);
         }
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
         if (!pod) { s.askedAt = Date.now() - 225_000; s.reorderAt = Date.now(); }   // #order places the new one in ~15 s
@@ -534,9 +534,9 @@ export class RorligLipsync {
       if (pod && s.workers.length < before) s.podAt = Date.now();   // the 20 s before the reserve count from when it left
       if (s.workers.length < before) this.log(`läppsynk rörlig [${name}]: arbetaren kopplade ner`);
       // the last one gone, not a session this server let go of (released, or sent away as too slow)
-      if (s.workers.length < before && !s.workers.length && !(Date.now() - (s.releasedAt ?? 0) < 30_000)) this.alert.fail('worker_nere', dealer, `${name} kopplade ner, ingen arbetare kvar`);
+      if (s.workers.length < before && !s.workers.length && !(Date.now() - (s.releasedAt ?? 0) < 30_000)) this.alert.fail('worker_nere', dealer, `${name} disconnected, no worker left`);
     });
-    ws.on('error', e => this.alert.fail('callback_fel', dealer, `lipsync-rorlig (${name}): ${e?.message ?? 'socketfel'}`));
+    ws.on('error', e => this.alert.fail('callback_fel', dealer, `lipsync-rorlig (${name}): ${e?.message ?? 'socket error'}`));
   }
 
   #roundStartLines(dealer) {
@@ -573,7 +573,7 @@ export class RorligLipsync {
     const ws_url = `${base.replace(/^http/, 'ws')}/lipsync-rorlig?token=${this.token}&avatar=${encodeURIComponent(dealer)}`;
     this.#api('run', { method: 'POST', body: JSON.stringify({ input: { op: 'session', ws_url, ttl: this.ttlS, avatar: dealer } }) }, dealer)
       .then(r => r.json()).then(j => { if (j.id) { s.orders.push(j.id); this.log(`läppsynk rörlig [${dealer}]: session beställd (${j.id})`); this.alert.ok('bestallning', dealer); } else this.alert.fail('bestallning', dealer, `RunPod: ${JSON.stringify(j).slice(0, 160)}`), this.log(`läppsynk rörlig [${dealer}]: beställningen misslyckades ${JSON.stringify(j).slice(0, 200)}`); })
-      .catch(e => { s.askedAt = 0; this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod svarar inte (${e.message})`); });
+      .catch(e => { s.askedAt = 0; this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod does not answer (${e.message})`); });
   }
 
   /** One round of the timer's checks now (tests). */
@@ -588,7 +588,7 @@ export class RorligLipsync {
         // askedAt is moved 225 s back when a worker is sent away so that #order orders again at once: no 'session missing'
         // alarm for that (it fired 4 times in the 15 s before the new order on 19 Nov, Kevin #ka1cec); only a real wait counts
         const reordering = s.reorderAt && now - s.reorderAt < 120_000;
-        if (!s.workers.length && s.askedAt && !reordering && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `ingen arbetare ${Math.round((now - s.askedAt) / 1000)} s efter beställningen`);
+        if (!s.workers.length && s.askedAt && !reordering && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `no worker ${Math.round((now - s.askedAt) / 1000)} s after the order`);
         if (!s.workers.length) this.#order(dealer);
         else if (sessions.some(w => now - w.at > (this.ttlS - 150) * 1000)) this.#order(dealer, true);   // renew before the session's ttl
         else if (!s.workers.some(w => w.pod)) {
