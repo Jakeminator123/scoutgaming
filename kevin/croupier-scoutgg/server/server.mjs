@@ -940,7 +940,7 @@ const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
 const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb });
   return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
 const rouletteTick = setInterval(errlog.guard(() => rouletteRounds.tick(), "tick:roulette"), 1000);
-const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
+const roulette = createRouletteRoutes({ errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
   chat: rouletteChat, guest: req => guestToken(req.headers), rounds: rouletteRounds,
