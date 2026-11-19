@@ -22,12 +22,19 @@
 // The audit is the blackjack's hash chain (game-audit.mjs), room "roulette:<table>". A restart picks up where the
 // database is: an open round goes on with its bets, a closed one that was not yet settled is drawn and settled once.
 // Amounts are kept in whole cents. Players are sha256(guest token), as the blackjack's shared_players and demo_breaks.
+//
+// Restart and recovery (eCOGRA, roulette): the model is resolve, never void. A round that closed while the server was down
+// is drawn and settled once by recover(), at start and on every tick, whether or not anybody opens that table again (before
+// this only a request for the table did it, so the stakes could wait for hours). Such a round gets an audit event
+// roulette.round.recovered (how late it was drawn), and the guest who bet in it gets a receipt in lage().avbruten for
+// 15 minutes, so the page can tell them what happened to the round they lost sight of.
 import { randomInt, randomUUID, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { BET_BY_ID, WHEEL, LIMITS } from "../public/roulette/js/regler.mjs";
 import { createGameAudit } from "./game-audit.mjs";
 
 export const BETTING = 20000, LEAD = 5000, SNURR = 24000;   // Emil 3 nov: 20 s att satsa, kastet 5 s före stängningen; snurret 24 s sedan 4 nov (studsigare kula, vila upp till 16,9 s)
+export const RECOVERED_MS = 2000, RECEIPT_MS = 15 * 60000;  // later than this after the close: drawn by recovery; its receipt shows this long
 export const START_BALANCE = 2500;                          // katalog.json rl-motor balance: the table's start and refill
 const START_HISTORIK = [32, 4, 19, 0, 26, 11, 7, 30, 15, 8, 23, 5];   // as the page's konfig.mjs
 const cents = (v) => Math.round(v * 100);
@@ -52,6 +59,8 @@ CREATE TABLE IF NOT EXISTS roulette_tx (
   delta_cents INTEGER NOT NULL, balance_after INTEGER NOT NULL CHECK (balance_after >= 0), at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS roulette_rounds_room ON roulette_rounds(room, nr DESC);
 CREATE INDEX IF NOT EXISTS roulette_tx_player ON roulette_tx(room, player, seq);
+CREATE INDEX IF NOT EXISTS roulette_rounds_unsettled ON roulette_rounds(closes_at) WHERE result IS NULL;
+CREATE INDEX IF NOT EXISTS roulette_bets_player ON roulette_bets(player, round_id);
 CREATE TRIGGER IF NOT EXISTS roulette_tx_no_update BEFORE UPDATE ON roulette_tx BEGIN SELECT RAISE(ABORT,'Roulette transactions are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS roulette_tx_no_delete BEFORE DELETE ON roulette_tx BEGIN SELECT RAISE(ABORT,'Roulette transactions are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS roulette_result_fixed BEFORE UPDATE ON roulette_rounds WHEN OLD.result IS NOT NULL
@@ -157,6 +166,9 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     setBalance: db.prepare("UPDATE roulette_wallets SET balance_cents=? WHERE room=? AND player=?"),
     setName: db.prepare("UPDATE roulette_wallets SET name=? WHERE room=? AND player=?"),
     addTx: db.prepare("INSERT INTO roulette_tx (room,player,round_id,kind,delta_cents,balance_after,at) VALUES (?,?,?,?,?,?,?)"),
+    unsettled: db.prepare("SELECT * FROM roulette_rounds WHERE result IS NULL AND closes_at <= ? ORDER BY room, nr"),
+    lastBetRound: db.prepare("SELECT r.* FROM roulette_bets b JOIN roulette_rounds r ON r.round_id = b.round_id WHERE b.player=? AND r.room=? ORDER BY r.nr DESC LIMIT 1"),
+    won: db.prepare("SELECT COALESCE(SUM(delta_cents),0) c FROM roulette_tx WHERE round_id=? AND player=? AND kind='win'"),
   };
 
   // the in-memory view of a room: a cache of what is in the database, rebuilt from it after a restart
@@ -236,6 +248,8 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
       const mal = WHEEL[rnd(0, 37)];
       if (q.draw.run(mal, t, t, r.id).changes !== 1) throw Error("Round already drawn");
       const resultEvent = audit.event(auditRoom(R.key), r.id, "roulette.result", { nr: r.nr, result: mal, drawnAt: t, bets: r.insatser.size });
+      if (r.insatser.size && t - r.stangerAt > RECOVERED_MS)                 // the server was down at the close: say so, with how late
+        audit.event(auditRoom(R.key), r.id, "roulette.round.recovered", { nr: r.nr, closedAt: r.stangerAt, drawnAt: t, lateMs: t - r.stangerAt, players: r.insatser.size }, resultEvent);
       const vinnare = [];
       for (const [player, s] of r.insatser) {
         const placed = q.playerBets.all(r.id, player);
@@ -311,18 +325,29 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   }
   // a read never writes (root's review of !47): a guest without a wallet sees the table's start balance; the wallet and its
   // 'open' transaction are created by the first bet or refill (satsa, fyll), never by polling the round
-  const walletView = (key, player, opt) => {
+  const walletView = (key, player, opt, t = now()) => {
     if (!player) return {};
     const w = q.wallet.get(key, player);
-    return { saldo: (w ? w.balance_cents : startBalance(opt)) / 100, paus: paused(player), stopp: gate({ room: key, player }) ?? null };
+    return { saldo: (w ? w.balance_cents : startBalance(opt)) / 100, paus: paused(player), stopp: gate({ room: key, player }) ?? null,
+      avbruten: receipt(key, player, t) };
   };
+  // the receipt for a round the guest bet in and lost sight of: drawn by recovery after a restart, at most RECEIPT_MS ago.
+  // Only the guest's own latest round with bets counts (a later round with bets means they have seen the table since).
+  function receipt(key, player, t) {
+    const row = q.lastBetRound.get(player, key);
+    if (!row || row.result === null || row.drawn_at - row.closes_at <= RECOVERED_MS || t - row.drawn_at > RECEIPT_MS) return null;
+    const insatser = q.playerBets.all(row.round_id, player).map((b) => ({ id: b.bet_id, amount: b.amount_cents / 100 }));
+    const insats = q.playerBets.all(row.round_id, player).reduce((a, b) => a + b.amount_cents, 0), utbetalt = q.won.get(row.round_id, player).c;
+    return { id: row.round_id, nr: row.nr, resultat: row.result, insats: insats / 100, utbetalt: utbetalt / 100, netto: (utbetalt - insats) / 100,
+      insatser, stangdeAt: row.closes_at, avgjordAt: row.drawn_at };
+  }
 
   /** The table's state for one guest (token): the previous and the current round, the history, the server's clock and the
    *  guest's balance (saldo, the server's: the page only shows it). */
   function lage(key, gast, opt) {
     const R = rum(key, opt), t = now(), cur = framat(R, t), player = gast ? playerKey(gast) : null;
     return { nu: t, betting, lead, snurr, rundor: [cur - 1, cur].map((nr) => R.rundor.get(nr)).filter(Boolean).map((r) => publik(r, t, player)),
-      historik: R.historik.slice(0, 100), ...walletView(key, player, { balance: R.balance, ...opt }) };
+      historik: R.historik.slice(0, 100), ...walletView(key, player, { balance: R.balance, ...opt }, t) };
   }
 
   /** A guest's bets for the open round (the whole list each time; an empty list takes them back). Throws on invalid bets or
@@ -391,9 +416,26 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
     return { nu: t, saldo: saldo / 100 };
   }
 
-  /** The server's tick: settles every cached room's rounds that have closed, also when nobody is polling. */
-  function tick() { const t = now(); for (const R of [...rooms.values()]) framat(R, t); }
+  /** Recovery: every round that closed and was never drawn (the server was down at its close) is drawn and settled now, once,
+   *  also for a table nobody has opened since. A cached room settles its own rounds (framat); a room that is not cached is
+   *  only settled here, without opening a round: its next round opens when somebody asks for the table, from then (rum). */
+  function recover(t = now()) {
+    let n = 0;
+    for (const row of q.unsettled.all(t)) {
+      if (rooms.has(row.room)) continue;
+      // one round that cannot be settled (its transaction rolls back) never stops the start or the others: it is tried again
+      // on the next tick, and a request for its table meets the same error (the routes answer 503)
+      try { settle({ key: row.room, historik: [] }, fromRow(row), t); n++; }
+      catch (e) { console.error(`roulette recover ${row.room} #${row.nr}:`, e.message); }
+    }
+    return n;
+  }
+
+  /** The server's tick: settles every cached room's rounds that have closed, also when nobody is polling, and recovers the
+   *  rest. */
+  function tick() { const t = now(); for (const R of [...rooms.values()]) framat(R, t); recover(t); }
   function close() { if (own) db.close(); }
 
-  return { lage, satsa, fyll, tick, close, db, _rooms: rooms };
+  recover();                                                          // at start: a round that closed while the server was down
+  return { lage, satsa, fyll, tick, recover, close, db, _rooms: rooms };
 }

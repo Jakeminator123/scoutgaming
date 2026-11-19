@@ -99,11 +99,19 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     return { alla: mobil + desktop, mobil, desktop };
   };
   const betTimes = new Map();
+  // G4 (eCOGRA, restart): a failure of the round store itself (SQLite busy or a constraint, e.g. two processes on one database
+  // during a deploy, or a round drawn by the other one) is not the player's mistake: 503 with omstart, so the page says the
+  // table is restarting and the bets are safe, and asks again. The player's own errors keep their 400/409.
+  const OMSTART = "The table is restarting. Your bets are safe. Try again in a moment.";
+  const storeFault = (e) => /^ERR_SQLITE/.test(e?.code ?? "") || e?.message === "Round already drawn";
+  const omstart = (res, e) => { console.error("roulette round store:", e?.message); json(res, 503, { error: OMSTART, omstart: true }); };
   async function roundApi(req, res, route) {
     if (route === "roulette/round") {
       if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
       const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
-      const g = guestOf(req, res), s = rounds.lage(key, g, opt);
+      const g = guestOf(req, res);
+      let s;
+      try { s = rounds.lage(key, g, opt); } catch (e) { omstart(res, e); return true; }
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // the landing planned from the first poll (spans kept free)
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
       // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the
@@ -134,13 +142,13 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     const [key, opt] = roomOf(input?.table);
     // a refill (server side, Kevin o1794935250962): only on an empty balance with nothing staked
     if (route === "roulette/refill") {
-      try { json(res, 200, rounds.fyll(key, g, opt)); } catch (e) { json(res, 409, { error: e.message }); }
+      try { json(res, 200, rounds.fyll(key, g, opt)); } catch (e) { if (storeFault(e)) omstart(res, e); else json(res, 409, { error: e.message }); }
       return true;
     }
     // a bet is a player's activity: her talk and a warm worker for 5 min (Emil 2 Nov: never an open page by itself)
     if (Array.isArray(input?.insatser) && input.insatser.length) { prat?.aktiv(key, g, String(input?.namn ?? "").slice(0, 18) || null); lip?.warm(); }
     try { json(res, 200, rounds.satsa(key, g, { namn: input?.namn, insatser: input?.insatser, stanger: input?.stanger }, opt)); }
-    catch (e) { json(res, e.stangd ? 409 : 400, { error: e.message }); }
+    catch (e) { if (storeFault(e)) omstart(res, e); else json(res, e.stangd ? 409 : 400, { error: e.message }); }
     return true;
   }
 
