@@ -83,6 +83,16 @@ export const EN = {
   toBox: 'box {box}', connectionLostChat: 'Connection lost. Reconnecting...',
   clipFailed: 'The clip could not load. Reconnecting to the table.',
   reconnectingTryAgain: 'Reconnecting to the table. Please try again shortly.',
+  // SV2-885, part 2: the rows under Hands & results, the refill notice, the chat's error lines, the win toast
+  player: 'Player', handReturned: ' · main/insurance returned {main} · side returned {side}',
+  handSide: ' · PP {pp} / 21+3 {tp}: {labels}', sideLost: 'lost', handSidePending: ' · side return {side} (paid at round end)',
+  refillAdded: 'Added {amount} in demo funds',
+  clipUnplayable: 'Unable to play the clip', videoFailed: 'Video loading failed. Check your connection and retry.',
+  voiceUnavailable: 'The voice connection is unavailable. Please try again.',
+  finishRoundFirst: 'Finish the round before previewing clips.', clipLibraryFailed: 'Unable to load the clip library',
+  changeDealerBetween: 'Change dealer between rounds.', stillAlt: '{dealer} at the blackjack table',
+  ownRoom: '{dealer} is filmed in her own room.',
+  handWin: 'HAND WIN', toastBox: 'BOX {box}', toastAria: '{title}: {amount} profit',
 };
 
 export const SV = {
@@ -155,6 +165,15 @@ export const SV = {
   toBox: 'plats {box}', connectionLostChat: 'Anslutningen bröts. Ansluter igen...',
   clipFailed: 'Klippet kunde inte laddas. Ansluter till bordet igen.',
   reconnectingTryAgain: 'Ansluter till bordet igen. Försök snart igen.',
+  player: 'Spelare', handReturned: ' · huvudinsats/försäkring utbetalt {main} · sidoinsats utbetalt {side}',
+  handSide: ' · PP {pp} / 21+3 {tp}: {labels}', sideLost: 'förlorad', handSidePending: ' · sidoinsats {side} (betalas när rundan är slut)',
+  refillAdded: '{amount} i demopengar har lagts till',
+  clipUnplayable: 'Klippet kunde inte spelas', videoFailed: 'Videon kunde inte laddas. Kontrollera anslutningen och försök igen.',
+  voiceUnavailable: 'Röstanslutningen är inte tillgänglig. Försök igen.',
+  finishRoundFirst: 'Spela klart rundan innan du förhandsvisar klipp.', clipLibraryFailed: 'Klippbiblioteket kunde inte laddas',
+  changeDealerBetween: 'Byt dealer mellan rundorna.', stillAlt: '{dealer} vid blackjackbordet',
+  ownRoom: '{dealer} filmas i sitt eget rum.',
+  handWin: 'VINST', toastBox: 'PLATS {box}', toastAria: '{title}: {amount} i vinst',
 };
 
 const TABLES = { en: EN, sv: SV };
