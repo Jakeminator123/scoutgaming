@@ -140,13 +140,17 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   const breakTable = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='demo_breaks'").get();
   paused ??= (player) => breakTable() ? (db.prepare("SELECT until_ms FROM demo_breaks WHERE token=?").get(player)?.until_ms ?? 0) > now() : false;
 
-  // one transaction at a time; a nested call joins the open one (node:sqlite is synchronous, nothing interleaves)
+  // one transaction at a time; a nested call joins the open one (node:sqlite is synchronous, nothing interleaves).
+  // Whatever happens (fn throws, COMMIT fails, ROLLBACK fails) the outer call leaves depth at 0 and no transaction open:
+  // a COMMIT that threw used to decrement twice, leaving depth at -1, and every later write then ran with no
+  // transaction at all (bets stored without their stake taken, review of !55).
   let depth = 0;
   function tx(fn) {
     if (depth) return fn();
-    db.exec("BEGIN IMMEDIATE"); depth++;
-    try { const v = fn(); depth--; db.exec("COMMIT"); return v; }
-    catch (e) { depth--; try { db.exec("ROLLBACK"); } catch {} throw e; }
+    db.exec("BEGIN IMMEDIATE"); depth = 1;
+    try { const v = fn(); db.exec("COMMIT"); return v; }
+    catch (e) { if (db.isTransaction ?? true) try { db.exec("ROLLBACK"); } catch {} throw e; }   // isTransaction: node >= 22.16
+    finally { depth = 0; }
   }
   const auditRoom = (key) => `roulette:${key}`;
   const q = {
@@ -244,7 +248,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   }
   // the close: draw, result, settlement and audit in one transaction (nothing can show the number before it commits)
   function settle(R, r, t) {
-    tx(() => {
+    const done = tx(() => {
       const mal = WHEEL[rnd(0, 37)];
       if (q.draw.run(mal, t, t, r.id).changes !== 1) throw Error("Round already drawn");
       const resultEvent = audit.event(auditRoom(R.key), r.id, "roulette.result", { nr: r.nr, result: mal, drawnAt: t, bets: r.insatser.size });
@@ -262,8 +266,10 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
         // congratulates a player who came out ahead, not one who bet 1000 and got 500 back)
         if (returned > 0) vinnare.push({ namn: s.namn, belopp: returned / 100, netto: (returned - staked) / 100 });
       }
-      r.mal = mal; r.vinnare = vinnare.sort((a, b) => b.belopp - a.belopp); r.settled = true;
+      return { mal, vinnare: vinnare.sort((a, b) => b.belopp - a.belopp) };
     });
+    // the cache only after the COMMIT: a failed one leaves the round unsettled, to be drawn again on the next pass
+    r.mal = done.mal; r.vinnare = done.vinnare; r.settled = true;
     R.historik.unshift(r.mal); R.historik.length = Math.min(R.historik.length, 100);
   }
   // everything that has happened up to t: closes, draws, settlements, the next rounds; quiet rooms leave the cache
