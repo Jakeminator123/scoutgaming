@@ -34,6 +34,7 @@ import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodK
 import { createSharedTable, sessionName } from "./shared-table.mjs";
 import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
+import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
 import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
 import { createBlackjackPrat } from "./blackjack-prat.mjs";
@@ -201,7 +202,12 @@ const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGu
     for(const t of omplanera)if(rorlig.index(t.id))rorlig.speak(d,room,t,karta(t),{fran:Math.max(0,Math.floor((first-t.kartaStart)*24/1000)-6)});
     for(const t of nya)rorlig.speak(d,room,t,karta(t));}});
 const dealerGameTools=createDealerGameTools(shared);
-const table = createTableService(tableDb, {shared});
+// errlog (codex2, Kevin 19 Nov): the table's game actions (join/bet/ready/act hit-stand-double-split/insurance/leave …) at one
+// boundary, run(token, input): logged with the action, table, seat and the hashed player. rule: a plain Error ('Betting is
+// closed', 'Wait for your turn' …) is a WARNING, a TypeError or SQLite error an ERROR with an alarm. table-service still
+// answers 400 with the error's text, as before. The table's own functions are unchanged.
+const table = createTableService(tableDb, { shared: { ...shared, run: errlog.wrap(shared.run, { fn: "table:run", rule: true,
+  ctx: (token, input) => ({ action: input?.op ?? "state", session: input?.session, seat: input?.seat ?? input?.seats?.[0], player: token, requestId: input?.requestId }) }) } });
 const tableTick = setInterval(errlog.guard(()=>shared.tick(), 'tick:shared'),250);
 // Emil's dedicated pod: one engine per dealer, each dials /lipsync-worker?avatar=<id>. Astrid always uses it when the
 // token is set; Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "paow"), else her RunPod endpoint.
@@ -783,6 +789,7 @@ async function api(req, res, route) {
   if(route!=='table'&&!apiLimit(clientAddress(req)))return json(res,429,{error:'Please try again later'});
   let b;
   try { b = await body(req); } catch (e) { return json(res, 400, { error: e.message }); }
+  if (b && typeof b === "object") req.errctx = { session: b.session, table: b.table };   // errlog: the line of a failure names the table
   try {
     if (route === "table") {
       // a move at a table whose dealer speaks over his clips keeps (or wakes) his lip-sync worker; watching alone does not
@@ -795,7 +802,7 @@ async function api(req, res, route) {
         if (b?.op && pratAt(roomId)) {
           const set = [].concat(res.getHeader("Set-Cookie") ?? []).join(";"), guest = guestToken(req.headers) ?? /astrid_guest=([a-f0-9]{64})/.exec(set)?.[1] ?? null;
           if (b.op === "state") { bjPrat.sedd(roomId, guest); if (b.inne === true) bjPrat.inne(roomId, guest); bjPrat.tick(roomId); }
-          else if (b.op === "join") bjPrat.valkommen(roomId, guest, String(b.name ?? "").slice(0, 24)).catch(() => {});
+          else if (b.op === "join") bjPrat.valkommen(roomId, guest, String(b.name ?? "").slice(0, 24)).catch(errlog.catcher({ fn: "prat:valkommen", session: roomId, player: guest }));
           else if (b.op !== "leave") bjPrat.aktiv(roomId, guest, shared.snapshot(roomId, guest).me?.name ?? null);
         }
       } catch (e) { console.log(`blackjack prat: ${e.message}`); }
@@ -865,7 +872,11 @@ const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dea
 const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room), svarat: (room, o) => bjPrat?.svarat(room, o) }) : null;
 // is this a table where she talks on her own (the shared chat's dealer, her prat on)
 const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
-const roulette = createRouletteRoutes({ publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
+// errlog (codex2): the roulette's bet at its boundary, rounds.satsa (a plain Error such as 'Betting is closed' or 'Invalid bet'
+// is a rule error = WARNING); the rounds object is the routes' own default, only passed in so it can be wrapped.
+const rouletteRounds = (() => { const r = createRouletteRounds();
+  return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
+const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
   chat: rouletteChat, guest: req => guestToken(req.headers),
@@ -891,7 +902,7 @@ async function handleHttp(req, res) {
   const p = url.pathname;
   // the lip-sync worker dials this server back: remember the public https origin visitors reach it on (Caddy in front)
   if (!process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
-  if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(e => { errlog.log(e, { fn: "api:" + p.slice(5).split("/").slice(0, 2).join("/"), route: p, method: req.method, requestId: req.rid }); json(res, 500, { error: "Request could not be completed", requestId: req.rid }); }); return; }
+  if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(e => { errlog.log(e, { fn: "api:" + p.slice(5).split("/").slice(0, 2).join("/"), route: p, method: req.method, requestId: req.rid, ...req.errctx }); json(res, 500, { error: "Request could not be completed", requestId: req.rid }); }); return; }
   // Kevin 23 Oct: "retract the desktop only phone until i say so": the desktop table only with DESKTOP_LAYOUT=1 in the env
   // (desk-mode.js), else every visitor gets the phone layout, ?layout=desk too.
   // Emil 27 Oct: on staging only the Table Studio tables built with "Desktop table" (07 · Desktop view) get it, every other
@@ -1016,7 +1027,7 @@ room.on("connection", (ws) => {
       let talk = false; try { talk = speakRemark(ws.session, j.id); } catch (e) { console.log(`läppsynk rörlig: småpratet tar den vanliga vägen (${e.message})`); }
       send(ws, { t: 'remark', id: String(j.id ?? '').slice(0, 40), talk });
     } else if (j.t === "roundResult") {
-      roundResultReply(ws, j.roundId, j.dealer).catch(() => {});
+      roundResultReply(ws, j.roundId, j.dealer).catch(errlog.catcher({ fn: "ws:roundResult", session: ws.session, player: ws.guest }));
     } else if (j.t === "say") {
       const text = String(j.text ?? "").trim().slice(0, 280);
       if(text&&ws.boUser)activity.log({user:ws.boUser,sid:ws.sid,ip:ws.address,ua:ws.ua,kind:"chat",table:ws.session,guest:ws.guest,detail:{len:text.length}});   // never the text
@@ -1029,7 +1040,7 @@ room.on("connection", (ws) => {
         const fid=factId(text);
         if(fid==='balance'||fid==='last'){talkReply(ws,text,dealerOf(ws.session),{privat:true}).catch(()=>send(ws,{t:'thinking',on:false,queued:0}));return;}
         bjPrat?.aktiv(ws.session,ws.guest,ws.name);   // writing makes a player active (her own talk, the GPU: blackjack-prat.mjs)
-        bjChatt.say(ws,text).then(r=>{if(r.status==='ok')remember({who:ws.name,text},ws.session);}).catch(()=>{});
+        bjChatt.say(ws,text).then(r=>{if(r.status==='ok')remember({who:ws.name,text},ws.session);}).catch(errlog.catcher({ fn: 'chat:blackjack', session: ws.session, player: ws.guest }));
         return;
       }
       // Paow and Astrid 2.0 answer with their own brain, memory and voice (the classic Astrid's reviewed pipeline below
@@ -1045,7 +1056,7 @@ room.on("connection", (ws) => {
         ?"Held by our responsible gaming filter. Need support? Take a break and contact customer support."
         :why==='privacy'?"Held by our privacy filter. Please don't share personal details at the table."
         :"The dealer can't reply to chat here."});return;}
-      if (text) chat(ws.name, text,ws.session,ws.guest).catch(() => {});
+      if (text) chat(ws.name, text,ws.session,ws.guest).catch(errlog.catcher({ fn: "chat:dealer", session: ws.session, player: ws.guest }));
     } else if (j.t === "event") {
       safetyAudit.write({event:'manual_event_blocked',decision:'public_socket'});
       send(ws,{t:'notice',text:'Game announcements are controlled by the game server.'});
