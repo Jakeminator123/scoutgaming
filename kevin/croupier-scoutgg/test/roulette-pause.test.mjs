@@ -149,7 +149,11 @@ test('SV2-904: a failed audit write is retried: a refusal is remembered only onc
     controls.setGame({ game: 'roulette', scope: 'demo', on: false }, ADMIN);
     fail.set('roulette.paused', 1);
     c.t = open.stangerAt;
-    assert.throws(() => r.tick(), /disk full/);
+    // !55 (SV2-904, Ian): tick() runs each room in its own try, so the failed write is logged, not thrown (one room never stops
+    // the others); the pause is still not marked without its event, and the next tick writes it
+    const logged = []; const orig = console.error; console.error = (...x) => logged.push(x.join(' '));
+    try { r.tick(); } finally { console.error = orig; }
+    assert.ok(logged.some((x) => /roulette tick demo: disk full/.test(x)), 'the failed write is logged');
     assert.equal(r._rooms.get('demo').paused ?? null, null, 'not marked paused without its event');
     r.tick();
     assert.equal(count('roulette.paused'), 1, 'written on the next tick');

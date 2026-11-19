@@ -336,8 +336,9 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   function receipt(key, player, t) {
     const row = q.lastBetRound.get(player, key);
     if (!row || row.result === null || row.drawn_at - row.closes_at <= RECOVERED_MS || t - row.drawn_at > RECEIPT_MS) return null;
-    const insatser = q.playerBets.all(row.round_id, player).map((b) => ({ id: b.bet_id, amount: b.amount_cents / 100 }));
-    const insats = q.playerBets.all(row.round_id, player).reduce((a, b) => a + b.amount_cents, 0), utbetalt = q.won.get(row.round_id, player).c;
+    const placed = q.playerBets.all(row.round_id, player);           // once (SV2-904)
+    const insatser = placed.map((b) => ({ id: b.bet_id, amount: b.amount_cents / 100 }));
+    const insats = placed.reduce((a, b) => a + b.amount_cents, 0), utbetalt = q.won.get(row.round_id, player).c;
     return { id: row.round_id, nr: row.nr, resultat: row.result, insats: insats / 100, utbetalt: utbetalt / 100, netto: (utbetalt - insats) / 100,
       insatser, stangdeAt: row.closes_at, avgjordAt: row.drawn_at };
   }
@@ -433,7 +434,13 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
 
   /** The server's tick: settles every cached room's rounds that have closed, also when nobody is polling, and recovers the
    *  rest. */
-  function tick() { const t = now(); for (const R of [...rooms.values()]) framat(R, t); recover(t); }
+  // SV2-904 (Ian): one room that fails (its store, its gate) is logged and tried again on the next tick; it never stops the
+  // other rooms or the recovery of the tables that are not cached
+  function tick() {
+    const t = now();
+    for (const R of [...rooms.values()]) { try { framat(R, t); } catch (e) { console.error(`roulette tick ${R.key}:`, e.message); } }
+    recover(t);
+  }
   function close() { if (own) db.close(); }
 
   recover();                                                          // at start: a round that closed while the server was down

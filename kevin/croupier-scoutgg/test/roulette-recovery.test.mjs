@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +131,50 @@ test('G4: a failure of the round store answers 503 with omstart; the player\'s o
     fail = () => Object.assign(Error('Betting is closed'), { stangd: true });
     const closed = await call('POST', 'roulette/bets', { table: 'demo', insatser: [] });
     assert.equal(closed.status, 409); assert.equal(closed.body.omstart, undefined);
+    // SV2-904 (Ian): any other error of the round poll is a 500, never the restart text with its "bets are safe"
+    fail = () => new TypeError("Cannot read properties of undefined (reading 'stangerAt')");
+    const other = await call('GET', 'roulette/round');
+    assert.equal(other.status, 500); assert.equal(other.body.omstart, undefined); assert.doesNotMatch(other.body.error, /bets are safe/);
     fail = () => Error('Invalid bet');
     assert.equal((await call('POST', 'roulette/bets', { table: 'demo', insatser: [] })).status, 400);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('SV2-904: one room that fails in the tick neither stops the other rooms nor the recovery of uncached tables', () => {
+  const c = klocka(), gate = ({ room }) => { if (room === 'bad' && c.broken) throw Error('gate store unavailable'); return null; };
+  const r = createRouletteRounds({ now: c.now, gate });
+  try {
+    r.lage('bad', null, opt);                                         // cached first: the tick meets it first
+    r.satsa('demo', ANN, { insatser: [{ id: 'red', amount: 10 }] }, opt);
+    const u = r.lage('demo', ANN, opt).rundor.at(-1);
+    c.broken = true; c.t = u.stangerAt + 500;
+    const errors = []; const orig = console.error; console.error = (...a) => errors.push(a.join(' '));
+    try { r.tick(); } finally { console.error = orig; }
+    assert.notEqual(r.db.prepare('SELECT result FROM roulette_rounds WHERE round_id=?').get(u.id).result, null, 'the good table settled');
+    assert.ok(errors.some((e) => /roulette tick bad: gate store unavailable/.test(e)), 'the failing room is logged');
+  } finally { r.close(); }
+});
+
+test('SV2-904: the receipt reads the guest\'s bets once', () => {
+  const real = new DatabaseSync(':memory:'), db = Object.create(real);
+  let reads = 0;
+  db.exec = (sql) => real.exec(sql);
+  db.prepare = (sql) => {
+    const st = real.prepare(sql);
+    if (!/^SELECT bet_id, amount_cents FROM roulette_bets WHERE round_id=\? AND player=\?/.test(sql)) return st;
+    const w = Object.create(st); w.all = (...a) => { reads++; return st.all(...a); }; return w;
+  };
+  Object.defineProperty(db, 'isTransaction', { get: () => real.isTransaction });
+  const c = klocka();
+  let r = createRouletteRounds({ now: c.now, db });
+  r.satsa('demo', ANN, { insatser: [{ id: 'red', amount: 10 }] }, opt);
+  const u = r.lage('demo', ANN, opt).rundor.at(-1);
+  r.close();
+  c.t = u.stangerAt + 60_000;
+  r = createRouletteRounds({ now: c.now, db, rnd: drawing(1) });      // recovery draws it: a receipt is due
+  reads = 0;
+  const s = r.lage('demo', ANN, opt);
+  assert.equal(s.avbruten.insats, 10); assert.equal(s.avbruten.utbetalt, 20);
+  assert.equal(reads, 1, 'one read of the bets per receipt');
+  r.close(); real.close();
 });

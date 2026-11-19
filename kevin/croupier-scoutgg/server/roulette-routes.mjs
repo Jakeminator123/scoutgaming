@@ -111,7 +111,9 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
       const g = guestOf(req, res);
       let s;
-      try { s = rounds.lage(key, g, opt); } catch (e) { omstart(res, e); return true; }
+      // SV2-904 (Ian): 503 + omstart only for a fault of the round store; any other error is a plain 500 (never "your bets are safe")
+      try { s = rounds.lage(key, g, opt); }
+      catch (e) { if (storeFault(e)) omstart(res, e); else { console.error("roulette round:", e?.message); json(res, 500, { error: "The table could not be read." }); } return true; }
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // the landing planned from the first poll (spans kept free)
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
       // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the
