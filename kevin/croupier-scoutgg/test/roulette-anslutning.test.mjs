@@ -192,6 +192,105 @@ test('a POST that never gets through before the round closes: not placed', async
   assert.equal(insatser.at(-1)[0], 'stangd');
 });
 
+// Ian's second review of !54 (dd4e397): N1-N4 and the wording of (4)/(5)
+const tidut = () => Promise.reject(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }));
+test('N1: Clear while an uncertain POST is being checked: the empty list is sent, the removed bet is never sent again', async (t) => {
+  const kollen = vantad();
+  const { b, calls } = setup(t, (i) => (i === 1 ? kollen.p : json(200, lage())), (i) => (i === 0 ? tidut() : json(200, { antal: 0 })));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);          // A: times out
+  t.mock.timers.tick(150); await settle();                               // "Checking your bets": the GET is pending
+  b.skicka([], b.aktuell.stangerAt);                                     // the player presses Clear
+  kollen.ja(json(200, lage())); await settle();
+  for (let i = 0; i < 8; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.deepEqual(calls.bets.map(ids), ['black', ''], 'A once, then the empty list; A never again');
+  assert.equal(b.bekraftad, true);
+});
+
+test('N1: Clear with nothing ever sent to the round: nothing is sent', async (t) => {
+  const { b, calls } = setup(t, () => json(200, lage()), () => json(200, {}));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+  b.skicka([], b.aktuell.stangerAt);                                     // within the 150 ms: A was never sent
+  for (let i = 0; i < 3; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.equal(calls.bets.length, 0);
+});
+
+test('N2: the checking GET fails too: still uncertain, never "ok" from the stale poll; the POST is retried', async (t) => {
+  const lista = [{ id: 'red', amount: 5 }];                              // the same list as the last poll's mina
+  const { b, calls, insatser } = setup(t, (i) => (i === 1 ? Promise.reject(new TypeError('fetch failed')) : json(200, lage())), (i) => (i === 0 ? tidut() : json(200, { antal: 1 })));
+  await b.starta(); b.stoppa();
+  b.skicka(lista, b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  assert.deepEqual(insatser.map((x) => x[0]), ['osaker', 'forsoker'], 'no "ok" without the server\'s answer');
+  assert.equal(b.bekraftad, false);
+  t.mock.timers.tick(500); await settle();
+  assert.equal(calls.bets.length, 2, 'sent again');
+  assert.equal(insatser.at(-1)[0], 'ok'); assert.equal(b.bekraftad, true);
+});
+
+test('N2: the round closes with the outcome still unknown: reported uncertain with no list, never the stale poll', async (t) => {
+  const { b, insatser } = setup(t, (i) => (i === 0 ? json(200, lage({ rundor: [{ nr: 7, stangerAt: T0 + 1200, mina: [{ id: 'red', amount: 5 }] }] })) : Promise.reject(new TypeError('fetch failed'))), () => tidut());
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'red', amount: 5 }], b.aktuell.stangerAt);
+  for (let i = 0; i < 6; i++) { t.mock.timers.tick(1000); await settle(); }
+  assert.deepEqual(insatser.at(-1), ['osaker', null]);
+  assert.ok(!insatser.some(([typ]) => typ === 'ok' || typ === 'stangd'), 'nothing certain is said');
+  assert.equal(b.bekraftad, false, 'at the close the server\'s list is used');
+});
+
+test('(4): a refusal whose fresh GET fails: the reason is shown, but no list is presented as the server\'s', async (t) => {
+  const { b, insatser } = setup(t, (i) => (i === 0 ? json(200, lage()) : Promise.reject(new TypeError('fetch failed'))), () => json(400, { error: 'Max 2000 per bet' }));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 3000 }], b.aktuell.stangerAt);
+  t.mock.timers.tick(150); await settle();
+  assert.deepEqual(insatser, [['fel', null, 'Max 2000 per bet']]);
+  assert.equal(b.bekraftad, false);
+});
+
+test('N3: a 400 for list A while the player has changed to B: A\'s refusal does not revert the page, B is sent', async (t) => {
+  const kollen = vantad();
+  const { b, calls, insatser } = setup(t, (i) => (i === 1 ? kollen.p : json(200, lage())), (i) => (i === 0 ? json(400, { error: 'Invalid bet' }) : json(200, { antal: 1 })));
+  await b.starta(); b.stoppa();
+  b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);          // A: refused, its fresh GET pending
+  t.mock.timers.tick(150); await settle();
+  b.skicka([{ id: 'red', amount: 10 }], b.aktuell.stangerAt);            // B
+  kollen.ja(json(200, lage())); await settle();
+  t.mock.timers.tick(150); await settle();
+  assert.deepEqual(insatser.filter(([typ]) => typ === 'fel' || typ === 'stangd'), [], 'A\'s refusal is not reported');
+  assert.deepEqual(calls.bets.map(ids), ['black', 'red']);
+  assert.equal(b.bekraftad, true);
+});
+
+test('(5): "closed by the operator" is a refusal with its reason, only "Betting is closed" is "betting had closed"', async (t) => {
+  for (const [fel, typ] of [['Roulette is closed by the operator for maintenance', 'fel'], ['Betting is closed', 'stangd']]) {
+    const { b, insatser } = setup(t, () => json(200, lage()), () => json(409, { error: fel }));
+    await b.starta(); b.stoppa();
+    b.skicka([{ id: 'black', amount: 10 }], b.aktuell.stangerAt);
+    t.mock.timers.tick(150); await settle();
+    assert.equal(insatser[0][0], typ, fel);
+    t.mock.timers.reset();
+  }
+});
+
+test('N4: A, B, then A again while A is in flight; A fails: A is sent again; when A got through, nothing is resent and it is confirmed', async (t) => {
+  for (const forstaGarFram of [false, true]) {
+    const forsta = vantad();
+    const { b, calls } = setup(t, () => json(200, lage()), (i) => (i === 0 ? forsta.p : json(200, { antal: 1 })));
+    await b.starta(); b.stoppa();
+    const A = [{ id: 'black', amount: 10 }], B = [{ id: 'red', amount: 10 }];
+    b.skicka(A, b.aktuell.stangerAt); t.mock.timers.tick(150); await settle();   // A in flight
+    b.skicka(B, b.aktuell.stangerAt); t.mock.timers.tick(150); await settle();
+    b.skicka(A, b.aktuell.stangerAt); t.mock.timers.tick(150); await settle();   // back to A
+    if (forstaGarFram) forsta.ja(json(200, { antal: 1 })); else forsta.nej(new TypeError('fetch failed'));
+    await settle();
+    for (let i = 0; i < 4; i++) { t.mock.timers.tick(1000); await settle(); }
+    assert.deepEqual(calls.bets.map(ids), forstaGarFram ? ['black'] : ['black', 'black'], `A got through: ${forstaGarFram}`);
+    assert.equal(b.bekraftad, true);
+    t.mock.timers.reset();
+  }
+});
+
 test('texts in English and Swedish (blackjack\'s wording), the UI and the page wired', () => {
   assert.equal(sprak('en').t.connectionLost, 'Connection lost. Reconnecting to your table.');
   assert.equal(sprak('sv').t.connectionLost, 'Anslutningen bröts. Ansluter till ditt bord igen.');
@@ -203,6 +302,7 @@ test('texts in English and Swedish (blackjack\'s wording), the UI and the page w
   assert.match(ui, /if \(S\.tappad\) \{ tips\(stoppText \?\? T\.connectionLost\); return; \}/, 'chips locked while the connection is lost or the operator stopped');
   assert.match(ui, /const b = \$\("\.anslutning"\), las = anslutningLage !== "ok" \|\| !!stoppText;/, 'the operator\'s stop locks the chips too');
   assert.match(ui, /T\.betsRefusedWhy\(orsak\)/, 'the server\'s reason is shown');
+  assert.match(ui, /if \(S\.fas === "satsa" && mina\) \{/, 'an unknown server list (null) does not redraw the chips');
   assert.match(spel, /vidStopp: \(t\) => \{ stoppNu = t; ui\?\.stopp\(t\); \}/, 'the operator\'s stop wired');
   assert.match(spel, /ui\.las\(bordet\.bekraftad \? null : \(r\?\.mina \?\? \[\]\)\)/, 'unconfirmed bets: the server\'s list at the close');
   assert.match(ui, /if \(delad && S\.fas === "satsa" && !S\.tyst\) vidInsatser/, 'the server\'s list is drawn without sending it back');
@@ -215,5 +315,6 @@ test('texts in English and Swedish (blackjack\'s wording), the UI and the page w
   assert.match(mob, /stopp\(text\) \{ stoppText = text \? T\.operatorStop : null;/, 'the phone: the operator\'s stop banner');
   assert.match(mob, /if \(typ === "osaker"\) \{ visaBesked\(T\.betsChecking\); return; \}/, 'the phone: an uncertain outcome is shown as checking');
   assert.match(mob, /T\.betsRefusedWhy\(orsak\)/, 'the phone: the server\'s reason is shown');
+  assert.match(mob, /if \(S\.fas === "satsa" && mina\) \{/, 'the phone: an unknown server list does not redraw the chips');
   assert.match(mob, /if \(delad && S\.fas === "satsa" && !S\.tyst\) vidInsatser/);
 });

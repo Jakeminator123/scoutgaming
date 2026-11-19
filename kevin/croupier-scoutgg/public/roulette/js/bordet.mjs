@@ -66,55 +66,71 @@ export function skapaBordet({ table = "", namn = () => null, vidLage = () => {},
     window.addEventListener("online", () => { if (!stoppad) { clearTimeout(timer); hamta().catch(missat).finally(nasta); } });
   }
 
-  let skickaTimer = null, skickad = "", forsok = 0, gen = 0, iFlykt = null, bekraftad = true;   // bekraftad: servern har den senaste listan
+  // harServern: den senaste listan (kroppen) som servern bekräftat (2xx, eller samma lista i serverns läge); null = okänt
+  // forsokt: rundor (stanger) som sidan har försökt skicka till: en tom lista dit skickas alltid (den kan ha landat)
+  let skickaTimer = null, harServern = null, forsok = 0, gen = 0, iFlykt = null, bekraftad = true;
+  const forsokt = new Set();
   const minaFor = (stanger) => lage?.rundor?.find((r) => r.stangerAt === stanger)?.mina ?? [];
   const lika = (a, b) => JSON.stringify([...a].sort((x, y) => x.id.localeCompare(y.id))) === JSON.stringify([...b].sort((x, y) => x.id.localeCompare(y.id)));
-  const meddela = (typ, stanger, orsak = null) => { try { vidInsatser(typ, minaFor(stanger), orsak); } catch {} };
-  // serverns faktiska läge (en ny fråga, inte den senaste pollen) innan sidan säger något om insatserna
-  const lagetNu = async () => { try { await hamta(); } catch (e) { missat(e); } };
+  // kand = false: serverns lista är okänd (frågan om läget fick inget svar): sidan får inte visa den senaste pollen som serverns
+  const meddela = (typ, stanger, orsak = null, kand = true) => { try { vidInsatser(typ, kand ? minaFor(stanger) : null, orsak); } catch {} };
+  // serverns faktiska läge (en ny fråga, inte den senaste pollen) innan sidan säger något om insatserna: true om svaret kom
+  const lagetNu = async () => { try { await hamta(); return true; } catch (e) { missat(e); return false; } };
+  const STANGD = /^Betting is closed$/i;                              // serverns ord för en stängd satsning (inte operatörens "closed")
   function skicka(lista, stanger) {
     clearTimeout(skickaTimer); forsok = 0;
-    if (!lista.length && !skickad) return;                           // inget lagt och inget skickat: inget att ta tillbaka
-    const min = ++gen;                                               // bara den senaste listan skickas (och skickas om)
+    const min = ++gen;                                               // alltid: ett äldre försök som väntar gäller inte längre
+    // inget lagt och inget någonsin skickat till rundan: inget att ta tillbaka (Ian N1: efter ett osäkert POST skickas tomt)
+    if (!lista.length && !forsokt.has(stanger)) { bekraftad = true; return; }
     bekraftad = false;
     const kropp = JSON.stringify({ table, namn: namn() ?? "", insatser: lista, stanger });
     const forsoka = async () => {
-      if (min !== gen || kropp === skickad) return;
       // ett POST i taget: en äldre lista som fortfarande är på väg får aldrig landa efter en nyare
-      while (iFlykt) { try { await iFlykt; } catch {} if (min !== gen) return; }
-      skickad = kropp;
+      while (iFlykt) { try { await iFlykt; } catch {} }
+      if (min !== gen) return;
+      // servern har redan exakt den här listan (A→B→A medan A var på väg och gick fram; Ian N4)
+      if (kropp === harServern) { bekraftad = true; if (forsok) meddela("ok", stanger); forsok = 0; return; }
+      forsokt.add(stanger);
       let igen = true, osaker = false;
       const forfragan = fetch("/api/roulette/bets", { method: "POST", headers: { "Content-Type": "application/json" }, body: kropp, credentials: "same-origin", ...medTid(POST_MS) });
       iFlykt = forfragan;
       try {
         const r = await forfragan;
-        if (r.ok) { if (min === gen) { if (forsok) meddela("ok", stanger); forsok = 0; bekraftad = true; } return; }
-        skickad = "";
+        if (r.ok) { harServern = kropp; if (min === gen) { if (forsok) meddela("ok", stanger); forsok = 0; bekraftad = true; } return; }
+        harServern = null;
         const j = await r.json().catch(() => ({}));
         if (r.status === 503 && j?.omstart === true) satt("omstart");
         else if ([400, 401, 403, 409, 429].includes(r.status)) {
           // nekad: ingen ny sändning; serverns faktiska läge och orsak (operatörens stopp ingår i 409)
           igen = false;
           if (min !== gen) return;
-          await lagetNu();
-          meddela(r.status === 409 && !j?.stopp && /closed/i.test(j?.error ?? "") ? "stangd" : "fel", stanger, j?.error ?? `HTTP ${r.status}`);
+          const fick = await lagetNu();
+          if (min !== gen) return;                                   // spelaren hann ändra under frågan (Ian N3): den nya listan gäller
+          meddela(r.status === 409 && STANGD.test(j?.error ?? "") ? "stangd" : "fel", stanger, j?.error ?? `HTTP ${r.status}`, fick);
           return;
         }
-      } catch (e) { skickad = ""; osaker = true; }                    // inget svar (timeout eller nätet): utfallet är okänt
+      } catch (e) { harServern = null; osaker = true; }               // inget svar (timeout eller nätet): utfallet är okänt
       finally { if (iFlykt === forfragan) iFlykt = null; }
       if (!igen || min !== gen) return;
       if (osaker) {
-        // gick den fram ändå? servern får avgöra innan sidan säger "inte lagd"
+        // gick den fram ändå? servern får avgöra innan sidan säger "inte lagd"; utan svar är det fortfarande okänt (Ian N2)
         meddela("osaker", stanger);
-        await lagetNu();
+        const fick = await lagetNu();
         if (min !== gen) return;
-        if (lika(minaFor(stanger), lista)) { skickad = kropp; forsok = 0; bekraftad = true; meddela("ok", stanger); return; }
+        if (fick && lika(minaFor(stanger), lista)) { harServern = kropp; forsok = 0; bekraftad = true; meddela("ok", stanger); return; }
       }
       // ett nytt försök så länge rundan är öppen (0,5, 1, 2 och sedan högst 4 s); hann den stänga visas serverns läge
       if (Number.isFinite(stanger) && nu() < stanger - 300) {
         forsok++; meddela("forsoker", stanger);
         skickaTimer = setTimeout(forsoka, Math.min(4000, 500 * 2 ** (forsok - 1)));
-      } else { await lagetNu(); if (min === gen) { bekraftad = lika(minaFor(stanger), lista); meddela(bekraftad ? "ok" : "stangd", stanger); } }
+      } else {
+        const fick = await lagetNu();
+        if (min !== gen) return;
+        if (!fick) { meddela("osaker", stanger, null, false); return; }   // okänt: vid stängningen gäller serverns lista (spel.mjs)
+        bekraftad = lika(minaFor(stanger), lista);
+        if (bekraftad) harServern = kropp;
+        meddela(bekraftad ? "ok" : "stangd", stanger);
+      }
     };
     skickaTimer = setTimeout(forsoka, 150);
   }

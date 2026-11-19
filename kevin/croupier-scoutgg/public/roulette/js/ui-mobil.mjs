@@ -554,7 +554,7 @@ export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, k
       if (typ === "forsoker") { visaBesked(T.betsRetrying); return; }
       if (typ === "osaker") { visaBesked(T.betsChecking); return; }
       if (typ === "ok") { dolj(); return; }
-      if (S.fas === "satsa") {
+      if (S.fas === "satsa" && mina) {                                // mina = null: serverns lista okänd, markerna lämnas
         S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
         S.tyst = true; ritaMarker(); S.tyst = false; knappar();
       }

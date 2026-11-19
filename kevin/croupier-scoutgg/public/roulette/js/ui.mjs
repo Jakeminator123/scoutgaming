@@ -634,17 +634,17 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     // anslutningen (eCOGRA, 19 nov): "tappad" eller "omstart" visar en banderoll och låser markerna, "ok" tar bort den
     // (om inte operatören har stoppat bordet: då står hans besked kvar)
     anslutning(lage) { anslutningLage = lage; ritaBanderoll(); },
-    // operatörens stopp för bordet eller spelaren (stopp i GET /round; Ians granskning SV2-902): hans text i banderollen,
-    // markerna låsta; null när det hävts
-    // operatörens stopp (serverns orsak, engelsk text från BO): banderollen säger det på spelarens språk, orsaken som title
+    // operatörens stopp för bordet eller spelaren (stopp i GET /round; Ians granskning SV2-902), null när det hävts:
+    // banderollen säger det på spelarens språk med serverns orsak, engelsk text från BO): banderollen säger det på spelarens språk, orsaken som title
     stopp(text) { stoppText = text ? T.operatorStop : null; $(".anslutning").title = text || ""; ritaBanderoll(); },
     // insatserna som skickas (SV2-902): "forsoker" (ett nytt försök med den senaste listan), "osaker" (svaret kom aldrig:
-    // servern frågas), "ok" (framme), "stangd"/"fel" (inte lagda: serverns faktiska lista mina ritas, med serverns orsak)
+    // servern frågas), "ok" (framme), "stangd"/"fel" (inte lagda: serverns faktiska lista mina ritas, med serverns orsak);
+    // mina = null: serverns lista är okänd (frågan fick inget svar), markerna lämnas tills servern svarar (vid stängningen)
     insatsStatus(typ, mina = [], orsak = null) {
       if (typ === "forsoker") { visaBesked(T.betsRetrying); return; }
       if (typ === "osaker") { visaBesked(T.betsChecking); return; }
       if (typ === "ok") { if (!beskedVarSlut) dolj(); return; }
-      if (S.fas === "satsa") {
+      if (S.fas === "satsa" && mina) {
         S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
         S.tyst = true; ritaMarker(); S.tyst = false; knappar();
       }
