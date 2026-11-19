@@ -178,3 +178,38 @@ test('SV2-904: the receipt reads the guest\'s bets once', () => {
   assert.equal(reads, 1, 'one read of the bets per receipt');
   r.close(); real.close();
 });
+
+test('!61 + recovery: a COMMIT that fails while recover() settles leaves no cache; the next tick settles exactly once', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'roulette-rec-commit-')), file = path.join(dir, 'demo.sqlite'), c = klocka();
+  try {
+    let r = createRouletteRounds({ now: c.now, db: file });
+    r.satsa('demo', ANN, { insatser: [{ id: 'black', amount: 40 }] }, opt);
+    const u = r.lage('demo', ANN, opt).rundor.at(-1);
+    r.close();
+    c.t = u.stangerAt + 60_000;                                       // the server comes back a minute after the close
+    const real = new DatabaseSync(file), db = Object.create(real);
+    let failCommits = 1;
+    // only the COMMIT of the settlement fails (the one whose transaction has drawn this round), not another start-up
+    // transaction (the legacy migration of !51 commits too)
+    const drawnHere = () => real.prepare('SELECT result FROM roulette_rounds WHERE round_id=?').get(u.id)?.result != null;
+    db.exec = (sql) => { if (failCommits > 0 && /^\s*COMMIT/i.test(sql) && drawnHere()) { failCommits--; throw Object.assign(Error('disk I/O error'), { code: 'ERR_SQLITE_ERROR' }); } return real.exec(sql); };
+    db.prepare = (sql) => real.prepare(sql);
+    Object.defineProperty(db, 'isTransaction', { get: () => real.isTransaction });
+    const logged = []; const orig = console.error; console.error = (...x) => logged.push(x.join(' '));
+    try { r = createRouletteRounds({ now: c.now, db, rnd: drawing(2) }); } finally { console.error = orig; }   // the start's recover(): its COMMIT fails
+    assert.ok(logged.some((x) => /roulette recover demo #1: disk I\/O error/.test(x)), 'logged, the start goes on');
+    const row = () => real.prepare('SELECT result, drawn_at FROM roulette_rounds WHERE round_id=?').get(u.id);
+    const events = (type) => real.prepare('SELECT COUNT(*) n FROM audit_events WHERE round_id=? AND type=?').get(u.id, type).n;
+    assert.equal(row().result, null, 'rolled back: not drawn'); assert.equal(events('roulette.result'), 0);
+    assert.equal(r._rooms.size, 0, 'nothing cached as settled');
+    assert.equal(real.isTransaction, false);
+    c.t += 1000; r.tick();                                            // the next pass draws it, once
+    assert.equal(row().result, 2); assert.equal(events('roulette.result'), 1); assert.equal(events('wallet.settlement'), 1);
+    assert.equal(events('roulette.round.recovered'), 1, 'the recovered event committed with its result');
+    r.tick(); c.t += 1000; r.tick();
+    assert.equal(events('roulette.result'), 1, 'never drawn again'); assert.equal(events('wallet.settlement'), 1);
+    assert.equal(real.prepare('SELECT balance_cents FROM roulette_wallets WHERE room=? AND player=?').get('demo', playerKey(ANN)).balance_cents, (2500 - 40 + 80) * 100, 'paid once');
+    assert.equal(r.lage('demo', ANN, opt).avbruten.resultat, 2, 'and the guest gets its receipt');
+    r.close(); real.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
