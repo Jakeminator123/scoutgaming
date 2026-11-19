@@ -36,7 +36,7 @@ export function createRouletteRoutes(opts) {
 
 function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOtherTable = () => false, sendFile, json, body, bo,
   sameOrigin = () => true, apiLimit = () => true, clientAddress = () => "", onCreated = () => {}, gate = null, strict = false, denied = null,
-  chat = null, guest = () => null, onChat = () => {}, rounds = createRouletteRounds(), lipsync = null }) {
+  chat = null, guest = () => null, onChat = () => {}, rounds = createRouletteRounds(), lipsync = null, errlog = null }) {
   // the dealer's chat replies with lip sync (roulette-lipsync.mjs): lipsync = { on(), apiKey, publicBase(), voice(text, lang)
   // -> PCM s16le 24 kHz, endpointId? }; off (text only) without a key, a voice or an endpoint
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
@@ -238,7 +238,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       lip.warm();
       if (input?.valkommen && prat) {
         const [key] = roomOf(input.table);
-        prat.valkommen(key, g, String(input.namn ?? "").slice(0, 18) || null, { lang: tables.get(key)?.lang ?? "en" }).catch(() => {});
+        prat.valkommen(key, g, String(input.namn ?? "").slice(0, 18) || null, { lang: tables.get(key)?.lang ?? "en" }).catch(errlog?.catcher({ fn: "prat:roulette-valkommen", table: key, player: g }) ?? (() => {}));   // errlog: logged, still swallowed
       }
       json(res, 200, { ready: lip.ready(), gpu: lip.gpu() }); return true;
     }
