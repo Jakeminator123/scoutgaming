@@ -86,7 +86,9 @@ test('server.mjs and roulette-routes.mjs wire the boundaries (no silent .catch((
   const routes = readFileSync(new URL('../server/roulette-routes.mjs', import.meta.url), 'utf8');
   assert.match(server, /createTableService\(tableDb, \{ shared: \{ \.\.\.shared, run: errlog\.wrap\(shared\.run, \{ fn: "table:run", rule: true/);
   assert.match(server, /satsa: errlog\.wrap\(r\.satsa, \{ fn: "roulette:bet", action: "bet", rule: true/);
-  assert.match(server, /createRouletteRoutes\(\{ rounds: rouletteRounds, errlog,/);
+  const routesCall = server.slice(server.indexOf('createRouletteRoutes({'), server.indexOf('createRouletteRoutes({') + 2000);
+  assert.match(routesCall, /^createRouletteRoutes\(\{ errlog,/, 'the routes get the errlog');
+  assert.equal((routesCall.match(/rounds: rouletteRounds/g) ?? []).length, 1, 'and the wrapped rounds, once');
   assert.match(server, /requestId: req\.rid, \.\.\.req\.errctx \}\)/, 'the api error line names the table of the body');
   for (const call of ['bjPrat.valkommen(', 'roundResultReply(ws', 'bjChatt.say(ws', 'chat(ws.name']) {
     const line = server.split('\n').find((l) => l.includes(call) && l.includes('.catch('));
