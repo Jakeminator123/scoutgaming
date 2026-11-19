@@ -1,5 +1,5 @@
 // Spelets texter per språk (som blackjackens lang). Bordets lang väljer tabellen (?lang= eller bordet), standard "en".
-// Lägg till ett språk genom att kopiera en-tabellen; nycklar som saknas faller tillbaka på engelska.
+// Lägg till ett språk genom att kopiera en-tabellen; nycklar som saknas faller tillbaka på engelska (sv är komplett, SV2-885).
 // Terminologin följer live-roulettespelen: Straight, Split, Street, Corner, Six Line, Trio, First Four, Dozen, Column.
 import { BET_BY_ID, pocketColor } from "./regler.mjs";
 
@@ -50,6 +50,10 @@ const en = {
   players: (n, d, m) => `${n} ${n === 1 ? "player" : "players"} · ${d} on desktop · ${m} on mobile`,
   noWinShort: "NO WIN THIS TIME", cleared: "Bets cleared", holdUndo: "Undo. Hold to clear all bets",
   tableChat: "TABLE CHAT", saySomething: (d) => `Say something to ${d}…`, msgLabel: "Message to the table", send: "Send",
+  // the desktop chat panel (js/chatt.mjs; SV2-885)
+  tableChatLbl: "Table chat", chatWith: (d) => `Chat with ${d} and the table…`, nicknameTitle: "Change your nickname",
+  nicknameAria: "Your nickname. Type a new one and press Enter", minimiseChat: "Minimise chat", openChatShort: "Open chat",
+  guest: "Guest", and: "and",
   quickBet: ["Good luck all!", "Spin it, Astrid", "Nice one", "Haha"], quickSpin: ["Come on!", "Here we go", "Fingers crossed", "Haha"],
   youAre: (n) => `You are ${n}. Change your nickname in the menu.`, onlyYou: "Only you can see this message",
   notShared: "Not shared with the table.", slowDown: "Slow down a little: a few messages a minute.", notSent: "Not sent. Try again.",
@@ -60,11 +64,67 @@ const en = {
     inaktiv: "The game was closed due to inactivity", stangd: "Session closed" },
   rulesNoteMobile: "Tap a number for a straight bet. Tap the line between two numbers for a split, the cross between four for a corner, the left edge of a row for a street and the left edge between two rows for a six line. The wheel spins every round; the line under the picture shows when bets close.",
 };
-// SV2-872 (18 Nov): Swedish so far only for the loading screen (everything else falls back to English, as before)
+// SV2-872 (18 Nov): the loading screen; SV2-885 (19 Nov, Oleh): the whole game on a Swedish table (lang=sv).
+// Every key of en is here (test/roulette-sv.test.mjs); a missing one would fall back to English.
 const sv = {
+  locale: "sv-SE",
+  // topplistan och plånboken
+  last: "SENASTE", balance: "Saldo", totalBet: "Total insats", limits: (min, max, tot) => `${min} – ${max} · max ${tot}`,
+  sound: "Ljud på/av", settings: "Inställningar", stats: "Statistik (senaste 100)", rules: "Regler & utbetalningar", fullscreen: "Helskärm",
+  close: "Stäng (Esc)", undo: "Ångra (Ctrl+Z)", double: "Dubbla", clear: "Rensa", repeatBet: "Upprepa senaste insats (Enter)", chip: (v) => `Marker ${v}`, chipNoFunds: (v) => `Marker ${v}: saldot räcker inte`,
+  // knappen och listen
+  won: "VANN", you: "Du",
+  play: "SPELA", repeat: "UPPREPA", noMoreBets: "INGA FLER INSATSER", noMoreShort: "INGA FLER INSATSER", yourBets: "DINA INSATSER",
+  placeBets: "GÖR ERA INSATSER", lastBets: "SENASTE INSATSER",
+  topUp: (b) => `Fyll på ${b}`,
+  // satsbordet
+  even: "Jämnt", odd: "Udda", low: "1–18", high: "19–36", dozens: ["1:a 12", "2:a 12", "3:e 12"], column: "2:1",
+  // besked
+  noFunds: "Saldot räcker inte", noFundsFor: (b) => `Saldot räcker inte till ${b}`, noFundsRepeat: "Saldot räcker inte för att upprepa",
+  maxPerBet: (m) => `Max ${m} per insats`, maxTotal: (m) => `Max ${m} per runda`, capped: (b) => `Begränsad till ${b} på den här insatsen`, outOfFunds: "Saldot är slut",
+  // resultatet
+  red: "Rött", black: "Svart", zero: "Noll", colorWord: (n) => (n === 0 ? "NOLL" : pocketColor(n) === "red" ? "RÖTT" : "SVART"),
+  said: (n) => (n === 0 ? "Noll." : `${n}, ${pocketColor(n) === "red" ? "rött" : "svart"}.`),
+  props: (n) => (n === 0 ? "Noll" : `${pocketColor(n) === "red" ? "Rött" : "Svart"} · ${n % 2 ? "Udda" : "Jämnt"} · ${n <= 18 ? "1–18" : "19–36"}`),
+  youWin: "Du vann", noWin: "Ingen vinst den här gången", stake: "Insats", net: "netto", more: (k) => `+ ${k} till`,
+  // satsningarnas namn (vinstkortet, listen)
+  bet: { straight: "Nummer", split: "Split", street: "Gata", corner: "Hörn", line: "Sexlinje", trio: "Trio", firstFour: "Första fyra",
+    dozen: "Dussin", column: "Kolumn", red: "Rött", black: "Svart", even: "Jämnt", odd: "Udda", low: "1–18", high: "19–36" },
+  // panelerna
+  rulesTitle: "Regler & utbetalningar",
+  rulesIntro: (min, max, tot) => `Europeisk roulette med en nolla. Satsa ${min}–${max} per insats och upp till ${tot} per runda. Vinster betalas ut med insatsen tillbaka. Återbetalning till spelaren 97,3 %.`,
+  rulesHead: ["Insats", "Nummer", "Betalar"],
+  rulesRows: ["Nummer", "Split", "Gata", "Trio (0/1/2 eller 0/2/3)", "Hörn", "Första fyra (0/1/2/3)", "Sexlinje", "Dussin", "Kolumn (2:1)", "Rött/Svart, Jämnt/Udda, 1–18/19–36"],
+  rulesNote: "Lägg en marker mitt på ett nummer (nummer), på en linje (split), på ett kors (hörn), på nederkanten (gata) eller på kanten och en linje (sexlinje). Hjulet snurrar var 35:e sekund när det finns insatser på bordet. Nedräkningen visar när insatserna stängs; dealern snurrar hjulet några sekunder innan. Tangenter: Mellanslag upprepar dina senaste insatser, Ctrl+Z ångrar, Esc stänger.",
+  rulesNoteSolo: "Lägg en marker mitt på ett nummer (nummer), på en linje (split), på ett kors (hörn), på nederkanten (gata) eller på kanten och en linje (sexlinje). Tangenter: Mellanslag spelar eller upprepar, Ctrl+Z ångrar, Esc stänger.",
+  statsTitle: "Statistik", statsIntro: (n) => `De senaste ${n} rundorna vid det här bordet.`, hot: "Heta", cold: "Kalla",
+  colour: "Färg", oddEven: "Udda/Jämnt", lowHigh: "Låga/Höga",
+  settingsTitle: "Inställningar", soundLbl: "Ljud", volume: "Volym", quality: "Bildkvalitet", qHigh: "Hög", qLow: "Låg (inga skuggor, för långsammare datorer)",
+  saved: "Dina val sparas i den här webbläsaren.",
+  // laddningen
+  loadKicker: "Live-roulette", loadSteps: { rum: "Rum", astrid: "Dealer", klipp: "Klipp", hjul: "Hjul" },
+  loading: { start: "Öppnar studion", wheel: "Hjul", dealer: "Dealer", physics: "Fysik", table: "Bord", studio: "Studio", welcome: "Välkommen" },
+  dealerTag: "AI-dealer",
+  // mobilen (js/ui-mobil.mjs, js/chatt-mobil.mjs)
+  menu: "Meny", menuTitle: "Meny", nickname: "Smeknamn", nicknameHint: "Visas i chatten och vinnarlistan.", rulesShort: "Regler", statsShort: "Statistik",
+  backToTable: "BORDET", backToTableLbl: "Tillbaka till bordet", openChat: (n) => (n ? `Öppna bordschatten, ${n} nya` : "Öppna bordschatten"),
+  nextRound: "NÄSTA RUNDA", betsOpenIn: (s) => `INSATSER ÖPPNAR OM ${s} S`, goodLuck: "LYCKA TILL", secs: (s) => `${s} S`, tapPlay: "TRYCK SPELA",
+  atTable: (n) => `${n} vid bordet`, playersWon: (n, sum) => [String(n), n === 1 ? " spelare vann " : " spelare vann ", sum],
+  players: (n, d, m) => `${n} ${n === 1 ? "spelare" : "spelare"} · ${d} på dator · ${m} på mobil`,
+  noWinShort: "INGEN VINST DEN HÄR GÅNGEN", cleared: "Insatserna rensade", holdUndo: "Ångra. Håll för att rensa alla insatser",
+  tableChat: "BORDSCHATT", saySomething: (d) => `Säg något till ${d}…`, msgLabel: "Meddelande till bordet", send: "Skicka",
+  tableChatLbl: "Bordschatt", chatWith: (d) => `Chatta med ${d} och bordet…`, nicknameTitle: "Byt smeknamn",
+  nicknameAria: "Ditt smeknamn. Skriv ett nytt och tryck Enter", minimiseChat: "Minimera chatten", openChatShort: "Öppna chatten",
+  guest: "Gäst", and: "och",
+  quickBet: ["Lycka till alla!", "Snurra, Astrid", "Snyggt", "Haha"], quickSpin: ["Kom igen!", "Nu kör vi", "Håller tummarna", "Haha"],
+  youAre: (n) => `Du heter ${n}. Byt smeknamn i menyn.`, onlyYou: "Bara du ser det här meddelandet",
+  notShared: "Delas inte med bordet.", slowDown: "Lugna ner dig lite: några meddelanden i minuten.", notSent: "Inte skickat. Försök igen.",
+  answering: (d, who) => `${d} svarar ${who}`, andMore: " med flera", youLower: "dig",
+  // the loading screen (SV2-872); keys are the steps of spel.mjs and js/grind.mjs
   ladd: { over: "Live-roulette · AI-dealer", rum: "Rum", astrid: "Dealer", klipp: "Klipp", hjul: "Hjul", oppnar: "Öppnar studion",
     fysik: "Fysik", bord: "Bord", studio: "Studio", valkommen: "Välkommen", laddar: "Laddar", omstart: "Starta om",
     inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad" },
+  rulesNoteMobile: "Tryck på ett nummer för en enkel insats. Tryck på linjen mellan två nummer för en split, korset mellan fyra för ett hörn, vänsterkanten av en rad för en gata och vänsterkanten mellan två rader för en sexlinje. Hjulet snurrar varje runda; linjen under bilden visar när insatserna stängs.",
 };
 export const TEXTER = { en, sv };
 
