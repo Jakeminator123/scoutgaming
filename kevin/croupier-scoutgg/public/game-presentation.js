@@ -1,3 +1,4 @@
+import { t as txt } from './texter.js';
 import {TH_DEFAULTS,TH_VALUES,th,thChips} from './presentation-theme.js';
 let theme=TH_DEFAULTS.scout;
 export const getTheme=()=>theme;
@@ -30,7 +31,7 @@ function applyDesign(design){
  $('#presentationBrand').value=design.brand;document.documentElement.dataset.presentationRevision=design.revision;
  document.documentElement.dataset.brand=design.brand;
  window.dispatchEvent(new CustomEvent('game-presentation',{detail:design}));
- $('#presentationStatus').textContent=design.local?'Default theme · BO connection unavailable':'Published design applied';
+ $('#presentationStatus').textContent=design.local?txt('presDefault'):txt('presApplied');
 }
 // Chips outside the theme's six denominations (Table Studio's Casual and High Roller racks) keep the
 // studio's colours in the same drawing.
@@ -59,7 +60,7 @@ export function initPresentation(){
  try{const saved=JSON.parse(sessionStorage.getItem('astrid-presentation:'+new URLSearchParams(location.search).get('session')));if(saved&&TH_DEFAULTS[saved.brand])initial=saved;}catch{}
  applyDesign(initial);
 
- const refresh=async()=>{const id=++request;try{const r=await fetch('/api/presentation?brand='+encodeURIComponent(brand),{cache:'no-store',headers:knownRevision?{'If-None-Match':'"'+knownRevision+'"'}:{}});if(r.status===304)return;if(!r.ok)throw Error();const d=await r.json();if(id!==request)return;knownRevision=d.revision;boundary.offer(d);if(boundary.pending())$('#presentationStatus').textContent='Published design ready · applies next round';}catch{if(id===request)$('#presentationStatus').textContent='BO connection unavailable · keeping current design';}};
+ const refresh=async()=>{const id=++request;try{const r=await fetch('/api/presentation?brand='+encodeURIComponent(brand),{cache:'no-store',headers:knownRevision?{'If-None-Match':'"'+knownRevision+'"'}:{}});if(r.status===304)return;if(!r.ok)throw Error();const d=await r.json();if(id!==request)return;knownRevision=d.revision;boundary.offer(d);if(boundary.pending())$('#presentationStatus').textContent=txt('presReady');}catch{if(id===request)$('#presentationStatus').textContent=txt('presKeep');}};
  $('#presentationBrand').addEventListener('change',e=>{brand=e.target.value;const u=new URL(location.href);u.searchParams.set('brand',brand);history.replaceState(null,'',u);void refresh();});
  void refresh();setInterval(()=>{if(!document.hidden)void refresh();},5000);
 }

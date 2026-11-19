@@ -95,6 +95,18 @@ export const EN = {
   handWin: 'HAND WIN', toastBox: 'BOX {box}', toastAria: '{title}: {amount} profit',
   // SV2-885, part 3: the side panel's and settings' own buttons
   chatAndTable: 'Chat & table', closeSettings: 'Close settings', backToChat: 'Back to chat',
+  // SV2-885, part 4 (Oleh's QA 19 Nov): default nickname, refill, presentation status, Table Studio, the table & felt
+  // dialog, the boxes' screen-reader labels
+  guestName: 'Guest {n}', presDefault: 'Default theme · BO connection unavailable', presApplied: 'Published design applied',
+  presReady: 'Published design ready · applies next round', presKeep: 'BO connection unavailable · keeping current design',
+  backToStudio: '← Back to Table Studio', tableFelt: 'Table & felt', yourTable: 'ASTRID · YOUR TABLE', close: 'Close',
+  tableShape: 'Table shape', shapeOriginal: 'Original', shapeRounded: 'Rounded', shapeExtended: 'Extended · no edges',
+  customFelt: 'Custom felt', styleNote: 'Same game and hand. These appearance choices affect your screen only.',
+  styleThemeFailed: 'Table theme unavailable. Showing the original table.', feltUnavailable: 'Felt colours are unavailable in this browser.',
+  shapesUnavailable: 'Table shapes are unavailable in this browser.', loadingTable: 'Loading table…', tableLoadFailed: 'Table failed to load. Please retry.',
+  feltMidnight: 'Midnight', feltBurgundy: 'Burgundy',
+  boxAria: 'Box {box}', betOnBox: 'Bet on box {box}', selectBox: 'Select box {box}', dealToBox: 'Deal to box {box}', sideOnBox: '{bet} on box {box}',
+  sideProfitAria: '{label}: {profit} profit; {returned} total return', demoInfoPage: '/demo-information.html',
 };
 
 export const SV = {
@@ -111,7 +123,7 @@ export const SV = {
   insurance: 'Försäkring', noThanks: 'Nej tack',
   insuranceHint: 'Halva dina huvudinsatser. Gäller bara dina platser.', insufficient: 'Demosaldot räcker inte',
   nextRound: 'Nästa runda →', reconnect: 'Anslut igen',
-  balance: 'Saldo', refill: '+ {amount} demo', yourBet: 'Din insats', lastReturn: 'Senaste utbetalning', previousReturn: 'Förra utbetalningen',
+  balance: 'Saldo', refill: 'Fyll på {amount}', yourBet: 'Din insats', lastReturn: 'Senaste utbetalning', previousReturn: 'Förra utbetalningen',
   lastRoundNone: 'Senaste avslutade runda, inklusive återbetalda insatser',
   lastRoundTitle: 'Senaste avslutade runda: insats {staked}, utbetalt {returned} inklusive insatser, netto {net}',
   tableLine: '{table} · {min} – {max} · {dealer}', tableName: '{name} Blackjack', aiDealer: 'AI-dealer',
@@ -177,6 +189,16 @@ export const SV = {
   ownRoom: '{dealer} filmas i sitt eget rum.',
   handWin: 'VINST', toastBox: 'PLATS {box}', toastAria: '{title}: {amount}',
   chatAndTable: 'Chatt och bord', closeSettings: 'Stäng inställningarna', backToChat: 'Tillbaka till chatten',
+  guestName: 'Gäst {n}', presDefault: 'Standardtema · ingen anslutning till BO', presApplied: 'Publicerad design används',
+  presReady: 'Publicerad design klar · gäller från nästa runda', presKeep: 'Ingen anslutning till BO · nuvarande design behålls',
+  backToStudio: '← Tillbaka till Table Studio', tableFelt: 'Bord och filt', yourTable: 'ASTRID · DITT BORD', close: 'Stäng',
+  tableShape: 'Bordets form', shapeOriginal: 'Original', shapeRounded: 'Rundad', shapeExtended: 'Utökad · utan kanter',
+  customFelt: 'Egen filtfärg', styleNote: 'Samma spel och hand. De här utseendevalen gäller bara din skärm.',
+  styleThemeFailed: 'Bordstemat är inte tillgängligt. Originalbordet visas.', feltUnavailable: 'Filtfärger fungerar inte i den här webbläsaren.',
+  shapesUnavailable: 'Bordsformer fungerar inte i den här webbläsaren.', loadingTable: 'Laddar bordet…', tableLoadFailed: 'Bordet kunde inte laddas. Försök igen.',
+  feltMidnight: 'Midnatt', feltBurgundy: 'Vinröd',
+  boxAria: 'Plats {box}', betOnBox: 'Satsa på plats {box}', selectBox: 'Välj plats {box}', dealToBox: 'Dela ut till plats {box}', sideOnBox: '{bet} på plats {box}',
+  sideProfitAria: '{label}: {profit} i vinst; {returned} tillbaka totalt', demoInfoPage: '/demo-information.sv.html',
 };
 
 const TABLES = { en: EN, sv: SV };

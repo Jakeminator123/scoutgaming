@@ -25,7 +25,7 @@ test('index.html only uses keys in the table, and its English matches en', () =>
 });
 
 test('every key the scripts ask for exists', () => {
-  for (const f of ['shared-table.js', 'app.js', 'win-feedback.js', 'panel-toggle.js', 'settings-dismiss.js', 'settings-rooms.js', 'demo-info-panel.js']) {
+  for (const f of ['shared-table.js', 'app.js', 'win-feedback.js', 'panel-toggle.js', 'settings-dismiss.js', 'settings-rooms.js', 'demo-info-panel.js', 'game-presentation.js', 'studio-table.js', 'table-boxes.js', 'table-style.js']) {
     const used = [...pub(f).matchAll(/\btxt\(\s*['"](\w+)['"]/g)].map((m) => m[1]);
     assert.ok(used.length >= 1, `${f} asks for no texts`);
     for (const k of used) assert.ok(k in EN, `${f} uses ${k}, which is not in texter.js`);
@@ -66,4 +66,21 @@ test('part 3: the side panel and settings buttons follow the language, and Room 
   assert.match(pub('index.html'), /<h2 data-t="studioRoom">Room<\/h2>/);
   // the win toast's aria-label says the amount once (part 2 read "VINST: +$25.00 i vinst")
   assert.equal(SV.toastAria, '{title}: {amount}');
+});
+
+test('part 4 (Oleh QA 19 Nov): refill, default nickname, presentation status, Table Studio, table & felt, box labels, demo information in sv', () => {
+  const no = { 'shared-table.js': ['`Guest ${'], 'game-presentation.js': ["'Published design applied'", "'Published design ready", "'BO connection unavailable"],
+    'studio-table.js': ["'← Back to Table Studio'"], 'table-boxes.js': ['`Box ${label}`', '`Bet on box ${label}`', 'on box ${label}`', "'Select':'Bet on'", "'Deal to' : 'Bet on'", 'total return`'],
+    'table-style.js': ["textContent='Table & felt'", '>Table & felt<', '>Rounded<', 'Same game and hand', "'Loading table…'", "'Custom felt'"] };
+  for (const [f, list] of Object.entries(no)) for (const s of list) assert.ok(!pub(f).includes(s), `${f} still has ${s}`);
+  assert.equal(SV.refill.replace('{amount}', '$500'), 'Fyll på $500');
+  assert.equal(SV.guestName.replace('{n}', 722), 'Gäst 722');
+  assert.equal(SV.betOnBox.replace('{box}', 3), 'Satsa på plats 3');
+  // the demo information: a Swedish page beside the English one, the same structure, the same 15-second rule
+  const en = pub('demo-information.html'), sv = pub('demo-information.sv.html');
+  const shape = (h) => ['<p>', '<li>', '<h2>', '<strong>', 'href="https://stodlinjen.se/"'].map((tag) => h.split(tag).length - 1);
+  assert.deepEqual(shape(sv), shape(en), 'same paragraphs, list items, headings, the break button and the help link');
+  assert.match(sv, /<html lang="sv">/); assert.match(sv, /Din dealer är en AI/); assert.match(sv, /15 sekunder/); assert.match(sv, /Ta en paus/);
+  assert.equal(EN.demoInfoPage, '/demo-information.html'); assert.equal(SV.demoInfoPage, '/demo-information.sv.html');
+  assert.match(pub('demo-info-panel.js'), /link\.setAttribute\('href',txt\('demoInfoPage'\)\)/);
 });

@@ -1,10 +1,15 @@
 // Presentation only: never changes the shared table, bets, shoe or video sources.
+import { t as txt } from './texter.js';
 import {dealer} from './dealers.js';
 export const TABLE_STYLES={prive:{name:'Privé',color:null,accent:'#dbc18a'},emerald:{name:'Emerald Club',color:'#125c43',accent:'#b7dec6'},midnight:{name:'Midnight',color:'#213e70',accent:'#b9cceb'},burgundy:{name:'Burgundy',color:'#70253c',accent:'#ecc5b2'}};
 const stage=document.querySelector('#stage');
-const button=document.createElement('button');button.type='button';button.className='table-style-open';button.textContent='Table & felt';button.setAttribute('aria-haspopup','dialog');document.querySelector('.settings-popover').append(button);
+const button=document.createElement('button');button.type='button';button.className='table-style-open';button.textContent=txt('tableFelt');button.setAttribute('aria-haspopup','dialog');document.querySelector('.settings-popover').append(button);
 const dialog=document.createElement('dialog');dialog.className='table-style-dialog';dialog.setAttribute('aria-labelledby','table-style-title');
-dialog.innerHTML='<header><div><small>ASTRID · YOUR TABLE</small><h2 id="table-style-title">Table & felt</h2></div><button type="button" class="style-close" aria-label="Close">×</button></header><div class="table-shape-options" role="group" aria-label="Table shape"><button type="button" data-shape="original">Original</button><button type="button" data-shape="rounded">Rounded</button><button type="button" data-shape="extended">Extended · no edges</button></div><div class="table-style-options"></div><label class="custom-felt">Custom felt<input type="color" aria-label="Custom felt" value="#125c43"></label><p class="style-status" role="status"></p><p class="style-note">Same game and hand. These appearance choices affect your screen only.</p>';
+// SV2-885: the texts come from texter.js (our own fixed strings, escaped: innerHTML takes no user input here)
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+dialog.innerHTML=`<header><div><small>${esc(txt('yourTable'))}</small><h2 id="table-style-title">${esc(txt('tableFelt'))}</h2></div><button type="button" class="style-close" aria-label="${esc(txt('close'))}">×</button></header><div class="table-shape-options" role="group" aria-label="${esc(txt('tableShape'))}"><button type="button" data-shape="original">${esc(txt('shapeOriginal'))}</button><button type="button" data-shape="rounded">${esc(txt('shapeRounded'))}</button><button type="button" data-shape="extended">${esc(txt('shapeExtended'))}</button></div><div class="table-style-options"></div><label class="custom-felt">${esc(txt('customFelt'))}<input type="color" aria-label="${esc(txt('customFelt'))}" value="#125c43"></label><p class="style-status" role="status"></p><p class="style-note">${esc(txt('styleNote'))}</p>`;
+// the felts' own names, Midnight and Burgundy in the page's language (Privé and Emerald Club are names)
+const feltName=id=>id==='midnight'?txt('feltMidnight'):id==='burgundy'?txt('feltBurgundy'):TABLE_STYLES[id].name;
 document.body.append(dialog);
 const canvas=document.createElement('canvas');canvas.className='table-style-layer';canvas.setAttribute('aria-hidden','true');stage.insertBefore(canvas,document.querySelector('#tableBoxes'));
 const gl=canvas.getContext('webgl',{alpha:true,antialias:false,depth:false,premultipliedAlpha:true,powerPreference:'low-power'});
@@ -100,7 +105,7 @@ function paint(){
  gl.useProgram(program);gl.uniform1f(gl.getUniformLocation(program,'still'),source instanceof HTMLVideoElement?0:1);
  if(source!==lastSource||time!==lastTime){
   try{gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);gl.drawArrays(gl.TRIANGLES,0,6);lastSource=source;lastTime=time;}
-  catch{canvas.hidden=true;failed=true;dialog.querySelector('.style-status').textContent='Table theme unavailable. Showing the original table.';return;}
+  catch{canvas.hidden=true;failed=true;dialog.querySelector('.style-status').textContent=txt('styleThemeFailed');return;}
  }
  if(video&&!video.paused&&video.requestVideoFrameCallback){frameVideo=video;frame=video.requestVideoFrameCallback(()=>{frameVideo=null;paint();});}
  else if(video&&!video.paused)frame=requestAnimationFrame(paint);
@@ -108,7 +113,7 @@ function paint(){
 function resize(){const r=stage.getBoundingClientRect();canvas.width=Math.round(Math.min(r.width,720));canvas.height=Math.round(canvas.width*1920/1080);canvas.style.height=`${r.width*1920/1080}px`;if(gl)gl.viewport(0,0,canvas.width,canvas.height);lastSource=null;}
 function apply(preset,color,save=true){
  if(!TABLE_STYLES[preset]||color!==null&&!/^#[0-9a-f]{6}$/i.test(color))return;
- if((color||selected.shape!=='original')&&failed){dialog.querySelector('.style-status').textContent='Felt colours are unavailable in this browser.';return;}
+ if((color||selected.shape!=='original')&&failed){dialog.querySelector('.style-status').textContent=txt('feltUnavailable');return;}
  selected={...selected,preset,color};stop();canvas.hidden=!color&&selected.shape==='original';
  if(gl){gl.useProgram(program);gl.uniform1f(gl.getUniformLocation(program,'rounded'),selected.shape!=='original'?1:0);gl.uniform1f(gl.getUniformLocation(program,'extended'),selected.shape==='extended'?1:0);gl.uniform1f(gl.getUniformLocation(program,'coloured'),color?1:0);}
  dialog.querySelectorAll('[data-shape]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shape===selected.shape)));
@@ -118,15 +123,15 @@ function apply(preset,color,save=true){
  if(color){const rgb=color.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16)/255);gl.useProgram(program);gl.uniform3fv(gl.getUniformLocation(program,'tint'),rgb);dialog.querySelector('input').value=color;lastSource=null;paint();}
  if(selected.shape!=='original'&&!color){lastSource=null;paint();}
  if(save){try{localStorage.setItem(STORE,JSON.stringify(selected));}catch{}}
- dialog.querySelector('.style-status').textContent=color===TABLE_STYLES[preset].color?TABLE_STYLES[preset].name:'Custom felt';
+ dialog.querySelector('.style-status').textContent=color===TABLE_STYLES[preset].color?feltName(preset):txt('customFelt');
 }
-for(const [id,preset] of Object.entries(TABLE_STYLES)){const b=document.createElement('button');b.type='button';b.dataset.style=id;b.innerHTML='<i aria-hidden="true"></i><span></span>';b.querySelector('i').style.background=preset.color||'#302929';b.querySelector('span').textContent=preset.name;b.onclick=()=>apply(id,preset.color);dialog.querySelector('.table-style-options').append(b);}
+for(const [id,preset] of Object.entries(TABLE_STYLES)){const b=document.createElement('button');b.type='button';b.dataset.style=id;b.innerHTML='<i aria-hidden="true"></i><span></span>';b.querySelector('i').style.background=preset.color||'#302929';b.querySelector('span').textContent=feltName(id);b.onclick=()=>apply(id,preset.color);dialog.querySelector('.table-style-options').append(b);}
 for(const b of dialog.querySelectorAll('[data-shape]'))b.onclick=async()=>{
  const request=++shapeRequest;
- if(failed){dialog.querySelector('.style-status').textContent='Table shapes are unavailable in this browser.';return;}
+ if(failed){dialog.querySelector('.style-status').textContent=txt('shapesUnavailable');return;}
  if(b.dataset.shape!=='original'){
-  dialog.querySelector('.style-status').textContent='Loading table…';
-  if(!await loadRounded()){dialog.querySelector('.style-status').textContent='Table failed to load. Please retry.';return;}
+  dialog.querySelector('.style-status').textContent=txt('loadingTable');
+  if(!await loadRounded()){dialog.querySelector('.style-status').textContent=txt('tableLoadFailed');return;}
  }
  if(request!==shapeRequest)return;
  selected.shape=b.dataset.shape;apply(selected.preset,selected.color);

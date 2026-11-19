@@ -1,3 +1,4 @@
+import { t as txt } from './texter.js';
 import { boxLabel } from './box-label.js';
 // All positions share the original video's 1080 × 1920 frame.
 export const NS = 'http://www.w3.org/2000/svg';
@@ -81,7 +82,7 @@ export function createTableBoxes(svg, manifest, onSelect) {
     const label = boxLabel(Number(number) - 1);   // shown number (first base = box 1)
     const { cx, cy } = deal.kort;
     const group = svgNode('g', { class: 'table-box', transform: `translate(${cx} ${cy + 108})`,
-      role: 'group', 'aria-label': `Box ${label}`, 'data-deal-id': deal.id });
+      role: 'group', 'aria-label': txt('boxAria',{box:label}), 'data-deal-id': deal.id });
     group.append(svgNode('ellipse', { class: 'table-box-hit', rx: 50, ry: 33 }));
     group.append(svgNode('ellipse', { class: 'bet-ring', rx: 48, ry: 30 }));
     const person = svgNode('g', { class: 'seat-person' });
@@ -90,7 +91,7 @@ export function createTableBoxes(svg, manifest, onSelect) {
     const mainStack = createWagerStack('wager-chip',41,25,4.5,6);
     const seatStacks = {main:mainStack}; stacks.set(deal.id,seatStacks);
     group.append(person, svgNode('path',{class:'seat-check',d:'M -15 0 L -4 10 L 17 -12'}), mainStack.node, svgNode('text', { class: 'seat-number', 'text-anchor': 'middle', y: 55 }, label));
-    const main=svgNode('g',{role:'button',tabindex:'0','aria-label':`Bet on box ${label}`,class:'main-bet'});
+    const main=svgNode('g',{role:'button',tabindex:'0','aria-label':txt('betOnBox',{box:label}),class:'main-bet'});
     while(group.firstChild)main.append(group.firstChild);
     group.append(main);
     group.append(svgNode('text',{class:'seat-owner','text-anchor':'middle',y:77}));
@@ -102,7 +103,7 @@ export function createTableBoxes(svg, manifest, onSelect) {
     main.addEventListener('click', select);
     main.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } });
     for(const [field,name,x] of [['pp','PP',-40],['tp','21+3',40]]) {
-      const side=svgNode('g',{class:'side-bet',role:'button',tabindex:'0','aria-label':`${field==='pp'?'Perfect Pairs':name} on box ${label}`,'data-field':field,transform:`translate(${x} -38)`});
+      const side=svgNode('g',{class:'side-bet',role:'button',tabindex:'0','aria-label':txt('sideOnBox',{bet:field==='pp'?'Perfect Pairs':name,box:label}),'data-field':field,transform:`translate(${x} -38)`});
       // Separate felt circles above-left and above-right; each owns its hit area.
       side.append(svgNode('ellipse',{class:'side-hit',rx:30,ry:22}),
         svgNode('ellipse',{class:'side-outline',rx:27,ry:18}),
@@ -126,7 +127,7 @@ export function createTableBoxes(svg, manifest, onSelect) {
       for(const [id,group] of targets) {
         const seat=Number(id.slice(-1))-1,main=group.querySelector('.main-bet');
         group.classList.toggle('is-selected',choosing&&selected.has(seat));
-        main.setAttribute('aria-label',`${choosing?'Select':'Bet on'} box ${boxLabel(seat)}`);
+        main.setAttribute('aria-label',txt(choosing?'selectBox':'betOnBox',{box:boxLabel(seat)}));
         if(choosing)main.setAttribute('aria-pressed',String(selected.has(seat)));else main.removeAttribute('aria-pressed');
         const hit=group.querySelector('.table-box-hit');hit.setAttribute('rx',choosing?60:50);hit.setAttribute('ry',choosing?45:33);
         if(choosing)for(const side of group.querySelectorAll('.side-bet'))side.setAttribute('aria-disabled','true');
@@ -158,7 +159,7 @@ export function createTableBoxes(svg, manifest, onSelect) {
     } },
     setPreview(preview) {
       svg.dataset.preview=String(preview);
-      for (const [id, group] of targets) group.querySelector('.main-bet').setAttribute('aria-label', `${preview ? 'Deal to' : 'Bet on'} box ${id.slice(-1)}`);
+      for (const [id, group] of targets) group.querySelector('.main-bet').setAttribute('aria-label', txt(preview ? 'dealToBox' : 'betOnBox', { box: id.slice(-1) }));
     },
     setSideAwards(wins) {
       const next=new Map(wins.map(w=>[`${w.box}:${w.field}`,w]));
@@ -209,7 +210,7 @@ export function createTableBoxes(svg, manifest, onSelect) {
           side.dataset.outcome=won?'won':lost?'lost':'pending';
           side.classList.toggle('no-chip-motion',award?.animate===false);
           const label=side.querySelector('.side-profit');label.setAttribute('display',won?'inline':'none');
-          if(won){label.querySelector('text').textContent='+$'+Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(award.profit);label.setAttribute('aria-label',`${award.label}: $${award.profit} profit; $${award.returned} total return`);}
+          if(won){label.querySelector('text').textContent='+$'+Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(award.profit);label.setAttribute('aria-label',txt('sideProfitAria',{label:award.label,profit:'$'+award.profit,returned:'$'+award.returned}));}
           side.querySelector('.side-label').setAttribute('visibility',value&&!lost?'hidden':'visible');stacks.get(id)[side.dataset.field].set(value,won?award:null);
         }
       }

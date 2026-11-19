@@ -2,6 +2,8 @@
 // (tester feedback 8 Oct). The link keeps working as a plain page when scripts do not run.
 import { t as txt } from './texter.js';
 const link=document.querySelector('a[href="/demo-information.html"]');
+// SV2-885: a Swedish table reads the Swedish page (demo-information.sv.html), in the panel and as the page itself
+if(link)link.setAttribute('href',txt('demoInfoPage'));
 const log=document.querySelector('#log');
 if(link&&log){
   const panel=document.createElement('section');

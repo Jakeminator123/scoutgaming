@@ -167,7 +167,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   // no saved nickname means a guest name. Picking boxes and a nickname stay possible, just not required.
   const freeSeat=()=>{const i=[3,2,4,1,5,0,6].find(i=>state&&!state.owners[i]);return i==null?[]:[i];};
   const seatsToJoin=()=>selected.size?[...selected].sort():freeSeat();
-  const guestName=()=>`Guest ${100+Math.floor(Math.random()*900)}`;
+  const guestName=()=>txt('guestName',{n:100+Math.floor(Math.random()*900)});
   const studioTableLink=new URLSearchParams(location.search).has('table');
   // SV2-772: hearts and diamonds in the hand log are red, as on the cards (the row's light text made ♥ read as white).
   // Text nodes only, so a player's name is never parsed as markup; U+FE0E asks for the text glyph, not an emoji.
