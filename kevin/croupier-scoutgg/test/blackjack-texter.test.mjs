@@ -25,9 +25,9 @@ test('index.html only uses keys in the table, and its English matches en', () =>
 });
 
 test('every key the scripts ask for exists', () => {
-  for (const f of ['shared-table.js', 'app.js', 'win-feedback.js']) {
+  for (const f of ['shared-table.js', 'app.js', 'win-feedback.js', 'panel-toggle.js', 'settings-dismiss.js', 'settings-rooms.js', 'demo-info-panel.js']) {
     const used = [...pub(f).matchAll(/\btxt\(\s*['"](\w+)['"]/g)].map((m) => m[1]);
-    assert.ok(used.length > 2, `${f} asks for no texts`);
+    assert.ok(used.length >= 1, `${f} asks for no texts`);
     for (const k of used) assert.ok(k in EN, `${f} uses ${k}, which is not in texter.js`);
   }
 });
@@ -56,4 +56,14 @@ test('part 2: the rows under Hands & results, the refill notice, chat errors and
   assert.ok(!win.includes("'HAND WIN'") && !win.includes('· BOX ${'), 'win-feedback.js still writes HAND WIN / BOX');
   assert.equal(t('handSidePending', { side: '$5.00' }), ' · side return $5.00 (paid at round end)');
   assert.equal(SV.handWin, 'VINST'); assert.equal(SV.toastBox, 'PLATS {box}');
+});
+
+test('part 3: the side panel and settings buttons follow the language, and Room moves into Settings at sv too', () => {
+  for (const [f, s] of [['panel-toggle.js', "'Close chat'"], ['panel-toggle.js', "'Chat & table'"], ['settings-dismiss.js', "'Close settings'"],
+    ['settings-rooms.js', "'Room'"], ['demo-info-panel.js', "'Back to chat'"], ['demo-info-panel.js', "'Demo information'"]]) assert.ok(!pub(f).includes(s), `${f} still has ${s}`);
+  // settings-rooms.js found the nav heading by its English text, so at sv (Rum) the heading stayed behind: it goes by its key.
+  assert.match(pub('settings-rooms.js'), /querySelector\('h2\[data-t="studioRoom"\]'\)/);
+  assert.match(pub('index.html'), /<h2 data-t="studioRoom">Room<\/h2>/);
+  // the win toast's aria-label says the amount once (part 2 read "VINST: +$25.00 i vinst")
+  assert.equal(SV.toastAria, '{title}: {amount}');
 });

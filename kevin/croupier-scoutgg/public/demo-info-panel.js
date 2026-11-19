@@ -1,12 +1,13 @@
 // Demo information opens inside the side panel, in place of the chat log, instead of a new tab
 // (tester feedback 8 Oct). The link keeps working as a plain page when scripts do not run.
+import { t as txt } from './texter.js';
 const link=document.querySelector('a[href="/demo-information.html"]');
 const log=document.querySelector('#log');
 if(link&&log){
   const panel=document.createElement('section');
-  panel.id='demoInfo';panel.className='demo-info';panel.hidden=true;panel.setAttribute('aria-label','Demo information');
+  panel.id='demoInfo';panel.className='demo-info';panel.hidden=true;panel.setAttribute('aria-label',txt('demoInformation'));
   const close=document.createElement('button');
-  close.type='button';close.className='ghost demo-info-close';close.textContent='Back to chat';
+  close.type='button';close.className='ghost demo-info-close';close.textContent=txt('backToChat');
   const body=document.createElement('div');body.className='demo-info-body';
   panel.append(close,body);log.before(panel);
   link.setAttribute('role','button');link.setAttribute('aria-expanded','false');link.setAttribute('aria-controls','demoInfo');

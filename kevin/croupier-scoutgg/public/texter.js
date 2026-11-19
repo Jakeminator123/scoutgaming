@@ -93,6 +93,8 @@ export const EN = {
   changeDealerBetween: 'Change dealer between rounds.', stillAlt: '{dealer} at the blackjack table',
   ownRoom: '{dealer} is filmed in her own room.',
   handWin: 'HAND WIN', toastBox: 'BOX {box}', toastAria: '{title}: {amount} profit',
+  // SV2-885, part 3: the side panel's and settings' own buttons
+  chatAndTable: 'Chat & table', closeSettings: 'Close settings', backToChat: 'Back to chat',
 };
 
 export const SV = {
@@ -173,7 +175,8 @@ export const SV = {
   finishRoundFirst: 'Spela klart rundan innan du förhandsvisar klipp.', clipLibraryFailed: 'Klippbiblioteket kunde inte laddas',
   changeDealerBetween: 'Byt dealer mellan rundorna.', stillAlt: '{dealer} vid blackjackbordet',
   ownRoom: '{dealer} filmas i sitt eget rum.',
-  handWin: 'VINST', toastBox: 'PLATS {box}', toastAria: '{title}: {amount} i vinst',
+  handWin: 'VINST', toastBox: 'PLATS {box}', toastAria: '{title}: {amount}',
+  chatAndTable: 'Chatt och bord', closeSettings: 'Stäng inställningarna', backToChat: 'Tillbaka till chatten',
 };
 
 const TABLES = { en: EN, sv: SV };
