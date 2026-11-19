@@ -164,6 +164,7 @@ export function alignCall(talk, prev) {
 const MIN_FPS = 30;
 
 export class RorligLipsync {
+  #slowSeen = null;   // worker name|gpu -> when its 'too slow' was last logged (#k885c9)
   constructor({ endpointId, apiKey, publicBase, publicDir, dealers = ['paow'], log = console.log, fetchImpl = fetch,
     onPiece = () => {}, inactivityMs = 480_000, ttlS = 3300, horizonMs = 3000, urgentMs = 2500, maxLanes = 1,
     podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000, cache = null, endpoints = {}, noPods = [],
@@ -493,8 +494,14 @@ export class RorligLipsync {
       // a slow machine (14.5 frames/s on 13 Oct) must not take over from a working worker: it is sent away (a serverless
       // one is replaced by RunPod and a new session is ordered in ~15 s; a pod measures again and dials back)
       if ((m.rutor_per_s ?? 0) < MIN_FPS) {
-        this.log(`läppsynk rörlig [${name}]: arbetaren för långsam (${m.gpu}, ${m.rutor_per_s} rutor/s) — skickas bort${pod ? '' : ', ny beställs'}`);
-        this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} rutor/s (minst ${MIN_FPS})`);
+        // Kevin #k885c9 (19 Nov): the same slow machine dialing again and again (the e2e lane's RTX 4000 at 17 frames/s:
+        // 6 500 lines a day on staging) is logged and alarmed once per ten minutes per lane, not on every dial.
+        const slowKey = `${name}|${m.gpu}`, lastSlow = (this.#slowSeen ??= new Map()).get(slowKey) ?? -Infinity;
+        if (Date.now() - lastSlow >= 600_000) {
+          this.#slowSeen.set(slowKey, Date.now());
+          this.log(`läppsynk rörlig [${name}]: arbetaren för långsam (${m.gpu}, ${m.rutor_per_s} rutor/s) — skickas bort${pod ? '' : ', ny beställs'} (nästa rad om 10 min)`);
+          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} rutor/s (minst ${MIN_FPS})`);
+        }
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
         if (!pod) s.askedAt = Date.now() - 225_000;
         return;
