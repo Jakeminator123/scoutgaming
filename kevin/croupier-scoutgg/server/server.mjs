@@ -674,11 +674,12 @@ async function api(req, res, route) {
   if (req.method === "GET" && route === "clips") return json(res, 200, { ...MANIFEST, mediaBase: process.env.MEDIA_BASE_URL ?? "" });
   // The line's speed for the loading screen (Emil 19 Nov, public/net-probe.js): N bytes that do not compress, never cached
   // (Content-Encoding identity: the proxy in front leaves them as they are).
-  // SV2-898: one line per measure of a visitor's line (anonymous: the values and what they meant), for statistics
+  // SV2-898: the line check's say here (the roulette asks for it; the blackjack has it with /api/lip/gpu), and with
+  // utfall= one line per measure of a visitor's line (anonymous: the values and what they meant), for statistics
   if (req.method === "GET" && route === "netcheck") {
     const q = new URL(req.url, "http://x").searchParams, num = (k) => (q.get(k) == null || q.get(k) === "" || !Number.isFinite(Number(q.get(k))) ? null : Math.round(Number(q.get(k)) * 1000) / 1000);
-    console.log(`netcheck ${JSON.stringify({ mbit: num("mbit"), rtt: num("rtt"), loss: num("loss"), utfall: ["ok", "warn", "block"].includes(q.get("utfall")) ? q.get("utfall") : null, dealer: /^[a-z0-9]{1,20}$/.test(q.get("dealer") ?? "") ? q.get("dealer") : null })}`);
-    res.writeHead(204, { "Cache-Control": "no-store" }); return res.end();
+    if (["ok", "warn", "block"].includes(q.get("utfall"))) console.log(`netcheck ${JSON.stringify({ game: q.get("game") === "roulette" ? "roulette" : "blackjack", mbit: num("mbit"), rtt: num("rtt"), loss: num("loss"), utfall: q.get("utfall"), dealer: /^[a-z0-9]{1,20}$/.test(q.get("dealer") ?? "") ? q.get("dealer") : null })}`);
+    return json(res, 200, NETCHECK);
   }
   if (req.method === "GET" && route === "speed") {
     const n = Math.max(1, Math.min(SPEED_BYTES.length, Math.floor(Number(new URL(req.url, "http://x").searchParams.get("bytes")) || SPEED_BYTES.length)));

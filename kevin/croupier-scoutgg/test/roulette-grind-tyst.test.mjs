@@ -59,12 +59,15 @@ function skarm() {
   return { el, knapp };
 }
 
-test('the loading screen mutes the game while it is shown and unmutes before the welcome', () => {
+const stund = () => new Promise((ok) => setTimeout(ok, 5));
+
+test('the loading screen mutes the game while it is shown and unmutes before the welcome', async () => {
   const { knapp } = skarm();
   const logg = [];
-  const g = skapaGrind({ tyst: (j) => logg.push(j ? 'tyst' : 'ljud'), sitt: () => logg.push('valkommen') });
+  const g = skapaGrind({ tyst: (j) => logg.push(j ? 'tyst' : 'ljud'), sitt: () => logg.push('valkommen'), matLinje: async () => ({ mbit: 50, rtt: 40, loss: 0, utfall: 'ok', skal: [] }) });
   g.lage({ redo: false, steg: 'hyr' });
   g.klart();                                                   // clips loaded, waiting for the GPU
+  await stund();                                               // (the line is measured meanwhile, Emil 19 Nov: a good one)
   assert.deepEqual(logg, ['tyst']);
   assert.equal(g.uppe, true);
   g.lage({ redo: true });                                      // GPU approved: the game opens
@@ -82,6 +85,33 @@ test('the loading screen mutes the game while it is shown and unmutes before the
     knapp.klick();                                             // Restart: the loading again, still silent
     assert.equal(logg.at(-1), 'tyst');
   } finally { performance.now = nu; }
+});
+
+// Emil 19 Nov (SV2-898): the roulette opens only on a line that is enough, as the blackjack
+test('a line that is not enough: the screen says so and stays, Measure again opens it on a better one', async () => {
+  const { el, knapp } = skarm();
+  const logg = [];
+  const matt = [{ mbit: 1.2, rtt: 90, loss: 0, utfall: 'block', skal: ['mbit'] }, { mbit: 30, rtt: 40, loss: 0, utfall: 'ok', skal: [] }];
+  const g = skapaGrind({ tyst: (j) => logg.push(j ? 'tyst' : 'ljud'), sitt: () => logg.push('valkommen'), matLinje: async () => matt.shift() });
+  g.lage({ redo: true });
+  g.klart();
+  assert.equal(g.uppe, true, 'the GPU is there, the line not measured yet: not open');
+  await stund();
+  assert.equal(el.dataset.lage, 'nat'); assert.equal(el.dataset.linje, 'trog'); assert.equal(el.dataset.mbit, '1.2');
+  assert.equal(knapp.hidden, false); assert.equal(knapp.textContent, 'Measure again');
+  g.lage({ redo: true });
+  assert.equal(g.uppe, true, 'the GPU alone does not open it');
+  assert.equal(g.vantar, false, 'a visitor told so keeps no worker tested');
+  knapp.klick();
+  await stund();
+  g.lage({ redo: true });
+  assert.equal(g.uppe, false, 'a better line: open');
+  assert.deepEqual(logg.slice(-2), ['ljud', 'valkommen']);
+  // a measure that cannot be made (a server without the probe): the game opens as before
+  skarm();
+  const h = skapaGrind({ matLinje: async () => { throw new Error('no speed probe'); } });
+  h.lage({ redo: true }); h.klart(); await stund(); h.lage({ redo: true });
+  assert.equal(h.uppe, false);
 });
 
 test('without a GPU wait (solo, ?grind=0) the game opens with sound as before', () => {

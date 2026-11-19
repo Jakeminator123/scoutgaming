@@ -9,12 +9,16 @@
 //   - ping and loss (measurePing): ten small requests one after the other (1 kB, 2 s each at most). ping: the median of
 //     those that came; loss: the share that failed or took over 2 s (a browser cannot count lost packets; a request
 //     that stalls is what a lossy line looks like from here).
-// GRANS (Kevin's yes on SV2-898, 19 Nov): the table does not open (block) below 1.5 Mbit/s, over 600 ms ping or over 8 %
-// loss; it opens with a notice (warn) below 4 Mbit/s, over 250 ms or over 2 %; above that as it always did. A server
-// can send other limits, and block: false (a notice only, never a closed table): /api/lip/gpu nat, NETCHECK_* (server.mjs).
-// Measured on staging 19 Nov with Astrid (croupier-consult/tempo-prov, kor-natgrans*.sh): from 3 Mbit/s the game ran as
-// at 8 (every card with its take, her lines with voice and mouth as often); at 2 Mbit/s it did not.
-export const GRANS = { block: { mbit: 1.5, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } };
+// GRANS: the table does not open (block) below 3 Mbit/s, over 600 ms ping or over 8 % loss; it opens with a notice
+// (warn) below 4 Mbit/s, over 250 ms or over 2 %; above that as it always did. Ping and loss: Kevin's yes on SV2-898.
+// The speeds: Emil 19 Nov ("it must never be without motion, or without voice and mouth"), measured on staging with
+// Astrid (croupier-consult/tempo-prov, kor-natgrans*.sh): at 2 Mbit/s cards were laid with no dealer motion (3 of 20,
+// 1 of 11) and 24-37 % of her lines came with voice and mouth; at 3 Mbit/s the cards had their takes (0 of 24, 1 of
+// 14) and 71-84 % of the lines; at 4, 5 and 8 Mbit/s every card, and the lines as often as each other (82-90 %): 3 is
+// the lowest speed the game can be shown at, 4 the first that ran like a fast line. SV2-898 had 1.5 for block.
+// A server can send other limits, and blockera false (a notice only, never a closed table): GET /api/netcheck,
+// NETCHECK_* (server.mjs). Both games: gpu-grind.js (blackjack), roulette/js/grind.mjs.
+export const GRANS = { block: { mbit: 3, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } };
 export const MIN_MBIT = GRANS.block.mbit;
 
 export async function measureMbit({ bytes = 2_000_000, maxMs = 3000, fetchImpl = (u, o) => fetch(u, o), now = () => performance.now() } = {}) {
@@ -85,4 +89,19 @@ export async function measureLine({ grans = GRANS, ping = measurePing, speed = l
   // not one small request came, yet the big one did: the small ones say nothing (a server that refuses them)
   const m = { mbit: s.mbit, rtt: p.rtt, loss: p.rtt == null && s.mbit > 0 ? null : p.loss };
   return { ...m, ...verdict(m, grans) };
+}
+
+/** What was measured, as the player reads it: "2.4 Mbit/s, ping 180 ms" (loss only when there was any; `loss`: its word). */
+export const lineValues = (m, loss = 'loss') => [m.mbit != null ? `${m.mbit >= 100 ? '100+' : m.mbit.toFixed(1)} Mbit/s` : null, m.rtt != null ? `ping ${m.rtt} ms` : null, m.loss ? `${loss} ${m.loss} %` : null].filter(Boolean).join(', ');
+
+/** The notice at the top of a table that opened on a weak line: gone after 20 s or by its x (the roulette; the blackjack has its own). */
+export function lineNotice(text) {
+  const b = document.createElement('div'); b.id = 'natVarning'; b.setAttribute('role', 'status');
+  b.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:8900;width:max-content;max-width:min(520px,92vw);display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:rgba(20,16,8,.93);border:1px solid #e6c88a;color:#f4efe4;font:13px/1.45 Figtree,Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+  const s = document.createElement('span'); s.textContent = text;
+  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.textContent = '\u00d7';
+  x.style.cssText = 'background:none;border:0;color:#e6c88a;font-size:20px;line-height:1;cursor:pointer;padding:0 2px';
+  x.addEventListener('click', () => b.remove()); setTimeout(() => b.remove(), 20_000);
+  b.append(s, x); document.body.append(b);
+  return b;
 }

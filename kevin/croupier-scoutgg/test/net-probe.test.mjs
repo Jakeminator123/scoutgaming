@@ -52,12 +52,13 @@ test('one stumble of the line does not close the table: the best of two measures
   assert.equal((await lineMbit({ min: 4, measure: async () => ({ mbit: [1.2, 0.9][n++] }) })).mbit, 1.2);
 });
 
-// SV2-898 (Kevin's yes, 19 Nov): block below 1.5 Mbit/s, over 600 ms ping or over 8 % loss; a notice below 4 Mbit/s, over
-// 250 ms or over 2 %; above that the table opens as it always did.
+// SV2-898: block below 3 Mbit/s (Emil 19 Nov, measured: the lowest speed the game can be shown at; the ticket had 1.5),
+// over 600 ms ping or over 8 % loss; a notice below 4 Mbit/s, over 250 ms or over 2 %; above that the table opens as it
+// always did.
 test('the limits: block, warn and ok, on speed, ping and loss', () => {
-  assert.deepEqual(GRANS, { block: { mbit: 1.5, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } });
-  assert.deepEqual(verdict({ mbit: 1.0, rtt: 80, loss: 0 }), { utfall: 'block', skal: ['mbit'] });
-  assert.deepEqual(verdict({ mbit: 1.5, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] }, '1.5 itself is let in');
+  assert.deepEqual(GRANS, { block: { mbit: 3, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } });
+  assert.deepEqual(verdict({ mbit: 2.9, rtt: 80, loss: 0 }), { utfall: 'block', skal: ['mbit'] });
+  assert.deepEqual(verdict({ mbit: 3, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] }, '3 itself is let in');
   assert.deepEqual(verdict({ mbit: 3.9, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] });
   assert.deepEqual(verdict({ mbit: 4, rtt: 250, loss: 2 }), { utfall: 'ok', skal: [] });
   assert.deepEqual(verdict({ mbit: 50, rtt: 700, loss: 0 }), { utfall: 'block', skal: ['rtt'] });
@@ -65,7 +66,7 @@ test('the limits: block, warn and ok, on speed, ping and loss', () => {
   assert.deepEqual(verdict({ mbit: 50, rtt: 40, loss: 10 }), { utfall: 'block', skal: ['loss'] });
   assert.deepEqual(verdict({ mbit: 50, rtt: 40, loss: 5 }), { utfall: 'warn', skal: ['loss'] });
   assert.deepEqual(verdict({ mbit: 50, rtt: null, loss: null }), { utfall: 'ok', skal: [] }, 'a measure that is missing says nothing');
-  assert.deepEqual(verdict({ mbit: 2 }, { block: { mbit: 3, rtt: 600, loss: 8 }, warn: GRANS.warn }).utfall, 'block', 'other limits from the server');
+  assert.deepEqual(verdict({ mbit: 4.5 }, { block: { mbit: 5, rtt: 600, loss: 8 }, warn: GRANS.warn }).utfall, 'block', 'other limits from the server');
 });
 
 test('ping is the median of the small requests that came, loss the share that failed or took too long', async () => {
@@ -79,8 +80,8 @@ test('ping is the median of the small requests that came, loss the share that fa
 });
 
 test('the whole measure: ping and loss, then the speed, and what they mean together', async () => {
-  const m = await measureLine({ ping: async () => ({ rtt: 120, loss: 0 }), speed: async ({ min }) => { assert.equal(min, 4, 'measured again once when below the notice limit'); return { mbit: 2.4 }; } });
-  assert.deepEqual(m, { mbit: 2.4, rtt: 120, loss: 0, utfall: 'warn', skal: ['mbit'] });
+  const m = await measureLine({ ping: async () => ({ rtt: 120, loss: 0 }), speed: async ({ min }) => { assert.equal(min, 4, 'measured again once when below the notice limit'); return { mbit: 3.4 }; } });
+  assert.deepEqual(m, { mbit: 3.4, rtt: 120, loss: 0, utfall: 'warn', skal: ['mbit'] });
   const lossy = await measureLine({ ping: async () => ({ rtt: 90, loss: 20 }), speed: async () => ({ mbit: 30 }) });
   assert.equal(lossy.utfall, 'block');
   // not one small request came, yet the file did: the small ones say nothing
@@ -118,4 +119,25 @@ test('the loading screen holds the table on the line, the rest of the clips wait
   assert.match(server, /blockera: process\.env\.NETCHECK_BLOCK !== "0"/);
   assert.match(server, /"ansluter" : "hyr", nat: NETCHECK \}\);/);
   assert.match(server, /if \(req\.method === "GET" && route === "netcheck"\) \{/);
+  assert.match(server, /return json\(res, 200, NETCHECK\);/, 'the roulette asks for the say here');
+});
+
+// Emil 19 Nov: "the same for the roulette". Only js/grind.mjs is touched (its words too: text.mjs, spel.mjs, ui.mjs and
+// bordet.mjs belong to an update on its way).
+test('the roulette: its loading screen measures the line when all is loaded and opens only on a line that is enough', () => {
+  const g = readFileSync(new URL('../public/roulette/js/grind.mjs', import.meta.url), 'utf8');
+  assert.match(g, /import \{ GRANS, measureLine, lineValues, lineNotice \} from "\.\.\/\.\.\/net-probe\.js";/);
+  assert.match(g, /oppna\("laddar"\);\s+mat\(\);/, 'measured when the clips, the wheel and the room are down');
+  // a line too weak never finished loading (2 Mbit/s: over 200 s): after a minute it is measured anyway and told
+  assert.match(g, /setTimeout\(\(\) => \{ if \(!laddat && linje === "ej"\) \{ tidig = true; mat\(\); \} \}, 60_000\);/);
+  assert.match(g, /if \(lage === "nat"\) return;\s+\/\/ redan stoppad/);
+  assert.match(g, /if \(redo\(\) && linje === "ok"\) stang\(\);/, 'the GPU approved AND the line measured');
+  assert.match(g, /if \(m\.utfall === "block" && blockera\) \{ linje = "trog"; el\.dataset\.linje = linje; if \(uppe\) oppna\("nat"\); return; \}/);
+  assert.match(g, /if \(lage === "nat"\) \{ linje = "ej"; varm\(\); oppna\("laddar"\); mat\(\); return; \}/, 'Measure again');
+  assert.match(g, /if \(varning && !varnad\) \{ varnad = true; lineNotice\(fyll\(N\.varning, varning, grans\.warn\)\); \}/, 'a weak line: the notice as the table opens');
+  assert.match(g, /let linje = av \|\| natQ === "0" \? "ok" : "ej"/, 'no GPU wait (solo, ?grind=0) or ?net=0: as before');
+  assert.match(g, /\} catch \{\}\s+\/\/ mätningen gick inte att göra: som förut\s+linje = "ok";/, 'a measure that cannot be made opens as before');
+  for (const t of ['Connection too weak', 'Measure again', 'För svag anslutning', 'Mät igen']) assert.ok(g.includes(`"${t}"`), t);
+  const text = readFileSync(new URL('../public/roulette/js/text.mjs', import.meta.url), 'utf8');
+  assert.ok(!text.includes('natOver'), 'the words are in grind.mjs');
 });
