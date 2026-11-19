@@ -22,7 +22,7 @@ test('roulette: the loading screen, its list and its steps come from text.mjs, S
   assert.equal(en.over, 'Live roulette · AI dealer'); assert.equal(en.laddar, 'Loading'); assert.equal(en.oppnar, 'Opening the studio');
   assert.equal(sv.over, 'Live-roulette · AI-dealer'); assert.equal(sv.laddar, 'Laddar'); assert.equal(sv.oppnar, 'Öppnar studion');
   assert.deepEqual([sv.rum, sv.klipp, sv.hjul, sv.omstart], ['Rum', 'Klipp', 'Hjul', 'Starta om']);
-  assert.equal(sprak('sv').t.placeBets, sprak('en').t.placeBets, 'the rest of the game is unchanged (English)');
+  assert.equal(sprak('sv').t.placeBets, 'GÖR ERA INSATSER', 'SV2-885: the rest of the game is Swedish too (test/roulette-sv.test.mjs)');
   const g = read('roulette/js/grind.mjs'), s = read('roulette/js/spel.mjs');
   assert.match(g, /const L = sprak\(new URLSearchParams\(location\.search\)\.get\("lang"\) \?\? "en"\)\.t\.ladd;/);
   assert.match(s, /const LADD = sprak\(Q\.get\("lang"\) \?\? "en"\)\.t\.ladd;/);

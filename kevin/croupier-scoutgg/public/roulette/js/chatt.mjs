@@ -2,7 +2,7 @@
 // Delad (Emil 5 nov: "chatten ska delas av alla, det ger roligare familjär stämning"): alla vid bordet ser allas meddelanden,
 // varje spelare i sin egen färg, och Astrids svar sägs till hela bordet (med röst och mun, server/roulette-bordchatt.mjs).
 // Ett meddelande kontrolleras innan de andra ser det: ett grovt, personuppgifter eller oro för spelande visas aldrig för de
-// andra, och bara avsändaren får en privat rad om varför. Medan hon svarar någon står det vem ("Astrid is answering Emil…").
+// andra, och bara avsändaren får en privat rad om varför. Medan hon svarar någon står det vem (T.answering: "Astrid is answering Emil…" / "Astrid svarar Emil").
 // Hennes svar visas när rösten börjar (spel.mjs medTal → dealerRad); den som kommer in ser de senaste raderna direkt.
 // Namnet som i blackjacken (Emil 1 Nov): en liten Nickname-ruta i chattraden, Enter eller att lämna rutan byter namn, Escape
 // ångrar. Det sparas under samma nyckel som blackjacken (astrid.name, samma webbplats), så den som döpt sig där heter
@@ -10,6 +10,7 @@
 // bordets läge (fas, senaste nummer, om spelaren vann förra rundan, aldrig belopp).
 // Minimera (Emil 1 Nov): knappen uppe i panelens hörn fäller ihop chatten till en liten flik på samma plats, fliken fäller ut
 // den igen. Chatten är alltid utfälld vid start (läget sparas inte). Rader som kommer medan den är ihopfälld räknas på fliken.
+import { sprak } from "./text.mjs";   // SV2-885: the panel's words in the table's language
 const NYCKEL = "astrid.name";
 const las = () => { try { return localStorage.getItem(NYCKEL); } catch { return null; } };
 const spara = (n) => { try { localStorage.setItem(NYCKEL, n); } catch {} };
@@ -17,20 +18,22 @@ const spara = (n) => { try { localStorage.setItem(NYCKEL, n); } catch {} };
 const PIL = `<svg viewBox="1.5 2 20 20" aria-hidden="true"><path d="M3.4 20.4l17.45-7.48a1 1 0 000-1.84L3.4 3.6a1 1 0 00-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>`;
 const MINUS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>`;
 const BUBBLA = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6c-.5.4-1.3.1-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z"/></svg>`;
-const lista = (n) => (n.length <= 1 ? n.join("") : n.length === 2 ? `${n[0]} and ${n[1]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
+const lista = (n, och = "and") => (n.length <= 1 ? n.join("") : n.length === 2 ? `${n[0]} ${och} ${n[1]}` : `${n.slice(0, -1).join(", ")} ${och} ${n[n.length - 1]}`);
 
 // fraga(): bordet frågar servern direkt (svaret och de andras rader kommer med rundans läge)
-export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}), aktiv = () => {}, fraga = () => {} } = {}) {
+export function skapaChatt(rot, { dealer = "Astrid", bord = "", lang = "en", lage = () => ({}), aktiv = () => {}, fraga = () => {} } = {}) {
+  const { t: T } = sprak(lang);
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   try { localStorage.removeItem("roulette_namn"); } catch {}           // den första versionens nyckel (första raden blev namnet)
-  let namn = las() || `Guest ${100 + Math.floor(Math.random() * 900)}`;
+  let namn = las() || `${T.guest} ${100 + Math.floor(Math.random() * 900)}`;
   const el = document.createElement("div");
   el.className = "abs chatt glas";
   el.innerHTML = `<div class="chatt-inne"><div class="chatt-rader" aria-live="polite"></div>
     <div class="chatt-svarar" hidden></div>
-    <form class="chatt-rad"><input class="chatt-namn" maxlength="18" placeholder="Nickname" title="Change your nickname" aria-label="Your nickname. Type a new one and press Enter" enterkeyhint="done">
-    <input class="chatt-text" maxlength="280" autocomplete="off" spellcheck="false" placeholder="Chat with ${dealer} and the table…" aria-label="Message to the table"><button type="submit" class="chatt-skicka" aria-label="Send">${PIL}</button></form></div>
-    <button type="button" class="chatt-min" aria-label="Minimise chat" title="Minimise chat" aria-expanded="true">${MINUS}</button>
-    <button type="button" class="chatt-flik" aria-label="Open the table chat" title="Open chat" tabindex="-1">${BUBBLA}<span>Table chat</span><b class="chatt-ny" hidden></b></button>`;
+    <form class="chatt-rad"><input class="chatt-namn" maxlength="18" placeholder="${esc(T.nickname)}" title="${esc(T.nicknameTitle)}" aria-label="${esc(T.nicknameAria)}" enterkeyhint="done">
+    <input class="chatt-text" maxlength="280" autocomplete="off" spellcheck="false" placeholder="${esc(T.chatWith(dealer))}" aria-label="${esc(T.msgLabel)}"><button type="submit" class="chatt-skicka" aria-label="${esc(T.send)}">${PIL}</button></form></div>
+    <button type="button" class="chatt-min" aria-label="${esc(T.minimiseChat)}" title="${esc(T.minimiseChat)}" aria-expanded="true">${MINUS}</button>
+    <button type="button" class="chatt-flik" aria-label="${esc(T.openChat(0))}" title="${esc(T.openChatShort)}" tabindex="-1">${BUBBLA}<span>${esc(T.tableChatLbl)}</span><b class="chatt-ny" hidden></b></button>`;
   rot.append(el);
   const rader = el.querySelector(".chatt-rader"), form = el.querySelector("form"), input = el.querySelector(".chatt-text"), who = el.querySelector(".chatt-namn");
   const minKnapp = el.querySelector(".chatt-min"), flik = el.querySelector(".chatt-flik"), ny = el.querySelector(".chatt-ny"), svarar = el.querySelector(".chatt-svarar");
@@ -88,9 +91,9 @@ export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}
       const j = await r.json().catch(() => ({}));
       d.classList.remove("vantar");
       if (r.ok && j.status === "ok") { mina.add(j.id); sedda.add(j.id); fraga(); return; }
-      if (j.status === "stoppad") { d.classList.add("stoppad"); d.title = "Only you can see this message"; notis(j.notis ?? "Not shared with the table."); return; }
-      d.classList.add("stoppad"); notis(r.status === 429 ? "Slow down a little: a few messages a minute." : "Not sent. Try again.");
-    } catch { d.classList.remove("vantar"); d.classList.add("stoppad"); notis("Not sent. Try again."); }
+      if (j.status === "stoppad") { d.classList.add("stoppad"); d.title = T.onlyYou; notis(j.notis ?? T.notShared); return; }
+      d.classList.add("stoppad"); notis(r.status === 429 ? T.slowDown : T.notSent);
+    } catch { d.classList.remove("vantar"); d.classList.add("stoppad"); notis(T.notSent); }
   });
   // tangenter i chatten ska inte nå spelet (mellanslag, siffror)
   input.addEventListener("keydown", (e) => e.stopPropagation());
@@ -110,9 +113,9 @@ export function skapaChatt(rot, { dealer = "Astrid", bord = "", lage = () => ({}
         rad(r.namn, r.text, `annan f${(r.farg ?? 0) % 8}`, !forsta);
       }
       forsta = false;
-      const n = (c.svarar ?? []).map((x) => (x === namn ? "you" : x));
+      const n = (c.svarar ?? []).map((x) => (x === namn ? T.youLower : x));
       svarar.hidden = !n.length;
-      if (n.length) svarar.textContent = `${dealer} is answering ${lista(n.slice(0, 3))}${n.length > 3 ? " and more" : ""}`;
+      if (n.length) svarar.textContent = `${T.answering(dealer, lista(n.slice(0, 3), T.and))}${n.length > 3 ? T.andMore : ""}`;
     },
   };
 }
