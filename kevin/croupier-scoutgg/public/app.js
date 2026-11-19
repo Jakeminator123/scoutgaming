@@ -1,3 +1,4 @@
+import { t as txt } from "./texter.js";   // SV2-885: first, so the page's texts are in its language before the dealer name swap
 import { pickWeighted, restingPool, bettingIdles } from "./idle-chain.js";
 import { createVoicePool } from "./voice-pool.js";
 import { clipFormatReady, formatUrl, clipFormatFailed } from "./clip-format.js";
@@ -110,15 +111,15 @@ function warmIdle(){if(!tableMediaReady||gameTable?.playing||document.hidden)ret
 const audio = createGameAudio({onChange: settings => {
   for(const v of VIDEOS) {v.muted=!(v===cur && currentItem?.sound && unlocked && settings.enabled);v.volume=settings.voice;}
   $('#muteAudio').setAttribute('aria-pressed',String(!settings.enabled));
-  $('#muteAudio').setAttribute('aria-label',settings.enabled?'Mute audio':'Unmute audio');
-  $('#muteAudio').textContent=settings.enabled?'Sound on':'Sound off';
+  $('#muteAudio').setAttribute('aria-label',settings.enabled?txt('muteAudio'):txt('unmuteAudio'));
+  $('#muteAudio').textContent=settings.enabled?txt('soundOn'):txt('soundOff');
 }});
 for(const key of ['voice','ambience','effects']) {
   const slider=$(`#${key}Volume`);slider.value=audio.settings[key]*100;
   slider.addEventListener('input',()=>{unlock();audio.set(key,Number(slider.value)/100);});
 }
 $('#muteAudio').setAttribute('aria-pressed',String(!audio.settings.enabled));
-$('#muteAudio').textContent=audio.settings.enabled?'Sound on':'Sound off';
+$('#muteAudio').textContent=audio.settings.enabled?txt('soundOn'):txt('soundOff');
 $('#muteAudio').addEventListener('click',()=>{unlock();audio.set('enabled',!audio.settings.enabled);});
 const recoverPlayback = createPlaybackRecovery({
   getState: () => ({ video: cur, item: currentItem, running, loading, queued: queue.length }),
@@ -131,12 +132,12 @@ const recoverPlayback = createPlaybackRecovery({
 });
 
 function playbackFeedback() {
-  const label = (id) => ["deal_posdealer","deal_hole","deal_flip"].includes(id) ? dealer.name : `box ${id.replace("deal_pos", "")}`;
+  const label = (id) => ["deal_posdealer","deal_hole","deal_flip"].includes(id) ? dealer.name : txt("toBox", { box: id.replace("deal_pos", "") });
   const waiting = queue.filter((item) => item.id?.startsWith("deal_"));
   $("#playbackState").textContent = currentItem?.id?.startsWith("deal_")
-    ? `Dealing to ${label(currentItem.id)}${waiting.length ? ` · ${waiting.length} queued` : ""}`
-    : waiting.length ? `Deal to ${label(waiting[0].id)} starts after this clip`
-    : gameTable?.preview ? "Choose a box to preview its deal." : "Shared table connected · recorded dealer voice";
+    ? txt("dealingTo", { to: label(currentItem.id) }) + (waiting.length ? txt("queued", { n: waiting.length }) : "")
+    : waiting.length ? txt("dealStartsAfter", { to: label(waiting[0].id) })
+    : gameTable?.preview ? txt("previewChoose") : txt("tableConnected");
 }
 
 function pickIdle(pose = idlePose) {
@@ -365,7 +366,7 @@ async function play(item) {
     if (item.timelineTime() >= item.slot) { clearInterval(lateTimer); finish(true); }
   }, 100) : 0;
   const loadTimeout = setTimeout(() => {
-    if (!started) { sys("The clip could not load. Reconnecting to the table.", "err"); finish(false); }
+    if (!started) { sys(txt("clipFailed"), "err"); finish(false); }
   }, 60000);
   const start = () => {
     if (started || done || token !== playToken) return;
@@ -712,7 +713,7 @@ function connect() {
       case "error": if(j.id)pending.delete(j.id);sys("The voice connection is unavailable. Please try again.", "err"); break;
     }
   };
-  ws.onclose = () => { setThinking(false, 0); sys("Connection lost. Reconnecting..."); setTimeout(connect, Math.min(800 * ++tries, 5000)); };
+  ws.onclose = () => { setThinking(false, 0); sys(txt("connectionLostChat")); setTimeout(connect, Math.min(800 * ++tries, 5000)); };
   ws.onerror = () => { try { ws.close(); } catch {} };
 }
 
@@ -759,7 +760,7 @@ function requestEvent(id) {
   if (gameTable?.busy || gameTable?.playing) { sys("Finish the round before previewing clips."); return; }
   unlock();
   if (ws?.readyState === 1) ws.send(JSON.stringify({ t: "event", id }));
-  else sys("Reconnecting to the table. Please try again shortly.");
+  else sys(txt("reconnectingTryAgain"));
 }
 
 function eventButtons() {
@@ -866,7 +867,7 @@ $("#toggleChat").addEventListener("click", e => {
 // (panel-toggle.js), and puts the cursor in the message field. On a phone a second tap folds the dock again.
 const phone = () => matchMedia('(max-width: 820px)').matches;
 const chatVisible = () => { const log = $("#log"); return Boolean(log && log.offsetParent !== null && !document.querySelector('.app')?.classList.contains('panel-closed')); };
-function syncChatIcon() { const b = $("#chatIcon"); if (!b) return; const on = chatVisible(); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on ? 'Close chat' : 'Open chat'); if (on) { unread = 0; $("#chatBadge").hidden = true; } }
+function syncChatIcon() { const b = $("#chatIcon"); if (!b) return; const on = chatVisible(); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on ? txt('closeChat') : txt('openChat')); if (on) { unread = 0; $("#chatBadge").hidden = true; } }
 let unread = 0;
 function noteUnread() { if (chatVisible() || document.hidden === false && chatVisible()) return; unread++; const b = $("#chatBadge"); if (b) { b.textContent = unread > 9 ? '9+' : String(unread); b.hidden = false; } }
 $("#chatIcon")?.addEventListener("click", () => {

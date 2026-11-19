@@ -9,6 +9,7 @@ import { DEAL_CONTACT } from './card-table-layout.js';
 import { dealer,dealerRoom,readyVariant,variantOffset } from './dealers.js';
 import { boxLabel } from './box-label.js';
 import { createClockSync } from './clock-sync.js';
+import { t as txt } from './texter.js';
 const $=s=>document.querySelector(s);
 // Emil 7 Nov: how long before her body is needed for a talk her own idles stop (a 3 s idle that just began lands on VILA
 // in this at 2.5x, app.js settleIdleBy)
@@ -34,7 +35,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const seats=mediaSeats(),language=state?.language??'en',key=`${language}:${seats.join(',')}`;
     if(mediaPromise&&key===mediaKey)return mediaPromise;
     mediaKey=key;preparing=true;
-    mediaPromise=prepareMedia(seats,(done,total)=>{if(key!==mediaKey)return;mediaNotice=done===total?'':`Preparing full-quality video · ${done}/${total}`;render();},language).then(()=>{if(key===mediaKey){preparing=false;mediaNotice='';render();}return true;},()=>{if(key===mediaKey){preparing=false;mediaPromise=null;mediaNotice='Video download interrupted. Tap again to retry.';render();}return false;});
+    mediaPromise=prepareMedia(seats,(done,total)=>{if(key!==mediaKey)return;mediaNotice=done===total?'':txt('preparingFull',{done,total});render();},language).then(()=>{if(key===mediaKey){preparing=false;mediaNotice='';render();}return true;},()=>{if(key===mediaKey){preparing=false;mediaPromise=null;mediaNotice=txt('videoInterrupted');render();}return false;});
     return mediaPromise;
   }
   let selected=new Set(),stepKey=null,currentDeal=null,lastTick=null,sourceFrame=0,renderKey='';
@@ -60,12 +61,12 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(!L)return;const key=JSON.stringify(L);if(key===limitsKey)return;limitsKey=key;
     const rack=document.querySelector('.chip-picker');
     if(rack&&[...rack.querySelectorAll('[data-chip]')].map(b=>Number(b.dataset.chip)).join()!==L.chips.join())
-      rack.replaceChildren(...L.chips.map(v=>{const b=document.createElement('button');b.type='button';b.dataset.chip=v;b.setAttribute('aria-label',`Chip ${v} dollars`);b.textContent=chipLabel(v);return b;}));
+      rack.replaceChildren(...L.chips.map(v=>{const b=document.createElement('button');b.type='button';b.dataset.chip=v;b.setAttribute('aria-label',txt('chipAria',{n:v}));b.textContent=chipLabel(v);return b;}));
     if(!chipPicked||!L.chips.includes(chip))chip=L.chips[0];   // a table starts on its smallest chip
     for(const b of document.querySelectorAll('.chip-picker [data-chip]'))b.setAttribute('aria-pressed',String(Number(b.dataset.chip)===chip));
     themeChips();boxes.setChipValues?.(L.chips);
-    $('#refillDemo').textContent=`+ ${whole(L.refill)} demo`;
-    const line=document.querySelector('.brand-lockup p');if(line)line.textContent=`${L.tableName??`${L.name} Blackjack`} · ${whole(L.min)} – ${whole(L.max)} · ${dealer.name}`;
+    $('#refillDemo').textContent=txt('refill',{amount:whole(L.refill)});
+    const line=document.querySelector('.brand-lockup p');if(line)line.textContent=txt('tableLine',{table:L.tableName??txt('tableName',{name:L.name}),min:whole(L.min),max:whole(L.max),dealer:dealer.name});
     const kicker=document.querySelector('.gate-kicker');if(kicker)kicker.textContent=`SCOUT / GAMING · ${L.name.toUpperCase()}`;
   }
   function accept(next,sentAt=Date.now()) {
@@ -73,7 +74,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const previous=state;
     offset=clock.add(next.serverNow,sentAt);state=next;if(next.sig)stateSig=next.sig;presentationState(next);applyLimits(next.limits);
     if(entered&&previous?.me?.seats.length&&!next.me?.seats.length){
-      entered=false;selected.clear();entryStep=1;notice='You left the table. Your seats are available.';
+      entered=false;selected.clear();entryStep=1;notice=txt('leftTable');
       $('#gate').classList.remove('off');document.querySelector('.app').classList.remove('seated');
     }
     if(next.plan?.id!==previous?.plan?.id)warmPlan(next.plan);
@@ -142,10 +143,10 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     // Emil 12 Nov: the question names the state this page has (since); when nothing changed the server answers with its
     // time alone (~60 bytes instead of ~5 kB, 86 times a minute), and the page keeps what it has
     try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state',...(state&&stateSig?{since:stateSig}:{}),...(inside()?{inne:true}:{})})});const b=await r.json();if(!r.ok)throw new Error(b.error);
-      const lost=notice.startsWith('Connection lost.');if(lost)notice='';
+      const lost=notice===txt('connectionLost');if(lost)notice='';
       if(b.same&&state){if(b.serverNow>=state.serverNow){offset=clock.add(b.serverNow,sentAt);state.serverNow=b.serverNow;}if(lost)render();}else accept(b,sentAt);
       $('#reconnectTable').hidden=true;}
-    catch{notice='Connection lost. Reconnecting to your table.';$('#reconnectTable').hidden=false;render();}
+    catch{notice=txt('connectionLost');$('#reconnectTable').hidden=false;render();}
     finally{polling=false;}
   }
   async function request(op,extra={}) {
@@ -154,9 +155,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     try {
       let response,sentAt;
       for(let attempt=0;attempt<2;attempt++){try{sentAt=Date.now();response=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});break;}catch(e){if(attempt)throw e;}}
-      const body=await response.json();if(!response.ok)throw new Error(body.error||'Unable to reach the table');
+      const body=await response.json();if(!response.ok)throw new Error(body.error||txt('unreachable'));
       accept(body,sentAt);return true;
-    } catch(e){notice=e.message||'Unable to reach the table';audio?.play('error');return false;}
+    } catch(e){notice=e.message||txt('unreachable');audio?.play('error');return false;}
     finally{sending=false;render();}
   }
   // Nickname is asked once and remembered in this browser (feedback #2).
@@ -178,23 +179,23 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     for(const i of selected)if(state?.owners[i]&&state.owners[i]!==state?.me?.id)selected.delete(i);
     $('#gate').dataset.step=entryStep===1?'boxes':'name';
     const seats=seatsToJoin();
-    $('#selectedBoxes').textContent=selected.size?`Your boxes: ${[...selected].map(boxLabel).sort((a,b)=>a-b).join(', ')}`:seats.length?`You'll sit at box ${boxLabel(seats[0])}`:'The table is full';
+    $('#selectedBoxes').textContent=selected.size?txt('yourBoxes',{boxes:[...selected].map(boxLabel).sort((a,b)=>a-b).join(', ')}):seats.length?txt('youSitAt',{box:boxLabel(seats[0])}):txt('tableFull');
     $('#entryBoxes').hidden=entryStep!==1;$('#entryName').hidden=entryStep!==2;
-    $('#entryBack').hidden=entryStep!==2;$('#changeName').hidden=entryStep!==1;$('#changeName').textContent=savedNick()?'Change nickname':'Choose nickname';
-    $('#enter').textContent=sending?'Joining...':entryStep===1?(savedNick()?`Play as ${savedNick()}`:'Play'):'Join table';
+    $('#entryBack').hidden=entryStep!==2;$('#changeName').hidden=entryStep!==1;$('#changeName').textContent=savedNick()?txt('changeNickname'):txt('chooseNicknameButton');
+    $('#enter').textContent=sending?txt('joining'):entryStep===1?(savedNick()?txt('playAs',{name:savedNick()}):txt('play')):txt('joinTable');
     $('#enter').disabled=sending||!state||!seats.length;
     // the one click is taken: show it working while the video loads, and don't take a second one
-    if(preparing){$('#enter').textContent='Preparing video…';$('#enter').disabled=true;}
-    $('#entryError').textContent=mediaNotice||notice||state?.operator?.message||(state?.pausedUntil>time()?'Your 24-hour demo break is active.':'');   // operator block / table closed (ON-032/033)
+    if(preparing){$('#enter').textContent=txt('preparingVideo');$('#enter').disabled=true;}
+    $('#entryError').textContent=mediaNotice||notice||state?.operator?.message||(state?.pausedUntil>time()?txt('breakActiveNotice'):'');   // operator block / table closed (ON-032/033)
   }
   function renderRoster() {
     const list=$('#playersAtTable');list.replaceChildren();
     for(const p of state?.players??[]) {
       const tag=document.createElement('span');tag.className='player-tag';tag.dataset.online=String(p.online);tag.dataset.mine=String(p.id===state.me?.id);
-      tag.textContent=`${p.name}${p.id===state.me?.id?' (you)':''} · ${p.seats.map(boxLabel).sort((a,b)=>a-b).join(', ')}${p.online?'':' · reconnecting'}`;list.append(tag);
+      tag.textContent=`${p.name}${p.id===state.me?.id?txt('you'):''} · ${p.seats.map(boxLabel).sort((a,b)=>a-b).join(', ')}${p.online?'':txt('reconnecting')}`;list.append(tag);
     }
-    if(!list.children.length){const text=document.createElement('span');text.textContent='Be the first to join';list.append(text);}
-    $('#here').textContent=(state?.players.filter(p=>p.online).map(p=>p.name).join(' · ')||'No players yet');
+    if(!list.children.length){const text=document.createElement('span');text.textContent=txt('beFirst');list.append(text);}
+    $('#here').textContent=(state?.players.filter(p=>p.online).map(p=>p.name).join(' · ')||txt('noPlayers'));
     boxes.setPlayers?.(state?.players??[],state?.me?.id);
   }
   // Emil 12 Nov ("it must flow on a worse line too"): a take still being fetched when its step begins (a slow line, a round
@@ -238,9 +239,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const b=busy(),me=state.me,round=state.round,ready=mine()?.ready,paused=state.pausedUntil>time();
     renderedBusy=b;
     $('#leaveTable').hidden=!entered;$('#leaveTable').disabled=sending||Boolean(me?.leaving);
-    $('#leaveTable').textContent=me?.leaving?'Leaving after hand…':'Leave table';
+    $('#leaveTable').textContent=me?.leaving?txt('leavingAfterHand'):txt('leaveTable');
     $('#pauseDemo').disabled=sending||paused;
-    $('#pauseDemo').textContent=paused?'Break active':'Take a break';
+    $('#pauseDemo').textContent=paused?txt('breakActive'):txt('takeBreak');
     const turn=!me?.leaving&&round?.phase==='decisions'&&ownerOfHand()===me?.id&&state.phase==='round';
     const betting=entered&&state.phase==='bets'&&!paused;
     const language=$('#dealerLanguage');
@@ -250,7 +251,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const spoken=dealer.lines===undefined?(state.availableLanguages??['en']).filter(l=>l!=='sv'&&l!=='pt'&&l!=='ko'):dealer.lines??['en'];
     for(const option of language.options){const ok=(state.availableLanguages??['en']).includes(option.value)&&spoken.includes(option.value);option.disabled=!ok;option.hidden=!ok;}
     language.disabled=!entered||sending||preparing||paused||state.phase!=='bets'||state.bets.some(b=>Object.values(b).some(v=>v>0));
-    $('#dealerLanguageHint').textContent=!entered?`Join the table to choose ${dealer.name}’s language.`:state.phase!=='bets'||state.deadline?'Available before placing bets in the next round.':'Shared by everyone at this table. Choose before placing bets.';
+    $('#dealerLanguageHint').textContent=!entered?txt('dealerLanguageJoin',{dealer:dealer.name}):state.phase!=='bets'||state.deadline?txt('dealerLanguageNext'):txt('dealerLanguageShared');
     const choosing=!$('#gate').classList.contains('off')&&entryStep===1;
     boxes.setPreview(false);boxes.setEnabled(choosing||betting&&!sending&&!ready);   // bets need no video: only "Deal now" waits for it
     boxes.setSelection(choosing,selected);boxes.setPlayers(state.players,me?.id);
@@ -261,19 +262,19 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const smallest=state.limits?.chips[0]??5,broke=!!me&&state.phase==='bets'&&me.balance<smallest&&!ownStake();
     document.querySelector('.table-wallet')?.classList.toggle('out-of-chips',broke);$('#refillDemo').classList.toggle('needed',broke);
     const stake=round?round.hands.filter(h=>own().includes(h.box)).reduce((n,h)=>n+h.stake+h.pp+h.tp+(h.insured||0),0):ownStake();
-    $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=`${state.shoe.remaining} cards in the shoe`;
-    $('#lastReturnLabel').textContent=state.phase==='round'?'Previous return':'Last return';
+    $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=txt('cardsInShoe',{n:state.shoe.remaining});
+    $('#lastReturnLabel').textContent=state.phase==='round'?txt('previousReturn'):txt('lastReturn');
     $('#gameControls').dataset.phase=state.phase==='bets'?'bets':state.phase==='settled'?'settled':round?.phase;
-    $('#gameStatus').textContent=(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?`Your new boxes (${me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}) apply from the next round`:(broke&&!paused&&!notice)?`Out of chips. Tap + ${whole(state.limits?.refill??1000)} demo to keep playing.`:(paused?`Demo break until ${new Date(state.pausedUntil).toLocaleString()}. Existing hands can stand or time out.`:mediaNotice||notice)||(me?.leaving?'Finishing your hand automatically, then freeing your seats':b?`${dealer.name} is dealing`:state.phase==='settled'?'Round complete':state.phase==='bets'?ready?'Ready. Waiting for the table':'Choose a chip and place your bets':round?.phase==='insurance'?state.insuranceDue?'Would you like insurance?':'Waiting for insurance decisions':turn?`Your turn · box ${boxLabel(round.hands[round.active].box)} · ${total(round.hands[round.active].cards)}`:`${playerName(ownerOfHand())} is playing`);
+    $('#gameStatus').textContent=(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):b?txt('dealerDealing',{dealer:dealer.name}):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())}));
     $('#betControls').hidden=!betting;$('#betActions').hidden=!betting;
     $('#actionControls').hidden=!turn||b||!entered;
     for(const btn of document.querySelectorAll('[data-action]'))btn.disabled=sending||b||(paused&&btn.dataset.action!=='stand')||!turn||!round.legalActions.includes(btn.dataset.action)||(['double','split'].includes(btn.dataset.action)&&round.hands[round.active].stake>me.balance);
     $('#insuranceControls').hidden=!state.insuranceDue||b||!entered||Boolean(me?.leaving);
     const cost=round?.hands.filter(h=>own().includes(h.box)).reduce((n,h)=>n+h.stake/2,0)??0;
-    $('#insuranceCost').textContent=money(cost);$('#insuranceHint').textContent=cost>(me?.balance??0)?'Insufficient demo balance':'Half your main bets. Covers your boxes only.';
+    $('#insuranceCost').textContent=money(cost);$('#insuranceHint').textContent=cost>(me?.balance??0)?txt('insufficient'):txt('insuranceHint');
     for(const btn of document.querySelectorAll('[data-insurance]'))btn.disabled=sending||(btn.dataset.insurance==='yes'&&(paused||cost>(me?.balance??0)));
     $('#nextRound').hidden=state.phase!=='settled'||b||!entered;$('#nextRound').disabled=sending;
-    $('#dealNow').textContent=ready?'Ready ✓':preparing?'Loading…':'Deal';$('#dealNow').disabled=sending||ready||preparing||!ownStake();
+    $('#dealNow').textContent=ready?txt('readyCheck'):preparing?txt('loading'):txt('deal');$('#dealNow').disabled=sending||ready||preparing||!ownStake();
     // John 12 Oct: only the buttons that apply show (Undo/Clear/2x with a bet down, Repeat with a previous bet and none down).
     for(const id of ['clearBets','doubleBets','undoBet']){$('#'+id).hidden=!ownStake();$('#'+id).disabled=sending||ready;}
     $('#repeatBet').hidden=ownStake()>0||!me?.repeatable||state.phase!=='bets';$('#repeatBet').disabled=sending||ready;
@@ -284,14 +285,14 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;suitColours(row);list.append(row);});
     const receipt=currentReceipt(state);
     $('#roundResult').hidden=state.phase!=='settled'||!receipt||b;
-    if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=`Returned ${money(receipt.returned)} · staked ${money(receipt.staked)}`;
-      const word={win:'Win',push:'Push',bust:'Bust',lose:'Lose'},bet={main:'Main',pp:'Perfect Pairs',tp:'21+3'};
+    if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=txt('roundReturn',{returned:money(receipt.returned),staked:money(receipt.staked)});
+      const word={win:txt('win'),push:txt('push'),bust:txt('bust'),lose:txt('lose')},bet={main:txt('main'),pp:'Perfect Pairs',tp:'21+3'};
       $('#roundBoxes').replaceChildren(...betResults(receipt).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;li.dataset.bet=r.bet;
-        li.textContent=`Box ${boxLabel(r.box)} · ${r.bet!=='main'||r.withSide?bet[r.bet]+' · ':''}${word[r.outcome]} · ${r.outcome==='push'?'stake back':signed(r.net)}`;return li;}));}
+        li.textContent=`${txt('boxResult',{box:boxLabel(r.box)})} · ${r.bet!=='main'||r.withSide?bet[r.bet]+' · ':''}${word[r.outcome]} · ${r.outcome==='push'?txt('stakeBack'):signed(r.net)}`;return li;}));}
 
-    {const last=me?.lastSettlement;$('#lastReturn').title=last?`Last completed round: staked ${money(last.staked)}, returned ${money(last.returned)} including stakes, net ${signed(last.net)}`:'Last completed round, including returned stakes';}
+    {const last=me?.lastSettlement;$('#lastReturn').title=last?txt('lastRoundTitle',{staked:money(last.staked),returned:money(last.returned),net:signed(last.net)}):txt('lastRoundNone');}
     if(receipt&&state.phase==='settled'){
-      const row=document.createElement('div');row.className='hand-summary';row.textContent=`Your round: staked ${money(receipt.staked)} · returned ${money(receipt.returned)} · net ${signed(receipt.net)}`;list.append(row);
+      const row=document.createElement('div');row.className='hand-summary';row.textContent=txt('yourRound',{staked:money(receipt.staked),returned:money(receipt.returned),net:signed(receipt.net)});list.append(row);
     }
     drawCards();updateClock();onBusy?.(b||sending);
   }
@@ -309,8 +310,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const nextClockKey=`${seconds}:${deadline}:${deciding}:${ownerOfHand()}:${state?.round?.phase}`;
     if(nextClockKey===clockKey)return;clockKey=nextClockKey;
     el.dataset.urgent=String(!!deadline&&seconds<=5);el.dataset.waiting=String(!deadline);
-    $('#timerValue').textContent=seconds;$('#timerLabel').textContent=deciding?'Decision':'Closes in';
-    el.setAttribute('aria-label',deciding?'Time remaining to decide':'Time until dealing');
+    $('#timerValue').textContent=seconds;$('#timerLabel').textContent=deciding?txt('decision'):txt('closesIn');
+    el.setAttribute('aria-label',deciding?txt('timeToDecide'):txt('timeToDeal'));
     const key=deadline&&seconds<=5&&seconds>0?`${deadline}:${seconds}`:null;if(key&&key!==lastTick&&entered)audio?.play('timer');lastTick=key;
   }
   // The table's talk track (state.talk, server/rorlig-lipsync.mjs): lines and answers spoken over the clips. Each starts on
@@ -449,9 +450,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   $('#copyTableLink').addEventListener('click',async()=>{const btn=$('#copyTableLink'),label=btn.dataset.label??=btn.textContent;
     const url=new URL(location.href);url.searchParams.set('session',tableSession);const link=url.href;
     const say=(text,ms=2200)=>{btn.textContent=text;clearTimeout(btn._t);btn._t=setTimeout(()=>{btn.textContent=label;},ms);};
-    try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:document.title,text:'Join my blackjack table',url:link});say('Shared ✓');return;}}catch(e){if(e?.name==='AbortError')return;}
-    try{await navigator.clipboard.writeText(link);say('Link copied ✓');}
-    catch{try{const ta=Object.assign(document.createElement('textarea'),{value:link});ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();say(ok?'Link copied ✓':'Copy failed');if(!ok)window.prompt?.('Table link',link);}catch{say('Copy failed');}}});
+    try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:document.title,text:txt('joinMyTable'),url:link});say(txt('shared'));return;}}catch(e){if(e?.name==='AbortError')return;}
+    try{await navigator.clipboard.writeText(link);say(txt('linkCopied'));}
+    catch{try{const ta=Object.assign(document.createElement('textarea'),{value:link});ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();say(ok?txt('linkCopied'):txt('copyFailed'));if(!ok)window.prompt?.(txt('tableLink'),link);}catch{say(txt('copyFailed'));}}});
   // One listener for the rack, so a rebuilt rack (other table limits) keeps working.
   document.querySelector('.chip-picker').addEventListener('click',e=>{const btn=e.target.closest('[data-chip]');if(!btn)return;chip=Number(btn.dataset.chip);chipPicked=true;unlock();audio?.play('click');for(const other of document.querySelectorAll('.chip-picker [data-chip]'))other.setAttribute('aria-pressed',String(other===btn));});
   for(const [id,op] of [['dealNow','ready'],['clearBets','clear'],['undoBet','undo'],['doubleBets','doubleBets'],['repeatBet','repeat'],['allSeats','allSeats'],['nextRound','next'],['refillDemo','refill']])$('#'+id).addEventListener('click',async()=>{unlock();if(await request(op,{chip})){audio?.play('chip');if(op==='refill'){notice=`Added ${whole(state?.limits?.refill??1000)} in demo funds`;render();}}});
