@@ -74,3 +74,30 @@ test('a flapping worker posts once per 10 min: a failure right after a recovery 
   assert.deepEqual(posts.map(p => p.body.status ?? p.body.fel), ['gone', 'återställt', 'gone later']);
   assert.equal(logs.filter(l => /gone again/.test(l)).length, 1, 'still in the log');
 });
+
+test('#ka1cec: a 4090 at 27 frames/s on its first measurement is kept; a sent-away worker raises no "session missing" while the new order is placed', async () => {
+  const got = [], alert = { fail: (t, d, f) => got.push(['fail', t, d, f]), ok: (t, d) => got.push(['ok', t, d]) };
+  const r = new RorligLipsync({ endpointId: 'x', apiKey: 'k', publicBase: () => 'https://demo.test', publicDir: '/tmp', dealers: ['paow'], log: () => {}, alert, sessionWaitMs: 1000,
+    fetchImpl: async () => ({ json: async () => ({ id: 'job-1' }) }) });
+  clearInterval(r.timer);
+  const sock = () => { const w = new EventEmitter(); w.readyState = 1; w.sent = []; w.send = (m) => w.sent.push(m); w.close = () => w.emit('close'); return w; };
+  const s = r.s.get('paow');
+  // the slow one: sent away, askedAt moved back for the re-order, no session_uteblir on the next ticks
+  s.active = Date.now(); s.askedAt = Date.now() - 1000;
+  const slow = sock(); r.adoptWorker(slow, new URL(`ws://x/lipsync-rorlig?token=${r.token}&avatar=paow`));
+  slow.emit('message', JSON.stringify({ t: 'pong', gpu: 'NVIDIA RTX 4000 Ada Generation', rutor_per_s: 17 }));
+  assert.ok(slow.sent.some(m => /"bye"/.test(m)), 'sent away');
+  assert.ok(s.reorderAt > 0 && Date.now() - s.askedAt >= 225_000);
+  r.tick(); await new Promise(res => setTimeout(res, 5));
+  assert.deepEqual(got.filter(g => g[1] === 'session_uteblir'), [], 'no false alarm while re-ordering');
+  assert.ok(s.reorderAt > 0, 'still re-ordering: the new order comes ~15 s after the dismissal');
+  s.askedAt -= 20_000; r.startedAt = Date.now() - 31_000; r.tick(); await new Promise(res => setTimeout(res, 5));   // 15 s later (and past the start grace for pods): #order places the new session
+  assert.equal(s.reorderAt, 0, 'the new order clears the flag');
+  assert.deepEqual(s.orders, ['job-1']);
+  // the borderline card: kept
+  const ok = sock(); r.adoptWorker(ok, new URL(`ws://x/lipsync-rorlig?token=${r.token}&avatar=paow`));
+  ok.emit('message', JSON.stringify({ t: 'pong', gpu: 'NVIDIA GeForce RTX 4090', rutor_per_s: 27, forsta_bit_ms: 400 }));
+  assert.ok(!ok.sent.some(m => /"bye"/.test(m)), 'a 27 frames/s 4090 is kept');
+  assert.equal(r.ready('paow'), true);
+  assert.deepEqual(got.filter(g => g[0] === 'fail').map(g => g[1]), ['worker_for_langsam'], 'only the 17 frames/s one alarmed');
+});

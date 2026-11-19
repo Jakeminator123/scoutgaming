@@ -160,8 +160,12 @@ export function alignCall(talk, prev) {
  * or this server restarts. Every worker is a lane of its own: with two pods a hit during an answer has its remap
  * made on the second GPU at once while the first is still busy, instead of queueing behind it.
  */
-// A worker slower than this cannot keep ahead of the picture (a healthy 4090 makes 55–63 frames/s)
-const MIN_FPS = 30;
+// A worker slower than this cannot keep ahead of the picture (a healthy 4090 makes 55–63 frames/s). The first measurement
+// comes with the dial-in, while the card may still be cold-starting the other sessions ordered with it: a 4090 reported
+// 29.5 at 09:28 UTC on 19 Nov (demo, three sessions at once) and 58.7 sixteen seconds later on the same card, and the
+// dismissal left a cancelled job in RunPod's console (Kevin #ka1cec). 25 keeps that card and still refuses the e2e lane's
+// RTX 4000 at 17 and the 12–21 frames/s machines seen in October.
+const MIN_FPS = 25;
 
 export class RorligLipsync {
   #slowSeen = null;   // worker name|gpu -> when its 'too slow' was last logged (#k885c9)
@@ -503,7 +507,7 @@ export class RorligLipsync {
           this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} rutor/s (minst ${MIN_FPS})`);
         }
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
-        if (!pod) s.askedAt = Date.now() - 225_000;
+        if (!pod) { s.askedAt = Date.now() - 225_000; s.reorderAt = Date.now(); }   // #order places the new one in ~15 s
         return;
       }
       // Emil 7 Nov: a serverless worker of an image that does not list its takes (an old one RunPod woke after the template
@@ -512,7 +516,7 @@ export class RorligLipsync {
       if (!pod && this.noPods.includes(dealer) && !(Array.isArray(m.takes) && m.takes.length)) {
         this.log(`läppsynk rörlig [${name}]: arbetaren listar inga tagningar (gammal image) — skickas bort, ny beställs`);
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
-        s.askedAt = Date.now() - 225_000; s.pendingAt = 0;
+        s.askedAt = Date.now() - 225_000; s.pendingAt = 0; s.reorderAt = Date.now();
         return;
       }
       // a pod dialing for a dealer it no longer serves (noPods): kept connected, never used (refused, it dials again)
@@ -568,7 +572,7 @@ export class RorligLipsync {
     if ((force || extra) && Date.now() - s.askedAt < 60_000) return;
     // one more lane (a table more in play): one at a time, until it has dialed in or 4 min have passed
     if (extra && s.pendingAt && Date.now() - s.pendingAt < 240_000) return;
-    s.askedAt = Date.now();
+    s.askedAt = Date.now(); s.reorderAt = 0;
     if (extra) s.pendingAt = s.askedAt;
     const ws_url = `${base.replace(/^http/, 'ws')}/lipsync-rorlig?token=${this.token}&avatar=${encodeURIComponent(dealer)}`;
     this.#api('run', { method: 'POST', body: JSON.stringify({ input: { op: 'session', ws_url, ttl: this.ttlS, avatar: dealer } }) }, dealer)
@@ -585,7 +589,10 @@ export class RorligLipsync {
       const inUse = s.active && now - s.active < this.inactivityMs;
       const sessions = s.workers.filter(w => !w.pod);
       if (inUse) {
-        if (!s.workers.length && s.askedAt && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `ingen arbetare ${Math.round((now - s.askedAt) / 1000)} s efter beställningen`);
+        // askedAt is moved 225 s back when a worker is sent away so that #order orders again at once: no 'session missing'
+        // alarm for that (it fired 4 times in the 15 s before the new order on 19 Nov, Kevin #ka1cec); only a real wait counts
+        const reordering = s.reorderAt && now - s.reorderAt < 120_000;
+        if (!s.workers.length && s.askedAt && !reordering && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `ingen arbetare ${Math.round((now - s.askedAt) / 1000)} s efter beställningen`);
         if (!s.workers.length) this.#order(dealer);
         else if (sessions.some(w => now - w.at > (this.ttlS - 150) * 1000)) this.#order(dealer, true);   // renew before the session's ttl
         else if (!s.workers.some(w => w.pod)) {
