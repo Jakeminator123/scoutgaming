@@ -40,3 +40,13 @@ test('a dealing take\'s slot is its frames at the tempo plus the slack; the take
     for (let i = 1; i < fast.length; i++) assert.ok(fast[i].startAt >= fast[i - 1].endAt, 'takes never overlap');
   }
 });
+
+test('SV2-878 A corrected (19 Nov, the dealer ahead of the cards on the demo): the slot clock is the step\'s wall clock, taken before the fit block rebinds timelineTime to media time', () => {
+  const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const start = app.indexOf('const wallClock = item.timelineTime;');
+  const fit = app.indexOf('if (wall) item.timelineTime = () => wall() * rate;');
+  const bind = app.indexOf('item.wallTime=wallClock??item.timelineTime;');
+  assert.ok(start > -1 && fit > -1 && bind > -1, 'the three lines exist');
+  assert.ok(start < fit && fit < bind, 'wall clock captured before the fit block, wallTime bound from it after');
+  assert.match(app, /const over=item\.fit&&item\.slot&&item\.wallTime\?item\.wallTime\(\)>=item\.slot:target>=item\.dur;/, 'a fitted take is cut by WALL time against the slot, never by media time');
+});
