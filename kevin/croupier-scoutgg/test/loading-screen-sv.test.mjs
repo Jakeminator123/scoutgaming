@@ -24,7 +24,8 @@ test('roulette: the loading screen, its list and its steps come from text.mjs, S
   assert.deepEqual([sv.rum, sv.klipp, sv.hjul, sv.omstart], ['Rum', 'Klipp', 'Hjul', 'Starta om']);
   assert.equal(sprak('sv').t.placeBets, 'GÖR ERA INSATSER', 'SV2-885: the rest of the game is Swedish too (test/roulette-sv.test.mjs)');
   const g = read('roulette/js/grind.mjs'), s = read('roulette/js/spel.mjs');
-  assert.match(g, /const L = sprak\(new URLSearchParams\(location\.search\)\.get\("lang"\) \?\? "en"\)\.t\.ladd;/);
+  assert.match(g, /const LANG = new URLSearchParams\(location\.search\)\.get\("lang"\) \?\? "en";\n  const L = sprak\(LANG\)\.t\.ladd;/);
+  assert.match(g, /if \(LANG === "sv" && document\.documentElement\) document\.documentElement\.lang = "sv";/, 'SV2-885: <html lang> follows the table language');
   assert.match(s, /const LADD = sprak\(Q\.get\("lang"\) \?\? "en"\)\.t\.ladd;/);
   assert.ok(!/textContent = "(Loading|The game was closed due to inactivity|Session closed|Physics|Table|Studio|Welcome)"/.test(g + s), 'no hard-coded English left');
   assert.ok(![...s.matchAll(/steg\("[a-z]+", [\d.]+, ([^)]+)\)/g)].some((m) => m[1].startsWith('"')), 'every step text comes from LADD');

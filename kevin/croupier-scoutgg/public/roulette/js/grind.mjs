@@ -17,7 +17,10 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
   const el = document.getElementById("laddar");
   const txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
   // SV2-872 (18 Nov): the screen's words from text.mjs in the table's language (?lang=, as the GPU note)
-  const L = sprak(new URLSearchParams(location.search).get("lang") ?? "en").t.ladd;
+  const LANG = new URLSearchParams(location.search).get("lang") ?? "en";
+  const L = sprak(LANG).t.ladd;
+  // SV2-885 (Oleh 19 Nov): the page says which language it is in (screen readers, translation prompts): sv on a Swedish table
+  if (LANG === "sv" && document.documentElement) document.documentElement.lang = "sv";
   if (over) over.textContent = L.over;
   for (const k of ["rum", "astrid", "klipp", "hjul"]) { const li = el.querySelector(`[data-steg="${k}"]`); if (li) li.textContent = L[k]; }
   if (knapp) knapp.textContent = L.omstart;
