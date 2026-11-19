@@ -441,6 +441,7 @@ async function play(item) {
     if (early > 8 && early < 600) { setTimeout(start, early); return; }
     started = true;
     reportClip(item);
+    const wallClock = item.timelineTime;   // the step's wall clock, before the fit block below rebinds timelineTime to media time (SV2-878 A)
     if (item.rate) v.playbackRate = item.rate;   // a quick unclasp before a card (unclaspFor)
     // A ready dealer's take runs a little slower so it ends with its slot: no frozen gap before the next card.
     // Card faces follow the clip's own time (onFrame), so they stay with his hand.
@@ -450,7 +451,11 @@ async function play(item) {
       v.playbackRate = rate; item.dur = v.duration; item.baseRate = rate;
       if (wall) item.timelineTime = () => wall() * rate;
     }
-    if(item.timelineTime&&!item.wallTime)item.wallTime=item.timelineTime;   // wall seconds since the step's startAt (SV2-878 A)
+    // SV2-878 A, corrected 19 Nov (Antonio/Kevin on the demo: the dealer ahead of the cards): the wall clock must be the
+    // step's own clock, taken BEFORE the fit block above rebinds timelineTime to media time (wall()*rate). Bound after it,
+    // wallTime counted media seconds and a take at rate>1 was cut when its media position reached the slot length - for
+    // Paow's long takes at 60 % of the hand's motion. The cards follow the table clock, so the hand jumped ahead of them.
+    if(item.timelineTime&&!item.wallTime)item.wallTime=wallClock??item.timelineTime;   // wall seconds since the step's startAt
     const offset=item.timelineTime?.()??item.startOffset;
     if(item.timelineTime&&offset>=item.dur){finish(true);return;}
     // a chain clip that comes up late (the switch took a few frames) joins the chain in phase, from the frame the table
