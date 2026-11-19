@@ -20,6 +20,7 @@ import * as K from "./konfig.mjs";
 import { formatKlart, formatAdress, formatFel } from "./format.mjs";
 import { laddaBord } from "./bord.mjs";
 import { laddaHjul, stallKamera, stallRum } from "./hjul.mjs";
+import { skapaSkarpa } from "./skarpa.mjs";   // SV2-892: the close-up's depth of field and motion blur
 import { skapaDealer, videoKalla, bildKalla } from "./dealer.mjs";
 import { skapaVila } from "./vila.mjs";
 import { skapaBordet } from "./bordet.mjs";
@@ -149,6 +150,10 @@ steg("hjul", 0.1, LADD.hjul);
 const H = await laddaHjul(BORD);
 steg("hjul", 1); steg("rum", 1);
 const { THREE, renderer, scene, cam, rotor, boll, polar, rad, konst } = H;
+// SV2-892 (Antonio): the follow shot is drawn through js/skarpa.mjs (focus on the ball, a short trail on what moves fast);
+// off on the phone and with ?dof=0, ?dof=<aperture> ?maxblur=<uv> ?efterbild=<0..1> tune it
+const skarpa = skapaSkarpa(H, { pa: !MOBIL && Q.get("dof") !== "0", blandare: Q.has("dof") ? +Q.get("dof") : undefined,
+  maxblur: Q.has("maxblur") ? +Q.get("maxblur") : undefined, efterbild: Q.has("efterbild") ? +Q.get("efterbild") : undefined });
 scen.prepend(renderer.domElement);
 renderer.domElement.style.width = "1920px"; renderer.domElement.style.height = "1080px";
 steg("astrid", 0.3, LADD.astrid);
@@ -298,7 +303,7 @@ function bild(t, R) {
     for (const k of ["elev", "dist", "cx", "cy"]) ut[k] = lerp(a[k], NARA[k], u);
     ut.dist *= lerp(1, 0.97, ease((t - T.tFolj - FOLJ_MS) / 4000));     // och sakta lite närmare (SV2-879: 0,97, var 0,94)
     ut.az = lerpVinkel(a.az, folj.th - 180, u);
-    return { id: "S3", namn: "folj", k: ut };                          // samma scen: ingen övertoning
+    return { id: "S3", namn: "folj", k: ut, u, fart: bollFart };        // samma scen: ingen övertoning; u + kulans fart styr skärpan (SV2-892)
   }
   return { id: "S1", k: KAM.S1 };
 }
@@ -769,10 +774,12 @@ const SLADD = [8, 16, 24, 32].map((d, i) => {
   return { d, s, a: [0.28, 0.18, 0.11, 0.06][i] };
 });
 const sladdTmp = [0, 0, 0];
+let bollFart = 0;                                                      // the ball's speed this frame, m/s (the trail and the close-up's motion blur read it)
 function sladd(t, sl) {
   const P = R?.plan, pa = P && t >= sl + 40;
   let fart = 0;
   if (pa) { const a = bollVid(P, t - 10, [0, 0, 0]), b = bollVid(P, t + 10, [0, 0, 0]); fart = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.02; }
+  bollFart = pa ? fart : 0;
   const styrka = Math.max(0, Math.min(1, (fart - 0.6) / 1.4));       // m/s: nothing on a slow ball, full on the track
   for (const g of SLADD) {
     if (!pa || styrka <= 0) { g.s.visible = false; continue; }
@@ -838,7 +845,8 @@ function rita(b) {
   if (MOBIL) klipp();
   stallRum(H, b.id === "S1" ? "S1" : "hjul");
   stallKamera(H, b.k);
-  renderer.render(scene, cam);
+  // the follow shot through the post chain (SV2-892); every other shot, the phone and the "lag" level straight to the canvas
+  if (!(b.namn === "folj" && skarpa.rita({ u: b.u, fart: b.fart }))) { skarpa.slut(); renderer.render(scene, cam); }
   if (b.id === "S1") { lappNu(); dealer.rita(renderer); }
 }
 // fliken dold mitt i kastet eller snurret: klipp, fysik och kamera hoppar fram till resultatet i S1 (inget hinner ur synk)
@@ -885,6 +893,7 @@ function ruta(nu) {
 
 // bildkvalitet (inställningarna): hög = skuggor (karta 1024), låg = utan skuggor för svagare datorer
 function satKvalitet(niva) {
+  skarpa.kvalitet(niva);                                               // "lag": the close-up without depth of field and trail (SV2-892)
   const pa = niva !== "lag";
   if (renderer.shadowMap.enabled === pa) return;
   renderer.shadowMap.enabled = pa;
@@ -892,7 +901,8 @@ function satKvalitet(niva) {
 }
 // ---------- uppvärmning: alla shaders kompileras före första bilden ----------
 laddText.textContent = LADD.studio;
-for (const b of [bild(-1, null), { id: "S3", k: KAM.S3 }, { id: "S3", k: { ...NARA, az: UPPHAMT - 180, mal: P205 } }]) { satt(-1); rita(b); }
+for (const b of [bild(-1, null), { id: "S3", k: KAM.S3 }, { id: "S3", namn: "folj", u: 1, fart: 2, k: { ...NARA, az: UPPHAMT - 180, mal: P205 } }]) { satt(-1); rita(b); }
+skarpa.slut();                                                         // (the close-up's chain compiled too; its trail starts empty)
 dealer.tonaTill(kast); dealer.mix(0.5); rita({ id: "S1", k: KAM.S1 }); dealer.visa(vila.kalla);
 renderer.copyFramebufferToTexture(snap); tonU.uA.value = 0.01; renderer.autoClear = false; renderer.render(tonScen, tonKam); renderer.autoClear = true;
 
