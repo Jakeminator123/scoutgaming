@@ -81,7 +81,13 @@ let loading = false;
 let playToken = 0;
 // Use the native HTTP media path on iOS. Keep full-file preparation in the
 // browser cache, but do not route its hardware decoder through Blob URLs.
-const nativeIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// Emil 21 Nov: a prospect's iPhone on 4G showed the dealer as a still, the cards laid on the clock and her mouth patch
+// beside her mouth: the takes never played. On this path a clip is fetched once into the browser's cache and then
+// fetched again by the phone's own player at the moment it must start, over the mobile line and next to the clips still
+// coming down. ?ios=blob plays the clips from memory on an iPhone too, as every other device does (the way to try it
+// on a phone before it becomes the rule).
+const iosDevice=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const nativeIOS=iosDevice&&new URLSearchParams(location.search).get('ios')!=='blob';
 // Dealer clips can come from a cache in front of this host (Kevin 12 Oct: media.scoutgg.dev through Cloudflare). The
 // server names it in /api/clips (MEDIA_BASE_URL, empty = this host). iOS plays the clip URL itself, so it stays here.
 let mediaBase='';
