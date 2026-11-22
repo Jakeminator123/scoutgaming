@@ -816,6 +816,17 @@ async function api(req, res, route) {
     return json(res, 200, { runpod: Boolean(runpodKey()), elevenlabs: Boolean(process.env.ELEVENLABS_VIDEO_KEY), lipsync: rorlig ? rorlig.status() : null });
   }
   if (await roulette.api(req, res, route)) return;
+  // Kevin 22 Nov: Klippstudio (this machine) sets its own table per dealer from its side panel, ks-<dealer>: room, felt,
+  // language, limits, tempo and logo. Only where the local .env has KLIPPSTUDIO_TOKEN (never staging or prod) and with it.
+  if (route === "studio/klippstudio" && req.method === "POST") {
+    if (!process.env.KLIPPSTUDIO_TOKEN || !authorized(req.headers, process.env.KLIPPSTUDIO_TOKEN)) return json(res, 401, { error: "fel eller saknad token" });
+    try {
+      const input = await body(req, LOGO_MAX + 50000);
+      if (!/^[a-z0-9]{1,24}$/.test(String(input?.dealer ?? ""))) throw new Error("Invalid dealer");
+      const { owner, ...t } = studioTables.put(`ks-${input.dealer}`, input, "klippstudio");
+      return json(res, 200, { ...t, url: studioTables.gameUrl(t) });
+    } catch (e) { return json(res, 400, { error: e.message }); }
+  }
   if (route === "studio/table") {
     if (req.method === "GET") {
       const t = studioTables.get(new URL(req.url, "http://x").searchParams.get("slug") ?? "");

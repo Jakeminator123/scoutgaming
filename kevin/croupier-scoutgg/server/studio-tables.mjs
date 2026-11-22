@@ -39,12 +39,13 @@ const slugOf = name => name.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g,
 
 // reserved(slug): true when a slug is already a table people play at (e.g. the public "astrid" room),
 // so a studio table never takes over its wallets and bets.
-// The deal tempos a studio table can have (Emil 10 Nov: only these two): Normal 1.5x and Fast 2x. The clips stay the 1x
-// originals; the page plays them faster (app.js) and the server lays the round out in frames/(24 x tempo).
-export const TEMPOS = Object.freeze([1.5, 2]);
-export const TEMPO_DEFAULT = 1.5;
-// A tempo from before 10 Nov (Slow 1x, Turbo 2.5x) or none at all: the nearest of the two.
-export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n : n > 1.75 ? 2 : TEMPO_DEFAULT; };
+// The deal tempos a studio table can have. Kevin 22 Nov ("ändra till normal hastighet"): Normal is the clips' own speed
+// (1x) again and the default; Emil's two of 10 Nov stay as Fast 1.5x and Turbo 2x. The clips stay the 1x originals; the
+// page plays them faster (app.js) and the server lays the round out in frames/(24 x tempo).
+export const TEMPOS = Object.freeze([1, 1.5, 2]);
+export const TEMPO_DEFAULT = 1;
+// Any other tempo (an old Turbo 2.5x) or none at all: the nearest of the three.
+export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n : n > 1.75 ? 2 : n > 1.25 ? 1.5 : TEMPO_DEFAULT; };
 // The table's language when its dealer does not speak the one it was saved with: English.
 export const langOf = (dealer, lang) => (DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
 
@@ -59,7 +60,8 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   const persist = () => { writeFileSync(file + ".tmp", JSON.stringify(tables)); renameSync(file + ".tmp", file); };
 
   // owner: the back office account that built it (Kevin 12 Oct: an aggregator only sees its own account).
-  function create(input = {}, owner = null) {
+  // The checks every table passes (create, and Klippstudio's put): the choices, the name, the logo.
+  function check(input = {}) {
     const config = {};
     // Kevin 28 Oct: a dealer that exists only on this machine (LOCAL_DEALERS in the local .env, read here because the env
     // file is loaded after this module) may have a table too, never on prod or staging
@@ -68,7 +70,7 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
       if (!(key === "dealer" ? [...allowed, ...localDealers] : allowed).includes(input[key])) throw new Error(`Invalid ${key}`);
       config[key] = input[key];
     }
-    if (!DEALER_LANGS[config.dealer].includes(config.lang)) throw new Error("Invalid lang");
+    if (!(DEALER_LANGS[config.dealer] ?? ["sv", "en"]).includes(config.lang)) throw new Error("Invalid lang");   // a local dealer: Swedish or English
     if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 28) throw new Error("Invalid table name");
     config.name = input.name.trim();
     // Kevin 20 Oct: a table can open in the phone layout on a computer too (desk-mode.js ?layout=mobile).
@@ -80,6 +82,11 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
       throw new Error("Logo must be a PNG, JPEG or WebP image under 300 KB");
     config.logo = input.logo || null;
     config.logoName = config.logo && typeof input.logoName === "string" ? input.logoName.slice(0, 80) : null;
+    return config;
+  }
+
+  function create(input = {}, owner = null) {
+    const config = check(input);
     const base = slugOf(config.name);
     let slug = base;
     for (let n = 2; tables[slug] || reserved(slug); n++) slug = `${base}-${n}`;
@@ -100,5 +107,15 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   // A back office account's own tables, newest first.
   const ownedBy = owner => Object.values(tables).filter(t => owner && t.owner === owner).sort((a, b) => b.created.localeCompare(a.created));
 
-  return { create, get, gameUrl, limitsFor, ownedBy, tempoFor };
+  // Kevin 22 Nov: Klippstudio's own table per dealer (ks-<dealer>), changed in place from its side panel (room, felt,
+  // language, limits, tempo, logo): the same checks as a new table, the same slug kept, so its link never changes.
+  function put(slug, input = {}, owner = null) {
+    if (!/^ks-[a-z0-9-]{1,30}$/.test(slug)) throw new Error("Invalid table");
+    const config = check(input);
+    tables[slug] = { ...config, slug, created: tables[slug]?.created ?? new Date().toISOString(), ...(owner ? { owner } : {}) };
+    persist();
+    return tables[slug];
+  }
+
+  return { create, put, get, gameUrl, limitsFor, ownedBy, tempoFor };
 }

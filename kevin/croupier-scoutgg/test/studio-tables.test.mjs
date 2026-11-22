@@ -74,22 +74,32 @@ test('a table can open in the mobile view on a computer (Kevin 20 Oct); the desk
   assert.equal(new URL(tables.gameUrl(mobile), 'http://x').searchParams.get('layout'), 'mobile');
 });
 
-test('a table keeps its deal tempo, Normal 1.5x or Fast 2x (Emil 10 Nov: only these two); none or an odd one is Normal', () => {
+test('a table keeps its deal tempo, Normal 1x, Fast 1.5x or Turbo 2x (Kevin 22 Nov: Normal is the clips\' own speed); none or an odd one is Normal', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
   const tables = createStudioTables(file);
-  const none = tables.create(table), fast = tables.create({ ...table, name: 'Fast', tempo: '2' }), odd = tables.create({ ...table, name: 'Odd', tempo: 'x' });
-  assert.equal(none.tempo, 1.5); assert.equal(fast.tempo, 2); assert.equal(odd.tempo, 1.5);
-  assert.equal(createStudioTables(file).tempoFor('fast'), 2);
-  assert.equal(tables.tempoFor('no-such-table'), 1.5, 'a room that is no studio table deals at Normal too');
+  const none = tables.create(table), fast = tables.create({ ...table, name: 'Fast', tempo: '1.5' }), turbo = tables.create({ ...table, name: 'Turbo', tempo: '2' }), odd = tables.create({ ...table, name: 'Odd', tempo: 'x' });
+  assert.equal(none.tempo, 1); assert.equal(fast.tempo, 1.5); assert.equal(turbo.tempo, 2); assert.equal(odd.tempo, 1);
+  assert.equal(createStudioTables(file).tempoFor('turbo'), 2);
+  assert.equal(tables.tempoFor('no-such-table'), 1, 'a room that is no studio table deals at Normal (1x) too');
 });
 
-test('tables saved with Slow 1x or Turbo 2.5x (before 10 Nov) open at the nearest tempo: Slow at Normal, Turbo at Fast', () => {
+test('saved tables open at their tempo or the nearest one: 1x (old Slow) at Normal, an old Turbo 2.5x at Turbo 2x, none at Normal', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
-  writeFileSync(file, JSON.stringify({ slow: { ...table, slug: 'slow', tempo: 1 }, turbo: { ...table, slug: 'turbo', tempo: 2.5 }, old: { ...table, slug: 'old' } }));
+  writeFileSync(file, JSON.stringify({ slow: { ...table, slug: 'slow', tempo: 1 }, fast: { ...table, slug: 'fast', tempo: 1.5 }, turbo: { ...table, slug: 'turbo', tempo: 2.5 }, old: { ...table, slug: 'old' } }));
   const tables = createStudioTables(file);
-  assert.equal(tables.tempoFor('slow'), 1.5); assert.equal(tables.tempoFor('turbo'), 2); assert.equal(tables.tempoFor('old'), 1.5);
+  assert.equal(tables.tempoFor('slow'), 1); assert.equal(tables.tempoFor('fast'), 1.5); assert.equal(tables.tempoFor('turbo'), 2); assert.equal(tables.tempoFor('old'), 1);
   assert.equal(tables.create({ ...table, name: 'Turbo', tempo: 2.5 }).tempo, 2);
-  assert.equal(tables.create({ ...table, name: 'Slow', tempo: 1 }).tempo, 1.5);
+  assert.equal(tables.create({ ...table, name: 'Slow', tempo: 1 }).tempo, 1);
+});
+
+test('Klippstudio keeps one table per dealer, changed in place (put, ks-<dealer>), with the same checks as a new table', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
+  const tables = createStudioTables(file);
+  const a = tables.put('ks-paow', { ...table, tempo: 1 }, 'klippstudio'), b = tables.put('ks-paow', { ...table, room: 'golden', tempo: 1.5 }, 'klippstudio');
+  assert.equal(a.slug, 'ks-paow'); assert.equal(b.slug, 'ks-paow'); assert.equal(b.room, 'golden'); assert.equal(b.created, a.created);
+  assert.equal(createStudioTables(file).tempoFor('ks-paow'), 1.5);
+  assert.throws(() => tables.put('paow', table), /Invalid table/, 'only ks- slugs');
+  assert.throws(() => tables.put('ks-paow', { ...table, room: 'nowhere' }), /Invalid room/);
 });
 
 test('Mårten is not in prod (Kevin 16 Oct): no new table gets him, and his saved tables open with Paow', () => {

@@ -14,13 +14,14 @@ const LIMITS={casual:{name:'Casual',range:'$1 – $500',bal:'$500.00',chips:[1,5
 const CHIP={1:['#e8e2d4','#a9a294','#5a554c','#1c1a16'],5:['#1b7866','#0e4138'],10:['#b88441','#5d3c1c'],25:['#c55b42','#713227'],50:['#a85c9e','#572c56'],100:['#424a51','#181c20'],500:['#7852b3','#402957'],1000:['#d6b46a','#7d6230','#fff5da','#201c13'],5000:['#2f6496','#163252'],10000:['#9a3443','#4d1621'],25000:['#26282c','#0b0c0e','#dbc18a','#dbc18a']};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const KEY='scout-bj-demo';
-// Emil 10 Nov: two tempos, Normal 1.5x and Fast 2x (server/studio-tables.mjs TEMPOS); the clips stay the 1x originals
-const TEMPOS={'1.5':'Normal','2':'Fast'};
-let st=Object.assign({screen:'login',email:'',dealer:'astrid2',room:'darkhall',felt:'prive',custom:'#7a5a2a',lang:'en',limit:'prive',name:'Privé Blackjack',open:'dealer',sound:true,logo:'',logoName:'',logoPos:'both',layout:'desk',tempo:'1.5'},JSON.parse(localStorage.getItem(KEY)||'{}'));
+// Kevin 22 Nov: Normal is the clips' own speed (1x) again; Emil's 1.5x and 2x stay as Fast and Turbo (server/studio-tables.mjs
+// TEMPOS); the clips stay the 1x originals
+const TEMPOS={'1':'Normal','1.5':'Fast','2':'Turbo'};
+let st=Object.assign({screen:'login',email:'',dealer:'astrid2',room:'darkhall',felt:'prive',custom:'#7a5a2a',lang:'en',limit:'prive',name:'Privé Blackjack',open:'dealer',sound:true,logo:'',logoName:'',logoPos:'both',layout:'desk',tempo:'1'},JSON.parse(localStorage.getItem(KEY)||'{}'));
 // a saved choice of a dealer no longer in the game moves to the closest one, as his tables do (studio-tables.mjs
 // RETIRED_DEALERS); a saved Slow or Turbo to the nearest tempo
 const RETIRED={marten:'paow',dragge:'paow',astrid:'astrid2',adebayor:'astrid2'};if(RETIRED[st.dealer])st.dealer=RETIRED[st.dealer];
-if(!DEALERS[st.dealer])st.dealer='astrid2';if(!TEMPOS[st.tempo])st.tempo=Number(st.tempo)>1.75?'2':'1.5';
+if(!DEALERS[st.dealer])st.dealer='astrid2';if(!TEMPOS[st.tempo])st.tempo=Number(st.tempo)>1.75?'2':Number(st.tempo)>1.25?'1.5':'1';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const fmt=v=>v>=1000?(v/1000)+'K':String(v);
 function chipEl(v){const e=document.createElement('span');e.className='chip';const c=CHIP[v];e.style.setProperty('--c',c[0]);e.style.setProperty('--s',c[1]);if(c[2])e.style.setProperty('--r',c[2]);if(c[3])e.style.setProperty('--t',c[3]);e.textContent=fmt(v);return e}
@@ -53,7 +54,7 @@ const lg=st.logo,fl=$('#feltLogo'),hl=$('#hdrLogo');showLogo(lg,fl,hl);fl.hidden
 $('#drop').classList.toggle('has',!!lg);if(lg){$('#logoThumb').src=lg;$('#logoName').textContent=st.logoName}
 const posName={both:'Felt + header',felt:'Felt',header:'Header'}[st.logoPos];$('[data-v="brand"]').textContent=lg?posName:'No logo';$('#rsLogo').textContent=lg?st.logoName+' · '+posName:'None';
 const layName=st.layout==='mobile'?'Mobile view':'Desktop table';$('[data-v="layout"]').textContent=layName;$('#rsLayout').textContent=layName;
-// Emil 28 Oct / 10 Nov: the table's tempo, Normal 1.5x or Fast 2x, for both dealers.
+// Emil 28 Oct / 10 Nov, Kevin 22 Nov: the table's tempo, Normal 1x, Fast 1.5x or Turbo 2x, for both dealers.
 const tempoName=TEMPOS[st.tempo]??'Normal';$('[data-v="tempo"]').textContent=tempoName;$('#rsTempo').textContent=tempoName;
 $('#pnSpec').textContent=d.name+' · '+ROOMS[st.room]+' · '+L.name;$('#readyName').textContent=st.name||'Blackjack';
 $('#shareUrl').textContent=st.slug?location.host+'/t/'+st.slug:location.host+'/t/'+((st.name||'blackjack').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'table');
