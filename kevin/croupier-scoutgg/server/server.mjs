@@ -715,6 +715,10 @@ async function api(req, res, route) {
   if (req.method === "GET" && route === "lip/gpu") {
     const q = new URL(req.url, "http://x").searchParams, d = String(q.get("dealer") ?? "");
     if (!rorlig || !rorligOn() || !READY_TAKES[d] || !rorlig.dealers.includes(d)) return json(res, 200, { redo: true, av: true });
+    // Kevin's machine (RORLIG_ENDPOINT_ID=local-none, 22 Nov): nothing to rent, a worker only dials in from our own GPU box.
+    // With none connected the table opens without the moving lip sync instead of waiting for a rental that never comes;
+    // once the box dials in, the screen waits for it as everywhere else.
+    if (process.env.RORLIG_ENDPOINT_ID === "local-none" && !rorlig.workers(d).length) return json(res, 200, { redo: true, av: true });
     // (not live(d): a page waiting is no table played, and the warm-up of her calls goes on meanwhile, 11 Nov)
     if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
     const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
