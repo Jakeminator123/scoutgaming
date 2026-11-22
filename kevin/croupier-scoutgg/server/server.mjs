@@ -683,6 +683,9 @@ async function api(req, res, route) {
     catch(e){return json(res,400,{error:e.message});}
   }
   if (req.method === 'GET' && route === 'presentation') {
+    // Kevin 22 Nov (the console full of 503s every 5 s): a machine without the BO's design service (BO_DESIGN_OFF=1 in its
+    // .env, Kevin's own) answers "nothing new", so the page keeps its built-in design quietly. Staging and prod never set it.
+    if (process.env.BO_DESIGN_OFF === '1') { res.writeHead(304); return res.end(); }
     const brand=new URL(req.url,'http://localhost').searchParams.get('brand')||'scout';
     try{const design=await readPresentation(brand),tag='"'+design.revision+'"';res.setHeader('ETag',tag);res.setHeader('Cache-Control','no-cache');if(req.headers['if-none-match']===tag){res.writeHead(304);return res.end();}return json(res,200,design);}
     catch{return json(res,503,{error:'Published design unavailable'});}
