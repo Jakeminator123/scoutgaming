@@ -44,7 +44,9 @@ html.rd body:has(.gate:not(.off)) .rd-pill { display: none; }
 html.rd:not(.desk) .studio { top: 114px; }
 
 /* ---- Dock: one floating card per phase ---- */
-html.rd .game-dock { top: auto; bottom: 84px; left: 10px; right: 10px; max-height: calc(100% - 84px - 52%); border-radius: 26px;
+/* Kevin 22 Nov ("det mellanrummet ska inte finnas"): the dock hugs its content; game-design.css gives phones a minimum height of 30.2 %,
+   which under the redesign left an empty field between the bet buttons and the balance bar */
+html.rd .game-dock { top: auto; bottom: 84px; left: 10px; right: 10px; min-height: 0; max-height: calc(100% - 84px - 52%); border-radius: 26px;
   background: var(--rd-dock); border: 1px solid var(--rd-line); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   padding: 14px 16px; box-sizing: border-box; gap: 12px; overflow: auto; color: #fff; }
 html.rd .game-dock .game-controls { display: flex !important; flex-direction: column; gap: 12px; }
