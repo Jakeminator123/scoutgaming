@@ -37,8 +37,14 @@ test('no card climbs into her hands, the shoe or her own cards', () => {
 
 test('one hand: calm steps up to four cards, the whole width from the fifth, newer cards up and to the right', () => {
   const a = anchors['3'], area = [a.cx - 72, a.cx + 72];
-  const four = diagonal(a, 4, area, size);
-  assert.deepEqual(four.map(c => c.x), [-27, -9, 9, 27]);   // 18 px apart, centred on the ring
+  // Kevin 21 Nov (his screenshot): with room, about half a card up and to the right per card, centred on the ring
+  const two = diagonal(a, 2, [a.cx - 200, a.cx + 200], size);
+  assert.deepEqual(two.map(c => c.x), [-22, 22]);
+  assert.deepEqual(two.map(c => c.y + 0), [0, -50]);
+  // in a narrow area the steps close up evenly and the hand fills it
+  const four = diagonal(a, 4, area, size), steps = four.slice(1).map((c, i) => c.x - four[i].x);
+  assert.ok(Math.abs(a.cx + four[0].x - W / 2 - area[0]) < 1e-6 && Math.abs(a.cx + four[3].x + W / 2 - area[1]) < 1e-6, 'four cards fill a narrow area');
+  assert.ok(steps.every(s => Math.abs(s - steps[0]) < 1e-6) && steps[0] <= 44, 'even steps, never wider than half a card');
   assert.ok(four.every((c, i) => i === 0 || c.y < four[i - 1].y));
   const five = diagonal(a, 5, area, size);
   assert.ok(Math.abs(a.cx + five[0].x - W / 2 - area[0]) < 1e-6 && Math.abs(a.cx + five[4].x + W / 2 - area[1]) < 1e-6, 'five cards fill the width');
@@ -80,11 +86,11 @@ test('split totals at full size never meet: lifted onto the cards bottom edge, s
 test("her cards: the upcard steps aside for the hole card, later cards spread right but end before a player's card in her row", () => {
   const a = { cx: 540, cy: 895 };
   assert.deepEqual(dealerRow(1, a, size), [{ x: 0, y: 0 }]);
-  assert.deepEqual(dealerRow(2, a, size).map(c => c.x), [-40, 0]);
+  assert.deepEqual(dealerRow(2, a, size).map(c => c.x), [-85, 0]);   // Kevin 21 Nov: the upcard beside the hole card, 6 px apart
   const free = dealerRow(6, a, size).map(c => c.x);
-  assert.deepEqual(free, [-40, 0, 40, 70, 94, 112]);
+  assert.deepEqual(free, [-85, 0, 40, 70, 94, 112]);
   const blocked = dealerRow(6, a, size, [[690, 769, 900]]);
   assert.ok(a.cx + blocked.at(-1).x + W / 2 <= 688 + 1e-6);
-  assert.deepEqual(blocked.slice(0, 2).map(c => c.x), [-40, 0]);
+  assert.deepEqual(blocked.slice(0, 2).map(c => c.x), [-85, 0]);
   assert.ok(topLimit(400, W) >= L.dealerTotalLow, 'players keep below her total');
 });

@@ -1,18 +1,25 @@
-import {chainClipAt,waitClipAt,upcomingChainAt} from './idle-chain.js';
+import {chainClipAt,waitClipAt,upcomingChainAt,LEAD} from './idle-chain.js';
 import {presentationState,themeChips,chipLabel} from './game-presentation.js';
-import { boxResults,createWinTracker,currentReceipt,mainResults,mainWin,showWinToast,visibleSideResults } from './win-feedback.js';
+import { betResults,createWinTracker,currentReceipt,mainResults,mainWin,showWinToast,visibleSideResults } from './win-feedback.js';
 import { createGameCards } from './game-cards.js';
 import { cardsIn,total } from './game-events.js';
-import { remarkForAction,createWinStreak,tableTalkFor } from './dealer-remarks.js';
+import { createWinStreak,tableTalkFor } from './dealer-remarks.js';
 import { firstFaceTime } from './card-face-projection.js';
 import { DEAL_CONTACT } from './card-table-layout.js';
 import { dealer,dealerRoom,readyVariant,variantOffset } from './dealers.js';
 import { boxLabel } from './box-label.js';
+import { createClockSync } from './clock-sync.js';
+import { t as txt } from './texter.js';
 const $=s=>document.querySelector(s);
+// Emil 7 Nov: how long before her body is needed for a talk her own idles stop (a 3 s idle that just began lands on VILA
+// in this at 2.5x, app.js settleIdleBy)
+const HOLD_LEAD=1300;
 const money=n=>`$${Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+// SV2-770: one format for a signed amount everywhere: +$25.00 / −$35.00 (a true minus sign, before the dollar).
+const signed=n=>(n>0?'+':n<0?'−':'')+money(Math.abs(n));
 export const tableSession=new URLSearchParams(location.search).get('session')||dealerRoom(dealer.id);
 
-export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{}}) {
+export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnter,onBusy,prepareMedia=async()=>{},warmPlan=()=>{},preloadNext=()=>{},warmSeats=()=>{},inside=()=>false,voiceReady=()=>true,remark=()=>{},speak=()=>false,lips=null,atRest=()=>true,hold=()=>{},warmTakes=()=>{},warmVoice=()=>{},mouthFirst=false,settle=()=>{}}) {
   const streak=createWinStreak();let quietTimer=null;
   const cards=createGameCards($('#gameCards'),manifest);
   let state=null,offset=0,sending=false,polling=false,notice='',chip=5,entered=false,entryStep=1,autoEntered=false;
@@ -28,11 +35,14 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const seats=mediaSeats(),language=state?.language??'en',key=`${language}:${seats.join(',')}`;
     if(mediaPromise&&key===mediaKey)return mediaPromise;
     mediaKey=key;preparing=true;
-    mediaPromise=prepareMedia(seats,(done,total)=>{if(key!==mediaKey)return;mediaNotice=done===total?'':`Preparing full-quality video · ${done}/${total}`;render();},language).then(()=>{if(key===mediaKey){preparing=false;mediaNotice='';render();}return true;},()=>{if(key===mediaKey){preparing=false;mediaPromise=null;mediaNotice='Video download interrupted. Tap again to retry.';render();}return false;});
+    mediaPromise=prepareMedia(seats,(done,total)=>{if(key!==mediaKey)return;mediaNotice=done===total?'':txt('preparingFull',{done,total});render();},language).then(()=>{if(key===mediaKey){preparing=false;mediaNotice='';render();}return true;},()=>{if(key===mediaKey){preparing=false;mediaPromise=null;mediaNotice=txt('videoInterrupted');render();}return false;});
     return mediaPromise;
   }
   let selected=new Set(),stepKey=null,currentDeal=null,lastTick=null,sourceFrame=0,renderKey='';
   const time=()=>Date.now()+offset;
+  // the table's clock from the answer with the shortest round trip, not the latest one (clock-sync.js, Emil 12 Nov)
+  const clock=createClockSync();
+  let stateSig=null;
   // the table waits for the deal until its last card has landed (plan.turnAt): the next player decides while the dealer
   // finishes the move, and a card he asks for starts after it (server/shared-table.mjs)
   const busy=()=>Boolean(state?.plan&&time()<(state.plan.turnAt??state.plan.endAt));
@@ -51,23 +61,27 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(!L)return;const key=JSON.stringify(L);if(key===limitsKey)return;limitsKey=key;
     const rack=document.querySelector('.chip-picker');
     if(rack&&[...rack.querySelectorAll('[data-chip]')].map(b=>Number(b.dataset.chip)).join()!==L.chips.join())
-      rack.replaceChildren(...L.chips.map(v=>{const b=document.createElement('button');b.type='button';b.dataset.chip=v;b.setAttribute('aria-label',`Chip ${v} dollars`);b.textContent=chipLabel(v);return b;}));
+      rack.replaceChildren(...L.chips.map(v=>{const b=document.createElement('button');b.type='button';b.dataset.chip=v;b.setAttribute('aria-label',txt('chipAria',{n:v}));b.textContent=chipLabel(v);return b;}));
     if(!chipPicked||!L.chips.includes(chip))chip=L.chips[0];   // a table starts on its smallest chip
     for(const b of document.querySelectorAll('.chip-picker [data-chip]'))b.setAttribute('aria-pressed',String(Number(b.dataset.chip)===chip));
     themeChips();boxes.setChipValues?.(L.chips);
-    $('#refillDemo').textContent=`+ ${whole(L.refill)} demo`;
-    const line=document.querySelector('.brand-lockup p');if(line)line.textContent=`${L.tableName??`${L.name} Blackjack`} · ${whole(L.min)} – ${whole(L.max)} · ${dealer.name}`;
+    $('#refillDemo').textContent=txt('refill',{amount:whole(L.refill)});
+    const line=document.querySelector('.brand-lockup p');if(line)line.textContent=txt('tableLine',{table:L.tableName??txt('tableName',{name:L.name}),min:whole(L.min),max:whole(L.max),dealer:dealer.name});
     const kicker=document.querySelector('.gate-kicker');if(kicker)kicker.textContent=`SCOUT / GAMING · ${L.name.toUpperCase()}`;
   }
   function accept(next,sentAt=Date.now()) {
     if(state&&(next.version<state.version||(next.version===state.version&&next.serverNow<state.serverNow)))return;
     const previous=state;
-    offset=next.serverNow-(sentAt+Date.now())/2;state=next;presentationState(next);applyLimits(next.limits);
+    offset=clock.add(next.serverNow,sentAt);state=next;if(next.sig)stateSig=next.sig;presentationState(next);applyLimits(next.limits);
     if(entered&&previous?.me?.seats.length&&!next.me?.seats.length){
-      entered=false;selected.clear();entryStep=1;notice='You left the table. Your seats are available.';
+      entered=false;selected.clear();entryStep=1;notice=txt('leftTable');
       $('#gate').classList.remove('off');document.querySelector('.app').classList.remove('seated');
     }
     if(next.plan?.id!==previous?.plan?.id)warmPlan(next.plan);
+    // Emil 12 Nov: another player took (or left) a seat: its takes are fetched now, in the background. Before, only the
+    // viewer's own seats were, and a card to another player's seat was fetched when the plan came (0.8-0.9 s a take on a
+    // good line: it started late, mid-take)
+    if(entered&&String(next.owners?.map(Boolean))!==String(previous?.owners?.map(Boolean)))warmSeats(mediaSeats(),next.language??'en');
     if(entered&&next.language!==previous?.language)ensureMedia();
     // A Table Studio link (/t/<slug>) sets the table's language once, the first time it is free to change.
     if(entered&&studioLanguage&&next.language===studioLanguage)studioLanguage=null;   // the table already speaks it
@@ -119,13 +133,20 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       if(studioTableLink&&!state.me?.seats.length&&!state.me?.leaving&&entryStep===1&&!sending&&seatsToJoin().length)queueMicrotask(joinTable);
       else $('#gate').classList.remove('off');
     }
+    // someone watching (the door is up: no seat yet, or the seats were given up) gets the table's clips too
+    if(!entered&&!mediaPromise)void ensureMedia();
     const nextRenderKey=JSON.stringify({...next,serverNow:0,notice});
     if(nextRenderKey!==stateRenderKey){stateRenderKey=nextRenderKey;render();}
   }
   async function fetchState(){
     if(document.hidden||polling||sending)return;polling=true;
-    try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state'})});const b=await r.json();if(!r.ok)throw new Error(b.error);if(notice.startsWith('Connection lost.'))notice='';accept(b,sentAt);$('#reconnectTable').hidden=true;}
-    catch{notice='Connection lost. Reconnecting to your table.';$('#reconnectTable').hidden=false;render();}
+    // Emil 12 Nov: the question names the state this page has (since); when nothing changed the server answers with its
+    // time alone (~60 bytes instead of ~5 kB, 86 times a minute), and the page keeps what it has
+    try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state',...(state&&stateSig?{since:stateSig}:{}),...(inside()?{inne:true}:{})})});const b=await r.json();if(!r.ok)throw new Error(b.error);
+      const lost=notice===txt('connectionLost');if(lost)notice='';
+      if(b.same&&state){if(b.serverNow>=state.serverNow){offset=clock.add(b.serverNow,sentAt);state.serverNow=b.serverNow;}if(lost)render();}else accept(b,sentAt);
+      $('#reconnectTable').hidden=true;}
+    catch{notice=txt('connectionLost');$('#reconnectTable').hidden=false;render();}
     finally{polling=false;}
   }
   async function request(op,extra={}) {
@@ -134,9 +155,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     try {
       let response,sentAt;
       for(let attempt=0;attempt<2;attempt++){try{sentAt=Date.now();response=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});break;}catch(e){if(attempt)throw e;}}
-      const body=await response.json();if(!response.ok)throw new Error(body.error||'Unable to reach the table');
+      const body=await response.json();if(!response.ok)throw new Error(body.error||txt('unreachable'));
       accept(body,sentAt);return true;
-    } catch(e){notice=e.message||'Unable to reach the table';audio?.play('error');return false;}
+    } catch(e){notice=e.message||txt('unreachable');audio?.play('error');return false;}
     finally{sending=false;render();}
   }
   // Nickname is asked once and remembered in this browser (feedback #2).
@@ -148,29 +169,42 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   const seatsToJoin=()=>selected.size?[...selected].sort():freeSeat();
   const guestName=()=>`Guest ${100+Math.floor(Math.random()*900)}`;
   const studioTableLink=new URLSearchParams(location.search).has('table');
+  // SV2-772: hearts and diamonds in the hand log are red, as on the cards (the row's light text made ♥ read as white).
+  // Text nodes only, so a player's name is never parsed as markup; U+FE0E asks for the text glyph, not an emoji.
+  function suitColours(row){
+    const parts=row.textContent.split(/([♥♦])/);if(parts.length<2)return;
+    row.replaceChildren(...parts.map(t=>{if(t!=='♥'&&t!=='♦')return document.createTextNode(t);const s=document.createElement('span');s.className='suit-red';s.textContent=t+'\uFE0E';return s;}));
+  }
   function renderSeats() {
     for(const i of selected)if(state?.owners[i]&&state.owners[i]!==state?.me?.id)selected.delete(i);
     $('#gate').dataset.step=entryStep===1?'boxes':'name';
     const seats=seatsToJoin();
-    $('#selectedBoxes').textContent=selected.size?`Your boxes: ${[...selected].map(boxLabel).sort((a,b)=>a-b).join(', ')}`:seats.length?`You sit at box ${boxLabel(seats[0])}`:'The table is full';
+    $('#selectedBoxes').textContent=selected.size?txt('yourBoxes',{boxes:[...selected].map(boxLabel).sort((a,b)=>a-b).join(', ')}):seats.length?txt('youSitAt',{box:boxLabel(seats[0])}):txt('tableFull');
     $('#entryBoxes').hidden=entryStep!==1;$('#entryName').hidden=entryStep!==2;
-    $('#entryBack').hidden=entryStep!==2;$('#changeName').hidden=entryStep!==1;$('#changeName').textContent=savedNick()?'Change nickname':'Choose nickname';
-    $('#enter').textContent=sending?'Joining...':entryStep===1?(savedNick()?`Play as ${savedNick()}`:'Play'):'Join table';
+    $('#entryBack').hidden=entryStep!==2;$('#changeName').hidden=entryStep!==1;$('#changeName').textContent=savedNick()?txt('changeNickname'):txt('chooseNicknameButton');
+    $('#enter').textContent=sending?txt('joining'):entryStep===1?(savedNick()?txt('playAs',{name:savedNick()}):txt('play')):txt('joinTable');
     $('#enter').disabled=sending||!state||!seats.length;
     // the one click is taken: show it working while the video loads, and don't take a second one
-    if(preparing){$('#enter').textContent='Preparing video…';$('#enter').disabled=true;}
-    $('#entryError').textContent=mediaNotice||notice||(state?.pausedUntil>time()?'Your 24-hour demo break is active.':'');
+    if(preparing){$('#enter').textContent=txt('preparingVideo');$('#enter').disabled=true;}
+    $('#entryError').textContent=mediaNotice||notice||state?.operator?.message||(state?.pausedUntil>time()?txt('breakActiveNotice'):'');   // operator block / table closed (ON-032/033)
   }
   function renderRoster() {
     const list=$('#playersAtTable');list.replaceChildren();
     for(const p of state?.players??[]) {
       const tag=document.createElement('span');tag.className='player-tag';tag.dataset.online=String(p.online);tag.dataset.mine=String(p.id===state.me?.id);
-      tag.textContent=`${p.name}${p.id===state.me?.id?' (you)':''} · ${p.seats.map(boxLabel).sort((a,b)=>a-b).join(', ')}${p.online?'':' · reconnecting'}`;list.append(tag);
+      tag.textContent=`${p.name}${p.id===state.me?.id?txt('you'):''} · ${p.seats.map(boxLabel).sort((a,b)=>a-b).join(', ')}${p.online?'':txt('reconnecting')}`;list.append(tag);
     }
-    if(!list.children.length){const text=document.createElement('span');text.textContent='Be the first to join';list.append(text);}
-    $('#here').textContent=(state?.players.filter(p=>p.online).map(p=>p.name).join(' · ')||'No players yet');
+    if(!list.children.length){const text=document.createElement('span');text.textContent=txt('beFirst');list.append(text);}
+    $('#here').textContent=(state?.players.filter(p=>p.online).map(p=>p.name).join(' · ')||txt('noPlayers'));
     boxes.setPlayers?.(state?.players??[],state?.me?.id);
   }
+  // Emil 12 Nov ("it must flow on a worse line too"): a take still being fetched when its step begins (a slow line, a round
+  // another player started) must not hold the game. The card followed the take's frames alone, so until the take came up
+  // it stayed off the table and then appeared when the step ended. Now, until the take's first frame is on screen
+  // (dealStarted), the card follows the table's clock: it lies on its place at the time it would have landed, with or
+  // without the take.
+  const MOUTH_GRACE=400;   // ms a line of the table waits for its mouth (syncTalk)
+  let dealStarted=false;
   function drawCards() {
     if(!state)return;
     const plan=state.plan,now=time();
@@ -179,15 +213,16 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     let revealed=Boolean((plan&&now<plan.endAt?plan.before:round)?.dealer.length>1);
     if((plan&&now<plan.endAt?plan.before:round)?.holeDraw)visible.add((plan&&now<plan.endAt?plan.before:round).holeDraw);
     if(plan)for(const s of plan.steps){
-      if(s.kind==='reveal'&&now>=s.startAt){const elapsed=currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000-variantOffset(readyVariant(plan,s),s.track);if(!s.clip||elapsed>=firstFaceTime(s.track??'flip'))revealed=true;}
+      if(s.kind==='reveal'&&now>=s.startAt){const elapsed=dealStarted&&currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);if(!s.clip||elapsed>=firstFaceTime(s.track??'flip'))revealed=true;}
       if(s.kind==='deal') {
         // Not adopted yet (a plan that arrived late): count from the deal take too, past a ready dealer's in-transition.
-        const elapsed=currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000-variantOffset(readyVariant(plan,s),s.track);
+        const elapsed=dealStarted&&currentDeal?.shoeDraw===s.shoeDraw&&currentDeal?.kind===s.kind?sourceFrame:(now-s.startAt)/1000*(s.rate??1)-variantOffset(readyVariant(plan,s),s.track);
         if(elapsed>=firstFaceTime(s.track??s.seat))visible.add(s.shoeDraw);
       }
     }
-    trackWins(state,visible,entered);boxes.setSideAwards?.(visibleSideResults(state,visible).map(r=>({...r,animate:entered})));
-    boxes.setMainResults?.(round?.phase==='settled'&&!(plan&&now<plan.endAt)?mainResults(round,state.roundId).map(r=>({...r,animate:entered})):[]);
+    boxes.setDealt?.((round?.hands??[]).filter(h=>h.cards.some(c=>visible.has(c.shoeDraw))).map(h=>h.box));   // SV2-770: the side-bet tag under a dealt box
+    trackWins(state,visible,entered);boxes.setSideAwards?.(visibleSideResults(state,visible).map(r=>({...r,animate:true})));
+    boxes.setMainResults?.(round?.phase==='settled'&&!(plan&&now<plan.endAt)?mainResults(round,state.roundId).map(r=>({...r,animate:true})):[]);
     if(sideSoundPending){sideSoundPending=false;audio?.play('bigwin');}
     // The old text row is hidden; win toasts and the chip piles carry feedback.
     const focus=currentDeal?round?.hands.findIndex(h=>h.cards.some(c=>c.shoeDraw===currentDeal.shoeDraw)):null;
@@ -199,9 +234,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const b=busy(),me=state.me,round=state.round,ready=mine()?.ready,paused=state.pausedUntil>time();
     renderedBusy=b;
     $('#leaveTable').hidden=!entered;$('#leaveTable').disabled=sending||Boolean(me?.leaving);
-    $('#leaveTable').textContent=me?.leaving?'Leaving after hand…':'Leave table';
+    $('#leaveTable').textContent=me?.leaving?txt('leavingAfterHand'):txt('leaveTable');
     $('#pauseDemo').disabled=sending||paused;
-    $('#pauseDemo').textContent=paused?'Break active':'Take a break';
+    $('#pauseDemo').textContent=paused?txt('breakActive'):txt('takeBreak');
     const turn=!me?.leaving&&round?.phase==='decisions'&&ownerOfHand()===me?.id&&state.phase==='round';
     const betting=entered&&state.phase==='bets'&&!paused;
     const language=$('#dealerLanguage');
@@ -211,7 +246,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const spoken=dealer.lines===undefined?(state.availableLanguages??['en']).filter(l=>l!=='sv'&&l!=='pt'&&l!=='ko'):dealer.lines??['en'];
     for(const option of language.options){const ok=(state.availableLanguages??['en']).includes(option.value)&&spoken.includes(option.value);option.disabled=!ok;option.hidden=!ok;}
     language.disabled=!entered||sending||preparing||paused||state.phase!=='bets'||state.bets.some(b=>Object.values(b).some(v=>v>0));
-    $('#dealerLanguageHint').textContent=!entered?`Join the table to choose ${dealer.name}’s language.`:state.phase!=='bets'||state.deadline?'Available before placing bets in the next round.':'Shared by everyone at this table. Choose before placing bets.';
+    $('#dealerLanguageHint').textContent=!entered?txt('dealerLanguageJoin',{dealer:dealer.name}):state.phase!=='bets'||state.deadline?txt('dealerLanguageNext'):txt('dealerLanguageShared');
     const choosing=!$('#gate').classList.contains('off')&&entryStep===1;
     boxes.setPreview(false);boxes.setEnabled(choosing||betting&&!sending&&!ready);   // bets need no video: only "Deal now" waits for it
     boxes.setSelection(choosing,selected);boxes.setPlayers(state.players,me?.id);
@@ -222,22 +257,22 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const smallest=state.limits?.chips[0]??5,broke=!!me&&state.phase==='bets'&&me.balance<smallest&&!ownStake();
     document.querySelector('.table-wallet')?.classList.toggle('out-of-chips',broke);$('#refillDemo').classList.toggle('needed',broke);
     const stake=round?round.hands.filter(h=>own().includes(h.box)).reduce((n,h)=>n+h.stake+h.pp+h.tp+(h.insured||0),0):ownStake();
-    $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=`${state.shoe.remaining} cards in the shoe`;
-    $('#lastReturnLabel').textContent=state.phase==='round'?'Previous return':'Last return';
+    $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=txt('cardsInShoe',{n:state.shoe.remaining});
+    $('#lastReturnLabel').textContent=state.phase==='round'?txt('previousReturn'):txt('lastReturn');
     $('#gameControls').dataset.phase=state.phase==='bets'?'bets':state.phase==='settled'?'settled':round?.phase;
-    $('#gameStatus').textContent=(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?`Your new boxes (${me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}) apply from the next round`:(broke&&!paused&&!notice)?`Out of chips. Tap + ${whole(state.limits?.refill??1000)} demo to keep playing.`:(paused?`Demo break until ${new Date(state.pausedUntil).toLocaleString()}. Existing hands can stand or time out.`:mediaNotice||notice)||(me?.leaving?'Finishing your hand automatically, then freeing your seats':b?(document.documentElement.classList.contains('desk')?'':`${dealer.name} is dealing`):state.phase==='settled'?'Round complete':state.phase==='bets'?ready?'Ready. Waiting for the table':'Choose a chip and place your bets':round?.phase==='insurance'?state.insuranceDue?'Would you like insurance?':'Waiting for insurance decisions':turn?`Your turn · box ${boxLabel(round.hands[round.active].box)} · ${total(round.hands[round.active].cards)}`:`${playerName(ownerOfHand())} is playing`);
+    $('#gameStatus').textContent=(state.featureNotice&&!notice)?state.featureNotice.message:(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):b?(document.documentElement.classList.contains('desk')?'':txt('dealerDealing',{dealer:dealer.name})):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())}));
     $('#betControls').hidden=!betting;$('#betActions').hidden=!betting;
     $('#actionControls').hidden=!turn||b||!entered;
     for(const btn of document.querySelectorAll('[data-action]'))btn.disabled=sending||b||(paused&&btn.dataset.action!=='stand')||!turn||!round.legalActions.includes(btn.dataset.action)||(['double','split'].includes(btn.dataset.action)&&round.hands[round.active].stake>me.balance);
     $('#insuranceControls').hidden=!state.insuranceDue||b||!entered||Boolean(me?.leaving);
     const cost=round?.hands.filter(h=>own().includes(h.box)).reduce((n,h)=>n+h.stake/2,0)??0;
-    $('#insuranceCost').textContent=money(cost);$('#insuranceHint').textContent=cost>(me?.balance??0)?'Insufficient demo balance':'Half your main bets. Covers your boxes only.';
+    $('#insuranceCost').textContent=money(cost);$('#insuranceHint').textContent=cost>(me?.balance??0)?txt('insufficient'):txt('insuranceHint');
     for(const btn of document.querySelectorAll('[data-insurance]'))btn.disabled=sending||(btn.dataset.insurance==='yes'&&(paused||cost>(me?.balance??0)));
     // Kevin 27 Oct ("you won dyker upp innan man ser hennes kort"): the result and Next round wait for the plan's end (the
     // cards are drawn from the round only then), not for turnAt (62 % into the last take), which is for decisions.
     const bEnd=Boolean(state?.plan&&time()<state.plan.endAt);
     $('#nextRound').hidden=state.phase!=='settled'||bEnd||!entered;$('#nextRound').disabled=sending;
-    $('#dealNow').textContent=ready?'Ready ✓':preparing?'Loading…':'Deal';$('#dealNow').disabled=sending||ready||preparing||!ownStake();
+    $('#dealNow').textContent=ready?txt('readyCheck'):preparing?txt('loading'):txt('deal');$('#dealNow').disabled=sending||ready||preparing||!ownStake();
     // John 12 Oct: only the buttons that apply show (Undo/Clear/2x with a bet down, Repeat with a previous bet and none down).
     for(const id of ['clearBets','doubleBets','undoBet']){$('#'+id).hidden=!ownStake();$('#'+id).disabled=sending||ready;}
     $('#repeatBet').hidden=ownStake()>0||!me?.repeatable||state.phase!=='bets';$('#repeatBet').disabled=sending||ready;
@@ -245,17 +280,17 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     for(const btn of document.querySelectorAll('[data-chip]'))btn.disabled=sending||ready;
     $('#changeSeats').disabled=sending;   // mid-round changes are queued for the next round (feedback #7)
     const list=$('#handList');list.replaceChildren();
-    if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;list.append(row);});
+    if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;suitColours(row);list.append(row);});
     const receipt=currentReceipt(state);
     $('#roundResult').hidden=state.phase!=='settled'||!receipt||bEnd;
-    if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=(receipt.net>0?'+':'')+money(receipt.net);$('#roundReturn').textContent=`Returned ${money(receipt.returned)} · staked ${money(receipt.staked)}`;
-      const word={win:'Win',push:'Push',bust:'Bust',lose:'Lose'};
-      $('#roundBoxes').replaceChildren(...boxResults(receipt).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;
-        li.textContent=`Box ${boxLabel(r.box)} · ${word[r.outcome]} · ${r.outcome==='push'?'stake back':(r.net>0?'+':'−')+money(Math.abs(r.net))}`;return li;}));}
+    if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=txt('roundReturn',{returned:money(receipt.returned),staked:money(receipt.staked)});
+      const word={win:txt('win'),push:txt('push'),bust:txt('bust'),lose:txt('lose')},bet={main:txt('main'),pp:'Perfect Pairs',tp:'21+3'};
+      $('#roundBoxes').replaceChildren(...betResults(receipt).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;li.dataset.bet=r.bet;
+        li.textContent=`${txt('boxResult',{box:boxLabel(r.box)})} · ${r.bet!=='main'||r.withSide?bet[r.bet]+' · ':''}${word[r.outcome]} · ${r.outcome==='push'?txt('stakeBack'):signed(r.net)}`;return li;}));}
 
-    {const last=me?.lastSettlement;$('#lastReturn').title=last?`Last completed round: staked ${money(last.staked)}, returned ${money(last.returned)} including stakes, net ${money(last.net)}`:'Last completed round, including returned stakes';}
+    {const last=me?.lastSettlement;$('#lastReturn').title=last?txt('lastRoundTitle',{staked:money(last.staked),returned:money(last.returned),net:signed(last.net)}):txt('lastRoundNone');}
     if(receipt&&state.phase==='settled'){
-      const row=document.createElement('div');row.className='hand-summary';row.textContent=`Your round: staked ${money(receipt.staked)} · returned ${money(receipt.returned)} · net ${money(receipt.net)}`;list.append(row);
+      const row=document.createElement('div');row.className='hand-summary';row.textContent=txt('yourRound',{staked:money(receipt.staked),returned:money(receipt.returned),net:signed(receipt.net)});list.append(row);
     }
     drawCards();updateClock();onBusy?.(b||sending);
   }
@@ -273,8 +308,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const nextClockKey=`${seconds}:${deadline}:${deciding}:${ownerOfHand()}:${state?.round?.phase}`;
     if(nextClockKey===clockKey)return;clockKey=nextClockKey;
     el.dataset.urgent=String(!!deadline&&seconds<=5);el.dataset.waiting=String(!deadline);
-    $('#timerValue').textContent=seconds;$('#timerLabel').textContent=deciding?'Decision':'Closes in';
-    el.setAttribute('aria-label',deciding?'Time remaining to decide':'Time until dealing');
+    $('#timerValue').textContent=seconds;$('#timerLabel').textContent=deciding?txt('decision'):txt('closesIn');
+    el.setAttribute('aria-label',deciding?txt('timeToDecide'):txt('timeToDeal'));
     const key=deadline&&seconds<=5&&seconds>0?`${deadline}:${seconds}`:null;if(key&&key!==lastTick&&entered)audio?.play('timer');lastTick=key;
   }
   // The table's talk track (state.talk, server/rorlig-lipsync.mjs): lines and answers spoken over the clips. Each starts on
@@ -291,41 +326,87 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       if(!warmed.has(t.id)){warmed.add(t.id);if(warmed.size>40)warmed.delete(warmed.values().next().value);if(now<t.endAt)warmVoice(t);if(t.idle?.length)warmTakes([...new Set(t.idle.map(c=>c.take))]);}
       // every tick, not once: each clip of the plan clears the idle hold (playNow), and no idle may start under a line
       const shift=spoken.get(t.id)??0;
-      if(!t.flex&&now<t.endAt)hold(t.endAt-now+300);
+      // Emil 7 Nov (mouthFirst): a talk known seconds ahead (her answers 2.5 s, a round's line sooner) held every idle from
+      // then on, a still of 2-7 s before she spoke; her idles now play on until HOLD_LEAD before her body is needed (its
+      // chain or her first word), and the one still playing then is sped onto VILA in time (settle, at most 2.5x)
+      const needed=Math.min(t.startAt,t.kartaStart??t.startAt,t.idle?.[0]?.startAt??Infinity);
+      if(!t.flex&&now<t.endAt&&(!mouthFirst||now>=needed-HOLD_LEAD))hold(t.endAt-now+300);
       else if(t.flex&&spoken.has(t.id)&&now-shift<t.endAt)hold(t.endAt-(now-shift)+300);
       if(spoken.has(t.id))continue;
       if(t.flex){
         if(now>=t.endAt+6000)continue;
         lips?.talk(t,false);
-        if(now>=t.startAt-1500)hold(t.endAt-t.startAt+7000);
-        if(now>=t.startAt&&(atRest()||now>=t.startAt+6000)){const shift=now-t.startAt;spoken.set(t.id,shift);lips?.talk(t,speak(t,0,t.endAt-t.startAt)!==false,shift);}
+        // Emil 7 Nov (mouthFirst): held for its whole length plus 7 s from before its start, the hold outlived the answer
+        // by ~5.5 s, a still after every one of her answers; she waits only until it starts (then endAt+300, above)
+        if(now>=t.startAt-1500)hold(mouthFirst?Math.max(0,t.startAt-now)+300:t.endAt-t.startAt+7000);
+        // Emil 13 Nov (the rule, both): started only with her voice and her mouth here; neither by 6 s after its time: words only
+        const both=!mouthFirst||(lips?.hinner(t.id,t.startAt,12)===true&&voiceReady(t));
+        if(now>=t.startAt&&both&&(atRest()||now>=t.startAt+6000)){const shift=now-t.startAt;spoken.set(t.id,shift);lips?.talk(t,speak(t,0,t.endAt-t.startAt)!==false,shift);}
+        else if(mouthFirst&&!both&&now>=t.startAt+6000){spoken.set(t.id,0);speak(t,0,t.endAt-t.startAt,{tyst:true});}
         continue;
       }
       if(now>=t.endAt)continue;
-      lips?.talk(t,true);
-      if(now>=t.startAt-40){spoken.set(t.id,0);lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now)!==false);}
+      // Emil 13 Nov ("she never said 21: her mouth moved a little, no sound came"; then the rule: "her voice always together
+      // with its lip-sync clip, never one without the other; on a line too poor for that, the chat text alone").
+      // Before: her mouth was on from the talk's first map frame, and whether her voice would follow was decided once, at
+      // her first word, on the mouth alone: a frame still being decoded then meant no voice (shown as words) after her
+      // mouth had begun to move, and a sound not down yet started past its opening or not at all under a moving mouth.
+      // Now BOTH must be here: the mouth for the frame on screen (hinner) and the line's sound loaded (voiceReady, app.js).
+      //   - before her first word her mouth shows only while both are here
+      //   - at her first word both here: said. Not yet: a line of the table (a call, a result) waits up to MOUTH_GRACE,
+      //     mouth off, and is then said from where it is (its sound that far in, the mouth with it)
+      //   - still not both: the words alone (the caption, the chat), no voice and no mouth
+      //   - a line's mouth "only has to have begun" (need 1 frame: its pieces come about as fast as she speaks) holds on a
+      //     good line only: where the page has measured a slow one (lip-layer.js natet: a lower level asked for, or
+      //     250 ms a piece) a quarter of a second of mouth must be here; else her voice ran on with her mouth still
+      //     (2 Mbit/s, prov-utrop.mjs; with half a second and the answers' rate test nearly every line became words only)
+      const slow=(n=>Boolean(n)&&(n.q>0||n.styck>250))(lips?.natet?.());
+      const mouthAt=at=>!mouthFirst||lips?.hinner(t.id,at,t.kind==='line'?(slow?6:1):12)===true;
+      const sound=!mouthFirst||voiceReady(t);
+      // before her first word: her mouth shows only when her first word is sure to follow (the same test as at the start)
+      lips?.talk(t,now<t.startAt-40?sound&&mouthAt(t.startAt):false);
+      // Emil 6 Nov (mouthFirst, a dealer with the shared chat): an idle gesture still playing lands on VILA before she speaks
+      // (app.js settleIdleBy)
+      if(mouthFirst&&now<needed)settle(needed);
+      if(now>=t.startAt-40){
+        const ok=sound&&mouthAt(Math.max(now,t.startAt));
+        if(!ok&&t.kind==='line'&&now<t.startAt+MOUTH_GRACE)continue;
+        spoken.set(t.id,0);
+        lips?.talk(t,speak(t,Math.max(0,now-t.startAt),t.endAt-now,{tyst:!ok})!==false&&ok);}
     }
     lips?.prune();
   }
   lips?.setClock(()=>time());
+  let stepTimerFor=0;
   function syncPlayback() {
-    if(document.hidden)return;updateClock();if(!state||!entered)return;
+    // Emil 13 Nov ("when you lose your seat you do not see the animations; I want to see and hear everything at the table
+    // even when not seated: as it is it just looks broken"): the table plays for someone watching too. Before, nothing of
+    // the plan was played without a seat (no takes, no cards dealt, no lines): the dealer stood still over a dimmed table.
+    if(document.hidden)return;updateClock();if(!state)return;
     const now=time(),plan=state.plan;
     syncTalk(now);
     const step=plan?.steps.find(s=>s.clip&&now>=s.startAt&&now<s.endAt);
     const upcoming=plan?.steps.find(s=>s.clip&&s.startAt>now);
-    if(upcoming&&upcoming.startAt-now<1200)preloadNext({...upcoming.clip,variant:readyVariant(plan,upcoming)});
+    if(upcoming&&upcoming.startAt-now<1200)preloadNext({...upcoming.clip,variant:readyVariant(plan,upcoming),startAt:upcoming.startAt});
+    // Emil 12 Nov: the take after it too (app.js: on a computer, into an empty element), and the step starts on its time,
+    // not on this 50 ms tick (a take came up 25 ms late on average, up to 50)
+    const second=upcoming&&plan.steps.find(s=>s.clip&&s.startAt>upcoming.startAt);
+    if(second&&second.startAt-now<2200)preloadNext({...second.clip,variant:readyVariant(plan,second),startAt:second.startAt},true);
+    if(upcoming&&upcoming.startAt-now<60&&stepTimerFor!==upcoming.startAt){stepTimerFor=upcoming.startAt;setTimeout(syncPlayback,Math.max(0,upcoming.startAt-now)+1);}
     const key=step?`${plan.id}:${step.startAt}`:null;
     if(key!==stepKey) {
       stepKey=key;if(currentDeal){cards.endDeal();currentDeal=null;renderKey='';}
       if(step) {
         // A ready dealer's run variant may start with his in-transition: card timing counts from the deal take itself.
         const variant=readyVariant(plan,step),lead=variantOffset(variant,step.track);
-        currentDeal=step.kind==='deal'||(step.kind==='reveal'&&step.clip)?step:null;sourceFrame=Math.max(0,(now-step.startAt)/1000)-lead;let landed=false;
+        dealStarted=false;
+        currentDeal=step.kind==='deal'||(step.kind==='reveal'&&step.clip)?step:null;sourceFrame=Math.max(0,(now-step.startAt)/1000)*(step.rate??1)-lead;let landed=false;
         
         // fit: a ready dealer's take is shorter than the slot (timed on Astrid's): the player stretches it to the slot.
-        playNow({...step.clip,variant,kind:'shared-game',fit:dealer.ready&&currentDeal?(step.endAt-step.startAt)/1000:null,startOffset:Math.max(0,(now-step.startAt)/1000), timelineTime:()=>Math.max(0,(time()-step.startAt)/1000),
-          onStart:()=>{if(stepKey!==key)return;if(currentDeal)cards.beginDeal(step.seat,step.shoeDraw,step.track??step.seat);},
+        // A table's tempo (step.rate, Emil 28 Oct) gives a slot of frames/(24*rate): the same fit plays it rate times faster,
+        // and every count of his frames here is media time (wall time * rate).
+        playNow({...step.clip,variant,kind:'shared-game',slot:(step.endAt-step.startAt)/1000,tempo:step.rate??null,fit:dealer.ready&&currentDeal?(step.endAt-step.startAt)/1000:null,startOffset:Math.max(0,(now-step.startAt)/1000)*(step.rate??1), timelineTime:()=>Math.max(0,(time()-step.startAt)/1000),
+          onStart:()=>{if(stepKey!==key)return;dealStarted=true;if(currentDeal)cards.beginDeal(step.seat,step.shoeDraw,step.track??step.seat);},
           onFrame:frame=>{if(stepKey!==key)return;frame-=lead;sourceFrame=frame;if(currentDeal){drawCards();cards.advanceDeal(frame);if(!landed&&frame>=DEAL_CONTACT[step.track??step.seat].contact){landed=true;audio?.play('land');}}},
         });
       }
@@ -367,19 +448,19 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   $('#copyTableLink').addEventListener('click',async()=>{const btn=$('#copyTableLink'),label=btn.dataset.label??=btn.textContent;
     const url=new URL(location.href);url.searchParams.set('session',tableSession);const link=url.href;
     const say=(text,ms=2200)=>{btn.textContent=text;clearTimeout(btn._t);btn._t=setTimeout(()=>{btn.textContent=label;},ms);};
-    try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:document.title,text:'Join my blackjack table',url:link});say('Shared ✓');return;}}catch(e){if(e?.name==='AbortError')return;}
-    try{await navigator.clipboard.writeText(link);say('Link copied ✓');}
-    catch{try{const ta=Object.assign(document.createElement('textarea'),{value:link});ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();say(ok?'Link copied ✓':'Copy failed');if(!ok)window.prompt?.('Table link',link);}catch{say('Copy failed');}}});
+    try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:document.title,text:txt('joinMyTable'),url:link});say(txt('shared'));return;}}catch(e){if(e?.name==='AbortError')return;}
+    try{await navigator.clipboard.writeText(link);say(txt('linkCopied'));}
+    catch{try{const ta=Object.assign(document.createElement('textarea'),{value:link});ta.style.cssText='position:fixed;opacity:0';document.body.append(ta);ta.select();const ok=document.execCommand('copy');ta.remove();say(ok?txt('linkCopied'):txt('copyFailed'));if(!ok)window.prompt?.(txt('tableLink'),link);}catch{say(txt('copyFailed'));}}});
   // One listener for the rack, so a rebuilt rack (other table limits) keeps working.
   document.querySelector('.chip-picker').addEventListener('click',e=>{const btn=e.target.closest('[data-chip]');if(!btn)return;chip=Number(btn.dataset.chip);chipPicked=true;unlock();audio?.play('click');for(const other of document.querySelectorAll('.chip-picker [data-chip]'))other.setAttribute('aria-pressed',String(other===btn));});
   for(const [id,op] of [['dealNow','ready'],['clearBets','clear'],['undoBet','undo'],['doubleBets','doubleBets'],['repeatBet','repeat'],['allSeats','allSeats'],['nextRound','next'],['refillDemo','refill']])$('#'+id).addEventListener('click',async()=>{unlock();if(await request(op,{chip})){audio?.play('chip');if(op==='refill'){notice=`Added ${whole(state?.limits?.refill??1000)} in demo funds`;render();}}});
-  for(const btn of document.querySelectorAll('[data-action]'))btn.addEventListener('click',()=>{unlock();const r=state?.round,hand=r?.hands?.[r.active];request('act',{action:btn.dataset.action}).then(ok=>{if(ok)remark(remarkForAction(btn.dataset.action,hand?.cards));});});
+  for(const btn of document.querySelectorAll('[data-action]'))btn.addEventListener('click',()=>{unlock();request('act',{action:btn.dataset.action});});   // Emil 10 Nov: no remark on the player's hit or stand any more
   for(const btn of document.querySelectorAll('[data-insurance]'))btn.addEventListener('click',()=>{unlock();request('insurance',{take:btn.dataset.insurance==='yes'});});
   $('#leaveTable').addEventListener('click',()=>request('leave'));
   $('#pauseDemo').addEventListener('click',async()=>{if(confirm('Start a 24-hour demo break on this browser profile? New bets and refills will be blocked on every table. This break cannot be cancelled. Existing hands can stand or time out.'))await request('pause');});
   $('#reconnectTable').addEventListener('click',fetchState);
   $('#previewMode').disabled=true;$('#previewMode').closest('label').hidden=true;
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){stepKey=null;fetchState();syncPlayback();}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){stepKey=null;clock.reset();fetchState();syncPlayback();}});
   setInterval(fetchState,700);setInterval(syncPlayback,50);fetchState();
   return {select:async(id,field='main')=>{
     const seat=Number(id.slice(-1))-1;
@@ -397,7 +478,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(!await request('join',{name,seats:state.me.boxesAfterRound??state.me.seats}))return null;
     try{localStorage.setItem(NICK,state.me.name);}catch{}
     return state.me.name;
-  },sourceStarted:id=>cards.sourceStarted(id),get busy(){return busy()||sending;},get playing(){return state?.phase==='round';},
+  },sourceStarted:id=>cards.sourceStarted(id),get busy(){return busy()||sending;},get playing(){return state?.phase==='round';},get settled(){return state?.phase==='round'&&state?.round?.phase==='settled';},
     // The idle take the table shows right now under a talk said at rest (null: none due): {take, frames, offset s,
     // timelineTime} on the table clock, shifted like the talk when this viewer started it late (flex). app.js plays it
     // in place of a random idle, so the mouth patches (tagged take and frame) land on the body every viewer shows.
@@ -405,8 +486,16 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     // a talk's own chain first, else the wait's chain while the table waits for a player (Kevin 20 Oct)
     // the first clip of a chain starting within 2.5 s (a wait, a talk's chain), for the player to load ahead
     get upcomingChain(){const n=time();const r=upcomingChainAt(state?.waits,state?.talk,state?.plan,n,2500,t=>t.flex&&!spoken.has(t.id)?null:(spoken.get(t.id)??0));if(!r)return null;const {shift}=r,c=r.clip;return {talk:r.talk.chain?.seed??r.talk.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:0,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000,untilStart:()=>c.startAt+shift-time()};},
-    get idleChain(){const n=time();const r=chainClipAt(state?.talk,n,t=>t.flex&&!spoken.has(t.id)?null:(spoken.get(t.id)??0))??waitClipAt(state?.waits,n,state?.talk);if(!r)return null;const {shift}=r;const clip=c=>({talk:r.talk.chain?.seed??r.talk.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:Math.max(0,time()-shift-c.startAt)/1000,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000});const cur=clip(r.clip);if(r.next)cur.next=clip(r.next);return cur;},
+    // untilStart (SV2-869): a successor handed over before its time waits for it (app.js start), as upcomingChain's clip does
+    get idleChain(){const n=time();let r=chainClipAt(state?.talk,n,t=>t.flex&&!spoken.has(t.id)?null:(spoken.get(t.id)??0))??waitClipAt(state?.waits,n,state?.talk);if(!r)return null;
+      // Emil 7 Nov: a talk's chain that runs into the wait for a player (a call said past the card, shared-table.mjs
+      // callOverWait) goes on with the wait's clips: from LEAD before its last clip ends the wait's clip is the current one
+      // (as within one chain), and before that it is the next one, prepared in the hidden video
+      if(!r.next&&!r.shift&&dealer.sharedChat&&!String(r.talk.id).startsWith('wait:')){const w=waitClipAt(state?.waits,r.clip.endAt,state?.talk);if(w&&Math.abs(w.clip.startAt-r.clip.endAt)<50){if(n>=r.clip.endAt-LEAD)r=w;else r={...r,next:w.clip,nextTalk:w.talk};}}
+      const {shift}=r;const clip=(c,t=r.talk)=>({talk:t.chain?.seed??t.id,take:c.take,frames:c.frames,startAt:c.startAt+shift,endAt:c.endAt+shift,offset:Math.max(0,time()-shift-c.startAt)/1000,timelineTime:()=>Math.max(0,time()-shift-c.startAt)/1000,untilStart:()=>c.startAt+shift-time()});const cur=clip(r.clip);if(r.next)cur.next=clip(r.next,r.nextTalk??r.talk);return cur;},
     // How long the table surely leaves the screen alone (ms): none while a plan runs or a round is on (anyone may act),
     // the betting countdown while it runs, otherwise open-ended. A chat answer starts only if it ends within this.
-    get clock(){return time();},get talking(){return talking();},get quietMs(){if(busy()||sending||state?.phase==='round'||talking())return 0;return state?.phase==='bets'&&state.deadline?Math.max(0,state.deadline-time()):Infinity;},get preview(){return false;}};
+    get clock(){return time();},
+    // ms until the plan's next take starts (app.js: no idle is started in the frames before it)
+    get clipIn(){const n=time(),p=state?.plan,u=p?.steps.find(s=>s.clip&&s.startAt>n-80&&`${p.id}:${s.startAt}`!==stepKey);return u?Math.max(0,u.startAt-n):Infinity;},get talking(){return talking();},get quietMs(){if(busy()||sending||state?.phase==='round'||talking())return 0;return state?.phase==='bets'&&state.deadline?Math.max(0,state.deadline-time()):Infinity;},get preview(){return false;}};
 }

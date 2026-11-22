@@ -91,10 +91,11 @@ test('media registry preserves legacy takes but removes them from all runtime va
  assert.ok(registry.some(c=>c.category==='legacy_training'));
  assert.equal(manifest.repliker.length,11);assert.ok(manifest.repliker.find(c=>c.id==='sidebet_2'));assert.ok(!manifest.repliker.find(c=>c.id==='sidebet_1'));
  for(const entry of Object.values(manifest.handelser))for(const id of entry.varianter)assert.ok(manifest.repliker.find(c=>c.id===id));
- const inventory=mediaInventory(new URL('../public',import.meta.url).pathname,registry);assert.ok(inventory.length>=66);assert.equal(inventory.filter(c=>c.category==='gameplay').length,27+33);
- assert.equal(registry.filter(c=>c.category==='legacy_training').length,40*4);
+ const inventory=mediaInventory(new URL('../public',import.meta.url).pathname,registry);assert.ok(inventory.length>=66);assert.equal(inventory.filter(c=>c.category==='gameplay').length,27);
+ // Emil 10 Nov: English only; the Spanish, French and Chinese banks (3 x 40 legacy takes) are in the tag arkiv/blackjack-alla-dealers-2026-11-10
+ assert.equal(registry.filter(c=>c.category==='legacy_training').length,40);
  assert.equal(new Set(registry.map(c=>c.id)).size,registry.length);
- for(const bank of Object.values(manifest.repliker_sprak)){assert.equal(bank.length,11);assert.ok(bank.some(c=>c.id==='sidebet_2'));assert.ok(!bank.some(c=>c.id==='sidebet_1'));}
+ for(const bank of Object.values(manifest.repliker_sprak??{})){assert.equal(bank.length,11);assert.ok(bank.some(c=>c.id==='sidebet_2'));assert.ok(!bank.some(c=>c.id==='sidebet_1'));}
  assert.ok(inventory.filter(c=>!registry.some(r=>r.url===c.url)&&c.id!=='ambience').every(c=>c.category==='legacy_training'));
  assert.ok(inventory.every(c=>c.available));
 });

@@ -10,12 +10,19 @@ import {createPresentationReader} from './presentation.mjs';
 // Nycklarna i .env lämnar aldrig servern.
 
 import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
+import { createErrlog, createErrorAlerts } from "./errlog.mjs";
+// Kevin 19 Nov: one error logger behind every route, WebSocket message, game action, job and worker event (errlog.mjs):
+// JSON lines to stderr (journald / Cloud Logging), the Slack webhook grouped and rate-limited, global catchers installed.
+const errlog = createErrlog({ alerts: createErrorAlerts() });
+errlog.installGlobal();
 import { createReadStream, statSync, readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { pipeline } from "node:stream";
 import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
-import { ROOT, loadEnv, need } from "./env.mjs";
+import { ROOT, loadEnv, need, MISSING_PROVIDERS, providersDegraded } from "./env.mjs";
 import { createTableService } from "./table-service.mjs";
+import { encodingFor, compressedFile } from "./compress-static.mjs";
 import { createSafetyAudit } from './safety-audit.mjs';
 import { authorized,sameOrigin,createRateLimit,guestToken,clientAddress } from './request-safety.mjs';
 import { RESPONSES,approvedSpeech,localResponse } from './dealer-policy.mjs';
@@ -24,10 +31,18 @@ import {speechBank} from '../public/dealer-language.js';
 import { factId, tableFact, roundResult } from './table-facts.mjs';
 import { dealerTalk } from './dealer-chat.mjs';
 import { createDealerMemory } from './dealer-memory.mjs';
-import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
-import { createSharedTable, sessionName } from "./shared-table.mjs";
-import { createStudioTables, LOGO_MAX } from "./studio-tables.mjs";
+import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, podServes, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
+import { createSharedTable, sessionName, auditRoomName } from "./shared-table.mjs";
+import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
+import { createRouletteRoutes } from "./roulette-routes.mjs";
+import { createRouletteRounds } from "./roulette-rounds.mjs";
+import { jurisdictionTiming } from "./jurisdiction-timing.mjs";
+import { createRouletteChat } from "./roulette-chat.mjs";
+import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
+import { createBlackjackPrat } from "./blackjack-prat.mjs";
 import { createBoSession } from "./bo-session.mjs";
+import { createOperatorControls } from "./operator-controls.mjs";
+import { createOperatorRoutes } from "./operator-routes.mjs";
 import { createDemoGate } from "./demo-gate.mjs";
 import { createStudioActivity, sidOf } from "./studio-activity.mjs";
 import {createDealerGameTools,gameStateIntent,tableFactForVoice} from './dealer-game-tools.mjs';
@@ -37,6 +52,9 @@ import {OpenClaw} from './openclaw.mjs';
 import {integrationIndex,eventEvidence} from './integration-index.mjs';
 import { classifyManifest, mediaInventory } from './media-registry.mjs';
 import { RorligLipsync, kartaFor, mp4Duration } from './rorlig-lipsync.mjs';
+import { createLappLager } from './lapp-lager.mjs';
+import { createForvarm } from './lapp-forvarm.mjs';
+import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsync.mjs';   // slow internet (Emil 6 Nov): the roulette's voice and levels
 import { createAlerts } from './alerts.mjs';
 import { createRunpodNotice } from './runpod-notice.mjs';
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
@@ -67,17 +85,22 @@ const API_TOKEN = process.env.API_TOKEN ?? "";   // satt → POST /api/* kräver
 mkdirSync(ANSWERS, { recursive: true });
 mkdirSync(path.join(ROOT, "data"), { recursive: true });
 const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
+// the open table an anonymous visitor of /studio/ is sent to (Kevin 18 Nov, o1794996051945): Paow, English, desktop
+const STUDIO_ANON_TABLE = process.env.STUDIO_ANON_TABLE || "prive-blackjack-161";
 const MAINTENANCE_DEFAULT = "We are currently doing maintenance work. The dealer may not speak for a while.";
 // The dealers' memory of each visitor lives next to the table database.
 // A studio slug never takes over a room people already play at (the public "astrid" room included).
 const activity = createStudioActivity(path.join(path.dirname(tableDb), "studio-activity.sqlite"), tableDb);   // per sign-in: studio-activity.mjs
-const studioTables = createStudioTables(path.join(path.dirname(tableDb), "studio-tables.json"), { reserved: slug => slug === "astrid" || shared.hasRoom(slug) });
+const studioTables = createStudioTables(path.join(path.dirname(tableDb), "studio-tables.json"), { reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(roulette.tables.get(slug)) });
 const dealerMemory = createDealerMemory(path.join(path.dirname(tableDb), "dealer-memory.sqlite"));
 const safetyAudit=createSafetyAudit(tableDb);
 const chatLimit=createRateLimit();
 const apiLimit=createRateLimit({limit:20});
 const demoGate=createDemoGate(), demoLimit=createRateLimit({limit:10});   // Play demo password: see demo-gate.mjs
 const localQA=process.env.RUNPOD_API_KEY==='local-qa-disabled';
+// Emil 10 Nov: the game's dealers, Paow and Astrid 2.0 (studio-tables.mjs DEALER_LANGS); the others are in the git tag
+// arkiv/blackjack-alla-dealers-2026-11-10 (docs/FORENKLING-2026-11-10.md).
+const GAME_DEALERS=Object.keys(DEALER_LANGS);
 // Kevin 28 Oct: dealers that exist only on this machine (LOCAL_DEALERS=adebayor in the local .env, never prod or staging):
 // the page learns them from /local-dealers.js and dealers.js adds them; their takes are built by verktyg/adebayor-live.mjs
 const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).filter(Boolean);
@@ -88,7 +111,9 @@ const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).
 // are read from each file; a dealer with Kling loops (dur 5.04, not rest-to-rest takes) or missing files rests on the
 // still as before. The worker image must carry these takes under the same names.
 const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2)/([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
-const READY_TAKES=Object.fromEntries(['dragge','paow','astrid2',...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id)}];}catch{return [id,null];}}));
+// Emil 28 Oct / 10 Nov: the dealers whose deal takes run at a table's tempo (studio-tables.mjs TEMPOS): both of them.
+const TEMPO_DEALERS=GAME_DEALERS;
+const READY_TAKES=Object.fromEntries([...GAME_DEALERS,...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
 // Lip sync on the moving clips (rorlig-lipsync.mjs, Emil 12 Oct): a ready dealer speaks his lines while he deals. On only
 // on staging (its host), or where RORLIG_ENDPOINT_ID / RORLIG=1 says so: production keeps today's speech steps.
 let publicOrigin = process.env.RORLIG_PUBLIC_URL ?? "";
@@ -101,7 +126,9 @@ const VARIED = ['bust', 'blackjack', 'twentyone', 'win', 'dealerbust'];
 for (const [id, t] of Object.entries(READY_TAKES)) {
   if (!t) continue;
   const dir = path.join(PUBLIC, 'media', 'dealers', id, 'repliker');
-  let langs = []; try { langs = readdirSync(dir).filter(l => /^[a-z]{2}$/.test(l)).sort(); } catch {}
+  // a language is a folder with his takes in it: a release built over the previous one keeps the folders of deleted takes,
+  // empty (Kevin's deploy 10 Nov: the Portuguese and Korean folders), and an empty one would make every line count as missing
+  let langs = []; try { langs = readdirSync(dir).filter(l => /^[a-z]{2}$/.test(l) && readdirSync(path.join(dir, l)).some(f => f.endsWith('.mp4'))).sort(); } catch {}
   const has = x => langs.length > 0 && langs.every(l => existsSync(path.join(dir, l, `${x}.mp4`)));
   // what he actually says in each line, per language (repliker/<lang>/texter.json): the table's caption, never Astrid's text
   t.texts = {}; for (const l of langs) { try { t.texts[l] = JSON.parse(readFileSync(path.join(dir, l, 'texter.json'), 'utf8')); } catch {} }
@@ -117,33 +144,81 @@ for (const [id, t] of Object.entries(READY_TAKES)) {
 // Emil 12 Oct: on staging a signed-in back office user can give the voice and lip-sync keys once (/studio/lipsync.html),
 // instead of the server's env file. They live next to the table database (0600), never in git; env always wins.
 const RORLIG_KEYS = path.join(path.dirname(tableDb), "rorlig-keys.json");
+const SPEED_BYTES = randomBytes(2_000_000);   // the line's speed probe (GET /api/speed, public/net-probe.js)
+// SV2-898: the line check's say per environment, without a code change. NETCHECK_BLOCK=0: a notice only, the table is
+// never closed to a visitor. NETCHECK_LIMITS: other limits than net-probe.js GRANS, as JSON
+// ({"block":{"mbit":1.5,"rtt":600,"loss":8},"warn":{"mbit":4,"rtt":250,"loss":2}}, any part of it).
+const NETCHECK = (() => { let grans = null; try { grans = JSON.parse(process.env.NETCHECK_LIMITS ?? "null"); } catch {} return { blockera: process.env.NETCHECK_BLOCK !== "0", ...(grans && typeof grans === "object" ? { grans } : {}) }; })();
 const KEY_ENV = { runpod: "DRAGGE_RUNPOD_API_KEY", elevenlabs: "ELEVENLABS_VIDEO_KEY" };
 const savedKeys = () => { try { return existsSync(RORLIG_KEYS) ? JSON.parse(readFileSync(RORLIG_KEYS, "utf8")) : {}; } catch { return {}; } };
 for (const [k, name] of Object.entries(KEY_ENV)) { const v = savedKeys()[k]; if (v && !process.env[name]) process.env[name] = v; }
 const rorligOn = () => process.env.RORLIG !== "0" && Boolean(process.env.RORLIG_ENDPOINT_ID || process.env.RORLIG === "1" || /(^|\/\/|\.)staging\./.test(publicOrigin));
+// Emil 6 Nov: the mouths of Astrid's recorded calls kept and sent again at once (lapp-lager.mjs), and made ahead for every
+// hit at every seat, language and tempo while her tables are quiet (lapp-forvarm.mjs)
+const lappLager = createLappLager(path.join(path.dirname(tableDb), "lapp-lager"), { wants: (dealer, talk) => CHAT_DEALERS.includes(dealer) && talk.kind === "line" && CALLS_LATE.events.includes(talk.event) });
+const lastLive = new Map(), live = dealer => lastLive.set(dealer, Date.now());   // a table of his played (the warm-up waits)
 const makeRorlig = apiKey => new RorligLipsync({
+  cache: lappLager,
   alert: alerts,
   endpointId: process.env.RORLIG_ENDPOINT_ID ?? "mq7eiwanda72fg",
+  // Emil 7 Nov (kevin-staging): Astrid on the roulette's serverless endpoint (4090/5090, the GPUs the game will run on),
+  // workers shared with the roulette (its template carries both her avatars): one session per table in play, three per
+  // worker. Kevin's pod still dials for her; it is kept connected and not used (noPods).
+  // Emil 11 Nov (idle-v3): Paow on the same endpoint and workers: her new idles and their mouths are only in the avatar
+  // the endpoint's image carries (Kevin's pod e2e has her old takes), so his pod is kept connected and not used for her either.
+  endpoints: { astrid2: process.env.RORLIG_ASTRID_ENDPOINT_ID ?? "h3f2ss0wdbu7wp", paow: process.env.RORLIG_PAOW_ENDPOINT_ID ?? "h3f2ss0wdbu7wp" },
+  noPods: (process.env.RORLIG_NO_PODS ?? "astrid2,paow").split(",").map(s => s.trim()).filter(Boolean),
   apiKey,
   publicBase: () => publicOrigin,
   publicDir: PUBLIC,
-  dealers: (process.env.RORLIG_DEALERS ?? "paow,dragge,astrid2").split(",").map(s => s.trim()).filter(Boolean),
+  dealers: (process.env.RORLIG_DEALERS ?? GAME_DEALERS.join(",")).split(",").map(s => s.trim()).filter(Boolean),
   log: s => console.log(s),
   // each piece goes out with its bytes right behind it on the room socket: no request of its own, which at the start of a
   // round queued behind the clip downloads and came too late for the first frames
-  onPiece: (room, talk, meta, bytes) => { for (const c of clients) if (c.session === room && c.readyState === WebSocket.OPEN) { c.send(JSON.stringify({ t: "lip", talk, ...meta, bytes: true })); c.send(bytes); } },
+  // Emil 6 Nov (slow internet, the roulette's levels): at a chat dealer's table a page that asked for a lower quality (its
+  // own measure, {t:'nat'}) gets the piece coded again (NIVAER, once per piece and level); sent: when it left, so the page
+  // can measure how long a piece takes to reach it and be decoded
+  onPiece: (room, talk, meta, bytes) => { const m = { t: "lip", talk, ...meta, bytes: true, sent: Date.now() };
+    for (const c of clients) if (c.session === room && c.readyState === WebSocket.OPEN) {
+      if (!c.niva) { c.send(JSON.stringify(m)); c.send(bytes); continue; }
+      // Emil 12 Nov ("very low quality lip sync", on a fast line): sent is when THIS page's piece leaves. It was stamped
+      // before the piece was coded again for a lower level (~140 ms), so a page on level 1 or 2 measured the server's own
+      // work as its line (213 ms a piece where level 0 took 65), counted 2.7x / 7.5x as a full piece, and never climbed back.
+      pieceAt(talk, meta, bytes, c.niva).then(b => { if (c.readyState === WebSocket.OPEN) { c.send(JSON.stringify({ ...m, sent: Date.now(), q: b ? c.niva : 0 })); c.send(b ?? bytes); } });
+    } },
 });
 // the key Paow's voice already uses (local QA disables only Astrid's); given later on /studio/lipsync.html it starts then
 let rorlig = runpodKey() ? makeRorlig(runpodKey()) : null;
+// The warm-up of the dealers' calls (Emil 6 Nov Astrid, 11 Nov Paow too: her "Too many" and "21" came without her mouth
+// while Astrid's were kept): every chat dealer's calls after a hit made ahead, only in the languages she has in the game
+// (DEALER_LANGS: Astrid English, Paow Swedish and English) and at the tempos a table can have (Normal 1.5x, Fast 2x).
+// It starts once the lip sync is on (a key given later on /studio/lipsync.html too) and works only while no table of a
+// chat dealer has played for 20 s (they share the GPU), one call at a time per dealer.
+const forvarm = new Map();
+setInterval(errlog.guard(() => {
+  if (!rorlig || !rorligOn()) return;
+  for (const d of CHAT_DEALERS) {
+    if (forvarm.has(d) || !READY_TAKES[d] || !rorlig.dealers.includes(d)) continue;
+    forvarm.set(d, createForvarm({ rorlig, lager: lappLager, dealer: d, ready: READY_TAKES[d], langs: DEALER_LANGS[d] ?? ["en"], tempos: TABLE_TEMPOS,
+      quiet: () => CHAT_DEALERS.every(x => Date.now() - (lastLive.get(x) ?? 0) > 20_000) }));
+  }
+}, 'job:forvarm'), 30_000).unref?.();
+// operator controls (Kevin o1794936117430, ON-032/ON-033): player blocks and games switched off, from the BO, in the audit chain
+// SV2-901: a roulette switch names a known table - the default room 'demo' (roulette-routes.mjs) or a roulette Table Studio table
+const operatorControls = createOperatorControls(tableDb, { games: ['blackjack', 'roulette'], tables: (game) => (game === 'roulette' ? ['demo', ...(roulette?.tables?.list?.() ?? [])] : null) });   // roulette: its bets go through the server-side roulette (roulette-rounds.mjs)
+const operatorRoutes = createOperatorRoutes({ controls: operatorControls, bo, body: (...a) => body(...a), json: (...a) => json(...a),
+  limit: a => apiLimit(a), address: req => clientAddress(req), auditToken: AUDIT_TOKEN });
+// eCOGRA ON-042: each table's jurisdiction timing (JURISDICTION, JURISDICTION_TABLES; jurisdiction-timing.mjs), checked here at start
+const timingFor = jurisdictionTiming(process.env);
 // Kevin 28 Oct: the maintenance banner follows RunPod (server/runpod-notice.mjs): open lip-sync alerts, no worker ready
 // for the dealer, a low balance, or MAINTENANCE_NOTICE=1 by hand; tracked in the log and /api/lipsync-status
-const runpodNotice = createRunpodNotice({ alerts, rorlig: () => rorlig, rorligOn, apiKey: runpodKey() || (localQA ? null : process.env.RUNPOD_API_KEY) || null });
-const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGuest,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,
+const runpodNotice = createRunpodNotice({ alerts, rorlig: () => rorlig, rorligOn, servedElsewhere: podServes, apiKey: runpodKey() || (localQA ? null : process.env.RUNPOD_API_KEY) || null });
+const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,operatorFeature:operatorControls.checkFeature,timingFor,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
   winners:room=>{const d=dealerOf(room);return rorlig&&rorligOn()&&rorlig.ready(d)&&hasVoice(d)&&draggeVoiceReady(d)?(names,language,notBefore)=>{cheerWinners(room,d,names,language,notBefore).catch(e=>console.log(`vinnarna: ${e.message}`));}:null;},
-  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d);
+  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d,room);live(d);
     const karta=t=>kartaFor(steg,t.kartaStart,Math.ceil((t.endAt-t.kartaStart)*24/1000)+20,{restEnd:ready?.restEnd??[],idle:t.idle??[]});
     // a line or answer still speaking when this plan's cards come: its frames changed, so it gets a map over the new takes,
     // FIRST (it is on screen now) and only from the frame where the new cards start (the frames before are with the viewers)
@@ -151,10 +226,15 @@ const shared = createSharedTable(tableDb, {manifest:MANIFEST,onWelcome:welcomeGu
     for(const t of omplanera)if(rorlig.index(t.id))rorlig.speak(d,room,t,karta(t),{fran:Math.max(0,Math.floor((first-t.kartaStart)*24/1000)-6)});
     for(const t of nya)rorlig.speak(d,room,t,karta(t));}});
 const dealerGameTools=createDealerGameTools(shared);
-const table = createTableService(tableDb, {shared});
-const tableTick = setInterval(()=>shared.tick(),250);
+// errlog (codex2, Kevin 19 Nov): the table's game actions (join/bet/ready/act hit-stand-double-split/insurance/leave …) at one
+// boundary, run(token, input): logged with the action, table, seat and the hashed player. rule: a plain Error ('Betting is
+// closed', 'Wait for your turn' …) is a WARNING, a TypeError or SQLite error an ERROR with an alarm. table-service still
+// answers 400 with the error's text, as before. The table's own functions are unchanged.
+const table = createTableService(tableDb, { shared: { ...shared, run: errlog.wrap(shared.run, { fn: "table:run", rule: true,
+  ctx: (token, input) => ({ action: input?.op ?? "state", session: input?.session, seat: input?.seat ?? input?.seats?.[0], player: token, requestId: input?.requestId }) }) } });
+const tableTick = setInterval(errlog.guard(()=>shared.tick(), 'tick:shared'),250);
 // Emil's dedicated pod: one engine per dealer, each dials /lipsync-worker?avatar=<id>. Astrid always uses it when the
-// token is set; Dragge and Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "dragge,paow"), else their RunPod endpoints.
+// token is set; Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "paow"), else her RunPod endpoint.
 const pod = process.env.LIPSYNC_POD_TOKEN ? new PodLipsyncPool({
   token: process.env.LIPSYNC_POD_TOKEN,
   name: process.env.LIPSYNC_POD_NAME ?? "mässpodden",
@@ -188,7 +268,7 @@ const roomLog=id=>{const time=Date.now();for(const [key,at] of roomAccess)if(tim
 let seq = 0;
 
 const send = (ws, o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
-function broadcast(o, session = "astrid") { for (const c of clients) if(session == null || c.session===session)send(c, o); }
+function broadcast(o, session = "astrid", except = null) { for (const c of clients) if(c!==except&&(session == null || c.session===session))send(c, o); }
 function remember(e,session="astrid") { const log=roomLog(session);log.push(e); while (log.length > LOG_MAX) log.shift(); }
 
 /** Shared chat reply; clients reveal its text when the matching voice clip starts. */
@@ -231,35 +311,67 @@ function chat(who, text, session="astrid", guestToken=null) {
  *  balance) or an in-character reply through the Scout subscription agent, guarded, with his memory
  *  of the visitor. Text and his lip-synced voice arrive together; the clip only plays for viewers
  *  who chose him. Anything about the asker's own game goes to the asker only (it can hold a balance). */
-const VOICE_WAIT_MS = 12000;
+// how long a chat answer waits for the dealer's lip-synced voice before it goes out as text; local tests of a slow engine
+// (LatentSync on our own GPU, Kevin 22 Nov) raise it in .env
+const VOICE_WAIT_MS = Number(process.env.VOICE_WAIT_MS) || 12000;
+// Klippstudio's off-list (Kevin 22 Nov: "kan ta bort och lägga till", "motion tracking av/på"): idle clips taken out of play and
+// card tracks switched off per dealer, read on every page load (/local-dealers.js) so a change shows on the next reload
+const ksOff = () => { try { return JSON.stringify(JSON.parse(readFileSync(path.join(PUBLIC, "media", "dealers", "klippstudio-av.json"), "utf8"))); } catch { return "{}"; } };
 // Emil 12 Oct: a dealer with a warm lip-sync worker on the moving clips speaks over whatever he shows (between rounds
 // over the chain of his idle takes, shared-table.mjs withIdle): the voice joins the table's talk track and the worker
 // syncs his mouth to those very frames (rorlig-lipsync.mjs). Recorded lines pushed back by it are re-sent.
 const canTalkMoving = dealer => Boolean(rorlig && rorligOn() && rorlig.ready(dealer) && hasVoice(dealer) && draggeVoiceReady(dealer));
 function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null) {
-  rorlig.activity(dealer);
+  rorlig.activity(dealer, room); live(dealer);
   const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
   rorlig.speak(dealer, room, spoken, karta(spoken), pcm ? { pcm } : {});
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));   // recorded lines that now come after it
   return spoken;
 }
-async function speakOnTalkTrack(room, dealer, text, language) {
-  const pcm = await draggeVoice(text, language, { dealer });
-  return sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur: pcm.length / 48000 }), pcm);
+async function speakOnTalkTrack(room, dealer, text, language, notBefore = null) {
+  const pcm = await draggeVoice(text, language, { dealer }), dur = pcm.length / 48000;
+  // Emil 6 Nov (slow internet, the roulette's forsprang): at a chat dealer's table the voice starts late enough for the
+  // slowest page at the table to have its mouth (pages report how long a piece takes them, {t:'nat'}), at most 10 s
+  // staging 6 Nov: the worker sends her mouth about in real time, ~0.5 s ahead of her voice: with the table's 1.6 s the page
+  // had 0.3 s of it at her first word and the reply became text. 2.5 s, as the roulette's LEAD for the same reason.
+  const slow = CHAT_DEALERS.includes(dealer) ? Math.max(CHAT_LEAD, Math.min(10_000, forsprang(dur, styckMax(room)))) : 0;
+  const spoken = sendTalk(room, dealer, shared.addTalk(room, { text, lang: language, dur, lead: slow, ...(notBefore ? { notBefore } : {}) }), pcm);   // notBefore: a line of her show starts a breath after the last one (blackjack-prat.mjs)
+  if (CHAT_DEALERS.includes(dealer)) voiceAac(spoken.id, pcm);
+  return spoken;
 }
+// Slow internet (Emil 6 Nov, as at the roulette): her voice as AAC (~6 kB/s instead of the WAV's 48 kB/s, which took the
+// bandwidth her mouth needs), 32 kb/s for a page on the lowest level; mouth pieces coded again per level (NIVAER).
+const aacs = new Map(), lowered = new Map(), CHAT_LEAD = 2500;
+function voiceAac(id, pcm) {
+  aacs.set(id, { at: Date.now(), pcm, k48: aac(pcm, 48), k32: null });
+  for (const [k, v] of aacs) if (Date.now() - v.at > 600_000) aacs.delete(k);
+}
+async function voiceFor(id, q) {
+  const v = aacs.get(id);
+  if (!v) return null;
+  if (q >= 2) v.k32 ??= aac(v.pcm, 32);
+  const wait = new Promise(r => setTimeout(() => r(null), 1500));
+  return (await Promise.race([q >= 2 ? v.k32 : v.k48, wait])) ?? (q >= 2 ? await Promise.race([v.k48, wait]) : null);
+}
+function pieceAt(talk, meta, bytes, q) {
+  const key = `${talk}:${meta.del}:${meta.ver ?? 1}:${q}`;
+  if (!lowered.has(key)) { lowered.set(key, koda(bytes, q)); if (lowered.size > 2000) lowered.delete(lowered.keys().next().value); }
+  return lowered.get(key);
+}
+// the slowest page at the table: ms a mouth piece takes it to arrive and be decoded (reported within the last 30 s)
+const styckMax = room => Math.max(0, ...[...clients].filter(c => c.session === room && Date.now() - (c.natAt ?? 0) < 30_000).map(c => c.styck ?? 0));
 // Kevin 23 Oct: the dealer's own recorded remarks, which played as clips lip-synced on his still, are said over his idle or
 // wait chain on the moving clips instead: his recorded line on the talk track, the worker fetching its voice. Only when
 // his worker is warm; else the viewer plays the clip as before. The table hears them all: chatter ("Take your time…"),
 // the new round ("Ny runda, nya kort…", placebets), table talk, the win-streak banter, the recorded greeting of a dealer
-// the server does not greet (Astrid 2.0), and the remarks on a hit or a stand (remark_*: every player's cards are face up
-// at the shared table, the decision is seen by all). A player's private lines (his hand facts, his own round result) never
+// the server does not greet (Astrid 2.0). (The remarks on a hit or a stand are gone, Emil 10 Nov.) A player's private lines (his hand facts, his own round result) never
 // come here. The same line within 8 s at one table is said once (several viewers ask for it).
-const REMARK_TALK = /^((chatter[12]|placebets)_[1-3]|table_(trust|cash)_1|banter_1|remark_(hit17_[12]|hit20_1|stand11_1)|greet_[a-z]{2,16})$/, lastRemark = new Map();
+const REMARK_TALK = /^((chatter[12]|placebets)_[1-3]|table_(trust|cash)_1|banter_1|greet_[a-z]{2,16})$/, lastRemark = new Map();
 // A dealer the moving lip sync serves, at a table now, with no worker ready: his lines fall back to the still (alerts)
 function stillCheck(dealer) {
   if (!(rorlig && rorligOn() && rorlig.dealers.includes(dealer))) return;
   if (rorlig.ready(dealer)) alerts.ok('stillbild', dealer);
-  else alerts.fail('stillbild', dealer, 'repliker faller tillbaka till stillbild: ingen läppsynksarbetare redo');
+  else alerts.fail('stillbild', dealer, 'lines fall back to the still picture: no lip-sync worker ready');
 }
 
 function speakRemark(room, id) {
@@ -267,6 +379,9 @@ function speakRemark(room, id) {
   const dealer = dealerOf(room);
   stillCheck(dealer);
   if (!(rorlig && rorligOn() && rorlig.ready(dealer))) return false;
+  // Emil 6 Nov: where she talks on her own (blackjack-prat.mjs) the recorded small talk is not said as well (it would talk
+  // over hers): handled, so the viewer does not play its clip either. Her calls and the hit/stand remarks stay.
+  if (pratAt(room) && /^(chatter[12]_|table_|banter_)/.test(id)) return true;
   const key = `${room}:${id.replace(/_\d+$/, '')}`;
   if (Date.now() - (lastRemark.get(key) ?? 0) < 8000) return true;
   const language = shared.language(room), clip = { id, url: `/media/repliker/${id}.mp4` };
@@ -278,10 +393,11 @@ function speakRemark(room, id) {
   return true;
 }
 
-async function talkReply(ws, text, dealer) {
+// privat (Emil 6 Nov, a chat dealer's table): a question about the asker's own money is not shown to the table either
+async function talkReply(ws, text, dealer, { privat = false } = {}) {
   const language=shared.language(ws.session), id=`r${Date.now().toString(36)}`;
-  broadcast({ t: "said", who: ws.name, text },ws.session);
-  remember({ who: ws.name, text },ws.session);
+  if(privat)send(ws,{ t: "said", who: ws.name, text });
+  else{broadcast({ t: "said", who: ws.name, text },ws.session);remember({ who: ws.name, text },ws.session);}
   send(ws,{t:'thinking',on:true,queued:0});
   // Memory only per visitor cookie (Svenska Spel rehearsal 12 Oct): keyed by IP, everyone in one office shared it, names included.
   const view=shared.snapshot(ws.session, ws.guest), visitor=ws.guest?dealerMemory.key(ws.guest):null, fid=factId(text);
@@ -294,7 +410,7 @@ async function talkReply(ws, text, dealer) {
     reply=talk?.text??localizeResponse(RESPONSES[localResponse(text)??'social'],language);
     if(talk&&visitor)dealerMemory.remember(visitor,dealer,{name:view.me?.name??ws.name,said:text,reply,note:talk.note});
   }
-  remember({ who: "astrid", text: reply },ws.session);
+  if(!privat)remember({ who: "astrid", text: reply },ws.session);
   const out=m=>fid?send(ws,m):broadcast(m,ws.session);
   // Emil 12 Oct: with a warm lip-sync worker on the moving clips he answers over whatever he shows, also while he deals:
   // the voice joins the table's talk track and the worker syncs his mouth to those very frames (rorlig-lipsync.mjs).
@@ -311,23 +427,45 @@ async function talkReply(ws, text, dealer) {
   // His lip-synced voice when it is ready in time; a cold GPU never keeps the player waiting for the words.
   const clip=hasVoice(dealer)&&draggeVoiceReady(dealer)&&(fid||talk)?draggeSay(reply,language,ANSWERS,{dealer}).catch(()=>null):null;   // Dragge and Paow speak; Astrid keeps her pipeline
   const voiced=clip?await Promise.race([clip,new Promise(r=>setTimeout(()=>r(null),VOICE_WAIT_MS))]):null;
-  out({t:'answer',id,to:ws.name,text:reply,dealer,...(voiced?{url:voiced.url}:{})});
+  out({t:'answer',id,to:ws.name,text:reply,dealer,...(voiced?{url:voiced.url,engine:voiced.engine??null}:{})});
   send(ws,{t:'thinking',on:false,queued:0});
-  if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`svaret kom bara som text: rösten blev inte klar på ${VOICE_WAIT_MS/1000} s`:'svaret kom bara som text: ingen röst eller läppsynk redo');}
+  if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`the answer came as text only: the voice was not ready in ${VOICE_WAIT_MS/1000} s`:'the answer came as text only: no voice or lip sync ready');}
+}
+
+// A chat dealer's reply to the table (blackjack-bordchatt.mjs, Emil 6 Nov): said on the talk track with her moving lip sync,
+// its words shown when her voice starts; with no warm worker, as text only (never her voice without her mouth).
+// textOk false (her own talk, blackjack-prat.mjs): no worker, nothing said.
+async function speakAnswer(room, dealer, text, language, { textOk = true, notBefore = null } = {}) {
+  const id = `r${Date.now().toString(36)}`;
+  if (canTalkMoving(dealer)) {
+    try {
+      const spoken = await speakOnTalkTrack(room, dealer, text, language, notBefore);
+      remember({ who: "astrid", text }, room);
+      broadcast({ t: 'answer', id, text, dealer, talk: spoken.id }, room);
+      alerts.ok('chatt_utan_rost', dealer);
+      return { id: spoken.id, startAt: spoken.startAt };
+    } catch (e) { console.log(`läppsynk rörlig: svaret blir text (${e.message})`); }
+  }
+  if (!textOk) return null;
+  remember({ who: "astrid", text }, room);
+  broadcast({ t: 'answer', id, text, dealer }, room);
+  alerts.fail('chatt_utan_rost', dealer, 'the answer came as text only: no lip sync ready');
+  return null;
 }
 
 // "Grattis Anders och Emil!": the names of the players up on the round, said once the last card has landed
-const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'], es: ['¡Enhorabuena,', 'y'], pt: ['Parabéns,', 'e'] };
+const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'] };
 function cheerText(names, language) {
-  // Korean puts the names first, each with 님: "Anna님, Emil님, 축하해요!" (19 Oct)
-  if (language === 'ko') return `${names.map(n => `${n}님`).join(', ')}, 축하해요!`;
   const [hi, and] = CHEER[language] ?? CHEER.en;
   return `${hi} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}` : names[0]}!`;
 }
 async function cheerWinners(room, dealer, names, language, notBefore) {
-  const text = cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
+  // Emil 18 Nov: at a table where she talks on her own, her own words about the round in place of the fixed line
+  // (blackjack-prat.mjs rundtext: written while her hand is played; the fixed line when it is not there in time)
+  const egen = pratAt(room) ? await bjPrat.rundtext(room, names, language).catch(() => null) : null;
+  const text = egen ?? cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
   const { talk: spoken, moved, steg, ready } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
-  rorlig.activity(dealer);
+  rorlig.activity(dealer, room);
   const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
   rorlig.speak(dealer, room, spoken, karta(spoken), { pcm });
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));
@@ -345,7 +483,7 @@ async function roundResultReply(ws, roundId, dealer) {
   if (!text) return;
   ws.resultFor = roundId;
   const id = `x${Date.now().toString(36)}`;
-  const alt = ['dragge', 'paow', 'astrid2', ...LOCAL_DEALERS].includes(dealer) ? dealer : null;   // + local dealers (Adebayor): his own voice, not Astrid's pipeline
+  const alt = [...GAME_DEALERS, ...LOCAL_DEALERS].includes(dealer) ? dealer : null;   // her own voice, not the classic Astrid's pipeline (+ local dealers: Adebayor)
   let voiced = null;
   if (localQA) voiced = null;
   else if (alt) voiced = hasVoice(alt) && draggeVoiceReady(alt) ? await Promise.race([draggeSay(text, language, ANSWERS, { dealer: alt }).catch(() => null), new Promise(r => setTimeout(() => r(null), VOICE_WAIT_MS))]) : null;
@@ -410,6 +548,7 @@ function recordedGreeting(dealer, language) {
 }
 
 async function welcomeGuest({session,name}) {
+  if(pratAt(session))return;   // Emil 6 Nov: she welcomes them herself, by name and from her memory (/api/table join, blackjack-prat.mjs)
   const lang=shared.presentationContext(session).language,text=personalizedGreeting(name,lang),id=`g${randomId()}`,dealer=dealerOf(session);
   // Kevin 23 Oct: Dragan and Paow greet in their own voice too (the greeting was Astrid's only, so their tables just read
   // it): over their idle takes on the moving clips when the worker is warm (or within WELCOME_WORKER_MS), else in their
@@ -431,8 +570,8 @@ async function welcomeGuest({session,name}) {
   if(hasVoice(dealer)&&draggeVoiceReady(dealer)){
     const clip=draggeSay(text,lang,ANSWERS,{dealer}).catch(()=>null);
     const voiced=await Promise.race([clip,new Promise(r=>setTimeout(()=>r(null),VOICE_WAIT_MS))]);
-    remember({who:'astrid',text,...(voiced?{url:voiced.url}:{})},session);
-    broadcast({t:'answer',id,to:name,text,dealer,...(voiced?{url:voiced.url}:{})},session);
+    remember({who:'astrid',text,...(voiced?{url:voiced.url,engine:voiced.engine??null}:{})},session);
+    broadcast({t:'answer',id,to:name,text,dealer,...(voiced?{url:voiced.url,engine:voiced.engine??null}:{})},session);
     return;
   }
   // localQA only switches off Astrid's own pipeline (RUNPOD_API_KEY placeholder); the moving path above has its own keys
@@ -449,8 +588,8 @@ async function welcomeGuest({session,name}) {
 function randomId(){return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;}
 
 // ------------------------------------------------------------------ http ---
-const TYPES = { ".mp3": "audio/mpeg", '.wav': 'audio/wav', ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+const TYPES = { ".mp3": "audio/mpeg", ".m4a": "audio/mp4", '.wav': 'audio/wav', ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
 
 /**
  * Fil med Range-stöd som ALLTID släpper sitt filhandtag (lärdomar från jep-live-blackjack):
@@ -461,12 +600,23 @@ function sendFile(req, res, file) {
   let stat;
   try { stat = statSync(file); if (!stat.isFile()) throw 0; } catch { res.writeHead(404).end("inte hittad"); return; }
   const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
-  const immutable = /\.(mp4|png|jpg)$/.test(file);
+  const immutable = /\.(mp4|m4a|png|jpg|webp)$/.test(file);
   const base = {
     "Content-Type": type, "Accept-Ranges": "bytes",
     "Cache-Control": file.startsWith(ANSWERS+path.sep)?"private, no-store":immutable ? "public, max-age=86400" : "no-cache",
     "ETag": `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}"`,
   };
+  // Emil 12 Nov: the game's text files go compressed to a browser that takes it (compress-static.mjs); never a part of one
+  const encoding = req.headers.range ? null : encodingFor(file, stat.size, String(req.headers["accept-encoding"] ?? ""));
+  const packed = encoding ? compressedFile(file, stat, encoding) : null;
+  if (/\.(?:js|mjs|css|html|json|svg)$/i.test(file)) base.Vary = "Accept-Encoding";
+  if (packed) {
+    base.ETag = `"${stat.mtimeMs.toString(36)}-${stat.size.toString(36)}-${encoding}"`;
+    if (req.headers["if-none-match"] === base.ETag) { res.writeHead(304, base).end(); return; }
+    res.writeHead(200, { ...base, "Content-Encoding": encoding, "Content-Length": packed.length, "Accept-Ranges": "none" });
+    res.end(req.method === "HEAD" ? undefined : packed);
+    return;
+  }
   if (!req.headers.range && req.headers["if-none-match"] === base.ETag) { res.writeHead(304, base).end(); return; }
   const m = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
   if (m) {
@@ -513,6 +663,7 @@ async function api(req, res, route) {
   if(req.method==='OPTIONS')return json(res,405,{error:'Cross-origin integration is disabled'});
   if(DEMO_GATE_STRICT&&demoGate.on&&['table','chat'].includes(route)){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return json(res,401,{error:'Enter the demo password first'});}
   if(route.startsWith('backoffice/'))return json(res,410,{error:'Use the existing backoffice at https://croupier.scoutgg.dev/bo/'});
+  if(await operatorRoutes(req,res,route))return;
   if(route.startsWith('internal/game-audit')){
     if(!auditAuthorized(req,AUDIT_TOKEN))return json(res,401,{error:'Internal service authorization required'});
     if(req.method!=='GET')return json(res,405,{error:'Use GET'});
@@ -528,7 +679,7 @@ async function api(req, res, route) {
       return sendFile(req,res,path.join(PUBLIC,asset.url));
     }
     if(route!=='internal/game-audit')return json(res,404,{error:'Not found'});
-    try{return json(res,200,{...shared.backoffice({room:sessionName(query.get('room')??'astrid'),before:query.get('before'),shoeId:query.get('shoeId'),view:query.get('view'),from:query.get('from'),to:query.get('to'),playerId:query.get('playerId'),kind:query.get('kind')??'settlements'}),media:query.has('shoeId')||['transactions','operations','workspace'].includes(query.get('view'))?undefined:mediaRegister});}
+    try{return json(res,200,{...shared.backoffice({room:auditRoomName(query.get('room')??'astrid'),before:query.get('before'),shoeId:query.get('shoeId'),view:query.get('view'),from:query.get('from'),to:query.get('to'),playerId:query.get('playerId'),kind:query.get('kind')??'settlements'}),media:query.has('shoeId')||['transactions','operations','workspace'].includes(query.get('view'))?undefined:mediaRegister});}
     catch(e){return json(res,400,{error:e.message});}
   }
   if (req.method === 'GET' && route === 'presentation') {
@@ -538,12 +689,46 @@ async function api(req, res, route) {
   }
   // MEDIA_BASE_URL (e.g. https://media.scoutgg.dev): where the game fetches dealer clips; empty = this host. Unset it to go back.
   if (req.method === "GET" && route === "clips") return json(res, 200, { ...MANIFEST, mediaBase: process.env.MEDIA_BASE_URL ?? "" });
+  // GET /api/providers: the provider state - "ok", or "degraded" with the keys this boot ran without
+  // (GAME_PROVIDERS_OPTIONAL=1) - so nobody reads a silent dealer as broken code. (/api/health keeps its shape.)
+  if (req.method === "GET" && route === "providers") return json(res, 200, { ok: true, providers: providersDegraded() ? "degraded" : "ok", missing: [...MISSING_PROVIDERS] });
+  // The line's speed for the loading screen (Emil 19 Nov, public/net-probe.js): N bytes that do not compress, never cached
+  // (Content-Encoding identity: the proxy in front leaves them as they are).
+  // SV2-898: the line check's say here (the roulette asks for it; the blackjack has it with /api/lip/gpu), and with
+  // utfall= one line per measure of a visitor's line (anonymous: the values and what they meant), for statistics
+  if (req.method === "GET" && route === "netcheck") {
+    const q = new URL(req.url, "http://x").searchParams, num = (k) => (q.get(k) == null || q.get(k) === "" || !Number.isFinite(Number(q.get(k))) ? null : Math.round(Number(q.get(k)) * 1000) / 1000);
+    if (["ok", "warn", "block"].includes(q.get("utfall"))) console.log(`netcheck ${JSON.stringify({ game: q.get("game") === "roulette" ? "roulette" : "blackjack", mbit: num("mbit"), rtt: num("rtt"), loss: num("loss"), utfall: q.get("utfall"), dealer: /^[a-z0-9]{1,20}$/.test(q.get("dealer") ?? "") ? q.get("dealer") : null })}`);
+    return json(res, 200, NETCHECK);
+  }
+  if (req.method === "GET" && route === "speed") {
+    const n = Math.max(1, Math.min(SPEED_BYTES.length, Math.floor(Number(new URL(req.url, "http://x").searchParams.get("bytes")) || SPEED_BYTES.length)));
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": n, "Cache-Control": "no-store", "Content-Encoding": "identity" });
+    return res.end(SPEED_BYTES.subarray(0, n));
+  }
   // Mouth patches of a line spoken over the moving clips: the index (catch-up for a late viewer) and each 0.5 s piece.
+  // Emil 11 Nov: the blackjack's loading screen (public/gpu-grind.js) holds the game until a warm, working lip-sync worker
+  // is there for this dealer, like the roulette's (roulette js/grind.mjs): a connected worker measured at >= 30 frames/s
+  // (rorlig ready) that knows the dealer's idle takes (the avatar with them). warm=1: the page waits behind the screen, so
+  // the table orders its worker now (activity: one session per table, three tables per worker, a warm one first). No
+  // moving lip sync here (production, local): av, the game opens as before.
+  if (req.method === "GET" && route === "lip/gpu") {
+    const q = new URL(req.url, "http://x").searchParams, d = String(q.get("dealer") ?? "");
+    if (!rorlig || !rorligOn() || !READY_TAKES[d] || !rorlig.dealers.includes(d)) return json(res, 200, { redo: true, av: true });
+    // (not live(d): a page waiting is no table played, and the warm-up of her calls goes on meanwhile, 11 Nov)
+    if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
+    const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
+    const redo = rorlig.ready(d) && kanner;
+    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr", nat: NETCHECK });
+  }
   if (req.method === "GET" && route.startsWith("lip/") && rorlig) {
     const [, id, del] = route.split("/");
     if (!/^[0-9a-f-]{36}$/.test(id ?? "")) return json(res, 404, { error: "okänd replik" });
     if (del === undefined) { const ix = rorlig.index(id); return ix ? json(res, 200, ix) : json(res, 404, { error: "okänd replik" }); }
     if (del === "ljud") {
+      // a chat dealer's voice as AAC (Emil 6 Nov, slow internet); ?q=2 (the lowest level) 32 kb/s; else the WAV, as before
+      const small = await voiceFor(id, Number(new URL(req.url, "http://x").searchParams.get("q")) || 0);
+      if (small) { res.writeHead(200, { "Content-Type": "audio/mp4", "Content-Length": small.length, "Cache-Control": "private, max-age=600" }); return res.end(small); }
       const wav = rorlig.wav(id);
       if (!wav) return json(res, 404, { error: "inget ljud" });
       res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "private, max-age=600" });
@@ -556,7 +741,10 @@ async function api(req, res, route) {
   }
   // Kevin 28 Oct: the maintenance banner's state for one dealer (or all): the table polls it (maintenance-notice.js)
   if (req.method === "GET" && route === "notice") return json(res, 200, runpodNotice.state(new URL(req.url, "http://x").searchParams.get("dealer") || null));
-  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { runpod: runpodNotice.state(null), rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status() } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
+  // + the dial-in pod (Klippstudio's status line, Kevin 22 Nov): is a worker connected, for which dealers, with what engine
+  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { runpod: runpodNotice.state(null), rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }),
+    pod: Boolean(pod), name: pod ? (process.env.LIPSYNC_POD_NAME ?? null) : null, dealers: (process.env.LIPSYNC_POD_DEALERS ?? "").split(",").map(s => s.trim()).filter(Boolean), voiceWaitMs: VOICE_WAIT_MS,
+    avatars: pod ? Object.fromEntries([...pod.dealers].map(([a, d]) => [a, { up: d.sessionReady, encoder: d.info.encoder ?? null }])) : {} });
   if (req.method === "GET" && route === "health") {
     return json(res, 200, { ok: true, demo: true });
   }
@@ -623,6 +811,7 @@ async function api(req, res, route) {
     } else if (req.method !== "GET") return json(res, 405, { error: "Use GET or POST" });
     return json(res, 200, { runpod: Boolean(runpodKey()), elevenlabs: Boolean(process.env.ELEVENLABS_VIDEO_KEY), lipsync: rorlig ? rorlig.status() : null });
   }
+  if (await roulette.api(req, res, route)) return;
   if (route === "studio/table") {
     if (req.method === "GET") {
       const t = studioTables.get(new URL(req.url, "http://x").searchParams.get("slug") ?? "");
@@ -652,11 +841,23 @@ async function api(req, res, route) {
   if(route!=='table'&&!apiLimit(clientAddress(req)))return json(res,429,{error:'Please try again later'});
   let b;
   try { b = await body(req); } catch (e) { return json(res, 400, { error: e.message }); }
+  if (b && typeof b === "object") req.errctx = { session: b.session, table: b.table };   // errlog: the line of a failure names the table
   try {
     if (route === "table") {
       // a move at a table whose dealer speaks over his clips keeps (or wakes) his lip-sync worker; watching alone does not
-      if (rorlig && b?.op && b.op !== "state" && rorligOn()) { try { rorlig.activity(dealerOf(sessionName(b.session ?? "astrid"))); } catch {} }
+      if (rorlig && b?.op && b.op !== "state" && rorligOn()) { try { const room = sessionName(b.session ?? "astrid"); rorlig.activity(dealerOf(room), room); } catch {} }
       const out = table.handle(req, res, b);
+      // Emil 6 Nov: her own talk at the table (blackjack-prat.mjs): a poll is a page at the table (not a player), a move makes
+      // its player active for 5 min, sitting down gets a welcome by name
+      try {
+        const roomId = sessionName(b?.session ?? "astrid");
+        if (b?.op && pratAt(roomId)) {
+          const set = [].concat(res.getHeader("Set-Cookie") ?? []).join(";"), guest = guestToken(req.headers) ?? /astrid_guest=([a-f0-9]{64})/.exec(set)?.[1] ?? null;
+          if (b.op === "state") { bjPrat.sedd(roomId, guest); if (b.inne === true) bjPrat.inne(roomId, guest); bjPrat.tick(roomId); }
+          else if (b.op === "join") bjPrat.valkommen(roomId, guest, String(b.name ?? "").slice(0, 24)).catch(errlog.catcher({ fn: "prat:valkommen", session: roomId, player: guest }));
+          else if (b.op !== "leave") bjPrat.aktiv(roomId, guest, shared.snapshot(roomId, guest).me?.name ?? null);
+        }
+      } catch (e) { console.log(`blackjack prat: ${e.message}`); }
       if ((b?.op === "join" || b?.op === "leave") && sidOf(req.headers)) {
         // A first visit gets its guest cookie in this very response: take it from there, so the rounds can be linked.
         const set = [].concat(res.getHeader("Set-Cookie") ?? []).join(";"), guest = guestToken(req.headers) ?? /astrid_guest=([a-f0-9]{64})/.exec(set)?.[1] ?? null;
@@ -697,10 +898,55 @@ const DEMO_GATE_STRICT = process.env.DEMO_GATE_STRICT === "1";
 const strictDenied = res => { res.writeHead(401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   const href = demoGate.passwordPage.replace(/[<>"&]/g, "");
   res.end(`<!doctype html><meta charset="utf-8"><title>Sign in</title><p>Enter the demo password first: <a href="${href}">${href}</a></p>`); };
-const MEDIA_ORIGIN = /^https:\/\/[a-z0-9.-]+$/.test(process.env.MEDIA_BASE_URL ?? "") ? " " + process.env.MEDIA_BASE_URL : "";
+// Roulette (Emil 30 Oct): its own Table Studio, tables (roulette-tables.json beside studio-tables.json), share links and
+// game page, all in server/roulette-routes.mjs; the blackjack's routes, tables and page policy are untouched.
+// Its dealer chat (Emil 1 Nov): Gemini with the roulette personas (server/roulette-personas/), the memory in the same
+// dealer-memory.sqlite as the blackjack chat, so a dealer remembers a guest across both games. Off without a key.
+// SV2-871: a dealer's recorded welcome text in a language (public/media/dealers/<dealer>/repliker/<lang>/texter.json
+// greet_guest), for a generated welcome that could not be said in the table's language; null when there is none
+const inspeladHalsning = (dealer, language) => { try { const t = JSON.parse(readFileSync(path.join(PUBLIC, "media", "dealers", String(dealer), "repliker", String(language), "texter.json"), "utf8"));
+  return typeof t.greet_guest === "string" && t.greet_guest.trim() ? t.greet_guest.trim() : null; } catch { return null; } };
+const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try { return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "roulette-personas"),
+  memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"), apiKey: process.env.GEMINI_API_KEY, model: process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
+  catch (e) { console.error("roulette chat off:", e.message); return null; } })();
+// Emil 6 Nov: the roulette's chat at the blackjack table for Astrid 2.0 (blackjack-bordchatt.mjs): the same brain, memory
+// and moderation, her blackjack persona (server/blackjack-personas/, her life from the roulette's lore.json). Off without a key.
+const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
+  return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
+    game: "blackjack", tableNow: (state, room) => tableNow(shared.snapshot(room)), memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"),
+    apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
+  catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
+// her own talk at the table (blackjack-prat.mjs): welcome, small talk, questions, jokes; only for active players, only with
+// a warm worker (never as text)
+const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
+  view: room => shared.snapshot(room), lang: room => shared.language(room),
+  speak: (room, text, language, o) => speakAnswer(room, dealerOf(room), text, language, { textOk: false, notBefore: o?.notBefore ?? null }) }) : null;
+const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room), svarat: (room, o) => bjPrat?.svarat(room, o) }) : null;
+// is this a table where she talks on her own (the shared chat's dealer, her prat on)
+const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
+// The roulette's rounds, bets, balances and settlements (Kevin o1794935250962): in the game's TABLE_DB beside the blackjack
+// (the croupier-state volume), the same audit chain; the tick settles a closed round even when nobody polls.
+// the operator's controls (operator-controls.mjs): a blocked player or roulette switched off stops new bets; accepted bets settle
+// errlog (codex2): the roulette's bet at its boundary, rounds.satsa (a plain Error such as 'Betting is closed' or 'Invalid bet'
+// is a rule error = WARNING); the rounds object is wrapped here.
+const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb, timing: timingFor, gate: ({ room, player }) => operatorControls.check({ game: 'roulette', room, player })?.message ?? null });
+  return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
+const rouletteTick = setInterval(() => { try { rouletteRounds.tick(); } catch (e) { console.error("roulette tick:", e.message); } }, 1000);
+const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
+  reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
+  sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
+  chat: rouletteChat, guest: req => guestToken(req.headers),
+  // the dealer's chat replies with lip sync (Emil 2 Nov): the moving lip sync of the blackjack with Astrid's roulette clips
+  // (avatar astrid2r, its own endpoint), her Cartesia voice, on where the blackjack's is on (rorligOn)
+  lipsync: { on: () => rorligOn(), apiKey: () => runpodKey(), publicBase: () => publicOrigin, alert: alerts,
+    voice: (text, language) => draggeVoice(text, language, { dealer: "astrid2" }) },
+  onCreated: (req, who, t) => activity.log({ user: who.user, sid: sidOf(req.headers), ip: clientAddress(req), ua: req.headers["user-agent"], kind: "table.created", table: t.slug, detail: { name: t.name, dealer: t.dealer, room: t.room, game: "roulette", wheel: t.wheel } }) });
+// MEDIA_BASE_URL may carry a path prefix (https://host/gitlab-<tag> from the GitLab publish job); the CSP needs the origin only.
+const MEDIA_ORIGIN = (() => { const v = process.env.MEDIA_BASE_URL ?? ""; if (!/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~-]+)*$/.test(v)) return ""; try { return " " + new URL(v).origin; } catch { return ""; } })();
 const http = createServer((req, res) => {
+  req.rid = errlog.requestId(); try { res.setHeader("X-Request-Id", req.rid); } catch {}
   handleHttp(req, res).catch(e => {
-    console.error("request failed", String(req.url).slice(0, 120), e?.message);
+    errlog.log(e, { fn: "http", route: String(req.url).split("?")[0].slice(0, 120), method: req.method, requestId: req.rid });
     try { if (!res.headersSent) res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }); res.end(); } catch {}
   });
 });
@@ -708,12 +954,12 @@ async function handleHttp(req, res) {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:${MEDIA_ORIGIN}; connect-src 'self'${MEDIA_ORIGIN}; frame-ancestors 'self'; base-uri 'none'; form-action 'self'`);
+  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:${MEDIA_ORIGIN}; connect-src 'self'${MEDIA_ORIGIN}; frame-ancestors 'self' tauri://localhost http://tauri.localhost https://tauri.localhost; base-uri 'none'; form-action 'self'`);
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
   // the lip-sync worker dials this server back: remember the public https origin visitors reach it on (Caddy in front)
   if (!process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
-  if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(() => json(res, 500, { error: "Request could not be completed" })); return; }
+  if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(e => { errlog.log(e, { fn: "api:" + p.slice(5).split("/").slice(0, 2).join("/"), route: p, method: req.method, requestId: req.rid, ...req.errctx }); json(res, 500, { error: "Request could not be completed", requestId: req.rid }); }); return; }
   // Kevin 23 Oct: "retract the desktop only phone until i say so": the desktop table only with DESKTOP_LAYOUT=1 in the env
   // (desk-mode.js), else every visitor gets the phone layout, ?layout=desk too.
   // Emil 27 Oct: on staging only the Table Studio tables built with "Desktop table" (07 · Desktop view) get it, every other
@@ -726,8 +972,15 @@ async function handleHttp(req, res) {
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.DESKTOP_LAYOUT=${desk};`); return; }
   // Kevin 24 Oct: "Runpod is down can you add we currently doing maintance work notification in prod": a banner on the
   // table and the lobby while MAINTENANCE_NOTICE=1 in the env, text from MAINTENANCE_TEXT (maintenance-notice.js)
-  if (p === "/local-dealers.js") { let v = 0, land = null, idles = null; try { const f = path.join(PUBLIC, "media", "dealers", "adebayor", "v2", "meta.json"); v = Math.round(statSync(f).mtimeMs); const m = JSON.parse(readFileSync(f, "utf8")); land = m.land ?? null; idles = Object.keys(m.picks ?? {}).filter(t => !/^(pos|hole|flip)/.test(t)); } catch {}
-    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};`); return; }
+  if (p === "/local-dealers.js") { let v = 0, land = null, idles = null, skorpionIdles = []; try { const f = path.join(PUBLIC, "media", "dealers", "adebayor", "v2", "meta.json"); v = Math.round(statSync(f).mtimeMs); const m = JSON.parse(readFileSync(f, "utf8")); land = m.land ?? null; idles = Object.keys(m.picks ?? {}).filter(t => !/^(pos|hole|flip)/.test(t)); } catch {}
+    // Kevin 19 Nov: Skorpion's idles are whichever idle clips are present in v2/ right now (the Klippstudio app moves removed ones to v2/_disabled/); scanned live so add/remove in the app takes effect on the next page load.
+    try { const sdir = path.join(PUBLIC, "media", "dealers", "skorpion", "v2"); skorpionIdles = ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar"].filter(k => { try { statSync(path.join(sdir, k + ".mp4")); return true; } catch { return false; } }); } catch {}
+    // Kevin 20 Nov: dealers built live in Klippstudio (build-bank-dealer.py): their current build folder, landing frames and idles
+    const live = {};
+    for (const id of LOCAL_DEALERS) { try { const base = path.join(PUBLIC, "media", "dealers", id), cur = JSON.parse(readFileSync(path.join(base, "current.json"), "utf8")), dir = path.join(base, cur.dir), m = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8"));
+      let tracks = null; try { tracks = JSON.parse(readFileSync(path.join(dir, "tracks.json"), "utf8")); } catch {}   // dealt-card tracks (build-bank-dealer.py)
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, idles: ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar", "handflator", "handknack", "handknapp", "handbjud", "handgnid"].filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) }; } catch {} }
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.KS_OFF=${ksOff()};globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};globalThis.SKORPION_IDLES=${JSON.stringify(skorpionIdles)};globalThis.LOCAL_LIVE=${JSON.stringify(live)};`); return; }
   if (p === "/notice.js") { const text = runpodNotice.text(null); res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.MAINTENANCE_NOTICE=${JSON.stringify(text)};`); return; }
   if(p.startsWith('/answers/')){
     // Worker/session metadata is private; only generated MP4s can be served.
@@ -736,11 +989,21 @@ async function handleHttp(req, res) {
     try{if(statSync(file).mtimeMs<Date.now()-86400000)return json(res,404,{error:'Expired'});}catch{return json(res,404,{error:'Not found'});}
     res.setHeader('Cache-Control','private, no-store');return sendFile(req,res,file);
   }
+  if (await roulette.http(req, res)) return;
   // The demo starts at the Table Studio sign-in (John's flow: login, build, ready, play). Every game link carries
   // a query (/t/<slug> redirects to /?dealer=…&session=…), so only the bare address moves.
   if(p==="/"&&!new URL(req.url,"http://x").search){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
   if(p==="/studio"){res.writeHead(302,{Location:"/studio/","Cache-Control":"no-store"});res.end();return;}
-  if(p==="/studio/")return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
+  // Kevin 18 Nov (o1794996051945): a visitor without a back office session on /studio/ (with or without ?resume) goes
+  // straight to an open Paow table (STUDIO_ANON_TABLE, a public Studio table, not the demo tables); a signed-in BO user
+  // gets Table Studio as before. Nothing of the BO opens to them: the redirect is to the table's own game link. Never
+  // under the strict demo gate (k8s lab), and when the BO cannot be asked the page is served as before (its sign-in).
+  if(p==="/studio/"){
+    let who=null,asked=true;try{who=await bo.user(req.headers);}catch{asked=false;}
+    const open=asked&&!who&&!(DEMO_GATE_STRICT&&demoGate.on)?studioTables.get(STUDIO_ANON_TABLE):null;
+    if(open){res.writeHead(302,{Location:studioTables.gameUrl(open),"Cache-Control":"no-store"});res.end();return;}
+    return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
+  }
   const shared=/^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
   if(shared&&DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
   if(shared){const t=studioTables.get(shared[1]);res.writeHead(t?302:404,t?{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"}:{"Content-Type":"text/plain; charset=utf-8"});res.end(t?"":"No such table");return;}
@@ -790,7 +1053,8 @@ const room = new WebSocketServer({ noServer: true, maxPayload:4096 });
 const workers = new WebSocketServer({ noServer: true });
 http.on("upgrade", (req, socket, head) => {
   let url; try { url = new URL(req.url, "http://x"); } catch { socket.destroy(); return; }
-  if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socketfel"}`)); (pod ?? lip).adoptWorker(ws, url); });
+  if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socket error"}`)); (pod ?? lip).adoptWorker(ws, url); });
+  else if (url.pathname === "/lipsync-rorlig" && roulette.lipsync?.handles(url.searchParams.get("avatar"))) workers.handleUpgrade(req, socket, head, (ws) => roulette.lipsync.adopt(ws, url));   // the roulette's Astrid (astrid2r)
   else if (url.pathname === "/lipsync-rorlig" && rorlig) workers.handleUpgrade(req, socket, head, (ws) => rorlig.adoptWorker(ws, url));
   else {
     try { if(!sameOrigin(req)){socket.destroy();return;} }
@@ -811,7 +1075,7 @@ room.on("connection", (ws) => {
   hello();
   broadcast({ t: "here", count: [...clients].filter(c=>c.session===ws.session).length },ws.session);
 
-  ws.on("message", (raw) => {
+  ws.on("message", errlog.guard((raw) => {
     let j; try { j = JSON.parse(raw.toString()); } catch { return; }
     if (j.t === "name" && typeof j.name === "string") {
       const clean = j.name.trim().slice(0, 18);
@@ -821,19 +1085,33 @@ room.on("connection", (ws) => {
       // nothing is ordered that is not needed; the pod lane does his lines)
       if (hasVoice(j.dealer) && !(rorlig && rorligOn() && rorlig.dealers.includes(j.dealer))) draggeWarm(j.dealer);
       if (rorlig && rorligOn() && READY_TAKES[j.dealer]) rorlig.activity(j.dealer);   // and the lip-sync worker, before the first chat (~55 s cold)
+    } else if (j.t === "nat") {
+      // Emil 6 Nov (slow internet): the page's measure, ms a mouth piece takes it, and the quality level it wants (NIVAER)
+      ws.styck = Math.max(0, Math.min(5000, Number(j.styck) || 0)); ws.natAt = Date.now();
+      ws.niva = Math.max(0, Math.min(NIVAER.length - 1, Math.floor(Number(j.q) || 0)));
     } else if (j.t === "remark") {
       let talk = false; try { talk = speakRemark(ws.session, j.id); } catch (e) { console.log(`läppsynk rörlig: småpratet tar den vanliga vägen (${e.message})`); }
       send(ws, { t: 'remark', id: String(j.id ?? '').slice(0, 40), talk });
     } else if (j.t === "roundResult") {
-      roundResultReply(ws, j.roundId, j.dealer).catch(() => {});
+      roundResultReply(ws, j.roundId, j.dealer).catch(errlog.catcher({ fn: "ws:roundResult", session: ws.session, player: ws.guest }));
     } else if (j.t === "say") {
       const text = String(j.text ?? "").trim().slice(0, 280);
       if(text&&ws.boUser)activity.log({user:ws.boUser,sid:ws.sid,ip:ws.address,ua:ws.ua,kind:"chat",table:ws.session,guest:ws.guest,detail:{len:text.length}});   // never the text
       if(!chatLimit(ws.address)){send(ws,{t:'notice',text:'Please wait a minute before sending more messages.'});return;}
       if(ws.guest&&shared.paused(ws.guest)){send(ws,{t:'notice',text:RESPONSES.support});return;}
-      // Dragge, Paow and Astrid 2.0 (a viewer's alternative dealers) answer with their own brain, memory and
-      // voice; Astrid keeps her reviewed pipeline below.
-      const alt=['dragge','paow','astrid2',...LOCAL_DEALERS].includes(j.dealer)?j.dealer:null;
+      if(text&&ws.guest)shared.active(ws.session,ws.guest);   // writing to the dealer keeps the seat (Emil 13 Nov, shared-table.mjs active)
+      // Emil 6 Nov: at a chat dealer's table (Astrid 2.0) the roulette's shared chat: checked, shared, answered to the table
+      // (blackjack-bordchatt.mjs); a question about the asker's own money stays private (talkReply)
+      if(text&&bjChatt?.handles(dealerOf(ws.session))){
+        const fid=factId(text);
+        if(fid==='balance'||fid==='last'){talkReply(ws,text,dealerOf(ws.session),{privat:true}).catch(()=>send(ws,{t:'thinking',on:false,queued:0}));return;}
+        bjPrat?.aktiv(ws.session,ws.guest,ws.name);   // writing makes a player active (her own talk, the GPU: blackjack-prat.mjs)
+        bjChatt.say(ws,text).then(r=>{if(r.status==='ok')remember({who:ws.name,text},ws.session);}).catch(errlog.catcher({ fn: 'chat:blackjack', session: ws.session, player: ws.guest }));
+        return;
+      }
+      // Paow and Astrid 2.0 answer with their own brain, memory and voice (the classic Astrid's reviewed pipeline below
+      // is only reached by a room without one of them).
+      const alt=[...GAME_DEALERS,...LOCAL_DEALERS].includes(j.dealer)?j.dealer:null;
       if(text&&alt&&!['privacy','support'].includes(localResponse(text))){
         // Never leave them "thinking": any failure still answers with a reviewed line.
         talkReply(ws,text,alt).catch(()=>{send(ws,{t:'answer',id:`r${Date.now().toString(36)}`,to:ws.name,dealer:alt,text:localizeResponse(RESPONSES.social,shared.language(ws.session))});send(ws,{t:'thinking',on:false,queued:0});});
@@ -844,20 +1122,21 @@ room.on("connection", (ws) => {
         ?"Held by our responsible gaming filter. Need support? Take a break and contact customer support."
         :why==='privacy'?"Held by our privacy filter. Please don't share personal details at the table."
         :"The dealer can't reply to chat here."});return;}
-      if (text) chat(ws.name, text,ws.session,ws.guest).catch(() => {});
+      if (text) chat(ws.name, text,ws.session,ws.guest).catch(errlog.catcher({ fn: "chat:dealer", session: ws.session, player: ws.guest }));
     } else if (j.t === "event") {
       safetyAudit.write({event:'manual_event_blocked',decision:'public_socket'});
       send(ws,{t:'notice',text:'Game announcements are controlled by the game server.'});
     }
-  });
+  }, 'ws:message', { ctx: () => ({ session: ws.session, player: ws.guest }) }));
   const gone = () => { clients.delete(ws); broadcast({ t: "here", count: [...clients].filter(c=>c.session===ws.session).length },ws.session); if(!localQA)lip.notifyPlayers(clients.size); };
   ws.on("close", gone);
   ws.on("error", gone);
 });
 
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clearInterval(tableTick); (pod ?? lip).close(); tts.close(); table.close(); shared.close(); safetyAudit.close(); process.exit(0); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clearInterval(tableTick); clearInterval(rouletteTick); rouletteRounds.close(); (pod ?? lip).close(); tts.close(); table.close(); shared.close(); safetyAudit.close(); process.exit(0); });
 
 http.listen(PORT, process.env.BIND_HOST ?? "0.0.0.0", () => {
+  if (providersDegraded()) console.warn(`[providers] DEGRADERAT läge: saknar ${MISSING_PROVIDERS.join(", ")} - spelet och borden fungerar, dealerns live-röst/läppsynk inte; /api/providers visar providers: degraded`);
   console.log(`Astrid demo 2.0 på http://127.0.0.1:${PORT}`);
   console.log(`läppsynk: RunPod ${lip.endpointId} · röst: Cartesia ${tts.voiceId} · text: ${astrid.llm.model}`);
   if (!lip.sessionUrlFn()) console.log("  ingen publik adress än (npm run share skriver den) — utan den går svaren jobbvägen, ~1 s långsammare");

@@ -15,7 +15,7 @@ export const DEFAULT_TEXT = "We are currently doing maintenance work. The dealer
 const TYPES = new Set(['bestallning', 'session_uteblir', 'worker_nere', 'worker_for_langsam', 'callback_fel', 'stillbild', 'lagt_saldo']);
 const GRACED = new Set(['stillbild']);
 
-export function createRunpodNotice({ alerts, rorlig = () => null, rorligOn = () => false, apiKey = null, env = process.env, fetchImpl = globalThis.fetch,
+export function createRunpodNotice({ alerts, rorlig = () => null, rorligOn = () => false, servedElsewhere = () => false, apiKey = null, env = process.env, fetchImpl = globalThis.fetch,
   now = Date.now, log = console.log, pollMs = 300_000, orderGraceMs = 120_000 } = {}) {
   const lowUsd = Number(env.RUNPOD_LOW_BALANCE_USD ?? 10);
   const balance = { usd: null, at: null, fel: null };
@@ -43,6 +43,8 @@ export function createRunpodNotice({ alerts, rorlig = () => null, rorligOn = () 
   function reasons(dealer = null) {
     const t = now(), out = [];
     if (env.MAINTENANCE_NOTICE === '1') out.push({ typ: 'manuell', dealer: null, since: null, fel: 'MAINTENANCE_NOTICE=1 i miljön' });
+    // a dealer a dial-in worker speaks for right now (Kevin 22 Nov, our own GPU locally): RunPod's alerts and balance do not stop him
+    if (dealer && servedElsewhere(dealer)) return out;
     for (const a of alerts.openList()) {
       if (!TYPES.has(a.typ) || (dealer && a.dealer && a.dealer !== dealer)) continue;
       if (GRACED.has(a.typ) && t - a.since < orderGraceMs) continue;

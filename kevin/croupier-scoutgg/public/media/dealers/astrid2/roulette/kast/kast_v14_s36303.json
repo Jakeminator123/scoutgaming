@@ -1,0 +1,43 @@
+{
+ "namn": "v14 s36303",
+ "klipp": "kast_v14_s36303_gron.mp4",
+ "fps": 24,
+ "rutor": 90,
+ "bredd": 1920,
+ "hojd": 1088,
+ "beskarTopp": 4,
+ "skarm": [
+  33,
+  201,
+  68
+ ],
+ "kontrakt": {
+  "event": "roulette.wheel-start",
+  "durationMs": 3750,
+  "wheelImpulseMs": 1055,
+  "ballReleaseMs": 2084
+ },
+ "spel": {
+  "slappTheta": 151,
+  "slappFart": 300,
+  "inkast": {
+   "xy": [
+    593,
+    752
+   ],
+   "t": 2084,
+   "hojd": -0.04,
+   "ms": 150
+  },
+  "banFriktion": 0.5
+ },
+ "matning": {
+  "metod": "v14 (metodik/videoklipp/ROULETTE-KAST.md, omgång 36: lagad tonkurva, LoRA v1.1, mjukade ändar), startbild s3, pixellåst mot ren platta",
+  "plock": "fingrarna i fickan ruta 17, kulan borta ur fickan ruta 19",
+  "puff": "fingrarna vilar i fickan efter plocket och skjuter sedan rotorn åt höger (medurs sett ovanifrån), ruta 27–33, där de lyfter. Fingertoppens x mätt ruta för ruta och räknat om till vinkel på fackringen (mitt x 714, radie 360 px); rotorns impuls ruta 25.3 är den start där fysikens uppvarvning (0,45 s, mjuk början, toppfart 120–200°/s, räknat på 160) följer fingertoppens vinkel under hela kontakten (Emil 14 nov: tänk riktig fysik, hjulet rör sig med fingrarna)",
+  "torn": "handen förbi tornet ruta 48–49, på väg ut i kastet (ingen impuls här)",
+  "slapp": "kulan sitter vid fingertopparna sista gången ruta 50 vid [593, 752] (1080-koordinater), handen öppen och kulan fri ruta 51; 3D-kulan tar över ruta 50",
+  "kalla": "läst ur det pixellåsta klippet (de råa rutorna finns inte kvar), ingen kulspårning",
+  "slappTheta": "banans vinkel vid släppets x (verktyg/bana-s1.mjs) minus 5°, som de tidigare kasten"
+ }
+}

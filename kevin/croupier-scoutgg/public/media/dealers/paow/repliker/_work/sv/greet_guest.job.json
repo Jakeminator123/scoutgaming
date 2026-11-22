@@ -1,0 +1,17 @@
+{
+  "state": "done",
+  "step": "klar, ersatt i spelet",
+  "engine": "LatentSync 1.6",
+  "pid": 9934,
+  "updated": 1795354560.55666,
+  "elapsed": 66.4,
+  "head": {
+    "x": 274,
+    "y": 46,
+    "side": 512,
+    "head_top": 156,
+    "head_w": 196
+  },
+  "seconds": 66.4,
+  "duration": 6.72
+}

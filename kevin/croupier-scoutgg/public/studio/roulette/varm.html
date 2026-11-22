@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Varm arbetare · Roulette</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="varm.css">
+</head>
+<body>
+<main>
+  <h1>Varm arbetare för läppsynken</h1>
+  <p class="ingress">För prov (Emil 3 nov): en GPU hålls varm på rouletteens endpoint så att Astrids repliker aldrig väntar på en
+    kallstart. Arbetaren RunPod ger testas med en provreplik; en dålig tas bort och en ny startas, högst tre försök. Den stängs av
+    när tiden är ute, med knappen nedan och vid varje omstart av servern. Medan den går kan tid läggas till utan att arbetaren
+    rörs. Kostar ungefär 0,9–1,2 USD i timmen medan den är på. Kräver inloggning i studion.</p>
+
+  <div id="styr" class="styr laddar" aria-live="polite">
+    <div class="styr-av">
+      <div class="rad">
+        <label>Minuter <input id="minuter" type="number" min="1" max="240" value="30"></label>
+        <button id="starta">Starta varm arbetare</button>
+      </div>
+    </div>
+    <div class="styr-pa">
+      <div class="topp">
+        <span class="lampa" aria-hidden="true"></span><b>PÅ</b><span id="lage" class="dim"></span>
+      </div>
+      <div class="tid">
+        <span id="kvar" class="kvar">–</span>
+        <span class="slut dim">kvar · slutar <b id="slut">–</b></span>
+        <span id="plupp" class="plupp" aria-hidden="true"></span>
+      </div>
+      <div class="stapel"><div id="stapel"></div></div>
+      <div class="rad">
+        <span class="dim">Lägg till</span>
+        <div class="mer">
+          <button data-mer="15">+15 min</button>
+          <button data-mer="30">+30 min</button>
+          <button data-mer="60">+1 h</button>
+        </div>
+        <button id="stoppa" class="stopp">Stoppa</button>
+      </div>
+    </div>
+    <div id="svar" class="svar"></div>
+  </div>
+
+  <section>
+    <h2>Varm arbetare</h2>
+    <div id="varm" class="ruta">…</div>
+  </section>
+  <section>
+    <h2>Arbetare som kör nu (vakten)</h2>
+    <div id="arbetare" class="ruta">…</div>
+  </section>
+  <section>
+    <h2>Utbytta</h2>
+    <div id="bytta" class="ruta">…</div>
+  </section>
+</main>
+<script type="module" src="varm.js"></script>
+</body>
+</html>

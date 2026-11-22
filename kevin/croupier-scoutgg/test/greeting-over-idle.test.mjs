@@ -20,9 +20,9 @@ test('a greeting at the table goes on the talk track over the dealer\'s idle cha
   const welcomes = [];
   const s = createSharedTable(join(dir, 't.sqlite'), {manifest, now:()=>100000, readyFor:()=>ready, talk:()=>({idle:idle.map(i=>i.take), line:()=>null}), onWelcome:w=>welcomes.push(w)});
   try {
-    s.run('dragge', {session:'v', op:'join', name:'Anna', seats:[3], requestId:'r1', version:0});
+    s.run('paow', {session:'v', op:'join', name:'Anna', seats:[3], requestId:'r1', version:0});
     const text = personalizedGreeting('Anna', 'en');
-    const {talk} = s.addTalk('dragge', {text, lang:'en', dur:2.5});
+    const {talk} = s.addTalk('paow', {text, lang:'en', dur:2.5});
     assert.equal(talk.text, 'Hi Anna, welcome, how are you today?');
     assert.ok(talk.idle?.length > 0, 'the greeting runs over a chain of idle takes, not the still');
     for (const c of talk.idle) assert.ok(['andas','djupandetag','fingrar'].includes(c.take), c.take);
@@ -54,10 +54,10 @@ test('chat answers share the same moving path; private hand facts and the mixed 
   assert.match(result, /draggeSay\(text, language, ANSWERS, \{ dealer: alt \}\)/);
 });
 
-test('Dragan and Paow are greeted by the server only: the recorded greet_guest is not played on top (they met at the table at once)', async () => {
+test('Paow and Astrid 2.0 are greeted by the server only: the recorded greet_guest is not played on top (they met at the table at once)', async () => {
   const { DEALERS } = await import('../public/dealers.js');
-  assert.equal(DEALERS.dragge.serverGreets, true); assert.equal(DEALERS.paow.serverGreets, true); assert.equal(DEALERS.astrid2.serverGreets, true, 'Astrid 2.0 greets once, by name (e2e 23 Oct: twice within 0.3 s)');
-  assert.match(server, /dealers: \(process\.env\.RORLIG_DEALERS \?\? "paow,dragge,astrid2"\)/, 'Mårten has the moving lip sync (his worker dials in as marten)');
+  assert.equal(DEALERS.paow.serverGreets, true); assert.equal(DEALERS.astrid2.serverGreets, true, 'Astrid 2.0 greets once, by name (e2e 23 Oct: twice within 0.3 s)');
+  assert.match(server, /dealers: \(process\.env\.RORLIG_DEALERS \?\? GAME_DEALERS\.join\(","\)\)/, 'both dealers have the moving lip sync');
   assert.match(server, /if \(!rorlig\.coming\(dealer\)\) return false;/, 'the greeting waits only for a worker that is up or on its way');
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /if\(!greeted\)\{greeted=true;if\(!dealer\.serverGreets\)remarkNow\(greetingFor\(name\)\);\}/);
@@ -66,8 +66,8 @@ test('Dragan and Paow are greeted by the server only: the recorded greet_guest i
 test('the dealer\'s chatter ("Take your time…") goes on the talk track over his idles when his worker is warm, else the recorded clip', () => {
   const remark = server.slice(server.indexOf('const REMARK_TALK'), server.indexOf('async function talkReply'));
   const REMARK = new RegExp(remark.match(/const REMARK_TALK = \/(.+)\/, lastRemark/)[1]);
-  for (const id of ['chatter1_2', 'chatter2_1', 'placebets_2', 'table_trust_1', 'table_cash_1', 'banter_1', 'remark_hit17_1', 'remark_hit20_1', 'remark_stand11_1', 'greet_guest']) assert.ok(REMARK.test(id), id);
-  for (const id of ['../x', 'goodluck_1', 'result', 'chatter3_1', 'greet_']) assert.ok(!REMARK.test(id), `${id} refused`);
+  for (const id of ['chatter1_2', 'chatter2_1', 'placebets_2', 'table_trust_1', 'table_cash_1', 'banter_1', 'greet_guest']) assert.ok(REMARK.test(id), id);
+  for (const id of ['../x', 'goodluck_1', 'result', 'chatter3_1', 'greet_', 'remark_hit17_1', 'remark_hit20_1', 'remark_stand11_1']) assert.ok(!REMARK.test(id), `${id} refused`);
   assert.doesNotMatch(remark, /roundResult|tableFact/, 'a player\'s private lines never go on the talk track');
   assert.match(remark, /if \(!\(rorlig && rorligOn\(\) && rorlig\.ready\(dealer\)\)\) return false;/, 'cold worker: the viewer plays the clip');
   assert.match(remark, /rorlig\.line\(dealer, clip\.url, language\) \?\? rorlig\.extraLine\(dealer, id, language\)/);
@@ -86,8 +86,8 @@ test('a recorded line on the talk track carries its clip and no answer voice; it
   const dir = mkdtempSync(join(tmpdir(), 'remark-'));
   const s = createSharedTable(join(dir, 't.sqlite'), {manifest, now:()=>100000, readyFor:()=>({frames, restEnd:['hole','flip'], restStart:['flip'], idle, variants:{}, durs:{}}), talk:()=>({idle:['andas','fingrar'], line:()=>null})});
   try {
-    s.run('dragge', {session:'v', op:'join', name:'Anna', seats:[3], requestId:'r1', version:0});
-    const {talk} = s.addTalk('dragge', {kind:'line', event:'chatter2', clip:{id:'chatter2_1', url:'/media/repliker/chatter2_1.mp4'}, line:'/media/dealers/dragge/repliker/en/chatter2_1.mp4', lang:'en', dur:2.2});
+    s.run('paow', {session:'v', op:'join', name:'Anna', seats:[3], requestId:'r1', version:0});
+    const {talk} = s.addTalk('paow', {kind:'line', event:'chatter2', clip:{id:'chatter2_1', url:'/media/repliker/chatter2_1.mp4'}, line:'/media/dealers/paow/repliker/en/chatter2_1.mp4', lang:'en', dur:2.2});
     assert.equal(talk.kind, 'line'); assert.equal(talk.clip.id, 'chatter2_1'); assert.equal(talk.ljud, undefined, 'no answer voice: the clip is the voice');
     assert.ok(talk.idle?.length > 0, 'over his idle chain, not the still');
   } finally { s.close(); rmSync(dir, {recursive:true, force:true}); }

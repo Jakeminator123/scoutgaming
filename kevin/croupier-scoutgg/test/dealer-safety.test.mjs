@@ -47,10 +47,13 @@ test('dealer chat and reviewed integrations speak in the selected supported lang
  const dir=mkdtempSync(join(tmpdir(),'speech-language-')),spoken=[],shown=[];
  try{
   const astrid=new Astrid({llm:{reply:async()=>RESPONSES.rules},tts:{say:async(text,language)=>{spoken.push({text,language});return Buffer.from('pcm');}},lipsync:async()=>({mp4:Buffer.from('test'),meta:{dur:1}}),answersDir:dir,log:()=>{}});
-  const out=await astrid.enqueue({kind:'chat',text:'What are the rules?',lang:'fr',onText:text=>shown.push(text)});
-  assert.equal(out.lang,'fr');assert.equal(spoken[0].language,'fr');assert.equal(spoken[0].text,shown[0]);assert.match(shown[0],/Le blackjack/);
-  await astrid.enqueue({kind:'speak',text:RESPONSES.privacy,lang:'zh'});
-  assert.equal(spoken[1].language,'zh');assert.match(spoken[1].text,/个人/);
+  const out=await astrid.enqueue({kind:'chat',text:'What are the rules?',lang:'sv',onText:text=>shown.push(text)});
+  assert.equal(out.lang,'sv');assert.equal(spoken[0].language,'sv');assert.equal(spoken[0].text,shown[0]);assert.match(shown[0],/Blackjack betalar/);
+  await astrid.enqueue({kind:'speak',text:RESPONSES.privacy,lang:'sv'});
+  assert.equal(spoken[1].language,'sv');assert.match(spoken[1].text,/personliga/);
+  // Emil 10 Nov: a language the game no longer speaks is answered in English
+  const other=await astrid.enqueue({kind:'chat',text:'What are the rules?',lang:'fr'});
+  assert.equal(other.lang,'en');
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('audit persists versions and hashes without raw sensitive fields, and purges old records',()=>{

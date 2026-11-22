@@ -11,6 +11,8 @@ export const VICTORIA = "dc30854e-e398-4579-9dc8-16f6cb2c19b9";  // Victoria –
 // Språk Astrid kan svara på. Freja är en svensk röst: på engelska har hon den svenska brytning som valdes, men på
 // andra språk ska hon låta infödd — därför lokaliserade kopior av Freja (metodik/lappsynk/verktyg/lokalisera-rost.mjs,
 // 2026-09-25), samma röstkaraktär med språkets eget uttal. Prov: croupier-consult/lipsync-spel/09_2026-09-25_sprakprov/.
+// Emil 10 Nov: the blackjack's Astrid speaks English only, but these stay: the roulette's Astrid answers a player in his
+// own language with them (server.mjs roulette voice).
 export const LANGS = {
   en: { voice: FREJA, name: "English", label: "EN" },
   es: { voice: "8f57cf2c-e650-4e10-a784-cd93d23ee7f4", name: "Spanish", label: "ES" },   // Freja (spanska)

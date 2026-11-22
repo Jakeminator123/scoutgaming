@@ -94,7 +94,9 @@ export function waitClips(wait, from, to) {
 
 /** The first clip boundary of the wait at or after `at` (ms): where a take may start without a jump in his face. */
 export function waitBoundary(wait, at) {
-  if (!wait || at <= wait.from) return wait ? wait.from : at;
+  // a wait put off by a call said on her still (rest, shared-table.mjs): until its first clip she rests on VILA, where a take
+  // may start at once
+  if (!wait || at <= wait.from) return wait && !wait.rest ? wait.from : at;
   const c = waitClips(wait, at - 1, at + 1).find(c => c.endAt > at);
   return c ? (c.startAt >= at ? c.startAt : c.endAt) : at;
 }

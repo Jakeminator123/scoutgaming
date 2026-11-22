@@ -58,6 +58,18 @@ export function createTableService(filename, { shared } = {}) {
     try {
       if(shared&&!input.session)throw new Error('A shared table session is required');
       const snapshot = input.session && shared ? shared.run(token,input) : run(token,input);
+      // Emil 12 Nov: every page asks for the table's state every 0.7 s, and nearly every answer is the one it already has
+      // (~5 kB each, 86 a minute: 7 kB/s on a line that also carries the clips). The answer carries a signature of the
+      // state (everything but the server's time); a question naming that signature (since) is answered with the time
+      // alone. Anything that differs, whatever it is, is a full answer as before.
+      if (input.session && shared && snapshot && typeof snapshot === 'object') {
+        const sig = createHash('sha1').update(JSON.stringify({ ...snapshot, serverNow: 0 })).digest('base64url').slice(0, 16);
+        if ((input.op ?? 'state') === 'state' && input.since === sig) {
+          res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ same: true, sig, serverNow: snapshot.serverNow }));
+          return;
+        }
+        snapshot.sig = sig;
+      }
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(snapshot));
     } catch (error) {
       res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ error: error.message }));

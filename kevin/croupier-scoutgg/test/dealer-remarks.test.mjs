@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { remarkForAction, createWinStreak } from '../public/dealer-remarks.js';
+import * as remarks from '../public/dealer-remarks.js';
+const { createWinStreak } = remarks;
 
-const c = (...ranks) => ranks.map(r => ({ r, s: '♠' }));
-const always = () => 0, never = () => .99;
-
-test('dealer remarks only on questionable plays, and only sometimes', () => {
-  assert.equal(remarkForAction('hit', c('K', 'Q'), always), 'remark_hit20_1');
-  assert.ok(['remark_hit17_1', 'remark_hit17_2'].includes(remarkForAction('hit', c('10', '8'), always)));
-  assert.equal(remarkForAction('stand', c('5', '6'), always), 'remark_stand11_1');
-  assert.equal(remarkForAction('hit', c('A', '7'), always), null, 'soft 18 is a fair hit');
-  assert.equal(remarkForAction('hit', c('10', '6'), always), null, '16 is a normal hit');
-  assert.equal(remarkForAction('stand', c('10', '7'), always), null);
-  assert.equal(remarkForAction('hit', c('K', 'Q'), never), null, 'not every time');
-  assert.equal(remarkForAction('hit', [{ r: null }], always), null, 'hidden cards never judged');
+// Emil 10 Nov: the dealer never comments on a player's own hit or stand any more (the remark_* lines are archived)
+test('no remark on a hit or a stand: the function, the trigger, the clips and the texts are gone', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  assert.equal(remarks.remarkForAction, undefined);
+  assert.doesNotMatch(readFileSync(new URL('../public/shared-table.js', import.meta.url), 'utf8'), /remarkForAction/);
+  for (const dir of ['paow/repliker/en', 'paow/repliker/sv', 'astrid2/repliker/en']) {
+    const u = new URL(`../public/media/dealers/${dir}/`, import.meta.url);
+    assert.ok(!readdirSync(u).some(f => f.startsWith('remark_')), dir);
+    assert.ok(!Object.keys(JSON.parse(readFileSync(new URL('texter.json', u), 'utf8'))).some(k => k.startsWith('remark_')), dir);
+  }
 });
 
 test('banter comes once when a win streak reaches two', () => {

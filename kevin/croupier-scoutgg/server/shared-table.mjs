@@ -6,11 +6,12 @@ import {createTransactions} from './transactions.mjs';
 import {readOperations} from './operations.mjs';
 import {readBackofficeWorkspace} from './bo-workspace.mjs';
 import { createGameAudit } from './game-audit.mjs';
+import { rulesFor, monotonic } from './jurisdiction-timing.mjs';
 import { planDraws, outcomeSpeech, total } from '../public/game-events.js';
 import {dealerLanguage,availableLanguages,speechForEvent,RETIRED_LINES} from '../public/dealer-language.js';
 import {personalizedGreeting} from './dealer-responses-localized.mjs';
 import {DEFAULT_LIMITS} from './studio-tables.mjs';
-import {scheduleTalks,LJUD_FORE,idleFrom,idleChain} from './rorlig-lipsync.mjs';
+import {scheduleTalks,alignCall,LJUD_FORE,idleFrom,idleChain,takeOf} from './rorlig-lipsync.mjs';
 import {waitClips,waitBoundary,phasePool} from '../public/idle-chain.js';
 
 const emptyBets = () => Array.from({length:7},()=>({main:0,pp:0,tp:0}));
@@ -27,6 +28,12 @@ function checkLimits(bets,L) {
 export function sessionName(value='astrid') {
   if (typeof value!=='string' || !/^[a-zA-Z0-9_-]{1,40}$/.test(value)) throw new Error('Invalid table link');
   return value.toLowerCase();
+}
+// The audit room of an export (GET /api/internal/game-audit?room=): a table's session name, or roulette:<table> for the
+// server-side roulette's chain (roulette-rounds.mjs, eCOGRA RO-031 export). Nothing else passes.
+export function auditRoomName(value='astrid') {
+  const m=typeof value==='string'&&/^roulette:([a-zA-Z0-9_-]{1,40})$/.exec(value);
+  return m?`roulette:${m[1].toLowerCase()}`:sessionName(value);
 }
 export function cleanPlayerName(value) {
   const name=String(value??'').normalize('NFC').trim().replace(/\s+/g,' ');
@@ -45,7 +52,95 @@ const keyFor=token=>createHash('sha256').update(token).digest('hex');
 const IDLE_SEAT_MS=90000;
 // Kevin 24 Oct (full table): while someone waits for a place a player keeps at most this many boxes after a round
 const MAX_BOXES_WHEN_WAITING=3,WAITING_MS=30000;
-export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null}={}) {
+// A ready dealer's takes join (REDO to REDO): he reaches for the shoe once, deals the run of cards back to back
+// and returns to rest after the last. Each card gets its own take length, not Astrid's filmed slot, and the
+// step says which variant ('i' opens a run, 'u' closes it) so every viewer plays the same frames.
+// tempo (Emil 28 Oct, a studio table's Slow 1 / Normal 1.5 / Fast 2 / Turbo 2.5): his deal takes play that much faster
+// (the client's playbackRate = step.rate). A take's frames stay its own (clip.dur, card tracks, the lip-sync map count
+// them in media time); only the wall-clock slot shrinks. Speech, idles and the waits for the other players do not.
+// The takes of a dealer's wait for a player (Kevin 21-23 Oct, Emil 6 Nov; see sequence): announced = the idle takes the
+// connected lip-sync worker can map (null/empty: all of his). → [{take, frames, vikt}], empty when he waits on his still.
+export function waitTakesFor(ready,announced,tempo=1){
+  const known=announced?.length?(ready?.idle??[]).filter(i=>announced.includes(i.take)):(ready?.idle??[]);
+  // Emil 11 Nov (idle-v3): a head take never plays while the player decides, however short (huvud1 is 22 frames)
+  const calm=known.filter(i=>i.calm&&!i.fas&&!i.head),decide=(ready?.idle??[]).filter(i=>i.fas==='decide');
+  const pool=calm.length||decide.length?phasePool([...calm,...decide],'decide'):(ready?.idle??[]).filter(i=>i.take==='andas');
+  const short=pool.filter(i=>i.frames<=26),waitPool=short.length?short:tempo===1?pool:[];
+  return waitPool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}));
+}
+// Emil 7 Nov ("Too many", then she stood as a still for 1.7 s, then the wait came up halfway into a clip): a recorded call
+// said past the card into the wait for the next player runs over the wait's clips from the card's end, not on her still.
+// The wait is then laid from a seed of the call and the take it follows, so the call's map is the same every time and its
+// mouth is kept (lapp-lager.mjs) and warmed (lapp-forvarm.mjs) as before.
+export const callWaitSeed=(tempo,take,line)=>`utrop:${tempo}:${take}:${line}`;
+// The takes a talk at rest runs over (withIdle): the announced ones from VILA to VILA; Astrid's (calmTalk) none that turn
+// her head or take a phase's pose (Emil 6 Nov).
+export function restTakesFor(ready,announced){
+  const a=(ready?.idle??[]).filter(i=>announced?.includes(i.take)&&!i.from&&!i.to);
+  const still=ready?.calmTalk?a.filter(i=>!i.head&&!i.fas):[];
+  return still.length?still:a;
+}
+/**
+ * A call said into the wait: {talk, wait}. Over the wait's clips when the worker can map them. Else (Emil 7 Nov: the worker
+ * on staging knows her calm idles but not her 1 s wait pieces, and she stood as a still for 1.7-2 s) over a chain of her
+ * calm idles from the wait's start, seeded by the wait (the same map every time), and the wait then starts after it (rest:
+ * a card asked for meanwhile starts at once).
+ */
+export function callOverWait(t,wait,announced,ready=null){
+  const idle=waitClips(wait,t.kartaStart,t.endAt+600);
+  if(idle.length&&idle.every(c=>announced?.includes(c.take)))return {talk:{...t,idle},wait};
+  const own=ready?idleChain(restTakesFor(ready,announced),wait.from,t.endAt+600,wait.seed):[];
+  return own.length?{talk:{...t,idle:own},wait:{...wait,from:own.at(-1).endAt,rest:true}}:{talk:t,wait};
+}
+export function readyTimeline(steps,ready,tempo=1,r=null) {
+  const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
+  // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
+  // rest): meta lists them, so a take after one reaches for the shoe again and none jumps between the two poses.
+  const take=s=>s.track??s.seat,restEnd=s=>(ready.restEnd??[]).includes(take(s)),restStart=s=>(ready.restStart??[]).includes(take(s));
+  const joined=(a,b)=>dealing(a)&&dealing(b)&&!restEnd(a)&&!restStart(b);
+  // Kevin 20 Nov (Skorpion, meta.json holdShoe): he reaches for the shoe once a round and keeps his hand there until the
+  // round is settled. A single card (a hit, the third card) is then just its take (1.6 s) instead of rest, shoe, card,
+  // rest (4.9 s), and he walks back to rest once, with the round's last card. Other dealers (and r = null): unchanged.
+  const hold=Boolean(ready.holdShoe&&r),settled=r?.round?.phase==='settled';
+  const lastDeal=hold?steps.reduce((k,s,i)=>dealing(s)?i:k,-1):-1;
+  let atShoe=hold&&Boolean(r.atShoe);
+  let at=steps[0].startAt;
+  steps.forEach((s,i)=>{
+    const length=s.endAt-s.startAt;s.startAt=at;
+    if(dealing(s)){
+      if(hold){
+        const back=settled&&i===lastDeal&&!restEnd(s);
+        s.variant=(!atShoe&&!restStart(s)?'i':'')+(back?'u':'');
+        atShoe=!(back||restEnd(s));
+      }else s.variant=(joined(steps[i-1],s)||restStart(s)?'':'i')+(joined(s,steps[i+1])||restEnd(s)?'':'u');
+      // Emil's rest takes (deal_pos<p>vila): a card that ends the run (a hit, the last card) lets go of the shoe on
+      // film and lands at rest, instead of the REDO take plus the walk back. Its own card track is '<take>v'.
+      const t=take(s),rest=s.variant.endsWith('u')&&ready.frames[t]?.[`-${s.variant.slice(0,-1)}v`];
+      if(rest){s.variant=s.variant.slice(0,-1)+'v';s.track=`${t}v`;}
+      const frames=ready.frames[t]?.[`-${s.variant}`];
+      if(frames){s.endAt=at+frames/24/tempo*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;}else s.endAt=at+length;
+    }else s.endAt=at+length;
+    at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
+  });
+  if(hold)r.atShoe=atShoe;
+  return at;
+}
+// callsLate(room) (Emil 6 Nov, Astrid with the roulette's chat): {ms, events}: her talk may go first, but a call of these
+// events (bust, blackjack) is said at most ms after its card, else not at all (rorlig-lipsync.mjs scheduleTalks); null:
+// a call waits for the talk, however long (the other dealers, as before)
+export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1,callsLate=()=>null,operator=()=>null,operatorFeature=()=>null,timingFor=()=>rulesFor(null),mono=null}={}) {
+  mono??=now===Date.now?monotonic:now;   // an injected clock (tests, tools) is its own steady clock
+  // timingFor(room): the table's jurisdiction rules (jurisdiction-timing.mjs, eCOGRA ON-042). minCycleStartMs: a deal never
+  // starts sooner than that after the table's previous deal, also when everyone is ready (GR 2 s); minRoundMs: a round is
+  // never settled sooner than that after its deal started (SE 3 s), on the wall clock and, in this process, the monotonic one
+  const INSTANCE=randomUUID();
+  // operator({game,room,player}) → null, or {code,message} when the operator has blocked this player or switched blackjack off
+  // for this table (operator-controls.mjs, ON-032/ON-033): like the break, new bets stop and a dealt hand finishes
+  const closedFor=(id,key)=>operator({game:'blackjack',room:id,player:key??null});
+  // operatorFeature({feature,room}) → null, or {code,message} when the operator has switched a side bet or insurance off
+  // for this table (ON-032): a side bet not yet in a dealt round is taken off at the deal, new ones and insurance are refused
+  const SIDE_FEATURE={pp:'perfect-pairs',tp:'21+3'};
+  const fieldOff=(id,field)=>SIDE_FEATURE[field]?operatorFeature({feature:SIDE_FEATURE[field],room:id}):null;
   const talkFor=talk;
   const db=new DatabaseSync(filename);db.exec('PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL');   // WAL + NORMAL: a bet's COMMIT no longer waits on a full fsync (Kevin 22 Oct)
   db.exec(`CREATE TABLE IF NOT EXISTS shared_rooms (id TEXT PRIMARY KEY, state TEXT NOT NULL);
@@ -72,15 +167,35 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
   function withIdle(r,ready,t,steg,talker,prior=r.talk??[]) {
     // a talk's own chain: takes from VILA to VILA the worker announced (a take into or out of the clasped hands, dealers.js
     // from/to, never joins a chain laid at rest)
-    const takes=(ready?.idle??[]).filter(i=>talker?.idle?.includes(i.take)&&!i.from&&!i.to);
+    const announced=(ready?.idle??[]).filter(i=>talker?.idle?.includes(i.take)&&!i.from&&!i.to);
+    // Emil 6 Nov (calmTalk, Astrid): while she talks only takes that keep her head still, no turn or glance under her mouth
+    const still=ready?.calmTalk?announced.filter(i=>!i.head&&!i.fas):[],takes=still.length?still:announced;
     if(!takes.length)return t;
     // Kevin 20 Oct: during a wait for a player the talk runs over the wait's own chain, the body every viewer shows anyway.
     // Kevin 23 Oct: not over a wait clip the worker has not announced (the new idles): the talk then rests on his still
     const w=(r.waits??[]).find(w=>w.from<t.endAt+600&&(!w.until||w.until>t.kartaStart));
-    if(w){const idle=waitClips(w,t.kartaStart,t.endAt+600);return idle.length&&idle.every(c=>talker.idle.includes(c.take))?{...t,idle}:t;}
+    if(w){const idle=waitClips(w,t.kartaStart,t.endAt+600);if(idle.length&&idle.every(c=>talker.idle.includes(c.take)))return {...t,idle};
+      // Emil 7 Nov (Astrid, calmTalk): a worker without her wait pieces left her on her still for a whole answer while a
+      // player decided (4.6 s on staging). Her own chain of calm idles takes over from the wait's next clip boundary (the
+      // wait ends there), and the wait goes on after it from its first clip (rest: a card asked for meanwhile starts at once)
+      if(ready?.calmTalk&&!w.until){
+        const at=waitBoundary(w,Math.max(w.from,t.kartaStart,now()+400)),own=idleChain(takes,at,t.endAt+600,t.id);
+        if(own.length){const end=own.at(-1).endAt;w.until=at;r.waits=[...(r.waits??[]),{from:end,until:null,rest:true,seed:`${w.seed}:${Math.round(end)}`,takes:w.takes}];return {...t,idle:own};}
+      }
+      return t;}
     if(r.phase==='round'&&r.round?.phase!=='settled')return t;
-    const from=idleFrom(steg,t,{restEnd:ready.restEnd??[]});
+    let from=idleFrom(steg,t,{restEnd:ready.restEnd??[]});
     if(from===null)return t;
+    // Emil 7 Nov (calmTalk, Astrid): "Too many", then she stood as a still for 1.3 s (Fast, Turbo: the dealer's flip ends
+    // before the round's result is said): mid-round no idle of the page's own may play, so her chain is all that moves her.
+    // It starts where the cards end at rest instead of where she starts speaking, unless a line of hers is said then.
+    if(ready?.calmTalk&&from>now()+500){
+      const early=idleFrom(steg,{...t,kartaStart:now()+300},{restEnd:ready.restEnd??[]});
+      if(early!==null&&early<from){
+        const free=prior.filter(o=>o.id!==t.id&&o.kartaStart<from).reduce((m,o)=>Math.max(m,(o.idle?.at(-1)?.endAt??o.endAt)+100),early);
+        if(free<from-300)from=free;
+      }
+    }
     const on=prior.find(o=>o.id!==t.id&&o.chain&&o.idle?.length&&o.kartaStart<t.kartaStart&&o.idle[0].startAt<=from&&o.idle.at(-1).endAt>from);
     const chain=on?on.chain:{from,seed:t.id};
     const idle=idleChain(takes,chain.from,t.endAt+600,chain.seed);
@@ -128,31 +243,6 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     context.engine=audit.event(context.id,r.roundId,`engine.${op}`,{...extra,cause:context.parent?{eventId:context.parent,source:'player request'}:{source:'automatic table progression'},shoeId:r.game.shoe.id,version:r.game.version,draws:r.game.shoe.proof?.draws.filter(d=>d.position>(prior===r.game.shoe.id?drawn:1))??[],phase:result.round?.phase??'collected'},context.parent);
     return result;
   };
-  // A ready dealer's takes join (REDO to REDO): he reaches for the shoe once, deals the run of cards back to back
-  // and returns to rest after the last. Each card gets its own take length, not Astrid's filmed slot, and the
-  // step says which variant ('i' opens a run, 'u' closes it) so every viewer plays the same frames.
-  function readyTimeline(steps,ready) {
-    const dealing=s=>s?.clip&&(s.kind==='deal'||s.kind==='reveal');
-    // Some takes start or end at REST instead of REDO (Paow's hole card ends at rest, her filmed turn goes rest to
-    // rest): meta lists them, so a take after one reaches for the shoe again and none jumps between the two poses.
-    const take=s=>s.track??s.seat,restEnd=s=>(ready.restEnd??[]).includes(take(s)),restStart=s=>(ready.restStart??[]).includes(take(s));
-    const joined=(a,b)=>dealing(a)&&dealing(b)&&!restEnd(a)&&!restStart(b);
-    let at=steps[0].startAt;
-    steps.forEach((s,i)=>{
-      const length=s.endAt-s.startAt;s.startAt=at;
-      if(dealing(s)){
-        s.variant=(joined(steps[i-1],s)||restStart(s)?'':'i')+(joined(s,steps[i+1])||restEnd(s)?'':'u');
-        // Emil's rest takes (deal_pos<p>vila): a card that ends the run (a hit, the last card) lets go of the shoe on
-        // film and lands at rest, instead of the REDO take plus the walk back. Its own card track is '<take>v'.
-        const t=take(s),rest=s.variant.endsWith('u')&&ready.frames[t]?.[`-${s.variant.slice(0,-1)}v`];
-        if(rest){s.variant=s.variant.slice(0,-1)+'v';s.track=`${t}v`;}
-        const frames=ready.frames[t]?.[`-${s.variant}`];
-        if(frames){s.endAt=at+frames/24*1000;s.clip={...s.clip,dur:frames/24};}else s.endAt=at+length;
-      }else s.endAt=at+length;
-      at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
-    });
-    return at;
-  }
   function sequence(r,before,{opening=false,prefix=[]}={}) {
     // The dealer's turn opens on the hole-card flip with nothing before it. The other players learn of a plan on
     // their next poll (700 ms), so a 700 ms lead would start the flip before they have it and they would join it
@@ -162,15 +252,17 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const draws=planDraws(before,r.round,opening,{calls});
     // Emil 12 Oct: the next player may act once the last card has landed (turnAt below), while the dealer still brings her
     // hand back to rest and talks about the bust. A card asked for then starts when that take has ended, never cutting it.
-    const roomId=contexts.get(r).id,ready=readyFor(roomId),talker=ready?talk(roomId):null,talks=[];
+    const roomId=contexts.get(r).id,ready=readyFor(roomId),talker=ready?talk(roomId):null,talks=[],tempo=ready?tempoFor(roomId):1;
     const clipFor=event=>clipByEvent(event,r.language)??(ready?.variants?.[event]?ownLine(event):null);
     // Emil 13 Oct: while the dealer speaks, a card asked for gives the lip-sync worker 1 s (not 0.7) to remake the mouth
     // over the new take; without speech the pace is as before
     const speaking=Boolean(talker)&&(r.talk??[]).some(t=>t.startAt<=now()&&t.endAt>now()+300);
     // Kevin 23 Oct: a dealer with the clasped-hands idles may be in that pose on any viewer's screen when the round starts
     // (each viewer's betting idles are his own): the first card comes 1.4 s after ready, time to unclasp (app.js unclaspFor)
-    const unclasp=opening&&(ready?.idle??[]).some(i=>i.from==='knappt')?1400:0;
-    const steps=[];let at=Math.max(now()+Math.max(unclasp,!prefix.length&&draws[0]?.kind==='reveal'?1500:speaking?1000:700),r.plan?.endAt??0);
+    // Emil 6 Nov: Astrid's nine idles between rounds (dealers.js calmTalk): the gesture on screen gets the same time to land
+    // on VILA (app.js settleIdleBy, at most 2.5x) instead of being cut by the first card
+    const unclasp=opening&&((ready?.idle??[]).some(i=>i.from==='knappt')||ready?.calmTalk)?1400:0;
+    const steps=[];let at=Math.max(now()+Math.max(unclasp,!prefix.length&&(draws[0]?.kind==='reveal'||(opening&&ready?.holdShoe))?1500:speaking?1000:700),r.plan?.endAt??0);
     // Kevin 20 Oct: a wait's idle chain is running: the next take starts on its next clip boundary (at most one short take
     // later), from VILA, so there is no jump in his face; the wait then ends there (until)
     const open=(r.waits??[]).find(w=>!w.until);
@@ -210,8 +302,40 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     }
     if(r.round.phase==='decisions')steps.push({kind:'turn',seat:r.round.hands[r.round.active].box+1,startAt:at,endAt:at});
     for(const step of steps){step.catalogEventId=catalogEventForStep(step);step.catalogCommit=CATALOG_COMMIT;}
-    if(ready&&steps.length)at=readyTimeline(steps,ready);
-    const spoken=[];for(const t of talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at}):[])spoken.push(withIdle(r,ready,{id:randomUUID(),kind:'line',...t},[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+    if(ready&&steps.length)at=readyTimeline(steps,ready,tempo,r);
+    // due: when a call was meant to start (its card landed), so a talk that pushes it later can tell how late it is (addTalk)
+    // Emil 6 Nov: a call the table keeps the mouth of (callsLate's events) starts on its take's frame grid and rests on his
+    // still after the take, no idle chain: the same map every time, so its mouth comes from the cache (rorlig-lipsync.mjs)
+    const late=callsLate(roomId),spoken=[];
+    const laid=(talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late}):[]).map(s=>{const fixed=Boolean(late?.events.includes(s.event));return {fixed,s,t:fixed?alignCall(s,steps[s.after-1]):s};});
+    // Kevin 20 Oct: the table waits for a player after this plan (hit or stand, insurance): from its end, back at VILA,
+    // his idle takes run as a chain on the table clock (public/idle-chain.js waitClips) instead of him standing still,
+    // the same for every viewer and the worker's map, until the next take. The wait before it stays until its take.
+    // Only takes the connected worker announced (Kevin 21 Oct), the calm ones and the decide pose (waitTakesFor).
+    const planId=randomUUID(),waitTakes=ready?waitTakesFor(ready,talker?.idle,tempo):[];
+    const waiting=Boolean(r.round&&['decisions','insurance'].includes(r.round.phase)&&waitTakes.length&&!(ready?.holdShoe&&r.atShoe));   // Skorpion keeps his hand on the shoe (Kevin 20 Nov)
+    // Emil 7 Nov (calmTalk, Astrid): a talk said past the plan's end runs over the wait's clips (callWaitSeed above); the
+    // wait is known before the talks are laid
+    const into=ready?.calmTalk&&waiting?laid.find(x=>x.fixed&&x.t.endAt+300>at):null;
+    const wait=waiting?{from:at,until:null,seed:into?callWaitSeed(tempo,takeOf(steps[into.s.after-1])??'',into.t.line):planId,takes:waitTakes}:null;
+    const kept=(r.waits??[]).filter(w=>w.until&&w.until>now()-2000);
+    if(ready?.calmTalk)r.waits=[...kept,...(wait?[wait]:[])];
+    for(const {fixed,t} of laid){
+      const talk={id:randomUUID(),kind:'line',...t,due:t.startAt};
+      if(fixed&&ready?.calmTalk&&wait&&!wait.until&&talk.endAt+300>wait.from){const o=callOverWait(talk,wait,talker?.idle,ready);Object.assign(wait,o.wait);spoken.push(o.talk);continue;}
+      // Emil 7 Nov: a call that outlasts the round's last take (the last box busts, the dealer's flip ends first) went on on
+      // her still, 0.5 s before the result's chain moved her: it gets that chain itself, from the take's end, seeded by the
+      // call and the take (the same map each time the same plan is dealt), and the result's line goes on with it (withIdle)
+      if(fixed&&ready?.calmTalk&&!waiting){
+        const all=[...(r.plan?.steps??[]),...steps],from=idleFrom(all,talk,{restEnd:ready.restEnd??[]}),lastTake=[...steps].reverse().find(x=>takeOf(x));
+        const takes=restTakesFor(ready,talker?.idle);
+        if(from!==null&&from>talk.kartaStart&&from<talk.endAt&&takes.length&&lastTake){
+          const seed=callWaitSeed(tempo,takeOf(lastTake),talk.line),idle=idleChain(takes,from,talk.endAt+600,seed);
+          if(idle.length){spoken.push({...talk,idle,chain:{from,seed}});continue;}
+        }
+      }
+      spoken.push(fixed?talk:withIdle(r,ready,talk,[...(r.plan?.steps??[]),...steps],talker,[...(r.talk??[]),...spoken]));
+    }
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
     const firstFrame=steps.find(x=>x.clip)?.startAt??Infinity;
     const live=(r.talk??[]).filter(t=>t.endAt>now()),omplanera=live.filter(t=>t.endAt+600>firstFrame);
@@ -221,22 +345,16 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const lastDeal=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));
     const handsOn=steps.some(x=>x.kind==='turn')&&ready&&lastDeal&&!steps.some(x=>x.kind==='speech'&&x.startAt>lastDeal.startAt);
     const turnAt=handsOn?Math.round(lastDeal.startAt+.62*(lastDeal.endAt-lastDeal.startAt)):at;
-    r.plan={id:randomUUID(),language:dealerLanguage(r.language),before,steps,startAt:now(),endAt:at,turnAt};
-    // Kevin 20 Oct: the table waits for a player after this plan (hit or stand, insurance): from its end, back at VILA,
-    // his idle takes run as a chain on the table clock (public/idle-chain.js waitClips) instead of him standing still,
-    // the same for every viewer and the worker's map, until the next take. The wait before it stays until its take.
-    // only takes the connected worker announced go into the wait chain (Kevin 21 Oct: the new idles may not be in the
-    // worker image yet, and a line over the wait maps onto these takes); no worker with idle takes: all of them, his body only
-    const known=talker?.idle?.length?(ready?.idle??[]).filter(i=>talker.idle.includes(i.take)):(ready?.idle??[]);
-    // Kevin 21 Oct: while he waits for the player only the calm takes (dealers.js calm: breathing, shoulders, back, weight,
-    // fingers): too much head movement before. None calm among the announced: his plain breathing take, if he has it
-    // Kevin 23 Oct: the hands flat on the felt and the lean forward (dealers.js fas decide) dominate this wait, announced by
-    // the worker or not (a line over a wait clip the worker cannot map rests on his still, withIdle); the clasped hands
-    // (fas bets) are the betting's
-    const calm=known.filter(i=>i.calm&&!i.fas),decide=(ready?.idle??[]).filter(i=>i.fas==='decide');
-    const pool=calm.length||decide.length?phasePool([...calm,...decide],'decide'):(ready?.idle??[]).filter(i=>i.take==='andas');
-    const waiting=Boolean(r.round&&['decisions','insurance'].includes(r.round.phase)&&pool.length);
-    r.waits=[...(r.waits??[]).filter(w=>w.until&&w.until>now()-2000),...(waiting?[{from:at,until:null,seed:r.plan.id,takes:pool.map(({take,frames,vikt})=>({take,frames,vikt:vikt??1}))}]:[])];
+    r.plan={id:planId,language:dealerLanguage(r.language),before,steps,startAt:now(),endAt:at,turnAt,...(tempo!==1?{tempo}:{})};
+    // Kevin 21-23 Oct, Emil 28 Oct / 6 Nov: the wait's takes (waitTakesFor): the calm ones the worker announced and the
+    // decide pose; at a table's tempo only short pieces (Astrid's 1 s takes), else he waits on his still
+    // Emil 7 Nov: a talk said on her still past the plan's end (no chain: the worker cannot map a wait clip) held the wait
+    // chain off until it ended (public/idle-chain.js restingTalk), and the chain then came up halfway into a clip. Her wait
+    // then starts when that talk has ended, from its first clip; a card asked for before then starts at once (waitBoundary)
+    const restUntil=ready?.calmTalk?Math.max(0,...r.talk.filter(t=>!t.idle?.length&&t.endAt>at).map(t=>Math.round(t.endAt+300))):0;
+    if(!ready?.calmTalk)r.waits=[...kept,...(wait?[wait]:[])];
+    const last=(r.waits??[]).find(w=>!w.until);   // (calmTalk: laid before the talks, maybe split by one of them, withIdle)
+    if(last&&restUntil>last.from&&!spoken.some(t=>t.idle?.length&&t.idle.at(-1).endAt>at)){last.from=restUntil;last.rest=true;}   // never under a talk laid on this wait
     const context=contexts.get(r);audit.event(context.id,r.roundId,'presentation.plan',{planId:r.plan.id,language:r.plan.language,steps,status:'scheduled; not a playback acknowledgement'},context.engine);
     r.actionDeadline=at+actionMs;
     r.version++;
@@ -244,11 +362,27 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // the names are said once the last card has landed (the hook voices them and adds them to the talk track itself)
     if(cheer){const last=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));cheer.say(cheer.names,dealerLanguage(r.language),last?Math.round(last.startAt+.62*(last.endAt-last.startAt)):at);}
   }
+  // ON-042 (SE): has the round lasted its minimum? The wall clock, and in this process also the monotonic clock
+  function tooShort(id,r,time){
+    const min=timingFor(id).minRoundMs;if(!min||r.startedAt==null)return false;
+    const wall=time-r.startedAt,steady=r.startedIn===INSTANCE?mono()-r.startedMono:wall;
+    return Math.min(wall,steady)<min;
+  }
   function start(id,r) {
     if(r.phase!=='bets'||!r.bets.some(b=>b.main))throw new Error('Place your bets please');
     for(const p of players(id))if(owned(r,p.id).reduce((n,i)=>n+sum(r.bets[i]),0)>p.balance)throw new Error('Insufficient demo balance');
-    r.roundId=randomUUID();
-    audit.event(id,r.roundId,'round.started',{owners:[...r.owners],bets:structuredClone(r.bets),triggerEvent:contexts.get(r).parent});
+    // ON-042 (GR): too soon after the previous deal: the deal waits for its earliest time (advance() starts it then)
+    const T=timingFor(id),earliest=(r.lastStartAt??-Infinity)+T.minCycleStartMs;
+    if(T.minCycleStartMs&&now()<earliest){r.deadline=earliest;return false;}
+    // ON-032: a side bet the operator switched off after it was placed is taken off now, before anything is staked (after the
+    // ON-042 wait, so a deal that waits keeps them until it really starts, and the round.started event lists them)
+    const featureOff=[];for(let i=0;i<r.bets.length;i++)for(const f of ['pp','tp'])if(r.bets[i][f]&&fieldOff(id,f)){featureOff.push({box:i,field:f,amount:r.bets[i][f]});r.bets[i][f]=0;}
+    r.roundId=randomUUID();r.lastStartAt=r.startedAt=now();r.startedMono=mono();r.startedIn=INSTANCE;
+    const rules=T.codes.length?{jurisdiction:T.codes,minCycleStartMs:T.minCycleStartMs,minRoundMs:T.minRoundMs}:{};
+    audit.event(id,r.roundId,'round.started',{owners:[...r.owners],bets:structuredClone(r.bets),triggerEvent:contexts.get(r).parent,...rules,...(featureOff.length?{featureOff}:{})});
+    // SV2-904: each player whose side bet was taken off is told so, in this round's view (not staked, nothing to return)
+    r.featureNotice={};for(const x of featureOff){const owner=r.owners[x.box];if(!owner)continue;const n=(r.featureNotice[owner]??={roundId:r.roundId,items:[]});n.items.push(x);}
+    for(const n of Object.values(r.featureNotice))n.message=`${[...new Set(n.items.map(x=>({pp:'Perfect Pairs',tp:'21+3'})[x.field]))].join(' and ')} ${n.items.length>1?'are':'is'} switched off by the operator: your side bet of ${n.items.reduce((a,x)=>a+x.amount,0)} was not placed.`;
     const L=limitsFor(id);checkLimits(r.bets,L);
     r.round=move(r,'start',{bets:r.bets,limits:{min:L.min,max:L.max,sideMax:L.sideMax}}).round;
     r.lastBets??={};for(const p of players(id)){const mine=Object.fromEntries(owned(r,p.id).filter(i=>r.bets[i].main).map(i=>[i,{...r.bets[i]}]));if(Object.keys(mine).length)r.lastBets[p.id]=mine;}
@@ -306,14 +440,15 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       if(owned(r,pid).some(i=>r.bets[i]?.main))continue;
       r.lastAct[pid]??=time;if(time-r.lastAct[pid]>IDLE_SEAT_MS)releaseSeats(r,pid);
     }}
-    if(r.phase==='bets')for(const p of players(id))if(pausedUntil(p.token)>time){
+    if(r.phase==='bets')for(const p of players(id))if(pausedUntil(p.token)>time||closedFor(id,p.token)){
       for(const i of owned(r,p.id))r.bets[i]={main:0,pp:0,tp:0};
       r.ready=r.ready.filter(x=>x!==p.id);delete r.history[p.id];
     }
     if(r.phase==='bets'&&!r.bets.some(b=>b.main))r.deadline=null;
     if(r.phase==='bets'&&r.deadline&&time>=r.deadline)start(id,r);
     if(r.phase==='round'&&time>=r.plan.endAt) {
-      if(r.round.phase==='settled') {
+      if(r.round.phase==='settled'&&tooShort(id,r,time)){}   // ON-042 (SE): the settlement waits for the round's minimum
+      else if(r.round.phase==='settled') {
         for(const p of players(id)) {
           const hands=r.round.hands.filter(h=>r.owners[h.box]===p.id);
           if(!hands.length)continue;
@@ -338,7 +473,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const all=players(id),me=all.find(p=>p.token===token);
     const roster=all.filter(p=>owned(r,p.id).length).map(p=>({id:p.id,name:p.name,seats:owned(r,p.id),online:now()-p.seen<15000,ready:r.ready.includes(p.id)}));
     const insuranceDue=r.phase==='round'&&r.round?.phase==='insurance'&&me&&r.round.hands.some(h=>r.owners[h.box]===me.id)&&!Object.hasOwn(r.insurance,me.id);
-    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:dealerLanguage(r.language),availableLanguages:languages,pausedUntil:pausedUntil(token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
+    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:dealerLanguage(r.language),availableLanguages:languages,pausedUntil:pausedUntil(token),featureNotice:me&&r.featureNotice?.[me.id]?.roundId===r.roundId&&r.phase!=='bets'?{message:r.featureNotice[me.id].message,items:r.featureNotice[me.id].items}:null,operator:closedFor(id,token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
   }
   function readGameState(room='astrid',token=null,displayName=null) {
     const id=sessionName(room),row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(id);
@@ -389,6 +524,10 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
           if(op==='act'&&input.version!==r.version)throw new Error('Table changed. Please try again');
           const paused=pausedUntil(key)>now();
           if(paused&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&input.action!=='stand')||(op==='insurance'&&input.take)))throw new Error('Your demo break is active for 24 hours');
+          // operator block or blackjack off (ON-032/ON-033): no new bets and no new money in the hand; a dealt hand plays on
+          const closed=closedFor(id,key);
+          if(closed&&(['join','refill','bet','undo','doubleBets','allSeats','repeat','ready'].includes(op)||(op==='act'&&['double','split'].includes(input.action))||(op==='insurance'&&input.take)))throw new Error(closed.message);
+          if(op==='insurance'&&input.take){const off=operatorFeature({feature:'insurance',room:id});if(off)throw new Error(off.message);}
           if(op==='pause'){
             db.prepare('INSERT INTO demo_breaks VALUES (?,?) ON CONFLICT(token) DO UPDATE SET until_ms=MAX(until_ms,excluded.until_ms)').run(key,now()+86400000);
             for(const {id:other} of db.prepare('SELECT id FROM shared_rooms').all()){
@@ -436,6 +575,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
                 // CH: a seated player opens a free box by putting a main bet on it, as at a real table
                 if(own.length&&!own.includes(input.seat)&&input.field==='main'&&Number.isInteger(input.seat)&&input.seat>=0&&input.seat<7&&!r.owners[input.seat]){r.owners[input.seat]=p.id;own.push(input.seat);}
                 if(!own.includes(input.seat)||!['main','pp','tp'].includes(input.field))throw new Error('Choose one of your boxes');
+                {const off=fieldOff(id,input.field);if(off)throw new Error(off.message);}
                 if(!limitsFor(id).chips.includes(input.chip))throw new Error('Choose a chip from this table');
                 if(input.field!=='main'&&!next[input.seat].main)throw new Error('Place your bets please');
                 next[input.seat][input.field]+=input.chip;
@@ -451,6 +591,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
                 if(op==='doubleBets')next[i][f]*=2;
                 if(op==='allSeats'&&f==='main'){if(!limitsFor(id).chips.includes(input.chip))throw new Error('Choose a chip from this table');next[i].main+=input.chip;}
               }
+              for(const i of own)for(const f of ['pp','tp'])if(next[i][f]>prior[i][f]&&fieldOff(id,f))next[i][f]=prior[i][f];   // ON-032: a switched-off side bet does not grow (repeat, double)
               checkLimits(next,limitsFor(id));
               if(own.reduce((n,i)=>n+sum(next[i]),0)>p.balance)throw new Error('Insufficient demo balance');
               if(op!=='undo'){(r.history[p.id]??=[]).push(prior);r.history[p.id]=r.history[p.id].slice(-100);}
@@ -502,15 +643,18 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     db.exec('BEGIN IMMEDIATE');
     try{
       const r=load(id),t=now(),live=(r.talk??[]).filter(x=>x.endAt>t),tid=randomUUID();
-      const speaking=live.filter(x=>x.startAt<=t+ANSWER_LEAD);
-      const start=Math.round(Math.max(t+ANSWER_LEAD,input.notBefore??0,...speaking.map(x=>x.endAt+250)));
-      const {notBefore,...said}=input;
+      // lead (Emil 6 Nov, slow internet): more time for the slowest page at the table to have the mouth before the voice
+      const lead=Math.max(ANSWER_LEAD,Number(input.lead)||0),speaking=live.filter(x=>x.startAt<=t+lead);
+      const start=Math.round(Math.max(t+lead,input.notBefore??0,...speaking.map(x=>x.endAt+250)));
+      const {notBefore,lead:_lead,...said}=input;
       const ready=readyFor(id),steg=[...(r.prevSteps??[]),...(r.plan?.steps??[])],talker=ready?talkFor(id):null;   // talkFor: the hook (talk below is the answer)
       const talk=withIdle(r,ready,{id:tid,kind:'answer',...said,startAt:start,endAt:Math.round(start+input.dur*1000),kartaStart:start-LJUD_FORE*1000,flex:false,...(said.kind==='line'?{}:{ljud:`/api/lip/${tid}/ljud`})},steg,talker);   // a recorded line (kind line) is fetched by its clip, an answer's voice from /api/lip
-      let free=talk.endAt+250;const later=[],moved=[];
+      let free=talk.endAt+250;const later=[],moved=[],late=callsLate(id);
       for(const x of live.filter(x=>!speaking.includes(x)).sort((a,b)=>a.startAt-b.startAt)){
         if(x.startAt>=free){later.push(x);continue;}
         if(x.kind==='line'&&x.event==='goodluck')continue;
+        // Emil 6 Nov: a call pushed more than late.ms past its card is dropped (it would comment on a card long gone)
+        if(late&&x.kind==='line'&&late.events.includes(x.event)&&free-(x.due??x.startAt)>late.ms)continue;
         const d=x.endAt-x.startAt,{idle:_,chain:__,...rest}=x,y=withIdle(r,ready,{...rest,startAt:free,endAt:free+d,kartaStart:free-LJUD_FORE*1000},steg,talker,[...speaking,talk,...later]);
         later.push(y);moved.push(y);free=y.endAt+250;
       }
@@ -519,7 +663,22 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       return{talk,moved,steg,ready};
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
-  return{run,tick,readGameState,addTalk,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
+  // when the table's talk track is free again (the roulette's shared chat asks, roulette-bordchatt.mjs ledig)
+  const talkUntil=session=>{const r=load(sessionName(session));return Math.max(0,...(r.talk??[]).map(x=>x.endAt));};
+  // Emil 13 Nov: a player who talks with the dealer is at the table. Only a bet or a move counted, so someone who chatted
+  // for 90 s while the table bet lost the seat ("You left the table"), and her answers after that were neither shown nor
+  // said to them. A chat message now counts as something done (the idle-seat rule in advance(), IDLE_SEAT_MS).
+  function active(session,token){
+    if(!token)return false;
+    const id=sessionName(session),key=keyFor(token);
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      const me=db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(id)?player(id,key):null;
+      if(!me){db.exec('COMMIT');return false;}
+      const r=load(id);(r.lastAct??={})[me.id]=now();save(id,r);db.exec('COMMIT');return true;
+    }catch(e){db.exec('ROLLBACK');return false;}
+  }
+  return{run,tick,readGameState,addTalk,talkUntil,active,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
     const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(sessionName(room));
     const r=row?JSON.parse(row.state):null;
     return {room,language:dealerLanguage(r?.language),roundId:r?.roundId??null,parent:db.prepare('SELECT seq FROM audit_events WHERE room=? ORDER BY seq DESC LIMIT 1').get(room)?.seq??null,sessionRevision:String(r?.version??0),roundRevision:`${r?.roundId??'none'}:${r?.version??0}`,phase:r?.plan&&r.plan.endAt>now()?'dealing':r?.round?.phase??r?.phase??'idle'};

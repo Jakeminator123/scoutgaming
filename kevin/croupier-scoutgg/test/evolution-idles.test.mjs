@@ -4,30 +4,27 @@ import { existsSync } from 'node:fs';
 import { DEALERS } from '../public/dealers.js';
 import { bettingIdles, phasePool, pickWeighted, PHASE_SHARE } from '../public/idle-chain.js';
 
-// Kevin 23 Oct: e2e's H3 v2 idles after the Evolution references, the ones he picked, colour-matched into v2/.
-const PICKED = {
-  dragge: ['knappin5101', 'knappin5102', 'knappandas5102', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattaxlar5101', 'lutfram5101'],
-  paow: ['knappin5101', 'knappin5102', 'knappandas5101', 'knappandas5102', 'knappaxlar5101', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattandas5101', 'plattandas5102']   // plattaxlar5101 out (Kevin 27 Oct: she opens her mouth in it),
-};
+// Kevin 23 Oct: the Evolution poses (hands clasped while the table bets, flat or leaning while the player decides) and
+// idle-chain.js's pose logic. Emil 11 Nov (idle-v3): Paow's own takes for them are archived (arkiv/idle-fore-v3-2026-11-11)
+// and no dealer has them now; the engine keeps the poses, tested on the same set as Paow had, built here.
+const POSES = { knappin: ['vila', 'knappt'], knappandas: ['knappt', 'knappt'], knappaxlar: ['knappt', 'knappt'], knapput: ['knappt', 'vila'] };
+const POSE_WEIGHT = { knappin: 6, knappandas: 6, knappaxlar: 6, knapput: 2, plattandas: 6, plattaxlar: 6, lutfram: 6 };
+const EVOLUTION = ['knappin5101', 'knappin5102', 'knappandas5101', 'knappandas5102', 'knappaxlar5101', 'knappaxlar5102', 'knapput5101', 'knapput5102', 'plattandas5101', 'plattandas5102', 'plattaxlar5101']
+  .map(k => { const base = k.replace(/\d+$/, ''), [from, to] = POSES[base] ?? ['vila', 'vila'];
+    return { id: k, vikt: POSE_WEIGHT[base], dur: 1.625, calm: true, fas: base.startsWith('knapp') ? 'bets' : 'decide', from, to }; });
+const PLAIN = [{ id: 'andas', vikt: 20, dur: 1.625, calm: true }, { id: 'andasb', vikt: 20, dur: 1.625, calm: true }, { id: 'fingrar', vikt: 4, dur: 1.625, calm: true }];
+const POSED = { paow: [...PLAIN, ...EVOLUTION] };
 
-test('Dragan and Paow have the H3 v2 takes Kevin picked, in v2/, with their phase and pose', () => {
-  for (const [id, takes] of Object.entries(PICKED)) {
-    const own = DEALERS[id].idles.filter(i => i.fas);
-    assert.deepEqual(own.map(i => i.id), takes, id);
-    for (const i of own) {
-      assert.ok(existsSync(new URL(`../public${i.url.split('?')[0]}`, import.meta.url)), i.url);
-      assert.equal(i.dur, 1.625); assert.ok(i.calm); assert.ok(!i.head, 'no head take');
-      const pose = i.id.startsWith('knappin') ? ['vila', 'knappt'] : i.id.startsWith('knapput') ? ['knappt', 'vila'] : i.id.startsWith('knapp') ? ['knappt', 'knappt'] : ['vila', 'vila'];
-      assert.deepEqual([i.from, i.to], pose, i.id);
-      assert.equal(i.fas, i.id.startsWith('knapp') ? 'bets' : 'decide', i.id);
-    }
+test('no dealer has the Evolution poses any more: both have only the idle-v3 phases (the wait pieces, fas decide)', () => {
+  for (const id of ['paow', 'astrid2']) {
+    assert.ok(!DEALERS[id].idles.some(i => i.fas === 'bets' || i.from || i.to), id);
+    assert.ok(DEALERS[id].idles.filter(i => i.fas).every(i => i.fas === 'decide' && /^vanta/.test(i.id)), id);
   }
-  assert.ok(!DEALERS.astrid2.idles.some(i => i.fas), 'Astrid 2.0 keeps her takes');
 });
 
 test('while the table bets a clasped run starts on VILA with knappin and ends on VILA with knapput, and the clasped hands dominate', () => {
-  for (const id of ['dragge', 'paow']) {
-    const idles = DEALERS[id].idles;
+  for (const id of ['paow']) {
+    const idles = POSED[id];
     const atVila = bettingIdles(idles, 'vila').map(i => i.id), clasped = bettingIdles(idles, 'knappt').map(i => i.id);
     assert.ok(atVila.some(t => t.startsWith('knappin')) && atVila.every(t => !/^knapp(andas|axlar|ut)|^platt|^lutfram/.test(t)), `${id} at VILA: ${atVila}`);
     assert.ok(clasped.length && clasped.every(t => /^knapp(andas|axlar|ut)/.test(t)), `${id} clasped: ${clasped}`);
@@ -49,8 +46,8 @@ test('while the table bets a clasped run starts on VILA with knappin and ends on
 });
 
 test('in the wait for the player the flat hands and the lean dominate (phasePool decide); the clasped takes stay out', () => {
-  for (const id of ['dragge', 'paow']) {
-    const calm = DEALERS[id].idles.filter(i => i.calm && !i.fas), decide = DEALERS[id].idles.filter(i => i.fas === 'decide');
+  for (const id of ['paow']) {
+    const calm = POSED[id].filter(i => i.calm && !i.fas), decide = POSED[id].filter(i => i.fas === 'decide');
     const pool = phasePool([...calm, ...decide], 'decide'), w = p => p.reduce((n, i) => n + i.vikt, 0);
     assert.ok(!pool.some(i => i.fas === 'bets'));
     assert.ok(Math.abs(w(pool.filter(i => i.fas === 'decide')) / w(pool) - PHASE_SHARE.decide) < .01, id);

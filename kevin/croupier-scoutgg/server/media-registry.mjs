@@ -6,7 +6,8 @@ export function classifyManifest(source){
   const active=new Set(GAME_SPEECH.map(event=>activeLine(source.repliker,event)).filter(Boolean).map(c=>c.id));
   const registry=[...source.deal.map(c=>({...c,category:'gameplay',binding:c.id==='deal_flip'?'engine hole-card reveal → filmed flip':c.id==='deal_hole'?'engine opening hole draw → face-down deal':'engine draw → seat clip'})),...source.idle.map(c=>({...c,category:'gameplay',binding:'idle presentation'})),...source.repliker.map(c=>({...c,category:active.has(c.id)?'gameplay':'legacy_training',binding:active.has(c.id)?`engine ${c.event}`:'training only; excluded from runtime selection'}))];
   const repliker_sprak={};
-  for(const language of ['es','fr','zh']) {
+  // Emil 10 Nov: the classic Astrid's Spanish, French and Chinese banks are in the tag arkiv/blackjack-alla-dealers-2026-11-10
+  for(const language of Object.keys(source.repliker_sprak??{})) {
     const bank=source.repliker_sprak?.[language];if(!bank)continue;
     repliker_sprak[language]=bank.filter(c=>active.has(c.id));
     registry.push(...bank.map(c=>({...c,id:`${language}:${c.id}`,baseId:c.id,language,category:active.has(c.id)?'gameplay':'legacy_training',binding:active.has(c.id)?`engine ${c.event} (${language})`:'training only; excluded from runtime selection'})));

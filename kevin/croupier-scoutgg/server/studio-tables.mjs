@@ -16,27 +16,46 @@ export const DEFAULT_LIMITS = preset("Privé", 5, 2000, 2000, 1000, [5, 10, 25, 
 const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const LOGO_MAX = 400000;
 
+// Emil 10 Nov: the game is cut down to two dealers and the languages they speak: Astrid in English, Paow in Swedish and
+// English. Everything else (Dragan, Mårten, Adebayor, the classic Astrid; Portuguese, Korean, Spanish, French, Chinese) is
+// kept in the git tag arkiv/blackjack-alla-dealers-2026-11-10 (docs/FORENKLING-2026-11-10.md says how to bring one back).
+export const DEALER_LANGS = Object.freeze({ astrid2: Object.freeze(["en"]), paow: Object.freeze(["sv", "en"]) });
+
 export const STUDIO_CHOICES = Object.freeze({
-  dealer: ["astrid", "dragge", "paow", "astrid2"],
+  dealer: Object.keys(DEALER_LANGS),
   room: ["darkhall", "mahogany", "golden", "azure"],
   felt: ["prive", "emerald", "midnight", "burgundy", "custom"],
-  lang: ["en", "es", "fr", "sv", "zh", "pt", "ko"],
+  lang: ["en", "sv"],
   limit: Object.keys(LIMIT_PRESETS),
   logoPos: ["both", "felt", "header"],
 });
 
-// Kevin 16 Oct: Mårten is not in prod. His tables play on with Paow (he was built on her plate: same table, shoe and seats).
-export const RETIRED_DEALERS = Object.freeze({ marten: "paow" });
+// Tables saved with a dealer that is no longer in the game play on with the closest one: Mårten was built on Paow's plate
+// (Kevin 16 Oct), Dragan is Paow's partner on the same table; the classic Astrid and Adebayor go to Astrid (Emil 10 Nov).
+export const RETIRED_DEALERS = Object.freeze({ marten: "paow", dragge: "paow", astrid: "astrid2", adebayor: "astrid2" });
 
 const slugOf = name => name.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim()
   .replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 32).replace(/^-|-$/g, "") || "table";
 
 // reserved(slug): true when a slug is already a table people play at (e.g. the public "astrid" room),
 // so a studio table never takes over its wallets and bets.
+// The deal tempos a studio table can have (Emil 10 Nov: only these two): Normal 1.5x and Fast 2x. The clips stay the 1x
+// originals; the page plays them faster (app.js) and the server lays the round out in frames/(24 x tempo).
+export const TEMPOS = Object.freeze([1.5, 2]);
+export const TEMPO_DEFAULT = 1.5;
+// A tempo from before 10 Nov (Slow 1x, Turbo 2.5x) or none at all: the nearest of the two.
+export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n : n > 1.75 ? 2 : TEMPO_DEFAULT; };
+// The table's language when its dealer does not speak the one it was saved with: English.
+export const langOf = (dealer, lang) => (DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
+
 export function createStudioTables(file, { reserved = () => false } = {}) {
   let tables = {};
   try { tables = JSON.parse(readFileSync(file, "utf8")); } catch {}
-  for (const t of Object.values(tables)) if (Object.hasOwn(RETIRED_DEALERS, t.dealer)) t.dealer = RETIRED_DEALERS[t.dealer];
+  for (const t of Object.values(tables)) {
+    if (Object.hasOwn(RETIRED_DEALERS, t.dealer)) t.dealer = RETIRED_DEALERS[t.dealer];
+    t.lang = langOf(t.dealer, t.lang);
+    t.tempo = tempoOf(t.tempo);
+  }
   const persist = () => { writeFileSync(file + ".tmp", JSON.stringify(tables)); renameSync(file + ".tmp", file); };
 
   // owner: the back office account that built it (Kevin 12 Oct: an aggregator only sees its own account).
@@ -49,10 +68,13 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
       if (!(key === "dealer" ? [...allowed, ...localDealers] : allowed).includes(input[key])) throw new Error(`Invalid ${key}`);
       config[key] = input[key];
     }
+    if (!DEALER_LANGS[config.dealer].includes(config.lang)) throw new Error("Invalid lang");
     if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 28) throw new Error("Invalid table name");
     config.name = input.name.trim();
     // Kevin 20 Oct: a table can open in the phone layout on a computer too (desk-mode.js ?layout=mobile).
     config.layout = input.layout === "mobile" ? "mobile" : "desk";
+    // Emil 28 Oct / 10 Nov: the tempo the dealer deals at, Normal 1.5x or Fast 2x. An old client sends none: Normal.
+    config.tempo = tempoOf(input.tempo);
     config.custom = /^#[0-9a-f]{6}$/i.test(input.custom ?? "") ? input.custom : null;
     if (input.logo != null && input.logo !== "" && (typeof input.logo !== "string" || input.logo.length > LOGO_MAX || !LOGO.test(input.logo)))
       throw new Error("Logo must be a PNG, JPEG or WebP image under 300 KB");
@@ -67,6 +89,8 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   }
 
   const get = slug => Object.hasOwn(tables, slug) ? tables[slug] : null;
+  // A table's deal tempo: Normal or Fast; a room that is not a studio table deals at Normal too (Emil 10 Nov: no 1x).
+  const tempoFor = slug => tempoOf(get(slug)?.tempo);
   // The limits a room plays with: its studio preset, or the demo's original limits.
   const limitsFor = slug => { const t = get(slug); return t ? { ...LIMIT_PRESETS[t.limit], preset: t.limit, tableName: t.name } : DEFAULT_LIMITS; };
 
@@ -76,5 +100,5 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   // A back office account's own tables, newest first.
   const ownedBy = owner => Object.values(tables).filter(t => owner && t.owner === owner).sort((a, b) => b.created.localeCompare(a.created));
 
-  return { create, get, gameUrl, limitsFor, ownedBy };
+  return { create, get, gameUrl, limitsFor, ownedBy, tempoFor };
 }

@@ -134,9 +134,14 @@ for(const b of dialog.querySelectorAll('[data-shape]'))b.onclick=async()=>{
 button.onclick=()=>dialog.showModal();dialog.querySelector('.style-close').onclick=()=>dialog.close();dialog.querySelector('input').oninput=e=>apply(selected.preset,e.target.value);
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();canvas.hidden=true;failed=true;});
 new ResizeObserver(()=>{resize();stop();paint();}).observe(stage);resize();
-const videoChanges=new MutationObserver(()=>{stop();lastSource=null;paint();});
+// Emil 12 Nov ("a lot of stutter and lag"): a keyed dealer's felt is painted from the room still, never from his clips, so
+// a clip switching, starting, seeking or loading changes nothing in it. Before, every one of those (also in the hidden
+// elements being prepared) uploaded the still again: ~50 ms on the main thread each time (profiled: 5.6 s of a minute at
+// the table, 114 stops of 3-5 frames of the whole page, one or two at every clip switch).
+const videoChanged=()=>{if(dealer.keyed)return;stop();lastSource=null;paint();};
+const videoChanges=new MutationObserver(videoChanged);
 for(const video of stage.querySelectorAll('video.v'))videoChanges.observe(video,{attributes:true,attributeFilter:['class']});
-for(const video of stage.querySelectorAll('video.v'))for(const event of ['playing','seeked','loadeddata'])video.addEventListener(event,()=>{stop();lastSource=null;paint();});
+for(const video of stage.querySelectorAll('video.v'))for(const event of ['playing','seeked','loadeddata'])video.addEventListener(event,videoChanged);
 // a still that loads after the first upload (an empty image) is uploaded again: a keyed dealer has no other source
 stage.querySelector('.still').addEventListener('load',()=>{stop();lastSource=null;paint();});
 document.addEventListener('visibilitychange',()=>{stop();if(!document.hidden){lastSource=null;paint();}});

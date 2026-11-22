@@ -250,7 +250,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .drop-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.drop-meta strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drop-meta span{font-size:12px;color:var(--mute)}
 .drop-x{border:0;background:none;color:var(--dim);font-size:13px;font-weight:600;padding:8px}.drop-x:hover{color:#ef9a84}
 .url-row{display:flex;gap:8px}.url-row input{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:var(--panel3);font-size:14px}.url-row input:focus{outline:none;border-color:var(--gold)}.url-row input.bad{border-color:#ef9a84}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seg-o{min-height:44px;font-size:13px;font-weight:600;text-align:center;padding:0 8px}.seg-o[aria-checked=true]::after{display:none}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seg-4{grid-template-columns:repeat(4,minmax(0,1fr))}.seg-2{grid-template-columns:repeat(2,minmax(0,1fr))}.seg-o{min-height:44px;font-size:13px;font-weight:600;text-align:center;padding:0 8px}.seg-o[aria-checked=true]::after{display:none}
 /* Scout Gaming brand: lime + ink, per scoutgaminggroup.com */
 #login,#builder,#ready,.launch{--gold:#d6ff3a;--gold2:#b9dc22;--ink:#0b0c0e;--panel:#0f1012;--panel2:#141517;--panel3:#1a1b1e;--cream:#f2f1ed;--dim:#a9aaa5;--mute:#7c7d78}
 #login .btn-gold,#builder .btn-gold,#ready .btn-gold{background:#d6ff3a;border:0;border-radius:10px;color:#0b0c0e;box-shadow:none;font-weight:700}
@@ -346,7 +346,7 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <div class="preview-pane" id="previewHome">
 <div class="stage" id="stage">
 <img class="room" id="roomImg" src="assets/rooms/darkhall-720.png" alt="">
-<img class="dealer" id="dealerImg" src="assets/cut-astrid-v2.png" alt="">
+<img class="dealer" id="dealerImg" src="assets/cut-astrid2.png" alt="">
 <canvas class="talk" id="talk" width="720" height="1280" aria-hidden="true"></canvas>
 <canvas class="felt c off" id="feltC" width="720" height="1280"></canvas>
 <canvas class="felt s off" id="feltS" width="720" height="1280"></canvas>
@@ -373,11 +373,9 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <div class="step-b"><div><div class="step-in">
 <div class="grid2" role="radiogroup" aria-label="Dealer">
 <!-- Emil 14 Oct (Svenska Spel demo): Astrid 2.0 is "Astrid"; the first Astrid is retired from the builder (studio.js RETIRED) -->
-<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="astrid2" aria-checked="true"><img src="assets/astrid2.jpg?v=20261014" alt=""><div class="meta"><strong>Astrid</strong><span>AI dealer · English, Português, 한국어</span></div></button>
-<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="dragge" aria-checked="false"><img src="assets/dragge.jpg" alt=""><div class="meta"><strong>Dragan</strong><span>AI dealer · Svenska, English, Português, 한국어</span></div></button>
+<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="astrid2" aria-checked="true"><img src="assets/astrid2.jpg?v=20261014" alt=""><div class="meta"><strong>Astrid</strong><span>AI dealer · English</span></div></button>
 <button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="adebayor" aria-checked="false" hidden data-local><img src="assets/adebayor.jpg" alt=""><div class="meta"><strong>Adebayor</strong><span>AI dealer · lokal, byggs live från Klippstudion</span></div></button>
-<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="paow" aria-checked="false"><img src="assets/paow.jpg" alt=""><div class="meta"><strong>Paow</strong><span>AI dealer · Svenska, English, Português, 한국어</span></div></button>
-<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="astrid" aria-checked="false" hidden><img src="assets/astrid.jpg" alt=""><div class="meta"><strong>Astrid</strong><span>AI dealer · 4 languages</span></div></button>
+<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="paow" aria-checked="false"><img src="assets/paow.jpg" alt=""><div class="meta"><strong>Paow</strong><span>AI dealer · Svenska, English</span></div></button>
 </div>
 </div></div></div>
 </section>
@@ -413,12 +411,7 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <p class="sec-d">The dealer greets, announces and chats in this language. Player controls stay in English.</p>
 <div class="langs" role="radiogroup" aria-label="Dealer language">
 <div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="en" aria-checked="true"><span class="lang-code">EN</span><span class="lang-txt"><strong>English</strong><span>“Welcome to the table. Place your bets.”</span></span><button class="play" type="button" data-say="en"><i></i>Hear</button></div>
-<div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="es" aria-checked="false"><span class="lang-code">ES</span><span class="lang-txt"><strong>Español</strong><span>“Bienvenidos a la mesa. Hagan sus apuestas.”</span></span><button class="play" type="button" data-say="es"><i></i>Hear</button></div>
-<div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="fr" aria-checked="false"><span class="lang-code">FR</span><span class="lang-txt"><strong>Français</strong><span>“Bienvenue à la table. Faites vos jeux.”</span></span><button class="play" type="button" data-say="fr"><i></i>Hear</button></div>
 <div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="sv" aria-checked="false"><span class="lang-code">SV</span><span class="lang-txt"><strong>Svenska</strong><span>“Välkommen till bordet. Placera era insatser.”</span></span><button class="play" type="button" data-say="sv"><i></i>Hear</button></div>
-<div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="zh" aria-checked="false"><span class="lang-code">中</span><span class="lang-txt"><strong>中文</strong><span>“欢迎来到牌桌，请下注。”</span></span><button class="play" type="button" data-say="zh"><i></i>Hear</button></div>
-<div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="pt" aria-checked="false"><span class="lang-code">PT</span><span class="lang-txt"><strong>Português</strong><span>“Bem-vindos à mesa. Façam suas apostas.”</span></span><button class="play" type="button" data-say="pt"><i></i>Hear</button></div>
-<div class="opt lang-opt" role="radio" tabindex="0" data-k="lang" data-val="ko" aria-checked="false"><span class="lang-code">한</span><span class="lang-txt"><strong>한국어</strong><span>“테이블에 오신 걸 환영합니다. 베팅해 주세요.”</span></span><button class="play" type="button" data-say="ko"><i></i>Hear</button></div>
 </div>
 </div></div></div>
 </section>
@@ -448,6 +441,12 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <div class="seg" role="radiogroup" aria-label="Desktop view"><button type="button" class="opt seg-o" role="radio" data-k="layout" data-val="desk" aria-checked="true">Desktop table</button><button type="button" class="opt seg-o" role="radio" data-k="layout" data-val="mobile" aria-checked="false">Mobile view</button></div>
 </div></div></div>
 </section>
+<section class="step" data-step="tempo">
+<div class="step-h"><span class="sec-l">// 08 · Tempo</span><span class="step-v" data-v="tempo">Normal</span></div><p class="sec-d" id="tempoNote">How fast the dealer deals the cards. Her voice keeps its own pace.</p>
+<div class="step-b"><div><div class="step-in">
+<div class="seg seg-2" role="radiogroup" aria-label="Tempo"><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="1.5" aria-checked="true">Normal</button><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="2" aria-checked="false">Fast</button></div>
+</div></div></div>
+</section>
 
 </div>
 <div class="config-foot"><p>All choices can be changed later.</p><button class="btn-gold" type="button" id="createBtn">Create table →</button></div>
@@ -473,6 +472,7 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <dt>Limits</dt><dd id="rsLimit">$5 – $2,000</dd>
 <dt>Logo</dt><dd id="rsLogo">None</dd>
 <dt>Desktop view</dt><dd id="rsLayout">Desktop table</dd>
+<dt>Tempo</dt><dd id="rsTempo">Normal</dd>
 </dl>
 <div class="share"><code id="shareUrl">croupier.scoutgg.dev/t/prive-blackjack</code><button type="button" id="copyBtn">Copy link</button></div>
 <div class="ready-actions"><button class="btn-gold" type="button" id="playBtn">Open table →</button><button class="btn-quiet" type="button" id="editBtn">Edit table</button><button class="btn-quiet" type="button" id="newBtn">New table</button></div>

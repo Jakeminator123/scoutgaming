@@ -27,6 +27,13 @@ test('actual HTTP and WebSocket routes enforce the public/trusted boundary',{tim
   assert.equal((await fetch(base+'/api/internal/game-audit/integration')).status,401);
   const integration=await fetch(base+'/api/internal/game-audit/integration?room=test',{headers:{Authorization:'Bearer audit-test-token'}});
   assert.equal(integration.status,200);const graph=await integration.json();assert.ok(graph.index.nodes.some(n=>n.id==='openclaw'));assert.ok(graph.events.every(e=>!Object.hasOwn(e,'payload')));
+  // RO-031: the roulette's own chain exports through the same endpoint (roulette:<table>); nothing else gets past the name
+  assert.equal((await fetch(base+'/api/roulette/round?table=demo')).status,200);
+  const rexp=await fetch(base+'/api/internal/game-audit?room=roulette:demo',{headers:{Authorization:'Bearer audit-test-token'}});
+  assert.equal(rexp.status,200);const rj=await rexp.json();assert.equal(rj.room,'roulette:demo');
+  assert.ok(rj.events.some(e=>e.type==='roulette.round.opened'&&e.room==='roulette:demo'&&/^[a-f0-9]{64}$/.test(e.hash)&&e.previous_hash));
+  for(const bad of ['roulette:','roulette:a:b','blackjack:demo','roulette:../x'])assert.equal((await fetch(base+'/api/internal/game-audit?room='+encodeURIComponent(bad),{headers:{Authorization:'Bearer audit-test-token'}})).status,400,bad);
+  assert.equal((await fetch(base+'/api/internal/game-audit?room=roulette:demo')).status,401);
   const cookie=state.headers.get('set-cookie').split(';')[0];
   const resumed=await fetch(base+'/api/table',{method:'POST',headers:{Cookie:cookie},body:JSON.stringify({session:'test',op:'state'})});assert.equal(resumed.status,200);assert.equal(resumed.headers.get('set-cookie'),null);
   const malformed=await fetch(base+'/api/table',{method:'POST',headers:{Cookie:'astrid_guest=invalid'},body:JSON.stringify({session:'test',op:'state'})});assert.equal(malformed.status,200);assert.match(malformed.headers.get('set-cookie'),/astrid_guest=[a-f0-9]{64}/);

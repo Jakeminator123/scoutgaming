@@ -17,7 +17,7 @@ test('an alert is Slack-compatible JSON with env, dealer, typ, tid and fel, post
   await new Promise(r => setImmediate(r));
   assert.equal(posts.length, 1); assert.equal(posts[0].u, 'https://hooks.example/x');
   const b = posts[0].body;
-  assert.match(b.text, /^:rotating_light: staging: läppsynk timeout \(dragge\): goodluck/);
+  assert.match(b.text, /^:rotating_light: staging: lip sync timeout \(dragge\): goodluck/);
   assert.deepEqual({ env: b.env, dealer: b.dealer, typ: b.typ, fel: b.fel }, { env: 'staging', dealer: 'dragge', typ: 'timeout', fel: 'goodluck: inget svar på 15 s från e2e' });
   assert.equal(b.tid, '2026-10-23T12:00:00.000Z');
 });
@@ -32,8 +32,8 @@ test('at most one alert per type and dealer per 10 min; one "återställt" when 
   step(60_000); assert.equal(a.ok('worker_nere', 'paow'), true); assert.equal(a.ok('worker_nere', 'paow'), false, 'only once');
   await new Promise(r => setImmediate(r));
   const back = posts.at(-1).body;
-  assert.match(back.text, /^:white_check_mark: staging: läppsynk worker_nere \(paow\): återställt efter 12 min \(4 fel\)/);
-  assert.equal(back.status, 'återställt'); assert.equal(back.fel, null);
+  assert.match(back.text, /^:white_check_mark: staging: lip sync worker down \(paow\): recovered after 12 min \(4 failures\)/);
+  assert.equal(back.status, 'recovered'); assert.equal(back.fel, null);
   assert.equal(a.ok('timeout', 'paow'), false, 'nothing open, nothing sent');
 });
 
@@ -59,6 +59,10 @@ test('the lip sync raises them: a refused callback, a worker too slow, the last 
   good.emit('close');
   assert.deepEqual(got.filter(g => g[0] === 'fail').map(g => g.slice(1)), [['callback_fel', 'dragge'], ['callback_fel', 'nobody'], ['worker_for_langsam', 'dragge'], ['worker_nere', 'dragge']]);
   assert.ok(got.some(g => g[0] === 'ok' && g[1] === 'worker_nere') && got.some(g => g[0] === 'ok' && g[1] === 'callback_fel'), 'a worker up clears them');
+  // Kevin #k885c9: the same slow machine dialing again within ten minutes raises nothing more (6 500 lines a day before)
+  const again = sock(); r.adoptWorker(again, new URL(`ws://x/lipsync-rorlig?token=${r.podToken()}&avatar=dragge&pod=e2e`));
+  again.emit('message', JSON.stringify({ t: 'pong', gpu: 'old', rutor_per_s: 12 }));
+  assert.equal(got.filter(g => g[0] === 'fail' && g[1] === 'worker_for_langsam').length, 1, 'once per ten minutes per lane');
 });
 
 test('a flapping worker posts once per 10 min: a failure right after a recovery is logged, not posted, and gets no "återställt"', async () => {
@@ -67,6 +71,6 @@ test('a flapping worker posts once per 10 min: a failure right after a recovery 
   step(5000); assert.equal(a.fail('worker_nere', 'dragge', 'gone again'), false); step(5000); a.ok('worker_nere', 'dragge');
   step(10 * 60_000); assert.equal(a.fail('worker_nere', 'dragge', 'gone later'), true);
   await new Promise(r => setImmediate(r));
-  assert.deepEqual(posts.map(p => p.body.status ?? p.body.fel), ['gone', 'återställt', 'gone later']);
+  assert.deepEqual(posts.map(p => p.body.status ?? p.body.fel), ['gone', 'recovered', 'gone later']);
   assert.equal(logs.filter(l => /gone again/.test(l)).length, 1, 'still in the log');
 });

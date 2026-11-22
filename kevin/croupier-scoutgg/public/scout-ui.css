@@ -34,8 +34,12 @@ button:disabled { opacity:.36; }
 /* Studio tables: the way back to Table Studio (handoff play screen, top-left). */
 .studio-back { position:fixed; top:16px; left:16px; z-index:30; padding:9px 14px; border:1px solid #ffffff24; border-radius:30px; background:#0b0c0ecc; color:#f2f1ed; font:600 13px 'Space Grotesk',sans-serif; text-decoration:none; }
 .studio-back:hover { border-color:#d4f83a; color:#d4f83a; }
-/* the dealer rail starts below the back link, so it never covers the rail's first heading */
-body:has(.studio-back) .studio { padding-top:64px; }
+/* the dealer rail starts below the back link, so it never covers the rail's first heading - only where the link shows.
+   SV2-842 (Oleh, phones): below 900px the link is hidden (it lives in Table settings), but the rail still kept its
+   64px, so on a Table Studio table (the ones with an operator logo) the rail grew to 110px, the dealer avatar sank to
+   the bottom of the video into the panel under it (Demo information's Table chat, AT THIS TABLE) and an empty dark box
+   stood above it. Without the link the rail is as on any table. */
+@media (min-width:900px) { body:has(.studio-back) .studio { padding-top:64px; } }
 .studio-back-setting { display:block; margin:0 0 10px; color:var(--gold); font-weight:600; text-decoration:none; }
 @media (max-width:899px) { .studio-back { display:none; } }
 .dealer-badge { padding:4px 7px; border:1px solid #dbc18a55; border-radius:4px; font-size:8px; letter-spacing:.13em; color:var(--gold); background:#0a0b0d99; }
@@ -133,6 +137,7 @@ body:has(.studio-back) .studio { padding-top:64px; }
 .chip-face-light { stop-color:var(--chip-color); }
 .chip-face-shade { stop-color:var(--chip-shade); }
 .chip-inner-ring { fill:none; stroke:#f5e3b266; stroke-width:1; }
+.chip-stack-layer .chip-sheen { fill:url(#chipDome); pointer-events:none; }   /* Kevin 19 Nov: domed gloss highlight so the chip reads 3D, not flat */
 .chip-contact-shadow { fill:#000; opacity:.35; filter:blur(1.4px); pointer-events:none; }
 .wager-chip > .chip-value,.side-chip > .chip-value { fill:#fff6dc; paint-order:stroke; stroke:#10241fd9; stroke-width:1.7; stroke-linejoin:round; }
 .caption { top:23%; background:#0a0b0db0; border:1px solid #ffffff14; font-size:11px; }
@@ -193,6 +198,11 @@ body:has(.studio-back) .studio { padding-top:64px; }
  .app { height:auto; }.stage { height:780px; }
  .side { position:relative; bottom:auto; max-height:none; }
  .table-wallet { bottom:12px; }
+ /* SV2-843 (Oleh, 13 Nov): here the page scrolls (the drawer is in the flow under the 780 px stage), but the dealer rail
+    (style.css: position fixed, top 100px, z 7) stayed put and floated over whatever scrolled under it - the drawer's
+    Table chat / Demo information row, AT THIS TABLE. The rail belongs to the video: it scrolls away with it. No
+    positioned ancestor on phones (.app is static below 821px), so top/left count from the page as before. */
+ .studio { position:absolute; }
 }
 
 /* Shared table entry uses the same quiet champagne finish as the felt UI. */
@@ -275,6 +285,21 @@ body:has(.studio-back) .studio { padding-top:64px; }
 .settings-close { position:absolute; top:6px; right:8px; width:28px; height:28px; border:0; background:none; color:var(--dim); font-size:20px; line-height:1; cursor:pointer; }
 .settings-close:hover { color:var(--gold); }
 
+/* SV2-829: on desktop the open Settings is a modal. The header (and so the panel) lives inside .stage, a stacking
+   layer of its own (z 1) UNDER the chat column and the dock (z 4): the chat column painted over the panel and
+   nothing was dimmed. While the panel is open the chat column, the dock and the sound chip drop under the scene,
+   and settings-dismiss.js lays a dimmed backdrop inside the details, in the panel's own layer right under the
+   popover (z 29 < 30): it covers the table, the chat and the dock, and a click on it closes the panel.
+   SV2-841 (Oleh, phones): the same modal below 821px. The phone panel (245 px at the right) left the open chat - its
+   messages beside it, the nickname / message / Send row under it - bright and active. On a phone the header is its own
+   layer (z 7) straight in the page, above the chat drawer (z 6) and the game frame (z 3), so the backdrop in it already
+   covers both; only the panel itself is lifted over the backdrop. Closing (×, a tap outside, Escape) gives the chat
+   back as it was: nothing of it is hidden or moved, the backdrop only lies over it. */
+.settings-backdrop { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(4,5,7,.6); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); cursor: default; }
+@media (max-width: 820px) { .audio-settings .settings-popover { z-index: 30; } }
+@media (min-width: 821px) {
+  body:has(.audio-settings[open]) .side, body:has(.audio-settings[open]) .game-dock, body:has(.audio-settings[open]) .sound-chip { z-index: 0; }
+}
 /* CH: Settings opens over the chat column on desktop, not over the table; scrolls when tall */
 .audio-settings .settings-popover { max-height: calc(100dvh - 90px); overflow-y: auto; overflow-x: hidden; }
 @media (min-width: 821px) {
@@ -287,3 +312,10 @@ body:has(.studio-back) .studio { padding-top:64px; }
 .game-frame::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22%; z-index: 3; pointer-events: none;
   background: linear-gradient(to bottom, rgba(6,7,9,.62), rgba(6,7,9,.34) 45%, rgba(6,7,9,0)); }
 .table-header .brand-lockup { text-shadow: 0 1px 2px rgba(0,0,0,.75), 0 0 14px rgba(0,0,0,.45); }
+
+/* Emil 13 Nov ("show the table as usual for someone watching too"): while one picks a box (the door's first step: no
+   seat yet, or the seats were given up) the table is in full view and plays (shared-table.js syncPlayback). The door was
+   a dark, blurred sheet over the whole stage; its card already sits where the game panel will be (game-design.css,
+   desk.css), so only the sheet goes, and taps beside the card reach the felt. The nickname step stays a sheet. */
+.gate[data-step=boxes] { background:none; backdrop-filter:none; pointer-events:none; }
+.gate[data-step=boxes] .gate-card { pointer-events:auto; }

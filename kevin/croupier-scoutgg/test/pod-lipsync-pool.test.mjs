@@ -76,7 +76,7 @@ test('the old pod script dials without &avatar and still serves Astrid; a wrong 
   } finally { g.close(); }
 });
 
-test('Dragge and Paow on the pod: LIPSYNC_POD_DEALERS picks who, replies to one dealer queue instead of failing', async () => {
+test('Paow on the pod: LIPSYNC_POD_DEALERS picks her, her replies queue on her engine instead of failing', async () => {
   const pool = new PodLipsyncPool({ token: TOKEN, log: quiet });
   const g = await game(pool);
   const dir = await mkdtemp(path.join(os.tmpdir(), 'pod-answers-'));
@@ -89,7 +89,6 @@ test('Dragge and Paow on the pod: LIPSYNC_POD_DEALERS picks who, replies to one 
     assert.equal(draggeVoiceReady('paow'), false, 'no pod and no RunPod key: Paow stays silent');
     useLipsyncPod(pool, ['paow']);
     assert.equal(draggeVoiceReady('paow'), true);
-    assert.equal(draggeVoiceReady('dragge'), false, 'Dragge is not on the pod list and has no RunPod key');
     const paow = engine(g.url, { avatar: 'paow_vila2x', ms: 60 }); await paow.ready; await settle();
     const [one, two] = await Promise.all(['Good luck!', 'Nice hand.'].map(text => draggeSay(text, 'en', dir, { fetchImpl, dealer: 'paow' })));
     for (const clip of [one, two]) {
@@ -99,8 +98,9 @@ test('Dragge and Paow on the pod: LIPSYNC_POD_DEALERS picks who, replies to one 
     }
     assert.equal(paow.seen.filter(j => j.id !== '_prime').length, 2);
     assert.equal(runpod.length, 0, 'Paow never touches her RunPod endpoint while on the pod');
-    process.env.DRAGGE_RUNPOD_API_KEY = 'test-key';
-    await draggeSay('Place your bets.', 'en', dir, { fetchImpl, dealer: 'dragge' });
-    assert.equal(runpod.length, 1, 'Dragge, not listed, keeps his RunPod endpoint');
+    // Emil 10 Nov: off the pod list she is back on her RunPod endpoint
+    process.env.DRAGGE_RUNPOD_API_KEY = 'test-key'; useLipsyncPod(pool, []);
+    await draggeSay('Place your bets.', 'en', dir, { fetchImpl, dealer: 'paow' });
+    assert.equal(runpod.length, 1, 'Paow, not listed, keeps her RunPod endpoint');
   } finally { delete process.env.DRAGGE_RUNPOD_API_KEY; useLipsyncPod(null); g.close(); }
 });

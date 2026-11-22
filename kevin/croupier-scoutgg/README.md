@@ -1,3 +1,7 @@
+> **10 november 2026: spelet är förenklat** till två dealers (Astrid på engelska, Paow på svenska och engelska) och två tempon (Normal 1,5x, Fast 2x). Allt annat ligger i git-taggen `arkiv/blackjack-alla-dealers-2026-11-10`. Se [docs/FORENKLING-2026-11-10.md](docs/FORENKLING-2026-11-10.md).
+>
+> **Paow har en egen karaktär** (10 november 2026) med samma chatthjärna som Astrid, byggd på offentliga fakta om Paulina "Paow" Danielsson. Se [docs/PAOW-KARAKTAR.md](docs/PAOW-KARAKTAR.md).
+
 > Safety update (26 September 2026): live chat now selects a fixed reviewed response before speech. Free-form streaming and arbitrary `/api/speak` text are disabled. See [BMM preparation](BMM-PREPARATION.md) for current controls, verification and open items.
 
 # Astrid lipsync-demo 2.0

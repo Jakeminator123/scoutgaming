@@ -1,0 +1,63 @@
+{
+ "kommentar": "Rouletteborden: dealers, hjul, rum och gränser (som DEALERS/ROOMS i kevin-stagings studio.js). Alla sökvägar är absoluta från webbroten. Standard när bordet inte anger något: standard.",
+ "standard": { "dealer": "astrid2", "wheel": "champagne", "room": "champagne", "limit": "rl-motor" },
+ "dealers": {
+  "astrid2": {
+   "namn": "Astrid",
+   "vila": { "fil": "/media/dealers/astrid2/roulette/vila_s3.png", "hojd": 1080, "beskarTopp": 0, "skarm": [34, 202, 68] },
+   "kast": ["/media/dealers/astrid2/roulette/kast/kast_v14_s36303.json", "/media/dealers/astrid2/roulette/kast/kast_v14_s36301.json"],
+   "idle": {
+    "mapp": "/media/dealers/astrid2/roulette/idle/",
+    "skarm": [33, 201, 68],
+    "klipp": [
+     "idle_lugn_f124_s37001_gron.mp4",
+     "idle_lugn_f124_s37003_gron.mp4",
+     "idle_vantar_f124_s37001_gron.mp4",
+     "idle_lugn_f124_s40001_gron.mp4",
+     "idle_lugn_f124_s40023_gron.mp4",
+     "idle_lugn_f124_s40027_gron.mp4",
+     "idle_lugn_f124_s40061_gron.mp4",
+     "idle_lugn_f124_s40441_gron.mp4",
+     "idle_lugn_f124_s40506_gron.mp4",
+     "idle_lugn_f124_s40533_gron.mp4",
+     "idle_lugn_f73_s44601_gron.mp4",
+     "idle_lugn_f73_s46201_gron.mp4",
+     "idle_stol_f124_s39103_gron.mp4",
+     "idle_stol_f124_s40204_gron.mp4",
+     "idle_fingrar_f73_s46802_gron.mp4",
+     "idle_krage_f56_s46502_gron.mp4",
+     "idle_krage_f56_s46503_gron.mp4",
+     "idle_krage_f73_s46602_gron.mp4",
+     "idle_sned_f56_s42401_gron.mp4"
+    ]
+   },
+   "thumb": "/media/roulette/dealers/astrid2.jpg",
+   "lapprutor": "/media/dealers/astrid2/roulette/lapprutor.json",
+   "utrop": {
+    "mapp": "/media/dealers/astrid2/roulette/utrop/",
+    "klipp": "idle_vantar_f124_s37001_gron.mp4",
+    "nomorebets": ["nomorebets-1", "nomorebets-2", "nomorebets-3"]
+   },
+   "nummer": { "mapp": "/media/dealers/astrid2/roulette/nummer/", "sprak": ["en"] }
+  }
+ },
+ "wheels": {
+  "champagne": { "namn": "Champagne", "beskrivning": "Cream lacquer, maple and gold", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "champagne" }, "thumb": "/media/roulette/wheels/champagne.jpg" },
+  "klassisk": { "namn": "Classic Black", "beskrivning": "Black piano lacquer, ebony and chrome", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "klassisk", "torn": "pagod" }, "thumb": "/media/roulette/wheels/klassisk.jpg" }
+ },
+ "rooms": {
+  "champagne": { "namn": "Champagne", "s1": "/media/roulette/rooms/champagne/s1.jpg", "hjul": "/media/roulette/rooms/champagne/hjul.png", "thumb": "/media/roulette/rooms/champagne/thumb.jpg",
+   "grad": { "lift": [0.106, 0.047, 0.033], "gain": [1.058, 0.99, 0.925] }, "env": { "S1": 0.5, "hjul": 0.45 } },
+  "smaragd": { "namn": "Emerald", "s1": "/media/roulette/rooms/smaragd/s1.jpg", "hjul": "/media/roulette/rooms/smaragd/hjul.png", "thumb": "/media/roulette/rooms/smaragd/thumb.jpg",
+   "grad": { "lift": [0.018, 0.039, 0.047], "gain": [0.991, 1.007, 0.956] }, "env": { "S1": 0.5, "hjul": 0.45 } },
+  "onyx": { "namn": "Onyx", "s1": "/media/roulette/rooms/onyx/s1.jpg", "hjul": "/media/roulette/rooms/onyx/hjul.png", "thumb": "/media/roulette/rooms/onyx/thumb.jpg",
+   "grad": { "lift": [0.037, 0.03, 0.042], "gain": [1.048, 0.991, 0.944] }, "env": { "S1": 0.5, "hjul": 0.45 } },
+  "penthouse": { "namn": "Penthouse", "s1": "/media/roulette/rooms/penthouse/s1.jpg", "hjul": "/media/roulette/rooms/penthouse/hjul.png", "thumb": "/media/roulette/rooms/penthouse/thumb.jpg",
+   "grad": { "lift": [0.08, 0.033, 0.027], "gain": [1.039, 0.989, 0.99] }, "env": { "S1": 0.5, "hjul": 0.45 } }
+ },
+ "limits": {
+  "rl-motor": { "namn": "Standard", "min": 1, "maxPerBet": 2000, "maxTotal": 10000, "balance": 2500, "chips": [1, 5, 25, 100, 500], "kalla": "motorns LIMITS i rules.mjs" },
+  "rl-classic": { "namn": "Classic", "min": 1, "maxPerBet": 1000, "maxTotal": 10000, "balance": 1000, "chips": [1, 5, 25, 100, 500], "kalla": "ROULETTE_PRESETS i 093275fce (studio-tables.mjs)" },
+  "rl-high": { "namn": "High Roller", "min": 25, "maxPerBet": 25000, "maxTotal": 100000, "balance": 25000, "chips": [25, 100, 500, 1000, 5000], "kalla": "ROULETTE_PRESETS i 093275fce (studio-tables.mjs)" }
+ }
+}

@@ -1,24 +1,8 @@
-// When the alternative dealer comments on the viewer's own play. Only sometimes, so it
-// stays a remark and never becomes a lecture. Pure: the random source is injected.
+// The dealer's own lines around the play: the win-streak banter, the greeting, table talk. Pure: the random source is injected.
 
-function handValue(cards) {
-  let value = 0, aces = 0;
-  for (const card of cards) {
-    if (card.r === 'A') { value += 11; aces++; }
-    else value += ['J', 'Q', 'K'].includes(card.r) ? 10 : Number(card.r);
-  }
-  while (value > 21 && aces) { value -= 10; aces--; }
-  return { value, soft: aces > 0 };
-}
-
-export function remarkForAction(action, cards, rand = Math.random) {
-  if (!cards?.length || cards.some(c => !c.r)) return null;
-  const { value, soft } = handValue(cards);
-  if (action === 'hit' && !soft && value === 20) return rand() < .9 ? 'remark_hit20_1' : null;
-  if (action === 'hit' && !soft && value >= 17 && value <= 19) return rand() < .75 ? (rand() < .5 ? 'remark_hit17_1' : 'remark_hit17_2') : null;
-  if (action === 'stand' && value <= 11) return rand() < .75 ? 'remark_stand11_1' : null;
-  return null;
-}
+// Emil 10 Nov: the remarks on a player's own hit or stand ("Standing on eleven? You can't bust with one more card",
+// "Hitting on seventeen? Bold") are gone: the dealer never comments on a decision. Their clips and texts are in the tag
+// arkiv/blackjack-alla-dealers-2026-11-10 and in croupier-consult/blackjack-arkiv/2026-11-10_kommentarer-efter-drag/.
 
 // "Things are going really well for you, lend me some money?" once a streak reaches n wins.
 export function createWinStreak(n = 2) {

@@ -36,6 +36,11 @@ export const DEAL_CONTACT = isAlternative
 // The manifest dimensions are ALREADY projected pixels measured in the video.
 // Foreshortening them again made the game cards 37.5% shorter than the props.
 export const FELT_DEPTH = 1;
+// Kevin 21 Nov ("cards should lay flat on the table", like the chips: their ellipses are .625 as high as wide): a dealer whose
+// props are drawn upright (the H3 dealers) lays the game's cards flat with dealer.feltDepth; the filmed ones keep FELT_DEPTH.
+export const feltDepth = () => dealer.feltDepth ?? FELT_DEPTH;
+// Kevin 21 Nov ("lite större så man ser"): such a dealer's cards a little bigger than his filmed props.
+export const cardScale = () => dealer.cardScale ?? 1;
 
 export const SLIDE_SECONDS = .38;
 // Contact gives the stack an immediate push; friction eases it to a stop.
@@ -107,6 +112,9 @@ export function cardPose({ index, count, anchor, width = 63, incomingIndex = -1,
     y: anchor.cy + from.y + (to.y - from.y) * p };
 }
 
-export function feltMatrix() {
-  return [1, 0, 0, FELT_DEPTH, 0, 0];
+// The card as it lies: scaled, foreshortened, and its long sides leaning toward the dealer by `shear` (screen x per y). Kevin 22 Nov
+// ("för sneda ... peka mot dealern men normalt", his screenshot 15.21.04): the table's perspective, not a turn: top and bottom stay level.
+export function feltMatrix(shear = 0) {
+  const d = feltDepth(), k = cardScale();
+  return [k, 0, k * d * shear + 0, k * d, 0, 0];   // + 0: no -0 when it lies straight
 }

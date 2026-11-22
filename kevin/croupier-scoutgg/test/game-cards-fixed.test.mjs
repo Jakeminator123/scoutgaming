@@ -68,7 +68,8 @@ test('while a fifth card is dealt the hand makes room in one gliding movement an
   cards.endDeal();
   const rest5 = hand.map(x => at(svg, x.shoeDraw));
   assert.deepEqual(track[0], rest4, 'nothing moves before the card comes');
-  assert.ok(rest5[0].x < rest4[0].x, 'the hand spreads over the whole width');
+  // half-card steps (Kevin 21 Nov) already fill the width at four cards: the fifth closes the steps up instead
+  assert.ok(rest5.some((p, k) => Math.hypot(p.x - rest4[k].x, p.y - rest4[k].y) > 1), 'the hand makes room');
   for (let i = 1; i < track.length; i++) for (let k = 0; k < hand.length; k++)
     assert.ok(Math.hypot(track[i][k].x - track[i - 1][k].x, track[i][k].y - track[i - 1][k].y) < 6, `no jump at frame ${i}`);
   assert.deepEqual(track.at(-1), rest5, 'it ends exactly at rest');

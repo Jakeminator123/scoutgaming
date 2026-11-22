@@ -117,6 +117,9 @@ button:disabled { cursor: default; opacity: .42; }
 .err { align-self: center; color: var(--err); font-size: 13px; }
 
 .compose { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+/* SV2-836: with Demo information open the input bar is gone in every layout (demo-info-panel.js sets hidden; this
+   holds when the form's display rule above would win over the hidden attribute). */
+.compose[hidden], .side:has(#demoInfo:not([hidden])) .compose { display: none; }
 .compose input { background: var(--bg); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 11px 12px; font: inherit; min-width: 0; }
 .compose input:focus { outline: none; border-color: #3b3b44; }
 #who { flex: 0 0 92px; }
@@ -237,4 +240,87 @@ button:disabled { cursor: default; opacity: .42; }
   .chat-icon-label { display: none; }
   .table-settings .chat-icon { position: fixed; top: 64px; right: 10px; z-index: 21; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: #0e1415e6; }
   .app:has(.chat-icon) .panel-show { display: none; }
+}
+
+/* SV2-769 (Oleh 9 Nov), phones. The chat icon floated over Settings (wrapped to the header's second row) and over the
+   Settings popover's close button: it sits under that row, and is out of the way while Settings is open. Settings
+   opens above the chat drawer (the header's z-index 4 was under the drawer's 6). With Demo information open only its
+   link is lit, not Table chat as well. Demo information is read, not played with: while it is open the drawer may
+   rise over the game controls (phone-dock-fit.js stops the chat below them; !important beats its inline height) and
+   the message field steps aside, so the text gets a real reading area; Back to chat restores the chat as it was.
+   The head row wraps to two rows, so Close chat no longer sits on top of Leave table. (aside.side: side-panel.css,
+   loaded later, sets the one-row scroller with the same specificity.) */
+@media (max-width: 820px) {
+  .table-settings .chat-icon { top: 112px; }
+  body:has(.audio-settings[open]) .table-settings .chat-icon { visibility: hidden; }
+  body:has(.audio-settings[open]) .table-header { z-index: 7; }
+  aside.side:has(#demoInfo:not([hidden])) #toggleChat[aria-expanded="true"] { border-color: var(--sp-line); color: var(--sp-text); background: var(--sp-panel); }
+  aside.side.chat-open:has(#demoInfo:not([hidden])) { max-height: 78dvh !important; background: rgba(11,12,14,.97); }
+  aside.side.chat-open:has(#demoInfo:not([hidden])) .compose { display: none; }
+  aside.side.chat-open .demo-info { flex: 1 1 auto; min-height: 120px; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+  aside.side.chat-open .side-head { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
+  aside.side.chat-open .side-head .panel-hide { position: static; box-shadow: none; }
+}
+
+/* SV2-785 (Oleh 10 Nov), phones: the chat and Demo information open as a sheet over the table, not in the strip under
+   the game panel (phone-dock-fit.js stopped the drawer below the controls: ~160 px, one message). While either is open
+   the drawer rises to 78dvh (!important beats that inline height); closing it gives the game panel back. In the
+   button grid the Table chat button sat one wrapper deeper than its neighbours and stood lower: the wrapper drops out
+   of the layout. Leave table, which unseats you, sits last on its own, set apart and marked, so a tap meant for a tab
+   cannot land on it. The nickname gets its own row above the message field, so a long name shows in full. */
+@media (max-width: 820px) {
+  aside.side.chat-open { height: var(--chat-sheet, 78dvh); max-height: var(--chat-sheet, 78dvh) !important; background: rgba(11,12,14,.97); }   /* --chat-sheet: short phones, side-panel.css */
+  aside.side.chat-open .log { min-height: 160px; }
+  aside.side.chat-open .compose { flex-wrap: wrap; row-gap: 6px; }
+  .side-head > div { display: contents; }
+  .side-head .thinking:empty { display: none; }
+  .side-head #leaveTable { order: 99; }
+  aside.side.chat-open .side-head #leaveTable { margin-left: auto; }
+  .side-head #leaveTable:not([hidden]) { border-color: #e0605a88; color: #f3b1ad; }
+  aside.side.chat-open #who { flex: 1 1 100%; }
+}
+
+/* SV2-771 (Oleh 9 Nov). Every layout: Table settings opens above the chat (the chat's panel was drawn over the Room
+   tiles on the desktop table). Phones: the chat sheet (SV2-785) has room for Hands & results under the players at the
+   table, which phones never showed. Touch screens: the PP and 21+3 hit areas were ~22 x 16 px on a phone. They grow
+   to the space free between the neighbouring boxes and the main box (~27 x 21 px); the drawn circles stay as they
+   are. (A 44 px target needs a larger felt or a side-bet picker on phones: a design decision, not taken here.) */
+body:has(.audio-settings[open]) .table-header { z-index: 7; }
+@media (max-width: 820px) {
+  aside.side.chat-open .table-company { display: block; flex: none; }   /* hidden above to spare the chips; the sheet has room */
+  aside.side.chat-open .sidebar-hands { display: block; flex: none; max-height: 22dvh; overflow-y: auto; }
+}
+@media (pointer: coarse) {
+  .side-bet .side-hit { rx: 36px; ry: 28px; cy: -6px; }
+}
+
+/* SV2-772 (Oleh 9 Nov): contrast and size. Measured against the rendered pixels behind each label.
+   - Box numbers and the 21+3 labels on the felt: full opacity, with a dark outline painted under the glyph so they
+     hold on the light and dark parts of every felt (were 2.5-3.8:1 at opacity .55/.7).
+   - The disabled Deal button is the main call to action: it stays a clear lime outline with lime text, not dark text
+     on lime at 40 % that read as olive on dark.
+   - Hands & results: hearts and diamonds red (shared-table.js marks them).
+   - No text under 11 px: the balance row labels, the refill button, "AI dealer", the header line and the Settings
+     hints. (html body: game-design.css, loaded later, sets these with the same specificity.) */
+html body .seat-number, html body .side-bet .side-label { opacity: 1; paint-order: stroke; stroke: #0b0c0ed9; stroke-width: 4px; stroke-linejoin: round; }
+html body .seat-number { fill: #f4ecd8; }
+html body .side-bet .side-label { fill: #efe3c4; }
+html body .game-dock #dealNow:disabled { opacity: 1; background: transparent; color: var(--design-primary, #d6ff3a); border-color: var(--design-primary, #d6ff3a); }
+html body .suit-red { color: #ff6b6b; }
+html body :is(.table-wallet small, .wallet small, #lastReturnLabel, #refillDemo, .dealer-badge) { font-size: 11px; }
+html body .brand-lockup p { font-size: 11.5px; }
+html body .settings-popover :is(p, #here, #shoeCount) { font-size: 11.5px; }
+@media (max-width: 820px) { .side-head > div[hidden] { display: none; } }   /* codex1 review of !13: display: contents above must not reveal a hidden wrapper */
+
+/* SV2-828 (Oleh 12 Nov), phones: Demo information opened from the closed drawer (its two-column button grid, not the
+   chat sheet) got the drawer's 153 px, the grid took ~135 px and the text 16 px. Whenever Demo information is open the
+   drawer is the reading sheet, chat open or not: 78dvh over the table (!important beats phone-dock-fit.js's inline
+   height), the buttons in one compact wrapping row, no message field, and the text scrolls inside itself. Back to chat
+   closes it and the drawer returns to what it was. Desktop is untouched (this block is phone-only). */
+@media (max-width: 820px) {
+  aside.side:has(#demoInfo:not([hidden])) { display: flex; flex-direction: column; height: 78dvh; max-height: 78dvh !important; background: rgba(11,12,14,.97); }
+  aside.side:has(#demoInfo:not([hidden])) .side-head { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; flex: none; }
+  aside.side:has(#demoInfo:not([hidden])) .side-head .ghost { width: auto; min-height: 0; padding: 7px 11px; font-size: 12px; white-space: nowrap; }
+  aside.side:has(#demoInfo:not([hidden])) :is(.compose, .table-company, .sidebar-hands, .playback-state) { display: none; }
+  aside.side:has(#demoInfo:not([hidden])) .demo-info { flex: 1 1 auto; min-height: 120px; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
 }

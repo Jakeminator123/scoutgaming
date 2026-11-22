@@ -36,7 +36,7 @@ export class PodLipsync {
     this.pending = null;
     this.busy = false;
     this.info = { avatar: null, encoder: null };
-    this.sessionTimeoutMs = 25_000;   // ett yttrande
+    this.sessionTimeoutMs = Number(process.env.LIPSYNC_POD_TIMEOUT_MS) || 25_000;   // ett yttrande (en långsam motor lokalt, t.ex. LatentSync: höj i .env)
     this.waitMs = 20_000;             // så länge ett svar väntar om podden just håller på att ringa upp igen
     this.everConnected = false;
   }

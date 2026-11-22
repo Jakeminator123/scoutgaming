@@ -1,0 +1,864 @@
+{
+ "dealer": "adebayor",
+ "made": "2026-11-02T16:39:15.821Z",
+ "takes": [
+  {
+   "take": "andas",
+   "variant": "s6201",
+   "url": "/media/dealers/adebayor/kandidater/andas/s6201.mp4",
+   "size": 951471
+  },
+  {
+   "take": "andas",
+   "variant": "s6202",
+   "url": "/media/dealers/adebayor/kandidater/andas/s6202.mp4",
+   "size": 911608
+  },
+  {
+   "take": "andas",
+   "variant": "s7201",
+   "url": "/media/dealers/adebayor/kandidater/andas/s7201.mp4",
+   "size": 1544691
+  },
+  {
+   "take": "andas",
+   "variant": "s7202",
+   "url": "/media/dealers/adebayor/kandidater/andas/s7202.mp4",
+   "size": 1257245
+  },
+  {
+   "take": "axlar",
+   "variant": "s7211",
+   "url": "/media/dealers/adebayor/kandidater/axlar/s7211.mp4",
+   "size": 1264000
+  },
+  {
+   "take": "axlar",
+   "variant": "s7212",
+   "url": "/media/dealers/adebayor/kandidater/axlar/s7212.mp4",
+   "size": 1301845
+  },
+  {
+   "take": "blickhoger",
+   "variant": "s6201",
+   "url": "/media/dealers/adebayor/kandidater/blickhoger/s6201.mp4",
+   "size": 931310
+  },
+  {
+   "take": "blickhoger",
+   "variant": "s6202",
+   "url": "/media/dealers/adebayor/kandidater/blickhoger/s6202.mp4",
+   "size": 890509
+  },
+  {
+   "take": "blickhoger",
+   "variant": "s7201",
+   "url": "/media/dealers/adebayor/kandidater/blickhoger/s7201.mp4",
+   "size": 1756892
+  },
+  {
+   "take": "blickhoger",
+   "variant": "s7202",
+   "url": "/media/dealers/adebayor/kandidater/blickhoger/s7202.mp4",
+   "size": 1267431
+  },
+  {
+   "take": "blickskon",
+   "variant": "s7211",
+   "url": "/media/dealers/adebayor/kandidater/blickskon/s7211.mp4",
+   "size": 1383410
+  },
+  {
+   "take": "blickskon",
+   "variant": "s7212",
+   "url": "/media/dealers/adebayor/kandidater/blickskon/s7212.mp4",
+   "size": 1431397
+  },
+  {
+   "take": "blickvanster",
+   "variant": "s6201",
+   "url": "/media/dealers/adebayor/kandidater/blickvanster/s6201.mp4",
+   "size": 959682
+  },
+  {
+   "take": "blickvanster",
+   "variant": "s6202",
+   "url": "/media/dealers/adebayor/kandidater/blickvanster/s6202.mp4",
+   "size": 895449
+  },
+  {
+   "take": "blickvanster",
+   "variant": "s7201",
+   "url": "/media/dealers/adebayor/kandidater/blickvanster/s7201.mp4",
+   "size": 1869807
+  },
+  {
+   "take": "blickvanster",
+   "variant": "s7202",
+   "url": "/media/dealers/adebayor/kandidater/blickvanster/s7202.mp4",
+   "size": 1299179
+  },
+  {
+   "take": "blinkhuvud",
+   "variant": "s7211",
+   "url": "/media/dealers/adebayor/kandidater/blinkhuvud/s7211.mp4",
+   "size": 1292283
+  },
+  {
+   "take": "blinkhuvud",
+   "variant": "s7212",
+   "url": "/media/dealers/adebayor/kandidater/blinkhuvud/s7212.mp4",
+   "size": 1407764
+  },
+  {
+   "take": "box1",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box1/s6102.mp4",
+   "size": 1369385
+  },
+  {
+   "take": "box1",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box1/s6103.mp4",
+   "size": 1452475
+  },
+  {
+   "take": "box1",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7101.mp4",
+   "size": 1581269
+  },
+  {
+   "take": "box1",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7102.mp4",
+   "size": 1524383
+  },
+  {
+   "take": "box1",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7103.mp4",
+   "size": 1396640
+  },
+  {
+   "take": "box1",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7301.mp4",
+   "size": 1491022
+  },
+  {
+   "take": "box1",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7302.mp4",
+   "size": 1591064
+  },
+  {
+   "take": "box1",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7303.mp4",
+   "size": 1501901
+  },
+  {
+   "take": "box1",
+   "variant": "s7311",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7311.mp4",
+   "size": 1475350
+  },
+  {
+   "take": "box1",
+   "variant": "s7312",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7312.mp4",
+   "size": 1537008
+  },
+  {
+   "take": "box1",
+   "variant": "s7313",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7313.mp4",
+   "size": 1504019
+  },
+  {
+   "take": "box1",
+   "variant": "s7314",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7314.mp4",
+   "size": 1623983
+  },
+  {
+   "take": "box1",
+   "variant": "s7315",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7315.mp4",
+   "size": 1533100
+  },
+  {
+   "take": "box1",
+   "variant": "s7321",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7321.mp4",
+   "size": 1324402
+  },
+  {
+   "take": "box1",
+   "variant": "s7322",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7322.mp4",
+   "size": 1497906
+  },
+  {
+   "take": "box1",
+   "variant": "s7323",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7323.mp4",
+   "size": 1316146
+  },
+  {
+   "take": "box1",
+   "variant": "s7324",
+   "url": "/media/dealers/adebayor/kandidater/box1/s7324.mp4",
+   "size": 1535553
+  },
+  {
+   "take": "box2",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/box2/s6101.mp4",
+   "size": 1477331
+  },
+  {
+   "take": "box2",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box2/s6102.mp4",
+   "size": 1527361
+  },
+  {
+   "take": "box2",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box2/s6103.mp4",
+   "size": 1519798
+  },
+  {
+   "take": "box2",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box2/s7101.mp4",
+   "size": 1627839
+  },
+  {
+   "take": "box2",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box2/s7102.mp4",
+   "size": 1619632
+  },
+  {
+   "take": "box2",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box2/s7103.mp4",
+   "size": 1489612
+  },
+  {
+   "take": "box2",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box2/s7301.mp4",
+   "size": 1413481
+  },
+  {
+   "take": "box2",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box2/s7302.mp4",
+   "size": 1622493
+  },
+  {
+   "take": "box2",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box2/s7303.mp4",
+   "size": 1574225
+  },
+  {
+   "take": "box3",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/box3/s6101.mp4",
+   "size": 1566223
+  },
+  {
+   "take": "box3",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box3/s6102.mp4",
+   "size": 1621354
+  },
+  {
+   "take": "box3",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box3/s6103.mp4",
+   "size": 1610984
+  },
+  {
+   "take": "box3",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box3/s7101.mp4",
+   "size": 1620441
+  },
+  {
+   "take": "box3",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box3/s7102.mp4",
+   "size": 1666255
+  },
+  {
+   "take": "box3",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box3/s7103.mp4",
+   "size": 1534968
+  },
+  {
+   "take": "box3",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box3/s7301.mp4",
+   "size": 1380243
+  },
+  {
+   "take": "box3",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box3/s7302.mp4",
+   "size": 1666339
+  },
+  {
+   "take": "box3",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box3/s7303.mp4",
+   "size": 1435610
+  },
+  {
+   "take": "box4",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/box4/s6101.mp4",
+   "size": 1503940
+  },
+  {
+   "take": "box4",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box4/s6102.mp4",
+   "size": 1564862
+  },
+  {
+   "take": "box4",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box4/s6103.mp4",
+   "size": 1535377
+  },
+  {
+   "take": "box4",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box4/s7101.mp4",
+   "size": 1552726
+  },
+  {
+   "take": "box4",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box4/s7102.mp4",
+   "size": 1628090
+  },
+  {
+   "take": "box4",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box4/s7103.mp4",
+   "size": 1498865
+  },
+  {
+   "take": "box4",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box4/s7301.mp4",
+   "size": 1481805
+  },
+  {
+   "take": "box4",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box4/s7302.mp4",
+   "size": 1604661
+  },
+  {
+   "take": "box4",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box4/s7303.mp4",
+   "size": 1518272
+  },
+  {
+   "take": "box5",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/box5/s6101.mp4",
+   "size": 1419960
+  },
+  {
+   "take": "box5",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box5/s6102.mp4",
+   "size": 1399761
+  },
+  {
+   "take": "box5",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box5/s6103.mp4",
+   "size": 1518428
+  },
+  {
+   "take": "box5",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box5/s7101.mp4",
+   "size": 1555591
+  },
+  {
+   "take": "box5",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box5/s7102.mp4",
+   "size": 1525226
+  },
+  {
+   "take": "box5",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box5/s7103.mp4",
+   "size": 1413707
+  },
+  {
+   "take": "box5",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box5/s7301.mp4",
+   "size": 1482643
+  },
+  {
+   "take": "box5",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box5/s7302.mp4",
+   "size": 1437299
+  },
+  {
+   "take": "box5",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box5/s7303.mp4",
+   "size": 1520355
+  },
+  {
+   "take": "box6",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/box6/s6101.mp4",
+   "size": 1400258
+  },
+  {
+   "take": "box6",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box6/s6102.mp4",
+   "size": 1399943
+  },
+  {
+   "take": "box6",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box6/s6103.mp4",
+   "size": 1479247
+  },
+  {
+   "take": "box6",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box6/s7101.mp4",
+   "size": 1561523
+  },
+  {
+   "take": "box6",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box6/s7102.mp4",
+   "size": 1498294
+  },
+  {
+   "take": "box6",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box6/s7103.mp4",
+   "size": 1401525
+  },
+  {
+   "take": "box6",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box6/s7301.mp4",
+   "size": 1533114
+  },
+  {
+   "take": "box6",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box6/s7302.mp4",
+   "size": 1785066
+  },
+  {
+   "take": "box6",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box6/s7303.mp4",
+   "size": 1530950
+  },
+  {
+   "take": "box7",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/box7/s6101.mp4",
+   "size": 1381520
+  },
+  {
+   "take": "box7",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/box7/s6102.mp4",
+   "size": 1342841
+  },
+  {
+   "take": "box7",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/box7/s6103.mp4",
+   "size": 1380665
+  },
+  {
+   "take": "box7",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/box7/s7101.mp4",
+   "size": 1468996
+  },
+  {
+   "take": "box7",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/box7/s7102.mp4",
+   "size": 1463916
+  },
+  {
+   "take": "box7",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/box7/s7103.mp4",
+   "size": 1367855
+  },
+  {
+   "take": "box7",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/box7/s7301.mp4",
+   "size": 1514584
+  },
+  {
+   "take": "box7",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/box7/s7302.mp4",
+   "size": 1545814
+  },
+  {
+   "take": "box7",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/box7/s7303.mp4",
+   "size": 1602458
+  },
+  {
+   "take": "dealer",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s6101.mp4",
+   "size": 1267082
+  },
+  {
+   "take": "dealer",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s6102.mp4",
+   "size": 1290111
+  },
+  {
+   "take": "dealer",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s6103.mp4",
+   "size": 1283099
+  },
+  {
+   "take": "dealer",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s7101.mp4",
+   "size": 1427542
+  },
+  {
+   "take": "dealer",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s7102.mp4",
+   "size": 1470061
+  },
+  {
+   "take": "dealer",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s7103.mp4",
+   "size": 1380043
+  },
+  {
+   "take": "dealer",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s7301.mp4",
+   "size": 1408032
+  },
+  {
+   "take": "dealer",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s7302.mp4",
+   "size": 1399996
+  },
+  {
+   "take": "dealer",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/dealer/s7303.mp4",
+   "size": 1462191
+  },
+  {
+   "take": "djupandetag",
+   "variant": "s6201",
+   "url": "/media/dealers/adebayor/kandidater/djupandetag/s6201.mp4",
+   "size": 1000627
+  },
+  {
+   "take": "djupandetag",
+   "variant": "s6202",
+   "url": "/media/dealers/adebayor/kandidater/djupandetag/s6202.mp4",
+   "size": 953110
+  },
+  {
+   "take": "djupandetag",
+   "variant": "s7201",
+   "url": "/media/dealers/adebayor/kandidater/djupandetag/s7201.mp4",
+   "size": 1766486
+  },
+  {
+   "take": "djupandetag",
+   "variant": "s7202",
+   "url": "/media/dealers/adebayor/kandidater/djupandetag/s7202.mp4",
+   "size": 1286683
+  },
+  {
+   "take": "fingrar",
+   "variant": "s6201",
+   "url": "/media/dealers/adebayor/kandidater/fingrar/s6201.mp4",
+   "size": 929946
+  },
+  {
+   "take": "fingrar",
+   "variant": "s6202",
+   "url": "/media/dealers/adebayor/kandidater/fingrar/s6202.mp4",
+   "size": 880160
+  },
+  {
+   "take": "fingrar",
+   "variant": "s7201",
+   "url": "/media/dealers/adebayor/kandidater/fingrar/s7201.mp4",
+   "size": 1300035
+  },
+  {
+   "take": "fingrar",
+   "variant": "s7202",
+   "url": "/media/dealers/adebayor/kandidater/fingrar/s7202.mp4",
+   "size": 1295735
+  },
+  {
+   "take": "flip",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/flip/s6101.mp4",
+   "size": 1216721
+  },
+  {
+   "take": "flip",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/flip/s6102.mp4",
+   "size": 1185605
+  },
+  {
+   "take": "flip",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/flip/s6103.mp4",
+   "size": 1241105
+  },
+  {
+   "take": "flip",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/flip/s7101.mp4",
+   "size": 1259021
+  },
+  {
+   "take": "flip",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/flip/s7102.mp4",
+   "size": 1247040
+  },
+  {
+   "take": "flip",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/flip/s7103.mp4",
+   "size": 1135248
+  },
+  {
+   "take": "handflytt",
+   "variant": "s7221",
+   "url": "/media/dealers/adebayor/kandidater/handflytt/s7221.mp4",
+   "size": 1318469
+  },
+  {
+   "take": "handflytt",
+   "variant": "s7222",
+   "url": "/media/dealers/adebayor/kandidater/handflytt/s7222.mp4",
+   "size": 1372458
+  },
+  {
+   "take": "handgnid",
+   "variant": "s7221",
+   "url": "/media/dealers/adebayor/kandidater/handgnid/s7221.mp4",
+   "size": 1257570
+  },
+  {
+   "take": "handgnid",
+   "variant": "s7222",
+   "url": "/media/dealers/adebayor/kandidater/handgnid/s7222.mp4",
+   "size": 1348107
+  },
+  {
+   "take": "handknapp",
+   "variant": "s7221",
+   "url": "/media/dealers/adebayor/kandidater/handknapp/s7221.mp4",
+   "size": 1351793
+  },
+  {
+   "take": "handknapp",
+   "variant": "s7222",
+   "url": "/media/dealers/adebayor/kandidater/handknapp/s7222.mp4",
+   "size": 1470630
+  },
+  {
+   "take": "handlyft",
+   "variant": "s7221",
+   "url": "/media/dealers/adebayor/kandidater/handlyft/s7221.mp4",
+   "size": 1302972
+  },
+  {
+   "take": "handlyft",
+   "variant": "s7222",
+   "url": "/media/dealers/adebayor/kandidater/handlyft/s7222.mp4",
+   "size": 1418338
+  },
+  {
+   "take": "handstryk",
+   "variant": "s7221",
+   "url": "/media/dealers/adebayor/kandidater/handstryk/s7221.mp4",
+   "size": 1341304
+  },
+  {
+   "take": "handstryk",
+   "variant": "s7222",
+   "url": "/media/dealers/adebayor/kandidater/handstryk/s7222.mp4",
+   "size": 1434582
+  },
+  {
+   "take": "handtrumma",
+   "variant": "s7221",
+   "url": "/media/dealers/adebayor/kandidater/handtrumma/s7221.mp4",
+   "size": 1269015
+  },
+  {
+   "take": "handtrumma",
+   "variant": "s7222",
+   "url": "/media/dealers/adebayor/kandidater/handtrumma/s7222.mp4",
+   "size": 1346661
+  },
+  {
+   "take": "hole",
+   "variant": "s6101",
+   "url": "/media/dealers/adebayor/kandidater/hole/s6101.mp4",
+   "size": 1325295
+  },
+  {
+   "take": "hole",
+   "variant": "s6102",
+   "url": "/media/dealers/adebayor/kandidater/hole/s6102.mp4",
+   "size": 1406783
+  },
+  {
+   "take": "hole",
+   "variant": "s6103",
+   "url": "/media/dealers/adebayor/kandidater/hole/s6103.mp4",
+   "size": 1391780
+  },
+  {
+   "take": "hole",
+   "variant": "s7101",
+   "url": "/media/dealers/adebayor/kandidater/hole/s7101.mp4",
+   "size": 1436025
+  },
+  {
+   "take": "hole",
+   "variant": "s7102",
+   "url": "/media/dealers/adebayor/kandidater/hole/s7102.mp4",
+   "size": 1539995
+  },
+  {
+   "take": "hole",
+   "variant": "s7103",
+   "url": "/media/dealers/adebayor/kandidater/hole/s7103.mp4",
+   "size": 1341993
+  },
+  {
+   "take": "hole",
+   "variant": "s7301",
+   "url": "/media/dealers/adebayor/kandidater/hole/s7301.mp4",
+   "size": 1486385
+  },
+  {
+   "take": "hole",
+   "variant": "s7302",
+   "url": "/media/dealers/adebayor/kandidater/hole/s7302.mp4",
+   "size": 1428908
+  },
+  {
+   "take": "hole",
+   "variant": "s7303",
+   "url": "/media/dealers/adebayor/kandidater/hole/s7303.mp4",
+   "size": 1512096
+  },
+  {
+   "take": "huvud",
+   "variant": "s6201",
+   "url": "/media/dealers/adebayor/kandidater/huvud/s6201.mp4",
+   "size": 1043649
+  },
+  {
+   "take": "huvud",
+   "variant": "s6202",
+   "url": "/media/dealers/adebayor/kandidater/huvud/s6202.mp4",
+   "size": 947449
+  },
+  {
+   "take": "huvud",
+   "variant": "s7201",
+   "url": "/media/dealers/adebayor/kandidater/huvud/s7201.mp4",
+   "size": 1693710
+  },
+  {
+   "take": "huvud",
+   "variant": "s7202",
+   "url": "/media/dealers/adebayor/kandidater/huvud/s7202.mp4",
+   "size": 1314811
+  },
+  {
+   "take": "lugnandetag",
+   "variant": "s7211",
+   "url": "/media/dealers/adebayor/kandidater/lugnandetag/s7211.mp4",
+   "size": 1253195
+  },
+  {
+   "take": "lugnandetag",
+   "variant": "s7212",
+   "url": "/media/dealers/adebayor/kandidater/lugnandetag/s7212.mp4",
+   "size": 1315638
+  },
+  {
+   "take": "nerupp",
+   "variant": "s7211",
+   "url": "/media/dealers/adebayor/kandidater/nerupp/s7211.mp4",
+   "size": 1289976
+  },
+  {
+   "take": "nerupp",
+   "variant": "s7212",
+   "url": "/media/dealers/adebayor/kandidater/nerupp/s7212.mp4",
+   "size": 1377152
+  },
+  {
+   "take": "nick",
+   "variant": "s7211",
+   "url": "/media/dealers/adebayor/kandidater/nick/s7211.mp4",
+   "size": 1316255
+  },
+  {
+   "take": "nick",
+   "variant": "s7212",
+   "url": "/media/dealers/adebayor/kandidater/nick/s7212.mp4",
+   "size": 1382485
+  }
+ ]
+}
