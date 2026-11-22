@@ -270,6 +270,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   img.src = still;
   const videos = [...stage.querySelectorAll('video')];
   let useFrames = typeof VideoFrame === 'function';
+  let vfSeen = null;   // the last VideoFrame timestamp that was new, and the clip's time then
   const lipDebug = /[?&]lipdebug=1/.test(location.search) ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;
   function draw() {
     if (gone) return;   // the 2D layer drew him from here on
@@ -293,6 +294,16 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // the element holds the very frame uploaded, with its own timestamp (WebCodecs, as lip-layer.js needs anyway).
     let vf = null;
     if (v && useFrames) { try { vf = new VideoFrame(v); } catch { vf = null; } }
+    // Emil 22 Nov (a prospect's iPhone and his own: the dealer stood as a still, the cards came on the clock and her
+    // mouth patch sat beside her mouth; with ?dealer2d=1 she moved as she should): on Safari on an iPhone a VideoFrame of
+    // a playing element keeps the same timestamp, so nothing here ever looked new: no frame was uploaded again and her
+    // mouth was chosen for frame 0. A VideoFrame whose timestamp stands still while its clip's own time runs is not
+    // trusted: from then on the element itself is uploaded and its currentTime names the frame.
+    if (vf) {
+      const ct = v.currentTime;
+      if (!vfSeen || vfSeen.src !== v.currentSrc || vf.timestamp !== vfSeen.ts) vfSeen = { src: v.currentSrc, ts: vf.timestamp, ct };
+      else if (!v.paused && !v.seeking && ct - vfSeen.ct > 0.25) { useFrames = false; vf.close(); vf = null; }
+    }
     const mt = vf ? vf.timestamp / 1e6 : v ? v.currentTime : 0;
     const raw = vf ? Math.round(mt * 24) : v ? Math.floor(mt * 24 + 1e-5) : 0;
     const atEnd = v && (v.ended || (Number.isFinite(v.duration) && v.currentTime >= v.duration - .05));
