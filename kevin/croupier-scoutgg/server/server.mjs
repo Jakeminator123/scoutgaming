@@ -93,6 +93,16 @@ const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
 // live session log (session-log.mjs; the page reports through POST /api/sessionlog, public/sessionlog.html shows it). Only
 // where SESSION_LOG=1 (a local .env): never on staging or production. The server's own lip-sync lines join it.
 const sessionLog = process.env.SESSION_LOG === "1" ? createSessionLog({ file: path.join(ROOT, "data", "session-log.jsonl") }) : null;
+// the newest change time among the page's own code files (public/*.js, *.css, *.html), read at most every two seconds
+let pageCodeRead = 0, pageCodeV = 0;
+function pageCodeVersion() {
+  if (Date.now() - pageCodeRead > 2000) {
+    pageCodeRead = Date.now(); let v = 0;
+    try { for (const f of readdirSync(PUBLIC)) if (/\.(js|css|html)$/.test(f)) v = Math.max(v, statSync(path.join(PUBLIC, f)).mtimeMs); } catch {}
+    pageCodeV = Math.round(v);
+  }
+  return pageCodeV;
+}
 sessionLog?.teeErrors();              // the error logs' lines (stderr)
 sessionLog?.followAudit(tableDb);     // the table database's audit trail: bets, moves, plans, settlements
 sessionLog?.teeConsole(/arbetare uppkopplad|kopplade ner|podden |: fel |för långsam|för sent|samma karta|refused|^larm|Error/);   // not its line per rendered call, nor the warm-up
@@ -791,6 +801,10 @@ async function api(req, res, route) {
   // Kevin 28 Oct: the maintenance banner's state for one dealer (or all): the table polls it (maintenance-notice.js)
   if (req.method === "GET" && route === "notice") return json(res, 200, runpodNotice.state(new URL(req.url, "http://x").searchParams.get("dealer") || null));
   // + the dial-in pod (Klippstudio's status line, Kevin 22 Nov): is a worker connected, for which dealers, with what engine
+  // Kevin 23 Nov (three rounds played on a page that could not speak: the fix was in the page's code, and that only loads on
+  // a reload nobody told the Klippstudio pane to do): the local game's pages ask for the change time of the page's code and
+  // reload themselves between rounds when it is newer than what they loaded (session-log.js). Local only, like the log.
+  if (sessionLog && req.method === "GET" && route === "pagecode") return json(res, 200, { v: pageCodeVersion() });
   if (sessionLog && route === "sessionlog") {
     if (req.method === "POST") { try { sessionLog.take(await body(req, 400000)); } catch {} return json(res, 200, { ok: true }); }
     return json(res, 200, sessionLog.since(Number(new URL(req.url, "http://x").searchParams.get("after")) || 0));

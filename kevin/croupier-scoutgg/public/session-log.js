@@ -31,6 +31,29 @@ export function startSessionLog({ session = '', dealerId = '' } = {}) {
   };
   setInterval(send, 1000); addEventListener('pagehide', send);
 
+  // Kevin 23 Nov: a fix in the page's code (her voice gone for the rest of a visit) reached his Klippstudio pane only after a
+  // reload he had no button for and did not know was needed: three rounds played on a page that could not speak. A local
+  // page now reloads itself when the page's code on the server is newer than what it loaded: at once when it is hidden,
+  // else between rounds (the betting texts, or nobody's turn for two minutes), and never twice within 20 s.
+  let loaded = null, newer = 0;
+  const between = () => /^(Choose a chip|Place your bets|Round complete|You left the table|Välj en marker|Lägg dina insatser|Rundan är klar|Du lämnade bordet)/.test(document.querySelector('#gameStatus')?.textContent?.trim() ?? '');
+  setInterval(async () => {
+    try {
+      const v = (await (await fetch('/api/pagecode', { cache: 'no-store' })).json()).v;
+      if (!v) return;
+      if (loaded === null) { loaded = v; return; }
+      if (v === loaded) { newer = 0; return; }
+      newer ||= now();
+      let last = 0; try { last = Number(sessionStorage.getItem('sl-reloaded')) || 0; } catch {}
+      if (Date.now() - last < 20000) return;
+      if (document.hidden || between() || (now() - newer > 120000 && !/Din tur|Your turn/.test(document.querySelector('#gameStatus')?.textContent ?? ''))) {
+        ev('reload', { from: loaded, to: v }); send();
+        try { sessionStorage.setItem('sl-reloaded', String(Date.now())); } catch {}
+        setTimeout(() => location.reload(), 150);
+      }
+    } catch {}
+  }, 5000);
+
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /AppleWebKit/.test(ua) ? 'WebKit (Klippstudio)' : 'annan';
   ev('open', { browser, w: innerWidth, h: innerHeight, dpr: +(devicePixelRatio || 1).toFixed(2), frame: self !== top });
