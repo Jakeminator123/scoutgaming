@@ -87,6 +87,20 @@ export const EN = {
   toBox: 'box {box}', connectionLostChat: 'Connection lost. Reconnecting...',
   clipFailed: 'The clip could not load. Reconnecting to the table.',
   reconnectingTryAgain: 'Reconnecting to the table. Please try again shortly.',
+  // SV2-885 part 3 (4292's list, 23 Nov): demo information, guest name, settings close, design status, studio link,
+  // the table & felt dialog and the boxes' screen-reader labels. Perfect Pairs, 21+3 and the felt names stay as they are.
+  backToChat: 'Back to chat', guestName: 'Guest {n}', closeSettings: 'Close settings',
+  designDefault: 'Default theme · BO connection unavailable', designPublished: 'Published design applied',
+  backToStudio: '← Back to Table Studio',
+  tableFelt: 'Table & felt', yourTable: 'ASTRID · YOUR TABLE', close: 'Close', tableShape: 'Table shape',
+  shapeOriginal: 'Original', shapeRounded: 'Rounded', shapeExtended: 'Extended · no edges', customFelt: 'Custom felt',
+  feltNote: 'Same game and hand. These appearance choices affect your screen only.',
+  themeUnavailable: 'Table theme unavailable. Showing the original table.',
+  feltUnavailable: 'Felt colours are unavailable in this browser.',
+  shapesUnavailable: 'Table shapes are unavailable in this browser.',
+  loadingTable: 'Loading table…', tableFailed: 'Table failed to load. Please retry.',
+  boxAria: 'Box {box}', betOnBox: 'Bet on box {box}', selectBox: 'Select box {box}', dealToBox: 'Deal to box {box}',
+  sideOnBox: '{bet} on box {box}', awardAria: '{label}: {profit} profit; {returned} total return',
 };
 
 export const SV = {
@@ -162,6 +176,18 @@ export const SV = {
   toBox: 'plats {box}', connectionLostChat: 'Anslutningen bröts. Ansluter igen...',
   clipFailed: 'Klippet kunde inte laddas. Ansluter till bordet igen.',
   reconnectingTryAgain: 'Ansluter till bordet igen. Försök snart igen.',
+  backToChat: 'Tillbaka till chatten', guestName: 'Gäst {n}', closeSettings: 'Stäng inställningar',
+  designDefault: 'Standardtema · ingen anslutning till BO', designPublished: 'Publicerad design används',
+  backToStudio: '← Tillbaka till Table Studio',
+  tableFelt: 'Bord och filt', yourTable: 'ASTRID · DITT BORD', close: 'Stäng', tableShape: 'Bordets form',
+  shapeOriginal: 'Original', shapeRounded: 'Rundat', shapeExtended: 'Utdraget · utan kanter', customFelt: 'Egen filt',
+  feltNote: 'Samma spel och hand. Utseendet ändras bara på din skärm.',
+  themeUnavailable: 'Bordstemat är inte tillgängligt. Originalbordet visas.',
+  feltUnavailable: 'Filtfärger fungerar inte i den här webbläsaren.',
+  shapesUnavailable: 'Bordsformer fungerar inte i den här webbläsaren.',
+  loadingTable: 'Laddar bordet…', tableFailed: 'Bordet kunde inte laddas. Försök igen.',
+  boxAria: 'Plats {box}', betOnBox: 'Satsa på plats {box}', selectBox: 'Välj plats {box}', dealToBox: 'Dela ut till plats {box}',
+  sideOnBox: '{bet} på plats {box}', awardAria: '{label}: {profit} vinst; {returned} totalt utbetalt',
 };
 
 const TABLES = { en: EN, sv: SV };

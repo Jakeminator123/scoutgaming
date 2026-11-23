@@ -44,5 +44,6 @@ test('actual HTTP and WebSocket routes enforce the public/trusted boundary',{tim
   const notice=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('No rejection notice')),2000);ws.on('message',b=>{const m=JSON.parse(b);if(m.t==='notice'){clearTimeout(timeout);resolve(m);}});});
   ws.send(JSON.stringify({t:'event',id:'win'}));assert.match((await notice).text,/controlled by the game server/);
   assert.equal((await fetch(base+'/demo-information.html')).status,200);
+  assert.equal((await fetch(base+'/demo-information.sv.html')).status,200);   // SV2-885: the Swedish page
  }finally{await new Promise(r=>designServer.close(r));ws?.terminate();child.kill('SIGTERM');await new Promise(resolve=>{if(child.exitCode!=null)resolve();else child.once('exit',resolve);});rmSync(dir,{recursive:true,force:true});}
 });

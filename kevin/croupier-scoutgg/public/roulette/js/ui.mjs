@@ -4,7 +4,7 @@
 // hörn, nära underkanten = gata, underkant + linje = sexrad, mot nollan = delning/trio/första fyra.
 import { WHEEL, pocketColor, LIMITS as MOTORNS, BET_BY_ID, BETS, retur, etikett, fargOrd } from "./regler.mjs";
 import { FARGER, NEDRAKNING_MS } from "./konfig.mjs";
-import { sprak } from "./text.mjs";
+import { sprak, TEXTER } from "./text.mjs";
 
 // texterna och talformatet (js/text.mjs); skapaUI byter till bordets språk
 let { t: T, fmt, kort, betNamn } = sprak("en");
@@ -66,6 +66,7 @@ const egenskaper = (n) => { const [f, ...r] = T.props(n).split(" · "); return `
 export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {},
   fyll = null }) {
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
+  if (TEXTER[bordVal.lang]) document.documentElement.lang = bordVal.lang;   // SV2-885: <html lang> follows the table (was always en)
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
   const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: (VALORER.find(([v]) => v === 25) ?? VALORER[Math.min(1, VALORER.length - 1)])[0],   // a table without 25 starts on its second chip
