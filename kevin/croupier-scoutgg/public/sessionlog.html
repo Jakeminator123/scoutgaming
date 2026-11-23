@@ -26,6 +26,7 @@
   .m { white-space: pre-wrap; word-break: break-word; }
   .k-clip .m { color: var(--muted); } .k-status .m { color: var(--ink); font-weight: 600; } .k-click .m { color: var(--blue); }
   .k-open .m, .k-visible .m, .k-loading .m { color: var(--green); } .k-server .m { color: var(--violet); }
+  .k-db .m { color: #7fd4c8; } .k-frame .m { color: var(--dim); }
   .lvl-warn .m { color: var(--amber); } .lvl-bad .m { color: var(--red); font-weight: 600; } .lvl-bad { background: rgba(255, 123, 114, .07); }
   .empty { color: var(--dim); padding: 30px 14px; font: 13px Inter, system-ui, sans-serif; }
 </style>
@@ -37,6 +38,8 @@
   <label><input type="checkbox" id="only"> Bara viktigt</label>
   <label><input type="checkbox" id="follow" checked> Följ med</label>
   <label title="Serverns rad för varje renderad replik och förvärmningen av utrop"><input type="checkbox" id="lines"> Serverns replikrader</label>
+  <label title="Databasens revisionsspår: insatser, drag, planer, utbetalningar"><input type="checkbox" id="db" checked> Databas</label>
+  <label title="Bildrutor och spårning varannan sekund (varningar visas alltid)"><input type="checkbox" id="frames" checked> Bildrutor</label>
   <button id="clear" title="Töm listan här (filen på servern finns kvar)">Töm</button>
   <span class="sum"><span class="bad">Stod still <b id="nStill">0</b></span><span class="bad">Fel <b id="nErr">0</b></span><span class="warn">Hack <b id="nJank">0</b></span><span>Läppsynk <b id="lip">–</b></span><span id="live">ansluter …</span></span>
 </header>

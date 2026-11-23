@@ -229,7 +229,7 @@ export function createLipTracks({ settleMs = 0 } = {}) {
         if (!t.lips || n < t.kartaStart || n >= t.endAt + 600) continue;
         const k = Math.floor((n - t.kartaStart) * FPS / 1000);
         const nearest = (key, reach = REACH) => { let b = -1; for (const j of t.index.get(key) ?? []) if (Math.abs(j - k) <= reach && (b < 0 || Math.abs(j - k) < Math.abs(b - k))) b = j; return b; };
-        const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, ...extra }; };
+        const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, tag: e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, ...extra }; };   // tag: the worker's own box (the session log compares the two)
         // this very frame's patch
         let best = nearest(`${take}:${frame}`);
         if (best >= 0) return hit(best, own);

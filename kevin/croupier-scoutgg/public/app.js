@@ -69,7 +69,9 @@ const voiceOvers = new Set();    // answers still talking as sound after the tab
 // A ready dealer speaking his lines over his clips (server/rorlig-lipsync.mjs): the mouth patches for the dealer layer.
 const lips = dealer.ready ? createLipTracks({ settleMs: 10000 }) : null;
 // Emil 28 Oct: a dealer with the table of his mouth places (lip-layer.js setPlaces) gets every patch drawn on his mouth
-if (lips && dealer.lipPlaces) fetch(dealer.lipPlaces).then(r => r.ok ? r.json() : null).then(p => lips.setPlaces(p)).catch(() => {});
+// Kevin 23 Nov: where this machine renders the mouth on its own bank, that bank's own table (LOCAL_LIP_PLACES, /local-dealers.js)
+const lipPlacesUrl = globalThis.LOCAL_LIP_PLACES?.[dealer.id] ?? dealer.lipPlaces;
+if (lips && lipPlacesUrl) fetch(lipPlacesUrl).then(r => r.ok ? r.json() : null).then(p => lips.setPlaces(p)).catch(() => {});
 document.documentElement.dataset.dealer = dealer.id;   // the maintenance banner asks RunPod's state for this dealer (maintenance-notice.js)
 
 // ------------------------------------------------------------------ spelaren ---

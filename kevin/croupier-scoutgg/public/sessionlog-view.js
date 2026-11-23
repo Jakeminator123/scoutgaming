@@ -26,6 +26,22 @@ function say(e) {
       const miss = e.saknas ? ` · MUN SAKNAS på ${e.saknas} rutor${e.why ? ': ' + e.why.join(' | ') : ''}` : '';
       return [`läppsynk: mun på ${e.hits} rutor${e.paus ? `, paus ${e.paus}` : ''}${miss}${off}`, e.saknas >= 5 || far ? 'bad' : e.saknas || e.offs ? 'warn' : ''];
     }
+    case 'frame': {
+      // the mouth's frame against the frame on screen only says something where the page cannot take exact video frames (vf false)
+      const lead = e.vf ? {} : e.lead ?? {}, tot = Object.values(lead).reduce((a, b) => a + b, 0), right = lead['0'] ?? 0;
+      const off = Object.entries(lead).filter(([k]) => k !== '0').map(([k, n]) => `${k > 0 ? '+' : ''}${k} ruta: ${n}`).join(', ');
+      const mouth = e.vf ? ' · exakta bildrutor' : tot ? ` · munnens ruta rätt ${Math.round(100 * right / tot)} %${off ? ` (${off})` : ''}` : '';
+      const kort = e.kort && Object.keys(e.kort).length ? ' · kort ' + Object.entries(e.kort).filter(([, c]) => typeof c === 'string').map(([take, c]) => { const [f, v, u] = c.split('/').map(Number); return `${take.split('/').pop()}: ${f} följda${v ? `, ${v} vilande` : ''}${u ? `, ${u} utan kort` : ''}`; }).join('; ') : '';
+      const rect = e.rectN ? ` · munruta mot arbetarens: ${e.rect} px` : '';
+      const lvl = (e.tapp ?? 0) >= 8 || (tot >= 20 && right / tot < .7) || (e.rect ?? 0) >= 6 ? 'bad' : (e.tapp ?? 0) >= 3 || (tot >= 20 && right / tot < .9) || (e.rect ?? 0) >= 4 ? 'warn' : '';
+      return [`bildrutor: ${e.bilder} visade${e.tapp ? `, ${e.tapp} TAPPADE` : ''} · ${e.clip}${mouth}${kort}${rect}`, lvl];
+    }
+    case 'err': return [`SERVERFEL (${e.level ?? 'error'}): ${[e.service, e.area ?? e.fn, e.event ?? e.kind].filter(Boolean).join(' / ')} ${e.reason ?? e.message ?? e.text ?? ''}${e.route ?? e.path ? ` · ${e.route ?? e.path}` : ''}${e.where ? ` · ${e.where}` : ''}`, e.level === 'warn' || e.level === 'warning' ? 'warn' : 'bad'];
+    case 'db': {
+      const { seq, at, t, src, k, s, type, round, ...f } = e;
+      const facts = Object.entries(f).filter(([, v]) => v !== '' && v != null).map(([a, v]) => `${a} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+      return [`databas: ${type}${round ? ` (runda ${round})` : ''}${facts ? ' · ' + facts : ''}`, ''];
+    }
     case 'jank': return [`hack: sidan låste sig ${e.ms} ms`, e.ms >= 300 ? 'bad' : 'warn'];
     case 'fps': return [e.low ? `låg bildfrekvens: ${e.fps} per sekund` : `bildfrekvensen är normal igen (${e.fps} per sekund)`, e.low ? 'warn' : ''];
     case 'error': return [`FEL: ${e.what}${e.el ? ` <${e.el}> ${e.src ?? ''}` : e.src ? ` (${e.src}:${e.line ?? ''})` : ''}`, 'bad'];
@@ -36,13 +52,15 @@ function say(e) {
 function shown(e, lvl) {
   const s = $('session').value;
   if (s && e.src !== 'server' && e.s !== s) return false;
+  if (e.k === 'db' && !$('db').checked) return false;
+  if (e.k === 'frame' && !lvl && !$('frames').checked) return false;
   // the server's line per rendered call and its warm-up of calls: many and seldom wanted
   if (e.src === 'server' && !lvl && !$('lines').checked && /klar, första bit|förvärmning|RunPod svarar inte|endpoint not found/.test(e.text ?? '')) return false;
   if ($('only').checked && !lvl && !['status', 'click', 'open', 'loading'].includes(e.k)) return false;
   return true;
 }
 function row(e) {
-  const [msg, lvl] = say(e);
+  let msg, lvl; try { [msg, lvl] = say(e); } catch { msg = `${e.k}: ${JSON.stringify(e).slice(0, 200)}`; lvl = ''; }
   const d = document.createElement('div');
   d.className = `r k-${e.k}${lvl ? ' lvl-' + lvl : ''}`; d.hidden = !shown(e, lvl); d._e = e; d._lvl = lvl;
   const c = (cls, txt) => { const x = document.createElement('span'); x.className = cls; x.textContent = txt; return x; };
@@ -55,8 +73,8 @@ function take(events) {
   const frag = document.createDocumentFragment();
   for (const e of events) {
     all.push(e);
-    if (e.k === 'still') { const [, l] = say(e); if (l === 'bad') stills++; }
-    if (e.k === 'error') errs++;
+    if (e.k === 'still') { try { const [, l] = say(e); if (l === 'bad') stills++; } catch {} }
+    if (e.k === 'error' || (e.k === 'err' && e.level !== 'warn' && e.level !== 'info')) errs++;
     if (e.k === 'jank') janks++;
     if (e.k === 'lip') { lipF += e.hits + (e.saknas ?? 0); lipH += e.hits; }
     if (e.src !== 'server' && e.s && ![...$('session').options].some((o) => o.value === e.s)) $('session').add(new Option(e.s, e.s));
@@ -69,7 +87,7 @@ function take(events) {
   if ($('follow').checked) scrollTo(0, document.body.scrollHeight);
 }
 const refilter = () => { for (const d of rows.children) if (d._e) d.hidden = !shown(d._e, d._lvl); if ($('follow').checked) scrollTo(0, document.body.scrollHeight); };
-$('session').onchange = refilter; $('only').onchange = refilter; $('lines').onchange = refilter;
+$('session').onchange = refilter; $('only').onchange = refilter; $('lines').onchange = refilter; $('db').onchange = refilter; $('frames').onchange = refilter;
 $('clear').onclick = () => { rows.replaceChildren(); stills = errs = janks = lipF = lipH = 0; take([]); $('nStill').textContent = $('nErr').textContent = $('nJank').textContent = '0'; $('lip').textContent = '–'; };
 async function poll() {
   try {

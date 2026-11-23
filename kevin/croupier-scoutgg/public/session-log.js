@@ -11,6 +11,9 @@
 //   stillnow the same while it is still going on, said once after 1.5 s
 //   lip      every 2 s she speaks: frames drawn, frames that got their mouth (hits), frames in a pause of the line (paus),
 //            frames whose mouth is missing (saknas, with why), patches borrowed from another frame (offs)
+//   frame    every 2 s a clip plays: video frames uploaded (bilder) and dropped (tapp), lead = the mouth's frame minus the frame
+//            on screen (0 is right; with vf, exact video frames, picture and mouth are the same frame and +1 is no fault),
+//            kort = per deal take [frames whose card was followed by its track, cut out at rest, neither], rect = the most px the mouth's box was from the box the worker cut the patch from
 //   jank     the page was blocked 120 ms or more · fps: the page paints under 45 frames a second
 //   loading  the loading screen came up or went · visible: the tab was hidden or shown · click · error
 export function startSessionLog({ session = '', dealerId = '' } = {}) {
@@ -81,6 +84,21 @@ export function startSessionLog({ session = '', dealerId = '' } = {}) {
     last = { clip, ct, t, ended: v ? v.ended : false };
   }, 100);
 
+  // every 2 s while a clip plays: frames drawn and dropped, the mouth's frame against the frame on screen, the card's track,
+  // the mouth's box against the worker's own
+  let fp = { bilder: 0, n: 0, rectN: 0, lead: {}, drop: new WeakMap() };
+  setInterval(() => {
+    const L = globalThis.__lip, q = L?.ritat; if (!L || !q || document.hidden) return;
+    const bilder = (L.bilder ?? 0) - fp.bilder; if (!bilder) return;
+    const v = [...document.querySelectorAll('video')].find((x) => x.classList.contains('on')) ?? null;
+    let tapp = 0; try { if (v?.getVideoPlaybackQuality) { const d = v.getVideoPlaybackQuality().droppedVideoFrames, was = fp.drop.get(v); if (was && was.src === v.currentSrc) tapp = Math.max(0, d - was.d); fp.drop.set(v, { src: v.currentSrc, d }); } } catch {}
+    const lead = {}; for (const [k, c] of Object.entries(L.lead ?? {})) { const d = c - (fp.lead[k] ?? 0); if (d) lead[k] = d; }
+    // per take since the last report, as "followed by its track/cut out at rest/neither" (the server keeps short strings, not lists)
+    const kort = Object.fromEntries(Object.entries(q.kort).map(([take, c]) => [take, c.join('/')])); q.kort = {};
+    ev('frame', { clip: v ? nameOf(v) : 'stillbild', bilder, ritat: q.n - fp.n, vf: Boolean(L.vf), ...(tapp ? { tapp } : {}), ...(Object.keys(lead).length ? { lead } : {}),
+      ...(Object.keys(kort).length ? { kort } : {}), ...(q.rectN - fp.rectN ? { rect: q.rect, rectN: q.rectN - fp.rectN } : {}) });
+    fp = { bilder: L.bilder ?? 0, n: q.n, rectN: q.rectN, lead: { ...(L.lead ?? {}) }, drop: fp.drop }; q.rect = 0;
+  }, 2000);
   // every 2 s: the lip sync while she speaks, and the page's frame rate when it is low
   let lp = { frames: 0, hits: 0, offs: {}, paus: 0, saknas: 0 };
   setInterval(() => {

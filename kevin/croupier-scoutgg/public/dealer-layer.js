@@ -272,6 +272,8 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   let useFrames = typeof VideoFrame === 'function';
   let vfSeen = null;   // the last VideoFrame timestamp that was new, and the clip's time then
   const lipDebug = /[?&]lipdebug=1/.test(location.search) || globalThis.SESSION_LOG ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;   // also for the local session log (session-log.js)
+  // the session log's own measure of the frame on screen (session-log.js "frame"): the frame each video presented last
+  if (lipDebug) for (const x of videos) if (x.requestVideoFrameCallback) { const seen = (_n, m) => { x._qa = { t: m.mediaTime, src: x.currentSrc }; x.requestVideoFrameCallback(seen); }; x.requestVideoFrameCallback(seen); }
   function draw() {
     if (gone) return;   // the 2D layer drew him from here on
     if (lost || gl.isContextLost()) { requestAnimationFrame(draw); return; }   // waiting for the context to come back
@@ -310,6 +312,8 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // He rests on his still, or on the last frame of a clip that ends at rest: every clip but a deal take that ends in REDO.
     const rest = !v || (atEnd && !/^pos[a-z0-9]+(-i)?$/.test(name ?? ''));
     const lip = lips?.active() ? lips.at(name, raw, rest) : null;
+    // session log: while a clip plays, the frame the mouth is chosen for against the frame the video presented (0 = the same)
+    if (lipDebug && v && !rest && v._qa?.src === v.currentSrc) { const d = raw - Math.floor(v._qa.t * 24 + 1e-5); (lipDebug.lead ??= {})[d] = (lipDebug.lead[d] ?? 0) + 1; }
     // the session log's own count (session-log.js): frames of a clip on screen while she speaks that got no mouth, by the lip
     // layer's own say either a pause in the line (meant) or a mouth that is missing (with the first few, and why)
     if (lipDebug && v && !lip && lips?.active()) { if (lips.silentNow?.() || lips.pastEnd?.()) lipDebug.paus = (lipDebug.paus ?? 0) + 1; else { lipDebug.saknas = (lipDebug.saknas ?? 0) + 1; if ((lipDebug.saknade ??= []).length < 6) lipDebug.saknade.push(`${name}:${raw} [${lips.why?.(name, raw)}]`); } }
@@ -329,6 +333,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
       if (stamp.split('|')[0] !== lastSource) {
         lastSource = stamp.split('|')[0];
         // a browser whose WebGL does not take a VideoFrame uploads the element, and stops making frames
+        if (lipDebug && v) lipDebug.bilder = (lipDebug.bilder ?? 0) + 1;   // session log: video frames uploaded
         try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vf ?? src); } catch { useFrames = false; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); }
       }
       // Which take and frame is on screen decides whether his landed card is keyed out.
@@ -348,6 +353,11 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
       gl.uniform1f(uQuadOn, face ? 1 : 0);
       gl.uniform4f(uCard, at?.[0] ?? 0, at?.[1] ?? 0, keyHalf[0], keyHalf[1]);   // half-size of his resting prop, plus a margin
       gl.uniform1f(uCardOn, on ? 1 : 0);
+      // session log: what was drawn. A deal take's frames by its card (followed by its track / cut out at rest / neither), and
+      // how far the box the mouth was drawn in is from the box the worker cut the patch from (0 px = the same tracking)
+      if (lipDebug) { const q = (lipDebug.ritat ??= { n: 0, kort: {}, rect: 0, rectN: 0 }); q.n++; lipDebug.vf = Boolean(vf);
+        if (v && at && take) { const c = (q.kort[m[0].slice(1, -4)] ??= [0, 0, 0]); c[face ? 0 : on ? 1 : 2]++; }
+        if (lip?.tag && !rest) { q.rectN++; q.rect = Math.max(q.rect, ...lip.rect.map((x, i) => Math.abs(x - lip.tag[i]))); } }
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

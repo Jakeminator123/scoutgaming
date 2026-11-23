@@ -92,6 +92,8 @@ const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
 // live session log (session-log.mjs; the page reports through POST /api/sessionlog, public/sessionlog.html shows it). Only
 // where SESSION_LOG=1 (a local .env): never on staging or production. The server's own lip-sync lines join it.
 const sessionLog = process.env.SESSION_LOG === "1" ? createSessionLog({ file: path.join(ROOT, "data", "session-log.jsonl") }) : null;
+sessionLog?.teeErrors();              // the error logs' lines (stderr)
+sessionLog?.followAudit(tableDb);     // the table database's audit trail: bets, moves, plans, settlements
 sessionLog?.teeConsole(/arbetare uppkopplad|kopplade ner|podden |: fel |för långsam|refused|^larm|Error/);   // not its line per rendered call, nor the warm-up
 // the open table an anonymous visitor of /studio/ is sent to (Kevin 18 Nov, o1794996051945): Paow, English, desktop
 const STUDIO_ANON_TABLE = process.env.STUDIO_ANON_TABLE || "prive-blackjack-161";
@@ -1010,7 +1012,13 @@ async function handleHttp(req, res) {
     try { const sdir = path.join(PUBLIC, "media", "dealers", "skorpion", "v2"); skorpionIdles = ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar"].filter(k => { try { statSync(path.join(sdir, k + ".mp4")); return true; } catch { return false; } }); } catch {}
     // Kevin 20 Nov: dealers built live in Klippstudio (build-bank-dealer.py): their current build folder, landing frames and idles
     const live = liveDealers(LOCAL_DEALERS, PUBLIC);
-    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.SESSION_LOG=${Boolean(sessionLog)};globalThis.KS_OFF=${ksOff()};globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};globalThis.SKORPION_IDLES=${JSON.stringify(skorpionIdles)};globalThis.LOCAL_LIVE=${JSON.stringify(live)};`); return; }
+    // Kevin 23 Nov ("munnen är där och synkar men positionen hoppar som att den studsar i sitt område"): a machine that renders
+    // the mouth on its own bank (the local GPU box) keeps that bank's own table of mouth places beside the dealer's
+    // (media/dealers/<id>/lapprutor.local.json, never in git), and the page places every patch by it. Staging's table
+    // (lapprutor.json) is made from Emil's bank: against ours it was 2-4 px off on 43 % of the frames, differently on each.
+    const lipPlaces = {};
+    for (const id of [...GAME_DEALERS, ...LOCAL_DEALERS]) { try { lipPlaces[id] = `/media/dealers/${id}/lapprutor.local.json?v=${Math.round(statSync(path.join(PUBLIC, "media", "dealers", id, "lapprutor.local.json")).mtimeMs)}`; } catch {} }
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.SESSION_LOG=${Boolean(sessionLog)};globalThis.LOCAL_LIP_PLACES=${JSON.stringify(lipPlaces)};globalThis.KS_OFF=${ksOff()};globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};globalThis.SKORPION_IDLES=${JSON.stringify(skorpionIdles)};globalThis.LOCAL_LIVE=${JSON.stringify(live)};`); return; }
   if (p === "/notice.js") { const text = runpodNotice.text(null); res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.MAINTENANCE_NOTICE=${JSON.stringify(text)};`); return; }
   if(p.startsWith('/answers/')){
     // Worker/session metadata is private; only generated MP4s can be served.
