@@ -166,6 +166,7 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
   // eftersom skärmen är uppe när sidan öppnas. Inga engångsljud alls då (de skulle annars hopa sig), rullningen på noll.
   let dampad = true;
   const logg = []; let loggT0 = null;
+  const roster = new Set();                                           // voices playing now (rost): cut when the screen goes up
   const masterNiva = () => (inst.pa && !dampad ? MASTER * inst.volym : 0);
   function vakna() {                                                  // först vid användarens första klick (autoplay-regeln)
     if (G || inspelning) return;
@@ -180,9 +181,18 @@ export function skapaLjud({ inspelning = false, klocka } = {}) {
       if (pa !== undefined) inst.pa = pa; if (volym !== undefined) inst.volym = volym;
       spara(inst); if (G) G.master.gain.setTargetAtTime(masterNiva(), G.c.currentTime, 0.05);
     },
+    /** A voice file (the number call) through the engine's own context: an iPhone refuses an audio element that a timer
+     *  starts, the context is already unlocked by the player's first tap (Emil 23 Nov). Silent when the engine is. */
+    rost(buf) {
+      if (!G || !buf || !inst.pa || dampad) return false;
+      const { c } = G, s = c.createBufferSource(), g = c.createGain();
+      s.buffer = buf; g.gain.value = Math.min(1, inst.volym); s.connect(g); g.connect(c.destination); s.start();
+      roster.add(s); s.onended = () => roster.delete(s);
+      return true;
+    },
     spela(typ, data = {}) { logga(typ, data); if (G && inst.pa && !dampad) ENGANG[typ](G, nuG() + Math.max(0, data.om ?? 0), data); },
     /** laddningsskärmen uppe (true) eller borta (false) */
-    dampa(ja) { dampad = Boolean(ja); if (G) G.master.gain.setTargetAtTime(masterNiva(), G.c.currentTime, 0.05); },
+    dampa(ja) { dampad = Boolean(ja); if (dampad) for (const s of roster) { try { s.stop(); } catch {} } if (G) G.master.gain.setTargetAtTime(masterNiva(), G.c.currentTime, 0.05); },
     get dampad() { return dampad; },
     // varje bildruta: rotorns fart (°/s), kulans fart (enheter/s) och hur mycket den rullar (0..1)
     ram(rotorFart, kulFart, rull) {

@@ -628,13 +628,15 @@ const NUMMER = BORD.dealer.nummer;
 function forladdaRop(n) {
   if (!NUMMER || INSPELNING || n == null) return null;
   const lang = NUMMER.sprak.includes(BORD.lang) ? BORD.lang : NUMMER.sprak[0];
-  const a = new Audio(`${NUMMER.mapp}${lang}/${n}.mp3`); a.preload = "auto";
-  return a;
+  // decoded ahead and played through the sound engine (ljud.rost), not an audio element: an iPhone refuses an element that
+  // a timer starts, and the call was never heard there (Emil 23 Nov)
+  return fetch(`${NUMMER.mapp}${lang}/${n}.mp3`).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.arrayBuffer(); })
+    .then((b) => new OfflineAudioContext(1, 48000, 48000).decodeAudioData(b)).catch((e) => { console.warn("numret ropas inte:", e.message); return null; });
 }
 function ropa(a) {
   if (!a || ljud.pa === false) return;
-  a.volume = Math.min(1, ljud.volym ?? 0.7);
-  horbar(a).play().catch((e) => console.warn("numret ropas inte:", e.message));
+  const vid = performance.now();
+  a.then((buf) => { if (buf && performance.now() - vid < 600 && !ljud.rost(buf)) console.warn("numret ropas inte: ljudmotorn är tyst"); });
 }
 
 async function starta(insatser) {

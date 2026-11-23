@@ -128,7 +128,12 @@ test('every voice the page plays goes through the mute: replies, number calls an
   assert.match(spel, /skapaGrind\(\{[^}]*tyst: skarmTyst/);
   assert.match(spel, /ljud\.dampa\(skarmUppe\)/, 'the sound engine follows the screen from the start');
   assert.match(spel, /horbar\(rost\)\.play\(\)/);
-  assert.match(spel, /horbar\(a\)\.play\(\)/);
+  // the number call goes through the sound engine (an iPhone refuses an audio element a timer starts, Emil 23 Nov):
+  // silent while the engine is damped, and cut when the screen goes up
+  assert.match(spel, /ljud\.rost\(buf\)/);
+  const ljudKod = fs.readFileSync(new URL('../public/roulette/js/ljud.mjs', import.meta.url), 'utf8');
+  assert.match(ljudKod, /rost\(buf\) \{\s*if \(!G \|\| !buf \|\| !inst\.pa \|\| dampad\) return false;/);
+  assert.match(ljudKod, /dampa\(ja\) \{ dampad = Boolean\(ja\); if \(dampad\) for \(const s of roster\)/);
   assert.match(spel, /skapaUtrop\([^\n]*, horbar \}\)/);
   assert.match(utrop, /horbar\(a\.ljud\)\.play\(\)/);
   // no other sound: every .play() in the page is one of those, or a muted video
