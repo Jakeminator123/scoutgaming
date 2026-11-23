@@ -252,6 +252,10 @@ export class RorligLipsync {
   ready(dealer) {
     return Boolean(this.s.get(dealer)?.workers.some(w => this.#ok(w)));
   }
+  /** A dial-in pod is ready for the dealer (a worker that dialed with &pod=, not a serverless session we ordered). */
+  podReady(dealer) {
+    return Boolean(this.s.get(dealer)?.workers.some(w => w.pod && this.#ok(w)));
+  }
 
   workers(dealer) { return this.s.get(dealer)?.workers ?? []; }
 

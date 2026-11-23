@@ -279,6 +279,23 @@ test("a recorded line's sound goes to the worker with the job when this machine 
   rmSync(dir,{recursive:true,force:true});
 });
 
+// Kevin 23 Nov: with only the moving lip sync up on our own GPU box (its boot cut short), Paow spoke while her table showed the
+// maintenance banner: a dealer counted as served by a dial-in worker only when the answers' pod was ready (server.mjs servedByPod).
+test('a dial-in pod that is ready counts as a pod for the dealer; a serverless session, a slow pod or another dealer does not', async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{},dealers:['paow','dragge']});
+  clearInterval(r.timer);
+  const ws=()=>({readyState:1,off(){},send(){},on(){}});
+  assert.equal(r.podReady('paow'),false,'no worker at all');
+  r.addWorker('paow',ws(),{rutor_per_s:57});                        // a serverless session we ordered
+  assert.equal(r.ready('paow'),true);assert.equal(r.podReady('paow'),false,'RunPod bills that one: its balance matters');
+  r.addWorker('paow',ws(),{rutor_per_s:57},'higgsfield');           // our own box dials in
+  assert.equal(r.podReady('paow'),true);
+  assert.equal(r.podReady('dragge'),false,'another dealer');
+  r.addWorker('dragge',ws(),{rutor_per_s:12},'higgsfield');         // a pod too slow to keep ahead of the picture
+  assert.equal(r.podReady('dragge'),false);
+});
+
 test('a worker that goes away mid-line ends that line at once, so the lines behind it do not wait', async () => {
   const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
   const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{}});

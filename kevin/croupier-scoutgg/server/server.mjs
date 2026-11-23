@@ -223,7 +223,14 @@ const operatorRoutes = createOperatorRoutes({ controls: operatorControls, bo, bo
 const timingFor = jurisdictionTiming(process.env);
 // Kevin 28 Oct: the maintenance banner follows RunPod (server/runpod-notice.mjs): open lip-sync alerts, no worker ready
 // for the dealer, a low balance, or MAINTENANCE_NOTICE=1 by hand; tracked in the log and /api/lipsync-status
-const runpodNotice = createRunpodNotice({ alerts, rorlig: () => rorlig, rorligOn, servedElsewhere: podServes, apiKey: runpodKey() || (localQA ? null : process.env.RUNPOD_API_KEY) || null });
+// Kevin 23 Nov (a new GPU box whose boot was cut short: only the moving lip sync came up, not the answers' pod): Paow spoke
+// with her mouth from our own worker while her table said "We are currently doing maintenance work. The dealer may not
+// speak for a while" (RunPod's balance under 10 $ and a reserve order RunPod refused). A dealer was counted as served by a
+// dial-in worker only when the answers' pod was ready (podServes). A ready dial-in pod of the moving lip sync serves him
+// just as well: the players' banner is about whether he speaks. RunPod's alerts themselves, the lobby and
+// /api/lipsync-status are unchanged, and so is a dealer on a serverless session.
+const servedByPod = dealer => podServes(dealer) || Boolean(rorlig && rorligOn() && rorlig.podReady?.(dealer));
+const runpodNotice = createRunpodNotice({ alerts, rorlig: () => rorlig, rorligOn, servedElsewhere: servedByPod, apiKey: runpodKey() || (localQA ? null : process.env.RUNPOD_API_KEY) || null });
 const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,operatorFeature:operatorControls.checkFeature,timingFor,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
