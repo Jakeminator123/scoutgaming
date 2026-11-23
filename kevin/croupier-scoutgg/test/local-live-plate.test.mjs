@@ -13,7 +13,7 @@ function build(dir, { plate, meta }) {
   writeFileSync(join(dir, 'current.json'), JSON.stringify({ dir: 'live-1', v: 7, chosen: ['in', 'pos1'] }));
   writeFileSync(join(dir, 'live-1', 'meta.json'), JSON.stringify(meta));
   writeFileSync(join(dir, 'live-1', 'andas.mp4'), '');
-  if (plate) writeFileSync(join(dir, 'live-1', 'plate.png'), '');
+  if (plate) { writeFileSync(join(dir, 'live-1', 'plate.png'), ''); writeFileSync(join(dir, 'live-1', 'plate-wide.jpg'), ''); }
 }
 
 test('the server reads a build\'s own table picture and its rest takes', async () => {
@@ -23,10 +23,10 @@ test('the server reads a build\'s own table picture and its rest takes', async (
     build(join(pub, 'media', 'dealers', 'old'), { plate: false, meta: { land: { 1: 23 } } });
     const { liveDealers } = await import('../server/local-dealers.mjs');
     const live = liveDealers(['own', 'old', 'gone'], pub);
-    assert.equal(live.own.plate, true); assert.deepEqual(live.own.restEnd, ['hole', 'flip']); assert.deepEqual(live.own.restStart, ['flip']); assert.equal(live.own.in, 39);
+    assert.equal(live.own.plate, true); assert.equal(live.own.wide, true); assert.deepEqual(live.own.restEnd, ['hole', 'flip']); assert.deepEqual(live.own.restStart, ['flip']); assert.equal(live.own.in, 39);
     assert.deepEqual(live.own.idles, ['andas']); assert.equal(live.own.land['1v'], 26);
     // a build made before this (Skorpion Betsson, Betsson-dam): no picture, nothing at rest, in = 39 as the page assumed
-    assert.equal(live.old.plate, false); assert.deepEqual(live.old.restEnd, []); assert.deepEqual(live.old.restStart, []); assert.equal(live.old.in, 39);
+    assert.equal(live.old.plate, false); assert.equal(live.old.wide, false); assert.deepEqual(live.old.restEnd, []); assert.deepEqual(live.old.restStart, []); assert.equal(live.old.in, 39);
     assert.equal(live.gone, undefined);
   } finally { rmSync(pub, { recursive: true, force: true }); }
 });
@@ -35,13 +35,13 @@ test('the page gives a dealer with his own table picture that table, uncut, and 
   const before = { d: globalThis.LOCAL_DEALERS, l: globalThis.LOCAL_LIVE };
   globalThis.LOCAL_DEALERS = ['skorpionlive', 'skorpionbetsson'];
   globalThis.LOCAL_LIVE = {
-    skorpionlive: { dir: 'live-9', v: 42, land: { 1: 24, '1v': 26, hole: 22, flip: 25 }, tracks: null, plate: true, in: 39, restStart: ['flip'], restEnd: ['hole', 'flip'], idles: ['andas', 'fingrar'] },
+    skorpionlive: { dir: 'live-9', v: 42, land: { 1: 24, '1v': 26, hole: 22, flip: 25 }, tracks: null, plate: true, wide: true, in: 39, restStart: ['flip'], restEnd: ['hole', 'flip'], idles: ['andas', 'fingrar'] },
     skorpionbetsson: { dir: 'live-8', v: 41, land: { 1: 23 }, tracks: null, plate: false, in: 39, restStart: [], restEnd: [], idles: ['andas'] },
   };
   try {
     const { DEALERS, clipTiers } = await import('../public/dealers.js?own-table');
     const s = DEALERS.skorpionlive, o = DEALERS.skorpionbetsson;
-    assert.equal(s.plate, '/media/dealers/skorpionlive/live-9/plate.png?v=42'); assert.equal(s.still, s.plate);
+    assert.equal(s.plate, '/media/dealers/skorpionlive/live-9/plate.png?v=42'); assert.equal(s.still, s.plate); assert.equal(s.plateWide, '/media/dealers/skorpionlive/live-9/plate-wide.jpg?v=42');
     assert.equal(s.keyed.bodyCut, undefined, 'nothing of him is cut at a room\'s rail'); assert.equal(s.keyed.still, '/media/dealers/skorpionlive/live-9/vila.png');
     assert.deepEqual(s.ready.restEnd, ['hole', 'flip']); assert.deepEqual(s.ready.restStart, ['flip']); assert.equal(s.ready.land['1v'], 26); assert.equal(s.preloadHits, true);
     assert.deepEqual(s.idles.map(i => i.id).sort(), ['andas', 'fingrar']);
@@ -49,6 +49,6 @@ test('the page gives a dealer with his own table picture that table, uncut, and 
     const t = clipTiers('/media/dealers/skorpionlive/live-9/pos1.mp4', true, s);
     assert.deepEqual(t.first.map(u => u.split('/').pop()), ['pos1.mp4', 'pos1-i.mp4']); assert.deepEqual(t.next.map(u => u.split('/').pop()), ['pos1-v.mp4', 'pos1-iv.mp4']);
     assert.deepEqual(clipTiers('/media/dealers/skorpionlive/live-9/flip.mp4', true, s).next.map(u => u.split('/').pop()), ['flip.mp4']);
-    assert.equal(o.plate, undefined); assert.equal(o.keyed.bodyCut, 714); assert.match(o.still, /rooms-v2\/darkhall\.png/); assert.equal(o.ready.restEnd, undefined); assert.equal(o.preloadHits, undefined);
+    assert.equal(o.plate, undefined); assert.equal(o.plateWide, undefined); assert.equal(o.keyed.bodyCut, 714); assert.match(o.still, /rooms-v2\/darkhall\.png/); assert.equal(o.ready.restEnd, undefined); assert.equal(o.preloadHits, undefined);
   } finally { globalThis.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
 });

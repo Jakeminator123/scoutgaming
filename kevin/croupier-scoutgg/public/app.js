@@ -982,7 +982,8 @@ syncChatIcon();
   if (still) { still.src = dealer.keyed ? dealer.plate ?? savedRoom().still : dealer.still; still.alt = `${dealer.name} at the blackjack table`; }
   // The desktop table (desk-mode.js, desk.css) is for a green-screen dealer only, in the room widened behind the frame.
   window.deskMode?.setKeyed(!!dealer.keyed);
-  if (dealer.keyed) window.deskMode?.setRoom(dealer.plate ? { id: dealer.id } : savedRoom());   // no widened room for his own table: the frame over a blurred copy of it
+  // his own table has its own widened picture for the desktop table, or none: then the frame lies over a blurred copy of it
+  if (dealer.keyed) window.deskMode?.setRoom(dealer.plate ? { id: dealer.id, wide: dealer.plateWide } : savedRoom());
   if (dealer.keyed) fetch("/api/clips").then(r => r.json()).then(m => {
     const at = Object.fromEntries(m.deal.map(d => [d.id.replace("deal_pos", "").replace("deal_", ""), [d.kort.cx, d.kort.cy]]));
     at.dealer = at.dealer ?? [540, 895]; at.hole = [540, 895];

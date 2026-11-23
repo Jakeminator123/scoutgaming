@@ -175,7 +175,7 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   const dir = `/media/dealers/${id}/${live.dir}/`, land = { ...SKORPION_READY.land, ...(live.land ?? {}) };
   const plate = live.plate ? `${dir}plate.png?v=${live.v}` : null;
   const rest = { ...(live.restStart?.length ? { restStart: live.restStart } : {}), ...(live.restEnd?.length ? { restEnd: live.restEnd } : {}) };
-  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), face: `${dir}vila.png`,
+  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
     keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's

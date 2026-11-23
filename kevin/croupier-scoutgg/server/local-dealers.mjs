@@ -29,7 +29,9 @@ export function liveDealers(ids, publicDir) {
       // (plate.png: the game's rooms hold a table shot from a low camera, his body ended 90 px above their rail) and takes
       // that end or start at rest on film (meta restEnd, restStart, as Paow's hole card and turn), which the page must know
       let plate = false; try { statSync(path.join(dir, "plate.png")); plate = true; } catch {}
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
+      // and the same table widened for the desktop table (plate-wide.jpg, laid out as rooms-wide/ is: desk.css)
+      let wide = false; try { statSync(path.join(dir, "plate-wide.jpg")); wide = plate; } catch {}
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
         idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
     } catch {}
   }
