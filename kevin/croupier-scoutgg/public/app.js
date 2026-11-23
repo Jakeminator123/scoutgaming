@@ -496,7 +496,10 @@ function playRemark(id) {
 // and reused, and the next line's sound is loaded ahead so it starts on its first frame.
 const voicePool = createVoicePool({ busy: a => voiceOvers.has(a), size: 5 });   // (was 3: a call, a result and place-your-bets known at once left none for an answer)
 // a recorded line's sound: the H.264 copy of a dealer with smaller formats (its own audio, untouched; any element plays it)
-const voices = { ...voicePool, warm: u => voicePool.warm(formatUrl(u, 'h264')), take: u => voicePool.take(formatUrl(u, 'h264')) };
+const voices = { ...voicePool, warm: (u, o) => voicePool.warm(formatUrl(u, 'h264'), o), take: u => voicePool.take(formatUrl(u, 'h264')), release: u => voicePool.release(formatUrl(u, 'h264')) };
+// until when a talk's sound may still be needed (ms, this device's clock): its end on the table clock, a flexible answer up
+// to 6 s later. After that the pool element holding it is free for another line (voice-pool.js warm).
+const voiceUntil = t => Date.now() + Math.max(0, t.endAt - (gameTable?.clock ?? Date.now())) + (t.flex ? 6500 : 1500);
 
 // sound only while the dealer's film goes on; one that had not started yet goes back to the front of the queue.
 function yieldAnswer() {
@@ -875,7 +878,8 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
       const lang=$('#dealerLanguage').value,url=voiceUrl(t,lang);
       if(!url)return false;
       if(t.kind==='answer')render({who:'astrid',text:t.text});   // the answer's words appear as he starts saying them (a cheer for the winners is said and captioned, never written in the chat: Emil 14 Oct)
-      if(tyst){const words=t.clip?.text??t.text;if(words){talkCaption=words;talkCaptionUntil=Date.now()+remainMs;showCaption(words);setTimeout(()=>{if(Date.now()>=talkCaptionUntil&&caption.textContent===talkCaption.replace(/—/g,', '))showCaption(null);},remainMs+50);}return false;}
+      if(tyst){voices.release(url);   // its sound will not be played: the pool element is free again (Kevin 23 Nov, voice-pool.js)
+        const words=t.clip?.text??t.text;if(words){talkCaption=words;talkCaptionUntil=Date.now()+remainMs;showCaption(words);setTimeout(()=>{if(Date.now()>=talkCaptionUntil&&caption.textContent===talkCaption.replace(/—/g,', '))showCaption(null);},remainMs+50);}return false;}
       // his mouth is synced to him resting, dealing or on the talk's own idle chain, never to a random idle gesture: a random
       // idle playing now gives way (to his still, or to the chain the table names)
       const onItem=playing?.item??currentItem;
@@ -893,11 +897,11 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
       return t.kind==='answer'||t.kind==='cheer'||(dealer.lines?.includes(lang)?lang:'en')===t.lang;
     },
     // a line's sound, loaded into a pool element as soon as the table knows the line (speak() then starts it at once)
-    warmVoice:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(url)voices.warm(url);},
+    warmVoice:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(url)voices.warm(url,{until:voiceUntil(t)});},
     // Emil 13 Nov (her voice and her mouth together or neither, shared-table.js syncTalk): is this line's sound down, in a
     // pool element, ready to start at once? Asked every tick before a talk starts; a sound no element holds yet (all were
     // taken when the table named the line) is put into one as soon as one is free.
-    voiceReady:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(!url)return false;const src=formatUrl(url,'h264'),a=voicePool.pool.find(x=>x.dataset.src===src);if(!a){voices.warm(url);return false;}return a.readyState>=3&&!a.error;},
+    voiceReady:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(!url)return false;const src=formatUrl(url,'h264'),a=voicePool.pool.find(x=>x.dataset.src===src);if(!a){voices.warm(url,{until:voiceUntil(t)});return false;}return a.readyState>=3&&!a.error;},
     // Emil 6 Nov (a dealer with the shared chat): her voice only with her mouth, and a gesture lands on VILA before she talks
     mouthFirst:Boolean(dealer.sharedChat),
     settle:settleIdleBy,
