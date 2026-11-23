@@ -63,8 +63,10 @@ export function takeOf(step) {
  * below, Kevin 20 Oct: he keeps moving while he speaks, also between rounds), else on his still ('vila').
  * Held frames are runs of one. A take at a table's tempo (s.rate, Emil 28 Oct) runs that many body frames per frame of
  * the map: the map stays 24 a second of audio and samples his frames, so at 2x it names every other one (runs of one).
+ * body (Kevin 23 Nov): at => the idle clip every page shows at that moment (public/idle-chain.js bodyClipAt over the
+ * room's talks and waits), in place of the talk's own chain: the chain of a talk laid earlier may still be on screen.
  */
-export function kartaFor(steps, t0, n, { restEnd = [], idle = [] } = {}) {
+export function kartaFor(steps, t0, n, { restEnd = [], idle = [], body = null } = {}) {
   const takes = (steps ?? []).filter(s => takeOf(s) && Number.isFinite(s.startAt) && s.endAt > s.startAt);
   const atRest = s => /[uv]/.test(s.variant ?? '') || restEnd.includes(s.track ?? s.seat);
   const out = [];
@@ -79,7 +81,7 @@ export function kartaFor(steps, t0, n, { restEnd = [], idle = [] } = {}) {
     if (s) { push(takeOf(s), Math.min((s.frames ?? Infinity) - 1, Math.floor((t - s.startAt) * FPS * (s.rate ?? 1) / 1000 + 1e-6))); continue; }
     const prev = [...takes].reverse().find(x => x.endAt <= t);
     if (prev && !atRest(prev)) { push(takeOf(prev), Math.max(0, (prev.frames ?? Math.round((prev.endAt - prev.startAt) * FPS / 1000)) - 1)); continue; }
-    const c = idle.find(x => t >= x.startAt && t < x.endAt);
+    const c = body ? body(t) : idle.find(x => t >= x.startAt && t < x.endAt);
     if (c) push(c.take, Math.min(c.frames - 1, Math.floor((t - c.startAt) * FPS / 1000 + 1e-6)));
     else push('vila', 0);
   }

@@ -358,7 +358,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const context=contexts.get(r);audit.event(context.id,r.roundId,'presentation.plan',{planId:r.plan.id,language:r.plan.language,steps,status:'scheduled; not a playback acknowledgement'},context.engine);
     r.actionDeadline=at+actionMs;
     r.version++;
-    if(spoken.length||omplanera.length)onPlan(roomId,r.plan,ready,{nya:spoken,omplanera,steg:[...r.prevSteps,...steps]});
+    // talks, waits (Kevin 23 Nov): the room's talk track and waits as the pages get them now. A line's mouth is mapped on the
+    // body the pages show (public/idle-chain.js bodyClipAt), and a plan can change that body under any line still to be heard
+    if(spoken.length||live.length)onPlan(roomId,r.plan,ready,{nya:spoken,omplanera,steg:[...r.prevSteps,...steps],talks:r.talk,waits:r.waits??[]});
     // the names are said once the last card has landed (the hook voices them and adds them to the talk track itself)
     if(cheer){const last=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));cheer.say(cheer.names,dealerLanguage(r.language),last?Math.round(last.startAt+.62*(last.endAt-last.startAt)):at);}
   }
@@ -660,7 +662,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       }
       r.talk=[...speaking,talk,...later];r.talkUntil=Math.max(r.talkUntil??0,...r.talk.map(x=>x.endAt+250));
       save(id,r);db.exec('COMMIT');
-      return{talk,moved,steg,ready};
+      return{talk,moved,steg,ready,talks:r.talk,waits:r.waits??[]};
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
   // when the table's talk track is free again (the roulette's shared chat asks, roulette-bordchatt.mjs ledig)

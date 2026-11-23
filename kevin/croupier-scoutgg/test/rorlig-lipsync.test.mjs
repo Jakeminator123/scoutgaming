@@ -850,3 +850,79 @@ test('a worker is coming for a dealer when one is connected, or a serverless ses
   assert.equal(r.coming('marten'),false,'pods serve this server and none carries his avatar');
   assert.equal(r.coming('dragge'),true);
 });
+
+// Kevin 23 Nov (ks-paow 16:06, the "21" nobody saw her say: 38 and 51 frames without a mouth; my own room 16:19: 153):
+// "idle clips are the ones the lip diff is clearly visible". A call said after a card was mapped on the NEW wait's clips,
+// its own chain, while every page still showed the last clips of her table talk, laid over the wait BEFORE the card. Lines
+// never overlap, but a line's chain is laid 0.6 s past its end and its last clip plays out (up to 4.5 s for a calm take):
+// the pages show one body, the chain of the first talk in the room's list that has a clip at that moment, and the call
+// starts 0.25 s after her talk. Rigged shoe: both boxes K 6, the first to act hits a K (too many), the turn passes on.
+test('a call said right after another line is mapped on the clips the pages show, not on its own chain, while that line\'s last clip plays out', async () => {
+  const {chainClipAt,waitClipAt,bodyClipAt,LEAD}=await import('../public/idle-chain.js');
+  const {DatabaseSync}=await import('node:sqlite');
+  const ms=f=>f*1000/24;
+  const take={'-':39,'-i':60,'-u':60,'-iu':81,'-v':39,'-iv':60},frames=Object.fromEntries(['1','2','3','4','5','6','7','dealer'].map(k=>[k,take]));
+  frames.hole={'-':39,'-i':60,'-u':39,'-iu':60};frames.flip={'-':56,'-i':56,'-u':56,'-iu':56};
+  // a dealer like Paow: calm takes under her talk, short pieces while a player decides
+  const idle=[{take:'lugn1',frames:22,vikt:6,calm:true},{take:'lugn4',frames:107,vikt:6,calm:true},
+    ...['vantastilla1','vantastilla2','vantastilla3'].map(k=>({take:k,frames:22,vikt:4,calm:true,fas:'decide'})),{take:'vantaror1',frames:22,vikt:2,calm:true,fas:'decide'}];
+  const ready={frames,restEnd:['hole','flip'],restStart:['flip'],idle,calmTalk:true};
+  const t=talkTable({readyFor:()=>ready,workerIdle:idle.map(i=>i.take),callsLate:()=>({ms:2000,events:['bust','dealerbust','blackjack','twentyone','goodluck']})});
+  try{
+    t.send('paow','join',{name:'Kevin',seats:[3,4]});t.send('paow','bet',{seat:3,field:'main',chip:5});t.send('paow','bet',{seat:4,field:'main',chip:5});
+    const db=new DatabaseSync(t.file),r=JSON.parse(db.prepare("SELECT state FROM shared_rooms WHERE id='paow'").get().state);
+    const card=r.game.shoe.cards.at(-1);r.game.shoe.cards.push(...['K','8','6','6','9','K','K'].map(rank=>({...card,r:rank})));   // drawn from the end: K K 9 6 6 8, then the hit: K
+    db.prepare("UPDATE shared_rooms SET state=? WHERE id='paow'").run(JSON.stringify(r));db.close();
+    t.send('paow','ready');
+    let view=t.st('paow');
+    assert.equal(view.round?.phase,'decisions','both boxes have 16: the table waits for the first of them');
+    const w0=view.waits.find(w=>!w.until);assert.ok(w0,'a wait runs from the opening plan\'s end');
+    // she says something of her own while the player thinks: laid over the wait's clips, the body the pages show. It is
+    // timed to end as the hit's take does (the take starts on a clip boundary of the wait, 3.7 s into it)
+    t.box.time=w0.from+300;
+    const a=t.s.addTalk('paow',{text:'Gafflar och kortlekar.',lang:'sv',dur:4.4});
+    assert.ok(a.talk.idle?.length,'her talk runs over the wait\'s clips');
+    assert.deepEqual(a.talks.map(x=>x.id),t.st('paow').talk.map(x=>x.id),'addTalk hands back the room\'s talk track');assert.ok(Array.isArray(a.waits)&&a.waits.length,'and its waits');
+    // the player hits as she starts and busts: the take, the call "too many" as soon as her talk is over, the turn passes on
+    t.box.time=w0.from+2000;
+    t.send('paow','act',{action:'hit'});
+    view=t.st('paow');
+    const p=t.box.planned.at(-1),hit=view.plan.steps.find(x=>x.clip),bust=(p.nya??[]).find(x=>x.event==='bust');
+    assert.ok(hit&&bust,'the hit\'s take and the call');
+    assert.equal(view.round?.phase,'decisions','the other box is still to act: a new wait follows the card');
+    assert.deepEqual(p.talks.map(x=>x.id),view.talk.map(x=>x.id),'the plan hands the room\'s talk track to the lip sync');assert.deepEqual(p.waits,view.waits,'and its waits');
+    const talk=view.talk.find(x=>x.id===a.talk.id);
+    assert.ok(talk.endAt<bust.startAt&&talk.idle.at(-1).endAt>bust.kartaStart+300,'her talk is over when the call starts, but its last clip is still playing');
+    assert.ok(bust.idle?.length&&bust.idle[0].startAt!==talk.idle.at(-1).startAt,'the call itself was laid on the new wait\'s clips');
+    // what the pages show (shared-table.js idleChain: a talk's chain, else the wait's) against what the call's map names
+    const all=view.talk,waits=view.waits,edges=[...all.flatMap(x=>(x.idle??[]).flatMap(c=>[c.startAt,c.endAt])),...waits.flatMap(w=>waitClips(w,hit.endAt-2000,bust.endAt+4000).flatMap(c=>[c.startAt,c.endAt]))];
+    const body=at=>bodyClipAt(all,waits,at),own={restEnd:ready.restEnd,idle:bust.idle??[]};
+    let checked=0,oldWrong=0;
+    for(let n=Math.max(bust.kartaStart,hit.endAt+1)+7;n<bust.endAt;n+=ms(1)){
+      if(edges.some(e=>Math.abs(e-n)<=LEAD+45))continue;   // the pages take the next clip LEAD early to load it, and let one run 40 ms over
+      const c=(chainClipAt(all,n)??waitClipAt(waits,n,all))?.clip,shown=c?`${c.take}:${Math.floor((n-c.startAt)*24/1000+1e-6)}`:'vila';
+      const name=k=>k[0]==='vila'?'vila':`${k[0]}:${k[1]}`,now=name(kartaFor(p.steg,n,1,{...own,body})[0]),before=name(kartaFor(p.steg,n,1,own)[0]);
+      assert.equal(now,shown,`${Math.round(n-hit.endAt)} ms after the card: the mouth is mapped on the clip and frame the pages show`);
+      checked++;if(before!==shown)oldWrong++;
+    }
+    assert.ok(checked>=25,`the call after the card was compared at ${checked} moments (those within a clip boundary's handover are left out)`);
+    assert.ok(oldWrong>=8,`mapped on the call's own chain, as before, ${oldWrong} of those ${checked} moments named another clip or frame than the pages show`);
+  }finally{t.close();}
+});
+
+test('the clip the pages show: the first talk in the list with a clip then, also one that has ended; a talk on his still holds the wait off; a flexible talk is not counted', async () => {
+  const {bodyClipAt}=await import('../public/idle-chain.js');
+  const ms=f=>f*1000/24,c=(take,at,frames=22)=>({take,startAt:at,endAt:at+ms(frames),frames});
+  const early={id:'a',kartaStart:0,endAt:1500,idle:[c('lugn1',0),c('lugn4',ms(22),107)]};          // ended at 1.5 s, its last clip runs to 5.4 s
+  const late={id:'b',kartaStart:2000,endAt:4000,idle:[c('vantaror1',2000),c('vantastilla1',2000+ms(22))]};
+  const waits=[{from:1000,until:null,seed:'w',takes:[{take:'vantastilla2',frames:22,vikt:1}]}];
+  assert.equal(bodyClipAt([early,late],waits,2500).take,'lugn4','the earlier talk\'s clip is still on screen, whatever the later one was laid on');
+  assert.equal(bodyClipAt([late,early],waits,2500).take,'vantaror1','the order of the list decides');
+  assert.equal(bodyClipAt([early,late],waits,ms(22)+ms(107)+10)?.take,'vantastilla2','after the last chain clip: the wait\'s');
+  assert.equal(bodyClipAt([{...early,flex:true},late],waits,2500).take,'vantaror1','a flexible talk is each viewer\'s own');
+  assert.equal(bodyClipAt([{id:'s',kartaStart:6000,endAt:8000}],waits,7000),null,'a talk on his still holds the wait off');
+  assert.equal(bodyClipAt([],waits,7000).take,'vantastilla2');assert.equal(bodyClipAt([],[],7000),null);assert.equal(bodyClipAt([],[{...waits[0],until:6000}],7000),null,'a wait that has ended');
+  // lines that share one chain are one chain: the one laid furthest holds the clips
+  const one={id:'x',kartaStart:0,endAt:900,chain:{from:0,seed:'k'},idle:[c('lugn1',0)]},two={id:'y',kartaStart:950,endAt:2500,chain:{from:0,seed:'k'},idle:[c('lugn1',0),c('lugn4',ms(22),107)]};
+  assert.equal(bodyClipAt([one,two],[],1500).take,'lugn4');
+});

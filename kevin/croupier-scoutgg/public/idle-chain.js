@@ -119,6 +119,33 @@ export function waitClipAt(waits, now, talks = []) {
 }
 
 /**
+ * The idle clip on screen at `at` (ms, table clock) as every page picks it (shared-table.js idleChain: chainClipAt, then
+ * waitClipAt), with exact clip boundaries: a talk's chain first, in the order of the room's talks, WHOEVER's talk it is and
+ * whether that talk is still being said (its last clip plays out); else the wait's clip; null when the dealer rests (no
+ * chain, or a talk said on his still holds the wait off). → {take, startAt, endAt, frames} or null.
+ * For the server's map of a line (rorlig-lipsync.mjs kartaFor, body). Kevin 23 Nov (the "21" nobody saw her say, 38 and
+ * 51 frames without a mouth; "idle clips are the ones the lip diff is clearly visible"): a line's mouth was mapped on the
+ * line's OWN chain (the new wait's clips for a call said after a card), while every page was still showing the chain of
+ * a line laid earlier (her table talk, over the wait before the card): the same rule the pages use, here, so the mouth
+ * is made for the body they show. A flexible talk is left out: each viewer starts it at its own moment.
+ */
+export function bodyClipAt(talks, waits, at) {
+  for (const line of talks ?? []) {
+    if (!line.idle?.length || line.flex) continue;
+    const t = line.chain ? talks.filter(o => !o.flex && o.chain?.seed === line.chain.seed && o.idle?.length).reduce((a, b) => (b.idle.at(-1).endAt > a.idle.at(-1).endAt ? b : a), line) : line;
+    const c = t.idle.find(x => at >= x.startAt && at < x.endAt);
+    if (c) return c;
+  }
+  if (restingTalk(talks, at)) return null;
+  for (const w of waits ?? []) {
+    if (at < w.from || (w.until && at >= w.until)) continue;
+    const c = waitClips(w, at - 4000, at + 4000).find(x => at >= x.startAt && at < x.endAt);
+    if (c) return c;
+  }
+  return null;
+}
+
+/**
  * The idles a dealer rests on when nobody speaks (Kevin 21 Oct: all waiting is calm: the betting countdown, between rounds,
  * hit or stand): the calm takes only (dealers.js calm). A dealer without calm takes keeps all of his. The lively takes
  * (turns of the head, glances, nods, leaning) play only in a chain under speech, where they look natural.

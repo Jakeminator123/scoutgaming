@@ -54,6 +54,7 @@ import {OpenClaw} from './openclaw.mjs';
 import {integrationIndex,eventEvidence} from './integration-index.mjs';
 import { classifyManifest, mediaInventory } from './media-registry.mjs';
 import { RorligLipsync, kartaFor, mp4Duration } from './rorlig-lipsync.mjs';
+import { bodyClipAt } from '../public/idle-chain.js';   // the idle clip the pages show at a moment (the mouth is mapped on it)
 import { createLappLager } from './lapp-lager.mjs';
 import { createForvarm } from './lapp-forvarm.mjs';
 import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsync.mjs';   // slow internet (Emil 6 Nov): the roulette's voice and levels
@@ -236,13 +237,14 @@ const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorCo
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
   winners:room=>{const d=dealerOf(room);return rorlig&&rorligOn()&&rorlig.ready(d)&&hasVoice(d)&&draggeVoiceReady(d)?(names,language,notBefore)=>{cheerWinners(room,d,names,language,notBefore).catch(e=>console.log(`vinnarna: ${e.message}`));}:null;},
-  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d,room);live(d);
-    const karta=t=>kartaFor(steg,t.kartaStart,Math.ceil((t.endAt-t.kartaStart)*24/1000)+20,{restEnd:ready?.restEnd??[],idle:t.idle??[]});
+  onPlan:(room,plan,ready,{nya,omplanera,steg,talks,waits})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d,room);live(d);
+    const karta=kartaOf(steg,ready,talks,waits);
     // a line or answer still speaking when this plan's cards come: its frames changed, so it gets a map over the new takes,
     // FIRST (it is on screen now) and only from the frame where the new cards start (the frames before are with the viewers)
     const first=plan.steps.find(x=>x.clip)?.startAt??Date.now();
     for(const t of omplanera)if(rorlig.index(t.id))rorlig.speak(d,room,t,karta(t),{fran:Math.max(0,Math.floor((first-t.kartaStart)*24/1000)-6)});
-    for(const t of nya)rorlig.speak(d,room,t,karta(t));}});
+    for(const t of nya)rorlig.speak(d,room,t,karta(t));
+    respeakOthers(room,d,karta,talks,[...omplanera,...nya]);}});
 const dealerGameTools=createDealerGameTools(shared);
 // errlog (codex2, Kevin 19 Nov): the table's game actions (join/bet/ready/act hit-stand-double-split/insurance/leave …) at one
 // boundary, run(token, input): logged with the action, table, seat and the hashed player. rule: a plain Error ('Betting is
@@ -339,11 +341,32 @@ const ksOff = () => { try { return JSON.stringify(JSON.parse(readFileSync(path.j
 // over the chain of his idle takes, shared-table.mjs withIdle): the voice joins the table's talk track and the worker
 // syncs his mouth to those very frames (rorlig-lipsync.mjs). Recorded lines pushed back by it are re-sent.
 const canTalkMoving = dealer => Boolean(rorlig && rorligOn() && rorlig.ready(dealer) && hasVoice(dealer) && draggeVoiceReady(dealer));
-function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null) {
+// Kevin 23 Nov (16:06 ks-paow: the "21" nobody saw her say, 38 and 51 frames with no mouth; 16:19 my own room, 153 frames):
+// a line's mouth was mapped on the line's OWN idle chain, but the pages show ONE body: the chain of the first talk in the
+// room's list that has a clip at that moment, also one that was laid earlier and has ended (its last clip plays out), then
+// the wait's (shared-table.js idleChain). A call said after a card was mapped on the new wait's clips while every page still
+// showed the clips of her table talk laid over the wait BEFORE the card: not one patch fitted. The map is now laid with the
+// pages' own rule over the room's whole talk track (public/idle-chain.js bodyClipAt); a flexible talk keeps its own chain.
+function kartaOf(steg, ready, talks, waits) {
+  return t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [],
+    ...(talks && !t.flex ? { body: at => bodyClipAt(talks, waits, at) } : {}) });
+}
+// ... and whatever changes the talk track or the waits (a plan, an answer) may change the body under every OTHER line still
+// to be heard: each gets its map again from the frame on screen now. A map that asks for nothing new is kept as it is
+// (rorlig-lipsync.mjs speak: sameMapFrom), so this costs the worker nothing unless a body really changed.
+function respeakOthers(room, dealer, karta, talks, done = []) {
+  const skip = new Set(done.map(t => t.id)), now = Date.now();
+  for (const t of talks ?? []) {
+    if (skip.has(t.id) || t.flex || t.endAt <= now || !rorlig.index(t.id)) continue;
+    rorlig.speak(dealer, room, t, karta(t), { fran: Math.max(0, Math.floor((now - t.kartaStart) * 24 / 1000) - 6) });
+  }
+}
+function sendTalk(room, dealer, { talk: spoken, moved, steg, ready, talks, waits }, pcm = null) {
   rorlig.activity(dealer, room); live(dealer);
-  const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
+  const karta = kartaOf(steg, ready, talks, waits);
   rorlig.speak(dealer, room, spoken, karta(spoken), pcm ? { pcm } : {});
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));   // recorded lines that now come after it
+  respeakOthers(room, dealer, karta, talks, [spoken, ...moved]);
   return spoken;
 }
 async function speakOnTalkTrack(room, dealer, text, language, notBefore = null) {
@@ -482,11 +505,12 @@ async function cheerWinners(room, dealer, names, language, notBefore) {
   // (blackjack-prat.mjs rundtext: written while her hand is played; the fixed line when it is not there in time)
   const egen = pratAt(room) ? await bjPrat.rundtext(room, names, language).catch(() => null) : null;
   const text = egen ?? cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
-  const { talk: spoken, moved, steg, ready } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
+  const { talk: spoken, moved, steg, ready, talks, waits } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
   rorlig.activity(dealer, room);
-  const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
+  const karta = kartaOf(steg, ready, talks, waits);
   rorlig.speak(dealer, room, spoken, karta(spoken), { pcm });
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));
+  respeakOthers(room, dealer, karta, talks, [spoken, ...moved]);
 }
 
 /** Serhiy: a visitor on two boxes who lost one and won or pushed the other heard only the table's
