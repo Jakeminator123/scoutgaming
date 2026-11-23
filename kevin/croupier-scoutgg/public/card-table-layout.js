@@ -40,7 +40,8 @@ export const FELT_DEPTH = 1;
 // cards flat with dealer.feltDepth (dealers.js FLAT: as flat as on his example since 23 Nov); the filmed ones keep FELT_DEPTH.
 export const feltDepth = () => dealer.feltDepth ?? FELT_DEPTH;
 // Kevin 21 Nov ("lite större så man ser"): such a dealer's cards a little bigger than his filmed props.
-export const cardScale = () => dealer.cardScale ?? 1;
+// (the Live view, ?view=live, lays them a little larger still: live-view-flag.js LIVE_VIEW, only for a dealer who has a scale)
+export const cardScale = () => (dealer.cardScale && globalThis.LIVE_VIEW?.cardScale) || (dealer.cardScale ?? 1);
 
 export const SLIDE_SECONDS = .38;
 // Contact gives the stack an immediate push; friction eases it to a stop.
