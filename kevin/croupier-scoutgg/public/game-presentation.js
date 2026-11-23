@@ -1,4 +1,5 @@
 import {TH_DEFAULTS,TH_VALUES,th,thChips} from './presentation-theme.js';
+import { t as txt } from './texter.js';
 let theme=TH_DEFAULTS.scout;
 export const getTheme=()=>theme;
 export const suitColor=s=>theme.faces==='four'?({'♠':'#171B1B','♥':'#C0262D','♦':'#1F5FD1','♣':'#1E7A45'}[s]):['♥','♦'].includes(s)?'#AE2025':'#171B1B';
@@ -30,7 +31,7 @@ function applyDesign(design){
  $('#presentationBrand').value=design.brand;document.documentElement.dataset.presentationRevision=design.revision;
  document.documentElement.dataset.brand=design.brand;
  window.dispatchEvent(new CustomEvent('game-presentation',{detail:design}));
- $('#presentationStatus').textContent=design.local?'Default theme · BO connection unavailable':'Published design applied';
+ $('#presentationStatus').textContent=txt(design.local?'designDefault':'designPublished');
 }
 // Chips outside the theme's six denominations (Table Studio's Casual and High Roller racks) keep the
 // studio's colours in the same drawing.

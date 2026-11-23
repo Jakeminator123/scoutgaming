@@ -48,3 +48,39 @@ test('the scripts no longer write the English UI strings themselves', () => {
   // app.js imports the texts first, so the dealer-name swap runs on the translated copy.
   assert.match(pub('app.js'), /^import \{ t as txt \} from "\.\/texter\.js";/);
 });
+
+// SV2-885 part 3 (4292's list, 23 Nov): the remaining English on lang=sv.
+const PART3 = ['demo-info-panel.js', 'shared-table.js', 'game-presentation.js', 'settings-dismiss.js', 'table-style.js', 'table-boxes.js', 'studio-table.js'];
+
+test('part 3: the listed scripts ask texter.js for their words, and every key exists', () => {
+  for (const f of PART3) {
+    const src = pub(f);
+    assert.match(src, /import \{ t as txt(, LANG)? \} from '\.\/texter\.js';/, `${f} does not import texter.js`);
+    for (const [, k] of src.matchAll(/\btxt\(\s*['"](\w+)['"]/g)) assert.ok(k in EN, `${f} uses ${k}, which is not in texter.js`);
+  }
+  for (const [f, s] of [['demo-info-panel.js', "'Back to chat'"], ['demo-info-panel.js', "'Demo information'"], ['shared-table.js', '`Guest '],
+    ['game-presentation.js', "'Published design applied'"], ['settings-dismiss.js', "'Close settings'"], ['studio-table.js', "'← Back to Table Studio'"],
+    ['table-style.js', "'Table & felt'"], ['table-style.js', 'Custom felt<'], ['table-style.js', "'Loading table…'"],
+    ['table-boxes.js', '`Bet on box'], ['table-boxes.js', "'Select':'Bet on'"], ['table-boxes.js', ' profit; $']]) {
+    assert.ok(!pub(f).includes(s), `${f} still writes ${s}`);
+  }
+  assert.equal(SV.guestName.replace('{n}', '123'), 'Gäst 123');
+  assert.equal(SV.backToChat, 'Tillbaka till chatten');
+  assert.equal(SV.closeSettings, 'Stäng inställningar');
+});
+
+test('part 3: a Swedish demo information page with the same structure as the English one', () => {
+  const en = pub('demo-information.html'), sv = pub('demo-information.sv.html');
+  assert.match(sv, /^<!doctype html><html lang="sv">/);
+  const shape = (h) => ['<h2>', '<p>', '<li>', '<strong>', 'href="https://stodlinjen.se/"', 'href="/"'].map((tag) => h.split(tag).length - 1);
+  assert.deepEqual(shape(sv), shape(en));
+  for (const s of ['Din dealer är en AI', 'inte en människa', 'enbart virtuella pengar', 'Stödlinjen', 'Ta en paus', '312 kort']) assert.ok(sv.includes(s), `sv page lacks ${s}`);
+  assert.match(pub('demo-info-panel.js'), /if\(LANG==='sv'\)link\.setAttribute\('href','\/demo-information\.sv\.html'\);/);
+});
+
+test('part 3: roulette sets <html lang> from the table language', () => {
+  for (const f of ['roulette/js/ui.mjs', 'roulette/js/ui-mobil.mjs']) {
+    assert.match(pub(f), /if \(TEXTER\[bordVal\.lang\]\) document\.documentElement\.lang = bordVal\.lang;/, f);
+    assert.match(pub(f), /import \{ sprak, TEXTER \} from "\.\/text\.mjs";/, f);
+  }
+});

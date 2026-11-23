@@ -10,7 +10,7 @@
 // (samma satsnings-id som desktop och motorn, js/regler.mjs).
 import { pocketColor, LIMITS as MOTORNS, BET_BY_ID, BETS, retur } from "./regler.mjs";
 import { FARGER, NEDRAKNING_MS } from "./konfig.mjs";
-import { sprak } from "./text.mjs";
+import { sprak, TEXTER } from "./text.mjs";
 import { mobilMatt, NOLLA } from "./vy.mjs";
 
 let { t: T, fmt, kort, betNamn } = sprak("en");
@@ -54,6 +54,7 @@ const UTE = ["low", "even", "red", "black", "odd", "high"];
 
 export function skapaMobilUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {} }) {
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
+  if (TEXTER[bordVal.lang]) document.documentElement.lang = bordVal.lang;   // SV2-885: <html lang> follows the table (was always en)
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
   const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: VALORER[Math.min(2, VALORER.length - 1)][0], fas: "satsa", resultat: null };

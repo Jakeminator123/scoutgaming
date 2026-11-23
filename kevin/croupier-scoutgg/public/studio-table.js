@@ -2,6 +2,7 @@
 // Its felt colour is applied by table-style.js; its limits and name come with the table state (shared-table.js).
 import { prepareLogo } from './felt-logo.js';
 import { keepHandsOverFeltBrand } from './felt-brand-hands.js';
+import { t as txt } from './texter.js';
 const slug = new URLSearchParams(location.search).get('table');
 if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
   try {
@@ -10,7 +11,7 @@ if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
       const t = await r.json();
       document.title = `${t.name} | Live Blackjack`;
       // Back to the studio (it reopens on this table's Ready screen): beside the stage on wide screens, in Settings on phones.
-      const back = document.createElement('a'); back.href = '/studio/?resume'; back.className = 'studio-back'; back.textContent = '← Back to Table Studio';
+      const back = document.createElement('a'); back.href = '/studio/?resume'; back.className = 'studio-back'; back.textContent = txt('backToStudio');
       document.body.append(back);
       const inSettings = back.cloneNode(true); inSettings.className = 'studio-back-setting';
       document.querySelector('.settings-popover h3')?.after(inSettings);
