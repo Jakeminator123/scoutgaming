@@ -166,13 +166,19 @@ const HAND_IDLES = { handflator: 'visar handflatorna', handknack: 'knackar lätt
   handbjud: 'bjuder in spelarna med handen', handgnid: 'gnider händerna lugnt' };
 const liveHandIdles = (dir, have) => have.filter(k => HAND_IDLES[k])
   .map(k => ({ id: k, url: `${dir}${k}.mp4`, vikt: NEW_IDLE_WEIGHT, beskrivning: HAND_IDLES[k], dur: 1.625, calm: calmIdle(k) }));
-for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam', 'Betsson-dam']]) {
+// Kevin 23 Nov: 'skorpionlive' is the new Skorpion at the live-casino camera (his portrait stills of 19:03, the game's own card
+// spots). His build carries his own table picture (live.plate): the page shows it behind him instead of a room, and nothing of
+// him is cut at a room's rail. His hole card ends at rest and his turn of it goes rest to rest, as Paow's (live.restEnd/Start).
+for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam', 'Betsson-dam'], ['skorpionlive', 'Skorpion Live']]) {
   const live = globalThis.LOCAL_LIVE?.[id];
   if (!globalThis.LOCAL_DEALERS?.includes(id) || !live) continue;
   const dir = `/media/dealers/${id}/${live.dir}/`, land = { ...SKORPION_READY.land, ...(live.land ?? {}) };
-  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: '/media/dealers/rooms-v2/darkhall.png' + V, face: `${dir}vila.png`,
+  const plate = live.plate ? `${dir}plate.png?v=${live.v}` : null;
+  const rest = { ...(live.restStart?.length ? { restStart: live.restStart } : {}), ...(live.restEnd?.length ? { restEnd: live.restEnd } : {}) };
+  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
-    keyed: { still: `${dir}vila.png`, bodyCut: 714 }, layerScale: 1, ready: { in: 39, land, card: [79, 106] },
+    keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
+    ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
     clips: dir, land, idles: headMovesRarely([...h3IdlesFor(id, live.dir, 1.625, live.idles ?? []), ...liveHandIdles(dir, live.idles ?? [])]), handMatte: false, serverGreets: false,
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
     ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.2 };   // flat on the table like the chips, a little bigger

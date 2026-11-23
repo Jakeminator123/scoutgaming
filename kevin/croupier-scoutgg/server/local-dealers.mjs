@@ -25,7 +25,11 @@ export function liveDealers(ids, publicDir) {
       const base = path.join(publicDir, "media", "dealers", id), cur = JSON.parse(readFileSync(path.join(base, "current.json"), "utf8"));
       const dir = path.join(base, cur.dir), m = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8"));
       let tracks = null; try { tracks = JSON.parse(readFileSync(path.join(dir, "tracks.json"), "utf8")); } catch {}   // dealt-card tracks (build-bank-dealer.py)
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length,
+      // Kevin 23 Nov (the new Skorpion, filmed from higher up at a table of his own): a build may carry his own table picture
+      // (plate.png: the game's rooms hold a table shot from a low camera, his body ended 90 px above their rail) and takes
+      // that end or start at rest on film (meta restEnd, restStart, as Paow's hole card and turn), which the page must know
+      let plate = false; try { statSync(path.join(dir, "plate.png")); plate = true; } catch {}
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
         idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
     } catch {}
   }

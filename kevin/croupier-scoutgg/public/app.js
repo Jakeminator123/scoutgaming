@@ -978,10 +978,11 @@ syncChatIcon();
   const still = document.querySelector("#stage .still");
   // A phone taller than 9:16 leaves a band under the plate: fill it with a blurred copy of the room, not black.
   if (still) still.addEventListener("load", () => document.documentElement.style.setProperty("--plate-bg", `url("${still.currentSrc}")`));   // on <html>: the stage band and the desktop page both use it
-  if (still) { still.src = dealer.keyed ? savedRoom().still : dealer.still; still.alt = `${dealer.name} at the blackjack table`; }
+  // a keyed dealer stands in the chosen room; one built with a table picture of his own (dealers.js plate) stands at that
+  if (still) { still.src = dealer.keyed ? dealer.plate ?? savedRoom().still : dealer.still; still.alt = `${dealer.name} at the blackjack table`; }
   // The desktop table (desk-mode.js, desk.css) is for a green-screen dealer only, in the room widened behind the frame.
   window.deskMode?.setKeyed(!!dealer.keyed);
-  if (dealer.keyed) window.deskMode?.setRoom(savedRoom());
+  if (dealer.keyed) window.deskMode?.setRoom(dealer.plate ? { id: dealer.id } : savedRoom());   // no widened room for his own table: the frame over a blurred copy of it
   if (dealer.keyed) fetch("/api/clips").then(r => r.json()).then(m => {
     const at = Object.fromEntries(m.deal.map(d => [d.id.replace("deal_pos", "").replace("deal_", ""), [d.kort.cx, d.kort.cy]]));
     at.dealer = at.dealer ?? [540, 895]; at.hole = [540, 895];
@@ -1010,8 +1011,8 @@ syncChatIcon();
       chooseDealer(b.dataset.dealer);
     });
     const room = savedRoom();
-    rooms.innerHTML = ROOMS.map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!dealer.keyed && r.id === room.id}" ${dealer.keyed ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
-    note.textContent = dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
+    rooms.innerHTML = ROOMS.map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!dealer.keyed && !dealer.plate && r.id === room.id}" ${dealer.keyed && !dealer.plate ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
+    note.textContent = dealer.plate ? `${dealer.name} sits at a table of his own.` : dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
     rooms.addEventListener("click", e => {
       const b = e.target.closest("[data-room]");
       if (!b || b.disabled) return;

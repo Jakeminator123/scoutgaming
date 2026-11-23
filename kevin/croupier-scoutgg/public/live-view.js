@@ -204,9 +204,10 @@ export function feltBase(room, mode, tint, scale) {
 // local dealers from a script at the foot of the page), and the boxes' layer must be there.
 async function start() {
   if (!stage || !html.classList.contains('live')) return;
-  let keyed = true;
-  try { keyed = Boolean((await import('./dealers.js')).dealer?.keyed); } catch {}
+  let keyed = true, own = false;
+  try { const d = (await import('./dealers.js')).dealer; keyed = Boolean(d?.keyed); own = Boolean(d?.plate); } catch {}
   if (!keyed) { html.classList.remove('live'); return; }
+  if (own) return;   // a dealer with a table picture of his own (dealers.js plate): its felt and print are his, nothing to paint over them
   const canvas = document.createElement('canvas'); canvas.className = 'live-felt'; canvas.setAttribute('aria-hidden', 'true');
   const tint = feltOf(LIVE.felt);
   let job = 0, queued = 0, drawn = '';
