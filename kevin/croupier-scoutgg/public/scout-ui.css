@@ -140,6 +140,13 @@ button:disabled { opacity:.36; }
 .chip-face-shade { stop-color:var(--chip-shade); }
 .chip-inner-ring { fill:none; stroke:#f5e3b266; stroke-width:1; }
 .chip-stack-layer .chip-sheen { fill:url(#chipDome); pointer-events:none; }   /* Kevin 19 Nov: domed gloss highlight so the chip reads 3D, not flat */
+/* Kevin 24 Nov ("the stack looks just black add the texture of chips stacked on top each other"): every chip in a stack shows
+   its side (table-boxes.js chipSide): its own colour, its edge spots in the rim's colour (each chip turned its own way), a
+   shade that makes it round, and a line of light along its top rim. */
+.chip-stack-layer .chip-side { fill:var(--chip-color); pointer-events:none; }
+.chip-stack-layer .chip-spots { fill:var(--chip-rim); fill-opacity:.92; pointer-events:none; }
+.chip-stack-layer .chip-side-shade { fill:url(#chipSide); pointer-events:none; }
+.chip-stack-layer .chip-lip { fill:none; stroke:#fff; stroke-opacity:.36; stroke-width:.9; pointer-events:none; }
 .chip-contact-shadow { fill:#000; opacity:.35; filter:blur(1.4px); pointer-events:none; }
 .wager-chip > .chip-value,.side-chip > .chip-value { fill:#fff6dc; paint-order:stroke; stroke:#10241fd9; stroke-width:1.7; stroke-linejoin:round; }
 .caption { top:23%; background:#0a0b0db0; border:1px solid #ffffff14; font-size:11px; }

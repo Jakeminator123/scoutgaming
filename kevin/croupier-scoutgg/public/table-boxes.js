@@ -27,6 +27,29 @@ export function payoutStack(stake,returned,maxLayers=12) {
   const count=Math.ceil(returned/unit);
   return {count,unit,layers:Array.from({length:Math.min(count,maxLayers)},(_,i)=>i===Math.min(count,maxLayers)-1&&returned%unit?returned%unit:unit)};
 }
+// THE SIDE OF A CHIP IN A STACK (Kevin 24 Nov 00:35, with a screenshot of a won side bet: "the stack looks just black add the
+// texture of chips stacked on top each other"). A stack was drawn as discs of one flat colour, one over the other, with a
+// dark hairline between them: twelve black $100 chips were one black block. A real chip has a side, and the side carries
+// edge spots: inserts in the rim's colour set round it. No two chips in a stack lie turned alike, so a stack reads as rows
+// of staggered marks, and every chip's top rim catches a line of light. That is what is drawn now.
+// The chip's top is an ellipse rx x ry (the table seen from the players' side); its side is the band between the front half
+// of that ellipse and the same arc t px lower. rot (degrees) turns this chip: six spots, 26 degrees wide, 60 apart, and only
+// what faces the player is drawn. Returns the paths: band (the side), spots (its marks, '' when none faces the player) and
+// lip (the top rim's front half).
+export function chipSide(rx, ry, t, rot = 0) {
+  const f = (n) => Math.round(n * 100) / 100;
+  const at = (deg) => { const r = deg * Math.PI / 180; return [rx * Math.sin(r), ry * Math.cos(r)]; };   // 0 = straight toward the player
+  const lip = `M${-rx} 0A${rx} ${ry} 0 0 0 ${rx} 0`;
+  const band = `${lip}V${f(t)}A${rx} ${ry} 0 0 1 ${-rx} ${f(t)}Z`;
+  let spots = '';
+  for (let k = 0; k < 6; k++) {
+    let c = (((rot + k * 60) % 360) + 360) % 360; if (c > 180) c -= 360;     // the spot's middle, -180..180 from the front
+    const a = Math.max(-90, c - 13), b = Math.min(90, c + 13); if (b - a < 2) continue;
+    const top = [a, (a + b) / 2, b].map(at);
+    spots += 'M' + top.map(([x, y]) => `${f(x)} ${f(y)}`).join('L') + 'L' + top.reverse().map(([x, y]) => `${f(x)} ${f(y + t)}`).join('L') + 'Z';
+  }
+  return { band, spots, lip };
+}
 function createWagerStack(className, rx, ry, step, maxLayers) {
   const node = svgNode('g', {class:className, visibility:'hidden'});
   ++stackId;
@@ -60,11 +83,16 @@ function createWagerStack(className, rx, ry, step, maxLayers) {
     node.append(svgNode('ellipse',{class:'chip-contact-shadow',cx:1,cy:4,rx:rx+2,ry:ry+1}));
     visible.forEach((value,i)=> {
       const layer = svgNode('g',{class:'chip-stack-layer','data-denomination':value,transform:`translate(0 ${-i*step})`});
+      const side = chipSide(rx, ry, step*.8, i*47 + value*13);   // every chip turned its own way (the same way each time it is drawn)
       layer.append(svgNode('ellipse',{class:'chip-edge',cy:step*.8,rx,ry}),
+        svgNode('path',{class:'chip-side',d:side.band}),
+        ...(side.spots ? [svgNode('path',{class:'chip-spots',d:side.spots})] : []),
+        svgNode('path',{class:'chip-side-shade',d:side.band}),   // the side is round: darker toward both ends (url(#chipSide))
         svgNode('ellipse',{class:'chip-body',rx,ry}),
         svgNode('ellipse',{class:'chip-sheen',rx,ry}),   // Kevin 19 Nov: domed clay-chip highlight (url(#chipDome)) so it reads 3D, not a flat disc
         svgNode('ellipse',{class:'chip-stitch',rx:rx-3,ry:ry-2}),
-        svgNode('ellipse',{class:'chip-inner-ring',rx:rx-7,ry:ry-5}));
+        svgNode('ellipse',{class:'chip-inner-ring',rx:rx-7,ry:ry-5}),
+        svgNode('path',{class:'chip-lip',d:side.lip}));          // the top rim's line of light: where one chip ends and the next begins
       if(animate&&i>=previousLayers){const drop=svgNode('g',{class:'chip-profit-drop',style:`--drop-delay:${(i-previousLayers)*65}ms`});while(layer.firstChild)drop.append(layer.firstChild);layer.append(drop);}
       node.append(layer);
     });
@@ -79,7 +107,9 @@ export function createTableBoxes(svg, manifest, onSelect) {
   if (!document.getElementById('chipDome')) {   // Kevin 19 Nov: shared clay-chip dome highlight, injected once (chip-sheen references url(#chipDome))
     const grad = svgNode('radialGradient', { id:'chipDome', cx:'38%', cy:'26%', r:'75%' });
     [['0%','#fff','.5'],['42%','#fff','.09'],['70%','#fff','0'],['100%','#000','.26']].forEach(([o,c,op]) => grad.append(svgNode('stop',{ offset:o, 'stop-color':c, 'stop-opacity':op })));
-    const defs = svgNode('defs'); defs.append(grad); svg.prepend(defs);
+    const round = svgNode('linearGradient', { id:'chipSide', x1:'0', y1:'0', x2:'1', y2:'0' });   // a chip's side is round (chip-side-shade): dark at both ends, a streak of light left of the middle
+    [['0%','#000','.5'],['24%','#fff','.2'],['52%','#000','0'],['100%','#000','.55']].forEach(([o,c,op]) => round.append(svgNode('stop',{ offset:o, 'stop-color':c, 'stop-opacity':op })));
+    const defs = svgNode('defs'); defs.append(grad, round); svg.prepend(defs);
   }
   for (const deal of manifest.deal) {
     const number = deal.id.match(/^deal_pos([1-7])$/)?.[1];
