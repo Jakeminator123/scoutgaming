@@ -270,7 +270,9 @@ export function createLipTracks({ settleMs = 0 } = {}) {
     pastEnd() {
       for (const t of talks.values()) {
         const n = time() - t.shift;
-        if (t.lips && n >= t.kartaStart && n < t.endAt + 600) return n >= t.endAt - 250 && Math.floor((n - t.kartaStart) * FPS / 1000) >= t.frames.length;
+        if (!t.lips || n < t.kartaStart || n >= t.endAt + 600) continue;
+        let last = t.frames.length - 1; while (last >= 0 && !t.frames[last]) last--;   // the list has holes: its length is not its last patch
+        return n >= t.endAt - 250 && Math.floor((n - t.kartaStart) * FPS / 1000) > last;
       }
       return false;
     },
