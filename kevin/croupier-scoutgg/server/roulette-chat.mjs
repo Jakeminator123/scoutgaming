@@ -266,7 +266,11 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
   // The shared table chat (Emil 5 Nov): every player reads every message and hears her reply, said to the whole table.
   //   - one message when she is free: one call both checks it (flag, moderera: true; roulette-moderering.mjs says what is
   //     stopped) and answers it, so the check costs nothing and makes nothing later
-  //   - several that came while she was talking: one reply to them all, short, naming each one she answers
+  //   - several that came while she was busy (Emil 23 Nov: "like a person who is in the conversation and gets the context,
+  //     not answering every question one by one when 25 messages come in a short time"): she reads them all, messages in
+  //     a row from one player as one, and gives one reply, or two when two things each deserve one; what needs no answer
+  //     gets none, and real questions she had no room for are named (later) for the table chat to keep a short while
+  //     → also svar: [{ text, nr: [index of the messages it answers] }], senare: [index]
   //   - players talking among themselves: she may stay quiet (say "") or add a very short comment
   // → { flagga: 'ok'|'grovt'|'personligt'|'stod', text: her line or null (quiet), ms, usage }, or null without a message
   const clean = (s) => String(s ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 280);
@@ -276,19 +280,24 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
     more: { type: 'BOOLEAN', description: 'true only when the player told you something concrete about themselves or their day that is worth a few more lines from you, or asked about your life. false for everything else: a reaction, a laugh, a yes or no, a short answer with nothing to build on, a question about the rules or the game.' },
     memory: OUT_SCHEMA.properties.memory, lore_used: OUT_SCHEMA.properties.lore_used },
     required: [...(mod ? ['flag'] : []), 'say', 'memory', 'lore_used'] });
+  const BUNT_SCHEMA = { type: 'OBJECT', properties: {
+    replies: { type: 'ARRAY', description: 'Your reply, or two when two different things each deserve their own; empty to stay quiet.', items: { type: 'OBJECT', properties: {
+      say: { type: 'STRING', description: 'What you say out loud to the table, in character.' },
+      answers: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'The numbers of the messages this reply answers.' } }, required: ['say', 'answers'] } },
+    later: { type: 'ARRAY', items: { type: 'INTEGER' }, description: 'The numbers of real questions to you that got no reply now (at most 3); nothing else.' } },
+    required: ['replies', 'later'] };
   async function bordSvar({ dealer = 'astrid2', tableId = 'default', lang = 'en', state = {}, maxSek = null, meddelanden = [], spelare = [], moderera: mod = false }) {
     const t0 = Date.now(), p = persona(dealer), t = table(`${dealer}:${tableId}`);
     const ms = meddelanden.map((m) => {
       const said = clean(m.text), visitor = m.guest ? memory.key(m.guest) : null, me = player(visitor, dealer), asked = String(m.namn ?? m.name ?? '').trim().slice(0, 24);
       const who = (!asked || DEFAULT_NAME.test(asked)) && me.row?.name && !DEFAULT_NAME.test(me.row.name) ? me.row.name : asked || 'Guest';
-      return { said, visitor, me, who };
+      return { said, visitor, me, who, senare: m.senare === true };
     }).filter((m) => m.said);
     if (!ms.length) return null;
     const ensam = ms.length === 1, m0 = ms[0], namn = [...new Set(spelare.filter((n) => n && !DEFAULT_NAME.test(n)))].slice(0, 8);
     const notes = ensam ? pickNotes(m0.me.notes, m0.said) : [], lore = ensam ? pickLore(p, t, m0.said, m0.me.heard) : [];
     const om = (m) => { const days = m.me.row ? Math.round((Date.now() - m.me.row.last_seen) / 86400000) : null;
       return `${m.who}: ${m.me.row ? `met before (${m.me.row.visits} visit(s), last ${days ? `${days} day(s) ago` : 'today'})` : 'first time you meet'}.`; };
-    const flera = ms.length > 3;
     const prompt = [
       `Language: ${LANGS[lang] ?? 'English'}.`,
       klockan(),
@@ -301,16 +310,37 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
         : `THE PLAYERS WHO SPOKE: ${[...new Map(ms.map((m) => [m.who, m])).values()].map(om).join(' ')}`,
       livet(lore, p),
       `RECENT CHAT AT THIS TABLE:\n${t.history.length ? t.history.map((h) => `${h.who}: ${h.text}`).join('\n') : '(quiet so far)'}`,
-      ensam ? `MESSAGE FROM ${m0.who}: ${m0.said}` : `MESSAGES THAT CAME WHILE YOU WERE TALKING (oldest first):\n${ms.map((m) => `${m.who}: ${m.said}`).join('\n')}`,
+      ensam ? `MESSAGE FROM ${m0.who}: ${m0.said}` : `MESSAGES THAT CAME WHILE YOU WERE BUSY (oldest first):\n${ms.map((m, i) => `${i + 1}. ${m.who}${m.senare ? ' (asked a while ago, still unanswered)' : ''}: ${m.said}`).join('\n')}`,
       ensam
         ? `HOW TO ANSWER: if the message is for you, a question, or invites you in, reply in one or two short sentences.${namn.length > 1 ? ` Several players are here: say ${m0.who}'s name so everyone knows whom you answer; now and then you may bring another player in.` : ''} If the players are only talking among themselves, stay quiet (say "") or add a very short, warm comment. Players tease each other: play along with a smile (a playful "I'll kill you" between friends is a joke), never lecture or scold.`
-        : `HOW TO ANSWER: ONE reply to them all, at most two short sentences and 35 words in all, naming each player you answer${flera ? '; answer the three most interesting messages and greet the others together in a few words' : ''}. Skip what was only chat between players. If nothing needs an answer, say "". Teasing between friends: play along, never scold.`,
+        : 'HOW TO ANSWER: you are part of this conversation, like someone at the table who has been listening, not a desk answering one ticket after the other. Read all of it first. Messages in a row from the same player are ONE message. Answer what is worth answering: a question to you, or something said to you, comes first; a laugh, a yes, a cheer, or players talking among themselves needs no answer. Give ONE reply, or TWO when two different things each deserve their own (never more). Each reply: one or two short sentences, at most 30 words. Say a name only where it shows whom you are speaking to; never a list of names. "answers": the numbers each reply answers. "later": the numbers of real questions to you that got no reply now (at most 3), nothing else. Nothing needs an answer: no replies. Teasing between friends: play along, never scold.',
       ...(maxSek ? [kortTid(maxSek)] : []),
       ...(mod ? [CHECK] : []),
     ].join('\n\n');
     const system = p.system.replace(/Answer with JSON:[^\n]*$/, `Answer with JSON: {${mod ? '"flag": ..., ' : ''}"say": ..., "more": true or false, "memory": ..., "lore_used": ...}.`);
     const o = { schema: BORD_SCHEMA(mod), system };
     const hord = () => { const S = showOf(t); for (const m of ms) { t.history.push({ who: m.who, text: m.said }); S.chatt.push({ vem: m.who, text: m.said, at: Date.now() }); } S.chatt = S.chatt.slice(-40); };
+    if (!ensam) {
+      const o2 = { schema: BUNT_SCHEMA, system: p.system.replace(/Answer with JSON:[^\n]*$/, 'Answer with JSON: {"replies": [{"say": ..., "answers": [...]}], "later": [...]}.') };
+      let res = await ask(p, prompt, false, model, o2);
+      if (!res.out) res = await ask(p, prompt, true, model, o2);
+      const nr = (a) => [...new Set((Array.isArray(a) ? a : []).map((n) => Math.round(Number(n)) - 1).filter((n) => n >= 0 && n < ms.length))];
+      const svar = [];
+      for (const r of Array.isArray(res.out?.replies) ? res.out.replies : []) {
+        if (svar.length >= 2) break;                                  // one reply, or two (Emil 23 Nov)
+        const raw = String(r?.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim(), s = raw ? guardReply(raw) : null;
+        if (s && !blocked(s) && !fortSprak(s, lang)) svar.push({ text: s, nr: nr(r.answers) });
+      }
+      const besvarade = new Set(svar.flatMap((s) => s.nr));
+      const senare = nr(res.out?.later).filter((n) => !besvarade.has(n)).slice(0, 3);
+      const S = showOf(t);
+      for (const m of ms) if (!m.senare) { t.history.push({ who: m.who, text: m.said }); S.chatt.push({ vem: m.who, text: m.said, at: Date.now() }); }   // (one kept from before is there already)
+      S.chatt = S.chatt.slice(-40);
+      for (const s of svar) t.history.push({ who: p.name, text: s.text });
+      t.history = t.history.slice(-12); if (svar.length) t.turn++;
+      for (const s of svar) for (const n of s.nr) if (ms[n].visitor) memory.remember(ms[n].visitor, dealer, { name: ms[n].who, said: ms[n].said, reply: s.text, note: null });
+      return { flagga: 'ok', text: svar[0]?.text ?? null, svar, senare, more: false, vem: null, ms: Date.now() - t0, usage: res.usage, error: res.error ?? null };
+    }
     let res = await ask(p, prompt, false, model, o), usage = res.usage, say = null;
     const flagga = mod && FLAGGOR.includes(res.out?.flag) ? res.out.flag : 'ok';
     if (flagga !== 'ok') return { flagga, text: null, ms: Date.now() - t0, usage };

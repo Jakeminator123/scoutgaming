@@ -90,3 +90,27 @@ test('her talk goes first: a bust or blackjack call more than 2 s after its card
   assert.equal(at(3000, 'placebets')[0].startAt, 3000, 'not a call: waits as before');
   assert.equal(scheduleTalks([line('bust')], steps, { free: 3000 })[0].startAt, 3000, 'no late rule (other dealers): waits as before');
 });
+
+// Emil 23 Nov: several messages at once are read as by someone in the conversation: one reply or two, never three,
+// each with the messages it answers, and the real questions left over named for later.
+test('her brain with several messages: numbered, read as one conversation; two replies at most, the rest named for later', async () => {
+  const sent = [];
+  const out = { replies: [{ say: 'Three years as a dealer, Anna.', answers: [1, 3] }, { say: 'Lisbon, Lisa, every time.', answers: [4] }, { say: 'A third one.', answers: [6] }], later: [6, 4, 99] };
+  const fetchImpl = async (_u, o) => { sent.push(JSON.parse(o.body)); return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }) }; };
+  const chat = createRouletteChat({ personasDir: path.join(SERVER, 'blackjack-personas'), loreDir: path.join(SERVER, 'roulette-personas'), game: 'blackjack',
+    tableNow: () => tableNow(view), memoryFile: path.join(mkdtempSync(path.join(tmpdir(), 'bjchat-')), 'mem.sqlite'), apiKey: 'x', fetchImpl });
+  const r = await chat.bordSvar({ tableId: 'bunt', meddelanden: [{ namn: 'Anna', text: 'How long have you worked here?' }, { namn: 'Erik', text: 'haha' }, { namn: 'Anna', text: 'I mean as a dealer' },
+    { namn: 'Lisa', text: 'Which is your favourite city?' }, { namn: 'Erik', text: 'here we go' }, { namn: 'Jonas', text: 'What is your last name?', senare: true }] });
+  assert.deepEqual(r.svar, [{ text: 'Three years as a dealer, Anna.', nr: [0, 2] }, { text: 'Lisbon, Lisa, every time.', nr: [3] }]);
+  assert.deepEqual(r.senare, [5], 'only what got no reply, and only numbers of this bundle');
+  assert.equal(r.text, 'Three years as a dealer, Anna.'); assert.equal(r.more, false);
+  const prompt = JSON.stringify(sent[0]);
+  assert.match(prompt, /1\. Anna: How long have you worked here\?/);
+  assert.match(prompt, /6\. Jonas \(asked a while ago, still unanswered\): What is your last name\?/);
+  assert.match(prompt, /Messages in a row from the same player are ONE message/);
+  assert.match(prompt, /never a list of names/);
+  // one message alone is answered as before
+  out.replies = undefined; Object.assign(out, { flag: 'ok', say: 'Hello Anna.', memory: 'none', lore_used: 'none' });
+  const en = await chat.bordSvar({ tableId: 'bunt', meddelanden: [{ namn: 'Anna', text: 'hello' }] });
+  assert.equal(en.text, 'Hello Anna.'); assert.equal(en.svar, undefined);
+});

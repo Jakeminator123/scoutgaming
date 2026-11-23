@@ -7,7 +7,9 @@
 //   - She is free: her reply is asked at once (roulette-chat.mjs bordSvar, which checks the message too) and the quick check
 //     runs beside it; the first to answer decides whether the others see it.
 //   - She is talking (or about to): the message is checked on its own at once, shown, and waits; when she is nearly done,
-//     everything that came meanwhile gets ONE short reply that names each player (a light "director", Emil 5 Nov).
+//     everything that came meanwhile goes to her together (Emil 23 Nov: "like a person who is in the conversation"): she
+//     gives one reply, or two, to what is worth answering. A real question she had no room for is kept (at most
+//     SENARE_MAX of them, SENARE_MS each, each one once) and taken up when the chat has been quiet for SENARE_TYST_MS.
 //   - Players talking among themselves: she may stay quiet.
 // The pages read the chat with the round state (GET /api/roulette/round: chatt) and poll fast while a reply is on its way
 // (snart). Her lines appear in the chat when her voice starts (the page shows the text of a talk then); the chat's own copy
@@ -16,6 +18,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { createModerering } from "./roulette-moderering.mjs";
 
 export const MOD_MS = 4000;       // the checks may take this long; then the message is shown (the word lists passed it)
+export const SENARE_MAX = 3, SENARE_MS = 60_000, SENARE_TYST_MS = 8000;   // the questions kept for later (Emil 23 Nov: no long backlog)
 export const FORE_MS = 6000;      // a reply to what came meanwhile is asked this long before she is free (brain, voice, lead)
 const RADER = 60;
 const clean = (s) => String(s ?? "").normalize("NFKC").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim().slice(0, 280);
@@ -32,7 +35,7 @@ const hash = (g) => createHash("sha256").update(String(g)).digest("hex");
 export function createBordchatt({ chat = null, lip = null, moderering = createModerering(), info = () => ({ dealer: "astrid2", lang: "en", namn: "Astrid" }),
   spelare = () => [], styckMax = () => 0, rundor = () => [], chattat = () => {}, svarat = () => {}, now = Date.now, log = console.log, timer = setTimeout }) {
   const bord = new Map();
-  const tab = (key) => bord.get(key) ?? bord.set(key, { rader: [], ko: [], igang: false, timer: null, svarar: new Map(), publ: Promise.resolve() }).get(key);
+  const tab = (key) => bord.get(key) ?? bord.set(key, { rader: [], ko: [], senare: [], sist: 0, igang: false, timer: null, svarar: new Map(), publ: Promise.resolve() }).get(key);
   const ledig = (key) => (lip?.ledig ? lip.ledig(key) : 0);
 
   // the messages reach the table in the order they were sent (Emil 5 Nov: the first one is checked together with her reply,
@@ -72,26 +75,35 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
     if (B.rader.length > RADER) B.rader.splice(0, B.rader.length - RADER);
     for (const m of ms) B.svarar.set(m.id, { namn: m.namn, till: at });
     // the show: what she answered, and whether it is something to stay on (one player's message only)
-    try { svarat(key, { namn: ms.length === 1 ? r?.vem ?? ms[0].namn : null, text: ms.map((m) => m.text).join(' '), svar: text, more: ms.length === 1 && r?.more === true }); } catch (e) { log(`roulette chatt: ${e.message}`); }
+    const namnen = [...new Set(ms.map((m) => m.namn))];                // (several messages from one player are one)
+    try { svarat(key, { namn: ms.length === 1 ? r?.vem ?? ms[0].namn : namnen.length === 1 ? namnen[0] : null, text: ms.map((m) => m.text).join(' '), svar: text, more: ms.length === 1 && r?.more === true }); } catch (e) { log(`roulette chatt: ${e.message}`); }
   }
   const klar = (B, ms) => { for (const m of ms) if (B.svarar.get(m.id)?.till == null) B.svarar.delete(m.id); };
 
   function planera(key) {
     const B = tab(key);
-    if (B.igang || !B.ko.length || B.timer) return;
-    B.timer = timer(() => { B.timer = null; samla(key); }, Math.max(0, ledig(key) - FORE_MS - now()));
+    if (B.igang || B.timer || (!B.ko.length && !B.senare.length)) return;
+    B.timer = timer(() => { B.timer = null; samla(key); }, Math.max(0, tyst(B) - now(), ledig(key) - FORE_MS - now()));
   }
-  // what came while she talked: one reply to them all
+  // only questions kept from before: she takes them up once the chat has been quiet for SENARE_TYST_MS
+  const tyst = (B) => (B.ko.length || !B.senare.length ? 0 : Math.max(B.sist, ...B.senare.map((m) => m.parkerad)) + SENARE_TYST_MS);
+  // what came while she was busy: all of it to her at once
   async function samla(key) {
     const B = tab(key);
-    if (B.igang || !B.ko.length) return;
-    if (ledig(key) - FORE_MS > now() + 50) { planera(key); return; }   // she got busier meanwhile (a line of her own)
-    const ms = B.ko.splice(0), I = info(key);
+    B.senare = B.senare.filter((m) => now() - m.parkerad < SENARE_MS);   // too old: the talk has moved on
+    if (B.igang || (!B.ko.length && !B.senare.length)) return;
+    if (ledig(key) - FORE_MS > now() + 50 || tyst(B) > now() + 50) { planera(key); return; }   // she got busier meanwhile (a line of her own), or the chat is not quiet yet
+    const ms = [...B.senare.splice(0), ...B.ko.splice(0)], I = info(key);
     B.igang = true;
     try {
       const r = await chat.bordSvar({ dealer: I.dealer, tableId: key, lang: I.lang, state: ms[ms.length - 1].state ?? {}, maxSek: maxSek(key),
-        meddelanden: ms.map((m) => ({ guest: m.guest, namn: m.namn, text: m.text })), spelare: namnVid(key) }).catch(() => null);
-      if (r?.text) await saga(key, r.text, ms, r);
+        meddelanden: ms.map((m) => ({ guest: m.guest, namn: m.namn, text: m.text, senare: m.parkerad != null })), spelare: namnVid(key) }).catch(() => null);
+      // one reply or two, each said after the messages it answers (a brain that gives one text: one reply to them all)
+      const svar = Array.isArray(r?.svar) ? r.svar : r?.text ? [{ text: r.text, nr: [] }] : [];
+      for (const s of svar.slice(0, 2)) await saga(key, s.text, s.nr?.length ? s.nr.map((n) => ms[n]).filter(Boolean) : ms, r);
+      // real questions she had no room for: kept a short while, each one once, the oldest dropped beyond SENARE_MAX
+      for (const n of r?.senare ?? []) { const m = ms[n]; if (m && m.parkerad == null) { m.parkerad = now(); B.senare.push(m); } }
+      if (B.senare.length > SENARE_MAX) B.senare.splice(0, B.senare.length - SENARE_MAX);
     } finally { klar(B, ms); B.igang = false; planera(key); }
   }
 
@@ -109,6 +121,7 @@ export function createBordchatt({ chat = null, lip = null, moderering = createMo
       if (lokal) return stopp(key, guest, lokal);
       chattat(key);
       const B = tab(key), I = info(key), m = { id: randomUUID(), guest, namn: cleanNamn(namn), text: said, state, vy: vy === "m" || vy === "d" ? vy : null, visad: false };
+      B.sist = now();
       koa(key, m);
       if (!chat?.bordSvar) { visa(key, m); await m.fore; return { status: "ok", id: m.id }; }
       // she is talking (or will be until a reply could be said): checked on its own, shown, and answered with the others

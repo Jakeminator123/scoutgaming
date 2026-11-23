@@ -137,3 +137,36 @@ test('the quick check beside her reply: the others see the question at once; a s
   släpp(); await vanta(); await vanta();
   assert.equal(s.tal.length, 1, 'no reply to it');
 });
+
+// Emil 23 Nov: "like a person who is in the conversation and gets the context, not answering every question one by one
+// when 25 messages come in a short time": what came while she was busy goes to her together; one reply or two, to what
+// is worth answering; a real question she had no room for is kept a short while and taken up when the chat is quiet.
+const SEX = [['gA', 'Anna', 'How long have you worked here?'], ['gE', 'Erik', 'haha'], ['gA', 'Anna', 'I mean as a dealer'], ['gL', 'Lisa', 'Which is your favourite city?'], ['gE', 'Erik', 'here we go'], ['gJ', 'Jonas', 'What is your last name?']];
+test('many messages while she is busy: one reply or two to what is worth it, and a question left over is taken up once the chat is quiet', async () => {
+  const s = setup({ ledig: 1_000_000 + 20_000, svar: (a) => (a.meddelanden.length === 6
+    ? { flagga: 'ok', text: 'Three years as a dealer, Anna.', svar: [{ text: 'Three years as a dealer, Anna.', nr: [0, 2] }, { text: 'Lisbon, Lisa, every time.', nr: [3] }], senare: [5] }
+    : { flagga: 'ok', text: 'Jonas, that one stays my secret.', svar: [{ text: 'Jonas, that one stays my secret.', nr: [0] }], senare: [0] }) });
+  for (const [guest, namn, text] of SEX) await s.b.skicka({ key: 'demo', guest, namn, text });
+  await s.tick(20_000 - FORE_MS + 100);
+  assert.equal(s.anrop.length, 1, 'all six to her at once');
+  assert.deepEqual(s.tal.map((t) => t.text), ['Three years as a dealer, Anna.', 'Lisbon, Lisa, every time.'], 'two replies, one after the other');
+  await s.tick(30_000);
+  assert.equal(s.anrop.length, 2, 'the chat quiet: the question kept is taken up');
+  assert.deepEqual(s.anrop[1].meddelanden.map((m) => [m.namn, m.senare]), [['Jonas', true]]);
+  assert.equal(s.tal.at(-1).text, 'Jonas, that one stays my secret.');
+  await s.tick(120_000);
+  assert.equal(s.anrop.length, 2, 'a question is kept once: named again, it is let go');
+});
+
+test('the questions kept for later: at most SENARE_MAX, and one older than SENARE_MS is let go', async () => {
+  const { SENARE_MAX, SENARE_MS } = await import('../server/roulette-bordchatt.mjs');
+  const s = setup({ ledig: 1_000_000 + 20_000, svar: (a) => (a.meddelanden.length === 6 ? { flagga: 'ok', text: null, svar: [], senare: [0, 1, 2, 3, 5] } : { flagga: 'ok', text: null, svar: [], senare: [] }) });
+  for (const [guest, namn, text] of SEX) await s.b.skicka({ key: 'demo', guest, namn, text });
+  await s.tick(20_000 - FORE_MS + 100);
+  assert.equal(s.b._bord.get('demo').senare.length, SENARE_MAX);
+  assert.deepEqual(s.b._bord.get('demo').senare.map((m) => m.text), ['I mean as a dealer', 'Which is your favourite city?', 'What is your last name?'], 'the oldest dropped');
+  // she is kept busy (a line of her own) past SENARE_MS: nothing is asked for them any more
+  s.lip.led = s.c.t + SENARE_MS + 30_000;
+  await s.tick(SENARE_MS + 40_000);
+  assert.equal(s.anrop.length, 1); assert.equal(s.b._bord.get('demo').senare.length, 0);
+});

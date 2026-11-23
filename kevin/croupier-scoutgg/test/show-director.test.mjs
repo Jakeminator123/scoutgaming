@@ -213,7 +213,7 @@ test('both games use the author and the player: the chat first, her line a breat
   assert.match(srv('server.mjs'), /svarat: \(room, o\) => bjPrat\?\.svarat\(room, o\)/);
   assert.match(srv('server.mjs'), /const egen = pratAt\(room\) \? await bjPrat\.rundtext\(room, names, language\)/);
   assert.match(srv('roulette-routes.mjs'), /svarat: \(key, o\) => prat\?\.svarat\(key, o\)/);
-  assert.match(srv('roulette-bordchatt.mjs'), /svarat\(key, \{ namn: ms\.length === 1 \? r\?\.vem \?\? ms\[0\]\.namn : null/);
+  assert.match(srv('roulette-bordchatt.mjs'), /svarat\(key, \{ namn: ms\.length === 1 \? r\?\.vem \?\? ms\[0\]\.namn : namnen\.length === 1 \? namnen\[0\] : null/);
   const chat = srv('roulette-chat.mjs');
   assert.match(chat, /thinking: 'low'/); assert.match(chat, /return \{ reply, bordSvar, moderera, prat, amne, borjat, sagt,/);
 });
