@@ -265,6 +265,15 @@ export function createLipTracks({ settleMs = 0 } = {}) {
       }
       return false;
     },
+    /** True past a talk's last patch when its voice is ending or over (its last 250 ms and the 600 ms after): no mouth is
+     *  expected there. For the local session log's count of missing mouths (dealer-layer.js saknas), nothing else. */
+    pastEnd() {
+      for (const t of talks.values()) {
+        const n = time() - t.shift;
+        if (t.lips && n >= t.kartaStart && n < t.endAt + 600) return n >= t.endAt - 250 && Math.floor((n - t.kartaStart) * FPS / 1000) >= t.frames.length;
+      }
+      return false;
+    },
     /** Why at() found nothing (QA, ?lipdebug=1): the frame index it looked at and the nearest patch it had. */
     why(take, frame) {
       for (const t of talks.values()) {

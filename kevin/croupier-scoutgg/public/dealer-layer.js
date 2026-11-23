@@ -271,7 +271,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   const videos = [...stage.querySelectorAll('video')];
   let useFrames = typeof VideoFrame === 'function';
   let vfSeen = null;   // the last VideoFrame timestamp that was new, and the clip's time then
-  const lipDebug = /[?&]lipdebug=1/.test(location.search) ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;
+  const lipDebug = /[?&]lipdebug=1/.test(location.search) || globalThis.SESSION_LOG ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;   // also for the local session log (session-log.js)
   function draw() {
     if (gone) return;   // the 2D layer drew him from here on
     if (lost || gl.isContextLost()) { requestAnimationFrame(draw); return; }   // waiting for the context to come back
@@ -310,6 +310,9 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // He rests on his still, or on the last frame of a clip that ends at rest: every clip but a deal take that ends in REDO.
     const rest = !v || (atEnd && !/^pos[a-z0-9]+(-i)?$/.test(name ?? ''));
     const lip = lips?.active() ? lips.at(name, raw, rest) : null;
+    // the session log's own count (session-log.js): frames of a clip on screen while she speaks that got no mouth, by the lip
+    // layer's own say either a pause in the line (meant) or a mouth that is missing (with the first few, and why)
+    if (lipDebug && v && !lip && lips?.active()) { if (lips.silentNow?.() || lips.pastEnd?.()) lipDebug.paus = (lipDebug.paus ?? 0) + 1; else { lipDebug.saknas = (lipDebug.saknas ?? 0) + 1; if ((lipDebug.saknade ??= []).length < 6) lipDebug.saknade.push(`${name}:${raw} [${lips.why?.(name, raw)}]`); } }
     // ?lipdebug=1: how many drawn frames while he speaks got their mouth, and which take/frame missed (QA only)
     if (lipDebug && lips?.active()) { lipDebug.frames++; if (lip) { lipDebug.hits++; const o = lip.ruta == null || rest ? 'vila' : `${raw - lip.ruta}${lip.lant ? ' lånad' : ''}`; (lipDebug.offs ??= {})[o] = (lipDebug.offs[o] ?? 0) + 1; if (!rest && Math.abs(raw - (lip.ruta ?? raw)) >= 3 && (lipDebug.far ??= []).length < 40) lipDebug.far.push(`${name}:${raw}<-${lip.ruta} dk${lip.dk}`); } if (v) { const a = Math.floor(v.currentTime * 24 + 1e-5) - raw; if (vf && raw === 0) (lipDebug.first ??= []).length < 20 && lipDebug.first.push(vf.timestamp); (lipDebug.ahead ??= {})[a] = (lipDebug.ahead[a] ?? 0) + 1; } else if (lips.silentNow?.()) lipDebug.silent = (lipDebug.silent ?? 0) + 1; else if (lipDebug.misses.length < 80) lipDebug.misses.push(`${name ?? 'undefined(' + (v?.dataset.source || v?.currentSrc || '').split('/').pop().split('?')[0] + ')'}:${raw}:${rest ? 'vila' : ''} [${lips.why?.(name, raw)}]`); }   // a clip the layer cannot name (a recorded line, an underscore) shows its file
     const soft = document.documentElement.classList.contains('desk') ? .5 : 0;   // the desktop table only (desk-mode.js)

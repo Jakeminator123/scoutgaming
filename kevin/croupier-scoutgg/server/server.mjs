@@ -12,6 +12,7 @@ import {createPresentationReader} from './presentation.mjs';
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { createErrlog, createErrorAlerts } from "./errlog.mjs";
+import { createSessionLog } from "./session-log.mjs";
 // Kevin 19 Nov: one error logger behind every route, WebSocket message, game action, job and worker event (errlog.mjs):
 // JSON lines to stderr (journald / Cloud Logging), the Slack webhook grouped and rate-limited, global catchers installed.
 const errlog = createErrlog({ alerts: createErrorAlerts() });
@@ -59,7 +60,7 @@ import { createAlerts } from './alerts.mjs';
 import { createRunpodNotice } from './runpod-notice.mjs';
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
 const alerts = createAlerts();
-import './local-dealers.mjs';   // sets globalThis.LOCAL_DEALERS before dealers.js adds the local-only dealers
+import { liveDealers } from './local-dealers.mjs';   // sets globalThis.LOCAL_DEALERS (and LOCAL_LIVE) before dealers.js adds the local-only dealers
 import { DEALERS } from '../public/dealers.js';   // the dealers' idle lists (which takes a chain at rest is laid from)
 
 loadEnv();
@@ -85,6 +86,11 @@ const API_TOKEN = process.env.API_TOKEN ?? "";   // satt → POST /api/* kräver
 mkdirSync(ANSWERS, { recursive: true });
 mkdirSync(path.join(ROOT, "data"), { recursive: true });
 const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
+// Kevin 23 Nov ("du måste ha koll på sessionloggen live och så ser du vad jag ser medans jag testar"): the local game's
+// live session log (session-log.mjs; the page reports through POST /api/sessionlog, public/sessionlog.html shows it). Only
+// where SESSION_LOG=1 (a local .env): never on staging or production. The server's own lip-sync lines join it.
+const sessionLog = process.env.SESSION_LOG === "1" ? createSessionLog({ file: path.join(ROOT, "data", "session-log.jsonl") }) : null;
+sessionLog?.teeConsole(/arbetare uppkopplad|kopplade ner|podden |: fel |för långsam|refused|^larm|Error/);   // not its line per rendered call, nor the warm-up
 // the open table an anonymous visitor of /studio/ is sent to (Kevin 18 Nov, o1794996051945): Paow, English, desktop
 const STUDIO_ANON_TABLE = process.env.STUDIO_ANON_TABLE || "prive-blackjack-161";
 const MAINTENANCE_DEFAULT = "We are currently doing maintenance work. The dealer may not speak for a while.";
@@ -110,7 +116,8 @@ const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).
 // rest runs over a chain of them instead of the still (shared-table.mjs withIdle, rorlig-lipsync.mjs idleChain). Frames
 // are read from each file; a dealer with Kling loops (dur 5.04, not rest-to-rest takes) or missing files rests on the
 // still as before. The worker image must carry these takes under the same names.
-const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2)/([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
+// Kevin 22 Nov: a dealer built live in Klippstudio keeps his idles in his build folder (live-<stamp>/, local-dealers.mjs)
+const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2|live-[0-9-]+)/([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
 // Emil 28 Oct / 10 Nov: the dealers whose deal takes run at a table's tempo (studio-tables.mjs TEMPOS): both of them.
 const TEMPO_DEALERS=GAME_DEALERS;
 const READY_TAKES=Object.fromEntries([...GAME_DEALERS,...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
@@ -749,6 +756,10 @@ async function api(req, res, route) {
   // Kevin 28 Oct: the maintenance banner's state for one dealer (or all): the table polls it (maintenance-notice.js)
   if (req.method === "GET" && route === "notice") return json(res, 200, runpodNotice.state(new URL(req.url, "http://x").searchParams.get("dealer") || null));
   // + the dial-in pod (Klippstudio's status line, Kevin 22 Nov): is a worker connected, for which dealers, with what engine
+  if (sessionLog && route === "sessionlog") {
+    if (req.method === "POST") { try { sessionLog.take(await body(req, 400000)); } catch {} return json(res, 200, { ok: true }); }
+    return json(res, 200, sessionLog.since(Number(new URL(req.url, "http://x").searchParams.get("after")) || 0));
+  }
   if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { runpod: runpodNotice.state(null), rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }),
     pod: Boolean(pod), name: pod ? (process.env.LIPSYNC_POD_NAME ?? null) : null, dealers: (process.env.LIPSYNC_POD_DEALERS ?? "").split(",").map(s => s.trim()).filter(Boolean), voiceWaitMs: VOICE_WAIT_MS,
     avatars: pod ? Object.fromEntries([...pod.dealers].map(([a, d]) => [a, { up: d.sessionReady, encoder: d.info.encoder ?? null }])) : {} });
@@ -994,11 +1005,8 @@ async function handleHttp(req, res) {
     // Kevin 19 Nov: Skorpion's idles are whichever idle clips are present in v2/ right now (the Klippstudio app moves removed ones to v2/_disabled/); scanned live so add/remove in the app takes effect on the next page load.
     try { const sdir = path.join(PUBLIC, "media", "dealers", "skorpion", "v2"); skorpionIdles = ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar"].filter(k => { try { statSync(path.join(sdir, k + ".mp4")); return true; } catch { return false; } }); } catch {}
     // Kevin 20 Nov: dealers built live in Klippstudio (build-bank-dealer.py): their current build folder, landing frames and idles
-    const live = {};
-    for (const id of LOCAL_DEALERS) { try { const base = path.join(PUBLIC, "media", "dealers", id), cur = JSON.parse(readFileSync(path.join(base, "current.json"), "utf8")), dir = path.join(base, cur.dir), m = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8"));
-      let tracks = null; try { tracks = JSON.parse(readFileSync(path.join(dir, "tracks.json"), "utf8")); } catch {}   // dealt-card tracks (build-bank-dealer.py)
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, idles: ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar", "handflator", "handknack", "handknapp", "handbjud", "handgnid"].filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) }; } catch {} }
-    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.KS_OFF=${ksOff()};globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};globalThis.SKORPION_IDLES=${JSON.stringify(skorpionIdles)};globalThis.LOCAL_LIVE=${JSON.stringify(live)};`); return; }
+    const live = liveDealers(LOCAL_DEALERS, PUBLIC);
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.SESSION_LOG=${Boolean(sessionLog)};globalThis.KS_OFF=${ksOff()};globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};globalThis.SKORPION_IDLES=${JSON.stringify(skorpionIdles)};globalThis.LOCAL_LIVE=${JSON.stringify(live)};`); return; }
   if (p === "/notice.js") { const text = runpodNotice.text(null); res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.MAINTENANCE_NOTICE=${JSON.stringify(text)};`); return; }
   if(p.startsWith('/answers/')){
     // Worker/session metadata is private; only generated MP4s can be served.
@@ -1071,6 +1079,11 @@ const room = new WebSocketServer({ noServer: true, maxPayload:4096 });
 const workers = new WebSocketServer({ noServer: true });
 http.on("upgrade", (req, socket, head) => {
   let url; try { url = new URL(req.url, "http://x"); } catch { socket.destroy(); return; }
+  // Kevin 23 Nov ("när Paow delar ut första kortet så stelnar det"): a lip-sync worker that dials in over a public https
+  // address (the local game's tunnel, a new name every time it restarts) tells this server that address at once. Before,
+  // only a page request did, and a fixed RORLIG_PUBLIC_URL of a tunnel that was gone sent the worker to a dead host for
+  // the sound of every recorded line: "good luck" at the first card never got its mouth and she stood still.
+  if (/^\/lipsync-(rorlig|worker)$/.test(url.pathname) && !process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
   if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socket error"}`)); (pod ?? lip).adoptWorker(ws, url); });
   else if (url.pathname === "/lipsync-rorlig" && roulette.lipsync?.handles(url.searchParams.get("avatar"))) workers.handleUpgrade(req, socket, head, (ws) => roulette.lipsync.adopt(ws, url));   // the roulette's Astrid (astrid2r)
   else if (url.pathname === "/lipsync-rorlig" && rorlig) workers.handleUpgrade(req, socket, head, (ws) => rorlig.adoptWorker(ws, url));

@@ -5,9 +5,30 @@ import { loadEnv } from './env.mjs';
 loadEnv();
 globalThis.LOCAL_DEALERS = (process.env.LOCAL_DEALERS ?? '').split(',').map(s => s.trim()).filter(Boolean);
 // and which of his idle takes are built (v2/meta.json picks), so dealers.js lists only clips that exist
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 try {
   const m = JSON.parse(readFileSync(fileURLToPath(new URL('../public/media/dealers/adebayor/v2/meta.json', import.meta.url)), 'utf8'));
   globalThis.LOCAL_DEALERS_IDLES = Object.keys(m.picks ?? {}).filter(t => !/^(pos|hole|flip)/.test(t));
 } catch { globalThis.LOCAL_DEALERS_IDLES = null; }
+
+// Kevin 22 Nov ("hon har fastnat"): the dealers built live in Klippstudio (build-bank-dealer.py: Skorpion Betsson, Betsson-dam)
+// need their idle lists on the server too, or it lays no wait under the player's turn and they stand as a still until he
+// acts. The same facts /local-dealers.js sends the page: each one's current build folder, landing frames, card tracks and
+// the idle takes that build has. The server reads them once at its start; the page asks again on every load.
+const LIVE_IDLES = ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar", "handflator", "handknack", "handknapp", "handbjud", "handgnid"];
+export function liveDealers(ids, publicDir) {
+  const live = {};
+  for (const id of ids ?? []) {
+    try {
+      const base = path.join(publicDir, "media", "dealers", id), cur = JSON.parse(readFileSync(path.join(base, "current.json"), "utf8"));
+      const dir = path.join(base, cur.dir), m = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8"));
+      let tracks = null; try { tracks = JSON.parse(readFileSync(path.join(dir, "tracks.json"), "utf8")); } catch {}   // dealt-card tracks (build-bank-dealer.py)
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length,
+        idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
+    } catch {}
+  }
+  return live;
+}
+globalThis.LOCAL_LIVE = liveDealers(globalThis.LOCAL_DEALERS, fileURLToPath(new URL('../public', import.meta.url)));

@@ -30,6 +30,8 @@ import { faceAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
 const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, tyst: () => videoBuffer.quiet() });
+// Kevin 23 Nov: the local game's live session log (session-log.js): what is on screen, said to the server as it happens
+if (globalThis.SESSION_LOG) import("./session-log.js").then(m => m.startSessionLog({ session: tableSession, dealerId: dealer.id })).catch(() => {});
 // Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
 // down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
 // welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.
@@ -832,9 +834,13 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // Kevin 27 Oct ("hon måste gå tillbaka till startpositionen innan ny utdelning"): a table step that arrives while a
     // random idle is mid-take waits for that take's last frame (VILA, at most ~1.6 s) instead of cutting it; the step
     // then starts from its timeline offset (play: timelineTime), so the cards land when they would have anyway.
+    // Kevin 23 Nov ("när Paow delar ut första kortet så stelnar det"): only an idle still PLAYING is waited for. One that has
+    // already reached its last frame (settleIdleBy lands it ~120 ms before the round's first take) has no end left to wait
+    // for: finish() had run, the step was parked for good and the first card's take never showed. She stood on the idle's
+    // last frame for 2.5 s, the card appeared by itself, and the next take cut in.
     playNow:item=>{yieldAnswer();
       const on=playing?.item??currentItem,v=cur;
-      if(on?.kind==='idle'&&!on.chain&&v&&Number.isFinite(v.duration)&&v.duration-v.currentTime<=1.8&&item.kind==='shared-game'&&!pendingStep){pendingStep=item;return;}
+      if(on?.kind==='idle'&&!on.chain&&finishCurrent&&v&&!v.ended&&Number.isFinite(v.duration)&&v.duration-v.currentTime>1/24&&v.duration-v.currentTime<=1.8&&item.kind==='shared-game'&&!pendingStep){pendingStep=item;return;}
       pendingStep=null;if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
     // A line over the clips: its sound plays on top of the deal, no idle starts until it ends. True when this viewer hears
     // the language the mouth was synced to (else the line plays without the mouth).

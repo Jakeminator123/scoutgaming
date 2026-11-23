@@ -30,6 +30,22 @@ export const STUDIO_CHOICES = Object.freeze({
   logoPos: ["both", "felt", "header"],
 });
 
+// Kevin 22 Nov ("jag vill kunna fixa loading skärmen också, de är fult"): a table's own loading screen (public/gpu-grind.js),
+// set in Klippstudio's Bord panel. Behind it the table's room or its dealer, or a dark or the old green ground; on it the
+// scout/gaming mark, the table's own logo or none; any accent colour; two short lines of text (empty: the screen's own).
+export const LOADING_CHOICES = Object.freeze({ bg: ["room", "dealer", "dark", "green"], logo: ["scout", "table", "none"] });
+const loadingText = (s, n) => (typeof s === "string" ? s.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n) : "");
+export function loadingOf(v) {
+  if (!v || typeof v !== "object") return null;
+  return {
+    bg: LOADING_CHOICES.bg.includes(v.bg) ? v.bg : "room",
+    logo: LOADING_CHOICES.logo.includes(v.logo) ? v.logo : "scout",
+    accent: /^#[0-9a-f]{6}$/i.test(v.accent ?? "") ? v.accent.toLowerCase() : "#e6c88a",
+    title: loadingText(v.title, 40),
+    sub: loadingText(v.sub, 60),
+  };
+}
+
 // Tables saved with a dealer that is no longer in the game play on with the closest one: Mårten was built on Paow's plate
 // (Kevin 16 Oct), Dragan is Paow's partner on the same table; the classic Astrid and Adebayor go to Astrid (Emil 10 Nov).
 export const RETIRED_DEALERS = Object.freeze({ marten: "paow", dragge: "paow", astrid: "astrid2", adebayor: "astrid2" });
@@ -82,6 +98,8 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
       throw new Error("Logo must be a PNG, JPEG or WebP image under 300 KB");
     config.logo = input.logo || null;
     config.logoName = config.logo && typeof input.logoName === "string" ? input.logoName.slice(0, 80) : null;
+    const loading = loadingOf(input.loading);   // only a table that has one says so (older tables stay as they were)
+    if (loading) config.loading = loading;
     return config;
   }
 
