@@ -225,6 +225,60 @@ test('the same map asked for again, a frame apart, is not a new version: the one
   assert.equal(r.index('answer').fel,null);
 });
 
+// Kevin 23 Nov: a recorded call's mouth came 0.2-0.4 s late, because the worker fetched the line's whole clip (777 kB) for its
+// sound through the tunnel. The line's own sound file (the same audio, 47 kB) is what it fetches when there is one.
+test("the worker fetches a recorded line's sound from its small sound file when there is one, else from the clip", async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const {mkdirSync,writeFileSync}=await import('node:fs');
+  const dir=mkdtempSync(join(tmpdir(),'ljud-'));
+  mkdirSync(join(dir,'media/dealers/paow/repliker-ljud/sv'),{recursive:true});
+  writeFileSync(join(dir,'media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a'),'x');
+  const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://spel',publicDir:dir,log:()=>{},decodeLine:async()=>null});   // (this machine cannot decode it)
+  clearInterval(r.timer);
+  assert.equal(r.lineSound('/media/dealers/paow/repliker/sv/goodluck_2.mp4'),'/media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a');
+  assert.equal(r.lineSound('/media/dealers/paow/repliker/sv/bust_1.mp4'),'/media/dealers/paow/repliker/sv/bust_1.mp4','no sound file: the clip, as before');
+  const sent=[],h=[];
+  r.addWorker('paow',{readyState:1,off(ev,f){const i=h.indexOf(f);if(i>=0)h.splice(i,1);},send(m){if(typeof m==='string')sent.push(JSON.parse(m));},on(ev,f){if(ev==='message')h.push(f);}},{rutor_per_s:60,spar:2});
+  const now=Date.now();
+  const p=r.speak('paow','rum',{id:'gl',kind:'line',event:'goodluck',kartaStart:now+500,endAt:now+2500,line:'/media/dealers/paow/repliker/sv/goodluck_2.mp4'},[['vila',0,48]]);
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(sent.find(m=>m.t==='start').ljud_url,'https://spel/media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a');
+  [...h].forEach(f=>f(JSON.stringify({t:'done',id:sent.find(m=>m.t==='start').id}),false));await p;
+  rmSync(dir,{recursive:true,force:true});
+});
+
+test("a recorded line's sound goes to the worker with the job when this machine can decode it: nothing for the worker to fetch", async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const {mkdirSync,writeFileSync}=await import('node:fs');
+  const dir=mkdtempSync(join(tmpdir(),'ljud-'));
+  for(const d of ['repliker','repliker-ljud'])mkdirSync(join(dir,'media/dealers/paow',d,'sv'),{recursive:true});
+  writeFileSync(join(dir,'media/dealers/paow/repliker/sv/goodluck_2.mp4'),'x');writeFileSync(join(dir,'media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a'),'x');
+  const decoded=[],pcm=Buffer.alloc(48000,1);
+  const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://spel',publicDir:dir,log:()=>{},decodeLine:async f=>{decoded.push(f);return pcm;}});
+  clearInterval(r.timer);
+  const sent=[],bin=[],h=[];
+  r.addWorker('paow',{readyState:1,off(ev,f){const i=h.indexOf(f);if(i>=0)h.splice(i,1);},send(m){if(typeof m==='string')sent.push(JSON.parse(m));else bin.push(m);},on(ev,f){if(ev==='message')h.push(f);}},{rutor_per_s:60,spar:2});
+  await new Promise(r=>setTimeout(r,20));   // the worker is in: his lines are decoded ahead
+  assert.deepEqual(decoded.map(f=>f.split('/').slice(-3).join('/')),['repliker-ljud/sv/goodluck_2.m4a'],'from the small sound file, once');
+  const now=Date.now(),line={kind:'line',event:'goodluck',kartaStart:now+500,endAt:now+2500,line:'/media/dealers/paow/repliker/sv/goodluck_2.mp4'};
+  const a=r.speak('paow','rum',{...line,id:'gl1'},[['vila',0,48]]);
+  const st=sent.find(m=>m.t==='start');
+  assert.ok(st&&!st.ljud_url&&st.ljud_id==='gl1','at once, with its sound and no address to fetch');
+  assert.equal(Buffer.concat(bin).length,48000);
+  [...h].forEach(f=>f(JSON.stringify({t:'done',id:st.id}),false));await a;
+  r.speak('paow','rum',{...line,id:'gl2'},[['vila',0,48]]);
+  assert.equal(decoded.length,1,'never decoded twice');
+  // a machine without a decoder: the worker fetches the small file, as before
+  const r2=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://spel',publicDir:dir,log:()=>{},decodeLine:async()=>{throw Object.assign(new Error('no ffmpeg'),{code:'ENOENT'});}});
+  clearInterval(r2.timer);
+  const sent2=[],h2=[];
+  r2.addWorker('paow',{readyState:1,off(){},send(m){if(typeof m==='string')sent2.push(JSON.parse(m));},on(ev,f){if(ev==='message')h2.push(f);}},{rutor_per_s:60,spar:2});
+  await new Promise(r=>setTimeout(r,20));
+  r2.speak('paow','rum',{...line,id:'gl3'},[['vila',0,48]]);
+  assert.equal(sent2.find(m=>m.t==='start').ljud_url,'https://spel/media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a');
+  rmSync(dir,{recursive:true,force:true});
+});
+
 test('a worker that goes away mid-line ends that line at once, so the lines behind it do not wait', async () => {
   const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
   const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{}});
