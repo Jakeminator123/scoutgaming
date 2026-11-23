@@ -91,7 +91,7 @@ export const EN = {
   // the table & felt dialog and the boxes' screen-reader labels. Perfect Pairs, 21+3 and the felt names stay as they are.
   backToChat: 'Back to chat', guestName: 'Guest {n}', closeSettings: 'Close settings',
   designDefault: 'Default theme · BO connection unavailable', designPublished: 'Published design applied',
-  backToStudio: '← Back to Table Studio',
+  backToStudio: '← Back to Table Studio', chatAndTable: 'Chat & table',
   tableFelt: 'Table & felt', yourTable: 'ASTRID · YOUR TABLE', close: 'Close', tableShape: 'Table shape',
   shapeOriginal: 'Original', shapeRounded: 'Rounded', shapeExtended: 'Extended · no edges', customFelt: 'Custom felt',
   feltNote: 'Same game and hand. These appearance choices affect your screen only.',
@@ -178,7 +178,7 @@ export const SV = {
   reconnectingTryAgain: 'Ansluter till bordet igen. Försök snart igen.',
   backToChat: 'Tillbaka till chatten', guestName: 'Gäst {n}', closeSettings: 'Stäng inställningar',
   designDefault: 'Standardtema · ingen anslutning till BO', designPublished: 'Publicerad design används',
-  backToStudio: '← Tillbaka till Table Studio',
+  backToStudio: '← Tillbaka till Table Studio', chatAndTable: 'Chatt och bord',
   tableFelt: 'Bord och filt', yourTable: 'ASTRID · DITT BORD', close: 'Stäng', tableShape: 'Bordets form',
   shapeOriginal: 'Original', shapeRounded: 'Rundat', shapeExtended: 'Utdraget · utan kanter', customFelt: 'Egen filt',
   feltNote: 'Samma spel och hand. Utseendet ändras bara på din skärm.',

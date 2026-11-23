@@ -50,7 +50,7 @@ test('the scripts no longer write the English UI strings themselves', () => {
 });
 
 // SV2-885 part 3 (4292's list, 23 Nov): the remaining English on lang=sv.
-const PART3 = ['demo-info-panel.js', 'shared-table.js', 'game-presentation.js', 'settings-dismiss.js', 'table-style.js', 'table-boxes.js', 'studio-table.js'];
+const PART3 = ['demo-info-panel.js', 'shared-table.js', 'game-presentation.js', 'settings-dismiss.js', 'table-style.js', 'table-boxes.js', 'studio-table.js', 'panel-toggle.js', 'settings-rooms.js'];
 
 test('part 3: the listed scripts ask texter.js for their words, and every key exists', () => {
   for (const f of PART3) {
@@ -83,4 +83,15 @@ test('part 3: roulette sets <html lang> from the table language', () => {
     assert.match(pub(f), /if \(TEXTER\[bordVal\.lang\]\) document\.documentElement\.lang = bordVal\.lang;/, f);
     assert.match(pub(f), /import \{ sprak, TEXTER \} from "\.\/text\.mjs";/, f);
   }
+});
+
+test('part 3 review (4292): the panel buttons and the Settings room heading follow the language', () => {
+  const pt = pub('panel-toggle.js'), sr = pub('settings-rooms.js');
+  for (const s of ["'Close chat'", "'Chat & table'"]) assert.ok(!pt.includes(s), `panel-toggle.js still writes ${s}`);
+  assert.equal(SV.closeChat, 'Stäng chatten'); assert.equal(SV.chatAndTable, 'Chatt och bord');
+  // The nav heading is found by its key, so it is removed on sv too (its text is Rum there), and the new heading is t().
+  assert.ok(!sr.includes("==='Room'") && !sr.includes("textContent='Room'"), 'settings-rooms.js still matches or writes Room');
+  assert.match(sr, /querySelector\('h2\[data-t="studioRoom"\]'\)/);
+  assert.match(pub('index.html'), /<h2 data-t="studioRoom">Room<\/h2>/);
+  assert.equal(SV.studioRoom, 'Rum');
 });
