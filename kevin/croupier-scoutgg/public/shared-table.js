@@ -139,7 +139,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(nextRenderKey!==stateRenderKey){stateRenderKey=nextRenderKey;render();}
   }
   async function fetchState(){
-    if(document.hidden||polling||sending)return;polling=true;
+    // (also while the page is hidden, Kevin 23 Nov: syncPlayback below. A page that is not looked at still does not say it is
+    // inside the table: inside() is false then, as before.)
+    if(polling||sending)return;polling=true;
     // Emil 12 Nov: the question names the state this page has (since); when nothing changed the server answers with its
     // time alone (~60 bytes instead of ~5 kB, 86 times a minute), and the page keeps what it has
     try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state',...(state&&stateSig?{since:stateSig}:{}),...(inside()?{inne:true}:{})})});const b=await r.json();if(!r.ok)throw new Error(b.error);
@@ -378,11 +380,22 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   }
   lips?.setClock(()=>time());
   let stepTimerFor=0;
+  // is the page being painted? (an animation frame within the last 0.6 s: none are given to a page that is truly hidden)
+  let paintedAt=0;(function paint(){paintedAt=performance.now();globalThis.requestAnimationFrame?.(paint);})();
+  const painting=()=>performance.now()-paintedAt<600;
   function syncPlayback() {
     // Emil 13 Nov ("when you lose your seat you do not see the animations; I want to see and hear everything at the table
     // even when not seated: as it is it just looks broken"): the table plays for someone watching too. Before, nothing of
     // the plan was played without a seat (no takes, no cards dealt, no lines): the dealer stood still over a dimmed table.
-    if(document.hidden)return;updateClock();if(!state)return;
+    // Kevin 23 Nov ("she needs to keep going even if im off screen seems to affect the video play like it loses connection, all
+    // see the same view and se same time and stream"): a hidden page went deaf and blind until it was shown again: no state
+    // (fetchState stood still), no lines, no takes, then a stale picture and a jump. It now keeps following the table: its
+    // state and clock stay fresh, and her lines are still said (syncTalk: her voice goes on, as a stream's sound does in a
+    // covered window), so the page is where the table is the moment it is shown. Only the takes wait for that moment: a
+    // hidden page presents no video (they start in step with the clock on visibilitychange, below). A page that is still
+    // being painted although it says hidden (a pane of an app in the background) plays everything.
+    if(document.hidden&&!painting()){updateClock();if(state)syncTalk(time());return;}
+    updateClock();if(!state)return;
     const now=time(),plan=state.plan;
     syncTalk(now);
     const step=plan?.steps.find(s=>s.clip&&now>=s.startAt&&now<s.endAt);
