@@ -786,3 +786,19 @@ html.rd:not(.desk) .rd-float-field i svg { width: 15px; height: 15px; fill: none
 html.rd:not(.desk) .rd-float-open { position: relative; width: 32px; height: 32px; font-size: 16px; flex: none; }
 /* low view: two lines, so the column ends above box 1 */
 html.rd.rd-compact:not(.desk) .rd-fm:first-child:nth-last-child(3) { display: none; }
+
+/* Kevin 23 Nov 23:58 (the live-casino camera's table, with a screenshot of a live table: "add sidebets like this looks
+   better with sidebets and bet behind"): a dealer at a table of his own (html[data-own-table], own-table.js) has the betting
+   spots PRINTED on his felt, exactly under these boxes (ny-dealer-bilder/script/live_table.py: the stake's spot with a ring
+   of marks, PERFECT PAIRS up left, 21+3 up right, BET BEHIND below). So there the boxes draw no outlines and no letters of
+   their own: only what is chosen or whose turn it is, the chips, the number and the name, which stand under the BET BEHIND
+   field. (The game has no bet-behind play: that field is printing.) Every other table is as before. */
+html[data-own-table] .table-box .bet-ring { opacity: 0; }
+html[data-own-table] .table-box:is(.is-turn, .is-selected, .is-active) .bet-ring, html[data-own-table] .main-bet:focus-visible .bet-ring,
+html[data-own-table] .table-boxes[data-selecting=true] .table-box .bet-ring { opacity: 1; }
+html[data-own-table] .table-box .seat-person { opacity: 0; }
+html[data-own-table] .table-box .side-bet .side-outline { opacity: 0; }
+html[data-own-table] .table-box .side-bet:is(:hover, :focus-visible) .side-outline { opacity: .9; }
+html[data-own-table] body .side-bet .side-label { opacity: 0; }
+html[data-own-table] body .table-box .seat-number { transform: translateY(17px); }
+html[data-own-table] body .table-box .seat-owner { transform: translateY(15px); }
