@@ -39,6 +39,13 @@ export function liveDealers(ids, publicDir) {
         const t = JSON.parse(readFileSync(path.join(dir, "table", "table.json"), "utf8"));
         const rooms = (t.rooms ?? []).filter(r => /^[a-z0-9]{1,24}$/.test(r?.id ?? "") && /^#[0-9a-f]{6}$/i.test(r?.felt ?? "")).map(r => ({ id: r.id, name: String(r.name ?? r.id).slice(0, 40), felt: r.felt.toLowerCase() }));
         if (plate && rooms.length && Number.isFinite(t.railTop) && Number.isFinite(t.wideTop)) table = { railTop: t.railTop, wideTop: t.wideTop, rooms };
+        // the layers' sizes, and his own desktop frame (public/desk-mode.js setFrame) and phone drop, when the table says so
+        const pair = v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n > 0 && n < 8000) ? v : null;
+        if (table && pair(t.frame)) table.frame = t.frame;
+        if (table && pair(t.wide)) table.wide = t.wide;
+        const dk = t.desk;
+        if (table && dk && [dk.k, dk.row0, dk.wideRows, dk.wideY].every(Number.isFinite)) table.desk = { k: dk.k, row0: dk.row0, wideRows: dk.wideRows, wideY: dk.wideY };
+        if (table && Number.isFinite(t.phoneDrop) && t.phoneDrop > 0 && t.phoneDrop < 600) table.phoneDrop = t.phoneDrop;
       } catch {}
       live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
         idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };

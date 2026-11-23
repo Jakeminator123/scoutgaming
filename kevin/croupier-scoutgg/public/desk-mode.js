@@ -34,7 +34,18 @@
     var r = q.get('room'); if (!r) r = localStorage.getItem('room'); setRoom(r || 'darkhall');
   } catch (e) {}
 
+  // FRAME: the frame's width as a share of the scene's height. .9 shows frame rows 120-1320 (desk.css). A dealer filmed from
+  // another camera may ask for his own (setFrame, Kevin 23 Nov: the live-casino camera's dealer has his head at the very top
+  // of the frame, and at .9 the window cut his hair off): the share, the first frame row the window shows, and which frame
+  // rows his widened table picture covers. desk.css draws from the custom properties set there.
   var COL_MIN = 268, COL_MAX = 430, FRAME = .9, on = false, mode = '';
+  function setFrame(f) {
+    var ok = f && f.k > .5 && f.k <= 1.2;
+    FRAME = ok ? f.k : .9;
+    if (ok) { html.dataset.deskFrame = '1'; html.style.setProperty('--fwk', String(f.k)); html.style.setProperty('--row0', String(f.row0 || 0)); html.style.setProperty('--wide-rows', String(f.wideRows || 1440)); html.style.setProperty('--wide-y', String(f.wideY || 0)); }
+    else { delete html.dataset.deskFrame; ['--fwk', '--row0', '--wide-rows', '--wide-y'].forEach(function (k) { html.style.removeProperty(k); }); }
+    apply();
+  }
   function layout(w, h) {
     var gut = Math.round(Math.min(26, Math.max(14, w * .016))), fw = FRAME * h, side = (w - fw) / 2 - 2 * gut;
     if (side >= COL_MIN) return { mode: 'two', sh: h, fx: (w - fw) / 2, col: Math.min(COL_MAX, side), gut: gut };
@@ -69,6 +80,6 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchAll);
   else watchAll();
   // app.js calls this once it knows the dealer for sure (a studio table's own dealer, or Astrid's filmed table)
-  window.deskMode = { setKeyed: function (k) { keyed = !!k; apply(); }, setRoom: function (room) { setRoom(room && room.id, room && room.wide); },
+  window.deskMode = { setKeyed: function (k) { keyed = !!k; apply(); }, setFrame: setFrame, setRoom: function (room) { setRoom(room && room.id, room && room.wide); },
     get on() { return on; } };
 })();

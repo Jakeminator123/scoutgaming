@@ -6,6 +6,7 @@
 // in his build folder's table/), each as large as the page's frame (1080 x 1920) and once more for the desktop table's wide
 // picture (2560 x 1440, desk.css):
 //   rooms/<id>.jpg, <id>-wide.jpg   the room's wall, from the top down to the rail (railTop / wideTop rows)
+//   (table.json desk: his own desktop frame, desk-mode.js setFrame, and which frame rows the wide picture covers)
 //   shade.jpg, shade-wide.jpg       the felt's light and grain, MULTIPLIED into the felt's colour from the rail down
 //   table.png, table-wide.png       what lies on the felt: the rail, the print, the 3D shoe with its shadow (clear elsewhere)
 // Put together here: wall, colour x shade, top layer. The felt is the room's own (rooms[].felt) unless the table has a colour
@@ -40,6 +41,7 @@ export function ownTable(dealer, { still, stage, desk = () => globalThis.deskMod
   const html = document.documentElement; html.dataset.ownTable = dealer.id;   // table-style.js and desk-felt.js leave his felt alone
   const v = `?v=${t.v}`, [FW, FH] = t.frame ?? [1080, 1920], [WW, WH] = t.wide ?? [2560, 1440];
   let room = ownRoom(dealer), job = 0, shown = '';
+  if (t.desk) desk()?.setFrame?.(t.desk);                               // his own desktop frame: his whole head in the window (desk-mode.js)
   const felt = () => /^#[0-9a-f]{6}$/i.test(stage?.dataset.feltColor ?? '') ? stage.dataset.feltColor : room.felt;
   async function paint() {
     const colour = felt(), want = `${room.id}|${colour}`;
