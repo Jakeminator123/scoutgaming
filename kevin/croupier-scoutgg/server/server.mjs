@@ -94,7 +94,7 @@ const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
 const sessionLog = process.env.SESSION_LOG === "1" ? createSessionLog({ file: path.join(ROOT, "data", "session-log.jsonl") }) : null;
 sessionLog?.teeErrors();              // the error logs' lines (stderr)
 sessionLog?.followAudit(tableDb);     // the table database's audit trail: bets, moves, plans, settlements
-sessionLog?.teeConsole(/arbetare uppkopplad|kopplade ner|podden |: fel |för långsam|refused|^larm|Error/);   // not its line per rendered call, nor the warm-up
+sessionLog?.teeConsole(/arbetare uppkopplad|kopplade ner|podden |: fel |för långsam|för sent|samma karta|refused|^larm|Error/);   // not its line per rendered call, nor the warm-up
 // the open table an anonymous visitor of /studio/ is sent to (Kevin 18 Nov, o1794996051945): Paow, English, desktop
 const STUDIO_ANON_TABLE = process.env.STUDIO_ANON_TABLE || "prive-blackjack-161";
 const MAINTENANCE_DEFAULT = "We are currently doing maintenance work. The dealer may not speak for a while.";

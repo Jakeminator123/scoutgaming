@@ -188,6 +188,43 @@ test('a two-lane worker takes an urgent remap at once beside a long line, and st
   assert.equal(r.index('answer').fel,null);
 });
 
+// Kevin 23 Nov ("hon slutade prata vid flera tillfällen"): at 12:54:38 her mouth stood still for 56 frames as the cards came.
+// The answer she was saying got its new map over the deal takes twice, a frame apart; the second request stopped the first
+// (the worker took 0.65 s to stop) and started again beside the round's first call: 0.7 s late.
+test('the same map asked for again, a frame apart, is not a new version: the one in hand goes on and nothing is stopped', async () => {
+  const {RorligLipsync,sameMapFrom}=await import('../server/rorlig-lipsync.mjs');
+  const idle=[['lugn7',40,58]],deal=n=>[['lugn7',40,n],['pos3-i',0,40]];
+  assert.ok(sameMapFrom(deal(58),deal(59),53),'the takes a frame later: one frame to borrow for, the rest is there');
+  assert.ok(sameMapFrom(deal(58),deal(58),52)&&sameMapFrom([['vila',0,60]],[['vila',0,61]],0));
+  assert.ok(sameMapFrom([['lugn7',41,57],['pos3-i',0,40]],deal(58),52),'the whole talk a frame earlier');
+  assert.ok(!sameMapFrom(idle,deal(58),52),'another take under it: a new map');
+  assert.ok(!sameMapFrom(deal(58),deal(64),52),'six frames apart: a new map');
+  assert.ok(!sameMapFrom([],[],0)&&!sameMapFrom(deal(58),deal(58),200),'nothing to compare is not the same');
+  const logs=[],r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:m=>logs.push(m),maxLanes:2});
+  clearInterval(r.timer);
+  const sent=[],h=[];
+  r.addWorker('paow',{readyState:1,off(ev,f){const i=h.indexOf(f);if(i>=0)h.splice(i,1);},send(m){if(typeof m==='string')sent.push(JSON.parse(m));},on(ev,f){if(ev==='message')h.push(f);}},{rutor_per_s:60,spar:2});
+  const msg=m=>[...h].forEach(f=>f(JSON.stringify(m),false));
+  const now=Date.now(),answer={id:'answer',kind:'answer',kartaStart:now-3000,endAt:now+2000};
+  const v1=r.speak('paow','rum',answer,idle,{pcm:Buffer.alloc(4800)});
+  const v2=r.speak('paow','rum',answer,deal(58),{fran:52});          // the round starts: the cards come under the answer
+  assert.ok(sent.some(m=>m.t==='avbryt'&&m.id==='answer#1'),'the map over the wait is stopped');
+  msg({t:'error',id:'answer#1',reason:'avbruten'});
+  await v1;await new Promise(r=>setImmediate(r));
+  assert.equal(sent.filter(m=>m.t==='start').at(-1).id,'answer#2');
+  const starts=sent.filter(m=>m.t==='start').length;
+  const again=r.speak('paow','rum',answer,deal(59),{fran:53});      // the same takes asked for again, a frame later
+  assert.equal(again,v2,'the same promise: the version in hand');
+  assert.equal(sent.filter(m=>m.t==='start').length,starts,'nothing new is started');
+  assert.ok(!sent.some(m=>m.t==='avbryt'&&m.id==='answer#2'),'and the version in hand is not stopped');
+  assert.ok(logs.some(l=>/samma karta/.test(l)));
+  const hit=r.speak('paow','rum',answer,[['lugn7',40,58],['pos3-i',0,20],['pos3-v',0,20]],{fran:80});   // a hit: other takes under it
+  assert.ok(sent.some(m=>m.t==='avbryt'&&m.id==='answer#2'),'a map with other takes is a new version, as before');
+  msg({t:'error',id:'answer#2',reason:'avbruten'});await v2;await new Promise(r=>setImmediate(r));
+  msg({t:'done',id:'answer#3'});await hit;
+  assert.equal(r.index('answer').fel,null);
+});
+
 test('a worker that goes away mid-line ends that line at once, so the lines behind it do not wait', async () => {
   const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
   const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{}});

@@ -158,6 +158,23 @@ export function alignCall(talk, prev) {
  */
 // A worker slower than this cannot keep ahead of the picture (a healthy 4090 makes 55–63 frames/s)
 const MIN_FPS = 30;
+// The map `next` asks for nothing the version made over `old` lacks, from frame `from` on: every frame of it is the same
+// take and frame as one of `old` at most `slack` frames away (the page finds a patch by its take and frame, so a patch a
+// frame or two off its place is the right mouth 40-80 ms off the voice), but for at most `slack` frames it borrows for.
+// So the same takes starting a frame later, or the whole talk a frame earlier, is the same map; another take is not.
+// Maps as kartaFor lays them: [[take, firstFrame, count], …]. With fewer than three frames to compare: not the same.
+const SAME_SLACK = 2;
+const perFrame = karta => (karta ?? []).flatMap(([take, first, n]) => Array.from({ length: n }, (_, i) => take === 'vila' ? 'vila' : `${take}:${first + i}`));
+export function sameMapFrom(old, next, from = 0, slack = SAME_SLACK) {
+  const x = perFrame(old), y = perFrame(next);
+  let hit = 0, miss = 0;
+  for (let j = Math.max(0, from); j < y.length; j++) {
+    let found = false;
+    for (let i = Math.max(0, j - slack); i <= j + slack && i < x.length && !found; i++) found = x[i] === y[j];
+    if (found) hit++; else if (++miss > slack) return false;
+  }
+  return hit >= 3;
+}
 
 export class RorligLipsync {
   #slowSeen = null;   // worker name|gpu -> when its 'too slow' was last logged (#k885c9)
@@ -302,8 +319,18 @@ export class RorligLipsync {
   speak(dealer, room, talk, karta, { pcm = null, fran = 0 } = {}) {
     const s = this.s.get(dealer);
     const old = this.talks.get(talk.id);
+    // Kevin 23 Nov ("hon slutade prata vid flera tillfällen": at 12:54:38 her mouth stood still for a second as the cards
+    // came, 56 frames without a patch): the answer she was saying was given its new map over the deal takes twice, a frame
+    // apart. The second request stopped the first (a worker takes ~0.65 s to stop) and started again beside the round's
+    // first call, so the mouth came 0.7 s late. A map with the same takes and frames as the version in hand or made,
+    // from the frame still needed, is not a new version: that one goes on.
+    if (old && !old.error && (old.fran ?? 0) <= fran + SAME_SLACK && sameMapFrom(old.karta, karta, Math.max(old.fran ?? 0, fran))) {
+      this.log(`läppsynk rörlig [${dealer}]: ${talk.event ?? talk.kind} fick samma karta igen (från ruta ${fran}), version ${old.ver} går vidare`);
+      if (pcm && !old.pcm) old.pcm = pcm;
+      return old.promise ?? Promise.resolve();
+    }
     old?.abort?.();   // the worker stops making the version this map replaces
-    const rec = { room, ver: (old?.ver ?? 0) + 1, pieces: [], done: false, error: null, at: Date.now(), pcm: pcm ?? old?.pcm ?? null, pcmWs: old?.pcmWs ?? null, talk };
+    const rec = { room, ver: (old?.ver ?? 0) + 1, pieces: [], done: false, error: null, at: Date.now(), pcm: pcm ?? old?.pcm ?? null, pcmWs: old?.pcmWs ?? null, talk, karta, fran };
     this.talks.set(talk.id, rec);
     // Emil 6 Nov: a recorded call whose map was made before is sent from the cache at once, no worker and no queue; a new
     // one is kept when the worker is done with it (the key: the dealer, the worker's engine, the line and the map)
@@ -315,7 +342,7 @@ export class RorligLipsync {
       s?.recent.unshift({ what: talk.event ?? talk.kind, ver: rec.ver, fran, worker: 'lager', queue: 0, first: 0, total: 0, spare: null, steg: null, error: null });
       if (s) s.recent.length = Math.min(s.recent.length, 20);
       queueMicrotask(() => { for (const p of rec.pieces) this.onPiece(room, talk.id, p.meta, p.bytes); });
-      return Promise.resolve();
+      return rec.promise = Promise.resolve();
     }
     const base = this.publicBase();
     const run = (w, map) => new Promise(resolve => {
@@ -341,7 +368,9 @@ export class RorligLipsync {
       let pending = null;
       const onMsg = (data, isBinary) => {
         if (isBinary) {
-          if (pending) { const meta = { ...pending, ver: rec.ver }; pending = null; if (tm.first === null) { tm.first = Date.now() - sent; tm.spare = Math.round(talk.kartaStart + fran * 1000 / 24 - Date.now()); } const bytes = Buffer.from(data); rec.pieces.push({ meta, bytes }); this.onPiece(room, talk.id, meta, bytes); }
+          if (pending) { const meta = { ...pending, ver: rec.ver }; pending = null; if (tm.first === null) { tm.first = Date.now() - sent; tm.spare = Math.round(talk.kartaStart + fran * 1000 / 24 - Date.now());
+              // the mouth's first patch after its frame was due: seen as a mouth standing still while she speaks (in the session log)
+              if (tm.spare < -120) this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: munnen kom för sent, ${-tm.spare} ms efter sin första ruta (${tm.what} v${rec.ver} från ruta ${fran}, kö ${tm.queue} ms, första bit ${tm.first} ms)`); } const bytes = Buffer.from(data); rec.pieces.push({ meta, bytes }); this.onPiece(room, talk.id, meta, bytes); }
           return;
         }
         let m; try { m = JSON.parse(String(data)); } catch { return; }
@@ -372,7 +401,7 @@ export class RorligLipsync {
     // idle: the idle takes in the map, which only a worker that announced them can make (#pump); map: the map as sent
     // (rewritten to rest frames for the fallback worker); a 'retry' from run queues the job again on another worker
     let job;
-    return new Promise(resolve => {
+    return rec.promise = new Promise(resolve => {
       job = { deadline: talk.kartaStart + fran * 1000 / 24, stale: () => rec !== this.talks.get(talk.id), voiceAt: () => rec.pcmWs, idle: idleTakesIn(karta), map: karta, retried: false,
         run: (w) => run(w, job.map).then(r => { if (r === 'retry') { s.jobs.push(job); queueMicrotask(() => this.#pump(dealer)); } else resolve(); }, resolve) };
       s.jobs.push(job);
