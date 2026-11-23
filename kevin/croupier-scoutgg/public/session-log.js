@@ -23,6 +23,7 @@ export function startSessionLog({ session = '', dealerId = '' } = {}) {
   const lay = () => (document.documentElement.classList.contains('desk') ? 'dator' : 'mobil');
   let who = '????'; try { who = sessionStorage.getItem('sl-who') ?? Math.random().toString(36).slice(2, 6); sessionStorage.setItem('sl-who', who); } catch {}
   const ev = (k, d = {}) => { if (q.length < 600) q.push({ t: now(), k, ...d }); };
+  globalThis.__logEv = ev;   // for the few events the page's own code reports (app.js: back in phase after the table was hidden)
   const send = () => {
     if (!q.length) return;
     const body = JSON.stringify({ s: session, d: dealerId, lay: lay(), who, ev: q.splice(0) });

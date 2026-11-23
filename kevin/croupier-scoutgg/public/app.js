@@ -210,6 +210,7 @@ const chainItem = c => ({ url: dealer.idles?.find(i => i.id === c.take)?.url ?? 
 // A talk's chain keeps the glide/seek: the mouth map sits on tagged frames. Measured 18 Nov on five staging tables: every
 // wait piece came up 0.15-0.3 s late at Normal as well as Fast (the handover below had missed), glided to 1.3-1.58x.
 const waitChain = item => typeof item?.chain === 'string' && item.chain.startsWith('wait:');
+let backInPhaseUntil = 0;   // until then a wait's piece also starts at its place on the clock (the table just came back into view, below)
 // The idle to play after the one on screen, prepared in the hidden video while this one plays (e2e 20 Oct: setting src
 // after 'ended' took 40–200 ms per switch, a stop in VILA of up to 5 frames, twice as often with 1.6 s takes). The next
 // clip of a chain, else the next random idle. A deal or line that comes first simply takes the element instead.
@@ -422,7 +423,7 @@ async function play(item) {
     // (a 3 s idle up to 0.7 s late at most 1.3x: her answers' chains came up 0.45-0.6 s late on staging)
     const glide=item.chain&&smooth()&&!waitChain(item)&&offset>1/24&&offset<=Math.max(.35,.23*(v.duration||item.dur))&&(v.duration||item.dur)-offset>.3;
     if(glide){item.catchUp=true;v.playbackRate=Math.min(1.6,(v.duration||item.dur)/((v.duration||item.dur)-offset));}
-    const seek=glide||waitChain(item)?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
+    const seek=glide||(waitChain(item)&&performance.now()>backInPhaseUntil)?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
     if(seek) v.currentTime=seek;
     // Show the prepared layer BEFORE play(), so mobile WebKit does not start
     // decoding into an invisible layer and retain its first displayed frame.
@@ -561,7 +562,27 @@ function smooth() { return Boolean(dealer.sharedChat) && document.documentElemen
 // between her line on the result and the next bets); the next round's first card waits for the one on screen (settleIdleBy)
 function midRound() { return Boolean(gameTable?.playing) && !(dealer.sharedChat && gameTable?.settled); }
 function soonChain() { const u = gameTable?.upcomingChain; return u && u.untilStart() < SOON_MS ? u : null; }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) recoverPlayback(); });
+// Kevin 23 Nov ("hon slutade prata"): a table that was hidden (he had another window in front, 157 times in 75 minutes of
+// testing) came back on the clip it was paused on, seconds behind the table, and played it through. When she then spoke,
+// her talk's chain went on from the middle of ANOTHER clip: the page had to load and seek that one (1.7 s on its old
+// clip's last frame, WebKit) and her mouth, made for the chain's takes and frames, was missing meanwhile (26 frames at
+// 13:07:39). Back in view after more than a second, an idle that is not the clip the table names now (her talk's chain,
+// or the wait's) gives way to it at once, at its place on the table's clock: also a wait's piece, which otherwise plays
+// from its first frame (SV2-869), so the page is in phase again before she speaks.
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = performance.now(); return; }
+  const away = hiddenAt ? performance.now() - hiddenAt : 0;
+  hiddenAt = 0;
+  const chain = away > 1000 && dealer.ready ? gameTable?.idleChain : null, on = playing?.item ?? currentItem;
+  if (chain && running && on?.kind === 'idle' && finishCurrent && !(on.chain === chain.talk && on.startAt === chain.startAt)) {
+    if (globalThis.__lip) globalThis.__lip.ikapp = (globalThis.__lip.ikapp ?? 0) + 1;
+    globalThis.__logEv?.('ikapp', { borta: Math.round(away), fran: on.id ?? '', till: `idle_${chain.take}` });   // (the session log)
+    backInPhaseUntil = performance.now() + 1500;
+    finishCurrent(true);
+  }
+  recoverPlayback();
+});
 
 let captionUntil = 0;   // a text-only line's caption stays this long (dealer without recorded lines)
 let talkCaption = null, talkCaptionUntil = 0;   // a line spoken over the clips keeps its caption while the clips change under it
