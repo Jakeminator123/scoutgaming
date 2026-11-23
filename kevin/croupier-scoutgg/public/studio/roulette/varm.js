@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const ms = (v) => (v == null ? "–" : `${v} ms`);
 const betyg = (b) => (b == null ? "–" : b === "ok" ? `<span class="ok">ok</span>` : b === "nytt" ? `<span class="dim">mäts</span>` : `<span class="fel">${esc(b)}</span>`);
 const prov = (p) => (!p ? "–" : p.status !== "klar" ? `<span class="dim">pågår</span>` : p.fel ? `<span class="fel">${esc(p.fel)}</span>` : `första biten ${ms(p.forsta)}, hela ${ms(p.hela)}, ping ${ms(p.rtt)}`);
-const LAGE = { startar: "RunPod startar arbetaren (1–2 min), sedan provet", byter: "byter arbetare", godkänd: "godkänd, redo", behållen: "behållen (under gränsen)" };
+const LAGE = { startar: "RunPod startar (1–2 min per arbetare), sedan provet", byter: "byter arbetare", godkänd: "godkänd, redo", behållen: "behållen (under gränsen)" };
 const TWEEN = 650;
 
 // tiden kvar på sidans egen klocka: slut (performance.now()), hela bokade tiden (för stapeln) och en mjuk övergång vid ändring
@@ -75,8 +75,12 @@ async function visa() {
     // serverns tid rättar sidans bara när de skiljer sig märkbart (annars hoppar sekunderna fram och tillbaka)
     if (v.pa && (!forr || Math.abs(v.kvarMs - kvarNu()) > 1500 || Math.abs(v.totaltMs - totalt) > 1500)) sattTid(v.kvarMs, v.totaltMs, forr);
   }
-  $("lage").textContent = v.pa ? ` · ${LAGE[v.status] ?? v.status}` : "";
-  $("varm").innerHTML = `<b>${v.pa ? "PÅ" : "AV"}</b> · ${esc(v.status)}${v.fel ? ` · <span class="fel">${esc(v.fel)}</span>` : ""}` +
+  $("lage").textContent = v.pa ? ` · ${v.antal} arbetare · ${LAGE[v.status] ?? v.status}` : "";
+  const bok = v.bokningar ?? [], nar = (t) => new Date(t).toLocaleString("sv-SE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const bokHtml = bok.length ? `<table><tr><th>Från</th><th>Till</th><th>Arbetare</th><th></th></tr>${bok.map((b) =>
+    `<tr><td>${esc(nar(b.fran))}</td><td>${esc(nar(b.tills))}</td><td>${esc(b.antal)}</td><td><button data-avboka="${esc(b.id)}">Ta bort</button></td></tr>`).join("")}</table>` : `<p class="dim">Inga bokade tider.</p>`;
+  if ($("bokningar").dataset.html !== bokHtml) { $("bokningar").innerHTML = bokHtml; $("bokningar").dataset.html = bokHtml; }
+  $("varm").innerHTML = `<b>${v.pa ? `PÅ (${v.antal} arbetare)` : "AV"}</b> · ${esc(v.status)}${v.fel ? ` · <span class="fel">${esc(v.fel)}</span>` : ""}` +
     (v.forsok?.length ? `<table><tr><th>Försök</th><th>Arbetare</th><th>Plats</th><th>GPU</th><th>Provet</th><th>Omdöme</th></tr>${v.forsok.map((f, i) =>
       `<tr><td>${i + 1}</td><td>${esc(f.id)}</td><td>${esc(f.dc)}</td><td>${esc(f.gpu)}</td><td>${prov(f.prov)}</td><td>${betyg(f.betyg)}</td></tr>`).join("")}</table>` : "");
   const arb = k.arbetare ?? [];
@@ -91,11 +95,11 @@ async function visa() {
 async function satt(on) {
   $("starta").disabled = $("stoppa").disabled = true; svar(on ? "Startar…" : "Stoppar…", false, 0);
   try {
-    const r = await post({ pa: on, minuter: +$("minuter").value || 30 });
+    const r = await post({ pa: on, minuter: +$("minuter").value || 30, antal: +$("antal").value || 1 });
     const j = await r.json().catch(() => ({}));
     if (r.ok) {
       lage(Boolean(j.pa)); if (j.pa) sattTid(j.kvarMs, j.totaltMs, false);
-      svar(on ? "På. RunPod startar arbetaren (1–2 min), sedan provet." : "Av.");
+      svar(on ? "På. RunPod startar (1–2 min per arbetare), sedan provet." : "Av.");
     } else svar(felText(r, j), true);
   } catch (e) { svar(`Fel: ${e.message}`, true); }
   $("starta").disabled = $("stoppa").disabled = false;
@@ -128,6 +132,22 @@ function mer(min, knapp) {
   });
 }
 
+// bokningar: från och till i webbläsarens tid; servern slår på och av själv
+async function bokning(body, klart) {
+  try {
+    const r = await post(body), j = await r.json().catch(() => ({}));
+    svar(r.ok ? klart : felText(r, j), !r.ok);
+  } catch (e) { svar(`Fel: ${e.message}`, true); }
+  visa();
+}
+const lokal = (d) => new Date(d - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+{ const d = new Date(Date.now() + 3600_000); d.setMinutes(0, 0, 0); $("bokFran").value = lokal(d); $("bokTill").value = lokal(new Date(+d + 2 * 3600_000)); }
+$("boka").addEventListener("click", () => {
+  const fran = +new Date($("bokFran").value), tills = +new Date($("bokTill").value);
+  if (!fran || !tills) { svar("Fyll i från och till.", true); return; }
+  bokning({ boka: { fran, tills, antal: +$("bokAntal").value || 1 } }, "Bokat.");
+});
+$("bokningar").addEventListener("click", (e) => { const id = e.target?.dataset?.avboka; if (id) bokning({ avboka: id }, "Borttagen."); });
 $("starta").addEventListener("click", () => satt(true));
 $("minuter").addEventListener("keydown", (e) => { if (e.key === "Enter") satt(true); });
 $("stoppa").addEventListener("click", () => satt(false));

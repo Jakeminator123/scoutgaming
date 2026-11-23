@@ -32,6 +32,9 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
   const info = el.querySelector(".info");
   if (info && new URLSearchParams(location.search).get("lang") === "sv") info.textContent = "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid.";
   const gpuInfo = info?.textContent ?? "";
+  // ingen arbetare går att få just nu (serverns gpu.fel, Emil 23 nov: tomt RunPod-konto gav en skärm som stod för evigt utan ord)
+  const gpuFel = new URLSearchParams(location.search).get("lang") === "sv" ? "Ingen GPU är ledig för dealern just nu. Vi försöker igen av oss själva, det kan ta några minuter."
+    : "No GPU is free for the dealer right now. We keep trying on our own; this can take a few minutes.";
   // linjekontrollens ord på bordets språk (här och inte i text.mjs, som GPU-raden ovan)
   const N = new URLSearchParams(location.search).get("lang") === "sv"
     ? { natOver: "För svag anslutning", natTxt: "Din anslutning räcker inte för live-dealern", igen: "Mät igen", tapp: "tapp",
@@ -88,6 +91,7 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
     if (!laddat || !uppe) return;
     el.dataset.lage = lage;
     if (lage === "inaktiv" || lage === "nat") return;
+    if (info) { const t = gpu?.fel ? gpuFel : gpuInfo; if (info.textContent !== t) info.textContent = t; }
     // stapeln: närmar sig slutet medan man väntar (aldrig stilla, aldrig full förrän den är klar)
     const t = (performance.now() - vantaFran) / 1000;
     steg("gpu", redo() ? 1 : 0.92 * (1 - Math.exp(-t / 25)));

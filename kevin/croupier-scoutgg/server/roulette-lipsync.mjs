@@ -12,7 +12,7 @@
 // changes from there and the worker gets a new version of the map from that frame (omkarta, as the blackjack remaps an
 // answer when the cards change). No worker, no voice, or anything slow: the line is text only.
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync, renameSync, mkdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -189,7 +189,7 @@ export function bedom({ dc = null, ensam = false, recent = [], fore = null, info
   return { skal, matt: { rutorPerS: info?.rutor_per_s ?? null, forstaBitMs: info?.forsta_bit_ms ?? null, medianForsta: median, repliker: egna.length, timeouts } };
 }
 
-export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch, kropp = null }) {
+export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDir, katalog, voice, on = () => true, log = console.log, alert = null, fetchImpl = fetch, kropp = null, bokfil = null }) {
   if (!apiKey || !endpointId || !voice) return null;
   // the table's chain of clips, the same on every page (roulette-kropp.mjs; the routes share theirs)
   kropp ??= kroppFranKatalog(katalog, publicDir);
@@ -252,12 +252,14 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     // running for the players, the list is emptied (one that starts is listed again once it connects)
     if (!on() || !rorlig.ready(AVATAR)) { vakt.arbetare.clear(); return; }
     const st = rorlig.status()[AVATAR] ?? {};
-    const ep = await rp(`https://rest.runpod.io/v1/endpoints/${endpointId}?includeWorkers=true`);
-    const igang = (ep?.workers ?? []).filter((w) => w.desiredStatus === "RUNNING");
+    // (GraphQL, Emil 23 Nov: RunPod's REST host rest.runpod.io stopped resolving and the vakt went blind with it: no
+    // worker was tested or replaced, and a warm one was never approved)
+    const ep = (await gql("query { myself { endpoints { id pods { id desiredStatus costPerHr machine { dataCenterId gpuDisplayName } } } } }"))?.data?.myself?.endpoints?.find((e) => e.id === endpointId);
+    if (!ep) throw Error("endpointen hittas inte hos RunPod");
+    const igang = (ep.pods ?? []).filter((w) => w.desiredStatus === "RUNNING");
     for (const w of igang) {
       if (vakt.arbetare.has(w.id)) continue;
-      const q = { query: `query { pod(input: {podId: "${String(w.id).replace(/[^a-z0-9]/gi, "")}"}) { machine { dataCenterId gpuDisplayName } } }` };
-      const m = (await rp("https://api.runpod.io/graphql", { method: "POST", body: JSON.stringify(q) }).catch(() => null))?.data?.pod?.machine ?? {};
+      const m = w.machine ?? {};
       // the lines from now on are this worker's (recent is newest first; what was there before belongs to an earlier one)
       vakt.arbetare.set(w.id, { id: w.id, dc: m.dataCenterId ?? null, gpu: m.gpuDisplayName ?? null, pris: w.costPerHr ?? null, sedd: Date.now(), fore: st.recent?.[0] ?? null, betyg: "nytt" });
       log(`roulette läppsynk vakt: arbetare ${w.id} i ${m.dataCenterId ?? "?"} (${m.gpuDisplayName ?? "?"}, ${w.costPerHr ?? "?"} USD/h)`);
@@ -285,7 +287,7 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       vakt.byttVid = Date.now();
       log(`roulette läppsynk vakt: arbetaren ${a.id} (${a.dc}, ${a.gpu}) byts ut: ${a.betyg}`);
       vakt.logg.unshift({ at: new Date().toISOString(), id: a.id, dc: a.dc, gpu: a.gpu, varfor: a.betyg }); vakt.logg.length = Math.min(vakt.logg.length, 10);
-      await rp(`https://rest.runpod.io/v1/pods/${encodeURIComponent(a.id)}`, { method: "DELETE" }).catch((e) => log(`roulette läppsynk vakt: kunde inte ta bort ${a.id}: ${e.message}`));
+      await taBort(a.id).catch((e) => log(`roulette läppsynk vakt: kunde inte ta bort ${a.id}: ${e.message}`));
       vakt.arbetare.delete(a.id);
     }
   }
@@ -328,9 +330,29 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   // RunPod gives us tested (the test line above); a poor one is removed and RunPod starts another (workersMin keeps one),
   // at most three tries, then the best is kept with a warning. Off again when the time is up, by hand, and at every start
   // of this server (a warm worker never outlives a restart: nobody pays for one over the night by mistake).
-  const varm = { pa: false, fran: 0, tills: 0, status: "av", forsok: [], fel: null, timer: null };
+  // Emil 23 Nov (the demo mode): 1-3 warm workers (antal), and bookings: a time from-to with a number of workers, started
+  // and stopped by this server on its own. The one running and those to come are kept in a file (bokfil), so a deploy or
+  // a restart in the middle of a demo starts it again (before: every restart closed the warm worker). Only what a
+  // booking says is ever on: with none in its time, a restart still sets the endpoint to 0.
+  const varm = { pa: false, fran: 0, tills: 0, antal: 1, status: "av", forsok: [], fel: null, timer: null };
   const VARM_TAK = 240;                                             // minuter kvar som mest, även efter förlängningar
+  const VARM_ANTAL = 3, BOK_TAK = 12 * 60, BOK_MAX = 20;            // arbetare som mest; minuter per bokning; bokningar
+  const antalAv = (n) => Math.max(1, Math.min(VARM_ANTAL, Math.round(+n || 1)));
+  let bokningar = [];                                               // [{ id, fran, tills, antal }], id "nu" = den som går
+  try { if (bokfil) bokningar = JSON.parse(readFileSync(bokfil, "utf8")).filter((b) => b && Number.isFinite(b.fran) && Number.isFinite(b.tills) && b.tills > Date.now()).map((b) => ({ id: String(b.id), fran: b.fran, tills: b.tills, antal: antalAv(b.antal) })); } catch {}
+  function sparaBok() {
+    if (!bokfil) return;
+    try { mkdirSync(path.dirname(bokfil), { recursive: true }); writeFileSync(`${bokfil}.tmp`, JSON.stringify(bokningar)); renameSync(`${bokfil}.tmp`, bokfil); }
+    catch (e) { log(`roulette läppsynk varm: bokningarna sparas inte: ${e.message}`); }
+  }
+  // the one running, as a booking (so a restart finds it)
+  function bokNu() { bokningar = bokningar.filter((b) => b.id !== "nu"); if (varm.pa) bokningar.push({ id: "nu", fran: varm.fran, tills: varm.tills, antal: varm.antal }); sparaBok(); }
   const gql = (query) => rp("https://api.runpod.io/graphql", { method: "POST", body: JSON.stringify({ query }) });
+  // a worker removed (RunPod starts another when one is wanted)
+  const taBort = async (id) => {
+    const d = await gql(`mutation { podTerminate(input: { podId: "${String(id).replace(/[^a-z0-9]/gi, "")}" }) }`);
+    if (d?.errors?.length) throw Error(d.errors[0]?.message ?? "podTerminate");
+  };
   async function endpointConf() {
     const d = await gql("query { myself { endpoints { id name templateId gpuIds workersMin workersMax idleTimeout scalerType scalerValue executionTimeoutMs flashBootType locations networkVolumeId } } }");
     return d?.data?.myself?.endpoints?.find((e) => e.id === endpointId) ?? null;
@@ -350,6 +372,8 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
   }
   async function varmStopp(varfor) {
     varm.pa = false; clearInterval(varm.timer); varm.timer = null; varm.status = `av (${varfor})`;
+    // (a booking whose time it is goes with it: stopped by hand, it does not start again at the next look)
+    const nu = Date.now(); bokningar = bokningar.filter((b) => b.id !== "nu" && !(b.fran <= nu && b.tills > nu)); sparaBok();
     try { await sattMin(0); } catch (e) { varm.fel = e.message; log(`roulette läppsynk varm: kunde inte stänga: ${e.message}`); }
   }
   async function varmTick() {
@@ -357,6 +381,13 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     if (Date.now() > varm.tills) return varmStopp("tiden ute");
     if (["godkänd", "behållen"].includes(varm.status)) return;
     rorlig.activity(AVATAR);                                       // under testet: en session på den varma arbetaren
+    // several warm workers: no test line (it is one worker's own only when it is alone): approved when that many run, all in Europe
+    if (varm.antal > 1) {
+      const alla = [...vakt.arbetare.values()];
+      if (vakt.antal >= varm.antal && alla.length && alla.every((a) => !a.dc || EUROPA.has(a.dc))) { varm.status = "godkänd"; log(`roulette läppsynk varm: ${vakt.antal} arbetare igång`); }
+      else varm.status = "startar";
+      return;
+    }
     const a = [...vakt.arbetare.values()].find((x) => x.prov?.status === "klar" && !varm.forsok.some((f) => f.id === x.id));
     if (!a) { varm.status = varm.forsok.length ? "byter" : "startar"; return; }
     const b = bedom({ dc: a.dc, ensam: true, prov: a.prov, info: rorlig.status()[AVATAR]?.workers?.[0] ?? null });
@@ -369,12 +400,41 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     }
     varm.status = "byter";
     log(`roulette läppsynk varm: ${a.id} (${a.dc}, ${a.gpu}) byts: ${b.skal.join(", ")}`);
-    await rp(`https://rest.runpod.io/v1/pods/${encodeURIComponent(a.id)}`, { method: "DELETE" }).catch((e) => log(`roulette läppsynk varm: kunde inte ta bort ${a.id}: ${e.message}`));
+    await taBort(a.id).catch((e) => log(`roulette läppsynk varm: kunde inte ta bort ${a.id}: ${e.message}`));
     vakt.arbetare.delete(a.id);
   }
   const vaktPa = process.env.ROULETTE_VAKT !== "0" && process.env.ROULETTE_BRYGGA !== "1";
-  // at the start of this server: no warm worker left on from before (a deploy, a restart)
-  if (vaktPa && apiKey) setTimeout(() => endpointConf().then((e) => (e?.workersMin > 0 ? sattMin(0).then(() => log("roulette läppsynk varm: en varm arbetare från förut stängd")) : null)).catch(() => {}), 5000).unref?.();
+  // the warm workers on (a booking's time has come, or the server restarted in the middle of one)
+  async function varmPa(tills, antal, fran = Date.now()) {
+    const forst = !varm.pa, n = antalAv(antal);
+    varm.tills = tills; varm.fel = null;
+    if (forst) { varm.fran = fran; varm.status = "startar"; varm.forsok = []; }
+    else if (n !== varm.antal) { varm.status = "startar"; varm.forsok = []; }
+    varm.pa = true; varm.antal = n;
+    try { await sattMin(n); } catch (e) { if (forst) { varm.pa = false; varm.status = "av"; } varm.fel = e.message; bokNu(); throw e; }
+    rorlig.activity(AVATAR);
+    clearInterval(varm.timer); varm.timer = setInterval(() => varmTick().catch((e) => { varm.fel = e.message; }), 5000); varm.timer.unref?.();
+    bokNu();
+  }
+  // every 20 s: bookings that are over go, one whose time has come starts (or adds its time and workers to the one running)
+  async function bokTick() {
+    const nu = Date.now(), fore = bokningar.length;
+    bokningar = bokningar.filter((b) => b.tills > nu);
+    if (bokningar.length !== fore) sparaBok();
+    const b = bokningar.find((x) => x.fran <= nu && (x.id !== "nu" || !varm.pa));
+    if (!b) return;
+    bokningar = bokningar.filter((x) => x !== b);
+    const tills = varm.pa ? Math.max(varm.tills, b.tills) : b.tills, antal = varm.pa ? Math.max(varm.antal, b.antal) : b.antal;
+    log(`roulette läppsynk varm: bokning ${b.id}: ${antal} arbetare till ${new Date(tills).toISOString()}`);
+    // (RunPod did not answer: the booking stays, and the next look tries again)
+    try { await varmPa(tills, antal, b.id === "nu" ? b.fran : nu); }
+    catch (e) { bokningar = bokningar.filter((x) => x.id !== b.id); bokningar.push(b); sparaBok(); throw e; }
+  }
+  // at the start of this server: what a booking says is on goes on again; otherwise no warm worker is left from before
+  if (vaktPa && apiKey) setTimeout(() => bokTick().catch((e) => { varm.fel = e.message; })
+    .then(() => (varm.pa ? null : endpointConf().then((e) => (e?.workersMin > 0 ? sattMin(0).then(() => log("roulette läppsynk varm: en varm arbetare från förut stängd")) : null)))).catch(() => {}), 5000).unref?.();
+  const bokTimer = vaktPa && apiKey ? setInterval(() => bokTick().catch((e) => { varm.fel = e.message; }), 20_000) : null;
+  bokTimer?.unref?.();
   const vaktaEn = () => (vakt.kor ??= vakta().then(() => { vakt.fel = null; }, (e) => { vakt.fel = e.message; }).finally(() => { vakt.kor = null; }));
   const vaktTimer = vaktPa ? setInterval(vaktaEn, 20_000) : null;
   vaktTimer?.unref?.();
@@ -411,7 +471,9 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     }
     if (!vill) return { redo: false, steg: "vilar" };
     if (s?.workers?.length) return { redo: false, steg: "ansluter" };
-    return { redo: false, steg: bytt ? "byter" : "hyr" };
+    // fel (Emil 23 Nov): no worker to be had just now (rorlig trouble): the loading screen says so
+    const fel = rorlig.trouble(AVATAR);
+    return { redo: false, steg: bytt ? "byter" : "hyr", ...(fel ? { fel } : {}) };
   }
   const d = katalog.dealers[katalog.standard.dealer];
   const idle = d.idle.klipp.filter((f) => !Object.hasOwn(d.idle.uteslutna ?? {}, f));
@@ -508,20 +570,29 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
     status: () => ({ ...rorlig.status()[AVATAR], gpu: gpuLage(), vakt: { pa: vaktPa, europa: [...EUROPA], grans: GRANS, fel: vakt.fel,
       arbetare: [...vakt.arbetare.values()].map(({ fore, ...a }) => a), bytta: vakt.logg },
       varm: { pa: varm.pa, status: varm.status, kvarMin: varm.pa ? Math.max(0, Math.round((varm.tills - Date.now()) / 60000)) : 0,
-        kvarMs: varm.pa ? Math.max(0, varm.tills - Date.now()) : 0, totaltMs: varm.pa ? varm.tills - varm.fran : 0, takMin: VARM_TAK, forsok: varm.forsok, fel: varm.fel } }),
+        kvarMs: varm.pa ? Math.max(0, varm.tills - Date.now()) : 0, totaltMs: varm.pa ? varm.tills - varm.fran : 0, takMin: VARM_TAK, forsok: varm.forsok, fel: varm.fel,
+        antal: varm.pa ? varm.antal : 0, maxAntal: VARM_ANTAL, bokTakMin: BOK_TAK,
+        bokningar: bokningar.filter((b) => b.id !== "nu").sort((a, b) => a.fran - b.fran) } }),
     /** A warm worker for `minuter` (1-240, Emil 3 Nov: for tests), tested and replaced when poor; again: a new end time. */
-    async varmStart(minuter = 60) {
+    async varmStart(minuter = 60, antal = 1) {
       const m = Math.max(1, Math.min(VARM_TAK, Math.round(+minuter || 60)));
-      varm.tills = Date.now() + m * 60_000; varm.fel = null;
-      if (varm.pa) return this.status().varm;
-      varm.fran = Date.now();
-      varm.pa = true; varm.status = "startar"; varm.forsok = [];
-      try { await sattMin(1); } catch (e) { varm.pa = false; varm.status = "av"; varm.fel = e.message; throw e; }
-      rorlig.activity(AVATAR);
-      clearInterval(varm.timer); varm.timer = setInterval(() => varmTick().catch((e) => { varm.fel = e.message; }), 5000); varm.timer.unref?.();
-      log(`roulette läppsynk varm: på i ${m} min`);
+      const forst = !varm.pa;
+      await varmPa(Date.now() + m * 60_000, antal);
+      if (forst) log(`roulette läppsynk varm: på i ${m} min, ${varm.antal} arbetare`);
       return this.status().varm;
     },
+    /** A booking (Emil 23 Nov): `antal` warm workers from `fran` to `tills` (ms), at most BOK_TAK minutes. → the warm state */
+    varmBoka({ fran, tills, antal = 1 } = {}) {
+      const nu = Date.now(), a = Math.max(nu, Math.round(+fran || 0)), b = Math.round(+tills || 0);
+      const fel = !(b > a) ? "Sluttiden ska vara efter starttiden" : b - a > BOK_TAK * 60_000 ? `En bokning är högst ${BOK_TAK / 60} timmar` : a - nu > 60 * 86_400_000 ? "Högst 60 dagar framåt"
+        : bokningar.length >= BOK_MAX ? "För många bokningar" : null;
+      if (fel) { const e = Error(fel); e.status = 400; throw e; }
+      bokningar.push({ id: randomUUID().slice(0, 8), fran: a, tills: b, antal: antalAv(antal) }); sparaBok();
+      log(`roulette läppsynk varm: bokad ${new Date(a).toISOString()} till ${new Date(b).toISOString()}, ${antalAv(antal)} arbetare`);
+      bokTick().catch((e) => { varm.fel = e.message; });
+      return this.status().varm;
+    },
+    varmAvboka(id) { bokningar = bokningar.filter((b) => b.id === "nu" || b.id !== String(id)); sparaBok(); return this.status().varm; },
     /** Mer tid på den varma arbetaren som går (Emil 5 nov: "startar en för 30 min och vill lägga till 30 min"): `minuter`
      *  läggs på sluttiden, arbetaren och dess prov rörs inte. Högst VARM_TAK minuter kvar; tak: true när det kapades. */
     varmMer(minuter = 30) {
@@ -529,12 +600,12 @@ export function createRouletteLipsync({ apiKey, endpointId, publicBase, publicDi
       const m = Math.max(1, Math.min(VARM_TAK, Math.round(+minuter || 30))), nu = Date.now();
       const onskad = Math.max(varm.tills, nu) + m * 60_000, tills = Math.min(onskad, nu + VARM_TAK * 60_000);
       const lagt = Math.max(0, Math.round((tills - varm.tills) / 60_000));
-      varm.tills = Math.max(varm.tills, tills);
+      varm.tills = Math.max(varm.tills, tills); bokNu();
       log(`roulette läppsynk varm: +${lagt} min, ${Math.round((varm.tills - nu) / 60_000)} min kvar`);
       return { ...this.status().varm, lagt, tak: onskad > tills };
     },
     async varmStopp() { await varmStopp("stängd"); return this.status().varm; },
-    _vakta: () => vakta(),   // (prov)
+    _vakta: () => vakta(), _bokTick: () => bokTick(),   // (prov)
 
     /**
      * A line to the whole table (Emil 5 Nov: the chat is shared, so her replies are lines to the table too, kind "answer";

@@ -699,7 +699,9 @@ async function api(req, res, route) {
     if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
     const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
     const redo = rorlig.ready(d) && kanner;
-    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr", nat: NETCHECK });
+    // fel (Emil 23 Nov): no worker to be had just now (RunPod refused the order, or none came in 3 min): the screen says so
+    const fel = redo ? null : rorlig.trouble(d);
+    return json(res, 200, { redo, steg: redo ? "redo" : rorlig.workers(d).length ? "ansluter" : "hyr", nat: NETCHECK, ...(fel ? { fel } : {}) });
   }
   if (req.method === "GET" && route.startsWith("lip/") && rorlig) {
     const [, id, del] = route.split("/");

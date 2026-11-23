@@ -117,7 +117,7 @@ test('the loading screen holds the table on the line, the rest of the clips wait
   assert.ok(server.indexOf('route === "speed"') < server.indexOf('route.startsWith("lip/")'));
   // the server's say: NETCHECK_BLOCK=0 = a notice only, NETCHECK_LIMITS = other limits; one anonymous line per measure
   assert.match(server, /blockera: process\.env\.NETCHECK_BLOCK !== "0"/);
-  assert.match(server, /"ansluter" : "hyr", nat: NETCHECK \}\);/);
+  assert.match(server, /"ansluter" : "hyr", nat: NETCHECK, \.\.\.\(fel \? \{ fel \} : \{\}\) \}\);/);
   assert.match(server, /if \(req\.method === "GET" && route === "netcheck"\) \{/);
   assert.match(server, /return json\(res, 200, NETCHECK\);/, 'the roulette asks for the say here');
 });

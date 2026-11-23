@@ -44,7 +44,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   try {
     if (lipsync) lip = createRouletteLipsync({ apiKey: typeof lipsync.apiKey === "function" ? lipsync.apiKey() : lipsync.apiKey,
       endpointId: process.env.ROULETTE_RORLIG_ENDPOINT_ID ?? lipsync.endpointId ?? ROULETTE_ENDPOINT, publicBase: lipsync.publicBase,
-      publicDir, katalog, voice: lipsync.voice, kropp: kropp ?? undefined,
+      publicDir, katalog, voice: lipsync.voice, kropp: kropp ?? undefined, bokfil: path.join(path.dirname(tablesFile), "gpu-bokningar.json"),
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
   } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
   // "No more bets" (Emil 3 Nov): her replies and lines keep clear of every round's close (roulette-lipsync.mjs undvik)
@@ -207,14 +207,15 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       json(res, 200, { ok: true }); return true;
     }
     // a warm worker for a test (Emil 3 Nov): signed in to the back office only (it costs while it runs); {pa, minuter}, or
-    // {mer: minuter} for more time on the one running (Emil 5 Nov)
+    // {mer: minuter} for more time on the one running (Emil 5 Nov); {pa, minuter, antal}: 1-3 of them, {boka: {fran, tills,
+    // antal}} and {avboka: id}: bookings the server starts and stops on its own (Emil 23 Nov)
     if (route === "roulette/lip/varm") {
       if (req.method !== "POST") { json(res, 405, { error: "Use POST" }); return true; }
       if (!sameOrigin(req)) { json(res, 403, { error: "Invalid origin" }); return true; }
       if (!(await user(req))) { json(res, 401, { error: "Sign in required" }); return true; }
       let b = {};
       try { b = (await body(req)) ?? {}; } catch {}
-      try { json(res, 200, b.mer != null ? lip.varmMer(b.mer) : b.pa ? await lip.varmStart(b.minuter) : await lip.varmStopp()); }
+      try { json(res, 200, b.boka ? lip.varmBoka(b.boka) : b.avboka ? lip.varmAvboka(b.avboka) : b.mer != null ? lip.varmMer(b.mer) : b.pa ? await lip.varmStart(b.minuter, b.antal) : await lip.varmStopp()); }
       catch (e) { json(res, e.status ?? 502, { error: e.message }); }
       return true;
     }

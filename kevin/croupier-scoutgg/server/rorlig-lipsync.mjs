@@ -233,6 +233,21 @@ export class RorligLipsync {
 
   workers(dealer) { return this.s.get(dealer)?.workers ?? []; }
 
+  /**
+   * Why a page waiting for this dealer's worker may wait long (Emil 23 Nov: with the RunPod account empty the loading
+   * screen stood for ever and said nothing): 'order' = RunPod refused or did not answer the order (within 90 s), 'slow' =
+   * ordered, and no worker has dialed in for 3 min (a cold start is 1-2). null: nothing to say. Asked on every poll of a
+   * waiting page.
+   */
+  trouble(dealer) {
+    const s = this.s.get(dealer), now = Date.now();
+    if (!s || s.workers.length) { if (s) s.waitSince = 0; return null; }
+    if (s.orderFel && now - s.orderFel < 90_000) return 'order';
+    if (!s.askedAt) { s.waitSince = 0; return null; }
+    s.waitSince ||= now;
+    return now - s.waitSince > 180_000 ? 'slow' : null;
+  }
+
   /** A table with this dealer is in use: keep (or get) a warm worker. */
   /**
    * Whether a worker for this dealer is up or on its way: connected, or a serverless session ordered on a server no pod
@@ -568,8 +583,8 @@ export class RorligLipsync {
     if (extra) s.pendingAt = s.askedAt;
     const ws_url = `${base.replace(/^http/, 'ws')}/lipsync-rorlig?token=${this.token}&avatar=${encodeURIComponent(dealer)}`;
     this.#api('run', { method: 'POST', body: JSON.stringify({ input: { op: 'session', ws_url, ttl: this.ttlS, avatar: dealer } }) }, dealer)
-      .then(r => r.json()).then(j => { if (j.id) { s.orders.push(j.id); this.log(`läppsynk rörlig [${dealer}]: session beställd (${j.id})`); this.alert.ok('bestallning', dealer); } else this.alert.fail('bestallning', dealer, `RunPod: ${JSON.stringify(j).slice(0, 160)}`), this.log(`läppsynk rörlig [${dealer}]: beställningen misslyckades ${JSON.stringify(j).slice(0, 200)}`); })
-      .catch(e => { s.askedAt = 0; this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod svarar inte (${e.message})`); });
+      .then(r => r.json()).then(j => { if (j.id) { s.orderFel = 0; s.orders.push(j.id); this.log(`läppsynk rörlig [${dealer}]: session beställd (${j.id})`); this.alert.ok('bestallning', dealer); } else s.orderFel = Date.now(), this.alert.fail('bestallning', dealer, `RunPod: ${JSON.stringify(j).slice(0, 160)}`), this.log(`läppsynk rörlig [${dealer}]: beställningen misslyckades ${JSON.stringify(j).slice(0, 200)}`); })
+      .catch(e => { s.askedAt = 0; s.orderFel = Date.now(); this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod svarar inte (${e.message})`); });
   }
 
   /** One round of the timer's checks now (tests). */

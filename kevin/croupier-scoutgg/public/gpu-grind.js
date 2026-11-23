@@ -45,10 +45,12 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   // SV2-872 (18 Nov): a Swedish table (lang=sv) shows the screen in Swedish; 'Blackjack · <dealer>' stays (a name)
   const SV = new URLSearchParams(location.search).get("lang") === "sv";
   const T = SV ? { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad",
+    gpuFel: "Ingen GPU är ledig för dealern just nu. Vi försöker igen av oss själva, det kan ta några minuter.",
     natOver: "För svag anslutning", natTxt: "Din anslutning räcker inte för live-dealern", igen: "Mät igen",
     natInfo: (m, g) => `${m == null ? "Dealerns video hann inte laddas." : `Uppmätt: ${VARDEN(m)}.`} Live-dealern behöver minst ${g.mbit} Mbit/s, ping under ${g.rtt} ms och högst ${g.loss} % tapp. Prova ett annat nätverk, gå närmare din wifi-router eller stäng av VPN, och mät igen.`,
     varning: (m) => `Svag anslutning (${VARDEN(m)}): dealerns video kan hacka. Stäng andra strömmar, gå närmare din wifi-router eller byt nätverk.` }
     : { over: "Live blackjack · AI dealer", laddar: "Loading", omstart: "Restart", inaktiv: "The game was closed due to inactivity", stangd: "Session closed",
+      gpuFel: "No GPU is free for the dealer right now. We keep trying on our own; this can take a few minutes.",
       natOver: "Connection too weak", natTxt: "Your connection is not enough for the live dealer", igen: "Measure again",
       natInfo: (m, g) => `${m == null ? "The dealer\u2019s video did not finish loading." : `Measured: ${VARDEN(m)}.`} The live dealer needs at least ${g.mbit} Mbit/s, a ping under ${g.rtt} ms and at most ${g.loss} % loss. Try another network, move closer to your Wi-Fi router or turn off VPN, then measure again.`,
       varning: (m) => `Weak connection (${VARDEN(m)}): the dealer\u2019s video may stutter. Close other streams, move closer to your Wi-Fi router or switch network.` };
@@ -139,6 +141,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
       if (g.av) return av();
       natServer(g.nat);
       gpuVantar(!g.redo && lage === "laddar");
+      if (lage === "laddar") { const t = g.fel ? T.gpuFel : GPU_INFO; if (info.textContent !== t) info.textContent = t; }   // (Emil 23 Nov: no worker to be had)
       if (g.redo) {
         // Emil 11 Nov: all preloading while the screen is up: the table's clips too, at most MEDIA_MS after the GPU is ready
         redoVid ||= Date.now();

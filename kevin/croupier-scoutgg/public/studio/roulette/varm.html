@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Varm arbetare · Roulette</title>
+<title>Varma arbetare · GPU</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="varm.css">
 </head>
 <body>
 <main>
-  <h1>Varm arbetare för läppsynken</h1>
-  <p class="ingress">För prov (Emil 3 nov): en GPU hålls varm på rouletteens endpoint så att Astrids repliker aldrig väntar på en
-    kallstart. Arbetaren RunPod ger testas med en provreplik; en dålig tas bort och en ny startas, högst tre försök. Den stängs av
-    när tiden är ute, med knappen nedan och vid varje omstart av servern. Medan den går kan tid läggas till utan att arbetaren
-    rörs. Kostar ungefär 0,9–1,2 USD i timmen medan den är på. Kräver inloggning i studion.</p>
+  <h1>Varma arbetare (GPU)</h1>
+  <p class="ingress">I vila hyrs ingen GPU: en arbetare startas när en spelare öppnar ett bord, och den första får vänta på
+    kallstarten. Inför ett demo håller den här sidan 1–3 arbetare varma på stagings endpoint (rouletten och blackjacken delar
+    den), så att borden öppnar direkt. Starta nu, eller boka en tid i förväg: servern slår på och av själv, och en bokning
+    överlever en omstart av servern. En arbetare kostar ungefär 1,4 USD i timmen medan den är på. Kräver inloggning i studion.</p>
 
   <div id="styr" class="styr laddar" aria-live="polite">
     <div class="styr-av">
       <div class="rad">
+        <label>Arbetare <select id="antal"><option>1</option><option>2</option><option>3</option></select></label>
         <label>Minuter <input id="minuter" type="number" min="1" max="240" value="30"></label>
-        <button id="starta">Starta varm arbetare</button>
+        <button id="starta">Starta nu</button>
       </div>
     </div>
     <div class="styr-pa">
@@ -45,6 +46,18 @@
     <div id="svar" class="svar"></div>
   </div>
 
+  <section>
+    <h2>Bokningar</h2>
+    <div class="ruta">
+      <div class="rad">
+        <label>Från <input id="bokFran" type="datetime-local"></label>
+        <label>Till <input id="bokTill" type="datetime-local"></label>
+        <label>Arbetare <select id="bokAntal"><option>1</option><option>2</option><option>3</option></select></label>
+        <button id="boka">Boka</button>
+      </div>
+      <div id="bokningar" class="boklista">…</div>
+    </div>
+  </section>
   <section>
     <h2>Varm arbetare</h2>
     <div id="varm" class="ruta">…</div>

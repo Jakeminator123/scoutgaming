@@ -49,3 +49,9 @@ th { color: var(--dim); font-weight: 500; }
 .svar.syns { max-height: 3em; opacity: 1; margin-top: 10px; }
 .svar.fel { color: var(--fel); }
 @media (max-width: 520px) { .kvar { font-size: 36px; } .styr-pa .stopp { margin-left: 0; } }
+
+/* antal arbetare och bokningar (Emil 23 nov) */
+select, input[type="datetime-local"] { padding: 6px 8px; border: 1px solid var(--kant); border-radius: 6px; background: var(--ruta); color: var(--fg); font: inherit; }
+input[type="datetime-local"] { width: auto; }
+.boklista { margin-top: 12px; }
+.boklista button { padding: 3px 10px; background: transparent; color: var(--fg); border: 1px solid var(--kant); font-weight: 500; }
