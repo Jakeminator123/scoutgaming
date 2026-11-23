@@ -36,8 +36,8 @@ export const DEAL_CONTACT = isAlternative
 // The manifest dimensions are ALREADY projected pixels measured in the video.
 // Foreshortening them again made the game cards 37.5% shorter than the props.
 export const FELT_DEPTH = 1;
-// Kevin 21 Nov ("cards should lay flat on the table", like the chips: their ellipses are .625 as high as wide): a dealer whose
-// props are drawn upright (the H3 dealers) lays the game's cards flat with dealer.feltDepth; the filmed ones keep FELT_DEPTH.
+// Kevin 21 Nov ("cards should lay flat on the table"): a dealer whose props are drawn upright (the H3 dealers) lays the game's
+// cards flat with dealer.feltDepth (dealers.js FLAT: as flat as on his example since 23 Nov); the filmed ones keep FELT_DEPTH.
 export const feltDepth = () => dealer.feltDepth ?? FELT_DEPTH;
 // Kevin 21 Nov ("lite större så man ser"): such a dealer's cards a little bigger than his filmed props.
 export const cardScale = () => dealer.cardScale ?? 1;
@@ -112,9 +112,17 @@ export function cardPose({ index, count, anchor, width = 63, incomingIndex = -1,
     y: anchor.cy + from.y + (to.y - from.y) * p };
 }
 
-// The card as it lies: scaled, foreshortened, and its long sides leaning toward the dealer by `shear` (screen x per y). Kevin 22 Nov
-// ("för sneda ... peka mot dealern men normalt", his screenshot 15.21.04): the table's perspective, not a turn: top and bottom stay level.
-export function feltMatrix(shear = 0) {
+// The card as it lies: scaled, foreshortened, and its long sides leaning toward the dealer by `shear` (screen x per y).
+// Kevin 23 Nov ("så korten sitter perfekt i bordet", his screenshot 15.21.04, now measured card by card): the cards on his
+// example do not only lean, they are also turned a little toward the dealer. Where their long sides lean 23-41 degrees (33
+// on average) their short edges slope 4-12 (8 on average). So FELT_TURN of a box's lean is a real turn of the card on the
+// table and the rest is the table's perspective: the long sides lean exactly as the box asks, and at the 33 degrees of
+// boxes 1 and 7 the short edges slope 8-9. (22 Nov morning the whole lean was a turn, 37 degrees on the table, 50 on screen
+// with edges sloping 25: "för sneda". Since then there was no turn at all, top and bottom level, which no card on his example has.)
+export const FELT_TURN = .8;
+export function feltMatrix(shear = 0, turn = FELT_TURN) {
   const d = feltDepth(), k = cardScale();
-  return [k, 0, k * d * shear + 0, k * d, 0, 0];   // + 0: no -0 when it lies straight
+  const t = Math.atan(-turn * d * shear), s = (1 - turn) * shear, cos = Math.cos(t), sin = Math.sin(t);
+  // the card turned by t on the table, the table foreshortened by d, then the perspective's lean s; + 0: no -0 when it lies straight
+  return [k * (cos + s * d * sin) + 0, k * d * sin + 0, k * (-sin + s * d * cos) + 0, k * d * cos + 0, 0, 0];
 }

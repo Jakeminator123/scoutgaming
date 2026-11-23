@@ -3,6 +3,13 @@ import { PAOW_FACE_TRACKS } from './dealer-card-tracks-paow.js';
 import { ASTRID2_FACE_TRACKS } from './dealer-card-tracks-astrid2.js';
 import { SKORPION_FACE_TRACKS } from './dealer-card-tracks-skorpion.js';
 
+// How flat a card lies on the table of a dealer whose cards the game draws (dealer.feltDepth: its height on screen as a
+// share of its real height). Kevin 23 Nov ("så korten sitter perfekt i bordet ... matchar perfekt", his screenshot 15.21.04
+// measured card by card): a straight card on his example is 1.37 times as wide as it is high (146 x 105 and 136 x 100 px);
+// ours of 78 x 106 lying .625 deep was 1.18, visibly less flat. At .535 all six of his cards have our proportions, the
+// leaning ones too (their long sides .78-.94 of their short ones). It was .625 since 21 Nov, the chips' own ellipse.
+const FLAT = .535;
+
 // Dealer picker. Emil 10 Nov: the game has two dealers, Astrid (astrid2, the default) and Paow, keyed into the rooms.
 // The classic Astrid (her filmed clips in media/deal/, media/idle/, media/repliker/) is no longer a dealer: her deal
 // takes and lines stay only as the engine's catalogue (manifest.json), mapped to the chosen dealer's own takes. Dragan,
@@ -101,7 +108,7 @@ export const DEALERS = {
   // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
   paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/paow.jpg' + V,
     keyed: { still: '/media/dealers/paow/v2/vila.webp' + V }, layerScale: 1, ready: PAOW_READY,
-    feltDepth: .625, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
+    feltDepth: FLAT, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
     clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=ks1795362513', idles: PAOW_IDLES, handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
     // Emil 11 Nov: under her talk only her calm takes (lugn*), the head and the wait pieces never, like Astrid
     calmTalk: true,
@@ -121,7 +128,7 @@ export const DEALERS = {
   // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
   astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
     keyed: { still: '/media/dealers/astrid2/v2/vila.webp' + V }, layerScale: 1, ready: ASTRID2_READY,
-    feltDepth: .625, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
+    feltDepth: FLAT, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
     clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261014i', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V3 },
 };
 
@@ -151,7 +158,7 @@ if (globalThis.LOCAL_DEALERS?.includes('skorpion')) DEALERS.skorpion = { id: 'sk
   // (source px, above the rail at 735), not past the shoe's corner (x > 800, y > 612)
   keyed: { still: '/media/dealers/skorpion/v2/vila.png?v=' + (globalThis.LOCAL_DEALERS_V ?? 0), mint: { rect: [0, 330, 1080, 735], cut: [800, 612] } }, layerScale: 1, ready: SKORPION_READY,
   clips: '/media/dealers/skorpion/v2/', land: SKORPION_READY.land, idles: skorpionIdles(), handMatte: false, faceTracks: SKORPION_FACE_TRACKS, serverGreets: false,
-  feltDepth: .625, cardScale: 1.2 };   // Kevin 21 Nov: his cards lie flat on the table like the chips, a little bigger (card-table-layout.js)
+  feltDepth: FLAT, cardScale: 1.2 };   // Kevin 21 Nov: his cards lie flat on the table like the chips, a little bigger (card-table-layout.js)
 // Kevin 20 Nov: dealers built live in Klippstudio from the clips chosen in each bank (build-bank-dealer.py writes live-<stamp>/ and
 // /local-dealers.js says which, so a new choice is a new URL). Nothing chosen yet: flat green clips and still, the table stays empty.
 // Kevin 21 Nov ("more handmovements clips"): their hand takes beside H3_IDLES, calm like fingrar, weighted like new idles
@@ -168,7 +175,7 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
     keyed: { still: `${dir}vila.png`, bodyCut: 714 }, layerScale: 1, ready: { in: 39, land, card: [79, 106] },
     clips: dir, land, idles: headMovesRarely([...h3IdlesFor(id, live.dir, 1.625, live.idles ?? []), ...liveHandIdles(dir, live.idles ?? [])]), handMatte: false, serverGreets: false,
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
-    ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: .625, cardScale: 1.2 };   // flat on the table like the chips, a little bigger
+    ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.2 };   // flat on the table like the chips, a little bigger
 }
 
 function pick() {
