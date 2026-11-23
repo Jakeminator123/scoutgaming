@@ -47,7 +47,17 @@ export function liveDealers(ids, publicDir) {
         if (table && dk && [dk.k, dk.row0, dk.wideRows, dk.wideY].every(Number.isFinite)) table.desk = { k: dk.k, row0: dk.row0, wideRows: dk.wideRows, wideY: dk.wideY };
         if (table && Number.isFinite(t.phoneDrop) && t.phoneDrop > 0 && t.phoneDrop < 600) table.phoneDrop = t.phoneDrop;
       } catch {}
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
+      // Kevin 23 Nov ("we need paows iddle clips as well"): a build may carry Paow's set of resting clips under her names (meta
+      // sets: vanta = pieces of a second while a player decides, lugn = calm with the head still, huvud = a tilt, a nod, a
+      // glance; each [name, frames]). Only the ones whose files are there.
+      let sets = null;
+      if (m.sets && typeof m.sets === "object") {
+        const has = k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } };
+        const list = v => (Array.isArray(v) ? v : []).filter(e => Array.isArray(e) && /^[a-z]+[0-9]+$/.test(e[0] ?? "") && Number.isInteger(e[1]) && e[1] > 0 && e[1] < 120 && has(e[0])).map(e => [e[0], e[1]]);
+        const s = { vanta: list(m.sets.vanta), lugn: list(m.sets.lugn), huvud: list(m.sets.huvud) };
+        if (s.vanta.length || s.lugn.length || s.huvud.length) sets = s;
+      }
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), ...(sets ? { sets } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
         idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
     } catch {}
   }

@@ -166,6 +166,14 @@ const HAND_IDLES = { handflator: 'visar handflatorna', handknack: 'knackar lätt
   handbjud: 'bjuder in spelarna med handen', handgnid: 'gnider händerna lugnt' };
 const liveHandIdles = (dir, have) => have.filter(k => HAND_IDLES[k])
   .map(k => ({ id: k, url: `${dir}${k}.mp4`, vikt: NEW_IDLE_WEIGHT, beskrivning: HAND_IDLES[k], dur: 1.625, calm: calmIdle(k) }));
+// Kevin 23 Nov ("we need paows iddle clips as well"): a build with Paow's set of resting clips under her names (live.sets, from
+// the build's meta.json) plays them as hers are played (v3Idles): vanta* in the wait for a decision, lugn* and huvud* between
+// rounds, the head rarely. His older rest-to-rest takes stay beside them.
+const liveSetIdles = (dir, sets) => {
+  const take = (k, frames, more) => ({ id: k, url: `${dir}${k}.mp4`, dur: frames / 24, calm: true, ...more });
+  const between = [...(sets.lugn ?? []).map(([k, n]) => take(k, n, { vikt: LUGN_WEIGHT })), ...(sets.huvud ?? []).map(([k, n]) => take(k, n, { vikt: HUVUD_WEIGHT }))];
+  return between.concat((sets.vanta ?? []).map(([k, n]) => take(k, n, { vikt: VANTA_WEIGHT[k.replace(/\d+$/, '')] ?? 2, fas: 'decide' })));
+};
 // Kevin 23 Nov: 'skorpionlive' is the new Skorpion at the live-casino camera (his portrait stills of 19:03, the game's own card
 // spots). His build carries his own table picture (live.plate): the page shows it behind him instead of a room, and nothing of
 // him is cut at a room's rail. His hole card ends at rest and his turn of it goes rest to rest, as Paow's (live.restEnd/Start).
@@ -182,7 +190,7 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
     keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
-    clips: dir, land, idles: headMovesRarely([...h3IdlesFor(id, live.dir, 1.625, live.idles ?? []), ...liveHandIdles(dir, live.idles ?? [])]), handMatte: false, serverGreets: false,
+    clips: dir, land, idles: headMovesRarely([...h3IdlesFor(id, live.dir, 1.625, live.idles ?? []), ...liveHandIdles(dir, live.idles ?? []), ...(live.sets ? liveSetIdles(dir, live.sets) : [])]), handMatte: false, serverGreets: false,
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
     ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.2 };   // flat on the table like the chips, a little bigger
 }
