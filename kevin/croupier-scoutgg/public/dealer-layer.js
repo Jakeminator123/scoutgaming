@@ -272,8 +272,9 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   let useFrames = typeof VideoFrame === 'function';
   let vfSeen = null;   // the last VideoFrame timestamp that was new, and the clip's time then
   const lipDebug = /[?&]lipdebug=1/.test(location.search) || globalThis.SESSION_LOG ? (globalThis.__lip = { frames: 0, hits: 0, misses: [] }) : null;   // also for the local session log (session-log.js)
-  // the session log's own measure of the frame on screen (session-log.js "frame"): the frame each video presented last
-  if (lipDebug) for (const x of videos) if (x.requestVideoFrameCallback) { const seen = (_n, m) => { x._qa = { t: m.mediaTime, src: x.currentSrc }; x.requestVideoFrameCallback(seen); }; x.requestVideoFrameCallback(seen); }
+  // the frame each video presented last (requestVideoFrameCallback): what the mouth is chosen for where no VideoFrame is
+  // made (below), and the session log's measure of the frame on screen (session-log.js "frame")
+  for (const x of videos) if (x.requestVideoFrameCallback) { const seen = (_n, m) => { x._qa = { t: m.mediaTime, src: x.currentSrc }; x.requestVideoFrameCallback(seen); }; x.requestVideoFrameCallback(seen); }
   function draw() {
     if (gone) return;   // the 2D layer drew him from here on
     if (lost || gl.isContextLost()) { requestAnimationFrame(draw); return; }   // waiting for the context to come back
@@ -306,7 +307,13 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
       if (!vfSeen || vfSeen.src !== v.currentSrc || vf.timestamp !== vfSeen.ts) vfSeen = { src: v.currentSrc, ts: vf.timestamp, ct };
       else if (!v.paused && !v.seeking && ct - vfSeen.ct > 0.25) { useFrames = false; vf.close(); vf = null; }
     }
-    const mt = vf ? vf.timestamp / 1e6 : v ? v.currentTime : 0;
+    // Kevin 23 Nov ("är motion tracking på eller av?", the desktop table in Klippstudio): exact frames had been given up on
+    // there (above), and with the clip's own time naming the frame her mouth was chosen one frame AHEAD of the picture on
+    // 37 % of the frames (9 385 of 25 660 in the session log). Without a VideoFrame the frame on screen is the one the
+    // video itself says it presented last, when it says so for this clip and within four frames of the clip's time;
+    // only otherwise the clip's time names it, as before.
+    const shown = !vf && v && v._qa?.src === v.currentSrc && Math.abs(v._qa.t - v.currentTime) < .17 ? v._qa.t : null;
+    const mt = vf ? vf.timestamp / 1e6 : shown ?? (v ? v.currentTime : 0);
     const raw = vf ? Math.round(mt * 24) : v ? Math.floor(mt * 24 + 1e-5) : 0;
     const atEnd = v && (v.ended || (Number.isFinite(v.duration) && v.currentTime >= v.duration - .05));
     // He rests on his still, or on the last frame of a clip that ends at rest: every clip but a deal take that ends in REDO.
