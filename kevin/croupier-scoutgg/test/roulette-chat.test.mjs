@@ -142,16 +142,18 @@ test('the shared chat: a rough message is flagged and gets no reply; she may sta
   chat.close();
 });
 
-test('the shared chat: messages that came while she talked get one short reply, naming each; more than three: the rest greeted together', async () => {
-  const { chat, sent } = bord({ say: 'Emil, red it was; Sara, welcome!', memory: 'none', lore_used: 'none' });
+// Emil 23 Nov: what came while she was busy is read as by someone in the conversation: one reply or two to what is
+// worth answering (test/blackjack-chatt.test.mjs has the whole of it)
+test('the shared chat: messages that came while she was busy go to her together, numbered; one reply or two, each with what it answers', async () => {
+  const { chat, sent } = bord({ replies: [{ say: 'Red it was, Emil.', answers: [1] }, { say: 'Welcome, Sara!', answers: [2] }], later: [] });
   const r = await chat.bordSvar({ tableId: 't', meddelanden: [{ guest, namn: 'Emil', text: 'was that red?' }, { guest: 'b'.repeat(64), namn: 'Sara', text: 'hello Astrid' }] });
-  assert.equal(r.text, 'Emil, red it was; Sara, welcome!');
+  assert.equal(r.text, 'Red it was, Emil.');
+  assert.deepEqual(r.svar, [{ text: 'Red it was, Emil.', nr: [0] }, { text: 'Welcome, Sara!', nr: [1] }]);
+  assert.deepEqual(r.senare, []);
   const p = promptAv(sent[0]);
-  assert.match(p, /MESSAGES THAT CAME WHILE YOU WERE TALKING \(oldest first\):\nEmil: was that red\?\nSara: hello Astrid/);
-  assert.match(p, /ONE reply to them all, at most two short sentences and 35 words/);
+  assert.match(p, /MESSAGES THAT CAME WHILE YOU WERE BUSY \(oldest first\):\n1\. Emil: was that red\?\n2\. Sara: hello Astrid/);
+  assert.match(p, /Give ONE reply, or TWO when two different things each deserve their own \(never more\)/);
   assert.doesNotMatch(p, /CHECK/, 'they were checked when they came');
-  await chat.bordSvar({ tableId: 'u', meddelanden: ['A', 'B', 'C', 'D'].map((n, i) => ({ guest: String(i).repeat(64), namn: n, text: `hi from ${n}` })) });
-  assert.match(promptAv(sent[1]), /greet the others together/);
   chat.close();
 });
 
