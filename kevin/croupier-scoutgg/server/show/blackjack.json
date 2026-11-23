@@ -14,13 +14,13 @@
     "max": 5
   },
   "mix": {
-    "historia": 20,
-    "spelarna": 25,
-    "kvallen": 10,
-    "kuriosa": 10,
-    "skamt": 15,
-    "bordsfraga": 10,
-    "fundering": 10
+    "historia": 5,
+    "spelarna": 30,
+    "kvallen": 12,
+    "kuriosa": 12,
+    "skamt": 18,
+    "bordsfraga": 12,
+    "fundering": 11
   },
   "fragaVar_s": 60,
   "svarstid_s": 6,
