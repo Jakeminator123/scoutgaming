@@ -8,6 +8,13 @@ if(panel&&pop){
   btn.type='button';btn.className='settings-close';btn.setAttribute('aria-label','Close settings');btn.textContent='×';
   btn.addEventListener('click',close);
   pop.prepend(btn);
+  // SV2-829: a dimmed backdrop behind the open panel (scout-ui.css). It lies in the panel's own layer just under the
+  // popover and covers the whole window, so the table, the chat and the game panel behind are greyed out and cannot be
+  // clicked by mistake (a click behind the panel placed a bet); a click on it closes the panel and goes no further.
+  const back=document.createElement('div');
+  back.className='settings-backdrop';back.setAttribute('aria-hidden','true');
+  back.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();close();});
+  panel.insertBefore(back,pop);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.open)close();});
   document.addEventListener('pointerdown',e=>{if(panel.open&&!panel.contains(e.target))close();});
   let y0=null;

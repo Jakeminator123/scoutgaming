@@ -275,6 +275,17 @@ body:has(.studio-back) .studio { padding-top:64px; }
 .settings-close { position:absolute; top:6px; right:8px; width:28px; height:28px; border:0; background:none; color:var(--dim); font-size:20px; line-height:1; cursor:pointer; }
 .settings-close:hover { color:var(--gold); }
 
+/* SV2-829: the rest of the page is dimmed while Table settings is open, on every layout. The backdrop lies in the
+   panel's layer just under the popover (settings-dismiss.js); the layer it belongs to is lifted over the chat, the
+   game panel and the side column while the panel is open, so they are dimmed too and cannot be clicked. */
+.settings-backdrop { display:none; position:fixed; inset:0; z-index:29; background:#000000a8; cursor:default; }
+.audio-settings[open] .settings-backdrop { display:block; }
+.audio-settings[open] .settings-popover { z-index:30; }
+body:has(.audio-settings[open]) .table-header { z-index:60; }
+html.desk body:has(.audio-settings[open]) .stage { z-index:60; }
+/* (the link back to Table Studio lies outside the app's own layer, so no backdrop inside it can cover it: dimmed like the rest and not clickable; the panel has the same link) */
+body:has(.audio-settings[open]) .studio-back { opacity:.34; pointer-events:none; }
+
 /* CH: Settings opens over the chat column on desktop, not over the table; scrolls when tall */
 .audio-settings .settings-popover { max-height: calc(100dvh - 90px); overflow-y: auto; overflow-x: hidden; }
 @media (min-width: 821px) {
