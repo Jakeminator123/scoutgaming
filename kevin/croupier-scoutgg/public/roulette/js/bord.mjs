@@ -16,7 +16,9 @@ export async function laddaBord(Q = new URLSearchParams(location.search)) {
     const v = Q.get(k) ?? sparat?.[k];
     val[k] = Object.hasOwn(katalog[lista], v ?? "") ? v : katalog.standard[k];
   }
-  const limit = katalog.limits[val.limit];
+  // a studio table's own chips (Kevin 20 Nov) replace the limit's; only when the table plays at the limit it was built with
+  const own = Array.isArray(sparat?.chips) && sparat.limit === val.limit ? sparat.chips.filter((n) => Number.isInteger(n) && n > 0) : null;
+  const limit = { ...katalog.limits[val.limit], ...(own?.length >= 3 ? { chips: own } : {}) };
   return {
     katalog, val, slug: sparat?.slug ?? null,
     namn: sparat?.name ?? Q.get("name") ?? "Roulette",

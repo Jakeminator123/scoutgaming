@@ -13,6 +13,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="studio-kevin.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="/chip3d.css">
+<link rel="stylesheet" href="/studio/chip-editor.css">
 </head>
 <body>
 <section id="login" class="screen" data-screen-label="Login">
@@ -88,6 +90,7 @@
           <div class="step-h"><span class="sec-l">// 04 · Limits</span><span class="step-v" data-v="limit">Classic</span></div><p class="sec-d">Bet range, maximum per round and demo balance.</p>
           <div class="step-b"><div><div class="step-in">
             <div class="limits" role="radiogroup" aria-label="Limits" id="limitList"></div>
+            <div id="chipEditorSlot" data-chip3d-palette="roulette"></div>
           </div></div></div>
         </section>
         <section class="step" data-step="name">
@@ -126,6 +129,8 @@
 </section>
 
 <div class="launch" id="launch"><div class="launch-in"><div class="launch-mark"><div class="ring"></div><span class="lm-slash">/</span></div><div class="kicker">AI live casino</div><strong>Setting up your table</strong><div class="launch-steps"><span><b>01</b>Seating the dealer</span><span><b>02</b>Setting up the wheel</span><span><b>03</b>Lighting the room</span></div></div></div>
+<script src="/studio/chip-editor.js"></script>
+<script type="module" src="/chip3d.js"></script>
 <script type="module" src="studio.js"></script>
 </body>
 </html>

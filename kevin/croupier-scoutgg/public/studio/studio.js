@@ -24,7 +24,11 @@ const RETIRED={marten:'paow',dragge:'paow',astrid:'astrid2',adebayor:'astrid2'};
 if(!DEALERS[st.dealer])st.dealer='astrid2';if(!TEMPOS[st.tempo])st.tempo=Number(st.tempo)>1.75?'2':Number(st.tempo)>1.25?'1.5':'1';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const fmt=v=>v>=1000?(v/1000)+'K':String(v);
-function chipEl(v){const e=document.createElement('span');e.className='chip';const c=CHIP[v];e.style.setProperty('--c',c[0]);e.style.setProperty('--s',c[1]);if(c[2])e.style.setProperty('--r',c[2]);if(c[3])e.style.setProperty('--t',c[3]);e.textContent=fmt(v);return e}
+// Kevin 20 Nov: a table's own chips (the chip editor below). An amount without its own colour takes the nearest one below.
+const chipCol=v=>CHIP[v]||CHIP[Object.keys(CHIP).map(Number).filter(k=>k<=v).pop()??1];
+const LIMIT_RANGE={casual:[1,500],prive:[5,2000],high:[100,25000]};
+const chipsNow=()=>st.chips&&st.chipsFor===st.limit?st.chips:LIMITS[st.limit].chips;
+function chipEl(v){const e=document.createElement('span');e.className='chip';e.dataset.chip3d=v;const c=chipCol(v);e.style.setProperty('--c',c[0]);e.style.setProperty('--s',c[1]);if(c[2])e.style.setProperty('--r',c[2]);if(c[3])e.style.setProperty('--t',c[3]);e.textContent=fmt(v);return e}
 $$('[data-chips]').forEach(m=>LIMITS[m.dataset.chips].chips.forEach(v=>m.append(chipEl(v))));
 
 function swapImg(img,src){if(img.getAttribute('src')===src)return;img.classList.add('fading');const n=new Image();n.onload=()=>setTimeout(()=>{img.src=src;img.classList.remove('fading')},180);n.src=src}
@@ -43,9 +47,10 @@ paintFelt(d.mask,fc);
 $('#customSw').style.background=st.felt==='custom'?st.custom:'';
 $('#ovName').textContent=st.name||'Blackjack';$('#ovRange').textContent=L.range;$('#ovBal').textContent=L.bal;
 $('#ovBadge').textContent=d.name+' · AI dealer · '+st.lang.toUpperCase();
-const oc=$('#ovChips');oc.innerHTML='';L.chips.forEach((v,i)=>{const c=chipEl(v);if(i===0)c.classList.add('sel');oc.append(c)});
+const oc=$('#ovChips');oc.innerHTML='';chipsNow().forEach((v,i)=>{const c=chipEl(v);if(i===0)c.classList.add('sel');oc.append(c)});
 const vals={dealer:d.name,room:ROOMS[st.room],felt:FELTS[st.felt].name,lang:LANGS[st.lang].name,limit:L.name+' · '+L.range};
 for(const k in vals)$('[data-v="'+k+'"]').textContent=vals[k];
+renderChipEditor();
 $$('.opt[data-k]').forEach(o=>o.setAttribute('aria-checked',String(st[o.dataset.k]===o.dataset.val)));
 const order=['dealer','room','felt','lang','limit','brand','layout','tempo'];
 $$('.step').forEach(s=>{s.classList.toggle('open',s.dataset.step===st.open);s.classList.toggle('done',order.indexOf(s.dataset.step)<order.indexOf(st.open))});
@@ -144,7 +149,7 @@ $('#exitBtn').onclick=leave;$('#backBuild').onclick=()=>{if('speechSynthesis' in
 const loaded=src=>new Promise(ok=>{const i=new Image();i.onload=i.onerror=()=>ok();i.src=src});
 $('#createBtn').onclick=async()=>{const L=$('#launch');const sp=$$('.launch-steps span');sp.forEach(s=>s.classList.remove('done'));L.classList.add('on');
 const fail=m=>{L.classList.remove('on');alertCreate(m)};
-let t;try{const r=await fetch('/api/studio/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:st.name||'Blackjack',dealer:st.dealer,room:st.room,felt:st.felt,custom:st.custom,lang:st.lang,limit:st.limit,logoPos:st.logoPos,layout:st.layout,tempo:st.tempo,logo:st.logo||null,logoName:st.logo?st.logoName:null})});
+let t;try{const r=await fetch('/api/studio/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chips:st.chips&&st.chipsFor===st.limit?st.chips:null,name:st.name||'Blackjack',dealer:st.dealer,room:st.room,felt:st.felt,custom:st.custom,lang:st.lang,limit:st.limit,logoPos:st.logoPos,layout:st.layout,tempo:st.tempo,logo:st.logo||null,logoName:st.logo?st.logoName:null})});
 t=await r.json();if(r.status===401){L.classList.remove('on');st.email='';go('login');$('#formErr').textContent='Sign in to create a table.';return}if(!r.ok)return fail(t.error||'Could not create the table')}catch{return fail('Could not reach the server')}
 st.slug=t.slug;save();sp[0].classList.add('done');
 await loaded(DEALERS[st.dealer].cut);sp[1].classList.add('done');
@@ -168,3 +173,8 @@ const was=st.screen;st.email='';go('login');
 {const pre=new URLSearchParams(location.search).get('email');if(pre&&/^[^@\s]+@[^@\s]+$/.test(pre)){$('#email').value=pre;$('#pw').focus()}}
 // Locally (127.0.0.1/localhost) the server's LOCAL_BO_USER session reopens the builder without ?resume (Kevin 27 Oct).
 if(new URLSearchParams(location.search).has('resume')||['127.0.0.1','localhost'].includes(location.hostname))fetch('/api/studio/session').then(r=>r.ok?r.json():{}).then(me=>{if(me.user){st.email=me.user;access(me);go(was&&was!=='login'?was:'builder')}}).catch(()=>{});
+
+// ---- the table's own chips (Kevin 20 Nov): the shared editor, chip-editor.js ----
+var chipEditor=window.ChipEditor({chips:chipsNow,preset:()=>LIMITS[st.limit].chips,range:()=>LIMIT_RANGE[st.limit],
+ set:list=>{st.chips=list;st.chipsFor=st.limit;save();render()}});
+function renderChipEditor(){chipEditor?.refresh()}

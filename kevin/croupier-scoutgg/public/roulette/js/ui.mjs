@@ -68,7 +68,8 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
-  const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: 25, fas: "satsa", resultat: null,
+  const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: (VALORER.find(([v]) => v === 25) ?? VALORER[Math.min(1, VALORER.length - 1)])[0],   // a table without 25 starts on its second chip
+    fas: "satsa", resultat: null,
     tappad: false, tyst: false };   // tappad: ingen anslutning (markerna låsta); tyst: ritaMarker skickar inte (serverns lista ritas)
   let anslutningLage = "ok", stoppText = null;
   // banderollen överst: operatörens stopp går före anslutningen; markerna är låsta så länge någon av dem gäller

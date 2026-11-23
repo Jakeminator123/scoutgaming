@@ -307,6 +307,8 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 .ready-main{grid-template-columns:minmax(0,1fr);padding:24px}.ready-stage{justify-content:center}.ready-info h1{font-size:40px}
 .step-in{padding-left:18px}.felts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="/chip3d.css">
+<link rel="stylesheet" href="/studio/chip-editor.css">
 </head>
 <body>
 
@@ -424,6 +426,12 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <button class="opt limit-opt" type="button" role="radio" data-k="limit" data-val="prive" aria-checked="true"><span class="lt">Privé<span class="tag">Standard</span></span><span class="range">$5 – $2,000</span><span class="ld">Side bets up to $200 · Balance $1,000</span><span class="mini" data-chips="prive"></span></button>
 <button class="opt limit-opt" type="button" role="radio" data-k="limit" data-val="high" aria-checked="false"><span class="lt">High Roller<span class="tag">VIP</span></span><span class="range">$100 – $25,000</span><span class="ld">Side bets up to $1,000 · Balance $50,000</span><span class="mini" data-chips="high"></span></button>
 </div>
+<div class="chip-editor" id="chipEditor" aria-label="Table chips">
+<div class="ce-h"><span class="ce-t">Chips</span><span class="ce-hint" id="ceHint">3–7 amounts · $5 – $2,000</span><button type="button" class="ce-reset" id="ceReset">Reset</button></div>
+<div class="ce-row" id="ceRow"></div>
+<form class="ce-add" id="ceAddForm"><input id="ceIn" type="number" inputmode="numeric" min="1" step="1" placeholder="Add a chip, e.g. 75" aria-label="New chip amount"><button type="submit">Add</button></form>
+<p class="ce-err" id="ceErr" role="status"></p>
+</div>
 <div class="name-field"><label for="tableName">Table name</label><input id="tableName" type="text" maxlength="28" value="Privé Blackjack"></div>
 </div></div></div>
 </section>
@@ -483,8 +491,10 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <section id="play" class="screen" data-screen-label="Play"><div class="play-bg" id="playBg"></div><div id="playHome"></div><button class="btn-quiet play-back" type="button" id="backBuild">← Back to Table Studio</button><div class="play-tip">Esc to leave the table</div></section>
 <div class="launch" id="launch"><div class="launch-in"><div class="launch-mark"><div class="ring"></div><span class="lm-slash">/</span></div><div class="kicker">AI live casino</div><strong>Setting up your table</strong><div class="launch-steps"><span><b>01</b>Seating the dealer</span><span><b>02</b>Dressing the table</span><span><b>03</b>Loading voice clips</span></div></div></div>
 
+<script src="/studio/chip-editor.js" defer></script>
 <script src="studio.js" defer></script>
 <script src="/local-dealers.js"></script>
+<script type="module" src="/chip3d.js"></script>
 <script src="/notice.js"></script>
 <script src="/maintenance-notice.js"></script>
 </body>

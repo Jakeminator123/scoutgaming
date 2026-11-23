@@ -10,6 +10,18 @@ export const LIMIT_PRESETS = Object.freeze({
   prive: preset("Privé", 5, 2000, 200, 1000, [5, 10, 25, 50, 100, 500]),
   high: preset("High Roller", 100, 25000, 1000, 50000, [100, 500, 1000, 5000, 10000, 25000]),
 });
+// Kevin 20 Nov: an operator picks the table's own chips in the studio. 3–7 different whole-dollar values, each inside the
+// preset's min and max; the server takes bets only in them (shared-table.mjs). None given: the preset's own chips.
+export const CHIPS_MIN = 3, CHIPS_MAX = 7;
+export function chipsOf(limit, input) {
+  const L = LIMIT_PRESETS[limit];
+  if (input == null || input === "") return null;
+  if (!L || !Array.isArray(input)) throw new Error("Invalid chips");
+  const v = [...new Set(input.map(Number))].sort((a, b) => a - b);
+  if (v.length < CHIPS_MIN || v.length > CHIPS_MAX || v.some(n => !Number.isInteger(n) || n < L.min || n > L.max))
+    throw new Error(`Chips: ${CHIPS_MIN}–${CHIPS_MAX} different whole amounts from $${L.min} to $${L.max}`);
+  return v.join() === L.chips.join() ? null : Object.freeze(v);
+}
 // Tables that were not built in the studio keep the demo's original limits.
 export const DEFAULT_LIMITS = preset("Privé", 5, 2000, 2000, 1000, [5, 10, 25, 50, 100, 500]);
 // An operator logo: a PNG/JPEG/WebP data URL (the studio rasterises SVG first), never a remote URL.
@@ -101,6 +113,7 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
     // Emil 28 Oct / 10 Nov: the tempo the dealer deals at, Normal 1.5x or Fast 2x. An old client sends none: Normal.
     config.tempo = tempoOf(input.tempo);
     config.custom = /^#[0-9a-f]{6}$/i.test(input.custom ?? "") ? input.custom : null;
+    config.chips = chipsOf(config.limit, input.chips);
     if (input.logo != null && input.logo !== "" && (typeof input.logo !== "string" || input.logo.length > LOGO_MAX || !LOGO.test(input.logo)))
       throw new Error("Logo must be a PNG, JPEG or WebP image under 300 KB");
     config.logo = input.logo || null;
@@ -124,7 +137,7 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   // A table's deal tempo: Normal or Fast; a room that is not a studio table deals at Normal too (Emil 10 Nov: no 1x).
   const tempoFor = slug => tempoOf(get(slug)?.tempo);
   // The limits a room plays with: its studio preset, or the demo's original limits.
-  const limitsFor = slug => { const t = get(slug); return t ? { ...LIMIT_PRESETS[t.limit], preset: t.limit, tableName: t.name } : DEFAULT_LIMITS; };
+  const limitsFor = slug => { const t = get(slug); return t ? { ...LIMIT_PRESETS[t.limit], ...(t.chips ? { chips: t.chips } : {}), preset: t.limit, tableName: t.name } : DEFAULT_LIMITS; };
 
   // The game URL for a saved table: its own shared-table session, so every table plays apart.
   const gameUrl = t => `/?${new URLSearchParams({ dealer: t.dealer, room: t.room, lang: t.lang, session: t.slug, table: t.slug, ...(t.layout === "mobile" ? { layout: "mobile" } : {}) })}`;

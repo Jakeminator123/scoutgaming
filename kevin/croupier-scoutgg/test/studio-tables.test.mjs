@@ -145,3 +145,20 @@ test('a live dealer\'s studio table speaks his own languages: Spanish yes, Swedi
     assert.equal(st.put('ks-paow', { ...base, dealer: 'paow', lang: 'sv' }).lang, 'sv', 'Paow keeps her Swedish');
   } finally { rmSync(dir, { recursive: true, force: true }); process.env.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
 });
+
+test("a studio table keeps its own chips inside the preset's range; the server bets in them (Kevin 20 Nov: chips must be editable)", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 'tables.json');
+  const tables = createStudioTables(file);
+  const own = tables.create({ ...table, name: 'Own chips', chips: [250, 5, 75, 10, 1000] });
+  assert.deepEqual([...own.chips], [5, 10, 75, 250, 1000]);                       // sorted
+  assert.deepEqual([...tables.limitsFor(own.slug).chips], [5, 10, 75, 250, 1000]);
+  assert.equal(tables.limitsFor(own.slug).max, 2000);                             // the preset's limits stay
+  assert.deepEqual([...createStudioTables(file).limitsFor(own.slug).chips], [5, 10, 75, 250, 1000]);   // after a restart
+  // the preset's own chips, or none: no override
+  assert.equal(tables.create({ ...table, name: 'Preset chips', chips: [5, 10, 25, 50, 100, 500] }).chips, null);
+  assert.equal(tables.create({ ...table, name: 'No chips' }).chips, null);
+  assert.deepEqual([...tables.limitsFor('no-chips').chips], [5, 10, 25, 50, 100, 500]);
+  // outside the range, too few, too many, not whole, not a list
+  for (const chips of [[1, 5, 10], [5, 10], [5, 10, 25, 50, 75, 100, 250, 500], [5, 7.5, 10], [5, 10, 2001], '5,10,25'])
+    assert.throws(() => tables.create({ ...table, name: 'Bad', chips }), /chips/i);
+});

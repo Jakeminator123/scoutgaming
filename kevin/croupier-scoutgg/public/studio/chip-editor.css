@@ -1,0 +1,15 @@
+/* The Table Studio's chip editor (chip-editor.js), blackjack and roulette */
+.chip-editor{margin-top:14px;padding:14px;border:1px solid rgba(255,255,255,.08);border-radius:16px;background:rgba(255,255,255,.02)}
+.ce-h{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}.ce-t{font-weight:700}.ce-hint{color:#a49d92;font-size:12px;flex:1}
+.ce-reset{background:none;border:1px solid rgba(255,255,255,.14);color:inherit;border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer}
+.ce-row{display:flex;flex-wrap:wrap;gap:10px}
+.ce-chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 6px 6px;border-radius:14px;background:rgba(0,0,0,.25);width:84px}
+.ce-chip .chip3d-tile{width:58px;height:58px}
+.ce-chip input{width:70px;text-align:center;background:#0f0d0b;border:1px solid rgba(255,255,255,.14);color:#f2ede4;border-radius:8px;padding:5px 4px;font:600 13px/1 Inter,sans-serif}
+.ce-chip input:focus{outline:none;border-color:#dbc18a}
+.ce-chip .ce-x{position:absolute;top:2px;right:4px;background:none;border:0;color:#a49d92;font-size:15px;cursor:pointer;line-height:1}
+.ce-chip .ce-x:hover{color:#ff8a7a}
+.ce-add{display:flex;gap:8px;margin-top:12px}.ce-add input{flex:1;background:#0f0d0b;border:1px solid rgba(255,255,255,.14);color:#f2ede4;border-radius:10px;padding:9px 12px;font:500 13px Inter,sans-serif}
+.ce-add button{background:#dbc18a;color:#1a150c;border:0;border-radius:10px;padding:0 16px;font-weight:700;cursor:pointer}
+.ce-err{color:#ff8a7a;font-size:12.5px;min-height:1em;margin:8px 0 0}
+.chip.chip3d{background:var(--chip3d) center/contain no-repeat transparent!important;border:0!important;box-shadow:none!important;color:transparent!important;filter:drop-shadow(0 3px 3px rgba(0,0,0,.5))}
