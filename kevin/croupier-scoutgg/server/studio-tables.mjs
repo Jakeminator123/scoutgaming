@@ -82,8 +82,11 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
     // Kevin 28 Oct: a dealer that exists only on this machine (LOCAL_DEALERS in the local .env, read here because the env
     // file is loaded after this module) may have a table too, never on prod or staging
     const localDealers = (process.env.LOCAL_DEALERS ?? "").split(",").map(s => s.trim()).filter(Boolean);
+    // Kevin 23 Nov: a local dealer at a table of his own has rooms of his own (server/local-dealers.mjs table.rooms): his
+    // table names one of those, or one of the game's four as before (the page then shows his first)
+    const ownRooms = localDealers.includes(input.dealer) ? (globalThis.LOCAL_LIVE?.[input.dealer]?.table?.rooms ?? []).map(r => r.id) : [];
     for (const [key, allowed] of Object.entries(STUDIO_CHOICES)) {
-      if (!(key === "dealer" ? [...allowed, ...localDealers] : allowed).includes(input[key])) throw new Error(`Invalid ${key}`);
+      if (!(key === "dealer" ? [...allowed, ...localDealers] : key === "room" ? [...allowed, ...ownRooms] : allowed).includes(input[key])) throw new Error(`Invalid ${key}`);
       config[key] = input[key];
     }
     if (!(DEALER_LANGS[config.dealer] ?? ["sv", "en"]).includes(config.lang)) throw new Error("Invalid lang");   // a local dealer: Swedish or English

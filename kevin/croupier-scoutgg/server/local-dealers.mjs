@@ -31,7 +31,16 @@ export function liveDealers(ids, publicDir) {
       let plate = false; try { statSync(path.join(dir, "plate.png")); plate = true; } catch {}
       // and the same table widened for the desktop table (plate-wide.jpg, laid out as rooms-wide/ is: desk.css)
       let wide = false; try { statSync(path.join(dir, "plate-wide.jpg")); wide = plate; } catch {}
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
+      // Kevin 23 Nov ("with customazations options i added more backgrounds"): his table in LAYERS (table/: the felt's light,
+      // what lies on it, and a wall per room; ny-dealer-bilder/script/live_table.py), so the page can put it together in the
+      // room and the felt colour chosen for the table (public/own-table.js). table.json names the rooms and each one's own felt.
+      let table = null;
+      try {
+        const t = JSON.parse(readFileSync(path.join(dir, "table", "table.json"), "utf8"));
+        const rooms = (t.rooms ?? []).filter(r => /^[a-z0-9]{1,24}$/.test(r?.id ?? "") && /^#[0-9a-f]{6}$/i.test(r?.felt ?? "")).map(r => ({ id: r.id, name: String(r.name ?? r.id).slice(0, 40), felt: r.felt.toLowerCase() }));
+        if (plate && rooms.length && Number.isFinite(t.railTop) && Number.isFinite(t.wideTop)) table = { railTop: t.railTop, wideTop: t.wideTop, rooms };
+      } catch {}
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
         idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
     } catch {}
   }

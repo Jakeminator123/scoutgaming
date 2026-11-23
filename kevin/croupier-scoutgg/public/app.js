@@ -24,6 +24,7 @@ import { createLipTracks } from "./lip-layer.js";
 import { createVideoPreloader, initialVideoOffset } from "./video-preloader.js";
 import { createPlaybackRecovery } from "./playback-recovery.js";
 import { dealer, isAlternative, dealerClipUrl, clipTiers, readyVariant, dealerLineUrl, dealerExtraLineUrl, unusedLine, chooseDealer, DEALERS, ROOMS, savedRoom, chooseRoom, tableDealer } from "./dealers.js";
+import { ownTable } from "./own-table.js";
 import { createDealerLayer } from "./dealer-layer.js";
 import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
@@ -984,6 +985,9 @@ syncChatIcon();
   window.deskMode?.setKeyed(!!dealer.keyed);
   // his own table has its own widened picture for the desktop table, or none: then the frame lies over a blurred copy of it
   if (dealer.keyed) window.deskMode?.setRoom(dealer.plate ? { id: dealer.id, wide: dealer.plateWide } : savedRoom());
+  // Kevin 23 Nov: his own table comes in layers when his build has them: the room behind it and the felt's colour are the
+  // table's choices (own-table.js). The flat picture above shows until the layers are put together.
+  const own = dealer.keyed ? ownTable(dealer, { still, stage: document.querySelector("#stage") }) : null;
   if (dealer.keyed) fetch("/api/clips").then(r => r.json()).then(m => {
     const at = Object.fromEntries(m.deal.map(d => [d.id.replace("deal_pos", "").replace("deal_", ""), [d.kort.cx, d.kort.cy]]));
     at.dealer = at.dealer ?? [540, 895]; at.hole = [540, 895];
@@ -1011,14 +1015,17 @@ syncChatIcon();
       if (gameTable?.playing) { note.textContent = "Change dealer between rounds."; return; }
       chooseDealer(b.dataset.dealer);
     });
-    const room = savedRoom();
-    rooms.innerHTML = ROOMS.map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!dealer.keyed && !dealer.plate && r.id === room.id}" ${dealer.keyed && !dealer.plate ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
-    note.textContent = dealer.plate ? `${dealer.name} sits at a table of his own.` : dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
+    // a dealer at a table of his own chooses among HIS rooms (the walls behind his table); every other green-screen dealer
+    // among the game's four
+    const mine = own ? dealer.ownTable.rooms.map(r => ({ id: r.id, name: r.name, thumb: `${dealer.ownTable.dir}rooms/${r.id}-thumb.jpg?v=${dealer.ownTable.v}` })) : null;
+    const room = own ? own.room() : savedRoom(), pick = own || (dealer.keyed && !dealer.plate);
+    rooms.innerHTML = (mine ?? ROOMS).map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!pick && r.id === room.id}" ${pick ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
+    note.textContent = own ? "" : dealer.plate ? `${dealer.name} sits at a table of his own.` : dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
     rooms.addEventListener("click", e => {
       const b = e.target.closest("[data-room]");
       if (!b || b.disabled) return;
-      const r = ROOMS.find(x => x.id === b.dataset.room);
-      chooseRoom(r.id); if (still) still.src = r.still; window.deskMode?.setRoom(r);
+      if (own) own.setRoom(b.dataset.room);
+      else { const r = ROOMS.find(x => x.id === b.dataset.room); chooseRoom(r.id); if (still) still.src = r.still; window.deskMode?.setRoom(r); }
       for (const x of rooms.children) x.setAttribute("aria-pressed", String(x === b));
     });
   }

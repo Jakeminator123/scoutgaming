@@ -17,6 +17,8 @@ const soft = (b, s) => s <= .5 ? b - (1 - 2 * s) * b * (1 - b) : b + (2 * s - 1)
 
 let done = '', job = 0;
 async function recolour() {
+  // a dealer at a table of his own: his wide picture is put together in the felt's colour already (own-table.js)
+  if (html.dataset.ownTable) return;
   const color = stage?.dataset.feltColor || '';
   const src = html.dataset.roomWide || '';
   const want = html.classList.contains('desk') && src && /^#[0-9a-f]{6}$/i.test(color) ? `${src}|${color}` : '';

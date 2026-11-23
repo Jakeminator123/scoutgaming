@@ -175,7 +175,10 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   const dir = `/media/dealers/${id}/${live.dir}/`, land = { ...SKORPION_READY.land, ...(live.land ?? {}) };
   const plate = live.plate ? `${dir}plate.png?v=${live.v}` : null;
   const rest = { ...(live.restStart?.length ? { restStart: live.restStart } : {}), ...(live.restEnd?.length ? { restEnd: live.restEnd } : {}) };
-  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), face: `${dir}vila.png`,
+  // his table in layers (live.table: rooms of his own and the felt's colour chosen in the game or in Klippstudio's Bord panel);
+  // own-table.js puts it together. Until it has, and where there are no layers, the one flat picture (plate) shows.
+  const ownTable = plate && live.table ? { ownTable: { dir: `${dir}table/`, v: live.v, ...live.table } } : {};
+  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), ...ownTable, face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
     keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
@@ -341,4 +344,17 @@ export function savedRoom() {
 
 export function chooseRoom(id) {
   try { globalThis.localStorage?.setItem('room', id); } catch {}
+}
+
+// A dealer at a table of his own (ownTable) has rooms of his own: the walls behind HIS table, never the game's four (their
+// stills hold a table shot from a lower camera). ?room= picks one of them (a Table Studio or Klippstudio link), then the
+// viewer's last pick for this dealer, then his first.
+export function ownRoom(d) {
+  const rooms = d?.ownTable?.rooms ?? []; if (!rooms.length) return null;
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('room'), hit = rooms.find(r => r.id === asked);
+  if (hit) { chooseOwnRoom(d, hit.id); return hit; }
+  try { return rooms.find(r => r.id === globalThis.localStorage?.getItem(`room:${d.id}`)) ?? rooms[0]; } catch { return rooms[0]; }
+}
+export function chooseOwnRoom(d, id) {
+  try { globalThis.localStorage?.setItem(`room:${d.id}`, id); } catch {}
 }

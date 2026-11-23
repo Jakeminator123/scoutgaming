@@ -90,6 +90,8 @@ async function loadRounded(){
 function stop(){if(frameVideo){frameVideo.cancelVideoFrameCallback(frame);frameVideo=null;}else cancelAnimationFrame(frame);}
 function paint(){
  if((!selected.color&&selected.shape==='original')||document.hidden||failed)return;
+ // a dealer at a table of his own: own-table.js puts his felt together in the chosen colour; nothing of it is keyed here
+ if(dealer.ownTable){canvas.hidden=true;return;}
  // A keyed dealer's clips are green screen; his table is the room still behind him.
  const video=dealer.keyed?null:stage.querySelector('video.v.on');
  // A clip that starts mid-way is seeking for a moment: keep the frame painted last ('seeked' paints it again). Painting
