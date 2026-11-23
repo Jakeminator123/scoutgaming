@@ -9,11 +9,12 @@ import { readFileSync } from 'node:fs';
 const read = f => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
 const flag = read('live-view-flag.js'), html = read('index.html'), css = read('live-view.css');
 
-function page(search, innerWidth = 1440) {
+function page(search, innerWidth = 1440, stored = null) {
   const classes = new Set(), added = [];
   const document = { documentElement: { classList: { add: c => classes.add(c), contains: c => classes.has(c) }, dataset: {} },
     head: { appendChild: e => added.push(e) }, createElement: tag => ({ tag }) };
-  const sandbox = { document, location: { search }, URLSearchParams, innerWidth };
+  // stored: what this browser keeps from the table settings (view-switch.js); null = a browser with no storage at all
+  const sandbox = { document, location: { search }, URLSearchParams, innerWidth, ...(stored ? { localStorage: { getItem: k => stored[k] ?? null } } : {}) };
   vm.runInNewContext(flag, sandbox);
   return { classes: [...classes], dataset: document.documentElement.dataset, added, LIVE_VIEW: sandbox.LIVE_VIEW };
 }
@@ -95,4 +96,31 @@ test('the printing: the three rule lines letter by letter, seven spots with two 
   assert.ok(!letters.includes('scout/gaming'));
   const deep = fake(); drawPrint(deep, rings, { deep: true });
   assert.ok(deep.said.join('').includes('scout/gaming'), 'the phone\'s deep table carries the wordmark');
+});
+
+// Kevin 23 Nov ("apply"): Klippstudio's game pane builds its own address, so ?view=live cannot be typed there. The view can
+// also be chosen in the table settings of a local game (view-switch.js); the choice is kept in the browser.
+test('the choice from the table settings turns the view on without the parameter; ?view= in the address wins over it', () => {
+  const live = { 'sg-view': 'live', 'sg-felt': 'blue' };
+  const p = page('?dealer=paow&session=ks-paow', 1440, live);
+  assert.deepEqual(p.classes, ['live']); assert.equal(p.LIVE_VIEW.felt, 'blue', 'with the felt chosen there');
+  assert.equal(page('', 390, { 'sg-view': 'live' }).LIVE_VIEW.felt, 'green', 'no felt kept: green');
+  for (const search of ['?view=standard', '?view=', '?view=desk']) assert.deepEqual(page(search, 1440, live).classes, [], `${search} turns it off whatever was chosen`);
+  assert.equal(page('?view=live', 1440, live).LIVE_VIEW.felt, 'green', 'asked for in the address: the address decides the felt too');
+  assert.equal(page('?felt=red', 1440, live).LIVE_VIEW.felt, 'red', 'a felt in the address over the kept one');
+  for (const kept of [{}, { 'sg-view': 'standard' }, { 'sg-felt': 'blue' }]) assert.deepEqual(page('', 1440, kept).classes, [], 'nothing chosen: nothing runs');
+});
+
+test('the switch is a row in the table settings of a local game only, and stores the view with its felt', async () => {
+  const { viewChoices, storeChoice } = await import('../public/view-switch.js');
+  const root = (on, felt) => ({ classList: { contains: c => on && c === 'live' }, dataset: felt ? { liveFelt: felt } : {} });
+  assert.deepEqual(viewChoices(root(false)).options.map(o => o[0]), ['', 'green', 'blue', 'red']);
+  assert.equal(viewChoices(root(false)).value, '', 'the standard views');
+  assert.equal(viewChoices(root(true, 'blue')).value, 'blue'); assert.equal(viewChoices(root(true, '1c7a55')).value, 'green', 'a felt from the address that is not one of the three: shown as green');
+  const kept = new Map(), store = { setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) };
+  storeChoice(store, 'red'); assert.deepEqual([...kept], [['sg-view', 'live'], ['sg-felt', 'red']]);
+  storeChoice(store, ''); assert.equal(kept.has('sg-view'), false, 'Standard: the view is forgotten');
+  const src = read('view-switch.js');
+  assert.match(src, /if \(globalThis\.SESSION_LOG && pop && !document\.querySelector\('#viewPick'\)\)/, 'no row on staging or production');
+  assert.equal(html.split('<script type="module" src="/view-switch.js"></script>').length - 1, 1, 'loaded once, as a module');
 });
