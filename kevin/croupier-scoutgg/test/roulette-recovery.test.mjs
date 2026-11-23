@@ -151,7 +151,7 @@ test('SV2-904: one room that fails in the tick neither stops the other rooms nor
     const errors = []; const orig = console.error; console.error = (...a) => errors.push(a.join(' '));
     try { r.tick(); } finally { console.error = orig; }
     assert.notEqual(r.db.prepare('SELECT result FROM roulette_rounds WHERE round_id=?').get(u.id).result, null, 'the good table settled');
-    assert.ok(errors.some((e) => /roulette tick bad: gate store unavailable/.test(e)), 'the failing room is logged');
+    assert.ok(errors.some((e) => /"event":"tick.failed","table":"bad","reason":"gate store unavailable"/.test(e)), 'the failing room is logged');
   } finally { r.close(); }
 });
 
@@ -197,7 +197,7 @@ test('!61 + recovery: a COMMIT that fails while recover() settles leaves no cach
     Object.defineProperty(db, 'isTransaction', { get: () => real.isTransaction });
     const logged = []; const orig = console.error; console.error = (...x) => logged.push(x.join(' '));
     try { r = createRouletteRounds({ now: c.now, db, rnd: drawing(2) }); } finally { console.error = orig; }   // the start's recover(): its COMMIT fails
-    assert.ok(logged.some((x) => /roulette recover demo #1: disk I\/O error/.test(x)), 'logged, the start goes on');
+    assert.ok(logged.some((x) => /"event":"recover.failed","room":"demo","round":1,"reason":"disk I\/O error"/.test(x)), 'logged, the start goes on');
     const row = () => real.prepare('SELECT result, drawn_at FROM roulette_rounds WHERE round_id=?').get(u.id);
     const events = (type) => real.prepare('SELECT COUNT(*) n FROM audit_events WHERE round_id=? AND type=?').get(u.id, type).n;
     assert.equal(row().result, null, 'rolled back: not drawn'); assert.equal(events('roulette.result'), 0);

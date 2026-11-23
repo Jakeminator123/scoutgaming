@@ -1,3 +1,4 @@
+import { errors, reasonOf, whereOf } from './errors.mjs';   // Kevin o1795173774199: nothing fails silently
 // Shared roulette rounds: everyone at a table sees the same spin, the same number and the same winners. Nobody presses PLAY.
 //
 // The cycle (Emil 3 Nov: betting and the spin apart, so it is simple to follow), per table, round after round:
@@ -457,7 +458,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
       // one round that cannot be settled (its transaction rolls back) never stops the start or the others: it is tried again
       // on the next tick, and a request for its table meets the same error (the routes answer 503)
       try { settle({ key: row.room, historik: [] }, fromRow(row), t); n++; }
-      catch (e) { console.error(`roulette recover ${row.room} #${row.nr}:`, e.message); }
+      catch (e) { errors.error("roulette", "recover.failed", { room: row.room, round: row.nr, reason: reasonOf(e) }); }
     }
     return n;
   }
@@ -468,7 +469,7 @@ export function createRouletteRounds({ now = Date.now, rnd = randomInt, betting 
   // other rooms or the recovery of the tables that are not cached
   function tick() {
     const t = now();
-    for (const R of [...rooms.values()]) { try { framat(R, t); } catch (e) { console.error(`roulette tick ${R.key}:`, e.message); } }
+    for (const R of [...rooms.values()]) { try { framat(R, t); } catch (e) { errors.error("roulette", "tick.failed", { table: R.key, reason: reasonOf(e), where: whereOf(e) }); } }
     recover(t);
   }
   function close() { if (own) db.close(); }

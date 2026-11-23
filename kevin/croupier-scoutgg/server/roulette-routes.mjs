@@ -1,3 +1,4 @@
+import { errors, reasonOf, whereOf } from './errors.mjs';   // Kevin o1795173774199: nothing fails silently
 // Roulette beside the blackjack (Emil 30 Oct): its pages, its Table Studio tables and its share links, in one place so
 // server.mjs only wires it in and the blackjack's routes, tables (studio-tables.json) and page policy stay untouched.
 //   /studio/roulette/                 the roulette Table Studio (public/studio/roulette/, the same back office sign-in)
@@ -31,7 +32,7 @@ const ROULETTE_ENDPOINT = "h3f2ss0wdbu7wp";
 // A roulette that cannot start (catalogue or page missing) turns itself off and never takes the blackjack server down.
 export function createRouletteRoutes(opts) {
   try { return rouletteRoutes(opts); }
-  catch (e) { console.error("roulette off:", e.message); return { api: async () => false, http: async () => false, tables: { get: () => null } }; }
+  catch (e) { errors.error("roulette", "off", { reason: reasonOf(e), where: whereOf(e) }); return { api: async () => false, http: async () => false, tables: { get: () => null } }; }
 }
 
 function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOtherTable = () => false, sendFile, json, body, bo,
@@ -42,14 +43,14 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
   // one Astrid for everyone at a table (Emil 5 Nov, roulette-kropp.mjs): the table's chain of clips, the same on every page
   let kropp = null;
-  try { kropp = kroppFranKatalog(katalog, publicDir); } catch (e) { console.error("roulette: the table's chain is off:", e.message); }
+  try { kropp = kroppFranKatalog(katalog, publicDir); } catch (e) { errors.error("roulette", "chain.off", { reason: reasonOf(e) }); }
   let lip = null;
   try {
     if (lipsync) lip = createRouletteLipsync({ apiKey: typeof lipsync.apiKey === "function" ? lipsync.apiKey() : lipsync.apiKey,
       endpointId: process.env.ROULETTE_RORLIG_ENDPOINT_ID ?? lipsync.endpointId ?? ROULETTE_ENDPOINT, publicBase: lipsync.publicBase,
       publicDir, katalog, voice: lipsync.voice, kropp: kropp ?? undefined,
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
-  } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
+  } catch (e) { errors.error("roulette", "lipsync.off", { reason: reasonOf(e) }); lip = null; }
   // "No more bets" (Emil 3 Nov): her replies and lines keep clear of every round's close (roulette-lipsync.mjs undvik)
   // Emil 3 Nov evening: and of the landing, for the round that spins as well as the one open for bets
   if (lip) lip.setRundor((key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor; });
@@ -104,7 +105,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   // table is restarting and the bets are safe, and asks again. The player's own errors keep their 400/409.
   const OMSTART = "The table is restarting. Your bets are safe. Try again in a moment.";
   const storeFault = (e) => /^ERR_SQLITE/.test(e?.code ?? "") || e?.message === "Round already drawn";
-  const omstart = (res, e) => { console.error("roulette round store:", e?.message); json(res, 503, { error: OMSTART, omstart: true }); };
+  const omstart = (res, e) => { errors.error("roulette", "round_store.failed", { reason: reasonOf(e) }); json(res, 503, { error: OMSTART, omstart: true }); };
   async function roundApi(req, res, route) {
     if (route === "roulette/round") {
       if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
@@ -113,7 +114,7 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
       let s;
       // SV2-904 (Ian): 503 + omstart only for a fault of the round store; any other error is a plain 500 (never "your bets are safe")
       try { s = rounds.lage(key, g, opt); }
-      catch (e) { if (storeFault(e)) omstart(res, e); else { console.error("roulette round:", e?.message); json(res, 500, { error: "The table could not be read." }); } return true; }
+      catch (e) { if (storeFault(e)) omstart(res, e); else { errors.error("roulette", "round.read_failed", { reason: reasonOf(e), where: whereOf(e) }); json(res, 500, { error: "The table could not be read." }); } return true; }
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // the landing planned from the first poll (spans kept free)
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
       // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the

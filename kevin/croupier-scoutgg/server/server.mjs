@@ -1,3 +1,4 @@
+import { errors, reasonOf, whereOf } from './errors.mjs';   // Kevin o1795173774199: nothing fails silently
 import {createPresentationReader} from './presentation.mjs';
 // Astrid lipsync-demo 2.0 — delat bord där flera chattar med dealern samtidigt, plus ett API som kundens
 // riktiga spel kan koppla in (se INTEGRATION.md).
@@ -58,6 +59,7 @@ import { createForvarm } from './lapp-forvarm.mjs';
 import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsync.mjs';   // slow internet (Emil 6 Nov): the roulette's voice and levels
 import { createAlerts } from './alerts.mjs';
 import { createRunpodNotice } from './runpod-notice.mjs';
+import { noStoreFor } from '../vendor/croupier/no-store.mjs';   // 368e 20 Nov: no CDN may keep an /api/ or /bo/ answer
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
 const alerts = createAlerts();
 import { liveDealers } from './local-dealers.mjs';   // sets globalThis.LOCAL_DEALERS (and LOCAL_LIVE) before dealers.js adds the local-only dealers
@@ -640,7 +642,7 @@ function sendFile(req, res, file) {
 function pump(res, read, file) {
   pipeline(read, res, (err) => {
     if (!err) return;
-    if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET", "EPIPE"].includes(err.code)) console.error("filfel:", err.code, path.basename(file));
+    if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET", "EPIPE"].includes(err.code)) errors.error("http", "file.read_failed", { code: err.code, file: path.basename(file) });
     read.destroy();
     if (!res.headersSent) res.writeHead(503).end(); else res.destroy();
   });
@@ -937,14 +939,14 @@ const inspeladHalsning = (dealer, language) => { try { const t = JSON.parse(read
   return typeof t.greet_guest === "string" && t.greet_guest.trim() ? t.greet_guest.trim() : null; } catch { return null; } };
 const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try { return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "roulette-personas"),
   memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"), apiKey: process.env.GEMINI_API_KEY, model: process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
-  catch (e) { console.error("roulette chat off:", e.message); return null; } })();
+  catch (e) { errors.error("roulette", "chat.off", { reason: reasonOf(e) }); return null; } })();
 // Emil 6 Nov: the roulette's chat at the blackjack table for Astrid 2.0 (blackjack-bordchatt.mjs): the same brain, memory
 // and moderation, her blackjack persona (server/blackjack-personas/, her life from the roulette's lore.json). Off without a key.
 const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
   return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
     game: "blackjack", tableNow: (state, room) => tableNow(shared.snapshot(room)), memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"),
     apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
-  catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
+  catch (e) { errors.error("blackjack", "chat.off", { reason: reasonOf(e) }); return null; } })();
 // her own talk at the table (blackjack-prat.mjs): welcome, small talk, questions, jokes; only for active players, only with
 // a warm worker (never as text)
 const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
@@ -960,7 +962,7 @@ const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
 // is a rule error = WARNING); the rounds object is wrapped here.
 const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb, timing: timingFor, gate: ({ room, player }) => operatorControls.check({ game: 'roulette', room, player })?.message ?? null });
   return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
-const rouletteTick = setInterval(() => { try { rouletteRounds.tick(); } catch (e) { console.error("roulette tick:", e.message); } }, 1000);
+const rouletteTick = setInterval(() => { try { rouletteRounds.tick(); } catch (e) { errors.error("roulette", "tick.failed", { reason: reasonOf(e), where: whereOf(e) }); } }, 1000);
 const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
@@ -976,6 +978,7 @@ const http = createServer((req, res) => {
   req.rid = errlog.requestId(); try { res.setHeader("X-Request-Id", req.rid); } catch {}
   handleHttp(req, res).catch(e => {
     errlog.log(e, { fn: "http", route: String(req.url).split("?")[0].slice(0, 120), method: req.method, requestId: req.rid });
+    errors.error("http", "request.failed", { method: req.method, path: String(req.url).split("?")[0].slice(0, 120), reason: reasonOf(e), where: whereOf(e) });
     try { if (!res.headersSent) res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }); res.end(); } catch {}
   });
 });
@@ -986,6 +989,7 @@ async function handleHttp(req, res) {
   res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:${MEDIA_ORIGIN}; connect-src 'self'${MEDIA_ORIGIN}; frame-ancestors 'self' tauri://localhost http://tauri.localhost https://tauri.localhost; base-uri 'none'; form-action 'self'`);
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
+  noStoreFor(p, res);
   // the lip-sync worker dials this server back: remember the public https origin visitors reach it on (Caddy in front)
   if (!process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
   if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(e => { errlog.log(e, { fn: "api:" + p.slice(5).split("/").slice(0, 2).join("/"), route: p, method: req.method, requestId: req.rid, ...req.errctx }); json(res, 500, { error: "Request could not be completed", requestId: req.rid }); }); return; }
@@ -1046,7 +1050,7 @@ async function handleHttp(req, res) {
       if(!demoGate.rightPassword(pw)){res.writeHead(303,{Location:demoGate.passwordPage+"?wrong=1","Cache-Control":"no-store"});res.end();return;}
       let r=null; try{ if(process.env.DEMO_BO_USER&&process.env.DEMO_BO_PASS) r=await bo.login({user:process.env.DEMO_BO_USER,pass:process.env.DEMO_BO_PASS},clientAddress(req),req.headers["user-agent"]); }catch{}
       if(r?.status===200&&r.cookie){res.writeHead(303,{Location:"/studio/?resume","Set-Cookie":r.cookie,"Cache-Control":"no-store"});res.end();return;}
-      console.error("demo unlock: Test Player sign-in failed", r?.status??"no account");
+      errors.error("demo", "unlock.sign_in_failed", { status: r?.status ?? null, reason: r ? "sign-in refused" : "no account" });
       res.writeHead(303,{Location:demoGate.passwordPage+"?wrong=down","Cache-Control":"no-store"});res.end();});
     return;
   }
