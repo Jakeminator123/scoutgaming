@@ -219,7 +219,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     }
     if (carried.group.parentNode !== cardLayer || cardLayer.lastChild !== carried.group) cardLayer.append(carried.group);
     let laid;
-    if (flip && exact('flip')) laid = t;   // filmed at the game's size, lying where the game's card lies
+    if (flip && exact('flip')) laid = layDown(t, pending, pending.seat);   // filmed at the game's size, lying where the game's card lies
     else if (flip) {
       const q0 = chosenDealer.faceTracks.flip.back[0].q, xs = q0.map(p => p[0]), ys = q0.map(p => p[1]);
       const c0 = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
@@ -373,8 +373,12 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
   // needs nothing done to it: the film's card IS the game's card, in his hand and where he lays it (the quad the page draws
   // at rest), so the game's card is drawn on the filmed outline as it is.
   const exact = track => Boolean(fixed && chosenDealer.faceTracks?.[track]?.exact);
+  // (the film's card is the dealer's own card scale; a view that lays the cards at another scale, the Live view, takes the
+  // filmed outline that much smaller or larger about its centre, so it still meets the card at rest)
+  const viewScale = () => cardScale() / (chosenDealer.cardScale ?? 1);
+  const scaled = (t, r) => { const cx = t.q.reduce((a, [x]) => a + x, 0) / 4, cy = t.q.reduce((a, [, y]) => a + y, 0) / 4, f = qs => qs.map(([x, y]) => [cx + (x - cx) * r, cy + (y - cy) * r]); return { ...t, q: f(t.q), p: f(t.p), body: f(t.body) }; };
   function layDown(t, p, seat) {
-    if (exact(p?.track)) return t;
+    if (exact(p?.track)) { const r = viewScale(); return Math.abs(r - 1) < .005 ? t : scaled(t, r); }
     const d = feltDepth(), k = cardScale(), sh = seatShear(seat);
     if (d === 1 && k === 1 && !sh) return t;
     // Kevin 21 Nov ("card cant change size during dealing, needs to look like that from the beginning"): the card is its own size

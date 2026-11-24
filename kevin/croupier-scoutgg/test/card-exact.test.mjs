@@ -12,8 +12,8 @@ const local = readFileSync(new URL('../server/local-dealers.mjs', import.meta.ur
 
 test('an exact track is drawn as it is, its prop is not cut out by the page, and a test server can play another build', () => {
   assert.match(game, /const exact = track => Boolean\(fixed && chosenDealer\.faceTracks\?\.\[track\]\?\.exact\);/);
-  assert.match(game, /function layDown\(t, p, seat\) \{\n\s+if \(exact\(p\?\.track\)\) return t;/, 'no scale, no flattening, no lean added');
-  assert.match(game, /if \(flip && exact\('flip'\)\) laid = t;/, 'the turned hole card too');
+  assert.ok(game.includes("if (exact(p?.track)) { const r = viewScale(); return Math.abs(r - 1) < .005 ? t : scaled(t, r); }"), 'no flattening or lean added; only another view\'s card scale');
+  assert.ok(game.includes("if (flip && exact('flip')) laid = layDown(t, pending, pending.seat);"), 'the turned hole card too');
   assert.match(layer, /const at = seat && !cardOut\?\.\(track\) && cardAt\(seat\);/, 'the page does not cut a prop that is out of the clip already');
   assert.match(app, /cardOut: track => Boolean\(dealer\.keyed\?\.packed && dealer\.faceTracks\?\.\[track\]\?\.out\)/);
   assert.match(local, /process\.env\[`LOCAL_BUILD_\$\{id\}`\]/);
