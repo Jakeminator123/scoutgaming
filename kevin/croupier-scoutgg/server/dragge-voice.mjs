@@ -34,17 +34,20 @@ const DEALER_VOICES = {
   // mouths drawn by the moving lip sync only (no rest-image endpoint: without that worker the answer is text), and only where
   // LOCAL_DEALERS lists them. Both voices are in the game's own ElevenLabs account (ELEVENLABS_VIDEO_KEY), so no keyEnv.
   // Skorpion Live: the voice Kevin gave him (24 Nov), the clone "Scorpion"; Adebayor's read, a little looser for his big personality
-  skorpionlive: { voice: 'fpeUuNZbcfZX5VywXrB1', endpoint: null,
+  // codes: the languages ElevenLabs is told he speaks (Kevin 24 Nov, "a mode to switch to spanish": his Spanish answers are
+  // read as Spanish, blackjack-bordchatt.mjs chatLanguage); every other dealer is read in Swedish or English as before
+  skorpionlive: { voice: 'fpeUuNZbcfZX5VywXrB1', endpoint: null, codes: ['sv', 'en', 'es'],
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.45, similarity_boost: 0.85, style: 0.25, use_speaker_boost: true } } } },
   // The Betsson girl (betssondam): the voice Kevin picked (24 Nov 09:10, "bettson girl voice K78W3JJWC2ItrTwB5por id"), the clone
   // "Bettssongirl" in the game's account; read steady and warm
-  betssondam: { voice: 'K78W3JJWC2ItrTwB5por', endpoint: null,
+  betssondam: { voice: 'K78W3JJWC2ItrTwB5por', endpoint: null, codes: ['sv', 'en', 'es'],   // Kevin 24 Nov: Argentinian, her Spanish read as Spanish
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } } } },
 };
 // How words are said, not written (Kevin 22 Nov: "när Paow säger blackjack säger hon bleckjeck"): the Swedish read garbles
 // "Blackjack" as one word; as two known words it is said the way a Swede says the game. Only the voice gets this; the
 // caption keeps the real word.
-const SAY = { sv: [[/\b([Bb])lackjack/g, '$1lack jack']] };
+// Kevin 24 Nov (the Spanish mode): a gender-neutral "bienvenid@" or "amig@" is said with an o, never as "arroba"
+const SAY = { sv: [[/\b([Bb])lackjack/g, '$1lack jack']], es: [[/(\p{L})@(s?)(?![\p{L}])/gu, '$1o$2']] };
 export const spoken = (text, language) => (SAY[language] ?? []).reduce((t, [re, to]) => t.replace(re, to), String(text ?? ''));
 export const voiceRead = (dealer, language) => DEALER_VOICES[dealer].reads[language] ?? DEALER_VOICES[dealer].reads.any;
 export const voiceSettings = (dealer, language) => voiceRead(dealer, language).settings;
@@ -132,7 +135,7 @@ export async function draggeVoice(text, language, { fetchImpl = fetch, dealer = 
   const read = voiceRead(dealer, language), VOICE = read.voice || DEALER_VOICES[dealer].voice;   // a read may carry its own voice
   const tts = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=pcm_${RATE}`, {
     method: 'POST', headers: { 'xi-api-key': XI(dealer), 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000),
-    body: JSON.stringify({ text, model_id: read.model, ...(read.model === 'eleven_v3' ? {} : { language_code: ['sv', 'en'].includes(language) ? language : 'en' }),
+    body: JSON.stringify({ text, model_id: read.model, ...(read.model === 'eleven_v3' ? {} : { language_code: (DEALER_VOICES[dealer].codes ?? ['sv', 'en']).includes(language) ? language : 'en' }),
       voice_settings: read.settings }),
   });
   if (!tts.ok) throw new Error(`voice ${tts.status}`);
