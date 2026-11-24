@@ -205,6 +205,20 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   // without the take.
   const MOUTH_GRACE=400;   // ms a line of the table waits for its mouth (syncTalk)
   let dealStarted=false;
+  // SV2-950: the insurance chip of a box. While the question is open: the boxes whose player said yes (the server's
+  // insuranceTaken, half the main bet). After it: what the round holds, lost when the dealer has no blackjack (the
+  // round went on), won when her two cards are a blackjack.
+  // The chip lies on the felt for at least INS_SHOWN_MS before it is taken: alone at a table the insurance is settled the
+  // moment the player answers (until the dealer's check has a clip of its own to time it by).
+  const INS_SHOWN_MS=2500;let insSeen={id:null,at:new Map()};
+  const insuranceOn=(round,box,hands)=>{
+    if(insSeen.id!==state.roundId)insSeen={id:state.roundId,at:new Map()};
+    const seen=()=>{if(!insSeen.at.has(box)){insSeen.at.set(box,performance.now());setTimeout(()=>render(),INS_SHOWN_MS+60);}return performance.now()-insSeen.at.get(box);};
+    if(round.phase==='insurance'){if(!(state.insuranceTaken??[]).includes(box))return {};seen();return {ins:hands.reduce((n,h)=>n+h.stake/2,0),insOutcome:'pending'};}
+    const ins=hands.reduce((n,h)=>n+(h.insured||0),0);if(!ins)return {};
+    const d=round.dealer??[],natural=d.length===2&&d.every(c=>c.r)&&total(d)===21,shown=seen();
+    return {ins,insOutcome:natural?'won':shown<INS_SHOWN_MS?'pending':'lost'};
+  };
   function drawCards() {
     if(!state)return;
     const plan=state.plan,now=time();
@@ -251,7 +265,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     boxes.setPreview(false);boxes.setEnabled(choosing||betting&&!sending&&!ready);   // bets need no video: only "Deal now" waits for it
     boxes.setSelection(choosing,selected);boxes.setPlayers(state.players,me?.id);
     $('#gameControls').hidden=!entered||!$('#gate').classList.contains('off');
-    boxes.setBets(round?Array.from({length:7},(_,i)=>{const h=round.hands.filter(h=>h.box===i);return{main:h.reduce((n,x)=>n+x.stake,0),pp:h[0]?.pp??0,tp:h[0]?.tp??0};}):state.bets,(t=>t?.phase==='decisions'?t.hands[t.active]?.box:-1)(shownTurn(round)));
+    boxes.setBets(round?Array.from({length:7},(_,i)=>{const h=round.hands.filter(h=>h.box===i);return{main:h.reduce((n,x)=>n+x.stake,0),pp:h[0]?.pp??0,tp:h[0]?.tp??0,...insuranceOn(round,i,h)};}):state.bets,(t=>t?.phase==='decisions'?t.hands[t.active]?.box:-1)(shownTurn(round)));
     $('#demoBalance').textContent=me?money(me.balance):'0.00';$('#refillDemo').disabled=!me||sending||paused;
     // feedback #8: at a balance below the smallest chip, say so and make the refill the obvious next step
     const smallest=state.limits?.chips[0]??5,broke=!!me&&state.phase==='bets'&&me.balance<smallest&&!ownStake();

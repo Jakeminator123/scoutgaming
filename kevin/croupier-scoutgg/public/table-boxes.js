@@ -115,6 +115,12 @@ export function createTableBoxes(svg, manifest, onSelect) {
       const selectSide=()=>{if(side.getAttribute('aria-disabled')!=='true')onSelect(deal.id,field);};
       side.addEventListener('click',selectSide);side.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectSide();}});group.append(side);
     }
+    // SV2-950: the insurance bet, a chip of its own beside the box (the cards lie over the felt's insurance line): there
+    // from the player's yes, taken away when the dealer has no blackjack, paid 2 to 1 on the spot when she has
+    const ins=svgNode('g',{class:'insurance-bet','aria-hidden':'true',transform:'translate(66 4)'});
+    const insStack=createWagerStack('side-chip',23,15,3.5,8);
+    ins.append(insStack.node,svgNode('text',{class:'insurance-label','text-anchor':'middle',y:36,visibility:'hidden'},'INS'));
+    seatStacks.ins=insStack;group.append(ins);
     svg.append(group); targets.set(deal.id, group);
   }
   const COMPACT = Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -189,6 +195,12 @@ export function createTableBoxes(svg, manifest, onSelect) {
         group.classList.toggle('no-chip-motion',verdict?.animate===false);
         stacks.get(id).main.set(mainWon?verdict.returned:bet.main||0,mainWon?verdict:null);
         tagged[index]=dealt.has(index)&&(bet.pp>0||bet.tp>0);
+        // SV2-950: insOutcome 'won' is shown with the box's main verdict (her blackjack is on the felt by then)
+        const insEl=group.querySelector('.insurance-bet'),insWon=bet.ins>0&&bet.insOutcome==='won'&&Boolean(verdict),insLost=bet.ins>0&&bet.insOutcome==='lost';
+        insEl.classList.toggle('side-win',insWon);insEl.classList.toggle('side-loss',insLost);insEl.dataset.outcome=insWon?'won':insLost?'lost':bet.ins>0?'pending':'';
+        insEl.classList.toggle('no-chip-motion',verdict?.animate===false);
+        insEl.querySelector('.insurance-label').setAttribute('visibility',bet.ins>0&&!insLost?'visible':'hidden');
+        stacks.get(id).ins.set(insWon?bet.ins*3:bet.ins||0,insWon?{key:`ins:${index}`,stake:bet.ins,animate:verdict?.animate!==false}:null);
       }
       // SV2-770: each dealt box with side bets says them under it ("PP $5 · 21+3 $5"). Boxes are 144 apart: alone a tag
       // stays inside the neighbour's ring (186 wide at most), beside another tag both keep to 138; a longer text is squeezed.

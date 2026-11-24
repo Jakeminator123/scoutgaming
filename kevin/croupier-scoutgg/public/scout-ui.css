@@ -255,6 +255,10 @@ body:has(.studio-back) .studio { padding-top:64px; }
 @media(max-width:520px){.win-toast{gap:10px;padding:12px 16px;}.win-toast b{font-size:12px;}.win-toast.big span{font-size:23px;}}
 @media(prefers-reduced-motion:reduce){.win-toast,.win-toast.out{animation:none}.side-win .side-chip{transition:none}}
 .side-chip {opacity:1;transition:opacity .55s ease,transform .55s ease;}
+/* SV2-950: the insurance chip beside its box; lost: collected towards the dealer; won: its payout stays on the spot */
+.insurance-bet{pointer-events:none}.insurance-label{fill:#fff6dc;font:700 15px Figtree,Arial,sans-serif;letter-spacing:.08em;paint-order:stroke;stroke:#10241fd9;stroke-width:3}
+.insurance-bet.side-loss .side-chip{opacity:0;transform:translateY(-150px) scale(.6);transition:transform .7s cubic-bezier(.5,0,.75,0),opacity .7s ease-in}
+.insurance-bet.side-win .side-chip{transform:none}
 .side-loss .side-chip {opacity:0;transform:translateY(10px) scale(.88);}
 /* a lost main bet is collected towards the dealer (#10); without .main-loss it snaps back for the next round */
 .main-loss .wager-chip {opacity:0;transform:translateY(-150px) scale(.6);transition:transform .7s cubic-bezier(.5,0,.75,0),opacity .7s ease-in;}
