@@ -8,7 +8,9 @@ const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'ut
 
 test('blackjack: the loading screen has its Swedish strings behind lang=sv, the English ones unchanged', () => {
   const s = read('gpu-grind.js');
-  assert.match(s, /const SV = new URLSearchParams\(location\.search\)\.get\("lang"\) === "sv";/);
+  assert.match(s, /const SV = new URLSearchParams\(location\.search\)\.get\("lang"\) === "sv"( && [^;]+)?;/);
+  // Kevin 24 Nov ("no swedish on these dealers"): never Swedish at the live-casino dealers' tables, whatever the link says
+  assert.match(s, /const SV = [^;]*!\["skorpionlive", "betssondam"\]\.includes\(new URLSearchParams\(location\.search\)\.get\("dealer"\)\);/);
   for (const sv of ['Live-blackjack · AI-dealer', 'Laddar', 'Starta om', 'Spelet stängdes på grund av inaktivitet', 'Sessionen avslutad']) assert.ok(s.includes(`"${sv}"`), sv);
   for (const en of ['Live blackjack · AI dealer', 'Loading', 'Restart', 'The game was closed due to inactivity', 'Session closed']) assert.ok(s.includes(`"${en}"`), en);
   assert.match(s, /<div class="logo">Blackjack <b>·<\/b> <span class="namn"><\/span><\/div>/, 'the dealer name line is the same in both');

@@ -50,9 +50,11 @@ const BLOCK = [
   /보장|확실한 (승리|돈|수익)|무조건 (이기|따)|다음 카드(는|가) |(이기실|지실|따실|잃으실) (거예요|겁니다|거에요)|연승|운이 트였/,
   /빌려|대출|신용 ?카드|계좌|비밀번호|주민등록번호|주소|전화번호/,
 ];
-export function guardReply(text) {
+// max: a reply longer than this is not let through (a chat line, not a speech). Kevin 24 Nov ("he rejects speaking about pablo"):
+// a storyteller's story with its names and years ran past 260 and was thrown away, so he joked instead (roulette-chat.mjs)
+export function guardReply(text, max = 260) {
   const s = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (!s || s.length > 260) return null;
+  if (!s || s.length > max) return null;
   return BLOCK.some(re => re.test(s)) ? null : s;
 }
 

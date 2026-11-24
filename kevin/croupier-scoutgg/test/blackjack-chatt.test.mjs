@@ -114,12 +114,15 @@ test('every blackjack persona loads with its own name, the shared rules and fact
       'match-tips': 'vem vinner', jersey: 'tröja', 'real-player': 'ser ut som', 'now-ai': 'är du en bot',
       // Kevin 24 Nov: football history he tells as a fan (Higuita, Colombia in 1990 and 1994, the Escobar years)
       'scorpion-kick-1995': 'berätta en historia', 'el-loco': 'galen målvakt', 'italia-90': 'vm 90', 'usa-94': 'vm 94', 'andres-escobar': 'självmål',
-      'escobar-guide': 'knarkkung', 'la-catedral': 'fängelse', 'higuita-1993': 'kidnappning', 'dark-1989': 'domare' },
+      'escobar-guide': 'knarkkung', 'la-catedral': 'fängelse', 'higuita-1993': 'kidnappning', 'dark-1989': 'domare',
+      // Kevin 24 Nov ("he rejects speaking about pablo"): more of the Escobar years to tell, each one asked for (English and Spanish)
+      'escobar-hippos': 'hippos', 'escobar-forbes': 'forbes', 'escobar-burned-cash': 'burned money', 'escobar-rats': 'rats', 'escobar-plata-o-plomo': 'plata o plomo',
+      'escobar-football': 'the two escobars', 'escobar-end': 'rooftop' },
     betssondam: { welcome: 'första gången', smile: 'varför ler du', regulars: 'minns du mig', calm: 'stressad', football: 'fotboll', 'why-blackjack': 'varför blackjack',
       name: 'heter du', home: 'hur gammal', jersey: 'tröja', 'now-ai': 'är du en robot',
       // Kevin 24 Nov ("she needs to be argentiniaan so she speaks about messi")
       'not-messi': 'känner du messi', 'messi-2022': 'vm 2022', 'messi-napkin': 'servett', 'messi-getafe': 'bästa mål', 'copa-america': 'brasilien',
-      'inter-miami': 'inter miami', 'messi-news': 'nyheter om messi' },
+      'inter-miami': 'inter miami', 'messi-news': 'nyheter om messi', 'maradona-1986': 'hand of god', 'three-stars': 'three stars' },
   };
   for (const dealer of ['skorpionlive', 'betssondam']) {
     const p = loadPersona(BJ, dealer, { game: 'blackjack', loreDir: ROU }), own = JSON.parse(readFileSync(path.join(BJ, dealer, 'lore.json'), 'utf8'));

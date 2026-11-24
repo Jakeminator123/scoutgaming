@@ -158,7 +158,11 @@ export const SV = {
 };
 
 const TABLES = { en: EN, sv: SV };
-export const LANG = TABLES[new URLSearchParams(globalThis.location?.search ?? '').get('lang')] ? new URLSearchParams(globalThis.location.search).get('lang') : 'en';
+// Kevin 24 Nov ("no swedish on these dealers english and spanish", "i said no swedish she speaks spanish"): the live-casino
+// dealers never show Swedish, whatever the link says (an old link or Klippstudio's lang=sv): English, the game's other words
+export const NO_SWEDISH = Object.freeze(['skorpionlive', 'betssondam']);
+const Q = new URLSearchParams(globalThis.location?.search ?? '');
+export const LANG = TABLES[Q.get('lang')] && !(Q.get('lang') === 'sv' && NO_SWEDISH.includes(Q.get('dealer'))) ? Q.get('lang') : 'en';
 const TEXTS = TABLES[LANG];
 
 /** The text for key in the page's language (en when sv lacks it), with {name} filled from values. */

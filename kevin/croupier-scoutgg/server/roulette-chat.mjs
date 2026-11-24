@@ -122,13 +122,18 @@ export function loadPersona(dir, dealer, { game = 'roulette', loreDir = dir } = 
   return { name, lore, jokeTopics: src.jokeTopics ?? 'the Stockholm archipelago, the ferries or Swedish life',
     jokeStyle: src.jokeStyle ?? 'A one-liner or a two-line setup and punchline, said naturally, not announced.',
     realPerson: Boolean(src.realPerson),
+    // Kevin 24 Nov ("he rejects speaking about pablo ... so rejective to speak about the subjects i ask for"): a storyteller
+    // (lore.json storyteller: Skorpion Live, the Betsson girl) tells the story the player asked about, a joke after it, never instead
+    storyteller: Boolean(src.storyteller),
     system: [rd(dealer, 'core.md'), rd('_shared', 'rules.md'), rd('_shared', `${game}.md`), rd(dealer, 'examples.md'),
       'Answer with JSON: {"say": ..., "memory": ..., "lore_used": ...}.'].join('\n\n') };
 }
 
 // The dealer's life in the prompt: fresh entries she may tell, or what she already told when they ask about it again.
 function livet(lore, p = {}) {
-  const fresh = lore.length ? `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : '';
+  const fresh = !lore.length ? '' : p.storyteller && lore.asked
+    ? `YOUR LIFE: the player asked about this. Tell it now, vividly, with its names and years (a joke may follow, never instead of it; never refuse or change the subject):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}`
+    : `YOUR LIFE, only if it fits this reply (ignore otherwise, most replies need no story):\n${lore.map((e) => `[${e.id}] ${e.text}`).join('\n')}`;
   const again = lore.again?.length ? `YOUR LIFE, ALREADY TOLD (to this player, or at this table just now): if they ask about it again, give only the plain fact in a few words, never retell it as a story, never add to it or change it:\n${lore.again.map((e) => `[${e.id}] ${e.text}`).join('\n')}` : '';
   const life = [fresh, again].filter(Boolean).join('\n\n') || 'YOUR LIFE: nothing relevant now. Do not bring up your past.';
   // a real person (Paow, 10 Nov simulation: "Magaluf was crazy", her cats named by a player, "some of us still talk"):
@@ -187,6 +192,7 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
     const hits = p.lore.map((e) => ({ e, s: e.re.filter((r) => r.test(text)).length * 2 + e.re.filter((r) => r.test(scan)).length })).filter((x) => x.s > 0 && free(x.e));
     hits.sort((a, b) => b.s - a.s);
     const out = hits.slice(0, 2).map((x) => x.e);
+    out.asked = hits.slice(0, 2).some((x) => !x.e.guide && x.e.re.some((r) => r.test(text)));   // the message itself is about one of them
     if (!out.length && (ABOUT_ME.test(text) || OM_MIG.test(text))) { const a = p.lore.find((e) => e.about && free(e)); if (a) out.push(a); }
     // Paow 10 Nov: asked again about something she already told (this player, or this table just now), the fact itself comes
     // along once more as ALREADY TOLD, so she repeats it briefly instead of making up a new answer (a real person's life)
@@ -255,7 +261,7 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
     let res = await ask(p, prompt, false), usage = res.usage, say = null;
     for (const retry of [false, true]) {
       if (retry) { res = await ask(p, prompt, true); usage = res.usage ?? usage; }
-      const s = res.out?.say ? guardReply(String(res.out.say).replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim()) : null;
+      const s = res.out?.say ? guardReply(String(res.out.say).replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim(), p.storyteller ? 480 : 260) : null;
       if (s && !blocked(s) && !fortSprak(s, lang)) { say = s; break; }
     }
     if (!say) return done(FIXED.fallback, { fixed: 'fallback', usage, error: res.error ?? 'guard' });
@@ -319,7 +325,7 @@ export function createRouletteChat({ inspeladHalsning = () => null, personasDir,
       if (retry) { res = await ask(p, prompt, true, model, o); usage = res.usage ?? usage; }
       const raw = String(res.out?.say ?? '').replace(EMOJI, '').replace(/\s{2,}/g, ' ').trim();
       if (res.out && !raw) break;                                     // she stays quiet: the players talk among themselves
-      const s = raw ? guardReply(raw) : null;
+      const s = raw ? guardReply(raw, p.storyteller ? 480 : 260) : null;
       if (s && !blocked(s) && !fortSprak(s, lang)) { say = s; break; }
     }
     hord();

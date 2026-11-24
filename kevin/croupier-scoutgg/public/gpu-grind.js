@@ -52,7 +52,8 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
   // SV2-872 (18 Nov): a Swedish table (lang=sv) shows the screen in Swedish; 'Blackjack · <dealer>' stays (a name)
-  const SV = new URLSearchParams(location.search).get("lang") === "sv";
+  // Kevin 24 Nov: never Swedish at the live-casino dealers' tables (texter.js NO_SWEDISH)
+  const SV = new URLSearchParams(location.search).get("lang") === "sv" && !["skorpionlive", "betssondam"].includes(new URLSearchParams(location.search).get("dealer"));
   const T = SV ? { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad",
     natOver: "För svag anslutning", natTxt: "Din anslutning räcker inte för live-dealern", igen: "Mät igen",
     natInfo: (m, g) => `${m == null ? "Dealerns video hann inte laddas." : `Uppmätt: ${VARDEN(m)}.`} Live-dealern behöver minst ${g.mbit} Mbit/s, ping under ${g.rtt} ms och högst ${g.loss} % tapp. Prova ett annat nätverk, gå närmare din wifi-router eller stäng av VPN, och mät igen.`,
@@ -70,7 +71,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   el.querySelector(".namn").textContent = dealerName;
   // Kevin 18 Nov (test mode): while the GPU is being warmed up, and only then, the screen says so (Swedish on a Swedish table)
   const info = el.querySelector(".info");
-  const GPU_INFO = new URLSearchParams(location.search).get("lang") === "sv" ? "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid." : "Test mode: We\u2019re warming up our GPUs. This may take a little longer.";
+  const GPU_INFO = SV ? "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid." : "Test mode: We\u2019re warming up our GPUs. This may take a little longer.";
   info.textContent = GPU_INFO;
   const gpuVantar = (on) => { info.hidden = !on; };
   document.body.append(el);
