@@ -52,3 +52,34 @@ test('the page gives a dealer with his own table picture that table, uncut, and 
     assert.equal(o.plate, undefined); assert.equal(o.plateWide, undefined); assert.equal(o.keyed.bodyCut, 714); assert.match(o.still, /rooms-v2\/darkhall\.png/); assert.equal(o.ready.restEnd, undefined); assert.equal(o.preloadHits, undefined);
   } finally { globalThis.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
 });
+
+// Kevin 24 Nov 09:30 ("she dosent talk i hear"): a live dealer's own table calls (script/live_calls.py) count only where the
+// call and its sound are both there; the page then plays them as Paow's (lines, linesDir, linesV).
+test('a live dealer with his own recorded calls gets them at the table, one without them stays silent as before', async () => {
+  const pub = mkdtempSync(join(tmpdir(), 'live-calls-'));
+  try {
+    const own = join(pub, 'media', 'dealers', 'own'), half = join(pub, 'media', 'dealers', 'half');
+    build(own, { plate: false, meta: { land: { 1: 23 } } }); build(half, { plate: false, meta: { land: { 1: 23 } } });
+    for (const [d, sound] of [[own, true], [half, false]]) {
+      mkdirSync(join(d, 'repliker', 'en'), { recursive: true }); writeFileSync(join(d, 'repliker', 'en', 'bust_1.mp4'), '');
+      mkdirSync(join(d, 'repliker', '_work', 'en'), { recursive: true });   // the voice takes' work folder is not a language
+      if (sound) { mkdirSync(join(d, 'repliker-ljud', 'en'), { recursive: true }); writeFileSync(join(d, 'repliker-ljud', 'en', 'bust_1.m4a'), ''); }
+    }
+    const { liveDealers } = await import('../server/local-dealers.mjs');
+    const live = liveDealers(['own', 'half'], pub);
+    assert.deepEqual(live.own.lines, ['en']); assert.ok(Number.isInteger(live.own.linesV) && live.own.linesV > 1_700_000_000);
+    assert.equal(live.half.lines, undefined, 'a call without its sound is not offered'); assert.equal(live.half.linesV, undefined);
+  } finally { rmSync(pub, { recursive: true, force: true }); }
+  const before = { d: globalThis.LOCAL_DEALERS, l: globalThis.LOCAL_LIVE };
+  globalThis.LOCAL_DEALERS = ['betssondam', 'skorpionbetsson'];
+  globalThis.LOCAL_LIVE = {
+    betssondam: { dir: 'live-5', v: 3, land: { 1: 23 }, tracks: null, plate: false, in: 39, restStart: [], restEnd: [], idles: ['andas'], lines: ['en'], linesV: 1795509322 },
+    skorpionbetsson: { dir: 'live-8', v: 41, land: { 1: 23 }, tracks: null, plate: false, in: 39, restStart: [], restEnd: [], idles: ['andas'] },
+  };
+  try {
+    const { DEALERS } = await import('../public/dealers.js?live-calls');
+    const b = DEALERS.betssondam, o = DEALERS.skorpionbetsson;
+    assert.deepEqual(b.lines, ['en']); assert.equal(b.linesDir, '/media/dealers/betssondam/repliker/'); assert.equal(b.linesV, '?v=1795509322');
+    assert.equal(o.lines, undefined); assert.equal(o.linesDir, undefined);
+  } finally { globalThis.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
+});

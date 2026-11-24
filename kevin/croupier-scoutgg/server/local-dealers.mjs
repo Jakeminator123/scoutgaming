@@ -69,7 +69,17 @@ export function liveDealers(ids, publicDir) {
         const clips = readdirSync(dir).filter(f => f.endsWith(".mp4"));
         ck = (r.source === "corridorkey" || (r.source === "fake" && process.env.CK_ALLOW_FAKE === "1")) && clips.length > 0 && clips.every(here) && here("vila.png");
       } catch {}
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), ...(sets ? { sets } : {}), ...(ck ? { ck: true } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
+      // Kevin 24 Nov 09:30 ("she dosent talk i hear"): the dealer's own table calls in his own voice (repliker/<lang>/<id>.mp4, the
+      // sound alone in repliker-ljud/<lang>/<id>.m4a; ny-dealer-bilder/script/live_calls.py). The languages holding both, and a
+      // version from their folders' newest change, so the page plays his calls as it does Paow's (public/dealers.js lines).
+      const holds = (d, ext) => { try { return readdirSync(d).some(f => f.endsWith(ext)); } catch { return false; } };
+      let lines = null;
+      try {
+        const rd = path.join(base, "repliker"), ld = path.join(base, "repliker-ljud");
+        const langs = readdirSync(rd).filter(l => /^[a-z]{2}$/.test(l) && holds(path.join(rd, l), ".mp4") && holds(path.join(ld, l), ".m4a")).sort();
+        if (langs.length) lines = { langs, v: Math.floor(Math.max(...langs.flatMap(l => [statSync(path.join(rd, l)).mtimeMs, statSync(path.join(ld, l)).mtimeMs])) / 1000) };
+      } catch {}
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), ...(sets ? { sets } : {}), ...(ck ? { ck: true } : {}), ...(lines ? { lines: lines.langs, linesV: lines.v } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
         // meta "drop": resting takes the build has but that do not play (Kevin 24 Nov on Skorpion Live: "hes breathing very heavy":
         // his andas, andasb and djupandetag breathe a whole breath in 1.6 s; the files stay, for the lips and to bring them back)
         idles: LIVE_IDLES.filter(k => !(Array.isArray(m.drop) && m.drop.includes(k))).filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };

@@ -196,6 +196,8 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
     keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
     clips: clipDir, land, idles: headMovesRarely([...h3IdlesFor(id, ck ? `${live.dir}/ck` : live.dir, 1.625, live.idles ?? []), ...liveHandIdles(clipDir, live.idles ?? []), ...(live.sets ? liveSetIdles(clipDir, live.sets) : [])]), handMatte: false, serverGreets: false,
+    // Kevin 24 Nov 09:30 ("she dosent talk i hear"): the table's calls in the dealer's own voice, as Paow's (server/local-dealers.mjs lines)
+    ...(live.lines?.length ? { lines: live.lines, linesDir: `/media/dealers/${id}/repliker/`, linesV: `?v=${live.linesV}` } : {}),
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
     // Kevin 24 Nov 09:25 ("cards are to small and they have frames where they look so wierd"): bigger, and plain white paper
     // without the grey outline (game-cards.js cardStyle 'clean'); the scale is the same in his hand and on the table

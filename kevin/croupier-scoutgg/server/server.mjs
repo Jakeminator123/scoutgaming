@@ -245,7 +245,7 @@ const timingFor = jurisdictionTiming(process.env);
 // /api/lipsync-status are unchanged, and so is a dealer on a serverless session.
 const servedByPod = dealer => podServes(dealer) || Boolean(rorlig && rorligOn() && rorlig.podReady?.(dealer));
 const runpodNotice = createRunpodNotice({ alerts, rorlig: () => rorlig, rorligOn, servedElsewhere: servedByPod, apiKey: runpodKey() || (localQA ? null : process.env.RUNPOD_API_KEY) || null });
-const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,operatorFeature:operatorControls.checkFeature,timingFor,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
+const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,operatorFeature:operatorControls.checkFeature,timingFor,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,languagesFor:room=>globalThis.LOCAL_LIVE?.[dealerOf(room)]?.lines??null,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
@@ -508,7 +508,8 @@ async function speakAnswer(room, dealer, text, language, { textOk = true, notBef
 }
 
 // "Grattis Anders och Emil!": the names of the players up on the round, said once the last card has landed
-const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'] };
+// Kevin 24 Nov: Spanish at the live dealers' tables (shared-table.mjs languagesFor)
+const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'], es: ['¡Felicitaciones,', 'y'] };
 function cheerText(names, language) {
   const [hi, and] = CHEER[language] ?? CHEER.en;
   return `${hi} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}` : names[0]}!`;

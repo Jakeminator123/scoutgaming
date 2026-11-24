@@ -128,7 +128,7 @@ export function readyTimeline(steps,ready,tempo=1,r=null) {
 // callsLate(room) (Emil 6 Nov, Astrid with the roulette's chat): {ms, events}: her talk may go first, but a call of these
 // events (bust, blackjack) is said at most ms after its card, else not at all (rorlig-lipsync.mjs scheduleTalks); null:
 // a call waits for the talk, however long (the other dealers, as before)
-export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1,callsLate=()=>null,operator=()=>null,operatorFeature=()=>null,timingFor=()=>rulesFor(null),mono=null}={}) {
+export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>{},betMs=20000,actionMs=15000,limitsFor=()=>DEFAULT_LIMITS,languageFor=()=>null,languagesFor=()=>null,readyFor=()=>null,talk=()=>null,onPlan=()=>{},winners=()=>null,tempoFor=()=>1,callsLate=()=>null,operator=()=>null,operatorFeature=()=>null,timingFor=()=>rulesFor(null),mono=null}={}) {
   mono??=now===Date.now?monotonic:now;   // an injected clock (tests, tools) is its own steady clock
   // timingFor(room): the table's jurisdiction rules (jurisdiction-timing.mjs, eCOGRA ON-042). minCycleStartMs: a deal never
   // starts sooner than that after the table's previous deal, also when everyone is ready (GR 2 s); minRoundMs: a round is
@@ -151,6 +151,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     CREATE TABLE IF NOT EXISTS shared_requests (room TEXT NOT NULL, token TEXT NOT NULL, id TEXT NOT NULL, input TEXT NOT NULL, PRIMARY KEY(room,token,id));`);
   const audit=createGameAudit(db,now),transactions=createTransactions(db,now),contexts=new WeakMap();
   const languages=availableLanguages(manifest);
+  // Kevin 24 Nov ("no swedish on these dealers english and spanish"): a room whose dealer has table calls of his own (languagesFor: the live dealers' repliker/<lang>/, server/local-dealers.mjs lines) speaks exactly those languages, Spanish among them; every other room the game's own (dealerLanguage: Swedish and English) as before.
+  const roomLanguages=id=>{const own=languagesFor(id);return own?.length?own:languages;};
+  const spokenIn=(id,r)=>{const l=roomLanguages(id);return l.includes(r?.language)?r.language:l.includes('en')?'en':l[0];};
   const clipByEvent=(event,language)=>speechForEvent(manifest,event,language);
   // a line of a ready dealer's own (twentyone) has no clip of Astrid's: its first variant stands in until variantOf picks
   const ownLine=event=>({id:`${event}_1`,event,url:`/media/repliker/${event}_1.mp4`,text:'',dur:2});
@@ -218,7 +221,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
   }
   // a name the dealer can say: a guest's "Guest 826" is not one
   const spokenName=name=>{const s=String(name??'').replace(/[^\p{L}\p{N} .'-]/gu,'').trim().slice(0,24);return !s||/^guest\s*\d*$/i.test(s)?null:s;};
-  const load=id=>{const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(id);const r=row?JSON.parse(row.state):{language:languages.includes(languageFor(id))?languageFor(id):undefined,game:newGame(),version:0,owners:Array(7).fill(null),bets:emptyBets(),history:{},ready:[],phase:'bets',deadline:null,actionDeadline:null,insurance:{},plan:null,round:null};contexts.set(r,{id,parent:null,engine:null});return r;};
+  const load=id=>{const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(id);const r=row?JSON.parse(row.state):{language:roomLanguages(id).includes(languageFor(id))?languageFor(id):undefined,game:newGame(),version:0,owners:Array(7).fill(null),bets:emptyBets(),history:{},ready:[],phase:'bets',deadline:null,actionDeadline:null,insurance:{},plan:null,round:null};contexts.set(r,{id,parent:null,engine:null});return r;};
   // Kevin 24 Oct, prod at 100 % CPU: tick loaded and saved every room 4 times a second (740 rooms, most of them old Table
   // Studio tables nobody sits at). A room saved with nothing that advance() acts on (no round, deadline, seat, bet, ready
   // or leaver) is quiet: tick skips it until something saves it again (every write goes through save)
@@ -272,10 +275,10 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       // first one sounded like a robot); a line only he has (twentyone) comes from his variants too
       if(ready?.variants?.[clip.event]&&(meta.kind??'speech')==='speech')clip=variantOf(r,clip,ready);
       // the caption is what this dealer says in that line, in the language he says it (Emil 14 Oct: it showed Astrid's English)
-      if(ready?.texts&&(meta.kind??'speech')==='speech'){const lang=ready.texts[dealerLanguage(r.language)]?dealerLanguage(r.language):'en',said=ready.texts[lang]?.[clip.id];if(said)clip={...clip,text:said};}
+      if(ready?.texts&&(meta.kind??'speech')==='speech'){const lang=ready.texts[spokenIn(roomId,r)]?spokenIn(roomId,r):'en',said=ready.texts[lang]?.[clip.id];if(said)clip={...clip,text:said};}
       // Emil 12 Oct: a ready dealer with a warm lip-sync worker says the line WHILE he deals. It leaves the timeline and is
       // timed after readyTimeline (scheduleTalks); no line of his own in that language -> it stays a step as before.
-      if(talker&&(meta.kind??'speech')==='speech'){const line=talker.line(clip,dealerLanguage(r.language));if(line){talks.push({after:steps.length,event:clip.event,clip:{id:clip.id,url:clip.url,text:clip.text},line:line.url,lang:line.lang,dur:line.dur});return;}}
+      if(talker&&(meta.kind??'speech')==='speech'){const line=talker.line(clip,spokenIn(roomId,r));if(line){talks.push({after:steps.length,event:clip.event,clip:{id:clip.id,url:clip.url,text:clip.text},line:line.url,lang:line.lang,dur:line.dur});return;}}
       const duration=Math.max(.1,Number(clip.dur)||3)*1000;steps.push({...meta,kind:meta.kind??'speech',clip:{id:clip.id,event:clip.event,url:clip.url,dur:duration/1000,text:clip.text,sound:!['deal','reveal','hands'].includes(meta.kind)},startAt:at,endAt:at+duration});at+=duration+80;};
     prefix.forEach(e=>addClip(clipFor(e)));
     // Before the first card a ready dealer shows both hands empty (Serhiy): his take goes rest to rest.
@@ -345,7 +348,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const lastDeal=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));
     const handsOn=steps.some(x=>x.kind==='turn')&&ready&&lastDeal&&!steps.some(x=>x.kind==='speech'&&x.startAt>lastDeal.startAt);
     const turnAt=handsOn?Math.round(lastDeal.startAt+.62*(lastDeal.endAt-lastDeal.startAt)):at;
-    r.plan={id:planId,language:dealerLanguage(r.language),before,steps,startAt:now(),endAt:at,turnAt,...(tempo!==1?{tempo}:{})};
+    r.plan={id:planId,language:spokenIn(roomId,r),before,steps,startAt:now(),endAt:at,turnAt,...(tempo!==1?{tempo}:{})};
     // Kevin 21-23 Oct, Emil 28 Oct / 6 Nov: the wait's takes (waitTakesFor): the calm ones the worker announced and the
     // decide pose; at a table's tempo only short pieces (Astrid's 1 s takes), else he waits on his still
     // Emil 7 Nov: a talk said on her still past the plan's end (no chain: the worker cannot map a wait clip) held the wait
@@ -362,7 +365,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // body the pages show (public/idle-chain.js bodyClipAt), and a plan can change that body under any line still to be heard
     if(spoken.length||live.length)onPlan(roomId,r.plan,ready,{nya:spoken,omplanera,steg:[...r.prevSteps,...steps],talks:r.talk,waits:r.waits??[]});
     // the names are said once the last card has landed (the hook voices them and adds them to the talk track itself)
-    if(cheer){const last=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));cheer.say(cheer.names,dealerLanguage(r.language),last?Math.round(last.startAt+.62*(last.endAt-last.startAt)):at);}
+    if(cheer){const last=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));cheer.say(cheer.names,spokenIn(roomId,r),last?Math.round(last.startAt+.62*(last.endAt-last.startAt)):at);}
   }
   // ON-042 (SE): has the round lasted its minimum? The wall clock, and in this process also the monotonic clock
   function tooShort(id,r,time){
@@ -475,7 +478,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     const all=players(id),me=all.find(p=>p.token===token);
     const roster=all.filter(p=>owned(r,p.id).length).map(p=>({id:p.id,name:p.name,seats:owned(r,p.id),online:now()-p.seen<15000,ready:r.ready.includes(p.id)}));
     const insuranceDue=r.phase==='round'&&r.round?.phase==='insurance'&&me&&r.round.hands.some(h=>r.owners[h.box]===me.id)&&!Object.hasOwn(r.insurance,me.id);
-    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:dealerLanguage(r.language),availableLanguages:languages,pausedUntil:pausedUntil(token),featureNotice:me&&r.featureNotice?.[me.id]?.roundId===r.roundId&&r.phase!=='bets'?{message:r.featureNotice[me.id].message,items:r.featureNotice[me.id].items}:null,operator:closedFor(id,token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
+    return {limits:{name:L.name,tableName:L.tableName??null,min:L.min,max:L.max,sideMax:L.sideMax,chips:L.chips,refill:L.balance},session:id,language:spokenIn(id,r),availableLanguages:roomLanguages(id),pausedUntil:pausedUntil(token),featureNotice:me&&r.featureNotice?.[me.id]?.roundId===r.roundId&&r.phase!=='bets'?{message:r.featureNotice[me.id].message,items:r.featureNotice[me.id].items}:null,operator:closedFor(id,token),roundId:r.roundId??null,actionMs,version:r.version,serverNow:now(),demo:true,phase:r.phase,players:roster,owners:r.owners,bets:r.bets,round:r.round,shoe:gameView(r.game).shoe,plan:r.plan,waits:(r.waits??[]).filter(w=>!w.until||w.until>now()-2000),talk:(r.talk??[]).filter(t=>t.endAt>now()-2000),deadline:r.deadline,actionDeadline:r.actionDeadline,insuranceDue:Boolean(insuranceDue),me:me?{id:me.id,name:me.name,leaving:(r.leaving??[]).includes(me.id),balance:me.balance,seats:owned(r,me.id),boxesAfterRound:r.boxesAfterRound?.[me.id]??null,repeatable:Object.keys(r.lastBets?.[me.id]??{}).some(i=>owned(r,me.id).includes(Number(i))),lastReturn:me.last_return,lastSettlement:JSON.parse(db.prepare('SELECT receipt FROM shared_settlements WHERE room=? AND player_id=? ORDER BY rowid DESC LIMIT 1').get(id,me.id)?.receipt??'null')}:null};
   }
   function readGameState(room='astrid',token=null,displayName=null) {
     const id=sessionName(room),row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(id);
@@ -560,7 +563,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
             // decisions open once the last card has landed (plan.turnAt); the next round waits for the whole plan
             const own=owned(r,p.id),busy=r.plan&&now()<r.plan.endAt,turnBusy=r.plan&&now()<(r.plan.turnAt??r.plan.endAt);
             if(op==='language') {
-              if(!languages.includes(input.language))throw new Error('Choose an available dealer language');
+              if(!roomLanguages(id).includes(input.language))throw new Error('Choose an available dealer language');
               if(r.phase!=='bets'||r.bets.some(b=>sum(b)>0))throw new Error('Change dealer language before placing bets');
               r.language=input.language;
               audit.event(id,null,'presentation.language',{language:r.language,playerId:p.id},context.parent);
@@ -683,7 +686,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
   return{run,tick,readGameState,addTalk,talkUntil,active,hasRoom:room=>Boolean(db.prepare('SELECT 1 FROM shared_rooms WHERE id=?').get(String(room).toLowerCase())),language:session=>load(sessionName(session)).language,snapshot:(session,token)=>{const id=sessionName(session);return view(id,load(id),token?keyFor(token):null);},presentationContext:(room='astrid')=>{
     const row=db.prepare('SELECT state FROM shared_rooms WHERE id=?').get(sessionName(room));
     const r=row?JSON.parse(row.state):null;
-    return {room,language:dealerLanguage(r?.language),roundId:r?.roundId??null,parent:db.prepare('SELECT seq FROM audit_events WHERE room=? ORDER BY seq DESC LIMIT 1').get(room)?.seq??null,sessionRevision:String(r?.version??0),roundRevision:`${r?.roundId??'none'}:${r?.version??0}`,phase:r?.plan&&r.plan.endAt>now()?'dealing':r?.round?.phase??r?.phase??'idle'};
+    return {room,language:spokenIn(sessionName(room),r),roundId:r?.roundId??null,parent:db.prepare('SELECT seq FROM audit_events WHERE room=? ORDER BY seq DESC LIMIT 1').get(room)?.seq??null,sessionRevision:String(r?.version??0),roundRevision:`${r?.roundId??'none'}:${r?.version??0}`,phase:r?.plan&&r.plan.endAt>now()?'dealing':r?.round?.phase??r?.phase??'idle'};
   },recordSpeechDecision:record=>{
     if(!record.room)return;
     const payload=Object.fromEntries(['requestId','decision','responseId','sessionRevision','roundRevision'].map(k=>[k,String(record[k]??'').slice(0,128)]));
