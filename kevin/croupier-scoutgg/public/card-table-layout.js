@@ -1,3 +1,4 @@
+import { hasBack } from './card-face-projection.js';
 // Presentation calibration for Emil's 1080 x 1920, 24 fps deal clips.
 // Contact = the incoming card first touches the existing card's footprint,
 // BEFORE the wrist turn. Clear = fingers off the released face-up prop.
@@ -90,15 +91,19 @@ export function trackLean(track, time) {
   const t = dealer.faceTracks?.[track];
   if (!t) return 1;
   if (!travel.has(track)) {
+    // Kevin 24 Nov (the hole card "rendering wierd ... half"): with the card's back tracked from the shoe (track.back, SAM 2) the
+    // way it travels counts from there, so her upcard makes room while the hole card is carried, not after it lies on it
+    const path = [...(hasBack(track) ? t.back : []), ...t.frames];
     let s = 0; const sums = [0];
-    for (let i = 1; i < t.frames.length; i++) {
-      const a = t.frames[i - 1].q, b = t.frames[i].q;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1].q, b = path[i].q;
       const d = Math.hypot((b[0][0] + b[2][0] - a[0][0] - a[2][0]) / 2, (b[0][1] + b[2][1] - a[0][1] - a[2][1]) / 2);
       sums.push(s += Math.max(0, d - .8));   // the track's sub-pixel jitter on a card at rest is no travel
     }
     travel.set(track, sums);
   }
-  const sums = travel.get(track), i = Math.floor(time * DEAL_FPS + 1e-5) - t.firstFrame, total = sums.at(-1);
+  const from = hasBack(track) ? t.backFrom : t.firstFrame;
+  const sums = travel.get(track), i = Math.floor(time * DEAL_FPS + 1e-5) - from, total = sums.at(-1);
   return i < 0 ? 0 : total < 1 ? 1 : sums[Math.min(i, sums.length - 1)] / total;
 }
 

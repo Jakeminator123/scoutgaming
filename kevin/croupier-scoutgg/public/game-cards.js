@@ -1,7 +1,7 @@
 import {suitColor} from './game-presentation.js';
 import { svgNode } from './table-boxes.js';
 import { total, totalLabel } from './game-events.js';
-import { faceAtTime, faceTriangles, firstFaceTime, flipFace, triangleMatrices } from './card-face-projection.js';
+import { backAtTime, hasBack, faceAtTime, faceTriangles, firstFaceTime, flipFace, triangleMatrices } from './card-face-projection.js';
 import { DEAL_CONTACT, FIXED_LAYOUT, cardPose, feltMatrix, feltDepth, cardScale, dealerFanOffset, splitHandAnchor, trackLean } from './card-table-layout.js';
 import { TABLE_LAYOUT, dealerRow, layoutPlayers, placeTotals } from './table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
@@ -191,7 +191,41 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     }
   }
 
+  // Kevin 24 Nov ("when he takes the card from the shoe its wierd redner its breaks"): the card he carries before it shows its
+  // face is drawn too, its back on the filmed card (backAtTime), the size it will lie at (layDown) so nothing jumps when its face
+  // comes; under the dealer layer like every card, so his fingers stay on it. Gone the frame its face track takes over.
+  let carried = null;
+  function drawCarried() {
+    // the turned hole card too (track 'flip', Kevin 24 Nov: "the last card in black ... its half"): his filmed card is smaller than
+    // the game's, so while he lifts and turns it the game's own back stays, on his card, until its face shows
+    const t = fixed && pending && pending.time + 1e-6 < firstFaceTime(pending.track) ? backAtTime(pending.track, pending.time) : null;
+    // the turn: the hole card already lies flat where the game laid it (its slot beside the upcard), so the game's back starts
+    // there, exactly the resting card's size, and follows his lift from it (never flattened a second time: it was half as high)
+    const flip = t && pending.track === 'flip', rest = flip ? nodes.get(pending.draw)?.pose : null;
+    const at = flip ? (rest && { cx: rest.x, cy: rest.y }) : t && positions.get(pending.seat);
+    if (!at) { carried?.group.setAttribute('display', 'none'); return; }
+    if (!carried) {
+      const group = svgNode('g', { class: 'playing-card card-carried' }), ink = svgNode('g');
+      const body = svgNode('polygon', { class: 'card-paper', fill: '#050404', stroke: '#050404', 'stroke-width': 1, 'stroke-linejoin': 'round' });
+      const pieces = triangles.map((_, i) => { const piece = svgNode('g'), local = svgNode('g', { 'clip-path': `url(#${prefix}-triangle-${i})` }); local.append(face({}, true)); piece.append(local); return piece; });
+      ink.append(...pieces); group.append(body, ink); carried = { group, body, pieces };
+    }
+    if (carried.group.parentNode !== cardLayer || cardLayer.lastChild !== carried.group) cardLayer.append(carried.group);
+    let laid;
+    if (flip) {
+      const q0 = chosenDealer.faceTracks.flip.back[0].q, xs = q0.map(p => p[0]), ys = q0.map(p => p[1]);
+      const c0 = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+      const sx = size[0] / Math.max(1, Math.max(...xs) - Math.min(...xs)), sy = size[1] / Math.max(1, Math.max(...ys) - Math.min(...ys));
+      const map = qs => qs.map(([x, y]) => [(x - c0[0]) * sx, (y - c0[1]) * sy]);
+      laid = { ...t, q: map(t.q), p: map(t.p), body: map(t.body) };
+    } else laid = layDown(t, pending, pending.seat);
+    carried.group.setAttribute('display', 'inline');
+    carried.group.setAttribute('transform', `translate(${at.cx} ${at.cy})`);
+    carried.body.setAttribute('points', laid.body.map(p => p.join(',')).join(' '));
+    triangleMatrices(laid.q, width, height).forEach((m, i) => carried.pieces[i].setAttribute('transform', `matrix(${m.join(' ')})`));
+  }
   function move() {
+    drawCarried();
     // Mask the complete layer in source coordinates, including already dealt
     // cards. A mask on only the incoming face leaves old cards over her fingers.
     // Keep tracking past face release until the filmed hand has withdrawn.
@@ -246,10 +280,13 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
         // hides the filmed prop by its own, unflattened track.
         const tracked = filmed && layDown(filmed, pending, hand.seat);
         const px = pose.x, py = pose.y;
-        const motionKey=`${turning}:${px.toFixed(3)}:${py.toFixed(3)}:${flipping ? 'flip' + flipping.frame : tracked ? Math.floor(pending.time*24+1e-5) : 'rest'}:${entry.signature}`;
+        // a card he still carries face down (its back drawn by drawCarried) is not drawn here as well, frozen where it lands
+        const carriedNow = (deal?.draw === card.shoeDraw && hasBack(deal.track) && deal.time + 1e-6 < firstFaceTime(deal.track))
+          || (pending?.track === 'flip' && pending.draw === card.shoeDraw && hasBack('flip') && pending.time + 1e-6 < firstFaceTime('flip'));
+        const motionKey=`${turning || carriedNow}:${px.toFixed(3)}:${py.toFixed(3)}:${flipping ? 'flip' + flipping.frame : tracked ? Math.floor(pending.time*24+1e-5) : 'rest'}:${entry.signature}`;
         if(entry.motionKey===motionKey)return;
         entry.motionKey=motionKey;
-        entry.group.setAttribute('display', turning ? 'none' : 'inline');
+        entry.group.setAttribute('display', turning || carriedNow ? 'none' : 'inline');
         entry.group.setAttribute('transform', `translate(${px.toFixed(3)} ${py.toFixed(3)})`);
         entry.face.setAttribute('visibility', tracked ? 'hidden' : 'visible');
         entry.projected.setAttribute('visibility', tracked ? 'visible' : 'hidden');
@@ -318,6 +355,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     return { ...t, q: lay(t.q), p: lay(t.p), body: lay(t.body) };
   }
   function sync() {
+    drawCarried();
     const keep = new Set(), owner = new Map(); let ordered = []; badges.replaceChildren(); links.clear();
     if (fixed) badges.append(linkLayer);
     linkLayer.replaceChildren();

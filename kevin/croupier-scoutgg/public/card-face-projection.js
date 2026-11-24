@@ -35,6 +35,23 @@ export function faceAtTime(seat, time) {
   return index < 0 ? null : track.frames[Math.min(index, track.frames.length - 1)];
 }
 
+// Kevin 24 Nov ("when he takes the card from the shoe its wierd redner its breaks", "this is a uneversial on all dealers"):
+// a track also holds the filmed card's BACK, from the moment it leaves the shoe until it shows its face (track.backFrom and
+// track.back, segmented by SAM 2: ~/croupier-arkiv/sam2-local/sam2_backtrack.py). The dealer layer cuts the filmed card out
+// on those frames too, and the game draws its own back there (game-cards.js), so his dark prop is never seen.
+// ?cardback=1 shows it before it is on for everyone, ?cardback=0 turns it off (a check on a test copy, and a way back)
+const BACK_DEFAULT = true;   // on for everyone since 24 Nov (checked on a test copy: Skorpion Live, the Betsson girl, Paow)
+const BACK_ON = !/[?&]cardback=0\b/.test(globalThis.location?.search ?? '') && (BACK_DEFAULT || /[?&]cardback=1\b/.test(globalThis.location?.search ?? ''));
+/** The track's filmed back is in use (the flag above): game-cards.js hides the frozen copy, card-table-layout.js leans from it. */
+export const hasBack = (seat) => BACK_ON && Boolean((isAlternative ? dealer.faceTracks : CARD_FACE_TRACKS)?.[seat]?.back?.length);
+export function backAtTime(seat, time) {
+  if (!BACK_ON) return null;
+  const track = (isAlternative ? dealer.faceTracks : CARD_FACE_TRACKS)?.[seat];
+  if (!track?.back?.length) return null;
+  const index = Math.floor(time * 24 + 1e-5) - track.backFrom;
+  return index < 0 || index >= track.back.length ? null : track.back[index];
+}
+
 // Corner pin: the printed artwork follows the measured face as a plane in perspective (the homography of
 // its four corners), drawn as a GRID x GRID mesh of affine triangles; two triangles bent the artwork along
 // the diagonal on a card held in perspective. An outer visible-paper clip preserves the fingers in front.

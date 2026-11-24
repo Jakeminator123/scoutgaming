@@ -17,7 +17,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform float S0; varying vec2 uv; uniform sampler2D tex;
-uniform vec4 card; uniform float cardOn; uniform vec2 qa, qb, qc, qd; uniform float quadOn;
+uniform vec4 card; uniform float cardOn; uniform vec2 qa, qb, qc, qd; uniform float quadOn; uniform float quadGrow;
 uniform vec2 skin;   // his skin hue and saturation (0..1), picked from his rest image
 uniform vec3 lift, gain;   // the room's grade on him: its black point, and a nudge toward its light
 uniform float finished;   // Emil's KLARA plates: already graded and despilled, so none of the clean-up below runs on them
@@ -173,7 +173,9 @@ void main(){
   float paper = smoothstep(.62, .72, min(min(c.r, c.g), c.b)) * (1. - smoothstep(.06, .12, max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b)));
   a *= 1. - cardOn * inCard * paper;
   // His card in motion: the game draws the real card along the same track underneath.
-  float inQuad = step(-3., min(min(edge(px, qa, qb), edge(px, qb, qc)), min(edge(px, qc, qd), edge(px, qd, qa))));
+  // Kevin 24 Nov (the moving card's "ghost" outlines): its motion blur and shadow reach a few pixels past the tracked card, so the
+  // cut reaches quadGrow px out (it was 3); his skin is never cut
+  float inQuad = step(-quadGrow, min(min(edge(px, qa, qb), edge(px, qb, qc)), min(edge(px, qc, qd), edge(px, qd, qa))));
   a *= 1. - quadOn * inQuad * (1. - skin);
   // Last, after the card checks read his real colours: sit him in the room (its blacks, its light).
   float sh = 0.;
@@ -218,7 +220,7 @@ function roomGrade(img) {
   return { lift: avg(dark), gain: mean.map(v => 1 + ROOM_GRADE * (v / lum(mean) - 1)) };
 }
 
-export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false, jersey = null }) {
+export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false, jersey = null, quadGrow = 8 }) {
   if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed });
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer'; canvas.width = 1080; canvas.height = 1920;
@@ -246,6 +248,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     uCard = gl.getUniformLocation(prog, 'card'); uCardOn = gl.getUniformLocation(prog, 'cardOn');
     uQuad = ['qa', 'qb', 'qc', 'qd'].map(n => gl.getUniformLocation(prog, n)); uQuadOn = gl.getUniformLocation(prog, 'quadOn');
+    gl.uniform1f(gl.getUniformLocation(prog, 'quadGrow'), Number.isFinite(quadGrow) ? quadGrow : 8);
     gl.uniform1f(gl.getUniformLocation(prog, 'S0'), scale);
     gl.uniform1f(gl.getUniformLocation(prog, 'finished'), finished ? 1 : 0);
     // a dealer's mint clothes (dealers.js keyed.mint, Skorpion): kept out of the key inside rect, except past the shoe corner cut
