@@ -31,7 +31,7 @@ test('temp tables: unguessable play- slug, seen by get/limits/tempo/gameUrl, nev
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('sweep: an empty temp table older than 15 min is forgotten, one with a seated player is kept', () => {
+test('sweep: a temp table is forgotten after 15 min without a seated player, counted from the last time one sat', () => {
   const tables = createStudioTables(join(mkdtempSync(join(tmpdir(), 'play-')), 't.json'));
   const empty = tables.createTemp(PLAY), seated = tables.createTemp(PLAY);
   const later = Date.parse(empty.created) + 16 * 60000;
@@ -42,6 +42,12 @@ test('sweep: an empty temp table older than 15 min is forgotten, one with a seat
   const fresh = tables.createTemp(PLAY);
   sweepPlayTables(tables, [], Date.parse(fresh.created) + 60000);
   assert.ok(tables.get(fresh.slug), 'a new table is kept');
+  // played until minute 14, then everyone left: kept at minute 20, gone at minute 30
+  const played = tables.createTemp(PLAY), t0 = Date.parse(played.created), min = m => t0 + m * 60000;
+  sweepPlayTables(tables, [played.slug], min(14));
+  assert.equal(tables.tempTables().find(t => t.slug === played.slug).seen, min(14));
+  sweepPlayTables(tables, [], min(20)); assert.ok(tables.get(played.slug), 'active at minute 14, empty at 20: kept');
+  sweepPlayTables(tables, [], min(30)); assert.equal(tables.get(played.slug), null, 'empty since minute 14: gone at 30');
 });
 
 test('server: GET /play opens an own desktop table per visitor; layout flag, 405, 20 a minute per address', { timeout: 20000 }, async () => {
