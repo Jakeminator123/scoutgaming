@@ -22,6 +22,7 @@ uniform vec2 skin;   // his skin hue and saturation (0..1), picked from his rest
 uniform vec3 lift, gain;   // the room's grade on him: its black point, and a nudge toward its light
 uniform float finished;   // Emil's KLARA plates: already graded and despilled, so none of the clean-up below runs on them
 uniform float mint; uniform vec4 mintRect; uniform vec2 mintCut;   // a dealer's mint-green clothes the key must keep (mintOf)
+uniform vec4 jerseyK;   // the jersey's colour (jerseyOf): red over green from .x to .y, blue over red from .z to .w (dealers.js keyed.jersey)
 uniform float bodyCut;   // the room's rail (y): below it a dealer's orange jersey is hidden, he sits behind the table (0 = off)
 // Kevin 24 Nov ("he looks perfect in the studio with shadows"): the screen under his hands, arms and cards is darker than its
 // own green, and that shade was keyed away with the green. shade = (the felt's first row, its green there, its green at the
@@ -51,7 +52,7 @@ float mintOf(vec3 k, vec2 t){
 float gx(vec2 t){ vec3 k = texture2D(tex, t).rgb; return (k.g - max(k.r, k.b)) * (1. - mintOf(k, t)); }
 // An orange jersey texel (bodyCut): red far above green AND almost no blue against the red. Kevin 21 Nov 14:19 ("nu blir armarna
 // påverkade"): red over green alone also took his pink fingertips, nails and tanned shadows; skin always keeps a share of blue.
-float jerseyOf(vec3 k){ return step(.16, k.r) * smoothstep(1.6, 1.8, k.r / max(k.g, .02)) * (1. - smoothstep(.22, .30, k.b / max(k.r, .02))); }
+float jerseyOf(vec3 k){ return step(.16, k.r) * smoothstep(jerseyK.x, jerseyK.y, k.r / max(k.g, .02)) * (1. - smoothstep(jerseyK.z, jerseyK.w, k.b / max(k.r, .02))); }
 // Keylight-style matte: a wide soft band (hair edges keep partial alpha), then clip black/white so
 // faint green noise in the suit or hair never turns see-through.
 float solid(vec2 t){ return clamp((1. - smoothstep(.015, .24, gx(t)) - .04) / .92, 0., 1.); }
@@ -217,7 +218,7 @@ function roomGrade(img) {
   return { lift: avg(dark), gain: mean.map(v => 1 + ROOM_GRADE * (v / lum(mean) - 1)) };
 }
 
-export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false }) {
+export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false, jersey = null }) {
   if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed });
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer'; canvas.width = 1080; canvas.height = 1920;
@@ -252,6 +253,9 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     gl.uniform4f(gl.getUniformLocation(prog, 'mintRect'), ...(mint?.rect ?? [0, 0, 0, 0]));
     gl.uniform2f(gl.getUniformLocation(prog, 'mintCut'), ...(mint?.cut ?? [1080, 1920]));
     gl.uniform1f(gl.getUniformLocation(prog, 'bodyCut'), bodyCut || 0);
+    // Kevin 24 Nov ("her arms are not fixed"): the jersey's colour per dealer (dealers.js keyed.jersey). At the defaults the shaded
+    // underside of the Betsson girl's warm-lit forearms passed for jersey (5 % of her skin) and was cut away in tatters at the rail
+    gl.uniform4f(gl.getUniformLocation(prog, 'jerseyK'), ...(Array.isArray(jersey) && jersey.length === 4 && jersey.every(Number.isFinite) ? jersey : [1.6, 1.8, .22, .30]));
     gl.uniform4f(gl.getUniformLocation(prog, 'shade'), ...(Array.isArray(shade) && shade.length === 4 ? shade : [0, 0, 0, 0]));   // his shadows on the felt (dealers.js keyed.shade)
     gl.uniform1f(gl.getUniformLocation(prog, 'despillAvg'), despill === 'avg' ? 1 : 0);   // the strict despill (dealers.js keyed.despill)
     gl.uniform1f(gl.getUniformLocation(prog, 'pkOn'), packed ? 1 : 0);   // ('packed' is a reserved word in GLSL ES)   // CorridorKey's packed clips (dealers.js keyed.packed)

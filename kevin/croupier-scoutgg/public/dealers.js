@@ -193,7 +193,10 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), ...ownTable, face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
     // Kevin 24 Nov ("his hair still has some green"): Skorpion Live's colours allow the strict despill (dealer-layer.js despillAvg)
-    keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
+    keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}),
+      // Kevin 24 Nov ("her arms are not fixed"): her jersey is red 4.4x its green with almost no blue, her skin 1.4x; from 2.3 the cut
+      // at the room's rail takes 78 % of the jersey and under 1 % of her skin (the default 1.6 took 5 %: her forearms in tatters)
+      ...(id === 'betssondam' ? { jersey: [2.3, 2.6, .14, .18] } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
     clips: clipDir, land, idles: headMovesRarely([...h3IdlesFor(id, ck ? `${live.dir}/ck` : live.dir, 1.625, live.idles ?? []), ...liveHandIdles(clipDir, live.idles ?? []), ...(live.sets ? liveSetIdles(clipDir, live.sets) : [])]), handMatte: false, serverGreets: false,
     // Kevin 24 Nov 09:30 ("she dosent talk i hear"): the table's calls in the dealer's own voice, as Paow's (server/local-dealers.mjs lines)
