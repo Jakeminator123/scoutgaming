@@ -28,6 +28,7 @@ uniform float bodyCut;   // the room's rail (y): below it a dealer's orange jers
 // frame's foot, strength): below that row, green that is darker than the felt's own is laid on the table as transparent black.
 // strength 0 (every dealer whose table does not say so): nothing changes.
 uniform vec4 shade;
+uniform float pkOn;   // 1: the clip carries its own matte (CorridorKey, script/ck_key.py): see pk() below
 uniform float despillAvg;   // 1: green never above the mean of red and blue anywhere on him (dealers.js keyed.despill 'avg')
 uniform sampler2D lipTex; uniform vec4 lipRect; uniform float lipOn;   // his talking mouth (lip-layer.js): colour above, mask below
 // Emil 28 Oct: the desktop table shows his face near full size, where the patch's server-side sharpening reads as grain
@@ -54,6 +55,17 @@ float jerseyOf(vec3 k){ return step(.16, k.r) * smoothstep(1.6, 1.8, k.r / max(k
 // Keylight-style matte: a wide soft band (hair edges keep partial alpha), then clip black/white so
 // faint green noise in the suit or hair never turns see-through.
 float solid(vec2 t){ return clamp((1. - smoothstep(.015, .24, gx(t)) - .04) / .92, 0., 1.); }
+// Kevin 24 Nov ("im rather use opensource tools that are made for these situations ... really a opensource tool made for
+// this"): a dealer's clips keyed by CorridorKey, Corridor Digital's open-source neural green-screen keyer (script/ck_key.py),
+// come PACKED: each frame twice as tall, his colour premultiplied by his matte above, the matte below (with his shadow on the
+// felt in it). Nothing of the green key below runs on them: pk(t) gives the straight colour and the matte at frame position t.
+vec4 pk(vec2 t){
+  float a = texture2D(tex, vec2(t.x, .5 + max(t.y, 1. / 1920.) * .5)).r;
+  a = clamp((a - 2. / 255.) * (255. / 251.), 0., 1.);   // the encoder's floor and ceiling
+  vec3 c = texture2D(tex, vec2(t.x, min(t.y, 1. - 1. / 1920.) * .5)).rgb;
+  return vec4(min(c / max(a, 1. / 255.), vec3(1.)), a);
+}
+vec3 rgbAt(vec2 t){ return pkOn > .5 ? pk(t).rgb : texture2D(tex, t).rgb; }
 vec3 hsv(vec3 c){ vec4 K = vec4(0., -1. / 3., 2. / 3., -1.); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
   vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y);
   return vec3(abs(q.z + (q.w - q.y) / (6. * d + 1e-4)), d / (q.x + 1e-4), q.x); }   // 1e-4: mediump is fp16 on phones
@@ -75,7 +87,8 @@ void main(){
   vec2 src = vec2(540. + (q.x - 540.) / s, q.y < 715. ? 715. - (715. - q.y) / S0 : q.y);
   vec2 suv = src / vec2(1080., 1920.);
   if (suv.x < 0. || suv.x > 1. || suv.y < 0. || suv.y > 1.) { gl_FragColor = vec4(0.); return; }
-  vec3 c = texture2D(tex, suv).rgb;
+  vec4 P = pkOn > .5 ? pk(suv) : vec4(0.);
+  vec3 c = pkOn > .5 ? P.rgb : texture2D(tex, suv).rgb;
   // Speaking over a clip: the mouth patch for this very frame goes in before anything reads his colours (rorlig-lipsync.mjs).
   vec2 lu = (src - lipRect.xy) / lipRect.zw;
   if (lipOn > .5 && lu.x > 0. && lu.x < 1. && lu.y > 0. && lu.y < 1.) {
@@ -97,8 +110,8 @@ void main(){
   float jersey = 0.;
   if (bodyCut > 0. && q.y > bodyCut - 6.) {
     vec2 o = vec2(5. / 1080., 5. / 1920.);
-    float near = max(max(jerseyOf(texture2D(tex, suv + vec2(o.x, 0.)).rgb), jerseyOf(texture2D(tex, suv - vec2(o.x, 0.)).rgb)),
-                     max(jerseyOf(texture2D(tex, suv + vec2(0., o.y)).rgb), jerseyOf(texture2D(tex, suv - vec2(0., o.y)).rgb)));
+    float near = max(max(jerseyOf(rgbAt(suv + vec2(o.x, 0.))), jerseyOf(rgbAt(suv - vec2(o.x, 0.)))),
+                     max(jerseyOf(rgbAt(suv + vec2(0., o.y))), jerseyOf(rgbAt(suv - vec2(0., o.y)))));
     float blend = max(step(.9 * c.r, c.g), 1. - step(.3 * c.r, c.b));
     // never right of x 800: the shoe and its card window (gold-brown edge) stay
     jersey = smoothstep(bodyCut - 6., bodyCut - 1., q.y) * step(q.x, 800.) * max(jerseyOf(c), near * blend);
@@ -107,15 +120,15 @@ void main(){
   // dark green shading of the table rim too). Skin, white shirt and black suit are not.
   // The matte is softened ~1.5 px (a 5-tap cross) so edges blend instead of stair-stepping.
   vec2 d = vec2(1.5 / 1080., 1.5 / 1920.);
-  float a = .4 * solid(suv) + .15 * (solid(suv + vec2(d.x, 0.)) + solid(suv - vec2(d.x, 0.)) + solid(suv + vec2(0., d.y)) + solid(suv - vec2(0., d.y)));
+  float a = pkOn > .5 ? P.a : .4 * solid(suv) + .15 * (solid(suv + vec2(d.x, 0.)) + solid(suv - vec2(d.x, 0.)) + solid(suv + vec2(0., d.y)) + solid(suv - vec2(0., d.y)));
   // Skin (his fingers) stays in front of the game's card; anything else on the moving card goes.
   float skin = step(.2, c.r) * step(c.g, c.r) * step(.06, c.r - c.b) * step(.42 * c.r, c.g);
   // Kevin compared the game with Emil's own composite: on his finished plates the spill and rim clean-up below left a
   // pink edge round the fingers and hollowed the hair and finger edges, so they keep their own pixels.
   // Spill: where he is see-through (hair, edges) any green cast left from the screen goes, on every plate.
   float edgeW = 1. - smoothstep(.75, 1., a);
-  if (finished > .5) c.g = mix(min(c.g, max(c.r, c.b) + .02 * (1. - edgeW)), c.g, keep);
-  if (finished < .5) {
+  if (finished > .5 && pkOn < .5) c.g = mix(min(c.g, max(c.r, c.b) + .02 * (1. - edgeW)), c.g, keep);
+  if (finished < .5 && pkOn < .5) {
   c = mix(unspill(c), c, keep);
   c.g = mix(min(c.g, mix(max(c.r, c.b) + .02, (c.r + c.b) * .5, edgeW)), c.g, keep);
   // Edge decontamination (Keylight): the plates carry a 1-3 px dark rim between hair and green with no
@@ -149,7 +162,7 @@ void main(){
   // nothing of him is in front of the table there; where an arm crosses his rail it crosses the room's too and stays.
   float railBand = smoothstep(710., 714., q.y) * (1. - smoothstep(735., 739., q.y));
   vec2 ruv = vec2(suv.x, 746. / 1920.), rdx = vec2(3. / 1080., 0.);
-  float front = max(solid(ruv), max(solid(ruv + rdx), solid(ruv - rdx)));
+  float front = pkOn > .5 ? max(pk(ruv).a, max(pk(ruv + rdx).a, pk(ruv - rdx).a)) : max(solid(ruv), max(solid(ruv + rdx), solid(ruv - rdx)));
   // KLARA plates share the room's table pixels (rooms v2), so no offset to hide: the band showed the room's rail between his arms.
   a *= 1. - railBand * (1. - front) * (1. - finished);
   a *= 1. - jersey;
@@ -163,7 +176,7 @@ void main(){
   a *= 1. - quadOn * inQuad * (1. - skin);
   // Last, after the card checks read his real colours: sit him in the room (its blacks, its light).
   float sh = 0.;
-  if (shade.w > 0. && px.y > shade.x) {
+  if (shade.w > 0. && px.y > shade.x && pkOn < .5) {   // a pkOn clip has his shadow in its matte already
     vec2 o = vec2(2. / 1080., 2. / 1920.);
     vec3 k0 = (texture2D(tex, suv).rgb * 2. + texture2D(tex, suv + vec2(o.x, 0.)).rgb + texture2D(tex, suv - vec2(o.x, 0.)).rgb + texture2D(tex, suv + vec2(0., o.y)).rgb + texture2D(tex, suv - vec2(0., o.y)).rgb) / 6.;
     float own = mix(shade.y, shade.z, clamp((px.y - shade.x) / (1920. - shade.x), 0., 1.));
@@ -204,8 +217,8 @@ function roomGrade(img) {
   return { lift: avg(dark), gain: mean.map(v => 1 + ROOM_GRADE * (v / lum(mean) - 1)) };
 }
 
-export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null }) {
-  if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf });
+export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false }) {
+  if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed });
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer'; canvas.width = 1080; canvas.height = 1920;
   canvas.setAttribute('aria-hidden', 'true');
@@ -216,7 +229,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   // Now the layer sets itself up again when the context comes back, and where WebGL is missing, or does not come back
   // within 3 s, he is drawn on a plain 2D canvas instead (createDealerLayer2D): never an empty seat.
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true });
-  if (!gl) { canvas.remove(); return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf }); }
+  if (!gl) { canvas.remove(); return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed }); }
   let uCard, uCardOn, uQuad, uQuadOn, uSkin, uLift, uGain, uLipRect, uLipOn, uLipSoft;
   let lipSoft = 0, lipKey = '', lastStamp = '', lastSource = '', lost = false, gone = false;
   let skinNow = [.07, .45], gradeNow = null;   // kept here, so a restored context gets them back
@@ -241,6 +254,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     gl.uniform1f(gl.getUniformLocation(prog, 'bodyCut'), bodyCut || 0);
     gl.uniform4f(gl.getUniformLocation(prog, 'shade'), ...(Array.isArray(shade) && shade.length === 4 ? shade : [0, 0, 0, 0]));   // his shadows on the felt (dealers.js keyed.shade)
     gl.uniform1f(gl.getUniformLocation(prog, 'despillAvg'), despill === 'avg' ? 1 : 0);   // the strict despill (dealers.js keyed.despill)
+    gl.uniform1f(gl.getUniformLocation(prog, 'pkOn'), packed ? 1 : 0);   // ('packed' is a reserved word in GLSL ES)   // CorridorKey's packed clips (dealers.js keyed.packed)
     uSkin = gl.getUniformLocation(prog, 'skin');
     gl.uniform2fv(uSkin, skinNow);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -267,7 +281,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     backTimer = setTimeout(() => {
       if (!lost || gone) return;
       gone = true;   // the WebGL loop stops; the 2D layer takes his place
-      createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas });
+      createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas, packed });
     }, 3000);
   });
   canvas.addEventListener('webglcontextrestored', () => {
@@ -402,7 +416,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
 // the stage like the WebGL one), and his landed prop card keyed out on its seat so the game's card shows. No mouth patch,
 // no card in motion, no room grade: the ready dealers' plates (KLARA, finished) need neither grade nor despill.
 // ?dealer2d=1 forces it (QA).
-export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, keyHalf = [38, 48], replace = null }) {
+export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, keyHalf = [38, 48], replace = null, packed = false }) {
   const W = 540, H = 960, K = W / 1080;
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer dealer-layer-2d'; canvas.width = W; canvas.height = H;
@@ -432,11 +446,26 @@ export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, 
     if (src && stamp !== last) {
       last = stamp;
       g.clearRect(0, 0, W, H);
-      g.drawImage(src, 0, 0, W, H);
-      const frame = g.getImageData(0, 0, W, H), p = frame.data;
-      for (let i = 0; i < p.length; i += 4) {
-        const r = p[i], gg = p[i + 1], b = p[i + 2];
-        p[i + 3] = ALPHA[gg - (r > b ? r : b) + 255];
+      let frame, p;
+      if (packed) {
+        // a packed clip (CorridorKey): the matte from the lower half, the colour (premultiplied) from the upper
+        const sw = src.videoWidth || src.naturalWidth, half = (src.videoHeight || src.naturalHeight) / 2;
+        g.drawImage(src, 0, half, sw, half, 0, 0, W, H);
+        const m = g.getImageData(0, 0, W, H).data;
+        g.clearRect(0, 0, W, H); g.drawImage(src, 0, 0, sw, half, 0, 0, W, H);
+        frame = g.getImageData(0, 0, W, H); p = frame.data;
+        for (let i = 0; i < p.length; i += 4) {
+          const a = Math.max(0, Math.min(255, Math.round((m[i] - 2) * 255 / 251)));
+          p[i + 3] = a;
+          if (a) { const k = 255 / a; p[i] = Math.min(255, p[i] * k); p[i + 1] = Math.min(255, p[i + 1] * k); p[i + 2] = Math.min(255, p[i + 2] * k); }
+        }
+      } else {
+        g.drawImage(src, 0, 0, W, H);
+        frame = g.getImageData(0, 0, W, H); p = frame.data;
+        for (let i = 0; i < p.length; i += 4) {
+          const r = p[i], gg = p[i + 1], b = p[i + 2];
+          p[i + 3] = ALPHA[gg - (r > b ? r : b) + 255];
+        }
       }
       // his white prop at rest on its seat: neutral, bright pixels inside the landing spot go (as the shader's paper test)
       const m = v ? /\/([a-z0-9]+)(?:-([iuv]+))?\.mp4/.exec(v.dataset.source || v.currentSrc || '') : null;

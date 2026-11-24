@@ -992,7 +992,7 @@ syncChatIcon();
     const at = Object.fromEntries(m.deal.map(d => [d.id.replace("deal_pos", "").replace("deal_", ""), [d.kort.cx, d.kort.cy]]));
     at.dealer = at.dealer ?? [540, 895]; at.hole = [540, 895];
     createDealerLayer({ stage: document.querySelector("#stage"), still: dealer.keyed.still, land: dealer.land, cardAt: t => at[t], faceAt: faceAtTime, scale: dealer.layerScale ?? .8, inFrames: dealer.ready?.in ?? 0, finished: !!dealer.ready,
-      keyHalf: dealer.ready?.card ? [Math.ceil(dealer.ready.card[0] / 2) + 4, Math.ceil(dealer.ready.card[1] / 2) + 4] : [38, 48], lips, mint: dealer.keyed?.mint, bodyCut: dealer.keyed?.bodyCut, shade: dealer.keyed?.shade, despill: dealer.keyed?.despill });
+      keyHalf: dealer.ready?.card ? [Math.ceil(dealer.ready.card[0] / 2) + 4, Math.ceil(dealer.ready.card[1] / 2) + 4] : [38, 48], lips, mint: dealer.keyed?.mint, bodyCut: dealer.keyed?.bodyCut, shade: dealer.keyed?.shade, despill: dealer.keyed?.despill, packed: !!dealer.keyed?.packed });
   }).catch(() => {});
   // A studio table keeps the dealer it was built with (its deals are timed on his takes).
   const dealerChoices = tableDealer ? [DEALERS[tableDealer]] : Object.values(DEALERS);

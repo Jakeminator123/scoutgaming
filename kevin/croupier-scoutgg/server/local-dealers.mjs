@@ -5,7 +5,7 @@ import { loadEnv } from './env.mjs';
 loadEnv();
 globalThis.LOCAL_DEALERS = (process.env.LOCAL_DEALERS ?? '').split(',').map(s => s.trim()).filter(Boolean);
 // and which of his idle takes are built (v2/meta.json picks), so dealers.js lists only clips that exist
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 try {
@@ -59,8 +59,20 @@ export function liveDealers(ids, publicDir) {
         const s = { vanta: list(m.sets.vanta), lugn: list(m.sets.lugn), huvud: list(m.sets.huvud) };
         if (s.vanta.length || s.lugn.length || s.huvud.length) sets = s;
       }
-      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), ...(sets ? { sets } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
-        idles: LIVE_IDLES.filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
+      // Kevin 24 Nov ("really a opensource tool made for this"): the build keyed by CorridorKey (script/ck_key.py) in ck/: the
+      // page plays it only when ck/ready.json says CorridorKey made it and ck/ holds every clip of the build and the rest still.
+      // (CK_ALLOW_FAKE=1, a test server only: also the numpy stand-in ck_key.py --fake writes.)
+      let ck = false;
+      try {
+        const r = JSON.parse(readFileSync(path.join(dir, "ck", "ready.json"), "utf8"));
+        const here = n => { try { return statSync(path.join(dir, "ck", n)).size > 0; } catch { return false; } };
+        const clips = readdirSync(dir).filter(f => f.endsWith(".mp4"));
+        ck = (r.source === "corridorkey" || (r.source === "fake" && process.env.CK_ALLOW_FAKE === "1")) && clips.length > 0 && clips.every(here) && here("vila.png");
+      } catch {}
+      live[id] = { dir: cur.dir, v: cur.v, land: m.land ?? {}, tracks, empty: !(cur.chosen ?? []).length, plate, wide, ...(table ? { table } : {}), ...(sets ? { sets } : {}), ...(ck ? { ck: true } : {}), in: m.in ?? 39, restStart: m.restStart ?? [], restEnd: m.restEnd ?? [],
+        // meta "drop": resting takes the build has but that do not play (Kevin 24 Nov on Skorpion Live: "hes breathing very heavy":
+        // his andas, andasb and djupandetag breathe a whole breath in 1.6 s; the files stay, for the lips and to bring them back)
+        idles: LIVE_IDLES.filter(k => !(Array.isArray(m.drop) && m.drop.includes(k))).filter(k => { try { statSync(path.join(dir, k + ".mp4")); return true; } catch { return false; } }) };
     } catch {}
   }
   return live;

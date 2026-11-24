@@ -15,7 +15,7 @@ test('the dealer layer comes back after a lost WebGL context, and is drawn in 2D
   assert.match(layer, /gl\.uniform2fv\(uSkin, skinNow\)/);
   // while it is lost nothing is drawn; after 3 s without it the 2D layer takes his place
   assert.match(layer, /if \(lost \|\| gl\.isContextLost\(\)\) \{ requestAnimationFrame\(draw\); return; \}/);
-  assert.match(layer, /createDealerLayer2D\(\{ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas \}\);\s*\}, 3000\)/);
+  assert.match(layer, /createDealerLayer2D\(\{ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas, packed \}\);\s*\}, 3000\)/);   // packed: CorridorKey's clips stay packed in 2D too
   // no WebGL at all: straight to 2D, never null (null left an empty seat)
   assert.match(layer, /if \(!gl\) \{ canvas\.remove\(\); return createDealerLayer2D\(/);
   assert.doesNotMatch(layer, /if \(!gl\) return null;/);

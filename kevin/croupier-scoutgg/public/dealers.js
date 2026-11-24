@@ -181,6 +181,10 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   const live = globalThis.LOCAL_LIVE?.[id];
   if (!globalThis.LOCAL_DEALERS?.includes(id) || !live) continue;
   const dir = `/media/dealers/${id}/${live.dir}/`, land = { ...SKORPION_READY.land, ...(live.land ?? {}) };
+  // Kevin 24 Nov ("really a opensource tool made for this"): the build keyed by CorridorKey (script/ck_key.py: ck/, every clip
+  // and the rest still with their own matte, server/local-dealers.mjs live.ck) plays from there, unkeyed by the page
+  // (dealer-layer.js packed); ?ck=0 plays the green clips and keys them here as before.
+  const ck = !!live.ck && !/[?&]ck=0\b/.test(globalThis.location?.search ?? ''), clipDir = ck ? `${dir}ck/` : dir;
   const plate = live.plate ? `${dir}plate.png?v=${live.v}` : null;
   const rest = { ...(live.restStart?.length ? { restStart: live.restStart } : {}), ...(live.restEnd?.length ? { restEnd: live.restEnd } : {}) };
   // his table in layers (live.table: rooms of his own and the felt's colour chosen in the game or in Klippstudio's Bord panel);
@@ -189,9 +193,9 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), ...ownTable, face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
     // Kevin 24 Nov ("his hair still has some green"): Skorpion Live's colours allow the strict despill (dealer-layer.js despillAvg)
-    keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
+    keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
-    clips: dir, land, idles: headMovesRarely([...h3IdlesFor(id, live.dir, 1.625, live.idles ?? []), ...liveHandIdles(dir, live.idles ?? []), ...(live.sets ? liveSetIdles(dir, live.sets) : [])]), handMatte: false, serverGreets: false,
+    clips: clipDir, land, idles: headMovesRarely([...h3IdlesFor(id, ck ? `${live.dir}/ck` : live.dir, 1.625, live.idles ?? []), ...liveHandIdles(clipDir, live.idles ?? []), ...(live.sets ? liveSetIdles(clipDir, live.sets) : [])]), handMatte: false, serverGreets: false,
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
     ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.2 };   // flat on the table like the chips, a little bigger
 }
