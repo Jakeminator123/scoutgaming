@@ -34,13 +34,23 @@ export function boxResults(receipt) {
   return [...by.values()].sort((a,b)=>a.box-b.box).map(({box,net,bust})=>({box,net,outcome:net>0?'win':net===0?'push':bust?'bust':'lose'}));
 }
 // SV2-770: every bet of the round (main, Perfect Pairs, 21+3) with its outcome, so the lines add up to the receipt's
-// net. The main bet's net includes insurance, as before; side bets use the server's own sideResults (split hands
-// carry none, so nothing is counted twice).
-export function betResults(receipt) {
+// net; side bets use the server's own sideResults (split hands carry none, so nothing is counted twice).
+// SV2-950: insurance is a line of its own (it pays 2 to 1 when the dealer has blackjack, else it is lost) and the main
+// bet's line is the main bet alone. dealerBlackjack: the round's dealer hand is a natural (the receipt has no dealer cards).
+export function betResults(receipt, dealerBlackjack = false) {
+  const ins=new Map();
+  for(const h of receipt?.hands??[])if(h.insured>0)ins.set(h.box,(ins.get(h.box)??0)+h.insured);
+  const insNet=box=>ins.has(box)?(dealerBlackjack?2:-1)*ins.get(box):0;
+  const bust=box=>(receipt?.hands??[]).filter(h=>h.box===box).every(h=>total(h.cards)>21);
   const side=new Map();
   for(const h of receipt?.hands??[])for(const field of ['pp','tp']){const s=h.sideResults?.[field];
     if(s?.stake>0)side.set(h.box,[...(side.get(h.box)??[]),{box:h.box,bet:field,net:s.profit,outcome:s.profit>0?'win':'lose'}]);}
-  return boxResults(receipt).flatMap(r=>[{...r,bet:'main',withSide:side.has(r.box)},...(side.get(r.box)??[])]);
+  return boxResults(receipt).flatMap(r=>{
+    if(!ins.has(r.box))return [{...r,bet:'main',withSide:side.has(r.box)},...(side.get(r.box)??[])];
+    const net=r.net-insNet(r.box);
+    return [{box:r.box,net,outcome:net>0?'win':net===0?'push':bust(r.box)?'bust':'lose',bet:'main',withSide:true},
+      {box:r.box,bet:'ins',net:insNet(r.box),outcome:dealerBlackjack?'win':'lose'},...(side.get(r.box)??[])];
+  });
 }
 // The server keeps each player's LAST settlement; a player who sat a round out
 // still has the previous one. Only a receipt for the round on the table is shown.

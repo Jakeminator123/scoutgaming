@@ -2,6 +2,8 @@ import {suitColor} from './game-presentation.js';
 import { svgNode } from './table-boxes.js';
 import { total, totalLabel } from './game-events.js';
 import { faceAtTime, faceTriangles, firstFaceTime, flipFace, triangleMatrices } from './card-face-projection.js';
+// Takes where the hole card itself is on film from rest to rest: her turn of it (flip) and her check of it (kik, SV2-950)
+const FILMED = new Set(['flip', 'kik']);
 import { DEAL_CONTACT, FIXED_LAYOUT, cardPose, feltMatrix, dealerFanOffset, splitHandAnchor, trackLean } from './card-table-layout.js';
 import { TABLE_LAYOUT, dealerRow, layoutPlayers, placeTotals } from './table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
@@ -75,7 +77,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
   const size = [width, height], GLIDE_LEAD = .25, GLIDE_SECONDS = .5;
   const anchorOf = seat => { const p = positions.get(seat); return { cx: p.cx, cy: p.cy }; };
   function fixedLayout() {
-    const deal = pending && pending.track !== 'flip' ? pending : null;
+    const deal = pending && !FILMED.has(pending.track) ? pending : null;
     const lean = deal ? trackLean(deal.track, deal.time) : 1;
     const dealHand = deal ? hands.find(h => h.seat === deal.seat && h.draws.has(deal.draw)) : null;
     const reserve = dealHand && !dealHand.cards.some(c => c.shoeDraw === deal.draw) ? 1 : 0;
@@ -154,7 +156,7 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     const table = fixed ? fixedLayout() : null;
     for (const hand of hands) {
       const anchor = hand.anchor;
-      const deal = pending?.track !== 'flip' && pending?.seat === hand.seat && hand.draws.has(pending.draw) ? pending : null;
+      const deal = !FILMED.has(pending?.track) && pending?.seat === hand.seat && hand.draws.has(pending.draw) ? pending : null;
       const incoming = deal ? hand.cards.findIndex(c => c.shoeDraw === deal.draw) : -1;
       // Before the incoming card becomes visible, reserve its eventual last slot.
       const count = hand.cards.length + (deal && incoming < 0 ? 1 : 0);
@@ -184,7 +186,8 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
         // its paper then: the dealer clip's neutral final frame has a broken
         // white mask, which otherwise punches flashing holes in the black back.
         // Emil turns the hole card on film (every dealer's flip is filmed now), so the game hides its own meanwhile.
-        const turning = pending?.track === 'flip' && pending.draw === card.shoeDraw && entry.signature === 'hidden';
+        // SV2-950: and while she checks it for blackjack (kik: the filmed card lifts under her fingers and lies down again).
+        const turning = FILMED.has(pending?.track) && pending.draw === card.shoeDraw && entry.signature === 'hidden';
         // #9: once face-up on film, the face takes the filmed card's tracked shape as it settles (filmed flips only)
         const flipping = !chosenDealer.ready && pending?.track === 'flip' && pending.draw === card.shoeDraw && !turning
           ? flipFace(pending.time ?? 0, width, height) : null;

@@ -21,10 +21,10 @@ const V = '?v=20261023a';   // bumped 23 Oct: Kevin's rejected idles left the ro
 // review/2026-10-10-card-tracking); until then the game's card follows the track, from there it rests on its seat.
 // 'in' = frames the in-transition adds in front of a -i variant.
 // 'card' = the size (px) their prop card rests at: the game draws its cards at that size for them.
-const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106], restStart: ['flip'], restEnd: ['hole', 'flip'] };   // restStart/restEnd: meta.json's (clipTiers)
+const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106], restStart: ['flip'], restEnd: ['hole', 'flip'], kik: 39 };   // restStart/restEnd: meta.json's (clipTiers)
 // Astrid 2.0 (Emil 13 Oct): Astrid on Paow's green plate, H3 takes with the one-hand technique for 5-7 and the dealer
 // (KLARA_ASTRID, metodik/videoklipp/skript/greenscreen/bygg-spelklipp.py). land = build-tracks.py's printout.
-const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106], restStart: ['flip'], restEnd: ['hole', 'flip'] };
+const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106], restStart: ['flip'], restEnd: ['hole', 'flip'], kik: 39 };   // kik: frames of her check of the hole card (meta.json, SV2-950)
 // Emil 11 Nov (idle-v3): every idle of Astrid and Paow is new, made with MiniMax H3 from her rest image to her rest image
 // (FL2V, only a box round the dealer is generated and set back into the untouched VILA, so the green and the shoe never
 // move; metodik/videoklipp/IDLE-H3.md) and chosen by Emil one by one into the three ways the game plays idles. The old
@@ -157,6 +157,8 @@ export function clipTiers(url, timed = Boolean(tableDealer), d = dealer) {
   const m = d.ready && url?.startsWith(d.clips) ? /\/([a-z0-9]+)\.mp4/.exec(url) : null;
   if (!m) return /goodluck/.test(url ?? '') || !timed ? { first: [url], next: [], rest: [] } : { first: [], next: [url], rest: [] };
   const take = m[1].replace(/^pos/, ''), q = url.slice(url.indexOf('.mp4') + 4), file = v => `${d.clips}${m[1]}${v ? '-' + v : ''}.mp4${q}`;
+  // SV2-950: her check of the hole card is one file, rest to rest, and comes after the round's first cards
+  if (take === 'kik') return timed ? { first: [], next: [file('')], rest: [] } : { first: [file('')], next: [], rest: [] };
   const every = ['', 'i', 'u', 'iu', ...(d.ready.land?.[`${take}v`] != null ? ['v', 'iv'] : [])];
   if (!timed) return { first: every.map(file), next: [], rest: [] };
   const starts = (d.ready.restStart ?? []).includes(take) ? [''] : ['', 'i'];

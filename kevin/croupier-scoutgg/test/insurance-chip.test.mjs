@@ -19,6 +19,6 @@ test('each box has an insurance chip beside it: there from the yes, collected wh
   // the page: pending while the question is open, then what the round holds
   assert.ok(p.includes("...insuranceOn(round,i,h)"));
   assert.ok(p.includes("if(round.phase==='insurance'){if(!(state.insuranceTaken??[]).includes(box))return {};"));
-  assert.ok(p.includes("return {ins,insOutcome:natural?'won':shown<INS_SHOWN_MS?'pending':'lost'};"), 'the chip lies there a moment before it is taken');
+  assert.ok(p.includes("return {ins,insOutcome:natural?'won':(peek?time()<peek.endAt:shown<INS_SHOWN_MS)?'pending':'lost'};"), 'the chip lies there until her check has ended (a moment, without that take)');
   assert.ok(css.includes('.insurance-bet.side-loss .side-chip{opacity:0;transform:translateY(-150px) scale(.6)'));
 });

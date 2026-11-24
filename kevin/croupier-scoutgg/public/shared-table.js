@@ -208,8 +208,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   // SV2-950: the insurance chip of a box. While the question is open: the boxes whose player said yes (the server's
   // insuranceTaken, half the main bet). After it: what the round holds, lost when the dealer has no blackjack (the
   // round went on), won when her two cards are a blackjack.
-  // The chip lies on the felt for at least INS_SHOWN_MS before it is taken: alone at a table the insurance is settled the
-  // moment the player answers (until the dealer's check has a clip of its own to time it by).
+  // The chip is taken when her check of the hole card has ended (the plan's peek step). A dealer without that take: it
+  // lies on the felt for at least INS_SHOWN_MS (alone at a table the insurance is settled the moment the player answers).
   const INS_SHOWN_MS=2500;let insSeen={id:null,at:new Map()};
   const insuranceOn=(round,box,hands)=>{
     if(insSeen.id!==state.roundId)insSeen={id:state.roundId,at:new Map()};
@@ -217,7 +217,22 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(round.phase==='insurance'){if(!(state.insuranceTaken??[]).includes(box))return {};seen();return {ins:hands.reduce((n,h)=>n+h.stake/2,0),insOutcome:'pending'};}
     const ins=hands.reduce((n,h)=>n+(h.insured||0),0);if(!ins)return {};
     const d=round.dealer??[],natural=d.length===2&&d.every(c=>c.r)&&total(d)===21,shown=seen();
-    return {ins,insOutcome:natural?'won':shown<INS_SHOWN_MS?'pending':'lost'};
+    const peek=state.plan?.steps.find(s=>s.kind==='peek');
+    return {ins,insOutcome:natural?'won':(peek?time()<peek.endAt:shown<INS_SHOWN_MS)?'pending':'lost'};
+  };
+  // SV2-950: what her check of the hole card says in the status line: that she checks while the take plays, then for
+  // PEEK_SAID_MS what it gave. No blackjack: from the take's end. Blackjack: once the card is turned on film (the reveal
+  // that follows the check in the same plan can only be a blackjack). A player who took insurance reads what became of it.
+  const PEEK_SAID_MS=3000;let peekTimers=null;
+  const peekNote=round=>{
+    const plan=state.plan,p=plan?.steps.find(s=>s.kind==='peek');if(!p||!round)return null;
+    const now=time(),flip=plan.steps.find(s=>s.kind==='reveal'&&s.startAt>=p.startAt),natural=Boolean(flip);
+    const from=natural?Math.round(flip.startAt+.6*(flip.endAt-flip.startAt)):p.endAt,until=from+PEEK_SAID_MS;
+    if(peekTimers!==plan.id){peekTimers=plan.id;for(const t of [p.startAt,p.endAt,from,until])if(t>now)setTimeout(()=>render(),t-now+30);}
+    if(now<p.startAt||now>=until)return null;
+    if(now<from)return now<p.endAt?txt('dealerChecks',{dealer:dealer.name}):null;
+    const mine=round.hands.some(h=>own().includes(h.box)&&h.insured>0);
+    return natural?txt(mine?'dealerBjInsPays':'dealerBj',{dealer:dealer.name}):txt(mine?'noBjInsLoses':'noBj');
   };
   function drawCards() {
     if(!state)return;
@@ -274,7 +289,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=txt('cardsInShoe',{n:state.shoe.remaining});
     $('#lastReturnLabel').textContent=state.phase==='round'?txt('previousReturn'):txt('lastReturn');
     $('#gameControls').dataset.phase=state.phase==='bets'?'bets':state.phase==='settled'?'settled':round?.phase;
-    $('#gameStatus').textContent=(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):b?txt('dealerDealing',{dealer:dealer.name}):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())}));
+    $('#gameStatus').textContent=(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):peekNote(round)??(b?txt('dealerDealing',{dealer:dealer.name}):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())})));
     $('#betControls').hidden=!betting;$('#betActions').hidden=!betting;
     $('#actionControls').hidden=!turn||b||!entered;
     for(const btn of document.querySelectorAll('[data-action]'))btn.disabled=sending||b||(paused&&btn.dataset.action!=='stand')||!turn||!round.legalActions.includes(btn.dataset.action)||(['double','split'].includes(btn.dataset.action)&&round.hands[round.active].stake>me.balance);
@@ -295,8 +310,8 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const receipt=currentReceipt(state);
     $('#roundResult').hidden=state.phase!=='settled'||!receipt||b;
     if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=txt('roundReturn',{returned:money(receipt.returned),staked:money(receipt.staked)});
-      const word={win:txt('win'),push:txt('push'),bust:txt('bust'),lose:txt('lose')},bet={main:txt('main'),pp:'Perfect Pairs',tp:'21+3'};
-      $('#roundBoxes').replaceChildren(...betResults(receipt).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;li.dataset.bet=r.bet;
+      const word={win:txt('win'),push:txt('push'),bust:txt('bust'),lose:txt('lose')},bet={main:txt('main'),pp:'Perfect Pairs',tp:'21+3',ins:txt('insurance')};
+      $('#roundBoxes').replaceChildren(...betResults(receipt,round?.dealer?.length===2&&round.dealer.every(c=>c.r)&&total(round.dealer)===21).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;li.dataset.bet=r.bet;
         li.textContent=`${txt('boxResult',{box:boxLabel(r.box)})} · ${r.bet!=='main'||r.withSide?bet[r.bet]+' · ':''}${word[r.outcome]} · ${r.outcome==='push'?txt('stakeBack'):signed(r.net)}`;return li;}));}
 
     {const last=me?.lastSettlement;$('#lastReturn').title=last?txt('lastRoundTitle',{staked:money(last.staked),returned:money(last.returned),net:signed(last.net)}):txt('lastRoundNone');}
@@ -409,16 +424,17 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
       stepKey=key;if(currentDeal){cards.endDeal();currentDeal=null;renderKey='';}
       if(step) {
         // A ready dealer's run variant may start with his in-transition: card timing counts from the deal take itself.
+        // peek (SV2-950): her check of the hole card is on film, and the game hides its own card meanwhile (game-cards.js FILMED)
         const variant=readyVariant(plan,step),lead=variantOffset(variant,step.track);
         dealStarted=false;
-        currentDeal=step.kind==='deal'||(step.kind==='reveal'&&step.clip)?step:null;sourceFrame=Math.max(0,(now-step.startAt)/1000)*(step.rate??1)-lead;let landed=false;
+        currentDeal=step.kind==='deal'||((step.kind==='reveal'||step.kind==='peek')&&step.clip)?step:null;sourceFrame=Math.max(0,(now-step.startAt)/1000)*(step.rate??1)-lead;let landed=false;
         
         // fit: a ready dealer's take is shorter than the slot (timed on Astrid's): the player stretches it to the slot.
         // A table's tempo (step.rate, Emil 28 Oct) gives a slot of frames/(24*rate): the same fit plays it rate times faster,
         // and every count of his frames here is media time (wall time * rate).
         playNow({...step.clip,variant,kind:'shared-game',slot:(step.endAt-step.startAt)/1000,tempo:step.rate??null,fit:dealer.ready&&currentDeal?(step.endAt-step.startAt)/1000:null,startOffset:Math.max(0,(now-step.startAt)/1000)*(step.rate??1), timelineTime:()=>Math.max(0,(time()-step.startAt)/1000),
           onStart:()=>{if(stepKey!==key)return;dealStarted=true;if(currentDeal)cards.beginDeal(step.seat,step.shoeDraw,step.track??step.seat);},
-          onFrame:frame=>{if(stepKey!==key)return;frame-=lead;sourceFrame=frame;if(currentDeal){drawCards();cards.advanceDeal(frame);if(!landed&&frame>=DEAL_CONTACT[step.track??step.seat].contact){landed=true;audio?.play('land');}}},
+          onFrame:frame=>{if(stepKey!==key)return;frame-=lead;sourceFrame=frame;if(currentDeal){drawCards();cards.advanceDeal(frame);if(!landed&&step.kind!=='peek'&&frame>=DEAL_CONTACT[step.track??step.seat].contact){landed=true;audio?.play('land');}}},
         });
       }
       render();

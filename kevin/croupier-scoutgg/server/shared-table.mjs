@@ -102,7 +102,8 @@ export function readyTimeline(steps,ready,tempo=1) {
       if(rest){s.variant=s.variant.slice(0,-1)+'v';s.track=`${t}v`;}
       const frames=ready.frames[t]?.[`-${s.variant}`];
       if(frames){s.endAt=at+frames/24/tempo*1000;s.clip={...s.clip,dur:frames/24};s.frames=frames;if(tempo!==1)s.rate=tempo;}else s.endAt=at+length;
-    }else s.endAt=at+length;
+    }else if(s.kind==='peek'&&s.frames){s.endAt=at+s.frames/24/tempo*1000;if(tempo!==1)s.rate=tempo;}   // SV2-950: her check of the hole card, rest to rest, at the table's tempo
+    else s.endAt=at+length;
     at=s.endAt+(s.clip&&!joined(s,steps[i+1])?80:0);
   });
   return at;
@@ -235,7 +236,13 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // Emil 6 Nov: Astrid's nine idles between rounds (dealers.js calmTalk): the gesture on screen gets the same time to land
     // on VILA (app.js settleIdleBy, at most 2.5x) instead of being cut by the first card
     const unclasp=opening&&((ready?.idle??[]).some(i=>i.from==='knappt')||ready?.calmTalk)?1400:0;
-    const steps=[];let at=Math.max(now()+Math.max(unclasp,!prefix.length&&draws[0]?.kind==='reveal'?1500:speaking?1000:700),r.plan?.endAt??0);
+    // SV2-950: American rules: with an ace up she checks her hole card for blackjack once every insurance decision is
+    // in, with a ten up right after it is dealt. A dealer with that take (meta.json kik = its frames) does it on film,
+    // from rest to rest; a blackjack is then turned (the reveal below), else the round goes on. The others learn of the
+    // plan on their next poll, as with the flip.
+    const tenUp=['10','J','Q','K'].includes(r.round.dealer[0]?.r);
+    const peek=Boolean(ready?.kik&&r.round.phase!=='insurance'&&(before?.phase==='insurance'||(opening&&tenUp)));
+    const steps=[];let at=Math.max(now()+Math.max(unclasp,!prefix.length&&(draws[0]?.kind==='reveal'||(peek&&!opening))?1500:speaking?1000:700),r.plan?.endAt??0);
     // Kevin 20 Oct: a wait's idle chain is running: the next take starts on its next clip boundary (at most one short take
     // later), from VILA, so there is no jump in his face; the wait then ends there (until)
     const open=(r.waits??[]).find(w=>!w.until);
@@ -249,16 +256,20 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       // Emil 12 Oct: a ready dealer with a warm lip-sync worker says the line WHILE he deals. It leaves the timeline and is
       // timed after readyTimeline (scheduleTalks); no line of his own in that language -> it stays a step as before.
       if(talker&&(meta.kind??'speech')==='speech'){const line=talker.line(clip,dealerLanguage(r.language));if(line){talks.push({after:steps.length,event:clip.event,clip:{id:clip.id,url:clip.url,text:clip.text},line:line.url,lang:line.lang,dur:line.dur});return;}}
-      const duration=Math.max(.1,Number(clip.dur)||3)*1000;steps.push({...meta,kind:meta.kind??'speech',clip:{id:clip.id,event:clip.event,url:clip.url,dur:duration/1000,text:clip.text,sound:!['deal','reveal','hands'].includes(meta.kind)},startAt:at,endAt:at+duration});at+=duration+80;};
+      const duration=Math.max(.1,Number(clip.dur)||3)*1000;steps.push({...meta,kind:meta.kind??'speech',clip:{id:clip.id,event:clip.event,url:clip.url,dur:duration/1000,text:clip.text,sound:!['deal','reveal','hands','peek'].includes(meta.kind)},startAt:at,endAt:at+duration});at+=duration+80;};
     prefix.forEach(e=>addClip(clipFor(e)));
     // Before the first card a ready dealer shows both hands empty (Serhiy): his take goes rest to rest.
     const hands=ready?.hands;
     if(opening&&hands&&ready.dir)addClip({id:'hands',event:'hands',url:`${ready.dir}hands.mp4`,dur:hands/24},{kind:'hands'});
+    let peeked=!peek;
+    const addPeek=()=>{peeked=true;addClip({id:'deal_kik',event:'peek',url:'/media/deal/kik.mp4',dur:ready.kik/24},{kind:'peek',seat:'dealer',track:'kik',shoeDraw:r.round.holeDraw,frames:ready.kik});};
     for(const s of draws) {
+      if(s.kind==='reveal'&&!peeked)addPeek();
       if(s.kind==='deal')addClip(manifest.deal.find(c=>c.id===s.clipId),{kind:'deal',seat:s.seat,track:s.track,shoeDraw:s.shoeDraw});
       else if(s.kind==='speech')addClip(clipFor(s.event));
       else {const flip=manifest.deal.find(c=>c.id==='deal_flip');if(flip)addClip(flip,{kind:'reveal',seat:'dealer',track:'flip',shoeDraw:r.round.holeDraw});else steps.push({kind:'reveal',startAt:at,endAt:at});}
     }
+    if(!peeked)addPeek();
     if(opening&&r.round.hands.some(h=>h.sideReturn>0))addClip(clipByEvent('sidebet',r.language));
     if(r.round.phase==='insurance')addClip(clipByEvent('insurance',r.language));
     // Emil 14 Oct: with calls the table's result congratulates only players who won money this round (net, over all
@@ -316,7 +327,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // turnAt: when the table's next decision may be taken — the last card landed (~62 % into its take) when the plan hands
     // the turn on, else the plan's end
     const lastDeal=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));
-    const handsOn=steps.some(x=>x.kind==='turn')&&ready&&lastDeal&&!steps.some(x=>x.kind==='speech'&&x.startAt>lastDeal.startAt);
+    const handsOn=steps.some(x=>x.kind==='turn')&&ready&&lastDeal&&!steps.some(x=>(x.kind==='speech'||x.kind==='peek')&&x.startAt>lastDeal.startAt);
     const turnAt=handsOn?Math.round(lastDeal.startAt+.62*(lastDeal.endAt-lastDeal.startAt)):at;
     r.plan={id:planId,language:dealerLanguage(r.language),before,steps,startAt:now(),endAt:at,turnAt,...(tempo!==1?{tempo}:{})};
     // Kevin 21-23 Oct, Emil 28 Oct / 6 Nov: the wait's takes (waitTakesFor): the calm ones the worker announced and the

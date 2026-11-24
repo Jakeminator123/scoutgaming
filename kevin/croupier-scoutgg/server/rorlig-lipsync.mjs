@@ -48,6 +48,7 @@ export function dealerLine(clipUrl, language, { linesDir, langs }) {
 
 /** The take file a plan step plays for a ready dealer (pos4-iv, hole, flip-u …), as in public/dealers.js dealerClipUrl. */
 export function takeOf(step) {
+  if (step?.kind === 'peek') return null;   // SV2-950: the avatar has no frames of her check of the hole card: the map rests meanwhile
   const m = /\/media\/deal\/([a-z0-9]+)\.mp4/.exec(step?.clip?.url ?? '');
   return m ? m[1] + (step.variant ? '-' + step.variant : '') : null;
 }

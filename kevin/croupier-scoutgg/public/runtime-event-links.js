@@ -4,6 +4,7 @@ export const CATALOG_COMMIT='d321e3f565c67c6c6fdec80f92508a017298c383';
 export function catalogEventForStep(step){
  if(step.kind==='reveal')return 'reveal.dealer';
  if(step.kind==='turn')return 'turn.player';
+ if(step.kind==='peek')return null;   // SV2-950: her check of the hole card has no event in the catalogue
  if(step.kind==='deal')return step.seat==='dealer'?'deal.dealer':Number(step.seat)<=2?'deal.player.left':Number(step.seat)<=5?'deal.player.centre':'deal.player.right';
  const event=step.clip?.event??step.event;
  return ({goodluck:'speak.goodluck',insurance:'speak.insurance',double:'speak.double',blackjack:'settle.blackjack',dealerbust:'settle.dealerBust',win:'settle.win',push:'settle.push',lose:'settle.other',placebets:'idle.ready'})[event]??(event?'speak.other':null);
