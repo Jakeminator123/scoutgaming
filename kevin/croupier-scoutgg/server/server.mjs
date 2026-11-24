@@ -27,7 +27,7 @@ import { dealerTalk } from './dealer-chat.mjs';
 import { createDealerMemory } from './dealer-memory.mjs';
 import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
 import { createSharedTable, sessionName } from "./shared-table.mjs";
-import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
+import { createStudioTables, sweepPlayTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
 import { createDemoLinks, LINK_LOGO_MAX } from "./demo-links.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
@@ -97,6 +97,7 @@ const feedbackLimit=createRateLimit({limit:5});
 const FEEDBACK_MAILTO=(process.env.DEMO_FEEDBACK_MAILTO||"hello@scoutgaminggroup.com").trim().slice(0,120);
 const FEEDBACK_FILE=path.join(path.dirname(tableDb),"demo-feedback.jsonl");
 const demoGate=createDemoGate(), demoLimit=createRateLimit({limit:10});   // Play demo password: see demo-gate.mjs
+const playLimit=createRateLimit({limit:20});   // GET /play: 20 new tables a minute per address (Kevin/Support 24 Nov)
 const localQA=process.env.RUNPOD_API_KEY==='local-qa-disabled';
 // Emil 10 Nov: the game's dealers, Paow and Astrid 2.0 (studio-tables.mjs DEALER_LANGS); the others are in the git tag
 // arkiv/blackjack-alla-dealers-2026-11-10 (docs/FORENKLING-2026-11-10.md).
@@ -214,6 +215,8 @@ const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorCo
 const dealerGameTools=createDealerGameTools(shared);
 const table = createTableService(tableDb, {shared});
 const tableTick = setInterval(()=>shared.tick(),250);
+// /play tables (Kevin/Support 24 Nov): every minute, one older than 15 min with nobody seated is forgotten (studio-tables.mjs).
+setInterval(()=>{try{sweepPlayTables(studioTables,shared.activeRooms?.()??[]);}catch(e){console.error("play sweep:",e.message);}},60000).unref();
 // Emil's dedicated pod: one engine per dealer, each dials /lipsync-worker?avatar=<id>. Astrid always uses it when the
 // token is set; Paow only when listed in LIPSYNC_POD_DEALERS (e.g. "paow"), else her RunPod endpoint.
 const pod = process.env.LIPSYNC_POD_TOKEN ? new PodLipsyncPool({
@@ -996,6 +999,17 @@ async function handleHttp(req, res) {
     const open=asked&&!who&&!(DEMO_GATE_STRICT&&demoGate.on)?studioTables.get(STUDIO_ANON_TABLE):null;
     if(open){res.writeHead(302,{Location:studioTables.gameUrl(open),"Cache-Control":"no-store"});res.end();return;}
     return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
+  }
+  // John's AI Casino link (Kevin/Support 24 Nov): /play opens a Studio table of the visitor's own (memory only, studio-tables.mjs
+  // createTemp): Paow, azure, Privé, desktop layout, Normal tempo. ?lang=sv for Swedish, ?dealer=astrid2 for Astrid (English only).
+  if(p==="/play"||p==="/play/"){
+    if(req.method!=="GET"&&req.method!=="HEAD"){res.writeHead(405,{Allow:"GET, HEAD","Content-Type":"text/plain; charset=utf-8"});res.end("Method not allowed");return;}
+    if(DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
+    if(!playLimit(clientAddress(req))){res.writeHead(429,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("Too many tables opened. Try again in a minute.");return;}
+    const q=url.searchParams, dealer=q.get("dealer")==="astrid2"?"astrid2":"paow", lang=q.get("lang")==="sv"&&DEALER_LANGS[dealer].includes("sv")?"sv":"en";
+    const t=studioTables.createTemp({name:"Play",dealer,room:"azure",felt:"prive",lang,limit:"prive",logoPos:"both",layout:"desk",tempo:1.5});
+    if(!t){res.writeHead(503,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("All demo tables are busy. Try again in a few minutes.");return;}
+    res.writeHead(302,{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"});res.end();return;
   }
   const shared=/^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
   if(shared&&DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
