@@ -1,7 +1,7 @@
 import {suitColor} from './game-presentation.js';
 import { svgNode } from './table-boxes.js';
 import { total, totalLabel } from './game-events.js';
-import { backAtTime, hasBack, faceAtTime, faceTriangles, firstFaceTime, flipFace, triangleMatrices } from './card-face-projection.js';
+import { backAtTime, hasBack, faceAtTime, faceTriangles, firstFaceTime, flipFace, glideAtTime, hasGlide, triangleMatrices } from './card-face-projection.js';
 import { DEAL_CONTACT, FIXED_LAYOUT, cardPose, feltMatrix, feltDepth, cardScale, dealerFanOffset, splitHandAnchor, trackLean } from './card-table-layout.js';
 import { TABLE_LAYOUT, dealerRow, layoutPlayers, placeTotals } from './table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
@@ -198,7 +198,11 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
   function drawCarried() {
     // the turned hole card too (track 'flip', Kevin 24 Nov: "the last card in black ... its half"): his filmed card is smaller than
     // the game's, so while he lifts and turns it the game's own back stays, on his card, until its face shows
-    const t = fixed && pending && pending.time + 1e-6 < firstFaceTime(pending.track) ? backAtTime(pending.track, pending.time) : null;
+    // Kevin 24 Nov ("twitching in utdelning ... card size sticks"): with a glide the back is the game's one rigid card on its
+    // smoothed way from the shoe (glideAtTime), not the outline of whatever was seen of his; nothing while it is in the shoe
+    const before = fixed && pending && pending.time + 1e-6 < firstFaceTime(pending.track);
+    const rigid = before && pending.track !== 'flip' ? glideAtTime(pending.track, pending.time) : undefined;
+    const t = !before ? null : rigid !== undefined ? rigid : backAtTime(pending.track, pending.time);
     // the turn: the hole card already lies flat where the game laid it (its slot beside the upcard), so the game's back starts
     // there, exactly the resting card's size, and follows his lift from it (never flattened a second time: it was half as high)
     const flip = t && pending.track === 'flip', rest = flip ? nodes.get(pending.draw)?.pose : null;
@@ -208,7 +212,10 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       const group = svgNode('g', { class: 'playing-card card-carried' }), ink = svgNode('g');
       const body = svgNode('polygon', { class: 'card-paper', fill: '#050404', stroke: '#050404', 'stroke-width': 1, 'stroke-linejoin': 'round' });
       const pieces = triangles.map((_, i) => { const piece = svgNode('g'), local = svgNode('g', { 'clip-path': `url(#${prefix}-triangle-${i})` }); local.append(face({}, true)); piece.append(local); return piece; });
-      ink.append(...pieces); group.append(body, ink); carried = { group, body, pieces };
+      // what is seen of it: all of it, or while it leaves the shoe only what has come out of the mouth (rigid.mouth)
+      const clip = svgNode('clipPath', { id: `${prefix}-carried`, clipPathUnits: 'userSpaceOnUse' }), seen = svgNode('polygon');
+      clip.append(seen); defs.append(clip); ink.setAttribute('clip-path', `url(#${prefix}-carried)`);
+      ink.append(...pieces); group.append(body, ink); carried = { group, body, pieces, seen };
     }
     if (carried.group.parentNode !== cardLayer || cardLayer.lastChild !== carried.group) cardLayer.append(carried.group);
     let laid;
@@ -221,8 +228,23 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     } else laid = layDown(t, pending, pending.seat);
     carried.group.setAttribute('display', 'inline');
     carried.group.setAttribute('transform', `translate(${at.cx} ${at.cy})`);
-    carried.body.setAttribute('points', laid.body.map(p => p.join(',')).join(' '));
+    // leaving the shoe: only what is past the mouth is seen (the half of the table beyond glide.mouth, the way it travels), so the
+    // card comes out of the shoe instead of appearing on it
+    const out = t.mouth ? pastMouth(laid.body, t.mouth) : laid.body;
+    if (out.length < 3) { carried.group.setAttribute('display', 'none'); return; }
+    const pts = out.map(p => p.join(',')).join(' ');
+    carried.body.setAttribute('points', pts); carried.seen.setAttribute('points', pts);
     triangleMatrices(laid.q, width, height).forEach((m, i) => carried.pieces[i].setAttribute('transform', `matrix(${m.join(' ')})`));
+  }
+  // a polygon cut by the shoe's mouth: what lies on the far side of the line through m across u (Sutherland-Hodgman, one edge)
+  function pastMouth(poly, { m, u }) {
+    const side = p => (p[0] - m[0]) * u[0] + (p[1] - m[1]) * u[1], kept = [];
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length], da = side(a), db = side(b);
+      if (da >= 0) kept.push(a);
+      if ((da >= 0) !== (db >= 0)) { const k = da / (da - db); kept.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); }
+    });
+    return kept;
   }
   function move() {
     drawCarried();
@@ -274,14 +296,14 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
         const turned = chosenDealer.ready && pending?.track === 'flip' && pending.draw === card.shoeDraw && !turning && pending.time + 1e-6 < pending.clear
           ? faceAtTime('flip', Math.max(pending.time, firstFaceTime('flip'))) : null;
         const filmed = deal?.draw === card.shoeDraw && deal.time + 1e-6 < downOf(deal)   // on his card until he puts it down
-          ? faceAtTime(deal.track, Math.max(deal.time, firstFaceTime(deal.track))) : flipping ?? turned;
+          ? (glideAtTime(deal.track, Math.max(deal.time, firstFaceTime(deal.track))) ?? faceAtTime(deal.track, Math.max(deal.time, firstFaceTime(deal.track)))) : flipping ?? turned;   // the rigid card (glide) where the track has one
         // Kevin 21 Nov (cards lie flat, like the chips): over its last FLAT_LEAD s the filmed card lies down onto the felt, its
         // height easing to feltDepth about its centre, so it meets the flat card at rest without a jump. The dealer layer still
         // hides the filmed prop by its own, unflattened track.
         const tracked = filmed && layDown(filmed, pending, hand.seat);
         const px = pose.x, py = pose.y;
         // a card he still carries face down (its back drawn by drawCarried) is not drawn here as well, frozen where it lands
-        const carriedNow = (deal?.draw === card.shoeDraw && hasBack(deal.track) && deal.time + 1e-6 < firstFaceTime(deal.track))
+        const carriedNow = (deal?.draw === card.shoeDraw && (hasBack(deal.track) || hasGlide(deal.track)) && deal.time + 1e-6 < firstFaceTime(deal.track))
           || (pending?.track === 'flip' && pending.draw === card.shoeDraw && hasBack('flip') && pending.time + 1e-6 < firstFaceTime('flip'));
         const motionKey=`${turning || carriedNow}:${px.toFixed(3)}:${py.toFixed(3)}:${flipping ? 'flip' + flipping.frame : tracked ? Math.floor(pending.time*24+1e-5) : 'rest'}:${entry.signature}`;
         if(entry.motionKey===motionKey)return;
@@ -304,7 +326,8 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
           // Source video lies below ALL game cards. Opaque visible paper must
           // cover older card ink, while its contour leaves the filmed fingers intact.
           entry.body.setAttribute('points', tracked.body.map(p=>p.join(',')).join(' '));
-          const paperColor = card.r ? `rgb(${tracked.paper.join(' ')})` : '#050404';
+          // a rigid card (glide) is the card that will lie there: its own paper, not the film's light on his prop
+          const paperColor = card.r ? (tracked.glide ? (chosenDealer.cardStyle === 'clean' ? '#f7f7f4' : '#eaf1f2') : `rgb(${tracked.paper.join(' ')})`) : '#050404';
           entry.body.setAttribute('fill', paperColor);
           // Cover the subpixel white fringe of the source prop, especially
           // visible against the black back. Artwork/finger contours stay sharp.
