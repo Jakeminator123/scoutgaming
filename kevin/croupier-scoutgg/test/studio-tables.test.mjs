@@ -127,3 +127,21 @@ test('a table speaks only the languages of its dealer, and saved tables of a dea
   assert.equal(tables.create({ ...table, dealer: 'astrid2', lang: 'en' }).dealer, 'astrid2');
   assert.equal(tables.create({ ...table, dealer: 'paow', lang: 'en' }).lang, 'en');
 });
+
+// Kevin 24 Nov ("no swedish on these dealers english and spanish", "she speaks spanish"): a local live dealer with calls of his
+// own (server/local-dealers.mjs lines) gets a table in exactly those languages, Spanish too, never Swedish; others as before.
+test('a live dealer\'s studio table speaks his own languages: Spanish yes, Swedish no', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const { createStudioTables } = await import('../server/studio-tables.mjs');
+  const before = { d: process.env.LOCAL_DEALERS, l: globalThis.LOCAL_LIVE };
+  process.env.LOCAL_DEALERS = 'betssondam'; globalThis.LOCAL_LIVE = { betssondam: { lines: ['en', 'es'], table: null } };
+  const dir = mkdtempSync(join(tmpdir(), 'studio-langs-'));
+  try {
+    const st = createStudioTables(join(dir, 'studio.json'));
+    const base = { dealer: 'betssondam', room: 'darkhall', felt: 'prive', limit: 'high', logoPos: 'felt', name: 'Betsson-dam', tempo: 1 };
+    assert.equal(st.put('ks-betssondam', { ...base, lang: 'es' }).lang, 'es');
+    assert.throws(() => st.put('ks-betssondam', { ...base, lang: 'sv' }), /Invalid lang/);
+    assert.equal(createStudioTables(join(dir, 'studio.json')).get('ks-betssondam').lang, 'es', 'still Spanish after a restart');
+    assert.equal(st.put('ks-paow', { ...base, dealer: 'paow', lang: 'sv' }).lang, 'sv', 'Paow keeps her Swedish');
+  } finally { rmSync(dir, { recursive: true, force: true }); process.env.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
+});

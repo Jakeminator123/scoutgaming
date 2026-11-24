@@ -63,7 +63,8 @@ export const TEMPO_DEFAULT = 1;
 // Any other tempo (an old Turbo 2.5x) or none at all: the nearest of the three.
 export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n : n > 1.75 ? 2 : n > 1.25 ? 1.5 : TEMPO_DEFAULT; };
 // The table's language when its dealer does not speak the one it was saved with: English.
-export const langOf = (dealer, lang) => (DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
+// a live dealer with calls of his own keeps a table in one of his languages (Kevin 24 Nov: the Betsson girl's Spanish table)
+export const langOf = (dealer, lang) => (globalThis.LOCAL_LIVE?.[dealer]?.lines ?? DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
 
 export function createStudioTables(file, { reserved = () => false } = {}) {
   let tables = {};
@@ -85,11 +86,14 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
     // Kevin 23 Nov: a local dealer at a table of his own has rooms of his own (server/local-dealers.mjs table.rooms): his
     // table names one of those, or one of the game's four as before (the page then shows his first)
     const ownRooms = localDealers.includes(input.dealer) ? (globalThis.LOCAL_LIVE?.[input.dealer]?.table?.rooms ?? []).map(r => r.id) : [];
+    // Kevin 24 Nov ("no swedish on these dealers english and spanish"): a local dealer with table calls of his own speaks exactly
+    // those languages (server/local-dealers.mjs lines: Skorpion Live and the Betsson girl English and Spanish, never Swedish)
+    const ownLangs = localDealers.includes(input.dealer) ? (globalThis.LOCAL_LIVE?.[input.dealer]?.lines ?? null) : null;
     for (const [key, allowed] of Object.entries(STUDIO_CHOICES)) {
-      if (!(key === "dealer" ? [...allowed, ...localDealers] : key === "room" ? [...allowed, ...ownRooms] : allowed).includes(input[key])) throw new Error(`Invalid ${key}`);
+      if (!(key === "dealer" ? [...allowed, ...localDealers] : key === "room" ? [...allowed, ...ownRooms] : key === "lang" && ownLangs ? ownLangs : allowed).includes(input[key])) throw new Error(`Invalid ${key}`);
       config[key] = input[key];
     }
-    if (!(DEALER_LANGS[config.dealer] ?? ["sv", "en"]).includes(config.lang)) throw new Error("Invalid lang");   // a local dealer: Swedish or English
+    if (!(ownLangs ?? DEALER_LANGS[config.dealer] ?? ["sv", "en"]).includes(config.lang)) throw new Error("Invalid lang");   // a local dealer: Swedish or English
     if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 28) throw new Error("Invalid table name");
     config.name = input.name.trim();
     // Kevin 20 Oct: a table can open in the phone layout on a computer too (desk-mode.js ?layout=mobile).
