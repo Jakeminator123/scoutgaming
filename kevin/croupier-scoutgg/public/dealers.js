@@ -193,7 +193,7 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), ...ownTable, face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
     // Kevin 24 Nov ("his hair still has some green"): Skorpion Live's colours allow the strict despill (dealer-layer.js despillAvg)
-    keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}),
+    keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? (id === 'betssondam' && live.table?.railTop ? { bodyCut: live.table.railTop } : {}) : { bodyCut: 714 }),   // Kevin 24 Nov: her own table's rail lies where her filmed table hid her (row 714: live_table.py --rail), her jersey goes behind it ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}),
       // Kevin 24 Nov ("her arms are not fixed"): her jersey is red 4.4x its green with almost no blue, her skin 1.4x; from 2.3 the cut
       // at the room's rail takes 78 % of the jersey and under 1 % of her skin (the default 1.6 took 5 %: her forearms in tatters)
       ...(id === 'betssondam' ? { jersey: [2.3, 2.6, .14, .18] } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
