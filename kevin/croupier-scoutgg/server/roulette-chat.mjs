@@ -117,7 +117,8 @@ export function loadPersona(dir, dealer, { game = 'roulette', loreDir = dir } = 
   const own = path.join(dir, dealer, 'lore.json');
   const src = JSON.parse(readFileSync(existsSync(own) ? own : path.join(loreDir, dealer, 'lore.json'), 'utf8'));
   const lore = src.entries.map((e) => ({ ...e, re: e.keys.map(keyRe) }));
-  const name = /You are (\p{L}+)/u.exec(rd(dealer, 'core.md'))?.[1] ?? 'Dealer';
+  // a name may be hyphenated (Betsson-dam, Kevin 24 Nov: cut at the hyphen she would be called "Betsson", the brand)
+  const name = /You are (\p{L}+(?:-\p{L}+)*)/u.exec(rd(dealer, 'core.md'))?.[1] ?? 'Dealer';
   return { name, lore, jokeTopics: src.jokeTopics ?? 'the Stockholm archipelago, the ferries or Swedish life',
     jokeStyle: src.jokeStyle ?? 'A one-liner or a two-line setup and punchline, said naturally, not announced.',
     realPerson: Boolean(src.realPerson),

@@ -30,6 +30,16 @@ const DEALER_VOICES = {
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.5, similarity_boost: 0.85, style: 0.15, use_speaker_boost: true } } } },
   astrid2: { tts: 'cartesia', voice: null, endpoint: process.env.ASTRID2_LIPSYNC_ENDPOINT ?? null,
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.5, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true } } } },
+  // Kevin 24 Nov: the two dealers built live in Klippstudio for the live-casino camera speak as Adebayor does: ElevenLabs, their
+  // mouths drawn by the moving lip sync only (no rest-image endpoint: without that worker the answer is text), and only where
+  // LOCAL_DEALERS lists them. Both voices are in the game's own ElevenLabs account (ELEVENLABS_VIDEO_KEY), so no keyEnv.
+  // Skorpion Live: the voice Kevin gave him (24 Nov), the clone "Scorpion"; Adebayor's read, a little looser for his big personality
+  skorpionlive: { voice: 'fpeUuNZbcfZX5VywXrB1', endpoint: null,
+    reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.45, similarity_boost: 0.85, style: 0.25, use_speaker_boost: true } } } },
+  // The Betsson girl (betssondam): Kevin has not picked her voice. Until he does, "Elena - Calm & Friendly" (a young, calm British
+  // library voice in the game's account, no other dealer's), read steady and warm
+  betssondam: { voice: 'qajvyMifhFNuvViU0iRl', endpoint: null,
+    reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } } } },
 };
 // How words are said, not written (Kevin 22 Nov: "när Paow säger blackjack säger hon bleckjeck"): the Swedish read garbles
 // "Blackjack" as one word; as two known words it is said the way a Swede says the game. Only the voice gets this; the
@@ -132,6 +142,9 @@ export async function draggeVoice(text, language, { fetchImpl = fetch, dealer = 
 
 /** mp4 url in answersDir with Dragge saying `text`, or throws. */
 export async function draggeSay(text, language, answersDir, { fetchImpl = fetch, dealer = 'paow' } = {}) {
+  // A dealer with neither a rest-image endpoint nor the pod (Adebayor, Skorpion Live, the Betsson girl: the moving lip sync
+  // only) can never get this clip: said before his voice is bought, not after (it was thrown away).
+  if (!onPod(dealer) && !DEALER_VOICES[dealer].endpoint) throw new Error(`no rest-image lip sync for ${dealer}`);
   // crf 13 costs nothing on the worker's NVENC; ultrafast keeps a worker without NVENC at ~4 s instead of ~7.5 s.
   const pcm = await draggeVoice(text, language, { fetchImpl, dealer });
   const t0 = Date.now();

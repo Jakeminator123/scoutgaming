@@ -36,3 +36,38 @@ test("Astrid 2.0 speaks in Astrid's own Cartesia voice (never ElevenLabs) and ha
   await assert.rejects(draggeSay('Place your bets.', 'en', path.join(os.tmpdir(), 'dealer-voice-test'), { fetchImpl: fakeFetch(seen), dealer: 'astrid2' }), /no rest-image lip sync/);
   assert.equal(seen.length, 0, 'no ElevenLabs call');
 });
+
+// Kevin 24 Nov: Skorpion Live (the voice Kevin gave him) and the Betsson girl (a voice chosen until Kevin picks one), both in
+// the game's own ElevenLabs account; Adebayor's stays in Impactwin's (keyEnv).
+test("Skorpion Live and the Betsson girl speak with their own ElevenLabs voices, from the game's own key, in Swedish and English", async () => {
+  const { draggeVoice, draggeVoiceReady, hasVoice } = await import('../server/dragge-voice.mjs');
+  const saved = process.env.ELEVENLABS_IMPACTWIN_KEY; process.env.ELEVENLABS_IMPACTWIN_KEY = 'impactwin-key';
+  try {
+    const voices = {}, keys = {};
+    for (const [dealer, language] of [['skorpionlive', 'en'], ['skorpionlive', 'sv'], ['betssondam', 'en'], ['betssondam', 'sv'], ['adebayor', 'en'], ['paow', 'sv'], ['paow', 'en']]) {
+      const seen = [];
+      const fetchImpl = async (url, opts) => { seen.push({ url, key: opts.headers['xi-api-key'], body: JSON.parse(opts.body) }); return { ok: true, arrayBuffer: async () => new ArrayBuffer(4800) }; };
+      assert.ok(hasVoice(dealer) && draggeVoiceReady(dealer), dealer);
+      assert.ok((await draggeVoice('Welcome to the table.', language, { fetchImpl, dealer })).length > 0, `${dealer} ${language}: a voice`);
+      assert.equal(seen.length, 1);
+      (voices[dealer] ??= new Set()).add(/text-to-speech\/([A-Za-z0-9]+)\?/.exec(seen[0].url)[1]); keys[dealer] = seen[0].key;
+      if (dealer === 'paow') continue;
+      assert.equal(seen[0].body.model_id, 'eleven_multilingual_v2', dealer);
+      assert.equal(seen[0].body.language_code, language, `${dealer}: the table's language`);
+      assert.deepEqual(seen[0].body.voice_settings, voiceSettings(dealer, language));
+    }
+    assert.deepEqual([...voices.skorpionlive], ['fpeUuNZbcfZX5VywXrB1'], 'the voice Kevin gave him');
+    assert.deepEqual([...voices.betssondam], ['qajvyMifhFNuvViU0iRl']);
+    assert.equal(keys.skorpionlive, 'test-key'); assert.equal(keys.betssondam, 'test-key'); assert.equal(keys.adebayor, 'impactwin-key');
+    const owner = new Map();   // no dealer speaks with another dealer's voice
+    for (const [dealer, set] of Object.entries(voices)) for (const v of set) { assert.ok((owner.get(v) ?? dealer) === dealer, `${v}: ${owner.get(v)} and ${dealer}`); owner.set(v, dealer); }
+  } finally { if (saved === undefined) delete process.env.ELEVENLABS_IMPACTWIN_KEY; else process.env.ELEVENLABS_IMPACTWIN_KEY = saved; }
+});
+
+test('a dealer drawn by the moving lip sync only buys no voice for a rest-image clip that cannot be made', async () => {
+  for (const dealer of ['skorpionlive', 'betssondam', 'adebayor']) {
+    const seen = [];
+    await assert.rejects(draggeSay('Place your bets.', 'en', path.join(os.tmpdir(), 'dealer-voice-test'), { fetchImpl: fakeFetch(seen), dealer }), /no rest-image lip sync/);
+    assert.equal(seen.length, 0, `${dealer}: no ElevenLabs call`);
+  }
+});

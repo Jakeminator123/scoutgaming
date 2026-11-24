@@ -40,7 +40,7 @@ import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { jurisdictionTiming } from "./jurisdiction-timing.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
-import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
+import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE, chatDealersFromEnv } from "./blackjack-bordchatt.mjs";
 import { createBlackjackPrat } from "./blackjack-prat.mjs";
 import { createBoSession } from "./bo-session.mjs";
 import { createOperatorControls } from "./operator-controls.mjs";
@@ -67,6 +67,7 @@ import { liveDealers } from './local-dealers.mjs';   // sets globalThis.LOCAL_DE
 import { DEALERS } from '../public/dealers.js';   // the dealers' idle lists (which takes a chain at rest is laid from)
 
 loadEnv();
+chatDealersFromEnv();   // a BJ_CHAT_DEALERS in .env (the chat dealers' module was loaded before it was read)
 const { ServerlessLipsync, sessionUrlFrom } = await import("./serverless.mjs");
 const { PodLipsyncPool } = await import("./pod-lipsync.mjs");
 const { Gemini } = await import("./llm.mjs");

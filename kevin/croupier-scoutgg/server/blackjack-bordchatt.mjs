@@ -13,7 +13,16 @@
 import { createBordchatt } from './roulette-bordchatt.mjs';
 import { total } from '../public/game-events.js';
 
-export const CHAT_DEALERS = (process.env.BJ_CHAT_DEALERS ?? 'astrid2,paow').split(',').map(s => s.trim()).filter(Boolean);
+const dealerList = (v) => String(v).split(',').map(s => s.trim()).filter(Boolean);
+export const CHAT_DEALERS = dealerList(process.env.BJ_CHAT_DEALERS ?? 'astrid2,paow');
+// Kevin 24 Nov (Skorpion Live and the Betsson girl at the table chat on this machine): this module is loaded before the
+// server reads its .env (server.mjs loadEnv), so a BJ_CHAT_DEALERS written there was never seen. The server calls this
+// right after loadEnv: the list is replaced in place (everything holding CHAT_DEALERS sees it). A variable set when the
+// server starts still wins, as loadEnv never overrides one; without either, the list stays Astrid's and Paow's.
+export function chatDealersFromEnv(env = process.env) {
+  if (env.BJ_CHAT_DEALERS != null) CHAT_DEALERS.splice(0, CHAT_DEALERS.length, ...dealerList(env.BJ_CHAT_DEALERS));
+  return CHAT_DEALERS;
+}
 // Emil 6 Nov: "her talk may go over a bust or a blackjack; those calls may not be pushed more than 2 s, then she comments on
 // old events: better not commented"
 // Emil 6 Nov, later: "No more bets, here come the cards" (goodluck) said when she had dealt almost every card, because she

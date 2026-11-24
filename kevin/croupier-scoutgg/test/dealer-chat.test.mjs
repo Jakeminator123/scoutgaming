@@ -33,6 +33,17 @@ test('the dealers talk through Gemini only: same persona, rules and guard, memor
   try { assert.equal(await dealerReply({ text: 'hi', dealer: 'paow', fetchImpl: gemini('Paow: Hi!') }), null, 'no key: reviewed fallback'); } finally { process.env.GEMINI_API_KEY = saved; }
 });
 
+test('Skorpion Live and the Betsson girl answer as themselves, never as Astrid (Kevin 24 Nov)', async () => {
+  for (const [dealer, name] of [['skorpionlive', 'Skorpion'], ['betssondam', 'Betsson-dam']]) {
+    const body = [];
+    const r = await dealerTalk({ text: 'hi there', dealer, fetchImpl: async (u, o) => { body.push(JSON.parse(o.body).contents[0].parts[0].text); return gemini(`${name}: Lovely to see you here!\nMEMORY: none`)(u, o); } });
+    assert.equal(r.text, 'Lovely to see you here!', `${dealer}: the name in front of the reply is taken off`);
+    assert.match(body[0], new RegExp(`^You are ${name}`)); assert.doesNotMatch(body[0], /You are Astrid/);
+    assert.ok(body[0].includes(`\n${name}:\n`), `${dealer}: the reply is asked for under the dealer's own name`);
+    assert.match(body[0], /Never give betting or playing advice/);
+  }
+});
+
 test("a provider's own error text never becomes a dealer's line", async () => {
   assert.equal(await dealerReply({ text: 'hi', dealer: 'paow', fetchImpl: gemini("You've hit your weekly limit · resets Oct 14, 7pm (UTC)") }), null);
   assert.equal(guardReply('Weekly limit reached, resets 3pm'), null);
