@@ -1,6 +1,7 @@
 // Table Studio (John's demo flow): an operator's table config, saved per slug. The share
 // link /t/<slug> opens the real game on its own table with that dealer, room and language.
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 
 // Betting limits per table preset. The server enforces them (shared-table.mjs and the engine);
 // the studio and the game only show them. A refill adds the preset's starting balance again.
@@ -15,6 +16,8 @@ export const DEFAULT_LIMITS = preset("Privé", 5, 2000, 2000, 1000, [5, 10, 25, 
 // An operator logo: a PNG/JPEG/WebP data URL (the studio rasterises SVG first), never a remote URL.
 const LOGO = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 export const LOGO_MAX = 400000;
+// At most this many /play tables at once (memory only); the next visitor gets a 503 until idle ones are forgotten.
+export const TEMP_MAX = 500;
 
 // Emil 10 Nov: the game is cut down to two dealers and the languages they speak: Astrid in English, Paow in Swedish and
 // English. Everything else (Dragan, Mårten, Adebayor, the classic Astrid; Portuguese, Korean, Spanish, French, Chinese) is
@@ -48,6 +51,14 @@ export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n
 // The table's language when its dealer does not speak the one it was saved with: English.
 export const langOf = (dealer, lang) => (DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
 
+// /play tables older than 15 min with nobody seated (active: the rooms with a seated player) are forgotten. Seats go after
+// 90 s idle (IDLE_SEAT_MS), so an abandoned table goes within ~17 min; its room row in sqlite stays, like any played room.
+export const PLAY_TTL_MS = 15 * 60000;
+export function sweepPlayTables(tables, active, now = Date.now()) {
+  const seated = new Set(active);
+  for (const t of tables.tempTables()) if (now - Date.parse(t.created) > PLAY_TTL_MS && !seated.has(t.slug)) tables.forgetTemp(t.slug);
+}
+
 export function createStudioTables(file, { reserved = () => false } = {}) {
   let tables = {};
   try { tables = JSON.parse(readFileSync(file, "utf8")); } catch {}
@@ -79,13 +90,34 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
     config.logoName = config.logo && typeof input.logoName === "string" ? input.logoName.slice(0, 80) : null;
     const base = slugOf(config.name);
     let slug = base;
-    for (let n = 2; tables[slug] || reserved(slug); n++) slug = `${base}-${n}`;
+    for (let n = 2; tables[slug] || temp.has(slug) || reserved(slug); n++) slug = `${base}-${n}`;
     tables[slug] = { ...config, slug, created: new Date().toISOString(), ...(owner ? { owner } : {}) };
     persist();
     return tables[slug];
   }
 
-  const get = slug => Object.hasOwn(tables, slug) ? tables[slug] : null;
+  // John's AI Casino link (Kevin/Support 24 Nov): GET /play gives every visitor a table of their own. These tables live in
+  // memory only (never in the json file), are not listed for any account, and are forgotten once idle (forgetTemp).
+  const temp = new Map();
+  function createTemp(input = {}) {
+    if (temp.size >= TEMP_MAX) return null;
+    const config = {};
+    for (const [key, allowed] of Object.entries(STUDIO_CHOICES)) {
+      if (!allowed.includes(input[key])) throw new Error(`Invalid ${key}`);
+      config[key] = input[key];
+    }
+    if (!DEALER_LANGS[config.dealer].includes(config.lang)) throw new Error("Invalid lang");
+    let slug;
+    do slug = "play-" + randomBytes(4).toString("hex"); while (tables[slug] || temp.has(slug) || reserved(slug));
+    const t = Object.freeze({ ...config, name: String(input.name ?? "Play").slice(0, 28), layout: input.layout === "mobile" ? "mobile" : "desk",
+      tempo: tempoOf(input.tempo), custom: null, logo: null, logoName: null, slug, created: new Date().toISOString(), temp: true });
+    temp.set(slug, t);
+    return t;
+  }
+  const forgetTemp = slug => temp.delete(slug);
+  const tempTables = () => [...temp.values()].map(t => ({ slug: t.slug, created: t.created }));
+
+  const get = slug => Object.hasOwn(tables, slug) ? tables[slug] : temp.get(slug) ?? null;
   // A table's deal tempo: Normal or Fast; a room that is not a studio table deals at Normal too (Emil 10 Nov: no 1x).
   const tempoFor = slug => tempoOf(get(slug)?.tempo);
   // The limits a room plays with: its studio preset, or the demo's original limits.
@@ -97,5 +129,5 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   // A back office account's own tables, newest first.
   const ownedBy = owner => Object.values(tables).filter(t => owner && t.owner === owner).sort((a, b) => b.created.localeCompare(a.created));
 
-  return { create, get, gameUrl, limitsFor, ownedBy, tempoFor };
+  return { create, createTemp, forgetTemp, tempTables, get, gameUrl, limitsFor, ownedBy, tempoFor };
 }
