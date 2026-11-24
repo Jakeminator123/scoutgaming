@@ -23,6 +23,9 @@ export function liveDealers(ids, publicDir) {
   for (const id of ids ?? []) {
     try {
       const base = path.join(publicDir, "media", "dealers", id), cur = JSON.parse(readFileSync(path.join(base, "current.json"), "utf8"));
+      // a test server may play another build of a dealer than the one current.json names (LOCAL_BUILD_<id>=<folder>): a new
+      // build is looked at there before it is switched on for the table Kevin plays at (24 Nov, the regenerated deal takes)
+      const forced = process.env[`LOCAL_BUILD_${id}`]; if (forced) { cur.dir = forced; cur.v = `${cur.v ?? 0}-${forced.slice(-6)}`; }
       const dir = path.join(base, cur.dir), m = JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8"));
       let tracks = null; try { tracks = JSON.parse(readFileSync(path.join(dir, "tracks.json"), "utf8")); } catch {}   // dealt-card tracks (build-bank-dealer.py)
       // Kevin 23 Nov (the new Skorpion, filmed from higher up at a table of his own): a build may carry his own table picture

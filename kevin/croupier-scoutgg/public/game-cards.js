@@ -219,7 +219,8 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     }
     if (carried.group.parentNode !== cardLayer || cardLayer.lastChild !== carried.group) cardLayer.append(carried.group);
     let laid;
-    if (flip) {
+    if (flip && exact('flip')) laid = t;   // filmed at the game's size, lying where the game's card lies
+    else if (flip) {
       const q0 = chosenDealer.faceTracks.flip.back[0].q, xs = q0.map(p => p[0]), ys = q0.map(p => p[1]);
       const c0 = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
       const sx = size[0] / Math.max(1, Math.max(...xs) - Math.min(...xs)), sy = size[1] / Math.max(1, Math.max(...ys) - Math.min(...ys));
@@ -367,7 +368,13 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
   }
   // the card being dealt is not down yet: its hand's total waits for it (it was said while the card was still at the shoe)
   const inTheAir = c => Boolean(pending && pending.track !== 'flip' && c.shoeDraw === pending.draw && chosenDealer.faceTracks?.[pending.track] && pending.time < downOf(pending));
+  // Kevin 24 Nov ("WE NEED TO REGENERATE ... MAKE SURE THE SHOE AND THE CARDS ARE SAME SIZE"): a take filmed with the card at the
+  // game's own size (track.exact: script/live_exact.py, its card blue and pink and followed by colour, live_exact_track.py)
+  // needs nothing done to it: the film's card IS the game's card, in his hand and where he lays it (the quad the page draws
+  // at rest), so the game's card is drawn on the filmed outline as it is.
+  const exact = track => Boolean(fixed && chosenDealer.faceTracks?.[track]?.exact);
   function layDown(t, p, seat) {
+    if (exact(p?.track)) return t;
     const d = feltDepth(), k = cardScale(), sh = seatShear(seat);
     if (d === 1 && k === 1 && !sh) return t;
     // Kevin 21 Nov ("card cant change size during dealing, needs to look like that from the beginning"): the card is its own size

@@ -220,8 +220,8 @@ function roomGrade(img) {
   return { lift: avg(dark), gain: mean.map(v => 1 + ROOM_GRADE * (v / lum(mean) - 1)) };
 }
 
-export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false, jersey = null, quadGrow = 8 }) {
-  if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed });
+export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null, packed = false, jersey = null, quadGrow = 8, cardOut = null }) {
+  if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed, cardOut });
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer'; canvas.width = 1080; canvas.height = 1920;
   canvas.setAttribute('aria-hidden', 'true');
@@ -232,7 +232,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
   // Now the layer sets itself up again when the context comes back, and where WebGL is missing, or does not come back
   // within 3 s, he is drawn on a plain 2D canvas instead (createDealerLayer2D): never an empty seat.
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true });
-  if (!gl) { canvas.remove(); return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed }); }
+  if (!gl) { canvas.remove(); return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, packed, cardOut }); }
   let uCard, uCardOn, uQuad, uQuadOn, uSkin, uLift, uGain, uLipRect, uLipOn, uLipSoft;
   let lipSoft = 0, lipKey = '', lastStamp = '', lastSource = '', lost = false, gone = false;
   let skinNow = [.07, .45], gradeNow = null;   // kept here, so a restored context gets them back
@@ -288,7 +288,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     backTimer = setTimeout(() => {
       if (!lost || gone) return;
       gone = true;   // the WebGL loop stops; the 2D layer takes his place
-      createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas, packed });
+      createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf, replace: canvas, packed, cardOut });
     }, 3000);
   });
   canvas.addEventListener('webglcontextrestored', () => {
@@ -391,7 +391,11 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
       const m = v ? /\/([a-z0-9]+)(?:-([iuv]+))?\.mp4/.exec(v.dataset.source || v.currentSrc || '') : null;   // playback is a blob URL; the preloader keeps the real one
       const take = m?.[1], seat = take === 'posdealer' ? 'dealer' : take?.replace('pos', ''), track = seat && (m?.[2]?.includes('v') ? `${seat}v` : seat);
       const lead = m?.[2]?.includes('i') && !REST_TAKES.includes(track) ? inFrames : 0;   // a ready dealer's -i variant starts with his in-transition (not a take from rest)
-      const at = seat && cardAt(seat);
+      // Kevin 24 Nov ("cards are not fixed"): a take whose filmed card is already OUT of the clip (track.out: taken out frame by
+      // frame by SAM 2's masks, bake_card_out.py) needs no cut here, neither by its outline nor at rest: the cut kept whatever
+      // was skin-coloured inside the outline (the film card's warm white face, its orange logo) and took the shadows between
+      // his fingers
+      const at = seat && !cardOut?.(track) && cardAt(seat);
       const frame = v ? raw - lead : 0;
       const on = at && frame >= (land[track] ?? Infinity);
       // Follow his card frame by frame (the same track the game projects on), and once it rests keep cutting it out on its
@@ -423,7 +427,7 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
 // the stage like the WebGL one), and his landed prop card keyed out on its seat so the game's card shows. No mouth patch,
 // no card in motion, no room grade: the ready dealers' plates (KLARA, finished) need neither grade nor despill.
 // ?dealer2d=1 forces it (QA).
-export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, keyHalf = [38, 48], replace = null, packed = false }) {
+export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, keyHalf = [38, 48], replace = null, packed = false, cardOut = null }) {
   const W = 540, H = 960, K = W / 1080;
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer dealer-layer-2d'; canvas.width = W; canvas.height = H;
@@ -478,7 +482,7 @@ export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, 
       const m = v ? /\/([a-z0-9]+)(?:-([iuv]+))?\.mp4/.exec(v.dataset.source || v.currentSrc || '') : null;
       const take = m?.[1], seat = take === 'posdealer' ? 'dealer' : take?.replace('pos', ''), track = seat && (m?.[2]?.includes('v') ? `${seat}v` : seat);
       const lead = m?.[2]?.includes('i') && !REST_TAKES.includes(track) ? inFrames : 0;
-      const at = seat && cardAt(seat);
+      const at = seat && !cardOut?.(track) && cardAt(seat);   // not where the filmed card is already out of the clip (track.out)
       if (at && Math.floor(v.currentTime * 24 + 1e-5) - lead >= (land[track] ?? Infinity)) {
         const x0 = Math.max(0, Math.floor((at[0] - keyHalf[0]) * K)), x1 = Math.min(W, Math.ceil((at[0] + keyHalf[0]) * K));
         const y0 = Math.max(0, Math.floor((at[1] - keyHalf[1]) * K)), y1 = Math.min(H, Math.ceil((at[1] + keyHalf[1]) * K));
