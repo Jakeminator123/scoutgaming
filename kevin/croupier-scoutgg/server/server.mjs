@@ -1009,7 +1009,9 @@ async function handleHttp(req, res) {
     const q=url.searchParams, dealer=q.get("dealer")==="astrid2"?"astrid2":"paow", lang=q.get("lang")==="sv"&&DEALER_LANGS[dealer].includes("sv")?"sv":"en";
     const t=studioTables.createTemp({name:"Play",dealer,room:"azure",felt:"prive",lang,limit:"prive",logoPos:"both",layout:"desk",tempo:1.5});
     if(!t){res.writeHead(503,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("All demo tables are busy. Try again in a few minutes.");return;}
-    res.writeHead(302,{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"});res.end();return;
+    // Kevin/Support 24 Nov: John's link runs without a GPU (the deals and the dealer's lines are clips), so grind=0 skips the
+    // "Loading the voice" screen (gpu-grind.js), which never lets go without a warm lip-sync worker. Saved Studio tables keep theirs.
+    res.writeHead(302,{Location:studioTables.gameUrl(t)+"&grind=0","Cache-Control":"no-store"});res.end();return;
   }
   const shared=/^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
   if(shared&&DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}

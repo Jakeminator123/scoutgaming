@@ -62,6 +62,7 @@ test('server: GET /play opens an own desktop table per visitor; layout flag, 405
     const l1 = new URL(r1.headers.get('location'), base).searchParams, l2 = new URL(r2.headers.get('location'), base).searchParams;
     assert.match(l1.get('table'), /^play-[a-f0-9]{8}$/); assert.notEqual(l1.get('table'), l2.get('table')); assert.notEqual(l1.get('session'), l2.get('session'));
     assert.equal(l1.get('session'), l1.get('table')); assert.equal(l1.get('dealer'), 'paow'); assert.equal(l1.get('lang'), 'en'); assert.equal(l1.get('layout'), null);
+    assert.equal(l1.get('grind'), '0', 'no GPU loading screen (Kevin/Support 24 Nov)');
     const sv = new URL((await play({}, '?lang=sv')).headers.get('location'), base).searchParams; assert.equal(sv.get('lang'), 'sv');
     const as = new URL((await play({}, '?dealer=astrid2&lang=sv')).headers.get('location'), base).searchParams; assert.equal(as.get('dealer'), 'astrid2'); assert.equal(as.get('lang'), 'en');
     const flag = await (await fetch(base + '/layout-flag.js', { headers: { Referer: base + r1.headers.get('location') } })).text();
