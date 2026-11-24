@@ -36,9 +36,9 @@ const DEALER_VOICES = {
   // Skorpion Live: the voice Kevin gave him (24 Nov), the clone "Scorpion"; Adebayor's read, a little looser for his big personality
   skorpionlive: { voice: 'fpeUuNZbcfZX5VywXrB1', endpoint: null,
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.45, similarity_boost: 0.85, style: 0.25, use_speaker_boost: true } } } },
-  // The Betsson girl (betssondam): Kevin has not picked her voice. Until he does, "Elena - Calm & Friendly" (a young, calm British
-  // library voice in the game's account, no other dealer's), read steady and warm
-  betssondam: { voice: 'qajvyMifhFNuvViU0iRl', endpoint: null,
+  // The Betsson girl (betssondam): the voice Kevin picked (24 Nov 09:10, "bettson girl voice K78W3JJWC2ItrTwB5por id"), the clone
+  // "Bettssongirl" in the game's account; read steady and warm
+  betssondam: { voice: 'K78W3JJWC2ItrTwB5por', endpoint: null,
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } } } },
 };
 // How words are said, not written (Kevin 22 Nov: "när Paow säger blackjack säger hon bleckjeck"): the Swedish read garbles

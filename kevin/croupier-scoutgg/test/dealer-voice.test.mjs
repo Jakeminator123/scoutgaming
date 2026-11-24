@@ -57,7 +57,7 @@ test("Skorpion Live and the Betsson girl speak with their own ElevenLabs voices,
       assert.deepEqual(seen[0].body.voice_settings, voiceSettings(dealer, language));
     }
     assert.deepEqual([...voices.skorpionlive], ['fpeUuNZbcfZX5VywXrB1'], 'the voice Kevin gave him');
-    assert.deepEqual([...voices.betssondam], ['qajvyMifhFNuvViU0iRl']);
+    assert.deepEqual([...voices.betssondam], ['K78W3JJWC2ItrTwB5por']);
     assert.equal(keys.skorpionlive, 'test-key'); assert.equal(keys.betssondam, 'test-key'); assert.equal(keys.adebayor, 'impactwin-key');
     const owner = new Map();   // no dealer speaks with another dealer's voice
     for (const [dealer, set] of Object.entries(voices)) for (const v of set) { assert.ok((owner.get(v) ?? dealer) === dealer, `${v}: ${owner.get(v)} and ${dealer}`); owner.set(v, dealer); }
