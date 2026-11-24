@@ -83,5 +83,7 @@ test('a live dealer with his own recorded calls gets them at the table, one with
     assert.equal(o.lines, undefined); assert.equal(o.linesDir, undefined);
     // Kevin 24 Nov ("her arms are not fixed"): her own jersey colour for the cut at the rail, nobody else's changes
     assert.deepEqual(b.keyed.jersey, [2.3, 2.6, .14, .18]); assert.equal(o.keyed.jersey, undefined);
+    // Kevin 24 Nov ("the mouth is jumping again"): their talk runs over calm takes only, as Paow's
+    assert.equal(b.calmTalk, true); assert.equal(o.calmTalk, true);
   } finally { globalThis.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
 });

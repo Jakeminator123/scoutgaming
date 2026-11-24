@@ -199,6 +199,10 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
       ...(id === 'betssondam' ? { jersey: [2.3, 2.6, .14, .18] } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
     clips: clipDir, land, idles: headMovesRarely([...h3IdlesFor(id, ck ? `${live.dir}/ck` : live.dir, 1.625, live.idles ?? []), ...liveHandIdles(clipDir, live.idles ?? []), ...(live.sets ? liveSetIdles(clipDir, live.sets) : [])]), handMatte: false, serverGreets: false,
+    // Kevin 24 Nov ("the motion tracking is off the mouth is jumping again"): under their talk only calm takes, as Paow's
+    // (calmTalk: no head moves, no second-long wait pieces). Without it the chain under her answer cut to a new piece every
+    // second (vantaror, vantastilla, vantablink...) and the mouth jumped with every cut
+    calmTalk: true,
     // Kevin 24 Nov 09:30 ("she dosent talk i hear"): the table's calls in the dealer's own voice, as Paow's (server/local-dealers.mjs lines)
     ...(live.lines?.length ? { lines: live.lines, linesDir: `/media/dealers/${id}/repliker/`, linesV: `?v=${live.linesV}` } : {}),
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
