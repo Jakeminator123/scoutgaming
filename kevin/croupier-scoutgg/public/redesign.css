@@ -802,3 +802,20 @@ html[data-own-table] .table-box .side-bet:is(:hover, :focus-visible) .side-outli
 html[data-own-table] body .side-bet .side-label { opacity: 0; }
 html[data-own-table] body .table-box .seat-number { transform: translateY(17px); }
 html[data-own-table] body .table-box .seat-owner { transform: translateY(15px); }
+/* Kevin 24 Nov 01:05, pointing at his reference again: "sidebets i asked of them in the left and right side like this". His
+   felt now prints PERFECT PAIRS left of the spot and 21+3 right of it (live_table.py: one ring in three pieces round the
+   stake's disc), so the game's side bets lie THERE, not above the spot: their chips a little smaller (the ring is 31 wide),
+   what answers to a click no wider than the piece (the next box is 144 away), a won one growing where it lies, and the
+   "+$" note of a win where it was before. */
+html[data-own-table] .table-box .side-bet[data-field=pp] { transform: translate(-54px, -3px); }
+html[data-own-table] .table-box .side-bet[data-field=tp] { transform: translate(54px, -3px); }
+html[data-own-table] .table-box .side-bet .side-hit { transform: scale(.6, .8); }
+html[data-own-table] .table-box .side-bet .side-chip { transform: scale(.8); }
+html[data-own-table] .table-box .side-bet.side-win .side-chip { transform: translateY(3px) scale(1); }
+html[data-own-table] .table-box .side-bet.side-loss .side-chip { transform: translateY(8px) scale(.7); }
+html[data-own-table] .table-box .side-bet[data-field=pp] .side-profit { transform: translate(2px, 120px); }
+html[data-own-table] .table-box .side-bet[data-field=tp] .side-profit { transform: translate(-2px, 120px); }
+/* the note under a dealt box ("PP $5 · 21+3 $5", SV2-770) is there because elsewhere the cards cover the side bets; here they
+   lie beside the spot, the cards never cover them, and the note only hid the printed BET BEHIND: off, the box keeps its number */
+html[data-own-table] .table-box .side-tag { display: none; }
+html[data-own-table] .table-box .seat-number { visibility: visible; }
