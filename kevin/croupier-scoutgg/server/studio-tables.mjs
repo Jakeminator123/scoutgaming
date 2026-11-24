@@ -51,12 +51,15 @@ export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n
 // The table's language when its dealer does not speak the one it was saved with: English.
 export const langOf = (dealer, lang) => (DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
 
-// /play tables older than 15 min with nobody seated (active: the rooms with a seated player) are forgotten. Seats go after
-// 90 s idle (IDLE_SEAT_MS), so an abandoned table goes within ~17 min; its room row in sqlite stays, like any played room.
+// /play tables are forgotten after 15 min without a seated player (active: the rooms with one). A seated table is marked
+// seen on every sweep; seats go after 90 s idle (IDLE_SEAT_MS). Its room row in sqlite stays, like any played room.
 export const PLAY_TTL_MS = 15 * 60000;
 export function sweepPlayTables(tables, active, now = Date.now()) {
   const seated = new Set(active);
-  for (const t of tables.tempTables()) if (now - Date.parse(t.created) > PLAY_TTL_MS && !seated.has(t.slug)) tables.forgetTemp(t.slug);
+  for (const t of tables.tempTables()) {
+    if (seated.has(t.slug)) tables.touchTemp(t.slug, now);
+    else if (now - t.seen > PLAY_TTL_MS) tables.forgetTemp(t.slug);
+  }
 }
 
 export function createStudioTables(file, { reserved = () => false } = {}) {
@@ -98,7 +101,7 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
 
   // John's AI Casino link (Kevin/Support 24 Nov): GET /play gives every visitor a table of their own. These tables live in
   // memory only (never in the json file), are not listed for any account, and are forgotten once idle (forgetTemp).
-  const temp = new Map();
+  const temp = new Map(), seen = new Map();   // seen: slug -> ms a player was last seated (or the table was made)
   function createTemp(input = {}) {
     if (temp.size >= TEMP_MAX) return null;
     const config = {};
@@ -111,11 +114,12 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
     do slug = "play-" + randomBytes(4).toString("hex"); while (tables[slug] || temp.has(slug) || reserved(slug));
     const t = Object.freeze({ ...config, name: String(input.name ?? "Play").slice(0, 28), layout: input.layout === "mobile" ? "mobile" : "desk",
       tempo: tempoOf(input.tempo), custom: null, logo: null, logoName: null, slug, created: new Date().toISOString(), temp: true });
-    temp.set(slug, t);
+    temp.set(slug, t); seen.set(slug, Date.parse(t.created));
     return t;
   }
-  const forgetTemp = slug => temp.delete(slug);
-  const tempTables = () => [...temp.values()].map(t => ({ slug: t.slug, created: t.created }));
+  const forgetTemp = slug => { seen.delete(slug); return temp.delete(slug); };
+  const touchTemp = (slug, now = Date.now()) => { if (temp.has(slug)) seen.set(slug, now); };
+  const tempTables = () => [...temp.values()].map(t => ({ slug: t.slug, created: t.created, seen: seen.get(t.slug) }));
 
   const get = slug => Object.hasOwn(tables, slug) ? tables[slug] : temp.get(slug) ?? null;
   // A table's deal tempo: Normal or Fast; a room that is not a studio table deals at Normal too (Emil 10 Nov: no 1x).
@@ -129,5 +133,5 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   // A back office account's own tables, newest first.
   const ownedBy = owner => Object.values(tables).filter(t => owner && t.owner === owner).sort((a, b) => b.created.localeCompare(a.created));
 
-  return { create, createTemp, forgetTemp, tempTables, get, gameUrl, limitsFor, ownedBy, tempoFor };
+  return { create, createTemp, forgetTemp, touchTemp, tempTables, get, gameUrl, limitsFor, ownedBy, tempoFor };
 }
