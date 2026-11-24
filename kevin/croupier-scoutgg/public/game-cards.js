@@ -40,8 +40,10 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       group.append(svgNode('image',{href:'/media/cards/back-scout.png',x:-width/2,y:-height/2,width,height,'aria-label':'Black Scout card back'}));
       return group;
     }
-    if (!inkOnly) group.append(svgNode('rect', { x: -width/2, y: -height/2, width, height, rx: 4,
-      fill: '#eaf1f2', stroke: '#c9c3af', 'stroke-width': .8 }));
+    // cardStyle 'clean' (the local live dealers, Kevin 24 Nov "they have frames where they look so wierd"): white paper, no outline
+    const clean = chosenDealer.cardStyle === 'clean';
+    if (!inkOnly) group.append(svgNode('rect', { x: -width/2, y: -height/2, width, height, rx: clean ? 5 : 4,
+      fill: clean ? '#f7f7f4' : '#eaf1f2', stroke: clean ? 'none' : '#c9c3af', 'stroke-width': clean ? 0 : .8 }));
     const color = suitColor(card.s);
     const ink = svgNode('g', {'clip-path': `url(#${prefix}-face)`});
     if (fixed) {

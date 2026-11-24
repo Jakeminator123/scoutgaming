@@ -89,3 +89,13 @@ test('with ck the page takes every clip, idle and the rest still from ck/ and pl
     for (const i of d.idles) assert.doesNotMatch(i.url, /\/ck\//, i.id);
   } finally { globalThis.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; globalThis.location = before.loc; }
 });
+
+test('the server lays its idle chain under a keyed dealer\'s talk too (24 Nov: he froze on a still while he spoke)', () => {
+  const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
+  const src = /const idleTakes=id=>[^\n]*?new RegExp\(`([^`]+)`\)/.exec(server)?.[1];
+  assert.ok(src, 'idleTakes found');
+  const re = new RegExp(src.replace('${id}', 'skorpionlive').replace(/\\\\/g, '\\'));
+  assert.equal(re.exec('/media/dealers/skorpionlive/live-20261124-083200/ck/lugn1.mp4')?.[2], 'lugn1');
+  assert.equal(re.exec('/media/dealers/skorpionlive/live-20261124-083200/lugn1.mp4')?.[2], 'lugn1');
+  assert.equal(re.exec('/media/dealers/skorpionlive/live-20261124-083200/ck/deep/lugn1.mp4'), null);
+});

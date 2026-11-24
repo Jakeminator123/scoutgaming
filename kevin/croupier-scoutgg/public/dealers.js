@@ -197,7 +197,9 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
     clips: clipDir, land, idles: headMovesRarely([...h3IdlesFor(id, ck ? `${live.dir}/ck` : live.dir, 1.625, live.idles ?? []), ...liveHandIdles(clipDir, live.idles ?? []), ...(live.sets ? liveSetIdles(clipDir, live.sets) : [])]), handMatte: false, serverGreets: false,
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
-    ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.2 };   // flat on the table like the chips, a little bigger
+    // Kevin 24 Nov 09:25 ("cards are to small and they have frames where they look so wierd"): bigger, and plain white paper
+    // without the grey outline (game-cards.js cardStyle 'clean'); the scale is the same in his hand and on the table
+    ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.45, cardStyle: 'clean' };   // flat on the table like the chips
 }
 
 function pick() {
