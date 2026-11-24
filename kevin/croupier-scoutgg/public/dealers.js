@@ -188,7 +188,8 @@ for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam'
   const ownTable = plate && live.table ? { ownTable: { dir: `${dir}table/`, v: live.v, ...live.table } } : {};
   DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), ...ownTable, face: `${dir}vila.png`,
     // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
-    keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
+    // Kevin 24 Nov ("his hair still has some green"): Skorpion Live's colours allow the strict despill (dealer-layer.js despillAvg)
+    keyed: { still: `${dir}vila.png`, ...(plate ? {} : { bodyCut: 714 }), ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
     ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
     clips: dir, land, idles: headMovesRarely([...h3IdlesFor(id, live.dir, 1.625, live.idles ?? []), ...liveHandIdles(dir, live.idles ?? []), ...(live.sets ? liveSetIdles(dir, live.sets) : [])]), handMatte: false, serverGreets: false,
     // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)

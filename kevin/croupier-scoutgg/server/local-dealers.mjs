@@ -46,6 +46,8 @@ export function liveDealers(ids, publicDir) {
         const dk = t.desk;
         if (table && dk && [dk.k, dk.row0, dk.wideRows, dk.wideY].every(Number.isFinite)) table.desk = { k: dk.k, row0: dk.row0, wideRows: dk.wideRows, wideY: dk.wideY };
         if (table && Number.isFinite(t.phoneDrop) && t.phoneDrop > 0 && t.phoneDrop < 600) table.phoneDrop = t.phoneDrop;
+        // his shadows on the felt through the key (public/dealer-layer.js shade): the felt's first row, its green there and at the frame's foot, strength
+        if (table && Array.isArray(t.shade) && t.shade.length === 4 && t.shade.every(Number.isFinite) && t.shade[3] >= 0 && t.shade[3] <= 1) table.shade = t.shade;
       } catch {}
       // Kevin 23 Nov ("we need paows iddle clips as well"): a build may carry Paow's set of resting clips under her names (meta
       // sets: vanta = pieces of a second while a player decides, lugn = calm with the head still, huvud = a tilt, a nod, a

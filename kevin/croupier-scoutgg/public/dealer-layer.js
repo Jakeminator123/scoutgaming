@@ -23,6 +23,12 @@ uniform vec3 lift, gain;   // the room's grade on him: its black point, and a nu
 uniform float finished;   // Emil's KLARA plates: already graded and despilled, so none of the clean-up below runs on them
 uniform float mint; uniform vec4 mintRect; uniform vec2 mintCut;   // a dealer's mint-green clothes the key must keep (mintOf)
 uniform float bodyCut;   // the room's rail (y): below it a dealer's orange jersey is hidden, he sits behind the table (0 = off)
+// Kevin 24 Nov ("he looks perfect in the studio with shadows"): the screen under his hands, arms and cards is darker than its
+// own green, and that shade was keyed away with the green. shade = (the felt's first row, its green there, its green at the
+// frame's foot, strength): below that row, green that is darker than the felt's own is laid on the table as transparent black.
+// strength 0 (every dealer whose table does not say so): nothing changes.
+uniform vec4 shade;
+uniform float despillAvg;   // 1: green never above the mean of red and blue anywhere on him (dealers.js keyed.despill 'avg')
 uniform sampler2D lipTex; uniform vec4 lipRect; uniform float lipOn;   // his talking mouth (lip-layer.js): colour above, mask below
 // Emil 28 Oct: the desktop table shows his face near full size, where the patch's server-side sharpening reads as grain
 // (Laplace variance 140 against 84-102 around it); .5 of a 5-tap cross blur brings it to the face's own. 0 on the phone.
@@ -131,6 +137,12 @@ void main(){
     a *= 1. - .3 * near;   // choke the outermost pixel a little, like Keylight's screen shrink
   }
   }
+  // Kevin 24 Nov ("his hair still has some green"): round Skorpion Live's curls the clean-up above left an olive rim, green as
+  // high as red with little blue: the edge clamp lets green up to the larger of red and blue where the key thinks he is solid.
+  // For a dealer whose own colours never have green above the mean of red and blue (his skin, hair, arms: under 1 % of their
+  // pixels, by at most a few levels; measured on his rest still), that is the clamp everywhere: the rim turns the brown of
+  // his hair, nothing of him changes.
+  if (despillAvg > .5) c.g = min(c.g, (c.r + c.b) * .5);
   // He stands BEHIND the table: the room's rail (y 714-726) must cover his torso, but his plate's own rail sits ~26 px
   // lower (738-756), so his jacket showed over the room's rail and hung onto the felt. In the band from the room's
   // rail down to his plate's rail he is hidden wherever his plate's rail (y 746) is clear green in that column, i.e.
@@ -150,7 +162,14 @@ void main(){
   float inQuad = step(-3., min(min(edge(px, qa, qb), edge(px, qb, qc)), min(edge(px, qc, qd), edge(px, qd, qa))));
   a *= 1. - quadOn * inQuad * (1. - skin);
   // Last, after the card checks read his real colours: sit him in the room (its blacks, its light).
-  gl_FragColor = vec4((lift + c * (gain - lift)) * a, a);
+  float sh = 0.;
+  if (shade.w > 0. && px.y > shade.x) {
+    vec2 o = vec2(2. / 1080., 2. / 1920.);
+    vec3 k0 = (texture2D(tex, suv).rgb * 2. + texture2D(tex, suv + vec2(o.x, 0.)).rgb + texture2D(tex, suv - vec2(o.x, 0.)).rgb + texture2D(tex, suv + vec2(0., o.y)).rgb + texture2D(tex, suv - vec2(0., o.y)).rgb) / 6.;
+    float own = mix(shade.y, shade.z, clamp((px.y - shade.x) / (1920. - shade.x), 0., 1.));
+    sh = shade.w * step(max(k0.r, k0.b) * 1.3 + .02, k0.g) * smoothstep(.12, .42, 1. - k0.g / own);   // .12: a take's clean screen varies ~5 % from take to take
+  }
+  gl_FragColor = vec4((lift + c * (gain - lift)) * a, a + (1. - a) * sh);
 }`;
 
 // Like the eyedropper on normal skin: median hue and saturation of the pixels the shader calls skin
@@ -185,7 +204,7 @@ function roomGrade(img) {
   return { lift: avg(dark), gain: mean.map(v => 1 + ROOM_GRADE * (v / lum(mean) - 1)) };
 }
 
-export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0 }) {
+export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = .8, inFrames = 0, keyHalf = [38, 48], finished = false, lips = null, mint = null, bodyCut = 0, shade = null, despill = null }) {
   if (/[?&]dealer2d=1/.test(globalThis.location?.search ?? '')) return createDealerLayer2D({ stage, still, land, cardAt, inFrames, keyHalf });
   const canvas = document.createElement('canvas');
   canvas.className = 'dealer-layer'; canvas.width = 1080; canvas.height = 1920;
@@ -220,6 +239,8 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     gl.uniform4f(gl.getUniformLocation(prog, 'mintRect'), ...(mint?.rect ?? [0, 0, 0, 0]));
     gl.uniform2f(gl.getUniformLocation(prog, 'mintCut'), ...(mint?.cut ?? [1080, 1920]));
     gl.uniform1f(gl.getUniformLocation(prog, 'bodyCut'), bodyCut || 0);
+    gl.uniform4f(gl.getUniformLocation(prog, 'shade'), ...(Array.isArray(shade) && shade.length === 4 ? shade : [0, 0, 0, 0]));   // his shadows on the felt (dealers.js keyed.shade)
+    gl.uniform1f(gl.getUniformLocation(prog, 'despillAvg'), despill === 'avg' ? 1 : 0);   // the strict despill (dealers.js keyed.despill)
     uSkin = gl.getUniformLocation(prog, 'skin');
     gl.uniform2fv(uSkin, skinNow);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
