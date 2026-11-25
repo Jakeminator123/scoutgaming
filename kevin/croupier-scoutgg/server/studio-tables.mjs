@@ -79,6 +79,13 @@ export const TEMPO_DEFAULT = 1;
 export const tempoOf = v => { const n = Number(v); return TEMPOS.includes(n) ? n : n > 1.75 ? 2 : n > 1.25 ? 1.5 : TEMPO_DEFAULT; };
 // The table's language when its dealer does not speak the one it was saved with: English.
 // a live dealer with calls of his own keeps a table in one of his languages (Kevin 24 Nov: the Betsson girl's Spanish table)
+// /play (Support 25 Nov, 057e's checklist 4): the dealers a visitor may ask for with ?dealer= are the game's own
+// (DEALER_LANGS) plus this machine's local dealers (LOCAL_DEALERS, e.g. skorpionlive and betssondam on kevin-staging), so
+// the landing page can link /play?dealer=<id> instead of a shared ks- table. Read at call time: the env file loads later.
+export const localDealerIds = () => (process.env.LOCAL_DEALERS ?? "").split(",").map(s => s.trim()).filter(Boolean);
+export const playDealers = () => [...new Set([...Object.keys(DEALER_LANGS), ...localDealerIds()])];
+// the languages such a table can be opened in: a local dealer's own table calls (LOCAL_LIVE lines), else the game's list
+export const playLangs = dealer => (localDealerIds().includes(dealer) ? globalThis.LOCAL_LIVE?.[dealer]?.lines : null) ?? DEALER_LANGS[dealer] ?? ["en"];
 export const langOf = (dealer, lang) => (globalThis.LOCAL_LIVE?.[dealer]?.lines ?? DEALER_LANGS[dealer] ?? ["en"]).includes(lang) ? lang : "en";
 
 // /play tables are forgotten after 15 min without a seated player (active: the rooms with one). A seated table is marked
@@ -152,16 +159,11 @@ export function createStudioTables(file, { reserved = () => false } = {}) {
   const temp = new Map(), seen = new Map();   // seen: slug -> ms a player was last seated (or the table was made)
   function createTemp(input = {}) {
     if (temp.size >= TEMP_MAX) return null;
-    const config = {};
-    for (const [key, allowed] of Object.entries(STUDIO_CHOICES)) {
-      if (!allowed.includes(input[key])) throw new Error(`Invalid ${key}`);
-      config[key] = input[key];
-    }
-    if (!DEALER_LANGS[config.dealer].includes(config.lang)) throw new Error("Invalid lang");
+    // the same checks as a saved table (check): a local dealer, his rooms and his languages are allowed here too
+    const config = check({ ...input, name: String(input.name ?? "Play").slice(0, 28) });
     let slug;
     do slug = "play-" + randomBytes(4).toString("hex"); while (tables[slug] || temp.has(slug) || reserved(slug));
-    const t = Object.freeze({ ...config, name: String(input.name ?? "Play").slice(0, 28), layout: input.layout === "mobile" ? "mobile" : "desk",
-      tempo: tempoOf(input.tempo), custom: null, logo: null, logoName: null, slug, created: new Date().toISOString(), temp: true });
+    const t = Object.freeze({ ...config, custom: null, logo: null, logoName: null, slug, created: new Date().toISOString(), temp: true });
     temp.set(slug, t); seen.set(slug, Date.parse(t.created));
     return t;
   }

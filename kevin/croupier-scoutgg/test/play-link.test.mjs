@@ -5,7 +5,7 @@ import { createServer } from 'node:net';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createStudioTables, sweepPlayTables, PLAY_TTL_MS, TEMP_MAX } from '../server/studio-tables.mjs';
+import { createStudioTables, sweepPlayTables, playDealers, playLangs, PLAY_TTL_MS, TEMP_MAX } from '../server/studio-tables.mjs';
 
 // John's AI Casino link (Kevin/Support 24 Nov): GET /play gives every visitor a Studio table of their own, in memory only.
 const PLAY = { name: 'Play', dealer: 'paow', room: 'azure', felt: 'prive', lang: 'en', limit: 'prive', logoPos: 'both', layout: 'desk', tempo: 1.5 };
@@ -64,12 +64,37 @@ test('server: GET /play opens an own desktop table per visitor; layout flag, 405
     assert.equal(l1.get('session'), l1.get('table')); assert.equal(l1.get('dealer'), 'paow'); assert.equal(l1.get('lang'), 'en'); assert.equal(l1.get('layout'), null);
     const sv = new URL((await play({}, '?lang=sv')).headers.get('location'), base).searchParams; assert.equal(sv.get('lang'), 'sv');
     const as = new URL((await play({}, '?dealer=astrid2&lang=sv')).headers.get('location'), base).searchParams; assert.equal(as.get('dealer'), 'astrid2'); assert.equal(as.get('lang'), 'en');
+    const odd = new URL((await play({}, '?dealer=adebayor')).headers.get('location'), base).searchParams; assert.equal(odd.get('dealer'), 'paow', 'a dealer not in the list: Paow');
     const flag = await (await fetch(base + '/layout-flag.js', { headers: { Referer: base + r1.headers.get('location') } })).text();
     assert.equal(flag, 'globalThis.DESKTOP_LAYOUT=true;');
     const conf = await (await fetch(base + '/api/studio/table?slug=' + l1.get('table'))).json(); assert.equal(conf.room, 'azure'); assert.equal(conf.felt, 'prive');
     assert.equal((await fetch(base + '/play', { method: 'POST', redirect: 'manual' })).status, 405);
-    for (let i = 4; i < 20; i++) assert.equal((await play()).status, 302);
+    for (let i = 5; i < 20; i++) assert.equal((await play()).status, 302);
     assert.equal((await play()).status, 429, 'the 21st in a minute from one address');
     assert.equal((await play({ 'X-Forwarded-For': '203.0.113.2' })).status, 302, 'another address is not limited');
   } finally { child.kill('SIGTERM'); await new Promise(r => { if (child.exitCode != null) r(); else child.once('exit', r); }); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('play dealers (Support 25 Nov): the game\'s own plus LOCAL_DEALERS, each in the languages he speaks', () => {
+  const env = process.env.LOCAL_DEALERS, live = globalThis.LOCAL_LIVE;
+  const dir = mkdtempSync(join(tmpdir(), 'play-ld-'));
+  try {
+    delete process.env.LOCAL_DEALERS; delete globalThis.LOCAL_LIVE;
+    assert.deepEqual(playDealers().sort(), ['astrid2', 'paow'], 'no local dealers: only the game\'s two');
+    process.env.LOCAL_DEALERS = 'skorpionlive, betssondam';
+    globalThis.LOCAL_LIVE = { skorpionlive: { lines: ['en', 'es'] }, betssondam: { lines: ['en', 'es'] } };
+    assert.deepEqual(playDealers().sort(), ['astrid2', 'betssondam', 'paow', 'skorpionlive']);
+    assert.deepEqual(playLangs('skorpionlive'), ['en', 'es']); assert.deepEqual(playLangs('paow'), ['sv', 'en']); assert.deepEqual(playLangs('nobody'), ['en']);
+    const tables = createStudioTables(join(dir, 't.json'));
+    const s = tables.createTemp({ ...PLAY, dealer: 'skorpionlive', lang: 'es' });
+    assert.equal(s.dealer, 'skorpionlive'); assert.equal(s.lang, 'es'); assert.equal(s.temp, true); assert.equal(s.name, 'Play');
+    assert.match(tables.gameUrl(s), /dealer=skorpionlive&room=azure&lang=es/);
+    assert.throws(() => tables.createTemp({ ...PLAY, dealer: 'betssondam', lang: 'sv' }), /Invalid lang/, 'no Swedish on these two');
+    assert.throws(() => tables.createTemp({ ...PLAY, dealer: 'adebayor' }), /Invalid dealer/, 'not in LOCAL_DEALERS: refused');
+    assert.equal(existsSync(join(dir, 't.json')), false, 'a local dealer\'s play table is not saved either');
+  } finally {
+    if (env === undefined) delete process.env.LOCAL_DEALERS; else process.env.LOCAL_DEALERS = env;
+    if (live === undefined) delete globalThis.LOCAL_LIVE; else globalThis.LOCAL_LIVE = live;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

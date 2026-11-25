@@ -35,7 +35,7 @@ import { dealerTalk } from './dealer-chat.mjs';
 import { createDealerMemory } from './dealer-memory.mjs';
 import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, podServes, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
 import { createSharedTable, sessionName, auditRoomName } from "./shared-table.mjs";
-import { createStudioTables, sweepPlayTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
+import { createStudioTables, sweepPlayTables, playDealers, playLangs, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
 import { jurisdictionTiming } from "./jurisdiction-timing.mjs";
@@ -1104,13 +1104,17 @@ async function handleHttp(req, res) {
     return sendFile(req,res,path.join(PUBLIC,"studio","index.html"));
   }
   // John's AI Casino link (Kevin/Support 24 Nov): /play opens a Studio table of the visitor's own (memory only, studio-tables.mjs
-  // createTemp): Paow, azure, Privé, desktop layout, Normal tempo. ?lang=sv for Swedish, ?dealer=astrid2 for Astrid (English only).
+  // createTemp): Paow, azure, Privé, desktop layout, Normal tempo. ?dealer= and ?lang= as below.
   if(p==="/play"||p==="/play/"){
     if(req.method!=="GET"&&req.method!=="HEAD"){res.writeHead(405,{Allow:"GET, HEAD","Content-Type":"text/plain; charset=utf-8"});res.end("Method not allowed");return;}
     if(DEMO_GATE_STRICT&&demoGate.on){let who=null;try{who=await bo.user(req.headers);}catch{}if(!who)return strictDenied(res);}
     if(!playLimit(clientAddress(req))){res.writeHead(429,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("Too many tables opened. Try again in a minute.");return;}
-    const q=url.searchParams, dealer=q.get("dealer")==="astrid2"?"astrid2":"paow", lang=q.get("lang")==="sv"&&DEALER_LANGS[dealer].includes("sv")?"sv":"en";
-    const t=studioTables.createTemp({name:"Play",dealer,room:"azure",felt:"prive",lang,limit:"prive",logoPos:"both",layout:"desk",tempo:1.5});
+    // ?dealer= is one of the game's dealers or this machine's LOCAL_DEALERS (playDealers), else Paow; ?lang= one he speaks, else
+    // English, else his first (Support 25 Nov: the landing page links /play?dealer=skorpionlive|betssondam, not a shared ks- table)
+    const q=url.searchParams, want=q.get("dealer"), dealer=playDealers().includes(want)?want:"paow", langs=playLangs(dealer), lang=langs.includes(q.get("lang"))?q.get("lang"):langs.includes("en")?"en":langs[0];
+    let t;
+    try{t=studioTables.createTemp({name:"Play",dealer,room:"azure",felt:"prive",lang,limit:"prive",logoPos:"both",layout:"desk",tempo:1.5});}
+    catch(e){console.error("play table:",e.message);res.writeHead(500,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"});res.end("This table could not be opened.");return;}
     if(!t){res.writeHead(503,{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","Retry-After":"60"});res.end("All demo tables are busy. Try again in a few minutes.");return;}
     res.writeHead(302,{Location:studioTables.gameUrl(t),"Cache-Control":"no-store"});res.end();return;
   }
