@@ -134,6 +134,13 @@ for (const [id, t] of Object.entries(READY_TAKES)) {
     for (let k = 1; k <= n; k++) { try { t.durs[`${ev}_${k}`] = mp4Duration(readFileSync(path.join(dir, langs.includes('en') ? 'en' : langs[0], `${ev}_${k}.mp4`))) ?? 2; } catch {} }
   }
   if (!t.variants.twentyone) t.variants = {};   // all or nothing: the calls and the cheer come together
+  // SV2-950: what her check of the hole card gave (no blackjack; insurance loses; insurance pays), one of her takes at random
+  for (const ev of ['peekclear', 'insuranceloses', 'insurancepays']) {
+    let n = 0; while (has(`${ev}_${n + 1}`)) n++;
+    if (!n) continue;
+    t.variants[ev] = n;
+    for (let k = 1; k <= n; k++) { try { t.durs[`${ev}_${k}`] = mp4Duration(readFileSync(path.join(dir, langs.includes('en') ? 'en' : langs[0], `${ev}_${k}.mp4`))) ?? 2; } catch {} }
+  }
 }
 // Emil 12 Oct: on staging a signed-in back office user can give the voice and lip-sync keys once (/studio/lipsync.html),
 // instead of the server's env file. They live next to the table database (0600), never in git; env always wins.

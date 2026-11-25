@@ -121,13 +121,30 @@ export function idleChain(idles, from, to, seed = '') { return layChain(idles, f
  * late: {ms, events} (Emil 6 Nov): a call of one of these events (bust, blackjack) that would start more than ms after its
  * card has landed is not said at all: said later it comments on a card the table has left behind.
  */
-export function scheduleTalks(talks, steps, { free = 0, end = 0, gap = 250, late = null } = {}) {
+// SV2-950: the lines about insurance and her check of the hole card have right of way over chat answers and her show:
+// the insurance question, and what the check gave (peekclear, insuranceloses, insurancepays)
+export const PRIORITY_LINES = Object.freeze(['insurance', 'peekclear', 'insuranceloses', 'insurancepays']);
+export const priorityLine = t => t?.kind === 'line' && PRIORITY_LINES.includes(t.event);
+/**
+ * SV2-950: the first start >= start where a talk of dur ms fits between the blocks ([from, to] ms: her check of the hole
+ * card, which is filmed silent, and lines with right of way), gap ms clear of each.
+ */
+export function clearOf(start, dur, blocks = [], gap = 250) {
+  let s = start;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const [a, b] of blocks) if (s < b + gap && s + dur + gap > a) { s = b + gap; moved = true; }
+  }
+  return s;
+}
+// blocks: [from, to] a talk may not overlap (SV2-950: her check of the hole card is filmed silent)
+export function scheduleTalks(talks, steps, { free = 0, end = 0, gap = 250, late = null, blocks = [] } = {}) {
   return talks.flatMap(t => {
     const prev = steps[t.after - 1], next = steps[t.after];
     // before the first card: in the middle of his reach for the shoe (600 ms), which also gives the worker and the viewers'
     // decoders a head start on the round's first line
     const want = prev?.clip ? prev.startAt + .62 * (prev.endAt - prev.startAt) : (next?.startAt ?? end) + 600;
-    const startAt = Math.round(Math.max(want, free)), endAt = Math.round(startAt + t.dur * 1000);
+    const startAt = Math.round(clearOf(Math.max(want, free), t.dur * 1000, blocks, 150)), endAt = Math.round(startAt + t.dur * 1000);
     if (late && late.events.includes(t.event) && startAt - want > late.ms) return [];
     free = endAt + gap;
     return [{ ...t, startAt, endAt, kartaStart: startAt - LJUD_FORE * 1000 }];

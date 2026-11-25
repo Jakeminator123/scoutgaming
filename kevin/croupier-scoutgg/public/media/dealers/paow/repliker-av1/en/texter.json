@@ -75,5 +75,14 @@
  "twentyone_7": "Twenty-one, well played.",
  "win_1": "Congratulations to the winners!",
  "win_2": "Congratulations, winners!",
- "win_3": "Well done to our winners!"
+ "win_3": "Well done to our winners!",
+ "peekclear_1": "No blackjack. Let's play.",
+ "peekclear_2": "No blackjack for me. Over to you.",
+ "peekclear_3": "No blackjack. The game goes on.",
+ "insuranceloses_1": "No blackjack. Insurance loses.",
+ "insuranceloses_2": "No blackjack, so the insurance is lost. Let's play on.",
+ "insuranceloses_3": "I don't have blackjack. Insurance loses, and we play on.",
+ "insurancepays_1": "Dealer has blackjack. Insurance pays two to one.",
+ "insurancepays_2": "Blackjack for the house, but insurance pays two to one.",
+ "insurancepays_3": "I have blackjack. Good call on the insurance, it pays two to one."
 }

@@ -75,5 +75,14 @@
  "twentyone_7": "Tjugoett, bra spelat.",
  "win_1": "Grattis till vinnarna!",
  "win_2": "Grattis till er som vann!",
- "win_3": "Grattis, vinnare!"
+ "win_3": "Grattis, vinnare!",
+ "peekclear_1": "Ingen blackjack. Vi spelar vidare.",
+ "peekclear_2": "Ingen blackjack för mig. Er tur.",
+ "peekclear_3": "Ingen blackjack. Spelet fortsätter.",
+ "insuranceloses_1": "Ingen blackjack. Försäkringen förlorar.",
+ "insuranceloses_2": "Ingen blackjack, så försäkringen går förlorad. Vi spelar vidare.",
+ "insuranceloses_3": "Jag har inte blackjack. Försäkringen förlorar, och vi spelar vidare.",
+ "insurancepays_1": "Dealern har blackjack. Försäkringen betalar två till ett.",
+ "insurancepays_2": "Blackjack till huset, men försäkringen betalar två till ett.",
+ "insurancepays_3": "Jag har blackjack. Bra val med försäkringen, den betalar två till ett."
 }

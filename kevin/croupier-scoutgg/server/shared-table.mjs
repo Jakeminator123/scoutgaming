@@ -10,7 +10,7 @@ import { planDraws, outcomeSpeech, total } from '../public/game-events.js';
 import {dealerLanguage,availableLanguages,speechForEvent,RETIRED_LINES} from '../public/dealer-language.js';
 import {personalizedGreeting} from './dealer-responses-localized.mjs';
 import {DEFAULT_LIMITS} from './studio-tables.mjs';
-import {scheduleTalks,alignCall,LJUD_FORE,idleFrom,idleChain,takeOf} from './rorlig-lipsync.mjs';
+import {scheduleTalks,alignCall,LJUD_FORE,idleFrom,idleChain,takeOf,clearOf,priorityLine,PRIORITY_LINES} from './rorlig-lipsync.mjs';
 import {waitClips,waitBoundary,phasePool} from '../public/idle-chain.js';
 
 const emptyBets = () => Array.from({length:7},()=>({main:0,pp:0,tp:0}));
@@ -270,6 +270,9 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       else {const flip=manifest.deal.find(c=>c.id==='deal_flip');if(flip)addClip(flip,{kind:'reveal',seat:'dealer',track:'flip',shoeDraw:r.round.holeDraw});else steps.push({kind:'reveal',startAt:at,endAt:at});}
     }
     if(!peeked)addPeek();
+    // SV2-950: what her check gave, said once it has ended (a blackjack is said with the result). After the insurance
+    // question: 'insurance loses' when someone at the table took it, else 'no blackjack'.
+    if(peek&&r.round.dealer.length<2)addClip(clipFor(before?.phase==='insurance'&&r.round.hands.some(h=>h.insured>0)?'insuranceloses':'peekclear'));
     if(opening&&r.round.hands.some(h=>h.sideReturn>0))addClip(clipByEvent('sidebet',r.language));
     if(r.round.phase==='insurance')addClip(clipByEvent('insurance',r.language));
     // Emil 14 Oct: with calls the table's result congratulates only players who won money this round (net, over all
@@ -282,7 +285,7 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
         const up=netWinners(contexts.get(r).id,r),named=up.map(p=>spokenName(p.name)).filter(Boolean);
         const say=up.length&&named.length===up.length&&named.length<=4?winners(contexts.get(r).id):null;
         if(say)cheer={say,names:named};else if(up.length)addClip(clipFor('win'));
-      }else addClip(clipFor(ev));
+      }else addClip(clipFor(ev==='dealerblackjack'&&r.round.hands.some(h=>h.insured>0)&&clipFor('insurancepays')?'insurancepays':ev));   // SV2-950: and the insurance pays
     }
     if(r.round.phase==='decisions')steps.push({kind:'turn',seat:r.round.hands[r.round.active].box+1,startAt:at,endAt:at});
     for(const step of steps){step.catalogEventId=catalogEventForStep(step);step.catalogCommit=CATALOG_COMMIT;}
@@ -291,7 +294,17 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     // Emil 6 Nov: a call the table keeps the mouth of (callsLate's events) starts on its take's frame grid and rests on his
     // still after the take, no idle chain: the same map every time, so its mouth comes from the cache (rorlig-lipsync.mjs)
     const late=callsLate(roomId),spoken=[];
-    const laid=(talks.length?scheduleTalks(talks,steps,{free:Math.max(r.talkUntil??0,now()+1200),end:at,late}):[]).map(s=>{const fixed=Boolean(late?.events.includes(s.event));return {fixed,s,t:fixed?alignCall(s,steps[s.after-1]):s};});
+    // SV2-950: her check of the hole card is filmed silent. A talk already speaking when it would start (an answer, her
+    // show) holds it, and the rest of the plan, until the talk has ended; no talk is laid over it.
+    const pk=steps.findIndex(x=>x.kind==='peek'),liveTalk=(r.talk??[]).filter(t=>t.endAt>now());
+    if(pk>=0){const p=steps[pk],hold=Math.max(0,...liveTalk.filter(t=>t.startAt<=p.startAt&&t.endAt+150>p.startAt).map(t=>t.endAt+150))-p.startAt;
+      if(hold>0){for(const s of steps.slice(pk)){s.startAt+=hold;s.endAt+=hold;}at+=hold;}}
+    const blocks=steps.filter(x=>x.kind==='peek').map(x=>[x.startAt,x.endAt]);
+    // SV2-950 (Emil 25 Nov): the insurance question and what the check gave are always said, clearly: they go before an
+    // answer or a line of her show that is queued and not yet speaking (it is moved after them, below)
+    const priority=talks.some(t=>PRIORITY_LINES.includes(t.event)),speakingNow=liveTalk.filter(t=>t.startAt<=now()+300||priorityLine(t));
+    const free=priority?Math.max(now()+1200,...speakingNow.map(t=>t.endAt+250)):Math.max(r.talkUntil??0,now()+1200);
+    const laid=(talks.length?scheduleTalks(talks,steps,{free,end:at,late,blocks}):[]).map(s=>{const fixed=Boolean(late?.events.includes(s.event));return {fixed,s,t:fixed?alignCall(s,steps[s.after-1]):s};});
     // Kevin 20 Oct: the table waits for a player after this plan (hit or stand, insurance): from its end, back at VILA,
     // his idle takes run as a chain on the table clock (public/idle-chain.js waitClips) instead of him standing still,
     // the same for every viewer and the worker's map, until the next take. The wait before it stays until its take.
@@ -322,8 +335,23 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
     }
     if(spoken.length)r.talkUntil=spoken.at(-1).endAt+250;
     const firstFrame=steps.find(x=>x.clip)?.startAt??Infinity;
-    const live=(r.talk??[]).filter(t=>t.endAt>now()),omplanera=live.filter(t=>t.endAt+600>firstFrame);
-    r.talk=[...live,...spoken];r.prevSteps=r.plan?.steps??[];
+    let live=(r.talk??[]).filter(t=>t.endAt>now());
+    // SV2-950: a queued talk (not yet speaking, not itself a line with right of way) that now lies over her check or over
+    // this plan's lines moves after them, as an answer moves recorded lines (addTalk); the worker gets its new map
+    const moved=[];
+    if(blocks.length||priority){
+      const fixed=[...blocks,...spoken.map(t=>[t.startAt,t.endAt])];
+      live=live.sort((a,b)=>a.startAt-b.startAt).map(x=>{
+        if(x.startAt<=now()+300||priorityLine(x)){fixed.push([x.startAt,x.endAt]);return x;}
+        const d=x.endAt-x.startAt,s=Math.round(clearOf(x.startAt,d,fixed));
+        if(s===x.startAt){fixed.push([x.startAt,x.endAt]);return x;}
+        const {idle:_,chain:__,...rest}=x,y=withIdle(r,ready,{...rest,startAt:s,endAt:s+d,kartaStart:s-LJUD_FORE*1000},[...(r.plan?.steps??[]),...steps],talker,[...spoken]);
+        fixed.push([y.startAt,y.endAt]);moved.push(y);return y;
+      });
+      if(moved.length)r.talkUntil=Math.max(r.talkUntil??0,...moved.map(t=>t.endAt+250));
+    }
+    const omplanera=[...live.filter(t=>t.endAt+600>firstFrame&&!moved.includes(t)),...moved];
+    r.talk=[...live,...spoken].sort((a,b)=>a.startAt-b.startAt);r.prevSteps=r.plan?.steps??[];
     // turnAt: when the table's next decision may be taken — the last card landed (~62 % into its take) when the plan hands
     // the turn on, else the plan's end
     const lastDeal=[...steps].reverse().find(x=>x.clip&&(x.kind==='deal'||x.kind==='reveal'));
@@ -609,20 +637,23 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       const r=load(id),t=now(),live=(r.talk??[]).filter(x=>x.endAt>t),tid=randomUUID();
       // lead (Emil 6 Nov, slow internet): more time for the slowest page at the table to have the mouth before the voice
       const lead=Math.max(ANSWER_LEAD,Number(input.lead)||0),speaking=live.filter(x=>x.startAt<=t+lead);
-      const start=Math.round(Math.max(t+lead,input.notBefore??0,...speaking.map(x=>x.endAt+250)));
+      // SV2-950: never over her check of the hole card (filmed silent), never over a line with right of way still to come
+      const steg0=[...(r.prevSteps??[]),...(r.plan?.steps??[])],blocks=[...steg0.filter(x=>x.kind==='peek'&&x.endAt>t).map(x=>[x.startAt,x.endAt]),
+        ...live.filter(x=>!speaking.includes(x)&&priorityLine(x)).map(x=>[x.startAt,x.endAt])];
+      const start=Math.round(clearOf(Math.max(t+lead,input.notBefore??0,...speaking.map(x=>x.endAt+250)),input.dur*1000,blocks));
       const {notBefore,lead:_lead,...said}=input;
       const ready=readyFor(id),steg=[...(r.prevSteps??[]),...(r.plan?.steps??[])],talker=ready?talkFor(id):null;   // talkFor: the hook (talk below is the answer)
       const talk=withIdle(r,ready,{id:tid,kind:'answer',...said,startAt:start,endAt:Math.round(start+input.dur*1000),kartaStart:start-LJUD_FORE*1000,flex:false,...(said.kind==='line'?{}:{ljud:`/api/lip/${tid}/ljud`})},steg,talker);   // a recorded line (kind line) is fetched by its clip, an answer's voice from /api/lip
       let free=talk.endAt+250;const later=[],moved=[],late=callsLate(id);
       for(const x of live.filter(x=>!speaking.includes(x)).sort((a,b)=>a.startAt-b.startAt)){
-        if(x.startAt>=free){later.push(x);continue;}
+        if(x.startAt>=free||priorityLine(x)){later.push(x);continue;}   // a line with right of way keeps its time
         if(x.kind==='line'&&x.event==='goodluck')continue;
         // Emil 6 Nov: a call pushed more than late.ms past its card is dropped (it would comment on a card long gone)
         if(late&&x.kind==='line'&&late.events.includes(x.event)&&free-(x.due??x.startAt)>late.ms)continue;
-        const d=x.endAt-x.startAt,{idle:_,chain:__,...rest}=x,y=withIdle(r,ready,{...rest,startAt:free,endAt:free+d,kartaStart:free-LJUD_FORE*1000},steg,talker,[...speaking,talk,...later]);
+        const d=x.endAt-x.startAt,at=Math.round(clearOf(free,d,blocks)),{idle:_,chain:__,...rest}=x,y=withIdle(r,ready,{...rest,startAt:at,endAt:at+d,kartaStart:at-LJUD_FORE*1000},steg,talker,[...speaking,talk,...later]);
         later.push(y);moved.push(y);free=y.endAt+250;
       }
-      r.talk=[...speaking,talk,...later];r.talkUntil=Math.max(r.talkUntil??0,...r.talk.map(x=>x.endAt+250));
+      r.talk=[...speaking,talk,...later].sort((a,b)=>a.startAt-b.startAt);r.talkUntil=Math.max(r.talkUntil??0,...r.talk.map(x=>x.endAt+250));
       save(id,r);db.exec('COMMIT');
       return{talk,moved,steg,ready};
     }catch(e){db.exec('ROLLBACK');throw e;}

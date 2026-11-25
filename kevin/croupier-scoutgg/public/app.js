@@ -650,13 +650,15 @@ const voiceUrl = (t, lang) => t.ljud ? t.ljud + (dealer.sharedChat && lips?.nate
 // The calls she says as a card lands (the table names one of the variants 1-2 s ahead): their sound into the browser's
 // cache, one at a time, once a round's first clips are down. ~0.5 MB; the voice-over then starts from disk.
 const CALL_LINES = ['twentyone', 'bust', 'blackjack'];
+// SV2-950: and the insurance question and what her check of the hole card gave (three takes each)
+const INSURANCE_LINES = ['insurance', 'peekclear', 'insuranceloses', 'insurancepays'];
 let callsWarmed = '';
 async function warmCalls(lang) {
   if (!dealer.sharedChat || !dealer.linesDir) return;
   const l = dealer.lines?.includes(lang) ? lang : 'en';
   if (callsWarmed === l) return;
   callsWarmed = l;
-  for (let n = 1; n <= 7 && callsWarmed === l; n++) for (const ev of CALL_LINES) {
+  for (let n = 1; n <= 7 && callsWarmed === l; n++) for (const ev of [...CALL_LINES, ...(n <= 3 ? INSURANCE_LINES : [])]) {
     try { const r = await fetch(lineVoiceUrl(`${dealer.linesDir}${l}/${ev}_${n}.mp4${dealer.linesV ?? ''}`), { cache: 'force-cache' }); if (r.ok) await r.arrayBuffer(); } catch {}
   }
 }

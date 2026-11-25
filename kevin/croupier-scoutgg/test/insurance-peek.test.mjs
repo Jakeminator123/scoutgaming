@@ -104,3 +104,93 @@ test('the round result shows insurance as a line of its own beside the main bet,
   // a box without insurance reads as before
   assert.deepEqual(betResults({ hands: [{ box: 3, stake: 10, insured: 0, result: 20, cards: [c('10'), c('9')], splitFrom: null }] }).map(l => [l.bet, l.net, l.withSide]), [['main', 10, false]]);
 });
+
+// ---- Emil 25 Nov: she says nothing during her check of the hole card, and the insurance lines are always said first ----
+import { scheduleTalks, clearOf } from '../server/rorlig-lipsync.mjs';
+
+test('a talk is laid clear of her check of the hole card', () => {
+  assert.equal(clearOf(1000, 500, [[1200, 2000]]), 2250);
+  assert.equal(clearOf(0, 500, [[1200, 2000]]), 0);
+  assert.equal(clearOf(1000, 500, [[1200, 2000], [2100, 3000]]), 3250);
+  const steps = [{ kind: 'deal', clip: {}, startAt: 0, endAt: 1000 }, { kind: 'peek', clip: {}, startAt: 1080, endAt: 2700 }];
+  const [t] = scheduleTalks([{ after: 1, dur: 1.5, event: 'blackjack' }], steps, { blocks: [[1080, 2700]] });
+  assert.ok(t.startAt >= 2700 || t.endAt <= 1080, JSON.stringify(t));
+});
+
+// a table with a warm lip-sync worker: every line is a talk on the talk track
+const LINES = { ...READY, variants: { peekclear: 3, insuranceloses: 3, insurancepays: 3 }, durs: {} };
+const talker = () => ({ line: (clip, lang) => ({ url: `/media/dealers/x/repliker/${lang}/${clip.id}.mp4`, lang, dur: 2 }), idle: [] });
+function table(fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'peek-talk-')); const clock = { t: 100000 };
+  const s = createSharedTable(join(dir, 't.sqlite'), { manifest, now: () => clock.t, readyFor: () => LINES, talk: talker });
+  try { fn(s, clock); } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
+}
+const overlaps = (t, p) => t.startAt < p.endAt && t.endAt > p.startAt;
+
+test('no talk over her check: not the round\'s lines, not an answer said meanwhile; what it gave is said after it', () => {
+  table((s, clock) => {
+    let seen = 0;
+    for (let i = 0; i < 300 && seen < 6; i++) {
+      const room = `rum${i}`, st = () => s.run('kevin', { session: room, op: 'state' });
+      const send = (op, extra = {}) => s.run('kevin', { session: room, op, version: st().version, requestId: crypto.randomUUID(), ...extra });
+      send('join', { name: 'Kevin', seats: [3] }); send('bet', { seat: 3, field: 'main', chip: 5 }); send('ready');
+      if (st().round.phase === 'insurance') { clock.t = st().plan.endAt + 10; send('insurance', { take: true }); }
+      const v = st(), p = v.plan.steps.find(x => x.kind === 'peek');
+      if (!p) continue;
+      seen++;
+      // an answer asked for just before her check would start
+      clock.t = p.startAt - 1700;
+      s.addTalk(room, { text: 'An answer of four seconds.', lang: 'en', dur: 4 });
+      const talk = st().talk;
+      for (const t of talk) assert.ok(!overlaps(t, p), `${t.kind} ${t.event ?? ''} ${t.startAt}-${t.endAt} over the check ${p.startAt}-${p.endAt}`);
+      const said = talk.find(t => ['peekclear', 'insuranceloses'].includes(t.event));
+      if (v.round.dealer.length === 2) assert.equal(said, undefined);
+      else {
+        assert.ok(said && said.startAt >= p.endAt, 'what the check gave comes after it');
+        assert.equal(said.event, v.round.dealer[0].r === 'A' ? 'insuranceloses' : 'peekclear', 'insurance taken: insurance loses');
+        const answer = talk.find(t => t.kind === 'answer');
+        assert.ok(answer.startAt >= said.endAt, 'the answer waits for it');
+      }
+      clock.t += 60000;
+    }
+    assert.ok(seen >= 6);
+  });
+});
+
+test('the insurance question goes before an answer that is queued, and an answer asked for later goes after it', () => {
+  table((s, clock) => {
+    for (let i = 0; i < 400; i++) {
+      const room = `ess${i}`, st = () => s.run('kevin', { session: room, op: 'state' });
+      const send = (op, extra = {}) => s.run('kevin', { session: room, op, version: st().version, requestId: crypto.randomUUID(), ...extra });
+      send('join', { name: 'Kevin', seats: [3] });
+      // an answer queued for the coming seconds, before the round is dealt
+      s.addTalk(room, { text: 'A long answer.', lang: 'en', dur: 9, notBefore: clock.t + 8000 });
+      send('bet', { seat: 3, field: 'main', chip: 5 }); send('ready');
+      const v = st();
+      if (v.round.phase !== 'insurance') { clock.t += 60000; continue; }
+      const q = v.talk.find(t => t.event === 'insurance'), answer = v.talk.find(t => t.kind === 'answer');
+      assert.ok(q, 'the insurance question is said');
+      assert.ok(answer.startAt >= q.endAt, `the queued answer moved after it (${answer.startAt} < ${q.endAt})`);
+      clock.t = q.startAt - 2000;
+      s.addTalk(room, { text: 'Another answer.', lang: 'en', dur: 3 });
+      const again = st().talk, q2 = again.find(t => t.event === 'insurance');
+      assert.equal(q2.startAt, q.startAt, 'the question keeps its time');
+      for (const t of again.filter(t => t.kind === 'answer')) assert.ok(!overlaps(t, q2), 'no answer over it');
+      return;
+    }
+    assert.fail('no ace in 400 rounds');
+  });
+});
+
+test('dealer blackjack with insurance taken: she says that the insurance pays instead of the plain blackjack line', () => {
+  const s = read('server/shared-table.mjs'), srv = read('server/server.mjs');
+  assert.ok(s.includes("addClip(clipFor(ev==='dealerblackjack'&&r.round.hands.some(h=>h.insured>0)&&clipFor('insurancepays')?'insurancepays':ev));"));
+  assert.ok(srv.includes("for (const ev of ['peekclear', 'insuranceloses', 'insurancepays'])"));
+  for (const [id, langs] of [['astrid2', ['en']], ['paow', ['en', 'sv']]]) for (const l of langs) for (const ev of ['peekclear', 'insuranceloses', 'insurancepays']) for (const k of [1, 2, 3]) {
+    for (const dir of ['repliker', 'repliker-av1', 'repliker-hevc', 'repliker-h264']) {
+      assert.ok(readFileSync(new URL(`../public/media/dealers/${id}/${dir}/${l}/${ev}_${k}.mp4`, import.meta.url)).length > 5000, `${id} ${dir} ${l} ${ev}_${k}`);
+      assert.ok(JSON.parse(read(`public/media/dealers/${id}/${dir}/${l}/texter.json`))[`${ev}_${k}`], `${id} ${dir} ${l} text ${ev}_${k}`);
+    }
+    assert.ok(readFileSync(new URL(`../public/media/dealers/${id}/repliker-ljud/${l}/${ev}_${k}.m4a`, import.meta.url)).length > 2000);
+  }
+});
