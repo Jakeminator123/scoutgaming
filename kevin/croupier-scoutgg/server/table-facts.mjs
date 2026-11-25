@@ -58,7 +58,9 @@ export function factId(text) {
   const s = String(text ?? '').normalize('NFKC').toLowerCase();
   if (/ska jag|borde jag|should i|what should|vad ska jag|hit or stand|ta kort eller|tips|advice|råd/u.test(s)) return 'decide';
   if (/vinner jag|kommer jag|nästa kort|will i win|next card|predict|förutsp/u.test(s)) return 'predict';
-  if (/förra|senaste rundan|vad hände|vann jag|förlorade jag|last round|what happened|did i (win|lose)|how did i do/u.test(s)) return 'last';
+  // Kevin 24 Nov: "what happened in 1994?" or "what happened to the referee?" asks the dealer for a story, not about the last round
+  const story = /\b(?:19|20)\d\d\b|(?:what happened|vad hände) (?:to|with|med|med den)\b/u.test(s);
+  if (!story && /förra|senaste rundan|vad hände|vann jag|förlorade jag|last round|what happened|did i (win|lose)|how did i do/u.test(s)) return 'last';
   if (/saldo|balance|pengar kvar|how much money|hur mycket pengar/u.test(s)) return 'balance';
   if (/vems tur|min tur|whose turn|my turn|is it my/u.test(s)) return 'turn';
   if (/kort kvar|cards left|skon|the shoe|hur många spelare|how many players|vilka spelar|who is playing/u.test(s)) return 'table';

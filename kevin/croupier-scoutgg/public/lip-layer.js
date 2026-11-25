@@ -229,7 +229,7 @@ export function createLipTracks({ settleMs = 0 } = {}) {
         if (!t.lips || n < t.kartaStart || n >= t.endAt + 600) continue;
         const k = Math.floor((n - t.kartaStart) * FPS / 1000);
         const nearest = (key, reach = REACH) => { let b = -1; for (const j of t.index.get(key) ?? []) if (Math.abs(j - k) <= reach && (b < 0 || Math.abs(j - k) < Math.abs(b - k))) b = j; return b; };
-        const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, ...extra }; };
+        const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, tag: e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, ...extra }; };   // tag: the worker's own box (the session log compares the two)
         // this very frame's patch
         let best = nearest(`${take}:${frame}`);
         if (best >= 0) return hit(best, own);
@@ -262,6 +262,17 @@ export function createLipTracks({ settleMs = 0 } = {}) {
       for (const t of talks.values()) {
         const n = time() - t.shift;
         if (t.lips && n >= t.kartaStart && n < t.endAt + 600) return t.silent.has(Math.floor((n - t.kartaStart) * FPS / 1000));
+      }
+      return false;
+    },
+    /** True past a talk's last patch when its voice is ending or over (its last 250 ms and the 600 ms after): no mouth is
+     *  expected there. For the local session log's count of missing mouths (dealer-layer.js saknas), nothing else. */
+    pastEnd() {
+      for (const t of talks.values()) {
+        const n = time() - t.shift;
+        if (!t.lips || n < t.kartaStart || n >= t.endAt + 600) continue;
+        let last = t.frames.length - 1; while (last >= 0 && !t.frames[last]) last--;   // the list has holes: its length is not its last patch
+        return n >= t.endAt - 250 && Math.floor((n - t.kartaStart) * FPS / 1000) > last;
       }
       return false;
     },

@@ -71,3 +71,30 @@ html:not(.desk) .game-dock #roundBoxes{flex-basis:100%;margin-top:2px}
 html:not(.desk) .game-dock:has(#roundResult:not([hidden])) .dock-status{padding-bottom:2px}
 html:not(.desk) .game-dock:has(#roundResult:not([hidden])) .settled-actions{padding-top:6px}
 @container(max-width:380px){html:not(.desk) .game-dock #roundNet{font-size:19px}html:not(.desk) .game-dock #roundReturn{font-size:11px}html:not(.desk) .game-dock #roundResult{column-gap:8px}}
+
+/* SV2-830 (Oleh 12 Nov): on a phone the game panel sat between top:68.4% and bottom:1.4%, a fixed height. In the
+   betting phase its content (chips, Undo/Clear/2x/Repeat, Deal, the wallet row) is taller on a short visible height
+   (Safari with its toolbars: 390x664, 320x568), so the controls scrolled inside and Deal showed 0-29 of its 50 px.
+   The panel hangs from the bottom and grows with its content, but never over the boxes: phone-dock-fit.js measures the
+   room under the lowest box (--dock-max, also caps the old minimum) and, when the content does not fit there, marks
+   the panel data-tight: lower rows, one button row, the wallet on one line. The controls still scroll inside as the
+   last resort. The wallet row stays at the bottom (SV2-784). Desktop (html.desk) is untouched. */
+html:not(.desk) .game-dock{top:auto;min-height:min(30.2%,var(--dock-max,100%));max-height:min(52%,var(--dock-max,100%))}
+html:not(.desk) .game-dock[data-tight] .dock-status{padding:4px 12px 4px}
+html:not(.desk) .game-dock[data-tight] #gameStatus{font-size:12px}
+html:not(.desk) .game-dock[data-tight] .chip-picker{padding-top:2px;gap:6px}
+html:not(.desk) .game-dock[data-tight] #betActions{flex-wrap:nowrap;gap:4px;padding:6px 8px 0}
+html:not(.desk) .game-dock[data-tight] #betActions button{min-height:38px;height:38px;min-width:0;padding:0 6px;white-space:nowrap}
+html:not(.desk) .game-dock[data-tight] #betActions #dealNow{height:44px;min-height:44px}   /* the main action keeps a full 44 px target */
+html:not(.desk) .game-dock[data-tight] .wallet .demo-refill:disabled{display:none}   /* shown again when it can be used (out of chips) */
+html:not(.desk) .game-dock[data-tight] .table-wallet{padding:4px 10px 5px}
+html:not(.desk) .game-dock[data-tight] .wallet small{flex-wrap:nowrap;white-space:nowrap;line-height:14px}
+html:not(.desk) .game-dock[data-tight] .wallet .demo-refill{height:14px;min-height:14px;line-height:14px;padding:0 4px}
+html:not(.desk) .game-dock[data-tight] .wallet strong{margin-top:1px;font-size:12px}
+/* SV2-830 (Oleh 13 Nov, retest): Round complete with side bets (Main + Perfect Pairs + 21+3) is one result row per bet
+   taller, and the panel kept the cap under the boxes from the betting phase, so the controls scrolled inside and
+   Next round showed 0-41 of its 44 px (390x664: 122 px for 160). Once the round is settled nothing on the felt is
+   tapped (the next bets open with Next round), so the panel grows with the result like the betting phase does, up to
+   the same 52%: rubric, returned/staked, one row per bet and Next round, no inner scroll. phone-dock-fit.js keeps the
+   betting phase's tight state out of this phase, so a long result does not make the next betting phase tight. */
+html:not(.desk) .game-dock:has(#gameControls[data-phase=settled]){max-height:52%}

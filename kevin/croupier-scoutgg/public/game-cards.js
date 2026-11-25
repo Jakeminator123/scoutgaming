@@ -1,10 +1,10 @@
 import {suitColor} from './game-presentation.js';
 import { svgNode } from './table-boxes.js';
 import { total, totalLabel } from './game-events.js';
-import { faceAtTime, faceTriangles, firstFaceTime, flipFace, triangleMatrices } from './card-face-projection.js';
+import { backAtTime, hasBack, faceAtTime, faceTriangles, firstFaceTime, flipFace, glideAtTime, hasGlide, triangleMatrices } from './card-face-projection.js';
 // Takes where the hole card itself is on film from rest to rest: her turn of it (flip) and her check of it (kik, SV2-950)
 const FILMED = new Set(['flip', 'kik']);
-import { DEAL_CONTACT, FIXED_LAYOUT, cardPose, feltMatrix, dealerFanOffset, splitHandAnchor, trackLean } from './card-table-layout.js';
+import { DEAL_CONTACT, FIXED_LAYOUT, cardPose, feltMatrix, feltDepth, cardScale, dealerFanOffset, splitHandAnchor, trackLean } from './card-table-layout.js';
 import { TABLE_LAYOUT, dealerRow, layoutPlayers, placeTotals } from './table-layout.js';
 import { dealerHandClip } from './dealer-hand-occlusion.js';
 import { dealer as chosenDealer } from './dealers.js';
@@ -42,8 +42,10 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       group.append(svgNode('image',{href:'/media/cards/back-scout.png',x:-width/2,y:-height/2,width,height,'aria-label':'Black Scout card back'}));
       return group;
     }
-    if (!inkOnly) group.append(svgNode('rect', { x: -width/2, y: -height/2, width, height, rx: 4,
-      fill: '#eaf1f2', stroke: '#c9c3af', 'stroke-width': .8 }));
+    // cardStyle 'clean' (the local live dealers, Kevin 24 Nov "they have frames where they look so wierd"): white paper, no outline
+    const clean = chosenDealer.cardStyle === 'clean';
+    if (!inkOnly) group.append(svgNode('rect', { x: -width/2, y: -height/2, width, height, rx: clean ? 5 : 4,
+      fill: clean ? '#f7f7f4' : '#eaf1f2', stroke: clean ? 'none' : '#c9c3af', 'stroke-width': clean ? 0 : .8 }));
     const color = suitColor(card.s);
     const ink = svgNode('g', {'clip-path': `url(#${prefix}-face)`});
     if (fixed) {
@@ -55,17 +57,22 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
         t.append(svgNode('tspan', {}, card.r), svgNode('tspan', { 'font-size': suit, dx: 1.5 }, card.s));
         return t;
       };
-      // Emil 16 Oct: the rank 15 % bigger (23 -> 26.5 top, 21 -> 24 bottom), the suit as it was
-      ink.append(index(-width / 2 + 4, -height / 2 + 22.5, 'start', 26.5, 17), index(width / 2 - 4, height / 2 - 5, 'end', 24, 15),
-        svgNode('text', { y: 13, 'text-anchor': 'middle', fill: color, 'font-family': 'Georgia', 'font-size': 36 }, card.s));
+      // Emil 16 Oct: the rank 15 % bigger (23 -> 26.5 top, 21 -> 24 bottom), the suit as it was.
+      // Kevin 22 Nov (his example, screenshot 15.21.04: "siffrorna är större och ikonen större"): the index about a third of
+      // the card high, rank and suit nearly the same size, the same in both corners; the middle suit a little smaller so the
+      // two never crowd it
+      // Kevin 23 Nov: the cards lie flatter now (as on his example), so the print is a tenth bigger and reads as high on screen as
+      // it did (38/31/28 -> 42/34/30); "10" still fits the strip a card shows under the next one.
+      ink.append(index(-width / 2 + 3, -height / 2 + 35, 'start', 42, 34), index(width / 2 - 3, height / 2 - 5, 'end', 42, 34),
+        svgNode('text', { y: 11, 'text-anchor': 'middle', fill: color, 'font-family': 'Georgia', 'font-size': 30 }, card.s));
       group.append(ink);
       return group;
     }
     const corner = svgNode('g', { fill: color, 'text-anchor': 'middle', 'font-family': 'Arial', 'font-weight': '700' });
-    corner.append(svgNode('text', { x: -19, y: -22, 'font-size': 17 }, card.r), svgNode('text', { x: -19, y: -7, 'font-size': 16 }, card.s));
+    corner.append(svgNode('text', { x: -18, y: -19, 'font-size': 25 }, card.r), svgNode('text', { x: -18, y: 2, 'font-size': 22 }, card.s));   // Kevin 22 Nov: bigger, as his example
     ink.append(corner);
     const inverted = corner.cloneNode(true); inverted.setAttribute('transform', 'rotate(180)'); ink.append(inverted);
-    ink.append(svgNode('text', { y: 11, 'text-anchor': 'middle', fill: color, 'font-family': 'Georgia', 'font-size': 32 }, card.s));
+    ink.append(svgNode('text', { y: 9, 'text-anchor': 'middle', fill: color, 'font-family': 'Georgia', 'font-size': 24 }, card.s));
     group.append(ink);
     return group;
   }
@@ -74,11 +81,28 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
   // from just before it touches down (its face shows only for the last few frames of the throw, too short a move to read
   // as a glide), her upcard moves aside as far as her hole card has travelled (Emil #7); the incoming card leans from
   // her fingers into its place, as before.
-  const size = [width, height], GLIDE_LEAD = .25, GLIDE_SECONDS = .5;
+  const size = [width * cardScale(), height * feltDepth() * cardScale()], GLIDE_LEAD = .25, GLIDE_SECONDS = .5;   // a card as big and as high as it lies
+  // Kevin 22 Nov ("för sneda ... peka mot dealern men normalt som exemplet", screenshot 15.21.04): a box's cards lean their long
+  // sides toward a vanishing point above the dealer: about 33 degrees at boxes 1 and 7 (as measured on his example), upright
+  // at box 4. Kevin 23 Nov (the same example, "så korten sitter perfekt i bordet"): part of that lean is a slight turn of the
+  // card on the table, as on his example, so its short edges slope too (feltMatrix, FELT_TURN): 8-9 degrees at boxes 1 and 7.
+  const LEAN_OUTER = Math.tan(33 * Math.PI / 180);   // 23 Nov: his six cards measured again lean 23-41 degrees, 33 on average (was 30)
+  let vanish = null;
+  function seatShear(seat) {
+    const p = positions.get(seat);
+    if (seat === 'dealer' || feltDepth() === 1 || !p) return 0;
+    if (!vanish) { const a = positions.get('1'), m = positions.get('4'); vanish = a && m ? { x: m.cx, y: a.cy - (m.cx - a.cx) / LEAN_OUTER } : { x: 540, y: 280 }; }
+    return (p.cx - vanish.x) / (p.cy - vanish.y);
+  }
+  // an offset on the table, leaning the same way (a newer card lies further up its own leaning column)
+  const turn = (o, sh) => (sh ? { x: o.x + o.y * sh, y: o.y } : o);
   const anchorOf = seat => { const p = positions.get(seat); return { cx: p.cx, cy: p.cy }; };
   function fixedLayout() {
     const deal = pending && !FILMED.has(pending.track) ? pending : null;
     const lean = deal ? trackLean(deal.track, deal.time) : 1;
+    // Kevin 21 Nov ("under delandet följer de inte med"): a flat dealer's incoming card stays exactly on his filmed card while he
+    // carries it, and slides to its own place in the hand only while it lies down (layDown's last FLAT_LEAD s)
+    const settle = deal && chosenDealer.faceTracks?.[deal.track] ? landing(deal) : lean;   // every dealer with a track for this card
     const dealHand = deal ? hands.find(h => h.seat === deal.seat && h.draws.has(deal.draw)) : null;
     const reserve = dealHand && !dealHand.cards.some(c => c.shoeDraw === deal.draw) ? 1 : 0;
     const count = (h, without = false) => h.cards.length + (h === dealHand ? reserve - (without ? 1 : 0) : 0);
@@ -92,17 +116,32 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     const before = deal && dealHand && dealHand.seat !== 'dealer' ? layoutPlayers(boxes(true), anchors, size, active, widths) : now;
     const poses = new Map(), rects = [];
     const ease = t => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
-    const glide = !deal ? 1 : dealHand?.seat === 'dealer' ? lean : ease((deal.time - (deal.contact ?? 0) + GLIDE_LEAD) / GLIDE_SECONDS);
+    // Kevin 21 Nov: half-card steps make room in bigger moves, so the glide starts and ends softly (smoothstep, never more than
+    // an eighth of the way in one frame) instead of the quick-start cubic: the hand still never jumps
+    const smooth = t => { const p = Math.max(0, Math.min(1, t)); return p * p * (3 - 2 * p); };
+    // Kevin 23 Nov: with a track the hand has made room when the new card is put down (it used to go on for a quarter of a second after)
+    const glideEnd = chosenDealer.faceTracks?.[deal?.track] ? downOf(deal) : (deal?.contact ?? 0) + GLIDE_LEAD;
+    const glide = !deal ? 1 : dealHand?.seat === 'dealer' ? lean : smooth((deal.time - glideEnd + GLIDE_SECONDS) / GLIDE_SECONDS);
     const lerp = (b, n) => ({ x: b.x + (n.x - b.x) * glide, y: b.y + (n.y - b.y) * glide });
     const place = (h, offsNow, offsBefore, a) => h.cards.forEach((c, i) => {
       const n = offsNow[i] ?? { x: 0, y: 0 };
-      const o = !deal ? n : c.shoeDraw === deal.draw ? { x: n.x * lean, y: n.y * lean } : lerp(offsBefore?.[i] ?? n, n);
+      const o = turn(!deal ? n : c.shoeDraw === deal.draw ? { x: n.x * settle, y: n.y * settle } : lerp(offsBefore?.[i] ?? n, n), seatShear(h.seat));
       poses.set(c.shoeDraw, { x: a.cx + o.x, y: a.cy + o.y });
     });
+    // a hand turned toward the dealer reaches further out with its corners: moved in so its outermost card stays on the table
+    const keepOnTable = h => {
+      const sh = seatShear(h.seat); if (!sh) return;
+      const [m0, , m2] = feltMatrix(sh), reach = Math.abs(m0) * width / 2 + Math.abs(m2) * height / 2;
+      const xs = h.cards.map(c => poses.get(c.shoeDraw)?.x).filter(x => x != null); if (!xs.length) return;
+      const lo = Math.min(...xs) - reach, hi = Math.max(...xs) + reach, [left, right] = TABLE_LAYOUT.table.map((x, i) => x + (i ? -28 : 28));   // a margin: the phone shows a little less than the table
+      const dx = lo < left ? left - lo : hi > right ? right - hi : 0;
+      if (dx) for (const c of h.cards) { const p = poses.get(c.shoeDraw); if (p) p.x += dx * (deal && c.shoeDraw === deal.draw ? settle : 1); }   // the carried card stays on his
+    };
     for (const [k, hs] of Object.entries(seats)) hs.forEach((h, j) => {
       const a = anchors[k], n = now[k]?.[j]?.cards ?? [];
       for (const o of n) rects.push([a.cx + o.x - width / 2, a.cx + o.x + width / 2, a.cy + o.y - height / 2]);
       place(h, n, before[k]?.[j]?.cards, a);
+      keepOnTable(h);
     });
     const dealer = hands.find(h => h.seat === 'dealer');
     if (dealer) {
@@ -122,10 +161,17 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
       if (!hand.badge || !first(hand)) continue;
       const { cx, cy } = anchorOf(hand.seat);
       // hers stays where it always was, left of her upcard's slot (table-layout keeps the players' cards below it)
-      if (hand.seat === 'dealer') { at(hand.badge, cx + dealerRow(2, { cx, cy }, size)[0].x - 73 - (hand.badge.width - 76) / 2, cy); continue; }
+      if (hand.seat === 'dealer') { at(hand.badge, cx + dealerRow(2, { cx, cy }, size)[0].x - 73 * cardScale() - (hand.badge.width - 76) / 2, cy); continue; }
       if (hand.splitCount > 1) continue;
-      const x0 = first(hand).x;
-      at(hand.badge, Math.min(Math.max(cx, x0 - 10), x0 + 30), cy + dy);
+      // Kevin 23 Nov (his example of how the cards lie, screenshot 15.21.04: nothing lies on the cards): a flat card is lower
+      // than an upright one, so the total at its old height lay over the card's lower index. Now it sits just under the first
+      // card's lower edge, wherever that edge is under the total (a card that leans and turns has a sloping lower edge).
+      const p0 = first(hand), x = Math.min(Math.max(cx, p0.x - 10), p0.x + 30);
+      if (feltDepth() === 1) { at(hand.badge, x, cy + dy); taken.push({ x: hand.badge.x, y: hand.badge.y, w: hand.badge.width }); continue; }
+      const m = feltMatrix(seatShear(hand.seat)), end = sx => [p0.x + m[0] * sx * width / 2 + m[2] * height / 2, p0.y + m[1] * sx * width / 2 + m[3] * height / 2];
+      const [lx, ly] = end(-1), [rx, ry] = end(1), edge = px => ly + (ry - ly) * Math.min(1, Math.max(0, (px - lx) / (rx - lx)));
+      const flat = hand.badge.width / 2 - pillH / 2;   // the total's straight top; its rounded ends fall away from a sloping edge
+      at(hand.badge, x, Math.max(edge(x - flat), edge(x + flat)) + 1 + pillH / 2);
       taken.push({ x: hand.badge.x, y: hand.badge.y, w: hand.badge.width });
     }
     for (const [k, hs] of Object.entries(seats)) {
@@ -147,7 +193,64 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     }
   }
 
+  // Kevin 24 Nov ("when he takes the card from the shoe its wierd redner its breaks"): the card he carries before it shows its
+  // face is drawn too, its back on the filmed card (backAtTime), the size it will lie at (layDown) so nothing jumps when its face
+  // comes; under the dealer layer like every card, so his fingers stay on it. Gone the frame its face track takes over.
+  let carried = null;
+  function drawCarried() {
+    // the turned hole card too (track 'flip', Kevin 24 Nov: "the last card in black ... its half"): his filmed card is smaller than
+    // the game's, so while he lifts and turns it the game's own back stays, on his card, until its face shows
+    // Kevin 24 Nov ("twitching in utdelning ... card size sticks"): with a glide the back is the game's one rigid card on its
+    // smoothed way from the shoe (glideAtTime), not the outline of whatever was seen of his; nothing while it is in the shoe
+    const before = fixed && pending && pending.time + 1e-6 < firstFaceTime(pending.track);
+    const rigid = before && pending.track !== 'flip' ? glideAtTime(pending.track, pending.time) : undefined;
+    const t = !before ? null : rigid !== undefined ? rigid : backAtTime(pending.track, pending.time);
+    // the turn: the hole card already lies flat where the game laid it (its slot beside the upcard), so the game's back starts
+    // there, exactly the resting card's size, and follows his lift from it (never flattened a second time: it was half as high)
+    const flip = t && pending.track === 'flip', rest = flip ? nodes.get(pending.draw)?.pose : null;
+    const at = flip ? (rest && { cx: rest.x, cy: rest.y }) : t && positions.get(pending.seat);
+    if (!at) { carried?.group.setAttribute('display', 'none'); return; }
+    if (!carried) {
+      const group = svgNode('g', { class: 'playing-card card-carried' }), ink = svgNode('g');
+      const body = svgNode('polygon', { class: 'card-paper', fill: '#050404', stroke: '#050404', 'stroke-width': 1, 'stroke-linejoin': 'round' });
+      const pieces = triangles.map((_, i) => { const piece = svgNode('g'), local = svgNode('g', { 'clip-path': `url(#${prefix}-triangle-${i})` }); local.append(face({}, true)); piece.append(local); return piece; });
+      // what is seen of it: all of it, or while it leaves the shoe only what has come out of the mouth (rigid.mouth)
+      const clip = svgNode('clipPath', { id: `${prefix}-carried`, clipPathUnits: 'userSpaceOnUse' }), seen = svgNode('polygon');
+      clip.append(seen); defs.append(clip); ink.setAttribute('clip-path', `url(#${prefix}-carried)`);
+      ink.append(...pieces); group.append(body, ink); carried = { group, body, pieces, seen };
+    }
+    if (carried.group.parentNode !== cardLayer || cardLayer.lastChild !== carried.group) cardLayer.append(carried.group);
+    let laid;
+    if (flip && exact('flip')) laid = layDown(t, pending, pending.seat);   // filmed at the game's size, lying where the game's card lies
+    else if (flip) {
+      const q0 = chosenDealer.faceTracks.flip.back[0].q, xs = q0.map(p => p[0]), ys = q0.map(p => p[1]);
+      const c0 = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+      const sx = size[0] / Math.max(1, Math.max(...xs) - Math.min(...xs)), sy = size[1] / Math.max(1, Math.max(...ys) - Math.min(...ys));
+      const map = qs => qs.map(([x, y]) => [(x - c0[0]) * sx, (y - c0[1]) * sy]);
+      laid = { ...t, q: map(t.q), p: map(t.p), body: map(t.body) };
+    } else laid = layDown(t, pending, pending.seat);
+    carried.group.setAttribute('display', 'inline');
+    carried.group.setAttribute('transform', `translate(${at.cx} ${at.cy})`);
+    // leaving the shoe: only what is past the mouth is seen (the half of the table beyond glide.mouth, the way it travels), so the
+    // card comes out of the shoe instead of appearing on it
+    const out = t.mouth ? pastMouth(laid.body, t.mouth) : laid.body;
+    if (out.length < 3) { carried.group.setAttribute('display', 'none'); return; }
+    const pts = out.map(p => p.join(',')).join(' ');
+    carried.body.setAttribute('points', pts); carried.seen.setAttribute('points', pts);
+    triangleMatrices(laid.q, width, height).forEach((m, i) => carried.pieces[i].setAttribute('transform', `matrix(${m.join(' ')})`));
+  }
+  // a polygon cut by the shoe's mouth: what lies on the far side of the line through m across u (Sutherland-Hodgman, one edge)
+  function pastMouth(poly, { m, u }) {
+    const side = p => (p[0] - m[0]) * u[0] + (p[1] - m[1]) * u[1], kept = [];
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length], da = side(a), db = side(b);
+      if (da >= 0) kept.push(a);
+      if ((da >= 0) !== (db >= 0)) { const k = da / (da - db); kept.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); }
+    });
+    return kept;
+  }
   function move() {
+    drawCarried();
     // Mask the complete layer in source coordinates, including already dealt
     // cards. A mask on only the incoming face leaves old cards over her fingers.
     // Keep tracking past face release until the filmed hand has withdrawn.
@@ -196,13 +299,20 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
         // video): it is pinned to that first pose then, never drawn at rest beside his hand.
         const turned = chosenDealer.ready && pending?.track === 'flip' && pending.draw === card.shoeDraw && !turning && pending.time + 1e-6 < pending.clear
           ? faceAtTime('flip', Math.max(pending.time, firstFaceTime('flip'))) : null;
-        const tracked = deal?.draw === card.shoeDraw && deal.time + 1e-6 < deal.clear
-          ? faceAtTime(deal.track, Math.max(deal.time, firstFaceTime(deal.track))) : flipping ?? turned;
+        const filmed = deal?.draw === card.shoeDraw && deal.time + 1e-6 < downOf(deal)   // on his card until he puts it down
+          ? (glideAtTime(deal.track, Math.max(deal.time, firstFaceTime(deal.track))) ?? faceAtTime(deal.track, Math.max(deal.time, firstFaceTime(deal.track)))) : flipping ?? turned;   // the rigid card (glide) where the track has one
+        // Kevin 21 Nov (cards lie flat, like the chips): over its last FLAT_LEAD s the filmed card lies down onto the felt, its
+        // height easing to feltDepth about its centre, so it meets the flat card at rest without a jump. The dealer layer still
+        // hides the filmed prop by its own, unflattened track.
+        const tracked = filmed && layDown(filmed, pending, hand.seat);
         const px = pose.x, py = pose.y;
-        const motionKey=`${turning}:${px.toFixed(3)}:${py.toFixed(3)}:${flipping ? 'flip' + flipping.frame : tracked ? Math.floor(pending.time*24+1e-5) : 'rest'}:${entry.signature}`;
+        // a card he still carries face down (its back drawn by drawCarried) is not drawn here as well, frozen where it lands
+        const carriedNow = (deal?.draw === card.shoeDraw && (hasBack(deal.track) || hasGlide(deal.track)) && deal.time + 1e-6 < firstFaceTime(deal.track))
+          || (pending?.track === 'flip' && pending.draw === card.shoeDraw && hasBack('flip') && pending.time + 1e-6 < firstFaceTime('flip'));
+        const motionKey=`${turning || carriedNow}:${px.toFixed(3)}:${py.toFixed(3)}:${flipping ? 'flip' + flipping.frame : tracked ? Math.floor(pending.time*24+1e-5) : 'rest'}:${entry.signature}`;
         if(entry.motionKey===motionKey)return;
         entry.motionKey=motionKey;
-        entry.group.setAttribute('display', turning ? 'none' : 'inline');
+        entry.group.setAttribute('display', turning || carriedNow ? 'none' : 'inline');
         entry.group.setAttribute('transform', `translate(${px.toFixed(3)} ${py.toFixed(3)})`);
         entry.face.setAttribute('visibility', tracked ? 'hidden' : 'visible');
         entry.projected.setAttribute('visibility', tracked ? 'visible' : 'hidden');
@@ -220,7 +330,8 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
           // Source video lies below ALL game cards. Opaque visible paper must
           // cover older card ink, while its contour leaves the filmed fingers intact.
           entry.body.setAttribute('points', tracked.body.map(p=>p.join(',')).join(' '));
-          const paperColor = card.r ? `rgb(${tracked.paper.join(' ')})` : '#050404';
+          // a rigid card (glide) is the card that will lie there: its own paper, not the film's light on his prop
+          const paperColor = card.r ? (tracked.glide ? (chosenDealer.cardStyle === 'clean' ? '#f7f7f4' : '#eaf1f2') : `rgb(${tracked.paper.join(' ')})`) : '#050404';
           entry.body.setAttribute('fill', paperColor);
           // Cover the subpixel white fringe of the source prop, especially
           // visible against the black back. Artwork/finger contours stay sharp.
@@ -233,7 +344,55 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     }
     if (table) placeBadges(table);
   }
+  const FLAT_LEAD = .3;
+  // Kevin 23 Nov ("fixa motion trackingen så korten sitter perfekt i bordet"): when the card is DOWN, the first frame from
+  // which its tracked corners stay within 6 px of where they end. On the film that is the frame the dealer puts it down and
+  // lets go (checked on Paow's box 7 take: the card lies still from frame 24, her fingers leave it between 24 and 25). The
+  // lay-down and the slide to its place in the hand ended at the take's landing frame instead (dealer.land: 28 for that
+  // box, 37 against 25 for her own upcard): the card went on leaning and sliding by itself for up to half a second after
+  // she had let go, and shook with the track's last pixels of noise until then. Now everything is done as she puts the
+  // card down: from that frame it lies still in its place (the dealer layer hides her filmed prop for the rest of the take).
+  const downAt = new Map();
+  function downOf(p) {
+    const t = fixed ? chosenDealer.faceTracks?.[p.track] : null;
+    if (!t?.frames?.length) return p.clear;   // a filmed table's card stays on its prop until the fingers are off it
+    if (downAt.has(p.track)) return downAt.get(p.track);
+    const end = t.frames.at(-1).q; let i = t.frames.length - 1;
+    while (i > 0 && t.frames[i - 1].q.every(([x, y], j) => Math.hypot(x - end[j][0], y - end[j][1]) <= 6)) i--;
+    const at = Math.min(p.clear, (t.firstFrame + i) / 24);
+    downAt.set(p.track, at); return at;
+  }
+  // the filmed card lies down onto the felt over the FLAT_LEAD s before it is down: foreshortened, grown to the card's size,
+  // leaning and turning toward the dealer about its centre, so it meets the card at rest (feltMatrix) without a jump
+  // how far the carried card has lain down: 0 in his hand, 1 as he puts it down (smoothstep over those FLAT_LEAD s)
+  function landing(p) {
+    if (!p || !(p.clear > 0)) return 1;
+    const u = Math.max(0, Math.min(1, (p.time - (downOf(p) - FLAT_LEAD)) / FLAT_LEAD)); return u * u * (3 - 2 * u);
+  }
+  // the card being dealt is not down yet: its hand's total waits for it (it was said while the card was still at the shoe)
+  const inTheAir = c => Boolean(pending && pending.track !== 'flip' && c.shoeDraw === pending.draw && chosenDealer.faceTracks?.[pending.track] && pending.time < downOf(pending));
+  // Kevin 24 Nov ("WE NEED TO REGENERATE ... MAKE SURE THE SHOE AND THE CARDS ARE SAME SIZE"): a take filmed with the card at the
+  // game's own size (track.exact: script/live_exact.py, its card blue and pink and followed by colour, live_exact_track.py)
+  // needs nothing done to it: the film's card IS the game's card, in his hand and where he lays it (the quad the page draws
+  // at rest), so the game's card is drawn on the filmed outline as it is.
+  const exact = track => Boolean(fixed && chosenDealer.faceTracks?.[track]?.exact);
+  // (the film's card is the dealer's own card scale; a view that lays the cards at another scale, the Live view, takes the
+  // filmed outline that much smaller or larger about its centre, so it still meets the card at rest)
+  const viewScale = () => cardScale() / (chosenDealer.cardScale ?? 1);
+  const scaled = (t, r) => { const cx = t.q.reduce((a, [x]) => a + x, 0) / 4, cy = t.q.reduce((a, [, y]) => a + y, 0) / 4, f = qs => qs.map(([x, y]) => [cx + (x - cx) * r, cy + (y - cy) * r]); return { ...t, q: f(t.q), p: f(t.p), body: f(t.body) }; };
+  function layDown(t, p, seat) {
+    if (exact(p?.track)) { const r = viewScale(); return Math.abs(r - 1) < .005 ? t : scaled(t, r); }
+    const d = feltDepth(), k = cardScale(), sh = seatShear(seat);
+    if (d === 1 && k === 1 && !sh) return t;
+    // Kevin 21 Nov ("card cant change size during dealing, needs to look like that from the beginning"): the card is its own size
+    // and lies flat from the first frame it is painted on his; only its turn toward the dealer comes in as it lies down
+    const [a, b, c, e] = feltMatrix(sh * landing(p));   // only the lean and turn toward the dealer come in as it lies down
+    const cx = t.q.reduce((acc, [x]) => acc + x, 0) / 4, cy = t.q.reduce((acc, [, y]) => acc + y, 0) / 4;
+    const lay = qs => qs.map(([x, y]) => { const vx = x - cx, vy = y - cy; return [cx + a * vx + c * vy, cy + b * vx + e * vy]; });
+    return { ...t, q: lay(t.q), p: lay(t.p), body: lay(t.body) };
+  }
   function sync() {
+    drawCarried();
     const keep = new Set(), owner = new Map(); let ordered = []; badges.replaceChildren(); links.clear();
     if (fixed) badges.append(linkLayer);
     linkLayer.replaceChildren();
@@ -262,14 +421,16 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
         }
         entry.group.setAttribute('data-seat', hand.seat);
         entry.group.setAttribute('data-hand', hand.index ?? 'dealer');
-        entry.face.setAttribute('transform', `matrix(${feltMatrix(positions.get(hand.seat)).join(' ')})`);
+        entry.face.setAttribute('transform', `matrix(${feltMatrix(seatShear(hand.seat)).join(' ')})`);
         ordered.push(entry.group); owner.set(entry.group, hand);
       });
       if (!hand.cards.length) continue;
       const dealer = hand.seat === 'dealer';
       if (fixed) {
         // full-size totals for every hand, split or not; placeBadges puts them where the layout has room
-        const shown = hand.cards.filter(c => c.r), value = total(shown), label = totalLabel(shown, hand.final), text = `${label}${value > 21 ? ' ×' : ''}`;
+        const shown = hand.cards.filter(c => c.r && !inTheAir(c));   // Kevin 23 Nov: a card counts when it lies on the table
+        if (!shown.length) { hand.badge = null; continue; }
+        const value = total(shown), label = totalLabel(shown, hand.final), text = `${label}${value > 21 ? ' ×' : ''}`;
         // a split hand's total: the same type and height, its width fitted to the number so the totals fit side by side
         const w = hand.splitCount > 1 ? Math.max(58, Math.ceil(text.length * 34 * .6) + 20) : Math.max(76, Math.ceil(text.length * 34 * .6) + 28);
         const node = svgNode('g', { 'data-hand': hand.index ?? 'dealer', 'data-active': Boolean(hand.active),
@@ -319,13 +480,15 @@ export function createGameCards(svg, manifest, { fixed = FIXED_LAYOUT } = {}) {
     beginDeal(seat, draw, track = seat) {
       seat = String(seat);
       pending = { seat, draw, track: String(track), time: 0, ...DEAL_CONTACT[track] };
-      move();
+      if (fixed) { pending.down = false; sync(); } else move();   // the totals are drawn again without the card in the air
     },
     advanceDeal(time) {
       if (!pending) return;
-      pending.time = time; move();
+      // the moment the card lies down its hand's total is said (sync draws the totals; every other frame only moves the cards)
+      const was = pending.down; pending.time = time; pending.down = !(fixed && inTheAir({ shoeDraw: pending.draw }));
+      if (pending.down && was === false) sync(); else move();
     },
-    endDeal() { pending = null; move(); },
+    endDeal() { const air = fixed && pending && pending.down === false; pending = null; if (air) sync(); else move(); },   // a take cut short: its card counts now
     render(round, visible, revealed, focusHand) {
       hands = [];
       if (!round) {

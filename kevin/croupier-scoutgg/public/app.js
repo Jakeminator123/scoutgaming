@@ -5,6 +5,7 @@ import { clipFormatReady, formatUrl, clipFormatFailed } from "./clip-format.js";
 import {initPresentation} from './game-presentation.js';
 import {enqueueSynchronizedReply} from './chat-response-sync.js';
 import {pickQueued,clipDuration} from './chat-priority.js';
+import { tableChatTap, chatIconTap } from './chat-tabs.js';
 // Astrid demo 2.0 - klient.
 //
 // Scenen: stillbild + två <video> som växlar. Alla klipp (idle, prat, utdelning) börjar och slutar i
@@ -23,12 +24,15 @@ import { createLipTracks } from "./lip-layer.js";
 import { createVideoPreloader, initialVideoOffset } from "./video-preloader.js";
 import { createPlaybackRecovery } from "./playback-recovery.js";
 import { dealer, isAlternative, dealerClipUrl, clipTiers, readyVariant, dealerLineUrl, dealerExtraLineUrl, unusedLine, chooseDealer, DEALERS, ROOMS, savedRoom, chooseRoom, tableDealer } from "./dealers.js";
+import { ownTable } from "./own-table.js";
 import { createDealerLayer } from "./dealer-layer.js";
 import { greetingFor } from "./dealer-remarks.js";
-import { faceAtTime } from "./card-face-projection.js";
+import { faceAtTime, backAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
 const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, tyst: () => videoBuffer.quiet() });
+// Kevin 23 Nov: the local game's live session log (session-log.js): what is on screen, said to the server as it happens
+if (globalThis.SESSION_LOG) import("./session-log.js").then(m => m.startSessionLog({ session: tableSession, dealerId: dealer.id })).catch(() => {});
 // Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
 // down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
 // welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.
@@ -60,12 +64,16 @@ let me = "";
 let unlocked = false;       // har besökaren rört sidan (ljud tillåtet)
 let tableBoxes, gameTable;
 let finishCurrent = null;
+let pendingStep = null;   // a table step waiting for the idle on screen to reach VILA (playNow)
 let playing = null;              // the clip play() is on, and whether it has started (chat answers yield to the table)
 const voiceOvers = new Set();    // answers still talking as sound after the table took the screen
 // A ready dealer speaking his lines over his clips (server/rorlig-lipsync.mjs): the mouth patches for the dealer layer.
 const lips = dealer.ready ? createLipTracks({ settleMs: 10000 }) : null;
 // Emil 28 Oct: a dealer with the table of his mouth places (lip-layer.js setPlaces) gets every patch drawn on his mouth
-if (lips && dealer.lipPlaces) fetch(dealer.lipPlaces).then(r => r.ok ? r.json() : null).then(p => lips.setPlaces(p)).catch(() => {});
+// Kevin 23 Nov: where this machine renders the mouth on its own bank, that bank's own table (LOCAL_LIP_PLACES, /local-dealers.js)
+const lipPlacesUrl = globalThis.LOCAL_LIP_PLACES?.[dealer.id] ?? dealer.lipPlaces;
+if (lips && lipPlacesUrl) fetch(lipPlacesUrl).then(r => r.ok ? r.json() : null).then(p => lips.setPlaces(p)).catch(() => {});
+document.documentElement.dataset.dealer = dealer.id;   // the maintenance banner asks RunPod's state for this dealer (maintenance-notice.js)
 
 // ------------------------------------------------------------------ spelaren ---
 const queue = [];           // { url, sound, text, kind }
@@ -203,6 +211,7 @@ const chainItem = c => ({ url: dealer.idles?.find(i => i.id === c.take)?.url ?? 
 // A talk's chain keeps the glide/seek: the mouth map sits on tagged frames. Measured 18 Nov on five staging tables: every
 // wait piece came up 0.15-0.3 s late at Normal as well as Fast (the handover below had missed), glided to 1.3-1.58x.
 const waitChain = item => typeof item?.chain === 'string' && item.chain.startsWith('wait:');
+let backInPhaseUntil = 0;   // until then a wait's piece also starts at its place on the clock (the table just came back into view, below)
 // The idle to play after the one on screen, prepared in the hidden video while this one plays (e2e 20 Oct: setting src
 // after 'ended' took 40–200 ms per switch, a stop in VILA of up to 5 frames, twice as often with 1.6 s takes). The next
 // clip of a chain, else the next random idle. A deal or line that comes first simply takes the element instead.
@@ -278,6 +287,20 @@ function showOnly(v) {
   v.classList.add("on");
   for (const o of VIDEOS) if (o !== v && o.classList.contains("on")) { o.classList.remove("on"); o.pause(); }
 }
+// Klippstudio (Kevin 22 Nov: "jag vill klicka på spelet i Klippstudio så visar den markerat klipp så jag kan ta bort det ur
+// spelet"): inside Klippstudio's game pane the table says which clip it starts and when it is clicked, so Klippstudio can mark
+// that clip, label its lip sync and tracking, and remove it. A player's own page is not inside a frame: nothing is sent.
+const inKlippstudio = (() => { try { return window.parent !== window; } catch { return true; } })();
+function reportClip(item) {
+  if (!inKlippstudio) return;
+  try {
+    window.parent.postMessage({ type: 'ks-clip', dealer: dealer.id, url: String(item.url ?? ''), kind: item.kind ?? '', id: item.id ?? item.clipId ?? '',
+      text: item.text ?? '', sound: Boolean(item.sound), talk: item.chain ?? null, track: item.track ?? null, engine: item.engine ?? null,
+      cardTrack: Boolean(item.track != null && dealer.faceTracks?.[String(item.track)]), at: Date.now() }, '*');
+  } catch {}
+}
+if (inKlippstudio) addEventListener('pointerdown', () => { try { window.parent.postMessage({ type: 'ks-click', dealer: dealer.id, at: Date.now() }, '*'); } catch {} }, { capture: true, passive: true });
+
 async function play(item) {
   if (isAlternative) {
     // His recorded lines play in the table's language (Swedish or English); anything else he has no take for is skipped.
@@ -355,6 +378,8 @@ async function play(item) {
     item.complete?.(ok);
     // An idle handing over to its prepared successor starts it in this same task (before its own 'ended', while its last
     // frame is on screen): a timeout here waited behind the next draw on a busy main thread, a window with no playing video.
+    // a table step that waited for this idle's last frame (playNow) goes first, before any next idle
+    if (pendingStep) { const s = pendingStep; pendingStep = null; holdUntil = 0; running = true; play(s); return; }
     if (handover) { next(); return; }
     // Give the game sequencer a microtask to queue the next draw before idle.
     setTimeout(() => { if (!running && !loading) next(); }, 0);
@@ -378,6 +403,7 @@ async function play(item) {
     const early = item.untilStart?.() ?? 0;
     if (early > 8 && early < 600) { setTimeout(start, early); return; }
     started = true;
+    reportClip(item);
     if (item.rate) v.playbackRate = item.rate;   // a quick unclasp before a card (unclaspFor)
     // A ready dealer's take runs a little slower so it ends with its slot: no frozen gap before the next card.
     // Card faces follow the clip's own time (onFrame), so they stay with his hand.
@@ -398,7 +424,7 @@ async function play(item) {
     // (a 3 s idle up to 0.7 s late at most 1.3x: her answers' chains came up 0.45-0.6 s late on staging)
     const glide=item.chain&&smooth()&&!waitChain(item)&&offset>1/24&&offset<=Math.max(.35,.23*(v.duration||item.dur))&&(v.duration||item.dur)-offset>.3;
     if(glide){item.catchUp=true;v.playbackRate=Math.min(1.6,(v.duration||item.dur)/((v.duration||item.dur)-offset));}
-    const seek=glide||waitChain(item)?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
+    const seek=glide||(waitChain(item)&&performance.now()>backInPhaseUntil)?0:item.chain?(offset>1/24?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):item.tempo?(offset>.4*item.tempo?Math.min(offset,Math.max(0,(v.duration||item.dur)-.04)):0):initialVideoOffset(offset,v.duration||item.dur);
     if(seek) v.currentTime=seek;
     // Show the prepared layer BEFORE play(), so mobile WebKit does not start
     // decoding into an invisible layer and retain its first displayed frame.
@@ -471,7 +497,10 @@ function playRemark(id) {
 // and reused, and the next line's sound is loaded ahead so it starts on its first frame.
 const voicePool = createVoicePool({ busy: a => voiceOvers.has(a), size: 5 });   // (was 3: a call, a result and place-your-bets known at once left none for an answer)
 // a recorded line's sound: the H.264 copy of a dealer with smaller formats (its own audio, untouched; any element plays it)
-const voices = { ...voicePool, warm: u => voicePool.warm(formatUrl(u, 'h264')), take: u => voicePool.take(formatUrl(u, 'h264')) };
+const voices = { ...voicePool, warm: (u, o) => voicePool.warm(formatUrl(u, 'h264'), o), take: u => voicePool.take(formatUrl(u, 'h264')), release: u => voicePool.release(formatUrl(u, 'h264')) };
+// until when a talk's sound may still be needed (ms, this device's clock): its end on the table clock, a flexible answer up
+// to 6 s later. After that the pool element holding it is free for another line (voice-pool.js warm).
+const voiceUntil = t => Date.now() + Math.max(0, t.endAt - (gameTable?.clock ?? Date.now())) + (t.flex ? 6500 : 1500);
 
 // sound only while the dealer's film goes on; one that had not started yet goes back to the front of the queue.
 function yieldAnswer() {
@@ -537,7 +566,27 @@ function smooth() { return Boolean(dealer.sharedChat) && document.documentElemen
 // between her line on the result and the next bets); the next round's first card waits for the one on screen (settleIdleBy)
 function midRound() { return Boolean(gameTable?.playing) && !(dealer.sharedChat && gameTable?.settled); }
 function soonChain() { const u = gameTable?.upcomingChain; return u && u.untilStart() < SOON_MS ? u : null; }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) recoverPlayback(); });
+// Kevin 23 Nov ("hon slutade prata"): a table that was hidden (he had another window in front, 157 times in 75 minutes of
+// testing) came back on the clip it was paused on, seconds behind the table, and played it through. When she then spoke,
+// her talk's chain went on from the middle of ANOTHER clip: the page had to load and seek that one (1.7 s on its old
+// clip's last frame, WebKit) and her mouth, made for the chain's takes and frames, was missing meanwhile (26 frames at
+// 13:07:39). Back in view after more than a second, an idle that is not the clip the table names now (her talk's chain,
+// or the wait's) gives way to it at once, at its place on the table's clock: also a wait's piece, which otherwise plays
+// from its first frame (SV2-869), so the page is in phase again before she speaks.
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = performance.now(); return; }
+  const away = hiddenAt ? performance.now() - hiddenAt : 0;
+  hiddenAt = 0;
+  const chain = away > 1000 && dealer.ready ? gameTable?.idleChain : null, on = playing?.item ?? currentItem;
+  if (chain && running && on?.kind === 'idle' && finishCurrent && !(on.chain === chain.talk && on.startAt === chain.startAt)) {
+    if (globalThis.__lip) globalThis.__lip.ikapp = (globalThis.__lip.ikapp ?? 0) + 1;
+    globalThis.__logEv?.('ikapp', { borta: Math.round(away), fran: on.id ?? '', till: `idle_${chain.take}` });   // (the session log)
+    backInPhaseUntil = performance.now() + 1500;
+    finishCurrent(true);
+  }
+  recoverPlayback();
+});
 
 let captionUntil = 0;   // a text-only line's caption stays this long (dealer without recorded lines)
 let talkCaption = null, talkCaptionUntil = 0;   // a line spoken over the clips keeps its caption while the clips change under it
@@ -625,7 +674,7 @@ function setThinking(on, queued) {
 let ws, tries = 0;
 // While Dragge is chosen, keep his lip-sync GPU awake (it sleeps after 5 quiet minutes); the server
 // sends at most one tiny warm-up job per 4 minutes.
-const MOVING = ["paow", "astrid2"];   // the dealers with a moving lip sync to keep warm
+const MOVING = ["paow", "astrid2", ...(globalThis.LOCAL_DEALERS ?? [])];   // the dealers with a moving lip sync to keep warm (+ this machine's local dealers)
 // Emil 6 Nov (the roulette's cost rule, a dealer with the shared chat): the GPU only for active players. An open page no
 // longer keeps her worker warm; a move at the table does (the server), and so does the chat box: its focus wakes her before
 // the first question (at most once a minute). Sitting down wakes her too (her welcome, the server's join).
@@ -699,10 +748,14 @@ function connect() {
         // No clip (Paow, or his voice was not ready in time): show the words now, never behind a deal.
         if (isAlternative && !j.url) { render({ who: "astrid", text: j.text, ms: j.ms }); break; }
         // Its length decides when it may start (chat-priority.js); Astrid's answers carry it, the others' clips are read.
-        (Number(j.dur) > 0 ? Promise.resolve(Number(j.dur)) : clipDuration(j.url)).then(dur =>
-          enqueueSynchronizedReply(enqueue, { url: j.url, sound: true, text: j.text, kind: "answer", own: Boolean(j.dealer), dur }, () => {
-            render({ who: "astrid", text: j.text, ms: j.ms });
-          }));
+        // Kevin 22 Nov ("fick inget svar"): a spoken answer waits for a calm moment at the table (chat-priority.js); when it
+        // cannot start within 3 s its words are shown at once, and she says them at the next pause
+        { let shown = false; const reveal = () => { if (shown) return; shown = true; render({ who: "astrid", text: j.text, ms: j.ms }); };
+          const late = setTimeout(reveal, 3000);
+          (Number(j.dur) > 0 ? Promise.resolve(Number(j.dur)) : clipDuration(j.url)).then(dur =>
+            enqueueSynchronizedReply(enqueue, { url: j.url, sound: true, text: j.text, kind: "answer", own: Boolean(j.dealer), dur, engine: j.engine ?? null }, () => {
+              clearTimeout(late); reveal();
+            })); }
         break;
       }
       case "play":    // Shared manual review must not interrupt a private game round.
@@ -781,7 +834,8 @@ function eventButtons() {
 
 // ------------------------------------------------------------------ start ---
 fetch("/api/clips").then((r) => r.json()).then((m) => {
-  if (typeof m.mediaBase === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(m.mediaBase)) mediaBase = m.mediaBase;
+  // https://host or https://host/prefix (the GitLab publish puts the clips under gitlab-<tag>), never a trailing slash
+  if (typeof m.mediaBase === 'string' && /^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~-]+)*$/.test(m.mediaBase)) mediaBase = m.mediaBase;
   if (isAlternative) m = { ...m, idle: dealer.idles || [], deal: m.deal.map(d => ({ ...d, url: dealerClipUrl(d.url) })),
     // A ready dealer's prop card is bigger than Emil's: the game's card takes its size so the handoff does not jump.
     ...(dealer.ready?.card ? { kort_storlek: { bredd: dealer.ready.card[0], hojd: dealer.ready.card[1] } } : {}) };
@@ -806,7 +860,17 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // the takes of seats other players sit at (shared-table.js: the owners changed), in the background
     warmSeats:(seats,language)=>{if(!tableMediaReady)return;for(const t of tableClipTiers(seats,language))for(const url of [...t.first,...t.next])videoBuffer.load(url,5).catch(()=>{});},
     warmPlan:plan=>{unclaspFor(plan);const first=plan?.steps?.find(s=>s.clip)?.startAt;if(first)settleIdleBy(first);for(const step of plan?.steps??[])if(step.clip&&!unusedLine(step.clip.url))videoBuffer.load(dealerLineUrl(step.clip.url,$('#dealerLanguage').value)??dealerClipUrl(step.clip.url,readyVariant(plan,step)),0).catch(()=>{});},
-    playNow:item=>{yieldAnswer();if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
+    // Kevin 27 Oct ("hon måste gå tillbaka till startpositionen innan ny utdelning"): a table step that arrives while a
+    // random idle is mid-take waits for that take's last frame (VILA, at most ~1.6 s) instead of cutting it; the step
+    // then starts from its timeline offset (play: timelineTime), so the cards land when they would have anyway.
+    // Kevin 23 Nov ("när Paow delar ut första kortet så stelnar det"): only an idle still PLAYING is waited for. One that has
+    // already reached its last frame (settleIdleBy lands it ~120 ms before the round's first take) has no end left to wait
+    // for: finish() had run, the step was parked for good and the first card's take never showed. She stood on the idle's
+    // last frame for 2.5 s, the card appeared by itself, and the next take cut in.
+    playNow:item=>{yieldAnswer();
+      const on=playing?.item??currentItem,v=cur;
+      if(on?.kind==='idle'&&!on.chain&&finishCurrent&&v&&!v.ended&&Number.isFinite(v.duration)&&v.duration-v.currentTime>1/24&&v.duration-v.currentTime<=1.8&&item.kind==='shared-game'&&!pendingStep){pendingStep=item;return;}
+      pendingStep=null;if(finishCurrent)finishCurrent(true);holdUntil=0;running=true;play(item);},
     // A line over the clips: its sound plays on top of the deal, no idle starts until it ends. True when this viewer hears
     // the language the mouth was synced to (else the line plays without the mouth).
     lips,
@@ -817,7 +881,8 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
       const lang=$('#dealerLanguage').value,url=voiceUrl(t,lang);
       if(!url)return false;
       if(t.kind==='answer')render({who:'astrid',text:t.text});   // the answer's words appear as he starts saying them (a cheer for the winners is said and captioned, never written in the chat: Emil 14 Oct)
-      if(tyst){const words=t.clip?.text??t.text;if(words){talkCaption=words;talkCaptionUntil=Date.now()+remainMs;showCaption(words);setTimeout(()=>{if(Date.now()>=talkCaptionUntil&&caption.textContent===talkCaption.replace(/—/g,', '))showCaption(null);},remainMs+50);}return false;}
+      if(tyst){voices.release(url);   // its sound will not be played: the pool element is free again (Kevin 23 Nov, voice-pool.js)
+        const words=t.clip?.text??t.text;if(words){talkCaption=words;talkCaptionUntil=Date.now()+remainMs;showCaption(words);setTimeout(()=>{if(Date.now()>=talkCaptionUntil&&caption.textContent===talkCaption.replace(/—/g,', '))showCaption(null);},remainMs+50);}return false;}
       // his mouth is synced to him resting, dealing or on the talk's own idle chain, never to a random idle gesture: a random
       // idle playing now gives way (to his still, or to the chain the table names)
       const onItem=playing?.item??currentItem;
@@ -835,11 +900,11 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
       return t.kind==='answer'||t.kind==='cheer'||(dealer.lines?.includes(lang)?lang:'en')===t.lang;
     },
     // a line's sound, loaded into a pool element as soon as the table knows the line (speak() then starts it at once)
-    warmVoice:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(url)voices.warm(url);},
+    warmVoice:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(url)voices.warm(url,{until:voiceUntil(t)});},
     // Emil 13 Nov (her voice and her mouth together or neither, shared-table.js syncTalk): is this line's sound down, in a
     // pool element, ready to start at once? Asked every tick before a talk starts; a sound no element holds yet (all were
     // taken when the table named the line) is put into one as soon as one is free.
-    voiceReady:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(!url)return false;const src=formatUrl(url,'h264'),a=voicePool.pool.find(x=>x.dataset.src===src);if(!a){voices.warm(url);return false;}return a.readyState>=3&&!a.error;},
+    voiceReady:t=>{const url=voiceUrl(t,$('#dealerLanguage').value);if(!url)return false;const src=formatUrl(url,'h264'),a=voicePool.pool.find(x=>x.dataset.src===src);if(!a){voices.warm(url,{until:voiceUntil(t)});return false;}return a.readyState>=3&&!a.error;},
     // Emil 6 Nov (a dealer with the shared chat): her voice only with her mouth, and a gesture lands on VILA before she talks
     mouthFirst:Boolean(dealer.sharedChat),
     settle:settleIdleBy,
@@ -860,27 +925,39 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
 }).catch(() => sys("Unable to load the clip library", "err"));
 connect();
 
-$("#toggleChat").addEventListener("click", e => {
-  const open = document.querySelector('.side').classList.toggle('chat-open');
-  e.currentTarget.setAttribute('aria-expanded', String(open));
+// SV2-838 (Oleh): Table chat is the chat's tab (chat-tabs.js): it shows the chat on every layout, closing Demo
+// information when that is open; on a phone a second tap on the open drawer folds it. Its lit state follows the chat's
+// real visibility (syncChatIcon), so on a wide window - where the chat column always shows - it is lit from the start.
+const demoInfoOpen = () => { const d = $("#demoInfo"); return Boolean(d && !d.hidden); };
+const closeDemoInfo = () => document.dispatchEvent(new Event('demoinfo:close'));   // demo-info-panel.js listens
+$("#toggleChat").addEventListener("click", () => {
+  const side = document.querySelector('.side');
+  const r = tableChatTap({ phone: phone(), demoOpen: demoInfoOpen(), chatOpen: side.classList.contains('chat-open') });
+  if (r.closeDemo) closeDemoInfo();
+  side.classList.toggle('chat-open', r.chatOpen);
   syncChatIcon();
+  if (r.chatOpen && !phone()) $("#input")?.focus({ preventScroll: true });
 });
+document.addEventListener('demoinfo', () => syncChatIcon());   // Back to chat / Escape / the link: the tabs follow
 
 // Kevin 20 Oct: the chat icon in the header is always there (as at Evolution). It opens the chat where it lives on
 // this screen: the phone's dock (chat-open) or the desktop's panel, reopening a panel closed with "Close chat"
 // (panel-toggle.js), and puts the cursor in the message field. On a phone a second tap folds the dock again.
 const phone = () => matchMedia('(max-width: 820px)').matches;
 const chatVisible = () => { const log = $("#log"); return Boolean(log && log.offsetParent !== null && !document.querySelector('.app')?.classList.contains('panel-closed')); };
-function syncChatIcon() { const b = $("#chatIcon"); if (!b) return; const on = chatVisible(); b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on ? txt('closeChat') : txt('openChat')); if (on) { unread = 0; $("#chatBadge").hidden = true; } }
+function syncChatIcon() { const b = $("#chatIcon"), on = chatVisible(); $("#toggleChat")?.setAttribute('aria-expanded', String(on)); if (!b) return; b.setAttribute('aria-expanded', String(on)); b.setAttribute('aria-label', on ? txt('closeChat') : txt('openChat')); if (on) { unread = 0; $("#chatBadge").hidden = true; } }
 let unread = 0;
 function noteUnread() { if (chatVisible() || document.hidden === false && chatVisible()) return; unread++; const b = $("#chatBadge"); if (b) { b.textContent = unread > 9 ? '9+' : String(unread); b.hidden = false; } }
 $("#chatIcon")?.addEventListener("click", () => {
   const app = document.querySelector('.app'), side = document.querySelector('.side');
   if (window.deskMode?.on && chatVisible()) { $("#hidePanel")?.click(); return; }   // the desktop table: a second tap folds the see-through chat away (Emil 27 Oct)
-  if (app.classList.contains('panel-closed')) { $("#showPanel")?.click(); }   // a closed panel comes back first
-  else if (phone() && side.classList.contains('chat-open')) { side.classList.remove('chat-open'); $("#toggleChat").setAttribute('aria-expanded', 'false'); syncChatIcon(); return; }
-  if (phone() && !side.classList.contains('chat-open')) { side.classList.add('chat-open'); $("#toggleChat").setAttribute('aria-expanded', 'true'); }
+  // SV2-838: a closed panel comes back first, Demo information gives way to the chat, then a phone folds/opens the drawer (chat-tabs.js)
+  const r = chatIconTap({ phone: phone(), panelClosed: app.classList.contains('panel-closed'), demoOpen: demoInfoOpen(), chatOpen: side.classList.contains('chat-open') });
+  if (r.showPanel) $("#showPanel")?.click();
+  if (r.closeDemo) closeDemoInfo();
+  side.classList.toggle('chat-open', r.chatOpen);
   syncChatIcon();
+  if (!r.focus) return;
   const input = $("#input");
   if (input) { input.focus({ preventScroll: phone() }); if (!phone()) input.scrollIntoView({ block: 'nearest' }); }
 });
@@ -904,15 +981,21 @@ syncChatIcon();
   const still = document.querySelector("#stage .still");
   // A phone taller than 9:16 leaves a band under the plate: fill it with a blurred copy of the room, not black.
   if (still) still.addEventListener("load", () => document.documentElement.style.setProperty("--plate-bg", `url("${still.currentSrc}")`));   // on <html>: the stage band and the desktop page both use it
-  if (still) { still.src = dealer.keyed ? savedRoom().still : dealer.still; still.alt = `${dealer.name} at the blackjack table`; }
+  // a keyed dealer stands in the chosen room; one built with a table picture of his own (dealers.js plate) stands at that
+  if (still) { still.src = dealer.keyed ? dealer.plate ?? savedRoom().still : dealer.still; still.alt = `${dealer.name} at the blackjack table`; }
   // The desktop table (desk-mode.js, desk.css) is for a green-screen dealer only, in the room widened behind the frame.
   window.deskMode?.setKeyed(!!dealer.keyed);
-  if (dealer.keyed) window.deskMode?.setRoom(savedRoom());
+  // his own table has its own widened picture for the desktop table, or none: then the frame lies over a blurred copy of it
+  if (dealer.keyed) window.deskMode?.setRoom(dealer.plate ? { id: dealer.id, wide: dealer.plateWide } : savedRoom());
+  // Kevin 23 Nov: his own table comes in layers when his build has them: the room behind it and the felt's colour are the
+  // table's choices (own-table.js). The flat picture above shows until the layers are put together.
+  const own = dealer.keyed ? ownTable(dealer, { still, stage: document.querySelector("#stage") }) : null;
   if (dealer.keyed) fetch("/api/clips").then(r => r.json()).then(m => {
     const at = Object.fromEntries(m.deal.map(d => [d.id.replace("deal_pos", "").replace("deal_", ""), [d.kort.cx, d.kort.cy]]));
     at.dealer = at.dealer ?? [540, 895]; at.hole = [540, 895];
-    createDealerLayer({ stage: document.querySelector("#stage"), still: dealer.keyed.still, land: dealer.land, cardAt: t => at[t], faceAt: faceAtTime, scale: dealer.layerScale ?? .8, inFrames: dealer.ready?.in ?? 0, finished: !!dealer.ready,
-      keyHalf: dealer.ready?.card ? [Math.ceil(dealer.ready.card[0] / 2) + 4, Math.ceil(dealer.ready.card[1] / 2) + 4] : [38, 48], lips });
+    createDealerLayer({ stage: document.querySelector("#stage"), still: dealer.keyed.still, land: dealer.land, cardAt: t => at[t], faceAt: (track, t) => faceAtTime(track, t) ?? backAtTime(track, t), scale: dealer.layerScale ?? .8, inFrames: dealer.ready?.in ?? 0, finished: !!dealer.ready,
+      keyHalf: dealer.ready?.card ? [Math.ceil(dealer.ready.card[0] / 2) + 4, Math.ceil(dealer.ready.card[1] / 2) + 4] : [38, 48], lips, mint: dealer.keyed?.mint, bodyCut: dealer.keyed?.bodyCut, shade: dealer.keyed?.shade, despill: dealer.keyed?.despill, packed: !!dealer.keyed?.packed, jersey: dealer.keyed?.jersey,
+      cardOut: track => Boolean(dealer.keyed?.packed && dealer.faceTracks?.[track]?.out) });   // his filmed card is out of these clips already (tracks.json out)
   }).catch(() => {});
   // A studio table keeps the dealer it was built with (its deals are timed on his takes).
   const dealerChoices = tableDealer ? [DEALERS[tableDealer]] : Object.values(DEALERS);
@@ -935,14 +1018,17 @@ syncChatIcon();
       if (gameTable?.playing) { note.textContent = "Change dealer between rounds."; return; }
       chooseDealer(b.dataset.dealer);
     });
-    const room = savedRoom();
-    rooms.innerHTML = ROOMS.map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!dealer.keyed && r.id === room.id}" ${dealer.keyed ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
-    note.textContent = dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
+    // a dealer at a table of his own chooses among HIS rooms (the walls behind his table); every other green-screen dealer
+    // among the game's four
+    const mine = own ? dealer.ownTable.rooms.map(r => ({ id: r.id, name: r.name, thumb: `${dealer.ownTable.dir}rooms/${r.id}-thumb.jpg?v=${dealer.ownTable.v}` })) : null;
+    const room = own ? own.room() : savedRoom(), pick = own || (dealer.keyed && !dealer.plate);
+    rooms.innerHTML = (mine ?? ROOMS).map(r => `<button type="button" class="studio-room" data-room="${r.id}" aria-pressed="${!!pick && r.id === room.id}" ${pick ? "" : "disabled"}><img src="${r.thumb}" alt=""><span>${r.name}</span></button>`).join("");
+    note.textContent = own ? "" : dealer.plate ? `${dealer.name} sits at a table of his own.` : dealer.keyed ? "" : `${dealer.name} is filmed in her own room.`;
     rooms.addEventListener("click", e => {
       const b = e.target.closest("[data-room]");
       if (!b || b.disabled) return;
-      const r = ROOMS.find(x => x.id === b.dataset.room);
-      chooseRoom(r.id); if (still) still.src = r.still; window.deskMode?.setRoom(r);
+      if (own) own.setRoom(b.dataset.room);
+      else { const r = ROOMS.find(x => x.id === b.dataset.room); chooseRoom(r.id); if (still) still.src = r.still; window.deskMode?.setRoom(r); }
       for (const x of rooms.children) x.setAttribute("aria-pressed", String(x === b));
     });
   }

@@ -14,12 +14,16 @@
 // ← {t:'done', id, …} | {t:'error', id, reason}. Patch k belongs to the map's frame k; the line's sound starts
 // LJUD_FORE after the map's first frame.
 import { createHash, randomBytes } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { WebSocket } from 'ws';
 import { layChain } from '../public/idle-chain.js';   // the one chain generator: the worker's map and every viewer lay the same clips
 
 export const LJUD_FORE = .22;   // s of silence the worker puts before a line (its mouth opens on the sound, not before)
+// A sound file as the worker wants a voice: s16le mono 24 kHz, with this machine's ffmpeg (the worker's own command).
+const ffmpegPcm = file => new Promise((resolve, reject) => execFile(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '24000', '-f', 's16le', '-'],
+  { encoding: 'buffer', maxBuffer: 64 << 20, timeout: 8000 }, (err, out) => (err ? reject(err) : resolve(out))));
 const FPS = 24;
 // The takes every worker image has (the deals, Paow's hands) and the one picture; anything else in a map is one of the
 // dealer's idle takes (Kevin 20 Oct), which only a worker that announced them in its pong ("takes": [...]) can map.
@@ -60,8 +64,10 @@ export function takeOf(step) {
  * below, Kevin 20 Oct: he keeps moving while he speaks, also between rounds), else on his still ('vila').
  * Held frames are runs of one. A take at a table's tempo (s.rate, Emil 28 Oct) runs that many body frames per frame of
  * the map: the map stays 24 a second of audio and samples his frames, so at 2x it names every other one (runs of one).
+ * body (Kevin 23 Nov): at => the idle clip every page shows at that moment (public/idle-chain.js bodyClipAt over the
+ * room's talks and waits), in place of the talk's own chain: the chain of a talk laid earlier may still be on screen.
  */
-export function kartaFor(steps, t0, n, { restEnd = [], idle = [] } = {}) {
+export function kartaFor(steps, t0, n, { restEnd = [], idle = [], body = null } = {}) {
   const takes = (steps ?? []).filter(s => takeOf(s) && Number.isFinite(s.startAt) && s.endAt > s.startAt);
   const atRest = s => /[uv]/.test(s.variant ?? '') || restEnd.includes(s.track ?? s.seat);
   const out = [];
@@ -76,7 +82,7 @@ export function kartaFor(steps, t0, n, { restEnd = [], idle = [] } = {}) {
     if (s) { push(takeOf(s), Math.min((s.frames ?? Infinity) - 1, Math.floor((t - s.startAt) * FPS * (s.rate ?? 1) / 1000 + 1e-6))); continue; }
     const prev = [...takes].reverse().find(x => x.endAt <= t);
     if (prev && !atRest(prev)) { push(takeOf(prev), Math.max(0, (prev.frames ?? Math.round((prev.endAt - prev.startAt) * FPS / 1000)) - 1)); continue; }
-    const c = idle.find(x => t >= x.startAt && t < x.endAt);
+    const c = body ? body(t) : idle.find(x => t >= x.startAt && t < x.endAt);
     if (c) push(c.take, Math.min(c.frames - 1, Math.floor((t - c.startAt) * FPS / 1000 + 1e-6)));
     else push('vila', 0);
   }
@@ -176,13 +182,30 @@ export function alignCall(talk, prev) {
  */
 // A worker slower than this cannot keep ahead of the picture (a healthy 4090 makes 55–63 frames/s)
 const MIN_FPS = 30;
+// The map `next` asks for nothing the version made over `old` lacks, from frame `from` on: every frame of it is the same
+// take and frame as one of `old` at most `slack` frames away (the page finds a patch by its take and frame, so a patch a
+// frame or two off its place is the right mouth 40-80 ms off the voice), but for at most `slack` frames it borrows for.
+// So the same takes starting a frame later, or the whole talk a frame earlier, is the same map; another take is not.
+// Maps as kartaFor lays them: [[take, firstFrame, count], …]. With fewer than three frames to compare: not the same.
+const SAME_SLACK = 2;
+const perFrame = karta => (karta ?? []).flatMap(([take, first, n]) => Array.from({ length: n }, (_, i) => take === 'vila' ? 'vila' : `${take}:${first + i}`));
+export function sameMapFrom(old, next, from = 0, slack = SAME_SLACK) {
+  const x = perFrame(old), y = perFrame(next);
+  let hit = 0, miss = 0;
+  for (let j = Math.max(0, from); j < y.length; j++) {
+    let found = false;
+    for (let i = Math.max(0, j - slack); i <= j + slack && i < x.length && !found; i++) found = x[i] === y[j];
+    if (found) hit++; else if (++miss > slack) return false;
+  }
+  return hit >= 3;
+}
 
 export class RorligLipsync {
   #slowSeen = null;   // worker name|gpu -> when its 'too slow' was last logged (#k885c9)
   constructor({ endpointId, apiKey, publicBase, publicDir, dealers = ['paow'], log = console.log, fetchImpl = fetch,
     onPiece = () => {}, inactivityMs = 480_000, ttlS = 3300, horizonMs = 3000, urgentMs = 2500, maxLanes = 1,
     podToken = null, podGraceMs = 20_000, alert = null, sessionWaitMs = 90_000, cache = null, endpoints = {}, noPods = [],
-    tableMs = 180_000, maxSessions = 6, surplusMs = 120_000 }) {
+    tableMs = 180_000, maxSessions = 6, surplusMs = 120_000, decodeLine = ffmpegPcm }) {
     // ttlS: one session per ~55 min (the endpoint allows jobs of 1 h). Every renewal can land on a cold or slow machine,
     // and with 9 min sessions that happened every 6.5 min of play; a session still ends 8 min after the table goes quiet
     // horizonMs: a line is made no earlier than this before it is needed (a line takes ~1.5 s, its first patch ~0.5 s).
@@ -196,6 +219,7 @@ export class RorligLipsync {
     // gone about 20 s, never next to it
     Object.assign(this, { endpointId, apiKey, publicBase, publicDir, dealers, log, fetchImpl, onPiece, inactivityMs, ttlS, horizonMs, urgentMs, maxLanes, podGraceMs });
     this.fixedPodToken = podToken;
+    this.decodeLine = decodeLine;   // (file) -> a promise of its sound as PCM; a test gives its own
     // Emil 7 Nov (the roulette's serverless 4090/5090 for Astrid on staging, workers shared between the games):
     // endpoints: dealer -> its endpoint (else endpointId). noPods: dealers no pod serves (a pod that dials for one is kept
     // connected but never used: refused, it would dial again every 10 s). One serverless session per table in play
@@ -247,6 +271,10 @@ export class RorligLipsync {
 
   ready(dealer) {
     return Boolean(this.s.get(dealer)?.workers.some(w => this.#ok(w)));
+  }
+  /** A dial-in pod is ready for the dealer (a worker that dialed with &pod=, not a serverless session we ordered). */
+  podReady(dealer) {
+    return Boolean(this.s.get(dealer)?.workers.some(w => w.pod && this.#ok(w)));
   }
 
   workers(dealer) { return this.s.get(dealer)?.workers ?? []; }
@@ -300,6 +328,51 @@ export class RorligLipsync {
     return this.langCache.get(dealer);
   }
 
+  /**
+   * Where the worker fetches a recorded line's sound. Kevin 23 Nov ("hon slutade prata": a call's mouth came 0.2-0.4 s after
+   * its first frame): the worker downloaded the line's whole clip for its sound, 777 kB of picture for 47 kB of voice, and
+   * through a tunnel its first patch then took 0.7-1.8 s against 0.4-0.6 s for an answer. The line's own sound file (the
+   * same audio stream, repliker-ljud/<lang>/<line>.m4a, the one the page plays) is fetched instead when it is there.
+   */
+  lineSound(url) {
+    if (!this.sounds) this.sounds = new Map();
+    if (!this.sounds.has(url)) {
+      const m4a = String(url).replace(/\/repliker\/([a-z-]+)\/([a-z0-9_]+)\.mp4/, '/repliker-ljud/$1/$2.m4a');
+      let there = false;
+      try { there = m4a !== url && existsSync(path.join(this.publicDir, ...m4a.split('?')[0].split('/').filter(Boolean))); } catch {}
+      this.sounds.set(url, there ? m4a : url);
+    }
+    return this.sounds.get(url);
+  }
+
+  /**
+   * A recorded line's sound as PCM (a Buffer), null when this machine cannot give it, or a promise of either while it is
+   * being decoded. Kevin 23 Nov: even the small sound file costs the worker 0.5 s to its first byte through a tunnel, before
+   * its first patch. With the sound decoded here once per line it goes with the job like an answer's voice, and the worker
+   * fetches nothing. Without ffmpeg here, or the file not on this disk, the worker fetches it as before (lineSound).
+   */
+  linePcm(url) {
+    if (!this.pcms) this.pcms = new Map();
+    if (this.pcms.has(url)) return this.pcms.get(url);
+    let file = null;
+    try { file = path.join(this.publicDir, ...this.lineSound(url).split('?')[0].split('/').filter(Boolean)); } catch {}
+    if (this.noDecoder || !file || !existsSync(file)) { this.pcms.set(url, null); return null; }
+    const p = Promise.resolve().then(() => this.decodeLine(file)).then(b => (b?.length ? b : null), e => { if (e?.code === 'ENOENT') this.noDecoder = true; return null; })
+      .then(b => { this.pcms.set(url, b); if (this.pcms.size > 400) this.pcms.delete(this.pcms.keys().next().value); return b; });
+    this.pcms.set(url, p);
+    return p;
+  }
+
+  /** The dealer's recorded lines decoded ahead, two at a time, so a line's first use already has its sound in hand. */
+  warmLines(dealer) {
+    if ((this.warmed ??= new Set()).has(dealer)) return;
+    this.warmed.add(dealer);
+    const dir = path.join(this.publicDir, 'media', 'dealers', dealer, 'repliker'), urls = [];
+    try { for (const lang of readdirSync(dir).filter(d => /^[a-z-]{2,5}$/.test(d))) for (const f of readdirSync(path.join(dir, lang))) if (f.endsWith('.mp4')) urls.push(`/media/dealers/${dealer}/repliker/${lang}/${f}`); } catch {}
+    const next = () => { const u = urls.shift(); if (u && !this.noDecoder) Promise.resolve(this.linePcm(u)).then(next, next); };
+    next(); next();
+  }
+
   /** The dealer's own take of a line: {url, lang, dur} or null when he has none. */
   line(dealer, clipUrl, language) {
     const l = dealerLine(clipUrl, language, { linesDir: `/media/dealers/${dealer}/repliker/`, langs: this.#langs(dealer) });
@@ -335,8 +408,18 @@ export class RorligLipsync {
   speak(dealer, room, talk, karta, { pcm = null, fran = 0 } = {}) {
     const s = this.s.get(dealer);
     const old = this.talks.get(talk.id);
+    // Kevin 23 Nov ("hon slutade prata vid flera tillfällen": at 12:54:38 her mouth stood still for a second as the cards
+    // came, 56 frames without a patch): the answer she was saying was given its new map over the deal takes twice, a frame
+    // apart. The second request stopped the first (a worker takes ~0.65 s to stop) and started again beside the round's
+    // first call, so the mouth came 0.7 s late. A map with the same takes and frames as the version in hand or made,
+    // from the frame still needed, is not a new version: that one goes on.
+    if (old && !old.error && (old.fran ?? 0) <= fran + SAME_SLACK && sameMapFrom(old.karta, karta, Math.max(old.fran ?? 0, fran))) {
+      this.log(`läppsynk rörlig [${dealer}]: ${talk.event ?? talk.kind} fick samma karta igen (från ruta ${fran}), version ${old.ver} går vidare`);
+      if (pcm && !old.pcm) old.pcm = pcm;
+      return old.promise ?? Promise.resolve();
+    }
     old?.abort?.();   // the worker stops making the version this map replaces
-    const rec = { room, ver: (old?.ver ?? 0) + 1, pieces: [], done: false, error: null, at: Date.now(), pcm: pcm ?? old?.pcm ?? null, pcmWs: old?.pcmWs ?? null, talk };
+    const rec = { room, ver: (old?.ver ?? 0) + 1, pieces: [], done: false, error: null, at: Date.now(), pcm: pcm ?? old?.pcm ?? null, pcmWs: old?.pcmWs ?? null, talk, karta, fran };
     this.talks.set(talk.id, rec);
     // Emil 6 Nov: a recorded call whose map was made before is sent from the cache at once, no worker and no queue; a new
     // one is kept when the worker is done with it (the key: the dealer, the worker's engine, the line and the map)
@@ -348,7 +431,7 @@ export class RorligLipsync {
       s?.recent.unshift({ what: talk.event ?? talk.kind, ver: rec.ver, fran, worker: 'lager', queue: 0, first: 0, total: 0, spare: null, steg: null, error: null });
       if (s) s.recent.length = Math.min(s.recent.length, 20);
       queueMicrotask(() => { for (const p of rec.pieces) this.onPiece(room, talk.id, p.meta, p.bytes); });
-      return Promise.resolve();
+      return rec.promise = Promise.resolve();
     }
     const base = this.publicBase();
     const run = (w, map) => new Promise(resolve => {
@@ -362,7 +445,7 @@ export class RorligLipsync {
       const sent = Date.now(), tm = { what: talk.event ?? talk.kind, ver: rec.ver, fran, worker: w.pod ?? 'serverless', queue: sent - rec.at, first: null, total: null, spare: null, steg: null, error: null };
       // a worker that hangs (15 s without an answer) gets no lines for a minute while another one works (14 Oct: a pod far
       // from the server fell behind and every line it took after that timed out)
-      const finish = (err) => { if (err === 'timeout') { w.badUntil = Date.now() + 60_000; this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: timeout — vilar 60 s`); this.alert.fail('timeout', dealer, `${talk.event ?? talk.kind}: inget svar på 15 s från ${w.pod ?? 'serverless'}`); } rec.abort = null; clearTimeout(timer); ws.off('message', onMsg); ws.off('close', onClose); rec.error = err; rec.done = true; tm.total = Date.now() - sent; tm.error = err; s.recent.unshift(tm); s.recent.length = Math.min(s.recent.length, 20);
+      const finish = (err) => { if (err === 'timeout') { w.badUntil = Date.now() + 60_000; this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: timeout — vilar 60 s`); this.alert.fail('timeout', dealer, `${talk.event ?? talk.kind}: no answer in 15 s from ${w.pod ?? 'serverless'}`); } rec.abort = null; clearTimeout(timer); ws.off('message', onMsg); ws.off('close', onClose); rec.error = err; rec.done = true; tm.total = Date.now() - sent; tm.error = err; s.recent.unshift(tm); s.recent.length = Math.min(s.recent.length, 20);
         // the worker with his idle takes hung or went away mid-line: once more on another worker, with those frames as rest
         // (it has only the deals), rather than no mouth at all for the line
         if ((err === 'timeout' || err === 'worker gone') && job.idle.length && !job.retried && rec === this.talks.get(talk.id) && Date.now() < (talk.endAt ?? Infinity) && s.workers.some(o => o !== w && this.#ok(o))) {
@@ -374,7 +457,9 @@ export class RorligLipsync {
       let pending = null;
       const onMsg = (data, isBinary) => {
         if (isBinary) {
-          if (pending) { const meta = { ...pending, ver: rec.ver }; pending = null; if (tm.first === null) { tm.first = Date.now() - sent; tm.spare = Math.round(talk.kartaStart + fran * 1000 / 24 - Date.now()); } const bytes = Buffer.from(data); rec.pieces.push({ meta, bytes }); this.onPiece(room, talk.id, meta, bytes); }
+          if (pending) { const meta = { ...pending, ver: rec.ver }; pending = null; if (tm.first === null) { tm.first = Date.now() - sent; tm.spare = Math.round(talk.kartaStart + fran * 1000 / 24 - Date.now());
+              // the mouth's first patch after its frame was due: seen as a mouth standing still while she speaks (in the session log)
+              if (tm.spare < -120) this.log(`läppsynk rörlig [${dealer}${w.pod ? ' ' + w.pod : ''}]: munnen kom för sent, ${-tm.spare} ms efter sin första ruta (${tm.what} v${rec.ver} från ruta ${fran}, kö ${tm.queue} ms, första bit ${tm.first} ms)`); } const bytes = Buffer.from(data); rec.pieces.push({ meta, bytes }); this.onPiece(room, talk.id, meta, bytes); }
           return;
         }
         let m; try { m = JSON.parse(String(data)); } catch { return; }
@@ -397,17 +482,22 @@ export class RorligLipsync {
         ws.send(JSON.stringify({ t: 'start', id: jid, ljud_id: talk.id, rate: 24000, karta: map, fran_ruta: fran }));
         for (let i = 0; i < rec.pcm.length; i += 32768) ws.send(rec.pcm.subarray(i, i + 32768));
         rec.pcmWs = ws;
-      } else ws.send(JSON.stringify({ t: 'start', id: jid, rate: 24000, karta: map, ljud_url: base + talk.line, fran_ruta: fran }));
+      } else ws.send(JSON.stringify({ t: 'start', id: jid, rate: 24000, karta: map, ljud_url: base + this.lineSound(talk.line), fran_ruta: fran }));
       ws.send(JSON.stringify({ t: 'end', id: jid }));
     });
     // The line needed on screen soonest first (earliest deadline): a line starting in a second goes before an answer made
     // for later, and a new map for what is on screen now goes before both. One at a time per worker (maxLanes).
     // idle: the idle takes in the map, which only a worker that announced them can make (#pump); map: the map as sent
     // (rewritten to rest frames for the fallback worker); a 'retry' from run queues the job again on another worker
+    // a recorded line's sound goes with the job when this machine has it (linePcm): at once when it is in hand, else after
+    // the few ms its decoding takes the first time
+    const sound = !rec.pcm && talk.line ? this.linePcm(talk.line) : null;
+    if (sound && !sound.then) rec.pcm = sound;
+    const coming = sound?.then ? sound.then(b => { if (b && !rec.pcm) rec.pcm = b; }) : null;
     let job;
-    return new Promise(resolve => {
+    return rec.promise = new Promise(resolve => {
       job = { deadline: talk.kartaStart + fran * 1000 / 24, stale: () => rec !== this.talks.get(talk.id), voiceAt: () => rec.pcmWs, idle: idleTakesIn(karta), map: karta, retried: false,
-        run: (w) => run(w, job.map).then(r => { if (r === 'retry') { s.jobs.push(job); queueMicrotask(() => this.#pump(dealer)); } else resolve(); }, resolve) };
+        run: (w) => (coming ? coming.then(() => run(w, job.map)) : run(w, job.map)).then(r => { if (r === 'retry') { s.jobs.push(job); queueMicrotask(() => this.#pump(dealer)); } else resolve(); }, resolve) };
       s.jobs.push(job);
       this.#pump(dealer);
     });
@@ -506,6 +596,7 @@ export class RorligLipsync {
       // orders still in RunPod's queue would start a GPU next to the pod (Kevin 24 Oct): cancelled
       for (const id of s.orders.splice(0)) this.#api(`cancel/${id}`, { method: 'POST' }, dealer).catch(() => {});
     }
+    this.warmLines(dealer);   // his recorded lines' sound is decoded ahead, for the jobs to come
     this.#pump(dealer);
     return w;
   }
@@ -515,11 +606,11 @@ export class RorligLipsync {
     const dealer = url.searchParams.get('avatar') ?? '';
     const s = this.s.get(dealer), token = url.searchParams.get('token');
     const pod = (url.searchParams.get('pod') ?? '').replace(/[^\w.-]/g, '').slice(0, 40) || null;
-    if (!s || !(token === this.token || (pod && token && token === this.podToken()))) { this.alert.fail('callback_fel', dealer || 'okänd', `lipsync-rorlig nekad: ${s ? 'fel token' : 'okänd avatar'} (${pod ?? 'serverless'})`); ws.close(4403, 'fel token'); return; }
+    if (!s || !(token === this.token || (pod && token && token === this.podToken()))) { this.alert.fail('callback_fel', dealer || 'okänd', `lipsync-rorlig refused: ${s ? 'wrong token' : 'unknown avatar'} (${pod ?? 'serverless'})`); ws.close(4403, 'fel token'); return; }
     const name = `${dealer}${pod ? ' ' + pod : ''}`;
     ws.once('message', data => {
-      let m; try { m = JSON.parse(String(data)); } catch { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: första meddelandet är inte JSON (${name})`); ws.close(); return; }
-      if (m.t !== 'pong') { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: väntade pong, fick ${String(m.t).slice(0, 20)} (${name})`); ws.close(); return; }
+      let m; try { m = JSON.parse(String(data)); } catch { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: the first message is not JSON (${name})`); ws.close(); return; }
+      if (m.t !== 'pong') { this.alert.fail('callback_fel', dealer, `lipsync-rorlig: expected pong, got ${String(m.t).slice(0, 20)} (${name})`); ws.close(); return; }
       // a slow machine (14.5 frames/s on 13 Oct) must not take over from a working worker: it is sent away (a serverless
       // one is replaced by RunPod and a new session is ordered in ~15 s; a pod measures again and dials back)
       if ((m.rutor_per_s ?? 0) < MIN_FPS) {
@@ -529,7 +620,7 @@ export class RorligLipsync {
         if (Date.now() - lastSlow >= 600_000) {
           this.#slowSeen.set(slowKey, Date.now());
           this.log(`läppsynk rörlig [${name}]: arbetaren för långsam (${m.gpu}, ${m.rutor_per_s} rutor/s) — skickas bort${pod ? '' : ', ny beställs'} (nästa rad om 10 min)`);
-          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} rutor/s (minst ${MIN_FPS})`);
+          this.alert.fail('worker_for_langsam', dealer, `${name}: ${m.gpu}, ${m.rutor_per_s} frames/s (at least ${MIN_FPS})`);
         }
         try { ws.send(JSON.stringify({ t: 'bye' })); } catch {}
         if (!pod) s.askedAt = Date.now() - 225_000;
@@ -563,9 +654,9 @@ export class RorligLipsync {
       if (pod && s.workers.length < before) s.podAt = Date.now();   // the 20 s before the reserve count from when it left
       if (s.workers.length < before) this.log(`läppsynk rörlig [${name}]: arbetaren kopplade ner`);
       // the last one gone, not a session this server let go of (released, or sent away as too slow)
-      if (s.workers.length < before && !s.workers.length && !(Date.now() - (s.releasedAt ?? 0) < 30_000)) this.alert.fail('worker_nere', dealer, `${name} kopplade ner, ingen arbetare kvar`);
+      if (s.workers.length < before && !s.workers.length && !(Date.now() - (s.releasedAt ?? 0) < 30_000)) this.alert.fail('worker_nere', dealer, `${name} disconnected, no worker left`);
     });
-    ws.on('error', e => this.alert.fail('callback_fel', dealer, `lipsync-rorlig (${name}): ${e?.message ?? 'socketfel'}`));
+    ws.on('error', e => this.alert.fail('callback_fel', dealer, `lipsync-rorlig (${name}): ${e?.message ?? 'socket error'}`));
   }
 
   #roundStartLines(dealer) {
@@ -602,7 +693,7 @@ export class RorligLipsync {
     const ws_url = `${base.replace(/^http/, 'ws')}/lipsync-rorlig?token=${this.token}&avatar=${encodeURIComponent(dealer)}`;
     this.#api('run', { method: 'POST', body: JSON.stringify({ input: { op: 'session', ws_url, ttl: this.ttlS, avatar: dealer } }) }, dealer)
       .then(r => r.json()).then(j => { if (j.id) { s.orderFel = 0; s.orders.push(j.id); this.log(`läppsynk rörlig [${dealer}]: session beställd (${j.id})`); this.alert.ok('bestallning', dealer); } else s.orderFel = Date.now(), this.alert.fail('bestallning', dealer, `RunPod: ${JSON.stringify(j).slice(0, 160)}`), this.log(`läppsynk rörlig [${dealer}]: beställningen misslyckades ${JSON.stringify(j).slice(0, 200)}`); })
-      .catch(e => { s.askedAt = 0; s.orderFel = Date.now(); this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod svarar inte (${e.message})`); });
+      .catch(e => { s.askedAt = 0; s.orderFel = Date.now(); this.log(`läppsynk rörlig [${dealer}]: RunPod svarar inte (${e.message})`); this.alert.fail('bestallning', dealer, `RunPod does not answer (${e.message})`); });
   }
 
   /** One round of the timer's checks now (tests). */
@@ -614,7 +705,7 @@ export class RorligLipsync {
       const inUse = s.active && now - s.active < this.inactivityMs;
       const sessions = s.workers.filter(w => !w.pod);
       if (inUse) {
-        if (!s.workers.length && s.askedAt && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `ingen arbetare ${Math.round((now - s.askedAt) / 1000)} s efter beställningen`);
+        if (!s.workers.length && s.askedAt && now - s.askedAt > this.sessionWaitMs) this.alert.fail('session_uteblir', dealer, `no worker ${Math.round((now - s.askedAt) / 1000)} s after the order`);
         if (!s.workers.length) this.#order(dealer);
         else if (sessions.some(w => now - w.at > (this.ttlS - 150) * 1000)) this.#order(dealer, true);   // renew before the session's ttl
         else if (!s.workers.some(w => w.pod)) {

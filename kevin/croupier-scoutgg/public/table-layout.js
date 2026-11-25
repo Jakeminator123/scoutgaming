@@ -15,8 +15,10 @@ export const TABLE_LAYOUT = Object.freeze({
   gap: 6,                       // px between two boxes' areas
   maxShift: 36,                 // a hand stays over its own ring
   table: [20, 1060],
-  zone: [459, 618], zoneLow: 956,                 // her first three cards (x 459-618, down to y 948): players keep below
-  dealerTotal: [330, 466], dealerTotalLow: 921,   // her total, left of her cards (it grows leftwards with a soft total)
+  // Kevin 21 Nov (his screenshot of how the cards should lie): her upcard beside the hole card, so her row reaches 45 px further left
+  // ... and Kevin 21 Nov ("lite större"): her cards up to 1.2 times as big (dealers.js cardScale), the row a little wider again
+  zone: [390, 632], zoneLow: 956,                 // her first three cards (x 390-632, down to y 948): players keep below
+  dealerTotal: [255, 395], dealerTotalLow: 921,   // her total, left of her cards (it grows leftwards with a soft total)
   hands: [365, 705], shoe: [740, 910], edgeTop: 862,
   rail: 778,
   strip: 24,                    // a visible strip that holds an index
@@ -50,7 +52,7 @@ const splitGap = (m, widths) => Math.max(m === 2 ? L.splitGap[2] : L.splitGap.mo
 export function need(counts, w, twoRows = false, widths) {
   if (counts.length === 1) {
     const n = counts[0];
-    return [w + (n <= 4 ? 18 : 24) * (n - 1), w + 10 * (n - 1)];
+    return [w + Math.round(w * (n <= 4 ? .56 : .38)) * (n - 1), w + 10 * (n - 1)];   // Kevin 21 Nov: about half a card per step (was 18/24)
   }
   const m = counts.length;
   if (twoRows && m >= 3) return [w + (w + 8), w + L.colMin];
@@ -95,8 +97,11 @@ export function diagonal(anchor, n, area, [w, h]) {
   if (n <= 1) return [{ x: Math.min(Math.max(0, lo), Math.max(lo, hi)), y: 0 }];
   const span = Math.max(0, hi - lo);
   let sx, sy;
-  if (n <= 4) { sx = Math.min(18, span / (n - 1)); sy = 28; }
-  else { sx = Math.min(24, span / (n - 1)); sy = 34; }
+  // Kevin 21 Nov (his screenshot): each newer card about half a card up and to the right, both indices clear (was 18 x 28)
+  // the height step is half a card as it lies (h: its height on the felt, flat or upright); the same for long hands, so a
+  // fifth card closes the width and the hand never jumps
+  if (n <= 4) { sx = Math.min(Math.round(w * .56), span / (n - 1)); sy = Math.round(h * .47); }
+  else { sx = Math.min(Math.round(w * .38), span / (n - 1)); sy = Math.round(h * .47); }
   const x0 = Math.min(Math.max(-sx * (n - 1) / 2, lo), hi - sx * (n - 1));
   const xs = Array.from({ length: n }, (_, i) => x0 + sx * i);
   for (let i = 1; i < n; i++) sy = Math.min(sy, (anchor.cy - h / 2 - topLimit(anchor.cx + xs[i], w)) / i);
@@ -152,7 +157,7 @@ const DEALER_STEP_X = [40, 30, 24, 18, 14, 10];
  *  card rectangles [left, right, top] of the players' cards). */
 export function dealerRow(n, anchor, [w, h], rects = []) {
   if (n <= 1) return [{ x: 0, y: 0 }];
-  const natural = [-DEALER_STEP_X[0], 0];
+  const natural = [-(w + 6), 0];   // Kevin 21 Nov: the upcard lies beside the hole card, a 6 px gap (was 40 px, half over it)
   for (let i = 2, x = 0; i < n; i++) natural.push(x += DEALER_STEP_X[Math.min(i - 2, DEALER_STEP_X.length - 1)]);
   const bottom = anchor.cy + h / 2, right = anchor.cx + natural.at(-1) + w / 2;
   let limit = right;

@@ -39,14 +39,22 @@ const EXTRA_CHIPS={1:{fill:'#e8e2d4',rim:'#5a554c',text:'#1c1a16'},1000:{fill:'#
 export const chipLabel=v=>v>=1000?`${v/1000}K`:String(v);
 // Draws every chip in the rack and colours the wager stacks; runs again when the rack is rebuilt.
 export function themeChips(){
+ if(!globalThis.Chip3D&&!themeChips.waiting){themeChips.waiting=true;window.addEventListener('chip3d-ready',()=>themeChips(),{once:true});}
  const root=document.documentElement.style,chips=thChips(theme);let css='';
  const values=[...new Set([...TH_VALUES,...[...document.querySelectorAll('.chip-picker [data-chip]')].map(b=>Number(b.dataset.chip))])];
- for(const v of values){const c=chips[v]??EXTRA_CHIPS[v];if(!c)continue;root.setProperty(`--chip-${v}-ink`,c.text);
+ // Kevin 20 Nov: a studio table's own amounts (the chip editor) take the colours of the nearest denomination below.
+ const known={...EXTRA_CHIPS,...chips},steps=Object.keys(known).map(Number).sort((a,b)=>a-b);
+ const near=v=>known[v]??known[steps.filter(k=>k<=v).pop()??steps[0]];
+ for(const v of values){const c=near(v);if(!c)continue;root.setProperty(`--chip-${v}-ink`,c.text);
   css+=`.chip-stack-layer[data-denomination="${v}"]{--chip-color:${c.fill};--chip-shade:${c.fill};--chip-rim:${c.rim};--chip-ink:${c.text}}\n`;
   const button=$(`.chip-picker [data-chip="${v}"]`);if(!button)continue;const label=chipLabel(v);
   const svg=node('svg',{viewBox:'-22 -22 44 44','aria-hidden':'true'});svg.append(node('circle',{r:21.5,fill:c.fill,stroke:th.lum(c.fill)<.2?'#f2f1ed77':'#0a0b0d59','stroke-width':1}));
   for(const a of [0,60,120,180,240,300])svg.append(node('rect',{x:-3,y:-21.5,width:6,height:7,rx:1,fill:c.rim,transform:`rotate(${a})`}));
-  svg.append(node('circle',{r:14,fill:'none',stroke:c.rim,'stroke-opacity':.45}),node('text',{y:4.5,'text-anchor':'middle','font-weight':700,'font-size':label.length>2?11:13,fill:c.text},label));button.replaceChildren(svg);
+  svg.append(node('circle',{r:14,fill:'none',stroke:c.rim,'stroke-opacity':.45}),node('text',{y:4.5,'text-anchor':'middle','font-weight':700,'font-size':label.length>2?11:13,fill:c.text},label));
+  // Kevin 20 Nov: the chips in 3D (chip3d.js, three.js rendered once per chip) in the theme's colours; no WebGL: the flat SVG
+  const url=globalThis.Chip3D?.chipImage(v,{view:'top',size:160,colours:{face:c.fill,rim:c.rim,ink:c.text}});
+  if(url){const img=document.createElement('img');img.className='chip3d-img';img.alt='';img.src=url;img.setAttribute('aria-hidden','true');button.replaceChildren(img);button.classList.add('chip3d-btn');}
+  else button.replaceChildren(svg);
  }
  let style=$('#chipTheme');if(!style){style=document.createElement('style');style.id='chipTheme';document.head.append(style);}style.textContent=css;
 }

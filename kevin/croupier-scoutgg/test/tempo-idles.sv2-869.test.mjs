@@ -11,7 +11,11 @@ const table = readFileSync(new URL('../public/shared-table.js', import.meta.url)
 test('a wait-chain piece (talk id wait:<seed>) never changes playbackRate, is not seeked and is not cut by the clock', () => {
   assert.match(app, /const waitChain = item => typeof item\?\.chain === 'string' && item\.chain\.startsWith\('wait:'\);/);
   assert.match(app, /const glide=item\.chain&&smooth\(\)&&!waitChain\(item\)&&offset>1\/24/, 'no glide (up to 1.6x) for a wait piece');
-  assert.match(app, /const seek=glide\|\|waitChain\(item\)\?0:item\.chain\?/, 'no seek into phase for a wait piece: it starts on its first frame (VILA)');
+  // Kevin 23 Nov (a pane that was hidden and comes back, app.js visibilitychange): for 1.5 s after the table is back in view
+  // a wait piece also starts at its place on the clock (backInPhaseUntil); at every other time it starts on its first frame
+  assert.match(app, /const seek=glide\|\|\(waitChain\(item\)&&performance\.now\(\)>backInPhaseUntil\)\?0:item\.chain\?/, 'no seek into phase for a wait piece: it starts on its first frame (VILA)');
+  assert.match(app, /let backInPhaseUntil = 0;/); assert.match(app, /backInPhaseUntil = performance\.now\(\) \+ 1500;/, 'the exception lasts 1.5 s and is set only when the table comes back into view');
+  assert.equal((app.match(/backInPhaseUntil\s*=/g) ?? []).length, 2, 'set in two places only: its declaration and the return to view');
   assert.match(app, /if\(item\.chain&&smooth\(\)&&!waitChain\(item\)&&!v\.seeking\)\{const d=target-v\.currentTime;/, 'no 1.08/0.93 drift corrector for a wait piece');
   assert.match(app, /if\(!v\.seeking&&!waitChain\(item\)&&Math\.abs\(v\.currentTime-target\)>far\)\{v\.currentTime=target;\}/, 'no mid-clip seek for a wait piece');
   assert.match(app, /if\(target>=item\.dur&&!waitChain\(item\)\)\{finish\(true\);return;\}/, 'a wait piece plays through to its end (or hands over)');

@@ -61,11 +61,24 @@ const egenskaper = (n) => { const [f, ...r] = T.props(n).split(" · "); return `
 // ikonknapp bredvid ×2 och papperskorgen (betatest 10 nov: den stora knappen gick inte att trycka på och texten fick inte
 // plats, och nedräkningen säger redan "PLACE YOUR BETS"); insatserna går till vidInsatser vid varje ändring; spel.mjs låser bordet (las) när
 // servern stänger satsningen och sopar det (nyRunda) när nästa kast börjar.
-export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {} }) {
+// fyll(): det delade bordet fyller på saldot på servern (POST /api/roulette/refill) och ger serverns nya saldo tillbaka;
+// saldot är då alltid serverns (saldoFranServer), sidan visar det bara
+export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalitet, pjasBild, bordVal = {}, namn = () => null, delad = false, vidInsatser = () => {},
+  fyll = null }) {
   ({ t: T, fmt, kort, betNamn } = sprak(bordVal.lang ?? "en"));
   const LIMITS = bordVal.granser ?? MOTORNS, VALORER = (bordVal.chips ?? [1, 5, 25, 100, 500]).map((v) => [v, valorFarg(v)]);
   const PAFYLLNING = bordVal.balance ?? saldo;
-  const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: 25, fas: "satsa", resultat: null };
+  const S = { saldo, historik: utokaHistorik(historik), insatser: new Map(), angra: [], senaste: null, vald: (VALORER.find(([v]) => v === 25) ?? VALORER[Math.min(1, VALORER.length - 1)])[0],   // a table without 25 starts on its second chip
+    fas: "satsa", resultat: null,
+    tappad: false, tyst: false };   // tappad: ingen anslutning (markerna låsta); tyst: ritaMarker skickar inte (serverns lista ritas)
+  let anslutningLage = "ok", stoppText = null;
+  // banderollen överst: operatörens stopp går före anslutningen; markerna är låsta så länge någon av dem gäller
+  function ritaBanderoll() {
+    const b = $(".anslutning"), las = anslutningLage !== "ok" || !!stoppText;
+    S.tappad = las; rot.classList.toggle("tappad", las);
+    b.textContent = stoppText ?? (anslutningLage === "omstart" ? T.restarting : T.connectionLost);
+    b.classList.toggle("dold", !las); knappar();
+  }
   const pling = (typ, d) => ljud?.spela(typ, d);
   rot.innerHTML = `
     <div class="abs titel"><div class="logo">${esc(bordVal.namn ?? "Roulette")} <b>·</b> ${esc(bordVal.dealerNamn ?? "Astrid")}</div><div class="grans glas">${T.limits(kort(LIMITS.min), kort(LIMITS.maxPerBet), kort(LIMITS.maxTotal))}</div></div>
@@ -73,6 +86,8 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     <div class="abs historik glas"><em>${T.last}</em><span class="hn" style="display:contents"></span></div>
     <div class="abs planbok glas"><div><small>${T.balance}</small><strong class="saldo"></strong></div><div><small>${T.totalBet}</small><strong class="insats"></strong></div></div>
     <div class="abs besked glas dold"><span class="btext"></span><button class="fyll" data-gor="fyll">${T.topUp(fmt(PAFYLLNING))}</button></div>
+    <div class="abs anslutning glas dold" role="status" aria-live="polite"></div>
+    <div class="abs kvitto glas dold" role="status" aria-live="polite"><span class="ktext"></span><button class="kstang" data-gor="kvittoBort" title="${T.dismiss}" aria-label="${T.dismiss}">×</button></div>
     <div class="vyS1">
       <div class="persp"><div class="kant2"></div><div class="filt2"><div class="bord"></div></div></div>
       <div class="abs glas markerrad"><div class="verktyg">
@@ -155,6 +170,9 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
   }
   const totalt = () => [...S.insatser.values()].reduce((a, b) => a + b, 0);
   let nyId = null;
+  // en omritning som spelaren inte gjort (start, ny runda, städningen) får aldrig skicka en lista: på en sida som just
+  // laddats om skulle den tomma listan ta bort insatserna servern håller (Ian, !64). Bara spelarens egna val skickas.
+  function ritaTyst() { const f = S.tyst; S.tyst = true; try { ritaMarker(); } finally { S.tyst = f; } }
   function ritaMarker() {
     const ut = [...S.insatser].map(([id, b]) => { const [x, y] = plats(id); return [y, x, id, b]; }).sort((a, b) => a[0] - b[0]);
     const N = S.resultat;
@@ -163,7 +181,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       (N !== null && S.fas === "vinst" ? (BET_BY_ID[id].numbers.includes(N) ? " vann" : " forlorade") : "") + (id === nyId ? " ny" : ""),
       `left:${x}px;top:${y}px`, ` data-bet="${id}"`)).join(""));
     nyId = null;
-    if (delad && S.fas === "satsa") vidInsatser([...S.insatser].map(([id, amount]) => ({ id, amount })));
+    if (delad && S.fas === "satsa" && !S.tyst) vidInsatser([...S.insatser].map(([id, amount]) => ({ id, amount })));
     $(".insats").textContent = fmt(totalt());
     if (S.fas === "satsa") visaSaldo(S.saldo - totalt());
     const rp = [...S.insatser].sort((a, b) => b[1] - a[1]);
@@ -281,10 +299,11 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
     if (S.fas !== "klar") return;
     nyttBord();
     lager.querySelectorAll(".marker").forEach((m) => m.classList.add("bort"));   // förra rundans marker tonar bort
-    setTimeout(() => { if (S.fas === "satsa" && !S.insatser.size) ritaMarker(); }, 380);
+    setTimeout(() => { if (S.fas === "satsa" && !S.insatser.size) ritaTyst(); }, 380);
     knappar();
   }
   function lagg(id, belopp) {
+    if (S.tappad) { tips(stoppText ?? T.connectionLost); return; }    // ingen anslutning eller operatörens stopp: inga nya insatser
     nyttBord();
     if (S.fas !== "satsa") return;
     const nu = S.insatser.get(id) ?? 0, tot = totalt();
@@ -297,6 +316,13 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
   }
   let upprepadVid = -1e9;
   function gor(vad) {
+    if (vad === "kvittoBort") { $(".kvitto").classList.add("dold"); return; }
+    if (S.tappad && ["angra", "dubbla", "rensa", "spela", "fyll"].includes(vad)) { tips(stoppText ?? T.connectionLost); return; }
+    if (vad === "fyll" && delad && fyll) {                              // på servern: bara på ett tomt saldo utan insatser
+      fyll().then((ny) => { S.saldo = ny; pling("marker", { valor: 500 }); visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); sag("Lägg din insats"); knappar(); })
+        .catch((e) => tips(e.message || T.noFunds));
+      return;
+    }
     if (vad === "fyll") { S.saldo += PAFYLLNING; pling("marker", { valor: 500 }); visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); sag("Lägg din insats"); knappar(); return; }
     if (vad === "stang") { stangPanel(); return; }
     if (vad === "spela" && delad) {                                   // det delade bordet: bara UPPREPA, rundan startar av sig själv
@@ -540,7 +566,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
   }
 
   // ---------- början ----------
-  visaSaldo(S.saldo); ritaHistorik(); sag("Lägg din insats"); ritaMarker(); visaLjudIkon();
+  visaSaldo(S.saldo); ritaHistorik(); sag("Lägg din insats"); ritaTyst(); visaLjudIkon();
   if (lasKval() === "lag") queueMicrotask(() => kvalitet?.("lag"));
   // markerraden 12 px ovanför filtens bakkant, läppen lika bred som filten (som i mockupen)
   const passa = () => {
@@ -605,7 +631,7 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       ritaNedrakning();
     },
     // nästa kast börjar: bordet från förra rundan sopas (pjäsen, vinsterna) om spelaren inte redan satsat på nytt
-    nyRunda() { if (S.fas === "klar") { nyttBord(); ritaMarker(); } visaVinnare([]); },
+    nyRunda() { if (S.fas === "klar") { nyttBord(); ritaTyst(); } visaVinnare([]); },
     // satsningen stängd: insatserna låses och dras från saldot (mina: serverns lista när den finns, annars de lagda)
     las(mina = null) {
       if (S.fas === "klar") nyttBord();
@@ -625,6 +651,48 @@ export function skapaUI(rot, { saldo, historik, nar, klocka, spela, ljud, kvalit
       if (ny.size) S.senaste = new Map(ny);
       visaSaldo(S.saldo); ritaMarker(); knappar();
       console.warn("insatserna enligt servern:", mina);
+    },
+    // anslutningen (eCOGRA, 19 nov): "tappad" eller "omstart" visar en banderoll och låser markerna, "ok" tar bort den
+    // (om inte operatören har stoppat bordet: då står hans besked kvar)
+    anslutning(lage) { anslutningLage = lage; ritaBanderoll(); },
+    // operatörens stopp för bordet eller spelaren (stopp i GET /round; Ians granskning SV2-902), null när det hävts:
+    // banderollen säger det på spelarens språk; serverns orsak (engelsk text från BO) står som title
+    stopp(text) { stoppText = text ? T.operatorStop : null; $(".anslutning").title = text || ""; ritaBanderoll(); },
+    // insatserna som skickas (SV2-902): "forsoker" (ett nytt försök med den senaste listan), "osaker" (svaret kom aldrig:
+    // servern frågas), "ok" (framme), "stangd"/"fel" (inte lagda: serverns faktiska lista mina ritas, med serverns orsak);
+    // mina = null: serverns lista är okänd (frågan fick inget svar), markerna lämnas tills servern svarar (vid stängningen)
+    insatsStatus(typ, mina = [], orsak = null) {
+      if (typ === "forsoker") { visaBesked(T.betsRetrying); return; }
+      if (typ === "osaker") { visaBesked(T.betsChecking); return; }
+      if (typ === "ok") { if (!beskedVarSlut) dolj(); return; }
+      if (S.fas === "satsa" && mina) {
+        S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
+        S.tyst = true; ritaMarker(); S.tyst = false; knappar();
+      }
+      visaBesked(typ === "stangd" ? T.betsNotPlaced : orsak ? T.betsRefusedWhy(orsak) : T.betsRefused);
+    },
+    // serverns insatser i den öppna rundan (sidan laddades om, eller anslöt igen): ritas direkt, skickas inte igen
+    aterstall(mina = []) {
+      if (!mina.length) return;
+      nyttBord();
+      if (S.fas !== "satsa") return;
+      S.insatser = new Map(mina.map((b) => [b.id, b.amount]));
+      S.tyst = true; ritaMarker(); S.tyst = false; knappar();
+    },
+    // kvittot för en runda som avbröts av en omstart och avgjordes efteråt (codex3:s avbruten i GET /api/roulette/round)
+    kvitto(a) {
+      const sign = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Math.abs(v))}`;
+      $(".ktext").textContent = T.interrupted(a.nr, a.resultat, fmt(a.insats), fmt(a.utbetalt), sign(a.netto));
+      $(".kvitto").classList.remove("dold");
+    },
+    // serverns saldo (det delade bordet): saldo efter den öppna rundans insatser enligt servern (mina). Sidan räknar med
+    // saldot före insatserna, så de läggs tillbaka. Bara mellan rundorna (satsa, klar): under kastet och vinsten har
+    // servern redan avräknat, och det nya saldot får inte avslöja numret före kulan.
+    saldoFranServer(saldo, mina = []) {
+      if (!Number.isFinite(saldo) || (S.fas !== "satsa" && S.fas !== "klar")) return;
+      const fore = Math.round((saldo + mina.reduce((a, b) => a + b.amount, 0)) * 100) / 100;
+      if (fore === S.saldo) return;
+      S.saldo = fore; visaSaldo(S.saldo - (S.fas === "satsa" ? totalt() : 0)); knappar();
     },
     sattHistorik(h) {
       if (h.length === S.historik.length && h.every((n, i) => n === S.historik[i])) return;

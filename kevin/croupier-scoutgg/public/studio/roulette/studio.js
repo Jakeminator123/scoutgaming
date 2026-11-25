@@ -14,8 +14,11 @@ const range = (L) => `${sek(L.min)} – ${sek(L.maxPerBet)}`;
 // marker som i Kevins studio (färgerna följer spelets valörer)
 const CHIP = { 1: ["#e8e2d4", "#a9a294", "#5a554c", "#1c1a16"], 5: ["#b3202a", "#5e1016"], 25: ["#1d7a46", "#0d3d22"], 100: ["#424a51", "#181c20"],
   500: ["#7852b3", "#402957"], 1000: ["#d6b46a", "#7d6230", "#fff5da", "#201c13"], 5000: ["#2f6496", "#163252"] };
+// Kevin 20 Nov: the table's own chips (chip-editor.js): an amount without its own colour takes the nearest one below
+const chipCol = (v) => CHIP[v] ?? CHIP[Object.keys(CHIP).map(Number).filter((k) => k <= v).pop() ?? 1];
+const chipsNow = () => (st.chips && st.chipsFor === st.limit ? st.chips : LIMITS[st.limit].chips);
 function chipEl(v) {
-  const e = document.createElement("span"), c = CHIP[v] ?? CHIP[100]; e.className = "chip";
+  const e = document.createElement("span"), c = chipCol(v); e.className = "chip"; e.dataset.chip3d = v;
   e.style.setProperty("--c", c[0]); e.style.setProperty("--s", c[1]); if (c[2]) e.style.setProperty("--r", c[2]); if (c[3]) e.style.setProperty("--t", c[3]);
   e.textContent = v >= 1000 ? v / 1000 + "K" : String(v); return e;
 }
@@ -48,7 +51,8 @@ function render() {
   swapImg($("#previewImg"), forhand(st.wheel, st.room));
   $("#ovName").textContent = st.name || "Roulette"; $("#ovRange").textContent = range(L); $("#ovBal").textContent = sek(L.balance) + ".00";
   $("#ovBadge").textContent = `${d.namn} · AI dealer · ${w.namn}`;
-  const oc = $("#ovChips"); oc.innerHTML = ""; L.chips.forEach((v, i) => { const c = chipEl(v); if (i === 2) c.classList.add("sel"); oc.append(c); });
+  const oc = $("#ovChips"); oc.dataset.chip3dPalette = "roulette"; oc.innerHTML = ""; chipsNow().forEach((v, i) => { const c = chipEl(v); if (i === 2) c.classList.add("sel"); oc.append(c); });
+  chipEditor?.refresh();
   const vals = { game: "Roulette", dealer: d.namn, wheel: w.namn, room: r.namn, limit: `${L.namn} · ${range(L)}`, name: st.name || "Roulette" };
   for (const k in vals) $(`[data-v="${k}"]`).textContent = vals[k];
   $$(".opt[data-k]").forEach((o) => o.setAttribute("aria-checked", String(st[o.dataset.k] === o.dataset.val)));
@@ -77,7 +81,7 @@ $("#createBtn").onclick = async () => {
   let t;
   try {
     const r = await fetch("/api/studio/roulette-table", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ game: "roulette", name: (st.name || "Roulette").trim(), dealer: st.dealer, wheel: st.wheel, room: st.room, limit: st.limit, lang: "en" }) });
+      body: JSON.stringify({ game: "roulette", name: (st.name || "Roulette").trim(), dealer: st.dealer, wheel: st.wheel, room: st.room, limit: st.limit, lang: "en", chips: st.chips && st.chipsFor === st.limit ? st.chips : null }) });
     t = await r.json(); if (r.status === 401) { L.classList.remove("on"); return go("login"); } if (!r.ok) return fel(t.error || "Could not create the table");
   } catch { return fel("Could not reach the server"); }
   st.slug = t.slug; save(); sp[0].classList.add("done");
@@ -105,6 +109,10 @@ $("#loginForm").onsubmit = async (e) => {
   } catch { $("#formErr").textContent = "Sign-in is unavailable. Try again shortly."; }
 };
 $("#signOut").onclick = async () => { await fetch("/api/studio/logout", { method: "POST" }).catch(() => {}); go("login"); };
+$("#chipEditorSlot").innerHTML = window.ChipEditor.html;
+var chipEditor = window.ChipEditor({ chips: chipsNow, preset: () => LIMITS[st.limit].chips,
+  range: () => [LIMITS[st.limit].min, LIMITS[st.limit].maxPerBet],
+  set: (list) => { st.chips = list; st.chipsFor = st.limit; render(); } });
 render();
 let me = {};
 try { const r = await fetch("/api/studio/session"); if (r.ok) me = await r.json(); } catch {}

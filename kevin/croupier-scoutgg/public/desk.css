@@ -7,7 +7,7 @@
      desk-two: dealers and chat left, the game right;   desk-one: the frame left, dealers, chat and game right.
    Loaded last. */
 html.desk {
-  --fw: calc(var(--sh) * .9);                     /* frame width */
+  --fw: calc(var(--sh) * var(--fwk, .9));         /* frame width (--fwk: a dealer's own share, desk-mode.js setFrame) */
   /* the mock-up shows frame rows 90-1290; 2.5 % higher the players' names under the boxes show too (rows 120-1320) */
   --lift: .025;
   --ftop: calc(var(--sh) * (-.075 - var(--lift)));
@@ -43,6 +43,17 @@ html.desk.room-wide .app::after {
   mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
   clip-path: inset(var(--felt-cut) 0 0 0); transform: scaleY(var(--felt-stretch)); transform-origin: 50% var(--felt-cut);
 }
+/* Kevin 23 Nov: a dealer with a desktop frame of his own (desk-mode.js setFrame: html[data-desk-frame], --fwk, --row0,
+   --wide-rows, --wide-y). The window starts at frame row --row0; his widened table picture is 2560 wide in frame pixels,
+   centred on the frame, and covers frame rows --wide-y .. --wide-y + --wide-rows. His table has no front rail in the picture,
+   so nothing is drawn a second time below the boxes. Every other dealer keeps the numbers above. */
+html.desk[data-desk-frame] { --ftop: calc(var(--fw) * var(--row0) / -1080); }
+html.desk[data-desk-frame] .app::before {
+  top: calc(var(--ftop) + var(--fw) * var(--wide-y) / 1080); left: calc(var(--fx) + var(--fw) / 2 - var(--fw) * 1.185185);
+  width: calc(var(--fw) * 2.370370); height: calc(var(--fw) * var(--wide-rows) / 1080);
+}
+html.desk[data-desk-frame].room-wide .app::after { display: none; }
+html.desk[data-desk-frame] .stage { height: calc(var(--fw) * 1.777778); }
 /* a room not widened yet: its own plate in the frame over the blurred copy (the old desktop look) */
 html.desk:not(.room-wide) .app::before { display: none; }
 html.desk:not(.room-wide) .app::after { filter: blur(30px) brightness(.55) saturate(.9); }

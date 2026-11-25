@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEAL_CONTACT, DEAL_FPS, SLIDE_SECONDS, cardPose, feltMatrix, splitHandAnchor } from '../public/card-table-layout.js';
+import { DEAL_CONTACT, DEAL_FPS, SLIDE_SECONDS, FELT_DEPTH, FELT_TURN, cardPose, feltMatrix, splitHandAnchor } from '../public/card-table-layout.js';
+import { dealer } from '../public/dealers.js';
 import { firstFaceTime, faceAtTime, faceTriangles, GRID, triangleMatrices } from '../public/card-face-projection.js';
 import { CARD_FACE_TRACKS } from '../public/card-face-tracks.js';
 
@@ -69,7 +70,30 @@ test('pause, seek and repeated callbacks do not accumulate movement',()=>{
 });
 
 test('already projected source dimensions do not receive perspective twice',()=>{
-  assert.deepEqual(feltMatrix(),[1,0,0,1,0,0]);
+  // a filmed dealer's props are measured in the video: no second perspective (FELT_DEPTH 1); a dealer whose cards lie flat
+  // (dealers.js feltDepth/cardScale, Kevin 21 Nov: Paow, Astrid 2.0, the local ones) gets exactly its own depth and scale
+  assert.equal(FELT_DEPTH,1);
+  const d=dealer.feltDepth??FELT_DEPTH,k=dealer.cardScale??1;
+  assert.deepEqual(feltMatrix(),[k,0,0,k*d,0,0]);
+});
+
+// Kevin 23 Nov ("så korten sitter perfekt i bordet", his screenshot 15.21.04 measured card by card): the cards on his example
+// lean their long sides 23-41 degrees AND are turned a little, their short edges sloping 4-12 degrees (8 on average) the
+// other way round the clock: a card at the left leans right and its edges fall to the right.
+test('a card that leans toward the dealer is also turned a little, as on a real table: its short edges slope 8-9 degrees at boxes 1 and 7',()=>{
+  const d=dealer.feltDepth??FELT_DEPTH,k=dealer.cardScale??1,lean=Math.tan(30*Math.PI/180),deg=r=>r*180/Math.PI;
+  assert.ok(FELT_TURN>0&&FELT_TURN<1,'part of the lean is a turn, the rest the table\'s perspective');
+  for(const s of [-lean,lean,-lean/2,lean/3]){
+    const [a,b,c,e]=feltMatrix(s);
+    assert.ok(Math.abs(c/e-s)<1e-9,'the long sides lean exactly as the box asks');
+    assert.ok(Math.sign(b)===-Math.sign(s),'a box on the left leans right and its short edges fall to the right');
+    assert.ok(Math.abs(a*e-b*c-k*k*d)<1e-9,'the card keeps its area: turned, not stretched');
+  }
+  const outer=Math.tan(33*Math.PI/180),[a,b]=feltMatrix(-outer),slope=deg(Math.atan2(b,a));
+  if(d>.5&&d<.6)assert.ok(slope>8&&slope<9.5,`short edges slope ${slope.toFixed(1)} degrees at the 33 of boxes 1 and 7 (his example: 8 on average)`);
+  assert.ok(slope<12,'never as skewed as a full turn (22 Nov: "för sneda")');
+  if(d<1)assert.ok(Math.abs(d-.535)<1e-9,'as flat as the cards on his example: a straight card 1.37 times as wide as high');
+  assert.deepEqual(feltMatrix(lean,0),[k,0,k*d*lean,k*d,0,0]);   // no turn: the lean alone
 });
 
 test('split lanes retain the landing and stay separate from neighboring seats, including four hands',()=>{

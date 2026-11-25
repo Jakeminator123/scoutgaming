@@ -2,6 +2,9 @@
 // (tester feedback 8 Oct). The link keeps working as a plain page when scripts do not run.
 const link=document.querySelector('a[href="/demo-information.html"]');
 const log=document.querySelector('#log');
+// SV2-836 (Oleh, desktop): the panel takes the chat's place, so the chat's input bar (nickname / message / Send)
+// goes with the log - it sat under the panel on the desktop table, where no stylesheet hid it.
+const compose=document.querySelector('#form');
 if(link&&log){
   const panel=document.createElement('section');
   panel.id='demoInfo';panel.className='demo-info';panel.hidden=true;panel.setAttribute('aria-label','Demo information');
@@ -21,9 +24,12 @@ if(link&&log){
         body.replaceChildren(...main.childNodes);loaded=true;
       }catch{location.href=link.href;return;}   // fall back to the page itself
     }
-    panel.hidden=!open;log.hidden=open;link.setAttribute('aria-expanded',String(open));
+    panel.hidden=!open;log.hidden=open;if(compose)compose.hidden=open;link.setAttribute('aria-expanded',String(open));
     if(open)close.focus({preventScroll:true});
+    try{document.dispatchEvent(new CustomEvent('demoinfo',{detail:{open}}));}catch{}   // SV2-838: app.js relights Table chat / the chat icon
   };
+  // SV2-838: Table chat and the header's chat icon switch back to the chat (app.js asks, the panel closes itself)
+  document.addEventListener('demoinfo:close',()=>{if(!panel.hidden)show(false);});
   // SV2-769: one side panel at a time. Opening Table settings closes Demo information, and the reverse.
   const settings=document.querySelector('details.audio-settings');
   settings?.addEventListener('toggle',()=>{if(settings.open&&!panel.hidden)show(false);});

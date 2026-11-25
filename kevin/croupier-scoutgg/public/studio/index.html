@@ -236,7 +236,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .preview-note{max-width:100%;white-space:nowrap;overflow:hidden}.preview-note #pnSpec{overflow:hidden;text-overflow:ellipsis}
 .preview-wm{right:-140px;bottom:-140px;width:320px}
 @media (max-width:1100px){#pnSpec,.preview-note span:nth-child(2),.preview-wm{display:none}.foot-lic{white-space:normal}}
-.stage>img.felt-logo{position:absolute;z-index:2;inset:auto;left:50%;top:63%;width:36%;height:auto;max-height:9%;object-fit:contain;transform:translate(-50%,-50%) perspective(400px) rotateX(38deg);opacity:.5;filter:drop-shadow(0 1px 0 #0006);pointer-events:none}
+.stage>img.felt-logo{position:absolute;z-index:2;inset:auto;left:50%;top:63%;width:36%;height:auto;max-height:9%;object-fit:contain;transform:translate(-50%,-50%) perspective(400px) rotateX(38deg);opacity:.84;filter:url(#feltPrintPreview);pointer-events:none}
 .hdr-logo{display:block;max-width:clamp(70px,13vh,130px);max-height:clamp(22px,4vh,40px);object-fit:contain;object-position:left center;margin-bottom:clamp(6px,1vh,10px);filter:drop-shadow(0 2px 6px #000a)}
 .hdr-logo:not([hidden])+.brand{font-size:clamp(10px,1.4vh,13px);opacity:.85}.hdr-logo:not([hidden])+.brand img{width:clamp(12px,1.5vh,15px)}
 .drop{position:relative;display:block;border:1px dashed #dbc18a55;border-radius:12px;background:var(--panel3);cursor:pointer;transition:border-color .15s,background .15s}
@@ -307,6 +307,8 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 .ready-main{grid-template-columns:minmax(0,1fr);padding:24px}.ready-stage{justify-content:center}.ready-info h1{font-size:40px}
 .step-in{padding-left:18px}.felts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="/chip3d.css">
+<link rel="stylesheet" href="/studio/chip-editor.css">
 </head>
 <body>
 
@@ -355,7 +357,7 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <div class="ov-icons"><button class="ov-btn" id="soundBtn" type="button" aria-label="Turn sound off" aria-pressed="true"><svg class="on-i" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg class="off-i" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button class="ov-btn ov-exit" id="exitBtn" type="button" aria-label="Leave table"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
 </div>
 <div class="ov-wm" aria-hidden="true"><span>scout<b>/</b>gaming</span></div>
-<img class="felt-logo" id="feltLogo" alt="" hidden><div class="speaking" id="speaking">Welcome to the table.</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="feltPrintPreview" color-interpolation-filters="sRGB" x="-4%" y="-8%" width="108%" height="116%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" result="fiber"/><feColorMatrix in="fiber" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .22 .22 0 0 .66" result="wear"/><feComposite in="SourceGraphic" in2="wear" operator="in" result="printed"/><feGaussianBlur in="printed" stdDeviation=".35"/></filter></svg><img class="felt-logo" id="feltLogo" alt="" hidden><div class="speaking" id="speaking">Welcome to the table.</div>
 <div class="ov-bottom">
 <div class="ov-prompt">Choose a chip and place your bet</div>
 <div class="chips" id="ovChips"></div>
@@ -374,6 +376,7 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <div class="grid2" role="radiogroup" aria-label="Dealer">
 <!-- Emil 14 Oct (Svenska Spel demo): Astrid 2.0 is "Astrid"; the first Astrid is retired from the builder (studio.js RETIRED) -->
 <button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="astrid2" aria-checked="true"><img src="assets/astrid2.jpg?v=20261014" alt=""><div class="meta"><strong>Astrid</strong><span>AI dealer · English</span></div></button>
+<button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="adebayor" aria-checked="false" hidden data-local><img src="assets/adebayor.jpg" alt=""><div class="meta"><strong>Adebayor</strong><span>AI dealer · lokal, byggs live från Klippstudion</span></div></button>
 <button class="opt dealer-opt" type="button" role="radio" data-k="dealer" data-val="paow" aria-checked="false"><img src="assets/paow.jpg" alt=""><div class="meta"><strong>Paow</strong><span>AI dealer · Svenska, English</span></div></button>
 </div>
 </div></div></div>
@@ -423,6 +426,12 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <button class="opt limit-opt" type="button" role="radio" data-k="limit" data-val="prive" aria-checked="true"><span class="lt">Privé<span class="tag">Standard</span></span><span class="range">$5 – $2,000</span><span class="ld">Side bets up to $200 · Balance $1,000</span><span class="mini" data-chips="prive"></span></button>
 <button class="opt limit-opt" type="button" role="radio" data-k="limit" data-val="high" aria-checked="false"><span class="lt">High Roller<span class="tag">VIP</span></span><span class="range">$100 – $25,000</span><span class="ld">Side bets up to $1,000 · Balance $50,000</span><span class="mini" data-chips="high"></span></button>
 </div>
+<div class="chip-editor" id="chipEditor" aria-label="Table chips">
+<div class="ce-h"><span class="ce-t">Chips</span><span class="ce-hint" id="ceHint">3–7 amounts · $5 – $2,000</span><button type="button" class="ce-reset" id="ceReset">Reset</button></div>
+<div class="ce-row" id="ceRow"></div>
+<form class="ce-add" id="ceAddForm"><input id="ceIn" type="number" inputmode="numeric" min="1" step="1" placeholder="Add a chip, e.g. 75" aria-label="New chip amount"><button type="submit">Add</button></form>
+<p class="ce-err" id="ceErr" role="status"></p>
+</div>
 <div class="name-field"><label for="tableName">Table name</label><input id="tableName" type="text" maxlength="28" value="Privé Blackjack"></div>
 </div></div></div>
 </section>
@@ -443,7 +452,7 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <section class="step" data-step="tempo">
 <div class="step-h"><span class="sec-l">// 08 · Tempo</span><span class="step-v" data-v="tempo">Normal</span></div><p class="sec-d" id="tempoNote">How fast the dealer deals the cards. Her voice keeps its own pace.</p>
 <div class="step-b"><div><div class="step-in">
-<div class="seg seg-2" role="radiogroup" aria-label="Tempo"><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="1.5" aria-checked="true">Normal</button><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="2" aria-checked="false">Fast</button></div>
+<div class="seg" role="radiogroup" aria-label="Tempo"><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="1" aria-checked="true">Normal</button><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="1.5" aria-checked="false">Fast</button><button type="button" class="opt seg-o" role="radio" data-k="tempo" data-val="2" aria-checked="false">Turbo</button></div>
 </div></div></div>
 </section>
 
@@ -482,7 +491,10 @@ a{color:#d6ff3a}a:hover{color:#e3ff70}
 <section id="play" class="screen" data-screen-label="Play"><div class="play-bg" id="playBg"></div><div id="playHome"></div><button class="btn-quiet play-back" type="button" id="backBuild">← Back to Table Studio</button><div class="play-tip">Esc to leave the table</div></section>
 <div class="launch" id="launch"><div class="launch-in"><div class="launch-mark"><div class="ring"></div><span class="lm-slash">/</span></div><div class="kicker">AI live casino</div><strong>Setting up your table</strong><div class="launch-steps"><span><b>01</b>Seating the dealer</span><span><b>02</b>Dressing the table</span><span><b>03</b>Loading voice clips</span></div></div></div>
 
+<script src="/studio/chip-editor.js" defer></script>
 <script src="studio.js" defer></script>
+<script src="/local-dealers.js"></script>
+<script type="module" src="/chip3d.js"></script>
 <script src="/notice.js"></script>
 <script src="/maintenance-notice.js"></script>
 </body>

@@ -114,3 +114,82 @@ test('her brain with several messages: numbered, read as one conversation; two r
   const en = await chat.bordSvar({ tableId: 'bunt', meddelanden: [{ namn: 'Anna', text: 'hello' }] });
   assert.equal(en.text, 'Hello Anna.'); assert.equal(en.svar, undefined);
 });
+
+// Kevin 24 Nov: Skorpion Live and the Betsson girl, the local dealers built live in Klippstudio, at the shared table chat with
+// characters of their own (server/blackjack-personas/skorpionlive/, betssondam/).
+const { loadPersona } = await import('../server/roulette-chat.mjs');
+const { readFileSync, readdirSync } = await import('node:fs');
+const BJ = path.join(SERVER, 'blackjack-personas'), ROU = path.join(SERVER, 'roulette-personas');
+const keyRe = (k) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu');   // roulette-chat.mjs keyRe
+
+test('every blackjack persona loads with its own name, the shared rules and facts, and a life of its own', () => {
+  const NAMES = { astrid2: 'Astrid', paow: 'Paow', skorpionlive: 'Skorpion', betssondam: 'Betsson-dam' };
+  assert.deepEqual(readdirSync(BJ).filter((d) => d !== '_shared').sort(), Object.keys(NAMES).sort());
+  for (const [dealer, name] of Object.entries(NAMES)) {
+    const p = loadPersona(BJ, dealer, { game: 'blackjack', loreDir: ROU });
+    assert.equal(p.name, name, dealer);
+    assert.match(p.system, new RegExp(`^You are ${name}, the dealer at this blackjack table`), dealer);
+    assert.match(p.system, /never say whether to hit, stand, double, split/, `${dealer}: the shared rules`);
+    assert.match(p.system, /pays 3 to 2: a bet of 100 wins 150/, `${dealer}: the blackjack facts`);
+  }
+  // one Swedish key each (a local dealer's table is Swedish or English)
+  const SV = {
+    skorpionlive: { nickname: 'smeknamn', 'sunday-football': 'fotboll', keeper: 'målvakt', moustache: 'mustasch', 'why-blackjack': 'varför blackjack', home: 'var kommer du',
+      'match-tips': 'vem vinner', jersey: 'tröja', 'real-player': 'ser ut som', 'now-ai': 'är du en bot',
+      // Kevin 24 Nov: football history he tells as a fan (Higuita, Colombia in 1990 and 1994, the Escobar years)
+      'scorpion-kick-1995': 'berätta en historia', 'el-loco': 'galen målvakt', 'italia-90': 'vm 90', 'usa-94': 'vm 94', 'andres-escobar': 'självmål',
+      'escobar-guide': 'knarkkung', 'la-catedral': 'fängelse', 'higuita-1993': 'kidnappning', 'dark-1989': 'domare',
+      // Kevin 24 Nov ("he rejects speaking about pablo"): more of the Escobar years to tell, each one asked for (English and Spanish)
+      'escobar-hippos': 'hippos', 'escobar-forbes': 'forbes', 'escobar-burned-cash': 'burned money', 'escobar-rats': 'rats', 'escobar-plata-o-plomo': 'plata o plomo',
+      'escobar-football': 'the two escobars', 'escobar-end': 'rooftop' },
+    betssondam: { welcome: 'första gången', smile: 'varför ler du', regulars: 'minns du mig', calm: 'stressad', football: 'fotboll', 'why-blackjack': 'varför blackjack',
+      name: 'heter du', home: 'hur gammal', jersey: 'tröja', 'now-ai': 'är du en robot',
+      // Kevin 24 Nov ("she needs to be argentiniaan so she speaks about messi")
+      'not-messi': 'känner du messi', 'messi-2022': 'vm 2022', 'messi-napkin': 'servett', 'messi-getafe': 'bästa mål', 'copa-america': 'brasilien',
+      'inter-miami': 'inter miami', 'messi-news': 'nyheter om messi', 'maradona-1986': 'hand of god', 'three-stars': 'three stars' },
+  };
+  for (const dealer of ['skorpionlive', 'betssondam']) {
+    const p = loadPersona(BJ, dealer, { game: 'blackjack', loreDir: ROU }), own = JSON.parse(readFileSync(path.join(BJ, dealer, 'lore.json'), 'utf8'));
+    assert.ok(!p.realPerson, `${dealer}: a character, not a real person`);
+    assert.doesNotMatch(p.system, /Kråkö|ferr(y|ies)|Paradise Hotel/i, `${dealer}: nothing of Astrid or Paow`);
+    assert.doesNotMatch(p.jokeTopics, /archipelago/, `${dealer}: his own joke topics, not Astrid's default`);
+    assert.match(p.system, /never speak for a brand, a club or a betting company/, `${dealer}: the jersey is the table's kit`);
+    const ids = own.entries.map((e) => e.id);
+    assert.equal(new Set(ids).size, ids.length, `${dealer}: unique ids`);
+    assert.deepEqual([...ids].sort(), Object.keys(SV[dealer]).sort());
+    for (const e of own.entries) assert.ok(e.text.length > 40 && e.keys.length >= 4 && e.keys.includes(SV[dealer][e.id]), `${dealer} ${e.id}: its text, and keys with the Swedish ${SV[dealer][e.id]}`);
+    assert.deepEqual(own.entries.filter((e) => e.guide).map((e) => e.id).filter((id) => ['home', 'jersey'].includes(id)).sort(), ['home', 'jersey'], `${dealer}: no hometown, no brand talk`);
+  }
+});
+
+test("Skorpion's and the Betsson girl's keys find the topic in both languages and stay quiet on everyday table chat", () => {
+  const hits = (dealer, text) => JSON.parse(readFileSync(path.join(BJ, dealer, 'lore.json'), 'utf8')).entries.filter((e) => e.keys.some((k) => keyRe(k).test(text))).map((e) => e.id);
+  const want = {
+    skorpionlive: { 'why are you called skorpion?': 'nickname', 'vad heter du?': 'nickname', 'do you play football?': 'sunday-football', 'spelar du fotboll?': 'sunday-football',
+      'where are you from?': 'home', 'var kommer du ifrån?': 'home', 'who wins the derby?': 'match-tips', 'vem vinner derbyt?': 'match-tips', 'do you work for betsson?': 'jersey',
+      'jobbar du för betsson?': 'jersey', 'you look like a famous keeper': 'real-player', 'nice moustache': 'moustache', 'are you real?': 'now-ai', 'är du en bot?': 'now-ai' },
+    betssondam: { 'what is your name?': 'name', 'vad heter du?': 'name', 'where are you from?': 'home', 'hur gammal är du?': 'home', 'first time here, a bit nervous': 'welcome',
+      'första gången här': 'welcome', 'why are you always smiling?': 'smile', 'do you remember me?': 'regulars', 'do you work for betsson?': 'jersey', 'snygg tröja!': 'jersey',
+      'do you like football?': 'football', 'are you a bot?': 'now-ai', 'är du en robot?': 'now-ai' },
+  };
+  for (const [dealer, cases] of Object.entries(want)) for (const [t, id] of Object.entries(cases)) assert.ok(hits(dealer, t).includes(id), `${dealer}: ${t} -> ${id} (${hits(dealer, t)})`);
+  for (const dealer of Object.keys(want)) for (const t of ['hej skorpion', 'hi betsson girl', 'hej betsson-dam', 'how are you', 'jag kände mig lugn', 'dealern har 17', 'nice hand',
+    'grattis peter', 'winner winner', 'jag vann!', 'looks like a good hand', 'thanks, you too'])
+    assert.deepEqual(hits(dealer, t), [], `${dealer}: ${t}`);
+});
+
+test('BJ_CHAT_DEALERS from the .env counts: the server replaces the list in place after reading it; without it Astrid and Paow', async () => {
+  const { chatDealersFromEnv } = await import('../server/blackjack-bordchatt.mjs');
+  const before = [...CHAT_DEALERS], held = CHAT_DEALERS;
+  try {
+    assert.equal(chatDealersFromEnv({}), held); assert.deepEqual(held, before, 'nothing set: unchanged');
+    chatDealersFromEnv({ BJ_CHAT_DEALERS: 'astrid2, paow,skorpionlive ,betssondam' });
+    assert.deepEqual(held, ['astrid2', 'paow', 'skorpionlive', 'betssondam'], 'replaced in place: every holder of CHAT_DEALERS sees it');
+    const bj = createBlackjackChatt({ chat: {}, shared: { talkUntil: () => 0, language: () => 'en', snapshot: () => ({ players: [] }) }, dealerOf: () => 'skorpionlive', log: () => {},
+      speak: async () => null, broadcast: () => {}, send: () => {} });
+    assert.ok(bj.handles('skorpionlive') && bj.handles('betssondam') && bj.handles('paow'));
+    assert.equal(bj.callsLate('x'), CALLS_LATE);
+  } finally { CHAT_DEALERS.splice(0, CHAT_DEALERS.length, ...before); }
+  // the server reads its .env (loadEnv) after this module is loaded: it applies the list right after
+  assert.match(readFileSync(path.join(SERVER, 'server.mjs'), 'utf8'), /\nloadEnv\(\);\nchatDealersFromEnv\(\);/);
+});

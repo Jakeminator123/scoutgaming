@@ -1,0 +1,255 @@
+{
+  "sv/greet_guest": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 14:36",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_1": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:42",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_1.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_2": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:42",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_2.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_3": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:43",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_3.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_4": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:43",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_4.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_5": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:44",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_5.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_6": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:44",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_6.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/blackjack_7": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:44",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/blackjack_7.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/dealerblackjack_1": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:45",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/dealerblackjack_1.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/dealerblackjack_2": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:46",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/dealerblackjack_2.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/dealerblackjack_3": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:47",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/dealerblackjack_3.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/peek_1": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:47",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/peek_1.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/peek_2": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:47",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/peek_2.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  },
+  "sv/peek_3": {
+    "lipsync": "LatentSync 1.6",
+    "synced": "2026-11-22 16:48",
+    "voice_detail": {
+      "provider": "elevenlabs",
+      "voice": "WZVEBKUreb9jAKojf0QF",
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.85,
+        "use_speaker_boost": true
+      },
+      "label": "ElevenLabs · Paow · v3 · stab 0.5"
+    },
+    "voice": "ElevenLabs · Paow · v3 · stab 0.5",
+    "voice_wav": "_work/sv/peek_3.applied.wav",
+    "passes": 1,
+    "base": "idle-v2/breath.mp4"
+  }
+}

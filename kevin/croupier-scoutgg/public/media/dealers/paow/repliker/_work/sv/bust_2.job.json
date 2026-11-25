@@ -1,0 +1,16 @@
+{
+  "state": "done",
+  "step": "klar, ersatt i spelet",
+  "engine": "MuseTalk 1.5",
+  "pid": 14024,
+  "updated": 1795357288.817536,
+  "elapsed": 7.2,
+  "head": {
+    "x": 274,
+    "y": 46,
+    "side": 512,
+    "face": "paow_vila2x"
+  },
+  "seconds": 7.2,
+  "duration": 2.72
+}

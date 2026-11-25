@@ -35,7 +35,8 @@ test('the clips stay: Astrid\'s banks and every ready dealer\'s own takes still 
   }
   for(const dealer of ['paow','astrid2'])
     // a language is a folder with takes in it (the deploy keeps the empty folders of deleted languages, 10 Nov)
-    for(const language of readdirSync(new URL(`dealers/${dealer}/repliker/`,media)).filter(l=>readdirSync(new URL(`dealers/${dealer}/repliker/${l}/`,media)).some(f=>f.endsWith('.mp4'))))
+    // (and only sv, en, ...: Klippstudio keeps its stills, work files and notes beside them: thumbs/, _work/, klippstudio.json, Kevin 22 Nov)
+    for(const language of readdirSync(new URL(`dealers/${dealer}/repliker/`,media)).filter(l=>/^[a-z]{2}$/.test(l)&&readdirSync(new URL(`dealers/${dealer}/repliker/${l}/`,media)).some(f=>f.endsWith('.mp4'))))
       assert.ok(existsSync(new URL(`dealers/${dealer}/repliker/${language}/dealerbust_1.mp4`,media)),`${dealer}/${language}`);
 });
 

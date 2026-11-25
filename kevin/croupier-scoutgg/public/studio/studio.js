@@ -4,7 +4,9 @@
 // felt-mask-astrid-v2 = the keyed dealers' v2 table minus her cut-out.
 // Emil 10 Nov: the game's two dealers (server/studio-tables.mjs DEALER_LANGS); the others are in the git tag
 // arkiv/blackjack-alla-dealers-2026-11-10.
-const DEALERS={paow:{name:'Paow',cut:'assets/cut-paow.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'},astrid2:{name:'Astrid',cut:'assets/cut-astrid2.png',mask:'assets/felt-mask-astrid2-v2.png',room:'-v2'}};
+const DEALERS={paow:{name:'Paow',cut:'assets/cut-paow.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'},astrid2:{name:'Astrid',cut:'assets/cut-astrid2.png',mask:'assets/felt-mask-astrid2-v2.png',room:'-v2'},adebayor:{name:'Adebayor',cut:'assets/cut-adebayor.png',mask:'assets/felt-mask-paow-v2.png',room:'-v2'}};
+// Kevin 28 Oct: a dealer that exists only on this machine (LOCAL_DEALERS, /local-dealers.js) shows in the picker here
+for(const d of globalThis.LOCAL_DEALERS??[])document.querySelector(`.dealer-opt[data-val="${d}"][data-local]`)?.removeAttribute('hidden');
 const ROOMS={darkhall:'Dark Hall',mahogany:'Mahogany Privé',golden:'Golden Salon',azure:'Azure Venue'};
 const FELTS={prive:{name:'Privé',c:null},emerald:{name:'Emerald Club',c:'#125c43'},midnight:{name:'Midnight',c:'#213e70'},burgundy:{name:'Burgundy',c:'#70253c'},custom:{name:'Custom',c:null}};
 const LANGS={en:{name:'English',tts:'en-GB',line:'Welcome to the table. Place your bets.'},sv:{name:'Svenska',tts:'sv-SE',line:'Välkommen till bordet. Placera era insatser.'}};
@@ -12,16 +14,21 @@ const LIMITS={casual:{name:'Casual',range:'$1 – $500',bal:'$500.00',chips:[1,5
 const CHIP={1:['#e8e2d4','#a9a294','#5a554c','#1c1a16'],5:['#1b7866','#0e4138'],10:['#b88441','#5d3c1c'],25:['#c55b42','#713227'],50:['#a85c9e','#572c56'],100:['#424a51','#181c20'],500:['#7852b3','#402957'],1000:['#d6b46a','#7d6230','#fff5da','#201c13'],5000:['#2f6496','#163252'],10000:['#9a3443','#4d1621'],25000:['#26282c','#0b0c0e','#dbc18a','#dbc18a']};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const KEY='scout-bj-demo';
-// Emil 10 Nov: two tempos, Normal 1.5x and Fast 2x (server/studio-tables.mjs TEMPOS); the clips stay the 1x originals
-const TEMPOS={'1.5':'Normal','2':'Fast'};
-let st=Object.assign({screen:'login',email:'',dealer:'astrid2',room:'darkhall',felt:'prive',custom:'#7a5a2a',lang:'en',limit:'prive',name:'Privé Blackjack',open:'dealer',sound:true,logo:'',logoName:'',logoPos:'both',layout:'desk',tempo:'1.5'},JSON.parse(localStorage.getItem(KEY)||'{}'));
+// Kevin 22 Nov: Normal is the clips' own speed (1x) again; Emil's 1.5x and 2x stay as Fast and Turbo (server/studio-tables.mjs
+// TEMPOS); the clips stay the 1x originals
+const TEMPOS={'1':'Normal','1.5':'Fast','2':'Turbo'};
+let st=Object.assign({screen:'login',email:'',dealer:'astrid2',room:'darkhall',felt:'prive',custom:'#7a5a2a',lang:'en',limit:'prive',name:'Privé Blackjack',open:'dealer',sound:true,logo:'',logoName:'',logoPos:'both',layout:'desk',tempo:'1'},JSON.parse(localStorage.getItem(KEY)||'{}'));
 // a saved choice of a dealer no longer in the game moves to the closest one, as his tables do (studio-tables.mjs
 // RETIRED_DEALERS); a saved Slow or Turbo to the nearest tempo
 const RETIRED={marten:'paow',dragge:'paow',astrid:'astrid2',adebayor:'astrid2'};if(RETIRED[st.dealer])st.dealer=RETIRED[st.dealer];
-if(!DEALERS[st.dealer])st.dealer='astrid2';if(!TEMPOS[st.tempo])st.tempo=Number(st.tempo)>1.75?'2':'1.5';
+if(!DEALERS[st.dealer])st.dealer='astrid2';if(!TEMPOS[st.tempo])st.tempo=Number(st.tempo)>1.75?'2':Number(st.tempo)>1.25?'1.5':'1';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const fmt=v=>v>=1000?(v/1000)+'K':String(v);
-function chipEl(v){const e=document.createElement('span');e.className='chip';const c=CHIP[v];e.style.setProperty('--c',c[0]);e.style.setProperty('--s',c[1]);if(c[2])e.style.setProperty('--r',c[2]);if(c[3])e.style.setProperty('--t',c[3]);e.textContent=fmt(v);return e}
+// Kevin 20 Nov: a table's own chips (the chip editor below). An amount without its own colour takes the nearest one below.
+const chipCol=v=>CHIP[v]||CHIP[Object.keys(CHIP).map(Number).filter(k=>k<=v).pop()??1];
+const LIMIT_RANGE={casual:[1,500],prive:[5,2000],high:[100,25000]};
+const chipsNow=()=>st.chips&&st.chipsFor===st.limit?st.chips:LIMITS[st.limit].chips;
+function chipEl(v){const e=document.createElement('span');e.className='chip';e.dataset.chip3d=v;const c=chipCol(v);e.style.setProperty('--c',c[0]);e.style.setProperty('--s',c[1]);if(c[2])e.style.setProperty('--r',c[2]);if(c[3])e.style.setProperty('--t',c[3]);e.textContent=fmt(v);return e}
 $$('[data-chips]').forEach(m=>LIMITS[m.dataset.chips].chips.forEach(v=>m.append(chipEl(v))));
 
 function swapImg(img,src){if(img.getAttribute('src')===src)return;img.classList.add('fading');const n=new Image();n.onload=()=>setTimeout(()=>{img.src=src;img.classList.remove('fading')},180);n.src=src}
@@ -40,9 +47,10 @@ paintFelt(d.mask,fc);
 $('#customSw').style.background=st.felt==='custom'?st.custom:'';
 $('#ovName').textContent=st.name||'Blackjack';$('#ovRange').textContent=L.range;$('#ovBal').textContent=L.bal;
 $('#ovBadge').textContent=d.name+' · AI dealer · '+st.lang.toUpperCase();
-const oc=$('#ovChips');oc.innerHTML='';L.chips.forEach((v,i)=>{const c=chipEl(v);if(i===0)c.classList.add('sel');oc.append(c)});
+const oc=$('#ovChips');oc.innerHTML='';chipsNow().forEach((v,i)=>{const c=chipEl(v);if(i===0)c.classList.add('sel');oc.append(c)});
 const vals={dealer:d.name,room:ROOMS[st.room],felt:FELTS[st.felt].name,lang:LANGS[st.lang].name,limit:L.name+' · '+L.range};
 for(const k in vals)$('[data-v="'+k+'"]').textContent=vals[k];
+renderChipEditor();
 $$('.opt[data-k]').forEach(o=>o.setAttribute('aria-checked',String(st[o.dataset.k]===o.dataset.val)));
 const order=['dealer','room','felt','lang','limit','brand','layout','tempo'];
 $$('.step').forEach(s=>{s.classList.toggle('open',s.dataset.step===st.open);s.classList.toggle('done',order.indexOf(s.dataset.step)<order.indexOf(st.open))});
@@ -51,7 +59,7 @@ const lg=st.logo,fl=$('#feltLogo'),hl=$('#hdrLogo');showLogo(lg,fl,hl);fl.hidden
 $('#drop').classList.toggle('has',!!lg);if(lg){$('#logoThumb').src=lg;$('#logoName').textContent=st.logoName}
 const posName={both:'Felt + header',felt:'Felt',header:'Header'}[st.logoPos];$('[data-v="brand"]').textContent=lg?posName:'No logo';$('#rsLogo').textContent=lg?st.logoName+' · '+posName:'None';
 const layName=st.layout==='mobile'?'Mobile view':'Desktop table';$('[data-v="layout"]').textContent=layName;$('#rsLayout').textContent=layName;
-// Emil 28 Oct / 10 Nov: the table's tempo, Normal 1.5x or Fast 2x, for both dealers.
+// Emil 28 Oct / 10 Nov, Kevin 22 Nov: the table's tempo, Normal 1x, Fast 1.5x or Turbo 2x, for both dealers.
 const tempoName=TEMPOS[st.tempo]??'Normal';$('[data-v="tempo"]').textContent=tempoName;$('#rsTempo').textContent=tempoName;
 $('#pnSpec').textContent=d.name+' · '+ROOMS[st.room]+' · '+L.name;$('#readyName').textContent=st.name||'Blackjack';
 $('#shareUrl').textContent=st.slug?location.host+'/t/'+st.slug:location.host+'/t/'+((st.name||'blackjack').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'table');
@@ -60,7 +68,7 @@ save()}
 function go(screen){st.screen=screen;$$('.screen').forEach(s=>s.classList.toggle('on',s.id===screen));
 const stage=$('#stage');if(screen==='ready')$('#readyHome').append(stage);else if(screen==='play'){$('#playHome').append(stage);$('#playBg').style.backgroundImage='url(assets/rooms/'+st.room+DEALERS[st.dealer].room+'-720.png)'}else $('#previewHome').prepend(stage);render()}
 // The languages each dealer speaks (Emil 10 Nov: Paow Swedish and English, Astrid English). Any other plays English.
-const VOICES={paow:['sv','en'],astrid2:['en']};
+const VOICES={paow:['sv','en'],astrid2:['en'],adebayor:['en','fr']};
 const voiceLang=(dealer,lang)=>(VOICES[dealer]??['en']).includes(lang)?lang:'en';
 function greetingClip(dealer,lang){lang=voiceLang(dealer,lang);
 return `/media/dealers/${dealer}/repliker/${lang}/greeting_1.mp4`}
@@ -141,7 +149,7 @@ $('#exitBtn').onclick=leave;$('#backBuild').onclick=()=>{if('speechSynthesis' in
 const loaded=src=>new Promise(ok=>{const i=new Image();i.onload=i.onerror=()=>ok();i.src=src});
 $('#createBtn').onclick=async()=>{const L=$('#launch');const sp=$$('.launch-steps span');sp.forEach(s=>s.classList.remove('done'));L.classList.add('on');
 const fail=m=>{L.classList.remove('on');alertCreate(m)};
-let t;try{const r=await fetch('/api/studio/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:st.name||'Blackjack',dealer:st.dealer,room:st.room,felt:st.felt,custom:st.custom,lang:st.lang,limit:st.limit,logoPos:st.logoPos,layout:st.layout,tempo:st.tempo,logo:st.logo||null,logoName:st.logo?st.logoName:null})});
+let t;try{const r=await fetch('/api/studio/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chips:st.chips&&st.chipsFor===st.limit?st.chips:null,name:st.name||'Blackjack',dealer:st.dealer,room:st.room,felt:st.felt,custom:st.custom,lang:st.lang,limit:st.limit,logoPos:st.logoPos,layout:st.layout,tempo:st.tempo,logo:st.logo||null,logoName:st.logo?st.logoName:null})});
 t=await r.json();if(r.status===401){L.classList.remove('on');st.email='';go('login');$('#formErr').textContent='Sign in to create a table.';return}if(!r.ok)return fail(t.error||'Could not create the table')}catch{return fail('Could not reach the server')}
 st.slug=t.slug;save();sp[0].classList.add('done');
 await loaded(DEALERS[st.dealer].cut);sp[1].classList.add('done');
@@ -163,4 +171,10 @@ if(hide.includes(st.dealer)||Object.hasOwn(RETIRED,st.dealer)){const first=$$('.
 const was=st.screen;st.email='';go('login');
 // After choosing a password the backoffice can send ?email=… so the sign-in is not typed twice (Kevin 12 Oct).
 {const pre=new URLSearchParams(location.search).get('email');if(pre&&/^[^@\s]+@[^@\s]+$/.test(pre)){$('#email').value=pre;$('#pw').focus()}}
-if(new URLSearchParams(location.search).has('resume'))fetch('/api/studio/session').then(r=>r.ok?r.json():{}).then(me=>{if(me.user){st.email=me.user;access(me);go(was&&was!=='login'?was:'builder')}}).catch(()=>{});
+// Locally (127.0.0.1/localhost) the server's LOCAL_BO_USER session reopens the builder without ?resume (Kevin 27 Oct).
+if(new URLSearchParams(location.search).has('resume')||['127.0.0.1','localhost'].includes(location.hostname))fetch('/api/studio/session').then(r=>r.ok?r.json():{}).then(me=>{if(me.user){st.email=me.user;access(me);go(was&&was!=='login'?was:'builder')}}).catch(()=>{});
+
+// ---- the table's own chips (Kevin 20 Nov): the shared editor, chip-editor.js ----
+var chipEditor=window.ChipEditor({chips:chipsNow,preset:()=>LIMITS[st.limit].chips,range:()=>LIMIT_RANGE[st.limit],
+ set:list=>{st.chips=list;st.chipsFor=st.limit;save();render()}});
+function renderChipEditor(){chipEditor?.refresh()}

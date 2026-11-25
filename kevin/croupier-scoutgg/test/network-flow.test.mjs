@@ -125,7 +125,7 @@ test('exactly one video element is the one on screen', () => {
 // lip-sync clip, never one without the other; on a line too poor for that, the text alone.
 test('every recorded line has its sound as a small audio-only file, and a line\'s voice is that file', () => {
   const root = new URL('../public/media/dealers/', import.meta.url);
-  for (const dealer of ['astrid2', 'paow']) for (const lang of fs.readdirSync(new URL(`${dealer}/repliker/`, root))) {
+  for (const dealer of ['astrid2', 'paow']) for (const lang of fs.readdirSync(new URL(`${dealer}/repliker/`, root)).filter(l => /^[a-z]{2}$/.test(l))) {   // Klippstudio keeps thumbs/, _work/ and klippstudio.json beside the languages (Kevin 22 Nov)
     const clips = fs.readdirSync(new URL(`${dealer}/repliker/${lang}/`, root)).filter(f => f.endsWith('.mp4'));
     if (!clips.length) continue;   // a language no longer in the game: the server keeps its empty folder
     for (const c of clips) {
@@ -154,7 +154,13 @@ test('a talk starts only with both her voice and her mouth here; a table line wa
 
 test('the table plays for someone watching: no seat is needed to see the takes, the cards and the lines', () => {
   const shared = pub('shared-table.js');
-  assert.match(shared, /if\(document\.hidden\)return;updateClock\(\);if\(!state\)return;/);
+  // Kevin 23 Nov ("she needs to keep going even if im off screen ... like it loses connection"): a hidden page keeps following
+  // the table (its state, its clock, her lines); only the takes wait until it is shown, unless it is still being painted
+  assert.match(shared, /if\(document\.hidden&&!painting\(\)\)\{updateClock\(\);if\(state\)syncTalk\(time\(\)\);return;\}\n\s*updateClock\(\);if\(!state\)return;/);
+  assert.match(shared, /const painting=\(\)=>performance\.now\(\)-paintedAt<600;/);
+  assert.match(shared, /\n\s*if\(polling\|\|sending\)return;polling=true;/, 'the state is asked for while the page is hidden too');
+  assert.doesNotMatch(shared, /if\(document\.hidden\|\|polling\|\|sending\)return/);
+  assert.match(shared, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)\{stepKey=null;clock\.reset\(\);fetchState\(\);syncPlayback\(\);\}\}\);/, 'shown again: the takes start in step with the clock');
   assert.doesNotMatch(shared, /if\(!state\|\|!entered\)return;/);
   assert.match(shared, /if\(!entered&&!mediaPromise\)void ensureMedia\(\);/);
   assert.match(pub('scout-ui.css'), /\.gate\[data-step=boxes\] \{ background:none; backdrop-filter:none; pointer-events:none; \}/);

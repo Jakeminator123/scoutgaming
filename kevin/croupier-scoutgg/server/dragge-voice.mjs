@@ -23,9 +23,32 @@ const DEALER_VOICES = {
   // Astrid 2.0: the voice her recorded lines have, Cartesia Freja like the first Astrid (Emil 14 Oct: not ElevenLabs), through
   // the server's Cartesia socket (useCartesia). She is lip-synced by the moving lip sync (rorlig-lipsync.mjs) only: no
   // rest-image endpoint exists for her, so without that worker her answer is text.
+  // Adebayor (Kevin 29 Oct: voice PiGyGh3I6t288DXzqeDV): ElevenLabs, lip-synced by the moving lip sync only (his pod lane);
+  // no rest-image endpoint, so without that worker his answer is text. He exists only where LOCAL_DEALERS lists him.
+  // His voice lives in Impactwin's ElevenLabs account (Kevin 29 Oct), not the game's: keyEnv names the env variable with that key
+  adebayor: { voice: 'PiGyGh3I6t288DXzqeDV', keyEnv: 'ELEVENLABS_IMPACTWIN_KEY', endpoint: process.env.ADEBAYOR_LIPSYNC_ENDPOINT ?? null,
+    reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.5, similarity_boost: 0.85, style: 0.15, use_speaker_boost: true } } } },
   astrid2: { tts: 'cartesia', voice: null, endpoint: process.env.ASTRID2_LIPSYNC_ENDPOINT ?? null,
     reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.5, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true } } } },
+  // Kevin 24 Nov: the two dealers built live in Klippstudio for the live-casino camera speak as Adebayor does: ElevenLabs, their
+  // mouths drawn by the moving lip sync only (no rest-image endpoint: without that worker the answer is text), and only where
+  // LOCAL_DEALERS lists them. Both voices are in the game's own ElevenLabs account (ELEVENLABS_VIDEO_KEY), so no keyEnv.
+  // Skorpion Live: the voice Kevin gave him (24 Nov), the clone "Scorpion"; Adebayor's read, a little looser for his big personality
+  // codes: the languages ElevenLabs is told he speaks (Kevin 24 Nov, "a mode to switch to spanish": his Spanish answers are
+  // read as Spanish, blackjack-bordchatt.mjs chatLanguage); every other dealer is read in Swedish or English as before
+  skorpionlive: { voice: 'fpeUuNZbcfZX5VywXrB1', endpoint: null, codes: ['sv', 'en', 'es'],
+    reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.45, similarity_boost: 0.85, style: 0.25, use_speaker_boost: true } } } },
+  // The Betsson girl (betssondam): the voice Kevin picked (24 Nov 09:10, "bettson girl voice K78W3JJWC2ItrTwB5por id"), the clone
+  // "Bettssongirl" in the game's account; read steady and warm
+  betssondam: { voice: 'K78W3JJWC2ItrTwB5por', endpoint: null, codes: ['sv', 'en', 'es'],   // Kevin 24 Nov: Argentinian, her Spanish read as Spanish
+    reads: { any: { model: 'eleven_multilingual_v2', settings: { stability: 0.55, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true } } } },
 };
+// How words are said, not written (Kevin 22 Nov: "när Paow säger blackjack säger hon bleckjeck"): the Swedish read garbles
+// "Blackjack" as one word; as two known words it is said the way a Swede says the game. Only the voice gets this; the
+// caption keeps the real word.
+// Kevin 24 Nov (the Spanish mode): a gender-neutral "bienvenid@" or "amig@" is said with an o, never as "arroba"
+const SAY = { sv: [[/\b([Bb])lackjack/g, '$1lack jack']], es: [[/(\p{L})@(s?)(?![\p{L}])/gu, '$1o$2']] };
+export const spoken = (text, language) => (SAY[language] ?? []).reduce((t, [re, to]) => t.replace(re, to), String(text ?? ''));
 export const voiceRead = (dealer, language) => DEALER_VOICES[dealer].reads[language] ?? DEALER_VOICES[dealer].reads.any;
 export const voiceSettings = (dealer, language) => voiceRead(dealer, language).settings;
 export const hasVoice = dealer => Object.hasOwn(DEALER_VOICES, dealer);
@@ -43,7 +66,7 @@ function secret(name, files, { env = true } = {}) {
   return '';
 }
 const home = process.env.HOME ?? '';
-// the game's ElevenLabs key, or a dealer's own account (DEALER_VOICES[dealer].keyEnv)
+// the game's ElevenLabs key, or a dealer's own account (DEALER_VOICES[dealer].keyEnv, e.g. Adebayor in Impactwin's account)
 const XI = (dealer = null) => (dealer && DEALER_VOICES[dealer]?.keyEnv && process.env[DEALER_VOICES[dealer].keyEnv]) || secret('ELEVENLABS_VIDEO_KEY', [path.join(home, '.config/croupier/agent.env'), '/etc/croupier/agent.env']);
 // Local QA sets RUNPOD_API_KEY=local-qa-disabled for Astrid's pipeline; Dragge's voice reads the real key file then.
 const RP = () => secret('DRAGGE_RUNPOD_API_KEY', []) || secret('RUNPOD_API_KEY', [path.join(home, '.config/croupier/runpod.env')]);
@@ -54,6 +77,9 @@ const POD_AVATARS = { paow: 'paow_vila2x' };
 const pod = { pool: null, dealers: new Set(), queue: {} };
 export function useLipsyncPod(pool, dealers = []) { pod.pool = pool; pod.dealers = new Set(dealers.filter(d => Object.hasOwn(POD_AVATARS, d))); }
 const onPod = dealer => Boolean(pod.pool && pod.dealers.has(dealer));
+// a dealer whose voice and mouth come from a connected dial-in worker right now (our own GPU locally, Kevin 22 Nov): RunPod's
+// state says nothing about whether he can speak (runpod-notice.mjs servedElsewhere)
+export const podServes = dealer => onPod(dealer) && Boolean(pod.pool.for(POD_AVATARS[dealer]).sessionReady);
 // The pod engine takes one utterance at a time per dealer; a second reply waits its turn instead of failing.
 function podLipsync(dealer, pcm) {
   const run = (pod.queue[dealer] ?? Promise.resolve()).catch(() => {}).then(() => pod.pool.for(POD_AVATARS[dealer]).lipsync(pcm, RATE));
@@ -101,6 +127,7 @@ export function draggeWarm(dealer = 'paow') {
 
 /** His voice saying `text`: s16le mono at RATE, at -16 LUFS (Emil's recipe), or throws. */
 export async function draggeVoice(text, language, { fetchImpl = fetch, dealer = 'paow' } = {}) {
+  text = spoken(text, language);
   if (onCartesia(dealer)) {
     if (!cartesia) throw new Error('voice: no Cartesia');
     return normalizePcm16(Buffer.from(await cartesia(text, language)), RATE).pcm;
@@ -108,7 +135,7 @@ export async function draggeVoice(text, language, { fetchImpl = fetch, dealer = 
   const read = voiceRead(dealer, language), VOICE = read.voice || DEALER_VOICES[dealer].voice;   // a read may carry its own voice
   const tts = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=pcm_${RATE}`, {
     method: 'POST', headers: { 'xi-api-key': XI(dealer), 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(30000),
-    body: JSON.stringify({ text, model_id: read.model, ...(read.model === 'eleven_v3' ? {} : { language_code: ['sv', 'en'].includes(language) ? language : 'en' }),
+    body: JSON.stringify({ text, model_id: read.model, ...(read.model === 'eleven_v3' ? {} : { language_code: (DEALER_VOICES[dealer].codes ?? ['sv', 'en']).includes(language) ? language : 'en' }),
       voice_settings: read.settings }),
   });
   if (!tts.ok) throw new Error(`voice ${tts.status}`);
@@ -118,6 +145,9 @@ export async function draggeVoice(text, language, { fetchImpl = fetch, dealer = 
 
 /** mp4 url in answersDir with Dragge saying `text`, or throws. */
 export async function draggeSay(text, language, answersDir, { fetchImpl = fetch, dealer = 'paow' } = {}) {
+  // A dealer with neither a rest-image endpoint nor the pod (Adebayor, Skorpion Live, the Betsson girl: the moving lip sync
+  // only) can never get this clip: said before his voice is bought, not after (it was thrown away).
+  if (!onPod(dealer) && !DEALER_VOICES[dealer].endpoint) throw new Error(`no rest-image lip sync for ${dealer}`);
   // crf 13 costs nothing on the worker's NVENC; ultrafast keeps a worker without NVENC at ~4 s instead of ~7.5 s.
   const pcm = await draggeVoice(text, language, { fetchImpl, dealer });
   const t0 = Date.now();
@@ -126,7 +156,7 @@ export async function draggeSay(text, language, answersDir, { fetchImpl = fetch,
     await mkdir(answersDir, { recursive: true });
     const name = `${randomUUID()}.mp4`;
     await writeFile(path.join(answersDir, name), mp4);
-    return { url: `/answers/${name}`, frames: meta.frames, ms: Date.now() - t0 };
+    return { url: `/answers/${name}`, frames: meta.frames, ms: Date.now() - t0, engine: meta.engine ?? null };   // which lip sync made it (Klippstudio shows it)
   }
   let job = await lipsync({ op: 'lipsync', wav_b64: wav(pcm).toString('base64'), crf: 13, preset: 'ultrafast' }, fetchImpl, dealer);
   if (job.output?.error) throw new Error(job.output.error);

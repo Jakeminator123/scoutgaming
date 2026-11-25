@@ -6,7 +6,7 @@
   // Same choice as dealers.js pick() and savedRoom(): ?dealer / ?room first, then the viewer's saved one. Keep V and the
   // lists in step with dealers.js (test/network-flow.test.mjs holds them to it: with another V the room and the plate
   // were fetched twice, 2.8 MB more at the start, Emil 12 Nov).
-  var V = '?v=20261023a', KEYED = ['paow', 'astrid2'], ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
+  var V = '?v=20261119b', KEYED = ['paow', 'astrid2'], ROOMS = ['darkhall', 'mahogany', 'golden', 'azure'];
   var st = document.getElementById('stage'), im = st && st.querySelector('.still');
   if (!st || !im) return;
   var d = 'astrid2', room = 'darkhall';

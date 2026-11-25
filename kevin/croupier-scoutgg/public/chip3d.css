@@ -1,0 +1,9 @@
+/* 3D chips (chip3d.js): the rendered chip replaces the flat CSS chip. Without WebGL nothing is painted and the CSS chip stays. */
+.chip-picker button.chip3d { background: var(--chip3d) center / 100% 100% no-repeat transparent !important; border: 0 !important;
+  box-shadow: none !important; color: transparent !important; text-shadow: none !important; filter: drop-shadow(0 4px 4px rgba(0,0,0,.5)); }
+.chip-picker button.chip3d[aria-pressed=true] { outline: none; filter: drop-shadow(0 0 0 #fff5da) drop-shadow(0 0 3px #f0d68c) drop-shadow(0 6px 6px rgba(0,0,0,.55)); }
+.chip3d-tile { display: inline-block; width: 64px; height: 64px; background: var(--chip3d) center / contain no-repeat;
+  filter: drop-shadow(0 5px 5px rgba(0,0,0,.5)); }
+.chip-picker button.chip3d-btn { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+.chip-picker button.chip3d-btn .chip3d-img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 4px rgba(0,0,0,.5)); pointer-events: none; }
+.chip-picker button.chip3d-btn[aria-pressed=true] .chip3d-img { filter: drop-shadow(0 0 3px #f0d68c) drop-shadow(0 6px 6px rgba(0,0,0,.55)); }

@@ -22,12 +22,28 @@ export function createVoicePool({ busy = () => false, create = () => new Audio()
       unlocked = true;
       for (const a of pool) { if (a.dataset.src) continue; a.muted = true; a.src = SILENT_WAV; Promise.resolve(a.play()).then(() => a.pause()).catch(() => {}); }
     },
-    /** Loads a line's sound into a free element ahead of time (nothing when it is loaded already or all are taken). */
-    warm(url) {
+    /**
+     * Loads a line's sound into a free element ahead of time (nothing when it is loaded already or all are taken).
+     * until: the moment (ms, Date.now()) after which this line can no longer be said: its element is then free for the
+     * next line to warm.
+     * Kevin 23 Nov ("she's stopped talking now"): a warmed element was only ever given back by take(), when its line was
+     * spoken. A line that became words only (its mouth not here in time: the worker away for a minute, a hidden pane) or
+     * that left the table before its time kept its element for the rest of the visit. The fifth such line took the last
+     * one: no later line's sound could be loaded, so no line was "ready", and every one of them was shown as words, no
+     * voice and no mouth, until the page was reloaded (ks-paow 16:23-16:33, three whole rounds).
+     */
+    warm(url, { until = Infinity, now = Date.now() } = {}) {
       if (!url || pool.some(a => a.dataset.src === url)) return null;
-      const a = free().find(x => !x.dataset.warm);
+      const f = free();
+      const a = f.find(x => !x.dataset.warm) ?? f.filter(x => Number(x.dataset.until) <= now).sort((p, q) => Number(p.dataset.until) - Number(q.dataset.until))[0];
       if (!a) return null;
-      a.dataset.src = url; a.dataset.warm = '1'; a.src = url; a.load();
+      a.dataset.src = url; a.dataset.warm = '1'; a.dataset.until = String(until); a.src = url; a.load();
+      return a;
+    },
+    /** A warmed line that is not going to be spoken (shown as words only): its element is free for the next line. */
+    release(url) {
+      const a = pool.find(x => x.dataset.src === url && x.dataset.warm && !busy(x)) ?? null;
+      if (a) { delete a.dataset.warm; delete a.dataset.until; }
       return a;
     },
     /** The element to speak this sound with: the one warmed with it, else a free one not holding another warmed line, else any free one, else a fresh Audio (all three speaking). */
@@ -35,7 +51,7 @@ export function createVoicePool({ busy = () => false, create = () => new Audio()
       const f = free();
       let a = f.find(x => x.dataset.src === url) ?? f.find(x => !x.dataset.warm) ?? f[0];
       if (!a) { a = create(); a.preload = 'auto'; a.dataset.voiceOver = '1'; }
-      delete a.dataset.warm;
+      delete a.dataset.warm; delete a.dataset.until;
       if (a.dataset.src !== url) { a.dataset.src = url; a.src = url; a.load(); }
       return a;
     },

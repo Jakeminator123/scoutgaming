@@ -21,7 +21,7 @@
 // open is not a player, so a forgotten tab never costs tokens or GPU. And only while her lip sync is up (a warm worker):
 // without it she stays quiet rather than fill the chat with text.
 // Driven by the table's state polls (tick), no timers of its own. The knobs: server/show/blackjack.json (docs/SHOW.md).
-import { tableNow } from './blackjack-bordchatt.mjs';
+import { tableNow, chatLanguage } from './blackjack-bordchatt.mjs';
 import { installningar, paus, pausSpann, amnespaus, antalOrd, slutarMedFraga, utanNamn, FRAGESORTER } from './show-director.mjs';
 import { total } from '../public/game-events.js';
 
@@ -76,6 +76,10 @@ export function sticker(rundor, namn) {
 export function createBlackjackPrat({ vantaInne = false, chat, speak, worker, ledig, view, lang = () => 'en', dealer = () => 'astrid2', cfg = () => installningar('blackjack'),
   log = console.log, random = Math.random, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!chat?.prat) return null;
+  // Kevin 24 Nov ("a mode to switch to spanish"): a switching dealer's own talk follows his chat at the table, Spanish once a
+  // player there asked for it (blackjack-bordchatt.mjs chatLanguage); every other dealer keeps the table's language
+  const tableLang = lang;
+  lang = (room) => chatLanguage(room, dealer(room), tableLang(room));
   const bord = new Map();
   const tab = (room) => bord.get(room) ?? bord.set(room, { sedda: new Map(), inne: new Map(), chatt: 0, igang: false, halsade: new Map(), valkomnar: 0,
     // the show: the lines written and not yet said (ko), the story a conversation cut off, a conversation to write, when

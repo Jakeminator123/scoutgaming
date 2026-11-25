@@ -1,3 +1,4 @@
+import { errors, reasonOf, whereOf } from './errors.mjs';   // Kevin o1795173774199: nothing fails silently
 import {createPresentationReader} from './presentation.mjs';
 // Astrid lipsync-demo 2.0 — delat bord där flera chattar med dealern samtidigt, plus ett API som kundens
 // riktiga spel kan koppla in (se INTEGRATION.md).
@@ -12,6 +13,7 @@ import {createPresentationReader} from './presentation.mjs';
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { createErrlog, createErrorAlerts } from "./errlog.mjs";
+import { createSessionLog } from "./session-log.mjs";
 // Kevin 19 Nov: one error logger behind every route, WebSocket message, game action, job and worker event (errlog.mjs):
 // JSON lines to stderr (journald / Cloud Logging), the Slack webhook grouped and rate-limited, global catchers installed.
 const errlog = createErrlog({ alerts: createErrorAlerts() });
@@ -20,7 +22,7 @@ import { createReadStream, statSync, readFileSync, readdirSync, mkdirSync, write
 import { pipeline } from "node:stream";
 import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
-import { ROOT, loadEnv, need } from "./env.mjs";
+import { ROOT, loadEnv, need, MISSING_PROVIDERS, providersDegraded } from "./env.mjs";
 import { createTableService } from "./table-service.mjs";
 import { encodingFor, compressedFile } from "./compress-static.mjs";
 import { createSafetyAudit } from './safety-audit.mjs';
@@ -31,13 +33,14 @@ import {speechBank} from '../public/dealer-language.js';
 import { factId, tableFact, roundResult } from './table-facts.mjs';
 import { dealerTalk } from './dealer-chat.mjs';
 import { createDealerMemory } from './dealer-memory.mjs';
-import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
-import { createSharedTable, sessionName } from "./shared-table.mjs";
+import { draggeSay, draggeVoice, draggeVoiceReady, draggeWarm, hasVoice, podServes, runpodKey, useCartesia, useLipsyncPod } from './dragge-voice.mjs';
+import { createSharedTable, sessionName, auditRoomName } from "./shared-table.mjs";
 import { createStudioTables, LOGO_MAX, DEALER_LANGS, TEMPOS as TABLE_TEMPOS } from "./studio-tables.mjs";
 import { createRouletteRoutes } from "./roulette-routes.mjs";
 import { createRouletteRounds } from "./roulette-rounds.mjs";
+import { jurisdictionTiming } from "./jurisdiction-timing.mjs";
 import { createRouletteChat } from "./roulette-chat.mjs";
-import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE } from "./blackjack-bordchatt.mjs";
+import { createBlackjackChatt, tableNow, CHAT_DEALERS, CALLS_LATE, chatDealersFromEnv } from "./blackjack-bordchatt.mjs";
 import { createBlackjackPrat } from "./blackjack-prat.mjs";
 import { createBoSession } from "./bo-session.mjs";
 import { createOperatorControls } from "./operator-controls.mjs";
@@ -51,15 +54,20 @@ import {OpenClaw} from './openclaw.mjs';
 import {integrationIndex,eventEvidence} from './integration-index.mjs';
 import { classifyManifest, mediaInventory } from './media-registry.mjs';
 import { RorligLipsync, kartaFor, mp4Duration } from './rorlig-lipsync.mjs';
+import { bodyClipAt } from '../public/idle-chain.js';   // the idle clip the pages show at a moment (the mouth is mapped on it)
 import { createLappLager } from './lapp-lager.mjs';
 import { createForvarm } from './lapp-forvarm.mjs';
 import { _aac as aac, _koda as koda, NIVAER, forsprang } from './roulette-lipsync.mjs';   // slow internet (Emil 6 Nov): the roulette's voice and levels
 import { createAlerts } from './alerts.mjs';
+import { createRunpodNotice } from './runpod-notice.mjs';
+import { noStoreFor } from '../vendor/croupier/no-store.mjs';   // 368e 20 Nov: no CDN may keep an /api/ or /bo/ answer
 // Kevin 23 Oct: lip-sync and callback failures to the webhook in ALERT_WEBHOOK_URL (server/alerts.mjs), else to the log
 const alerts = createAlerts();
+import { liveDealers } from './local-dealers.mjs';   // sets globalThis.LOCAL_DEALERS (and LOCAL_LIVE) before dealers.js adds the local-only dealers
 import { DEALERS } from '../public/dealers.js';   // the dealers' idle lists (which takes a chain at rest is laid from)
 
 loadEnv();
+chatDealersFromEnv();   // a BJ_CHAT_DEALERS in .env (the chat dealers' module was loaded before it was read)
 const { ServerlessLipsync, sessionUrlFrom } = await import("./serverless.mjs");
 const { PodLipsyncPool } = await import("./pod-lipsync.mjs");
 const { Gemini } = await import("./llm.mjs");
@@ -82,6 +90,23 @@ const API_TOKEN = process.env.API_TOKEN ?? "";   // satt → POST /api/* kräver
 mkdirSync(ANSWERS, { recursive: true });
 mkdirSync(path.join(ROOT, "data"), { recursive: true });
 const tableDb = process.env.TABLE_DB ?? path.join(ROOT, "data", "demo.sqlite");
+// Kevin 23 Nov ("du måste ha koll på sessionloggen live och så ser du vad jag ser medans jag testar"): the local game's
+// live session log (session-log.mjs; the page reports through POST /api/sessionlog, public/sessionlog.html shows it). Only
+// where SESSION_LOG=1 (a local .env): never on staging or production. The server's own lip-sync lines join it.
+const sessionLog = process.env.SESSION_LOG === "1" ? createSessionLog({ file: path.join(ROOT, "data", "session-log.jsonl") }) : null;
+// the newest change time among the page's own code files (public/*.js, *.css, *.html), read at most every two seconds
+let pageCodeRead = 0, pageCodeV = 0;
+function pageCodeVersion() {
+  if (Date.now() - pageCodeRead > 2000) {
+    pageCodeRead = Date.now(); let v = 0;
+    try { for (const f of readdirSync(PUBLIC)) if (/\.(js|css|html)$/.test(f)) v = Math.max(v, statSync(path.join(PUBLIC, f)).mtimeMs); } catch {}
+    pageCodeV = Math.round(v);
+  }
+  return pageCodeV;
+}
+sessionLog?.teeErrors();              // the error logs' lines (stderr)
+sessionLog?.followAudit(tableDb);     // the table database's audit trail: bets, moves, plans, settlements
+sessionLog?.teeConsole(/arbetare uppkopplad|kopplade ner|podden |: fel |för långsam|för sent|samma karta|refused|^larm|Error/);   // not its line per rendered call, nor the warm-up
 // the open table an anonymous visitor of /studio/ is sent to (Kevin 18 Nov, o1794996051945): Paow, English, desktop
 const STUDIO_ANON_TABLE = process.env.STUDIO_ANON_TABLE || "prive-blackjack-161";
 const MAINTENANCE_DEFAULT = "We are currently doing maintenance work. The dealer may not speak for a while.";
@@ -98,16 +123,22 @@ const localQA=process.env.RUNPOD_API_KEY==='local-qa-disabled';
 // Emil 10 Nov: the game's dealers, Paow and Astrid 2.0 (studio-tables.mjs DEALER_LANGS); the others are in the git tag
 // arkiv/blackjack-alla-dealers-2026-11-10 (docs/FORENKLING-2026-11-10.md).
 const GAME_DEALERS=Object.keys(DEALER_LANGS);
+// Kevin 28 Oct: dealers that exist only on this machine (LOCAL_DEALERS=adebayor in the local .env, never prod or staging):
+// the page learns them from /local-dealers.js and dealers.js adds them; their takes are built by verktyg/adebayor-live.mjs
+const LOCAL_DEALERS=(process.env.LOCAL_DEALERS??'').split(',').map(s=>s.trim()).filter(Boolean);
 // Take lengths of the ready dealers (built by croupier-dealer-dragge/build_ready_dealer.py); a studio table with one of them deals on his own timing.
 // His moving idles (Kevin 20 Oct): the dealer's H3 idles in dealers.js (takes from VILA to VILA, like the deals: Dragan's
 // in his take folder v2/, Astrid 2.0's in idle-v2/) are takes the lip-sync worker can map, so a line or answer said at
 // rest runs over a chain of them instead of the still (shared-table.mjs withIdle, rorlig-lipsync.mjs idleChain). Frames
 // are read from each file; a dealer with Kling loops (dur 5.04, not rest-to-rest takes) or missing files rests on the
 // still as before. The worker image must carry these takes under the same names.
-const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2)/([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
+// Kevin 22 Nov: a dealer built live in Klippstudio keeps his idles in his build folder (live-<stamp>/, local-dealers.mjs)
+// Kevin 24 Nov 09:15 ("why is he stale freeze"): a build keyed by CorridorKey plays its idles from ck/ (dealers.js); without
+// (?:ck/)? none of them matched, the server laid no idle chain under his talk and the page held a still while he spoke.
+const idleTakes=id=>(DEALERS[id]?.idles??[]).flatMap(i=>{const m=new RegExp(`^/media/dealers/${id}/(v2|idle-v2|live-[0-9-]+)/(?:ck/)?([a-z0-9]+)\\.mp4`).exec(i.url);if(!m||!(i.dur<5))return [];try{const frames=Math.round((mp4Duration(readFileSync(path.join(PUBLIC,'media','dealers',id,m[1],m[2]+'.mp4')))??0)*24);return frames>0?[{take:m[2],frames,vikt:i.vikt??1,calm:Boolean(i.calm),head:Boolean(i.head),once:Boolean(i.once),...(i.fas?{fas:i.fas}:{}),...(i.from&&i.from!=='vila'?{from:i.from}:{}),...(i.to&&i.to!=='vila'?{to:i.to}:{})}]:[];}catch{return [];}});
 // Emil 28 Oct / 10 Nov: the dealers whose deal takes run at a table's tempo (studio-tables.mjs TEMPOS): both of them.
 const TEMPO_DEALERS=GAME_DEALERS;
-const READY_TAKES=Object.fromEntries(GAME_DEALERS.map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
+const READY_TAKES=Object.fromEntries([...GAME_DEALERS,...LOCAL_DEALERS].map(id=>{try{const dir=path.join(PUBLIC,'media','dealers',id,'v2');return [id,{...JSON.parse(readFileSync(path.join(dir,'meta.json'),'utf8')),dir:`/media/dealers/${id}/v2/`,idle:idleTakes(id),calmTalk:Boolean(DEALERS[id]?.calmTalk)}];}catch{return [id,null];}}));
 // Lip sync on the moving clips (rorlig-lipsync.mjs, Emil 12 Oct): a ready dealer speaks his lines while he deals. On only
 // on staging (its host), or where RORLIG_ENDPOINT_ID / RORLIG=1 says so: production keeps today's speech steps.
 let publicOrigin = process.env.RORLIG_PUBLIC_URL ?? "";
@@ -205,21 +236,35 @@ setInterval(errlog.guard(() => {
   }
 }, 'job:forvarm'), 30_000).unref?.();
 // operator controls (Kevin o1794936117430, ON-032/ON-033): player blocks and games switched off, from the BO, in the audit chain
-const operatorControls = createOperatorControls(tableDb);
+// SV2-901: a roulette switch names a known table - the default room 'demo' (roulette-routes.mjs) or a roulette Table Studio table
+const operatorControls = createOperatorControls(tableDb, { games: ['blackjack', 'roulette'], tables: (game) => (game === 'roulette' ? ['demo', ...(roulette?.tables?.list?.() ?? [])] : null) });   // roulette: its bets go through the server-side roulette (roulette-rounds.mjs)
 const operatorRoutes = createOperatorRoutes({ controls: operatorControls, bo, body: (...a) => body(...a), json: (...a) => json(...a),
   limit: a => apiLimit(a), address: req => clientAddress(req), auditToken: AUDIT_TOKEN });
-const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
+// eCOGRA ON-042: each table's jurisdiction timing (JURISDICTION, JURISDICTION_TABLES; jurisdiction-timing.mjs), checked here at start
+const timingFor = jurisdictionTiming(process.env);
+// Kevin 28 Oct: the maintenance banner follows RunPod (server/runpod-notice.mjs): open lip-sync alerts, no worker ready
+// for the dealer, a low balance, or MAINTENANCE_NOTICE=1 by hand; tracked in the log and /api/lipsync-status
+// Kevin 23 Nov (a new GPU box whose boot was cut short: only the moving lip sync came up, not the answers' pod): Paow spoke
+// with her mouth from our own worker while her table said "We are currently doing maintenance work. The dealer may not
+// speak for a while" (RunPod's balance under 10 $ and a reserve order RunPod refused). A dealer was counted as served by a
+// dial-in worker only when the answers' pod was ready (podServes). A ready dial-in pod of the moving lip sync serves him
+// just as well: the players' banner is about whether he speaks. RunPod's alerts themselves, the lobby and
+// /api/lipsync-status are unchanged, and so is a dealer on a serverless session.
+const servedByPod = dealer => podServes(dealer) || Boolean(rorlig && rorligOn() && rorlig.podReady?.(dealer));
+const runpodNotice = createRunpodNotice({ alerts, rorlig: () => rorlig, rorligOn, servedElsewhere: servedByPod, apiKey: runpodKey() || (localQA ? null : process.env.RUNPOD_API_KEY) || null });
+const shared = createSharedTable(tableDb, {manifest:MANIFEST,operator:operatorControls.check,operatorFeature:operatorControls.checkFeature,timingFor,onWelcome:welcomeGuest,callsLate:room=>CHAT_DEALERS.includes(dealerOf(room))?CALLS_LATE:null,limitsFor:room=>studioTables.limitsFor(room),languageFor:room=>studioTables.get(room)?.lang,languagesFor:room=>globalThis.LOCAL_LIVE?.[dealerOf(room)]?.lines??null,readyFor:room=>READY_TAKES[studioTables.get(room)?.dealer??room]??null,tempoFor:room=>TEMPO_DEALERS.includes(dealerOf(room))?studioTables.tempoFor(room):1,
   talk:room=>{const d=dealerOf(room);stillCheck(d);return rorlig&&rorligOn()&&rorlig.ready(d)?{line:(clip,language)=>rorlig.line(d,clip.url,language),idle:rorlig.idleTakes(d)}:null;},   // idle: the idle takes a connected worker can map (the chain at rest is laid from these)
   // the winners of a round by name, live in his voice over whatever he shows (Emil 14 Oct); without a warm worker the table
   // plays his recorded "congratulations to the winners" instead
   winners:room=>{const d=dealerOf(room);return rorlig&&rorligOn()&&rorlig.ready(d)&&hasVoice(d)&&draggeVoiceReady(d)?(names,language,notBefore)=>{cheerWinners(room,d,names,language,notBefore).catch(e=>console.log(`vinnarna: ${e.message}`));}:null;},
-  onPlan:(room,plan,ready,{nya,omplanera,steg})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d,room);live(d);
-    const karta=t=>kartaFor(steg,t.kartaStart,Math.ceil((t.endAt-t.kartaStart)*24/1000)+20,{restEnd:ready?.restEnd??[],idle:t.idle??[]});
+  onPlan:(room,plan,ready,{nya,omplanera,steg,talks,waits})=>{if(!rorlig)return;const d=dealerOf(room);rorlig.activity(d,room);live(d);
+    const karta=kartaOf(steg,ready,talks,waits);
     // a line or answer still speaking when this plan's cards come: its frames changed, so it gets a map over the new takes,
     // FIRST (it is on screen now) and only from the frame where the new cards start (the frames before are with the viewers)
     const first=plan.steps.find(x=>x.clip)?.startAt??Date.now();
     for(const t of omplanera)if(rorlig.index(t.id))rorlig.speak(d,room,t,karta(t),{fran:Math.max(0,Math.floor((first-t.kartaStart)*24/1000)-6)});
-    for(const t of nya)rorlig.speak(d,room,t,karta(t));}});
+    for(const t of nya)rorlig.speak(d,room,t,karta(t));
+    respeakOthers(room,d,karta,talks,[...omplanera,...nya]);}});
 const dealerGameTools=createDealerGameTools(shared);
 // errlog (codex2, Kevin 19 Nov): the table's game actions (join/bet/ready/act hit-stand-double-split/insurance/leave …) at one
 // boundary, run(token, input): logged with the action, table, seat and the hashed player. rule: a plain Error ('Betting is
@@ -306,16 +351,42 @@ function chat(who, text, session="astrid", guestToken=null) {
  *  balance) or an in-character reply through the Scout subscription agent, guarded, with his memory
  *  of the visitor. Text and his lip-synced voice arrive together; the clip only plays for viewers
  *  who chose him. Anything about the asker's own game goes to the asker only (it can hold a balance). */
-const VOICE_WAIT_MS = 12000;
+// how long a chat answer waits for the dealer's lip-synced voice before it goes out as text; local tests of a slow engine
+// (LatentSync on our own GPU, Kevin 22 Nov) raise it in .env
+const VOICE_WAIT_MS = Number(process.env.VOICE_WAIT_MS) || 12000;
+// Klippstudio's off-list (Kevin 22 Nov: "kan ta bort och lägga till", "motion tracking av/på"): idle clips taken out of play and
+// card tracks switched off per dealer, read on every page load (/local-dealers.js) so a change shows on the next reload
+const ksOff = () => { try { return JSON.stringify(JSON.parse(readFileSync(path.join(PUBLIC, "media", "dealers", "klippstudio-av.json"), "utf8"))); } catch { return "{}"; } };
 // Emil 12 Oct: a dealer with a warm lip-sync worker on the moving clips speaks over whatever he shows (between rounds
 // over the chain of his idle takes, shared-table.mjs withIdle): the voice joins the table's talk track and the worker
 // syncs his mouth to those very frames (rorlig-lipsync.mjs). Recorded lines pushed back by it are re-sent.
 const canTalkMoving = dealer => Boolean(rorlig && rorligOn() && rorlig.ready(dealer) && hasVoice(dealer) && draggeVoiceReady(dealer));
-function sendTalk(room, dealer, { talk: spoken, moved, steg, ready }, pcm = null) {
+// Kevin 23 Nov (16:06 ks-paow: the "21" nobody saw her say, 38 and 51 frames with no mouth; 16:19 my own room, 153 frames):
+// a line's mouth was mapped on the line's OWN idle chain, but the pages show ONE body: the chain of the first talk in the
+// room's list that has a clip at that moment, also one that was laid earlier and has ended (its last clip plays out), then
+// the wait's (shared-table.js idleChain). A call said after a card was mapped on the new wait's clips while every page still
+// showed the clips of her table talk laid over the wait BEFORE the card: not one patch fitted. The map is now laid with the
+// pages' own rule over the room's whole talk track (public/idle-chain.js bodyClipAt); a flexible talk keeps its own chain.
+function kartaOf(steg, ready, talks, waits) {
+  return t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [],
+    ...(talks && !t.flex ? { body: at => bodyClipAt(talks, waits, at) } : {}) });
+}
+// ... and whatever changes the talk track or the waits (a plan, an answer) may change the body under every OTHER line still
+// to be heard: each gets its map again from the frame on screen now. A map that asks for nothing new is kept as it is
+// (rorlig-lipsync.mjs speak: sameMapFrom), so this costs the worker nothing unless a body really changed.
+function respeakOthers(room, dealer, karta, talks, done = []) {
+  const skip = new Set(done.map(t => t.id)), now = Date.now();
+  for (const t of talks ?? []) {
+    if (skip.has(t.id) || t.flex || t.endAt <= now || !rorlig.index(t.id)) continue;
+    rorlig.speak(dealer, room, t, karta(t), { fran: Math.max(0, Math.floor((now - t.kartaStart) * 24 / 1000) - 6) });
+  }
+}
+function sendTalk(room, dealer, { talk: spoken, moved, steg, ready, talks, waits }, pcm = null) {
   rorlig.activity(dealer, room); live(dealer);
-  const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
+  const karta = kartaOf(steg, ready, talks, waits);
   rorlig.speak(dealer, room, spoken, karta(spoken), pcm ? { pcm } : {});
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));   // recorded lines that now come after it
+  respeakOthers(room, dealer, karta, talks, [spoken, ...moved]);
   return spoken;
 }
 async function speakOnTalkTrack(room, dealer, text, language, notBefore = null) {
@@ -361,7 +432,7 @@ const REMARK_TALK = /^((chatter[12]|placebets)_[1-3]|table_(trust|cash)_1|banter
 function stillCheck(dealer) {
   if (!(rorlig && rorligOn() && rorlig.dealers.includes(dealer))) return;
   if (rorlig.ready(dealer)) alerts.ok('stillbild', dealer);
-  else alerts.fail('stillbild', dealer, 'repliker faller tillbaka till stillbild: ingen läppsynksarbetare redo');
+  else alerts.fail('stillbild', dealer, 'lines fall back to the still picture: no lip-sync worker ready');
 }
 
 function speakRemark(room, id) {
@@ -417,9 +488,9 @@ async function talkReply(ws, text, dealer, { privat = false } = {}) {
   // His lip-synced voice when it is ready in time; a cold GPU never keeps the player waiting for the words.
   const clip=hasVoice(dealer)&&draggeVoiceReady(dealer)&&(fid||talk)?draggeSay(reply,language,ANSWERS,{dealer}).catch(()=>null):null;   // Dragge and Paow speak; Astrid keeps her pipeline
   const voiced=clip?await Promise.race([clip,new Promise(r=>setTimeout(()=>r(null),VOICE_WAIT_MS))]):null;
-  out({t:'answer',id,to:ws.name,text:reply,dealer,...(voiced?{url:voiced.url}:{})});
+  out({t:'answer',id,to:ws.name,text:reply,dealer,...(voiced?{url:voiced.url,engine:voiced.engine??null}:{})});
   send(ws,{t:'thinking',on:false,queued:0});
-  if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`svaret kom bara som text: rösten blev inte klar på ${VOICE_WAIT_MS/1000} s`:'svaret kom bara som text: ingen röst eller läppsynk redo');}
+  if(hasVoice(dealer)){if(voiced)alerts.ok('chatt_utan_rost',dealer);else alerts.fail('chatt_utan_rost',dealer,clip?`the answer came as text only: the voice was not ready in ${VOICE_WAIT_MS/1000} s`:'the answer came as text only: no voice or lip sync ready');}
 }
 
 // A chat dealer's reply to the table (blackjack-bordchatt.mjs, Emil 6 Nov): said on the talk track with her moving lip sync,
@@ -439,12 +510,13 @@ async function speakAnswer(room, dealer, text, language, { textOk = true, notBef
   if (!textOk) return null;
   remember({ who: "astrid", text }, room);
   broadcast({ t: 'answer', id, text, dealer }, room);
-  alerts.fail('chatt_utan_rost', dealer, 'svaret kom bara som text: ingen läppsynk redo');
+  alerts.fail('chatt_utan_rost', dealer, 'the answer came as text only: no lip sync ready');
   return null;
 }
 
 // "Grattis Anders och Emil!": the names of the players up on the round, said once the last card has landed
-const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'] };
+// Kevin 24 Nov: Spanish at the live dealers' tables (shared-table.mjs languagesFor)
+const CHEER = { sv: ['Grattis', 'och'], en: ['Congratulations,', 'and'], es: ['¡Felicitaciones,', 'y'] };
 function cheerText(names, language) {
   const [hi, and] = CHEER[language] ?? CHEER.en;
   return `${hi} ${names.length > 1 ? `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}` : names[0]}!`;
@@ -454,11 +526,12 @@ async function cheerWinners(room, dealer, names, language, notBefore) {
   // (blackjack-prat.mjs rundtext: written while her hand is played; the fixed line when it is not there in time)
   const egen = pratAt(room) ? await bjPrat.rundtext(room, names, language).catch(() => null) : null;
   const text = egen ?? cheerText(names, language), pcm = await draggeVoice(text, language, { dealer });
-  const { talk: spoken, moved, steg, ready } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
+  const { talk: spoken, moved, steg, ready, talks, waits } = shared.addTalk(room, { kind: 'cheer', text, lang: language, dur: pcm.length / 48000, notBefore });
   rorlig.activity(dealer, room);
-  const karta = t => kartaFor(steg, t.kartaStart, Math.ceil((t.endAt - t.kartaStart) * 24 / 1000) + 20, { restEnd: ready?.restEnd ?? [], idle: t.idle ?? [] });
+  const karta = kartaOf(steg, ready, talks, waits);
   rorlig.speak(dealer, room, spoken, karta(spoken), { pcm });
   for (const t of moved) rorlig.speak(dealer, room, t, karta(t));
+  respeakOthers(room, dealer, karta, talks, [spoken, ...moved]);
 }
 
 /** Serhiy: a visitor on two boxes who lost one and won or pushed the other heard only the table's
@@ -473,7 +546,7 @@ async function roundResultReply(ws, roundId, dealer) {
   if (!text) return;
   ws.resultFor = roundId;
   const id = `x${Date.now().toString(36)}`;
-  const alt = GAME_DEALERS.includes(dealer) ? dealer : null;   // her own voice, not the classic Astrid's pipeline
+  const alt = [...GAME_DEALERS, ...LOCAL_DEALERS].includes(dealer) ? dealer : null;   // her own voice, not the classic Astrid's pipeline (+ local dealers: Adebayor)
   let voiced = null;
   if (localQA) voiced = null;
   else if (alt) voiced = hasVoice(alt) && draggeVoiceReady(alt) ? await Promise.race([draggeSay(text, language, ANSWERS, { dealer: alt }).catch(() => null), new Promise(r => setTimeout(() => r(null), VOICE_WAIT_MS))]) : null;
@@ -560,8 +633,8 @@ async function welcomeGuest({session,name}) {
   if(hasVoice(dealer)&&draggeVoiceReady(dealer)){
     const clip=draggeSay(text,lang,ANSWERS,{dealer}).catch(()=>null);
     const voiced=await Promise.race([clip,new Promise(r=>setTimeout(()=>r(null),VOICE_WAIT_MS))]);
-    remember({who:'astrid',text,...(voiced?{url:voiced.url}:{})},session);
-    broadcast({t:'answer',id,to:name,text,dealer,...(voiced?{url:voiced.url}:{})},session);
+    remember({who:'astrid',text,...(voiced?{url:voiced.url,engine:voiced.engine??null}:{})},session);
+    broadcast({t:'answer',id,to:name,text,dealer,...(voiced?{url:voiced.url,engine:voiced.engine??null}:{})},session);
     return;
   }
   // localQA only switches off Astrid's own pipeline (RUNPOD_API_KEY placeholder); the moving path above has its own keys
@@ -623,7 +696,7 @@ function sendFile(req, res, file) {
 function pump(res, read, file) {
   pipeline(read, res, (err) => {
     if (!err) return;
-    if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET", "EPIPE"].includes(err.code)) console.error("filfel:", err.code, path.basename(file));
+    if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET", "EPIPE"].includes(err.code)) errors.error("http", "file.read_failed", { code: err.code, file: path.basename(file) });
     read.destroy();
     if (!res.headersSent) res.writeHead(503).end(); else res.destroy();
   });
@@ -669,16 +742,22 @@ async function api(req, res, route) {
       return sendFile(req,res,path.join(PUBLIC,asset.url));
     }
     if(route!=='internal/game-audit')return json(res,404,{error:'Not found'});
-    try{return json(res,200,{...shared.backoffice({room:sessionName(query.get('room')??'astrid'),before:query.get('before'),shoeId:query.get('shoeId'),view:query.get('view'),from:query.get('from'),to:query.get('to'),playerId:query.get('playerId'),kind:query.get('kind')??'settlements'}),media:query.has('shoeId')||['transactions','operations','workspace'].includes(query.get('view'))?undefined:mediaRegister});}
+    try{return json(res,200,{...shared.backoffice({room:auditRoomName(query.get('room')??'astrid'),before:query.get('before'),shoeId:query.get('shoeId'),view:query.get('view'),from:query.get('from'),to:query.get('to'),playerId:query.get('playerId'),kind:query.get('kind')??'settlements'}),media:query.has('shoeId')||['transactions','operations','workspace'].includes(query.get('view'))?undefined:mediaRegister});}
     catch(e){return json(res,400,{error:e.message});}
   }
   if (req.method === 'GET' && route === 'presentation') {
+    // Kevin 22 Nov (the console full of 503s every 5 s): a machine without the BO's design service (BO_DESIGN_OFF=1 in its
+    // .env, Kevin's own) answers "nothing new", so the page keeps its built-in design quietly. Staging and prod never set it.
+    if (process.env.BO_DESIGN_OFF === '1') { res.writeHead(304); return res.end(); }
     const brand=new URL(req.url,'http://localhost').searchParams.get('brand')||'scout';
     try{const design=await readPresentation(brand),tag='"'+design.revision+'"';res.setHeader('ETag',tag);res.setHeader('Cache-Control','no-cache');if(req.headers['if-none-match']===tag){res.writeHead(304);return res.end();}return json(res,200,design);}
     catch{return json(res,503,{error:'Published design unavailable'});}
   }
   // MEDIA_BASE_URL (e.g. https://media.scoutgg.dev): where the game fetches dealer clips; empty = this host. Unset it to go back.
   if (req.method === "GET" && route === "clips") return json(res, 200, { ...MANIFEST, mediaBase: process.env.MEDIA_BASE_URL ?? "" });
+  // GET /api/providers: the provider state - "ok", or "degraded" with the keys this boot ran without
+  // (GAME_PROVIDERS_OPTIONAL=1) - so nobody reads a silent dealer as broken code. (/api/health keeps its shape.)
+  if (req.method === "GET" && route === "providers") return json(res, 200, { ok: true, providers: providersDegraded() ? "degraded" : "ok", missing: [...MISSING_PROVIDERS] });
   // The line's speed for the loading screen (Emil 19 Nov, public/net-probe.js): N bytes that do not compress, never cached
   // (Content-Encoding identity: the proxy in front leaves them as they are).
   // SV2-898: the line check's say here (the roulette asks for it; the blackjack has it with /api/lip/gpu), and with
@@ -702,6 +781,10 @@ async function api(req, res, route) {
   if (req.method === "GET" && route === "lip/gpu") {
     const q = new URL(req.url, "http://x").searchParams, d = String(q.get("dealer") ?? "");
     if (!rorlig || !rorligOn() || !READY_TAKES[d] || !rorlig.dealers.includes(d)) return json(res, 200, { redo: true, av: true });
+    // Kevin's machine (RORLIG_ENDPOINT_ID=local-none, 22 Nov): nothing to rent, a worker only dials in from our own GPU box.
+    // With none connected the table opens without the moving lip sync instead of waiting for a rental that never comes;
+    // once the box dials in, the screen waits for it as everywhere else.
+    if (process.env.RORLIG_ENDPOINT_ID === "local-none" && !rorlig.workers(d).length) return json(res, 200, { redo: true, av: true });
     // (not live(d): a page waiting is no table played, and the warm-up of her calls goes on meanwhile, 11 Nov)
     if (q.get("warm") === "1") { const s = q.get("session"); rorlig.activity(d, s ? sessionName(s) : null); }
     const kanner = !DEALERS[d]?.idles?.length || rorlig.idleTakes(d).length > 0;
@@ -728,7 +811,20 @@ async function api(req, res, route) {
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "private, max-age=600" });
     return res.end(piece.bytes);
   }
-  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
+  // Kevin 28 Oct: the maintenance banner's state for one dealer (or all): the table polls it (maintenance-notice.js)
+  if (req.method === "GET" && route === "notice") return json(res, 200, runpodNotice.state(new URL(req.url, "http://x").searchParams.get("dealer") || null));
+  // + the dial-in pod (Klippstudio's status line, Kevin 22 Nov): is a worker connected, for which dealers, with what engine
+  // Kevin 23 Nov (three rounds played on a page that could not speak: the fix was in the page's code, and that only loads on
+  // a reload nobody told the Klippstudio pane to do): the local game's pages ask for the change time of the page's code and
+  // reload themselves between rounds when it is newer than what they loaded (session-log.js). Local only, like the log.
+  if (sessionLog && req.method === "GET" && route === "pagecode") return json(res, 200, { v: pageCodeVersion() });
+  if (sessionLog && route === "sessionlog") {
+    if (req.method === "POST") { try { sessionLog.take(await body(req, 400000)); } catch {} return json(res, 200, { ok: true }); }
+    return json(res, 200, sessionLog.since(Number(new URL(req.url, "http://x").searchParams.get("after")) || 0));
+  }
+  if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { runpod: runpodNotice.state(null), rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }),
+    pod: Boolean(pod), name: pod ? (process.env.LIPSYNC_POD_NAME ?? null) : null, dealers: (process.env.LIPSYNC_POD_DEALERS ?? "").split(",").map(s => s.trim()).filter(Boolean), voiceWaitMs: VOICE_WAIT_MS,
+    avatars: pod ? Object.fromEntries([...pod.dealers].map(([a, d]) => [a, { up: d.sessionReady, encoder: d.info.encoder ?? null }])) : {} });
   if (req.method === "GET" && route === "health") {
     return json(res, 200, { ok: true, demo: true });
   }
@@ -796,6 +892,17 @@ async function api(req, res, route) {
     return json(res, 200, { runpod: Boolean(runpodKey()), elevenlabs: Boolean(process.env.ELEVENLABS_VIDEO_KEY), lipsync: rorlig ? rorlig.status() : null });
   }
   if (await roulette.api(req, res, route)) return;
+  // Kevin 22 Nov: Klippstudio (this machine) sets its own table per dealer from its side panel, ks-<dealer>: room, felt,
+  // language, limits, tempo and logo. Only where the local .env has KLIPPSTUDIO_TOKEN (never staging or prod) and with it.
+  if (route === "studio/klippstudio" && req.method === "POST") {
+    if (!process.env.KLIPPSTUDIO_TOKEN || !authorized(req.headers, process.env.KLIPPSTUDIO_TOKEN)) return json(res, 401, { error: "fel eller saknad token" });
+    try {
+      const input = await body(req, LOGO_MAX + 50000);
+      if (!/^[a-z0-9]{1,24}$/.test(String(input?.dealer ?? ""))) throw new Error("Invalid dealer");
+      const { owner, ...t } = studioTables.put(`ks-${input.dealer}`, input, "klippstudio");
+      return json(res, 200, { ...t, url: studioTables.gameUrl(t) });
+    } catch (e) { return json(res, 400, { error: e.message }); }
+  }
   if (route === "studio/table") {
     if (req.method === "GET") {
       const t = studioTables.get(new URL(req.url, "http://x").searchParams.get("slug") ?? "");
@@ -892,14 +999,14 @@ const inspeladHalsning = (dealer, language) => { try { const t = JSON.parse(read
   return typeof t.greet_guest === "string" && t.greet_guest.trim() ? t.greet_guest.trim() : null; } catch { return null; } };
 const rouletteChat = (() => { if (!process.env.GEMINI_API_KEY) return null; try { return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "roulette-personas"),
   memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"), apiKey: process.env.GEMINI_API_KEY, model: process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
-  catch (e) { console.error("roulette chat off:", e.message); return null; } })();
+  catch (e) { errors.error("roulette", "chat.off", { reason: reasonOf(e) }); return null; } })();
 // Emil 6 Nov: the roulette's chat at the blackjack table for Astrid 2.0 (blackjack-bordchatt.mjs): the same brain, memory
 // and moderation, her blackjack persona (server/blackjack-personas/, her life from the roulette's lore.json). Off without a key.
 const bjChat = (() => { const key = process.env.GEMINI_API_KEY; if (!key || key === "local-qa-disabled") return null; try {
   return createRouletteChat({ inspeladHalsning, personasDir: path.join(ROOT, "server", "blackjack-personas"), loreDir: path.join(ROOT, "server", "roulette-personas"),
     game: "blackjack", tableNow: (state, room) => tableNow(shared.snapshot(room)), memoryFile: path.join(path.dirname(tableDb), "dealer-memory.sqlite"),
     apiKey: key, model: process.env.BJ_CHAT_MODEL ?? process.env.ROULETTE_CHAT_MODEL ?? "gemini-3.6-flash" }); }
-  catch (e) { console.error("blackjack chat off:", e.message); return null; } })();
+  catch (e) { errors.error("blackjack", "chat.off", { reason: reasonOf(e) }); return null; } })();
 // her own talk at the table (blackjack-prat.mjs): welcome, small talk, questions, jokes; only for active players, only with
 // a warm worker (never as text)
 const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dealer: dealerOf, worker: room => canTalkMoving(dealerOf(room)), ledig: room => shared.talkUntil(room),
@@ -908,10 +1015,14 @@ const bjPrat = bjChat ? createBlackjackPrat({ vantaInne: true, chat: bjChat, dea
 const bjChatt = bjChat ? createBlackjackChatt({ chat: bjChat, shared, dealerOf, speak: speakAnswer, broadcast, send, chattat: room => bjPrat?.chattat(room), svarat: (room, o) => bjPrat?.svarat(room, o) }) : null;
 // is this a table where she talks on her own (the shared chat's dealer, her prat on)
 const pratAt = room => Boolean(bjPrat && CHAT_DEALERS.includes(dealerOf(room)));
+// The roulette's rounds, bets, balances and settlements (Kevin o1794935250962): in the game's TABLE_DB beside the blackjack
+// (the croupier-state volume), the same audit chain; the tick settles a closed round even when nobody polls.
+// the operator's controls (operator-controls.mjs): a blocked player or roulette switched off stops new bets; accepted bets settle
 // errlog (codex2): the roulette's bet at its boundary, rounds.satsa (a plain Error such as 'Betting is closed' or 'Invalid bet'
-// is a rule error = WARNING); the rounds object is the routes' own default, only passed in so it can be wrapped.
-const rouletteRounds = (() => { const r = createRouletteRounds();
+// is a rule error = WARNING); the rounds object is wrapped here.
+const rouletteRounds = (() => { const r = createRouletteRounds({ db: tableDb, timing: timingFor, gate: ({ room, player }) => operatorControls.check({ game: 'roulette', room, player })?.message ?? null });
   return { ...r, satsa: errlog.wrap(r.satsa, { fn: "roulette:bet", action: "bet", rule: true, ctx: (key, guest) => ({ table: key, player: guest }) }) }; })();
+const rouletteTick = setInterval(() => { try { rouletteRounds.tick(); } catch (e) { errors.error("roulette", "tick.failed", { reason: reasonOf(e), where: whereOf(e) }); } }, 1000);
 const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDir: PUBLIC, tablesFile: path.join(path.dirname(tableDb), "roulette-tables.json"),
   reserved: slug => slug === "astrid" || shared.hasRoom(slug) || Boolean(studioTables.get(slug)), isOtherTable: slug => Boolean(studioTables.get(slug)),
   sendFile, json, body, bo, sameOrigin, apiLimit, clientAddress, gate: demoGate, strict: DEMO_GATE_STRICT, denied: strictDenied,
@@ -921,11 +1032,13 @@ const roulette = createRouletteRoutes({ rounds: rouletteRounds, errlog, publicDi
   lipsync: { on: () => rorligOn(), apiKey: () => runpodKey(), publicBase: () => publicOrigin, alert: alerts,
     voice: (text, language) => draggeVoice(text, language, { dealer: "astrid2" }) },
   onCreated: (req, who, t) => activity.log({ user: who.user, sid: sidOf(req.headers), ip: clientAddress(req), ua: req.headers["user-agent"], kind: "table.created", table: t.slug, detail: { name: t.name, dealer: t.dealer, room: t.room, game: "roulette", wheel: t.wheel } }) });
-const MEDIA_ORIGIN = /^https:\/\/[a-z0-9.-]+$/.test(process.env.MEDIA_BASE_URL ?? "") ? " " + process.env.MEDIA_BASE_URL : "";
+// MEDIA_BASE_URL may carry a path prefix (https://host/gitlab-<tag> from the GitLab publish job); the CSP needs the origin only.
+const MEDIA_ORIGIN = (() => { const v = process.env.MEDIA_BASE_URL ?? ""; if (!/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~-]+)*$/.test(v)) return ""; try { return " " + new URL(v).origin; } catch { return ""; } })();
 const http = createServer((req, res) => {
   req.rid = errlog.requestId(); try { res.setHeader("X-Request-Id", req.rid); } catch {}
   handleHttp(req, res).catch(e => {
     errlog.log(e, { fn: "http", route: String(req.url).split("?")[0].slice(0, 120), method: req.method, requestId: req.rid });
+    errors.error("http", "request.failed", { method: req.method, path: String(req.url).split("?")[0].slice(0, 120), reason: reasonOf(e), where: whereOf(e) });
     try { if (!res.headersSent) res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" }); res.end(); } catch {}
   });
 });
@@ -933,9 +1046,10 @@ async function handleHttp(req, res) {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
   res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:${MEDIA_ORIGIN}; connect-src 'self'${MEDIA_ORIGIN}; frame-ancestors 'self'; base-uri 'none'; form-action 'self'`);
+  res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:${MEDIA_ORIGIN}; connect-src 'self'${MEDIA_ORIGIN}; frame-ancestors 'self' tauri://localhost http://tauri.localhost https://tauri.localhost; base-uri 'none'; form-action 'self'`);
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
+  noStoreFor(p, res);
   // the lip-sync worker dials this server back: remember the public https origin visitors reach it on (Caddy in front)
   if (!process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
   if (p.startsWith("/api/")) { api(req, res, p.slice(5)).catch(e => { errlog.log(e, { fn: "api:" + p.slice(5).split("/").slice(0, 2).join("/"), route: p, method: req.method, requestId: req.rid, ...req.errctx }); json(res, 500, { error: "Request could not be completed", requestId: req.rid }); }); return; }
@@ -951,7 +1065,19 @@ async function handleHttp(req, res) {
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.DESKTOP_LAYOUT=${desk};`); return; }
   // Kevin 24 Oct: "Runpod is down can you add we currently doing maintance work notification in prod": a banner on the
   // table and the lobby while MAINTENANCE_NOTICE=1 in the env, text from MAINTENANCE_TEXT (maintenance-notice.js)
-  if (p === "/notice.js") { const text = process.env.MAINTENANCE_NOTICE === "1" ? (process.env.MAINTENANCE_TEXT?.trim() || MAINTENANCE_DEFAULT).slice(0, 300) : ""; res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.MAINTENANCE_NOTICE=${JSON.stringify(text)};`); return; }
+  if (p === "/local-dealers.js") { let v = 0, land = null, idles = null, skorpionIdles = []; try { const f = path.join(PUBLIC, "media", "dealers", "adebayor", "v2", "meta.json"); v = Math.round(statSync(f).mtimeMs); const m = JSON.parse(readFileSync(f, "utf8")); land = m.land ?? null; idles = Object.keys(m.picks ?? {}).filter(t => !/^(pos|hole|flip)/.test(t)); } catch {}
+    // Kevin 19 Nov: Skorpion's idles are whichever idle clips are present in v2/ right now (the Klippstudio app moves removed ones to v2/_disabled/); scanned live so add/remove in the app takes effect on the next page load.
+    try { const sdir = path.join(PUBLIC, "media", "dealers", "skorpion", "v2"); skorpionIdles = ["andas", "andasb", "djupandetag", "blickvanster", "blickhoger", "blickhogerb", "huvud", "huvudb", "fingrar"].filter(k => { try { statSync(path.join(sdir, k + ".mp4")); return true; } catch { return false; } }); } catch {}
+    // Kevin 20 Nov: dealers built live in Klippstudio (build-bank-dealer.py): their current build folder, landing frames and idles
+    const live = liveDealers(LOCAL_DEALERS, PUBLIC);
+    // Kevin 23 Nov ("munnen är där och synkar men positionen hoppar som att den studsar i sitt område"): a machine that renders
+    // the mouth on its own bank (the local GPU box) keeps that bank's own table of mouth places beside the dealer's
+    // (media/dealers/<id>/lapprutor.local.json, never in git), and the page places every patch by it. Staging's table
+    // (lapprutor.json) is made from Emil's bank: against ours it was 2-4 px off on 43 % of the frames, differently on each.
+    const lipPlaces = {};
+    for (const id of [...GAME_DEALERS, ...LOCAL_DEALERS]) { try { lipPlaces[id] = `/media/dealers/${id}/lapprutor.local.json?v=${Math.round(statSync(path.join(PUBLIC, "media", "dealers", id, "lapprutor.local.json")).mtimeMs)}`; } catch {} }
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.SESSION_LOG=${Boolean(sessionLog)};globalThis.LOCAL_LIP_PLACES=${JSON.stringify(lipPlaces)};globalThis.KS_OFF=${ksOff()};globalThis.LOCAL_DEALERS=${JSON.stringify(LOCAL_DEALERS)};globalThis.LOCAL_DEALERS_V=${v};globalThis.LOCAL_DEALERS_LAND=${JSON.stringify(land)};globalThis.LOCAL_DEALERS_IDLES=${JSON.stringify(idles)};globalThis.SKORPION_IDLES=${JSON.stringify(skorpionIdles)};globalThis.LOCAL_LIVE=${JSON.stringify(live)};`); return; }
+  if (p === "/notice.js") { const text = runpodNotice.text(null); res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" }); res.end(`globalThis.MAINTENANCE_NOTICE=${JSON.stringify(text)};`); return; }
   if(p.startsWith('/answers/')){
     // Worker/session metadata is private; only generated MP4s can be served.
     if(!/^\/answers\/[a-f0-9-]{36}\.mp4$/.test(p))return json(res,404,{error:'Not found'});
@@ -990,7 +1116,7 @@ async function handleHttp(req, res) {
       if(!demoGate.rightPassword(pw)){res.writeHead(303,{Location:demoGate.passwordPage+"?wrong=1","Cache-Control":"no-store"});res.end();return;}
       let r=null; try{ if(process.env.DEMO_BO_USER&&process.env.DEMO_BO_PASS) r=await bo.login({user:process.env.DEMO_BO_USER,pass:process.env.DEMO_BO_PASS},clientAddress(req),req.headers["user-agent"]); }catch{}
       if(r?.status===200&&r.cookie){res.writeHead(303,{Location:"/studio/?resume","Set-Cookie":r.cookie,"Cache-Control":"no-store"});res.end();return;}
-      console.error("demo unlock: Test Player sign-in failed", r?.status??"no account");
+      errors.error("demo", "unlock.sign_in_failed", { status: r?.status ?? null, reason: r ? "sign-in refused" : "no account" });
       res.writeHead(303,{Location:demoGate.passwordPage+"?wrong=down","Cache-Control":"no-store"});res.end();});
     return;
   }
@@ -1023,7 +1149,12 @@ const room = new WebSocketServer({ noServer: true, maxPayload:4096 });
 const workers = new WebSocketServer({ noServer: true });
 http.on("upgrade", (req, socket, head) => {
   let url; try { url = new URL(req.url, "http://x"); } catch { socket.destroy(); return; }
-  if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socketfel"}`)); (pod ?? lip).adoptWorker(ws, url); });
+  // Kevin 23 Nov ("när Paow delar ut första kortet så stelnar det"): a lip-sync worker that dials in over a public https
+  // address (the local game's tunnel, a new name every time it restarts) tells this server that address at once. Before,
+  // only a page request did, and a fixed RORLIG_PUBLIC_URL of a tunnel that was gone sent the worker to a dead host for
+  // the sound of every recorded line: "good luck" at the first card never got its mouth and she stood still.
+  if (/^\/lipsync-(rorlig|worker)$/.test(url.pathname) && !process.env.RORLIG_PUBLIC_URL && req.headers["x-forwarded-proto"] === "https" && /^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host ?? "")) publicOrigin = `https://${req.headers.host}`;
+  if (url.pathname === "/lipsync-worker") workers.handleUpgrade(req, socket, head, (ws) => { ws.on("error", e => alerts.fail("callback_fel", url.searchParams.get("avatar") ?? "astrid", `lipsync-worker: ${e?.message ?? "socket error"}`)); (pod ?? lip).adoptWorker(ws, url); });
   else if (url.pathname === "/lipsync-rorlig" && roulette.lipsync?.handles(url.searchParams.get("avatar"))) workers.handleUpgrade(req, socket, head, (ws) => roulette.lipsync.adopt(ws, url));   // the roulette's Astrid (astrid2r)
   else if (url.pathname === "/lipsync-rorlig" && rorlig) workers.handleUpgrade(req, socket, head, (ws) => rorlig.adoptWorker(ws, url));
   else {
@@ -1081,7 +1212,7 @@ room.on("connection", (ws) => {
       }
       // Paow and Astrid 2.0 answer with their own brain, memory and voice (the classic Astrid's reviewed pipeline below
       // is only reached by a room without one of them).
-      const alt=GAME_DEALERS.includes(j.dealer)?j.dealer:null;
+      const alt=[...GAME_DEALERS,...LOCAL_DEALERS].includes(j.dealer)?j.dealer:null;
       if(text&&alt&&!['privacy','support'].includes(localResponse(text))){
         // Never leave them "thinking": any failure still answers with a reviewed line.
         talkReply(ws,text,alt).catch(()=>{send(ws,{t:'answer',id:`r${Date.now().toString(36)}`,to:ws.name,dealer:alt,text:localizeResponse(RESPONSES.social,shared.language(ws.session))});send(ws,{t:'thinking',on:false,queued:0});});
@@ -1103,9 +1234,10 @@ room.on("connection", (ws) => {
   ws.on("error", gone);
 });
 
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clearInterval(tableTick); (pod ?? lip).close(); tts.close(); table.close(); shared.close(); safetyAudit.close(); process.exit(0); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { clearInterval(tableTick); clearInterval(rouletteTick); rouletteRounds.close(); (pod ?? lip).close(); tts.close(); table.close(); shared.close(); safetyAudit.close(); process.exit(0); });
 
 http.listen(PORT, process.env.BIND_HOST ?? "0.0.0.0", () => {
+  if (providersDegraded()) console.warn(`[providers] DEGRADERAT läge: saknar ${MISSING_PROVIDERS.join(", ")} - spelet och borden fungerar, dealerns live-röst/läppsynk inte; /api/providers visar providers: degraded`);
   console.log(`Astrid demo 2.0 på http://127.0.0.1:${PORT}`);
   console.log(`läppsynk: RunPod ${lip.endpointId} · röst: Cartesia ${tts.voiceId} · text: ${astrid.llm.model}`);
   if (!lip.sessionUrlFn()) console.log("  ingen publik adress än (npm run share skriver den) — utan den går svaren jobbvägen, ~1 s långsammare");

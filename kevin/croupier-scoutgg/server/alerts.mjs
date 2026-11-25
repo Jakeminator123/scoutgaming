@@ -3,6 +3,11 @@
 // per 10 min; once it works again (ok) one "återställt" message. Without the URL the alerts go to the log only.
 
 const ICON = { fail: ':rotating_light:', ok: ':white_check_mark:' };
+// The channel (#ai-casino-callbacks) is read in English (Ian): the alarm type stays the identifier in the JSON, the text
+// shows its English name
+const NAME = { worker_nere: 'worker down', session_uteblir: 'session missing', worker_for_langsam: 'worker too slow', callback_fel: 'callback error',
+  bestallning: 'order failed', timeout: 'timeout', fel_i_worker: 'worker error', stillbild: 'still picture fallback', chatt_utan_rost: 'chat without voice' };
+const named = typ => NAME[typ] ?? typ;
 
 /** env: 'prod', 'staging' or 'local' (ALERT_ENV, else from the port the service listens on). */
 export function alertEnv(e = process.env) {
@@ -24,10 +29,10 @@ export function createAlerts({ url = process.env.ALERT_WEBHOOK_URL, env = alertE
       const key = `${typ}:${dealer ?? ''}`, o = open.get(key), t = now(), text = String(fel ?? '').slice(0, 300);
       log(`larm ${typ}${who(dealer)}: ${text}`);
       const due = t - (posted.get(key) ?? -Infinity) >= windowMs;
-      if (o) o.count++; else open.set(key, { since: t, count: 1, posted: false });
+      if (o) { o.count++; o.fel = text; } else open.set(key, { since: t, count: 1, posted: false, typ, dealer: dealer ?? null, fel: text });
       if (!due) return false;
       posted.set(key, t); open.get(key).posted = true;
-      post({ text: `${ICON.fail} ${env}: läppsynk ${typ}${who(dealer)}: ${text}`, env, dealer: dealer ?? null, typ, tid: new Date(t).toISOString(), fel: text });
+      post({ text: `${ICON.fail} ${env}: lip sync ${named(typ)}${who(dealer)}: ${text}`, env, dealer: dealer ?? null, typ, tid: new Date(t).toISOString(), fel: text });
       return true;
     },
     /** The failure is gone: one "återställt" message (logged and posted) if it was open. → true when it was. */
@@ -37,9 +42,11 @@ export function createAlerts({ url = process.env.ALERT_WEBHOOK_URL, env = alertE
       open.delete(key);
       const mins = Math.max(1, Math.round((t - o.since) / 60000));
       log(`larm ${typ}${who(dealer)}: återställt efter ${mins} min (${o.count} fel)`);
-      if (o.posted) post({ text: `${ICON.ok} ${env}: läppsynk ${typ}${who(dealer)}: återställt efter ${mins} min (${o.count} fel)`, env, dealer: dealer ?? null, typ, tid: new Date(t).toISOString(), fel: null, status: 'återställt' });
+      if (o.posted) post({ text: `${ICON.ok} ${env}: lip sync ${named(typ)}${who(dealer)}: recovered after ${mins} min (${o.count} failure${o.count === 1 ? '' : 's'})`, env, dealer: dealer ?? null, typ, tid: new Date(t).toISOString(), fel: null, status: 'recovered' });
       return true;
     },
     open: () => [...open.keys()],
+    /** The open failures with what they say (runpod-notice.mjs: the maintenance banner follows them). */
+    openList: () => [...open.values()].map(o => ({ typ: o.typ, dealer: o.dealer, since: o.since, count: o.count, fel: o.fel })),
   };
 }

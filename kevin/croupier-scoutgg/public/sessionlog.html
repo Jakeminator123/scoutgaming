@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessionslogg</title>
+<!-- Kevin 23 Nov ("jag vill se sessions som du monitorar så vi kan se vad som händer medans jag spelar"): the local game's
+     session log, live. Every open table tells the server what is on screen (session-log.js); this page shows it as it
+     comes in (GET /api/sessionlog, about once a second). Only where the server runs with SESSION_LOG=1. -->
+<style>
+  :root { --bg: #1f2023; --panel: #26272b; --line: #33353a; --ink: #e6e7e9; --muted: #9a9da3; --dim: #6f737a; --red: #ff7b72; --amber: #f5b43c; --green: #5ee08f; --blue: #6aa8ff; --violet: #b9a6ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.45 Inter, -apple-system, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 13px; font-weight: 600; margin: 0 6px 0 0; }
+  select, button { height: 26px; background: #2f3035; color: var(--ink); border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 12px; padding: 0 8px; }
+  button:hover, select:hover { border-color: #45474d; }
+  label { color: var(--muted); font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+  .sum { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; gap: 14px; }
+  .sum b { color: var(--ink); font-weight: 600; } .sum .bad b { color: var(--red); } .sum .warn b { color: var(--amber); }
+  #rows { padding: 6px 0 40px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .r { display: grid; grid-template-columns: 92px 150px 1fr; gap: 10px; padding: 1px 14px; }
+  .r[hidden] { display: none; }
+  .r:hover { background: #26272b; }
+  .t { color: var(--dim); } .w { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m { white-space: pre-wrap; word-break: break-word; }
+  .k-clip .m { color: var(--muted); } .k-status .m { color: var(--ink); font-weight: 600; } .k-click .m { color: var(--blue); }
+  .k-open .m, .k-visible .m, .k-loading .m { color: var(--green); } .k-server .m { color: var(--violet); }
+  .k-db .m { color: #7fd4c8; } .k-frame .m { color: var(--dim); }
+  .lvl-warn .m { color: var(--amber); } .lvl-bad .m { color: var(--red); font-weight: 600; } .lvl-bad { background: rgba(255, 123, 114, .07); }
+  .empty { color: var(--dim); padding: 30px 14px; font: 13px Inter, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sessionslogg</h1>
+  <select id="session" title="Vilket bord"><option value="">Alla bord</option></select>
+  <label><input type="checkbox" id="only"> Bara viktigt</label>
+  <label><input type="checkbox" id="follow" checked> Följ med</label>
+  <label title="Serverns rad för varje renderad replik och förvärmningen av utrop"><input type="checkbox" id="lines"> Serverns replikrader</label>
+  <label title="Databasens revisionsspår: insatser, drag, planer, utbetalningar"><input type="checkbox" id="db" checked> Databas</label>
+  <label title="Bildrutor och spårning varannan sekund (varningar visas alltid)"><input type="checkbox" id="frames" checked> Bildrutor</label>
+  <button id="clear" title="Töm listan här (filen på servern finns kvar)">Töm</button>
+  <span class="sum"><span class="bad">Stod still <b id="nStill">0</b></span><span class="bad">Fel <b id="nErr">0</b></span><span class="warn">Hack <b id="nJank">0</b></span><span>Läppsynk <b id="lip">–</b></span><span id="live">ansluter …</span></span>
+</header>
+<div id="rows"><div class="empty" id="empty">Inga händelser än. Öppna ett bord i spelet så dyker de upp här.</div></div>
+<script src="/sessionlog-view.js"></script>
+</body>
+</html>

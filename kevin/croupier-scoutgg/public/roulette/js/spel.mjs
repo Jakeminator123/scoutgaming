@@ -9,8 +9,9 @@
 // rotorn får impulsen ~3 s före stängningen och nedräkningen visar de sista 15 s. Kulan planeras mot en neutral ficka ur
 // rundans seed; numret dras först när satsningen stängt, och då vrids rotorn ett helt antal fickor medan kulan ännu är på
 // banan (vrid), så att kulans väg är densamma för alla och den landar i det dragna numret.
-//   ?solo=1         spelar ensam med SPELA-knappen som förut (även inspelningen och ?mal=)
-//   ?mal=17         tvingar utfallet (bara för test och inspelning); ?seed=N gör snurren reproducerbar
+//   ?solo=1         spelar ensam med SPELA-knappen som förut (även inspelningen och ?mal=); bara på localhost, aldrig
+//                   på en server (utfallet och saldot är där alltid serverns)
+//   ?mal=17         tvingar utfallet (bara för test och inspelning, bara på localhost); ?seed=N gör snurren reproducerbar
 //   ?inspelning=1   egen klocka: verktyg/spela-in.mjs stegar tiden och läser bilden ruta för ruta
 //   ?fps=1          visar bildtakten; ?idle=mapp/ tar idle-klippen ur en annan mapp; ?stilla=1 visar startbilden i stället
 //   ?slapp=ms&inkast=x,y&inkastMs=ms   provar en annan övertagning ur handen (annars kastklippets json)
@@ -93,8 +94,11 @@ steg("rum", 0.2, LADD.oppnar);
 const BORD = await laddaBord(Q);                                       // katalogen + bordets val (dealer, hjul, rum, gränser)
 document.title = `${BORD.namn} · ${BORD.dealer.namn}`;
 console.log("bord:", JSON.stringify(BORD.val), BORD.slug ?? "(inget sparat bord)");
-// det delade bordet: läget hämtas medan resten laddas; svarar inte servern spelar sidan ensam (SPELA-knappen)
-const SOLO = INSPELNING || Q.has("solo") || Q.has("mal");
+// det delade bordet: läget hämtas medan resten laddas. Saldot, insatserna, numret och avräkningen är serverns (Kevin
+// o1794935250962): svarar inte servern spelar sidan inte ensam, den väntar på bordet. Bara inspelningen och en utvecklare
+// på den egna datorn (localhost) kan köra sidan utan bord (?solo, ?mal): då dras numret i sidan och inget saldo är serverns.
+const LOKAL_DATOR = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const SOLO = INSPELNING || (LOKAL_DATOR && (Q.has("solo") || Q.has("mal")));
 // laddningsskärmen väntar på en godkänd GPU för läppsynken (Emil 6 nov, js/grind.mjs); en arbetare beställs redan nu.
 // Spelet öppnas av sig självt när den är godkänd, och då hälsar Astrid välkommen
 // Inget ljud från spelet medan skärmen syns (Emil 11 nov): ljudmotorn dämpas och rösterna (repliker, nummerrop, "No more
@@ -113,11 +117,33 @@ function skarmTyst(ja) {
   if (ja) for (const a of horbara) a.muted = true;                     // (det som började bakom skärmen förblir stumt: inget mitt i en mening)
 }
 const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () => valkommen(), tyst: skarmTyst });
+// eCOGRA (19 nov): anslutningens läge och insatser som inte gick fram visas i UI:t (ui skapas längre ned: läget sparas tills dess)
+let anslutning = "ok", stoppNu = null;
+const AVBRUTNA = "rl-avbrutna";
+function visaAvbruten(a) {                                              // kvittot för en runda som avbröts av en omstart, en gång per runda
+  if (!a || !ui || typeof a.id !== "string") return;
+  let visade = [];
+  try { visade = JSON.parse(sessionStorage.getItem(AVBRUTNA) ?? "[]"); } catch {}
+  if (visade.includes(a.id)) return;
+  ui.kvitto?.(a);
+  try { sessionStorage.setItem(AVBRUTNA, JSON.stringify([...visade, a.id].slice(-20))); } catch {}
+}
 const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", vy: MOBIL ? "m" : "d", namn: () => chatt?.namn() ?? null,
-  vidLage: (s) => { grind.lage(s.gpu); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
+  vidLage: (s) => { grind.lage(s.gpu); visaAvbruten(s.avbruten); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
+  vidStatus: ({ anslutning: a }) => { anslutning = a; ui?.anslutning?.(a); },
+  vidInsatser: (typ, mina, orsak) => ui?.insatsStatus?.(typ, mina, orsak),
+  vidStopp: (t) => { stoppNu = t; ui?.stopp?.(t); },
   vantar: () => grind.vantar,
   styck: () => { try { return lips?.styck() ?? 0; } catch { return 0; } } });   // (lips skapas längre ned)
-const bordetKlart = bordet ? bordet.starta().catch((e) => { console.warn("det delade bordet svarar inte, spelar ensam:", e.message); bordet.stoppa(); return null; }) : Promise.resolve(null);
+// svarar inte bordet: ett nytt försök var 3:e sekund, med beskedet på laddningsskärmen (aldrig ett spel utan servern)
+async function vantaPaBordet() {
+  for (let i = 0; ; i++) {
+    try { return await bordet.starta(); }
+    catch (e) { console.warn("det delade bordet svarar inte:", e.message); if (laddText) laddText.textContent = "The table is not available. Trying again…"; }
+    await new Promise((ok) => setTimeout(ok, Math.min(10000, 3000 * (1 + Math.min(i, 2)))));
+  }
+}
+const bordetKlart = bordet ? vantaPaBordet() : Promise.resolve(null);
 // kastklippen: dealern har en lista (Emil 1 nov: tre klipp som slumpas per runda); ?kast=<json> provar ett enda klipp
 const KASTFILER = Q.has("kast") ? [Q.get("kast")] : [].concat(BORD.dealer.kast);
 const FORMAT = await formatKlart;
@@ -329,10 +355,20 @@ let chatt = null;                                                      // chatte
 const LAGE0 = await bordetKlart, DELAD = !!LAGE0;
 if (!DELAD) grind.lage(undefined);                                      // inget delat bord (solo): ingen GPU att vänta på
 const START_HISTORIK = DELAD ? LAGE0.historik : K.START_HISTORIK;
-ui = (MOBIL ? skapaMobilUI : skapaUI)(ROT, { namn: () => chatt?.namn() ?? null, saldo: BORD.limit.balance, historik: START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
-  delad: DELAD, vidInsatser: (lista) => bordet.skicka(lista, bordet.aktuell?.stangerAt),
+// saldot: serverns (före den öppna rundans insatser, som sidan räknar); utan bord (solo, inspelning) bordets startsaldo
+const SALDO0 = DELAD && Number.isFinite(LAGE0.saldo) ? LAGE0.saldo + (LAGE0.rundor.at(-1)?.mina ?? []).reduce((a, b) => a + b.amount, 0) : BORD.limit.balance;
+ui = (MOBIL ? skapaMobilUI : skapaUI)(ROT, { namn: () => chatt?.namn() ?? null, saldo: SALDO0, historik: START_HISTORIK, nar, klocka, ljud, pjasBild, spela: (insatser) => starta(insatser),
+  delad: DELAD, vidInsatser: (lista) => bordet.skicka(lista, bordet.aktuell?.stangerAt), fyll: DELAD ? () => bordet.fyll() : null,
   bordVal: { granser: BORD.granser, chips: BORD.limit.chips, balance: BORD.limit.balance, namn: BORD.namn, dealerNamn: BORD.dealer.namn, lang: BORD.lang },
   kvalitet: (niva) => satKvalitet(niva) });
+if (DELAD) {
+  // sidan laddades om eller anslöt igen mitt i en runda: serverns insatser i den öppna rundan ritas direkt (eCOGRA)
+  const U0 = LAGE0.rundor.at(-1);
+  if (U0?.mina?.length && LAGE0.nu < U0.stangerAt) ui.aterstall(U0.mina);
+  if (anslutning !== "ok") ui.anslutning(anslutning);
+  if (stoppNu) ui.stopp(stoppNu);
+  visaAvbruten(LAGE0.avbruten);
+}
 // chatten med dealern (text): bordets läge följer med varje rad, aldrig belopp
 // ---------- läppsynken för chattsvaren (Emil 2 nov) ----------
 // Som blackjackens rörliga läppsynk: servern gör rösten och beställer munlappar för exakt de klipp som visas medan Astrid
@@ -549,6 +585,7 @@ function planeraDelad(r) {
 function nyttLage(s) {                                                 // serverns svar: historiken och rotorn när ingen runda visas
   if (!ui || R || !DELAD) return;
   ui.sattHistorik(s.historik);
+  ui.saldoFranServer(s.saldo, s.rundor.at(-1)?.mina ?? []);         // serverns saldo, mellan rundorna
   const h0 = s.historik[0], v = UPPHAMT - WHEEL.indexOf(h0) * STEG;
   if (((vilaRotor - v) % 360 + 360) % 360 > 0.01 && ((vilaRotor - v) % 360 + 360) % 360 < 359.99) vilaRotor = v;   // t.ex. en runda man inte såg
 }
@@ -580,7 +617,8 @@ function styr(nu) {
   if (utrop && !R && U.nr > sistSpelad && kvar > 0 && kvar < 14000 && utropU?.nr !== U.nr) { utropU = U; utrop.forbered(U.nr, U.seed); }
   if (R && R.delad) {
     const r = bordet.runda(R.runda);
-    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }      // stängt: insatserna låses (servern bekräftar strax)
+    // stängt: insatserna låses (servern bekräftar strax); har servern inte sidans senaste lista gäller serverns (SV2-902)
+    if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(bordet.bekraftad ? null : (r?.mina ?? [])); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }
     if (r && R.stangd && !R.bekraftad && bordet.lage.nu >= R.stangerAt) { R.bekraftad = true; ui.bekrafta(r.mina); }
     if (R.mal === null && r?.mal != null) sattMal(r.mal, r);
     return;

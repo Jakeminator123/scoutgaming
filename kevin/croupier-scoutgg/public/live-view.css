@@ -1,0 +1,48 @@
+/* The Live view (Kevin 23 Nov, "more like a live casino ... this would fall under new view label"), a first trial.
+   Fetched only with ?view=live (live-view-flag.js), and every rule is under html.live: the phone and the desktop views
+   never see this file. The felt and its printing are drawn by live-view.js into .live-felt; here the page's own table
+   parts (the spots, the chips) are fitted to that felt. */
+
+/* the felt: under the boxes, the cards and the dealer's layer, over the room's own table top */
+.live-felt { position: absolute; z-index: 1; pointer-events: none; }
+#stage.pending > .live-felt { visibility: hidden; }
+/* the phone scales its scene as one (redesign.css, --rd-s / --rd-t): this layer with the others */
+@media (max-width: 820px) {
+  html.rd.live:not(.desk) .stage > .live-felt { transform-origin: 50% 0; transform: translateY(var(--rd-t, 0px)) scale(var(--rd-s, 1)); }
+}
+/* the phone gives spare room under the boxes back to the scene by moving it down (redesign.js fit, --rd-t up to 48 px): in
+   this view the scene stays up, so the cloth starts higher and more of it shows above the dock */
+@media (max-width: 820px) { html.rd.live:not(.desk) { --rd-t: 0px !important; } }
+/* the desktop's widened room: the felt lies over that room, placed and faded at its edges exactly as it is (desk.css) */
+html.live.desk.room-wide .live-felt.wide {
+  position: fixed; z-index: 1; top: calc(var(--sh) * var(--lift) * -1); left: calc(var(--fx) + var(--fw) / 2 - var(--sh) * 1.066667);
+  width: calc(var(--sh) * 2.133333); height: calc(var(--sh) * 1.2);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+}
+/* the room's own felt colours (Table Studio) give way to the Live view's felt */
+html.live .table-style-layer { display: none !important; }
+
+/* ---- the betting spots: printed on the felt, so the page's own outlines only show a state ---- */
+html.live .table-boxes { color: #f4eedc; }
+html.live .table-box .bet-ring { opacity: 0; }
+html.live .table-box:is(.is-turn, .is-selected, .is-active) .bet-ring, html.live .main-bet:focus-visible .bet-ring { opacity: 1; }
+/* the spot as large as its printed ring (54 on the table: about 57 x 33 px here; the page's ring is 48 x 30) */
+html.live .table-box .bet-ring, html.live .table-box .table-box-hit { transform: scale(1.19, 1.09); }
+html.live .table-box .seat-person { opacity: .38; transform: scale(.82); }
+html.live .table-box .side-bet .side-outline { opacity: 0; }
+html.live .table-box .side-bet:is(:hover, :focus-visible) .side-outline { opacity: .9; }
+html.live body .side-bet .side-label { opacity: 0; }   /* PP and 21+3 are printed on the wings */
+
+/* ---- chips: discs lying on the felt, larger, as flat as the cards lie ---- */
+html.live .wager-chip { transform: scale(1.2, 1.06); }
+html.live .side-chip { transform: scale(1.12, 1); }
+html.live .chip-contact-shadow { opacity: .42; }
+
+/* ---- the desktop table: the scene a little higher (frame rows ~138-1338 instead of 120-1320): a little more felt and the
+   table's front under the boxes. No further: her hair's top is at frame row ~150 (at .06 it touched the window's edge) ---- */
+html.live.desk { --lift: .04; }
+
+/* ---- the cards lie on the cloth: one soft shadow for the whole cards layer (on the svg itself, where every browser
+   takes a CSS filter; one filter, not one per card; the totals in the same layer get it too) ---- */
+html.live #gameCards { filter: drop-shadow(0 1.6px 1.4px rgba(0, 0, 0, .38)); }

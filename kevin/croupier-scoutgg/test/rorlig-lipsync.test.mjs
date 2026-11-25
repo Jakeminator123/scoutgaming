@@ -188,6 +188,114 @@ test('a two-lane worker takes an urgent remap at once beside a long line, and st
   assert.equal(r.index('answer').fel,null);
 });
 
+// Kevin 23 Nov ("hon slutade prata vid flera tillfällen"): at 12:54:38 her mouth stood still for 56 frames as the cards came.
+// The answer she was saying got its new map over the deal takes twice, a frame apart; the second request stopped the first
+// (the worker took 0.65 s to stop) and started again beside the round's first call: 0.7 s late.
+test('the same map asked for again, a frame apart, is not a new version: the one in hand goes on and nothing is stopped', async () => {
+  const {RorligLipsync,sameMapFrom}=await import('../server/rorlig-lipsync.mjs');
+  const idle=[['lugn7',40,58]],deal=n=>[['lugn7',40,n],['pos3-i',0,40]];
+  assert.ok(sameMapFrom(deal(58),deal(59),53),'the takes a frame later: one frame to borrow for, the rest is there');
+  assert.ok(sameMapFrom(deal(58),deal(58),52)&&sameMapFrom([['vila',0,60]],[['vila',0,61]],0));
+  assert.ok(sameMapFrom([['lugn7',41,57],['pos3-i',0,40]],deal(58),52),'the whole talk a frame earlier');
+  assert.ok(!sameMapFrom(idle,deal(58),52),'another take under it: a new map');
+  assert.ok(!sameMapFrom(deal(58),deal(64),52),'six frames apart: a new map');
+  assert.ok(!sameMapFrom([],[],0)&&!sameMapFrom(deal(58),deal(58),200),'nothing to compare is not the same');
+  const logs=[],r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:m=>logs.push(m),maxLanes:2});
+  clearInterval(r.timer);
+  const sent=[],h=[];
+  r.addWorker('paow',{readyState:1,off(ev,f){const i=h.indexOf(f);if(i>=0)h.splice(i,1);},send(m){if(typeof m==='string')sent.push(JSON.parse(m));},on(ev,f){if(ev==='message')h.push(f);}},{rutor_per_s:60,spar:2});
+  const msg=m=>[...h].forEach(f=>f(JSON.stringify(m),false));
+  const now=Date.now(),answer={id:'answer',kind:'answer',kartaStart:now-3000,endAt:now+2000};
+  const v1=r.speak('paow','rum',answer,idle,{pcm:Buffer.alloc(4800)});
+  const v2=r.speak('paow','rum',answer,deal(58),{fran:52});          // the round starts: the cards come under the answer
+  assert.ok(sent.some(m=>m.t==='avbryt'&&m.id==='answer#1'),'the map over the wait is stopped');
+  msg({t:'error',id:'answer#1',reason:'avbruten'});
+  await v1;await new Promise(r=>setImmediate(r));
+  assert.equal(sent.filter(m=>m.t==='start').at(-1).id,'answer#2');
+  const starts=sent.filter(m=>m.t==='start').length;
+  const again=r.speak('paow','rum',answer,deal(59),{fran:53});      // the same takes asked for again, a frame later
+  assert.equal(again,v2,'the same promise: the version in hand');
+  assert.equal(sent.filter(m=>m.t==='start').length,starts,'nothing new is started');
+  assert.ok(!sent.some(m=>m.t==='avbryt'&&m.id==='answer#2'),'and the version in hand is not stopped');
+  assert.ok(logs.some(l=>/samma karta/.test(l)));
+  const hit=r.speak('paow','rum',answer,[['lugn7',40,58],['pos3-i',0,20],['pos3-v',0,20]],{fran:80});   // a hit: other takes under it
+  assert.ok(sent.some(m=>m.t==='avbryt'&&m.id==='answer#2'),'a map with other takes is a new version, as before');
+  msg({t:'error',id:'answer#2',reason:'avbruten'});await v2;await new Promise(r=>setImmediate(r));
+  msg({t:'done',id:'answer#3'});await hit;
+  assert.equal(r.index('answer').fel,null);
+});
+
+// Kevin 23 Nov: a recorded call's mouth came 0.2-0.4 s late, because the worker fetched the line's whole clip (777 kB) for its
+// sound through the tunnel. The line's own sound file (the same audio, 47 kB) is what it fetches when there is one.
+test("the worker fetches a recorded line's sound from its small sound file when there is one, else from the clip", async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const {mkdirSync,writeFileSync}=await import('node:fs');
+  const dir=mkdtempSync(join(tmpdir(),'ljud-'));
+  mkdirSync(join(dir,'media/dealers/paow/repliker-ljud/sv'),{recursive:true});
+  writeFileSync(join(dir,'media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a'),'x');
+  const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://spel',publicDir:dir,log:()=>{},decodeLine:async()=>null});   // (this machine cannot decode it)
+  clearInterval(r.timer);
+  assert.equal(r.lineSound('/media/dealers/paow/repliker/sv/goodluck_2.mp4'),'/media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a');
+  assert.equal(r.lineSound('/media/dealers/paow/repliker/sv/bust_1.mp4'),'/media/dealers/paow/repliker/sv/bust_1.mp4','no sound file: the clip, as before');
+  const sent=[],h=[];
+  r.addWorker('paow',{readyState:1,off(ev,f){const i=h.indexOf(f);if(i>=0)h.splice(i,1);},send(m){if(typeof m==='string')sent.push(JSON.parse(m));},on(ev,f){if(ev==='message')h.push(f);}},{rutor_per_s:60,spar:2});
+  const now=Date.now();
+  const p=r.speak('paow','rum',{id:'gl',kind:'line',event:'goodluck',kartaStart:now+500,endAt:now+2500,line:'/media/dealers/paow/repliker/sv/goodluck_2.mp4'},[['vila',0,48]]);
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(sent.find(m=>m.t==='start').ljud_url,'https://spel/media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a');
+  [...h].forEach(f=>f(JSON.stringify({t:'done',id:sent.find(m=>m.t==='start').id}),false));await p;
+  rmSync(dir,{recursive:true,force:true});
+});
+
+test("a recorded line's sound goes to the worker with the job when this machine can decode it: nothing for the worker to fetch", async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const {mkdirSync,writeFileSync}=await import('node:fs');
+  const dir=mkdtempSync(join(tmpdir(),'ljud-'));
+  for(const d of ['repliker','repliker-ljud'])mkdirSync(join(dir,'media/dealers/paow',d,'sv'),{recursive:true});
+  writeFileSync(join(dir,'media/dealers/paow/repliker/sv/goodluck_2.mp4'),'x');writeFileSync(join(dir,'media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a'),'x');
+  const decoded=[],pcm=Buffer.alloc(48000,1);
+  const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://spel',publicDir:dir,log:()=>{},decodeLine:async f=>{decoded.push(f);return pcm;}});
+  clearInterval(r.timer);
+  const sent=[],bin=[],h=[];
+  r.addWorker('paow',{readyState:1,off(ev,f){const i=h.indexOf(f);if(i>=0)h.splice(i,1);},send(m){if(typeof m==='string')sent.push(JSON.parse(m));else bin.push(m);},on(ev,f){if(ev==='message')h.push(f);}},{rutor_per_s:60,spar:2});
+  await new Promise(r=>setTimeout(r,20));   // the worker is in: his lines are decoded ahead
+  assert.deepEqual(decoded.map(f=>f.split('/').slice(-3).join('/')),['repliker-ljud/sv/goodluck_2.m4a'],'from the small sound file, once');
+  const now=Date.now(),line={kind:'line',event:'goodluck',kartaStart:now+500,endAt:now+2500,line:'/media/dealers/paow/repliker/sv/goodluck_2.mp4'};
+  const a=r.speak('paow','rum',{...line,id:'gl1'},[['vila',0,48]]);
+  const st=sent.find(m=>m.t==='start');
+  assert.ok(st&&!st.ljud_url&&st.ljud_id==='gl1','at once, with its sound and no address to fetch');
+  assert.equal(Buffer.concat(bin).length,48000);
+  [...h].forEach(f=>f(JSON.stringify({t:'done',id:st.id}),false));await a;
+  r.speak('paow','rum',{...line,id:'gl2'},[['vila',0,48]]);
+  assert.equal(decoded.length,1,'never decoded twice');
+  // a machine without a decoder: the worker fetches the small file, as before
+  const r2=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://spel',publicDir:dir,log:()=>{},decodeLine:async()=>{throw Object.assign(new Error('no ffmpeg'),{code:'ENOENT'});}});
+  clearInterval(r2.timer);
+  const sent2=[],h2=[];
+  r2.addWorker('paow',{readyState:1,off(){},send(m){if(typeof m==='string')sent2.push(JSON.parse(m));},on(ev,f){if(ev==='message')h2.push(f);}},{rutor_per_s:60,spar:2});
+  await new Promise(r=>setTimeout(r,20));
+  r2.speak('paow','rum',{...line,id:'gl3'},[['vila',0,48]]);
+  assert.equal(sent2.find(m=>m.t==='start').ljud_url,'https://spel/media/dealers/paow/repliker-ljud/sv/goodluck_2.m4a');
+  rmSync(dir,{recursive:true,force:true});
+});
+
+// Kevin 23 Nov: with only the moving lip sync up on our own GPU box (its boot cut short), Paow spoke while her table showed the
+// maintenance banner: a dealer counted as served by a dial-in worker only when the answers' pod was ready (server.mjs servedByPod).
+test('a dial-in pod that is ready counts as a pod for the dealer; a serverless session, a slow pod or another dealer does not', async () => {
+  const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
+  const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{},dealers:['paow','dragge']});
+  clearInterval(r.timer);
+  const ws=()=>({readyState:1,off(){},send(){},on(){}});
+  assert.equal(r.podReady('paow'),false,'no worker at all');
+  r.addWorker('paow',ws(),{rutor_per_s:57});                        // a serverless session we ordered
+  assert.equal(r.ready('paow'),true);assert.equal(r.podReady('paow'),false,'RunPod bills that one: its balance matters');
+  r.addWorker('paow',ws(),{rutor_per_s:57},'higgsfield');           // our own box dials in
+  assert.equal(r.podReady('paow'),true);
+  assert.equal(r.podReady('dragge'),false,'another dealer');
+  r.addWorker('dragge',ws(),{rutor_per_s:12},'higgsfield');         // a pod too slow to keep ahead of the picture
+  assert.equal(r.podReady('dragge'),false);
+});
+
 test('a worker that goes away mid-line ends that line at once, so the lines behind it do not wait', async () => {
   const {RorligLipsync}=await import('../server/rorlig-lipsync.mjs');
   const r=new RorligLipsync({endpointId:'x',apiKey:'x',publicBase:()=>'https://x',publicDir:'.',log:()=>{}});
@@ -741,4 +849,80 @@ test('a worker is coming for a dealer when one is connected, or a serverless ses
   r.s.get('dragge').workers.push({pod:'e2e'});
   assert.equal(r.coming('marten'),false,'pods serve this server and none carries his avatar');
   assert.equal(r.coming('dragge'),true);
+});
+
+// Kevin 23 Nov (ks-paow 16:06, the "21" nobody saw her say: 38 and 51 frames without a mouth; my own room 16:19: 153):
+// "idle clips are the ones the lip diff is clearly visible". A call said after a card was mapped on the NEW wait's clips,
+// its own chain, while every page still showed the last clips of her table talk, laid over the wait BEFORE the card. Lines
+// never overlap, but a line's chain is laid 0.6 s past its end and its last clip plays out (up to 4.5 s for a calm take):
+// the pages show one body, the chain of the first talk in the room's list that has a clip at that moment, and the call
+// starts 0.25 s after her talk. Rigged shoe: both boxes K 6, the first to act hits a K (too many), the turn passes on.
+test('a call said right after another line is mapped on the clips the pages show, not on its own chain, while that line\'s last clip plays out', async () => {
+  const {chainClipAt,waitClipAt,bodyClipAt,LEAD}=await import('../public/idle-chain.js');
+  const {DatabaseSync}=await import('node:sqlite');
+  const ms=f=>f*1000/24;
+  const take={'-':39,'-i':60,'-u':60,'-iu':81,'-v':39,'-iv':60},frames=Object.fromEntries(['1','2','3','4','5','6','7','dealer'].map(k=>[k,take]));
+  frames.hole={'-':39,'-i':60,'-u':39,'-iu':60};frames.flip={'-':56,'-i':56,'-u':56,'-iu':56};
+  // a dealer like Paow: calm takes under her talk, short pieces while a player decides
+  const idle=[{take:'lugn1',frames:22,vikt:6,calm:true},{take:'lugn4',frames:107,vikt:6,calm:true},
+    ...['vantastilla1','vantastilla2','vantastilla3'].map(k=>({take:k,frames:22,vikt:4,calm:true,fas:'decide'})),{take:'vantaror1',frames:22,vikt:2,calm:true,fas:'decide'}];
+  const ready={frames,restEnd:['hole','flip'],restStart:['flip'],idle,calmTalk:true};
+  const t=talkTable({readyFor:()=>ready,workerIdle:idle.map(i=>i.take),callsLate:()=>({ms:2000,events:['bust','dealerbust','blackjack','twentyone','goodluck']})});
+  try{
+    t.send('paow','join',{name:'Kevin',seats:[3,4]});t.send('paow','bet',{seat:3,field:'main',chip:5});t.send('paow','bet',{seat:4,field:'main',chip:5});
+    const db=new DatabaseSync(t.file),r=JSON.parse(db.prepare("SELECT state FROM shared_rooms WHERE id='paow'").get().state);
+    const card=r.game.shoe.cards.at(-1);r.game.shoe.cards.push(...['K','8','6','6','9','K','K'].map(rank=>({...card,r:rank})));   // drawn from the end: K K 9 6 6 8, then the hit: K
+    db.prepare("UPDATE shared_rooms SET state=? WHERE id='paow'").run(JSON.stringify(r));db.close();
+    t.send('paow','ready');
+    let view=t.st('paow');
+    assert.equal(view.round?.phase,'decisions','both boxes have 16: the table waits for the first of them');
+    const w0=view.waits.find(w=>!w.until);assert.ok(w0,'a wait runs from the opening plan\'s end');
+    // she says something of her own while the player thinks: laid over the wait's clips, the body the pages show. It is
+    // timed to end as the hit's take does (the take starts on a clip boundary of the wait, 3.7 s into it)
+    t.box.time=w0.from+300;
+    const a=t.s.addTalk('paow',{text:'Gafflar och kortlekar.',lang:'sv',dur:4.4});
+    assert.ok(a.talk.idle?.length,'her talk runs over the wait\'s clips');
+    assert.deepEqual(a.talks.map(x=>x.id),t.st('paow').talk.map(x=>x.id),'addTalk hands back the room\'s talk track');assert.ok(Array.isArray(a.waits)&&a.waits.length,'and its waits');
+    // the player hits as she starts and busts: the take, the call "too many" as soon as her talk is over, the turn passes on
+    t.box.time=w0.from+2000;
+    t.send('paow','act',{action:'hit'});
+    view=t.st('paow');
+    const p=t.box.planned.at(-1),hit=view.plan.steps.find(x=>x.clip),bust=(p.nya??[]).find(x=>x.event==='bust');
+    assert.ok(hit&&bust,'the hit\'s take and the call');
+    assert.equal(view.round?.phase,'decisions','the other box is still to act: a new wait follows the card');
+    assert.deepEqual(p.talks.map(x=>x.id),view.talk.map(x=>x.id),'the plan hands the room\'s talk track to the lip sync');assert.deepEqual(p.waits,view.waits,'and its waits');
+    const talk=view.talk.find(x=>x.id===a.talk.id);
+    assert.ok(talk.endAt<bust.startAt&&talk.idle.at(-1).endAt>bust.kartaStart+300,'her talk is over when the call starts, but its last clip is still playing');
+    assert.ok(bust.idle?.length&&bust.idle[0].startAt!==talk.idle.at(-1).startAt,'the call itself was laid on the new wait\'s clips');
+    // what the pages show (shared-table.js idleChain: a talk's chain, else the wait's) against what the call's map names
+    const all=view.talk,waits=view.waits,edges=[...all.flatMap(x=>(x.idle??[]).flatMap(c=>[c.startAt,c.endAt])),...waits.flatMap(w=>waitClips(w,hit.endAt-2000,bust.endAt+4000).flatMap(c=>[c.startAt,c.endAt]))];
+    const body=at=>bodyClipAt(all,waits,at),own={restEnd:ready.restEnd,idle:bust.idle??[]};
+    let checked=0,oldWrong=0;
+    for(let n=Math.max(bust.kartaStart,hit.endAt+1)+7;n<bust.endAt;n+=ms(1)){
+      if(edges.some(e=>Math.abs(e-n)<=LEAD+45))continue;   // the pages take the next clip LEAD early to load it, and let one run 40 ms over
+      const c=(chainClipAt(all,n)??waitClipAt(waits,n,all))?.clip,shown=c?`${c.take}:${Math.floor((n-c.startAt)*24/1000+1e-6)}`:'vila';
+      const name=k=>k[0]==='vila'?'vila':`${k[0]}:${k[1]}`,now=name(kartaFor(p.steg,n,1,{...own,body})[0]),before=name(kartaFor(p.steg,n,1,own)[0]);
+      assert.equal(now,shown,`${Math.round(n-hit.endAt)} ms after the card: the mouth is mapped on the clip and frame the pages show`);
+      checked++;if(before!==shown)oldWrong++;
+    }
+    assert.ok(checked>=25,`the call after the card was compared at ${checked} moments (those within a clip boundary's handover are left out)`);
+    assert.ok(oldWrong>=8,`mapped on the call's own chain, as before, ${oldWrong} of those ${checked} moments named another clip or frame than the pages show`);
+  }finally{t.close();}
+});
+
+test('the clip the pages show: the first talk in the list with a clip then, also one that has ended; a talk on his still holds the wait off; a flexible talk is not counted', async () => {
+  const {bodyClipAt}=await import('../public/idle-chain.js');
+  const ms=f=>f*1000/24,c=(take,at,frames=22)=>({take,startAt:at,endAt:at+ms(frames),frames});
+  const early={id:'a',kartaStart:0,endAt:1500,idle:[c('lugn1',0),c('lugn4',ms(22),107)]};          // ended at 1.5 s, its last clip runs to 5.4 s
+  const late={id:'b',kartaStart:2000,endAt:4000,idle:[c('vantaror1',2000),c('vantastilla1',2000+ms(22))]};
+  const waits=[{from:1000,until:null,seed:'w',takes:[{take:'vantastilla2',frames:22,vikt:1}]}];
+  assert.equal(bodyClipAt([early,late],waits,2500).take,'lugn4','the earlier talk\'s clip is still on screen, whatever the later one was laid on');
+  assert.equal(bodyClipAt([late,early],waits,2500).take,'vantaror1','the order of the list decides');
+  assert.equal(bodyClipAt([early,late],waits,ms(22)+ms(107)+10)?.take,'vantastilla2','after the last chain clip: the wait\'s');
+  assert.equal(bodyClipAt([{...early,flex:true},late],waits,2500).take,'vantaror1','a flexible talk is each viewer\'s own');
+  assert.equal(bodyClipAt([{id:'s',kartaStart:6000,endAt:8000}],waits,7000),null,'a talk on his still holds the wait off');
+  assert.equal(bodyClipAt([],waits,7000).take,'vantastilla2');assert.equal(bodyClipAt([],[],7000),null);assert.equal(bodyClipAt([],[{...waits[0],until:6000}],7000),null,'a wait that has ended');
+  // lines that share one chain are one chain: the one laid furthest holds the clips
+  const one={id:'x',kartaStart:0,endAt:900,chain:{from:0,seed:'k'},idle:[c('lugn1',0)]},two={id:'y',kartaStart:950,endAt:2500,chain:{from:0,seed:'k'},idle:[c('lugn1',0),c('lugn4',ms(22),107)]};
+  assert.equal(bodyClipAt([one,two],[],1500).take,'lugn4');
 });

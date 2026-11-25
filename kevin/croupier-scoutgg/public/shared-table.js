@@ -139,7 +139,9 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     if(nextRenderKey!==stateRenderKey){stateRenderKey=nextRenderKey;render();}
   }
   async function fetchState(){
-    if(document.hidden||polling||sending)return;polling=true;
+    // (also while the page is hidden, Kevin 23 Nov: syncPlayback below. A page that is not looked at still does not say it is
+    // inside the table: inside() is false then, as before.)
+    if(polling||sending)return;polling=true;
     // Emil 12 Nov: the question names the state this page has (since); when nothing changed the server answers with its
     // time alone (~60 bytes instead of ~5 kB, 86 times a minute), and the page keeps what it has
     try{const sentAt=Date.now();const r=await fetch('/api/table',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:tableSession,op:'state',...(state&&stateSig?{since:stateSig}:{}),...(inside()?{inne:true}:{})})});const b=await r.json();if(!r.ok)throw new Error(b.error);
@@ -289,7 +291,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     $('#totalStake').textContent=money(stake);$('#lastReturn').textContent=me?.lastReturn==null?'-':money(me.lastReturn);$('#shoeCount').textContent=txt('cardsInShoe',{n:state.shoe.remaining});
     $('#lastReturnLabel').textContent=state.phase==='round'?txt('previousReturn'):txt('lastReturn');
     $('#gameControls').dataset.phase=state.phase==='bets'?'bets':state.phase==='settled'?'settled':round?.phase;
-    $('#gameStatus').textContent=(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):peekNote(round)??(b?txt('dealerDealing',{dealer:dealer.name}):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())})));
+    $('#gameStatus').textContent=(state.featureNotice&&!notice)?state.featureNotice.message:(state.operator&&!notice)?state.operator.message:(me?.boxesAfterRound&&state.phase!=='bets'&&!notice)?txt('newBoxes',{boxes:me.boxesAfterRound.map(boxLabel).sort((a,b)=>a-b).join(', ')}):(broke&&!paused&&!notice)?txt('outOfChips',{amount:whole(state.limits?.refill??1000)}):(paused?txt('breakUntil',{until:new Date(state.pausedUntil).toLocaleString()}):mediaNotice||notice)||(me?.leaving?txt('finishingHand'):peekNote(round)??(b?(document.documentElement.classList.contains('desk')?'':txt('dealerDealing',{dealer:dealer.name})):state.phase==='settled'?txt('roundComplete'):state.phase==='bets'?ready?txt('readyWaiting'):txt('placeBets'):round?.phase==='insurance'?state.insuranceDue?txt('wantInsurance'):txt('waitingInsurance'):turn?txt('yourTurn',{box:boxLabel(round.hands[round.active].box),total:total(round.hands[round.active].cards)}):txt('isPlaying',{name:playerName(ownerOfHand())})));
     $('#betControls').hidden=!betting;$('#betActions').hidden=!betting;
     $('#actionControls').hidden=!turn||b||!entered;
     for(const btn of document.querySelectorAll('[data-action]'))btn.disabled=sending||b||(paused&&btn.dataset.action!=='stand')||!turn||!round.legalActions.includes(btn.dataset.action)||(['double','split'].includes(btn.dataset.action)&&round.hands[round.active].stake>me.balance);
@@ -297,7 +299,10 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const cost=round?.hands.filter(h=>own().includes(h.box)).reduce((n,h)=>n+h.stake/2,0)??0;
     $('#insuranceCost').textContent=money(cost);$('#insuranceHint').textContent=cost>(me?.balance??0)?txt('insufficient'):txt('insuranceHint');
     for(const btn of document.querySelectorAll('[data-insurance]'))btn.disabled=sending||(btn.dataset.insurance==='yes'&&(paused||cost>(me?.balance??0)));
-    $('#nextRound').hidden=state.phase!=='settled'||b||!entered;$('#nextRound').disabled=sending;
+    // Kevin 27 Oct ("you won dyker upp innan man ser hennes kort"): the result and Next round wait for the plan's end (the
+    // cards are drawn from the round only then), not for turnAt (62 % into the last take), which is for decisions.
+    const bEnd=Boolean(state?.plan&&time()<state.plan.endAt);
+    $('#nextRound').hidden=state.phase!=='settled'||bEnd||!entered;$('#nextRound').disabled=sending;
     $('#dealNow').textContent=ready?txt('readyCheck'):preparing?txt('loading'):txt('deal');$('#dealNow').disabled=sending||ready||preparing||!ownStake();
     // John 12 Oct: only the buttons that apply show (Undo/Clear/2x with a bet down, Repeat with a previous bet and none down).
     for(const id of ['clearBets','doubleBets','undoBet']){$('#'+id).hidden=!ownStake();$('#'+id).disabled=sending||ready;}
@@ -308,7 +313,7 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
     const list=$('#handList');list.replaceChildren();
     if(round&&!b)round.hands.forEach((h,i)=>{const row=document.createElement('div');row.className='hand-summary'+(i===round.active?' current':'');row.textContent=`${playerName(state.owners[h.box])} · box ${boxLabel(h.box)} · ${h.cards.map(c=>c.r+c.s).join(' ')}${state.phase==='settled'?` · main/insurance returned ${money(h.result)} · side returned ${money(h.sideReturn)}`:''}${h.pp||h.tp?` · PP ${money(h.pp)} / 21+3 ${money(h.tp)}: ${h.sideLabels.join(', ')||'lost'}${state.phase!=='settled'?` · side return ${money(h.sideReturn)} (paid at round end)`:''}`:''}`;suitColours(row);list.append(row);});
     const receipt=currentReceipt(state);
-    $('#roundResult').hidden=state.phase!=='settled'||!receipt||b;
+    $('#roundResult').hidden=state.phase!=='settled'||!receipt||bEnd;
     if(receipt){$('#roundResult').dataset.win=String(receipt.net>0);$('#roundNet').textContent=signed(receipt.net);$('#roundReturn').textContent=txt('roundReturn',{returned:money(receipt.returned),staked:money(receipt.staked)});
       const word={win:txt('win'),push:txt('push'),bust:txt('bust'),lose:txt('lose')},bet={main:txt('main'),pp:'Perfect Pairs',tp:'21+3',ins:txt('insurance')};
       $('#roundBoxes').replaceChildren(...betResults(receipt,round?.dealer?.length===2&&round.dealer.every(c=>c.r)&&total(round.dealer)===21).map(r=>{const li=document.createElement('li');li.dataset.outcome=r.outcome;li.dataset.bet=r.bet;
@@ -404,11 +409,22 @@ export function createSharedGameTable({manifest,boxes,playNow,unlock,audio,onEnt
   }
   lips?.setClock(()=>time());
   let stepTimerFor=0;
+  // is the page being painted? (an animation frame within the last 0.6 s: none are given to a page that is truly hidden)
+  let paintedAt=0;(function paint(){paintedAt=performance.now();globalThis.requestAnimationFrame?.(paint);})();
+  const painting=()=>performance.now()-paintedAt<600;
   function syncPlayback() {
     // Emil 13 Nov ("when you lose your seat you do not see the animations; I want to see and hear everything at the table
     // even when not seated: as it is it just looks broken"): the table plays for someone watching too. Before, nothing of
     // the plan was played without a seat (no takes, no cards dealt, no lines): the dealer stood still over a dimmed table.
-    if(document.hidden)return;updateClock();if(!state)return;
+    // Kevin 23 Nov ("she needs to keep going even if im off screen seems to affect the video play like it loses connection, all
+    // see the same view and se same time and stream"): a hidden page went deaf and blind until it was shown again: no state
+    // (fetchState stood still), no lines, no takes, then a stale picture and a jump. It now keeps following the table: its
+    // state and clock stay fresh, and her lines are still said (syncTalk: her voice goes on, as a stream's sound does in a
+    // covered window), so the page is where the table is the moment it is shown. Only the takes wait for that moment: a
+    // hidden page presents no video (they start in step with the clock on visibilitychange, below). A page that is still
+    // being painted although it says hidden (a pane of an app in the background) plays everything.
+    if(document.hidden&&!painting()){updateClock();if(state)syncTalk(time());return;}
+    updateClock();if(!state)return;
     const now=time(),plan=state.plan;
     syncTalk(now);
     const step=plan?.steps.find(s=>s.clip&&now>=s.startAt&&now<s.endAt);

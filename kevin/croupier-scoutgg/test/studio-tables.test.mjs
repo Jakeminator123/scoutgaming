@@ -74,22 +74,32 @@ test('a table can open in the mobile view on a computer (Kevin 20 Oct); the desk
   assert.equal(new URL(tables.gameUrl(mobile), 'http://x').searchParams.get('layout'), 'mobile');
 });
 
-test('a table keeps its deal tempo, Normal 1.5x or Fast 2x (Emil 10 Nov: only these two); none or an odd one is Normal', () => {
+test('a table keeps its deal tempo, Normal 1x, Fast 1.5x or Turbo 2x (Kevin 22 Nov: Normal is the clips\' own speed); none or an odd one is Normal', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
   const tables = createStudioTables(file);
-  const none = tables.create(table), fast = tables.create({ ...table, name: 'Fast', tempo: '2' }), odd = tables.create({ ...table, name: 'Odd', tempo: 'x' });
-  assert.equal(none.tempo, 1.5); assert.equal(fast.tempo, 2); assert.equal(odd.tempo, 1.5);
-  assert.equal(createStudioTables(file).tempoFor('fast'), 2);
-  assert.equal(tables.tempoFor('no-such-table'), 1.5, 'a room that is no studio table deals at Normal too');
+  const none = tables.create(table), fast = tables.create({ ...table, name: 'Fast', tempo: '1.5' }), turbo = tables.create({ ...table, name: 'Turbo', tempo: '2' }), odd = tables.create({ ...table, name: 'Odd', tempo: 'x' });
+  assert.equal(none.tempo, 1); assert.equal(fast.tempo, 1.5); assert.equal(turbo.tempo, 2); assert.equal(odd.tempo, 1);
+  assert.equal(createStudioTables(file).tempoFor('turbo'), 2);
+  assert.equal(tables.tempoFor('no-such-table'), 1, 'a room that is no studio table deals at Normal (1x) too');
 });
 
-test('tables saved with Slow 1x or Turbo 2.5x (before 10 Nov) open at the nearest tempo: Slow at Normal, Turbo at Fast', () => {
+test('saved tables open at their tempo or the nearest one: 1x (old Slow) at Normal, an old Turbo 2.5x at Turbo 2x, none at Normal', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
-  writeFileSync(file, JSON.stringify({ slow: { ...table, slug: 'slow', tempo: 1 }, turbo: { ...table, slug: 'turbo', tempo: 2.5 }, old: { ...table, slug: 'old' } }));
+  writeFileSync(file, JSON.stringify({ slow: { ...table, slug: 'slow', tempo: 1 }, fast: { ...table, slug: 'fast', tempo: 1.5 }, turbo: { ...table, slug: 'turbo', tempo: 2.5 }, old: { ...table, slug: 'old' } }));
   const tables = createStudioTables(file);
-  assert.equal(tables.tempoFor('slow'), 1.5); assert.equal(tables.tempoFor('turbo'), 2); assert.equal(tables.tempoFor('old'), 1.5);
+  assert.equal(tables.tempoFor('slow'), 1); assert.equal(tables.tempoFor('fast'), 1.5); assert.equal(tables.tempoFor('turbo'), 2); assert.equal(tables.tempoFor('old'), 1);
   assert.equal(tables.create({ ...table, name: 'Turbo', tempo: 2.5 }).tempo, 2);
-  assert.equal(tables.create({ ...table, name: 'Slow', tempo: 1 }).tempo, 1.5);
+  assert.equal(tables.create({ ...table, name: 'Slow', tempo: 1 }).tempo, 1);
+});
+
+test('Klippstudio keeps one table per dealer, changed in place (put, ks-<dealer>), with the same checks as a new table', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 't.json');
+  const tables = createStudioTables(file);
+  const a = tables.put('ks-paow', { ...table, tempo: 1 }, 'klippstudio'), b = tables.put('ks-paow', { ...table, room: 'golden', tempo: 1.5 }, 'klippstudio');
+  assert.equal(a.slug, 'ks-paow'); assert.equal(b.slug, 'ks-paow'); assert.equal(b.room, 'golden'); assert.equal(b.created, a.created);
+  assert.equal(createStudioTables(file).tempoFor('ks-paow'), 1.5);
+  assert.throws(() => tables.put('paow', table), /Invalid table/, 'only ks- slugs');
+  assert.throws(() => tables.put('ks-paow', { ...table, room: 'nowhere' }), /Invalid room/);
 });
 
 test('Mårten is not in prod (Kevin 16 Oct): no new table gets him, and his saved tables open with Paow', () => {
@@ -116,4 +126,39 @@ test('a table speaks only the languages of its dealer, and saved tables of a dea
   for (const dealer of ['dragge', 'astrid', 'adebayor', 'marten']) assert.throws(() => tables.create({ ...table, dealer }), /Invalid dealer/, dealer);
   assert.equal(tables.create({ ...table, dealer: 'astrid2', lang: 'en' }).dealer, 'astrid2');
   assert.equal(tables.create({ ...table, dealer: 'paow', lang: 'en' }).lang, 'en');
+});
+
+// Kevin 24 Nov ("no swedish on these dealers english and spanish", "she speaks spanish"): a local live dealer with calls of his
+// own (server/local-dealers.mjs lines) gets a table in exactly those languages, Spanish too, never Swedish; others as before.
+test('a live dealer\'s studio table speaks his own languages: Spanish yes, Swedish no', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const { createStudioTables } = await import('../server/studio-tables.mjs');
+  const before = { d: process.env.LOCAL_DEALERS, l: globalThis.LOCAL_LIVE };
+  process.env.LOCAL_DEALERS = 'betssondam'; globalThis.LOCAL_LIVE = { betssondam: { lines: ['en', 'es'], table: null } };
+  const dir = mkdtempSync(join(tmpdir(), 'studio-langs-'));
+  try {
+    const st = createStudioTables(join(dir, 'studio.json'));
+    const base = { dealer: 'betssondam', room: 'darkhall', felt: 'prive', limit: 'high', logoPos: 'felt', name: 'Betsson-dam', tempo: 1 };
+    assert.equal(st.put('ks-betssondam', { ...base, lang: 'es' }).lang, 'es');
+    assert.throws(() => st.put('ks-betssondam', { ...base, lang: 'sv' }), /Invalid lang/);
+    assert.equal(createStudioTables(join(dir, 'studio.json')).get('ks-betssondam').lang, 'es', 'still Spanish after a restart');
+    assert.equal(st.put('ks-paow', { ...base, dealer: 'paow', lang: 'sv' }).lang, 'sv', 'Paow keeps her Swedish');
+  } finally { rmSync(dir, { recursive: true, force: true }); process.env.LOCAL_DEALERS = before.d; globalThis.LOCAL_LIVE = before.l; }
+});
+
+test("a studio table keeps its own chips inside the preset's range; the server bets in them (Kevin 20 Nov: chips must be editable)", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'studio-')), 'tables.json');
+  const tables = createStudioTables(file);
+  const own = tables.create({ ...table, name: 'Own chips', chips: [250, 5, 75, 10, 1000] });
+  assert.deepEqual([...own.chips], [5, 10, 75, 250, 1000]);                       // sorted
+  assert.deepEqual([...tables.limitsFor(own.slug).chips], [5, 10, 75, 250, 1000]);
+  assert.equal(tables.limitsFor(own.slug).max, 2000);                             // the preset's limits stay
+  assert.deepEqual([...createStudioTables(file).limitsFor(own.slug).chips], [5, 10, 75, 250, 1000]);   // after a restart
+  // the preset's own chips, or none: no override
+  assert.equal(tables.create({ ...table, name: 'Preset chips', chips: [5, 10, 25, 50, 100, 500] }).chips, null);
+  assert.equal(tables.create({ ...table, name: 'No chips' }).chips, null);
+  assert.deepEqual([...tables.limitsFor('no-chips').chips], [5, 10, 25, 50, 100, 500]);
+  // outside the range, too few, too many, not whole, not a list
+  for (const chips of [[1, 5, 10], [5, 10], [5, 10, 25, 50, 75, 100, 250, 500], [5, 7.5, 10], [5, 10, 2001], '5,10,25'])
+    assert.throws(() => tables.create({ ...table, name: 'Bad', chips }), /chips/i);
 });

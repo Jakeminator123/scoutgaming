@@ -380,3 +380,10 @@ button:focus-visible,.f:focus-visible{outline:2px solid #fff3cf;outline-offset:2
 .rundvinnare ol b{font-weight:600}
 @keyframes rundvinnareIn{from{opacity:0;transform:translateX(-14px)}}
 .chatt-rad .chatt-namn{flex:0 0 132px;color:var(--guld);font-weight:600}
+/* eCOGRA (19 nov): tappad anslutning och omstart, samma besked som blackjackens; markerna låsta tills sidan har svar igen */
+.anslutning{left:50%;top:28px;transform:translateX(-50%);padding:10px 20px;border-radius:12px;font:600 17px var(--sans);color:#1b1205;background:#f2c46b;z-index:40;max-width:min(80%,900px);text-align:center}
+.tappad .markerrad{opacity:.45}
+.tappad .bord{cursor:not-allowed}
+/* kvittot för en runda som avbröts av en omstart och avgjordes efteråt */
+.kvitto{left:50%;top:84px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 12px 10px 20px;border-radius:12px;font:500 16px var(--sans);color:#fff3d6;z-index:40;max-width:min(80%,900px)}
+.kvitto .kstang{min-width:44px;min-height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:inherit;font:600 22px var(--sans);cursor:pointer}

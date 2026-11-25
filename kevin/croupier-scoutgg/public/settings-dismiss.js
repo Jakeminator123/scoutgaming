@@ -8,13 +8,18 @@ if(panel&&pop){
   btn.type='button';btn.className='settings-close';btn.setAttribute('aria-label','Close settings');btn.textContent='×';
   btn.addEventListener('click',close);
   pop.prepend(btn);
-  // SV2-829: a dimmed backdrop behind the open panel (scout-ui.css). It lies in the panel's own layer just under the
-  // popover and covers the whole window, so the table, the chat and the game panel behind are greyed out and cannot be
-  // clicked by mistake (a click behind the panel placed a bet); a click on it closes the panel and goes no further.
-  const back=document.createElement('div');
-  back.className='settings-backdrop';back.setAttribute('aria-hidden','true');
-  back.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();close();});
-  panel.insertBefore(back,pop);
+  // SV2-829 (Oleh, desktop): the open panel is a modal - a dimmed backdrop covers the table and the chat column, so
+  // nothing behind it is active and the panel reads as one layer, not as a strip the chat column cuts in half. The
+  // backdrop lives INSIDE the details, in the panel's own stacking layer right under the popover (scout-ui.css:
+  // shown from 821px up, and the chat column and dock drop under the scene while the panel is open). A click on it
+  // closes the panel. Removed when the panel closes.
+  let backdrop=null;
+  const sync=()=>{
+    if(panel.open&&!backdrop){backdrop=document.createElement('div');backdrop.className='settings-backdrop';backdrop.setAttribute('aria-hidden','true');backdrop.addEventListener('click',close);panel.append(backdrop);}
+    else if(!panel.open&&backdrop){backdrop.remove();backdrop=null;}
+  };
+  panel.addEventListener('toggle',sync);
+  sync();
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.open)close();});
   document.addEventListener('pointerdown',e=>{if(panel.open&&!panel.contains(e.target))close();});
   let y0=null;

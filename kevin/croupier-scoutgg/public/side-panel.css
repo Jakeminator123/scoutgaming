@@ -49,8 +49,16 @@
   .side.chat-open .log { flex: 1 1 auto; min-height: 36px; max-height: none; }
   .side.chat-open .compose { flex: none; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 }
-/* Short phones scroll the page down to the panel (it sits in the flow there): no docked height cap on it. */
+/* Short phones (max-height 700px, where the page scrolls: scout-ui.css): the open chat is the same sheet as on taller
+   phones (SV2-785), fixed at the bottom over the table. It used to stay in the page flow under the 780px stage, so a tap
+   on the chat icon opened it below the screen edge (nothing scrolls there) and the player saw no chat at all; and
+   style.css's 78dvh cap, more specific than the max-height:none that stood here, made 320x568 scroll inside the drawer
+   to reach Send. The sheet's height comes in through --chat-sheet (style.css keeps its one !important): it stops 160px
+   below the top, so the chat icon (top 112px, 44px) and the dealer rail stay tappable and a second tap closes it. The
+   players row and Hands & results step aside while it is open and the log takes the rest, at least 60px. Demo
+   information keeps its own reading sheet (SV2-828): none of this while it is open. Closing gives the game panel back. */
 @media (max-width: 820px) and (max-height: 700px) {
-  .side.chat-open { max-height: none !important; }
-  .side.chat-open .log { min-height: 120px; }
+  aside.side.chat-open:not(:has(#demoInfo:not([hidden]))) { --chat-sheet: calc(100dvh - 160px); position: fixed; left: 0; right: 0; bottom: 0; top: auto; }
+  aside.side.chat-open:not(:has(#demoInfo:not([hidden]))) :is(.table-company, .sidebar-hands) { display: none; }
+  aside.side.chat-open:not(:has(#demoInfo:not([hidden]))) .log { min-height: 60px; flex: 1 1 auto; }
 }

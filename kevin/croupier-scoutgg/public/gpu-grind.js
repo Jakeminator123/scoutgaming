@@ -20,30 +20,40 @@ import { GRANS, measureLine } from "./net-probe.js";
 //     poor one is told). ?net=0 skips it (QA), ?net=<n> sets another limit; a server without the probe, or a probe
 //     that fails, opens as before (never a screen that stays up over our own measure).
 const STYLE = `
-#gpuGrind{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#16352a,#06110c 72%);transition:opacity .6s;font-family:Figtree,Inter,system-ui,sans-serif;color:#f4efe4}
+#gpuGrind{--ld-accent:#e6c88a;position:fixed;inset:0;z-index:9000;display:grid;place-items:center;overflow:hidden;background:#0c0d0f;transition:opacity .6s;font-family:Inter,Figtree,system-ui,sans-serif;color:#f5f3ee}
 #gpuGrind.klar{opacity:0;pointer-events:none}
-#gpuGrind .inne{text-align:center;padding:24px}
-#gpuGrind .snurr{width:84px;height:84px;margin:0 auto 26px;border-radius:50%;border:2px solid rgba(230,200,138,.18);border-top-color:#e6c88a;animation:gpuSnurr 1.1s linear infinite}
-#gpuGrind[data-lage="inaktiv"] .snurr,#gpuGrind[data-lage="nat"] .snurr{animation-play-state:paused;opacity:.45}
-#gpuGrind .over{font:600 12px 'Space Grotesk',Inter,sans-serif;letter-spacing:.4em;text-transform:uppercase;color:#e6c88a;margin-bottom:14px}
-#gpuGrind .logo{font:600 clamp(30px,7vw,48px) 'Space Grotesk',Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase}
-#gpuGrind .logo b{color:#e6c88a;font-weight:inherit}
-#gpuGrind .stapel{width:min(360px,72vw);height:3px;margin:34px auto 14px;background:rgba(230,200,138,.18);border-radius:2px;overflow:hidden}
-#gpuGrind .stapel i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b8914b,#f8e6b6);transition:width .3s}
-#gpuGrind .info{max-width:min(440px,84vw);margin:18px auto 0;font-size:13px;line-height:1.55;color:rgba(244,239,228,.78)}
-#gpuGrind .txt{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:rgba(244,239,228,.62)}
-#gpuGrind .sitt{margin-top:26px;padding:12px 30px;border:1px solid #e6c88a;border-radius:999px;background:none;color:#e6c88a;font:600 13px 'Space Grotesk',Inter,sans-serif;letter-spacing:.25em;text-transform:uppercase;cursor:pointer}
+#gpuGrind .ld-bg{position:absolute;inset:-48px;background:center/cover no-repeat;opacity:0;transition:opacity .5s}
+#gpuGrind .ld-bg.syns{opacity:1}
+#gpuGrind[data-bg="room"] .ld-bg,#gpuGrind[data-bg="dealer"] .ld-bg{filter:blur(18px) brightness(.58) saturate(.95)}
+#gpuGrind .ld-face{display:block;width:92px;height:92px;margin:0 auto 18px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--ld-accent),0 10px 30px rgba(0,0,0,.45)}
+#gpuGrind[data-bg="room"]::after,#gpuGrind[data-bg="dealer"]::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(8,9,11,.1),rgba(8,9,11,.62) 80%);pointer-events:none}
+#gpuGrind[data-bg="dark"]{background:radial-gradient(ellipse at 50% 40%,#1c1d21,#0b0c0e 72%)}
+#gpuGrind[data-bg="green"]{background:radial-gradient(ellipse at 50% 40%,#16352a,#06110c 72%)}
+#gpuGrind .inne{position:relative;z-index:1;text-align:center;padding:24px;opacity:0;transition:opacity .3s}
+#gpuGrind.stil .inne{opacity:1}
+#gpuGrind .ld-mark{display:flex;align-items:center;justify-content:center;gap:9px;margin:0 auto 34px;font:600 22px Sora,'Space Grotesk',Inter,sans-serif;letter-spacing:-.03em;color:#f5f3ee}
+#gpuGrind .ld-mark img{width:30px;height:30px}
+#gpuGrind .ld-mark img.egen{width:auto;height:auto;max-width:min(240px,60vw);max-height:76px;object-fit:contain}
+#gpuGrind .over{font:600 11px Inter,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:var(--ld-accent);margin-bottom:12px}
+#gpuGrind .logo{font:600 clamp(24px,6.6vw,34px) Inter,sans-serif;letter-spacing:-.01em;line-height:1.15}
+#gpuGrind .logo b{color:var(--ld-accent);font-weight:inherit}
+#gpuGrind .stapel{width:min(220px,56vw);height:2px;margin:30px auto 12px;background:rgba(245,243,238,.14);border-radius:2px;overflow:hidden}
+#gpuGrind .stapel i{display:block;height:100%;width:0;background:var(--ld-accent);transition:width .3s}
+#gpuGrind .info{max-width:min(440px,84vw);margin:16px auto 0;font-size:13px;line-height:1.55;color:rgba(245,243,238,.76)}
+#gpuGrind .txt{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:rgba(245,243,238,.58)}
+#gpuGrind[data-lage="inaktiv"] .stapel,#gpuGrind[data-lage="nat"] .stapel{opacity:.4}
+#gpuGrind .sitt{margin-top:24px;padding:11px 26px;border:1px solid var(--ld-accent);border-radius:999px;background:none;color:var(--ld-accent);font:600 12px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
 #gpuGrind [hidden]{display:none!important}
 #natVarning{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:8900;width:max-content;max-width:min(520px,92vw);display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:rgba(20,16,8,.93);border:1px solid #e6c88a;color:#f4efe4;font:13px/1.45 Figtree,Inter,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)}
-#natVarning button{background:none;border:0;color:#e6c88a;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}
-@keyframes gpuSnurr{to{transform:rotate(360deg)}}`;
+#natVarning button{background:none;border:0;color:#e6c88a;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}`;
 
 export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKlar = () => true, tyst = null, matLinje = measureLine }) {
   if (new URLSearchParams(location.search).get("grind") === "0") return { oppet: () => true, linje: Promise.resolve() };
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
   // SV2-872 (18 Nov): a Swedish table (lang=sv) shows the screen in Swedish; 'Blackjack · <dealer>' stays (a name)
-  const SV = new URLSearchParams(location.search).get("lang") === "sv";
+  // Kevin 24 Nov: never Swedish at the live-casino dealers' tables (texter.js NO_SWEDISH)
+  const SV = new URLSearchParams(location.search).get("lang") === "sv" && !["skorpionlive", "betssondam"].includes(new URLSearchParams(location.search).get("dealer"));
   const T = SV ? { over: "Live-blackjack · AI-dealer", laddar: "Laddar", omstart: "Starta om", inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad",
     gpuFel: "Ingen GPU är ledig för dealern just nu. Vi försöker igen av oss själva, det kan ta några minuter.",
     natOver: "För svag anslutning", natTxt: "Din anslutning räcker inte för live-dealern", igen: "Mät igen",
@@ -56,14 +66,14 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
       varning: (m) => `Weak connection (${VARDEN(m)}): the dealer\u2019s video may stutter. Close other streams, move closer to your Wi-Fi router or switch network.` };
   // what was measured, as the player reads it: "2.4 Mbit/s, ping 180 ms" (loss only when there was any)
   const VARDEN = (m) => [m.mbit != null ? `${m.mbit >= 100 ? "100+" : m.mbit.toFixed(1)} Mbit/s` : null, m.rtt != null ? `ping ${m.rtt} ms` : null, m.loss ? `${SV ? "tapp" : "loss"} ${m.loss} %` : null].filter(Boolean).join(", ");
-  el.innerHTML = `<div class="inne"><div class="snurr" aria-hidden="true"></div><div class="over">${T.over}</div>` +
+  el.innerHTML = `<div class="ld-bg" aria-hidden="true"></div><div class="inne"><div class="ld-mark"><img src="/brand/scout-mark.svg" alt=""><span>scout/gaming</span></div><img class="ld-face" alt="" hidden><div class="over">${T.over}</div>` +
     `<div class="logo">Blackjack <b>·</b> <span class="namn"></span></div><div class="stapel"><i></i></div><div class="txt">${T.laddar}</div>` +
     '<p class="info" hidden></p>' +
     `<button class="sitt" type="button" hidden>${T.omstart}</button></div>`;
   el.querySelector(".namn").textContent = dealerName;
   // Kevin 18 Nov (test mode): while the GPU is being warmed up, and only then, the screen says so (Swedish on a Swedish table)
   const info = el.querySelector(".info");
-  const GPU_INFO = new URLSearchParams(location.search).get("lang") === "sv" ? "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid." : "Test mode: We\u2019re warming up our GPUs. This may take a little longer.";
+  const GPU_INFO = SV ? "Testläge: Vi värmer upp våra GPU:er. Det kan ta lite längre tid." : "Test mode: We\u2019re warming up our GPUs. This may take a little longer.";
   info.textContent = GPU_INFO;
   const gpuVantar = (on) => { info.hidden = !on; };
   document.body.append(el);
@@ -82,9 +92,46 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   let redoVid = 0;   // when the GPU was approved while the screen still waited for the clips
   for (const ev of ["pointerdown", "keydown", "touchstart"]) document.addEventListener(ev, () => { senast = Date.now(); }, { passive: true, capture: true });
 
+  // Kevin 22 Nov ("jag vill kunna fixa loading skärmen också, de är fult"): the table's own screen from Klippstudio's Bord
+  // panel (server/studio-tables.mjs loadingOf): its room or its dealer behind it, or dark, or the old green; the scout/gaming
+  // mark, the table's own logo or none; an accent; two lines of text. A table without one: its room and the mark.
+  const Q = new URLSearchParams(location.search), ROOMS = ["darkhall", "mahogany", "golden", "azure"];
+  let overText = T.over;
+  const stil = (L = {}, t = {}) => {
+    const bg = ["room", "dealer", "dark", "green"].includes(L.bg) ? L.bg : "room";
+    el.dataset.bg = bg;
+    el.style.setProperty("--ld-accent", /^#[0-9a-f]{6}$/i.test(L.accent ?? "") ? L.accent : "#e6c88a");
+    const room = ROOMS.includes(t.room) ? t.room : ROOMS.includes(Q.get("room")) ? Q.get("room") : "darkhall";
+    const lager = el.querySelector(".ld-bg"), bilder = bg === "room" || bg === "dealer" ? [`/media/dealers/rooms-v2/${room}.webp`] : [];
+    // the dealer: his portrait (media/dealers/faces) above the lines, the room behind him; none where he has no portrait
+    const face = el.querySelector(".ld-face");
+    face.hidden = true; face.onload = face.onerror = null;
+    if (bg === "dealer") { face.onload = () => { face.hidden = false; }; face.onerror = () => { face.hidden = true; }; face.src = `/media/dealers/faces/${dealerId}.jpg`; }
+    lager.classList.remove("syns"); lager.style.backgroundImage = "";
+    const prova = (i) => { if (i >= bilder.length) return; const im = new Image();
+      im.onload = () => { lager.style.backgroundImage = `url("${bilder[i]}")`; lager.classList.add("syns"); }; im.onerror = () => prova(i + 1); im.src = bilder[i]; };
+    prova(0);
+    const mark = el.querySelector(".ld-mark");
+    mark.hidden = L.logo === "none";
+    if (L.logo === "table" && /^data:image\/(png|jpeg|webp);base64,/.test(t.logo ?? "")) { const im = new Image(); im.className = "egen"; im.alt = ""; im.src = t.logo; mark.replaceChildren(im); }
+    if (L.title) el.querySelector(".logo").textContent = L.title;
+    overText = L.sub || T.over; if (lage === "laddar") over.textContent = overText;
+    el.classList.add("stil");
+  };
+  const slug = Q.get("table");
+  if (slug && /^[a-z0-9_-]{1,40}$/.test(slug)) {
+    let stilad = false;
+    fetch(`/api/studio/table?slug=${encodeURIComponent(slug)}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+      .then((t) => { if (t?.loading || !stilad) { stilad = true; stil(t?.loading ?? {}, t ?? {}); } }).catch(() => { if (!stilad) { stilad = true; stil(); } });
+    setTimeout(() => { if (!stilad) { stilad = true; stil(); } }, 350);   // never a blank screen past a slow answer
+  } else stil();
+  // Kevin 22 Nov (Klippstudio's "Visa laddningsskärmen"): ?grind=visa keeps the screen up 6 s, however soon the table is ready
+  const visaTill = Q.get("grind") === "visa" ? performance.now() + 6000 : 0;
+  let senare = 0;
+  const vanta = (f) => { const ms = visaTill - performance.now(); if (ms <= 0) return false; senare ||= setTimeout(() => { senare = 0; f(); }, ms); return true; };
   const visa = (nytt) => {
     lage = nytt; el.dataset.lage = nytt; el.classList.remove("klar"); info && (info.hidden = true);
-    if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = T.laddar; over.textContent = T.over; knapp.hidden = true; knapp.textContent = T.omstart; info.textContent = GPU_INFO; }
+    if (nytt === "laddar") { vantaFran = performance.now(); redoVid = 0; txt.textContent = T.laddar; over.textContent = overText; knapp.hidden = true; knapp.textContent = T.omstart; info.textContent = GPU_INFO; }
     else if (nytt === "nat") { txt.textContent = T.natTxt; over.textContent = T.natOver; knapp.textContent = T.igen; knapp.hidden = false; bar.style.width = "0"; info.textContent = T.natInfo(nat.m, grans.block); info.hidden = false; }
     else { txt.textContent = T.inaktiv; over.textContent = T.stangd; knapp.hidden = false; bar.style.width = "0"; }
   };
@@ -101,8 +148,8 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
     b.querySelector("button").addEventListener("click", () => b.remove()); setTimeout(() => b.remove(), 20_000);
     document.body.append(b);
   };
-  const stang = () => { if (lage !== "spel") oppnad = performance.now(); lage = "spel"; el.classList.add("klar"); borta = null; varna(); };
-  const av = () => { borttagen = true; clearInterval(timer); clearInterval(stapelTimer); clearInterval(natTimer); linjeKlar(); el.remove(); st.remove(); };
+  const stang = () => { if (vanta(stang)) return; if (lage !== "spel") oppnad = performance.now(); lage = "spel"; el.classList.add("klar"); borta = null; varna(); };
+  const av = () => { if (vanta(av)) return; borttagen = true; clearInterval(timer); clearInterval(stapelTimer); clearInterval(natTimer); linjeKlar(); el.remove(); st.remove(); };
   knapp.addEventListener("click", () => { senast = Date.now(); if (nat.status === "trog") nat.status = "ej"; visa("laddar"); fraga?.(); });
   // the line: measured when the first clips are down, or when they are not down in time
   // (data-linje / data-mbit on the screen: what the measure said, for QA)

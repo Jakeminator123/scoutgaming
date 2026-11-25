@@ -32,7 +32,7 @@ const en = {
   rulesIntro: (min, max, tot) => `European roulette with a single zero. Bet ${min}–${max} per bet and up to ${tot} per round. Wins are paid with the stake returned. Return to player 97.3%.`,
   rulesHead: ["Bet", "Numbers", "Pays"],
   rulesRows: ["Straight", "Split", "Street", "Trio (0/1/2 or 0/2/3)", "Corner", "First Four (0/1/2/3)", "Six Line", "Dozen", "Column (2:1)", "Red/Black, Even/Odd, 1–18/19–36"],
-  rulesNote: "Place a chip in the middle of a number (straight), on a line (split), on a cross (corner), on the bottom edge (street) or on the edge and a line (six line). The wheel spins every 35 seconds when there are bets on the table. The countdown shows when bets close; the dealer spins the wheel a few seconds before. Keys: Space repeats your last bets, Ctrl+Z undoes, Esc closes.",
+  rulesNote: "Place a chip in the middle of a number (straight), on a line (split), on a cross (corner), on the bottom edge (street) or on the edge and a line (six line). The wheel spins every 39 seconds. The countdown shows when bets close; the dealer spins the wheel a few seconds before. Keys: Space repeats your last bets, Ctrl+Z undoes, Esc closes.",
   rulesNoteSolo: "Place a chip in the middle of a number (straight), on a line (split), on a cross (corner), on the bottom edge (street) or on the edge and a line (six line). Keys: Space plays or repeats, Ctrl+Z undoes, Esc closes.",
   statsTitle: "Statistics", statsIntro: (n) => `The last ${n} rounds at this table.`, hot: "Hot", cold: "Cold",
   colour: "Colour", oddEven: "Odd/Even", lowHigh: "Low/High",
@@ -42,6 +42,17 @@ const en = {
   loadKicker: "Live roulette", loadSteps: { rum: "Room", astrid: "Dealer", klipp: "Clips", hjul: "Wheel" },
   loading: { start: "Opening the studio", wheel: "Wheel", dealer: "Dealer", physics: "Physics", table: "Table", studio: "Studio", welcome: "Welcome" },
   dealerTag: "AI dealer",
+  // anslutningen och insatserna (eCOGRA, 19 nov; samma ordalydelse som blackjackens connectionLost)
+  connectionLost: "Connection lost. Reconnecting to your table.",
+  restarting: "The table is restarting. Your bets are safe.",
+  betsRetrying: "Your bets could not be sent. Trying again…",
+  betsNotPlaced: "Your bets were not placed: betting had closed.",
+  betsRefused: "Your bets could not be placed.",
+  betsRefusedWhy: (why) => `Your bets could not be placed: ${why}`,
+  betsChecking: "Checking your bets with the table…",
+  operatorStop: "This table is paused by the operator.",
+  interrupted: (nr, n, insats, utbetalt, netto) => `Round ${nr} was interrupted and settled after a restart: ${n}. Bet ${insats}, paid ${utbetalt}, net ${netto}.`,
+  dismiss: "Close",
   // mobilen (js/ui-mobil.mjs, js/chatt-mobil.mjs)
   menu: "Menu", menuTitle: "Menu", nickname: "Nickname", nicknameHint: "Shown in the chat and the winners list.", rulesShort: "Rules", statsShort: "Statistics",
   backToTable: "TABLE", backToTableLbl: "Back to the table", openChat: (n) => (n ? `Open the table chat, ${n} new` : "Open the table chat"),
@@ -125,6 +136,17 @@ const sv = {
     fysik: "Fysik", bord: "Bord", studio: "Studio", valkommen: "Välkommen", laddar: "Laddar", omstart: "Starta om",
     inaktiv: "Spelet stängdes på grund av inaktivitet", stangd: "Sessionen avslutad" },
   rulesNoteMobile: "Tryck på ett nummer för en enkel insats. Tryck på linjen mellan två nummer för en split, korset mellan fyra för ett hörn, vänsterkanten av en rad för en gata och vänsterkanten mellan två rader för en sexlinje. Hjulet snurrar varje runda; linjen under bilden visar när insatserna stängs.",
+  // anslutningen och insatserna (eCOGRA, 19 nov; från GitLab main)
+  connectionLost: "Anslutningen bröts. Ansluter till ditt bord igen.",
+  restarting: "Bordet startar om. Dina insatser är säkra.",
+  betsRetrying: "Insatserna kunde inte skickas. Försöker igen…",
+  betsNotPlaced: "Insatserna lades inte: satsningen hade stängt.",
+  betsRefused: "Insatserna kunde inte läggas.",
+  betsRefusedWhy: (why) => `Insatserna kunde inte läggas: ${why}`,
+  betsChecking: "Kontrollerar dina insatser med bordet…",
+  operatorStop: "Bordet är pausat av operatören.",
+  interrupted: (nr, n, insats, utbetalt, netto) => `Runda ${nr} avbröts och avgjordes efter en omstart: ${n}. Insats ${insats}, utbetalt ${utbetalt}, netto ${netto}.`,
+  dismiss: "Stäng",
 };
 export const TEXTER = { en, sv };
 

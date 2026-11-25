@@ -1,6 +1,14 @@
 import { isHead } from './idle-chain.js';
 import { PAOW_FACE_TRACKS } from './dealer-card-tracks-paow.js';
 import { ASTRID2_FACE_TRACKS } from './dealer-card-tracks-astrid2.js';
+import { SKORPION_FACE_TRACKS } from './dealer-card-tracks-skorpion.js';
+
+// How flat a card lies on the table of a dealer whose cards the game draws (dealer.feltDepth: its height on screen as a
+// share of its real height). Kevin 23 Nov ("så korten sitter perfekt i bordet ... matchar perfekt", his screenshot 15.21.04
+// measured card by card): a straight card on his example is 1.37 times as wide as it is high (146 x 105 and 136 x 100 px);
+// ours of 78 x 106 lying .625 deep was 1.18, visibly less flat. At .535 all six of his cards have our proportions, the
+// leaning ones too (their long sides .78-.94 of their short ones). It was .625 since 21 Nov, the chips' own ellipse.
+const FLAT = .535;
 
 // Dealer picker. Emil 10 Nov: the game has two dealers, Astrid (astrid2, the default) and Paow, keyed into the rooms.
 // The classic Astrid (her filmed clips in media/deal/, media/idle/, media/repliker/) is no longer a dealer: her deal
@@ -15,7 +23,7 @@ import { ASTRID2_FACE_TRACKS } from './dealer-card-tracks-astrid2.js';
 //   pos4.mp4 REDO -> card   pos4-i.mp4 VILA -> in -> card   pos4-u.mp4 card -> ut -> VILA   pos4-iu.mp4 both
 // Built by croupier-dealer-dragge/build_ready_dealer.py (meta.json next to the clips).
 // Media is cached for a day (server.mjs), so rebuilt files get a new version here.
-const V = '?v=20261023a';   // bumped 23 Oct: Kevin's rejected idles left the rotation (dealers.js changes for every phone); bumped 21 Oct: huvud/huvudb were re-rendered under the same names, and the new takes arrived; a phone with a day-old cache fetches them anew
+const V = '?v=20261119b';   // bumped 19 Nov (b): skorpion idles re-composited (motion over static hands, no hallucinated cards); (a) deal clips with head movement; bumped 23 Oct: Kevin's rejected idles left the rotation (dealers.js changes for every phone); bumped 21 Oct: huvud/huvudb were re-rendered under the same names, and the new takes arrived; a phone with a day-old cache fetches them anew
 
 // Frame of the deal take (without the in-transition) from which the filmed card no longer moves (its planar track,
 // review/2026-10-10-card-tracking); until then the game's card follows the track, from there it rests on its seat.
@@ -24,6 +32,11 @@ const V = '?v=20261023a';   // bumped 23 Oct: Kevin's rejected idles left the ro
 const PAOW_READY = { in: 21, land: { 1: 28, 2: 33, 3: 27, 4: 27, 5: 26, 6: 27, 7: 28, dealer: 37, hole: 29, flip: 31, '1v': 34, '2v': 33, '3v': 31, '4v': 37, '5v': 31, '6v': 31, '7v': 34, dealerv: 23 }, card: [78, 106], restStart: ['flip'], restEnd: ['hole', 'flip'], kik: 39 };   // restStart/restEnd: meta.json's (clipTiers)
 // Astrid 2.0 (Emil 13 Oct): Astrid on Paow's green plate, H3 takes with the one-hand technique for 5-7 and the dealer
 // (KLARA_ASTRID, metodik/videoklipp/skript/greenscreen/bygg-spelklipp.py). land = build-tracks.py's printout.
+// Kevin 28 Oct: Adebayor (QTech's ambassador), built live from Klippstudion on this machine (verktyg/adebayor-live.mjs) and
+// listed only where the server names him in LOCAL_DEALERS (/local-dealers.js), never prod or staging. His takes go from
+// rest to rest with the card left on the box; the landing frames are Dragan's (same plate) until Spel-QA measures his.
+const ADEBAYOR_READY = { in: 0, land: { 1: 29, 2: 27, 3: 27, 4: 24, 5: 26, 6: 27, 7: 33, dealer: 35, hole: 27, flip: 23, ...(globalThis.LOCAL_DEALERS_LAND ?? {}) }, card: [78, 106] };   // the live build's landing frames (/local-dealers.js) win
+const SKORPION_READY = { in: 39, land: { 1: 25, 2: 23, 3: 27, 4: 24, 5: 26, 6: 23, 7: 24, dealer: 22, hole: 22, flip: 22 }, card: [79, 106] };   // Skorpion (lokal, Mac 2): H3-utdelningar, landningsrutor från build-skorpion-tracks.py 19/11
 const ASTRID2_READY = { in: 24, land: { 1: 27, 2: 31, 3: 28, 4: 27, 5: 26, 6: 26, 7: 23, dealer: 24, hole: 37, flip: 25, '1v': 26, '2v': 26, '3v': 23, '4v': 24, '5v': 25, '6v': 23, '7v': 22, dealerv: 37 }, card: [79, 106], restStart: ['flip'], restEnd: ['hole', 'flip'], kik: 39 };   // kik: frames of her check of the hole card (meta.json, SV2-950)
 // Emil 11 Nov (idle-v3): every idle of Astrid and Paow is new, made with MiniMax H3 from her rest image to her rest image
 // (FL2V, only a box round the dealer is generated and set back into the untouched VILA, so the green and the shoe never
@@ -56,6 +69,17 @@ const IDLE_V3 = {
 // weights: in the wait the nearly still pieces most, then the small moves, the blink least (one now and then)
 const VANTA_WEIGHT = { vantastilla: 4, vantaror: 2, vantablink: 2 };
 const LUGN_WEIGHT = 6, HUVUD_WEIGHT = 6;
+// The local dealers (Adebayor, Skorpion and the Klippstudio banks: LOCAL_DEALERS, this machine only) keep the H3 idle
+// helpers (Kevin 21-23 Oct): the calm takes for the wait, the rest-to-rest takes and the weight of the new ones.
+const CALM_IDLE = /^(andas|andasb|djupandetag|fingrar|axlar|rakrygg|vikt|lugnandetag|hand)/;
+const calmIdle = id => CALM_IDLE.test(id);
+const H3_IDLES = [['andas', 20, 'andas lugnt'], ['andasb', 20, 'andas lugnt'], ['djupandetag', 8, 'ett djupare andetag'],
+  ['blickvanster', 6, 'blicken mot spelarna till vänster'], ['blickhoger', 4, 'blicken mot spelarna till höger'],
+  ['blickhogerb', 4, 'blicken mot spelarna till höger'], ['huvud', 3, 'lutar huvudet lite'], ['huvudb', 3, 'lutar huvudet lite'],
+  ['fingrar', 4, 'fingrarna rör sig lätt']];
+const NEW_IDLE_WEIGHT = 6;
+const extraIdles = (id, list) => list.map(([k, beskrivning]) => ({ id: k, url: `/media/dealers/${id}/v2/${k}.mp4${V}`, vikt: NEW_IDLE_WEIGHT, beskrivning, dur: 1.625, calm: calmIdle(k) }));
+const h3IdlesFor = (id, dir = 'idle-v2', dur = 3.04, only = null) => H3_IDLES.filter(([k]) => !only || only.includes(k)).map(([k, vikt, beskrivning]) => ({ id: k, url: `/media/dealers/${id}/${dir}/${k}.mp4${V}`, vikt, beskrivning, dur, calm: calmIdle(k) }));
 // Kevin 23 Oct: "his head is moving too much": the head takes (idle-chain.js isHead: huvud*, turns, glances, nods) are weighted
 // down to a fifth of a dealer's idle weight, so the calm ones dominate; idle-chain.js keeps two head takes at least four
 // apart and never in a row. The other takes keep their weights.
@@ -84,6 +108,7 @@ export const DEALERS = {
   // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
   paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/paow.jpg' + V,
     keyed: { still: '/media/dealers/paow/v2/vila.webp' + V }, layerScale: 1, ready: PAOW_READY,
+    feltDepth: FLAT, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
     clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261125', idles: PAOW_IDLES, handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
     // Emil 11 Nov: under her talk only her calm takes (lugn*), the head and the wait pieces never, like Astrid
     calmTalk: true,
@@ -103,23 +128,119 @@ export const DEALERS = {
   // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
   astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
     keyed: { still: '/media/dealers/astrid2/v2/vila.webp' + V }, layerScale: 1, ready: ASTRID2_READY,
+    feltDepth: FLAT, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
     clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261125', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V3 },
 };
 
+// his second idle set (RunpodMaster 29 Oct, rest to rest, locked first and last frame): calm breathing and shoulders, a look down and up, a blink, a nod, a glance at the shoe
+// Kevin 29 Oct ('where is my idle clips'): at rest only the calm takes play, and 'andas' at weight 20 was almost all he did;
+// his nine takes get even weights so every one shows (nerupp counts as calm: a quiet look down and up; nick is a nod, not calm)
+// Kevin 29 Oct: not many head movements at rest, more hands: the hand and breathing takes carry the weight, the head takes
+// (huvud, the glances, nick, nerupp) are rare and never calm
+const ADEBAYOR_WEIGHTS = { fingrar: 12, andas: 10, lugnandetag: 8, djupandetag: 6, blickvanster: 1, blickhoger: 1, huvud: 1, nerupp: 1, nick: 1,
+  handtrumma: 10, handflytt: 8, handgnid: 8 };   // the hand takes Spel-QA approved (pass 11)
+const adebayorWeights = idles => idles.map(i => ({ ...i, vikt: ADEBAYOR_WEIGHTS[i.id] ?? i.vikt }));
+const ADEBAYOR_NEW_IDLES = [['lugnandetag', 'andas lugnt'], ['nerupp', 'ser ner och upp igen'], ['nick', 'nickar lätt'],
+  ['handtrumma', 'fingrarna trummar lätt'], ['handflytt', 'händerna flyttas lite'], ['handgnid', 'tummen gnider pekfingret']];   // handknapp, handlyft, handstryk out (Spel-QA 29 Oct)
+// only the takes the live build has made (/local-dealers.js from v2/meta.json); a listed clip that does not exist would stall the preload
+const adebayorBuilt = idles => (globalThis.LOCAL_DEALERS_IDLES ? idles.filter(i => globalThis.LOCAL_DEALERS_IDLES.includes(i.id)) : idles);   // axlar, blinkhuvud, blickskon out (Spel-QA 29 Oct: the smile grows to a grin, teeth show, a big turn down)
+if (globalThis.LOCAL_DEALERS?.includes('adebayor')) DEALERS.adebayor = { id: 'adebayor', name: 'Adebayor', label: 'Adebayor (lokal)', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/faces/adebayor.jpg' + V,
+  keyed: { still: '/media/dealers/adebayor/v2/vila.png?v=' + (globalThis.LOCAL_DEALERS_V ?? 0) }, layerScale: 1, ready: ADEBAYOR_READY,
+  clips: '/media/dealers/adebayor/v2/', land: ADEBAYOR_READY.land, /* no recorded lines: Astrid's are skipped (unusedLine); his voice is TTS over the moving lip sync */ idles: headMovesRarely(adebayorWeights(adebayorBuilt([...h3IdlesFor('adebayor', 'v2', 1.625, ['andas', 'blickhoger', 'blickvanster', 'djupandetag', 'fingrar', 'huvud']), ...extraIdles('adebayor', ADEBAYOR_NEW_IDLES)]))), handMatte: false, serverGreets: true };   // the server greets his players by name over his idle chain, like Paow and Dragan
+
+// Kevin 19 Nov: Skorpion's idle clips are managed live in the local Klippstudio app (Ta bort/Lägg till): the server scans
+// v2/ for present idle clips (not in v2/_disabled/) and injects their keys as globalThis.SKORPION_IDLES, so removing a clip
+// in the app drops its idle on the next page load — no code change, no restart. Empty/undefined -> he rests on the still.
+const skorpionIdles = () => headMovesRarely(h3IdlesFor('skorpion', 'v2', 1.625, globalThis.SKORPION_IDLES ?? []));
+// Kevin 19 Nov: Skorpion (lokal, Mac 2), curly-haired goalkeeper dealer — H3 deal clips with head movement; idles app-managed. Listed only when LOCAL_DEALERS names him; never prod or staging.
+if (globalThis.LOCAL_DEALERS?.includes('skorpion')) DEALERS.skorpion = { id: 'skorpion', name: 'Skorpion', label: 'Skorpion (lokal)', still: '/media/dealers/rooms-v2/darkhall.png' + V, face: '/media/dealers/skorpion/v2/vila.png' + V,
+  // mint (Kevin 20 Nov): his sleeve stripes and shirt triangles are mint green; the key keeps them in his arms and chest
+  // (source px, above the rail at 735), not past the shoe's corner (x > 800, y > 612)
+  keyed: { still: '/media/dealers/skorpion/v2/vila.png?v=' + (globalThis.LOCAL_DEALERS_V ?? 0), mint: { rect: [0, 330, 1080, 735], cut: [800, 612] } }, layerScale: 1, ready: SKORPION_READY,
+  clips: '/media/dealers/skorpion/v2/', land: SKORPION_READY.land, idles: skorpionIdles(), handMatte: false, faceTracks: SKORPION_FACE_TRACKS, serverGreets: false,
+  feltDepth: FLAT, cardScale: 1.2 };   // Kevin 21 Nov: his cards lie flat on the table like the chips, a little bigger (card-table-layout.js)
+// Kevin 20 Nov: dealers built live in Klippstudio from the clips chosen in each bank (build-bank-dealer.py writes live-<stamp>/ and
+// /local-dealers.js says which, so a new choice is a new URL). Nothing chosen yet: flat green clips and still, the table stays empty.
+// Kevin 21 Nov ("more handmovements clips"): their hand takes beside H3_IDLES, calm like fingrar, weighted like new idles
+const HAND_IDLES = { handflator: 'visar handflatorna', handknack: 'knackar lätt med fingret', handknapp: 'knäpper händerna',
+  handbjud: 'bjuder in spelarna med handen', handgnid: 'gnider händerna lugnt' };
+const liveHandIdles = (dir, have) => have.filter(k => HAND_IDLES[k])
+  .map(k => ({ id: k, url: `${dir}${k}.mp4`, vikt: NEW_IDLE_WEIGHT, beskrivning: HAND_IDLES[k], dur: 1.625, calm: calmIdle(k) }));
+// Kevin 23 Nov ("we need paows iddle clips as well"): a build with Paow's set of resting clips under her names (live.sets, from
+// the build's meta.json) plays them as hers are played (v3Idles): vanta* in the wait for a decision, lugn* and huvud* between
+// rounds, the head rarely. His older rest-to-rest takes stay beside them.
+const liveSetIdles = (dir, sets) => {
+  const take = (k, frames, more) => ({ id: k, url: `${dir}${k}.mp4`, dur: frames / 24, calm: true, ...more });
+  const between = [...(sets.lugn ?? []).map(([k, n]) => take(k, n, { vikt: LUGN_WEIGHT })), ...(sets.huvud ?? []).map(([k, n]) => take(k, n, { vikt: HUVUD_WEIGHT }))];
+  return between.concat((sets.vanta ?? []).map(([k, n]) => take(k, n, { vikt: VANTA_WEIGHT[k.replace(/\d+$/, '')] ?? 2, fas: 'decide' })));
+};
+// Kevin 23 Nov: 'skorpionlive' is the new Skorpion at the live-casino camera (his portrait stills of 19:03, the game's own card
+// spots). His build carries his own table picture (live.plate): the page shows it behind him instead of a room, and nothing of
+// him is cut at a room's rail. His hole card ends at rest and his turn of it goes rest to rest, as Paow's (live.restEnd/Start).
+for (const [id, name] of [['skorpionbetsson', 'Skorpion Betsson'], ['betssondam', 'Betsson-dam'], ['skorpionlive', 'Skorpion Live']]) {
+  const live = globalThis.LOCAL_LIVE?.[id];
+  if (!globalThis.LOCAL_DEALERS?.includes(id) || !live) continue;
+  const dir = `/media/dealers/${id}/${live.dir}/`, land = { ...SKORPION_READY.land, ...(live.land ?? {}) };
+  // Kevin 24 Nov ("really a opensource tool made for this"): the build keyed by CorridorKey (script/ck_key.py: ck/, every clip
+  // and the rest still with their own matte, server/local-dealers.mjs live.ck) plays from there, unkeyed by the page
+  // (dealer-layer.js packed); ?ck=0 plays the green clips and keys them here as before.
+  const ck = !!live.ck && !/[?&]ck=0\b/.test(globalThis.location?.search ?? ''), clipDir = ck ? `${dir}ck/` : dir;
+  const plate = live.plate ? `${dir}plate.png?v=${live.v}` : null;
+  const rest = { ...(live.restStart?.length ? { restStart: live.restStart } : {}), ...(live.restEnd?.length ? { restEnd: live.restEnd } : {}) };
+  // his table in layers (live.table: rooms of his own and the felt's colour chosen in the game or in Klippstudio's Bord panel);
+  // own-table.js puts it together. Until it has, and where there are no layers, the one flat picture (plate) shows.
+  const ownTable = plate && live.table ? { ownTable: { dir: `${dir}table/`, v: live.v, ...live.table } } : {};
+  DEALERS[id] = { id, name, label: `${name} (lokal)`, still: plate ?? '/media/dealers/rooms-v2/darkhall.png' + V, ...(plate ? { plate } : {}), ...(plate && live.wide ? { plateWide: `${dir}plate-wide.jpg?v=${live.v}` } : {}), ...ownTable, face: `${dir}vila.png`,
+    // Kevin 21 Nov: cut at the room's rail (y 714), their plates' table starts ~130 px lower (dealer-layer.js bodyCut)
+    // Kevin 24 Nov ("his hair still has some green"): Skorpion Live's colours allow the strict despill (dealer-layer.js despillAvg)
+    keyed: { still: ck ? `${clipDir}vila.png?v=${live.v}` : `${dir}vila.png`, ...(ck ? { packed: true } : {}), ...(plate ? (id === 'betssondam' && live.table?.railTop ? { bodyCut: live.table.railTop } : {}) : { bodyCut: 714 }),   // Kevin 24 Nov: her own table's rail lies where her filmed table hid her (row 714: live_table.py --rail), her jersey goes behind it ...(plate && live.table?.shade ? { shade: live.table.shade } : {}), ...(id === 'skorpionlive' ? { despill: 'avg' } : {}),
+      // Kevin 24 Nov ("her arms are not fixed"): her jersey is red 4.4x its green with almost no blue, her skin 1.4x; from 2.3 the cut
+      // at the room's rail takes 78 % of the jersey and under 1 % of her skin (the default 1.6 took 5 %: her forearms in tatters)
+      ...(id === 'betssondam' ? { jersey: [2.3, 2.6, .14, .18] } : {}) }, layerScale: 1, ready: { in: live.in ?? 39, land, card: [79, 106], ...rest },
+    ...(land['1v'] != null ? { preloadHits: true } : {}),   // he has the hit takes that end at rest on film: fetched before the table opens, as Paow's
+    clips: clipDir, land, idles: headMovesRarely([...h3IdlesFor(id, ck ? `${live.dir}/ck` : live.dir, 1.625, live.idles ?? []), ...liveHandIdles(clipDir, live.idles ?? []), ...(live.sets ? liveSetIdles(clipDir, live.sets) : [])]), handMatte: false, serverGreets: false,
+    // Kevin 24 Nov ("the motion tracking is off the mouth is jumping again"): under their talk only calm takes, as Paow's
+    // (calmTalk: no head moves, no second-long wait pieces). Without it the chain under her answer cut to a new piece every
+    // second (vantaror, vantastilla, vantablink...) and the mouth jumped with every cut
+    calmTalk: true,
+    // Kevin 24 Nov 09:30 ("she dosent talk i hear"): the table's calls in the dealer's own voice, as Paow's (server/local-dealers.mjs lines)
+    ...(live.lines?.length ? { lines: live.lines, linesDir: `/media/dealers/${id}/repliker/`, linesV: `?v=${live.linesV}` } : {}),
+    // Kevin 21 Nov: the real card follows his card and lies where he put it (tracks of the chosen deal takes, like Skorpion's)
+    // Kevin 24 Nov 09:25 ("cards are to small and they have frames where they look so wierd"): bigger, and plain white paper
+    // without the grey outline (game-cards.js cardStyle 'clean'); the scale is the same in his hand and on the table
+    ...(live.tracks ? { faceTracks: live.tracks } : {}), feltDepth: FLAT, cardScale: 1.45, cardStyle: 'clean' };   // flat on the table like the chips
+}
 
 function pick() {
   try {
     const q = new URLSearchParams(globalThis.location?.search ?? '');
     const ok = id => !!DEALERS[id];
-    const asked = RETIRED[q.get('dealer')] ?? q.get('dealer');
+    const unretired = id => (id && DEALERS[id] ? id : RETIRED[id] ?? id);   // a dealer this machine lists (LOCAL_DEALERS) is not retired here
+    const asked = unretired(q.get('dealer'));
     if (asked && ok(asked)) { globalThis.localStorage?.setItem('dealer', asked); return asked; }
-    const saved = RETIRED[globalThis.localStorage?.getItem('dealer')] ?? globalThis.localStorage?.getItem('dealer');
+    const saved = unretired(globalThis.localStorage?.getItem('dealer'));
     return ok(saved) ? saved : 'astrid2';
   } catch { return 'astrid2'; }
 }
 // a link or a saved choice of a dealer no longer in the game (server/studio-tables.mjs RETIRED_DEALERS)
 const RETIRED = { marten: 'paow', dragge: 'paow', astrid: 'astrid2', adebayor: 'astrid2' };
 
+// Klippstudio (Kevin 22 Nov: "markera och ta mig till klippet ... kan ta bort och lägg till", "motion tracking av/på"): idle
+// clips taken out of play and card tracks switched off there (media/dealers/klippstudio-av.json, via /local-dealers.js).
+// A dealer always keeps at least one idle; a switched-off track lays that card the static way (no following the hand).
+{
+  const ks = globalThis.KS_OFF ?? {};
+  for (const [id, off] of Object.entries(ks.idles ?? {})) {
+    const d = DEALERS[id]; if (!d || !Array.isArray(d.idles) || !off?.length) continue;
+    const gone = new Set(off.map(p => `/media/dealers/${id}/${p}`));
+    const keep = d.idles.filter(i => !gone.has(String(i?.url ?? '').split('?')[0]));
+    if (keep.length) d.idles = keep;
+  }
+  for (const [id, tracks] of Object.entries(ks.tracks ?? {})) {
+    const d = DEALERS[id]; if (!d?.faceTracks || !tracks?.length) continue;
+    d.faceTracks = Object.fromEntries(Object.entries(d.faceTracks).filter(([k]) => !tracks.includes(k)));
+  }
+}
 export const dealer = DEALERS[pick()];
 export const isAlternative = dealer.id !== 'astrid';
 
@@ -249,4 +370,17 @@ export function savedRoom() {
 
 export function chooseRoom(id) {
   try { globalThis.localStorage?.setItem('room', id); } catch {}
+}
+
+// A dealer at a table of his own (ownTable) has rooms of his own: the walls behind HIS table, never the game's four (their
+// stills hold a table shot from a lower camera). ?room= picks one of them (a Table Studio or Klippstudio link), then the
+// viewer's last pick for this dealer, then his first.
+export function ownRoom(d) {
+  const rooms = d?.ownTable?.rooms ?? []; if (!rooms.length) return null;
+  const asked = new URLSearchParams(globalThis.location?.search ?? '').get('room'), hit = rooms.find(r => r.id === asked);
+  if (hit) { chooseOwnRoom(d, hit.id); return hit; }
+  try { return rooms.find(r => r.id === globalThis.localStorage?.getItem(`room:${d.id}`)) ?? rooms[0]; } catch { return rooms[0]; }
+}
+export function chooseOwnRoom(d, id) {
+  try { globalThis.localStorage?.setItem(`room:${d.id}`, id); } catch {}
 }

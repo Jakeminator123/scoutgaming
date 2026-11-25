@@ -1,3 +1,4 @@
+import { errors, reasonOf, whereOf } from './errors.mjs';   // Kevin o1795173774199: nothing fails silently
 // Roulette beside the blackjack (Emil 30 Oct): its pages, its Table Studio tables and its share links, in one place so
 // server.mjs only wires it in and the blackjack's routes, tables (studio-tables.json) and page policy stay untouched.
 //   /studio/roulette/                 the roulette Table Studio (public/studio/roulette/, the same back office sign-in)
@@ -6,8 +7,11 @@
 //   /t/<slug>                         302 to the game when the slug is a roulette table (blackjack tables are matched first)
 //   /roulette/                        the game page, behind the same demo gate as the blackjack page
 //   POST /api/roulette/chat           a message to the shared table chat (roulette-bordchatt.mjs), 8 messages/min per guest
-//   GET  /api/roulette/round?table=   the table's shared round (roulette-rounds.mjs): clock, previous and current round, history
+//   GET  /api/roulette/round?table=   the table's shared round (roulette-rounds.mjs): clock, previous and current round, history,
+//                                     the guest's balance (saldo) and demo break (paus); all state is the server's (SQLite)
 //   POST /api/roulette/bets           a guest's bets for the open round {table, namn, insatser: [{id, amount}], stanger}
+//                                     -> {nr, antal, saldo}: the stakes are taken from the guest's balance on the server
+//   POST /api/roulette/refill         {table}: the table's start balance again, only when the balance is below the minimum
 // The game page gets its own Content-Security-Policy: the global one plus the hash of its inline import map (three.js)
 // and blob: for the wheel module (js/hjul.mjs runs the wheel file's module as a blob). Every other page keeps the global one.
 import { readFileSync } from "node:fs";
@@ -28,7 +32,7 @@ const ROULETTE_ENDPOINT = "h3f2ss0wdbu7wp";
 // A roulette that cannot start (catalogue or page missing) turns itself off and never takes the blackjack server down.
 export function createRouletteRoutes(opts) {
   try { return rouletteRoutes(opts); }
-  catch (e) { console.error("roulette off:", e.message); return { api: async () => false, http: async () => false, tables: { get: () => null } }; }
+  catch (e) { errors.error("roulette", "off", { reason: reasonOf(e), where: whereOf(e) }); return { api: async () => false, http: async () => false, tables: { get: () => null } }; }
 }
 
 function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOtherTable = () => false, sendFile, json, body, bo,
@@ -39,14 +43,14 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   const katalog = JSON.parse(readFileSync(path.join(publicDir, "roulette", "katalog.json"), "utf8"));
   // one Astrid for everyone at a table (Emil 5 Nov, roulette-kropp.mjs): the table's chain of clips, the same on every page
   let kropp = null;
-  try { kropp = kroppFranKatalog(katalog, publicDir); } catch (e) { console.error("roulette: the table's chain is off:", e.message); }
+  try { kropp = kroppFranKatalog(katalog, publicDir); } catch (e) { errors.error("roulette", "chain.off", { reason: reasonOf(e) }); }
   let lip = null;
   try {
     if (lipsync) lip = createRouletteLipsync({ apiKey: typeof lipsync.apiKey === "function" ? lipsync.apiKey() : lipsync.apiKey,
       endpointId: process.env.ROULETTE_RORLIG_ENDPOINT_ID ?? lipsync.endpointId ?? ROULETTE_ENDPOINT, publicBase: lipsync.publicBase,
       publicDir, katalog, voice: lipsync.voice, kropp: kropp ?? undefined, bokfil: path.join(path.dirname(tablesFile), "gpu-bokningar.json"),
       on: lipsync.on ?? (() => true), log: lipsync.log ?? console.log, alert: lipsync.alert ?? null });
-  } catch (e) { console.error("roulette lip sync off:", e.message); lip = null; }
+  } catch (e) { errors.error("roulette", "lipsync.off", { reason: reasonOf(e) }); lip = null; }
   // "No more bets" (Emil 3 Nov): her replies and lines keep clear of every round's close (roulette-lipsync.mjs undvik)
   // Emil 3 Nov evening: and of the landing, for the round that spins as well as the one open for bets
   if (lip) lip.setRundor((key) => { const [k, o] = roomOf(key); return rounds.lage(k, null, o).rundor; });
@@ -81,7 +85,8 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   const roomOf = (slug) => {
     const t = tables.get(String(slug ?? "")), d = katalog.dealers[t?.dealer ?? katalog.standard.dealer] ?? katalog.dealers[katalog.standard.dealer];
     const L = katalog.limits[t?.limit ?? katalog.standard.limit] ?? {};
-    return [t ? t.slug : "demo", { kast: [].concat(d.kast).length, limit: { min: L.min ?? 1, maxPerBet: L.maxPerBet ?? 2000, maxTotal: L.maxTotal ?? 10000 } }];
+    return [t ? t.slug : "demo", { kast: [].concat(d.kast).length, balance: L.balance ?? 2500,
+      limit: { min: L.min ?? 1, maxPerBet: L.maxPerBet ?? 2000, maxTotal: L.maxTotal ?? 10000 } }];
   };
   // who is at the table (the mobile client, Emil 12 Nov): every page says with its poll which client it is (vy=m the
   // phone layout, vy=d the desktop one); a guest seen in the last 8 s is at the table. -> { alla, mobil, desktop }
@@ -95,11 +100,21 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     return { alla: mobil + desktop, mobil, desktop };
   };
   const betTimes = new Map();
+  // G4 (eCOGRA, restart): a failure of the round store itself (SQLite busy or a constraint, e.g. two processes on one database
+  // during a deploy, or a round drawn by the other one) is not the player's mistake: 503 with omstart, so the page says the
+  // table is restarting and the bets are safe, and asks again. The player's own errors keep their 400/409.
+  const OMSTART = "The table is restarting. Your bets are safe. Try again in a moment.";
+  const storeFault = (e) => /^ERR_SQLITE/.test(e?.code ?? "") || e?.message === "Round already drawn";
+  const omstart = (res, e) => { errors.error("roulette", "round_store.failed", { reason: reasonOf(e) }); json(res, 503, { error: OMSTART, omstart: true }); };
   async function roundApi(req, res, route) {
     if (route === "roulette/round") {
       if (req.method !== "GET") { json(res, 405, { error: "Use GET" }); return true; }
       const [key, opt] = roomOf(new URL(req.url, "http://x").searchParams.get("table"));
-      const g = guestOf(req, res), s = rounds.lage(key, g, opt);
+      const g = guestOf(req, res);
+      let s;
+      // SV2-904 (Ian): 503 + omstart only for a fault of the round store; any other error is a plain 500 (never "your bets are safe")
+      try { s = rounds.lage(key, g, opt); }
+      catch (e) { if (storeFault(e)) omstart(res, e); else { errors.error("roulette", "round.read_failed", { reason: reasonOf(e), where: whereOf(e) }); json(res, 500, { error: "The table could not be read." }); } return true; }
       if (lip) for (const r of s.rundor) lip.beslut(key, r);              // the landing planned from the first poll (spans kept free)
       lip?.narvaro();                                                      // someone has the game open (not activity: see warm)
       // styck: ms the page needs per mouth piece (slow internet, measured by the page): her lines to the table get the
@@ -128,10 +143,15 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     let input;
     try { input = await body(req); } catch { json(res, 400, { error: "Invalid body" }); return true; }
     const [key, opt] = roomOf(input?.table);
+    // a refill (server side, Kevin o1794935250962): only on an empty balance with nothing staked
+    if (route === "roulette/refill") {
+      try { json(res, 200, rounds.fyll(key, g, opt)); } catch (e) { if (storeFault(e)) omstart(res, e); else json(res, 409, { error: e.message }); }
+      return true;
+    }
     // a bet is a player's activity: her talk and a warm worker for 5 min (Emil 2 Nov: never an open page by itself)
     if (Array.isArray(input?.insatser) && input.insatser.length) { prat?.aktiv(key, g, String(input?.namn ?? "").slice(0, 18) || null); lip?.warm(); }
     try { json(res, 200, rounds.satsa(key, g, { namn: input?.namn, insatser: input?.insatser, stanger: input?.stanger }, opt)); }
-    catch (e) { json(res, e.stangd ? 409 : 400, { error: e.message }); }
+    catch (e) { if (storeFault(e)) omstart(res, e); else json(res, e.stangd ? 409 : 400, { error: e.message }); }
     return true;
   }
 
@@ -258,9 +278,16 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
   }
 
   // true when the route was roulette's
+  // DEMO_GATE_STRICT=1 (solvifyab 18 Nov): the roulette's JSON API follows its page: without the signed-in session the
+  // answer is 401 for every roulette route (round, bets, refill, chat, lip sync, the studio table read), as the blackjack's
+  // game API. Only /api/roulette/lip/status stays open, as the blackjack's /api/lipsync-status: the pod scripts read it.
+  const ROULETTE_API = (route) => route.startsWith("roulette/") || route === "studio/roulette-table";
   async function api(req, res, route) {
+    if (strict && gateOn() && ROULETTE_API(route) && route !== "roulette/lip/status" && !(await user(req))) {
+      json(res, 401, { error: "Sign in required" }); return true;
+    }
     if (route === "roulette/chat" || route === "roulette/chat/forget") return chatApi(req, res, route);
-    if (route === "roulette/round" || route === "roulette/bets") return roundApi(req, res, route);
+    if (route === "roulette/round" || route === "roulette/bets" || route === "roulette/refill") return roundApi(req, res, route);
     if (route.startsWith("roulette/lip")) return lipApi(req, res, route);
     if (route !== "studio/roulette-table") return false;
     if (req.method === "GET") {
