@@ -196,10 +196,12 @@ test('dealer blackjack with insurance taken: she says that the insurance pays in
   }
 });
 
-test('the new lines have her mouth baked in (they play without the moving lip sync too) and the page fetches them anew', async () => {
-  const { execFileSync } = await import('node:child_process');
+test('the new lines have her mouth baked in (they play without the moving lip sync too) and the page fetches them anew', async (t) => {
+  const { execFileSync, spawnSync } = await import('node:child_process');
   const dealers = read('public/dealers.js');
   assert.equal(dealers.split("linesV: '?v=20261125'").length, 3, 'Astrid and Paow: a new version of their lines');
+  // the mouth is measured on the decoded frames: a machine without ffmpeg (the staging server) skips that part
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) { t.skip('no ffmpeg here'); return; }
   // her mouth moves: the mouth area differs from the first frame (a line on her still, as the first push had: 0.2; baked 2-4)
   for (const id of ['peekclear', 'insuranceloses', 'insurancepays']) for (const f of [`astrid2/repliker/en/${id}_1.mp4`, `paow/repliker/sv/${id}_1.mp4`, `paow/repliker/en/${id}_1.mp4`]) {
     const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', fileURLToPath(new URL(`../public/media/dealers/${f}`, import.meta.url)), '-vf', 'crop=160:80:460:350,format=gray', '-f', 'rawvideo', '-'], { maxBuffer: 1e8 }), n = 160 * 80;
