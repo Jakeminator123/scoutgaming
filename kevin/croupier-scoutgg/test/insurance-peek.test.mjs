@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createSharedTable } from '../server/shared-table.mjs';
 import { takeOf } from '../server/rorlig-lipsync.mjs';
 import { betResults } from '../public/win-feedback.js';
@@ -192,5 +193,17 @@ test('dealer blackjack with insurance taken: she says that the insurance pays in
       assert.ok(JSON.parse(read(`public/media/dealers/${id}/${dir}/${l}/texter.json`))[`${ev}_${k}`], `${id} ${dir} ${l} text ${ev}_${k}`);
     }
     assert.ok(readFileSync(new URL(`../public/media/dealers/${id}/repliker-ljud/${l}/${ev}_${k}.m4a`, import.meta.url)).length > 2000);
+  }
+});
+
+test('the new lines have her mouth baked in (they play without the moving lip sync too) and the page fetches them anew', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const dealers = read('public/dealers.js');
+  assert.equal(dealers.split("linesV: '?v=20261125'").length, 3, 'Astrid and Paow: a new version of their lines');
+  // her mouth moves: the mouth area differs from the first frame (a line on her still, as the first push had: 0.2; baked 2-4)
+  for (const id of ['peekclear', 'insuranceloses', 'insurancepays']) for (const f of [`astrid2/repliker/en/${id}_1.mp4`, `paow/repliker/sv/${id}_1.mp4`, `paow/repliker/en/${id}_1.mp4`]) {
+    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', fileURLToPath(new URL(`../public/media/dealers/${f}`, import.meta.url)), '-vf', 'crop=160:80:460:350,format=gray', '-f', 'rawvideo', '-'], { maxBuffer: 1e8 }), n = 160 * 80;
+    let max = 0; for (let k = 1; k < raw.length / n; k++) { let s = 0; for (let i = 0; i < n; i++) s += Math.abs(raw[k * n + i] - raw[i]); max = Math.max(max, s / n); }
+    assert.ok(max > 1.2, `${f}: the mouth area changes ${max.toFixed(2)}`);
   }
 });
