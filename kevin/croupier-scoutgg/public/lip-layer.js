@@ -8,7 +8,7 @@
 // the clock says the talk is: a clip that runs late (a slow phone, a decoder catching up) still gets the mouth made for
 // exactly that frame, only a little later against the sound.
 // BORROW: how many body frames away in the same take a patch may be borrowed when the frame on screen has none.
-const FPS = 24, REACH = 48, BORROW = 48, SAME_SOUND = 3;
+const FPS = 24, REACH = 48, BORROW = 48, SAME_SOUND = 3, NUDGE = 3;
 
 /** Splits an Annex B stream into access units at each delimiter (NAL type 9): [{data, key}] in order. */
 export function splitAccessUnits(buf) {
@@ -240,6 +240,12 @@ export function createLipTracks({ settleMs = 0 } = {}) {
         const k = Math.floor((n - t.kartaStart) * FPS / 1000);
         const nearest = (key, reach = REACH) => { let b = -1; for (const j of t.index.get(key) ?? []) if (Math.abs(j - k) <= reach && (b < 0 || Math.abs(j - k) < Math.abs(b - k))) b = j; return b; };
         const hit = (j, rect, extra = {}) => { const e = t.frames[j]; return { bitmap: e.bitmap, rect: rect ?? e.tag.rect, key: `${t.id}:${j}${rect ? ':' + frame : ''}`, ruta: e.tag.ruta, dk: j - k, rostMs: Math.round(j * 1000 / FPS - (t.startAt - t.kartaStart)), talk: t.id, ...extra }; };   // rostMs: where in her voice this mouth is (ms from its start), for ?lipdebug=1
+        // Emil 27 Nov ("the mouth and the voice must be in sync"): the mouth said at this very moment (map frame k, which her
+        // voice is at) when it was made on the take on screen within NUDGE body frames of the frame shown, drawn at this
+        // frame's place. A body clip a frame or two off the table clock otherwise kept the patch of its own body frame, 40-80
+        // ms off her voice for the whole line (measured on 4G, croupier-consult/natsim synk-spel.cjs).
+        const now = t.frames[k];
+        if (own && now && now.tag.tagning === take && Math.abs(now.tag.ruta - frame) <= NUDGE) return hit(k, own);
         // this very frame's patch
         let best = nearest(`${take}:${frame}`);
         if (best >= 0) return hit(best, own);

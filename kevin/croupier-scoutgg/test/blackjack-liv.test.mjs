@@ -240,3 +240,22 @@ test('the page says it is inside with its state question, only when the loading 
   assert.match(server, /if \(b\.inne === true\) bjPrat\.inne\(roomId, guest\);/);
   assert.match(server, /createBlackjackPrat\(\{ vantaInne: true,/);
 });
+
+// Emil 27 Nov ("the mouth and the voice must be in sync"): a body clip a frame or two off the table clock kept the patch of its
+// own body frame, 40-80 ms off her voice for a whole line (croupier-consult/natsim synk-spel.cjs). The mouth said now is
+// drawn when it was made on the take on screen within 3 body frames, at the place of the frame shown.
+test('the mouth follows her voice when the body clip is a frame or two off the clock, at the place of the frame on screen', async () => {
+  let now = 0;
+  const lips = createLipTracks(); lips.setClock(() => now);
+  lips.setPlaces({ pool: [[0, 0, 10, 10], [5, 5, 10, 10]], takes: { pos4: Array.from({ length: 60 }, (_, i) => (i >= 12 ? 1 : 0)) } });
+  const t = { id: 'd', kartaStart: 0, startAt: 220, endAt: 2220 };
+  lips.talk(t, true);
+  const body = (from, n) => Array.from({ length: n }, (_, i) => ({ tagning: 'pos4', ruta: from + i, rect: [0, 0, 10, 10] }));
+  for (let d = 0; d < 4; d++) { lips.push({ talk: 'd', del: d, fran: d * 12, rutor: body(d * 12, 12) }, piece(12)); await settle(); }
+  now = 425;   // map frame 10: her voice says frame 10's sound
+  const ahead = lips.at('pos4', 12, false);
+  assert.equal(ahead.dk, 0, 'two frames ahead on screen: the mouth of this moment');
+  assert.deepEqual(ahead.rect, [5, 5, 10, 10], 'at the place of the frame on screen');
+  assert.equal(lips.at('pos4', 10, false).dk, 0, 'on the clock: the same');
+  assert.equal(lips.at('pos4', 15, false).dk, 5, 'five frames off: the patch of the body frame on screen, as before');
+});
