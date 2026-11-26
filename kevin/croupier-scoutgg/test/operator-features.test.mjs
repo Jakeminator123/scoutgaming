@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {createSharedTable} from '../server/shared-table.mjs';
 import {createOperatorControls,MESSAGES,EFFECT_STARTED_SQL,EFFECT_STARTED_ROOM_SQL,EFFECT_SETTLED_SQL} from '../server/operator-controls.mjs';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {rulesFor} from '../server/jurisdiction-timing.mjs';
 import {createOperatorRoutes} from '../server/operator-routes.mjs';
 import {createRouletteRounds} from '../server/roulette-rounds.mjs';
@@ -178,8 +178,11 @@ test('SV2-904: a player whose side bet is taken off at the deal is told so in th
  }finally{t.close();}
 });
 
-test('SV2-904: the BO shows a game as off while ALL GAMES is off',()=>{
- const bo=readFileSync(new URL('../../web/public/bo/bo.mjs',import.meta.url),'utf8');
+test('SV2-904: the BO shows a game as off while ALL GAMES is off',t=>{
+ // The BO lives in croupier's layout (web/ next to game/). The GitHub tree has no web/, so the test is skipped there.
+ const boUrl=new URL('../../web/public/bo/bo.mjs',import.meta.url);
+ if(!existsSync(boUrl)){t.skip('web/public/bo/bo.mjs is only in the croupier tree');return;}
+ const bo=readFileSync(boUrl,'utf8');
  assert.match(bo,/byAll=offOf\('\*','\*'\)/);
  assert.match(bo,/all\?pill\('OFF EVERYWHERE','pending'\):byAll\?pill\('OFF · ALL GAMES','pending'\):pill\('ON','live'\)/);
 });
