@@ -17,6 +17,7 @@ import { createGameAudio } from "./game-audio.js";
 import { createTableBoxes } from "./table-boxes.js";
 import { createSharedGameTable,tableSession } from "./shared-table.js";
 import { startGpuGrind } from "./gpu-grind.js";
+import { createConnectionNotice } from "./connection-notice.js";
 import { createVideoBuffer, tableVideoSources } from "./video-buffer.js";
 import { createMediaFetch } from "./media-fetch.js";
 import { createLipTracks } from "./lip-layer.js";
@@ -29,6 +30,9 @@ import { faceAtTime, backAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
 const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, mediaAndel: () => mediaShare(), tyst: () => videoBuffer.quiet() });
+// Emil 27 Nov (4G): "Connection problem" at the top of the table while the line is gone (connection-notice.js); not behind
+// the loading screen, which says its own
+const connNotice = createConnectionNotice({ active: () => (grind?.oppet() ?? true) && !document.hidden });
 // Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
 // down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
 // welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.
@@ -825,7 +829,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     if (gameTable?.preview) requestEvent(id); else gameTable?.select(id,field);
   });
   const tableClipTiers=(seats,language)=>tableVideoSources(m,seats,language).filter(url=>!unusedLine(url)).map(url=>dealerLineUrl(url,language)??url).map(url=>clipTiers(url));
-  gameTable = createSharedGameTable({ manifest: m, boxes: tableBoxes, unlock, audio, inside: playerInside,
+  gameTable = createSharedGameTable({ manifest: m, boxes: tableBoxes, unlock, audio, inside: playerInside, connection: connNotice,
     // A ready dealer's takes come in four run variants (dealers.js); all are fetched before the table opens,
     // with the dealer's own lines (not Astrid's) so none has to download mid-round.
     // Emil 12 Nov: only what a round's first cards can use is waited for (clipTiers, dealers.js); the takes of a hit and of
