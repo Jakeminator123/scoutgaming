@@ -42,7 +42,7 @@
   }
  },
  "wheels": {
-  "champagne": { "namn": "Champagne", "beskrivning": "Cream lacquer, maple and gold", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "champagne" }, "foto": { "fil": "/media/roulette/wheels/champagne_foto.jpg", "halv": 1.13 }, "thumb": "/media/roulette/wheels/champagne.jpg" },
+  "champagne": { "namn": "Champagne", "beskrivning": "Cream lacquer, maple and gold", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "champagne" }, "foto": { "fil": "/media/roulette/wheels/champagne_foto_skarp.jpg", "halv": 1.13 }, "thumb": "/media/roulette/wheels/champagne.jpg" },
   "klassisk": { "namn": "Classic Black", "beskrivning": "Black piano lacquer, ebony and chrome", "fil": "/roulette/3d/roulette-hjul-v2.html", "param": { "stil": "klassisk", "torn": "pagod" }, "thumb": "/media/roulette/wheels/klassisk.jpg" }
  },
  "rooms": {

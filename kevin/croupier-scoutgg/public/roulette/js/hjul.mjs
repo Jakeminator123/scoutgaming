@@ -59,6 +59,18 @@ async function fotoHjul(H, F, ladda) {
     kant: P({ roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.06, emissive: 0xffffff, emissiveMap: foto, emissiveIntensity: 0.33 }),
   };
   const vilket = (m, o) => (m === skal[2] ? "kant" : o.map && o.normalMap ? "tra" : o.map && o.metalnessMap ? "emalj" : null);   // (guldet behåller sitt eget blanka material)
+  // skärpan (Emil 26 nov: "mer suddigt men snyggare"): träets egen normalkarta (ådringens relief) ligger kvar under fotot,
+  // i delens ursprungliga uv (kanal 1), så att ljuset och speglingarna får samma krispiga struktur som förut
+  const medRelief = new Map();
+  const relief = (s, o) => {
+    if (s !== "tra" || !o.normalMap) return slag[s];
+    if (!medRelief.has(o)) {
+      const n = o.normalMap.clone(); n.channel = 1; n.anisotropy = 16;
+      const m = slag[s].clone(); m.normalMap = n; m.normalScale = o.normalScale.clone();
+      medRelief.set(o, m);
+    }
+    return medRelief.get(o);
+  };
   hjul.updateMatrixWorld(true);
   const invH = hjul.matrixWorld.clone().invert(), invR = rotor.matrixWorld.clone().invert(), M = new THREE.Matrix4(), v = new THREE.Vector3();
   const gjorda = new Set();
@@ -72,8 +84,9 @@ async function fotoHjul(H, F, ladda) {
     M.multiplyMatrices(iRotor ? invR : invH, m.matrixWorld);
     const pos = m.geometry.attributes.position, uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(M); uv[i * 2] = 0.5 + v.x / (2 * R); uv[i * 2 + 1] = 0.5 - v.z / (2 * R); }
+    if (m.geometry.attributes.uv && !m.geometry.attributes.uv1) m.geometry.setAttribute("uv1", m.geometry.attributes.uv);
     m.geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    m.material = slag[s];
+    m.material = relief(s, m.material);
   });
   H.foto = { slag };
 }
