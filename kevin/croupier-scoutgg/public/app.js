@@ -25,7 +25,7 @@ import { createPlaybackRecovery } from "./playback-recovery.js";
 import { dealer, isAlternative, dealerClipUrl, clipTiers, readyVariant, dealerLineUrl, dealerExtraLineUrl, unusedLine, chooseDealer, DEALERS, ROOMS, savedRoom, chooseRoom, tableDealer } from "./dealers.js";
 import { createDealerLayer } from "./dealer-layer.js";
 import { greetingFor } from "./dealer-remarks.js";
-import { faceAtTime } from "./card-face-projection.js";
+import { faceAtTime, backAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
 const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, mediaAndel: () => mediaShare(), tyst: () => videoBuffer.quiet() });
@@ -952,7 +952,7 @@ syncChatIcon();
   if (dealer.keyed) fetch("/api/clips").then(r => r.json()).then(m => {
     const at = Object.fromEntries(m.deal.map(d => [d.id.replace("deal_pos", "").replace("deal_", ""), [d.kort.cx, d.kort.cy]]));
     at.dealer = at.dealer ?? [540, 895]; at.hole = [540, 895];
-    createDealerLayer({ stage: document.querySelector("#stage"), still: dealer.keyed.still, land: dealer.land, cardAt: t => at[t], faceAt: faceAtTime, scale: dealer.layerScale ?? .8, inFrames: dealer.ready?.in ?? 0, finished: !!dealer.ready,
+    createDealerLayer({ stage: document.querySelector("#stage"), still: dealer.keyed.still, land: dealer.land, cardAt: t => at[t], faceAt: (track, t) => faceAtTime(track, t) ?? backAtTime(track, t), scale: dealer.layerScale ?? .8, inFrames: dealer.ready?.in ?? 0, finished: !!dealer.ready,
       keyHalf: dealer.ready?.card ? [Math.ceil(dealer.ready.card[0] / 2) + 4, Math.ceil(dealer.ready.card[1] / 2) + 4] : [38, 48], lips });
   }).catch(() => {});
   // A studio table keeps the dealer it was built with (its deals are timed on his takes).

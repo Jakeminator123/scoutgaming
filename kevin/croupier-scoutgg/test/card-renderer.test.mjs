@@ -5,6 +5,7 @@ import { createGameCards } from '../public/game-cards.js';
 import { DEAL_CONTACT } from '../public/card-table-layout.js';
 import { dealerHandClip } from '../public/dealer-hand-occlusion.js';
 import { firstFaceTime } from '../public/card-face-projection.js';
+import { dealer } from '../public/dealers.js';
 
 // Minimal SVG tree: records removals, including re-appending an existing node.
 // This tests renderer lifetime/occlusion, not browser paint or video decoding.
@@ -115,20 +116,30 @@ test('actual renderer keeps dealer upcard, hole and later draws on the felt afte
   assert.ok(!draw(svg,2));
 });
 
-test('each card locks on finger-release and stays identical through the final frame and source handoff',()=>{
+// Kevin 23 Nov ("fixa motion trackingen så korten sitter perfekt i bordet"): a ready dealer's card is DOWN at the first frame
+// from which its tracked corners stay within 6 px of where they end: the frame the dealer puts it down and lets go, at the
+// latest its landing frame. It used to stay on its track until the landing frame, up to half a second later, and went on
+// leaning, sliding and shaking with the track's last pixels of noise after she had let go of it.
+const downFrame=seat=>{
+  const t=dealer.faceTracks[seat],end=t.frames.at(-1).q;let i=t.frames.length-1;
+  while(i>0&&t.frames[i-1].q.every(([x,y],j)=>Math.hypot(x-end[j][0],y-end[j][1])<=6))i--;
+  return Math.min(DEAL_CONTACT[seat].clearFrame,t.firstFrame+i);
+};
+test('each card locks as the dealer puts it down and stays identical through the final frame and source handoff',()=>{
   for(const seat of ['1','2','3','4','5','6','7','dealer']){
-    const {svg,cards}=setup(),hidden=seat==='dealer';
+    const {svg,cards}=setup(),hidden=seat==='dealer',down=downFrame(seat);
+    assert.ok(down<=DEAL_CONTACT[seat].clearFrame&&down>=dealer.faceTracks[seat].firstFrame,`box ${seat}: down while its face shows`);
     const hand=[card('K','♥',1)];
     const round={phase:'decisions',active:0,holeDraw:hidden?1:null,dealer:[],hands:hidden?[]:[{box:Number(seat)-1,cards:hand}]};
-    cards.beginDeal(seat,1);cards.advanceDeal(DEAL_CONTACT[seat].clear-1/24);
+    cards.beginDeal(seat,1);cards.advanceDeal((down-1)/24);
     cards.render(round,new Set([1]),!hidden,0);const n=draw(svg,1);
-    assert.equal(n.children[1].attrs.visibility,'visible');
-    cards.advanceDeal(DEAL_CONTACT[seat].clear);
+    assert.equal(n.children[1].attrs.visibility,'visible');   // a frame before: still pinned to the film
+    cards.advanceDeal(down/24);
     // Compare just the face attributes/geometry to avoid parent cycles.
     const snapshot=()=>JSON.stringify(all(n.children[0]).map(e=>({tag:e.tag,attrs:e.attrs})));
     const expected=snapshot();
     assert.equal(n.children[0].attrs.visibility,'visible');assert.equal(n.children[1].attrs.visibility,'hidden');
-    for(let f=DEAL_CONTACT[seat].clearFrame+1;f<=90;f++){
+    for(let f=down+1;f<=90;f++){
       cards.advanceDeal(f/24);assert.equal(snapshot(),expected);
       assert.equal(n.children[1].attrs.visibility,'hidden');
     }

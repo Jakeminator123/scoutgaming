@@ -2,6 +2,13 @@ import { isHead } from './idle-chain.js';
 import { PAOW_FACE_TRACKS } from './dealer-card-tracks-paow.js';
 import { ASTRID2_FACE_TRACKS } from './dealer-card-tracks-astrid2.js';
 
+// How flat a card lies on the table of a dealer whose cards the game draws (dealer.feltDepth: its height on screen as a
+// share of its real height). Kevin 23 Nov ("så korten sitter perfekt i bordet ... matchar perfekt", his screenshot 15.21.04
+// measured card by card): a straight card on his example is 1.37 times as wide as it is high (146 x 105 and 136 x 100 px);
+// ours of 78 x 106 lying .625 deep was 1.18, visibly less flat. At .535 all six of his cards have our proportions, the
+// leaning ones too (their long sides .78-.94 of their short ones). It was .625 since 21 Nov, the chips' own ellipse.
+const FLAT = .535;
+
 // Dealer picker. Emil 10 Nov: the game has two dealers, Astrid (astrid2, the default) and Paow, keyed into the rooms.
 // The classic Astrid (her filmed clips in media/deal/, media/idle/, media/repliker/) is no longer a dealer: her deal
 // takes and lines stay only as the engine's catalogue (manifest.json), mapped to the chosen dealer's own takes. Dragan,
@@ -84,6 +91,7 @@ export const DEALERS = {
   // Her hole card (Emil, 9 Oct) is filmed face down and ends at rest; her turn of it is filmed too (rest to rest).
   paow: { id: 'paow', name: 'Paow', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/paow.jpg' + V,
     keyed: { still: '/media/dealers/paow/v2/vila.webp' + V }, layerScale: 1, ready: PAOW_READY,
+    feltDepth: FLAT, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
     clips: '/media/dealers/paow/v2/', land: PAOW_READY.land, lines: ['sv', 'en'], linesDir: '/media/dealers/paow/repliker/', linesV: '?v=20261125', idles: PAOW_IDLES, handMatte: false, faceTracks: PAOW_FACE_TRACKS, serverGreets: true,
     // Emil 11 Nov: under her talk only her calm takes (lugn*), the head and the wait pieces never, like Astrid
     calmTalk: true,
@@ -103,6 +111,7 @@ export const DEALERS = {
   // draws her mouth). label = the name in the pickers; name stays Astrid, as she calls herself.
   astrid2: { id: 'astrid2', name: 'Astrid', label: 'Astrid', still: '/media/dealers/rooms-v2/darkhall.webp' + V, face: '/media/dealers/faces/astrid2.jpg?v=20261014',
     keyed: { still: '/media/dealers/astrid2/v2/vila.webp' + V }, layerScale: 1, ready: ASTRID2_READY,
+    feltDepth: FLAT, cardScale: 1.2,   // Kevin 21 Nov: her cards lie flat like the chips, turned toward her, a little bigger (as Skorpion's)
     clips: '/media/dealers/astrid2/v2/', land: ASTRID2_READY.land, lines: ['en'], linesDir: '/media/dealers/astrid2/repliker/', linesV: '?v=20261125', idles: ASTRID2_IDLES, handMatte: false, faceTracks: ASTRID2_FACE_TRACKS, serverGreets: true, preloadHits: true, sharedChat: true, calmTalk: true, lipPlaces: '/media/dealers/astrid2/lapprutor.json' + V3 },
 };
 

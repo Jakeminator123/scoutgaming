@@ -1,3 +1,4 @@
+import { hasBack } from './card-face-projection.js';
 // Presentation calibration for Emil's 1080 x 1920, 24 fps deal clips.
 // Contact = the incoming card first touches the existing card's footprint,
 // BEFORE the wrist turn. Clear = fingers off the released face-up prop.
@@ -36,6 +37,12 @@ export const DEAL_CONTACT = isAlternative
 // The manifest dimensions are ALREADY projected pixels measured in the video.
 // Foreshortening them again made the game cards 37.5% shorter than the props.
 export const FELT_DEPTH = 1;
+// Kevin 21 Nov ("cards should lay flat on the table"): a dealer whose props are drawn upright (the H3 dealers) lays the game's
+// cards flat with dealer.feltDepth (dealers.js FLAT: as flat as on his example since 23 Nov); the filmed ones keep FELT_DEPTH.
+export const feltDepth = () => dealer.feltDepth ?? FELT_DEPTH;
+// Kevin 21 Nov ("lite större så man ser"): such a dealer's cards a little bigger than his filmed props.
+// (the Live view, ?view=live, lays them a little larger still: live-view-flag.js LIVE_VIEW, only for a dealer who has a scale)
+export const cardScale = () => (dealer.cardScale && globalThis.LIVE_VIEW?.cardScale) || (dealer.cardScale ?? 1);
 
 export const SLIDE_SECONDS = .38;
 // Contact gives the stack an immediate push; friction eases it to a stop.
@@ -84,15 +91,19 @@ export function trackLean(track, time) {
   const t = dealer.faceTracks?.[track];
   if (!t) return 1;
   if (!travel.has(track)) {
+    // Kevin 24 Nov (the hole card "rendering wierd ... half"): with the card's back tracked from the shoe (track.back, SAM 2) the
+    // way it travels counts from there, so her upcard makes room while the hole card is carried, not after it lies on it
+    const path = [...(hasBack(track) ? t.back : []), ...t.frames];
     let s = 0; const sums = [0];
-    for (let i = 1; i < t.frames.length; i++) {
-      const a = t.frames[i - 1].q, b = t.frames[i].q;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1].q, b = path[i].q;
       const d = Math.hypot((b[0][0] + b[2][0] - a[0][0] - a[2][0]) / 2, (b[0][1] + b[2][1] - a[0][1] - a[2][1]) / 2);
       sums.push(s += Math.max(0, d - .8));   // the track's sub-pixel jitter on a card at rest is no travel
     }
     travel.set(track, sums);
   }
-  const sums = travel.get(track), i = Math.floor(time * DEAL_FPS + 1e-5) - t.firstFrame, total = sums.at(-1);
+  const from = hasBack(track) ? t.backFrom : t.firstFrame;
+  const sums = travel.get(track), i = Math.floor(time * DEAL_FPS + 1e-5) - from, total = sums.at(-1);
   return i < 0 ? 0 : total < 1 ? 1 : sums[Math.min(i, sums.length - 1)] / total;
 }
 
@@ -107,6 +118,17 @@ export function cardPose({ index, count, anchor, width = 63, incomingIndex = -1,
     y: anchor.cy + from.y + (to.y - from.y) * p };
 }
 
-export function feltMatrix() {
-  return [1, 0, 0, FELT_DEPTH, 0, 0];
+// The card as it lies: scaled, foreshortened, and its long sides leaning toward the dealer by `shear` (screen x per y).
+// Kevin 23 Nov ("så korten sitter perfekt i bordet", his screenshot 15.21.04, now measured card by card): the cards on his
+// example do not only lean, they are also turned a little toward the dealer. Where their long sides lean 23-41 degrees (33
+// on average) their short edges slope 4-12 (8 on average). So FELT_TURN of a box's lean is a real turn of the card on the
+// table and the rest is the table's perspective: the long sides lean exactly as the box asks, and at the 33 degrees of
+// boxes 1 and 7 the short edges slope 8-9. (22 Nov morning the whole lean was a turn, 37 degrees on the table, 50 on screen
+// with edges sloping 25: "för sneda". Since then there was no turn at all, top and bottom level, which no card on his example has.)
+export const FELT_TURN = .8;
+export function feltMatrix(shear = 0, turn = FELT_TURN) {
+  const d = feltDepth(), k = cardScale();
+  const t = Math.atan(-turn * d * shear), s = (1 - turn) * shear, cos = Math.cos(t), sin = Math.sin(t);
+  // the card turned by t on the table, the table foreshortened by d, then the perspective's lean s; + 0: no -0 when it lies straight
+  return [k * (cos + s * d * sin) + 0, k * d * sin + 0, k * (-sin + s * d * cos) + 0, k * d * cos + 0, 0, 0];
 }
