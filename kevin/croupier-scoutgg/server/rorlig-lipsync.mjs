@@ -546,11 +546,17 @@ export class RorligLipsync {
   busy(dealer) { const s = this.s.get(dealer); return Boolean(s && (s.jobs.length || s.workers.some(w => w.running))); }
 
   /** The cache key of a recorded call's mouth (Emil 6 Nov), or null: an answer (its own voice), a remap, a dealer or line
-   *  the cache does not want, or no worker to name the engine the mouth was made with. */
+   *  the cache does not want, or no worker to name the engine the mouth was made with.
+   *  A worker that names its mouth bank (info.bank, or info.sourceSetSha256: the bank's digest) has it in the key too: a mouth kept
+   *  from an older bank is drawn in that bank's frames and never fits a rebuilt one (Mac 2, 26 Nov: Skorpion Live's mouth
+   *  up to 64 px off after his bank was rebuilt). Without info.bank the key is the same as before. */
   cacheKey(dealer, talk, karta, { pcm = null, fran = 0 } = {}) {
     if (!this.cache || pcm || fran || !talk.line || !this.cache.wants(dealer, talk)) return null;
-    const motor = this.s.get(dealer)?.workers.find(w => w.info?.motor)?.info.motor;
-    return motor ? createHash('sha1').update(JSON.stringify([dealer, motor, talk.line, karta])).digest('hex') : null;
+    const info = this.s.get(dealer)?.workers.find(w => w.info?.motor)?.info;
+    if (!info) return null;
+    // the server has no digest of its own: the bank is on the worker's machine (the dealer builds here carry none)
+    const bank = [info.bank, info.sourceSetSha256].find(v => typeof v === 'string' && v) ?? null;
+    return createHash('sha1').update(JSON.stringify(bank ? [dealer, info.motor, bank, talk.line, karta] : [dealer, info.motor, talk.line, karta])).digest('hex');
   }
 
   piece(talkId, del, ver) { const t = this.talks.get(talkId); return t && (!ver || t.ver === ver) ? t.pieces.find(p => p.meta.del === del) ?? null : null; }

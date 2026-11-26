@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { createSharedTable } from '../server/shared-table.mjs';
 import { kartaFor, RorligLipsync } from '../server/rorlig-lipsync.mjs';
 import { callPlans, TEMPOS } from '../server/lapp-forvarm.mjs';
@@ -139,4 +140,31 @@ test('the cache keeps the pieces on disk, and a kept call is sent at once withou
     assert.deepEqual(sent, [['bord', 'call-1', 0, 1, 3], ['bord', 'call-1', 1, 1, 2]], 'both pieces at once, as version 1 of this call');
     assert.equal(rorlig.index('call-1').klar, true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the cache key has the mouth bank when the worker names it (info.bank), and is the same as before when it does not', () => {
+  const rorlig = new RorligLipsync({ endpointId: 'x', apiKey: 'x', publicBase: () => '', publicDir: '.', dealers: ['skorpionlive'], cache: { wants: () => true }, log: () => {} });
+  const talk = { id: 'call-1', kind: 'line', event: 'bust', line: '/x.mp4' }, karta = [['pos3-iv', 0, 30]];
+  const workers = rorlig.s.get('skorpionlive').workers;
+  assert.equal(rorlig.cacheKey('skorpionlive', talk, karta), null, 'no worker: nothing names the engine');
+
+  workers.push({ info: { motor: 'm1' } });
+  const old = createHash('sha1').update(JSON.stringify(['skorpionlive', 'm1', '/x.mp4', karta])).digest('hex');
+  assert.equal(rorlig.cacheKey('skorpionlive', talk, karta), old, 'without info.bank: the key of before, so kept mouths stay found');
+
+  workers[0].info.bank = 'aaaa1111';
+  const a = rorlig.cacheKey('skorpionlive', talk, karta);
+  assert.notEqual(a, old, 'with info.bank: a mouth kept without the bank is not used');
+  workers[0].info.bank = 'bbbb2222';
+  const b = rorlig.cacheKey('skorpionlive', talk, karta);
+  assert.notEqual(b, a, 'a rebuilt bank: a mouth kept from the old bank is not used');
+  workers[0].info.bank = 'aaaa1111';
+  assert.equal(rorlig.cacheKey('skorpionlive', talk, karta), a, 'the same bank: the same key');
+  workers[0].info.bank = '';
+  assert.equal(rorlig.cacheKey('skorpionlive', talk, karta), old, 'an empty bank counts as none');
+
+  delete workers[0].info.bank; workers[0].info.sourceSetSha256 = 'aaaa1111';
+  assert.equal(rorlig.cacheKey('skorpionlive', talk, karta), a, 'the bank digest under its own name (sourceSetSha256) counts the same');
+  workers[0].info.sourceSetSha256 = 'cccc3333';
+  assert.notEqual(rorlig.cacheKey('skorpionlive', talk, karta), a, 'and a rebuilt bank gets a new key there too');
 });
