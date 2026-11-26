@@ -21,7 +21,7 @@ const STYLE = `
 #connNotice span{display:block;font-size:12px;opacity:.78;margin-top:1px}
 #connNotice i{flex:none;width:7px;height:7px;border-radius:50%;background:#ffb648;animation:connPuls 1.2s ease-in-out infinite;margin-left:4px}
 @keyframes connPuls{0%,100%{opacity:.25}50%{opacity:1}}
-@media (max-width:520px){#connNotice{font-size:13px;padding:8px 14px 8px 10px}#connNotice span{font-size:11px}}
+@media (max-width:520px){#connNotice{top:58px;font-size:13px;padding:8px 14px 8px 10px}#connNotice span{font-size:11px}}   /* the phone: under its top bar, never over its buttons */
 @media (prefers-reduced-motion:reduce){#connNotice,#connNotice i{transition:none;animation:none}}`;
 
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 10.3-2.2"/><path d="M8.5 16.4a5 5 0 0 1 4.6-1.3"/><path d="M12 20h.01"/><path d="M17 13l5 5m0-5l-5 5"/></svg>';
