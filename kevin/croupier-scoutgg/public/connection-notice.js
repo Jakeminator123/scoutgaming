@@ -5,14 +5,17 @@
 // up it stays at least MIN_MS and goes when the line has answered again for CALM_MS.
 import { t as txt } from './texter.js';
 
-export const CUT_MS = 2500, LATE_MS = 800, LATE_HOLD_MS = 2500, MIN_MS = 2000, CALM_MS = 1200;
+// MIN_MS/CALM_MS 3 s (measured on 4G: with 2 s/1.2 s it went and came back within a second between two drops)
+export const CUT_MS = 2500, LATE_MS = 800, LATE_HOLD_MS = 2500, MIN_MS = 3000, CALM_MS = 3000;
 
 const STYLE = `
 #connNotice{position:fixed;top:clamp(10px,2.2vh,22px);left:50%;transform:translate(-50%,-8px);z-index:8800;display:flex;align-items:center;gap:10px;
-  max-width:min(460px,92vw);padding:9px 16px 9px 12px;border-radius:999px;background:rgba(14,16,20,.84);color:#fff;
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);
-  font:500 14px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;pointer-events:none;opacity:0;transition:opacity .25s ease,transform .25s ease}
-#connNotice.on{opacity:1;transform:translate(-50%,0)}
+  max-width:min(460px,92vw);padding:9px 16px 9px 12px;border-radius:999px;background:rgba(14,16,20,.92);color:#fff;
+  box-shadow:0 6px 24px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);
+  font:500 14px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;pointer-events:none;opacity:0;visibility:hidden;
+  transition:opacity .25s ease,transform .25s ease,visibility 0s linear .25s}
+#connNotice.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}
+/* no blur behind it: a backdrop blur over the dealer's WebGL canvas cost the page 120 stalls of up to 0.7 s on a laptop, even hidden */
 #connNotice svg{flex:none;width:20px;height:20px;color:#ffb648}
 #connNotice b{display:block;font-weight:650;letter-spacing:.01em}
 #connNotice span{display:block;font-size:12px;opacity:.78;margin-top:1px}

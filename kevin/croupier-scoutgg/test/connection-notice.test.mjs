@@ -48,3 +48,10 @@ test('the table tells the notice of each answer and of each plan that came late'
   const sv = readFileSync(new URL('../public/texter.js', import.meta.url), 'utf8');
   assert.ok(sv.includes("connProblem: 'Anslutningsproblem'"), 'in Swedish on a Swedish table');
 });
+
+test('the notice costs nothing when hidden: no blur over the dealer, and out of the page\'s layers when off', () => {
+  const src = readFileSync(new URL('../public/connection-notice.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /backdrop-filter:/, 'a blur over the WebGL canvas stalled the page (120 times on 4G), even at opacity 0');
+  assert.match(src, /opacity:0;visibility:hidden;/);
+  assert.equal(MIN_MS, 3000); assert.equal(CALM_MS, 3000);
+});
