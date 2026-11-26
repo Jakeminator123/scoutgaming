@@ -90,7 +90,7 @@ test('Astrid and Paow idle on their idle-v3 takes: wait pieces, calm takes and h
       assert.ok(i.url.startsWith(`/media/dealers/${id}/idle-v2/`), i.url);
       assert.ok(i.calm, `${id} ${i.id} calm`);
       assert.ok(i.dur > 0 && i.dur < 5, `${id} ${i.id} dur`);
-      for (const dir of ['idle-v2', 'idle-v2-av1', 'idle-v2-hevc', 'idle-v2-h264'])
+      for (const dir of ['idle-v2', 'idle-v2-av1', 'idle-v2-hevc', 'idle-v2-h264', 'idle-v2-vp9'])
         assert.ok(existsSync(new URL(`../public/media/dealers/${id}/${dir}/${i.id}.mp4`, import.meta.url)), `${id} ${dir} ${i.id}`);
     }
     // the wait pieces: only while the player decides, 22 frames (the server plays takes of <= 26 frames there), never the head
@@ -130,7 +130,7 @@ test('the old idles are out of every rotation and out of the game (archived in t
     for (const take of takes) {
       const url = `/media/dealers/${id}/${take}.mp4`;
       assert.ok(!played.has(url), `${url} still in the rotation`);
-      for (const f of ['', '-av1', '-hevc', '-h264'])
+      for (const f of ['', '-av1', '-hevc', '-h264', '-vp9'])
         assert.ok(!existsSync(new URL(`../public${url.replace(/\/(v2|idle-v2)\//, `/$1${f}/`)}`, import.meta.url)), `${url} (${f || 'source'}) archived`);
     }
   }

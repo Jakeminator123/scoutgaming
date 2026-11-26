@@ -72,7 +72,7 @@ test('at a table tempo the check plays faster, like the deals; a dealer without 
 test('Astrid and Paow have the take in every format, with its frames in meta.json and on the page', async () => {
   const { DEALERS } = await import('../public/dealers.js');
   for (const id of ['astrid2', 'paow']) {
-    for (const dir of ['v2', 'v2-av1', 'v2-hevc', 'v2-h264']) {
+    for (const dir of ['v2', 'v2-av1', 'v2-hevc', 'v2-h264', 'v2-vp9']) {
       assert.equal(JSON.parse(read(`public/media/dealers/${id}/${dir}/meta.json`)).kik, 39, `${id} ${dir}`);
       assert.ok(readFileSync(new URL(`../public/media/dealers/${id}/${dir}/kik.mp4`, import.meta.url)).length > 20000, `${id} ${dir} kik.mp4`);
     }
@@ -188,7 +188,7 @@ test('dealer blackjack with insurance taken: she says that the insurance pays in
   assert.ok(s.includes("addClip(clipFor(ev==='dealerblackjack'&&r.round.hands.some(h=>h.insured>0)&&clipFor('insurancepays')?'insurancepays':ev));"));
   assert.ok(srv.includes("for (const ev of ['peekclear', 'insuranceloses', 'insurancepays'])"));
   for (const [id, langs] of [['astrid2', ['en']], ['paow', ['en', 'sv']]]) for (const l of langs) for (const ev of ['peekclear', 'insuranceloses', 'insurancepays']) for (const k of [1, 2, 3]) {
-    for (const dir of ['repliker', 'repliker-av1', 'repliker-hevc', 'repliker-h264']) {
+    for (const dir of ['repliker', 'repliker-av1', 'repliker-hevc', 'repliker-h264', 'repliker-vp9']) {
       assert.ok(readFileSync(new URL(`../public/media/dealers/${id}/${dir}/${l}/${ev}_${k}.mp4`, import.meta.url)).length > 5000, `${id} ${dir} ${l} ${ev}_${k}`);
       assert.ok(JSON.parse(read(`public/media/dealers/${id}/${dir}/${l}/texter.json`))[`${ev}_${k}`], `${id} ${dir} ${l} text ${ev}_${k}`);
     }

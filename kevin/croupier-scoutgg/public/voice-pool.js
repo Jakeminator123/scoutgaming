@@ -9,8 +9,15 @@
 // Content-Security-Policy does not allow data: URIs for media.
 export const SILENT_WAV = '/media/silent.wav';
 
+// Emil 26 Nov (4G, croupier-consult/natsim): a line warmed for a talk that never played (it became text, or the table
+// dropped it) kept its warm mark for good, and warm() never took such an element again: after five of them no voice could
+// be loaded for the rest of the visit, and every answer and line after it was text (measured: from 104 s on in one run).
+// A warmed element whose sound is older than STALE_MS is free to warm again: a talk is warmed at most ~10 s ahead
+// (the server's longest lead), and a voice still wanted is asked for again by voiceReady (app.js) if it was let go.
+export const STALE_MS = 20_000;
+
 /** busy(a): true while a pool element is speaking (the caller's set of voice-overs). create(): a new Audio. */
-export function createVoicePool({ busy = () => false, create = () => new Audio(), size = 3 } = {}) {
+export function createVoicePool({ busy = () => false, create = () => new Audio(), size = 3, now = () => Date.now() } = {}) {
   const pool = Array.from({ length: size }, () => { const a = create(); a.preload = 'auto'; a.dataset.voiceOver = '1'; a.dataset.pool = '1'; return a; });
   let unlocked = false;
   const free = () => pool.filter(a => !busy(a));
@@ -25,9 +32,10 @@ export function createVoicePool({ busy = () => false, create = () => new Audio()
     /** Loads a line's sound into a free element ahead of time (nothing when it is loaded already or all are taken). */
     warm(url) {
       if (!url || pool.some(a => a.dataset.src === url)) return null;
-      const a = free().find(x => !x.dataset.warm);
+      const f = free(), t = now();
+      const a = f.find(x => !x.dataset.warm) ?? f.filter(x => t - Number(x.dataset.warmAt || 0) > STALE_MS).sort((x, y) => Number(x.dataset.warmAt) - Number(y.dataset.warmAt))[0];
       if (!a) return null;
-      a.dataset.src = url; a.dataset.warm = '1'; a.src = url; a.load();
+      a.dataset.src = url; a.dataset.warm = '1'; a.dataset.warmAt = String(t); a.src = url; a.load();
       return a;
     },
     /** The element to speak this sound with: the one warmed with it, else a free one not holding another warmed line, else any free one, else a fresh Audio (all three speaking). */

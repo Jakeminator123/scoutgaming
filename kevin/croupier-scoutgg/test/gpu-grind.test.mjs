@@ -6,16 +6,18 @@ import { readFileSync } from 'node:fs';
 test('the blackjack waits behind its loading screen for a warm, approved lip-sync worker', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /import \{ startGpuGrind \} from "\.\/gpu-grind\.js";/);
-  assert.match(app, /startGpuGrind\(\{ dealerId: dealer\.id, dealerName: dealer\.name, session: tableSession, mediaKlar: \(\) => tableMediaReady, tyst: \(\) => videoBuffer\.quiet\(\) \}\);/);
+  assert.match(app, /startGpuGrind\(\{ dealerId: dealer\.id, dealerName: dealer\.name, session: tableSession, mediaKlar: \(\) => tableMediaReady, mediaAndel: \(\) => mediaShare\(\), tyst: \(\) => videoBuffer\.quiet\(\) \}\);/);
   const grind = readFileSync(new URL('../public/gpu-grind.js', import.meta.url), 'utf8');
   assert.match(grind, /\/api\/lip\/gpu\?dealer=/, 'asks the server');
   assert.match(grind, /if \(g\.av\) return av\(\);/, 'no lip sync on the server: the game opens as before');
   assert.match(grind, /get\("grind"\) === "0"/, '?grind=0 skips it');
-  assert.match(grind, /INAKTIV_MS = 5 \* 60_000, BORTA_MS = 4000, MEDIA_MS = 20_000;/);
-  // Emil 11 Nov: the table's clips are preloaded behind the screen too, at most 20 s after the GPU is ready
+  assert.match(grind, /INAKTIV_MS = 5 \* 60_000, BORTA_MS = 4000;/);
+  assert.doesNotMatch(grind, /MEDIA_MS/, 'Emil 26 Nov: no time limit lets the player in before the media is down');
+  // Emil 11 Nov: the table's clips are preloaded behind the screen too; Emil 26 Nov: all of them, with no time limit
   assert.match(app, /mediaKlar: \(\) => tableMediaReady, /);
-  // Emil 19 Nov: with the line's gate on, the screen opens on the measured line (which waits for the clips); ?net=0: as before
-  assert.match(grind, /if \(lage === "laddar" && \(natPa \? nat\.status === "ok" : mediaKlar\(\) \|\| Date\.now\(\) - redoVid > MEDIA_MS\)\)/);
+  // Emil 19 Nov: with the line's gate on, the screen opens on the measured line; Emil 26 Nov: and only once every clip is down,
+  // with the gate on or off (?net=0)
+  assert.match(grind, /if \(lage === "laddar" && mediaKlar\(\) && \(!natPa \|\| nat\.status === "ok"\)\)/);
   const server = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8');
   // before the moving lip sync's own lip/<id> pieces, which answer anything else under lip/ with 404 (11 Nov: the screen stayed up)
   assert.ok(server.indexOf('route === "lip/gpu"') < server.indexOf('route.startsWith("lip/")'), 'lip/gpu is answered before lip/<id>');

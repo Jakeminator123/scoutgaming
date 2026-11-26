@@ -723,10 +723,12 @@ async function api(req, res, route) {
       res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "private, max-age=600" });
       return res.end(wav);
     }
-    const piece = rorlig.piece(id, Number(del), Number(new URL(req.url, "http://x").searchParams.get("v")) || 0);
+    const sp = new URL(req.url, "http://x").searchParams, piece = rorlig.piece(id, Number(del), Number(sp.get("v")) || 0);
     if (!piece) return json(res, 404, { error: "ingen sådan bit" });
+    // Emil 26 Nov (4G): a page catching up asks in its own level (?q=1|2), as its pushed pieces come (pieceAt)
+    const q = Math.min(2, Math.max(0, Number(sp.get("q")) || 0)), bytes = q ? (await pieceAt(id, piece.meta, piece.bytes, q).catch(() => null)) ?? piece.bytes : piece.bytes;
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "private, max-age=600" });
-    return res.end(piece.bytes);
+    return res.end(bytes);
   }
   if (req.method === "GET" && route === "lipsync-status") return json(res, 200, { rorlig: rorlig ? { on: rorligOn(), origin: publicOrigin || null, dealers: rorlig.status(), lager: lappLager.size(), forvarm: Object.fromEntries([...forvarm].map(([d, f]) => [d, f.status()])) } : null, ...(rorlig ? {} : { orsak: "ingen RunPod-nyckel" }) });
   if (req.method === "GET" && route === "health") {

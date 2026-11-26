@@ -16,8 +16,9 @@ import { GRANS, measureLine } from "./net-probe.js";
 //     the rest of the clips only after it, so nothing else is on the line). Speed, ping and loss (SV2-898,
 //     the limits in net-probe.js GRANS): block = the table does not open, the screen says so with Measure again; warn =
 //     it opens with a notice at the top of the table (20 s, or closed by hand); a server can send other limits, or a
-//     notice only (g.nat of /api/lip/gpu). Each measure is told to the server (GET /api/netcheck: one anonymous line). No clip is fetched while it is measured (tyst). Clips not down in MEDIA_MAX_MS: measured too (a good line opens as before, a
-//     poor one is told). ?net=0 skips it (QA), ?net=<n> sets another limit; a server without the probe, or a probe
+//     notice only (g.nat of /api/lip/gpu). Each measure is told to the server (GET /api/netcheck: one anonymous line). No clip is fetched while it is measured (tyst). Emil 26 Nov: the line is measured
+//     first, once the page itself is in, before any clip; then every clip the table can play comes down (app.js), and
+//     the table opens only when all are down: a line too weak for the gate downloads nothing. ?net=0 skips it (QA), ?net=<n> sets another limit; a server without the probe, or a probe
 //     that fails, opens as before (never a screen that stays up over our own measure).
 const STYLE = `
 #gpuGrind{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,#16352a,#06110c 72%);transition:opacity .6s;font-family:Figtree,Inter,system-ui,sans-serif;color:#f4efe4}
@@ -38,7 +39,7 @@ const STYLE = `
 #natVarning button{background:none;border:0;color:#e6c88a;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}
 @keyframes gpuSnurr{to{transform:rotate(360deg)}}`;
 
-export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKlar = () => true, tyst = null, matLinje = measureLine }) {
+export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKlar = () => true, mediaAndel = () => 0, tyst = null, matLinje = measureLine }) {
   if (new URLSearchParams(location.search).get("grind") === "0") return { oppet: () => true, linje: Promise.resolve() };
   const st = document.createElement("style"); st.textContent = STYLE; document.head.append(st);
   const el = document.createElement("div"); el.id = "gpuGrind"; el.dataset.lage = "laddar";
@@ -69,8 +70,7 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   document.body.append(el);
   const bar = el.querySelector(".stapel i"), txt = el.querySelector(".txt"), knapp = el.querySelector(".sitt"), over = el.querySelector(".over");
   let lage = "laddar", vantaFran = performance.now(), borta = null, senast = Date.now(), timer = null, fraga = null;
-  const INAKTIV_MS = 5 * 60_000, BORTA_MS = 4000, MEDIA_MS = 20_000;
-  const MEDIA_MAX_MS = 75_000;   // the first clips of a table come down in ~35 s on a line at the limit
+  const INAKTIV_MS = 5 * 60_000, BORTA_MS = 4000;
   const natQ = new URLSearchParams(location.search).get("net");
   const natPa = natQ !== "0", natEgen = Number(natQ) > 0 ? { mbit: Number(natQ) } : {};   // ?net=<n>: another block limit for the speed (QA)
   let grans = { block: { ...GRANS.block, ...natEgen }, warn: { ...GRANS.warn } }, blockera = true;
@@ -112,8 +112,9 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   const rapport = (m) => { try { fetch(`/api/netcheck?${new URLSearchParams({ mbit: m.mbit ?? "", rtt: m.rtt ?? "", loss: m.loss ?? "", utfall: m.utfall ?? "", dealer: dealerId })}`, { cache: "no-store" }).catch(() => {}); } catch {} };
   const natTimer = setInterval(() => {
     if (lage !== "laddar" || nat.status !== "ej") return;
-    const nere = mediaKlar();
-    if (!nere && performance.now() - vantaFran < MEDIA_MAX_MS) return;
+    // Emil 26 Nov: measured first, once the page's own files are in, before any clip (app.js prepareMedia waits for it):
+    // the measure has the line to itself, and a line too weak for the gate is told so at once instead of after the download
+    if (document.readyState !== "complete") return;
     nat.status = "mater";
     // tyst (app.js, video-buffer.js quiet): no clip is fetched while the line is measured; where the line could not be
     // made quiet in time the number is too low to show (null)
@@ -122,10 +123,13 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
   }, 400);
 
   // the bar: toward its end while one waits (never still, never full until it is done)
+  // Emil 26 Nov: while the table's media comes down, the bar is how much of it is down, and the text says so in per cent
   const stapelTimer = setInterval(() => {
     if (lage !== "laddar") return;
-    const t = (performance.now() - vantaFran) / 1000;
-    bar.style.width = `${(0.92 * (1 - Math.exp(-t / 25))) * 100}%`;
+    const t = (performance.now() - vantaFran) / 1000, a = Math.min(1, Math.max(0, Number(mediaAndel()) || 0));
+    bar.style.width = `${(a > 0 ? (mediaKlar() ? 0.96 : 0.04 + 0.92 * a) : 0.92 * (1 - Math.exp(-t / 25))) * 100}%`;
+    const visad = a > 0 && !mediaKlar() ? `${T.laddar} · ${Math.floor(a * 100)} %` : T.laddar;
+    if (txt.textContent !== visad) txt.textContent = visad;
   }, 250);
 
   let pagar = false;
@@ -143,9 +147,12 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
       gpuVantar(!g.redo && lage === "laddar");
       if (lage === "laddar") { const t = g.fel ? T.gpuFel : GPU_INFO; if (info.textContent !== t) info.textContent = t; }   // (Emil 23 Nov: no worker to be had)
       if (g.redo) {
-        // Emil 11 Nov: all preloading while the screen is up: the table's clips too, at most MEDIA_MS after the GPU is ready
+        // Emil 11 Nov: all preloading while the screen is up: the table's clips too
+        // Emil 26 Nov (4G): and every one of them, with no time limit: the screen lets the player in only once all the table can
+        // play is down (app.js prepareMedia), with the line's gate on as well as without it. Before, it opened 20 s after the
+        // GPU was ready, or on a measured line, with half the clips, and the rest filled a bad line's queue during the rounds.
         redoVid ||= Date.now();
-        if (lage === "laddar" && (natPa ? nat.status === "ok" : mediaKlar() || Date.now() - redoVid > MEDIA_MS)) { bar.style.width = "100%"; setTimeout(stang, 250); }
+        if (lage === "laddar" && mediaKlar() && (!natPa || nat.status === "ok")) { bar.style.width = "100%"; setTimeout(stang, 250); }
         borta = null;
       } else if (lage === "spel") {
         // gone at the table: back to the screen after BORTA_MS, as "closed" when the player has done nothing for 5 min

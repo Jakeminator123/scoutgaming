@@ -72,10 +72,13 @@ test('every variant the server can name is fetched, and a round\'s first cards o
   }
 });
 
-test('the Deal button waits for the first files only; the next follow in the background, takes before lines', () => {
+// Emil 26 Nov (4G, croupier-consult/natsim): what followed in the background filled a bad line's queue during the rounds.
+test('the table opens only once every clip it can play is down: every seat, first and next takes, the idles and the voices', () => {
   const app = pub('app.js');
-  assert.match(app, /await videoBuffer\.prepare\(tiers\.flatMap\(t=>t\.first\),onProgress\);tableMediaReady=true;/);
-  assert.match(app, /videoBuffer\.load\(url,2\)/);
+  assert.match(app, /const tiers=tableClipTiers\(ALL_SEATS,language\),clips=\[\.\.\.tiers\.flatMap\(t=>\[\.\.\.t\.first,\.\.\.t\.next\]\),\.\.\.manifest\.idle\.map\(c=>c\.url\)\];await Promise\.all\(\[prepareAll\(clips,onProgress\),warmVoices\(language\)\]\);tableMediaReady=true;/);
+  assert.match(app, /const ALL_SEATS=\[0,1,2,3,4,5,6\];/);
+  assert.match(app, /async function loadSure\(url\)\{for\(let n=0;n<8;n\+\+\)/, 'a dropped clip is asked for again, a missing one let go after 8 tries');
+  assert.doesNotMatch(app, /videoBuffer\.load\(url,2\)/, 'nothing left to fetch in the background');
   assert.match(app, /const tableClipTiers=\(seats,language\)=>tableVideoSources\(m,seats,language\)\.filter\(url=>!unusedLine\(url\)\)\.map\(url=>dealerLineUrl\(url,language\)\?\?url\)\.map\(url=>clipTiers\(url\)\);/);
   assert.doesNotMatch(app, /dealerClipVariants/);
   // a plan that names a clip moves it to the front of the queue

@@ -28,7 +28,7 @@ import { greetingFor } from "./dealer-remarks.js";
 import { faceAtTime } from "./card-face-projection.js";
 // Emil 11 Nov: the game opens only with a warm, working lip-sync GPU (public/gpu-grind.js, like the roulette's loading screen)
 // Emil 11 Nov: the clips are loaded while the screen waits for the GPU, and it waits for them too (at most 20 s more)
-const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, tyst: () => videoBuffer.quiet() });
+const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, mediaAndel: () => mediaShare(), tyst: () => videoBuffer.quiet() });
 // Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
 // down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
 // welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.
@@ -112,6 +112,15 @@ function prepareIn(url, role, soft = false) {
   return { video: v, ready: videoPreloader.prepare(v, url) };
 }
 let tableMediaReady=false;
+// Emil 26 Nov: every seat's takes come down before the table opens (prepareMedia), whoever sits where
+const ALL_SEATS=[0,1,2,3,4,5,6];
+// the loading screen's bar: how much of the table's media is down (gpu-grind.js), clips and voices together
+const mediaProgress={clips:[0,0],voices:[0,0]};
+const mediaShare=()=>{const done=mediaProgress.clips[0]+mediaProgress.voices[0],total=mediaProgress.clips[1]+mediaProgress.voices[1];return total?done/total:0;};
+// A clip a bad line dropped is asked for again (1, 2, 4, 8 s apart, then every 8 s); one that still fails after 8 tries
+// (a file missing on the server) is let go, so a broken file cannot hold the table shut. Each counts once it is down.
+async function loadSure(url){for(let n=0;n<8;n++){try{return await videoBuffer.load(url,1);}catch{await new Promise(ok=>setTimeout(ok,Math.min(8000,1000*2**n)));}}console.warn('clip not loaded',url);}
+async function prepareAll(clips,onProgress=()=>{}){const unique=[...new Set(clips.filter(Boolean))];let done=0;mediaProgress.clips=[0,unique.length];onProgress(0,unique.length);await Promise.all(unique.map(url=>loadSure(url).then(()=>{mediaProgress.clips=[++done,unique.length];onProgress(done,unique.length);})));}
 function warmIdle(){if(!tableMediaReady||gameTable?.playing||document.hidden)return;const unclasp=manifest.idle.filter(c=>c.from==='knappt'&&c.to==='vila'),next=unclasp.find(c=>!videoBuffer.has(c.url))??restingPool(manifest.idle).find(c=>!videoBuffer.has(c.url))??manifest.idle.find(c=>!videoBuffer.has(c.url));if(next)videoBuffer.load(next.url,10).catch(()=>{});}   // the way out of the clasped hands first (unclaspFor, before a card), then the calm ones: they are what he rests on
 
 const audio = createGameAudio({onChange: settings => {
@@ -646,13 +655,36 @@ setInterval(() => { if (lips?.natet().styck) sendNat(); }, 20000);
 // same audio stream (repliker-ljud/<lang>/<line>.m4a, ~25 kB a call, tools/line-audio.sh), and the calls said as a card
 // lands are fetched ahead (warmCalls).
 const lineVoiceUrl = u => (u ? u.replace(/\/repliker\/([a-z-]+)\/([a-z0-9_]+)\.mp4/, '/repliker-ljud/$1/$2.m4a') : u);
-const voiceUrl = (t, lang) => t.ljud ? t.ljud + (dealer.sharedChat && lips?.natet().q >= 2 ? '?q=2' : '') : lineVoiceUrl(dealerLineUrl(t.clip?.url, lang));
+// Emil 26 Nov (4G): the quality is chosen once per answer, when the page first asks for its voice. It followed the level
+// at each call, so a level change between the warm-up and the start fetched the voice a second time (48 + 32 kB on a
+// slow line, measured) into a second pool element, and the first one was never ready for the check at its start.
+const voiceChosen = new Map();
+const answerVoice = t => { let u = voiceChosen.get(t.ljud); if (!u) { u = t.ljud + (dealer.sharedChat && lips?.natet().q >= 2 ? '?q=2' : ''); voiceChosen.set(t.ljud, u); if (voiceChosen.size > 60) voiceChosen.delete(voiceChosen.keys().next().value); } return u; };
+const voiceUrl = (t, lang) => t.ljud ? answerVoice(t) : lineVoiceUrl(dealerLineUrl(t.clip?.url, lang));
 // The calls she says as a card lands (the table names one of the variants 1-2 s ahead): their sound into the browser's
 // cache, one at a time, once a round's first clips are down. ~0.5 MB; the voice-over then starts from disk.
 const CALL_LINES = ['twentyone', 'bust', 'blackjack'];
 // SV2-950: and the insurance question and what her check of the hole card gave (three takes each)
 const INSURANCE_LINES = ['insurance', 'peekclear', 'insuranceloses', 'insurancepays'];
 let callsWarmed = '';
+// Emil 26 Nov: every line's voice in the table's language (texter.json names them all: the calls, the insurance takes and
+// each variant of every line, ~3.3 MB for 86 lines) is in the browser's cache before the table opens, four at a time and
+// asked again if the line dropped one, as the clips (prepareAll); the voice-over then never waits on the line.
+let voicesWarmed = '';
+async function warmVoices(lang) {
+  if (!dealer.sharedChat || !dealer.linesDir) return;
+  const l = dealer.lines?.includes(lang) ? lang : 'en';
+  if (voicesWarmed === l) return;
+  voicesWarmed = l;
+  let ids = [];
+  for (let n = 0; n < 8 && !ids.length; n++) { try { const r = await fetch(`${dealer.linesDir}${l}/texter.json${dealer.linesV ?? ''}`, { cache: 'force-cache' }); if (r.ok) ids = Object.keys(await r.json()); } catch {} if (!ids.length) await new Promise(ok => setTimeout(ok, Math.min(8000, 1000 * 2 ** n))); }
+  const urls = ids.map(id => lineVoiceUrl(`${dealer.linesDir}${l}/${id}.mp4${dealer.linesV ?? ''}`));
+  let done = 0; mediaProgress.voices = [0, urls.length];
+  const one = async u => { for (let n = 0; n < 8; n++) { try { const r = await fetch(u, { cache: 'force-cache' }); if (r.ok) { await r.arrayBuffer(); break; } } catch {} await new Promise(ok => setTimeout(ok, Math.min(8000, 1000 * 2 ** n))); } mediaProgress.voices = [++done, urls.length]; };
+  const queue = [...urls];
+  await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await one(queue.shift()); }));
+  callsWarmed = l;   // the calls are among them
+}
 async function warmCalls(lang) {
   if (!dealer.sharedChat || !dealer.linesDir) return;
   const l = dealer.lines?.includes(lang) ? lang : 'en';
@@ -796,7 +828,13 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // Emil 12 Nov: only what a round's first cards can use is waited for (clipTiers, dealers.js); the takes of a hit and of
     // his turn, and the lines after goodluck, follow at once in the background, in the order a round needs them (a plan
     // that names one moves it to the front, warmPlan); the variants the table can never name are not fetched.
-    prepareMedia:async(seats,onProgress,language)=>{const tiers=tableClipTiers(seats,language);await videoBuffer.prepare(tiers.flatMap(t=>t.first),onProgress);tableMediaReady=true;await grind?.linje;const next=tiers.flatMap(t=>t.next),take=url=>Boolean(dealer.clips&&url.startsWith(dealer.clips));for(const url of next.filter(take))videoBuffer.load(url,2).catch(()=>{});for(const url of next.filter(url=>!take(url)))videoBuffer.load(url,3).catch(()=>{});for(const c of manifest.idle.filter(c=>c.fas))videoBuffer.load(c.url,4).catch(()=>{});void warmCalls(language);warmIdle();for(const c of manifest.idle)videoBuffer.load(c.url,10).catch(()=>{});},   // all his idles follow at low priority (nine short takes, Kevin 20 Oct): the whole pool to pick from, no clip fetched at its switch
+    // Emil 26 Nov ("the table must not start before every clip is down", 4G: croupier-consult/natsim/RAPPORT.md): what was
+    // fetched after the table opened (his hits and turn, the other seats, the idles, the lines' voices: 10-13 MB) filled a
+    // bad line's modem queue while the rounds played, so the table's state, its plans and her mouth came seconds late and
+    // the clips jumped. Now everything this table can play is down before the loading screen lets the player in (every
+    // seat, his turn, his idles, the lines and their voices), and nothing is fetched while it plays. Seats are not
+    // asked: another player's seat needs its takes as much as one's own. The line is measured before any of it (gpu-grind.js).
+    prepareMedia:async(seats,onProgress,language)=>{await grind?.linje;const tiers=tableClipTiers(ALL_SEATS,language),clips=[...tiers.flatMap(t=>[...t.first,...t.next]),...manifest.idle.map(c=>c.url)];await Promise.all([prepareAll(clips,onProgress),warmVoices(language)]);tableMediaReady=true;warmIdle();},
     // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
     // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
     // up 0.7 s late.
