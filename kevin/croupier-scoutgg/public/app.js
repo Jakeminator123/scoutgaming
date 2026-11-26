@@ -116,7 +116,9 @@ let tableMediaReady=false;
 const ALL_SEATS=[0,1,2,3,4,5,6];
 // the loading screen's bar: how much of the table's media is down (gpu-grind.js), clips and voices together
 const mediaProgress={clips:[0,0],voices:[0,0]};
-const mediaShare=()=>{const done=mediaProgress.clips[0]+mediaProgress.voices[0],total=mediaProgress.clips[1]+mediaProgress.voices[1];return total?done/total:0;};
+// weighed by what they are in bytes (the clips ~3/4, the voices ~1/4 on 4G, measured): a count of files moved the bar back when
+// the voices' list arrived after the clips' (1 %, then 0 %)
+const mediaShare=()=>{const [c,ct]=mediaProgress.clips,[v,vt]=mediaProgress.voices,cs=ct?c/ct:0;return vt?.75*cs+.25*(v/vt):cs;};
 // A clip a bad line dropped is asked for again (1, 2, 4, 8 s apart, then every 8 s); one that still fails after 8 tries
 // (a file missing on the server) is let go, so a broken file cannot hold the table shut. Each counts once it is down.
 async function loadSure(url){for(let n=0;n<8;n++){try{return await videoBuffer.load(url,1);}catch{await new Promise(ok=>setTimeout(ok,Math.min(8000,1000*2**n)));}}console.warn('clip not loaded',url);}
@@ -676,6 +678,7 @@ async function warmVoices(lang) {
   const l = dealer.lines?.includes(lang) ? lang : 'en';
   if (voicesWarmed === l) return;
   voicesWarmed = l;
+  mediaProgress.voices = [0, 1];   // counted from the start, before the list of them is here
   let ids = [];
   for (let n = 0; n < 8 && !ids.length; n++) { try { const r = await fetch(`${dealer.linesDir}${l}/texter.json${dealer.linesV ?? ''}`, { cache: 'force-cache' }); if (r.ok) ids = Object.keys(await r.json()); } catch {} if (!ids.length) await new Promise(ok => setTimeout(ok, Math.min(8000, 1000 * 2 ** n))); }
   const urls = ids.map(id => lineVoiceUrl(`${dealer.linesDir}${l}/${id}.mp4${dealer.linesV ?? ''}`));

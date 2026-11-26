@@ -124,9 +124,11 @@ export function startGpuGrind({ dealerId, dealerName = "", session = "", mediaKl
 
   // the bar: toward its end while one waits (never still, never full until it is done)
   // Emil 26 Nov: while the table's media comes down, the bar is how much of it is down, and the text says so in per cent
+  let visadAndel = 0;
   const stapelTimer = setInterval(() => {
     if (lage !== "laddar") return;
-    const t = (performance.now() - vantaFran) / 1000, a = Math.min(1, Math.max(0, Number(mediaAndel()) || 0));
+    // never backwards: the voices' count joins the total a moment after the clips' (1 % then 0 % on a slow line)
+    const t = (performance.now() - vantaFran) / 1000, a = visadAndel = Math.max(visadAndel, Math.min(1, Math.max(0, Number(mediaAndel()) || 0)));
     bar.style.width = `${(a > 0 ? (mediaKlar() ? 0.96 : 0.04 + 0.92 * a) : 0.92 * (1 - Math.exp(-t / 25))) * 100}%`;
     const visad = a > 0 && !mediaKlar() ? `${T.laddar} · ${Math.floor(a * 100)} %` : T.laddar;
     if (txt.textContent !== visad) txt.textContent = visad;
