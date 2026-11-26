@@ -234,11 +234,11 @@ export function createDealerLayer({ stage, still, land, cardAt, faceAt, scale = 
     // Emil 7 Nov ("it cuts to the start pose and back"): a clip on screen with no frame to give (a seek, a switch still
     // decoding: readyState 1 for 40-200 ms) keeps the last picture drawn, as the roulette's video texture does. Before, the
     // layer drew her still (the start pose) for those frames and then the clip again. Only with no clip on at all (a cut to
-    // rest on purpose) or before any clip was drawn does the still show. The desktop table only (mobile as before).
+    // rest on purpose) or before any clip was drawn does the still show. Emil 27 Nov: the phone too (it flashed the start pose
+    // for up to 0.1 s at each seek, 15 times in a round of 4G play, croupier-consult/natsim).
     const on = videos.find(x => x.classList.contains('on'));
-    const desk = document.documentElement.classList.contains('desk');
-    if (desk && on && (on.readyState < 2 || on.seeking) && lastSource && lastSource !== 'still') { requestAnimationFrame(draw); return; }
-    const v = desk ? (on && on.readyState >= 2 ? on : null) : videos.find(x => x.classList.contains('on') && x.readyState >= 2);
+    if (on && (on.readyState < 2 || on.seeking) && lastSource && lastSource !== 'still') { requestAnimationFrame(draw); return; }
+    const v = on && on.readyState >= 2 ? on : null;
     const src = v ?? (img.complete && img.naturalWidth ? img : null);
     // Only redraw when something new is on screen: a new video frame or a switch
     // between clip and still. Uploading 1080x1920 every animation frame is wasteful.
@@ -343,7 +343,11 @@ export function createDealerLayer2D({ stage, still, land, cardAt, inFrames = 0, 
     ALPHA[d + 255] = Math.round(Math.min(1, Math.max(0, (1 - s - .04) / .92)) * 255);
   }
   function draw() {
-    const v = videos.find(x => x.classList.contains('on') && x.readyState >= 2);
+    // Emil 27 Nov: a clip on screen with no frame to give (a seek, a switch still decoding) keeps the last picture, as the
+    // WebGL layer does; the still only with no clip on at all, or before any clip was drawn
+    const on = videos.find(x => x.classList.contains('on'));
+    if (on && (on.readyState < 2 || on.seeking) && last && last !== 'still') { requestAnimationFrame(draw); return; }
+    const v = on && on.readyState >= 2 ? on : null;
     const src = v ?? (img.complete && img.naturalWidth ? img : null);
     const stamp = v ? `${v.currentSrc}@${v.currentTime}` : src ? 'still' : '';
     if (src && stamp !== last) {

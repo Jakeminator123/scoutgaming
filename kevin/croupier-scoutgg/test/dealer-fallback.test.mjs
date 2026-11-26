@@ -42,3 +42,11 @@ test('HEVC is picked only on Apple devices; elsewhere AV1 in hardware, else VP9,
   // ?format=hevc still forces it by hand (QA)
   assert.match(format, /if \(\['av1', 'hevc', 'vp9', 'h264', 'orig'\]\.includes\(asked\)\) return asked;/);
 });
+
+// Emil 27 Nov (4G, croupier-consult/natsim): the phone flashed her start pose at each seek; every layout holds the last
+// picture while the clip on screen has no frame to give, the 2D layer too
+test('a clip with no frame to give keeps the last picture on every layout, in the WebGL and the 2D layer', () => {
+  assert.match(layer, /if \(on && \(on\.readyState < 2 \|\| on\.seeking\) && lastSource && lastSource !== 'still'\) \{ requestAnimationFrame\(draw\); return; \}/);
+  assert.match(layer, /if \(on && \(on\.readyState < 2 \|\| on\.seeking\) && last && last !== 'still'\) \{ requestAnimationFrame\(draw\); return; \}/);
+  assert.doesNotMatch(layer, /if \(desk && on && \(on\.readyState/);
+});
