@@ -23,7 +23,8 @@ export async function laddaHjul(bord) {
   [H.rumS1, H.rumHjul] = await Promise.all([ladda(RUM_S1), ladda(RUM_HJUL)]);
   H.scene.background = H.rumS1;
   if (wheel.foto && H.skal && new URLSearchParams(location.search).get("foto") !== "0") await fotoHjul(H, wheel.foto, ladda);
-  if (TOPP && H.skal && !MOBIL) await byggTopp(H, TOPP, ladda);      // (mobilen: den gamla hjulvyn tills den nya är provad där)
+  // mobilen (Emil 27 nov): samma hjulvy, med studion i halv upplösning och den suddiga kopian i en fjärdedel (topp.mobil: telefonen visar en tredjedel av scenen, och grafikminnet är litet)
+  if (TOPP && H.skal) await byggTopp(H, MOBIL && TOPP.mobil?.fil ? { ...TOPP, fil: TOPP.mobil.fil, sudd: TOPP.mobil.sudd ?? TOPP.sudd } : TOPP, ladda);
   if (!H.boll.parent) H.hjul.add(H.boll);
   H.renderer.domElement.remove();
   return H;
@@ -48,8 +49,10 @@ export function stallKamera(H, k) {
 // ringar, avvisare) behåller sitt eget blanka material med rummets speglingar. Skålens utsida nedanför kanten rörs inte (den syns bara framifrån, mot Astrid). ?foto=0: som förut.
 async function fotoHjul(H, F, ladda) {
   const { THREE, hjul, rotor, boll, skal } = H;
-  const foto = await ladda(F.fil);
-  foto.anisotropy = 16; foto.wrapS = foto.wrapT = THREE.ClampToEdgeWrapping;
+  // Emil 27 nov (mobil): fotot i 2048×2048 på telefonen (4096×4096 med mipmaps är ~90 MB grafikminne, nog för att en enklare
+  // telefon ska tappa sidan; hjulet syns aldrig större än ~1500 bildpunkter där), och lägre anisotropi
+  const foto = await ladda(MOBIL ? F.fil.replace(/\.jpg$/, "_2048.jpg") : F.fil).catch(() => ladda(F.fil));
+  foto.anisotropy = MOBIL ? 4 : 16; foto.wrapS = foto.wrapT = THREE.ClampToEdgeWrapping;
   const R = F.halv ?? 1.13, utan = new Set([boll, skal[0], skal[1], ...skal.slice(3)]);
   const P = (o) => new THREE.MeshPhysicalMaterial({ map: foto, ...o });
   const slag = {
@@ -167,7 +170,7 @@ void main(){
   const klipp = (D?.klipp ?? []).filter((k) => !val || val.some((v) => k.includes(v)));
   const insp = new URLSearchParams(location.search).get("inspelning") === "1";
   const dealer = klipp.length ? toppDealer(THREE, klipp, mat.uniforms.tD, vila, insp) : null;
-  H.topp = { grupp, plan, dealer, kant: T.kant ?? 0.03, bak: new THREE.Color(T.bak ?? "#1a120c"), sudd: mat.uniforms.uSudd, kam: T.kam, zoom: T.zoom ?? null, hel: T.hel ?? null, nara: T.nara ?? null, ref: cam.clone() };
+  H.topp = { grupp, plan, dealer, kant: T.kant ?? 0.03, bak: new THREE.Color(T.bak ?? "#1a120c"), sudd: mat.uniforms.uSudd, kam: T.kam, zoom: T.zoom ?? null, hel: T.hel ?? null, nara: T.nara ?? null, mobil: T.mobil ?? null, ref: cam.clone() };
 }
 
 // Idle-klippen i hjulvyn: två videor turas om (alla börjar och slutar i vilan, så bytet syns inte), slumpad ordning utan

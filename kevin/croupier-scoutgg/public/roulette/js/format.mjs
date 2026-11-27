@@ -4,33 +4,38 @@
 //   kast-hevc/  HEVC crf 26    ~175 kB
 //   kast-h264/  H.264 crf 23   ~250 kB, spelas överallt
 // Samma rutor (1920×1088, 90 st) och filnamn, så kastets json gäller alla format. Sidan väljer det bästa format enheten
-// avkodar i hårdvara (MediaCapabilities powerEfficient), annars H.264. ?format=av1|hevc|h264|orig väljer för hand (QA).
+// avkodar i hårdvara (MediaCapabilities powerEfficient), annars H.264. ?format=av1|hevc|vp9|h264|orig väljer för hand (QA).
+// Emil 27 Nov (4G, croupier-consult/natsim), som blackjackens clip-format.js: VP9 (kast-vp9/, idle-vp9/, ~1/4 av H.264) för en
+// dator eller Android utan AV1 i hårdvara, även i mjukvara på en dator; HEVC bara på Apple (på en Windows-dator med AMD
+// startade HEVC-avkodningen om grafikdrivrutinen, 10 nov, och rouletten valde den ändå); formaten frågas samtidigt med 2 s
+// (det första svaret tar ~0,65 s, och 0,4 s gav H.264 åt alla sådana datorer).
 const PROBES = [
   ["av1", 'video/mp4; codecs="av01.0.08M.08"'],
   ["hevc", 'video/mp4; codecs="hvc1.1.6.L120.90"'],
+  ["vp9", 'video/mp4; codecs="vp09.00.41.08"'],
 ];
+const apple = (() => { try { const n = globalThis.navigator; return /iPhone|iPad|iPod|Mac/.test(n?.platform ?? "") || /iPhone|iPad|iPod|Macintosh/.test(n?.userAgent ?? ""); } catch { return false; } })();
+const mobil = (() => { try { const n = globalThis.navigator; return n?.userAgentData?.mobile ?? /Android|Mobi/.test(n?.userAgent ?? ""); } catch { return false; } })();
+const tillatet = (namn) => (namn !== "hevc" || apple) && (namn !== "vp9" || !apple);
 const KEY = "clipFormat";
 
 async function probe() {
   try {
     const asked = new URLSearchParams(location.search).get("format");
-    if (["av1", "hevc", "h264", "orig"].includes(asked)) return asked;
+    if (["av1", "hevc", "vp9", "h264", "orig"].includes(asked)) return asked;
     const kept = sessionStorage.getItem(KEY);
-    if (kept) return kept;
+    if (kept && tillatet(kept)) return kept;   // en flik som valde HEVC utanför Apple frågar igen
   } catch {}
   const mc = globalThis.navigator?.mediaCapabilities;
   if (!mc?.decodingInfo) return "h264";
-  for (const [name, contentType] of PROBES) {
-    try {
-      const r = await mc.decodingInfo({ type: "file", video: { contentType, width: 1920, height: 1088, bitrate: 1_000_000, framerate: 24 } });
-      if (r.supported && r.powerEfficient) return name;
-    } catch {}
-  }
+  const svar = await Promise.all(PROBES.filter(([namn]) => tillatet(namn)).map(([namn, contentType]) =>
+    mc.decodingInfo({ type: "file", video: { contentType, width: 1920, height: 1088, bitrate: 1_000_000, framerate: 24 } }).then((r) => [namn, r], () => [namn, null])));
+  for (const [namn, r] of svar) if (r?.supported && (r.powerEfficient || (namn === "vp9" && !mobil))) return namn;
   return "h264";
 }
 
-/** Besökets format (högst 400 ms; H.264 om webbläsaren inte svarar i tid). */
-export const formatKlart = Promise.race([probe(), new Promise((ok) => setTimeout(() => ok("h264"), 400))]).then((f) => {
+/** Besökets format (högst 2 s; H.264 om webbläsaren inte svarar i tid). */
+export const formatKlart = Promise.race([probe(), new Promise((ok) => setTimeout(() => ok("h264"), 2000))]).then((f) => {
   try { sessionStorage.setItem(KEY, f); } catch {}
   return f;
 });

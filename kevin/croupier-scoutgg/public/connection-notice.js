@@ -3,7 +3,6 @@
 // the top of the table, "Connection problem", while the page has had no answer from the table for CUT_MS, while a plan it
 // gets is already late (it catches up), or while the browser says it is offline. It never shows for a short blip, and once
 // up it stays at least MIN_MS and goes when the line has answered again for CALM_MS.
-import { t as txt } from './texter.js';
 
 // MIN_MS/CALM_MS 3 s (measured on 4G: with 2 s/1.2 s it went and came back within a second between two drops)
 export const CUT_MS = 2500, LATE_MS = 800, LATE_HOLD_MS = 2500, MIN_MS = 3000, CALM_MS = 3000;
@@ -30,14 +29,14 @@ const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
  * active(): whether the table is what the player sees (not behind the loading screen, the tab in front).
  * ok(): the table answered. late(ms): a plan came ms after its first card should have started.
  */
-export function createConnectionNotice({ active = () => true, now = () => performance.now(), doc = globalThis.document, nav = globalThis.navigator, tick = 250 } = {}) {
+export function createConnectionNotice({ texts = { title: 'Unstable connection', sub: 'Video and sound may stutter or pause briefly. The game continues.' }, active = () => true, now = () => performance.now(), doc = globalThis.document, nav = globalThis.navigator, tick = 250 } = {}) {
   let lastOk = now(), lateUntil = 0, shownAt = 0, calmSince = 0, el = null;
   const ensure = () => {
     if (el || !doc?.body) return el;
     const st = doc.createElement('style'); st.textContent = STYLE; doc.head.append(st);
     el = doc.createElement('div'); el.id = 'connNotice'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
     el.innerHTML = `${ICON}<div><b></b><span></span></div><i></i>`;
-    el.querySelector('b').textContent = txt('connProblem'); el.querySelector('span').textContent = txt('connProblemSub');
+    el.querySelector('b').textContent = texts.title; el.querySelector('span').textContent = texts.sub;   // each game's own words (blackjack texter.js, roulette spel.mjs)
     doc.body.append(el);
     return el;
   };
@@ -55,6 +54,8 @@ export function createConnectionNotice({ active = () => true, now = () => perfor
   return {
     ok() { lastOk = now(); },
     late(ms) { if (ms > LATE_MS) lateUntil = now() + LATE_HOLD_MS; },
+    /** Emil 27 Nov: the picture stood still or stuttered on a line known to be weak: the player is told it is the connection. */
+    stutter() { lateUntil = now() + LATE_HOLD_MS; },
     update,
     get visible() { return Boolean(el?.classList.contains('on')); },
     stop() { if (timer) clearInterval(timer); el?.remove(); },

@@ -33,6 +33,7 @@ import { renderaPjas } from "./pjas.mjs";
 import { skapaChatt } from "./chatt.mjs";
 import { skapaUI } from "./ui.mjs";
 import { skapaGrind } from "./grind.mjs";
+import { createConnectionNotice } from "../../connection-notice.js";
 import { MOBIL, byggMobil, skalaMobil, utsnitt, UTSNITT_CX } from "./vy.mjs";
 import { skapaMobilUI } from "./ui-mobil.mjs";
 import { sprak } from "./text.mjs";   // SV2-872: the loading screen's words
@@ -84,9 +85,15 @@ function steg(namn, del, txt) {                                        // del 0.
   if (txt) laddText.textContent = txt;
 }
 // klippen hämtas hela i förväg (blob-adresser), så att första rundan inte väntar på nätet
+// Emil 27 nov (4G): ett klipp som en tappad linje avbröt hämtas igen (1, 2, 4, 8 s isär, sedan var 8:e s, 8 försök); en fil
+// som saknas på servern (404) ges upp direkt, så att formatets reserv tar över (H.264)
 async function hamta(url) {
-  const r = await fetch(url); if (!r.ok) throw Error(url);
-  return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: "video/mp4" }));
+  for (let n = 0; ; n++) {
+    try {
+      const r = await fetch(url); if (r.status === 404) throw Object.assign(Error(url), { saknas: true }); if (!r.ok) throw Error(url);
+      return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: "video/mp4" }));
+    } catch (e) { if (e.saknas || n >= 7) throw e; await new Promise((ok) => setTimeout(ok, Math.min(8000, 1000 * 2 ** n))); }
+  }
 }
 
 // ---------- laddning ----------
@@ -128,8 +135,14 @@ function visaAvbruten(a) {                                              // kvitt
   ui.kvitto?.(a);
   try { sessionStorage.setItem(AVBRUTNA, JSON.stringify([...visade, a.id].slice(-20))); } catch {}
 }
+// Emil 27 nov (4G, croupier-consult/natsim): "Connection problem" överst medan linjen är borta (2,5 s utan svar från bordet,
+// ett kast som börjar mer än 0,8 s sent, ett nummer som inte kommit när brickan skulle visas, eller offline), som i
+// blackjacken (../../connection-notice.js); inte bakom laddningsskärmen
+const konn = createConnectionNotice({ active: () => !grind.uppe && !document.hidden, texts: Q.get("lang") === "sv"
+  ? { title: "Ostabil anslutning", sub: "Bild och ljud kan hacka eller stanna en kort stund. Spelet fortsätter." }
+  : { title: "Unstable connection", sub: "Video and sound may stutter or pause briefly. The game continues." } });   // Emil 27 nov: spelet fortsätter, hackigt; skylten säger vad spelaren ser
 const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", vy: MOBIL ? "m" : "d", namn: () => chatt?.namn() ?? null,
-  vidLage: (s) => { grind.lage(s.gpu); visaAvbruten(s.avbruten); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
+  vidLage: (s) => { konn.ok(); grind.lage(s.gpu); visaAvbruten(s.avbruten); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
   vidStatus: ({ anslutning: a }) => { anslutning = a; ui?.anslutning?.(a); },
   vidInsatser: (typ, mina, orsak) => ui?.insatsStatus?.(typ, mina, orsak),
   vidStopp: (t) => { stoppNu = t; ui?.stopp?.(t); },
@@ -146,6 +159,7 @@ async function vantaPaBordet() {
 const bordetKlart = bordet ? vantaPaBordet() : Promise.resolve(null);
 // kastklippen: dealern har en lista (Emil 1 nov: tre klipp som slumpas per runda); ?kast=<json> provar ett enda klipp
 const KASTFILER = Q.has("kast") ? [Q.get("kast")] : [].concat(BORD.dealer.kast);
+await grind.linjeKlar;                                                 // linjen först (js/grind.mjs, Emil 27 nov)
 const FORMAT = await formatKlart;
 const kastCfgs = await Promise.all(KASTFILER.map(async (fil) => {
   const c = await (await fetch(fil)).json();
@@ -160,11 +174,13 @@ const REAK = BORD.dealer.reaktioner;
 const reakFiler = REAK && !Q.has("stilla") ? Object.fromEntries(Object.entries(REAK.klipp).map(([n, f]) => [n, new URL(f, new URL(REAK.mapp, location.href)).href])) : {};
 const orig = (f) => new URL(f, idleBas).href;                          // idle: filnamn i idle-mappen; reaktion: hel adress
 let formatOk = true;                                                   // falskt när besökets format inte avkodas (kastklippen visar det)
-const klippAdress = (f) => (formatOk ? formatAdress(orig(f), FORMAT) : orig(f));
+// Emil 27 Nov: ett format som inte avkodas eller saknas ger H.264 (~4 MB idle), aldrig originalen (crf 14, ~36 MB)
+const reserv = (u) => (FORMAT === "orig" ? u : formatAdress(u, "h264"));
+const klippAdress = (f) => (formatOk ? formatAdress(orig(f), FORMAT) : reserv(orig(f)));
 const klippUrl = {};
 const klippen = (async () => {                                         // parallellt med hjulets texturer
   // [nyckel, formatets adress, originalet]: kast- och idle-klippen i besökets format (js/format.mjs), annars originalet
-  const lista = [...kastCfgs.map((c) => [c.url, formatAdress(c.url, FORMAT), c.url]), ...idleFiler.map((f) => [f, klippAdress(f), orig(f)])];
+  const lista = [...kastCfgs.map((c) => [c.url, formatAdress(c.url, FORMAT), reserv(c.url)]), ...idleFiler.map((f) => [f, klippAdress(f), reserv(orig(f))])];
   let klara = 0;
   await Promise.all(lista.map(async ([f, url, o]) => {
     klippUrl[f] = await hamta(url).catch(() => (url !== o ? hamta(o) : Promise.reject())).catch(() => o);   // formatet saknas: originalet
@@ -194,7 +210,7 @@ const dealer = skapaDealer(H, BORD.room.grad, BORD.dealer.vila.underlag);
 const kastKallor = await Promise.all(kastCfgs.map(async (c) => {
   const opt = { hojd: c.hojd, beskarTopp: c.beskarTopp, skarm: c.skarm };
   let k = videoKalla(H, klippUrl[c.url], opt);
-  try { await k.klar; } catch { formatFel(); formatOk = false; console.warn("kastklippet avkodas inte i", FORMAT, "– originalet:", c.klipp); k = videoKalla(H, c.url, opt); }
+  try { await k.klar; } catch { formatFel(); formatOk = false; console.warn("kastklippet avkodas inte i", FORMAT, "– H.264:", c.klipp); k = videoKalla(H, reserv(c.url), opt); }
   k.utanUnderlag = true;                                               // kastklippen bär själva kroppen i glappet vid hjulets bakkant
   return k;
 }));
@@ -276,8 +292,8 @@ const S3_CX = Number(Q.get("s3cx")) || (MOBIL ? UTSNITT_CX : 740);
 const S3V = Q.has("s3") ? Q.get("s3").split(",").map(Number) : MOBIL ? [62, 60, 3.6, 3.45, 490] : [53, 51, 3.3, 3.1, 455];
 // Studion uppifrån (rummets topp, js/hjul.mjs): helbilden är en fast takkamera som zoomar in under snurren (zoom:
 // [fov från, till, cy från, till, cx från, till]); ?topp=0 ger den gamla helbilden mot suddig bakgrund
-// mobilen har kvar sin hjulvy tills den nya är provad där (Emil 26 nov): utan H.topp ritar stallRum den gamla bakgrunden
-if (MOBIL || Q.get("topp") === "0") H.topp = null;
+// mobilen (Emil 27 nov): samma studio och Astrid, egen inramning (topp.mobil.hel/nara) i bildfönstrets smalare utsnitt
+if (Q.get("topp") === "0") H.topp = null;
 const TOPP = H.topp ?? null;
 const TZ = TOPP ? (Q.has("tz") ? Q.get("tz").split(",").map(Number) : TOPP.zoom ?? [TOPP.kam.fov, TOPP.kam.fov * 0.55, TOPP.kam.cy, 520]) : null;
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -319,7 +335,7 @@ const folj = { mal: new THREE.Vector3(), th: 0 }, tmpV = new THREE.Vector3();
 // hjulkameran (Emil 25 nov) står kvar där startbilden togs och bara zoomar och panorerar: samma optiska centrum hela tiden,
 // så studion och Astrid (ett foto från just den kameran) ligger exakt rätt i varje ruta. k = förstoring mot startbilden;
 // punkten med läget p (px i startbilden) hamnar på skärmen i s: bildcentrum c = s − (p − c_ref)·k
-const HEL = TOPP && !MOBIL ? TOPP.hel : null, HK = Q.has("hk") ? Q.get("hk").split(",").map(Number) : HEL?.k ?? [1, 1];
+const TM = MOBIL ? TOPP?.mobil ?? {} : {}, HEL = TOPP ? TM.hel ?? TOPP.hel : null, HK = Q.has("hk") ? Q.get("hk").split(",").map(Number) : HEL?.k ?? [1, 1];
 function toppKam(k, p, s) {
   const K = TOPP.kam, fov = (2 * Math.atan(Math.tan((K.fov * Math.PI) / 360) / k) * 180) / Math.PI;
   return { ...K, fov, cx: s[0] - (p[0] - K.cx) * k, cy: s[1] - (p[1] - K.cy) * k, k, sudd: 0 };
@@ -337,7 +353,7 @@ function bild(t, R) {
   if (t < T.tTillbaka && HEL) {
     // efter landningen: som i spelet åker kameran in mot fickan med kulan (samma kamera: bara zoom och panorering, så
     // studion ligger rätt); ?nara=0 = hela hjulet i bild ända tills bilden går tillbaka till Astrid
-    const a = s3(t), N = Q.get("nara") === "0" ? null : TOPP.nara;
+    const a = s3(t), N = Q.get("nara") === "0" ? null : TM.nara ?? TOPP.nara;
     if (!N) return { id: "S3", namn: "hel", k: a };
     foljKula(R.plan, t, folj);
     const K = TOPP.kam, ref = H.topp.ref, p = tmpV.copy(folj.mal).project(ref), px = (p.x + 1) * 960, py = (1 - p.y) * 540;
@@ -497,7 +513,11 @@ async function medTal(j, visa) {
   // en bit som håller på att landa får 150 ms; mer väntan än så klipper början av rösten
   let h = hinner(t);
   const grans = performance.now() + 150;
-  while (!h.ok && h.orsak !== "arbetaren" && performance.now() < grans) { await vanta(30); h = hinner(t); }
+  // Emil 27 nov (4G): rösten måste också vara här (nedladdad så att den kan spela), annars börjar den sent och munnen, som går
+  // på klockan, hamnar före den; röst och mun alltid ihop, annars bara texten (som blackjacken)
+  const rostKlar = () => rost.readyState >= 3 && !rost.error;
+  while ((!h.ok || !rostKlar()) && h.orsak !== "arbetaren" && performance.now() < grans) { await vanta(30); h = hinner(t); }
+  if (h.ok && !rostKlar()) h = { ...h, ok: false, orsak: "rosten-ej-nere" };
   // "No more bets" går före (Emil 3 nov): en replik vars röst skulle höras medan hon säger det blir text
   const uR = utropU ? bordet.runda(utropU.nr) ?? utropU : null;
   // (Emil 3 nov kväll: bara där utropets mun rör sig, som servern; en replik får höras i tystnaden före och direkt efter)
@@ -521,9 +541,18 @@ async function medTal(j, visa) {
   if (j.skickad) rap.svarstid = Math.round(performance.now() - j.skickad);   // från frågan till rösten
   rost.addEventListener("playing", () => { rap.rostVid ??= Math.round(bordet.nu() - t.startAt); }, { once: true });   // ms efter startAt (ljudfilen sen?)
   horbar(rost).play().catch((e) => { rap.rostFel = e.name; console.warn("rösten spelas inte:", e.message); });
+  // Emil 27 nov: rösten följer bordets klocka som munnen gör: drar den iväg (en stund av buffring, en sen start) justeras
+  // farten ±5 % tills den är ikapp, så att den aldrig glider från munnen (hörs inte; tonhöjden behålls)
+  const folj = setInterval(() => {
+    if (rost.paused || rost.ended) return;
+    const glid = rost.currentTime - (bordet.nu() - t.startAt) / 1000;
+    rost.playbackRate = glid > 0.06 ? 0.95 : glid < -0.06 ? 1.05 : 1;
+  }, 250);
+  rost.addEventListener("ended", () => clearInterval(folj), { once: true });
   rapNu = { t, rap };
   visa();
   await vanta(bordet.lokalt(t.endAt) - performance.now() + 1500);
+  clearInterval(folj);
   if (talNu === t) talNu = null;
   if (rapNu?.t === t) rapNu = null;
   rap.nivaer = lips.nivaer(t.id);
@@ -652,6 +681,14 @@ function styr(nu) {
     if (!R.stangd && sn >= R.stangerAt) { R.stangd = true; ui.las(bordet.bekraftad ? null : (r?.mina ?? [])); chatt?.system?.(ui.S.fas === "las" ? "No more bets" : null); }
     if (r && R.stangd && !R.bekraftad && bordet.lage.nu >= R.stangerAt) { R.bekraftad = true; ui.bekrafta(r.mina); }
     if (R.mal === null && r?.mal != null) sattMal(r.mal, r);
+    // Emil 27 nov (4G): servern publicerar bara de två senaste rundorna (en period är 39 s); en sida som var borta längre än så
+    // under ett snurr fick aldrig numret, R lämnades aldrig och bordet stod still tills sidan laddades om. Rundan avslutas
+    // stilla och nästa tas som vanligt.
+    if (R.mal === null && !r && bordet.lage?.nu > R.stangerAt + 30_000) {
+      console.warn("runda", R.runda, "finns inte längre hos servern: hoppas över");
+      ui.klar(); vilaRotor = rotorVid(R.plan, 1e9) + vrid(1e9); bollVid(R.plan, 1e9, vilaBoll);
+      R = null; if (bordet.lage) nyttLage(bordet.lage);
+    }
     return;
   }
   if (R || U.nr <= sistSpelad) return;
@@ -664,6 +701,7 @@ function styr(nu) {
 function startaDelad(U, sn, nu) {
   sistSpelad = U.nr;
   const k = KS[U.kast].k, sen = sn - U.kastAt;
+  konn.late(sen);
   if (sen > k.durationMs - 400) { console.log("runda", U.nr, "pågår redan: väntar på nästa"); vila.kastVid(null); return; }
   ui.nyRunda();
   valjKast(U.kast);
@@ -787,7 +825,7 @@ function handelser(t) {
     const tona = () => { dealer.tonaTill(vila.kalla); R.dealerTon = { t0: R.t, ms: Math.max(80, KONTRAKT.durationMs - R.t) }; };
     k?.then ? k.then(tona) : tona();
   });
-  if (R.mal === null) return;                                        // det delade bordet: numret har inte kommit än (nätet)
+  if (R.mal === null) { if (t >= T.tBricka - 500) konn.late(1000); return; }   // det delade bordet: numret har inte kommit än (nätet): skylten
   en("bricka", T.tBricka, () => { ui.bricka(R.mal); ropa(R.rop); });   // numret i helbild: Astrid ropar det (rösten utan bild)
   en("brickaBort", T.tTillbaka + 500, () => ui.brickaBort());
   en("sager", T.tTillbaka, () => ui.sagNummer(R.mal));                 // tillbaka hos Astrid: hon säger numret
@@ -992,8 +1030,30 @@ grind.klart();                                                          // öppn
 document.body.dataset.spel = "klar";
 if (!INSPELNING) {
   let forr = performance.now(), n = 0, acc = 0;
+  // Emil 27 nov (svag dator): bildtiden över 28 ms i median under 180 bildrutor vid bordet (under ~35 bilder/s) ger det låga
+  // läget (utan skuggor, inställningarnas "låg") för resten av besöket; en spelare som själv valt "hög" behåller det
+  const auto = { fonster: [], gjord: false, vald: (() => { try { return localStorage.getItem("roulette.kvalitet") !== null; } catch { return false; } })() };
+  const autoKval = (dt) => {
+    if (auto.gjord || auto.vald || grind.uppe || document.hidden || dt > 1000 || !renderer.shadowMap.enabled) return;
+    auto.fonster.push(dt); if (auto.fonster.length > 180) auto.fonster.shift();
+    if (auto.fonster.length < 180) return;
+    const med = [...auto.fonster].sort((x, y) => x - y)[90];
+    if (med > 28) { auto.gjord = true; satKvalitet("lag"); console.warn(`bildtiden ${med.toFixed(0)} ms i median: låg bildkvalitet (utan skuggor)`); }
+  };
+  // Emil 27 nov ("skylten ska visas när det är bildstopp och hack, så att spelaren förstår att det är anslutningen"): en
+  // bildruta över 0,25 s, eller dealerns klipp som söker eller väntar på data i mer än 0,3 s, tänder skylten ("så fort det är hackigt"), när linjen
+  // visat sig svag (munnen på en lägre nivå, laddningen under 3 Mbit/s, eller skylten redan uppe); på en snabb linje är
+  // ett hack datorns, inte anslutningens
+  let hackVid = 0;
+  const svagLinje = () => (lips?.niva?.() ?? 0) >= 1 || (START_KBPS != null && START_KBPS < 3000) || konn.visible;
+  const hack = (nu, dt) => {
+    const v = dealer.a?.video, star = v && !v.paused && (v.seeking || v.readyState < 3);
+    hackVid = star ? hackVid || nu : 0;
+    if ((dt > 250 && dt <= 1500) || (hackVid && nu - hackVid > 300)) { if (svagLinje()) konn.stutter(); }
+  };
   const loop = (nu) => {
     const dt = nu - forr; forr = nu;
+    autoKval(dt); hack(nu, dt);
     if (dt > 1500) hoppaTillResultat(nu);                              // datorn sov eller fliken frystes
     ftid.push([dt, forraBild.namn ?? forraBild.id, R && R.t0 !== null ? Math.round(R.t) : -1]); if (ftid.length > 20000) ftid.shift();
     if (fpsEl) { acc += dt; n++; if (acc > 500) { fpsEl.textContent = `${(1000 * n / acc).toFixed(1)} fps`; acc = 0; n = 0; } }

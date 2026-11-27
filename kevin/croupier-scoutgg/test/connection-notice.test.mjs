@@ -22,7 +22,7 @@ test('"Connection problem" shows when the table has not answered for 2.5 s, neve
   assert.equal(c.visible, true);
   const el = doc.body.kids[0];
   assert.equal(el.attrs.role, 'status');
-  assert.equal(el.querySelector('b').textContent, 'Connection problem');
+  assert.equal(el.querySelector('b').textContent, 'Unstable connection');
   c.ok(); n += 100; assert.equal(c.update(), true, 'it stays while the line has been back only a moment');
   n += Math.max(CALM_MS, MIN_MS) + 50; c.ok(); c.update(); n += CALM_MS + 50; c.ok();
   assert.equal(c.update(), false, 'calm for a while: gone');
@@ -43,10 +43,13 @@ test('the table tells the notice of each answer and of each plan that came late'
   assert.match(shared, /\$\('#reconnectTable'\)\.hidden=true;connection\?\.ok\(\);\}/, 'a state answer');
   assert.match(shared, /accept\(body,sentAt\);connection\?\.ok\(\);return true;/, 'an action answer');
   assert.match(shared, /const first=next\.plan\?\.steps\?\.find\(s=>s\.clip\)\?\.startAt;if\(first&&previous\)connection\?\.late\(time\(\)-first\);/);
-  assert.match(app, /const connNotice = createConnectionNotice\(\{ active: \(\) => \(grind\?\.oppet\(\) \?\? true\) && !document\.hidden \}\);/);
+  assert.match(app, /const connNotice = createConnectionNotice\(\{ texts: \{ title: txt\('connProblem'\), sub: txt\('connProblemSub'\) \}, active: \(\) => \(grind\?\.oppet\(\) \?\? true\) && !document\.hidden \}\);/);
   assert.match(app, /inside: playerInside, connection: connNotice,/);
+  // Emil 27 Nov: the blackjack shows it at a stutter on a weak line too, as the roulette
+  assert.match(app, /if \(\(\(dt > 250 && dt <= 1500\) \|\| \(vantar && nu - vantar > 300\)\) && svagLinje\(\)\) connNotice\.stutter\(\);/);
+  assert.match(app, /tableMediaReady=true;preloadKbps=measuredKbps\(\);warmIdle\(\);/);
   const sv = readFileSync(new URL('../public/texter.js', import.meta.url), 'utf8');
-  assert.ok(sv.includes("connProblem: 'Anslutningsproblem'"), 'in Swedish on a Swedish table');
+  assert.ok(sv.includes("connProblem: 'Ostabil anslutning'"), 'in Swedish on a Swedish table');
 });
 
 test('the notice costs nothing when hidden: no blur over the dealer, and out of the page\'s layers when off', () => {

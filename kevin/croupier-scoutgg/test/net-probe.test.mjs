@@ -52,15 +52,15 @@ test('one stumble of the line does not close the table: the best of two measures
   assert.equal((await lineMbit({ min: 4, measure: async () => ({ mbit: [1.2, 0.9][n++] }) })).mbit, 1.2);
 });
 
-// SV2-898: block below 3 Mbit/s (Emil 19 Nov, measured: the lowest speed the game can be shown at; the ticket had 1.5),
-// over 600 ms ping or over 8 % loss; a notice below 4 Mbit/s, over 250 ms or over 2 %; above that the table opens as it
+// SV2-898: block below 1 Mbit/s (Emil 27 Nov: every clip down before the table opens; 19 Nov it was 3, the ticket had 1.5),
+// over 600 ms ping or over 8 % loss; a notice below 2 Mbit/s, over 250 ms or over 2 %; above that the table opens as it
 // always did.
 test('the limits: block, warn and ok, on speed, ping and loss', () => {
-  assert.deepEqual(GRANS, { block: { mbit: 3, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } });
-  assert.deepEqual(verdict({ mbit: 2.9, rtt: 80, loss: 0 }), { utfall: 'block', skal: ['mbit'] });
-  assert.deepEqual(verdict({ mbit: 3, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] }, '3 itself is let in');
-  assert.deepEqual(verdict({ mbit: 3.9, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] });
-  assert.deepEqual(verdict({ mbit: 4, rtt: 250, loss: 2 }), { utfall: 'ok', skal: [] });
+  assert.deepEqual(GRANS, { block: { mbit: 1, rtt: 600, loss: 8 }, warn: { mbit: 2, rtt: 250, loss: 2 } });
+  assert.deepEqual(verdict({ mbit: 0.9, rtt: 80, loss: 0 }), { utfall: 'block', skal: ['mbit'] });
+  assert.deepEqual(verdict({ mbit: 1, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] }, '1 itself is let in');
+  assert.deepEqual(verdict({ mbit: 1.9, rtt: 80, loss: 0 }), { utfall: 'warn', skal: ['mbit'] });
+  assert.deepEqual(verdict({ mbit: 2, rtt: 250, loss: 2 }), { utfall: 'ok', skal: [] });
   assert.deepEqual(verdict({ mbit: 50, rtt: 700, loss: 0 }), { utfall: 'block', skal: ['rtt'] });
   assert.deepEqual(verdict({ mbit: 50, rtt: 300, loss: 0 }), { utfall: 'warn', skal: ['rtt'] });
   assert.deepEqual(verdict({ mbit: 50, rtt: 40, loss: 10 }), { utfall: 'block', skal: ['loss'] });
@@ -80,8 +80,8 @@ test('ping is the median of the small requests that came, loss the share that fa
 });
 
 test('the whole measure: ping and loss, then the speed, and what they mean together', async () => {
-  const m = await measureLine({ ping: async () => ({ rtt: 120, loss: 0 }), speed: async ({ min }) => { assert.equal(min, 4, 'measured again once when below the notice limit'); return { mbit: 3.4 }; } });
-  assert.deepEqual(m, { mbit: 3.4, rtt: 120, loss: 0, utfall: 'warn', skal: ['mbit'] });
+  const m = await measureLine({ ping: async () => ({ rtt: 120, loss: 0 }), speed: async ({ min }) => { assert.equal(min, 2, 'measured again once when below the notice limit'); return { mbit: 1.4 }; } });
+  assert.deepEqual(m, { mbit: 1.4, rtt: 120, loss: 0, utfall: 'warn', skal: ['mbit'] });
   const lossy = await measureLine({ ping: async () => ({ rtt: 90, loss: 20 }), speed: async () => ({ mbit: 30 }) });
   assert.equal(lossy.utfall, 'block');
   // not one small request came, yet the file did: the small ones say nothing
