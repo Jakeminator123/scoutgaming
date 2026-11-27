@@ -32,7 +32,7 @@ import { faceAtTime, backAtTime } from "./card-face-projection.js";
 const grind = startGpuGrind({ dealerId: dealer.id, dealerName: dealer.name, session: tableSession, mediaKlar: () => tableMediaReady, mediaAndel: () => mediaShare(), tyst: () => videoBuffer.quiet() });
 // Emil 27 Nov (4G): "Connection problem" at the top of the table while the line is gone (connection-notice.js); not behind
 // the loading screen, which says its own
-const connNotice = createConnectionNotice({ active: () => (grind?.oppet() ?? true) && !document.hidden });
+const connNotice = createConnectionNotice({ texts: { title: txt('connProblem'), sub: txt('connProblemSub') }, active: () => (grind?.oppet() ?? true) && !document.hidden });
 // Emil 13 Nov: the player is at the table for real: the loading screen gone, a seat, the clips of a round's first cards
 // down, the sound allowed (a tap), the tab in front. The state question says so (shared-table.js), and the dealer's
 // welcome waits for it (server/blackjack-prat.mjs vantaInne): before, she greeted behind the loading screen.

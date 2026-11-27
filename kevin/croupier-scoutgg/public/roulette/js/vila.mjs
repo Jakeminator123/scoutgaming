@@ -28,6 +28,9 @@ export function valjUr(kand, sedan, slump = Math.random) {
 }
 
 export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump = Math.random, skarm = [33, 201, 68], reaktioner = {} }) {
+  // Emil 27 nov (sökspiralen, croupier-consult/natsim): när en sökning senast gjordes, när den pågående började, och vad en
+  // sökning kostar här (s tills klippet spelar igen; glidande medel, börjar på 0,45)
+  let sokVid = -1e9, sokStart = null, sokKost = 0.45;
   const fps = 24;
   let cur = null, nasta = null, ko = null, start = 0, senaste = null;
   const ladda = (fil) => {
@@ -155,12 +158,21 @@ export function skapaVila(H, { filer, bas, adress, stillbild, inspelning, slump 
       }
       // pratar hon och har klippet halkat efter kedjan (en långsam avkodare): ikapp, så att kroppsrutan är den munlappen gjordes för
       const e = !inspelning && !cur.tvingad && kedjePost(cur.fil, nu);
+      const pnu = performance.now();
+      if (sokStart !== null && !cur.video.seeking) { sokKost = Math.min(1, Math.max(0.1, 0.7 * sokKost + 0.3 * (pnu - sokStart) / 1000)); sokStart = null; }
       if (e && !cur.video.seeking) {
         const bor = (nu - e.start) / 1000, efter = bor - cur.video.currentTime;
-        if (efter > 0.3 && bor < cur.video.duration - 0.1) cur.video.currentTime = bor;
+        // Emil 27 nov (4G, svag dator): en sökning djupt in i ett klipp tar 0,35-0,55 s (avkodaren börjar från en nyckelbild), och
+        // efteråt låg klippet åter mer än 0,3 s efter: en ny sökning, om och om igen, bilden stod still i ryck i flera sekunder.
+        // Upp till 1,2 s efter: ikapp med farten (högst 1,25x i ett lugnt klipp, syns inte); längre: en sökning dit kedjan är
+        // när sökningen är klar (+ uppmätt kostnad), högst en per 1,5 s.
+        if (efter > 0.3 && bor < cur.video.duration - 0.1) {
+          if (efter <= 1.2 && LUGN.has(cur.handling)) { const f = Math.round(Math.min(1.25, 1 + efter * 0.5) * 100) / 100; if (cur.video.playbackRate !== f) cur.video.playbackRate = f; }
+          else if (pnu - sokVid > 1500) { sokVid = sokStart = pnu; cur.video.currentTime = Math.min(cur.video.duration - 0.1, bor + sokKost); }
+        }
         // före (Emil 3 nov: småpratet fick fel rutor): sidan spelade redan samma lugna klipp som kedjan börjar med, men längre
         // in; ett lugnt klipp spolas tillbaka till kedjans ruta (hon står nästan still i det, det syns inte)
-        else if (-efter > 0.3 && bor >= 0 && LUGN.has(cur.handling)) cur.video.currentTime = bor;
+        else if (-efter > 0.3 && bor >= 0 && LUGN.has(cur.handling) && pnu - sokVid > 1500) { sokVid = sokStart = pnu; cur.video.currentTime = bor; }
         // Emil 5 nov (en Astrid för alla): ett klipp startar 50-150 ms efter bytet (avkodaren), och munnen följer bildrutan
         // medan rösten följer klockan: under 0,3 s glider klippet ikapp i stället, 6 % fortare eller långsammare (syns inte)
         // 11 nov (betatestaren: "her mouth moves about 40 ms behind the voice"): dödbandet på ±40 ms lät klippet stanna just

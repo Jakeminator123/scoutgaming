@@ -50,6 +50,10 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
   let linje = av || natQ === "0" ? "ok" : "ej", natM = null, varning = null, varnad = false, tidig = false, natTidig = false;
   const fyll = (s, m, g) => s.replace("{v}", lineValues(m, N.tapp)).replace("{mbit}", g.mbit).replace("{rtt}", g.rtt).replace("{loss}", g.loss);
   let grans = { block: { ...GRANS.block, ...natEgen }, warn: { ...GRANS.warn } };
+  // Emil 27 Nov (4G, croupier-consult/natsim), som blackjacken: linjen mäts FÖRST, när sidan öppnas, och spelets stora
+  // nedladdningar (klippen, hjulet, rummet) väntar på den (spel.mjs await grind.linjeKlar): en linje som inte räcker laddar
+  // inte ner ~10 MB innan den får besked, och mätningen har linjen för sig själv. Stoppad: inget laddas förrän "Mät igen" går.
+  let linjeOk; const linjeKlar = new Promise((ok) => { linjeOk = ok; });
   async function mat() {
     if (linje !== "ej") return;
     linje = "mater";
@@ -66,7 +70,7 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
       if (m.utfall === "block" && blockera) { linje = "trog"; el.dataset.linje = linje; if (uppe) oppna("nat"); return; }
       varning = m.utfall !== "ok" ? m : null;
     } catch {}                                                        // mätningen gick inte att göra: som förut
-    linje = "ok"; el.dataset.linje = linje;
+    linje = "ok"; el.dataset.linje = linje; linjeOk();
     visa();
   }
   // Inte färdigladdat på en minut (en linje vid gränsen laddar på under en halv): linjen mäts ändå, så att en för svag
@@ -135,7 +139,10 @@ export function skapaGrind({ av = false, steg = () => {}, sitt = () => {}, tyst 
     varm(); oppna("laddar");
   });
 
+  if (linje === "ok") linjeOk(); else mat();
   return {
+    /** linjen är mätt och räcker (eller mäts inte): spelets stora nedladdningar börjar */
+    linjeKlar,
     /** rundans poll: serverns gpu-läge (undefined när läppsynken saknas) */
     lage(g) {
       hort = true; gpu = g;

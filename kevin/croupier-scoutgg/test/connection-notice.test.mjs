@@ -43,7 +43,7 @@ test('the table tells the notice of each answer and of each plan that came late'
   assert.match(shared, /\$\('#reconnectTable'\)\.hidden=true;connection\?\.ok\(\);\}/, 'a state answer');
   assert.match(shared, /accept\(body,sentAt\);connection\?\.ok\(\);return true;/, 'an action answer');
   assert.match(shared, /const first=next\.plan\?\.steps\?\.find\(s=>s\.clip\)\?\.startAt;if\(first&&previous\)connection\?\.late\(time\(\)-first\);/);
-  assert.match(app, /const connNotice = createConnectionNotice\(\{ active: \(\) => \(grind\?\.oppet\(\) \?\? true\) && !document\.hidden \}\);/);
+  assert.match(app, /const connNotice = createConnectionNotice\(\{ texts: \{ title: txt\('connProblem'\), sub: txt\('connProblemSub'\) \}, active: \(\) => \(grind\?\.oppet\(\) \?\? true\) && !document\.hidden \}\);/);
   assert.match(app, /inside: playerInside, connection: connNotice,/);
   const sv = readFileSync(new URL('../public/texter.js', import.meta.url), 'utf8');
   assert.ok(sv.includes("connProblem: 'Anslutningsproblem'"), 'in Swedish on a Swedish table');

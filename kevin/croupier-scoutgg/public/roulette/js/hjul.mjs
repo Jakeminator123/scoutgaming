@@ -48,8 +48,10 @@ export function stallKamera(H, k) {
 // ringar, avvisare) behåller sitt eget blanka material med rummets speglingar. Skålens utsida nedanför kanten rörs inte (den syns bara framifrån, mot Astrid). ?foto=0: som förut.
 async function fotoHjul(H, F, ladda) {
   const { THREE, hjul, rotor, boll, skal } = H;
-  const foto = await ladda(F.fil);
-  foto.anisotropy = 16; foto.wrapS = foto.wrapT = THREE.ClampToEdgeWrapping;
+  // Emil 27 nov (mobil): fotot i 2048×2048 på telefonen (4096×4096 med mipmaps är ~90 MB grafikminne, nog för att en enklare
+  // telefon ska tappa sidan; hjulet syns aldrig större än ~1500 bildpunkter där), och lägre anisotropi
+  const foto = await ladda(MOBIL ? F.fil.replace(/\.jpg$/, "_2048.jpg") : F.fil).catch(() => ladda(F.fil));
+  foto.anisotropy = MOBIL ? 4 : 16; foto.wrapS = foto.wrapT = THREE.ClampToEdgeWrapping;
   const R = F.halv ?? 1.13, utan = new Set([boll, skal[0], skal[1], ...skal.slice(3)]);
   const P = (o) => new THREE.MeshPhysicalMaterial({ map: foto, ...o });
   const slag = {
