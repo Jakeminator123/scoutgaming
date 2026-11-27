@@ -29,7 +29,7 @@ const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
  * active(): whether the table is what the player sees (not behind the loading screen, the tab in front).
  * ok(): the table answered. late(ms): a plan came ms after its first card should have started.
  */
-export function createConnectionNotice({ texts = { title: 'Connection problem', sub: 'Reconnecting… the game continues as soon as your connection is back.' }, active = () => true, now = () => performance.now(), doc = globalThis.document, nav = globalThis.navigator, tick = 250 } = {}) {
+export function createConnectionNotice({ texts = { title: 'Unstable connection', sub: 'Video and sound may stutter or pause briefly. The game continues.' }, active = () => true, now = () => performance.now(), doc = globalThis.document, nav = globalThis.navigator, tick = 250 } = {}) {
   let lastOk = now(), lateUntil = 0, shownAt = 0, calmSince = 0, el = null;
   const ensure = () => {
     if (el || !doc?.body) return el;

@@ -65,7 +65,8 @@ export const EN = {
   // round status
   leftTable: 'You left the table. Your seats are available.',
   connectionLost: 'Connection lost. Reconnecting to your table.', unreachable: 'Unable to reach the table',
-  connProblem: 'Connection problem', connProblemSub: 'Reconnecting… the game continues as soon as your connection is back.',
+  // Emil 27 Nov: the game goes on, choppy: the notice says what the player sees, not that it waits
+  connProblem: 'Unstable connection', connProblemSub: 'Video and sound may stutter or pause briefly. The game continues.',
   preparingFull: 'Preparing full-quality video · {done}/{total}',
   videoInterrupted: 'Video download interrupted. Tap again to retry.',
   newBoxes: 'Your new boxes ({boxes}) apply from the next round',
@@ -142,7 +143,7 @@ export const SV = {
   tableLink: 'Bordets länk',
   leftTable: 'Du lämnade bordet. Dina platser är lediga.',
   connectionLost: 'Anslutningen bröts. Ansluter till ditt bord igen.', unreachable: 'Bordet kunde inte nås',
-  connProblem: 'Anslutningsproblem', connProblemSub: 'Ansluter igen… spelet fortsätter så fort anslutningen är tillbaka.',
+  connProblem: 'Ostabil anslutning', connProblemSub: 'Bild och ljud kan hacka eller stanna en kort stund. Spelet fortsätter.',
   preparingFull: 'Förbereder video i full kvalitet · {done}/{total}',
   videoInterrupted: 'Videonedladdningen avbröts. Tryck igen för att försöka på nytt.',
   newBoxes: 'Dina nya platser ({boxes}) gäller från nästa runda',

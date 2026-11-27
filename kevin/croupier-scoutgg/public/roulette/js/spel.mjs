@@ -124,8 +124,8 @@ const grind = skapaGrind({ av: SOLO || Q.get("grind") === "0", steg, sitt: () =>
 // ett kast som börjar mer än 0,8 s sent, ett nummer som inte kommit när brickan skulle visas, eller offline), som i
 // blackjacken (../../connection-notice.js); inte bakom laddningsskärmen
 const konn = createConnectionNotice({ active: () => !grind.uppe && !document.hidden, texts: Q.get("lang") === "sv"
-  ? { title: "Anslutningsproblem", sub: "Ansluter igen… spelet fortsätter så fort anslutningen är tillbaka." }
-  : { title: "Connection problem", sub: "Reconnecting… the game continues as soon as your connection is back." } });
+  ? { title: "Ostabil anslutning", sub: "Bild och ljud kan hacka eller stanna en kort stund. Spelet fortsätter." }
+  : { title: "Unstable connection", sub: "Video and sound may stutter or pause briefly. The game continues." } });   // Emil 27 nov: spelet fortsätter, hackigt; skylten säger vad spelaren ser
 const bordet = SOLO ? null : skapaBordet({ table: Q.get("table") ?? "", vy: MOBIL ? "m" : "d", namn: () => chatt?.namn() ?? null,
   vidLage: (s) => { konn.ok(); grind.lage(s.gpu); nyttLage(s); ui?.narvaro?.(s.vid); },   // (chatten skapas längre ned: dess närvaro sätts i styr)
   vantar: () => grind.vantar,
