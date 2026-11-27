@@ -16,9 +16,11 @@
 // 1 of 11) and 24-37 % of her lines came with voice and mouth; at 3 Mbit/s the cards had their takes (0 of 24, 1 of
 // 14) and 71-84 % of the lines; at 4, 5 and 8 Mbit/s every card, and the lines as often as each other (82-90 %): 3 is
 // the lowest speed the game can be shown at, 4 the first that ran like a fast line. SV2-898 had 1.5 for block.
+// Emil 27 Nov: 1 and 2. Those cards without motion came from the clips fetched during play; now every clip is down before the
+// table opens (both games) and the rest needs 100-350 kbit/s, measured on a simulated bad 4G (croupier-consult/natsim).
 // A server can send other limits, and blockera false (a notice only, never a closed table): GET /api/netcheck,
 // NETCHECK_* (server.mjs). Both games: gpu-grind.js (blackjack), roulette/js/grind.mjs.
-export const GRANS = { block: { mbit: 3, rtt: 600, loss: 8 }, warn: { mbit: 4, rtt: 250, loss: 2 } };
+export const GRANS = { block: { mbit: 1, rtt: 600, loss: 8 }, warn: { mbit: 2, rtt: 250, loss: 2 } };
 export const MIN_MBIT = GRANS.block.mbit;
 
 export async function measureMbit({ bytes = 2_000_000, maxMs = 3000, fetchImpl = (u, o) => fetch(u, o), now = () => performance.now() } = {}) {
