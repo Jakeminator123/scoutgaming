@@ -751,8 +751,12 @@ html.desk .side .compose #input { flex: 1 1 auto; min-width: 0; width: auto; }
 }
 /* left of her face */
 html.rd:not(.desk) .rd-float-bar, html.rd:not(.desk) .rd-float-msgs { max-width: 100%; width: auto; }
-/* the result row in the dock only while the game shows a result (Kevin 22:12): never last round's numbers in a new round */
-html.rd .game-dock:not(.rd-has-result) .settled-actions { display: none !important; }
+/* the result row in the dock only while the game shows a result (Kevin 22:12): never last round's numbers in a new round.
+   QA 27 Nov: Next round itself stays for a player who has no result (seated after the round, the round's player gone): on a
+   phone the whole row was hidden and he had no way on. Without a result it is the row's only button, so it is the main one. */
+html.rd .game-dock:not(.rd-has-result) .settled-actions > :not(#nextRound) { display: none !important; }
+html.rd .game-dock:not(.rd-has-result) .settled-actions:not(:has(> #nextRound:not([hidden]))) { display: none !important; }
+html.rd:not(.desk) .game-dock:not(.rd-has-result) #nextRound { height: 46px; min-height: 46px; background: var(--rd-lime); color: var(--rd-ink); font-weight: 700; }
 /* a window wider than 9:16 but in the phone layout (no .desk): the floating chat stays inside the centred frame (Kevin 22:13) */
 @media (min-width: 821px) {
   html.rd:not(.desk) .rd-float { left: calc(50% - min(100vw, 56.25dvh) / 2 + 14px); top: 200px; width: calc(min(100vw, 56.25dvh) * .6); }

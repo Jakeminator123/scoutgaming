@@ -480,6 +480,16 @@ export function createSharedTable(filename,{manifest,now=Date.now,onWelcome=()=>
       if(r.phase==='round'){if(!r.leaving.includes(p.id)){r.leaving.push(p.id);r.version++;}}
       else releaseSeats(r,p.id);
     }
+    // QA 27 Nov (a visitor seated after a round whose player had gone stood at "Round complete" for good on a phone: the
+    // round moved on only when nobody was seated or a seated player pressed Next round): a finished round whose own players
+    // are all gone (no page asking for 15 s) moves on by itself once someone who did not play in it is seated and there.
+    // Nobody loses a box: the boxes played and the ones taken after the round stay (resetRound, chosenInRound).
+    if(r.phase==='settled'&&r.round){
+      const late=new Set(r.chosenInRound??[]),here=new Set(players(id).filter(p=>time-p.seen<15000).map(p=>p.id));
+      const played=new Set(r.round.hands.map(h=>h.box).filter(b=>r.owners[b]&&!late.has(b)).map(b=>r.owners[b]));
+      const newcomers=r.owners.filter((o,i)=>o&&late.has(i));
+      if(newcomers.some(o=>here.has(o))&&![...played].some(o=>here.has(o))){resetRound(r);r.version++;}
+    }
     if(r.phase==='bets'){r.lastAct??={};for(const pid of new Set(r.owners.filter(Boolean))){
       if(owned(r,pid).some(i=>r.bets[i]?.main))continue;
       r.lastAct[pid]??=time;if(time-r.lastAct[pid]>IDLE_SEAT_MS)releaseSeats(r,pid);
