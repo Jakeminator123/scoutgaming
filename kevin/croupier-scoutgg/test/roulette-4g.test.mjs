@@ -54,3 +54,10 @@ test('a weak device: low quality by itself on slow frames, and the wheel photo a
   assert.match(h, /const foto = await ladda\(MOBIL \? F\.fil\.replace\(\/\\\.jpg\$\/, "_2048\.jpg"\) : F\.fil\)\.catch\(\(\) => ladda\(F\.fil\)\);/);
   assert.ok(existsSync(media('roulette/wheels/champagne_foto_skarp_2048.jpg')));
 });
+
+test('a stutter on a weak line shows "Connection problem": a frame over 0.25 s, or her clip seeking or waiting over 0.3 s', () => {
+  const s = js('spel.mjs'), n = readFileSync(new URL('../public/connection-notice.js', import.meta.url), 'utf8');
+  assert.match(n, /stutter\(\) \{ lateUntil = now\(\) \+ LATE_HOLD_MS; \},/);
+  assert.match(s, /const svagLinje = \(\) => \(lips\?\.niva\?\.\(\) \?\? 0\) >= 1 \|\| \(START_KBPS != null && START_KBPS < 3000\) \|\| konn\.visible;/);
+  assert.match(s, /if \(\(dt > 250 && dt <= 1500\) \|\| \(hackVid && nu - hackVid > 300\)\) \{ if \(svagLinje\(\)\) konn\.stutter\(\); \}/);
+});

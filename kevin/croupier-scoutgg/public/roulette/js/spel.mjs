@@ -1002,9 +1002,20 @@ if (!INSPELNING) {
     const med = [...auto.fonster].sort((x, y) => x - y)[90];
     if (med > 28) { auto.gjord = true; satKvalitet("lag"); console.warn(`bildtiden ${med.toFixed(0)} ms i median: låg bildkvalitet (utan skuggor)`); }
   };
+  // Emil 27 nov ("skylten ska visas när det är bildstopp och hack, så att spelaren förstår att det är anslutningen"): en
+  // bildruta över 0,25 s, eller dealerns klipp som söker eller väntar på data i mer än 0,3 s, tänder skylten ("så fort det är hackigt"), när linjen
+  // visat sig svag (munnen på en lägre nivå, laddningen under 3 Mbit/s, eller skylten redan uppe); på en snabb linje är
+  // ett hack datorns, inte anslutningens
+  let hackVid = 0;
+  const svagLinje = () => (lips?.niva?.() ?? 0) >= 1 || (START_KBPS != null && START_KBPS < 3000) || konn.visible;
+  const hack = (nu, dt) => {
+    const v = dealer.a?.video, star = v && !v.paused && (v.seeking || v.readyState < 3);
+    hackVid = star ? hackVid || nu : 0;
+    if ((dt > 250 && dt <= 1500) || (hackVid && nu - hackVid > 300)) { if (svagLinje()) konn.stutter(); }
+  };
   const loop = (nu) => {
     const dt = nu - forr; forr = nu;
-    autoKval(dt);
+    autoKval(dt); hack(nu, dt);
     if (dt > 1500) hoppaTillResultat(nu);                              // datorn sov eller fliken frystes
     ftid.push([dt, forraBild.namn ?? forraBild.id, R && R.t0 !== null ? Math.round(R.t) : -1]); if (ftid.length > 20000) ftid.shift();
     if (fpsEl) { acc += dt; n++; if (acc > 500) { fpsEl.textContent = `${(1000 * n / acc).toFixed(1)} fps`; acc = 0; n = 0; } }

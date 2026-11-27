@@ -54,6 +54,8 @@ export function createConnectionNotice({ texts = { title: 'Connection problem', 
   return {
     ok() { lastOk = now(); },
     late(ms) { if (ms > LATE_MS) lateUntil = now() + LATE_HOLD_MS; },
+    /** Emil 27 Nov: the picture stood still or stuttered on a line known to be weak: the player is told it is the connection. */
+    stutter() { lateUntil = now() + LATE_HOLD_MS; },
     update,
     get visible() { return Boolean(el?.classList.contains('on')); },
     stop() { if (timer) clearInterval(timer); el?.remove(); },
