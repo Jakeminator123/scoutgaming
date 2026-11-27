@@ -266,8 +266,8 @@ const S3_CX = Number(Q.get("s3cx")) || (MOBIL ? UTSNITT_CX : 740);
 const S3V = Q.has("s3") ? Q.get("s3").split(",").map(Number) : MOBIL ? [62, 60, 3.6, 3.45, 490] : [53, 51, 3.3, 3.1, 455];
 // Studion uppifrån (rummets topp, js/hjul.mjs): helbilden är en fast takkamera som zoomar in under snurren (zoom:
 // [fov från, till, cy från, till, cx från, till]); ?topp=0 ger den gamla helbilden mot suddig bakgrund
-// mobilen har kvar sin hjulvy tills den nya är provad där (Emil 26 nov): utan H.topp ritar stallRum den gamla bakgrunden
-if (MOBIL || Q.get("topp") === "0") H.topp = null;
+// mobilen (Emil 27 nov): samma studio och Astrid, egen inramning (topp.mobil.hel/nara) i bildfönstrets smalare utsnitt
+if (Q.get("topp") === "0") H.topp = null;
 const TOPP = H.topp ?? null;
 const TZ = TOPP ? (Q.has("tz") ? Q.get("tz").split(",").map(Number) : TOPP.zoom ?? [TOPP.kam.fov, TOPP.kam.fov * 0.55, TOPP.kam.cy, 520]) : null;
 const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -309,7 +309,7 @@ const folj = { mal: new THREE.Vector3(), th: 0 }, tmpV = new THREE.Vector3();
 // hjulkameran (Emil 25 nov) står kvar där startbilden togs och bara zoomar och panorerar: samma optiska centrum hela tiden,
 // så studion och Astrid (ett foto från just den kameran) ligger exakt rätt i varje ruta. k = förstoring mot startbilden;
 // punkten med läget p (px i startbilden) hamnar på skärmen i s: bildcentrum c = s − (p − c_ref)·k
-const HEL = TOPP && !MOBIL ? TOPP.hel : null, HK = Q.has("hk") ? Q.get("hk").split(",").map(Number) : HEL?.k ?? [1, 1];
+const TM = MOBIL ? TOPP?.mobil ?? {} : {}, HEL = TOPP ? TM.hel ?? TOPP.hel : null, HK = Q.has("hk") ? Q.get("hk").split(",").map(Number) : HEL?.k ?? [1, 1];
 function toppKam(k, p, s) {
   const K = TOPP.kam, fov = (2 * Math.atan(Math.tan((K.fov * Math.PI) / 360) / k) * 180) / Math.PI;
   return { ...K, fov, cx: s[0] - (p[0] - K.cx) * k, cy: s[1] - (p[1] - K.cy) * k, k, sudd: 0 };
@@ -327,7 +327,7 @@ function bild(t, R) {
   if (t < T.tTillbaka && HEL) {
     // efter landningen: som i spelet åker kameran in mot fickan med kulan (samma kamera: bara zoom och panorering, så
     // studion ligger rätt); ?nara=0 = hela hjulet i bild ända tills bilden går tillbaka till Astrid
-    const a = s3(t), N = Q.get("nara") === "0" ? null : TOPP.nara;
+    const a = s3(t), N = Q.get("nara") === "0" ? null : TM.nara ?? TOPP.nara;
     if (!N) return { id: "S3", namn: "hel", k: a };
     foljKula(R.plan, t, folj);
     const K = TOPP.kam, ref = H.topp.ref, p = tmpV.copy(folj.mal).project(ref), px = (p.x + 1) * 960, py = (1 - p.y) * 540;
