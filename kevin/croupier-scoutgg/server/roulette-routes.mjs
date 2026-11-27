@@ -292,7 +292,9 @@ function rouletteRoutes({ publicDir, tablesFile, reserved = () => false, isOther
     if (p === "/studio/roulette") { redirect(res, "/studio/roulette/"); return true; }
     if (p === "/studio/roulette/") { sendFile(req, res, path.join(publicDir, "studio", "roulette", "index.html")); return true; }
     // the warm lip sync worker for tests (Emil 3 Nov): start, stop, and what the vakt sees; its actions need the sign-in
-    if (p === "/studio/roulette/varm") { sendFile(req, res, path.join(publicDir, "studio", "roulette", "varm.html")); return true; }
+    // Emil 27 Nov: one page for both games' GPUs (they share the endpoint), /studio/varm; the old address leads there
+    if (p === "/studio/varm") { sendFile(req, res, path.join(publicDir, "studio", "varm.html")); return true; }
+    if (p === "/studio/roulette/varm") { redirect(res, "/studio/varm"); return true; }
     const share = /^\/t\/([a-z0-9_-]{1,40})\/?$/.exec(p);
     if (share && !isOtherTable(share[1]) && tables.get(share[1])) {
       if (strict && gateOn() && !(await user(req))) { denied(res); return true; }

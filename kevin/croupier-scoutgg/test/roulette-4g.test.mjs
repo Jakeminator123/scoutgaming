@@ -61,3 +61,15 @@ test('a stutter on a weak line shows "Connection problem": a frame over 0.25 s, 
   assert.match(s, /const svagLinje = \(\) => \(lips\?\.niva\?\.\(\) \?\? 0\) >= 1 \|\| \(START_KBPS != null && START_KBPS < 3000\) \|\| konn\.visible;/);
   assert.match(s, /if \(\(dt > 250 && dt <= 1500\) \|\| \(hackVid && nu - hackVid > 300\)\) \{ if \(svagLinje\(\)\) konn\.stutter\(\); \}/);
 });
+
+// Emil 27 Nov: one page for both games' GPUs (they share the endpoint): /studio/varm; the roulette's old address leads there
+test('/studio/varm shows the blackjack\'s workers per dealer and the roulette\'s warm worker; /studio/roulette/varm leads there', () => {
+  const routes = readFileSync(new URL('../server/roulette-routes.mjs', import.meta.url), 'utf8');
+  assert.match(routes, /if \(p === "\/studio\/varm"\) \{ sendFile\(req, res, path\.join\(publicDir, "studio", "varm\.html"\)\); return true; \}/);
+  assert.match(routes, /if \(p === "\/studio\/roulette\/varm"\) \{ redirect\(res, "\/studio\/varm"\); return true; \}/);
+  const page = readFileSync(new URL('../public/studio/varm.html', import.meta.url), 'utf8'), js = readFileSync(new URL('../public/studio/varm.js', import.meta.url), 'utf8');
+  for (const id of ['bj', 'styr', 'bokningar', 'varm', 'arbetare', 'bytta']) assert.ok(page.includes(`id="${id}"`), id);
+  assert.match(page, /<link rel="stylesheet" href="roulette\/varm\.css">/);
+  assert.match(js, /import "\.\/roulette\/varm\.js";/);
+  assert.match(js, /fetch\("\/api\/lipsync-status", \{ cache: "no-store" \}\)/);
+});
