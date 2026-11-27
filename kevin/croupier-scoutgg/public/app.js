@@ -78,6 +78,23 @@ let running = false;        // ett klipp spelas
 let holdUntil = 0;          // ingen ny idle före denna tid (Astrid tänker)
 let lastIdle = "", idleSinceHead = Infinity, idlePose = "vila";   // idlePose: the pose the last random idle left him in (clasped hands: knappt)   // Kevin 23 Oct: head takes at least HEAD_GAP apart (idle-chain.js)
 let currentItem = null;
+// Emil 27 Nov ("the notice at every stutter, the blackjack too", as the roulette's spel.mjs): a frame over 0.25 s, or the
+// clip on screen seeking or waiting for data over 0.3 s, shows "Unstable connection" when the line has shown itself weak
+// (her mouth on a lower level, the clips came down under 3 Mbit/s, or the notice already up); on a fast line a stutter is
+// the computer's, not the connection's
+let preloadKbps = null;
+{
+  let forra = performance.now(), vantar = 0;
+  const svagLinje = () => (lips?.natet?.().q ?? 0) >= 1 || (preloadKbps != null && preloadKbps < 3000) || connNotice.visible;
+  const hack = (nu) => {
+    const dt = nu - forra; forra = nu;
+    const v = cur, star = v && !v.paused && (v.seeking || v.readyState < 3);
+    vantar = star ? vantar || nu : 0;
+    if (((dt > 250 && dt <= 1500) || (vantar && nu - vantar > 300)) && svagLinje()) connNotice.stutter();
+    requestAnimationFrame(hack);
+  };
+  requestAnimationFrame(hack);
+}
 let loading = false;
 let playToken = 0;
 // Use the native HTTP media path on iOS. Keep full-file preparation in the
@@ -118,6 +135,8 @@ function prepareIn(url, role, soft = false) {
 let tableMediaReady=false;
 // Emil 26 Nov: every seat's takes come down before the table opens (prepareMedia), whoever sits where
 const ALL_SEATS=[0,1,2,3,4,5,6];
+// the line's speed from the clips the page really fetched over the net (not from the cache), kbit/s (the stutter notice)
+const measuredKbps=()=>{try{const e=performance.getEntriesByType('resource').filter(x=>x.transferSize>100_000&&/\.mp4(\?|$)/.test(x.name));if(!e.length)return null;const b=e.reduce((a,x)=>a+x.transferSize,0),t=Math.max(...e.map(x=>x.responseEnd))-Math.min(...e.map(x=>x.requestStart||x.startTime));return t>200?Math.round(b*8/t):null;}catch{return null;}};
 // the loading screen's bar: how much of the table's media is down (gpu-grind.js), clips and voices together
 const mediaProgress={clips:[0,0],voices:[0,0]};
 // weighed by what they are in bytes (the clips ~3/4, the voices ~1/4 on 4G, measured): a count of files moved the bar back when
@@ -841,7 +860,7 @@ fetch("/api/clips").then((r) => r.json()).then((m) => {
     // the clips jumped. Now everything this table can play is down before the loading screen lets the player in (every
     // seat, his turn, his idles, the lines and their voices), and nothing is fetched while it plays. Seats are not
     // asked: another player's seat needs its takes as much as one's own. The line is measured before any of it (gpu-grind.js).
-    prepareMedia:async(seats,onProgress,language)=>{await grind?.linje;const tiers=tableClipTiers(ALL_SEATS,language),clips=[...tiers.flatMap(t=>[...t.first,...t.next]),...manifest.idle.map(c=>c.url)];await Promise.all([prepareAll(clips,onProgress),warmVoices(language)]);tableMediaReady=true;warmIdle();},
+    prepareMedia:async(seats,onProgress,language)=>{await grind?.linje;const tiers=tableClipTiers(ALL_SEATS,language),clips=[...tiers.flatMap(t=>[...t.first,...t.next]),...manifest.idle.map(c=>c.url)];await Promise.all([prepareAll(clips,onProgress),warmVoices(language)]);tableMediaReady=true;preloadKbps=measuredKbps();warmIdle();},
     // Emil 7 Nov: a wait clip still to come before this take keeps the hidden video (it goes up there first); the take is
     // fetched into it once the last wait clip plays (up to a second ahead). Before, the take took it and the wait clip came
     // up 0.7 s late.

@@ -45,6 +45,9 @@ test('the table tells the notice of each answer and of each plan that came late'
   assert.match(shared, /const first=next\.plan\?\.steps\?\.find\(s=>s\.clip\)\?\.startAt;if\(first&&previous\)connection\?\.late\(time\(\)-first\);/);
   assert.match(app, /const connNotice = createConnectionNotice\(\{ texts: \{ title: txt\('connProblem'\), sub: txt\('connProblemSub'\) \}, active: \(\) => \(grind\?\.oppet\(\) \?\? true\) && !document\.hidden \}\);/);
   assert.match(app, /inside: playerInside, connection: connNotice,/);
+  // Emil 27 Nov: the blackjack shows it at a stutter on a weak line too, as the roulette
+  assert.match(app, /if \(\(\(dt > 250 && dt <= 1500\) \|\| \(vantar && nu - vantar > 300\)\) && svagLinje\(\)\) connNotice\.stutter\(\);/);
+  assert.match(app, /tableMediaReady=true;preloadKbps=measuredKbps\(\);warmIdle\(\);/);
   const sv = readFileSync(new URL('../public/texter.js', import.meta.url), 'utf8');
   assert.ok(sv.includes("connProblem: 'Ostabil anslutning'"), 'in Swedish on a Swedish table');
 });
